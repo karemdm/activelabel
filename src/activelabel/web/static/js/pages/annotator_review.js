@@ -7,11 +7,12 @@
  * reviewed"; nothing is sent to CVAT. A box can also be selected, moved, resized and nudged before the decision
  * (cv/annotator/shapes/shape_editor.js, #1423); it stays a prediction until it is accepted. In a keypoints project the poses are
  * drawn and edited the same way (a point selected, moved, nudged, hidden: cv/annotator/shapes/point_editor.js, #1425); the
- * polygons of a segmentation project too (a polygon or a vertex moved, vertices added or deleted: cv/annotator/shapes/polygon_editor.js, #1426). main.js starts it when the address
- * has `mode=review`. */
+ * polygons of a segmentation project too (a polygon or a vertex moved, vertices added or deleted: cv/annotator/shapes/polygon_editor.js, #1426), and Segment by click refines a
+ * selected suggestion (#1674). The bar filters by model and class, hides the predictions under the threshold and warns
+ * about a model with a poor test result. main.js starts it when the address has `mode=review`. */
 import { MEDIUM_QUERY } from '../shell/breakpoints.js';
 import { api } from '../shell/api.js';
-import { confirmDialog, openModal } from '../shell/dialogs.js';
+import { confirmDialog } from '../shell/dialogs.js';
 import { el, fill } from '../shell/dom.js';
 import { createHotkeys } from '../shell/hotkeys.js';
 import { num, scoreNum, t, tn } from '../shell/i18n.js';
@@ -21,10 +22,10 @@ import { createClassPicker, readRecent, rememberClass } from '../cv/annotator/cl
 import { createLabelCanvas } from '../cv/annotator/label_canvas.js';
 import { backPath, queueScope, stepTo, withImage, withScope } from '../cv/annotator/annotator_queue.js';
 import { createSession } from '../cv/annotator/annotator_session.js';
-import { endBindings, historyBindings, queueOpenAtStart, setQueueOpen, viewBindings, zoomBindings } from '../cv/annotator/annotator_layout.js';
+import { endBindings, followWidth, historyBindings, queueOpenAtStart, setQueueOpen, viewBindings, zoomBindings } from '../cv/annotator/annotator_layout.js';
 import { mountFullscreen } from '../cv/annotator/fullscreen.js';
 import { createViewKeys } from '../cv/annotator/view_keys.js';
-import { bottomBar, conflictNotice, floatBar, helpDialog, queueList, topBar } from '../cv/annotator/annotator_view.js';
+import { bottomBar, conflictNotice, floatBar, queueList, topBar } from '../cv/annotator/annotator_view.js';
 import { aboveCount, acceptLabels, acceptPlaces, belowCount, HIDE_LOW_KEY, moveScores, nextPending, pendingIndexes, predictionsOf, rejectLabels, REVIEW_FILTERS, reviewPath, rowsOf, savedThreshold, scoreTable, suggestedThreshold, thresholdKey, withMode } from '../cv/annotator/review_queue.js';
 import { decisionBar, predictionsPanel, reviewBar, reviewLook } from '../cv/annotator/review_view.js';
 import { qualityWarnings } from '../cv/common/model_quality.js';
@@ -36,7 +37,7 @@ import { imageFileUrl, imageThumbUrl } from '../cv/common/image_urls.js';
 import { segModeOf } from '../cv/common/seg_mode.js';
 import { createShapeEditor } from '../cv/annotator/shapes/shape_editor.js';
 import { followSelection } from '../cv/annotator/shapes/tools.js';
-import { message, scopeName, suggestionAt } from './annotator.js';
+import { message, openHelp, refreshUnsent, scopeName, suggestionAt, toggleQueue, travel } from './annotator.js';
 import { readItem, writeItem } from '../shell/storage.js';
 
 /** The project types the review draws: a class per image, boxes, polygons, or poses. */
@@ -83,7 +84,7 @@ function build(root, project, review, scope, back) {
   a.picker = createClassPicker({ classes: project.classes, colors: project.class_colors, recent: readRecent(String(project.id)), dark: true, onPick: (name) => changeTo(a, name), onEscape: () => setChanging(a, false) });
   a.top = topBar({ back, project: project.name, projectId: project.id, scope, scopeName, onScope: (next) => switchScope(a, next), compare: `/projects/${project.id}#annotations`, onHelp: () => openHelp(a), onRetry: () => a.session.retry(), progress: 'review.progress', done: 'review.done', mode: 'review', pending: review.items.length, modeHref: (to) => withMode(location.href, to) });
   a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at), onFilter: (f) => { a.filter = f; drawQueue(a); }, filters: REVIEW_FILTERS, filterText: (f) => t(f === 'todo' ? 'review.filter_todo' : 'review.filter_all'), isDone: (item) => item.pending === 0 });
-  a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo'), redo: () => travel(a, 'redo'), onQueue: () => toggleQueue(a), goTo: (at) => goTo(a, at) });
+  a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo', go), redo: () => travel(a, 'redo', go), onQueue: () => toggleQueue(a), goTo: (at) => goTo(a, at) });
   a.bar = reviewBar({ projectId: project.id, models: review.models, origins: a.origins, classes: project.classes, threshold: a.threshold, hideLow: a.hideLow, onModel: (m) => chooseModel(a, m), onClass: (c) => { a.label = c; refresh(a); }, onThreshold: (v) => setThreshold(a, v), onAcceptAll: () => batch(a, 'accept'), onRejectBelow: () => batch(a, 'reject'), onHideLow: (on) => setHideLow(a, on) });
   a.bar.setSuggested(!a.kept && Object.keys(a.suggested).length > 0);
   a.bar.setWarning(poorModels(a));
@@ -105,6 +106,7 @@ function build(root, project, review, scope, back) {
   a.float.setUndo(false, false);
   refreshUnsent(a);
   setQueueOpen(a.queue, a.float, queueOpenAtStart(Boolean(window.matchMedia?.(MEDIUM_QUERY).matches)));
+  followWidth(a.queue, a.float, window.matchMedia?.(MEDIUM_QUERY));
   const first = scope.image ? a.items.findIndex((i) => i.id === scope.image) : -1;
   go(a, first >= 0 ? first : 0);
   loadRest(a);
@@ -172,17 +174,6 @@ function makeSession(a) {
 
 /** The predictions the model and class choices keep, for the counts. */
 const choiceOf = (a) => ({ model: a.model, label: a.label });
-
-/** Asks how many images changed here are not sent to CVAT, and shows the badge (hidden when it cannot be read). */
-async function refreshUnsent(a) {
-  const asked = (a.unsentAsked = (a.unsentAsked || 0) + 1);
-  try {
-    const data = await api('GET', `/projects/${a.project.id}/sync/cvat/unsent`);
-    if (asked === a.unsentAsked) a.top.setUnsent(data.linked ? data.count : null);
-  } catch {
-    if (asked === a.unsentAsked) a.top.setUnsent(null);
-  }
-}
 
 /** Tells the bar how many predictions are at or above the threshold and how many are under it. */
 const showCounts = (a) => a.bar.setCounts(aboveCount(a.scores, choiceOf(a), a.threshold), belowCount(a.scores, choiceOf(a), a.threshold));
@@ -468,28 +459,6 @@ async function reload(a) {
   }
 }
 
-/** Undo or redo the last change, and show its image. */
-async function travel(a, way) {
-  a.shapes.flush();
-  const id = way === 'undo' ? await a.session.undo() : await a.session.redo();
-  a.float.setUndo(a.session.canUndo(), a.session.canRedo());   // the save reported before the change moved to the other list
-  if (!id) return;
-  const at = a.items.findIndex((i) => i.id === id);
-  if (at >= 0 && at !== a.at) go(a, at);
-}
-
-/** Shows or hides the queue column; on a wide screen the choice is kept for the next visit. */
-function toggleQueue(a) {
-  setQueueOpen(a.queue, a.float, a.queue.element.hidden, { remember: !window.matchMedia?.(MEDIUM_QUERY).matches });
-}
-
-/** Opens the list of shortcuts. */
-function openHelp(a) {
-  const dialog = helpDialog(a.keys.list(), a.keys);
-  document.body.append(dialog);
-  openModal(dialog);
-}
-
 /**
  * The shortcuts of the review.
  * @param {object} a The state of the screen.
@@ -507,7 +476,7 @@ function reviewKeys(a) {
     { id: 'annotator.next', codes: ['ArrowRight', 'KeyD'], repeat: true, label: '→ / D', description: () => t('annotator.next'), handler: () => goBy(a, 'next') },
     { id: 'annotator.prev', codes: ['ArrowLeft', 'KeyA'], repeat: true, label: '← / A', description: () => t('annotator.prev'), handler: () => goBy(a, 'prev') },
     ...endBindings((where) => goBy(a, where)),
-    ...historyBindings((way) => travel(a, way)),
+    ...historyBindings((way) => travel(a, way, go)),
     ...viewBindings({ fit: () => a.canvas.fit(), full: () => a.toggleFull() }),
     ...a.view.bindings,
     ...zoomBindings((d) => a.canvas.zoomBy(d)),

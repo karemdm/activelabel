@@ -3,10 +3,12 @@
  * /projects/{id}/annotate?task=&job=: the queue on the left, the image on the layered canvas (zoom and pan), the
  * classes on the right. In classification a number key (or a click on a class) gives the image its class, saved at
  * once through PUT .../labels with the revision read (cv/annotator/annotator_session.js), and by default goes on to the next
- * image. In detection the boxes are edited on the canvas (cv/shapes: select, move, resize, nudge, delete) and a class
+ * image. In detection the boxes are edited on the canvas (cv/annotator/shapes/shape_editor.js: select, move, resize, nudge, delete) and a class
  * picked goes to the selected box; each change is saved the same way. In keypoints the poses are edited on the canvas
  * the same way (cv/annotator/shapes/point_editor.js: select and move a point, hide it, place the missing points in order); in segmentation the polygons are edited on the canvas
- * (cv/annotator/shapes/polygon_editor.js: move a polygon or a vertex, add and delete vertices, draw a new polygon). The progress comes from the labels of the
+ * (cv/annotator/shapes/polygon_editor.js: move a polygon or a vertex, add and delete vertices, draw a new polygon or a hole),
+ * with Segment by click (sam_tool.js) and the Brush and Eraser (brush_tool.js), whose options head the side panel. Boxes,
+ * points and vertices can also be placed from the keyboard (key_draw.js). The progress comes from the labels of the
  * queue every time. The side panel has the tabs Classes, Shapes (the shapes of the image, for the types with shapes)
  * and Info, with a divider to make it wider; F enters full screen and 0 fits the image (#1661). Nothing is sent to CVAT here; the top bar only says how
  * many images changed here are not sent yet. main.js starts it on the page templates/annotate.html. */
@@ -23,7 +25,7 @@ import { readItem, writeItem } from '../shell/storage.js';
 import { toast, toastError } from '../shell/toast.js';
 import { createClassPicker, readRecent, rememberClass } from '../cv/annotator/class_picker.js';
 import { createLabelCanvas } from '../cv/annotator/label_canvas.js';
-import { endBindings, historyBindings, queueOpenAtStart, setQueueOpen, viewBindings, zoomBindings } from '../cv/annotator/annotator_layout.js';
+import { endBindings, followWidth, historyBindings, queueOpenAtStart, setQueueOpen, viewBindings, zoomBindings } from '../cv/annotator/annotator_layout.js';
 import { mountFullscreen } from '../cv/annotator/fullscreen.js';
 import { createShapeList, shapeRows } from '../cv/annotator/shape_list.js';
 import { attributeForm, withAttribute } from '../cv/annotator/shape_attributes.js';
@@ -169,6 +171,7 @@ function build(root, project, queue, scope, back) {
   refreshUnsent(a);
   refreshPending(a);
   setQueueOpen(a.queue, a.float, queueOpenAtStart(Boolean(window.matchMedia?.(MEDIUM_QUERY).matches)));   // on a narrower screen it opens over the canvas
+  followWidth(a.queue, a.float, window.matchMedia?.(MEDIUM_QUERY));
   const first = scope.image ? items.findIndex((i) => i.id === scope.image) : -1;
   go(a, first >= 0 ? first : 0);
   loadRest(a);
@@ -280,8 +283,13 @@ function imageAnnouncement(a, item, cls) {
   return `${item.name}, ${place}, ${cls ? t('annotator.announce_class', { name: cls }) : t('annotator.announce_no_class')}`;
 }
 
-/** Asks how many linked images changed here and were not sent to CVAT (local only), and shows the badge. */
-async function refreshUnsent(a) {
+/**
+ * Asks how many linked images changed here and were not sent to CVAT (local only), and shows the badge (the label and
+ * review screens).
+ * @param {any} a The state of the screen.
+ * @returns {Promise<void>} Once shown (a failed read hides the badge).
+ */
+export async function refreshUnsent(a) {
   const asked = (a.unsentAsked = (a.unsentAsked || 0) + 1);
   try {
     const data = await api('GET', `/projects/${a.project.id}/sync/cvat/unsent`);
@@ -478,18 +486,27 @@ async function reload(a) {
   }
 }
 
-/** Undo or redo the last change, and show its image. */
-async function travel(a, way) {
+/**
+ * Undoes or redoes the last change, and shows its image (the label and review screens).
+ * @param {any} a The state of the screen.
+ * @param {'undo'|'redo'} way Which.
+ * @param {(a: any, at: number) => void} [show] How the screen goes to an image (default: this screen's).
+ * @returns {Promise<void>} Once done.
+ */
+export async function travel(a, way, show = go) {
   a.shapes?.flush();
   const id = way === 'undo' ? await a.session.undo() : await a.session.redo();
   a.float.setUndo(a.session.canUndo(), a.session.canRedo());   // the save reported before the change moved to the other list
   if (!id) return;
   const at = a.items.findIndex((i) => i.id === id);
-  if (at >= 0 && at !== a.at) go(a, at);
+  if (at >= 0 && at !== a.at) show(a, at);
 }
 
-/** Shows or hides the queue column; on a wide screen the choice is kept for the next visit. */
-function toggleQueue(a) {
+/**
+ * Shows or hides the queue column; on a wide screen the choice is kept for the next visit.
+ * @param {any} a The state of the screen.
+ */
+export function toggleQueue(a) {
   setQueueOpen(a.queue, a.float, a.queue.element.hidden, { remember: !window.matchMedia?.(MEDIUM_QUERY).matches });
 }
 
@@ -500,8 +517,11 @@ function toggleNames(a) {
   toast(t(off ? 'annotator.names_off' : 'annotator.names_on'), 'info', 2500);
 }
 
-/** Opens the list of shortcuts. */
-function openHelp(a) {
+/**
+ * Opens the list of shortcuts.
+ * @param {any} a The state of the screen (its `keys`).
+ */
+export function openHelp(a) {
   const dialog = helpDialog(a.keys.list(), a.keys);
   document.body.append(dialog);
   openModal(dialog);

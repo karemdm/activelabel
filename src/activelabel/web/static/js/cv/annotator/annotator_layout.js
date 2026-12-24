@@ -38,6 +38,18 @@ export function setQueueOpen(queue, float, open, { remember = false, storage = u
 }
 
 /**
+ * Keeps the queue right when the window crosses the wide width: narrower, the queue would cover the canvas, so it
+ * closes; wider again, it opens as the person left it on a wide screen.
+ * @param {{element: HTMLElement}} queue The queue list.
+ * @param {{setQueueOpen: (open: boolean) => void}} float The floating bar.
+ * @param {MediaQueryList|undefined} media The query of a narrower screen (MEDIUM_QUERY).
+ * @param {import('../../shell/storage.js').Store} [storage] Where the choice is kept (default: localStorage).
+ */
+export function followWidth(queue, float, media, storage = undefined) {
+  media?.addEventListener?.('change', (e) => setQueueOpen(queue, float, queueOpenAtStart(e.matches, storage)));
+}
+
+/**
  * The keys of the view: 0 fits the image, F enters or leaves full screen.
  * @param {{fit: () => void, full: () => void}} o What they do.
  * @returns {import('../../shell/hotkeys.js').Binding[]} The bindings.

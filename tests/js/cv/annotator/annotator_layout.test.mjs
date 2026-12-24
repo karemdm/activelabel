@@ -58,3 +58,15 @@ test('area8 r2: undo and the two redo keys share one help row; + and − zoom', 
   for (const b of zoom) b.handler(new window.KeyboardEvent('keydown'));
   assert.deepEqual(done, ['undo', 'redo', 'redo', 1, -1]);
 });
+
+test('area8 r2: narrowing the window closes the queue that would cover the canvas; widening opens it again', () => {
+  localStorage.clear();
+  const media = new window.EventTarget();
+  const queue = { element: document.createElement('aside') };
+  const float = { setQueueOpen: () => {} };
+  l.followWidth(queue, float, /** @type {any} */ (media));
+  media.dispatchEvent(Object.assign(new window.Event('change'), { matches: true }));
+  assert.equal(queue.element.hidden, true);
+  media.dispatchEvent(Object.assign(new window.Event('change'), { matches: false }));
+  assert.equal(queue.element.hidden, false);
+});
