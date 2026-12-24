@@ -421,7 +421,7 @@ function listen(s) {
  *   picked (a selected polygon with a `model` or `score`), or null.
  * @param {(err: object) => Promise<boolean>} [o.ask] Asks for the consent to download (default: a dialog).
  * @returns {{panel: HTMLElement, setOn: (on: boolean) => void, imageChanged: () => void, classChanged: () => void, clear: () => boolean, close: () => void, state: SamState}}
- *   The tool: its panel (to place over the canvas) and its commands (`classChanged`: the panel names the new class).
+ *   The tool: its panel (placed at the top of the side panel) and its commands (`classChanged`: the panel names the new class).
  */
 export function createSamTool(o) {
   /** @type {SamState} */
