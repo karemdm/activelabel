@@ -31,6 +31,7 @@ class AcceptBody(Body):
         task: only the images of this task.
         job: with ``task``: only this job.
         round: only the images of this round of active learning.
+        ids: only these images (comma-separated, the images chosen in the gallery).
         model: only the pre-annotations of this model.
         label: only this class.
         dry_run: only count what would be accepted, change nothing.
@@ -40,6 +41,7 @@ class AcceptBody(Body):
     task: int | None = None
     job: int | None = None
     round: int | None = None
+    ids: str = ""
     model: str | None = None
     label: str | None = None
     dry_run: bool = False
@@ -53,6 +55,7 @@ class RejectBody(Body):
         task: only the images of this task.
         job: with ``task``: only this job.
         round: only the images of this round of active learning.
+        ids: only these images (comma-separated, the images chosen in the gallery).
         model: only the pre-annotations of this model.
         label: only this class.
         dry_run: only count what would be removed, change nothing.
@@ -62,23 +65,26 @@ class RejectBody(Body):
     task: int | None = None
     job: int | None = None
     round: int | None = None
+    ids: str = ""
     model: str | None = None
     label: str | None = None
     dry_run: bool = False
 
 
-def _scope(task: int | None, job: int | None, round: int | None = None) -> dict[str, Any]:
-    """The image-list filter of a task and job, or of a round.
+def _scope(task: int | None, job: int | None, round: int | None = None, ids: str = "") -> dict[str, Any]:
+    """The image-list filter of a task and job, of a round, or of the images chosen.
 
     Args:
         task: the task or None.
         job: the job or None.
         round: the round of active learning or None.
+        ids: comma-separated image ids, or "" for no such filter.
 
     Returns:
         The filter for :func:`filtered_ids`.
     """
-    return {k: v for k, v in (("task", task), ("job", job), ("round", round)) if v is not None}
+    wanted = {k: v for k, v in (("task", task), ("job", job), ("round", round)) if v is not None}
+    return {**wanted, "ids": ids} if ids else wanted
 
 
 def _suggested(state: AppState, project_id: int, models: list[str]) -> dict[str, float]:
@@ -107,6 +113,7 @@ def get_review(
     task: int | None = None,
     job: int | None = None,
     round: int | None = None,
+    ids: str = "",
     offset: int = Query(0, ge=0),
     limit: int = Query(PAGE, ge=1, le=MAX_PAGE),
     state: AppState = STATE,
@@ -121,6 +128,7 @@ def get_review(
         task: Only the images of this task.
         job: With ``task``: only this job.
         round: Only the images of this round of active learning.
+        ids: Only these images (comma-separated): the images chosen in the gallery.
         offset: The images of the queue to skip.
         limit: The most images returned.
         state: The shared state of the application.
@@ -135,12 +143,12 @@ def get_review(
         without one is left out), ``classes`` those of the project, ``task`` the project type.
     """
     project = state.project(project_id)
-    ids = filtered_ids(state, project_id, _scope(task, job, round))
+    scoped = filtered_ids(state, project_id, _scope(task, job, round, ids))
     found = load_annotations_readonly(state.store.dir(project_id))
     images = found.images if found else {}
     records = {r.id: r for r in state.manifest(project_id).all_readonly()}
     queue = []
-    for image_id in ids:
+    for image_id in scoped:
         item = review.queue_item(image_id, images.get(image_id, []))
         if item and image_id in records:
             queue.append(item)
@@ -180,7 +188,7 @@ def post_accept(project_id: int, body: AcceptBody, state: AppState = STATE) -> d
         ApiError: 400 for a refusal of :func:`activelabel.annotations.review.accept_above`.
     """
     state.project(project_id)
-    ids = filtered_ids(state, project_id, _scope(body.task, body.job, body.round))
+    ids = filtered_ids(state, project_id, _scope(body.task, body.job, body.round, body.ids))
     try:
         with nullcontext() if body.dry_run else state.idle(project_id):
             result = review.accept_above(
@@ -208,7 +216,7 @@ def post_reject(project_id: int, body: RejectBody, state: AppState = STATE) -> d
         ApiError: 400 for a refusal of :func:`activelabel.annotations.review.reject_below`.
     """
     state.project(project_id)
-    ids = filtered_ids(state, project_id, _scope(body.task, body.job, body.round))
+    ids = filtered_ids(state, project_id, _scope(body.task, body.job, body.round, body.ids))
     try:
         with nullcontext() if body.dry_run else state.idle(project_id):
             result = review.reject_below(

@@ -30,17 +30,46 @@ function positive(text) {
 }
 
 /** The screens of the project page the annotator may be opened from, and so "Back" may return to (`#<step>/<tab>`). */
-export const BACK_PLACES = ['images/tasks', 'annotations/annotate', 'annotations/preannotate'];
+export const BACK_PLACES = ['images/gallery', 'images/tasks', 'annotations/annotate', 'annotations/preannotate'];
+
+/** The parameters of the project page that "Back" must not bring back: they open an image or an editor once. */
+const ONE_SHOT = ['image', 'edit'];
 
 /**
- * Where "Back" goes: the screen the annotator was opened from, else the Gallery.
+ * The screen of the project page an address shows, as "Back" names it.
+ * @param {string} hash The hash of the project page (`#images`, `#images/tasks`).
+ * @returns {string} One of `BACK_PLACES`, or '' for another screen.
+ */
+export function placeOf(hash) {
+  const place = hash.replace(/^#/, '');
+  if (place === 'images') return 'images/gallery';
+  return BACK_PLACES.includes(place) ? place : '';
+}
+
+/**
+ * The query of the project page kept for "Back" (the filters, order and page of the gallery), without what opens
+ * an image once.
+ * @param {string} search The query of the project page, or the value of `back`.
+ * @returns {string} The query, with its `?`, or ''.
+ */
+export function backQuery(search) {
+  const q = new URLSearchParams(search);
+  for (const name of ONE_SHOT) q.delete(name);
+  const text = q.toString();
+  return text ? `?${text}` : '';
+}
+
+/**
+ * Where "Back" goes: the screen the annotator was opened from, with the filters it had (`back`), else the Gallery.
  * @param {number|string} projectId The project.
- * @param {string} search The query of the address (`?task=2&from=images/tasks`).
- * @returns {string} For example `/projects/3#images/tasks`.
+ * @param {string} search The query of the address (`?task=2&from=images/tasks`, `?ids=a&from=images/gallery&back=class%3Dcat`).
+ * @returns {string} For example `/projects/3#images/tasks` or `/projects/3?class=cat#images/gallery`.
  */
 export function backPath(projectId, search) {
-  const from = new URLSearchParams(search).get('from') || '';
-  return `/projects/${projectId}#${BACK_PLACES.includes(from) ? from : 'images'}`;
+  const q = new URLSearchParams(search);
+  const from = q.get('from') || '';
+  if (!BACK_PLACES.includes(from)) return `/projects/${projectId}#images`;
+  return `/projects/${projectId}${backQuery(q.get('back') || '')}#${from}`;
 }
 
 /**
@@ -188,9 +217,10 @@ export function withImage(href, imageId) {
  *   (every image when empty; a job needs its task; a round or a list of chosen images stands alone) and the image to open first.
  * @param {boolean} [review] True for the review of pre-annotations.
  * @param {string} [from] The screen it is opened from (one of `BACK_PLACES`), where "Back" returns to.
+ * @param {string} [back] The query of that screen (its filters), kept for "Back".
  * @returns {string} For example `/projects/3/annotate?task=2&job=1`.
  */
-export function annotatorPath(projectId, scope = {}, review = false, from = '') {
+export function annotatorPath(projectId, scope = {}, review = false, from = '', back = '') {
   const q = new URLSearchParams();
   if (scope.ids && scope.ids.length) q.set('ids', scope.ids.slice(0, MAX_IDS).join(','));
   else if (scope.round) q.set('round', String(scope.round));
@@ -201,6 +231,8 @@ export function annotatorPath(projectId, scope = {}, review = false, from = '') 
   if (scope.image) q.set('image', scope.image);
   if (review) q.set('mode', 'review');
   if (BACK_PLACES.includes(from)) q.set('from', from);
+  const kept = BACK_PLACES.includes(from) ? backQuery(back).slice(1) : '';
+  if (kept) q.set('back', kept);
   const query = q.toString();
   return `/projects/${projectId}/annotate${query ? `?${query}` : ''}`;
 }

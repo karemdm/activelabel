@@ -114,6 +114,17 @@ test('Back returns to the screen the annotator was opened from, else to the Gall
   assert.equal(q.backPath(3, ''), '/projects/3#images');
 });
 
+test('"Back" to the gallery keeps its filters, order and page, without what opens an image', () => {
+  const path = q.annotatorPath(3, { ids: ['a1'] }, false, 'images/gallery', '?class=cat&page=2&image=x');
+  assert.equal(path, '/projects/3/annotate?ids=a1&from=images%2Fgallery&back=class%3Dcat%26page%3D2');
+  assert.equal(q.backPath(3, path.split('?')[1]), '/projects/3?class=cat&page=2#images/gallery');
+  assert.equal(q.annotatorPath(3, {}, false, 'evil', '?class=cat'), '/projects/3/annotate', 'no place, no filters');
+  assert.equal(q.backPath(3, '?back=class%3Dcat'), '/projects/3#images', 'filters without a place are dropped');
+  assert.equal(q.placeOf('#images'), 'images/gallery');
+  assert.equal(q.placeOf('#images/tasks'), 'images/tasks');
+  assert.equal(q.placeOf('#curation'), '');
+});
+
 test('#1806: an image with a suggestion still to review is not labelled, even with an accepted class', () => {
   const half = { id: 'h', name: 'h.png', classes: ['cat'], labels: 1, suggestions: 97 };
   assert.equal(q.isLabelled(half), false);

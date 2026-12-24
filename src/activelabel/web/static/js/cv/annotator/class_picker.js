@@ -13,7 +13,7 @@ import { fold } from '../../shell/search.js';
 import { readJson, writeJson } from '../../shell/storage.js';
 
 /** How many classes have a number key (1 to 9). */
-export const KEYED = 9;
+const KEYED = 9;
 /** How many recent classes the picker shows. */
 export const RECENT_MAX = 3;
 const RECENT_KEY = 'al-recent-classes:';

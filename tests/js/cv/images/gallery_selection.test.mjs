@@ -57,7 +57,7 @@ test('#1678: the selection opens in the annotator (a link with those images), an
   const step = makeStep(['a', 'b', 'c'], 10);
   drawSelection(step);
   const link = step.selActions.querySelector('#gallery-annotate');
-  assert.equal(link.getAttribute('href'), '/projects/3/annotate?ids=a%2Cb%2Cc');
+  assert.equal(link.getAttribute('href'), '/projects/3/annotate?ids=a%2Cb%2Cc&from=images%2Fgallery', '"Back" returns to the gallery');
   assert.ok(link.classList.contains('primary'));
   assert.ok(!step.selActions.querySelector('#gallery-edit').classList.contains('primary'));
 });

@@ -37,7 +37,7 @@ function paintButton(button, on) {
  * @param {HTMLElement|null} button The button to draw again.
  * @param {Document} [doc] The document.
  */
-export function enterFull(root, button, doc = document) {
+function enterFull(root, button, doc = document) {
   root.setAttribute(FULL_ATTRIBUTE, '');
   paintButton(button, true);
   const page = doc.documentElement;
@@ -50,7 +50,7 @@ export function enterFull(root, button, doc = document) {
  * @param {HTMLElement|null} button The button to draw again.
  * @param {Document} [doc] The document.
  */
-export function leaveFull(root, button, doc = document) {
+function leaveFull(root, button, doc = document) {
   root.removeAttribute(FULL_ATTRIBUTE);
   paintButton(button, false);
   if (doc.fullscreenElement && typeof doc.exitFullscreen === 'function') doc.exitFullscreen().catch(() => undefined);
@@ -62,7 +62,7 @@ export function leaveFull(root, button, doc = document) {
  * @param {HTMLElement|null} button The button to draw again.
  * @param {Document} [doc] The document.
  */
-export function toggleFull(root, button, doc = document) {
+function toggleFull(root, button, doc = document) {
   if (isFull(root)) leaveFull(root, button, doc);
   else enterFull(root, button, doc);
 }
@@ -74,7 +74,7 @@ export function toggleFull(root, button, doc = document) {
  * @param {KeyboardEvent} event The key.
  * @param {Document} doc The document.
  */
-export function leaveOnFreeEscape(root, button, event, doc) {
+function leaveOnFreeEscape(root, button, event, doc) {
   if (!event.defaultPrevented && isFull(root) && !doc.querySelector('dialog[open]')) leaveFull(root, button, doc);
 }
 

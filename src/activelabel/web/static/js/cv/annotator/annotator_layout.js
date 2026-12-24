@@ -6,7 +6,7 @@ import { t } from '../../shell/i18n.js';
 import { readItem, removeItem, writeItem } from '../../shell/storage.js';
 
 /** Where the choice "queue closed" of a wide screen is kept. */
-export const QUEUE_KEY = 'al-annotator-queue';
+const QUEUE_KEY = 'al-annotator-queue';
 
 /**
  * Whether the queue is open when the screen starts.

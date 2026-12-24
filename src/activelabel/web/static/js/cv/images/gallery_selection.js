@@ -43,7 +43,7 @@ function annotateAction(step, n) {
   if (n > MAX_IDS) {
     return el('button', { type: 'button', class: 'btn small primary', id: 'gallery-annotate', disabled: true, title: t('cur.annotate_max', { max: MAX_IDS }) }, t('lightbox.annotate'));
   }
-  return el('a', { class: 'btn small primary', id: 'gallery-annotate', href: annotatorPath(step.projectId, { ids: [...step.grid.selected] }) }, t('lightbox.annotate'));
+  return el('a', { class: 'btn small primary', id: 'gallery-annotate', href: annotatorPath(step.projectId, { ids: [...step.grid.selected] }, false, 'images/gallery', window.location.search) }, t('lightbox.annotate'));
 }
 /** Selects every image of the gallery filter, on every page (one request for the ids, #855).
  *  @param {ImagesStep} step */
