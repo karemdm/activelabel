@@ -28,6 +28,9 @@ FORMAT_VERSION = 3  # version of the stored data this code writes (see activelab
 # Read by older code as ``cls(**data)`` (project.json) or as a map whose every key is data (links.json, the
 # pulled labels of an edit session): one more key would break it, so these carry no format_version.
 UNVERSIONED_FILES = frozenset({"project.json", "links.json", "pulled.json"})
+#: File of a numbered store (dataset versions, runs, models) that keeps the next number: numbers are never
+#: reused, even after a delete.
+COUNTER_FILE = "counter.json"
 MAX_CACHED_READS = 64  # results of :func:`cached_read` and :func:`cached_build` kept (the last used)
 #: A file changed less than this long before it is read is not kept by :func:`cached_read`: two writes in the
 #: same tick of the file clock, of the same size, would look unchanged.
@@ -196,6 +199,30 @@ def read_json(path: Path, default: Any = None) -> Any:
     if isinstance(data, dict):
         data.pop(FORMAT_KEY, None)
     return data
+
+
+def next_number(folder: Path, taken: Sequence[int]) -> int:
+    """The number a new entry of a numbered store gets: past the counter and past every entry on disk.
+
+    Args:
+        folder: the folder of the store (it holds :data:`COUNTER_FILE`).
+        taken: the numbers of the entries on disk.
+
+    Returns:
+        The new number (1 for an empty store).
+    """
+    counter = int((read_json(folder / COUNTER_FILE, {}) or {}).get("next", 1))
+    return max([counter, *[n + 1 for n in taken]])
+
+
+def keep_number(folder: Path, number: int) -> None:
+    """Move the counter of a numbered store past a number that is now used.
+
+    Args:
+        folder: the folder of the store.
+        number: the number just given out.
+    """
+    write_json(folder / COUNTER_FILE, {"next": number + 1})
 
 
 def damaged(path: Path, problem: str) -> DamagedFile:

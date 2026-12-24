@@ -21,7 +21,7 @@ from typing import Any
 from activelabel.core.constants import UNFINISHED
 from activelabel.core.errors import CodedError, RecordNotFound
 from activelabel.core.locks import folder_lock_registry
-from activelabel.core.storage import file_sha256, now, read_json, write_json
+from activelabel.core.storage import file_sha256, keep_number, next_number, now, read_json, write_json
 from activelabel.datasets.plan import common_count
 from activelabel.datasets.store import DatasetNotFound, DatasetStore
 from activelabel.training.catalog.public_models import get_public
@@ -186,12 +186,10 @@ class ModelStore:
         Returns:
             The new number and its (empty) folder; the counter is moved past it.
         """
-        counter_file = self.dir / "counter.json"
-        counter = int((read_json(counter_file, {}) or {}).get("next", 1))
-        number = max([counter, *[n + 1 for n in self._numbers()]])
+        number = next_number(self.dir, self._numbers())
         folder = self.path(number)
         folder.mkdir(parents=True)
-        write_json(counter_file, {"next": number + 1})
+        keep_number(self.dir, number)
         return number, folder
 
     def _first_is_current(self, number: int) -> None:

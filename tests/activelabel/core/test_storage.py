@@ -219,3 +219,11 @@ def test_read_json_object_gives_an_empty_object_for_no_file_or_another_shape(tmp
     assert storage.read_json_object(path) == {}
     path.write_text('{"a": 1}', encoding="utf-8")
     assert storage.read_json_object(path) == {"a": 1}
+
+
+def test_next_number_is_past_the_counter_and_the_entries_on_disk(tmp_path):
+    assert storage.next_number(tmp_path, []) == 1
+    assert storage.next_number(tmp_path, [1, 4]) == 5
+    storage.keep_number(tmp_path, 7)  # entry 7 was deleted afterwards: its number is not given again
+    assert storage.next_number(tmp_path, [1, 4]) == 8
+    assert storage.read_json(tmp_path / storage.COUNTER_FILE) == {"next": 8}
