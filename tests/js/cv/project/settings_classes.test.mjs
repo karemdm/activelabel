@@ -9,15 +9,14 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 
-const { SEARCH_FROM, classesSection, isTaken, takenBy } = await import('../../../../src/activelabel/web/static/js/cv/project/settings_classes.js');
+const { SEARCH_FROM, classesSection, takenBy } = await import('../../../../src/activelabel/web/static/js/cv/project/settings_classes.js');
 
 setMessages({ 'ps.classes_heading_one': '{n} class', 'ps.classes_heading_other': '{n} classes', 'ps.new_class': 'New class', 'ps.add': 'Add', 'ps.search': 'Search', 'ps.none': 'None', 'ps.no_match': 'No match', 'ps.showing': 'Showing {n} of {total}', 'ps.show_more': 'Show more',
   'error.class_exists': '{name} exists', 'ps.classes_title': 'Classes', 'ps.color_of': 'Color of {name}', 'ps.name_of': 'Name {name}', 'ps.handle': 'H {name}', 'ps.menu': 'M {name}' }, 'en');
 
 test('a name is taken when another class has it, letter case ignored', () => {
-  assert.equal(isTaken(['Cat', 'dog'], 'cat'), true);
-  assert.equal(isTaken(['Cat', 'dog'], 'cat', 'Cat'), false);
-  assert.equal(isTaken(['Cat'], 'bird'), false);
+  assert.equal(takenBy(['Cat', 'dog'], 'cat'), 'Cat');
+  assert.equal(takenBy(['Cat', 'dog'], 'cat', 'Cat'), undefined, 'the class being renamed does not count');
   assert.equal(takenBy(['Pug', 'dog'], 'pug'), 'Pug', 'the error names the class that exists, not the text typed');
   assert.equal(takenBy(['Pug'], 'cat'), undefined);
 });

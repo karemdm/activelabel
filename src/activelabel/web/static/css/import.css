@@ -33,9 +33,8 @@
 .ok-title .icon { color: var(--success-text); }
 .result-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--space-3) var(--space-6); margin: var(--space-4) 0; }
 .result-facts > div { display: block; }  /* label above value, every cell aligned to the left */
-.result-facts dd { text-align: left; }
 .result-facts dt { color: var(--text-secondary); font-size: var(--text-sm); }
-.result-facts dd { margin: 0; font-weight: 600; }
+.result-facts dd { margin: 0; font-weight: 600; text-align: left; }
 .origin-badge { background: var(--bg-sunken); }
 .origin-badge:focus-visible { outline: 3px solid var(--border-focus); outline-offset: 2px; }
 @media (max-width: 767px) {

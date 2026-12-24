@@ -65,16 +65,6 @@ export function ringsBox(rings) {
 }
 
 /**
- * The labels with the rings of one label replaced (its box follows them; every other field is kept).
- * @template {PolygonLabel} L
- * @param {L[]} labels The labels of the image.
- * @param {number} place The place of the label.
- * @param {Ring[]} rings The new rings.
- * @returns {L[]} The new list.
- */
-export const withRings = (labels, place, rings) => labels.map((lb, i) => (i === place ? { ...lb, polygons: rings, bbox: ringsBox(rings) } : lb));
-
-/**
  * The rings moved by a relative distance, kept whole on the image.
  * @param {Ring[]} rings The rings.
  * @param {number} dx How far to the right.
@@ -142,31 +132,6 @@ export function insertVertex(rings, ring, index, x, y) {
  * @returns {Ring[]} The new rings (empty when none is left).
  */
 export const removeVertex = (rings, ring, index) => rings.map((r, i) => (i === ring ? r.filter((_, j) => j !== index) : r)).filter((r) => r.length >= MIN_POINTS);
-
-/**
- * The labels without one vertex of a polygon; the label goes when no ring is left.
- * @template {PolygonLabel} L
- * @param {L[]} labels The labels of the image.
- * @param {number} place The place of the label.
- * @param {number} ring The place of the ring.
- * @param {number} index The place of the vertex.
- * @returns {L[]} The new list.
- */
-export function withoutVertex(labels, place, ring, index) {
-  const rings = removeVertex(/** @type {Ring[]} */ (labels[place].polygons), ring, index);
-  return rings.length ? withRings(labels, place, rings) : labels.filter((_, i) => i !== place);
-}
-
-/**
- * The labels with a vertex added to a polygon.
- * @template {PolygonLabel} L
- * @param {L[]} labels The labels of the image.
- * @param {number} place The place of the label.
- * @param {number} ring The place of the ring.
- * @param {number} index The place of the vertex the edge starts at.
- * @returns {L[]} The new list (the new vertex is at `index + 1`, in the middle of the edge).
- */
-export const withInsertedVertex = (labels, place, ring, index) => withRings(labels, place, insertVertex(/** @type {Ring[]} */ (labels[place].polygons), ring, index));
 
 /**
  * The labels with a new polygon of a class added at the end (a plain label: no track, score or model).
