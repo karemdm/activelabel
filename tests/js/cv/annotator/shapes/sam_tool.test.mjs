@@ -1,0 +1,140 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body></body></html>');
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, HTMLElement: window.HTMLElement })) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const { createSamTool } = await import('../../../../../src/activelabel/web/static/js/cv/annotator/shapes/sam_tool.js');
+
+const MASKS = [1, 4, 9].map((n) => ({ mask: { size: [10, 10], counts: [0, n, 100 - n] }, score: n / 10, area: n / 100 }));
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+/** A tool on a stand-in canvas (200 × 100 px on screen) with a stand-in server. */
+function make({ ready = true, consent = false, answer = true } = {}) {
+  const element = document.createElement('div');
+  document.body.append(element);
+  const layers = { labels: document.createElement('div'), suggestions: document.createElement('div') };
+  for (const layer of Object.values(layers)) { element.append(layer); layer.getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 100 }); }
+  const calls = [];
+  const committed = [];
+  let asked = consent;
+  const api = {
+    prepare: async (images, given) => {
+      calls.push(['prepare', images, given]);
+      if (asked && !given) throw Object.assign(new Error('consent'), { code: 'sam_consent_required', params: { weights_mb: 156, licence: 'Apache-2.0', packages: [] } });
+      return { ready: Object.fromEntries(images.map((id) => [id, ready])), job: ready ? {} : { status: 'running', job: 'j1' } };
+    },
+    decode: async (image, prompt) => { calls.push(['decode', image, structuredClone(prompt)]); return { candidates: MASKS, best: 2 }; },
+    outline: async (mask, simplify) => { calls.push(['outline', mask, simplify]); return { objects: [{ polygons: [[[0, 0], [0.1, 0], [0.1, 0.1]]], holes: [] }] }; },
+    close: async () => { calls.push(['close']); },
+  };
+  const tool = createSamTool({
+    canvas: { element, layer: (name) => layers[name] }, api, image: () => 'img1', upcoming: () => ['img1', 'img2', 'img3', 'img4'],
+    currentClass: () => 'dog', labels: () => [], commit: (labels) => committed.push(labels), ask: async () => { asked = false; return answer; },
+  });
+  element.append(tool.panel);
+  return { tool, element, layers, calls, committed };
+}
+const press = (target, type, x, y, button = 0, extra = {}) => {
+  const event = new window.MouseEvent(type, { bubbles: true, cancelable: true, button, clientX: x, clientY: y, ...extra });
+  Object.defineProperty(event, 'pointerId', { value: 1 });
+  target.dispatchEvent(event);
+};
+const key = (k) => window.dispatchEvent(new window.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+
+test('#1666: the tool prepares the image and the next two, a click asks for candidates and Enter keeps the chosen one', async () => {
+  const { tool, element, layers, calls, committed } = make();
+  tool.setOn(true);
+  await settle();
+  assert.deepEqual(calls[0], ['prepare', ['img1', 'img2', 'img3'], false]);
+  assert.equal(element.classList.contains('is-sam'), true);
+  press(element, 'pointerdown', 100, 50);
+  press(window, 'pointerup', 100, 50);
+  await settle();
+  assert.deepEqual(calls[1], ['decode', 'img1', { points: [[0.5, 0.5, 1]], box: null }]);
+  assert.equal(tool.panel.querySelectorAll('.sam-thumb').length, 3);
+  assert.equal(tool.state.chosen, 2, 'the best candidate is chosen');
+  assert.ok(layers.suggestions.querySelector('.sam-preview') && layers.suggestions.querySelector('.sam-point'));
+  key('.');
+  assert.equal(tool.state.chosen, 0, '. goes to the next one, round');
+  key(',');
+  assert.equal(tool.state.chosen, 2);
+  key('Enter');
+  await settle();
+  assert.deepEqual(calls[2], ['outline', MASKS[2].mask, 0.004]);
+  assert.equal(committed.length, 1, 'one change for all the polygons');
+  assert.equal(committed[0][0].label, 'dog');
+  assert.equal(tool.state.points.length, 0, 'the prompt goes once kept');
+});
+
+test('#1666: right click or Alt + click is a point outside, Backspace takes the last point back and Esc lets all go', async () => {
+  const { tool, element, calls } = make();
+  tool.setOn(true);
+  await settle();
+  press(element, 'pointerdown', 20, 20, 2);
+  press(window, 'pointerup', 20, 20, 2);
+  press(element, 'pointerdown', 40, 20, 0, { altKey: true });
+  press(window, 'pointerup', 40, 20, 0, { altKey: true });
+  await settle();
+  assert.deepEqual(tool.state.points.map((p) => p[2]), [0, 0]);
+  key('Backspace');
+  await settle();
+  assert.deepEqual(calls.at(-1), ['decode', 'img1', { points: [[0.1, 0.2, 0]], box: null }]);
+  key('Escape');
+  assert.equal(tool.state.points.length, 0);
+  assert.equal(tool.state.candidates.length, 0);
+});
+
+test('#1666: a drag of more than 4 px is a box', async () => {
+  const { tool, element, calls } = make();
+  tool.setOn(true);
+  await settle();
+  press(element, 'pointerdown', 20, 10);
+  press(window, 'pointermove', 120, 60);
+  press(window, 'pointerup', 120, 60);
+  await settle();
+  assert.deepEqual(calls.at(-1), ['decode', 'img1', { points: [], box: [0.1, 0.1, 0.6, 0.6] }]);
+});
+
+test('#1666: nothing is downloaded before the consent, and an image still being prepared is not decoded', async () => {
+  const { tool, element, calls } = make({ consent: true, ready: false });
+  tool.setOn(true);
+  await settle();
+  await settle();
+  assert.deepEqual(calls.map((c) => c[2]), [false, true], 'asked again with the consent once confirmed');
+  assert.equal(tool.state.phase, 'preparing');
+  assert.equal(tool.panel.querySelector('.sam-status').textContent, 'shapes.sam_preparing');
+  press(element, 'pointerdown', 100, 50);
+  press(window, 'pointerup', 100, 50);
+  await settle();
+  assert.equal(calls.filter((c) => c[0] === 'decode').length, 0);
+  tool.setOn(false);
+  tool.close();
+});
+
+test('#1666: a refused consent leaves the tool waiting, with nothing asked again', async () => {
+  const { tool, calls } = make({ consent: true, answer: false });
+  tool.setOn(true);
+  await settle();
+  await settle();
+  assert.equal(tool.state.phase, 'consent');
+  assert.equal(calls.length, 1);
+  tool.close();
+});
+
+test('#1666: on a prepared image the next ones not prepared yet are still asked for, and nothing once all are', async () => {
+  const { tool, calls } = make();
+  tool.setOn(true);
+  await settle();
+  assert.deepEqual(calls.map((c) => c[1]), [['img1', 'img2', 'img3']]);
+  tool.imageChanged();
+  await settle();
+  assert.deepEqual(calls.at(-1), ['prepare', ['img1', 'img4'], false], 'img4 is the next one not prepared');
+  assert.equal(tool.state.phase, 'ready', 'the image on screen is used meanwhile');
+  tool.imageChanged();
+  await settle();
+  assert.equal(calls.length, 2, 'all prepared: no request');
+  tool.close();
+});

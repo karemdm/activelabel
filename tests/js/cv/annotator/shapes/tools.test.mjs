@@ -74,7 +74,7 @@ test('#1424: B picks the box tool and Ctrl+D copies the selected shape', () => {
   const b = tools.toolBindings((id) => picked.push(id)).find((x) => x.codes[0] === 'KeyB');
   b.handler();
   assert.deepEqual(picked, ['box']);
-  assert.deepEqual(tools.TOOLS.map((x) => x.id), ['select', 'box', 'point', 'polygon', 'hole']);
+  assert.deepEqual(tools.TOOLS.map((x) => x.id), ['select', 'box', 'point', 'polygon', 'hole', 'sam']);
   let copied = 0;
   const dup = tools.shapeBindings({ nudge() {}, remove() {}, select() {}, duplicate: () => { copied += 1; } }).find((x) => x.id === 'shapes.duplicate');
   assert.equal(dup.mod, true);
@@ -103,7 +103,7 @@ test('#1425: the tools follow the project type, and a pose editor adds H, N and 
 });
 
 test('#1426, #1662: the Polygon tool is for segmentation projects (P), and a polygon editor adds I (add a vertex) to the keys', () => {
-  assert.deepEqual(tools.toolsFor('segmentation').map((x) => x.id), ['select', 'polygon', 'hole']);
+  assert.deepEqual(tools.toolsFor('segmentation').map((x) => x.id), ['select', 'polygon', 'hole', 'sam']);
   const picked = [];
   tools.toolBindings((id) => picked.push(id), tools.toolsFor('segmentation')).find((x) => x.codes[0] === 'KeyP').handler();
   assert.deepEqual(picked, ['polygon']);

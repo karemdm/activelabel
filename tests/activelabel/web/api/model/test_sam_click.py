@@ -36,7 +36,7 @@ def test_the_overview_lists_what_each_model_needs(client):
 
 
 def test_prepare_asks_for_consent_before_any_download(client):
-    test_client, _, calls = client
+    test_client, state, calls = client
     refused = test_client.post(f"{URL}/prepare", json={"images": ["i1"], "model": "mobilesam"})
     body = refused.json()
     assert refused.status_code == 409 and body["code"] == "sam_consent_required" and calls == []
@@ -44,6 +44,11 @@ def test_prepare_asks_for_consent_before_any_download(client):
     ok = test_client.post(f"{URL}/prepare", json={"images": ["i1", "i2"], "consent": True, "device": "cpu"})
     assert ok.status_code == 200 and calls == [("prepare", ["i1", "i2"], "sam2.1-tiny", "cpu")]
     assert test_client.post(f"{URL}/prepare", json={"images": ["i1"], "model": "sam9"}).status_code == 400
+    cached = sam_click.cache_path(state.settings.workspace, sam_click.get_model("mobilesam"), 1, "i1")
+    cached.parent.mkdir(parents=True)
+    cached.write_bytes(b"x")
+    again = test_client.post(f"{URL}/prepare", json={"images": ["i1"], "model": "mobilesam"})
+    assert again.status_code == 200, "#1666: a cached image skips the check of the environment"
     assert test_client.post(f"{URL}/prepare", json={"images": []}).status_code == 422
 
 

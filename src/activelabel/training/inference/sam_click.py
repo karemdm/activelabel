@@ -352,6 +352,35 @@ def lifecycle(project_dir: Path) -> ToolJob:
 current = partial(tool_state, lifecycle)
 
 
+def settled(
+    runner: TrainingRunner,
+    project_dir: Path,
+    workspace: Path,
+    model: ClickModel,
+    project_id: int,
+    image_ids: list[str],
+) -> bool:
+    """Whether a prepare can skip the check of the environment: the images are cached, or a job is on them.
+
+    Reading the packages of the environment takes seconds, so the annotator would wait that long on each image
+    and each poll; a cached image or an encoding already running proves the check passed before.
+
+    Args:
+        runner: the training runner.
+        project_dir: folder of the project.
+        workspace: the workspace folder.
+        model: the model.
+        project_id: id of the project.
+        image_ids: the images asked for.
+
+    Returns:
+        True when nothing new has to be downloaded or installed for this request.
+    """
+    if all(cache_path(workspace, model, project_id, i).is_file() for i in image_ids):
+        return True
+    return current(runner, project_dir).get("status") in ACTIVE
+
+
 def needs(runner: TrainingRunner, workspace: Path, model: ClickModel) -> dict[str, Any]:
     """What must be downloaded or installed before a model can run.
 

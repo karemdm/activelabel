@@ -42,6 +42,8 @@ import { imageFileUrl, imageThumbUrl } from '../cv/common/image_urls.js';
 import { isPrediction } from '../cv/common/labels.js';
 import { segModeOf } from '../cv/common/seg_mode.js';
 import { createShapeEditor } from '../cv/annotator/shapes/shape_editor.js';
+import { samApi } from '../cv/annotator/shapes/sam_api.js';
+import { createSamTool } from '../cv/annotator/shapes/sam_tool.js';
 import { RESIZE_LIST, followSelection, toolBar, toolBindings, toolsFor } from '../cv/annotator/shapes/tools.js';
 
 /** The project types the screen labels: a class per image, boxes, polygons, or poses. */
@@ -153,7 +155,7 @@ function build(root, project, queue, scope, back) {
   a.tag = el('div', { class: 'annot-tag' });   // not live: the announcement of the image says its class (#2061)
   a.announce = el('p', { class: 'sr-only', role: 'status', 'aria-live': 'polite' });
   a.tag.hidden = Boolean(a.shapes);
-  const stage = el('section', { class: 'annot-stage', 'aria-label': t('annotator.canvas') }, a.canvas.element, a.meta, a.tag, a.announce, a.shapes?.notice ?? null, a.shapes?.status ?? null, a.float.element);
+  const stage = el('section', { class: 'annot-stage', 'aria-label': t('annotator.canvas') }, a.canvas.element, a.meta, a.tag, a.announce, a.shapes?.notice ?? null, a.shapes?.status ?? null, a.sam?.panel ?? null, a.float.element);
   const body = el('div', { class: 'annot-body' });
   a.splitter = createSplitter({ layout: body });
   fill(body, a.queue.element, a.tools?.element ?? null, stage, a.splitter.element, a.panel.element);
@@ -186,6 +188,11 @@ function addPoints(a) {
 /** The shape layer of a segmentation project: the polygons on the canvas and the tool column. */
 function addPolygons(a) {
   a.shapes = createPolygonEditor({ canvas: a.canvas, classes: a.project.classes, colors: () => a.project.class_colors, semantic: segModeOf(a.project) === 'semantic', onChange: (labels, id) => { if (id) a.session.save(id, labels); drawShapes(a); }, onSelect: (place) => selectBox(a, place), currentClass: () => a.cls ?? a.project.classes[0] ?? null });
+  a.sam = createSamTool({
+    canvas: a.canvas, api: samApi(a.project.id), image: () => a.items[a.at]?.id ?? null, upcoming: () => a.items.slice(a.at + 1).map((i) => i.id),
+    currentClass: () => a.cls ?? a.project.classes[0] ?? null, labels: () => a.shapes.labels(), commit: (labels) => a.shapes.add(labels),
+  });
+  window.addEventListener('pagehide', () => a.sam.close());
   addTools(a);
 }
 
@@ -200,6 +207,7 @@ function pickTool(a, id) {
   id = a.tool;
   a.tools.setCurrent(id);
   a.shapes.setTool(id);
+  a.sam?.setOn(id === 'sam');
   a.keyDraw?.toolChanged();
 }
 
@@ -314,6 +322,7 @@ async function go(a, at) {
   history.replaceState(null, '', withImage(location.href, item.id));
   setPageTitle(() => `${item.name} · ${a.project.name} · ${t('app.name')}`);
   a.shapes?.show([], { key: item.id });
+  a.sam?.imageChanged();
   drawShapes(a);
   drawQueue(a);
   try {

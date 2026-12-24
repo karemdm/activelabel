@@ -408,8 +408,10 @@ function listen(s) {
  *   remove: () => boolean, removePose: () => boolean, insertVertex: () => boolean, setClass: (name: string) => boolean,
  *   setEditable: (on: boolean) => void, editable: () => boolean, setZoom: (zoom: number) => void, flush: () => void,
  *   labels: () => object[], setTool: (id: string) => void, tool: () => string, duplicate: () => boolean, cancel: () => boolean,
+ *   add: (labels: object[]) => void,
  * }} The editor: `notice` and `status` (to place over the canvas) and its commands; those that act on the selection
- *   say whether they did anything.
+ *   say whether they did anything; `add` hands over labels made elsewhere (Segment by click) as one change and selects the
+ *   last one.
  */
 export function createPolygonEditor({ canvas, classes, colors = () => ({}), onChange, onSelect = () => {}, look = () => ({}), currentClass = () => null, semantic = false }) {
   /** @type {PolygonEditorState} */
@@ -444,5 +446,6 @@ export function createPolygonEditor({ canvas, classes, colors = () => ({}), onCh
     tool: () => s.tool,
     duplicate: () => duplicate(s),
     cancel: () => s.drawer.cancel(),
+    add: (labels) => { flush(s); commit(s, labels); select(s, labels.length - 1); },
   };
 }
