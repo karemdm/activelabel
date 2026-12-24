@@ -3,7 +3,7 @@
  * help), the queue list, the floating bar over the canvas (the queue button, the place, zoom, full screen, undo), the
  * side panel (the tabs Classes, Shapes and Info, #1661), the conflict notice and the bottom bar of a phone. Each part is built once and updated with its own `set...`
  * functions; the page (pages/annotator.js) wires them. */
-import { menuButton } from '../../shell/dialogs.js';
+import { menuButton, openModal } from '../../shell/dialogs.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { createPanelTabs } from './panel_tabs.js';
 import { createPositionField } from './position_field.js';
@@ -226,6 +226,32 @@ export function conflictNotice(onReload) {
   return el('div', { class: 'annot-notice', role: 'alert', hidden: true },
     icon('warning', 16), el('span', { class: 'annot-notice-text' }, t('annotator.conflict')),
     el('button', { type: 'button', class: 'btn small annot-reload', onclick: onReload }, t('annotator.reload')));
+}
+
+/**
+ * Asks what stays when a save was refused because the image changed somewhere else (#1668): the labels saved now or
+ * the ones of this screen. Closing it any other way (Esc, its X) keeps the saved ones, as nothing is overwritten.
+ * @param {{name: string, saved: number, mine: number}} o The image and how many labels each side has.
+ * @returns {Promise<'saved'|'mine'>} The choice.
+ */
+export function conflictDialog({ name, saved, mine }) {
+  return new Promise((resolve) => {
+    let choice = /** @type {'saved'|'mine'} */ ('saved');
+    const dlg = /** @type {HTMLDialogElement} */ (el('dialog', { class: 'dialog annot-conflict', 'aria-label': t('annotator.conflict_title') }));
+    const pick = (/** @type {'saved'|'mine'} */ value) => { choice = value; dlg.close(); };
+    const keep = el('button', { type: 'button', class: 'btn', 'data-act': 'saved', onclick: () => pick('saved') }, t('annotator.conflict_keep_saved'));
+    dlg.append(el('div', { class: 'dialog-body' },
+      el('h2', null, t('annotator.conflict_title')),
+      el('p', null, t('annotator.conflict_text', { name })),
+      el('ul', { class: 'annot-conflict-sides' },
+        el('li', null, tn('annotator.conflict_saved', saved)), el('li', null, tn('annotator.conflict_mine', mine))),
+      el('div', { class: 'form-actions' }, keep,
+        el('button', { type: 'button', class: 'btn primary', 'data-act': 'mine', onclick: () => pick('mine') }, t('annotator.conflict_use_mine')))));
+    dlg.addEventListener('close', () => { dlg.remove(); resolve(choice); });
+    document.body.append(dlg);
+    openModal(dlg);
+    keep.focus();   // Enter never sends over what another place saved
+  });
 }
 
 /**

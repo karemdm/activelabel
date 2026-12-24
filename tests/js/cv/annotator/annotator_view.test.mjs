@@ -6,6 +6,8 @@ const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url:
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, HTMLElement: window.HTMLElement, localStorage: window.localStorage })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
+window.HTMLDialogElement.prototype.showModal = function showModal() { this.setAttribute('open', ''); };
+window.HTMLDialogElement.prototype.close = function close() { this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 const v = await import('../../../../src/activelabel/web/static/js/cv/annotator/annotator_view.js');
 
@@ -236,4 +238,25 @@ test('#2201: the name of the project in the top bar is marked as the person\'s, 
   const named = [...bar.element.querySelectorAll('[translate="no"]')].map((n) => n.textContent);
   assert.deepEqual(named, ['Explore', 'Explore']);
   assert.equal(bar.element.querySelector('h1').hasAttribute('translate'), false);
+});
+
+test('#1668: the conflict dialog says both sides and gives the choice; closing it keeps the saved labels', async () => {
+  setMessages({
+    'annotator.conflict_title': 'This image changed elsewhere', 'annotator.conflict_text': '"{name}" was saved elsewhere.', 'annotator.conflict_saved_one': 'Saved now: {n} label',
+    'annotator.conflict_saved_other': 'Saved now: {n} labels', 'annotator.conflict_mine_one': 'On this screen: {n} label', 'annotator.conflict_mine_other': 'On this screen: {n} labels',
+    'annotator.conflict_keep_saved': 'Keep the saved one', 'annotator.conflict_use_mine': 'Use mine', 'common.close': 'Close',
+  }, 'en');
+  const asked = v.conflictDialog({ name: 'a.png', saved: 1, mine: 3 });
+  let dlg = document.querySelector('dialog.annot-conflict');
+  assert.match(dlg.textContent, /"a\.png" was saved elsewhere/);
+  assert.match(dlg.textContent, /Saved now: 1 label(?!s)/);
+  assert.match(dlg.textContent, /On this screen: 3 labels/);
+  assert.equal(document.activeElement, dlg.querySelector('[data-act="saved"]'));
+  dlg.querySelector('[data-act="mine"]').click();
+  assert.equal(await asked, 'mine');
+  assert.equal(document.querySelector('dialog.annot-conflict'), null);
+  const closed = v.conflictDialog({ name: 'a.png', saved: 0, mine: 1 });
+  dlg = document.querySelector('dialog.annot-conflict');
+  dlg.querySelector('[data-act="close"]').click();
+  assert.equal(await closed, 'saved');
 });

@@ -77,7 +77,14 @@ test('#1419: a 409 labels_changed overwrites nothing and waits for the image to 
   assert.equal(await session.retry(), false, 'a conflict is not sent again');
   const data = await session.read('a', true);
   assert.deepEqual(data.labels, [{ label: 'other' }]);
+  assert.equal(session.state(), 'conflict', 'reading the saved labels does not settle the conflict (#1668)');
+  assert.deepEqual(session.refused(), { id: 'a', labels: [{ label: 'cat' }] });
+  assert.equal(session.unsaved(), true);
+  const kept = await session.keepSaved();
+  assert.deepEqual(kept, { id: 'a', data: { labels: [{ label: 'other' }], revision: 'elsewhere' } });
+  assert.equal(session.refused(), null);
   assert.equal(session.state(), 'idle');
+  assert.equal(session.unsaved(), false);
   assert.equal(await session.save('a', [{ label: 'cat' }]), true);
 });
 
@@ -115,4 +122,36 @@ test('#1427: forget drops what was read, so the next read asks the server again'
   assert.equal((await s.read('a')).revision, 'r1');
   s.forget();
   assert.equal((await s.read('a')).revision, 'r2');
+});
+
+test('#1668: Use mine sends the refused labels with the revision saved now, as a change Undo takes back', async () => {
+  const fake = fakeApi();
+  const { session, states } = make(fake);
+  await session.read('a');
+  fake.store.a = { labels: [{ label: 'other' }], revision: 'elsewhere' };
+  assert.equal(await session.save('a', [{ label: 'cat' }]), false);
+  assert.equal(await session.keepMine(), true);
+  assert.deepEqual(fake.store.a.labels, [{ label: 'cat' }]);
+  assert.equal(fake.calls.at(-1), 'PUT a elsewhere');
+  assert.deepEqual(states.slice(-2), ['saving:a', 'saved:a']);
+  assert.equal(session.refused(), null);
+  assert.equal(await session.keepMine(), false, 'nothing refused: nothing sent');
+  assert.equal(await session.keepSaved(), null);
+  assert.equal(await session.undo(), 'a');
+  assert.deepEqual(fake.store.a.labels, [{ label: 'other' }], 'Undo puts back what the other place saved');
+});
+
+test('#1668: when the page is left the saves are sent with keepalive (a small body), and a running save counts as unsaved', async () => {
+  const fake = fakeApi();
+  const sent = [];
+  const call = (method, path, options = {}) => { sent.push(options.keepalive ?? null); return fake.call(method, path, options); };
+  const session = createSession({ projectId: 3, call });
+  const running = session.save('a', [{ label: 'cat' }]);
+  assert.equal(session.unsaved(), true);
+  await running;
+  assert.equal(session.unsaved(), false);
+  session.leave();
+  await session.save('a', [{ label: 'dog' }]);
+  await session.save('a', [{ label: 'x'.repeat(70000) }]);
+  assert.deepEqual(sent, [null, false, true, false], 'GET, a save before leaving, one after, one too large for keepalive');
 });

@@ -35,7 +35,7 @@ import { ANNOTATOR_TYPES, backPath, classCounts, classLabels, classOf, confirmed
 import { fiftyoneItems } from '../cv/annotator/annotator_fiftyone.js';
 import { neighbourItems } from '../cv/annotator/annotator_neighbours.js';
 import { createSession } from '../cv/annotator/annotator_session.js';
-import { bottomBar, conflictNotice, floatBar, helpDialog, queueList, sidePanel, topBar } from '../cv/annotator/annotator_view.js';
+import { bottomBar, conflictDialog, conflictNotice, floatBar, helpDialog, queueList, sidePanel, topBar } from '../cv/annotator/annotator_view.js';
 import { createPointEditor } from '../cv/annotator/shapes/point_editor.js';
 import { reviewPath, withMode } from '../cv/annotator/review_queue.js';
 import { createPolygonEditor } from '../cv/annotator/shapes/polygon_editor.js';
@@ -199,7 +199,8 @@ function addPolygons(a) {
     labels: () => a.shapes.labels(), selected: () => a.shapes.selected(), editable: () => a.shapes.editable(), currentClass: () => a.cls ?? a.project.classes[0] ?? null,
     commit: (labels, last) => { a.shapes.add(labels); a.shapes.select(last); },
   });
-  window.addEventListener('pagehide', () => a.sam.close());
+  window.addEventListener('pagehide', () => { a.sam.close(); leave(a); });
+  window.addEventListener('beforeunload', (event) => { if (a.session.unsaved()) event.preventDefault(); });
   addTools(a);
 }
 
@@ -410,7 +411,7 @@ function onState(a, state, id) {
   a.top.setSave(state);
   a.notice.hidden = state !== 'conflict';
   a.conflictId = state === 'conflict' ? id : null;
-  if (state === 'conflict') showConflict(a, id);
+  if (state === 'conflict') { showConflict(a, id); askConflict(a, id); }
   if (state === 'failed' && id) { a.failed.add(id); drawQueue(a); }
 }
 
@@ -423,12 +424,39 @@ function showConflict(a, id) {
   drawQueue(a);
 }
 
-/** Reads again the image of a conflict, shows it and its labels as they are now. */
-async function reload(a) {
-  const id = a.conflictId;
-  if (!id) return;
+/** A conflict: asks whether the labels saved now or the ones of this screen stay (#1668); one question at a time. */
+async function askConflict(a, id) {
+  if (a.asking) return;
+  a.asking = true;
   try {
-    const data = await a.session.read(id, true);
+    const saved = await a.session.read(id, true);   // the conflict stays until the choice
+    const mine = a.session.refused();
+    if (!mine) return;
+    const item = a.items.find((i) => i.id === id);
+    const choice = await conflictDialog({ name: item ? item.name : id, saved: saved.labels.length, mine: mine.labels.length });
+    if (choice === 'mine') await a.session.keepMine();
+    else await reload(a);
+  } catch (err) {
+    toastError(err);
+  } finally {
+    a.asking = false;
+  }
+}
+
+/** The page goes: the change being made is saved, and the saves are sent so that they finish without the page. */
+function leave(a) {
+  a.session.leave();
+  a.shapes?.flush();
+}
+
+/** Keeps the labels saved now after a conflict: reads the image again, shows it and its labels as they are. */
+async function reload(a) {
+  const conflictId = a.conflictId;
+  try {
+    const kept = await a.session.keepSaved();
+    const id = kept ? kept.id : conflictId;
+    if (!id) return;
+    const data = kept ? kept.data : await a.session.read(id, true);
     const at = a.items.findIndex((i) => i.id === id);
     if (at >= 0) onSaved(a, id, data);
     if (at >= 0 && at !== a.at) go(a, at);
