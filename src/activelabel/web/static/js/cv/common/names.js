@@ -126,6 +126,16 @@ export function taskPicker(name, value) {
 export const taskBadge = (task, mode = null) => el('span', { class: `badge task-badge task-${task}` }, icon(task, 14), taskName(task),
   mode ? ` · ${t(`segmode.${mode}.badge`)}` : null);
 
+/**
+ * How many images count as annotated: the ones with annotations plus the ones marked as having no objects (`empty`),
+ * as the Annotations step counts them. One rule for the project header, the projects list and the step number.
+ * @param {{active?: number, annotated?: number, empty?: number}} c The counts of a project, as the API gives them.
+ * @returns {number} The images annotated, never above the active ones.
+ */
+export function annotatedCount(c) {
+  return Math.min(c.active || 0, (c.annotated || 0) + (c.empty || 0));
+}
+
 /** How far the annotation of a project is (its counts, as the API gives them), in a few words. */
 export function annotationStatus(c) {
   if (c.annotated > 0) return tn('status.annotated', c.annotated);

@@ -3,7 +3,7 @@
  * the classes as colour chips, the numbers, the current model, the steps as a mini bar and the last update. The
  * rows come from GET /projects, with the model and the steps 4-6 of each project (projects.js, #2583). The sort is made
  * by the heads of the table. */
-import { taskBadge } from '../cv/common/names.js';
+import { annotatedCount, taskBadge } from '../cv/common/names.js';
 import { segModeOf } from '../cv/common/seg_mode.js';
 import { classColour } from '../cv/common/class_colors.js';
 import { PROGRESS_STEPS } from '../cv/project/stepper.js';
@@ -24,7 +24,7 @@ const DOTS_SHOWN = 8;
 export function annotatedOf(p) {
   const c = p.counts || {};
   const total = c.active || 0;
-  const n = c.annotated || 0;
+  const n = annotatedCount(c);
   return { n, pct: total ? Math.round((100 * n) / total) : 0 };
 }
 

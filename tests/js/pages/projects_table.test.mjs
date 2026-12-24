@@ -32,6 +32,11 @@ test('#1383: annotatedOf is the count and the share of the images (0 without ima
   assert.deepEqual(annotatedOf({ counts: {} }), { n: 0, pct: 0 });
 });
 
+test('the images marked as having no objects count as annotated in the list, as in the project header', () => {
+  assert.deepEqual(annotatedOf({ counts: { active: 40, annotated: 21, empty: 19 } }), { n: 40, pct: 100 });
+  assert.deepEqual(annotatedOf({ counts: { active: 10, annotated: 8, empty: 5 } }), { n: 10, pct: 100 });
+});
+
 test('#1572: classesCell draws up to eight colour dots with their names and the total with every name, and a dash for regression', () => {
   const cell = classesCell(P);
   const dots = [...cell.querySelectorAll('.pt-dots .picker-chip')];
