@@ -13,6 +13,7 @@
 .menu-wrap { position: relative; display: inline-flex; flex: none; }
 .menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 40; display: flex; flex-direction: column; min-width: min(17rem, calc(100vw - 2rem)); max-width: min(22rem, calc(100vw - 2rem)); padding: 0.25rem; white-space: normal; background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: var(--radius-sm); box-shadow: var(--shadow-lg); }
 .menu.menu-up { top: auto; bottom: calc(100% + 4px); }
+.menu-wrap:has(.add-model-menu) .menu { right: auto; left: 0; }   /* the button is at the left of its page: opened to the right it would cover the sidebar (#2571) */
 .menu .menu-item { display: flex; flex-direction: column; align-items: flex-start; gap: 0.1rem; width: 100%; padding: 0.5rem 0.7rem; border: 0; border-radius: 6px; background: transparent; color: var(--text-primary); font: inherit; font-size: var(--text-sm); text-align: left; text-decoration: none; cursor: pointer; }
 .menu .menu-item:hover, .menu .menu-item:focus-visible { background: var(--bg-hover); }
 .menu .menu-item:focus-visible { outline: 3px solid var(--border-focus); outline-offset: -2px; }
