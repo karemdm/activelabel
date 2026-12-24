@@ -2,26 +2,15 @@
 
 import io
 import json
-import time
 import zipfile
 
-from api_client import create_project, make_client, upload
+from api_client import create_project, make_client, upload, wait_job
 from sample_images import make_corrupt, make_image
 
 from activelabel.images.manifest import Manifest
 from activelabel.images.tags import load_tags, set_tags
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
-
-
-def wait_job(client, project_id, job_id, timeout=10):
-    end = time.time() + timeout
-    while time.time() < end:
-        job = next(j for j in client.get(f"/api/projects/{project_id}/jobs").json() if j["id"] == job_id)
-        if job["status"] in ("done", "failed", "cancelled"):
-            return job
-        time.sleep(0.05)
-    raise AssertionError("job did not finish")
 
 
 def setup_project(tmp_path, task="detection"):

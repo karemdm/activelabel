@@ -6,7 +6,7 @@ import threading
 import time
 
 import pytest
-from api_client import create_project, make_client, upload
+from api_client import create_project, make_client, upload, wait_job
 from sample_images import make_image
 
 from activelabel.core.storage import FORMAT_VERSION, read_json, write_json
@@ -28,16 +28,6 @@ def setup_project(tmp_path, task="detection"):
     paths = [make_image(tmp_path / f"in/{i}.png", seed=i) for i in range(2)]
     assert upload(client, 1, paths).json()["added"] == 2
     return client, state
-
-
-def wait_job(client, project_id, job_id, timeout=30):
-    end = time.time() + timeout
-    while time.time() < end:
-        job = next(j for j in client.get(f"/api/projects/{project_id}/jobs").json() if j["id"] == job_id)
-        if job["status"] in ("done", "failed", "cancelled"):
-            return job
-        time.sleep(0.05)
-    raise AssertionError("job did not finish")
 
 
 def setup(tmp_path, task="segmentation", with_labels=True):
