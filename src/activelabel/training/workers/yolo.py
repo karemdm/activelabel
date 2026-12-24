@@ -56,13 +56,13 @@ except ImportError:  # the licence was not accepted, or the package is missing: 
 try:
     from activelabel.training.workers import metric_ci, options, parent_watch
     from activelabel.training.workers.coco_metrics import oks_convention
-    from activelabel.training.workers.common import SpecError, emit, report_step, run
+    from activelabel.training.workers.common import SpecError, emit, read_spec, report_step, run
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
     import metric_ci  # type: ignore[no-redef]
     import options  # type: ignore[no-redef]
     import parent_watch  # type: ignore[no-redef]
     from coco_metrics import oks_convention  # type: ignore[no-redef]
-    from common import SpecError, emit, report_step, run  # type: ignore[no-redef]
+    from common import SpecError, emit, read_spec, report_step, run  # type: ignore[no-redef]
 
 try:
     from activelabel.training.workers import onnx_check, run_failures, safe_load, scheduling
@@ -131,24 +131,14 @@ def load_spec(path: str | Path) -> dict[str, Any]:
     Raises:
         SpecError: missing keys, an unsupported task, family, start or metric, or no images.
     """
-    spec = json.loads(Path(path).read_text(encoding="utf-8"))
-    for key in ("task", "model", "family", "start", "params", "classes", "parts", "output_dir", "metric"):
-        if key not in spec:
-            raise SpecError(f"spec.json has no '{key}'.")
+    spec = read_spec(path)
     if spec["task"] not in TASKS:
         raise SpecError(f"This worker trains {', '.join(TASKS)}, not {spec['task']}.")
-    if spec.get("fold") == "all":
-        raise SpecError("Training all folds is not supported: choose one fold.")
     if spec["family"] != "ultralytics":
         raise SpecError(f"This worker trains Ultralytics models, not {spec['family']}.")
-    if spec["start"] not in ("transfer", "finetune", "scratch"):
-        raise SpecError(f"Unknown start '{spec['start']}'.")
     allowed = TASK_METRICS.get(spec["task"], ("map50_95", "map50"))
     if spec["metric"] not in allowed:
         raise SpecError(f"The selection metric must be one of: {', '.join(allowed)}.")
-    parts = spec["parts"]
-    if not parts.get("train") or not parts.get("val"):
-        raise SpecError("Training needs images in the train and validation parts.")
     if spec["task"] == "keypoints" and int(spec.get("num_keypoints") or 0) < 1:
         raise SpecError("The labels have no keypoints.")
     return dict(spec)

@@ -44,6 +44,7 @@ try:
         SpecError,
         batch_fields,
         emit,
+        read_spec,
         report_step,
         run,
         save_checkpoint,
@@ -60,6 +61,7 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
         SpecError,
         batch_fields,
         emit,
+        read_spec,
         report_step,
         run,
         save_checkpoint,
@@ -124,14 +126,9 @@ def load_spec(path: str | Path) -> dict[str, Any]:
     Raises:
         SpecError: missing keys, an unsupported task or model, no images or a fold ``"all"``.
     """
-    spec = json.loads(Path(path).read_text(encoding="utf-8"))
-    for key in ("task", "model", "family", "start", "params", "classes", "parts", "output_dir", "metric"):
-        if key not in spec:
-            raise SpecError(f"spec.json has no '{key}'.")
+    spec = read_spec(path)
     if spec["task"] not in ("semantic", "segmentation"):
         raise SpecError(f"This worker trains semantic segmentation, not {spec['task']}.")
-    if spec.get("fold") == "all":
-        raise SpecError("Training all folds is not supported: choose one fold.")
     if spec["family"] == "smp":
         if str(spec["model"]).count(":") != 1:
             raise SpecError(f"Unknown segmentation_models_pytorch model '{spec['model']}'.")
@@ -146,15 +143,11 @@ def load_spec(path: str | Path) -> dict[str, Any]:
             raise SpecError(f"'{spec['model']}' is not a semantic segmentation model.")
     elif spec["family"] != "torchvision" or spec["model"] not in MODELS:
         raise SpecError(f"Unknown semantic segmentation model '{spec['model']}'.")
-    if spec["start"] not in ("transfer", "finetune", "scratch"):
-        raise SpecError(f"Unknown start '{spec['start']}'.")
     if spec["metric"] not in METRICS:
         raise SpecError(f"The selection metric must be one of: {', '.join(METRICS)}.")
     if not spec["classes"] or len(spec["classes"]) > 254:
         raise SpecError("Segmentation needs between 1 and 254 classes.")
     parts = spec["parts"]
-    if not parts.get("train") or not parts.get("val"):
-        raise SpecError("Training needs images in the train and validation parts.")
     if len(parts["train"]) < 2:
         raise SpecError("Training needs at least 2 training images (batch normalisation).")
     return dict(spec)

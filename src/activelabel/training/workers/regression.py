@@ -36,6 +36,7 @@ try:
         SpecError,
         batch_fields,
         emit,
+        read_spec,
         report_step,
         run,
         save_last,
@@ -46,7 +47,7 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
     import classification  # type: ignore[no-redef]
     import options  # type: ignore[no-redef]
     import parent_watch  # type: ignore[no-redef]
-    from common import SpecError, batch_fields, emit, report_step, run, save_last, train_mode  # type: ignore[no-redef]
+    from common import SpecError, batch_fields, emit, read_spec, report_step, run, save_last, train_mode  # type: ignore[no-redef]
 
 try:
     from activelabel.training.workers import fitting, resuming, sampling_weights, scheduling
@@ -82,27 +83,17 @@ def load_spec(path: str | Path) -> dict[str, Any]:
         SpecError: missing keys, another task, an unknown family, start, metric or loss, no images, or a
             fold ``"all"``.
     """
-    spec = json.loads(Path(path).read_text(encoding="utf-8"))
-    for key in ("task", "model", "family", "start", "params", "classes", "parts", "output_dir", "metric"):
-        if key not in spec:
-            raise SpecError(f"spec.json has no '{key}'.")
+    spec = read_spec(path)
     if spec["task"] != "regression":
         raise SpecError(f"This worker trains regression, not {spec['task']}.")
-    if spec.get("fold") == "all":
-        raise SpecError("Training all folds is not supported: choose one fold.")
     if spec["family"] not in ("timm", "torchvision"):
         raise SpecError(f"Unknown model family '{spec['family']}'.")
-    if spec["start"] not in ("transfer", "finetune", "scratch"):
-        raise SpecError(f"Unknown start '{spec['start']}'.")
     if spec["metric"] not in METRICS:
         raise SpecError(f"The selection metric must be one of: {', '.join(METRICS)}.")
     if str(spec["params"].get("loss", "mse")) not in LOSSES:
         raise SpecError(f"The loss must be one of: {', '.join(LOSSES)}.")
     if not spec["classes"]:
         raise SpecError("A regression model needs at least one target.")
-    parts = spec["parts"]
-    if not parts.get("train") or not parts.get("val"):
-        raise SpecError("Training needs images in the train and validation parts.")
     return dict(spec)
 
 

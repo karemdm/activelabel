@@ -40,6 +40,7 @@ try:
         SpecError,
         batch_fields,
         emit,
+        read_spec,
         report_step,
         run,
         save_checkpoint,
@@ -57,6 +58,7 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
         SpecError,
         batch_fields,
         emit,
+        read_spec,
         report_step,
         run,
         save_checkpoint,
@@ -108,14 +110,9 @@ def load_spec(path: str | Path) -> dict[str, Any]:
     Raises:
         SpecError: missing keys, an unsupported task, family, start or metric, or no images.
     """
-    spec = json.loads(Path(path).read_text(encoding="utf-8"))
-    for key in ("task", "model", "family", "start", "params", "classes", "parts", "output_dir", "metric"):
-        if key not in spec:
-            raise SpecError(f"spec.json has no '{key}'.")
+    spec = read_spec(path)
     if spec["task"] not in TASKS:
         raise SpecError(f"This worker trains {', '.join(TASKS)}, not {spec['task']}.")
-    if spec.get("fold") == "all":
-        raise SpecError("Training all folds is not supported: choose one fold.")
     if spec["family"] == "transformers":
         if spec["task"] == "keypoints":
             raise SpecError("The transformers family has no keypoint models.")
@@ -125,14 +122,9 @@ def load_spec(path: str | Path) -> dict[str, Any]:
             raise SpecError(str(exc)) from None
     elif spec["family"] != "torchvision":
         raise SpecError(f"This worker trains torchvision and transformers models, not {spec['family']}.")
-    if spec["start"] not in ("transfer", "finetune", "scratch"):
-        raise SpecError(f"Unknown start '{spec['start']}'.")
     allowed = {"keypoints": KEYPOINT_METRICS, "instance": INSTANCE_METRICS}.get(spec["task"], METRICS)
     if spec["metric"] not in allowed:
         raise SpecError(f"The selection metric must be one of: {', '.join(allowed)}.")
-    parts = spec["parts"]
-    if not parts.get("train") or not parts.get("val"):
-        raise SpecError("Training needs images in the train and validation parts.")
     if spec["task"] == "keypoints" and int(spec.get("num_keypoints") or 0) < 1:
         raise SpecError("The labels have no keypoints.")
     return dict(spec)
