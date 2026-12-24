@@ -69,3 +69,10 @@ def test_the_texts_name_their_placeholders_and_how_to_add_a_class():
         assert "folder" in text or "pasta" in text, (
             "the text says the file name must match, also for class folders"
         )
+
+
+def test_a_plural_portuguese_text_does_not_end_in_a_singular_pronoun():
+    """The plural export error read as one image ("exportá-la"): the plural texts say "exportá-las"."""
+    messages = _messages("pt")
+    for key in ("error.export_images_missing", "error.export_images_missing_other"):
+        assert messages[key].rstrip(".").endswith("exportá-las"), key
