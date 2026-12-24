@@ -82,7 +82,14 @@ export function limitsForm(o) {
   return form;
 }
 
-/* reads the fields, refuses an empty or contradictory value next to them, else saves the limits */
+/**
+ * Reads the fields, refuses an empty or contradictory value next to them, else saves the limits.
+ *
+ * @param {{projectId: (string|number), task?: (number|null), open: function(): void, saved: function(object): (void|Promise<void>)}} o The panel options.
+ * @param {HTMLFormElement} form The limits form.
+ * @param {HTMLElement} formError The element that shows the error.
+ * @returns {Promise<void>} Resolves once the limits are saved or the error is shown.
+ */
 async function submit(o, form, formError) {
   const fail = (message) => { formError.textContent = message; formError.hidden = false; };
   formError.hidden = true;
