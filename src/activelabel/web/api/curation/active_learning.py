@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter
+from pydantic import Field
 
 from activelabel.active_learning import diversity, rounds, suggest, uncertainty
 from activelabel.core.errors import CodedError
@@ -52,7 +53,7 @@ class RoundBody(Body):
     run: int | None = None
     strategy: str = ""
     diversity: str = "none"
-    empty_share: float = 0.0
+    empty_share: float = Field(0.0, ge=0, le=1)
 
 
 def _run_kinds(runs: list[dict[str, Any]]) -> dict[int, str]:
@@ -155,7 +156,9 @@ def start_round(project_id: int, body: RoundBody, state: AppState = STATE) -> di
 
     Raises:
         ApiError: 400 ``al_images_invalid`` (no image, or one that is not an active image of the project),
-            404 ``al_run_not_found`` (unknown run).
+            404 ``al_run_not_found`` (unknown run), 400 ``al_strategy_invalid`` or
+            ``al_diversity_invalid`` for a choice the suggestion would refuse, 422 for an empty share outside
+            0..1.
     """
     state.project(project_id)
     project_dir = state.store.dir(project_id)
@@ -165,15 +168,30 @@ def start_round(project_id: int, body: RoundBody, state: AppState = STATE) -> di
         raise ApiError(400, "al_images_invalid", "Give the images of the batch.", most=suggest.MAX_COUNT)
     if any(i not in records or records[i].status != ACTIVE for i in images):
         raise ApiError(400, "al_images_invalid", "Only active images of this project can be chosen.")
-    fields: dict[str, Any] = {"run": body.run, "strategy": body.strategy, "diversity": body.diversity}
-    if body.empty_share > 0:  # rounds without it stay as before
-        fields["empty_share"] = body.empty_share
+    run = None
     if body.run is not None:
         run = next((r for r in suggest.runs(project_dir, images) if r["number"] == body.run), None)
         if run is None:
             raise ApiError(
                 404, "al_run_not_found", "This pre-annotation run has no confidences.", run=body.run
             )
+    strategy = body.strategy if run is not None else ""  # empty without a run
+    if body.diversity not in diversity.METHODS:
+        raise ApiError(
+            400,
+            "al_diversity_invalid",
+            f"The diversity must be one of: {', '.join(diversity.METHODS)}.",
+            methods=list(diversity.METHODS),
+        )
+    if run is not None and strategy and strategy not in uncertainty.strategies(str(run["kind"])):
+        allowed = list(uncertainty.strategies(str(run["kind"])))
+        raise ApiError(
+            400, "al_strategy_invalid", f"Choose one of: {', '.join(allowed) or 'none'}.", strategies=allowed
+        )
+    fields: dict[str, Any] = {"run": body.run, "strategy": strategy, "diversity": body.diversity}
+    if body.empty_share > 0:  # rounds without it stay as before
+        fields["empty_share"] = body.empty_share
+    if run is not None:
         fields.update(model=run["model"], model_label=run["model_label"], metric="", value=None)
         try:
             card = ModelStore(project_dir).get(int(run["model"]))
