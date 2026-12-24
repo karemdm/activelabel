@@ -323,36 +323,7 @@ class Predictions(ProcessRunner):
         try:
             predictor = self.predictor(project_id, int(run["model"]))
             project, kind, removed = predictor.project, predictor.kind, predictor.removed
-            image_ids = preannotate.targets(
-                project_dir,
-                None if run["task"] is None else int(run["task"]),
-                str(run["scope"]),
-                run.get("job"),
-                run.get("images"),
-            )
-            # a run stored before the settings existed has only its threshold: the defaults for the rest
-            stored = run.get("options")
-            options = preannotate_options.resolve(
-                kind, stored if stored is not None else {"confidence": float(run["threshold"])}
-            )
-            keep = run.get("classes")
-            # a run started again goes on where it stopped: images this model already predicted with these
-            # settings are skipped (#1810)
-            sig = marks.signature(int(run["model"]), options, keep, run.get("prompts"))
-            annotations = load_annotations_readonly(project_dir)
-            known = len(image_ids)
-            image_ids = marks.remaining(
-                project_dir, image_ids, sig, annotations.images if annotations else {}
-            )
-            if not image_ids and known:
-                raise RunnerError(
-                    "This model already looked at every image of this choice with these settings.",
-                    "preannotation_already_done",
-                )
-            if not image_ids:
-                raise RunnerError(
-                    "No image of this task needs pre-annotation now.", "preannotation_nothing_to_do"
-                )
+            image_ids, options, keep, sig = self._preannotate_targets(project_dir, run, predictor)
             items = _readable_items(project_dir, image_ids)
 
             update = partial(send_message, partial(runs.update, number))
@@ -431,6 +402,54 @@ class Predictions(ProcessRunner):
                 self._pre_jobs.pop((project_id, number), None)
             if tmp is not None:
                 self._record_downloads(lambda **f: runs.update(number, **f), tmp)
+
+    @staticmethod
+    def _preannotate_targets(
+        project_dir: Path, run: dict[str, Any], predictor: Predictor
+    ) -> tuple[list[str], dict[str, Any], Any, str]:
+        """The images a pre-annotation run still has to look at, and the settings it goes with.
+
+        Args:
+            project_dir: folder of the project.
+            run: the stored run.
+            predictor: the model checked for this project.
+
+        Returns:
+            The image ids left to predict, the resolved options, the classes kept (None for all) and the
+            signature of the model with these settings.
+
+        Raises:
+            RunnerError: every image was already predicted with these settings, or none needs it.
+        """
+        image_ids = preannotate.targets(
+            project_dir,
+            None if run["task"] is None else int(run["task"]),
+            str(run["scope"]),
+            run.get("job"),
+            run.get("images"),
+        )
+        # a run stored before the settings existed has only its threshold: the defaults for the rest
+        stored = run.get("options")
+        options = preannotate_options.resolve(
+            predictor.kind, stored if stored is not None else {"confidence": float(run["threshold"])}
+        )
+        keep = run.get("classes")
+        # a run started again goes on where it stopped: images this model already predicted with these
+        # settings are skipped (#1810)
+        sig = marks.signature(int(run["model"]), options, keep, run.get("prompts"))
+        annotations = load_annotations_readonly(project_dir)
+        known = len(image_ids)
+        image_ids = marks.remaining(project_dir, image_ids, sig, annotations.images if annotations else {})
+        if not image_ids and known:
+            raise RunnerError(
+                "This model already looked at every image of this choice with these settings.",
+                "preannotation_already_done",
+            )
+        if not image_ids:
+            raise RunnerError(
+                "No image of this task needs pre-annotation now.", "preannotation_nothing_to_do"
+            )
+        return image_ids, options, keep, sig
 
     def predictor(self, project_id: int, model_number: int, checking: bool = False) -> Predictor:
         """A saved model of a project, checked for making predictions on the project's images now.

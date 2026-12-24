@@ -60,7 +60,7 @@ test('modelsSearch: hidden at first, labelled, and says what was typed once the 
   const bar = modelsSearch((q) => typed.push(q));
   assert.equal(bar.hidden, true);
   const input = bar.querySelector('input');
-  assert.equal(input.getAttribute('aria-label'), 'Search models by name, architecture, kind or note');
+  assert.equal(input.getAttribute('aria-label'), 'Search models by name, architecture, source or note');
   input.value = 'm1';
   input.dispatchEvent(new Event('input'));
   input.value = 'm12';
