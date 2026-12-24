@@ -133,28 +133,29 @@ table.dt tr.dt-sub td:first-child { max-width: 28rem; }
 /* a card of the gallery: a solid flag when the image has a curation issue, and its labels under the name (#863) */
 .thumb-flag { position: absolute; top: 6px; right: 6px; display: flex; padding: 3px; border-radius: var(--radius-sm); background: var(--warning); color: var(--mark-ink); }
 /* one icon per card (#1335): on hover and focus, or on every card while the grid is filtered by a finding */
-.gallery-grid .thumb-flag { opacity: 0; transition: opacity var(--dur-fast) var(--ease-out); }
-.gallery-grid .thumb:hover .thumb-flag, .gallery-grid .thumb:focus-within .thumb-flag,
-.gallery-grid .finding-filtered .thumb-flag { opacity: 1; }
-@media (hover: none) { .gallery-grid .thumb-flag { opacity: 1; } }
-.thumb-info { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; font-size: var(--text-xs); color: var(--text-secondary); }
+.thumb-flag { opacity: 0; transition: opacity var(--dur-fast) var(--ease-out); }
+.thumb:hover .thumb-flag, .thumb:focus-within .thumb-flag,
+.finding-filtered .thumb-flag { opacity: 1; }
+@media (hover: none) { .thumb-flag { opacity: 1; } }
+/* the state of the image, a badge on the corner of its thumbnail (as in Continuous Learning) on every page that lists images (#2636) */
+.thumb-info { position: absolute; left: var(--space-1); bottom: var(--space-1); max-width: calc(100% - 2 * var(--space-1)); display: flex; align-items: center; gap: 0.3rem; padding: 1px var(--space-2); border-radius: var(--radius-xs); background: color-mix(in srgb, var(--bg-surface) 92%, transparent); border: 1px solid var(--border-subtle); font-size: var(--text-xs); line-height: 1.4; color: var(--text-primary); pointer-events: none; overflow: hidden; white-space: nowrap; }
+.thumb-info.is-none { color: var(--text-secondary); }
+.thumb-class { overflow: hidden; text-overflow: ellipsis; }
 .thumb-count, .thumb-more { font-family: var(--font-sans); font-variant-numeric: tabular-nums; white-space: nowrap; }   /* the summary wraps to its own line, never cut (#1682); .thumb-more: the classes past the dots (#1957) */
 .thumb-count.is-suggested { font-style: italic; color: var(--text-tertiary); }   /* pre-annotations waiting for review: not labels yet (#1806) */
-.gallery-grid .thumb-btn img { object-fit: contain; }
 /* the columns (#1395): automatic by width (a thumbnail of 112 px or more, about 8 columns on a 1600 px screen), or the
    number the person chose with the slider (4 to 12); on a medium screen the filters are a drawer and the columns stay
    automatic, on a phone there are 3 */
-.gallery-grid .thumb-grid { --thumb-min: 112px; }
 @media (min-width: 961px) { .gallery-grid.has-cols .thumb-grid { grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); } }
 .thumb-labels .lb-chip { display: none; }
 .thumb-labels .lb-shape { stroke-width: 1.5; }
 .thumb-labels .lb-dot { width: 6px; height: 6px; margin: -3px 0 0 -3px; border-width: 1px; }
 /* the gallery selection (#863): the checkbox shows on hover, on focus and once an image is selected (always on a
    touch screen); the bar of actions stays at the bottom of the view while the grid scrolls */
-.gallery-grid .thumb-check { opacity: 0; transition: opacity var(--dur-fast) var(--ease-out); }
-.gallery-grid .thumb:hover .thumb-check, .gallery-grid .thumb:focus-within .thumb-check,
-.gallery-grid .selecting .thumb-check { opacity: 1; }
-@media (hover: none) { .gallery-grid .thumb-check { opacity: 1; } }
+.thumb-check { opacity: 0; transition: opacity var(--dur-fast) var(--ease-out); }
+.thumb:hover .thumb-check, .thumb:focus-within .thumb-check,
+.selecting .thumb-check { opacity: 1; }
+@media (hover: none) { .thumb-check { opacity: 1; } }
 .sel-bar { position: sticky; bottom: var(--space-3); z-index: 5; display: flex; align-items: center; gap: var(--space-2); min-height: 44px; margin-top: var(--space-6); padding: 0 var(--space-2); background: var(--bg-surface); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); }
 .sel-bar[hidden] { display: none; }
 .sel-lead { display: inline-flex; flex: none; align-items: center; gap: var(--space-1); }

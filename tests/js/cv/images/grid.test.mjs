@@ -647,3 +647,22 @@ test('#2268: a grid given `cardInfo` shows the class dots and the count on each 
     assert.equal(card.querySelector('.thumb-flag'), null);
   } finally { globalThis.fetch = real; }
 });
+
+test('#2636: the state of an image is a badge over its thumbnail, the same on every page that lists images', async () => {
+  const real = globalThis.fetch;
+  const items = [{ id: 'a', name: 'a.png', issues: [], labels: 1, classes: ['dog'] }, { id: 'b', name: 'b.png', issues: [], labels: 0 }];
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ total: 2, items }) });
+  try {
+    for (const grid of [imageGrid({ projectId: 1, query: () => ({}), classes: () => ['cat', 'dog'], single: () => true }),
+      imageGrid({ projectId: 1, query: () => ({}), cardInfo: () => ({ classes: ['cat', 'dog'], class_colors: {}, single: true }) })]) {
+      await grid.reload();
+      const [named, none] = [...grid.node.querySelectorAll('.thumb')];
+      assert.ok(named.querySelector('.thumb-btn .thumb-info'), 'the badge sits on the image');
+      assert.equal(named.querySelector('.thumb-info .thumb-class').textContent, 'dog');
+      assert.equal(named.querySelector('.thumb-info').getAttribute('aria-hidden'), 'true');
+      assert.equal(named.querySelector('.thumb-meta .sr-only').textContent, 'dog');   // a screen reader hears it once, outside the button
+      assert.ok(none.querySelector('.thumb-btn .thumb-info.is-none'));
+      assert.equal(none.querySelector('.thumb-meta .sr-only').textContent, none.querySelector('.thumb-info').textContent);
+    }
+  } finally { globalThis.fetch = real; }
+});
