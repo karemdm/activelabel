@@ -35,7 +35,7 @@ export function readBootData(doc = document) {
 export async function loadMessages() {
   if (!messagesUrl) return;
   try {
-    const response = await fetch(messagesUrl);
+    const response = await fetch(messagesUrl, { headers: { Accept: 'application/json' } });   // the server compresses a JSON answer only for a client that asks for JSON: 350 KB become 70 KB
     if (!response.ok) throw new Error(String(response.status));
     window.I18N = await response.json();
   } catch {
