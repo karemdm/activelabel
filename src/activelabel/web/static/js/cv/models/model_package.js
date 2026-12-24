@@ -61,6 +61,6 @@ export function importPackageDialog({ projectId, trigger, onAdded }) {
   dlg.addEventListener('close', () => { dlg.remove(); if (trigger) trigger.focus(); });
   document.body.appendChild(dlg);
   openModal(dlg, { dirty: true });
-  file.focus();
+  picker.button.focus();   // the visible button, not the native input kept out of sight
   return dlg;
 }

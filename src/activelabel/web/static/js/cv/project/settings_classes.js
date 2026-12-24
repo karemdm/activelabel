@@ -118,7 +118,13 @@ export function classesSection(page, id, targets = false) {
       const target = await mergeDialog({ source: name, classes: classes(), projectId: ctx.project.id, labels: state.counts && state.counts.labels_per_class });
       if (target && await send(() => api('POST', `/projects/${ctx.project.id}/classes/merge`, { json: { source: name, target } }))) toast(t('ps.merged', { source: name, target }));
     },
-    remove: (name) => patch({ classes: classes().filter((c) => c !== name) }),
+    remove: async (name) => {
+      const all = classes();
+      const near = all[all.indexOf(name) + 1] ?? all[all.indexOf(name) - 1];   // the row that takes its place
+      if (!await patch({ classes: all.filter((c) => c !== name) })) return;
+      const row = [...body.querySelectorAll('tr[data-class]')].find((r) => /** @type {HTMLElement} */ (r).dataset.class === near);
+      /** @type {HTMLElement} */ (row ? row.querySelector('input') : input).focus();   // the keyboard stays in the table, not on the page
+    },
     rename: async (name, next, fail) => {
       const taken = takenBy(classes(), next, name);
       if (taken !== undefined) { fail(t('error.class_exists', { name: taken })); return; }   // beside the field, until the name changes

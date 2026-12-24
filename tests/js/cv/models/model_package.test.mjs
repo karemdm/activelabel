@@ -30,3 +30,10 @@ test('#889: the package dialog asks for a file before sending and closes on Canc
   dlg.querySelector('.form-actions .btn:not(.primary)').click();
   assert.equal(document.querySelector('dialog'), null, 'closing removes the dialog');
 });
+
+test('the package dialog opens with the focus on the visible button, not on the native file input', () => {
+  const dlg = importPackageDialog({ projectId: 1, trigger: null, onAdded: null });
+  assert.equal(document.activeElement.id, 'md-pkg-file');
+  assert.equal(document.activeElement.type, 'button');
+  dlg.close();
+});

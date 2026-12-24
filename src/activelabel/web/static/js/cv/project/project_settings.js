@@ -13,7 +13,7 @@ import { attributesSection, keypointsSection } from './settings_editors.js';
 import { storageSection } from './storage.js';
 import { el, fill } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
-import { subnav } from '../../shell/subnav.js';
+import { holdSection, subnav } from '../../shell/subnav.js';
 import { can } from '../../shell/capabilities.js';
 
 /** The id of a section: the address `#settings/<section>` opens the page on it. */
@@ -54,7 +54,7 @@ export function settingsPanel(page) {
   const node = el('div', { class: 'ps-page settings-layout', hidden: true });
   /** @type {Record<string, any>} */
   let parts = {};
-  /** @type {{ nav: HTMLElement, update: () => void, destroy: () => void } | null} */
+  /** @type {{ nav: HTMLElement, update: () => void, pick: (id: string) => void, destroy: () => void } | null} */
   let spy = null;
   const saveAll = /** @type {HTMLButtonElement} */ (el('button', { type: 'button', class: 'btn primary', disabled: true }, t('ps.save')));
   const unsaved = el('span', { class: 'muted', hidden: true }, t('ps.unsaved'));
@@ -92,8 +92,10 @@ export function settingsPanel(page) {
       if (location.hash === `#${sectionId('integrity')}`) parts.integrity.run();   // the old address of the check (#images/integrity) lands here and checks
       await Promise.all(loading);
       const target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
-      if (target && target.classList.contains('ps-section')) target.scrollIntoView({ block: 'start' });
-      if (spy) spy.update();   // the panel is shown only now: its sections had no place before
+      const opened = target && target.classList.contains('ps-section') ? target : null;
+      if (opened) opened.scrollIntoView({ block: 'start' });
+      if (opened && spy) { holdSection(document.body, opened, spy); spy.pick(opened.id); }   // the section of the address keeps the mark while the page below fills in
+      else if (spy) spy.update();   // the panel is shown only now: its sections had no place before
     },
     show() {
       if (!Object.keys(parts).length) return;
