@@ -98,9 +98,11 @@ function nameInput(name, on, targets) {
  * @param {number} [o.limit] How many rows to draw (the first matches); default `ROWS_PAGE`.
  * @param {ClassTableHandlers} o.on What to do.
  * @param {boolean} [o.targets] The classes are the targets of a regression project: no colour, no Merge and no Objects column (a target has one value per image, so it would repeat Images).
+ * @param {boolean} [o.single] One class per image (classification): no Objects column either, it would repeat Images (#2636).
  * @returns {HTMLElement} The table in its scrolling box.
  */
-export function classTable({ classes, colors, counts, query, limit = ROWS_PAGE, on, targets = false }) {
+export function classTable({ classes, colors, counts, query, limit = ROWS_PAGE, on, targets = false, single = false }) {
+  const objects = !targets && !single;
   const matches = matching(classes, query);
   const shown = matches.slice(0, limit);
   const filtering = matches.length !== classes.length;
@@ -115,7 +117,7 @@ export function classTable({ classes, colors, counts, query, limit = ROWS_PAGE, 
       el('td', { class: 'ps-col-color' }, targets ? null : colorPicker({ name, current: classColour({ classes, class_colors: colors }, name), value: colors[name], onPick: (v) => on.recolor(name, v) })),
       el('td', { class: 'ps-col-name' }, nameField),
       el('td', { class: 'num', 'data-label': t('ps.col_images') }, cell(counts && counts.images && counts.images[name])),
-      ...(targets ? [] : [el('td', { class: 'num ps-col-objects', 'data-label': t('ps.col_objects') }, cell(counts && counts.objects && counts.objects[name]))]),   // row.append would write a null as the text "null"
+      ...(objects ? [el('td', { class: 'num ps-col-objects', 'data-label': t('ps.col_objects') }, cell(counts && counts.objects && counts.objects[name]))] : []),   // row.append would write a null as the text "null"
       el('td', { class: 'ps-col-menu' }, menuButton('more', t('ps.menu', { name }), () => [
         ...(targets ? [] : [
           { label: t('ps.merge'), disabled: classes.length < 2, reason: classes.length < 2 ? t('ps.merge_only') : undefined, onclick: () => on.merge(name) },
@@ -139,7 +141,7 @@ export function classTable({ classes, colors, counts, query, limit = ROWS_PAGE, 
         el('th', { scope: 'col', class: 'ps-col-color' }, targets ? el('span', { class: 'sr-only' }, t('ps.col_color')) : t('ps.col_color')),
         el('th', { scope: 'col' }, t('ps.col_name')),
         el('th', { scope: 'col', class: 'num' }, t('ps.col_images')),
-        targets ? null : el('th', { scope: 'col', class: 'num ps-col-objects' }, t('ps.col_objects')),
+        objects ? el('th', { scope: 'col', class: 'num ps-col-objects' }, t('ps.col_objects')) : null,
         el('th', { scope: 'col', class: 'ps-col-menu' }, el('span', { class: 'sr-only' }, t('ps.col_actions'))))),
       el('tbody', null, ...rows)));
 }

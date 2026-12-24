@@ -200,6 +200,8 @@ button.link-btn:hover { background: var(--accent-soft); }
 .settings-licence .hint { margin: var(--space-1) 0 0; }
 .settings-licence .btn { flex: none; }
 .settings-section .feature-cards > .settings-wide { grid-column: 1 / -1; }
+#parts .feature-cards { align-items: stretch; }   /* the two parts side by side are as tall as each other (#2636); the others stay as tall as their content (#2317) */
+.feature-card .test-result:empty { min-height: 0; margin: 0; }   /* the empty line of a connection test left a gap under the buttons */
 /* the Trash section (#1911): a line with the count and Empty the trash, then one row per deleted project */
 .trash-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); margin-top: var(--space-3); }
 .trash-bar .hint { margin: 0; }

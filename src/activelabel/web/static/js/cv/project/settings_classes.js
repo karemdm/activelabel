@@ -7,6 +7,7 @@ import { materialised } from '../common/class_colors.js';
 import { mergeDialog } from './class_merge.js';
 import { ROWS_PAGE, classTable, matching, moved } from './class_table.js';
 import { api } from '../../shell/api.js';
+import { can } from '../../shell/capabilities.js';
 import { confirmDialog } from '../../shell/dialogs.js';
 import { el, fill } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
@@ -140,7 +141,7 @@ export function classesSection(page, id, targets = false) {
     if (search.hidden) state.query = '';
     const counts = state.counts && { images: state.counts.images_per_class || {}, objects: state.counts.labels_per_class || {} };
     const table = names.length
-      ? classTable({ classes: names, colors: colors(), counts, query: state.query, limit: state.limit, on, targets })
+      ? classTable({ classes: names, colors: colors(), counts, query: state.query, limit: state.limit, on, targets, single: can(ctx.project, 'single_class') })
       : el('p', { class: 'muted' }, t(targets ? 'ps.none_targets' : 'ps.none'));
     const found = names.length ? matching(names, state.query).length : 0;
     const drawn = Math.min(found, state.limit);

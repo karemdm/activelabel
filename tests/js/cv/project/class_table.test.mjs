@@ -134,3 +134,11 @@ test('the targets of a regression project have no Objects column: it would repea
   assert.deepEqual([...table.querySelectorAll('td.num')].map((td) => td.textContent), ['3']);
   assert.equal(table.querySelector('tbody tr').textContent.includes('null'), false, 'no stray text in the row');
 });
+
+test('#2636: a classification project (one class per image) has no Objects column either: it would repeat Images', () => {
+  const on = { recolor() {}, rename() {}, remove() {}, merge() {}, move() {} };
+  const table = classTable({ classes: ['cat'], colors: {}, counts: { images: { cat: 3 }, objects: { cat: 3 } }, query: '', on, single: true });
+  assert.equal(table.querySelectorAll('.ps-col-objects').length, 0);
+  assert.deepEqual([...table.querySelectorAll('thead th')].map((th) => th.textContent), ['Order', 'Color', 'Name', 'Images', 'Actions']);
+  assert.equal(table.querySelectorAll('.ps-menu, .ps-col-menu').length > 0, true);
+});

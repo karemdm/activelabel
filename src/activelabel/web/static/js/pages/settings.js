@@ -241,7 +241,7 @@ function workspaceSection() {
   return el('section', { class: 'settings-section', id: 'workspace', 'aria-labelledby': 'workspace-title' },
     el('h2', { id: 'workspace-title' }, t('settings.workspace_title')),
     el('p', { class: 'muted' }, t('settings.workspace_help')),
-    el('div', { class: 'feature-cards' }, diagnosticsCard(), integrityCard().node));
+    el('div', { class: 'feature-cards' }, diagnosticsCard({ wide: true }), integrityCard().node));   // both full width: a half-width card left its text broken beside empty space (#2636)
 }
 
 /** The sections of the page, in order, with the text of their links in the subnavigation. */
