@@ -318,6 +318,27 @@ test('#1810: the queue comes a page at a time, says "N of M" while it reads, and
   screen.keys.destroy();
 });
 
+test('an undo at the end of the queue takes the end message away, and the redo brings it back', async () => {
+  const server = serve();
+  const root = mount();
+  const screen = await initReview();
+  await settle();
+  press('ArrowRight');
+  await settle();
+  press('Delete');
+  await settle();
+  const end = root.querySelector('.review-end');
+  assert.equal(end.hidden, false);
+  press('KeyZ', { ctrlKey: true });
+  await settle();
+  assert.equal(server.labels.b.labels.length, 1, 'undone');
+  assert.equal(end.hidden, true, 'the suggestion is back: the queue is not done');
+  press('KeyY', { ctrlKey: true });
+  await settle();
+  assert.equal(end.hidden, false);
+  screen.keys.destroy();
+});
+
 test('#1807: Ctrl+Z undoes an acceptance and Ctrl+Y (as Ctrl+Shift+Z) does it again', async () => {
   const server = serve();
   mount();
