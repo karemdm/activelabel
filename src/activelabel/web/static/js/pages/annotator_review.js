@@ -28,11 +28,13 @@ import { aboveCount, acceptLabels, acceptPlaces, belowCount, HIDE_LOW_KEY, moveS
 import { decisionBar, predictionsPanel, reviewBar, reviewLook } from '../cv/annotator/review_view.js';
 import { createPointEditor } from '../cv/annotator/shapes/point_editor.js';
 import { createPolygonEditor } from '../cv/annotator/shapes/polygon_editor.js';
+import { samApi } from '../cv/annotator/shapes/sam_api.js';
+import { createSamTool } from '../cv/annotator/shapes/sam_tool.js';
 import { imageFileUrl, imageThumbUrl } from '../cv/common/image_urls.js';
 import { segModeOf } from '../cv/common/seg_mode.js';
 import { createShapeEditor } from '../cv/annotator/shapes/shape_editor.js';
 import { followSelection } from '../cv/annotator/shapes/tools.js';
-import { message, scopeName } from './annotator.js';
+import { message, scopeName, suggestionAt } from './annotator.js';
 import { readItem, writeItem } from '../shell/storage.js';
 
 /** The project types the review draws: a class per image, boxes, polygons, or poses. */
@@ -82,13 +84,14 @@ function build(root, project, review, scope, back) {
   a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo'), redo: () => travel(a, 'redo'), onQueue: () => toggleQueue(a), goTo: (at) => goTo(a, at) });
   a.bar = reviewBar({ projectId: project.id, models: review.models, origins: a.origins, classes: project.classes, threshold: a.threshold, hideLow: a.hideLow, onModel: (m) => chooseModel(a, m), onClass: (c) => { a.label = c; refresh(a); }, onThreshold: (v) => setThreshold(a, v), onAcceptAll: () => batch(a, 'accept'), onRejectBelow: () => batch(a, 'reject'), onHideLow: (on) => setHideLow(a, on) });
   a.bar.setSuggested(!a.kept && Object.keys(a.suggested).length > 0);
-  a.decide = decisionBar({ onReject: () => decide(a, 'reject'), onChange: () => setChanging(a, !a.changing), onAccept: () => decide(a, 'accept') });
+  if (project.task === 'segmentation') addSam(a);
+  a.decide = decisionBar({ onReject: () => decide(a, 'reject'), onChange: () => setChanging(a, !a.changing), onAccept: () => decide(a, 'accept'), onRefine: a.sam ? () => toggleSam(a, !a.sam.state.on) : undefined });
   a.panel = predictionsPanel({ picker: a.picker.element, onSelect: (place) => { a.selected = place; draw(a); }, onAccept: (place) => decide(a, 'accept', { places: [place] }), onReject: (place) => decide(a, 'reject', { places: [place] }) });
   a.notice = conflictNotice(() => reload(a));
   a.end = el('div', { class: 'review-end', hidden: true }, el('p', {}, t('review.end')), el('a', { class: 'btn primary', href: `/projects/${project.id}#annotations` }, t('review.end_back')));
   a.meta = el('div', { class: 'annot-meta' });
   a.announce = el('p', { class: 'sr-only', role: 'status', 'aria-live': 'polite' });   // H and O say what they did
-  const stage = el('section', { class: 'annot-stage', 'aria-label': t('annotator.canvas') }, a.canvas.element, a.meta, a.announce, a.shapes.notice, a.shapes.status ?? null, a.decide.element, a.float.element, a.end);
+  const stage = el('section', { class: 'annot-stage', 'aria-label': t('annotator.canvas') }, a.canvas.element, a.meta, a.announce, a.shapes.notice, a.shapes.status ?? null, a.sam?.panel ?? null, a.decide.element, a.float.element, a.end);
   root.removeAttribute('aria-busy');
   root.classList.add('annot-review');
   root.classList.toggle('hide-low', a.hideLow);
@@ -101,6 +104,36 @@ function build(root, project, review, scope, back) {
   go(a, first >= 0 ? first : 0);
   loadRest(a);
   return a;
+}
+
+/**
+ * Adds Segment by click to the review of a segmentation project (#1674): picked with a suggestion selected, its box
+ * starts the prompt and Enter puts the mask in its place as a label of the person (reviewed); with none selected the
+ * mask is a new polygon of the class of the first suggestion.
+ * @param {object} a The state.
+ */
+function addSam(a) {
+  a.sam = createSamTool({
+    canvas: a.canvas, api: samApi(a.project.id), image: () => a.items[a.at]?.id ?? null, upcoming: () => a.items.slice(a.at + 1).map((i) => i.id),
+    currentClass: () => a.labels.find((lb) => lb.score != null || lb.model != null)?.label ?? a.project.classes[0] ?? null,
+    labels: () => a.shapes.labels(), commit: (labels, place) => refined(a, labels, place), target: () => suggestionAt(a.shapes),
+  });
+  window.addEventListener('pagehide', () => a.sam.close());
+}
+
+/** Turns Segment by click on or off; the canvas stops taking the presses of the shapes while it is on. */
+function toggleSam(a, on) {
+  if (!a.sam || on === a.sam.state.on) return;
+  a.sam.setOn(on);
+  a.decide.element.querySelector('.review-refine')?.setAttribute('aria-pressed', String(on));
+}
+
+/** The mask of Segment by click kept: saved as one change; with nothing left to review the next image follows. */
+async function refined(a, labels, place) {
+  a.shapes.add(labels);
+  toggleSam(a, false);
+  if (place !== undefined) a.shapes.select(place);
+  if (a.items[a.at]?.pending === 0) await advance(a);
 }
 
 /**
@@ -246,6 +279,7 @@ async function go(a, at) {
   a.selected = null;
   setChanging(a, false);
   const item = a.items[a.at];
+  toggleSam(a, false);   // a prompt belongs to its image
   a.canvas.show({ thumb: imageThumbUrl(a.project.id, item.id), src: imageFileUrl(a.project.id, item.id), alt: item.name, width: item.width, height: item.height });
   const next = a.items[a.at + 1];
   if (next) a.canvas.preload(imageFileUrl(a.project.id, next.id));
@@ -450,6 +484,8 @@ function reviewKeys(a) {
     { id: 'review.accept', codes: ['Enter'], label: 'Enter', description: () => t('review.accept_key'), handler: () => decide(a, 'accept') },
     { id: 'review.reject', codes: ['Delete', 'Backspace'], label: 'Del', description: () => t('review.reject'), handler: () => decide(a, 'reject') },
     { id: 'review.change', codes: ['KeyC'], label: 'C', description: () => t('review.change'), handler: () => setChanging(a, !a.changing) },
+    ...(a.sam ? [{ id: 'review.refine', codes: ['KeyS'], label: 'S', description: () => t('review.refine_key'), handler: () => toggleSam(a, !a.sam.state.on) },
+      { id: 'review.refine_off', codes: ['Escape'], label: 'Esc', when: () => a.sam.state.on, description: () => t('review.refine_off'), handler: () => toggleSam(a, false) }] : []),
     { id: 'annotator.next', codes: ['ArrowRight', 'KeyD'], repeat: true, label: '→ / D', description: () => t('annotator.next'), handler: () => goBy(a, 'next') },
     { id: 'annotator.prev', codes: ['ArrowLeft', 'KeyA'], repeat: true, label: '← / A', description: () => t('annotator.prev'), handler: () => goBy(a, 'prev') },
     ...endBindings((where) => goBy(a, where)),

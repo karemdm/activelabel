@@ -12,7 +12,7 @@ const MASKS = [1, 4, 9].map((n) => ({ mask: { size: [10, 10], counts: [0, n, 100
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 /** A tool on a stand-in canvas (200 × 100 px on screen) with a stand-in server. */
-function make({ ready = true, consent = false, answer = true } = {}) {
+function make({ ready = true, consent = false, answer = true, labels = [], target } = {}) {
   const element = document.createElement('div');
   document.body.append(element);
   const layers = { labels: document.createElement('div'), suggestions: document.createElement('div') };
@@ -32,7 +32,7 @@ function make({ ready = true, consent = false, answer = true } = {}) {
   };
   const tool = createSamTool({
     canvas: { element, layer: (name) => layers[name] }, api, image: () => 'img1', upcoming: () => ['img1', 'img2', 'img3', 'img4'],
-    currentClass: () => 'dog', labels: () => [], commit: (labels) => committed.push(labels), ask: async () => { asked = false; return answer; },
+    currentClass: () => 'dog', labels: () => labels, commit: (made, place) => committed.push(place === undefined ? made : [made, place]), target, ask: async () => { asked = false; return answer; },
   });
   element.append(tool.panel);
   return { tool, element, layers, calls, committed };
@@ -137,4 +137,56 @@ test('#1666: on a prepared image the next ones not prepared yet are still asked 
   await settle();
   assert.equal(calls.length, 2, 'all prepared: no request');
   tool.close();
+});
+
+test('#1674: picked with a suggestion selected, the prompt starts from its box and Enter puts the mask in its place', async () => {
+  document.body.replaceChildren();   // the tools of the tests before let their keys go
+  const guess = { label: 'cat', bbox: [0.1, 0.2, 0.4, 0.5], polygons: [[[0.1, 0.2], [0.5, 0.2], [0.5, 0.7]]], score: 0.42, model: 'm1', attributes: { occluded: true } };
+  const labels = [{ label: 'dog', bbox: [0, 0, 0.1, 0.1], polygons: [[[0, 0], [0.1, 0], [0.1, 0.1]]] }, guess];
+  const { tool, calls, committed } = make({ labels, target: () => ({ place: 1, label: guess }) });
+  tool.setOn(true);
+  await settle();
+  const decoded = calls.find((c) => c[0] === 'decode');
+  assert.deepEqual(decoded[2], { points: [], box: [0.1, 0.2, 0.5, 0.7] }, 'the box of the suggestion, as two corners');
+  assert.match(tool.panel.querySelector('.sam-status').textContent, /shapes.sam_refine/);
+  key('Enter');
+  await settle();
+  const [made, place] = committed[0];
+  assert.equal(place, 1);
+  assert.equal(made.length, 2);
+  assert.deepEqual(made[0], labels[0], 'the other labels stay');
+  assert.equal(made[1].label, 'cat', 'the class of the suggestion, not the current class');
+  assert.deepEqual(made[1].attributes, { occluded: true });
+  assert.equal('score' in made[1] || 'model' in made[1], false, 'a label of the person: reviewed');
+  assert.deepEqual(made[1].polygons, [[[0, 0], [0.1, 0], [0.1, 0.1]]]);
+});
+
+test('#1674: without a suggestion selected, or after Esc, the mask makes new polygons', async () => {
+  document.body.replaceChildren();   // the tools of the tests before let their keys go
+  const { tool, calls } = make({ target: () => null });
+  tool.setOn(true);
+  await settle();
+  assert.equal(calls.some((c) => c[0] === 'decode'), false, 'nothing to start from');
+  const guess = { label: 'cat', bbox: [0.1, 0.2, 0.4, 0.5], score: 0.4 };
+  const other = make({ labels: [guess], target: () => ({ place: 0, label: guess }) });
+  other.tool.setOn(true);
+  await settle();
+  key('Escape');
+  assert.equal(other.tool.state.refine, null);
+  assert.equal(other.tool.state.box, null);
+});
+
+test('#1674: a click given while the image is prepared is asked for once it is ready', async () => {
+  document.body.replaceChildren();   // the tools of the tests before let their keys go
+  const { tool, element, calls } = make({ ready: false });
+  tool.setOn(true);
+  await settle();
+  press(element, 'pointerdown', 100, 50);
+  press(window, 'pointerup', 100, 50);
+  await settle();
+  assert.equal(calls.some((c) => c[0] === 'decode'), false, 'not prepared yet');
+  tool.state.o.api.prepare = async (images) => ({ ready: Object.fromEntries(images.map((id) => [id, true])), job: {} });
+  await new Promise((resolve) => setTimeout(resolve, 1600));   // the next poll
+  assert.deepEqual(calls.find((c) => c[0] === 'decode')?.[2], { points: [[0.5, 0.5, 1]], box: null });
+  tool.setOn(false);
 });

@@ -29,3 +29,14 @@ test('#1666: the objects of a mask are added as polygons of the class, holes kep
   assert.deepEqual(after[1], { label: 'dog', bbox: [0.2, 0.2, 0.4, 0.4], polygons: [ring], holes: [hole] });
   assert.equal('holes' in after[2], false);
 });
+
+test('#1674: a refined suggestion is replaced in its place by the objects, with its class and attributes and no score', () => {
+  const ring = [[0, 0], [0.2, 0], [0.2, 0.2]];
+  const labels = [{ label: 'a' }, { label: 'cat', bbox: [0, 0, 1, 1], polygons: [[[0, 0], [1, 0], [1, 1]]], holes: [[[0.4, 0.4], [0.5, 0.4], [0.5, 0.5]]], score: 0.3, model: 'm1', attributes: { x: 1 } }, { label: 'b' }];
+  const out = m.withRefined(labels, 1, [{ polygons: [ring] }, { polygons: [ring], holes: [[[0.05, 0.05], [0.1, 0.05], [0.1, 0.1]]] }]);
+  assert.deepEqual(out.map((lb) => lb.label), ['a', 'cat', 'cat', 'b']);
+  assert.deepEqual(out[1], { label: 'cat', attributes: { x: 1 }, bbox: [0, 0, 0.2, 0.2], polygons: [ring] }, 'the old holes and box go with the old rings');
+  assert.equal(out[2].holes.length, 1);
+  assert.deepEqual(m.boxOf({ bbox: [0.1, 0.2, 0.3, 0.4] }).map((v) => Math.round(v * 10) / 10), [0.1, 0.2, 0.4, 0.6]);
+  assert.equal(m.boxOf({}), null);
+});

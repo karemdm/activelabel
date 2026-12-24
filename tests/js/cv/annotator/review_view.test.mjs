@@ -139,3 +139,14 @@ test('#1674: each suggestion says where it comes from (model, network, dataset v
   const bar = v.reviewBar({ projectId: 1, models: ['m1'], origins, classes: ['cat'], threshold: 0.5, onModel: () => {}, onClass: () => {}, onThreshold: () => {}, onAcceptAll: () => {} });
   assert.deepEqual([...bar.element.querySelectorAll('select option')].map((o) => [o.value, o.textContent]).slice(1), [['m1', 'm1 · yolo26n · version 2']]);
 });
+
+test('#1674: the decision bar has "Refine with SAM" only when the page gives it', () => {
+  const seen = [];
+  const plain = v.decisionBar({ onReject: () => {}, onChange: () => {}, onAccept: () => {} });
+  assert.equal(plain.element.querySelector('.review-refine'), null);
+  const bar = v.decisionBar({ onReject: () => {}, onChange: () => {}, onAccept: () => {}, onRefine: () => seen.push('sam') });
+  bar.element.querySelector('.review-refine').click();
+  assert.deepEqual(seen, ['sam']);
+  bar.setEnabled(false);
+  assert.equal(bar.element.querySelector('.review-refine').disabled, true);
+});
