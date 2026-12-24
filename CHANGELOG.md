@@ -11,6 +11,88 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ## Unreleased
 
+### Added
+- Annotator (#1448, #1454, #1480): a full-screen annotator at `/projects/{id}/annotate` with a layered canvas (zoom, pan,
+  pinch, fit), a queue, revision-checked saving with undo, and scoped hotkeys with a class picker (search, recents,
+  number keys). It edits boxes, polygons and keypoints (Select, Box, Polygon and Point tools), and classification.
+- Annotator, click to segment (#1666, #2444, #2482): SAM 2.1 Tiny and MobileSAM run in the training environment;
+  one click segments an object, and the same click refines a selected model suggestion.
+- Annotator, brush and eraser (#2469) for segmentation; polygon snapping and refusal of self-crossing outlines (#2283).
+- Annotator, attributes and conflicts (#1667, #1668, #2471, #2476): object attributes in the Shapes panel, and a
+  conflict dialog on save when the image changed elsewhere.
+- Annotator, panel and keys (#2239, #2256, #2078, #1498): side panel tabs, a resizable divider and full screen; the
+  view keys and position field of Continuous Learning; one-key shortcuts that can be turned off in Settings; classes
+  suggested from labelled neighbours.
+- Annotator queue (#1484, #1491, #1730, #2427): the *Annotate in the app* tab lists tasks, jobs and progress, paged,
+  folded and filterable, with *Continue*; a round of active learning opens its own queue; the annotator has a task
+  picker and a job picker. A Label | Review control switches the mode.
+- Pre-annotation review (#1472, #1879, #2478): accept, reject or change the class of predictions in the annotator;
+  reject under a threshold, and each suggestion shows its origin (model, network, dataset version).
+- Pre-annotation (#1909, #1979, #1881, #1883, #2024): run one job, a task or all tasks with the counts of the choice, or
+  the images selected in the Gallery; a repeated run skips the images the same model already predicted; saved models
+  that cannot pre-annotate say why; the history shows duration, device and the log of each run (#1888).
+- Curation, map (#1465, #1521, #1524, #1527, #2417, #2393): an Explore step with the similarity map, search, similar
+  images and uniqueness; select points with a box, a lasso or a cluster; a gallery of a cluster with Tag, Exclude and
+  class on the marked images; drawn groups that keep their images; zoom and pan, and cluster outlines with numbers.
+- Curation, label check (#1212, #1213, #1223, #1231, #1327): a label check with its own NumPy scores (no FiftyOne Brain)
+  for classification and objects, out of fold or without a trained model, in a *Label check* tab; the suspicious labels
+  are listed, and every suggestion shown can be accepted at once with one Undo (#2399).
+- Curation (#1441, #1753, #2436): the first round picks the most typical images of the clusters; similar images are
+  grouped around a centre; a task scope picker sits at the top of the step.
+- Gallery and Images (#1506, #1442, #1746, #2411): search by file name; a class bar with preview, conflict list and
+  one-step undo; one class picker with search and counts; *Open in annotator* for every type the annotator labels.
+- Projects (#1455, #1456, #1501, #1517, #1986): one *New project* menu (blank, CVAT, package, example), a project settings
+  page with General, Classes, CVAT, Integrity and Delete sections, one CVAT connection in Settings, a projects list
+  paged and searched on the server, and an Activity page with the queue, history and a top-bar indicator (#1444, #1450).
+- Classes and import (#1511, #1740, #2198, #2205): merge two classes; map the classes (and regression columns, #1823) of
+  imported annotations to the project's classes.
+- Trash (#2203, #2212, #2466): deleting a project moves it to a Trash in Settings that restores or deletes for good,
+  with Undo; the Trash has search, pages and bulk actions.
+- Training (#1243, #1247, #1256, #1255, #1251, #1278): random search, replicas with a mean and 95 % interval, a bootstrap
+  interval of the test metric, a version that starts from a previous one, a review of each run and an augmentation
+  preview in the new-run dialog; the run detail has its own address and a Log view (#2353, #1969).
+- Evaluation (#1258, #1273, #1833): per-target regression evaluation, worst images by OKS for keypoints, and a choice of
+  version and part with the worst images and what the model said.
+- Models and export (#1240, #1246, #1230, #1232, #1282, #1298, #1283): download and import a model package, export a whole
+  project as one zip and import it back, predict a batch with a saved model to a CSV, Grad-CAM heat maps, and an
+  ONNX export checked against PyTorch and timed. Polygons with holes export as COCO RLE (#2334).
+- Settings (#1141, #1239): accepted licences with a way to revoke them; an optional cache of pretrained weights and an
+  offline mode (`ACTIVELABEL_OFFLINE`).
+
+### Changed
+- Performance (#2181, #2462, #2472, #2171, #2180): the annotator opens with the first 100 images; each page and project
+  step loads only its own modules; static files are cached for a year and the version, import map and texts are
+  computed once.
+- Performance (#1996, #2012, #2179, #2049, #2069, #2028, #2173): saving one image, importing in batches, bulk class
+  changes, and the project reads of the light routes copy and re-serialise only what changed.
+- Performance (#1790, #1791, #1796, #1804, #1942, #2008, #2177): lists of models, runs, tasks, classes and the map
+  gallery are read a page at a time; curation answers and polling are smaller; the overview reads a brief catalog.
+- Interface (#1439, #1471, #1473, #1475, #1478, #1490): a 12-colour class palette with light and dark variants; tasks,
+  data split versions, models, runs and storage are tables with their details unfolded under the row.
+- Interface (#1157, #2132, #2354): every tab inside a step has its own address, one empty state in every screen, and
+  numbers in the interface font with tabular digits.
+- Interface (#2434, #1884, #2380): the name is typed only to delete for good; the delete-project dialog counts what goes
+  with the project; forms ask before closing with changes.
+- Open-vocabulary pre-annotation no longer offers YOLO-World (#1207) and the video curation no longer thins frames (#1208).
+
+### Fixed
+- Accessibility (#2098, #2114, #1159, #1161): readable breadcrumb at 200 % zoom, reduced motion, accessible names for
+  tools, file inputs and the lightbox, one heading per step, side menu contrast and touch targets, and tested keyboard
+  paths.
+- Language (#2041, #2168, #2402, #2484): one Portuguese term per concept with a glossary test, a switched language
+  redraws shared words, numbers and open screens, and the texts explain clusters, rounds, tasks and versions to a
+  first-time user.
+- Data safety (#1999, #2371, #1876, #2204): every write checks that the project is idle, restoring a safety copy never
+  deletes that copy, and delete confirmations open once and name the versions they leave incomplete.
+- Layout (#1974, #2467, #2308, #2481): columns and cards fit at laptop and phone widths, and menus open on top of the
+  page without shifting it.
+- Many smaller fixes to import previews, training, curation, the map and the Gallery, listed in the release notes.
+
+### Build and CI
+- CI (#2095, #2099, #2135, #2138, #2145, #2236): Playwright flows also run on Firefox and WebKit; scheduled performance
+  and YOLO smoke runs; JS coverage floors; Python 3.13 in the matrix; one main run at a time with an issue when main
+  is red; a release runs the whole CI first and needs a tag on main.
+
 ## 0.7.0 - 2026-12-07
 
 ### Changed
