@@ -109,6 +109,18 @@ def test_the_list_gives_a_short_evaluation_and_results_without_matrices() -> Non
     assert models_api._list_results(results) == {"val": {"accuracy": 0.9}, "epochs": 3}
 
 
+def test_the_list_gives_the_training_configuration_of_a_trained_model(tmp_path: Path) -> None:
+    """A comparison of two models shows the resize, size and augmentations they were trained with."""
+    (tmp_path / "config.yaml").write_text(
+        "dataset: 1\nmodel: yolo26n\nparams:\n  resize: letterbox\n  image_size: 320\n", encoding="utf-8"
+    )
+    assert models_api._config_view(tmp_path) == {
+        "params": {"resize": "letterbox", "image_size": 320},
+        "augmentations": None,
+    }
+    assert models_api._config_view(tmp_path / "public") == {}  # a public or own model has no configuration
+
+
 def test_unknown_public_model_is_a_404(env: tuple[TestClient, int]) -> None:
     client, pid = env
     response = client.post(f"/api/projects/{pid}/models/public", json={"public": "nope", "mapping": {}})
