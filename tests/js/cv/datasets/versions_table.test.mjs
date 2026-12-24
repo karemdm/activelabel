@@ -35,6 +35,7 @@ test('versionsTable: a row has the version, the date, the total of images and a 
   assert.equal(rows[0].querySelector('.ds-parts-n').textContent, '30 / 15 / 15');
   assert.ok(rows[0].querySelector('.ds-train-with').classList.contains('primary'), 'the lead version has the primary');
   assert.ok(!rows[1].querySelector('.ds-train-with').classList.contains('primary'));
+  assert.equal(rows[1].querySelector('.ds-train-with').getAttribute('title'), null, 'no tooltip that repeats the label');
   rows[1].querySelector('.ds-train-with').click();
   assert.deepEqual(calls, [['tab', 'training'], ['train', 1]]);
 });
