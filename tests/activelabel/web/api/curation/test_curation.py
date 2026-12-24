@@ -1,17 +1,20 @@
 """Tests of the curation endpoints (``activelabel.web.api.curation.curation``)."""
 
+import json
 import os
 import threading
 import time
 
-from api_client import make_client, upload
+import pytest
+from api_client import create_project, make_client, upload
 from sample_images import make_image
 
-from activelabel.core.storage import read_json, write_json
+from activelabel.core.storage import FORMAT_VERSION, read_json, write_json
 from activelabel.curation.checks import quality
 from activelabel.curation.checks.issues import KEEP_REASON_LABELS, flag_issues
 from activelabel.curation.label_check import job as label_job
 from activelabel.curation.uniqueness import scores as uniqueness
+from activelabel.images import curation_record
 from activelabel.images.curation_record import Thresholds, curation_path, load_thresholds, save_thresholds
 from activelabel.images.similarity_index import SimilarityStore
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
@@ -380,3 +383,33 @@ def test_the_curation_numbers_follow_the_task_chosen(tmp_path):
         assert client.get("/api/projects/1/curation/limit-counts", params=tried).json()["dark"] == sizes[task]
     missing = client.get("/api/projects/1/curation", params={"task": 99})
     assert missing.status_code == 404 and missing.json()["code"] == "task_not_found"
+
+
+@pytest.mark.parametrize(
+    "body",
+    ['{"min_side": NaN}', '{"min_side": -5}', '{"phash_distance": 99.5}', '{"blur_relative": Infinity}'],
+)
+def test_bad_thresholds_are_refused(tmp_path, body):
+    client, _ = make_client(tmp_path)
+    pid = create_project(client, "A")
+    url = f"/api/projects/{pid}/curation/thresholds"
+    response = client.put(url, content=body, headers={"content-type": "application/json"})
+    assert response.status_code == 400, response.text
+    assert client.get(f"/api/projects/{pid}/curation").status_code == 200
+    assert client.put(url, json={"min_side": 100}).json()["thresholds"]["min_side"] == 100
+
+
+def test_saved_bad_thresholds_fall_back_to_defaults(tmp_path):
+    (tmp_path / "curation.json").write_text('{"thresholds": {"min_side": NaN, "dark": 50, "x": 1}}')
+    loaded = curation_record.load_thresholds(tmp_path)
+    assert loaded.min_side == curation_record.Thresholds().min_side and loaded.dark == 50.0
+
+
+def test_reset_makes_duplicates_not_analysed(tmp_path):
+    client, state = make_client(tmp_path)
+    pid = create_project(client, "A")
+    upload(client, pid, [make_image(tmp_path / f"{k}.png", seed=k, fmt="PNG") for k in range(2)])
+    path = curation_record.curation_path(state.store.dir(pid))
+    path.write_text(json.dumps({"duplicate_of": {}, "thresholds": {"dark": 50}}))
+    assert client.delete(f"/api/projects/{pid}/curation").status_code == 200
+    assert json.loads(path.read_text()) == {"format_version": FORMAT_VERSION, "thresholds": {"dark": 50}}

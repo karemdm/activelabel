@@ -1,11 +1,14 @@
 """Tests of the images endpoints (``activelabel.web.api.data.images``)."""
 
+import io
 import json
 import time
+import zipfile
 
-from api_client import make_client, upload
+from api_client import create_project, make_client, upload
 from sample_images import make_corrupt, make_image
 
+from activelabel.images.manifest import Manifest
 from activelabel.images.tags import load_tags, set_tags
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
@@ -203,3 +206,37 @@ def test_a_misspelled_query_parameter_is_a_422_on_the_lists(tmp_path):
         assert body["params"]["errors"][0]["loc"] == ["query", "class"]
     assert client.get("/api/projects/1/images", params={"classes": "a", "q": "x"}).status_code == 422
     assert client.get("/api/projects/1/images", params={"classes": "a", "name": "x"}).status_code == 200
+
+
+def test_delete_ignores_ids_of_other_projects(tmp_path):
+    client, state = make_client(tmp_path)
+    one, two = create_project(client, "A"), create_project(client, "B")
+    upload(client, two, [make_image(tmp_path / "x.jpg", seed=3, fmt="JPEG")])
+    victim = Manifest(state.store.dir(two)).all()[0]
+    thumb = state.store.dir(two) / "thumbs" / f"{victim.id}.jpg"
+    assert client.get(f"/api/projects/{two}/images/{victim.id}/thumb").status_code == 200
+    assert thumb.exists()
+    sneaky = [f"../../{two}/thumbs/{victim.id}", f"../../{two}/images/{victim.id}"]
+    response = client.post(f"/api/projects/{one}/images/delete", json={"ids": sneaky, "confirm": True})
+    assert response.json() == {"deleted": 0}
+    assert thumb.exists() and Manifest(state.store.dir(two)).file_path(victim).exists()
+    too_long = client.post(f"/api/projects/{one}/images/exclude", json={"ids": [], "reason": "x" * 501})
+    assert too_long.status_code == 422
+
+
+def test_a_damaged_zip_entry_is_rejected_not_a_500(tmp_path):
+    client, _ = make_client(tmp_path)
+    pid = create_project(client, "A")
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("good.png", make_image(tmp_path / "g.png", seed=2, fmt="PNG").read_bytes())
+        archive.writestr("bad.png", make_image(tmp_path / "b.png", seed=4, fmt="PNG").read_bytes() * 3)
+    data = bytearray(buffer.getvalue())
+    info = zipfile.ZipFile(io.BytesIO(bytes(data))).getinfo("bad.png")
+    start = info.header_offset + 30 + len(info.filename) + len(info.extra)
+    for k in range(start + 20, start + 60):  # scramble the compressed bytes of one entry
+        data[k] ^= 0x5A
+    response = client.post(f"/api/projects/{pid}/images", files=[("files", ("pics.zip", bytes(data)))])
+    assert response.status_code == 200, response.text
+    report = response.json()
+    assert report["added"] == 1 and [r["reason"] for r in report["rejected"]] == ["corrupt"]

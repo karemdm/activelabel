@@ -4,7 +4,7 @@ import time
 from functools import partial
 from unittest.mock import MagicMock
 
-from api_client import make_client, upload
+from api_client import create_project, make_client, upload
 from raisers import Raises
 from sample_images import make_image
 from sync_fakes import FakeRemote
@@ -609,3 +609,20 @@ def test_closing_an_empty_task_removes_it_and_says_so(tmp_path):
     closed = client.patch(f"/api/projects/1/tasks/{made['task']['id']}", json={"open": False}).json()
     assert closed["removed"] is True
     assert client.get("/api/projects/1/tasks").json()["tasks"] == []
+
+
+def test_deleting_a_task_while_training_changes_nothing(tmp_path):
+    client, state = make_client(tmp_path)
+    pid = create_project(client, "A")
+    for k in range(2):
+        upload(client, pid, [make_image(tmp_path / f"{k}.png", seed=10 + k, fmt="PNG")])
+    tasks = TaskStore(state.store.dir(pid))
+    before = [(t.id, t.images) for t in tasks.load()]
+    state.runner.has_active = lambda project_id: True  # a training run is going
+    response = client.request("DELETE", f"/api/projects/{pid}/tasks/1", json={"confirm": True})
+    assert response.status_code == 409
+    assert [(t.id, t.images) for t in tasks.load()] == before
+    state.runner.has_active = lambda project_id: False
+    assert client.request("DELETE", f"/api/projects/{pid}/tasks/1", json={"confirm": True}).status_code == 200
+    upload(client, pid, [make_image(tmp_path / "n.png", seed=30, fmt="PNG")])
+    assert [t.id for t in tasks.load()] == [2, 3]  # no task id used up by the delete
