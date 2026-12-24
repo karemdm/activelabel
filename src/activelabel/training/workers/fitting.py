@@ -18,6 +18,8 @@ RESIZE_POLICIES = ("stretch", "letterbox", "center_crop")
 LEGACY_RESIZE = "stretch"
 #: Colour of the bands a letterbox adds (the ImageNet mean, so it is about zero after normalisation).
 FILL = (124, 116, 104)
+#: Grey of the bands of Ultralytics' letterbox (``LetterBox.padding_value``): what a YOLO network learns on.
+YOLO_FILL = 114
 
 
 def fit_layout(width: int, height: int, size: int, policy: str) -> tuple[int, int, int, int]:
@@ -84,6 +86,38 @@ def fit_image(
     canvas = Image.new(image.mode, (size, size), fill)
     canvas.paste(scaled, (left, top))
     return canvas
+
+
+def yolo_letterbox(image: Any, size: int, stride: int = 0) -> tuple[Array, tuple[int, int]]:
+    """The input of a YOLO network trained with a letterbox, as Ultralytics' ``predict`` builds it.
+
+    The photo is scaled as by :func:`fit_layout` with ``bilinear`` interpolation without antialias (OpenCV's
+    ``INTER_LINEAR``) and centred on grey :data:`YOLO_FILL` bands. With a ``stride`` the bands are cut to the
+    smallest multiple of it (Ultralytics' minimum rectangle for a PyTorch network), so the input may be
+    narrower or lower than ``size``; everything it gives comes back to the square letterbox by the shift.
+
+    Args:
+        image: RGB PIL image.
+        size: side of the square input.
+        stride: largest stride of the network, or 0 for the whole square (a fixed-size ONNX input).
+
+    Returns:
+        ``(array, shift)``: the ``(1, 3, H, W)`` float32 array of values 0..1, and the ``(x, y)`` pixels to
+        add to a point of that input to place it in the ``size`` x ``size`` letterbox of :func:`fit_layout`.
+    """
+    new_w, new_h, left, top = fit_layout(image.width, image.height, size, "letterbox")
+    band_w, band_h = size - new_w, size - new_h
+    if stride:
+        band_w, band_h = band_w % stride, band_h % stride
+    # Ultralytics puts the odd pixel of a band at the right and the bottom
+    shown_left, shown_top = round(band_w / 2 - 0.1), round(band_h / 2 - 0.1)
+    photo = torch.from_numpy(np.asarray(image, dtype="float32").transpose(2, 0, 1).copy())[None]
+    scaled = torch.nn.functional.interpolate(
+        photo, size=(new_h, new_w), mode="bilinear", align_corners=False, antialias=False
+    )
+    out = torch.full((1, 3, new_h + band_h, new_w + band_w), float(YOLO_FILL))
+    out[:, :, shown_top : shown_top + new_h, shown_left : shown_left + new_w] = scaled.round().clamp(0, 255)
+    return np.ascontiguousarray((out / 255.0).numpy()), (left - shown_left, top - shown_top)
 
 
 def fit_target(target: dict[str, Array], width: int, height: int, size: int, policy: str) -> dict[str, Array]:
