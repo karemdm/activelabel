@@ -110,7 +110,7 @@ dialog.new-run-dialog { height: min(46rem, 92vh); }   /* the form and its review
 .tr-model-box { margin: 0 0 var(--space-3); }
 .tr-model-summary { margin: 0; font-weight: 600; }
 @media (max-width: 480px) { .tr-sizes { grid-template-columns: repeat(var(--n-phone), minmax(44px, 1fr)); } }
-.tr-seg { max-width: 100%; display: grid; grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); }
+.tr-seg { width: 100%; max-width: 100%; display: grid; grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }   /* three or four options share one row: no lone "Do zero" under the others */
 .tr-seg .seg-opt { white-space: normal; }
 .tr-params { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 0 var(--space-4); align-items: start; }
 .tr-param { margin-bottom: 0.9rem; }
