@@ -31,6 +31,8 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
 
 MEAN = (0.485, 0.456, 0.406)
 STD = (0.229, 0.224, 0.225)
+EXIF_ORIENTATION = 0x0112  # the EXIF tag with the orientation of the photo
+TRANSPOSED_ORIENTATIONS = (5, 6, 7, 8)  # the orientations that swap width and height
 PIXEL_COUNT_SIDE = 256  # longest side of the masks drawn to count the pixels of each class
 
 
@@ -159,6 +161,8 @@ def pixel_counts(items: list[dict[str, Any]], classes: list[str], size: int, pol
     for item in items:
         with Image.open(item["path"]) as opened:
             width, height = opened.size  # the header only: the photo is not decoded
+            if opened.getexif().get(EXIF_ORIENTATION, 1) in TRANSPOSED_ORIENTATIONS:
+                width, height = height, width  # the labels sit on the photo as shown (EXIF rotation applied)
         scale = min(1.0, PIXEL_COUNT_SIDE / max(width, height))
         mask = rasterize_mask(
             item.get("objects") or [], max(1, round(width * scale)), max(1, round(height * scale)), classes
