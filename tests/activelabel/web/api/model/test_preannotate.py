@@ -340,3 +340,12 @@ def test_the_counts_of_a_selection_and_its_refusals(env: tuple[TestClient, int])
         "unreviewed": 0,
     }
     assert client.post(url, json={}).status_code == 422
+
+
+def test_a_model_trained_here_is_named_as_the_models_page_names_it(env: tuple[TestClient, int]) -> None:
+    """The pre-annotation model list writes the network as the Models page does (architecture, variant)."""
+    client, pid = env
+    folder = ModelStore(client.app.state.activelabel.store.dir(pid)).path(1)
+    folder.mkdir(parents=True)
+    (folder / "model.json").write_text('{"number": 1, "model": "resnet18", "task_kind": "classification"}')
+    assert listed(client, pid, 1)["label"] == "ResNet 18"

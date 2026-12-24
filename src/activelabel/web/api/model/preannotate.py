@@ -121,7 +121,7 @@ def _models(state: AppState, project_id: int) -> list[dict[str, Any]]:
             {
                 "number": card["number"],
                 "model": card["model"],
-                "label": card.get("label") or (spec.label if spec else card["model"]),
+                "label": card.get("label") or (spec.display_name if spec else card["model"]),
                 "public": public,
                 "download_mb": entry.size_mb if entry else None,
                 "packages": list(entry.packages) if entry else [],
