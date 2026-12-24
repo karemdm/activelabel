@@ -22,6 +22,8 @@ STAGING = "staging"
 REPORT_SUFFIX = ".report.json"
 MAX_AGE_SECONDS = 24 * 3600
 MAX_TOTAL_BYTES = 1024**3
+#: Entries of one zip (every image gets an empty placeholder file, so the count is the work done).
+MAX_ZIP_ENTRIES = 200_000
 ALLOWED = {".json", ".xml", ".txt", ".yaml", ".yml", ".names", ".csv"}
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp"}
 _TOKEN = re.compile(r"^[0-9a-f]{16}$")
@@ -115,7 +117,7 @@ def _extract_zip(handle: BinaryIO, target: Path, budget: list[int], images: list
         How many annotation files were saved.
 
     Raises:
-        CodedError: invalid zip (``annotation_zip_invalid``), unsafe path or too large.
+        CodedError: invalid zip (``annotation_zip_invalid``), unsafe path, too large or too many entries.
     """
     saved = 0
     with tempfile.TemporaryFile() as tmp:
@@ -125,6 +127,12 @@ def _extract_zip(handle: BinaryIO, target: Path, budget: list[int], images: list
         except zipfile.BadZipFile as exc:
             raise CodedError("annotation_zip_invalid", "The zip file is not valid.") from exc
         with archive:
+            if len(archive.infolist()) > MAX_ZIP_ENTRIES:
+                raise CodedError(
+                    "annotation_zip_too_many",
+                    f"The zip has more than {MAX_ZIP_ENTRIES} entries.",
+                    limit=MAX_ZIP_ENTRIES,
+                )
             infos = [i for i in archive.infolist() if not i.is_dir()]
             rels = [_safe_rel(i.filename) for i in infos]  # refuse the whole zip on any unsafe path
             for info, rel in zip(infos, rels, strict=True):
