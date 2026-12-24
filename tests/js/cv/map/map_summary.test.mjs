@@ -50,7 +50,7 @@ test('#1289: without a pick the panel sums the whole map up and asks for a clust
 test('#1289: a cluster shows its numbers, its class mix, its typical image and its images', () => {
   const seen = { view: [], open: [] };
   const node = clusterSummary({ projectId: 3, onView: (s) => seen.view.push(s), onOpen: (i) => seen.open.push(i) }, 'cluster:1', SUMMARY);
-  assert.equal(node.querySelector('h3').textContent, 'Cluster 2');
+  assert.equal(node.querySelector('h2').textContent, 'Cluster 2');
   assert.deepEqual([...node.querySelectorAll('.sim-stat dd')].map((d) => d.textContent), ['30', '50%', '90%']);
   assert.equal(node.querySelector('.mix-name').textContent, 'cat');
   assert.match(node.querySelector('.mix-bar i').getAttribute('style'), /--w: 75%;/);
@@ -95,7 +95,7 @@ test('#1289: the panel reads a cluster once per version of the map and drops an 
     await late;
   });
   assert.equal(again.length, 2);
-  assert.equal(panel.node.querySelector('h3').textContent, 'Cluster 2');   // the last pick wins
+  assert.equal(panel.node.querySelector('h2').textContent, 'Cluster 2');   // the last pick wins
 });
 
 test('#1289: a cluster that left the map leaves the panel as it was and is read again next time', async () => {
@@ -111,7 +111,7 @@ test('#1290: a drawn group shows its numbers at once, then its summary and the c
   const info = { ...INFO, drawn: [{ id: 'g1', name: 'Night', color_index: 0, size: 6, ids: ['a'] }] };
   const views = [];
   const node = drawnSummary({ onView: (s) => views.push(s) }, 'group:g1', info);
-  assert.equal(node.querySelector('h3').textContent, 'Night');
+  assert.equal(node.querySelector('h2').textContent, 'Night');
   assert.deepEqual([...node.querySelectorAll('.sim-stat dd')].map((d) => d.textContent), ['6', '10%']);
   node.querySelector('.btn.primary').click();
   assert.deepEqual(views, ['group:g1']);
@@ -163,7 +163,7 @@ test('#1412: a mixed cluster says so under the class mix and checks its labels; 
 test('#1739: the images picked with the Box or the Lasso are summed up, read once per selection', async () => {
   const seen = [];
   const node = pickedSummary({ onView: () => {}, onViewIds: (ids) => seen.push(ids) }, ['a', 'b', 'c'], INFO);
-  assert.equal(node.querySelector('h3').textContent, 'Selection on the map');
+  assert.equal(node.querySelector('h2').textContent, 'Selection on the map');
   assert.deepEqual([...node.querySelectorAll('.sim-stat dd')].map((d) => d.textContent), ['3', '5%']);
   node.querySelector('.btn.primary').click();
   assert.deepEqual(seen, [['a', 'b', 'c']]);

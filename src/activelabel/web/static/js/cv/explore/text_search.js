@@ -254,7 +254,7 @@ function searchPart(block) {
   const done = !!(search.query && search.images);   // the last result stays shown while a new search runs
   const inGrid = !!(block.filter && block.filter.textQuery === search.query);
   return el('div', { class: 'ts-part' },
-    el('h4', null, t('ts.search_title')),
+    el('h3', null, t('ts.search_title')),
     el('form', { class: 'cur-actions ts-form', onsubmit: block.startSearchFn },
       el('label', { for: 'ts-query', class: 'ts-label' }, t('ts.query_label')), input,
       el('label', { for: 'ts-count', class: 'sim-device' }, t('ts.count_label'), ' ', countSel),
@@ -275,13 +275,13 @@ function searchPart(block) {
 function zeroShotPart(block) {
   const zs = block.data.zero_shot || {};
   const classes = block.data.available.classes || [];
-  if (!classes.length) return el('div', { class: 'ts-part' }, el('h4', null, t('ts.zs_title')), el('p', { class: 'hint' }, t('ts.zs_needs_classes')));
+  if (!classes.length) return el('div', { class: 'ts-part' }, el('h3', null, t('ts.zs_title')), el('p', { class: 'hint' }, t('ts.zs_needs_classes')));
   const active = isActiveJob(zs);
   const input = el('input', { id: 'ts-template', type: 'text', value: block.template || '', maxlength: String(MAX_TEXT), autocomplete: 'off', oninput: (e) => { block.template = e.target.value; } });
   const status = statusText(zs, 'zs');
   const summary = zs.summary || [];
   return el('div', { class: 'ts-part' },
-    el('h4', null, t('ts.zs_title')),
+    el('h3', null, t('ts.zs_title')),
     el('form', { class: 'cur-actions ts-form', onsubmit: block.startZeroShotFn },
       el('label', { for: 'ts-template', class: 'ts-label' }, t('ts.template_label')), input,
       el('button', { type: 'submit', class: 'btn', disabled: active }, t('ts.zs_start')),
@@ -358,7 +358,7 @@ function draw(block) {
   const focused = /** @type {HTMLInputElement|null} */ (document.activeElement && block.node.contains(document.activeElement) ? document.activeElement : null);
   const caret = focused && focused.id && focused.tagName === 'INPUT' ? [focused.selectionStart, focused.selectionEnd] : null;
   fill(block.node,
-    el('h3', { id: 'h-ts' }, t('ts.title')),
+    el('h2', { id: 'h-ts' }, t('ts.title')),
     el('p', { class: 'muted' }, t('ts.intro'), available.ready && available.label ? ` ${t('ts.model_used', { model: available.label })}` : ''),   // the model in the text of the block (#1741)
     why ? unavailableNote(block, why) : null,
     available.ready ? el('div', { class: 'ts-parts' }, searchPart(block), zeroShotPart(block)) : null,

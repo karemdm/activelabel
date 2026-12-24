@@ -264,7 +264,7 @@ function card(block, video) {
   }, el('summary', null, t('vclip.timeline')), box);
   const basis = t(`vclip.basis.${video.basis}`);
   return el('article', { class: 'vclip-card' },
-    el('h4', null, video.name),
+    el('h3', null, video.name),
     el('p', { class: 'muted vclip-stats' },
       t('vclip.stats', {
         frames: num(video.frames), active: num(video.active), excluded: num(video.excluded), clips: num(video.clips.length),
@@ -300,7 +300,7 @@ function draw(block) {
     placeholder: t('vclip.distance_default'), 'aria-invalid': block.distanceError ? 'true' : null, 'aria-describedby': 'vclip-distance-help',
   });
   fill(block.node,
-    el('h3', { id: 'h-vclips' }, t('vclip.title')),
+    el('h2', { id: 'h-vclips' }, t('vclip.title')),
     el('p', { class: 'muted' }, t('vclip.intro')),
     el('div', { class: 'vclip-controls' },
       fiftyoneButton(el('button', { type: 'button', class: 'btn', onclick: once(() => openVideos(block, FRAMES_VIEW)) }, t('vclip.fo_frames'))),

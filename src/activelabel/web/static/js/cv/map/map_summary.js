@@ -95,7 +95,7 @@ async function show(sm, scope, info, version) {
 export function wholeMap(info) {
   const clustered = info.clusters.length > 0 || info.noise > 0;
   return el('div', { class: 'sim-sum' },
-    el('div', { class: 'sim-sum-head' }, el('h3', { id: 'sim-sum-title' }, scopeName(ALL))),
+    el('div', { class: 'sim-sum-head' }, el('h2', { id: 'sim-sum-title' }, scopeName(ALL))),
     stats([[t('sim.sum.images'), num(info.total)], ...(clustered ? [[t('scope.clusters'), num(info.clusters.length)]] : []), ...(info.noise > 0 ? [[scopeName(NONE, info), num(info.noise)]] : [])]),
     el('p', { class: 'muted' }, t('sim.sum.empty')));
 }
@@ -116,7 +116,7 @@ export function drawnSummary(o, scope, info, data = null) {
   const numbers = [[t('sim.sum.images'), num(size)], [t('sim.sum.share'), pct(data ? data.share : info.total ? size / info.total : 0)]];
   if (data) numbers.push([t('sim.sum.annotated'), pct(data.annotated)]);
   return el('div', { class: 'sim-sum' },
-    el('div', { class: 'sim-sum-head' }, scopeSwatch(scope, info), el('h3', { id: 'sim-sum-title' }, scopeName(scope, info))),
+    el('div', { class: 'sim-sum-head' }, scopeSwatch(scope, info), el('h2', { id: 'sim-sum-title' }, scopeName(scope, info))),
     stats(numbers),
     ...(data ? [origin(data.origin || [], info), ...details(o, data, groupColour(group?.color_index ?? 0), t('sim.sum.typical_help_group'), mixOf(o, scope, info, data))] : []),
     el('div', { class: 'sim-sum-actions' },
@@ -137,7 +137,7 @@ export function pickedSummary(o, ids, info, data = null) {
   const numbers = [[t('sim.sum.images'), num(size)], [t('sim.sum.share'), pct(data ? data.share : info.total ? size / info.total : 0)]];
   if (data) numbers.push([t('sim.sum.annotated'), pct(data.annotated)]);
   return el('div', { class: 'sim-sum' },
-    el('div', { class: 'sim-sum-head' }, el('h3', { id: 'sim-sum-title' }, t('sim.sum.picked'))),
+    el('div', { class: 'sim-sum-head' }, el('h2', { id: 'sim-sum-title' }, t('sim.sum.picked'))),
     stats(numbers),
     ...(data ? [origin(data.origin || [], info), ...details(o, data, 'var(--accent)', t('sim.sum.typical_help_picked'), null)] : []),
     el('div', { class: 'sim-sum-actions' },
@@ -147,7 +147,7 @@ export function pickedSummary(o, ids, info, data = null) {
 /** The clusters the images of a group come from, the largest first. */
 function origin(from, info) {
   if (!from.length) return null;
-  return el('div', null, el('h4', null, t('sim.sum.from')),
+  return el('div', null, el('h3', null, t('sim.sum.from')),
     el('ul', { class: 'sim-from' }, ...from.map((f) => {
       const scope = f.group < 0 ? NONE : clusterScope(f.group);
       return el('li', null, scopeSwatch(scope, info), el('span', null, scopeName(scope)), el('span', { class: 'muted' }, num(f.count)));
@@ -165,7 +165,7 @@ function origin(from, info) {
 export function clusterSummary(o, scope, data) {
   const colour = groupColour(/** @type {number} */ (scopeGroup(scope)));
   return el('div', { class: 'sim-sum' },
-    el('div', { class: 'sim-sum-head' }, scopeSwatch(scope), el('h3', { id: 'sim-sum-title' }, scopeName(scope))),
+    el('div', { class: 'sim-sum-head' }, scopeSwatch(scope), el('h2', { id: 'sim-sum-title' }, scopeName(scope))),
     stats([[t('sim.sum.images'), num(data.size)], [t('sim.sum.share'), pct(data.share)], [t('sim.sum.annotated'), pct(data.annotated)]]),
     ...details(o, data, colour, t('sim.sum.typical_help'), mixOf(o, scope, null, data)),
     el('div', { class: 'sim-sum-actions' },
@@ -188,7 +188,7 @@ function details(o, data, colour, typicalHelp, note) {
   return [
     data.values ? valueRanges(data.values) : classMix(data.mix, colour, note),
     typicalImage(o, data.typical_image, typicalHelp),
-    data.sample && data.sample.length ? el('div', null, el('h4', null, t('sim.sum.sample')),
+    data.sample && data.sample.length ? el('div', null, el('h3', null, t('sim.sum.sample')),
       el('div', { class: 'sim-strip', 'aria-hidden': 'true' }, ...data.sample.map((id) => el('span', null, thumb(o.projectId, id))))) : null,
   ];
 }
@@ -220,7 +220,7 @@ function mixRow(name, share, colour, extra = '') {
  * @returns {HTMLElement} The block.
  */
 export function classMix(mix, colour, note = null) {
-  return el('div', null, el('h4', null, t('sim.sum.mix')),
+  return el('div', null, el('h3', null, t('sim.sum.mix')),
     el('ul', { class: 'mix', 'aria-label': t('sim.sum.mix') },
       ...mix.classes.map((c) => mixRow(c.name, c.share, colour)),
       mix.others.count ? mixRow(t('sim.sum.other', { n: num(mix.others.count) }), mix.others.share, colour) : null,
@@ -230,7 +230,7 @@ export function classMix(mix, colour, note = null) {
 
 /** The range of each target of a regression project. */
 function valueRanges(values) {
-  return el('div', null, el('h4', null, t('sim.sum.values')),
+  return el('div', null, el('h3', null, t('sim.sum.values')),
     el('ul', { class: 'sim-values' }, ...values.map((v) => el('li', null, el('span', { class: 'mix-name', title: v.name }, v.name), ' ',
       t('sim.sum.range', { min: nf1.format(v.min), mean: nf1.format(v.mean), max: nf1.format(v.max) })))));
 }
@@ -238,7 +238,7 @@ function valueRanges(values) {
 /** The typical image, which opens in the lightbox, and how it was chosen. */
 function typicalImage(o, image, help) {
   if (!image) return null;
-  return el('div', null, el('h4', null, t('sim.sum.typical')),
+  return el('div', null, el('h3', null, t('sim.sum.typical')),
     el('div', { class: 'sim-typical' },
       el('button', { type: 'button', class: 'thumb-img', 'aria-label': t('sim.sum.open_typical', { name: image.name }), onclick: () => o.onOpen(image) },
         thumb(o.projectId, image.id)),

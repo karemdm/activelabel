@@ -206,7 +206,7 @@ function body(state) {
 function draw(state) {
   const focused = document.activeElement && state.node.contains(document.activeElement) ? document.activeElement.id : '';
   fill(state.node,
-    el('h3', { id: 'h-similar' }, t('similar.title')),
+    el('h2', { id: 'h-similar' }, t('similar.title')),
     el('p', { class: 'muted' }, t('similar.intro')),
     ...body(state));
   /* the slider keeps the focus when the groups come back; "back to the default" goes away and leaves it on the slider */

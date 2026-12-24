@@ -286,30 +286,59 @@ function unread(block) {
   draw(block);
   return false;
 }
+/**
+ * Reads the grouping and the state of the map. The first read asks for both at once (nothing is running yet that one
+ * could finish between them); a poll reads the grouping first, so the groups it made are in the map read next.
+ * @param {SimilarityBlock} block The block.
+ */
+async function readStates(block) {
+  const clustering = () => api('GET', `/projects/${block.projectId}/curation/similarity/clustering`);
+  const state = () => api('GET', `/projects/${block.projectId}/curation/similarity?points=0${pickedQuery(block, '&')}${taskParam(taskOf(block), '&')}`);   // while it runs: the state only
+  if (!block.loaded) {
+    const [cluster, current] = await Promise.all([clustering(), state()]);
+    block.cluster = cluster || {};
+    block.state = current || {};
+    return;
+  }
+  block.cluster = (await clustering()) || {};
+  block.state = (await state()) || {};
+}
+/**
+ * Reads what hangs on the points of the map: the marks, the stats of the clusters and the drawn groups, at once
+ * (they do not depend on each other; they used to be read one after the other, #2440).
+ * @param {SimilarityBlock} block The block.
+ * @param {boolean} changed Whether the points are new.
+ * @param {boolean} polling Whether a job is running.
+ */
+async function readAround(block, changed, polling) {
+  const reads = [];
+  if (!polling || changed || !block.marks) reads.push(loadMarks(block));
+  if (!polling) reads.push(Promise.resolve(hasMap(block) && !block.state.provisional ? loadStats(block.projectId, taskOf(block)) : new Map()).then((stats) => { block.stats = stats; }));
+  if (block.drawTool.active() && block.map && changed) block.drawTool.cancel(t('groups.draft_dropped'));
+  if (hasMap(block) && (!polling || changed || !block.drawn)) reads.push(readDrawn(block));
+  await Promise.all(reads);
+}
 /** @param {SimilarityBlock} block The block. */
 async function read(block) {
+  const asking = block.reqs ? null : requirements(block);   // the packages to install do not wait for the map
   try {
-    block.cluster = (await api('GET', `/projects/${block.projectId}/curation/similarity/clustering`)) || {};   // first: the groups it made are in the map read next
+    await readStates(block);
   } catch (err) {
     if (err.status !== 404) toastError(err);
     return unread(block);
   }
   try {
-    block.state = (await api('GET', `/projects/${block.projectId}/curation/similarity?points=0${pickedQuery(block, '&')}${taskParam(taskOf(block), '&')}`)) || {};   // while it runs: the state only
     const before = block.map && block.map.version;
     await loadPoints(block);
     const changed = !block.map || block.map.version !== before;
     if (block.map && changed) { block.sel = null; block.view = HOME; }   // a new map: the images picked are not on it, and it is seen whole
     const polling = isActiveJob(block.state) || isActiveJob(block.cluster);   // a poll of a running job reads only what changed (#1743)
-    if (!polling || changed || !block.marks) await loadMarks(block);
-    if (!polling) block.stats = hasMap(block) && !block.state.provisional ? await loadStats(block.projectId, taskOf(block)) : new Map();
-    if (block.drawTool.active() && block.map && changed) block.drawTool.cancel(t('groups.draft_dropped'));
-    if (hasMap(block) && (!polling || changed || !block.drawn)) await readDrawn(block);
+    await readAround(block, changed, polling);
   } catch (err) {
     if (err.status !== 404) toastError(err);
     return unread(block);
   }
-  if (!block.reqs) await requirements(block);
+  await asking;
   block.loaded = true;
   draw(block);
   return isActiveJob(block.state) || isActiveJob(block.cluster);

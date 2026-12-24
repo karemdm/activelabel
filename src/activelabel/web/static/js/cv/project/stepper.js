@@ -3,6 +3,7 @@
  * short number), the tabs inside a step, and showing a step (or the card that says what it still needs). */
 import { annotationStatus } from '../common/names.js';
 import { withoutCuration } from '../curation/curation_address.js';
+import { withoutExplore } from '../explore/explore_address.js';
 import { crumbsFor, setCrumbs } from '../../shell/crumbs.js';
 import { add, el, fill, icon, redraw } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
@@ -219,7 +220,7 @@ function renderStepper(steps) {
       el('span', { class: 'step-num', 'aria-hidden': 'true' }, icon(STEP_ICONS[step], 12)),
       el('span', { class: 'step-title' }, t(`step.${step}`)),
       /* every step has its number at the right, a dash while it has nothing yet (#2241) */
-      state === 'busy' ? el('span', { class: 'step-pulse', 'aria-hidden': 'true' }) : el('span', { class: `step-metric${metric ? '' : ' is-none'}`, 'aria-hidden': 'true' }, metric || '–'),
+      state === 'busy' ? el('span', { class: 'step-pulse', 'aria-hidden': 'true' }) : el('span', { class: `step-metric${metric ? '' : ' is-none'}`, 'aria-hidden': 'true', title: metric ? status : null }, metric || '–'),   // the number counts different things per step (images, clusters, problems...): its title says which (#2440)
       el('span', { class: 'sr-only', id: `step-st-${step}` }, status));
   };
   const p = steps.ctx.project;
@@ -358,7 +359,7 @@ function showTab(steps, step, scrollToPanel = false) {
   const sub = steps.ctx.subtabs[step] ? steps.ctx.subtabs[step].current() : null;
   const address = sub ? `#${step}/${sub}` : `#${step}`;
   const inside = location.hash.startsWith(`${address}/`);   // #settings/classes is already this page
-  if (location.hash !== address && !inside) history[steps.ctx.shown ? 'pushState' : 'replaceState'](null, '', step === 'curation' ? address : `${location.pathname}${withoutCuration(location.search)}${address}`);   // the filter of Curation stays out of the other steps' address (#2281)
+  if (location.hash !== address && !inside) history[steps.ctx.shown ? 'pushState' : 'replaceState'](null, '', step === 'curation' ? address : `${location.pathname}${step === 'explore' ? withoutCuration(location.search) : withoutExplore(withoutCuration(location.search))}${address}`);   // the filter of Curation stays out of the other steps' address (#2281)
   const first = !steps.ctx.shown;
   steps.ctx.shown = true;
   const noImages = step !== 'images' && step !== OVERVIEW && step !== SETTINGS && step !== 'models' && !hasImages(steps);

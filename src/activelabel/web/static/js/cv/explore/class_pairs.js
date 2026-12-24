@@ -129,7 +129,7 @@ function body(state) {
 function draw(state) {
   state.node.hidden = !state.failed && !(state.answer && state.answer.ready);   // no map yet: nothing to explain
   fill(state.node,
-    el('h3', { id: 'h-cpair' }, t('cpair.title')),
+    el('h2', { id: 'h-cpair' }, t('cpair.title')),
     el('p', { class: 'muted' }, t('cpair.intro')),
     ...body(state));
 }
