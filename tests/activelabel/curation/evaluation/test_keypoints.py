@@ -46,5 +46,6 @@ def test_evaluate_poses_scores_images_and_counts_the_found_poses():
     assert kp.evaluate_poses({}, {})[1] == {"oks": None, "found": None, "poses": 0}
 
 
-def test_worst_lists_the_lowest_mean_oks_first_and_leaves_perfect_images_out():
+def test_worst_lists_the_lowest_mean_oks_first_and_leaves_found_images_out():
     assert kp.worst({"a": 1.0, "b": 0.2, "c": 0.7, "d": 0.2}, 2) == ["b", "d"]
+    assert kp.worst({"a": 0.77, "b": 0.5, "c": 0.49, "d": 0.1}, 5) == ["d", "c"]  # OKS 0.5 or more: found

@@ -91,14 +91,17 @@ def evaluate_poses(
 
 
 def worst(scores: dict[str, float], limit: int) -> list[str]:
-    """The images with the lowest mean OKS, the worst first.
+    """The images with the lowest mean OKS, the worst first, only those under :data:`FOUND_OKS`.
+
+    An image at the bar or above has its poses found: listing it among the worst (an OKS of 0.77 next to
+    0.1) would hide the images that need a look.
 
     Args:
         scores: Image id to its mean OKS.
         limit: How many to list at most.
 
     Returns:
-        Image ids (an image whose poses were all found exactly is left out).
+        Image ids.
     """
-    scored = sorted((score, image_id) for image_id, score in scores.items() if score < 1.0)
+    scored = sorted((score, image_id) for image_id, score in scores.items() if score < FOUND_OKS)
     return [image_id for _, image_id in scored[:limit]]
