@@ -40,11 +40,8 @@ test('statusText: waiting, queued, running, done with the unreadable, failed and
   assert.equal(mod.statusText({ status: 'cancelled' }), en['bp.cancelled']);
 });
 
-test('chunks splits the files and isActive knows the running states', () => {
+test('chunks splits the files', () => {
   assert.deepEqual(mod.chunks([1, 2, 3, 4, 5], 2), [[1, 2], [3, 4], [5]]);
-  assert.equal(mod.isActive({ status: 'running' }), true);
-  assert.equal(mod.isActive({ status: 'done' }), false);
-  assert.equal(mod.isActive(null), false);
 });
 
 test('a classifier has no confidence field; a detector has one', async () => {

@@ -3,25 +3,11 @@
    epoch under the pointer (or chosen with the arrow keys), a legend, an optional label at the end of each line, and
    a first value far above the rest left out of the scale (#713). */
 import { axisTop, niceTicks } from './chart_scale.js';
-import { el, fill, SVG_NS } from '../../shell/dom.js';
+import { el, fill, svgEl } from '../../shell/dom.js';
 import { nf3, t } from '../../shell/i18n.js';
 
 const W = 440;
 const H = 210;
-
-/**
- * Creates an SVG element with its attributes and children (texts or nodes).
- * @param {string} tag The tag.
- * @param {object|null} attrs The attributes.
- * @param {...any} kids The children.
- * @returns {SVGElement} The element.
- */
-function svg(tag, attrs, ...kids) {
-  const n = document.createElementNS(SVG_NS, tag);
-  for (const [k, v] of Object.entries(attrs || {})) if (v != null) n.setAttribute(k, String(v));
-  for (const k of kids) if (k) n.appendChild(typeof k === 'string' ? document.createTextNode(k) : k);
-  return n;
-}
 
 /**
  * The points whose value is a finite number.
@@ -180,34 +166,34 @@ export function lineChart({ title, series, best = null, label = threeDecimals, e
 function buildPlot(state) {
   state.kids = [];
   for (const v of state.sc.yTicks) {
-    state.kids.push(svg('line', { class: 'tr-grid', x1: state.m.l, x2: W - state.m.r, y1: Y(state, v), y2: Y(state, v) }));
-    state.kids.push(svg('text', { class: 'tr-axis', x: state.m.l - 6, y: Y(state, v) + 4, 'text-anchor': 'end' }, state.label(v)));
+    state.kids.push(svgEl('line', { class: 'tr-grid', x1: state.m.l, x2: W - state.m.r, y1: Y(state, v), y2: Y(state, v) }));
+    state.kids.push(svgEl('text', { class: 'tr-axis', x: state.m.l - 6, y: Y(state, v) + 4, 'text-anchor': 'end' }, state.label(v)));
   }
-  for (const x of state.sc.xTicks) state.kids.push(svg('text', { class: 'tr-axis', x: X(state, x), y: H - 8, 'text-anchor': 'middle' }, String(x)));
+  for (const x of state.sc.xTicks) state.kids.push(svgEl('text', { class: 'tr-axis', x: X(state, x), y: H - 8, 'text-anchor': 'middle' }, String(x)));
   /* every chart runs over the epochs: the axis says so, in the free corner under the values (#2365) */
-  state.kids.push(svg('text', { class: 'tr-axis tr-axis-name', x: state.m.l - 6, y: H - 8, 'text-anchor': 'end' }, t('cc.epoch')));
-  if (state.best != null && state.best >= state.sc.x0 && state.best <= state.sc.x1) state.kids.push(svg('line', { class: 'tr-best', x1: X(state, state.best), x2: X(state, state.best), y1: state.m.t, y2: H - state.m.b }));
+  state.kids.push(svgEl('text', { class: 'tr-axis tr-axis-name', x: state.m.l - 6, y: H - 8, 'text-anchor': 'end' }, t('cc.epoch')));
+  if (state.best != null && state.best >= state.sc.x0 && state.best <= state.sc.x1) state.kids.push(svgEl('line', { class: 'tr-best', x1: X(state, state.best), x2: X(state, state.best), y1: state.m.t, y2: H - state.m.b }));
   state.ends = [];
   state.series.forEach((s, i) => {
     const pts = finite(s.points);
     if (!pts.length) return;
-    state.kids.push(svg('polyline', { class: `tr-line ${cls(s, i)}`, fill: 'none', points: pts.map(([x, y]) => `${X(state, x).toFixed(1)},${Y(state, y).toFixed(1)}`).join(' ') }));
-    if (pts.length <= 40) pts.forEach(([x, y]) => state.kids.push(svg('circle', { class: `tr-pt ${cls(s, i)}${y > state.sc.cut ? ' cut' : ''}`, cx: X(state, x), cy: Y(state, y), r: x === state.best ? 4.5 : 2.8 })));
+    state.kids.push(svgEl('polyline', { class: `tr-line ${cls(s, i)}`, fill: 'none', points: pts.map(([x, y]) => `${X(state, x).toFixed(1)},${Y(state, y).toFixed(1)}`).join(' ') }));
+    if (pts.length <= 40) pts.forEach(([x, y]) => state.kids.push(svgEl('circle', { class: `tr-pt ${cls(s, i)}${y > state.sc.cut ? ' cut' : ''}`, cx: X(state, x), cy: Y(state, y), r: x === state.best ? 4.5 : 2.8 })));
     const [lx, ly] = pts[pts.length - 1];
     state.ends.push({ s, i, x: X(state, lx), y: Y(state, ly) });
   });
   if (state.endLabels) {
     const ys = spreadLabels(state.ends.map((e) => e.y + 4), 13);
     const short = (name) => (name.length > 9 ? `${name.slice(0, 8)}…` : name);
-    state.ends.forEach((e, k) => state.kids.push(svg('text', { class: `tr-end ${cls(e.s, e.i)}`, x: W - state.m.r + 8, y: ys[k] }, svg('title', null, e.s.name), e.s.end || short(e.s.name))));
+    state.ends.forEach((e, k) => state.kids.push(svgEl('text', { class: `tr-end ${cls(e.s, e.i)}`, x: W - state.m.r + 8, y: ys[k] }, svgEl('title', null, e.s.name), e.s.end || short(e.s.name))));
   }
-  state.cross = svg('line', { class: 'tr-cross', y1: state.m.t, y2: H - state.m.b, visibility: 'hidden' });
-  state.marks = svg('g', { class: 'tr-marks' });
+  state.cross = svgEl('line', { class: 'tr-cross', y1: state.m.t, y2: H - state.m.b, visibility: 'hidden' });
+  state.marks = svgEl('g', { class: 'tr-marks' });
   state.kids.push(state.cross, state.marks);
   state.high = state.series.flatMap((s) => finite(s.points).filter(([, y]) => y > state.sc.cut));
   state.above = state.high.length ? t('tr.chart_cut', { epochs: [...new Set(state.high.map(([x]) => x))].join(', '), max: state.label(Math.max(...state.high.map(([, y]) => y))) }) : '';
   state.last = state.series.map((s) => { const p = finite(s.points).pop(); return p ? `${s.name} ${state.label(p[1])}` : ''; }).filter(Boolean).join(', ');
-  state.chart = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'tr-svg', role: 'img', tabindex: '0', 'aria-label': `${state.title}: ${state.last}. ${t('chart.keys')}` }, ...state.kids);
+  state.chart = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, class: 'tr-svg', role: 'img', tabindex: '0', 'aria-label': `${state.title}: ${state.last}. ${t('chart.keys')}` }, ...state.kids);
   state.tip = el('div', { class: 'tr-tip', hidden: true });
   state.live = el('p', { class: 'sr-only', 'aria-live': 'polite' });
   state.epochs = epochsOf(state.series);
@@ -273,7 +259,7 @@ function show(state, epoch) {
   state.cross.setAttribute('x2', String(x));
   state.cross.setAttribute('visibility', 'visible');
   const vals = valuesAt(state.series, epoch).filter((v) => v.value != null);
-  fill(state.marks, ...vals.map((v) => svg('circle', { class: `tr-mark ${cls(state.series[v.index], v.index)}`, cx: x, cy: Y(state, v.value), r: 4.5 })));
+  fill(state.marks, ...vals.map((v) => svgEl('circle', { class: `tr-mark ${cls(state.series[v.index], v.index)}`, cx: x, cy: Y(state, v.value), r: 4.5 })));
   fill(state.tip, el('strong', null, t('tr.epoch_n', { n: epoch })),
     ...vals.map((v) => el('span', { class: 'tr-tip-row' }, el('span', { class: `tr-swatch ${cls(state.series[v.index], v.index)}`, 'aria-hidden': 'true' }), `${v.name} `, el('b', null, state.label(v.value)))));
   state.tip.hidden = false;

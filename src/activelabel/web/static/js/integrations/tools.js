@@ -242,7 +242,7 @@ function setupDialog(tool, controls) {
  * @param {{ok?: boolean, code?: string, params?: object, message?: string}} r The answer of the test.
  * @returns {string} The text to show.
  */
-function testText(r) {
+export function testText(r) {
   const key = r && r.code === 'test_connected' ? 'annotate.test_connected' : r && r.code ? `error.${r.code}` : '';
   if (key && key in I18N) return t(key, errorParams(r.params));
   return (r && r.message) || (r && r.ok ? t('annotate.test_ok') : t('annotate.test_failed'));

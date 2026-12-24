@@ -2,24 +2,13 @@
 /* The Integrations section of the settings (#1432): the one connection to CVAT of the workspace. The address, the user
  * and (in the system keychain) the password or token are set here, once; the projects, Import and Sync use it. The
  * secret is never shown: the server only says whether one is saved. */
-import { openToolSetup, serverName, toolName } from '../integrations/tools.js';
-import { api, errorParams } from '../shell/api.js';
+import { openToolSetup, serverName, testText, toolName } from '../integrations/tools.js';
+import { api } from '../shell/api.js';
 import { confirmDialog } from '../shell/dialogs.js';
 import { el, fill, icon } from '../shell/dom.js';
-import { I18N, t } from '../shell/i18n.js';
+import { t } from '../shell/i18n.js';
 import { toast, toastError } from '../shell/toast.js';
 import { statusBadge } from '../shell/widgets.js';
-
-/**
- * The text of the answer of the connection test, in the interface language (by its code), else the server's words.
- * @param {{ok?: boolean, code?: string, message?: string, params?: object}} r The answer of POST /annotation-tools/cvat/test.
- * @returns {string} The text.
- */
-export function testText(r) {
-  const key = r && r.code === 'test_connected' ? 'annotate.test_connected' : r && r.code ? `error.${r.code}` : '';
-  if (key && key in I18N) return t(key, errorParams(r.params));
-  return (r && r.message) || (r && r.ok ? t('annotate.test_ok') : t('annotate.test_failed'));
-}
 
 /**
  * The facts of a saved connection: the server, the user and where the secret is kept.

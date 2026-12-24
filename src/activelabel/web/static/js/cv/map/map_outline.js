@@ -1,7 +1,7 @@
 // @ts-check
 /* The outlines of the groups drawn on the similarity map (#1290), on an SVG laid over its canvas: the geometry (which
  * images are inside an outline, by the even-odd rule the server uses too) and the drawing of the outlines. */
-import { setAttrs, SVG_NS } from '../../shell/dom.js';
+import { svgEl } from '../../shell/dom.js';
 import { groupColour, mapPoint, mapPosition } from './map_canvas.js';
 import { HOME } from './map_view.js';
 
@@ -47,20 +47,6 @@ export function idsInside(points, polygon) {
   });
 }
 
-/**
- * An SVG element.
- * @param {string} tag Its tag.
- * @param {Object<string, *>} [attrs] Its attributes (left out when null).
- * @param {...(Node|string|null)} kids Its children (null ones left out).
- * @returns {SVGElement} The element.
- */
-export function svg(tag, attrs = {}, ...kids) {
-  const node = document.createElementNS(SVG_NS, tag);
-  setAttrs(node, attrs);
-  node.append(...kids.filter((k) => k != null));
-  return node;
-}
-
 /** A point of the map on the overlay, in the view zoomed and panned (#2251).
  *  @param {number[]} p The point. @param {import('./map_view.js').MapView} [view] The view. @returns {number[]} */
 export const onView = (p, view = HOME) => mapPosition(p, VIEW, view);
@@ -95,12 +81,12 @@ export function labelX(x, name) {
 export function groupOutlines(groups, pickedId, view = HOME) {
   const named = groups.length <= LABELS_UP_TO;
   const shown = groups.filter((g) => (g.polygon || []).length >= MIN_POINTS);
-  return svg('g', { class: 'sim-outlines' }, ...shown.map((g) => {
+  return svgEl('g', { class: 'sim-outlines' }, ...shown.map((g) => {
     const picked = g.id === pickedId;
     const [px, y] = onView(/** @type {number[][]} */ (g.polygon).reduce((top, p) => (p[1] > top[1] ? p : top)), view);
-    return svg('g', { class: `sim-outline${picked ? ' is-picked' : ''}`, style: `--c:${groupColour(g.color_index)}`, 'data-group': g.id },
-      svg('polygon', { points: pathOf(/** @type {number[][]} */ (g.polygon), view) }),
-      named || picked ? svg('text', { x: labelX(px, g.name).toFixed(1), y: Math.max(14, y - 6).toFixed(1), 'text-anchor': 'middle' }, g.name) : null);
+    return svgEl('g', { class: `sim-outline${picked ? ' is-picked' : ''}`, style: `--c:${groupColour(g.color_index)}`, 'data-group': g.id },
+      svgEl('polygon', { points: pathOf(/** @type {number[][]} */ (g.polygon), view) }),
+      named || picked ? svgEl('text', { x: labelX(px, g.name).toFixed(1), y: Math.max(14, y - 6).toFixed(1), 'text-anchor': 'middle' }, g.name) : null);
   }));
 }
 

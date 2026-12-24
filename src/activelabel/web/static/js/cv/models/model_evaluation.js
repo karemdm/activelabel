@@ -10,6 +10,7 @@ import { fiftyoneButton, fiftyoneError, sayFiftyoneMissing } from '../../shell/f
 import { el, icon } from '../../shell/dom.js';
 import { fmtDateTime, fmtMetric, nf3, num, t, tn } from '../../shell/i18n.js';
 import { dropTab, reserveTab } from '../../shell/newtab.js';
+import { isActiveJob } from '../../shell/poll.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { confusionGrid } from '../training/confusion_grid.js';
 import { partName } from '../common/names.js';
@@ -17,13 +18,6 @@ import { openEvaluate } from './model_evaluate_dialog.js';
 import { isImported } from './model_package.js';
 import { cancelById } from '../../shell/job_cancel.js';
 import { queuedText } from '../../shell/queued.js';
-
-/**
- * Whether an evaluation waits or runs.
- * @param {any} s Its state.
- * @returns {boolean} True when queued or running.
- */
-export const running = (s) => !!s && (s.status === 'queued' || s.status === 'running');
 
 /**
  * The line that says where an evaluation is: its place in the queue (#1762), its phase.
@@ -275,11 +269,11 @@ export function evaluationStore(projectId, onChange) {
     /** What the cards show, to know when to draw them again. */
     signature: () => JSON.stringify([...cache.states]) + String(cache.activeModel),
     /** Whether an evaluation is queued or running (the page keeps polling). */
-    busy: () => [...cache.states.values()].some(running),
+    busy: () => [...cache.states.values()].some(isActiveJob),
     /** Reads the states of models not read yet and of the running ones; forgets the others (read again when asked). */
     async sync(numbers) {
       for (const n of [...cache.states.keys()]) if (!numbers.includes(n)) cache.states.delete(n);
-      await Promise.all(numbers.filter((n) => !cache.states.has(n) || running(cache.states.get(n))).map(cache.loadOneFn));
+      await Promise.all(numbers.filter((n) => !cache.states.has(n) || isActiveJob(cache.states.get(n))).map(cache.loadOneFn));
     },
     /** Starts the evaluation of model `n` on what `body` says (the dialog's choice; none: the server's default). */
     async start(n, body = { device: 'auto' }) {
@@ -335,7 +329,7 @@ async function loadOne(cache, n) {
  */
 export function evaluateControl(m, store) {
   const s = store.get(m.number);
-  if (running(s)) {
+  if (isActiveJob(s)) {
     return el('span', { class: 'md-export busy', role: 'status' }, el('span', { class: 'tr-dot', 'aria-hidden': 'true' }), statusText(s),
       el('button', { type: 'button', class: 'btn small', 'data-act': 'eval-cancel', onclick: () => store.cancel(m.number) }, t('md.eval_cancel')));
   }

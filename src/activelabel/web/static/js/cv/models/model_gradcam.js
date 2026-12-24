@@ -7,7 +7,7 @@ import { api, jobFailure } from '../../shell/api.js';
 import { openModal } from '../../shell/dialogs.js';
 import { el, fill } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
-import { poll } from '../../shell/poll.js';
+import { isActiveJob, poll } from '../../shell/poll.js';
 import { cancelById } from '../../shell/job_cancel.js';
 import { queuedText } from '../../shell/queued.js';
 
@@ -89,15 +89,6 @@ export function fitCount(gx) {
  */
 export function namesOf(text) {
   return String(text || '').split(/[\n,;]+/).map((name) => name.trim()).filter(Boolean);
-}
-
-/**
- * Whether the maps are waiting in the queue or being drawn.
- * @param {object|null} s The state the server answered.
- * @returns {boolean} True while queued or running.
- */
-export function isActive(s) {
-  return !!s && (s.status === 'queued' || s.status === 'running');
 }
 
 /**
@@ -237,7 +228,7 @@ export async function read(gx) {
   }
   draw(gx);
   if (gx.onChange) gx.onChange(gx.state);
-  if (!isActive(gx.state)) gx.poller.stop();
+  if (!isActiveJob(gx.state)) gx.poller.stop();
 }
 
 /**
@@ -262,7 +253,7 @@ export async function start(gx) {
   }
   draw(gx);
   if (gx.onChange) gx.onChange(gx.state);
-  if (isActive(gx.state)) gx.poller.start(2000);
+  if (isActiveJob(gx.state)) gx.poller.start(2000);
 }
 
 /**
@@ -297,7 +288,7 @@ export function close(gx) {
  */
 export function draw(gx) {
   const s = gx.state;
-  const active = isActive(s);
+  const active = isActiveJob(s);
   const mine = s && s.model === gx.model.number;
   gx.status.textContent = [statusText(s), active && !mine ? t('gc.other_model', { n: s.model }) : '', gx.error].filter(Boolean).join(' ');
   gx.status.classList.toggle('warn', !!gx.error);

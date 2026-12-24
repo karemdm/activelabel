@@ -189,3 +189,7 @@ test('the setup dialog ends with Cancel, Save and the primary Save and test, the
   assert.ok(dlg.querySelector('.form-actions button:last-child').classList.contains('primary'));
   dlg.remove();
 });
+
+test('the answer of a failed test is the server\'s own words when it has no known code', () => {
+  assert.equal(tools.testText({ ok: false, message: 'refused' }), 'refused');
+});

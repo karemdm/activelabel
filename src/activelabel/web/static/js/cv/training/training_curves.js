@@ -9,7 +9,7 @@
    suggested threshold in the format of the evaluation of a saved model in FiftyOne ({classes, other, missing,
    matrix} plus iou and threshold), so it is drawn by the same table (model_evaluation.js). */
 import { classPicker } from '../../shell/class_picker.js';
-import { el, fill, SVG_NS } from '../../shell/dom.js';
+import { el, fill, svgEl } from '../../shell/dom.js';
 import { lower, nf2, nf3, t } from '../../shell/i18n.js';
 import { confusionTable } from '../models/model_evaluation.js';
 
@@ -77,20 +77,6 @@ export function tableRows(curves, name, step = TABLE_STEP) {
 }
 
 /**
- * Creates an SVG element with its attributes and children (texts or nodes).
- * @param {string} tag The tag.
- * @param {object|null} attrs The attributes.
- * @param {...any} kids The children.
- * @returns {SVGElement} The element.
- */
-function svg(tag, attrs, ...kids) {
-  const n = document.createElementNS(SVG_NS, tag);
-  for (const [k, v] of Object.entries(attrs || {})) if (v != null) n.setAttribute(k, String(v));
-  for (const k of kids) if (k) n.appendChild(typeof k === 'string' ? document.createTextNode(k) : k);
-  return n;
-}
-
-/**
  * A chart with both axes from 0 to 1 (the title names y first, then x). series: [{name, points: [[x, y], ...]}];
  * `mark` draws a dotted vertical rule at x = mark.x with its legend text.
  * @param {string} title The title.
@@ -108,20 +94,20 @@ function unitChart(title, xName, series, mark) {
   const kids = [];
   for (let i = 0; i <= 4; i += 1) {
     const v = i / 4;
-    kids.push(svg('line', { class: 'tr-grid', x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v) }));
-    kids.push(svg('text', { class: 'tr-axis', x: m.l - 6, y: Y(v) + 4, 'text-anchor': 'end' }, nf2.format(v)));
-    kids.push(svg('text', { class: 'tr-axis', x: X(v), y: H - m.b + 16, 'text-anchor': 'middle' }, nf2.format(v)));
+    kids.push(svgEl('line', { class: 'tr-grid', x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v) }));
+    kids.push(svgEl('text', { class: 'tr-axis', x: m.l - 6, y: Y(v) + 4, 'text-anchor': 'end' }, nf2.format(v)));
+    kids.push(svgEl('text', { class: 'tr-axis', x: X(v), y: H - m.b + 16, 'text-anchor': 'middle' }, nf2.format(v)));
   }
-  kids.push(svg('text', { class: 'tr-axis', x: (m.l + W - m.r) / 2, y: H - 6, 'text-anchor': 'middle' }, xName));
-  if (mark) kids.push(svg('line', { class: 'tr-best', x1: X(mark.x), x2: X(mark.x), y1: m.t, y2: H - m.b }));
+  kids.push(svgEl('text', { class: 'tr-axis', x: (m.l + W - m.r) / 2, y: H - 6, 'text-anchor': 'middle' }, xName));
+  if (mark) kids.push(svgEl('line', { class: 'tr-best', x1: X(mark.x), x2: X(mark.x), y1: m.t, y2: H - m.b }));
   series.forEach((s, i) => {
     if (!s.points.length) return;
-    kids.push(svg('polyline', { class: `tr-line s${i + 1}`, fill: 'none', points: s.points.map(([x, y]) => `${X(x).toFixed(1)},${Y(y).toFixed(1)}`).join(' ') }));
+    kids.push(svgEl('polyline', { class: `tr-line s${i + 1}`, fill: 'none', points: s.points.map(([x, y]) => `${X(x).toFixed(1)},${Y(y).toFixed(1)}`).join(' ') }));
   });
   const described = series.filter((s) => s.points.length).map((s) => s.name).join(', ');
   return el('figure', { class: 'tr-chart' },
     el('figcaption', null, el('strong', null, title)),
-    svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'tr-svg', role: 'img', 'aria-label': `${title}: ${described}` }, ...kids),
+    svgEl('svg', { viewBox: `0 0 ${W} ${H}`, class: 'tr-svg', role: 'img', 'aria-label': `${title}: ${described}` }, ...kids),
     el('ul', { class: 'tr-legend' },
       ...series.map((s, i) => (s.points.length ? el('li', null, el('span', { class: `tr-swatch s${i + 1}`, 'aria-hidden': 'true' }), s.name) : null)),
       mark ? el('li', null, el('span', { class: 'tr-swatch best', 'aria-hidden': 'true' }), mark.label) : null));

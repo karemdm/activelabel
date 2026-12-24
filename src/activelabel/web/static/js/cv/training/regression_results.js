@@ -5,7 +5,7 @@
    ({target: {mae, rmse, r2, count}}) and `points` ({target: [[actual, predicted], …]}, a sample of at most 2000
    pairs over all targets). Older runs have no `points`: the table is drawn without the charts. No chart library:
    SVG in the style of the epoch charts (training.js, training_curves.js). */
-import { el, SVG_NS } from '../../shell/dom.js';
+import { el, svgEl } from '../../shell/dom.js';
 import { LOCALE, num, t, tn } from '../../shell/i18n.js';
 import { niceTicks } from './chart_scale.js';
 
@@ -58,20 +58,6 @@ export function scatterAxis(pairs) {
   return { lo, hi, ticks: niceTicks(lo, hi, 5) };
 }
 
-/**
- * Creates an SVG element with its attributes and children (texts or nodes).
- * @param {string} tag The tag.
- * @param {object|null} attrs The attributes.
- * @param {...any} kids The children.
- * @returns {SVGElement} The element.
- */
-const svg = (tag, attrs, ...kids) => {
-  const n = document.createElementNS(SVG_NS, tag);
-  for (const [k, v] of Object.entries(attrs || {})) if (v != null) n.setAttribute(k, String(v));
-  for (const k of kids) if (k) n.appendChild(typeof k === 'string' ? document.createTextNode(k) : k);
-  return n;
-};
-
 /** One predicted × actual chart (actual on x, predicted on y, as in the usual regression plots), or null without points. */
 export function scatterChart(name, pairs, r2) {
   if (!pairs.length) return null;
@@ -84,20 +70,20 @@ export function scatterChart(name, pairs, r2) {
   const Y = (v) => H - m.b - ((v - lo) / (hi - lo)) * (H - m.t - m.b);
   const kids = [];
   ticks.forEach((v) => {
-    kids.push(svg('line', { class: 'tr-grid', x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v) }));
-    kids.push(svg('line', { class: 'tr-grid', x1: X(v), x2: X(v), y1: m.t, y2: H - m.b }));
-    kids.push(svg('text', { class: 'tr-axis', x: m.l - 6, y: Y(v) + 4, 'text-anchor': 'end' }, tick.format(v)));
-    kids.push(svg('text', { class: 'tr-axis', x: X(v), y: H - m.b + 16, 'text-anchor': 'middle' }, tick.format(v)));
+    kids.push(svgEl('line', { class: 'tr-grid', x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v) }));
+    kids.push(svgEl('line', { class: 'tr-grid', x1: X(v), x2: X(v), y1: m.t, y2: H - m.b }));
+    kids.push(svgEl('text', { class: 'tr-axis', x: m.l - 6, y: Y(v) + 4, 'text-anchor': 'end' }, tick.format(v)));
+    kids.push(svgEl('text', { class: 'tr-axis', x: X(v), y: H - m.b + 16, 'text-anchor': 'middle' }, tick.format(v)));
   });
-  kids.push(svg('text', { class: 'tr-axis', x: (m.l + W - m.r) / 2, y: H - 6, 'text-anchor': 'middle' }, t('tr.reg_actual')));
-  kids.push(svg('text', { class: 'tr-axis', transform: `translate(12 ${(m.t + H - m.b) / 2}) rotate(-90)`, 'text-anchor': 'middle' }, t('tr.reg_predicted')));
-  kids.push(svg('line', { class: 'tr-ident', x1: X(lo), y1: Y(lo), x2: X(hi), y2: Y(hi) }));
-  pairs.forEach(([a, p]) => kids.push(svg('circle', { class: 'tr-dot', cx: X(a).toFixed(1), cy: Y(p).toFixed(1), r: 2.6 })));
+  kids.push(svgEl('text', { class: 'tr-axis', x: (m.l + W - m.r) / 2, y: H - 6, 'text-anchor': 'middle' }, t('tr.reg_actual')));
+  kids.push(svgEl('text', { class: 'tr-axis', transform: `translate(12 ${(m.t + H - m.b) / 2}) rotate(-90)`, 'text-anchor': 'middle' }, t('tr.reg_predicted')));
+  kids.push(svgEl('line', { class: 'tr-ident', x1: X(lo), y1: Y(lo), x2: X(hi), y2: Y(hi) }));
+  pairs.forEach(([a, p]) => kids.push(svgEl('circle', { class: 'tr-dot', cx: X(a).toFixed(1), cy: Y(p).toFixed(1), r: 2.6 })));
   const title = `${t('tr.reg_scatter')}: ${name}`;
   const summary = tn('tr.reg_points', pairs.length);
   return el('figure', { class: 'tr-chart' },
     el('figcaption', null, el('strong', null, title)),
-    svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'tr-svg', role: 'img', 'aria-label': `${title} (${summary}${Number.isFinite(r2) ? `, R² ${num(Math.round(r2 * 1000) / 1000)}` : ''})` }, ...kids),
+    svgEl('svg', { viewBox: `0 0 ${W} ${H}`, class: 'tr-svg', role: 'img', 'aria-label': `${title} (${summary}${Number.isFinite(r2) ? `, R² ${num(Math.round(r2 * 1000) / 1000)}` : ''})` }, ...kids),
     el('ul', { class: 'tr-legend' },
       el('li', null, el('span', { class: 'tr-swatch dot', 'aria-hidden': 'true' }), summary),
       el('li', null, el('span', { class: 'tr-swatch ident', 'aria-hidden': 'true' }), t('tr.reg_ident'))));
