@@ -3370,6 +3370,7 @@
   "error.annotation_path_unsafe": "The upload has a file path that is not allowed: {name}",
   "error.annotation_too_large": "The annotation files are too large.",
   "error.staging_token_invalid": "This import is no longer valid: choose the files again.",
+  "error.annotation_zip_too_many": "The zip has too many files (more than {limit}). Split it in parts.",
   "error.annotation_zip_invalid": "The zip file is not valid or is damaged.",
   "error.annotation_files_missing": "No annotation files were found in the upload.",
   "error.url_invalid": "The URL must start with http:// or https:// and name a server.",

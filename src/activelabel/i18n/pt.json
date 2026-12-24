@@ -3370,6 +3370,7 @@
   "error.annotation_path_unsafe": "O envio tem um caminho de arquivo que não é permitido: {name}",
   "error.annotation_too_large": "Os arquivos de anotações são grandes demais.",
   "error.staging_token_invalid": "Esta importação não é mais válida: escolha os arquivos de novo.",
+  "error.annotation_zip_too_many": "O zip tem arquivos demais (mais de {limit}). Divida em partes.",
   "error.annotation_zip_invalid": "O arquivo zip não é válido ou está danificado.",
   "error.annotation_files_missing": "Nenhum arquivo de anotações foi encontrado no envio.",
   "error.url_invalid": "O endereço deve começar com http:// ou https:// e indicar um servidor.",

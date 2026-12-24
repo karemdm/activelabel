@@ -15,6 +15,7 @@ from activelabel.annotations import (
     set_report,
     stage,
     stage_folders,
+    staging,
 )
 from activelabel.annotations.staging import MAX_AGE_SECONDS, REPORT_SUFFIX
 from activelabel.core.errors import CodedError
@@ -162,3 +163,13 @@ def test_stage_folders_refuses_an_unsafe_name_and_leaves_nothing(tmp_path):
         stage_folders(tmp_path, ["cat/a.png", "../x.png"])
     assert info.value.code == "annotation_path_unsafe"
     assert not (tmp_path / "staging").exists()
+
+
+def test_a_zip_with_too_many_entries_is_refused_before_any_file_is_made(tmp_path, monkeypatch):
+    monkeypatch.setattr(staging, "MAX_ZIP_ENTRIES", 3)
+    folder = tmp_path / "p"
+    entries = {f"cat/{i}.jpg": "x" for i in range(4)}
+    with pytest.raises(CodedError) as error:
+        stage(folder, [("set.zip", zip_bytes(entries))])
+    assert error.value.code == "annotation_zip_too_many"
+    assert not list(folder.rglob("*.jpg"))
