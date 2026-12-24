@@ -15,7 +15,7 @@ setMessages({
   'annotator.save_saved': 'Saved', 'annotator.save_saving': 'Saving…', 'annotator.save_failed': 'Not saved', 'annotator.retry': 'Try again',
   'annotator.done_one': '{n} labeled', 'annotator.done_other': '{n} labeled', 'annotator.back': 'Back', 'annotator.conflict': 'This image changed somewhere else.',
   'annotator.reload': 'Reload the image', 'annotator.filter_todo': 'Not labeled', 'annotator.row_done': 'Labeled', 'annotator.row_todo': 'Not labeled', 'annotator.row_failed': 'Not saved',
-  'annotator.unsent_one': '{n} not sent', 'annotator.unsent_other': '{n} not sent', 'annotator.tab_classes': 'Classes', 'annotator.tab_info': 'Info', 'annotator.tab_shapes': 'Shapes', 'annotator.undo': 'Undo', 'annotator.redo': 'Redo', 'annotator.scope': 'Queue scope',
+  'annotator.unsent_one': '{n} not sent', 'annotator.unsent_other': '{n} not sent', 'annotator.tab_classes': 'Classes', 'annotator.tab_info': 'Info', 'annotator.tab_shapes': 'Shapes', 'annotator.undo': 'Undo', 'annotator.redo': 'Redo', 'annotator.undo_named': 'Undo (Ctrl+Z)', 'annotator.redo_named': 'Redo (Ctrl+Shift+Z or Ctrl+Y)', 'annotator.scope': 'Queue scope',
 }, 'en');
 
 test('#1419: the top bar shows the progress and the save state, with Try again only after a failure', () => {
@@ -79,6 +79,8 @@ test('#1419: the floating bar shows the place and the zoom, and Undo is off with
   assert.match(bar.element.textContent, /\/5/);
   assert.match(bar.element.textContent, /140%/);
   assert.equal(bar.element.querySelector('.annot-undo').disabled, true);
+  assert.equal(bar.element.querySelector('.annot-undo').title, 'Undo (Ctrl+Z)');
+  assert.equal(bar.element.querySelector('.annot-redo').getAttribute('aria-keyshortcuts'), 'Control+Shift+Z Control+Y');
   for (const b of bar.element.querySelectorAll('button:not(.annot-full)')) b.click();
   assert.deepEqual(went, ['first', 'prev', 'next', 'last', -1, 1, 'fit']);
   assert.equal(bar.element.querySelector('.annot-queue-btn'), null, 'no queue button without onQueue');

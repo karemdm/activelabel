@@ -159,6 +159,10 @@ export function floatBar(o) {
   const zoom = el('span', { class: 'annot-float-zoom' });
   const undo = tool('btn small annot-undo', t('annotator.undo'), o.undo, t('annotator.undo'));
   const redo = tool('btn small annot-redo', t('annotator.redo'), o.redo, t('annotator.redo'));
+  undo.title = t('annotator.undo_named');   // the shortcut shows on hover, like fit (0) and full screen (F)
+  redo.title = t('annotator.redo_named');
+  undo.setAttribute('aria-keyshortcuts', 'Control+Z');
+  redo.setAttribute('aria-keyshortcuts', 'Control+Shift+Z Control+Y');
   undo.disabled = true;   // nothing to undo or redo before the first change
   redo.disabled = true;
   const element = el('div', { class: 'annot-float', role: 'toolbar', 'aria-label': t('annotator.toolbar') },
