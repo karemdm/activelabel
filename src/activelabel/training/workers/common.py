@@ -31,6 +31,33 @@ class SpecError(ValueError):
     """The spec cannot be used (the message is readable)."""
 
 
+def read_spec(path: str | Path) -> dict[str, Any]:
+    """Read ``spec.json`` and check what every training worker needs of it.
+
+    Args:
+        path: Path of the spec file.
+
+    Returns:
+        The spec as a dict; each worker then checks its own task, family and metric.
+
+    Raises:
+        SpecError: a missing key, a fold ``"all"``, an unknown start, or no images in the train or validation
+            part.
+    """
+    spec = json.loads(Path(path).read_text(encoding="utf-8"))
+    for key in ("task", "model", "family", "start", "params", "classes", "parts", "output_dir", "metric"):
+        if key not in spec:
+            raise SpecError(f"spec.json has no '{key}'.")
+    if spec.get("fold") == "all":
+        raise SpecError("Training all folds is not supported: choose one fold.")
+    if spec["start"] not in ("transfer", "finetune", "scratch"):
+        raise SpecError(f"Unknown start '{spec['start']}'.")
+    parts = spec["parts"]
+    if not parts.get("train") or not parts.get("val"):
+        raise SpecError("Training needs images in the train and validation parts.")
+    return spec
+
+
 def fill_rings(
     rings: list[list[list[float]]] | None,
     width: int,

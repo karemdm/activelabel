@@ -186,3 +186,41 @@ def test_fill_rings_takes_the_holes_out(common):
         common.fill_rings([[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0]]], 10, 10, [])
         == common.fill_rings([[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0]]], 10, 10)
     ).all()
+
+
+SPEC = {
+    "task": "classification",
+    "model": "m",
+    "family": "timm",
+    "start": "scratch",
+    "params": {},
+    "classes": ["a"],
+    "parts": {"train": [{}], "val": [{}]},
+    "output_dir": "out",
+    "metric": "accuracy",
+}
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"model": None}, "no 'model'"),
+        ({"fold": "all"}, "all folds"),
+        ({"start": "other"}, "Unknown start"),
+        ({"parts": {"train": [{}], "val": []}}, "train and validation"),
+    ],
+)
+def test_read_spec_refuses_what_no_worker_can_train(common, tmp_path, change, message):
+    spec = {**SPEC, **change}
+    if change == {"model": None}:
+        del spec["model"]
+    path = tmp_path / "spec.json"
+    path.write_text(json.dumps(spec), encoding="utf-8")
+    with pytest.raises(common.SpecError, match=message):
+        common.read_spec(path)
+
+
+def test_read_spec_gives_back_a_valid_spec(common, tmp_path):
+    path = tmp_path / "spec.json"
+    path.write_text(json.dumps(SPEC), encoding="utf-8")
+    assert common.read_spec(path) == SPEC

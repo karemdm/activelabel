@@ -30,6 +30,7 @@ try:
         SpecError,
         batch_fields,
         emit,
+        read_spec,
         report_step,
         run,
         save_checkpoint,
@@ -46,6 +47,7 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
         SpecError,
         batch_fields,
         emit,
+        read_spec,
         report_step,
         run,
         save_checkpoint,
@@ -100,23 +102,13 @@ def load_spec(path: str | Path) -> dict[str, Any]:
     Raises:
         SpecError: missing keys, an unsupported task, no images or a fold ``"all"``.
     """
-    spec = json.loads(Path(path).read_text(encoding="utf-8"))
-    for key in ("task", "model", "family", "start", "params", "classes", "parts", "output_dir", "metric"):
-        if key not in spec:
-            raise SpecError(f"spec.json has no '{key}'.")
+    spec = read_spec(path)
     if spec["task"] != "classification":
         raise SpecError(f"This worker trains classification, not {spec['task']}.")
-    if spec.get("fold") == "all":
-        raise SpecError("Training all folds is not supported: choose one fold.")
     if spec["family"] not in ("timm", "torchvision"):
         raise SpecError(f"Unknown model family '{spec['family']}'.")
-    if spec["start"] not in ("transfer", "finetune", "scratch"):
-        raise SpecError(f"Unknown start '{spec['start']}'.")
     if spec["metric"] not in METRICS:
         raise SpecError(f"The selection metric must be one of: {', '.join(METRICS)}.")
-    parts = spec["parts"]
-    if not parts.get("train") or not parts.get("val"):
-        raise SpecError("Training needs images in the train and validation parts.")
     return dict(spec)
 
 
