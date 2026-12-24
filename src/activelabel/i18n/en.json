@@ -4804,6 +4804,7 @@
   "shapes.sam_choose": "Enter keeps the mask as {label}. The keys \",\" and \".\" switch between the candidates; Esc discards it.",
   "shapes.sam_refine": "Refining the suggestion {label}: click inside or outside to adjust, Enter puts the mask in its place, Esc discards it.",
   "shapes.sam_preparing": "Preparing this image for Segment by click…",
+  "shapes.sam_queued": "Waiting in the queue: Segment by click starts once the job running now ends.",
   "shapes.sam_installing": "Downloading SAM and installing what it needs in the training environment…",
   "shapes.sam_decoding": "Finding the object…",
   "shapes.sam_needs_consent": "Segment by click needs SAM. Confirm the download to use it.",
