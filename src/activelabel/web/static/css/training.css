@@ -91,6 +91,7 @@ table.dt tr.dt-detail > td { height: auto; max-width: 0; padding: var(--space-2)
 }
 
 dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
+.new-run-dialog > .dialog-body { scrollbar-gutter: stable; }   /* the width does not jump when a family adds a row and a scroll bar (#2521) */
 /* the detail of a run is a wide panel: its charts and tables use the width of the screen (#2273) */
 dialog.tr-run-detail { width: min(1680px, calc(100vw - 1.5rem)); max-width: min(1680px, calc(100vw - 1.5rem)); }
 dialog.new-run-dialog { height: min(46rem, 92vh); }   /* the form and its review share one height: the dialog does not jump between them (#2087) */
@@ -668,3 +669,7 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 }
 .rt-table td[data-col="alerts"] { width: 1%; white-space: nowrap; }
 .rt-alerts { margin: 0; }
+/* the runs table keeps its column widths when a run joins, and the alert chip sits next to the status (#2521) */
+.rt-table th[data-col="status"], .rt-table td[data-col="status"] { min-width: 9rem; }
+.rt-table th[data-col="best"], .rt-table td[data-col="best"] { min-width: 7rem; }
+.rt-table th[data-col="alerts"], .rt-table td[data-col="alerts"] { width: 1%; padding-left: 0; }

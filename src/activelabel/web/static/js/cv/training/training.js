@@ -344,6 +344,15 @@ function drawTable(state, shown) {
   }
 }
 /**
+ * The run that carries the star: the best one, but only when there is another run to be better than (#2521).
+ *
+ * @param {TrainingState} state The panel's state.
+ * @returns {number|null} The run's number, or null.
+ */
+function starredRun(state) {
+  return state.info.best && state.info.total >= 2 ? state.info.best.number : null;
+}
+/**
  * The line that says what the star of the table means (a tooltip alone does not show on a touch screen or to a keyboard).
  *
  * @param {TrainingState} state The panel's state.
@@ -351,8 +360,8 @@ function drawTable(state, shown) {
  * @returns {HTMLElement|null} The line, or null when no run shown carries the star.
  */
 function starLegend(state, shown) {
-  const best = state.info.best;
-  if (!best || !shown.some((r) => r.number === best.number)) return null;
+  const best = starredRun(state);
+  if (best == null || !shown.some((r) => r.number === best)) return null;
   return el('p', { class: 'hint rt-star-legend' }, el('span', { class: 'dt-best', 'aria-hidden': 'true' }, '★'), ` ${t('rt.star_legend')}`);
 }
 /**
@@ -375,7 +384,7 @@ function tableParts(state, shown, metrics, slots, lead) {
       return el('span', { class: 'rt-status' }, badge(state, r),
         pct != null ? el('progress', { class: 'tr-progress rt-progress', max: '100', value: String(pct), 'aria-label': t('common.progress') }) : null);
     },
-    bestNumber: state.info.best ? state.info.best.number : null,
+    bestNumber: starredRun(state),
     modelText: state.modelText, metricLabel: metrics.size === 1 ? metricName([...metrics][0]) : '', metricText: (r) => metricName(state.runMetric(r)), fmtVal: fmtScore, durationMs: state.durationMs, fmtDuration,
     colorOf: (n) => (slots.size >= 2 ? slots.get(n) || null : null),
     foldNote: (r) => (isBestFold(r) ? `${t('tr.mean_of_folds')}. ${foldsNote(r.best.test_value != null, r.best.fold_epoch === 'last')}` : null),

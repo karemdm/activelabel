@@ -247,8 +247,8 @@ def test_help_texts_state_what_the_code_does():
         assert "accuracy" not in texts["md.public_stats"].lower()
         assert "precisão" not in texts["md.public_stats"].lower()
         assert "variedade" not in texts["ds.videos_help"] and "variety" not in texts["ds.videos_help"]
-    assert "enclosing box" in load("en")["tr.augh.rotation"]
-    assert "envolvente" in load("pt")["tr.augh.rotation"]
+    assert "enclosing box" in load("en")["tr.augh.rotation_boxes"]
+    assert "envolvente" in load("pt")["tr.augh.rotation_boxes"]
 
 
 def test_deleting_a_dataset_version_uses_one_verb_in_portuguese():

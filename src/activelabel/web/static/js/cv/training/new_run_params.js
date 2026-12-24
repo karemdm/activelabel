@@ -11,6 +11,9 @@ import { renumber } from '../../shell/retranslate.js';
 
 /** @typedef {import('./new_run_state.js').NewRunState} NewRunState */
 
+/** The id of the line that says how a list of values is written. */
+const LIST_HELP_ID = 'tr-list-help';
+
 /** A number as the single-value fields store it: plain, with a point, whatever the language. */
 const RAW_NUMBER = /^[+-]?\d+(\.\d+)?(e[+-]?\d+)?$/i;
 
@@ -69,22 +72,26 @@ function readRange(list, range) {
   return { list, range };
 }
 
-/** the list or range choice of a number field of a random search, and the hint it gives
+/** the list or range choice of a number field of a random search
  *  @param {NewRunState} state */
-function scaleField(state, spec, id, hint) {
+function scaleField(state, spec, id) {
   return el('select', { id: `${id}-scale`, class: 'tr-select tr-scale', 'aria-label': t('tr.search_scale', { p: paramName(spec.name) }),
     onchange: (e) => {
       state.st.scale = { ...(state.st.scale || {}), [spec.name]: e.target.value };
-      hint.textContent = scaleHint(state, spec);
       state.onChange();
     } }, ...['list', 'linear', 'log'].map((v) => el('option', { value: v, selected: ((state.st.scale || {})[spec.name] || 'list') === v }, t(`tr.search_${v}`))));
 }
 
-/** how the values of a field are written: a list of a grid or of a random search, or the limits of a range
- *  @param {NewRunState} state */
-function scaleHint(state, spec) {
-  const key = state.st.mode !== 'random' ? 'tr.grid_field_help' : rangeOf(state, spec) ? 'tr.search_range_help' : 'tr.search_list_help';
-  return t(key, { example: listExample(spec.kind === 'int') });
+/**
+ * The one line that says how the values of the fields are written, above the fields of a grid or of a random search
+ * (said once, not under every field, #2521).
+ * @param {NewRunState} state The state of the dialog.
+ * @returns {HTMLElement|null} The hint, or null for a single run.
+ */
+function listHint(state) {
+  if (state.st.mode !== 'grid' && state.st.mode !== 'random') return null;
+  const key = state.st.mode === 'random' ? 'tr.search_list_help' : 'tr.grid_field_help';
+  return el('p', { class: 'hint', id: LIST_HELP_ID }, t(key, { example: listExample(false) }));
 }
 
 /**
@@ -99,6 +106,31 @@ export function fieldText(value, grid) {
   return grid && /^-?\d+\.\d+$/.test(text) ? text.replace('.', decimalSign()) : text;
 }
 
+/**
+ * The help of a hyperparameter, with the note that only holds for some models (#2521).
+ * @param {NewRunState} state The state of the dialog.
+ * @param {{name: string, help?: string}} spec The parameter.
+ * @returns {string} The help.
+ */
+function helpText(state, spec) {
+  const base = tr(`tr.ph.${spec.name}`, spec.help || '');
+  return spec.name === 'accumulate' && state.modelNow().family === 'ultralytics' ? `${base} ${t('tr.ph.accumulate_ultralytics')}` : base;
+}
+
+/** The kinds of project whose annotations are boxes (the rotation of an image turns each one into its enclosing box). */
+const BOX_TASKS = ['detection', 'keypoints'];
+
+/**
+ * The help of an augmentation technique, with the note that only holds for some kinds of project (#2521).
+ * @param {NewRunState} state The state of the dialog.
+ * @param {{name: string, help?: string}} tq The technique.
+ * @returns {string} The help.
+ */
+function augHelpText(state, tq) {
+  const base = tr(`tr.augh.${tq.name}`, tq.help || '');
+  return tq.name === 'rotation' && BOX_TASKS.includes(state.env.ctx.project.task) ? `${base} ${t('tr.augh.rotation_boxes')}` : base;
+}
+
 /** @param {NewRunState} state */
 function paramField(state, spec) {
   const grid = state.st.mode === 'grid' || state.st.mode === 'random';
@@ -106,11 +138,10 @@ function paramField(state, spec) {
   const id = `tr-p-${name}`;
   const err = el('p', { class: 'tr-err', id: `${id}-err` });
   state.errEls[name] = err;
-  const hint = spec.help ? el('p', { class: 'hint', id: `${id}-hint` }, tr(`tr.ph.${name}`, spec.help)) : null;
-  const listHelp = grid && (spec.kind === 'int' || spec.kind === 'float')
-    ? el('p', { class: 'hint', id: `${id}-list-help` }, scaleHint(state, spec)) : null;   // the separator of the list (#1110)
-  const scale = listHelp && state.st.mode === 'random' ? scaleField(state, spec, id, listHelp) : null;
-  const describedby = `${hint ? `${id}-hint ` : ''}${listHelp ? `${id}-list-help ` : ''}${id}-err`;
+  const hint = spec.help ? el('p', { class: 'hint', id: `${id}-hint` }, helpText(state, spec)) : null;
+  const listed = grid && (spec.kind === 'int' || spec.kind === 'float');   // the separator of the list is said once above the fields (#1110, #2521)
+  const scale = listed && state.st.mode === 'random' ? scaleField(state, spec, id) : null;
+  const describedby = `${hint ? `${id}-hint ` : ''}${listed ? `${LIST_HELP_ID} ` : ''}${id}-err`;
   let control;
   if (spec.kind === 'bool') {
     control = el('label', { for: id, class: 'ds-check tr-switch' },
@@ -140,7 +171,7 @@ function paramField(state, spec) {
   });
   input.addEventListener('input', () => { state.st.vals[name] = input.value; state.onChange(); });
   const box = scale ? el('div', { class: 'tr-range' }, input, scale) : input;
-  return el('div', { class: 'field tr-param' }, el('label', { for: id }, paramName(name)), box, hint, listHelp, err);
+  return el('div', { class: 'field tr-param' }, el('label', { for: id }, paramName(name)), box, hint, err);
 }
 
 /** @param {NewRunState} state */
@@ -243,7 +274,7 @@ function augItem(state, tq) {
     el('label', { for: id, class: 'ds-check' },
       el('input', { type: 'checkbox', id, checked: on, 'aria-describedby': `${id}-hint`, onchange: (e) => toggleAug(state, tq, e.target.checked) }),
       el('span', null, tr(`tr.aug.${tq.name}`, tq.name))),
-    el('p', { class: 'hint', id: `${id}-hint` }, tr(`tr.augh.${tq.name}`, tq.help)),
+    el('p', { class: 'hint', id: `${id}-hint` }, augHelpText(state, tq)),
     /* said before the flip is turned on: without pairs it would not swap the left and right points (#315) */
     tq.needs_flip_pairs && state.projectPairs() === null ? el('p', { class: 'hint tr-aug-warn', id: `${id}-nopairs` }, t('tr.aug_pairs_missing')) : null,
     settings.length ? el('div', { class: 'tr-aug-set' }, ...settings) : null);
@@ -356,7 +387,7 @@ export function drawParams(state) {
   for (const k of Object.keys(state.errEls)) delete state.errEls[k];
   const common = state.active.filter((p) => p.group !== 'model');
   const own = state.active.filter((p) => p.group === 'model');
-  fill(state.paramsBox, ...common.flatMap((p) => (p.name === 'augmentation' ? [paramField(state, p), state.augBox] : [paramField(state, p)])));
+  fill(state.paramsBox, listHint(state), ...common.flatMap((p) => (p.name === 'augmentation' ? [paramField(state, p), state.augBox] : [paramField(state, p)])));
   fill(state.moreInner, ...own.map((spec) => paramField(state, spec)));
   state.moreBox.hidden = !own.length;
   syncAug(state);
