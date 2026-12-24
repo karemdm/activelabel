@@ -11,6 +11,10 @@ from typing import Any
 import torch
 
 try:
+    from activelabel.training.workers import run_failures
+except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling file
+    import run_failures  # type: ignore[no-redef]
+try:
     from activelabel.training.workers.fitting import Array
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling file
     from fitting import Array  # type: ignore[no-redef]
@@ -62,7 +66,12 @@ def lr_factor(
         ValueError: an unknown schedule.
     """
     if name not in SCHEDULERS:
-        raise ValueError(f"Unknown learning rate schedule '{name}': use one of {', '.join(SCHEDULERS)}.")
+        raise run_failures.CodedValueError(
+            f"Unknown learning rate schedule '{name}': use one of {', '.join(SCHEDULERS)}.",
+            "schedule_unknown",
+            name=name,
+            options=", ".join(SCHEDULERS),
+        )
     steps_per_epoch = max(1, steps_per_epoch)
     total = max(1, steps_per_epoch * epochs)
     if name == "onecycle":
@@ -260,7 +269,12 @@ def amp_enabled(choice: str, device: str) -> tuple[bool, str]:
         ValueError: an unknown choice.
     """
     if choice not in AMP_CHOICES:
-        raise ValueError(f"Unknown amp choice '{choice}': use one of {', '.join(AMP_CHOICES)}.")
+        raise run_failures.CodedValueError(
+            f"Unknown amp choice '{choice}': use one of {', '.join(AMP_CHOICES)}.",
+            "amp_unknown",
+            name=choice,
+            options=", ".join(AMP_CHOICES),
+        )
     if choice == "off":
         return False, ""
     if device.startswith("cuda"):
@@ -307,11 +321,14 @@ class Precision:
         if bool(torch.isfinite(loss)):
             return
         if self.enabled:
-            raise RuntimeError(
+            raise run_failures.CodedRuntimeError(
                 "The loss is not finite (NaN or infinite) with mixed precision: set amp to off or try a "
-                "lower learning rate."
+                "lower learning rate.",
+                "loss_not_finite_amp",
             )
-        raise RuntimeError("The loss is not finite: try a lower learning rate.")
+        raise run_failures.CodedRuntimeError(
+            "The loss is not finite: try a lower learning rate.", "loss_not_finite"
+        )
 
     def backward(self, loss: Any) -> None:
         """Backward pass of a loss (scaled with mixed precision): the gradients add up to those already there.
@@ -488,9 +505,13 @@ class Stepper:
             ValueError: ``accumulate`` below 1 or a negative ``grad_clip``.
         """
         if accumulate < 1:
-            raise ValueError(f"accumulate must be at least 1, not {accumulate}.")
+            raise run_failures.CodedValueError(
+                f"accumulate must be at least 1, not {accumulate}.", "accumulate_invalid", value=accumulate
+            )
         if grad_clip < 0:
-            raise ValueError(f"grad_clip cannot be negative ({grad_clip}).")
+            raise run_failures.CodedValueError(
+                f"grad_clip cannot be negative ({grad_clip}).", "grad_clip_invalid", value=grad_clip
+            )
         self.optimizer, self.precision, self.schedule = optimizer, precision, schedule
         self.accumulate, self.grad_clip, self.ema = accumulate, grad_clip, ema
         self.updates = 0

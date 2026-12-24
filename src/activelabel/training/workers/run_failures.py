@@ -42,6 +42,10 @@ class CodedValueError(CodedFailure, ValueError):
     """
 
 
+class CodedRuntimeError(CodedFailure, RuntimeError):
+    """A ``RuntimeError`` of a worker with a code (the loss went to NaN or infinity)."""
+
+
 class CodedImportError(CodedFailure, ImportError):
     """An ``ImportError`` of a worker with a code (a package the training environment lacks)."""
 

@@ -352,7 +352,10 @@ def flips(tta: bool, task: str, engine: Any, pairs: list[list[int]] | None) -> b
         engine.augment = True  # Ultralytics' own test-time augmentation (flips and scales)
         return False
     if task == "keypoints" and pairs is None:
-        raise ValueError("Test-time augmentation of a keypoint model needs the project's left/right pairs.")
+        raise run_failures.CodedValueError(
+            "Test-time augmentation of a keypoint model needs the project's left/right pairs.",
+            "tta_needs_flip_pairs",
+        )
     return True
 
 
@@ -423,7 +426,11 @@ def tile_setup(run: Inference, opts: dict[str, Any], floor: float) -> None:
     if not size:
         return
     if run.task not in tiles.TILE_KINDS:
-        raise ValueError(f"Tiles work with detection and instance segmentation models, not {run.task}.")
+        raise run_failures.CodedValueError(
+            f"Tiles work with detection and instance segmentation models, not {run.task}.",
+            "tiles_kind_unsupported",
+            task=run.task,
+        )
     run.tile_size, run.tile_overlap = size, float(opts.get("tile_overlap", TILE_OVERLAP))
     run.tile_full = bool(opts.get("tile_full_image", False))
     run.agnostic, run.floor = bool(opts.get("class_agnostic_nms", False)), floor
@@ -587,9 +594,14 @@ def _trained_model(spec: dict[str, Any]) -> Loaded:
     result = model.load_state_dict(checkpoint["state_dict"], strict=False)
     bad = [k for k in result.missing_keys if not k.endswith("num_batches_tracked")]
     if bad or [k for k in result.unexpected_keys if not k.startswith("aux_classifier.")]:
-        raise ValueError("The weights do not match the network.")
+        raise run_failures.CodedValueError(
+            "The weights do not match the network.", "predict_weights_mismatch"
+        )
     if task == "regression" and not (checkpoint.get("target_mean") and checkpoint.get("target_std")):
-        raise ValueError("This regression model has no mean and spread of its targets: train it again.")
+        raise run_failures.CodedValueError(
+            "This regression model has no mean and spread of its targets: train it again.",
+            "regression_no_target_stats",
+        )
     return Loaded(task, list(spec["classes"]), model, None, worker, checkpoint)
 
 
@@ -618,7 +630,11 @@ def _load(spec: dict[str, Any], device: str, threshold: float) -> Loaded | None:
         classes: list[str | None] = [c if mapping is None else mapping.get(c) for c in opened.categories]
         loaded = Loaded(opened.kind, classes, opened.network, opened.engine, opened.worker, opened.meta)
         if loaded.task not in KINDS:
-            raise ValueError(f"Pre-annotation with {loaded.task} models is not available yet.")
+            raise run_failures.CodedValueError(
+                f"Pre-annotation with {loaded.task} models is not available yet.",
+                "preannotation_kind_unsupported",
+                task=loaded.task,
+            )
     elif public:
         loaded = _public_model(spec, device, threshold)
     else:
@@ -737,7 +753,11 @@ def predict(spec: dict[str, Any]) -> dict[str, int]:
     """
     task, own = str(spec.get("task") or ""), spec.get("own")
     if not own and task not in KINDS:
-        raise ValueError(f"Pre-annotation with {task} models is not available yet.")
+        raise run_failures.CodedValueError(
+            f"Pre-annotation with {task} models is not available yet.",
+            "preannotation_kind_unsupported",
+            task=task,
+        )
     device = options.pick_device(torch, str(spec.get("device") or "auto"))
     loaded = _load(spec, device, float(spec["threshold"]))
     if loaded is None:

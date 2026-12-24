@@ -197,3 +197,10 @@ def test_coded_value_and_import_errors_keep_their_builtin_kind():
     assert isinstance(value, ValueError) and isinstance(missing, ImportError)
     assert run_failures.coded(value) == {"code": "own_output_empty", "params": {"shape": "[1]"}}
     assert run_failures.coded(missing) == {"code": "train_package_missing", "params": {"package": "onnx"}}
+
+
+def test_a_loss_that_is_not_finite_is_a_runtime_error_with_a_code():
+    """The loss check keeps its ``RuntimeError`` and sends the code of its text."""
+    failure = run_failures.CodedRuntimeError("no", "loss_not_finite")
+    assert isinstance(failure, RuntimeError)
+    assert run_failures.coded(failure) == {"code": "loss_not_finite", "params": {}}

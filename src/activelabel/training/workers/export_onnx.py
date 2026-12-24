@@ -52,12 +52,20 @@ import torch
 os.environ.setdefault("YOLO_AUTOINSTALL", "false")
 
 try:
-    from activelabel.training.workers import common, fitting, onnx_check, parent_watch, safe_load
+    from activelabel.training.workers import (
+        common,
+        fitting,
+        onnx_check,
+        parent_watch,
+        run_failures,
+        safe_load,
+    )
 except ImportError:  # run as a script in the training environment (no ActiveLabel)
     import common  # type: ignore[no-redef]
     import fitting  # type: ignore[no-redef]
     import onnx_check  # type: ignore[no-redef]
     import parent_watch  # type: ignore[no-redef]
+    import run_failures  # type: ignore[no-redef]
     import safe_load  # type: ignore[no-redef]
 
 emit = common.emit  # one definition for every worker; a test replaces ``emit`` on the worker's own module
@@ -104,7 +112,9 @@ def check_keys(missing: list[str], unexpected: list[str]) -> None:
     bad_unexpected = [k for k in unexpected if not k.startswith("aux_classifier.")]
     if bad_missing or bad_unexpected:
         sample = ", ".join((bad_missing + bad_unexpected)[:5])
-        raise ValueError(f"The weights do not match the network ({sample}).")
+        raise run_failures.CodedValueError(
+            f"The weights do not match the network ({sample}).", "export_weights_mismatch", sample=sample
+        )
 
 
 class Logits(torch.nn.Module):
@@ -228,7 +238,9 @@ def clean_ultralytics_onnx(path: Path, metadata: dict[str, str], local: list[str
         ImportError: ``onnx`` is not installed in the training environment.
     """
     if onnx is None:
-        raise ImportError("onnx is not installed in the training environment.")
+        raise run_failures.CodedImportError(
+            "onnx is not installed in the training environment.", "train_package_missing", package="onnx"
+        )
     graph = onnx.load(str(path))
     marks = [mark.replace("\\", "/").lower() for mark in local if mark]
     kept = {
@@ -364,7 +376,9 @@ def finish_onnx(path: Path, metadata: dict[str, str]) -> None:
         ImportError: ``onnx`` is not installed in the training environment.
     """
     if onnx is None:
-        raise ImportError("onnx is not installed in the training environment.")
+        raise run_failures.CodedImportError(
+            "onnx is not installed in the training environment.", "train_package_missing", package="onnx"
+        )
     graph = onnx.load(str(path))
     float_grids(graph)
     for key, value in metadata.items():
@@ -424,9 +438,13 @@ def export(spec: dict[str, Any]) -> dict[str, Any]:
     """
     task, fmt = spec["task"], str(spec.get("format") or "onnx")
     if task not in KINDS:
-        raise ValueError(f"Export of {task} models is not available yet.")
+        raise run_failures.CodedValueError(
+            f"Export of {task} models is not available yet.", "export_task_unavailable", task=str(task)
+        )
     if fmt not in FORMATS:
-        raise ValueError(f"Unknown export format '{fmt}'.")
+        raise run_failures.CodedValueError(
+            f"Unknown export format '{fmt}'.", "export_format_unknown", format=fmt
+        )
     out = Path(spec["output"])
     tmp = out.with_suffix(".part")
     params = spec["build"]["params"]
