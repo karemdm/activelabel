@@ -107,6 +107,7 @@ function render(s) {
 function statusText(s) {
   if (s.phase === 'consent') return t('shapes.sam_needs_consent');
   if (s.phase === 'error') return s.message;
+  if (s.phase === 'preparing' && s.job?.status === 'queued') return t('shapes.sam_queued');   // behind another heavy job (a training)
   if (s.phase === 'preparing') return s.job?.phase === 'environment' || s.job?.phase === 'weights' ? t('shapes.sam_installing') : t('shapes.sam_preparing');
   if (s.phase === 'decoding') return t('shapes.sam_decoding');
   if (s.phase === 'idle') return t('shapes.sam_preparing');

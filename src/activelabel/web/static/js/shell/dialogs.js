@@ -386,11 +386,19 @@ export function confirmDialog({ title, text, confirmLabel, danger = true, requir
       });
       dlg.addEventListener('cancel', (e) => { if (busy) e.preventDefault(); });   // Esc cannot leave a request half-confirmed
     }
-    dlg.addEventListener('close', () => {
+    /* settles once, when the dialog closes: the browser sends `close` only at its next frame, which a page that is not
+       painted (a tab in the background) does not get, so the closing itself (its `open` attribute going) settles too */
+    let settled = false;
+    const settle = () => {
+      if (settled || dlg.open) return;
+      settled = true;
       if (openQuestions.get(key) === dlg) openQuestions.delete(key);
       dlg.remove();
       if (failure) reject(failure); else resolve(dlg.returnValue === 'ok');
-    });
+    };
+    dlg.addEventListener('close', settle);
+    const Observer = dlg.ownerDocument.defaultView?.MutationObserver;
+    if (Observer) new Observer(settle).observe(dlg, { attributes: true, attributeFilter: ['open'] });
     document.body.appendChild(dlg);
     openModal(dlg);
     (input || (danger ? cancelBtn : okBtn)).focus();  // a destructive answer is never the one Enter gives

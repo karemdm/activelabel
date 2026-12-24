@@ -12,7 +12,7 @@ const MASKS = [1, 4, 9].map((n) => ({ mask: { size: [10, 10], counts: [0, n, 100
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 /** A tool on a stand-in canvas (200 × 100 px on screen) with a stand-in server. */
-function make({ ready = true, consent = false, answer = true, labels = [], target } = {}) {
+function make({ ready = true, consent = false, answer = true, labels = [], target, status = 'running' } = {}) {
   const element = document.createElement('div');
   document.body.append(element);
   const layers = { labels: document.createElement('div'), suggestions: document.createElement('div') };
@@ -24,7 +24,7 @@ function make({ ready = true, consent = false, answer = true, labels = [], targe
     prepare: async (images, given) => {
       calls.push(['prepare', images, given]);
       if (asked && !given) throw Object.assign(new Error('consent'), { code: 'sam_consent_required', params: { weights_mb: 156, licence: 'Apache-2.0', packages: [] } });
-      return { ready: Object.fromEntries(images.map((id) => [id, ready])), job: ready ? {} : { status: 'running', job: 'j1' } };
+      return { ready: Object.fromEntries(images.map((id) => [id, ready])), job: ready ? {} : { status, job: 'j1' } };
     },
     decode: async (image, prompt) => { calls.push(['decode', image, structuredClone(prompt)]); return { candidates: MASKS, best: 2 }; },
     outline: async (mask, simplify) => { calls.push(['outline', mask, simplify]); return { objects: [{ polygons: [[[0, 0], [0.1, 0], [0.1, 0.1]]], holes: [] }] }; },
@@ -189,4 +189,13 @@ test('#1674: a click given while the image is prepared is asked for once it is r
   await new Promise((resolve) => setTimeout(resolve, 1600));   // the next poll
   assert.deepEqual(calls.find((c) => c[0] === 'decode')?.[2], { points: [[0.5, 0.5, 1]], box: null });
   tool.setOn(false);
+});
+
+test('an image whose prepare job waits behind another heavy job says it is in the queue', async () => {
+  const { tool } = make({ ready: false, status: 'queued' });
+  tool.setOn(true);
+  await settle();
+  assert.equal(tool.panel.querySelector('.sam-status').textContent, 'shapes.sam_queued');
+  tool.setOn(false);
+  tool.close();
 });

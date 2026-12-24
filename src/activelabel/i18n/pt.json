@@ -4804,6 +4804,7 @@
   "shapes.sam_choose": "Enter guarda a máscara como {label}. As teclas \",\" e \".\" trocam de candidata; Esc descarta.",
   "shapes.sam_refine": "Refinando a sugestão {label}: clique dentro ou fora para ajustar; Enter coloca a máscara no lugar dela, Esc descarta.",
   "shapes.sam_preparing": "Preparando esta imagem para Segmentar por clique…",
+  "shapes.sam_queued": "Na fila: Segmentar por clique começa quando o trabalho em andamento terminar.",
   "shapes.sam_installing": "Baixando o SAM e instalando o que ele precisa no ambiente de treino…",
   "shapes.sam_decoding": "Procurando o objeto…",
   "shapes.sam_needs_consent": "Segmentar por clique precisa do SAM. Confirme o download para usar.",

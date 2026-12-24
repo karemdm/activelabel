@@ -443,3 +443,16 @@ test('Esc closes a dialog the browser sends no cancel for, and not one that did 
   assert.equal(normal.hasAttribute('open'), true, 'a cancel that came and was held stays held');
   quiet.remove(); normal.remove();
 });
+
+test('confirmDialog answers when its dialog closes even before the close event, which a page in the background gets only at its next frame', async () => {
+  const pending = confirmDialog({ title: 'Download?', text: 'It takes 156 MB.', confirmLabel: 'Download', danger: false });
+  const dlg = document.querySelector('dialog[aria-label="Download?"]');
+  dlg.returnValue = 'ok';
+  dlg.removeAttribute('open');   // closed by its form, the close event still waiting
+  assert.equal(await pending, true);
+  assert.equal(dlg.isConnected, false);
+  const again = confirmDialog({ title: 'Download?', text: 'It takes 156 MB.', confirmLabel: 'Download', danger: false });
+  assert.equal(document.querySelectorAll('dialog[aria-label="Download?"]').length, 1);   // the same question can be asked again
+  document.querySelector('dialog[aria-label="Download?"]').close('cancel');
+  assert.equal(await again, false);
+});
