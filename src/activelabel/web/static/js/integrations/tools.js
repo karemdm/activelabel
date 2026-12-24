@@ -200,8 +200,8 @@ export const isUrlError = (err) => !!err && (err.urlField === true || ['url_inva
  * @returns {SetupControls} The controls.
  */
 function setupControls(tool, entry) {
-  const urlInput = el('input', { id: 'tool-url', type: 'text', inputmode: 'url', autocomplete: 'off', value: entry.url || '', placeholder: DEFAULT_URLS[tool] || '', 'aria-describedby': 'tool-url-help' });
-  const userInput = tool === 'cvat' ? el('input', { id: 'tool-user', type: 'text', autocomplete: 'off', value: entry.username || '' }) : null;
+  const urlInput = el('input', { id: 'tool-url', type: 'text', inputmode: 'url', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', value: entry.url || '', placeholder: DEFAULT_URLS[tool] || '', 'aria-describedby': 'tool-url-help' });
+  const userInput = tool === 'cvat' ? el('input', { id: 'tool-user', type: 'text', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', value: entry.username || '' }) : null;
   const secretInput = el('input', { id: 'tool-secret', type: 'password', autocomplete: 'off', placeholder: entry.configured ? '••••••••' : null, 'aria-describedby': 'tool-secret-help' });
   const urlError = el('p', { class: 'field-error', id: 'tool-url-error', role: 'alert', hidden: true });
   const message = el('p', { class: 'test-result', role: 'status', 'aria-live': 'polite' });

@@ -84,13 +84,13 @@ async function removeZips(ctx) {
 /** Deletes the old runs that were not saved: checks the days, shows what would go and asks first. */
 async function deleteOldRuns(ctx) {
   const n = Math.floor(Number(ctx.days.value));
-  if (!(n >= 1 && n <= 3650)) { ctx.days.setAttribute('aria-invalid', 'true'); ctx.days.focus(); ctx.status.textContent = t('storage.days_invalid'); return; }
+  if (!(n >= 1 && n <= 3650)) { ctx.days.setAttribute('aria-invalid', 'true'); ctx.days.focus(); ctx.oldHint.textContent = t('storage.days_invalid'); return; }
   ctx.days.removeAttribute('aria-invalid');
   ctx.oldBtn.disabled = true;
   try {
     const plan = await api('GET', `/projects/${ctx.projectId}/storage/old-runs?days=${n}`);
-    if (!plan.runs.length) { ctx.status.textContent = t('storage.old_none', { days: num(n) }); return; }
-    ctx.status.textContent = '';
+    if (!plan.runs.length) { ctx.oldHint.textContent = t('storage.old_none', { days: num(n) }); return; }
+    ctx.oldHint.textContent = '';
     const ok = await confirmDialog({
       title: t('storage.old_title'),
       text: tn('storage.old_text', plan.runs.length, { days: num(n), size: fmtBytes(plan.bytes) }),
@@ -124,6 +124,7 @@ export function storageSection(projectId, id) {
     zipsBtn: el('button', { type: 'button', class: 'btn', 'data-act': 'remove-export-zips', 'aria-describedby': 'st-zips-hint' }, t('storage.zips_button')),
     days: el('input', { id: 'st-days', type: 'number', min: '1', max: '3650', step: '1', value: String(DEFAULT_DAYS), inputmode: 'numeric' }),
     oldBtn: el('button', { type: 'button', class: 'btn danger-outline', 'data-act': 'delete-old-runs' }, t('storage.old_button')),
+    oldHint: el('p', { class: 'hint', role: 'status' }),   // what the delete of the old runs answers, under its button like the hints of the other two
     status: el('p', { class: 'hint', role: 'status' }),
   };
   ctx.checkpointsBtn.addEventListener('click', () => removeCheckpoints(ctx));
@@ -139,7 +140,7 @@ export function storageSection(projectId, id) {
       el('div', { class: 'storage-action' }, ctx.checkpointsBtn, ctx.checkpointsHint),
       el('div', { class: 'storage-action' }, ctx.zipsBtn, ctx.zipsHint),
       el('div', { class: 'storage-action' },
-        el('label', { for: 'st-days' }, t('storage.old_label')), el('span', { class: 'storage-days' }, ctx.days, el('span', null, t('storage.days_unit'))), ctx.oldBtn)),
+        el('label', { for: 'st-days' }, t('storage.old_label')), el('span', { class: 'storage-days' }, ctx.days, el('span', null, t('storage.days_unit'))), ctx.oldBtn, ctx.oldHint)),
     ctx.status);
   return { node, refresh: () => { load(ctx); } };
 }
