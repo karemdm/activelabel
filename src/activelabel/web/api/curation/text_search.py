@@ -51,7 +51,9 @@ def _available(state: AppState, project_id: int) -> dict[str, Any]:
         ``{ready, reason, model, label, classes, template}``: ``reason`` is the code of what is missing
         (``similarity_map_needed`` or ``text_model_needed``, ``""`` when ready); ``model`` and ``label``
         the map's model; ``classes`` the classes a zero-shot classification would use (empty when the project
-        cannot have one); ``template`` the default prompt of a class.
+        cannot have one); ``template`` the default prompt of a class;
+        ``map_job`` the ``status`` and ``phase`` of the map's computation (``{}`` when none is queued or
+        running).
     """
     project = state.project(project_id)
     project_dir = state.store.dir(project_id)
@@ -66,7 +68,10 @@ def _available(state: AppState, project_id: int) -> dict[str, Any]:
     except CodedError:
         classes = []
     known = {m.key: m.label for m in embedding_models.MODELS}
+    computing = similarity_job.state(state.runner, project_dir, set(state.manifest(project_id).active_ids()))
+    running = computing.get("status") in similarity_job.ACTIVE
     return {
+        "map_job": {"status": computing["status"], "phase": computing.get("phase", "")} if running else {},
         "ready": not reason,
         "reason": reason,
         "model": backbone,

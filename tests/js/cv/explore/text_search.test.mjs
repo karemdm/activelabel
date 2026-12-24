@@ -54,6 +54,9 @@ setMessages({
   'ts.fo_failed': 'FiftyOne: {error}',
   'error.text_environment_needed': 'The training environment lacks {missing}.',
   'ts.recompute': 'Recompute the map with OpenCLIP',
+  'ts.compute': 'Compute the map with OpenCLIP',
+  'ts.map_queued': 'The map is queued.', 'ts.map_running': 'The map is being computed.',
+  'sim.phase.embedding': 'Reading the images…', 'sim.details': 'See details',
   'ts.zs_diverging': 'Differs from the label ({n})',
   'ts.zs_diverging_help': 'The first to review.',
   'ts.filter_diverging': 'Suggestion differs from the label',
@@ -210,6 +213,19 @@ test('a map that cannot read text offers to compute it again with an image-text 
   button(block.node, 'Recompute the map with OpenCLIP').click();
   await tick();
   assert.deepEqual(asked, ['ts-recompute']);
+});
+
+test('without a map the button says Compute, and while the map is made the tab says so with a link to Activity (#2368)', async () => {
+  const block = textSearchBlock({ projectId: 3, recompute: () => {} });
+  await withApi(() => ({ available: { ready: false, reason: 'similarity_map_needed', classes: [] }, search: {}, zero_shot: {} }), () => block.load());
+  assert.ok(button(block.node, 'Compute the map with OpenCLIP'));
+  assert.equal(button(block.node, 'Recompute the map with OpenCLIP'), undefined);
+  await withApi(() => ({ available: { ready: false, reason: 'similarity_map_needed', map_job: { status: 'queued' }, classes: [] }, search: {}, zero_shot: {} }), () => block.load());
+  assert.match(block.node.textContent, /The map is queued/);
+  assert.equal(block.node.querySelector('[data-act="ts-recompute"]'), null);
+  assert.equal(block.node.querySelector('a[href="/activity"]').textContent, 'See details');
+  await withApi(() => ({ available: { ready: false, reason: 'similarity_map_needed', map_job: { status: 'running', phase: 'embedding' }, classes: [] }, search: {}, zero_shot: {} }), () => block.load());
+  assert.match(block.node.textContent, /Reading the images/);
 });
 
 test('a poll that brings nothing new keeps the field being typed in (#1741)', async () => {
