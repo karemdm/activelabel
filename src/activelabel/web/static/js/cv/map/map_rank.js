@@ -12,7 +12,7 @@ import { taskParam } from './map_task.js';
 
 /** The ways to order the clusters; `size` is the one nobody chose for. */
 export const ORDERS = ['size', 'coverage', 'mixed'];
-/** From this many bits of entropy a cluster counts as mixed (0.5: about 80% of one class and 20% of another). */
+/** From this many bits of entropy a cluster counts as mixed (0.5: about 89% of one class and 11% of another). */
 export const MIXED_FROM = 0.5;
 
 const ORDER_KEY = 'al-map-order:';

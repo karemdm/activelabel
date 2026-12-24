@@ -10,7 +10,7 @@ const { setMessages } = await import('../../../../src/activelabel/web/static/js/
 const { SHOWN, barList, distributionsBlock, partBalance } = await import('../../../../src/activelabel/web/static/js/cv/datasets/distributions.js');
 
 setMessages({
-  'dist.title': 'Distribution', 'dist.summary_one': '{annotated} of {n} image; {without} none', 'dist.summary_other': '{annotated} of {n} images; {without} none', 'dist.none': 'Nothing',
+  'dist.title': 'Distribution', 'dist.summary_one': '{annotated} of {n} image; {without} none', 'dist.summary_other': '{annotated} of {n} images; {without} none', 'dist.none': 'Nothing', 'dist.waiting_one': '{n} waiting', 'dist.waiting_other': '{n} waiting',
   'dist.objects_per_class': 'Objects per class', 'dist.images_per_class': 'Images per class', 'dist.classes_note': 'note',
   'dist.class_title_one': '{name}: {n} image; objects: {objects}', 'dist.class_title_other': '{name}: {n} images; objects: {objects}', 'dist.per_image': 'Per image', 'dist.per_image_note': 'n',
   'dist.box_sizes': 'Box sizes', 'dist.box_sizes_note': '{boxes} boxes', 'dist.area.tiny': 'Tiny', 'dist.class': 'Class',
@@ -29,6 +29,12 @@ test('bars share one scale and show their values', () => {
 test('nothing is drawn without images or annotations', () => {
   assert.equal(distributionsBlock(null), null);
   assert.equal(distributionsBlock({ images: 4, annotated: 0 }), null);
+});
+
+test('the summary says how many images wait for review, so the numbers add up', () => {
+  const data = { task: 'classification', single_class: true, images: 92, annotated: 81, preannotated: 10, without_annotations: 1, classes: [{ name: 'a', objects: 81, images: 81 }] };
+  assert.match(distributionsBlock(data).querySelector('p.muted').textContent, /81 of 92 images; 1 none 10 waiting/);
+  assert.doesNotMatch(distributionsBlock({ ...data, preannotated: 0 }).querySelector('p.muted').textContent, /waiting/);
 });
 
 test('a detection project shows classes, objects per image and box sizes', () => {

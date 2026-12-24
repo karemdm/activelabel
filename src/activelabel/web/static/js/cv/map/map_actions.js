@@ -120,6 +120,7 @@ export function tagDialog(o) {
         el('h2', null, title),
         el('p', null, tn(o.ids ? 'scopeact.tag_text_sel' : 'scopeact.tag_text', o.n)),
         el('div', { class: 'field' }, el('label', { for: 'scope-tag' }, t('scopeact.tag_label')), input),
+        el('p', { class: 'hint' }, t('scopeact.tag_where')),
         el('div', { class: 'form-actions' },
           el('button', { type: 'button', class: 'btn', onclick: () => dlg.close('cancel') }, t('common.cancel')),
           el('button', { type: 'submit', value: 'ok', class: 'btn primary' }, t('scopeact.tag_apply'))))));

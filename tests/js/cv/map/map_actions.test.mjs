@@ -22,7 +22,7 @@ setMessages({
   'common.cancel': 'Cancel', 'common.close': 'Close', 'scopeact.head_one': 'On the {n} image of {name}', 'scopeact.head_other': 'On the {n} images of {name}',
   'scopeact.tag': 'Apply tag…', 'scopeact.exclude': 'Exclude from the dataset version…',
   'scopeact.check': 'Check labels', 'scopeact.empty': 'No image in this scope.',
-  'scopeact.tag_title': 'Apply a tag to the images of {name}', 'scopeact.tag_text_other': 'The tag goes to the {n} images.', 'scopeact.tag_title_sel': 'Apply a tag to the selected images', 'scopeact.tag_text_sel_other': 'The tag goes to the {n} selected images.', 'scopeact.tag_label': 'Tag', 'scopeact.tag_apply': 'Apply tag',
+  'scopeact.tag_title': 'Apply a tag to the images of {name}', 'scopeact.tag_text_other': 'The tag goes to the {n} images.', 'scopeact.tag_title_sel': 'Apply a tag to the selected images', 'scopeact.tag_text_sel_other': 'The tag goes to the {n} selected images.', 'scopeact.tag_label': 'Tag', 'scopeact.tag_apply': 'Apply tag', 'scopeact.tag_where': 'Shows in FiftyOne.',
 }, 'en');
 
 const ENV = { projectId: 1, onDone: () => {}, onCheck: () => {} };
@@ -73,6 +73,14 @@ test('the tag dialog gives the tag typed, or nothing when cancelled', async () =
   const cancelled = tagDialog({ scope: 'cluster:0', n: 3, name: 'Cluster 1', label: '' });
   document.querySelector('dialog').close('cancel');
   assert.equal(await cancelled, '');
+});
+
+test('the tag dialog says where the tag shows, since the app itself does not list tags', async () => {
+  const typed = tagDialog({ scope: 'cluster:0', n: 3, name: 'Cluster 1', label: '' });
+  const dlg = document.querySelector('dialog');
+  assert.equal(dlg.querySelector('p.hint').textContent, 'Shows in FiftyOne.');
+  dlg.close('cancel');
+  assert.equal(await typed, '');
 });
 
 test('#1406: the actions on a selection of the map leave out "Check labels"', () => {

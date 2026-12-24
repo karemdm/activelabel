@@ -155,7 +155,8 @@ function buildBlocks(state) {
     openImages: (ids, text) => { state.ctx.panels.images.showIds(ids, null, text); state.page.showTab('images', true); },
   });
   state.txt = textSearchBlock({
-    ...state.page, recompute: (button) => state.sim.compute(button, TEXT_MODEL), changed: () => after(state),
+    ...state.page, changed: () => after(state),
+    recompute: async (button) => { await state.sim.compute(button, TEXT_MODEL); state.txt.load(); },   // the block reads again: it shows the map being made, not the old message
     onFilter: (q) => {
       state.textFilter = q;
       if (q) { state.similar = null; drawSimilar(state); }

@@ -165,6 +165,8 @@
 .cpair-table thead th:nth-child(2) { width: 40%; text-align: left; }
 .cpair-table thead th:nth-child(5) { width: 8.5rem; }
 .cpair-table .cpair-shares { text-align: left; }
+.cpair-table thead th:first-child { width: 22%; }
+.tr-table.cpair-table th[scope="row"] { max-width: none; overflow: visible; text-overflow: clip; white-space: normal; }   /* the pair names the row: it wraps, it is never cut (the generic row header keeps 16 characters) */
 .cpair-table td .btn { white-space: normal; max-width: 100%; }
 .rg-options { display: grid; gap: var(--space-2); margin: var(--space-3) 0; }
 .rg-choice { padding: var(--space-2) var(--space-3); border: 1px solid var(--border-default); border-radius: var(--radius-sm); }
@@ -274,7 +276,6 @@
 .sim-group-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-2); }
 .sim-group-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-left: auto; }
 .cur-similar .cur-group-images { flex-wrap: wrap; overflow-x: visible; }
-.cur-similar .cur-group-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
 /* #865, #2251: the folded thresholds above the problems, which take the whole width (one map only, in Explore) */
 .cur-limits { border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-surface); }
 .cur-limits summary { display: flex; align-items: center; padding: var(--space-3) var(--space-4); font-size: var(--text-sm); font-weight: var(--weight-medium); }
@@ -342,9 +343,9 @@ dialog.map-compute { max-width: min(480px, calc(100vw - 2rem)); }
 .lcs-head .ipk-pop { left: auto; right: 0; }   /* the picker ends the row: its list opens towards the page */
 .lcs-image { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .lcs-image img { width: 64px; height: 64px; object-fit: cover; flex: none; border-radius: var(--radius-sm); background: var(--bg-sunken); }
-.lcs-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 24ch; }
+.lcs-name { overflow-wrap: anywhere; max-width: 24ch; }   /* the file name wraps: its end is what tells two images apart */
 /* long class names wrap in their cells, so the table fits and the thumbnail is never scrolled out of sight (#2305) */
 .lcs-table td[data-col="labels"], .lcs-table td[data-col="suggested"] { white-space: normal; overflow-wrap: anywhere; min-width: 12ch; text-align: left; }
 .lcs-table td[data-col="suggested"] .muted { display: block; }   /* the probability goes under the class */
-.lcs-table .lcs-name { max-width: 14ch; }
+.lcs-table .lcs-name { max-width: 18ch; }
 .lcs-actions { display: flex; flex-wrap: nowrap; justify-content: flex-end; gap: var(--space-2); }

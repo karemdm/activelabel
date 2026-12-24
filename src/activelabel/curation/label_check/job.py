@@ -37,7 +37,7 @@ from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, readable_error
 from activelabel.jobs.state_store import StateStore
 from activelabel.jobs.tool_job import ToolJob, cancel_tool, tell_message
-from activelabel.labels.model import Label, load_annotations
+from activelabel.labels.model import Label, load_annotations, reviewed_images
 from activelabel.preannotate import options as preannotate_options
 from activelabel.preannotate import run as preannotate
 from activelabel.training.runs.runner import TrainingRunner
@@ -117,6 +117,9 @@ def scope_of(data: dict[str, Any]) -> set[str] | None:
 def labelled_images(project_dir: Path, only: Collection[str] | None = None) -> list[dict[str, str]]:
     """The active images with labels whose file exists, as the worker reads them.
 
+    An image with a pre-annotation still to review is left out: its labels are a model's suggestion, not
+    ground truth, so there is nothing to check yet (#1806).
+
     Args:
         project_dir: Folder of the project.
         only: Keep only these images (None keeps all).
@@ -125,7 +128,8 @@ def labelled_images(project_dir: Path, only: Collection[str] | None = None) -> l
         ``[{"id", "path"}]`` with absolute paths.
     """
     annotations = load_annotations(project_dir)
-    labelled = {i for i, labels in (annotations.images if annotations else {}).items() if labels}
+    reviewed = reviewed_images(annotations.images) if annotations else {}
+    labelled = {i for i, labels in reviewed.items() if labels}
     manifest = Manifest(project_dir)
     items = []
     for record in manifest.active():

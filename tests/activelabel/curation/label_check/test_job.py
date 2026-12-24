@@ -79,6 +79,16 @@ def test_the_labelled_images_are_the_active_ones_that_have_labels(setup):
     assert all(i["path"].endswith(".png") for i in items)
 
 
+def test_an_image_with_a_pre_annotation_to_review_is_not_checked(setup):
+    client, state, runner, _ = setup
+    project_dir = state.store.dir(1)
+    ids = sorted(r.id for r in state.manifest(1).active())
+    annotations = load_annotations(project_dir)
+    annotations.images[ids[0]][0].score = 0.9  # a model's suggestion: not ground truth yet
+    save_annotations(project_dir, annotations)
+    assert sorted(i["id"] for i in label_job.labelled_images(project_dir)) == ids[1:]
+
+
 def test_the_check_predicts_then_scores_the_labelled_images(setup):
     client, state, runner, score = setup
     queued = start(state, runner)
