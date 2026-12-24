@@ -65,7 +65,7 @@ for (const { lang, locale, other } of LANGS) {
       await expect(page.getByRole('link', { name, exact: true })).toBeVisible();
     });
 
-    test('delete: the name is asked, a wrong one keeps the button off, the right one removes the project', async ({ page, request }) => {
+    test('delete: the project goes to the Trash without typing its name, and Undo or the Trash brings it back', async ({ page, request }) => {
       const { name } = await makeProject(request, `Del ${lang}`);
       await page.goto('/');
       await expect(page.getByRole('link', { name, exact: true })).toBeVisible();
@@ -73,13 +73,8 @@ for (const { lang, locale, other } of LANGS) {
       await page.getByRole('menuitem', { name: tr(lang, 'projects.delete'), exact: true }).click();
       const dialog = page.locator('dialog[open]');
       await expect(dialog).toContainText(tr(lang, 'delete.title'));
-      const confirm = dialog.getByRole('button', { name: tr(lang, 'delete.confirm') });
-      await dialog.locator('input[type="text"]').fill(`${name} x`);
-      await expect(confirm).toBeDisabled();
-      await expect(dialog.getByText(tr(lang, 'delete.mismatch'))).toBeVisible();
-      await dialog.locator('input[type="text"]').fill(name);
-      await expect(confirm).toBeEnabled();
-      await confirm.click();
+      await expect(dialog.locator('input[type="text"]')).toHaveCount(0);   // the name is typed only to delete for good (#2367)
+      await dialog.getByRole('button', { name: tr(lang, 'delete.confirm') }).click();
       await expect(page.locator('dialog[open]')).toHaveCount(0);
       await expect(page.getByRole('link', { name, exact: true })).toHaveCount(0);
       await page.reload();
