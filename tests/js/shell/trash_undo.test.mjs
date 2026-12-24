@@ -53,6 +53,19 @@ test('Undo restores the project and the reloaded page says it is back', async ()
   assert.deepEqual(asked, ['POST /api/trash/4-20261223T101500000000/restore']);
 });
 
+test('on the page itself, Undo says the project is back at once and reads the list in place (#2367)', async () => {
+  u.rememberDeleted({ trash: '4-20261223T101500000000', name: 'Birds' });
+  let reads = 0;
+  await withApi({ 'POST /api/trash/4-20261223T101500000000/restore': { id: 4, name: 'Birds' } }, async () => {
+    const note = u.showDeletedToast(() => { reads += 1; }, true);
+    note.querySelector('[data-act="undo-delete"]').click();
+    await settle();
+    assert.equal(reads, 1);
+    assert.match(document.querySelector('.toast.success:last-child, .toast:last-child').textContent, /Project "Birds" restored/);
+    assert.equal(u.showDeletedToast(), null, 'nothing is kept for another page');
+  });
+});
+
 test('an Undo the server refuses shows why and keeps the button', async () => {
   u.rememberDeleted({ trash: '4-20261223T101500000000', name: 'Birds' });
   await withApi({ 'POST /api/trash/4-20261223T101500000000/restore': { status: 400, body: { code: 'project_name_taken', detail: 'A project named Birds already exists.' } } }, async () => {

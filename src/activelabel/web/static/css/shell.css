@@ -211,6 +211,13 @@ button.link-btn:hover { background: var(--accent-soft); }
 .trash-row > div:first-child { flex: 1 1 16rem; min-width: 0; }
 .trash-row strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .trash-actions { display: flex; flex: none; gap: var(--space-2); }
+#trash.settings-section { min-height: calc(100dvh - var(--topbar-h) - 6rem); }   /* a short Trash can still be brought to the top by its link (#2367) */
+.trash-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin-top: var(--space-3); }
+.trash-tools input[type="search"] { flex: 1 1 14rem; max-width: 24rem; }
+.trash-select { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-top: var(--space-2); }
+.trash-select label { display: inline-flex; align-items: center; gap: var(--space-2); margin: 0; cursor: pointer; }
+.trash-row .trash-pick { flex: none; width: 1.05rem; height: 1.05rem; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.trash-row > .trash-pick + div { flex: 1 1 16rem; min-width: 0; }
 .settings-fields { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-8); margin-top: var(--space-3); }
 .settings-fields .field { display: grid; gap: var(--space-1); align-content: start; margin: 0; }
 .settings-label { font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--text-secondary); }

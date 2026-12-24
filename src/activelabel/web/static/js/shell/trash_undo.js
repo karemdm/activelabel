@@ -44,13 +44,15 @@ export function focusNeighbour(root) {
  * @param {{trash: string, name: string}} item The copy in the trash.
  * @param {HTMLButtonElement} button The Undo button (off while the request runs).
  * @param {() => void} reload Reads the page again.
+ * @param {boolean} inPage Whether the list is read again in place (the toast says it is back now) and not by reloading the page.
  * @returns {Promise<void>} Done when the project is back (or the failure was shown).
  */
-async function undoDelete(item, button, reload) {
+async function undoDelete(item, button, reload, inPage) {
   button.disabled = true;
   try {
     const back = await api('POST', `/trash/${encodeURIComponent(item.trash)}/restore`);
-    writeJson(DELETED_KEY, { restored: back.name }, 'session');
+    if (inPage) toast(t('trash.restored', { name: back.name }), 'success');
+    else writeJson(DELETED_KEY, { restored: back.name }, 'session');
     reload();
   } catch (err) {
     button.disabled = false;
@@ -61,16 +63,17 @@ async function undoDelete(item, button, reload) {
 /**
  * Shows, once, the toast of the project the previous page deleted (Undo and the link to the Trash) or restored.
  * @param {() => void} [reload] Reads the page again after an Undo (default: reload the page).
+ * @param {boolean} [inPage] True when the list is read again in place by `reload`: the toast of the restored project shows at once.
  * @returns {HTMLElement|null} The toast, or null when nothing was deleted or restored.
  */
-export function showDeletedToast(reload = () => location.reload()) {
+export function showDeletedToast(reload = () => location.reload(), inPage = false) {
   const item = readJson(DELETED_KEY, null, 'session');
   removeItem(DELETED_KEY, 'session');
   if (item && typeof item.restored === 'string') return toast(t('trash.restored', { name: item.restored }), 'success');
   if (!item || typeof item.trash !== 'string') return null;
   neighbour = typeof item.next === 'string' ? item.next : '';
   const undo = /** @type {HTMLButtonElement} */ (el('button', { type: 'button', class: 'btn small', 'data-act': 'undo-delete' }, t('bulk.undo')));
-  undo.addEventListener('click', () => undoDelete(item, undo, reload));
+  undo.addEventListener('click', () => undoDelete(item, undo, reload, inPage));
   const link = el('a', { href: TRASH_HREF, 'data-act': 'open-trash' }, t('trash.open'));
   link.classList.add('btn', 'small');
   return toast(el('div', { class: 'toast-lines' }, el('span', null, t('delete.done', { name: String(item.name || '') })), el('span', { class: 'toast-actions' }, undo, link)), 'success', 15000);   // the actions on their own line, apart from the sentence (#2367)
@@ -78,7 +81,7 @@ export function showDeletedToast(reload = () => location.reload()) {
 
 /**
  * The link to the Trash with the number of projects in it, for the head of the list of projects; hidden when empty.
- * @returns {HTMLAnchorElement} The link (filled once the trash is read).
+ * @returns {HTMLAnchorElement & {refresh?: () => Promise<void>}} The link (filled once the trash is read); `refresh` reads the number again.
  */
 export function trashLink() {
   const link = /** @type {HTMLAnchorElement} */ (el('a', { href: TRASH_HREF, class: 'btn', 'data-act': 'open-trash', hidden: true }));
@@ -87,10 +90,12 @@ export function trashLink() {
     link.textContent = t('trash.link', { n: count });
     link.hidden = !count;
   };
-  api('GET', '/trash?sizes=false').then((answer) => {
+  const read = () => api('GET', '/trash?sizes=false').then((answer) => {
     count = answer.projects.length;
     paint();
   }).catch(() => { /* no link: the Trash is still in the settings */ });
+  read();
   onLanguage(link, paint);   // the number is inside the text: written again, not swapped
+  Object.assign(link, { refresh: read });   // a delete or an Undo on the page changes the number without a reload
   return link;
 }

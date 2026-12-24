@@ -341,6 +341,7 @@ dialog.new-run-dialog { height: min(46rem, 92vh); }   /* the form and its review
 .md-current svg { color: var(--success-text); }
 /* the evaluation of a model (#611): a card with a result takes the whole row; the class table and the matrix side by side */
 .md-detail { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.md-compare { --scroll-cover: var(--bg-canvas); }   /* the comparison lies on the page, not in a card: its scroll shadow covers in the page colour (#2361) */
 .md-name { display: flex; align-items: center; gap: var(--space-1); }
 .tr-badge.small.md-maps { padding: 0 var(--space-2); font-size: var(--text-xs); white-space: nowrap; }   /* the heat maps' job, on the row (#2362) */
 .md-arch-cell { display: block; overflow-wrap: anywhere; }
