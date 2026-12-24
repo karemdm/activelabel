@@ -165,8 +165,8 @@ test('a grid on a hold-out version counts one run per combination, on a k-fold v
     dialog.close();
     return text;
   };
-  assert.equal(await count(1), '4 trainings', 'four values of epochs on a hold-out version: 4 runs, not 4 x 0');
-  assert.match(await count(2), /^20 trainings = 4 .* × 5 folds$/);
+  assert.equal(await count(1), '4 runs', 'four values of epochs on a hold-out version: 4 runs, not 4 x 0');
+  assert.match(await count(2), /^20 runs = 4 .* × 5 folds$/);
 });
 
 test('a patience that cannot be reached in the epochs is said at its field and holds Start back, also in a grid (#546)', async () => {
