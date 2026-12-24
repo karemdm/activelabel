@@ -308,6 +308,7 @@ circle.tr-dot { fill: var(--accent); fill-opacity: 0.55; stroke: var(--bg-surfac
    date (in the details) fold away below 1680 px, while the model stays (#1772) */
 @media not all and (min-width: 1680px) { .rt-table :is(th, td):is([data-col="name"], [data-col="note"], [data-col="created"]) { display: none; } }   /* at 1440 px with the side menu open the whole table was 10 px wider than its box: it scrolled and cut the menu of the row */
 @media (max-width: 1279px) { .rt-table :is(th, td):is([data-col="version"], [data-col="duration"]) { display: none; } }   /* a small laptop: in the details */
+@media (max-width: 1439px) { .rt-table td[data-col="model"] { white-space: normal; max-width: 9.5rem; } }   /* the model name wraps: at 1024 and 1280 px the table was 50-80 px wider than its box and cut "Salvar como modelo" and the menu of the row */
 /* a phone: the model and the saved-model column (the one before the menu) fold away; the save button is in the menu */
 @media (max-width: 767px) {
   .rt-table :is(th, td):nth-last-child(2), .rt-table :is(th, td)[data-col="model"] { display: none; }
