@@ -181,6 +181,9 @@ time (or the [offline mode](#offline-mode)).
   5. The `run.json` of a run records the device asked for (`device_choice`) and the one the worker found (`device`).
 - **"Not even a batch of 1 image fits in the GPU memory" (`out_of_memory`):** lower the image size or train on the
   CPU.
+- **"The computer ran out of memory (RAM)" (`host_out_of_memory`):** close other programs, lower the batch size or
+  the image size, and resume the run (*Resume*): it goes on from its last epoch. It also covers the Windows
+  message "The paging file is too small".
 
 ### A licence is asked (`licence_not_accepted`)
 

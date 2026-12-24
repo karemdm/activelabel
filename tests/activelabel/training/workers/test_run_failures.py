@@ -169,3 +169,22 @@ def test_a_package_missing_from_the_environment_fails_with_its_name():
     except RuntimeError as outer:
         assert run_failures.coded(outer) == missing
     assert run_failures.coded(ImportError("cannot import name 'x' from 'y'")) == {}
+
+
+def test_the_computer_running_out_of_memory_fails_with_its_own_code():
+    """The CPU allocator, numpy, MemoryError and the paging file say it; the GPU one is another failure."""
+    memory = {"code": "host_out_of_memory", "params": {}}
+    cpu = RuntimeError("[enforce fail at alloc_cpu.cpp:117] data. DefaultCPUAllocator: not enough memory")
+    assert run_failures.coded(cpu) == memory
+    assert run_failures.coded(MemoryError()) == memory
+    assert run_failures.coded(_windows_error(1455)) == memory
+    paging = OSError("The paging file is too small for this operation to complete")
+    assert run_failures.coded(paging) == memory
+    try:
+        try:
+            raise MemoryError("Unable to allocate 2 GiB")
+        except MemoryError as inner:
+            raise ValueError("could not load the batch") from inner
+    except ValueError as outer:
+        assert run_failures.coded(outer) == memory
+    assert run_failures.coded(RuntimeError("CUDA out of memory. Tried to allocate 2 GiB")) == {}
