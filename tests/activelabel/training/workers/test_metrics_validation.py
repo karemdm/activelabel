@@ -209,9 +209,9 @@ def test_classification_worked_example(cls):
 
 def test_classification_zero_division(cls):
     """Classes without predictions or without samples never raise and follow the documented macro rule."""
-    # class 2 is never true but predicted once: support 0, predicted 1 -> precision 0, recall 0/0 = 0, F1 0;
-    # it still counts in the macro mean: (1 + 2/3 + 0) / 3 with F1 of class 0 = 1 and of class 1 = 2/3
-    assert cls.macro_f1([[2, 0, 0], [0, 1, 1], [0, 0, 0]]) == pytest.approx(5 / 9)
+    # class 2 is never true but predicted once: support 0 -> left out of the macro mean (#2360), which is
+    # (1 + 2/3) / 2 with F1 of class 0 = 1 and of class 1 = 2/3
+    assert cls.macro_f1([[2, 0, 0], [0, 1, 1], [0, 0, 0]]) == pytest.approx(5 / 6)
     # class 2 with an all-zero row and column is absent from truth and prediction -> left out: (1 + 1) / 2
     assert cls.macro_f1([[2, 0, 0], [0, 1, 0], [0, 0, 0]]) == pytest.approx(1.0)
     # class 1 has support 2 but is never predicted: precision 0/0 = 0, recall 0, F1 0
@@ -233,7 +233,10 @@ def test_classification_matches_scikit_learn(cls):
         names = [f"c{i}" for i in range(n)]
         result = cls.evaluation(truth, predicted, names)
         assert result["accuracy"] == pytest.approx(metrics.accuracy_score(truth, predicted), abs=TOLERANCE)
-        macro = metrics.f1_score(truth, predicted, average="macro", zero_division=0)
+        # the macro mean covers the classes that have images (#2360)
+        macro = metrics.f1_score(
+            truth, predicted, labels=sorted(set(truth)), average="macro", zero_division=0
+        )
         assert result["macro_f1"] == pytest.approx(macro, abs=TOLERANCE)
         precision, recall, f1, support = metrics.precision_recall_fscore_support(
             truth, predicted, labels=list(range(n)), zero_division=0
