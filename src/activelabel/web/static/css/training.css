@@ -305,8 +305,8 @@ circle.tr-dot { fill: var(--accent); fill-opacity: 0.55; stroke: var(--bg-surfac
 .tr-table th, .tr-table td { padding: 0.3rem 0.6rem; border-bottom: 1px solid var(--border-default); text-align: right; white-space: nowrap; }
 .tr-table th[scope="row"], .tr-table thead th:first-child { text-align: left; }
 /* the version and the duration stay down to a 1280px laptop, to find a run among many (#2295); the name, the note and the
-   date (in the details) fold away below a wide screen, while the model stays (#1772) */
-@media (max-width: 1439px) { .rt-table :is(th, td):is([data-col="name"], [data-col="note"], [data-col="created"]) { display: none; } }
+   date (in the details) fold away below 1680 px, while the model stays (#1772) */
+@media not all and (min-width: 1680px) { .rt-table :is(th, td):is([data-col="name"], [data-col="note"], [data-col="created"]) { display: none; } }   /* at 1440 px with the side menu open the whole table was 10 px wider than its box: it scrolled and cut the menu of the row */
 @media (max-width: 1279px) { .rt-table :is(th, td):is([data-col="version"], [data-col="duration"]) { display: none; } }   /* a small laptop: in the details */
 /* a phone: the model and the saved-model column (the one before the menu) fold away; the save button is in the menu */
 @media (max-width: 767px) {
