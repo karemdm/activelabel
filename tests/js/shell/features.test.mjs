@@ -93,6 +93,11 @@ test('the diagnostics card offers the package as a download (#849)', () => {
   assert.ok(link.hasAttribute('download'));
 });
 
+test('#2636: the diagnostics card takes a whole row when asked to', () => {
+  assert.equal(f.diagnosticsCard().classList.contains('settings-wide'), false);
+  assert.equal(f.diagnosticsCard({ wide: true }).classList.contains('settings-wide'), true);
+});
+
 test('the parts say the reading failed when the server does not answer (#867)', async () => {
   const body = document.createElement('div');
   await withApi({}, () => f.drawFeatures(body));

@@ -190,9 +190,12 @@ function environmentCard(env, redraw) {
 }
 
 /** The diagnostics card: the zip with the server log, versions, queue, jobs, integrity check and training
- *  environment, without secrets (#849). */
-export function diagnosticsCard() {
-  return el('section', { class: 'card feature-card', 'aria-labelledby': 'feat-diag' },
+ *  environment, without secrets (#849).
+ *  @param {object} [o] The options.
+ *  @param {boolean} [o.wide] Whether the card takes a whole row of the cards (the settings page, #2636).
+ *  @returns {HTMLElement} The card. */
+export function diagnosticsCard({ wide = false } = {}) {
+  return el('section', { class: `card feature-card${wide ? ' settings-wide' : ''}`, 'aria-labelledby': 'feat-diag' },
     el('div', { class: 'feature-head' }, el('h3', { id: 'feat-diag' }, icon('download', 20), t('features.diag_title'))),
     el('p', { class: 'muted' }, t('features.diag_help')),
     el('div', { class: 'form-actions' },
