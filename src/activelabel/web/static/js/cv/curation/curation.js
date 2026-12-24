@@ -357,14 +357,15 @@ function measuredLine(measured, active) {
 function drawNotice(state) {
   if (analyzed(state)) {
     const totals = state.summary.totals || {};
-    fill(state.noticeBox, measuredLine(totals.measured || 0, totals.active || 0));
+    const clean = flaggedCount(state) === 0 ? el('p', { class: 'muted', 'data-testid': 'cur-clean' }, t('cur.clean')) : null;   /* no problem is good news: say so */
+    fill(state.noticeBox, measuredLine(totals.measured || 0, totals.active || 0), clean);
   } else {
     /* one line, only in the Problems tab (#1399) */
     fill(state.noticeBox, el('div', { class: 'callout cur-callout-line' }, icon('info'), el('strong', null, t('cur.not_analyzed')), analyzeBtn(state, false)));
   }
 }
 /* the actions of the step, at the top right (#336, #2086): "Exclude suggested" is the one primary while nothing is selected
-   (a selection has its own primary in the toolbar) and ends the row; the safe ones are outlined and "reset" (asks first) starts it */
+   (a selection has its own primary in the toolbar) and ends the row; the safe ones are outlined and "reset" (asks first) comes last of them */
 /** @param {CurationState} state The step. */
 function drawActions(state) {
   const lead = analyzed(state) && state.view === 'active' && !state.grid.selected.size && state.suggestedCount > 0
@@ -373,8 +374,8 @@ function drawActions(state) {
   labelFiftyOne(state);
   /* before the analysis only what works without it is offered (#340) */
   redraw(state.actionsBar,
-    analyzed(state) ? el('button', { type: 'button', class: 'btn danger-outline cur-reset', 'data-act': 'reset-analysis', onclick: () => resetAnalysis(state) }, t('cur.reset')) : null,
-    analyzed(state) ? state.pullFoBtn : null, state.openFoBtn, analyzed(state) ? analyzeBtn(state, true) : null, lead);   // the step's primary is the last, at the right (#2086)
+    analyzed(state) ? state.pullFoBtn : null, state.openFoBtn, analyzed(state) ? analyzeBtn(state, true) : null,
+    analyzed(state) ? el('button', { type: 'button', class: 'btn danger-outline cur-reset', 'data-act': 'reset-analysis', onclick: () => resetAnalysis(state) }, t('cur.reset')) : null, lead);   // the step's primary is the last, at the right (#2086)
   fill(state.nextBox, analyzed(state) ? nextStep(t('step.annotations'), () => state.page.showTab('annotations', true)) : null);
 }
 /**
