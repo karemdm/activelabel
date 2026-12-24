@@ -190,6 +190,15 @@ test('the help names only the digit keys that reach a class: 1–3 with three cl
   keys.destroy();
 });
 
+test('a binding listed as an empty text is left out of the help (the Shift arrows share the line of the arrows)', () => {
+  const keys = fresh();
+  const binding = (id, code, shift, listLabel) => ({ id, codes: [code], shift, label: `${shift ? '⇧' : ''}${code}`, listLabel, description: () => 'Move', handler: () => {} });
+  keys.register('draw', [binding('l', 'ArrowLeft', false, '← →'), binding('L', 'ArrowLeft', true, ''), binding('r', 'ArrowRight', false, '← →'), binding('R', 'ArrowRight', true, '')]);
+  keys.activate('draw');
+  assert.deepEqual(keys.list().map((i) => i.label), ['← →']);
+  keys.destroy();
+});
+
 test('#1662: a binding with `when` fires only when it answers true; otherwise the key goes on', () => {
   const keys = fresh();
   const calls = [];
