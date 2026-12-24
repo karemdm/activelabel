@@ -19,6 +19,7 @@ from activelabel.i18n import messages
 from activelabel.images.curation_record import Thresholds
 from activelabel.web.core import pages
 from activelabel.web.core.app import create_app
+from activelabel.web.core.module_graph import page_modules
 
 WEB = Path(pages.__file__).parents[1]
 ISSUES = ["blurry", "dark", "bright", "low_contrast", "small", "odd_aspect", "grayscale", "near_duplicate"]
@@ -132,21 +133,36 @@ def test_every_module_has_the_version_in_its_path(client):
     html = client.get("/").text
     version = pages.asset_version()
     preloaded = set(re.findall(r'<link rel="modulepreload" href="([^"]+)">', html))
-    modules = {
-        f"/static/v/{version}/{p.relative_to(pages.STATIC_DIR).as_posix()}"
-        for p in (pages.STATIC_DIR / "js").rglob("*.js")
-    }
-    assert preloaded == modules
+    expected = {f"/static/v/{version}/js/{m}" for m in page_modules(pages.STATIC_DIR / "js", "projects.html")}
+    assert preloaded == expected
+    assert all((pages.STATIC_DIR / "js" / a.split("/js/", 1)[1]).is_file() for a in preloaded)
     assert 'type="importmap"' not in html
 
 
-def test_js_modules_lists_only_js_modules(tmp_path, monkeypatch):
+def test_a_page_preloads_only_its_own_modules(client):
+    """The list of projects does not fetch the steps of the project page; the project page preloads them."""
+    version = pages.asset_version()
+    explore = f"/static/v/{version}/js/cv/explore/explore.js"
+    main = f"/static/v/{version}/js/main.js"
+    preload = re.compile(r'<link rel="modulepreload" href="([^"]+)">')
+    projects = set(preload.findall(client.get("/").text))
+    project = set(preload.findall(client.get("/projects/7").text))
+    assert main in projects and explore not in projects
+    assert main in project and explore in project
+    assert len(projects) < len(project)
+
+
+def test_js_modules_lists_the_versioned_modules_of_the_page(tmp_path, monkeypatch):
     (tmp_path / "js" / "shell").mkdir(parents=True)
-    (tmp_path / "js" / "a.js").write_text("one", encoding="utf-8")
-    (tmp_path / "js" / "shell" / "b.js").write_text("two", encoding="utf-8")
+    (tmp_path / "js" / "pages").mkdir(parents=True)
+    (tmp_path / "js" / "main.js").write_text("import { a } from './shell/b.js';\n", encoding="utf-8")
+    (tmp_path / "js" / "shell" / "b.js").write_text("export const a = 1;\n", encoding="utf-8")
+    (tmp_path / "js" / "pages" / "settings.js").write_text("export const s = 1;\n", encoding="utf-8")
     (tmp_path / "app.css").write_text("x", encoding="utf-8")
     monkeypatch.setattr(pages, "STATIC_DIR", tmp_path)
-    assert pages.js_modules("abc") == ["/static/v/abc/js/a.js", "/static/v/abc/js/shell/b.js"]
+    shell = ["/static/v/abc/js/main.js", "/static/v/abc/js/shell/b.js"]
+    assert pages.js_modules("abc", "notfound.html") == shell
+    assert "/static/v/abc/js/pages/settings.js" in pages.js_modules("abc", "settings.html")
 
 
 def test_asset_version_is_computed_once(tmp_path, monkeypatch):
@@ -181,8 +197,9 @@ def test_modules_and_texts_are_built_once(monkeypatch):
     pages.warm_up()
     version = pages.asset_version()
     built = []
-    monkeypatch.setattr(pages, "js_modules", lambda v: built.append(v) or [])
-    assert pages.cached_js_modules(version) == pages.cached_js_modules(version) != []
+    monkeypatch.setattr(pages, "js_modules", lambda v, t: built.append(v) or [])
+    first = pages.cached_js_modules(version, "project.html")
+    assert first == pages.cached_js_modules(version, "project.html") != []
     assert built == []
     assert pages.messages_json("pt") is pages.messages_json("pt")
     boot = json.loads(pages.boot_json("en", {"projectId": 3}))
