@@ -157,3 +157,11 @@ def create_project(
     return client.post("/api/projects", json={"name": name, "task": task, "classes": list(classes)}).json()[
         "id"
     ]
+
+
+def make_projects(tmp_path: Path, count: int = 2) -> tuple[TestClient, AppState]:
+    """A client with ``count`` empty detection projects named P0, P1, ..."""
+    client, state = make_client(tmp_path)
+    for n in range(count):
+        assert client.post("/api/projects", json={"name": f"P{n}", "task": "detection"}).status_code == 200
+    return client, state

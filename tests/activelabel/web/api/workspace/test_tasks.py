@@ -4,7 +4,7 @@ import time
 from functools import partial
 from unittest.mock import MagicMock
 
-from api_client import create_project, make_client, upload
+from api_client import create_project, make_client, make_projects, upload
 from raisers import Raises
 from sample_images import make_image
 from sync_fakes import FakeRemote
@@ -626,3 +626,105 @@ def test_deleting_a_task_while_training_changes_nothing(tmp_path):
     assert client.request("DELETE", f"/api/projects/{pid}/tasks/1", json={"confirm": True}).status_code == 200
     upload(client, pid, [make_image(tmp_path / "n.png", seed=30, fmt="PNG")])
     assert [t.id for t in tasks.load()] == [2, 3]  # no task id used up by the delete
+
+
+def test_control_characters_and_huge_job_sizes_are_refused(tmp_path):
+    client, _ = make_projects(tmp_path, 1)
+    bad = client.post("/api/projects", json={"name": "a\x00b", "task": "detection"})
+    assert bad.status_code == 400 and "control characters" in bad.json()["detail"]
+    assert (
+        client.post(
+            "/api/projects", json={"name": "ok", "description": "x\x07", "task": "detection"}
+        ).status_code
+        == 400
+    )
+    assert (
+        client.post(
+            "/api/projects", json={"name": "ok", "description": "l1\nl2", "task": "detection"}
+        ).status_code
+        == 200
+    )
+    assert client.post("/api/projects", json={"name": "x" * 101, "task": "detection"}).status_code == 400
+    path = tmp_path / "a.png"
+    make_image(path)
+    files = [("files", ("a.png", path.read_bytes()))]
+    assert client.post("/api/projects/1/tasks", files=files, data={"name": "t\x00"}).status_code == 400
+    assert (
+        client.post("/api/projects/1/tasks", files=files, data={"job_size": "999999999999"}).status_code
+        == 400
+    )
+    assert client.post("/api/projects/1/tasks", files=files, data={"job_size": "10"}).status_code == 200
+    assert upload(client, 1, [path]).status_code == 200
+
+
+def test_an_upload_that_adds_nothing_leaves_no_empty_task(tmp_path):
+    client, _ = make_projects(tmp_path, 1)
+    path = tmp_path / "a.png"
+    make_image(path)
+    files = [("files", ("a.png", path.read_bytes()))]
+    assert client.post("/api/projects/1/tasks", files=files).status_code == 200  # task 1, open
+    again = client.post("/api/projects/1/tasks", files=files)  # a duplicate: nothing added
+    assert again.status_code == 200 and again.json()["task"]["images"] == 0
+    closed = client.patch(f"/api/projects/1/tasks/{again.json()['task']['id']}", json={"open": False})
+    assert closed.status_code == 200 and closed.json()["removed"] is True
+    assert [t["images"] for t in client.get("/api/projects/1/tasks").json()["tasks"]] == [1]
+    assert upload(client, 1, [path]).json().get("task") is None  # POST /images makes none either
+
+
+def test_reopening_a_closed_task_is_a_conflict_and_checks_come_before_settings(tmp_path):
+    client, _ = make_projects(tmp_path, 1)
+    path = tmp_path / "a.png"
+    make_image(path)
+    assert (
+        client.post("/api/projects/1/tasks", files=[("files", ("a.png", path.read_bytes()))]).status_code
+        == 200
+    )
+    client.patch("/api/projects/1/tasks/1", json={"open": False})
+    assert client.patch("/api/projects/1/tasks/1", json={"open": True}).status_code == 409
+    # nothing is configured: a wrong direction or scope is still reported as such
+    wrong = client.post("/api/projects/1/sync/cvat", json={"direction": "sideways"})
+    assert wrong.status_code == 400 and "direction" in wrong.json()["detail"]
+    wrong = client.post("/api/projects/1/annotate", json={"tool": "fiftyone", "scope": "nope"})
+    assert wrong.status_code == 400 and "scope" in wrong.json()["detail"]
+
+
+def _new_task(client, path, name, seed):
+    """Upload a new image (made from ``seed``) as the task ``name``."""
+    make_image(path, seed=seed)
+    return client.post(
+        "/api/projects/1/tasks", files=[("files", ("a.png", path.read_bytes()))], data={"name": name}
+    )
+
+
+def test_task_names_are_unique_per_project_ignoring_case(tmp_path):
+    client, _ = make_projects(tmp_path, 1)
+    path = tmp_path / "a.png"
+    make_image(path)
+
+    new_task = partial(_new_task, client, path)
+    assert new_task("T A", 1).status_code == 200
+    dup = new_task("t a", 2)
+    assert dup.status_code == 400 and dup.json()["code"] == "task_name_taken"
+    assert dup.json()["params"] == {"name": "T A"}
+    assert len(client.get("/api/projects/1/images").json()["items"]) == 1  # nothing stored by the refused one
+    assert new_task("T B", 3).status_code == 200
+    renamed = client.patch("/api/projects/1/tasks/2", json={"name": "T a"})
+    assert renamed.status_code == 400 and renamed.json()["code"] == "task_name_taken"
+    assert client.patch("/api/projects/1/tasks/2", json={"name": "t b"}).status_code == 200  # its own name
+
+
+def test_task_and_classes_wait_for_a_run_or_pre_annotation_but_a_rename_does_not(tmp_path):
+    client, state = make_projects(tmp_path, 1)
+    state.runner.has_active = lambda project_id: True  # a pre-annotation is running
+    state.scheduler.snapshot = lambda project_id=None: {"items": [{"kind": "similarity", "project_id": 1}]}  # type: ignore[method-assign]
+    task = client.patch("/api/projects/1", json={"task": "classification"})
+    assert task.status_code == 409 and task.json()["code"] == "busy_training"
+    assert task.json()["params"] == {"job": "similarity", "project": state.store.get(1).name}
+    classes = client.patch("/api/projects/1", json={"classes": ["cat"]})
+    assert classes.status_code == 409 and classes.json()["code"] == "busy_training"
+    assert (
+        client.patch("/api/projects/1", json={"classes": [], "task": "detection"}).status_code == 200
+    )  # no change
+    assert client.patch("/api/projects/1", json={"name": "Renamed"}).status_code == 200
+    state.runner.has_active = lambda project_id: False
+    assert client.patch("/api/projects/1", json={"classes": ["cat"]}).status_code == 200
