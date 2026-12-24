@@ -454,6 +454,7 @@
   "lightbox.exclude": "Exclude from the dataset",
   "lightbox.include": "Include again",
   "lightbox.edit_fo": "Edit in FiftyOne",
+  "lightbox.analyze": "Analyze in Curation",
   "lightbox.annotate": "Open in annotator",
   "lightbox.similar": "Show similar",
   "lightbox.distance": "Difference to the chosen image: {d}%",

@@ -9,7 +9,8 @@ import { exploreCard } from './explore_card.js';
 import { galleryFilters } from './gallery_filters.js';
 import { columnsControl } from './grid_columns.js';
 import { imageGrid } from './grid.js';
-import { openLightbox } from './lightbox.js';
+import { lightboxIsOpen, openLightbox } from './lightbox.js';
+import { withImageParam } from './lightbox_address.js';
 import { thumbLabels } from './thumb_labels.js';
 import { newTaskDialog } from './new_task.js';
 import { drawTasks, initTasksTab, loadTasks } from './tasks_tab.js';
@@ -302,6 +303,7 @@ function wirePanel(step) {  /* a project without images opens on its tasks, wher
     loadMap(step);
     const reading = Promise.allSettled([loadTasks(step), step.grid.reload(shown.page)]);   // the step shows a skeleton until both answered (#1103)
     openFromLink(step);
+    window.addEventListener('popstate', () => { if (step.grid.node.isConnected && !lightboxIsOpen() && window.location.hash.startsWith('#images')) openFromLink(step); });   // Forward onto an image of the address
     reading.then(() => openAsked(step));
     return reading;
   };
@@ -407,12 +409,12 @@ function taskSelectSync(step, task, job) {
 /** What the lightbox of this step offers: the link to the annotator, and the edit in FiftyOne.
  *  @param {ImagesStep} step */
 function lightboxOptions(step, where) {
-  return { ...where, edit: step.canEditInApp() ? step.editImage : null, annotate: step.canAnnotate(),
+  return { ...where, gallery: true, edit: step.canEditInApp() ? step.editImage : null, annotate: step.canAnnotate(),
     changed: () => { step.refreshCounts(); step.grid.reload(); } };
 }
 /** The link of "Editar no ActiveLabel" in the FiftyOne App (#807): `?image=<id>&edit=points` opens that image with
- *  the annotator on it (#1483); without `edit` the image opens in the lightbox. The parameters are taken out of the
- *  address, so a reload does not open it again.
+ *  the annotator on it (#1483); without `edit` the image opens in the lightbox, which keeps `image` in the address
+ *  (#2516: F5 reopens it, Back closes it).
  *  @param {ImagesStep} step */
 async function openFromLink(step) {
   const params = new URLSearchParams(window.location.search);
@@ -422,14 +424,11 @@ async function openFromLink(step) {
     window.location.replace(annotatorPath(step.projectId, { image: id }));
     return;
   }
-  params.delete('image');
-  const query = params.toString();
-  window.history.replaceState(null, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`);
   try {
     const found = await api('GET', `/projects/${step.projectId}/images?status=all&limit=1&ids=${encodeURIComponent(id)}`);
     const items = (found && found.items) || [];
     if (items.length) openLightbox(step.projectId, items, 0, lightboxOptions(step, {}));
-    else toast(t('error.image_not_found'), 'error', 8000);
+    else { toast(t('error.image_not_found'), 'error', 8000); window.history.replaceState(window.history.state, '', withImageParam(window.location.href, '')); }
   } catch (err) { toastError(err); }
 }
 /** A 404/409 means the task changed elsewhere (another tab): show the real state instead of a dead card.

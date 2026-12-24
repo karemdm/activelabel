@@ -7,6 +7,7 @@ import { annotatorPath, placeOf } from '../annotator/annotator_queue.js';
 import { imageFileUrl } from '../common/image_urls.js';
 import { breakableName, issueTag } from '../common/names.js';
 import { exclusionReason } from './exclusion_reason.js';
+import { imageInSearch, leaveImageAddress, showImageInAddress } from './lightbox_address.js';
 import { followImage, mountAnnotations } from './viewer_labels.js';
 import { MAX_ZOOM, ZOOM_STEP, zoomable } from './zoom.js';
 import { api } from '../../shell/api.js';
@@ -32,6 +33,8 @@ let lightbox = null;  // one lightbox dialog, reused
  * @property {number} start Where `items` begin among the `count` images of the filter.
  * @property {number} count The images of the filter.
  * @property {boolean} turning Whether a neighbour page is being read.
+ * @property {boolean} gallery Opened from the Images gallery: the image is in the address and "Not analyzed" links to Curation.
+ * @property {boolean} added Whether the window added a history entry for its address.
  * @property {number} i The image shown, in `items`.
  * @property {AbortController|null} reading The request for the labels of the image shown.
  * @property {*} zoom The zoom of the image shown (zoom.js); null until it is drawn.
@@ -72,14 +75,17 @@ const lightboxPositionText = (offset, index, count, total) => {
  * @param {(offset: number) => Promise<{items: object[], total: number}>} [options.fetchPage] Answers a page of the
  *   filter the grid had when it opened; with it the window goes on past the page, `size` images at a time (#851).
  * @param {number} [options.size] The images of one page of `fetchPage`.
+ * @param {boolean} [options.gallery] Opened from the Images gallery (#2516): the image shown is in the address (Back
+ *   closes the window, F5 reopens the image) and an image not analyzed links to Curation.
  * @param {(shown: {position: number, id: string}) => void} [options.onClose] Gets the position and id of the image
  *   shown last.
  * @returns {void}
  */
-export function openLightbox(projectId, pageItems, index, { edit = null, similar = null, offset = 0, total = null, changed = null, annotate = false, fetchPage = null, size = 0, onClose = null } = {}) {
+export function openLightbox(projectId, pageItems, index, { edit = null, similar = null, offset = 0, total = null, changed = null, annotate = false, fetchPage = null, size = 0, onClose = null, gallery = false } = {}) {
   /** @type {LightboxState} */
   const state = {
-    projectId, edit, similar, changed, annotate, fetchPage, size, onClose,
+    projectId, edit, similar, changed, annotate, fetchPage, size, onClose, gallery,
+    added: false, // the window put a history entry in the address (Back closes it)
     items: pageItems.slice(), // the grid redraws its own list when the filter changes: the window keeps this page
     start: offset, // where `items` begin among the `count` images of the filter
     count: total ?? pageItems.length,
@@ -105,13 +111,26 @@ export function openLightbox(projectId, pageItems, index, { edit = null, similar
   bindDialog(state);
 }
 
+/** Whether the image window is open.
+ *  @returns {boolean} */
+export const lightboxIsOpen = () => Boolean(lightbox && lightbox.open);
+
 /** The state of the window that is open: it is drawn again when the language changes. @type {LightboxState|null} */
 let openState = null;
+
+/** Back (or a link) left the image out of the address: the window closes. */
+function onBack() {
+  if (lightbox.open && !imageInSearch(window.location.search)) { if (openState) openState.added = false; lightbox.close(); }
+}
 
 /** closing tells where the window was; the arrows turn the images and 0, + and - zoom
  *  @param {LightboxState} state */
 function bindDialog(state) {
+  window.removeEventListener('popstate', onBack);
+  if (state.gallery) window.addEventListener('popstate', onBack);
   lightbox.onclose = () => {
+    window.removeEventListener('popstate', onBack);
+    if (state.gallery) leaveImageAddress(state.added);
     if (state.reading) state.reading.abort();
     if (state.onClose) state.onClose({ position: state.start + state.i, id: state.items[state.i].id });
   };
@@ -204,12 +223,23 @@ function exclusionOf(state, img) {
     el('button', { type: 'button', class: `btn ${out ? '' : 'danger-outline'}`.trim(), 'data-action': 'exclusion', onclick: () => toggleExclusion(state, img) },
       out ? t('lightbox.include') : t('lightbox.exclude')));
 }
+/** "Analyze in Curation": the next step of an image that no check has seen (#2516); the window closes first.
+ *  @returns {HTMLElement} The link. */
+function analyzeLink() {
+  return el('a', { href: '#curation', 'data-action': 'analyze', onclick: (/** @type {Event} */ e) => {
+    e.preventDefault();
+    const go = () => { window.location.hash = '#curation'; };
+    if (openState && openState.added) { window.addEventListener('popstate', go, { once: true }); lightbox.close(); }   // Back over the image's entry first
+    else { lightbox.close(); go(); }
+  } }, t('lightbox.analyze'));
+}
 /** What the window says of the image shown: its values, the suggested ones, its issues, the zero-shot class, its
  *  uniqueness and its metrics; each title only when there is something under it.
  *  @param {*} img The image shown.
  *  @param {Array<[string, number]>} metrics Its metrics that are numbers.
+ *  @param {boolean} gallery Whether the window was opened from the gallery (an image not analyzed links to Curation).
  *  @returns {Array<HTMLElement|null>} The titles and their content, in order (null for what is left out). */
-function factsOf(img, metrics) {
+function factsOf(img, metrics, gallery) {
   return [
     Object.keys(img.values || {}).length ? el('h3', null, t('lightbox.values')) : null,
     Object.keys(img.values || {}).length
@@ -222,7 +252,7 @@ function factsOf(img, metrics) {
     el('h3', null, t('lightbox.issues')),
     (img.issues || []).length
       ? el('p', { class: 'thumb-tags' }, ...img.issues.map((x) => el('span', { class: `tag tag-${x}`, title: tr(`issue.${x}.help`, '') }, issueTag(x))))
-      : el('p', { class: 'muted' }, t(metrics.length ? 'lightbox.no_issues' : 'lightbox.not_analyzed')),
+      : el('p', { class: 'muted' }, t(metrics.length ? 'lightbox.no_issues' : 'lightbox.not_analyzed'), ...(metrics.length || !gallery ? [] : [' ', analyzeLink()])),
     img.zero_shot ? el('h3', null, t('lightbox.zero_shot')) : null,
     img.zero_shot
       ? el('p', null, el('strong', null, img.zero_shot.label), ' ', `${num(Math.round(img.zero_shot.confidence * 100))}%`, ' ', el('span', { class: 'muted' }, t('lightbox.zero_shot_help')))
@@ -242,6 +272,7 @@ function factsOf(img, metrics) {
  *  @param {LightboxState} state */
 function draw(state, focus = null) {
   const img = state.items[state.i];
+  if (state.gallery) state.added = showImageInAddress(img.id) || state.added;
   lightbox.setAttribute('aria-label', `${t('lightbox.title')}: ${img.name}`);   // the name of the image shown (#2064)
   const metrics = Object.entries(img.metrics || {}).filter(([, v]) => typeof v === 'number');
   const photo = el('img', { src: imageFileUrl(state.projectId, img.id), alt: img.name });
@@ -282,7 +313,7 @@ function draw(state, focus = null) {
         annots,
         img.status === 'excluded' ? el('p', null, el('span', { class: 'tag tag-excluded' }, exclusionReason(img.excluded_reason) || t('grid.excluded'))) : null,
         classBox,
-        ...factsOf(img, metrics),
+        ...factsOf(img, metrics, state.gallery),
         exclusionOf(state, img))));
   followImage(photo, host, { w: img.width, h: img.height });
   state.zoom = zoomable(view, zoomBox, {

@@ -280,6 +280,17 @@ def test_the_facets_match_a_direct_count(tmp_path):
     assert found["annotated"] == {"yes": 2, "no": 0, "pre": 0}
 
 
+def test_the_issue_facet_counts_the_flagged_images_among_those_the_label_filters_keep(tmp_path):
+    client, (a, b, c, d) = _filtered_project(tmp_path)
+    url = "/api/projects/1/images"
+    assert client.get(url, params={"facets": 1}).json()["facets"]["issue"] == {"any": 0}  # no Curation yet
+    client.app.state.activelabel.manifest(1).update({a: {"issues": ["blurry"]}, d: {"issues": ["dark"]}})
+    assert client.get(url, params={"facets": 1}).json()["facets"]["issue"] == {"any": 2}
+    assert client.get(url, params={"facets": 1, "issue": "any"}).json()["facets"]["issue"] == {"any": 2}
+    assert client.get(url, params={"facets": 1, "annotated": "no"}).json()["facets"]["issue"] == {"any": 1}
+    assert client.get(url, params={"facets": 1, "classes": "bird"}).json()["facets"]["issue"] == {"any": 0}
+
+
 def _order(client, sort, field="id"):
     return [i[field] for i in client.get("/api/projects/1/images", params={"sort": sort}).json()["items"]]
 
