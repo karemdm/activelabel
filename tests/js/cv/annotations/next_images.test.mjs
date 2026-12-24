@@ -143,6 +143,7 @@ test('the review opens the images least confident first, and the rounds show the
   const made = block(opened);
   await withApi({ '/active-learning': OVERVIEW, '/active-learning/review': { items: [{ id: 'x', confidence: 0.2 }, { id: 'y', confidence: 0.6 }] } }, async () => {
     await made.load();
+    assert.ok(made.node.querySelector('#al-review').closest('section.card'), '#2636: the review is a card, not loose text');
     made.node.querySelector('#al-review').click();
     await tick(); await tick();
   });
