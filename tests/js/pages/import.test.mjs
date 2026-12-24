@@ -196,3 +196,25 @@ test('the result of an import says whether the link to CVAT allows Open in CVAT,
     }
   }
 });
+
+test('a login CVAT refuses is said as it is, not as "not set up yet"', async () => {
+  setMessages({ 'import.retry': 'Try again' }, 'en');
+  const root = document.createElement('div');
+  root.id = 'import-root';
+  document.body.appendChild(root);
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => (url === '/api/annotation-tools'
+    ? { ok: true, status: 200, text: async () => JSON.stringify([{ tool: 'cvat', configured: true }]) }
+    : { ok: false, status: 400, text: async () => JSON.stringify({ detail: 'CVAT login failed at http://x: check the username and password.', code: 'cvat_login_failed', params: {} }) });
+  try {
+    initImport();
+    await settle();
+    const card = root.querySelector('.error-state');
+    assert.ok(card.textContent.includes('check the username and password'));
+    assert.ok(!card.textContent.includes('import.not_configured'), 'the setup is done: the login is what failed');
+    assert.ok([...card.querySelectorAll('button')].some((b) => b.textContent === 'Try again'));
+  } finally {
+    globalThis.fetch = real;
+    root.remove();
+  }
+});
