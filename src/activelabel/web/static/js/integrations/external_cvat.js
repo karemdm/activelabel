@@ -157,7 +157,7 @@ function drawCvatInfo(block) {
   /* no title of its own: the panel above already names CVAT (#1432) */
   fill(block.cvatCtaBox, el('div', { class: 'callout blocked-callout' }, icon('info', 20),
     el('div', { class: 'blocked-body' }, el('p', null, t('sync.cta_text', { tool: name })),
-      el('div', { class: 'blocked-actions' }, el('button', { type: 'button', class: 'btn primary', id: 'cvat-setup', onclick: () => openToolSetup('cvat', block.state.tools.cvat, () => block.loadTools()) }, t('ps.cvat_connect_button'))))));
+      el('div', { class: 'blocked-actions' }, el('button', { type: 'button', class: 'btn primary', id: 'cvat-setup', onclick: () => openToolSetup('cvat', block.state.tools.cvat, () => block.loadTools()) }, t('sync.cta', { tool: name }))))));
   const unlink = el('button', { type: 'button', class: 'btn small', onclick: once(() => unlinkTool({
     projectId: block.projectId, tool: 'cvat', ctx: block.ctx, refreshProject: () => block.refreshProject(),
     redraw: () => { block.sync.draw(); drawCvatInfo(block); drawCvatSend(block); },
@@ -168,10 +168,11 @@ function drawCvatInfo(block) {
       link ? unlink : null,
       el('button', { type: 'button', class: 'btn small', id: 'cvat-connection', 'aria-label': t('annotate.setup_for', { tool: name }), onclick: () => openToolSetup('cvat', block.state.tools.cvat, () => block.loadTools()) }, t('annotate.settings')))));
   const entry = block.state.tools.cvat || {};
-  /* the task list asks CVAT: when it did not answer, the connection is set up but not "connected" now (#602) */
-  const down = (cvatTask(block) || {}).cvat === 'unreachable';
+  /* only the task list asks CVAT: "connected" when it answered, "did not answer" when it did not, and plainly "set up"
+     while nothing has been asked yet (a project not in CVAT, no task): a saved login is not a proven connection (#602) */
+  const asked = (cvatTask(block) || {}).cvat;
   const connected = ready && entry.url
-    ? el('p', { class: 'muted small cvat-connected' }, t(down ? 'annotate.connected_down' : 'annotate.connected_as', { server: serverName(entry.url), user: entry.username || '?' }))
+    ? el('p', { class: 'muted small cvat-connected' }, t({ ready: 'annotate.connected_as', unreachable: 'annotate.connected_down' }[asked] || 'annotate.set_up_for', { server: serverName(entry.url), user: entry.username || '?' }))
     : null;
   const facts = link
     ? el('dl', { class: 'facts link-facts' },

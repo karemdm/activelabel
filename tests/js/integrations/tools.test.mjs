@@ -180,3 +180,12 @@ test('#2302: a test with no address says so and shows no "Testing…", and sends
   dlg.remove();
   delete globalThis.fetch;
 });
+
+test('the setup dialog ends with Cancel, Save and the primary Save and test, the login to forget first', () => {
+  tools.openToolSetup('cvat', { url: 'http://a', username: 'u', configured: true }, async () => {});
+  const dlg = document.querySelector('dialog[open]');
+  const labels = [...dlg.querySelectorAll('.form-actions button')].map((b) => b.textContent);
+  assert.deepEqual(labels, ['annotate.forget', 'common.cancel', 'common.save', 'annotate.test']);
+  assert.ok(dlg.querySelector('.form-actions button:last-child').classList.contains('primary'));
+  dlg.remove();
+});
