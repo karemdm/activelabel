@@ -142,6 +142,65 @@ def _nothing_matched(result: ParseResult) -> Problem:
     return Problem(level, "no_images_matched", message, result.unmatched_count, result.unmatched[:5])
 
 
+def _multiple_classes(result: ParseResult) -> list[Problem]:
+    """The warning for classification images that have more than one class.
+
+    Args:
+        result: what the parser read, as classification labels.
+
+    Returns:
+        One ``multiple_classes`` warning with the count and example ids, or nothing.
+    """
+    many = [k for k, items in result.labels.items() if len({lb.label.lower() for lb in items}) > 1]
+    if not many:
+        return []
+    message = f"{len(many)} images have more than one class; only the first one is kept"
+    return [Problem("warning", "multiple_classes", message, len(many), many[:MAX_EXAMPLES])]
+
+
+def _geometry_problems(
+    task: Task, labels: dict[str, list[Label]], points: int | None, reported: set[str]
+) -> list[Problem]:
+    """The warnings for labels without the shape or value the task needs (the importer leaves them out).
+
+    Args:
+        task: the task the labels are read as.
+        labels: labels per image id, without the ignored shape kinds.
+        points: the project's number of named points, or None to compare with the most common count.
+        reported: codes already reported (the parser already reports a value that is not a number).
+
+    Returns:
+        One warning per code found and not reported yet; ``keypoints_count_mismatch`` becomes
+        ``keypoints_schema_mismatch`` when the project has named points.
+    """
+    found = validate_labels(task, labels, keypoints=points, saved=True)
+    problems = []
+    for code in (NO_GEOMETRY, KEYPOINTS_COUNT_MISMATCH, REPEATED_TARGET, VALUE_INVALID):
+        if found.counts[code] and code not in reported:
+            shown = KEYPOINTS_SCHEMA_MISMATCH if code == KEYPOINTS_COUNT_MISMATCH and points else code
+            level, message = PROBLEMS[shown]
+            problems.append(Problem(level, shown, message, found.counts[code], found.examples[code]))
+    return problems
+
+
+def _options(task: Task | None, matches: bool, converts: bool) -> list[str]:
+    """What the user can do with the files, the preferred first.
+
+    Args:
+        task: the task the labels are read as; None when nothing can be imported.
+        matches: whether that task is the project's.
+        converts: whether the labels can be converted to the project's task (see ``CONVERTIBLE``).
+
+    Returns:
+        ``import`` or ``convert_and_import`` / ``change_task_and_import``, then always ``discard``.
+    """
+    if task is None:
+        return [DISCARD]
+    if matches:
+        return [IMPORT, DISCARD]
+    return [CONVERT, CHANGE_TASK, DISCARD] if converts else [CHANGE_TASK, DISCARD]
+
+
 def validate(result: ParseResult, project: Project, names: dict[str, str] | None = None) -> ValidationReport:
     """Build the report the user sees before importing.
 
@@ -191,17 +250,7 @@ def validate(result: ParseResult, project: Project, names: dict[str, str] | None
         level, message = PROBLEMS["no_labels"]
         problems.insert(0, Problem(level, "no_labels", message, 0, []))
     if inferred is Task.CLASSIFICATION:
-        many = [k for k, items in result.labels.items() if len({lb.label.lower() for lb in items}) > 1]
-        if many:
-            problems.append(
-                Problem(
-                    "warning",
-                    "multiple_classes",
-                    f"{len(many)} images have more than one class; only the first one is kept",
-                    len(many),
-                    many[:MAX_EXAMPLES],
-                )
-            )
+        problems.extend(_multiple_classes(result))
     if ignored:
         level, message = PROBLEMS[SHAPES_IGNORED]
         problems.append(
@@ -229,24 +278,10 @@ def validate(result: ParseResult, project: Project, names: dict[str, str] | None
         matches or not converts
     ):  # labels the task cannot use are left out on import
         points = project.keypoint_count() if matches else None
-        found = validate_labels(
-            inferred, without_shapes(result.labels, ignored), keypoints=points, saved=True
-        )
-        reported = {p.code for p in problems}  # the parser already reports a value that is not a number
-        for code in (NO_GEOMETRY, KEYPOINTS_COUNT_MISMATCH, REPEATED_TARGET, VALUE_INVALID):
-            if found.counts[code] and code not in reported:
-                shown = KEYPOINTS_SCHEMA_MISMATCH if code == KEYPOINTS_COUNT_MISMATCH and points else code
-                level, message = PROBLEMS[shown]
-                problems.append(Problem(level, shown, message, found.counts[code], found.examples[code]))
+        labels_kept = without_shapes(result.labels, ignored)
+        problems.extend(_geometry_problems(inferred, labels_kept, points, {p.code for p in problems}))
     can_import = bool(labels) and not any(p.level == "error" for p in problems)
-    options = [DISCARD]
-    if can_import and inferred is not None:
-        if matches:
-            options.insert(0, IMPORT)
-        else:
-            options.insert(0, CHANGE_TASK)
-            if converts:
-                options.insert(0, CONVERT)
+    options = _options(inferred if can_import else None, matches, converts)
     known = {c.lower() for c in project.classes}
     spelled = {c.lower(): c for c in project.classes}
     with_labels = sum(1 for v in result.labels.values() if v)
