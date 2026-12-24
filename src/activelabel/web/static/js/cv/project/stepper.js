@@ -195,7 +195,7 @@ export function createStepper(page) {
     gateNode: steps.gateNode,
     hasImages: () => hasImages(steps),
     renderStepper: () => renderStepper(steps),
-    showTab: (step, scrollToPanel) => showTab(steps, step, scrollToPanel),
+    showTab: (step, scrollToPanel, fromAddress) => showTab(steps, step, scrollToPanel, fromAddress),
     tabsView: (key, label, tabs, initial, groups) => tabsView(steps, key, label, tabs, initial, groups),
   };
 }
@@ -352,14 +352,21 @@ function drawGate(steps, node, step, text, target, label) {
   return redraw(node, blockedState({ title: t(`step.${step}`), text },
   el('button', { type: 'button', class: 'btn primary', onclick: () => showTab(steps, target) }, label)));
 }
-/** @param {Stepper} steps */
-function showTab(steps, step, scrollToPanel = false) {
+/**
+ * Opens a step. A step the person opens is a history entry; one the address already names (Back, Forward, a followed link)
+ * is only drawn: its address is completed with the open tab in place, never pushed, so Forward stays (#2565).
+ * @param {Stepper} steps
+ * @param {string} step The step.
+ * @param {boolean} [scrollToPanel] Scroll the step into view.
+ * @param {boolean} [fromAddress] The address already names this step.
+ */
+function showTab(steps, step, scrollToPanel = false, fromAddress = false) {
   steps.ctx.tab = step;
   /* a step the person opens is a history entry (Back goes to the previous step); the first one and redraws are not */
   const sub = steps.ctx.subtabs[step] ? steps.ctx.subtabs[step].current() : null;
   const address = sub ? `#${step}/${sub}` : `#${step}`;
   const inside = location.hash.startsWith(`${address}/`);   // #settings/classes is already this page
-  if (location.hash !== address && !inside) history[steps.ctx.shown ? 'pushState' : 'replaceState'](null, '', `${location.pathname}${step === 'curation' ? withoutExplore(location.search) : step === 'explore' ? withoutCuration(location.search) : withoutExplore(withoutCuration(location.search))}${address}`);   // each step keeps only its own parameters out of the others' address (#2281)
+  if (location.hash !== address && !inside) history[steps.ctx.shown && !fromAddress ? 'pushState' : 'replaceState'](null, '', `${location.pathname}${fromAddress ? location.search : step === 'curation' ? withoutExplore(location.search) : step === 'explore' ? withoutCuration(location.search) : withoutExplore(withoutCuration(location.search))}${address}`);   // each step keeps only its own parameters out of the others' address (#2281)
   const first = !steps.ctx.shown;
   steps.ctx.shown = true;
   const noImages = step !== 'images' && step !== OVERVIEW && step !== SETTINGS && step !== 'models' && !hasImages(steps);

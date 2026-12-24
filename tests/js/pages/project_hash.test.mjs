@@ -22,7 +22,7 @@ const { followHash } = await import('../../../src/activelabel/web/static/js/page
 function page(tab) {
   const moves = [];
   const sub = { now: 'preannotate', current: () => sub.now, select: (t) => { sub.now = t; moves.push(`tab:${t}`); } };
-  return { moves, ctx: { tab, subtabs: { annotations: sub } }, showTab: (s) => moves.push(`step:${s}`) };
+  return { moves, ctx: { tab, subtabs: { annotations: sub } }, showTab: (s, scroll, fromAddress) => moves.push(`step:${s}${fromAddress ? ':address' : ''}`) };
 }
 
 setMessages({ 'discard.title': 'Discard?', 'discard.confirm': 'Discard', 'discard.keep': 'Keep editing', 'common.cancel': 'Cancel' }, 'en');
@@ -72,5 +72,5 @@ test('another step shows that step', async () => {
   location.hash = '#annotations/rounds';
   const view = page('images');
   await followHash(view);
-  assert.deepEqual(view.moves, ['tab:rounds', 'step:annotations']);
+  assert.deepEqual(view.moves, ['tab:rounds', 'step:annotations:address']);
 });

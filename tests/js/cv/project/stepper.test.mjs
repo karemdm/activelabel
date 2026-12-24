@@ -384,3 +384,21 @@ test('opening Curation leaves the scope of the Explore map out of its address, a
   assert.equal(location.pathname + location.search + location.hash, '/projects/1?scope=3&problem=any#curation');
   history.replaceState(null, '', '/projects/1');
 });
+
+test('#2565: a step the address already names is completed in place, with its own query, and adds no entry', () => {
+  const tabs = [{ id: 'problems', label: 'P', nodes: [] }, { id: 'labelcheck', label: 'L', nodes: [] }];
+  history.replaceState(null, '', '/projects/1?group=1#images');
+  const { ctx, parts } = makeStepper({ active: 3 });
+  const view = parts.tabsView('curation', 'Curation', tabs, 'labelcheck');
+  ctx.panels.curation.node.append(view.node);
+  parts.showTab('images');
+  const before = history.length;
+  history.replaceState(null, '', '/projects/1?group=1#curation');   // Back onto an entry with no tab yet
+  parts.showTab('curation', false, true);
+  assert.equal(history.length, before, 'Forward is kept');
+  assert.equal(location.hash, '#curation/labelcheck');
+  assert.equal(location.search, '?group=1', 'the query of the entry stays');
+  parts.showTab('images');
+  assert.equal(history.length, before + 1, 'a step the person opens is still an entry');
+  history.replaceState(null, '', '/projects/1');
+});
