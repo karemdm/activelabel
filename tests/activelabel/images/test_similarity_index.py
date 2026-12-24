@@ -1,5 +1,6 @@
 import os
 import threading
+from functools import partial, partialmethod
 
 import numpy as np
 import pytest
@@ -281,17 +282,19 @@ def test_embeddings_of_another_model_than_the_map_are_not_used(tmp_path):
     assert store.load_map_vectors() is None and store.load_vectors() is not None
 
 
+def _save_noting_reader(store, seen, real, handle, **arrays):
+    """``np.savez_compressed`` that notes what a reader gets while the file is written."""
+    seen.append(store.load_vectors()[2])  # a reader meanwhile still gets the whole old file
+    real(handle, **arrays)
+
+
 def test_the_vectors_are_moved_into_place_whole(tmp_path, monkeypatch):
     store = similarity.SimilarityStore(tmp_path)
     store.save_vectors(["a"], np.eye(1), "old")
-    seen = []
-    real = np.savez_compressed
-
-    def writing(handle, **arrays):
-        seen.append(store.load_vectors()[2])  # a reader meanwhile still gets the whole old file
-        real(handle, **arrays)
-
-    monkeypatch.setattr(similarity.np, "savez_compressed", writing)
+    seen: list = []
+    monkeypatch.setattr(
+        similarity.np, "savez_compressed", partial(_save_noting_reader, store, seen, np.savez_compressed)
+    )
     store.save_vectors(["a", "b"], np.eye(2), "new")
     assert seen == ["old"] and store.load_vectors()[2] == "new"
     assert [p.name for p in tmp_path.iterdir() if p.name.endswith(".tmp")] == []
@@ -341,20 +344,21 @@ def test_the_map_keeps_the_atypical_images_out_of_the_groups():
     assert sum(g["size"] for g in result["groups"]) == len(vectors) - 3
 
 
+def _load_at_the_same_time(self, real, both_read):
+    """``load_vectors`` that waits for the other deletion to read too, as the old code allowed."""
+    found = real(self)
+    try:
+        both_read.wait()  # the old code read outside the lock: both deletions read the same file
+    except threading.BrokenBarrierError:
+        pass  # the second deletion waits for the lock: it reads after the first one wrote
+    return found
+
+
 def test_two_deletions_at_once_both_leave_the_saved_embeddings(tmp_path, monkeypatch):
     store = similarity.SimilarityStore(tmp_path)
     store.save_vectors(["a", "b", "c"], np.eye(3), "net")
     both_read = threading.Barrier(2, timeout=1)
-    real = similarity.SimilarityStore.load_vectors
-
-    def slow_load(self):
-        found = real(self)
-        try:
-            both_read.wait()  # the old code read outside the lock: both deletions read the same file
-        except threading.BrokenBarrierError:
-            pass  # the second deletion waits for the lock: it reads after the first one wrote
-        return found
-
+    slow_load = partialmethod(_load_at_the_same_time, similarity.SimilarityStore.load_vectors, both_read)
     monkeypatch.setattr(similarity.SimilarityStore, "load_vectors", slow_load)
     threads = [
         threading.Thread(target=similarity.SimilarityStore(tmp_path).drop_images, args=([i],)) for i in "ab"

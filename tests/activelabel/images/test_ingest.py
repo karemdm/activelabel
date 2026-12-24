@@ -3,6 +3,7 @@ import os
 import re
 import threading
 import zipfile
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -188,18 +189,18 @@ def test_folder_import_refused(manifest, tmp_path):
     assert manifest.all() == []
 
 
+def _cancel_at_three(cancel, original, done=None, total=None, message=None):
+    """``Progress.update`` that cancels the job when the third file is reported."""
+    if done == 3:
+        cancel.set()
+    original(done, total, message)
+
+
 def test_cancellation_keeps_manifest_consistent(manifest, tmp_path):
     files = [(f"{i}.jpg", io.BytesIO(_bytes(tmp_path, f"{i}.jpg", seed=i))) for i in range(6)]
     cancel = threading.Event()
     progress = Progress(Job("j", 1, "ingest"), cancel)
-    original = progress.update
-
-    def update(done=None, total=None, message=None):
-        if done == 3:
-            cancel.set()
-        original(done, total, message)
-
-    progress.update = update  # type: ignore[method-assign]
+    progress.update = partial(_cancel_at_three, cancel, progress.update)  # type: ignore[method-assign]
     with pytest.raises(Cancelled):
         ingest_files(manifest, files, progress)
     stored = sorted(p.name for p in (manifest.project_dir / "images").iterdir())
@@ -208,16 +209,16 @@ def test_cancellation_keeps_manifest_consistent(manifest, tmp_path):
     assert stored == sorted(Path(r.file).name for r in records)
 
 
+def _counting_add(calls, real, records):
+    """``Manifest.add`` that notes how many records each call gets."""
+    calls.append(len(records))
+    return real(records)
+
+
 def test_batches_flush_manifest(manifest, tmp_path, monkeypatch):
     monkeypatch.setattr("activelabel.images.ingest.BATCH_SIZE", 2)
     calls = []
-    real = manifest.add
-
-    def counting_add(records):
-        calls.append(len(records))
-        return real(records)
-
-    monkeypatch.setattr(manifest, "add", counting_add)
+    monkeypatch.setattr(manifest, "add", partial(_counting_add, calls, manifest.add))
     files = [(f"{i}.jpg", io.BytesIO(_bytes(tmp_path, f"{i}.jpg", seed=i))) for i in range(5)]
     assert ingest_files(manifest, files).added == 5
     assert calls == [2, 2, 1]
@@ -237,20 +238,27 @@ def test_thumbnail_cached_and_regenerated(manifest, tmp_path):
     assert thumbnail(manifest, record).exists()
 
 
+def _flaky_replace(real_replace, failures, src, dst):
+    """``os.replace`` that fails twice, as Windows does for a file in use, then works."""
+    if len(failures) < 2:
+        failures.append(src)
+        raise PermissionError("in use")
+    real_replace(src, dst)
+
+
 def test_thumbnail_retries_when_windows_holds_the_file(manifest, tmp_path, monkeypatch):
     ingest_files(manifest, [("a.png", io.BytesIO(_bytes(tmp_path, "a.png", fmt="PNG")))])
     record = manifest.all()[0]
-    real_replace, failures = os.replace, []
-
-    def flaky(src, dst):
-        if len(failures) < 2:
-            failures.append(src)
-            raise PermissionError("in use")
-        real_replace(src, dst)
-
-    monkeypatch.setattr("activelabel.images.ingest.os.replace", flaky)
+    failures: list = []
+    monkeypatch.setattr("activelabel.images.ingest.os.replace", partial(_flaky_replace, os.replace, failures))
     monkeypatch.setattr("activelabel.core.storage.RETRY_DELAY", 0)
     assert thumbnail(manifest, record).exists() and len(failures) == 2
+
+
+def _blocked_replace(target, src, dst):
+    """``os.replace`` that stays blocked while another request writes the target file."""
+    target.write_bytes(b"other request")
+    raise PermissionError("in use")
 
 
 def test_thumbnail_keeps_existing_file_when_replace_stays_blocked(manifest, tmp_path, monkeypatch):
@@ -258,11 +266,7 @@ def test_thumbnail_keeps_existing_file_when_replace_stays_blocked(manifest, tmp_
     record = manifest.all()[0]
     target = manifest.project_dir / "thumbs" / f"{record.id}.jpg"
 
-    def blocked(src, dst):
-        target.write_bytes(b"other request")
-        raise PermissionError("in use")
-
-    monkeypatch.setattr("activelabel.images.ingest.os.replace", blocked)
+    monkeypatch.setattr("activelabel.images.ingest.os.replace", partial(_blocked_replace, target))
     monkeypatch.setattr("activelabel.core.storage.RETRY_DELAY", 0)
     assert thumbnail(manifest, record) == target
     assert target.read_bytes() == b"other request" and not list(target.parent.glob("*.part"))
@@ -455,19 +459,19 @@ def test_colour_modes_wrong_extensions_and_damaged_files(manifest):
         assert g > 200 and r < 60 and b < 60
 
 
+def _note_report(reports, original, done=None, total=None, message=None):
+    """``Progress.update`` that notes what is reported."""
+    reports.append((done, total))
+    original(done, total, message)
+
+
 def test_the_frames_of_a_video_end_the_progress_at_n_of_n(manifest, tmp_path):
     """The last report said "8 of 9" for a finished video task (#264): it comes after the last frame."""
     paths = [make_image(tmp_path / f"f{i}.jpg", seed=i) for i in range(4)]
     items = [(f"v/frame_{i}.jpg", path, "vid", i, i / 30) for i, path in enumerate(paths)]
     progress = Progress(Job("j", 1, "video_task"), threading.Event())
     reports: list[tuple[int | None, int | None]] = []
-    original = progress.update
-
-    def update(done=None, total=None, message=None):
-        reports.append((done, total))
-        original(done, total, message)
-
-    progress.update = update  # type: ignore[method-assign]
+    progress.update = partial(_note_report, reports, progress.update)  # type: ignore[method-assign]
     ids = ingest_frames(manifest, items, progress)
     assert len(ids) == 4
     assert reports[-1] == (4, 4)

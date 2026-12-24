@@ -1,4 +1,5 @@
 import time
+from functools import partial
 from types import SimpleNamespace
 
 import pytest
@@ -15,21 +16,26 @@ from activelabel.web.api.data import importing as import_api
 from activelabel.workspace.origin import Origin
 
 
+def _check_remote(settings, kind, remote_id):
+    """What the fake importer says about any remote."""
+    return {"name": "Remote pets", "classes": ["cat"]}
+
+
+def _import_project(
+    folder, store, settings, workspace, *, kind, remote_id, name, description, task, progress
+):
+    """Make a project of the images in ``folder`` with one box on the first."""
+    origin = Origin("cvat", settings.url, str(remote_id), kind, "Remote pets")
+    with common.new_project(store, origin, name, description, task) as project:
+        manifest = Manifest(store.dir(project.id))
+        report = ingest_folder(manifest, folder, folder)
+        first = sorted(manifest.all(), key=lambda r: r.name)[0]
+        return common.finish(store, project, {first.id: [box()]}, ["cat"], origin, report, [], task)
+
+
 def fake_importer(folder):
     """An importer that makes a project of the images in ``folder`` with one box on the first."""
-
-    def check_remote(settings, kind, remote_id):
-        return {"name": "Remote pets", "classes": ["cat"]}
-
-    def import_project(store, settings, workspace, *, kind, remote_id, name, description, task, progress):
-        origin = Origin("cvat", settings.url, str(remote_id), kind, "Remote pets")
-        with common.new_project(store, origin, name, description, task) as project:
-            manifest = Manifest(store.dir(project.id))
-            report = ingest_folder(manifest, folder, folder)
-            first = sorted(manifest.all(), key=lambda r: r.name)[0]
-            return common.finish(store, project, {first.id: [box()]}, ["cat"], origin, report, [], task)
-
-    return SimpleNamespace(check_remote=check_remote, import_project=import_project)
+    return SimpleNamespace(check_remote=_check_remote, import_project=partial(_import_project, folder))
 
 
 @pytest.fixture

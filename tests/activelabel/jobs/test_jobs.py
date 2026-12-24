@@ -1,9 +1,11 @@
 import json
 import threading
 import time
+from functools import partial, partialmethod
 
 import pytest
 from races import start, start_blocked
+from raisers import Raises
 
 from activelabel.core.textcheck import message_of
 from activelabel.jobs.history import JobHistory
@@ -44,20 +46,79 @@ def _failing(progress):
     raise ValueError("boom")
 
 
+def _record_order(self, order, original, name, value):
+    """``Job.__setattr__`` that notes the order in which ``finished`` and ``status`` are set."""
+    if name == "status" or (name == "finished" and value):  # the dataclass init sets finished to ""
+        order.append((name, value if name == "status" else "set"))
+    original(self, name, value)
+
+
+def _three_steps(progress):
+    """Work that reports three steps and gives ``{"n": 3}``."""
+    for i in range(3):
+        progress.update(i + 1, 3, f"step {i + 1}")
+    return {"n": 3}
+
+
+def _tag_then_fail(progress):
+    """Work that tags a stage and then fails."""
+    progress.tag(stage="writing")
+    raise RuntimeError("boom")
+
+
+def _run_until_cancelled(started, progress):
+    """Work that runs, announcing itself in ``started``, until the job is cancelled."""
+    started.set()
+    while True:
+        progress.check()
+        time.sleep(0.01)
+
+
+def _stages(jobs, seen, progress):
+    """Work that goes through two stages of the scale, noting what the job shows."""
+    (shown,) = jobs.list(1)
+    progress.update(done=0, total=100)
+    stage = progress.share(0, 70, "Preparing")
+    for handled in (0, 5, 10):
+        stage(handled, 10)
+        seen.append((shown.done, shown.message))
+    progress.share(70, 100)(0, 0)  # nothing to do: the stage counts as complete
+    seen.append((shown.done, shown.message))
+
+
+def _cancel_in_a_stage(jobs, progress):
+    """Work that cancels its own job and then reports a stage."""
+    jobs.cancel(jobs.list(1)[0].id)
+    progress.share(0, 50)(1, 2)  # raises Cancelled
+
+
+class _Coded(RuntimeError):
+    """An error that carries a code and values for the interface."""
+
+    code = "path_too_long"
+    params = {"limit": 90}
+
+
+class ServiceListenTimeout(Exception):
+    """Named as the error FiftyOne raises when its database does not answer."""
+
+
+def _wait_after_check(original, checking, go_on, project_id):
+    """``active`` where the first caller stops between its check and its queueing."""
+    found = original(project_id)
+    if not checking.is_set():
+        checking.set()
+        go_on.wait(5)
+    return found
+
+
 @pytest.mark.parametrize(
     ("work", "final"), [(lambda progress: {"n": 1}, DONE), (_cancelled, CANCELLED), (_failing, FAILED)]
 )
 def test_finished_is_written_before_the_final_status(monkeypatch, work, final):
     """A poll that sees a final status must also find ``finished`` (and the result)."""
     order: list[tuple[str, object]] = []
-    original = Job.__setattr__
-
-    def record(self, name, value):
-        if name == "status" or (name == "finished" and value):  # the dataclass init sets finished to ""
-            order.append((name, value if name == "status" else "set"))
-        original(self, name, value)
-
-    monkeypatch.setattr(Job, "__setattr__", record)
+    monkeypatch.setattr(Job, "__setattr__", partialmethod(_record_order, order, Job.__setattr__))
     wait(JobManager().submit(1, "demo", work))
     assert order.index(("finished", "set")) < order.index(("status", final))
 
@@ -65,22 +126,13 @@ def test_finished_is_written_before_the_final_status(monkeypatch, work, final):
 def test_job_runs_and_reports():
     jobs = JobManager()
 
-    def work(progress):
-        for i in range(3):
-            progress.update(i + 1, 3, f"step {i + 1}")
-        return {"n": 3}
-
-    job = wait(jobs.submit(1, "demo", work))
+    job = wait(jobs.submit(1, "demo", _three_steps))
     assert (job.status, job.done, job.total, job.result) == (DONE, 3, 3, {"n": 3})
     assert jobs.list(1) == [job] and jobs.list(2) == []
 
 
 def test_a_failed_job_keeps_the_values_it_tagged():
-    def work(progress):
-        progress.tag(stage="writing")
-        raise RuntimeError("boom")
-
-    job = wait(JobManager().submit(1, "demo", work, {"plan_id": "x"}))
+    job = wait(JobManager().submit(1, "demo", _tag_then_fail, {"plan_id": "x"}))
     assert (job.status, job.params) == (FAILED, {"plan_id": "x", "stage": "writing"})
 
 
@@ -93,14 +145,7 @@ def test_failure_is_captured():
 def test_cancel_running_and_queued():
     jobs = JobManager()
     started = threading.Event()
-
-    def slow(progress):
-        started.set()
-        while True:
-            progress.check()
-            time.sleep(0.01)
-
-    running = jobs.submit(1, "slow", slow)
+    running = jobs.submit(1, "slow", partial(_run_until_cancelled, started))
     queued = jobs.submit(1, "next", lambda progress: {"ran": True})
     started.wait(2)
     assert {j.id for j in jobs.active(1)} == {running.id, queued.id}
@@ -117,13 +162,7 @@ def test_clear_removes_only_finished_jobs_of_the_project():
     other = wait(jobs.submit(2, "b", lambda progress: {}))
     wait(jobs.submit(1, "c", lambda progress: 1 / 0))
 
-    def slow(progress):
-        started.set()
-        while True:
-            progress.check()
-            time.sleep(0.01)
-
-    running = jobs.submit(1, "slow", slow)
+    running = jobs.submit(1, "slow", partial(_run_until_cancelled, started))
     queued = jobs.submit(1, "next", lambda progress: {})
     started.wait(2)
     assert jobs.clear(1) == 2
@@ -137,9 +176,6 @@ def test_clear_removes_only_finished_jobs_of_the_project():
 
 
 def test_fiftyone_database_errors_are_readable():
-    class ServiceListenTimeout(Exception):
-        pass
-
     message = readable_error(ServiceListenTimeout("DatabaseService failed to bind to port"))
     assert message.startswith("The FiftyOne database did not respond") and "ServiceListenTimeout" in message
     assert readable_error(ValueError("x")) == "x"
@@ -155,10 +191,7 @@ def test_error_message_has_no_class_name_and_the_result_has_no_traceback(caplog)
 
 
 def test_a_coded_error_keeps_its_code_and_params_in_the_job():
-    def fail(progress):
-        raise ToolError("CVAT error 500.", "cvat_error", status=500)
-
-    job = wait(JobManager().submit(1, "demo", fail))
+    job = wait(JobManager().submit(1, "demo", Raises(ToolError("CVAT error 500.", "cvat_error", status=500))))
     assert (job.error, job.error_code, job.error_params) == ("CVAT error 500.", "cvat_error", {"status": 500})
     assert job.as_dict()["error_code"] == "cvat_error"
     plain = wait(JobManager().submit(1, "demo", lambda progress: 1 / 0))
@@ -309,30 +342,15 @@ def test_jobs_of_the_same_second_are_listed_newest_first():
 
 def test_a_stage_moves_the_bar_inside_its_share_of_the_scale():
     jobs = JobManager()
-    seen = []
-
-    def work(progress):
-        (shown,) = jobs.list(1)
-        progress.update(done=0, total=100)
-        stage = progress.share(0, 70, "Preparing")
-        for handled in (0, 5, 10):
-            stage(handled, 10)
-            seen.append((shown.done, shown.message))
-        progress.share(70, 100)(0, 0)  # nothing to do: the stage counts as complete
-        seen.append((shown.done, shown.message))
-
-    wait(jobs.submit(1, "demo", work))
+    seen: list = []
+    wait(jobs.submit(1, "demo", partial(_stages, jobs, seen)))
     assert seen == [(0, "Preparing"), (35, "Preparing"), (70, "Preparing"), (100, "Preparing")]
 
 
 def test_a_stage_stops_a_cancelled_job():
     jobs = JobManager()
 
-    def work(progress):
-        jobs.cancel(jobs.list(1)[0].id)
-        progress.share(0, 50)(1, 2)  # raises Cancelled
-
-    job = jobs.submit(1, "demo", work)
+    job = jobs.submit(1, "demo", partial(_cancel_in_a_stage, jobs))
     assert wait(job).status == CANCELLED
 
 
@@ -382,11 +400,7 @@ def test_check_cancelled_reads_the_flag_of_the_job_of_the_thread():
 
 
 def test_failure_fields_carry_the_code_and_values_the_interface_translates():
-    class Coded(RuntimeError):
-        code = "path_too_long"
-        params = {"limit": 90}
-
-    assert failure_fields(Coded("too long")) == {
+    assert failure_fields(_Coded("too long")) == {
         "error": "too long",
         "error_code": "path_too_long",
         "error_params": {"limit": 90},
@@ -415,16 +429,7 @@ def test_submit_if_idle_refuses_a_second_job_of_the_same_project_with_busy():
 def test_two_concurrent_submits_queue_one_job_and_refuse_the_other(monkeypatch):
     manager, gate = JobManager(), threading.Event()
     checking, go_on = threading.Event(), threading.Event()
-    original = manager.active
-
-    def first_check_waits(project_id):  # the first submit stops between its check and its queueing
-        found = original(project_id)
-        if not checking.is_set():
-            checking.set()
-            go_on.wait(5)
-        return found
-
-    monkeypatch.setattr(manager, "active", first_check_waits)
+    monkeypatch.setattr(manager, "active", partial(_wait_after_check, manager.active, checking, go_on))
     errors: list[BaseException] = []
     first = start(lambda: manager.submit_if_idle(1, "pull", lambda progress: gate.wait(5) and {}), errors)
     assert checking.wait(5)
