@@ -116,6 +116,24 @@ def test_start_refuses_a_device_that_is_not_a_device(ready: tuple[TestClient, in
     assert client.get(f"/api/projects/{pid}/preannotations").json()["runs"] == []
 
 
+def test_start_refuses_a_choice_the_model_already_looked_at_with_these_settings(
+    ready: tuple[TestClient, int],
+) -> None:
+    """A run that would skip every image is refused at once, not queued to fail; other settings still run."""
+    client, pid = ready
+    first = _start(client, pid).json()
+    folder = client.app.state.activelabel.store.dir(pid)
+    PreannotationStore(folder).update(first["number"], status="done")
+    preannotate_api.marks.record(
+        folder, preannotate_api.marks.signature(1, first["options"], first["classes"], None), {"x": []}
+    )
+    response = _start(client, pid)
+    assert (response.status_code, response.json()["code"]) == (400, "preannotation_already_done"), (
+        response.text
+    )
+    assert _start(client, pid, options={"confidence": 0.05}).status_code == 200
+
+
 def test_the_run_store_keeps_a_device_given_at_creation(env: tuple[TestClient, int], tmp_path: Path) -> None:
     _, pid = env
     run = PreannotationStore(tmp_path / "x").create(model=1, task=1, device="cpu")

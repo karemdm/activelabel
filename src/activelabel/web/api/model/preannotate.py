@@ -9,6 +9,8 @@ from fastapi import APIRouter, Depends, Query
 
 from activelabel.annotations import review
 from activelabel.core.errors import CodedError
+from activelabel.labels.model import load_annotations_readonly
+from activelabel.preannotate import marks
 from activelabel.preannotate import options as preannotate_options
 from activelabel.preannotate import run as preannotate
 from activelabel.training.catalog.public_models import get_public
@@ -344,6 +346,26 @@ def selection(project_id: int, body: SelectionBody, state: AppState = STATE) -> 
         raise bad_request(error) from None
 
 
+def _refuse_seen(project_dir: Path, images: list[str], sig: str) -> None:
+    """Refuse a run whose model already looked at every image of the choice with the same settings.
+
+    Args:
+        project_dir: folder of the project.
+        images: the images the choice picked.
+        sig: the signature of the run (``marks.signature``).
+
+    Raises:
+        ApiError: 400 ``preannotation_already_done`` (the run would skip every image and fail).
+    """
+    annotations = load_annotations_readonly(project_dir)
+    if not marks.remaining(project_dir, images, sig, annotations.images if annotations else {}):
+        raise ApiError(
+            400,
+            "preannotation_already_done",
+            "This model already looked at every image of this choice with these settings.",
+        )
+
+
 @router.post("/projects/{project_id}/preannotations")
 def start(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str, Any]:
     """Queue a pre-annotation of one task's images with a saved model.
@@ -376,6 +398,7 @@ def start(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str
         raise bad_request(error) from None
     if not images:
         raise ApiError(400, "no_images_for_choice", "No image of this task matches this choice.")
+    _refuse_seen(project_dir, images, marks.signature(body.model, options, classes, prompts))
     with state.starting(project_id):  # a delete or restore waits; nothing is stored on a deleted project
         runs = preannotate.PreannotationStore(project_dir)
         if any(_overlaps(project_dir, r, body) for r in runs.list()):
