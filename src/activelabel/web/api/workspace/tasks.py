@@ -16,7 +16,7 @@ from activelabel.fiftyone_bridge import sessions
 from activelabel.images.video import VideoStore
 from activelabel.web.core.annotation_check import keep_uploaded_annotations
 from activelabel.web.core.api_common import QUERY_ONLY_KNOWN, Body
-from activelabel.web.core.dataset_usage import versions_using_images
+from activelabel.web.core.dataset_usage import prune_kept_versions, versions_using_images
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.image_ops import delete_image_files, ingest_uploads
 from activelabel.web.core.remote_status import remote_status
@@ -529,6 +529,7 @@ def delete_task(project_id: int, task_id: int, body: DeleteTask, state: AppState
         datasets = DatasetStore(state.store.dir(project_id))
         for number in used["versions"]:
             datasets.delete(number)
+        prune_kept_versions(state, project_id)
         # images first: their task goes with its last image; deleting the task first would leave
         # them without a task for a moment, and reading the tasks would rebuild one with a new id
         deleted = delete_image_files(state, project_id, list(task.images))

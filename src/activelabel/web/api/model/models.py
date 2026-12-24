@@ -31,6 +31,7 @@ from activelabel.training.models import own_checks, own_files, own_models, packa
 from activelabel.training.models.store import EXPORT_FILES, WEIGHTS, ModelError, ModelStore
 from activelabel.training.runs.store import RunStore
 from activelabel.web.core.api_common import Body
+from activelabel.web.core.dataset_usage import prune_kept_versions
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState, get_state
 
@@ -590,6 +591,7 @@ def delete_model(
     evaluation_job.forget(project_dir, project_id, number)  # its entry, fields, run and view (#611)
     gradcam.forget(project_dir, number)  # its heat maps, when the last ones are its own
     PreannotationStore(project_dir).forget_model(number)  # its runs, logs and confidence (#1828)
+    prune_kept_versions(state, project_id)  # the parts of a deleted version only it was trained on
     return {"deleted": True}
 
 

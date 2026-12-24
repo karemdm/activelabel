@@ -203,3 +203,20 @@ def test_a_version_of_a_project_without_attributes_has_an_empty_list(tmp_path):
     pdir, project = build(tmp_path, balanced(30))
     DatasetStore(pdir).create(plan(pdir, project))
     assert DatasetStore(pdir).read(1)["attributes"] == []
+
+
+def test_prune_kept_removes_only_the_parts_no_model_needs(tmp_path):
+    pdir, project = build(tmp_path, balanced())
+    store = DatasetStore(pdir)
+    first, second, live = (
+        store.create(plan(pdir, project, split={"train": 80 - n, "val": 10 + n, "test": 10}))["version"]
+        for n in (0, 5, 10)
+    )
+    store.delete(first)
+    store.delete(second)
+    assert store.prune_kept({second}) == [first]
+    assert store.read_kept(second)["deleted"] and store.exists(live)
+    with pytest.raises(DatasetNotFound):
+        store.read_kept(first)
+    assert store.prune_kept(set()) == [second] and not (pdir / "datasets" / "deleted").exists()
+    assert store.exists(live)

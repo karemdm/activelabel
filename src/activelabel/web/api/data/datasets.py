@@ -26,7 +26,7 @@ from activelabel.exporting.version import check_export, drop_old_exports, export
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Progress
 from activelabel.web.core.api_common import Body
-from activelabel.web.core.dataset_usage import models_using, runs_using
+from activelabel.web.core.dataset_usage import models_using, prune_kept_versions, runs_using
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.export_jobs import export_zip
 from activelabel.web.core.state import AppState, get_state
@@ -413,6 +413,7 @@ def _delete_checked(
             count=len(finished),
         )
     store.delete(number)
+    prune_kept_versions(state, project_id)  # its parts stay only for the models trained on it
 
 
 @router.get("/projects/{project_id}/datasets/{number}/export/check")

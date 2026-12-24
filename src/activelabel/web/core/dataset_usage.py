@@ -55,6 +55,18 @@ def models_using(state: AppState, project_id: int, versions: list[int], runs: li
     ]
 
 
+def prune_kept_versions(state: AppState, project_id: int) -> None:
+    """Drop the kept parts of deleted versions that no saved model was trained on (they only hold image ids).
+
+    Args:
+        state: The shared state of the application.
+        project_id: Id of the project.
+    """
+    project_dir = state.store.dir(project_id)
+    used = {m["dataset"] for m in ModelStore(project_dir).list() if isinstance(m.get("dataset"), int)}
+    DatasetStore(project_dir).prune_kept(used)
+
+
 def versions_using_images(state: AppState, project_id: int, image_ids: set[str]) -> dict[str, Any]:
     """The dataset versions that hold any of the images, with the runs and models that depend on them.
 
