@@ -197,6 +197,14 @@ class FixedMessage(Progress):
         """Raise Cancelled when the job was cancelled."""
         self._inner.check()
 
+    def tag(self, **params: Any) -> None:
+        """Forward the values to the wrapped handle's job.
+
+        Args:
+            **params: Values to add to the job's ``params``.
+        """
+        self._inner.tag(**params)
+
 
 @contextmanager
 def new_project(

@@ -101,6 +101,7 @@ def apply_plan(
     decisions = run.decisions
     rid = str(plan["remote"]["id"])
     to_create = bool(plan.get("create")) and not rid
+    progress.tag(stage="reading")  # a failed job tells the screen how far it got
     progress.update(message=f"Reading {tool}")
     check_plan_holds(run, rid, to_create)
     dropping = _safe_drops(remote, settings, plan, decisions, final_action, delete_tasks, run.warnings)
@@ -110,6 +111,7 @@ def apply_plan(
     new_labels = pulled_labels(run, pull_ids)
     found = diffing.diff(project_dir, pull_ids, new_labels, run.project) if pull_ids else {}
 
+    progress.tag(stage="writing")
     progress.update(message=f"Writing to {tool}")
     info = remote.create(settings, run.project) if to_create else info_obj(plan["remote"])
     rid = info.id if to_create else rid
@@ -138,6 +140,7 @@ def apply_plan(
         new_labels.update(refreshed)
         pull_ids = [*pull_ids, *[i for i in refreshed if i not in pull_ids]]
 
+    progress.tag(stage="updating")
     progress.update(message="Updating the project")
     counts, removed_here, restored_here = update_here(run, pull_ids, new_labels)
     imported = import_new_tasks(run, rid, items, tmap, progress)

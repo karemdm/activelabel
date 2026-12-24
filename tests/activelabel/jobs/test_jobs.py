@@ -75,6 +75,15 @@ def test_job_runs_and_reports():
     assert jobs.list(1) == [job] and jobs.list(2) == []
 
 
+def test_a_failed_job_keeps_the_values_it_tagged():
+    def work(progress):
+        progress.tag(stage="writing")
+        raise RuntimeError("boom")
+
+    job = wait(JobManager().submit(1, "demo", work, {"plan_id": "x"}))
+    assert (job.status, job.params) == (FAILED, {"plan_id": "x", "stage": "writing"})
+
+
 def test_failure_is_captured():
     jobs = JobManager()
     job = wait(jobs.submit(1, "demo", lambda progress: 1 / 0))
