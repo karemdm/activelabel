@@ -6,6 +6,7 @@ from functools import partial
 from typing import Any
 
 from fastapi import APIRouter, Depends
+from pydantic import field_validator
 
 from activelabel.annotate import credentials
 from activelabel.annotations import links
@@ -37,6 +38,24 @@ class PlanBody(Body):
     direction: str = "both"  # both, pull (the tool wins) or push (this project wins)
     task: int | None = None
     job: int | None = None
+
+    @field_validator("remote_id")
+    @classmethod
+    def _digits(cls, value: str | int | None) -> str | int | None:
+        """Accept only the numeric id CVAT gives its projects (it goes into the address of the request).
+
+        Args:
+            value: The id as sent.
+
+        Returns:
+            The id, unchanged.
+
+        Raises:
+            ValueError: it is not a whole number of digits.
+        """
+        if value is not None and not (str(value).isascii() and str(value).isdigit()):
+            raise ValueError("remote_id must be the numeric id of the CVAT project")
+        return value
 
 
 class ApplyBody(Body):
