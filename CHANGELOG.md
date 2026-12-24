@@ -73,6 +73,11 @@ the release notes, generated from the merged pull requests and grouped by label 
   numbers in the interface font with tabular digits.
 - Interface (#2434, #1884, #2380): the name is typed only to delete for good; the delete-project dialog counts what goes
   with the project; forms ask before closing with changes.
+- CI (#2095, #2099, #2135, #2138, #2145, #2236): Playwright flows also run on Firefox and WebKit; scheduled performance
+  and YOLO smoke runs; JS coverage floors; Python 3.13 in the matrix; one main run at a time with an issue when main
+  is red; a release runs the whole CI first and needs a tag on main.
+
+### Removed
 - Open-vocabulary pre-annotation no longer offers YOLO-World (#1207) and the video curation no longer thins frames (#1208).
 
 ### Fixed
@@ -87,11 +92,6 @@ the release notes, generated from the merged pull requests and grouped by label 
 - Layout (#1974, #2467, #2308, #2481): columns and cards fit at laptop and phone widths, and menus open on top of the
   page without shifting it.
 - Many smaller fixes to import previews, training, curation, the map and the Gallery, listed in the release notes.
-
-### Build and CI
-- CI (#2095, #2099, #2135, #2138, #2145, #2236): Playwright flows also run on Firefox and WebKit; scheduled performance
-  and YOLO smoke runs; JS coverage floors; Python 3.13 in the matrix; one main run at a time with an issue when main
-  is red; a release runs the whole CI first and needs a tag on main.
 
 ## 0.7.0 - 2026-12-07
 
