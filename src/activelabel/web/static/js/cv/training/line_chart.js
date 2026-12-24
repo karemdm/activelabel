@@ -145,8 +145,9 @@ export function spreadLabels(ys, gap) {
 export function lineChart({ title, series, best = null, label = threeDecimals, endLabels = false }) {
   const sc = chartScale(series);
   if (!sc) return null;
+  const widest = Math.max(...sc.yTicks.map((v) => label(v).length));   // a long value (0,00008 of a learning rate) must not run out of the margin
   /** @type {ChartState} */
-  const state = { title, series, best, label, endLabels, sc, m: { l: 46, r: endLabels ? 64 : 14, t: 12, b: 28 }, at: null };
+  const state = { title, series, best, label, endLabels, sc, m: { l: Math.max(46, 14 + 6.6 * widest), r: endLabels ? 64 : 14, t: 12, b: 28 }, at: null };
   buildPlot(state);
   bindPointer(state);
   return el('figure', { class: 'tr-chart' },
