@@ -6,7 +6,7 @@ import { join } from 'node:path';
 const JS = new URL('../../../src/activelabel/web/static/js/', import.meta.url);
 
 /* a 2D canvas context is also called ctx in the chart modules */
-const DRAWING = new Set(['fillStyle', 'strokeStyle', 'globalAlpha', 'lineWidth', 'font', 'textAlign', 'textBaseline']);
+const DRAWING = new Set(['fillStyle', 'strokeStyle', 'globalAlpha', 'lineWidth', 'font', 'textAlign', 'textBaseline', 'globalCompositeOperation', 'lineCap', 'lineJoin']);
 
 const sources = (dir) => readdirSync(dir).flatMap((name) => {
   const path = join(dir, name);
