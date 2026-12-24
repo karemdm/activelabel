@@ -36,9 +36,24 @@ a mesma palavra nos dois idiomas, como no CVAT. Os documentos em inglês
 
 ## Instalar
 
-Python 3.12 ou mais novo.
+Python 3.12 ou mais novo. O ActiveLabel não está no PyPI; há duas formas de instalar.
+
+**A partir de um release** (para usar): baixe `activelabel-<versão>-py3-none-any.whl` na página
+[Releases](https://github.com/karemdm/activelabel/releases) e, na pasta do arquivo:
 
 ```bash
+python -m venv .venv
+# Windows: .venv\Scripts\activate    Linux/macOS: source .venv/bin/activate
+python -m pip install "./activelabel-<versão>-py3-none-any.whl"            # o núcleo
+python -m pip install "./activelabel-<versão>-py3-none-any.whl[fiftyone]"  # o núcleo mais o FiftyOne
+activelabel serve --open
+```
+
+**A partir de um clone** (para desenvolver, ou para usar o código mais novo da `main`):
+
+```bash
+git clone https://github.com/karemdm/activelabel.git
+cd activelabel
 python -m venv .venv
 # Windows: .venv\Scripts\activate    Linux/macOS: source .venv/bin/activate
 python -m pip install -e .              # o núcleo
@@ -52,8 +67,8 @@ acrescenta o FiftyOne:
 
 | Instalação | O que traz |
 | --- | --- |
-| `pip install activelabel` | tudo o que está acima; os pacotes de treino não fazem parte dela, vão para um ambiente de treino separado, instalado no primeiro uso (docs/TRAINING.md) |
-| `pip install "activelabel[fiftyone]"` (ou `[all]`) | também o App do FiftyOne, a ferramenta de anotação do FiftyOne, a importação de projetos do CVAT (lidos com o leitor de CVAT do FiftyOne) e o mapa de similaridade no App |
+| o núcleo (sem extra) | tudo o que está acima; os pacotes de treino não fazem parte dela, vão para um ambiente de treino separado, instalado no primeiro uso (docs/TRAINING.md) |
+| o extra `[fiftyone]` (ou `[all]`) | também o App do FiftyOne, a ferramenta de anotação do FiftyOne, a importação de projetos do CVAT (lidos com o leitor de CVAT do FiftyOne) e o mapa de similaridade no App |
 
 Sem o FiftyOne, o que depende do extra responde HTTP 501 `fiftyone_not_installed` com o comando de
 instalação, e o resto funciona. *GET /api/features* mostra o que está instalado e quanto espaço o ambiente

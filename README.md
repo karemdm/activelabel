@@ -45,9 +45,24 @@ as in CVAT. The full list is in
 
 ## Install
 
-Python 3.12 or newer.
+Python 3.12 or newer. ActiveLabel is not on PyPI; there are two ways to install it.
+
+**From a release** (to use it): download `activelabel-<version>-py3-none-any.whl` from the
+[Releases](https://github.com/karemdm/activelabel/releases) page, then, in the folder of the file:
 
 ```bash
+python -m venv .venv
+# Windows: .venv\Scripts\activate    Linux/macOS: source .venv/bin/activate
+python -m pip install "./activelabel-<version>-py3-none-any.whl"            # the core
+python -m pip install "./activelabel-<version>-py3-none-any.whl[fiftyone]"  # the core plus FiftyOne
+activelabel serve --open
+```
+
+**From a clone** (to develop, or to run the newest code of `main`):
+
+```bash
+git clone https://github.com/karemdm/activelabel.git
+cd activelabel
 python -m venv .venv
 # Windows: .venv\Scripts\activate    Linux/macOS: source .venv/bin/activate
 python -m pip install -e .              # the core
@@ -56,9 +71,9 @@ python -m pip install -e ".[dev]"       # to develop: FiftyOne plus the test and
 ```
 
 `requirements-constraints.txt` lists the versions of the dependencies that the tests ran with. Installing with
-it (`python -m pip install -e . -c requirements-constraints.txt`, and the same with `".[fiftyone]"`) gives
-those versions, so a newer, incompatible release of a dependency does not break a new installation. Without
-`-c`, pip takes the newest version that `pyproject.toml` allows. How the file is made is in
+it (`python -m pip install -e . -c requirements-constraints.txt`, and the same with `".[fiftyone]"`; from a
+release, download the file of the same tag) gives those versions, so a newer, incompatible release of a
+dependency does not break a new installation. Without `-c`, pip takes the newest version that `pyproject.toml` allows. How the file is made is in
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), *Constraints of the dependencies*.
 
 The core is a light install: projects, images, curation measures and the similarity map, annotations,
@@ -66,8 +81,8 @@ tasks, videos, CVAT synchronisation, datasets, training and pre-annotation. The 
 
 | Install | What you get |
 | --- | --- |
-| `pip install activelabel` | everything above; the training packages are not part of it, they go to a separate training environment installed on first use ([docs/TRAINING.md](docs/TRAINING.md)) |
-| `pip install "activelabel[fiftyone]"` (or `[all]`) | also the FiftyOne App, the FiftyOne annotation tool, the import of a CVAT task that belongs to no project (read with FiftyOne's CVAT reader) and the similarity map in the App |
+| the core (no extra) | everything above; the training packages are not part of it, they go to a separate training environment installed on first use ([docs/TRAINING.md](docs/TRAINING.md)) |
+| the extra `[fiftyone]` (or `[all]`) | also the FiftyOne App, the FiftyOne annotation tool, the import of a CVAT task that belongs to no project (read with FiftyOne's CVAT reader) and the similarity map in the App |
 
 Without FiftyOne, the features of the extra answer HTTP 501 `fiftyone_not_installed` with the install
 command, and the rest works. *GET /api/features* tells what is installed and how much space the training
