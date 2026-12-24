@@ -91,10 +91,14 @@ for (const { lang, locale, other } of LANGS) {
       // review them in the annotator: Enter accepts, Del rejects, the button accepts
       await page.goto(`/projects/${id}/annotate?mode=review`);
       await expect(page.locator('.review-accept')).toBeVisible();
+      const waiting = page.locator('.review-row-act').first();   // the keys do nothing until the suggestions of the image are read (slower on Firefox)
+      await expect(waiting).toBeVisible();
       await page.keyboard.press('Enter');
       await expect(page.getByText(tr(other, 'review.done_one', { n: 1 }), { exact: true })).toBeVisible();
+      await expect(waiting).toBeVisible();
       await page.keyboard.press('Delete');
       await expect(page.getByText(REVIEW_COUNT(other, 2), { exact: true })).toBeVisible();
+      await expect(waiting).toBeVisible();
       await page.locator('.review-accept').click();
       await expect(page.getByText(REVIEW_COUNT(other, 3), { exact: true })).toBeVisible();
 
