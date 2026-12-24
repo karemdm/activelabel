@@ -408,37 +408,6 @@ def test_ensure_in_offline_mode_installs_from_the_wheels_folder(env, monkeypatch
     wheels.mkdir()
     monkeypatch.setenv("ACTIVELABEL_WHEELS", str(wheels))
     env.ensure(["timm"], nothing, lambda step: None)
-    pip = [c for c in rec.cmds if "pip" in c and "install" in c][0]
-    assert "--no-index" in pip and str(wheels) in pip
-    assert env.offline_wheels() == wheels
-
-
-def test_offline_mode_without_a_folder_of_wheels_is_a_clear_error_before_pip_runs(env, monkeypatch, tmp_path):
-    rec = Recorder(env)
-    monkeypatch.setattr(envmod, "run_logged", rec)
-    monkeypatch.setenv("ACTIVELABEL_OFFLINE", "1")
-    monkeypatch.delenv("ACTIVELABEL_WHEELS", raising=False)
-    with pytest.raises(TrainingEnvError) as caught:
-        env.ensure(["timm"], nothing, lambda step: None)
-    assert caught.value.code == "offline_wheels_missing" and "ACTIVELABEL_WHEELS" in str(caught.value)
-    assert caught.value.params["variable"] == "ACTIVELABEL_WHEELS"
-    assert not [c for c in rec.cmds if "pip" in c and "install" in c]
-
-
-def test_without_the_offline_mode_pip_uses_the_network_as_before(env, monkeypatch):
-    monkeypatch.delenv("ACTIVELABEL_OFFLINE", raising=False)
-    assert env.offline_wheels() is None
-
-
-def test_ensure_in_offline_mode_installs_from_the_wheels_folder(env, monkeypatch, tmp_path):
-    rec = Recorder(env)
-    monkeypatch.setattr(envmod, "run_logged", rec)
-    monkeypatch.setattr(envmod.TrainingEnvironment, "gpu", lambda self: None)
-    monkeypatch.setenv("ACTIVELABEL_OFFLINE", "1")
-    wheels = tmp_path / "wheels"
-    wheels.mkdir()
-    monkeypatch.setenv("ACTIVELABEL_WHEELS", str(wheels))
-    env.ensure(["timm"], nothing, lambda step: None)
     pip = next(c for c in rec.cmds if "pip" in c and "install" in c)
     assert "--no-index" in pip and str(wheels) in pip
     assert env.offline_wheels() == wheels
