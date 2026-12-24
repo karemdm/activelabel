@@ -164,9 +164,10 @@ test.describe('keyboard', () => {
     expect(put.ok()).toBeTruthy();
     await page.keyboard.press('Digit1');
     const notice = page.locator('.annot-notice');
-    await expect(notice).toBeVisible();
-    await expect(notice).toContainText('"ann5.png" mudou em outro lugar e não foi salva.');
-    await notice.getByRole('button', { name: 'Recarregar a imagem' }).click();
+    const dialog = page.locator('dialog.annot-conflict');
+    await expect(dialog).toBeVisible();   // the conflict dialog (#1668): keep the saved labels
+    await dialog.locator('[data-act="saved"]').click();
+    await expect(dialog).toBeHidden();
     await expect(notice).toBeHidden();
     await expect(page.locator('.annot-tag')).toHaveText('b');
     /* the refused save is a 409 the browser logs as a console error: expected here, so only the others count */
