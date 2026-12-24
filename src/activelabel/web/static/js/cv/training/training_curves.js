@@ -10,7 +10,7 @@
    matrix} plus iou and threshold), so it is drawn by the same table (model_evaluation.js). */
 import { classPicker } from '../../shell/class_picker.js';
 import { el, fill, SVG_NS } from '../../shell/dom.js';
-import { lower, nf2, nf3, num, t } from '../../shell/i18n.js';
+import { lower, nf2, nf3, t } from '../../shell/i18n.js';
 import { confusionTable } from '../models/model_evaluation.js';
 
 /** Confidences listed in the table: every tenth point of the grid (0, 0.1 … 1). */

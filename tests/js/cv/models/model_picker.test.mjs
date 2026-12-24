@@ -275,6 +275,9 @@ test('modelName names every family in one style, and largeForCpu marks networks 
   assert.equal(modelName({ id: 'yolo26m', label: 'YOLO26m', arch: 'YOLO26', variant: 'm' }), 'YOLO26 m');
   assert.equal(modelName({ id: 'googlenet', label: 'GoogLeNet', arch: 'GoogLeNet', variant: '' }), 'GoogLeNet');
   assert.equal(modelName({ id: 'x', label: 'Only a label' }), 'Only a label');
+  const { modelFullName } = picker;   // the family tells torchvision's and timm's ResNet 18 apart in runs and models
+  assert.equal(modelFullName({ id: 'resnet18', arch: 'ResNet', variant: '18', family: 'torchvision' }), 'ResNet 18 (torchvision)');
+  assert.equal(modelFullName({ id: 'x', label: 'Only a label' }), 'Only a label');
   assert.equal(largeForCpu({ params_m: 644.8 }), true);
   assert.equal(largeForCpu({ params_m: 100 }), true);
   assert.equal(largeForCpu({ params_m: 60.2 }), false);

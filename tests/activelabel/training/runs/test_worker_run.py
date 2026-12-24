@@ -1,8 +1,14 @@
 """What a worker's failure and warnings become in the status of a run."""
 
+import json
+
 from activelabel.training.environment.licences import LICENCES, LicenceNotAccepted
 from activelabel.training.environment.processes import RunnerError
 from activelabel.training.environment.setup import TrainingEnvError
+from activelabel.training.runs import ranking as runs_ranking
+from activelabel.training.runs import runner as queue_runner
+from activelabel.training.runs.config import RunConfig
+from activelabel.training.runs.store import RunStore
 from activelabel.training.runs.worker_run import failure_fields, warning_entry
 
 
@@ -27,3 +33,29 @@ def test_failures_and_warnings_keep_their_code_and_params():
         "message": "m",
     }
     assert warning_entry({"message": "m", "params": "bad"}) == {"code": "", "params": {}, "message": "m"}
+
+
+def test_setup_events_add_up_in_the_status_and_the_log_says_each_value_once(tmp_path):
+    store = RunStore(tmp_path / "runs")
+    n = store.create(RunConfig(dataset=1, model="resnet18"))["number"]
+    runner = queue_runner.TrainingRunner(tmp_path / "ws", lambda _project: tmp_path)
+    log_path = tmp_path / "log.txt"
+    target = runs_ranking.Target(
+        store.path(n), log_path, lambda **f: store.update(n, **f), runs_ranking.EpochClock(1)
+    )
+    state = {"results": None, "error": "", "last": 0.0, "warnings": []}
+    with log_path.open("w", encoding="utf-8") as log:
+        runner._handle(
+            json.dumps({"event": "setup", "reproducibility": {"seed": 42}}),
+            log,
+            target,
+            None,
+            "val_accuracy",
+            state,
+        )
+        runner._handle(
+            json.dumps({"event": "setup", "device": "cpu"}), log, target, None, "val_accuracy", state
+        )
+    assert store.get(n)["setup"] == {"reproducibility": {"seed": 42}, "device": "cpu"}
+    text = log_path.read_text(encoding="utf-8")
+    assert text.count("reproducibility") == 1 and text.count("setup: ") == 2

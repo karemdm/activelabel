@@ -8,7 +8,7 @@ import { evaluateControl, evaluationResult, evaluationStore, openApp, running } 
 import { isActive as mapsActive, offersMaps, openGradcam, rowState } from './model_gradcam.js';
 import { addModelMenu } from './model_add_menu.js';
 import { exportBlocks, exportFormats, exportMenu, exporting, onnxNote } from './model_export.js';
-import { modelName } from './model_picker.js';
+import { modelFullName } from './model_picker.js';
 import { openAddPublic, publicLicenceKey, publicStats } from './model_public.js';
 import { busyNumbers, keepModels, listFooter, modelsSearch, openAtFirst, pageOf, SEARCH_FROM } from './models_list.js';
 import { modelsTable, sortedModels } from './models_table.js';
@@ -22,7 +22,7 @@ import { countModels, firstRead } from '../project/step_counts.js';
 import { api, readOnce } from '../../shell/api.js';
 import { confirmDialog, once, openModal, dialogCancelButton } from '../../shell/dialogs.js';
 import { add, el, fill, icon } from '../../shell/dom.js';
-import { fmtBytes, fmtDateTime, fmtMetric, t, tn, tr } from '../../shell/i18n.js';
+import { fmtBytes, fmtDateTime, fmtMetric, t, tn } from '../../shell/i18n.js';
 import { onLanguage } from '../../shell/language.js';
 import { poll } from '../../shell/poll.js';
 import { toast, toastError } from '../../shell/toast.js';
@@ -189,8 +189,7 @@ async function ensureLabels(state) {
   try {
     const cat = await api('GET', `/training/catalog?type=${encodeURIComponent(state.ctx.project.task)}&brief=true`);
     state.catalog = cat.models || [];
-    /* the family tells apart names alike: torchvision's MobileNet V3 Small and timm's MobileNetV3 Small 1.0 (#1766) */
-    state.catalog.forEach((x) => { state.labels[x.id] = x.family ? `${modelName(x)} (${tr(`tr.family.${x.family}`, x.family)})` : modelName(x); });
+    state.catalog.forEach((x) => { state.labels[x.id] = modelFullName(x); });
   } catch (err) { /* the catalogue ids are shown instead */ }
 }
 /**

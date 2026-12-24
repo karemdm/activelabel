@@ -8,7 +8,7 @@ import { defaultView, drawCount, drawStats, drawTagFilter, readRuns } from './ru
 import { filterParams, listQuery } from './runs_query.js';
 import { countRuns } from '../project/step_counts.js';
 import { compareCurves } from './run_curves.js';
-import { modelName } from '../models/model_picker.js';
+import { modelFullName } from '../models/model_picker.js';
 import { metricName } from '../common/names.js';
 import { staleCount } from '../datasets/split_math.js';
 import { openNewRun } from './new_run.js';
@@ -467,7 +467,7 @@ async function drawCompare(state) {
     versionOf: (r) => configOf(state, r).dataset, foldOf: (r) => configOf(state, r).fold, staleOf: (v) => state.staleOf.get(v) || 0,
     fieldsOf: (r) => configFields(configOf(state, r), state.modelOf),
     sourceOf: (r) => mapSource(((state.details.get(r.number) || {}).data || {}).results, (state.modelOf(r.model) || {}).family),
-    head: (r) => { const m = state.modelOf(r.model); return [`#${r.number}`, el('span', { class: 'md-arch' }, m ? modelName(m) : r.model)]; },
+    head: (r) => { const m = state.modelOf(r.model); return [`#${r.number}`, el('span', { class: 'md-arch' }, m ? modelFullName(m) : r.model)]; },
   }), curvesOf(state, cols, slots));
 }
 /**

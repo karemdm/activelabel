@@ -4,7 +4,7 @@
  * config.yaml itself to download. The server's plan (`review` of POST /training/plan) gives everything. */
 import { el, icon } from '../../shell/dom.js';
 import { listSeparator, t, tr } from '../../shell/i18n.js';
-import { modelName } from '../models/model_picker.js';
+import { modelFullName } from '../models/model_picker.js';
 import { choiceName, paramName, paramValueText } from './run_format.js';
 
 /** The settings shown for every training, in the order of the server's review. */
@@ -27,7 +27,7 @@ export function reviewWarning(w) {
  */
 export const reviewModelName = (models) => (child) => {
   const spec = (models || []).find((m) => m.id === child.model);
-  return spec ? modelName(spec) : child.label;
+  return spec ? modelFullName(spec) : child.label;
 };
 
 /** One cell of a training: its value, "(default)" when the model's own default is used. */

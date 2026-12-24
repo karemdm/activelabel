@@ -4,7 +4,7 @@
  * its state in one object (`d`) that each function receives; the step gives it what it cannot do alone. */
 import { lineChart } from './line_chart.js';
 import { showRunLog } from './run_log.js';
-import { modelName } from '../models/model_picker.js';
+import { modelFullName } from '../models/model_picker.js';
 import { metricName, startName } from '../common/names.js';
 import { runLabels } from './run_labels.js';
 import { enterRun, leaveRun } from './run_address.js';
@@ -51,7 +51,8 @@ function searchedText(v) {
 function usedShown(r, key) {
   const su = r.setup || {};
   return (key === 'amp' && su.amp != null) || (key === 'resize' && !!r.resize) || (key === 'ema' && !!su.ema) || (key === 'grad_clip' && !!su.grad_clip)
-    || (key === 'batch_size' && su.batch_size != null);   // the batch is said once, with the one asked when they differ (#2273)
+    || (key === 'batch_size' && su.batch_size != null)   // the batch is said once, with the one asked when they differ (#2273)
+    || ((key === 'seed' || key === 'deterministic') && (su.reproducibility || {})[key] != null);   // in "Reproducibility"
 }
 
 /**
@@ -73,7 +74,7 @@ function configBlock(d, r) {
   return el('section', { class: 'tr-section', 'aria-labelledby': 'trd-config' },
     el('h3', { id: 'trd-config', class: 'section-title' }, t('tr.config')),
     el('dl', { class: 'tr-dl' },
-      row(t('tr.model'), Array.isArray(c.models) && c.models.length > 1 ? c.models.map((id) => modelText(d, id)).join(', ') : m ? modelName(m) : c.model),
+      row(t('tr.model'), Array.isArray(c.models) && c.models.length > 1 ? c.models.map((id) => modelText(d, id)).join(', ') : m ? modelFullName(m) : c.model),
       row(t('tr.dataset'), [datasetText(r), c.dataset_fingerprint ? String(c.dataset_fingerprint).slice(0, 12) : ''].filter(Boolean).join(' · ')),   // the version once, with its fingerprint (#2087)
       row(t('tr.start'), startName(c.start || r.start)),
       row(t('tr.mode'), c.search ? t('tr.search_row', { mode: t('tr.mode_random'), trials: c.search.trials, seed: c.search.seed }) : c.mode === 'replicas' ? tn('tr.replicas_row', ((c.grid || {}).seed || []).length, { mode: t('tr.mode_replicas') }) : t(c.mode === 'grid' ? 'tr.mode_grid' : 'tr.mode_single')),
@@ -166,7 +167,7 @@ function progressBlock(d, r) {
 /** The name of a model by its id (the id itself when it left the catalogue). */
 function modelText(d, id) {
   const m = d.modelOf(id);
-  return m ? modelName(m) : String(id);
+  return m ? modelFullName(m) : String(id);
 }
 
 /** A value of a grid column as the table shows it: a start and a model by their names, a parameter by its choice. */

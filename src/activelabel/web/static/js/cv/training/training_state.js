@@ -3,7 +3,7 @@
  * and the small functions it holds: how a run's model, metric, duration, failure, warnings and alerts are said. */
 import { compareFromHash } from './run_address.js';
 import { curveSlots } from './run_curves.js';
-import { modelName } from '../models/model_picker.js';
+import { modelFullName } from '../models/model_picker.js';
 import { metricName } from '../common/names.js';
 import { errorParams, jobFailure } from '../../shell/api.js';
 import { el, icon } from '../../shell/dom.js';
@@ -184,7 +184,7 @@ export function createTrainingState(page, redraw) {
   state.modelText = (r) => {
     if (r.models && r.models.length > 1) return tn('tr.models_count', r.models.length);
     const m = state.modelOf(r.model);
-    return m ? modelName(m) : r.model || '';
+    return m ? modelFullName(m) : r.model || '';
   };
   /* the metric a run was selected by: the one it was set up with, else the default of its model */
   state.runMetric = (r) => r.metric || (state.modelOf(r.model) || {}).default_metric || '';

@@ -1802,7 +1802,6 @@
   "tr.params_invalid_other": "{n} values to fix",
   "tr.params_changed": "changed values",
   "tr.chg_title": "Switching to {model}:",
-  "tr.chg_none": "Switching to {model}: same hyperparameters and defaults.",
   "tr.chg_default": "{p} now {v} (default)",
   "tr.chg_reset": "{p} back to {v} ({old} does not suit this model)",
   "tr.chg_new": "{p}: new parameter",
