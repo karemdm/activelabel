@@ -79,6 +79,7 @@ async function reviewValue(projectId, img, target, accept) {
 function updateCounts(cell, img) {
   const info = cell.closest('li')?.querySelector('.thumb-info');
   if (!info) return;
+  if (info.classList.contains('is-none') && (img.labels || img.suggestions)) { info.classList.remove('is-none'); info.textContent = ''; }   // the "No annotation" badge makes way for the counts
   for (const [suggested, count, key] of [[false, img.labels, 'gal.labels_n'], [true, img.suggestions, 'gal.suggestions_n']]) {
     const span = [...info.querySelectorAll('.thumb-count')].find((x) => x.classList.contains('is-suggested') === suggested);
     if (!count) { if (span) span.remove(); continue; }
@@ -90,6 +91,7 @@ function updateCounts(cell, img) {
       if (waiting && !suggested) waiting.before(made); else info.append(made);   // the labels come before the suggestions
     }
   }
+  if (!info.children.length) { info.classList.add('is-none'); info.textContent = t('gal.not_annotated'); }
 }
 
 /**
@@ -225,26 +227,32 @@ function columnsOf(list) {
 export const MAX_DOTS = 8;
 
 /**
- * The objects of an image on its gallery card (#863): a dot in the colour of each class it has (classification) and
- * how many labels it has, and apart how many pre-annotations wait for review.
+ * The state of an image, as a badge over its thumbnail (the way the Continuous Learning grid says it): a dot in the
+ * colour of each class it has (the name of the class in a classification project) and how many labels it has, apart
+ * how many pre-annotations wait for review, and "No annotation" when it has neither. Its text for a screen reader is
+ * the `.sr-only` line, outside the button of the thumbnail (#863, #2636).
  * @param {*} img The image.
  * @param {{classes: string[], class_colors: Record<string, string>, single?: boolean}} project The classes of the project and their
  *   colours; `single`: one class per image (classification), where a count of labels says nothing (#1685).
- * @returns {HTMLElement|null} The line, or null for an image without labels.
+ * @returns {{badge: HTMLElement, spoken: HTMLElement|null}} The badge (hidden from a screen reader) and the text a screen
+ *   reader hears instead (null when the image has no class).
  */
 function infoLine(img, project) {
   const names = img.classes || [];
-  if (!img.labels && !img.suggestions && !names.length) return null;
+  if (!img.labels && !img.suggestions && !names.length) {
+    return { badge: el('span', { class: 'thumb-info is-none', 'aria-hidden': 'true' }, t('gal.not_annotated')), spoken: el('span', { class: 'sr-only' }, t('gal.not_annotated')) };
+  }
   const rest = names.slice(MAX_DOTS);
-  return el('span', { class: 'thumb-info' },
+  const badge = el('span', { class: 'thumb-info', 'aria-hidden': 'true' },
     ...names.slice(0, MAX_DOTS).map((c) => {
       const { color, dashed } = classColour(project, c);
-      return el('span', { class: `gf-dot${dashed ? ' is-repeat' : ''}`, style: `background:${color}`, title: c, translate: 'no', 'aria-hidden': 'true' });
+      return el('span', { class: `gf-dot${dashed ? ' is-repeat' : ''}`, style: `background:${color}`, title: c, translate: 'no' });
     }),
-    rest.length ? el('span', { class: 'thumb-more', title: rest.join(', '), translate: 'no', 'aria-hidden': 'true' }, t('gal.more_classes', { n: num(rest.length) })) : null,   // an image with 160 boxes keeps one line (#1957)
-    names.length ? el('span', { class: 'sr-only' }, names.join(', ')) : null,
+    project.single && names.length ? el('span', { class: 'thumb-class', translate: 'no' }, names.length > 1 ? `${names[0]} +${num(names.length - 1)}` : names[0]) : null,
+    rest.length ? el('span', { class: 'thumb-more', title: rest.join(', '), translate: 'no' }, t('gal.more_classes', { n: num(rest.length) })) : null,   // an image with 160 boxes keeps one line (#1957)
     img.labels && !project.single ? el('span', { class: 'thumb-count' }, tn('gal.labels_n', img.labels, { n: num(img.labels) })) : null,
     img.suggestions ? el('span', { class: 'thumb-count is-suggested' }, tn('gal.suggestions_n', img.suggestions, { n: num(img.suggestions) })) : null);   // waiting for review, apart (#1806)
+  return { badge, spoken: names.length ? el('span', { class: 'sr-only' }, names.join(', ')) : null };
 }
 
 /**
@@ -396,6 +404,16 @@ async function showAt(grid, { position, id }) {
   const thumb = /** @type {HTMLElement[]} */ ([...grid.list.children]).find((li) => li.dataset.id === id);
   if (thumb) /** @type {HTMLElement} */ (thumb.querySelector('.thumb-btn')).focus();
 }
+/**
+ * The state badge of a card, from the project the grid was given (`classes` or `cardInfo`).
+ * @param {ImageGrid} grid The grid.
+ * @param {*} img The image.
+ * @returns {{badge: HTMLElement, spoken: HTMLElement|null}|null} The badge, or null for a grid without project info.
+ */
+function cardState(grid, img) {
+  if (grid.classes) return infoLine(img, { classes: grid.classes() || [], class_colors: grid.colors ? grid.colors() : {}, single: grid.single ? grid.single() : false });
+  return grid.cardInfo ? infoLine(img, grid.cardInfo()) : null;
+}
 /** @param {ImageGrid} grid */
 function card(grid, img, index) {
   const box = grid.selectable
@@ -411,15 +429,16 @@ function card(grid, img, index) {
           },
         }))
     : null;
+  const info = cardState(grid, img);
   const li = el('li', { class: `thumb${grid.selected.has(img.id) ? ' is-selected' : ''}`, 'data-id': img.id },
     el('button', { type: 'button', class: 'thumb-btn', title: img.name, onclick: () => grid.onOpen && grid.onOpen(grid.items, index, openingAt(grid)) },
       el('img', { src: `/api/projects/${grid.projectId}/images/${img.id}/thumb`, alt: '', loading: 'lazy', width: '160', height: '160' }),
-      grid.classes ? findingIcon(img.issues) : null),
+      grid.classes ? findingIcon(img.issues) : null,
+      info && info.badge),   // the state sits on the image, the same on every page that lists images (#2268, #2636)
     box,
     el('div', { class: 'thumb-meta' },
       el('span', { class: 'thumb-name', title: img.name }, img.name),
-      grid.classes ? infoLine(img, { classes: grid.classes() || [], class_colors: grid.colors ? grid.colors() : {}, single: grid.single ? grid.single() : false })
-        : grid.cardInfo ? infoLine(img, grid.cardInfo()) : null,   // the same line on every page that lists images (#2268)
+      info && info.spoken,
       valueLine(grid.projectId, img, grid.targets && grid.targets(), grid.onValue),
       tagsOf(grid, img),
       userTags(img),
