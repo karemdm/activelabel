@@ -79,6 +79,7 @@ from activelabel.web.core.compress import Compress
 from activelabel.web.core.errors import install_error_handlers
 from activelabel.web.core.guard import LocalOnly
 from activelabel.web.core.headers import SecurityHeaders
+from activelabel.web.core.pages import CACHE_FOREVER
 from activelabel.web.core.state import AppState
 from activelabel.web.core.touch import TouchProject
 from activelabel.workspace.migrations import migrate
@@ -88,11 +89,6 @@ STATIC_DIR = Path(__file__).parents[1] / "static"
 
 # Windows may map ".js" to "text/plain" in its registry: browsers refuse a module script served that way.
 mimetypes.add_type("text/javascript", ".js")
-
-
-CACHE_FOREVER = (
-    "public, max-age=31536000, immutable"  # for an address that carries the version of its content
-)
 
 
 class RevalidatedStaticFiles(StaticFiles):
