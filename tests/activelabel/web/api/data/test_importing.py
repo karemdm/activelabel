@@ -1,10 +1,12 @@
 import json
 import time
+from functools import partial
 
 import pytest
 import requests
 from api_client import make_client
 from import_fakes import FakeKeyring, FakeResp, FakeSession
+from raisers import Raises
 
 from activelabel.annotate import credentials
 from activelabel.annotations import links
@@ -54,19 +56,20 @@ def test_only_cvat_can_be_imported_from_and_only_known_kinds(env):
     assert r.status_code == 400
 
 
+def _fake_list(seen, items, settings, search):
+    """``list_remote`` that notes the search and the address and gives ``items``."""
+    seen["search"], seen["url"] = search, settings.url
+    return items
+
+
 def test_list_remote(env, monkeypatch):
     client, _, _ = env
     configure_cvat(client)
     items = [
         {"id": 7, "kind": "project", "name": "Pets", "images": 2, "created": "2026-05-01", "classes": ["cat"]}
     ]
-    seen = {}
-
-    def fake_list(settings, search):
-        seen["search"], seen["url"] = search, settings.url
-        return items
-
-    monkeypatch.setattr(cvat_import, "list_remote", fake_list)
+    seen: dict = {}
+    monkeypatch.setattr(cvat_import, "list_remote", partial(_fake_list, seen, items))
     r = client.get("/api/import/cvat/projects", params={"search": "pet"})
     assert r.status_code == 200 and r.json() == {"items": items}
     assert seen == {"search": "pet", "url": "http://cvat"} and "pw-123" not in r.text
@@ -76,10 +79,7 @@ def test_list_remote_tool_error_is_400(env, monkeypatch):
     client, _, _ = env
     configure_cvat(client)
 
-    def fail(settings, search):
-        raise ToolError("Cannot reach CVAT at x")
-
-    monkeypatch.setattr(cvat_import, "list_remote", fail)
+    monkeypatch.setattr(cvat_import, "list_remote", Raises(ToolError("Cannot reach CVAT at x")))
     r = client.get("/api/import/cvat/projects")
     assert r.status_code == 400 and "Cannot reach" in r.json()["detail"]
 
@@ -103,10 +103,9 @@ def test_a_failed_import_reports_the_error_and_a_plain_project_has_no_origin(env
     configure_cvat(client)
     monkeypatch.setattr(cvat_import, "check_remote", lambda s, kind, rid: {"name": "X", "classes": []})
 
-    def fail(store, settings, workspace, **kw):
-        raise ToolError("CVAT returned no images for this project.")
-
-    monkeypatch.setattr(cvat_import, "import_project", fail)
+    monkeypatch.setattr(
+        cvat_import, "import_project", Raises(ToolError("CVAT returned no images for this project."))
+    )
     job = client.post("/api/import", json={"tool": "cvat", "remote_id": 7}).json()
     done = wait(client, job["id"])
     assert done["status"] == "failed" and "no images" in done["error"]
@@ -115,19 +114,20 @@ def test_a_failed_import_reports_the_error_and_a_plain_project_has_no_origin(env
     assert client.get(f"/api/projects/{created['id']}").json()["origin"] is None
 
 
+def _fake_import(seen, store, settings, workspace, **kw):
+    """``import_project`` that notes its keyword arguments and reports one step."""
+    seen.update(kw)
+    progress = kw["progress"]
+    progress.update(message="Listing CVAT data")
+    return {"project_id": 0}
+
+
 def test_cvat_import_uses_module_functions(env, monkeypatch):
     client, _, _ = env
     client.put("/api/annotation-tools/cvat", json={"url": "http://cvat", "username": "u", "secret": "pw"})
-    seen = {}
+    seen: dict = {}
     monkeypatch.setattr(cvat_import, "check_remote", lambda s, kind, rid: {"name": "X", "classes": []})
-
-    def fake_import(store, settings, workspace, **kw):
-        seen.update(kw)
-        progress = kw["progress"]
-        progress.update(message="Listing CVAT data")
-        return {"project_id": 0}
-
-    monkeypatch.setattr(cvat_import, "import_project", fake_import)
+    monkeypatch.setattr(cvat_import, "import_project", partial(_fake_import, seen))
     body = {
         "tool": "cvat",
         "remote_id": 3,
@@ -166,9 +166,7 @@ def test_remote_failures_answer_with_the_code_of_the_error(env, monkeypatch):
     client, _, _ = env
     configure_cvat(client)
 
-    def down(settings, search):
-        raise ToolError("Cannot reach CVAT at http://cvat", "cvat_unreachable", url="http://cvat")
-
+    down = Raises(ToolError("Cannot reach CVAT at http://cvat", "cvat_unreachable", url="http://cvat"))
     monkeypatch.setattr(cvat_import, "list_remote", down)
     r = client.get("/api/import/cvat/projects")
     assert (r.status_code, r.json()["code"], r.json()["params"]) == (
@@ -202,9 +200,7 @@ def test_a_failed_import_job_carries_the_code_and_no_traceback(env, monkeypatch)
     configure_cvat(client)
     monkeypatch.setattr(cvat_import, "check_remote", lambda s, kind, rid: {"name": "X", "classes": []})
 
-    def fail(store, settings, workspace, **kw):
-        raise ToolError("CVAT returned no images for this project.", "cvat_no_images", what="project")
-
+    fail = Raises(ToolError("CVAT returned no images for this project.", "cvat_no_images", what="project"))
     monkeypatch.setattr(cvat_import, "import_project", fail)
     job = client.post("/api/import", json={"tool": "cvat", "remote_id": 7}).json()
     done = wait(client, job["id"])

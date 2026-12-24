@@ -6,7 +6,7 @@ import threading
 from pathlib import Path
 
 from api_client import make_client, upload
-from races import start, start_blocked
+from races import PausesHere, start, start_blocked
 from sample_images import make_image
 
 from activelabel.core.storage import read_json, write_json
@@ -336,11 +336,8 @@ def test_a_job_queued_while_a_project_is_being_deleted_waits_for_the_delete(tmp_
     client.post("/api/projects", json={"name": "Cats", "task": "detection"})
     deleting, go_on, errors = threading.Event(), threading.Event(), []
 
-    def busy_waits(*args):  # the delete stops after its check, before it deletes
-        deleting.set()
-        go_on.wait(5)
-
-    monkeypatch.setattr(state, "busy", busy_waits)
+    # the delete stops after its check, before it deletes
+    monkeypatch.setattr(state, "busy", PausesHere(deleting, go_on))
     answers = []
     delete = start(
         lambda: answers.append(client.request("DELETE", "/api/projects/1", json={"confirm_name": "Cats"})),

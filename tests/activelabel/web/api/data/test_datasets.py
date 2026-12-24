@@ -2,6 +2,7 @@ import io
 import os
 import threading
 import zipfile
+from functools import partial
 
 import pytest
 from api_client import make_client, upload
@@ -374,6 +375,12 @@ def test_export_refusals_are_answered_before_any_job_starts(tmp_path):
     assert [v["version"] for v in client.get(BASE).json()["versions"]] == [1]  # the version stays listed
 
 
+def _export_after_gate(gate, real, *args, **kwargs):
+    """``export_version`` that waits for ``gate`` first."""
+    gate.wait(10)
+    return real(*args, **kwargs)
+
+
 def test_the_download_exists_only_after_the_job_is_done_and_a_cancelled_export_leaves_no_zip(
     tmp_path, monkeypatch
 ):
@@ -381,13 +388,9 @@ def test_the_download_exists_only_after_the_job_is_done_and_a_cancelled_export_l
     client.post(BASE, json={})
     exports = state.settings.workspace / "tmp" / "exports"
     gate = threading.Event()
-    real = datasets_api.export_version
-
-    def held(*args, **kwargs):
-        gate.wait(10)
-        return real(*args, **kwargs)
-
-    monkeypatch.setattr(datasets_api, "export_version", held)
+    monkeypatch.setattr(
+        datasets_api, "export_version", partial(_export_after_gate, gate, datasets_api.export_version)
+    )
     job = client.post(f"{BASE}/1/export", json={"format": "yolo"}).json()
     wait_for(lambda: client.get(f"/api/jobs/{job['id']}").json()["status"] == "running")
     early = client.get(f"{BASE}/1/export/{job['id']}")

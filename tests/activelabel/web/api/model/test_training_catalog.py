@@ -1,3 +1,5 @@
+from functools import partialmethod
+
 from api_client import make_client
 from training_api_cases import fake_gpus, pose_project
 
@@ -151,20 +153,24 @@ def test_catalog_hides_instance_models_for_a_semantic_project(tmp_path):
     assert other.json()["models"] and other.status_code == 200
 
 
+def _count_installed(self, reads):
+    """``installed`` that counts its reads."""
+    reads["installed"] += 1
+    return {"torch": "2.14.1+cpu"}
+
+
+def _count_gpu(self, reads):
+    """``gpu`` that counts its reads."""
+    reads["gpu"] += 1
+
+
 def test_the_environment_is_read_once_and_the_gpus_once_a_minute(tmp_path, monkeypatch):
     """#1829: the tab asks every time it opens; the packages and nvidia-smi are not run again each time."""
     reads = {"installed": 0, "gpu": 0}
 
-    def installed(self):
-        reads["installed"] += 1
-        return {"torch": "2.14.1+cpu"}
-
-    def gpu(self):
-        reads["gpu"] += 1
-
     monkeypatch.setattr(environment.TrainingEnvironment, "exists", lambda self: True)
-    monkeypatch.setattr(environment.TrainingEnvironment, "installed", installed)
-    monkeypatch.setattr(environment.TrainingEnvironment, "gpu", gpu)
+    monkeypatch.setattr(environment.TrainingEnvironment, "installed", partialmethod(_count_installed, reads))
+    monkeypatch.setattr(environment.TrainingEnvironment, "gpu", partialmethod(_count_gpu, reads))
     monkeypatch.setattr(environment.TrainingEnvironment, "gpu_count", lambda self: 0)
     client, _ = make_client(tmp_path)
     answers = [client.get("/api/training/environment").json() for _ in range(3)]

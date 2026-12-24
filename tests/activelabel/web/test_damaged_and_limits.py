@@ -1,4 +1,5 @@
 import threading
+from functools import partial
 
 import pytest
 from api_client import make_client, upload
@@ -126,6 +127,19 @@ def test_clean_classes_keeps_first_spelling_and_order():
     assert clean_classes(many + many) == many
 
 
+def _hold_the_lock(state, holding, release):
+    """What ingest does for a whole upload: hold the lock of the tasks until ``release``."""
+    with TaskStore(state.store.dir(1)).locked():
+        holding.set()
+        release.wait(10)
+
+
+def _read_lists(client, results):
+    """Read the lists of projects and tasks, keeping the status of each."""
+    for url in ("/api/projects", "/api/projects/1", "/api/projects/1/tasks"):
+        results[url] = client.get(url).status_code
+
+
 def test_reading_projects_and_tasks_does_not_wait_for_a_running_upload(tmp_path):
     client, state = make_projects(tmp_path, 1)
     path = tmp_path / "a.png"
@@ -133,21 +147,11 @@ def test_reading_projects_and_tasks_does_not_wait_for_a_running_upload(tmp_path)
     assert upload(client, 1, [path]).status_code == 200
     holding, release = threading.Event(), threading.Event()
 
-    def hold_the_lock():  # what ingest does for a whole upload
-        with TaskStore(state.store.dir(1)).locked():
-            holding.set()
-            release.wait(10)
-
-    holder = threading.Thread(target=hold_the_lock)
+    holder = threading.Thread(target=_hold_the_lock, args=(state, holding, release))
     holder.start()
     assert holding.wait(5)
-    results = {}
-
-    def read():
-        for url in ("/api/projects", "/api/projects/1", "/api/projects/1/tasks"):
-            results[url] = client.get(url).status_code
-
-    reader = threading.Thread(target=read)
+    results: dict = {}
+    reader = threading.Thread(target=_read_lists, args=(client, results))
     reader.start()
     reader.join(5)
     still_waiting = reader.is_alive()
@@ -219,17 +223,20 @@ def test_class_names_with_a_comma_or_the_background_name_are_refused(tmp_path):
     assert kept.status_code == 200 and kept.json()["classes"] == ["Background", "cat", "dog"]
 
 
+def _new_task(client, path, name, seed):
+    """Upload a new image (made from ``seed``) as the task ``name``."""
+    make_image(path, seed=seed)
+    return client.post(
+        "/api/projects/1/tasks", files=[("files", ("a.png", path.read_bytes()))], data={"name": name}
+    )
+
+
 def test_task_names_are_unique_per_project_ignoring_case(tmp_path):
     client, _ = make_projects(tmp_path, 1)
     path = tmp_path / "a.png"
     make_image(path)
 
-    def new_task(name, seed):
-        make_image(path, seed=seed)
-        return client.post(
-            "/api/projects/1/tasks", files=[("files", ("a.png", path.read_bytes()))], data={"name": name}
-        )
-
+    new_task = partial(_new_task, client, path)
     assert new_task("T A", 1).status_code == 200
     dup = new_task("t a", 2)
     assert dup.status_code == 400 and dup.json()["code"] == "task_name_taken"

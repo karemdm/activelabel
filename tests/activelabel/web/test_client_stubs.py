@@ -1,13 +1,12 @@
 import pytest
 from api_client import make_client
+from raisers import Raises
 
 from activelabel.training.runs.runner import TrainingRunner
 
 
 def test_the_shared_client_never_starts_runs_or_pre_annotations(tmp_path, monkeypatch):
-    def refuse(*args, **kwargs):
-        raise AssertionError("a test started a real run")
-
+    refuse = Raises(AssertionError("a test started a real run"))
     monkeypatch.setattr(TrainingRunner, "enqueue", refuse)
     monkeypatch.setattr(TrainingRunner, "enqueue_preannotation", refuse)
     _, state = make_client(tmp_path)

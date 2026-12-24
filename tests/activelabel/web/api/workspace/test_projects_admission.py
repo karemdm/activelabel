@@ -8,6 +8,7 @@ and a write that comes while a job is queued is refused with 409.
 from __future__ import annotations
 
 import threading
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -23,6 +24,21 @@ RENAME = "/api/projects/1/classes/rename"
 WAIT = 1.5
 
 
+def _rename_when_started(
+    renaming: threading.Event,
+    started: threading.Event,
+    order: list[str],
+    real: Any,
+    *args: Any,
+    **kwargs: Any,
+) -> Any:
+    """The rename, stopped inside its lock until a start got through or :data:`WAIT`, then done."""
+    renaming.set()
+    started.wait(WAIT)
+    order.append("rename")
+    return real(*args, **kwargs)
+
+
 def _rename_waits(monkeypatch: pytest.MonkeyPatch) -> tuple[threading.Event, threading.Event, list[str]]:
     """Make the rename stop after its check, before it writes, until a start got through or :data:`WAIT`.
 
@@ -34,14 +50,7 @@ def _rename_waits(monkeypatch: pytest.MonkeyPatch) -> tuple[threading.Event, thr
         queues its job, and the order in which the rename and the start did their work.
     """
     renaming, started, order = threading.Event(), threading.Event(), []
-    real = projects_api.rename_project_classes
-
-    def waits(*args: Any, **kwargs: Any) -> Any:
-        renaming.set()
-        started.wait(WAIT)
-        order.append("rename")
-        return real(*args, **kwargs)
-
+    waits = partial(_rename_when_started, renaming, started, order, projects_api.rename_project_classes)
     monkeypatch.setattr(projects_api, "rename_project_classes", waits)
     return renaming, started, order
 

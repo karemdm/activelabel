@@ -9,13 +9,14 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import Any
 
 import pytest
 from api_client import make_client
 from fastapi.testclient import TestClient
-from races import start, start_blocked
+from races import PausesHere, start, start_blocked
 from training_api_cases import BODY, RUNS, training_project
 
 from activelabel.training.environment.setup import TrainingEnvironment
@@ -77,6 +78,14 @@ def _delete(client: TestClient) -> Send:
     return lambda: client.request("DELETE", "/api/projects/1", json={"confirm_name": "P"})
 
 
+def _queue_and_wait(state: Any, inside: Any, go_on: Any, release: Any, *args: Any, **kwargs: Any) -> Any:
+    """A start, inside its lock, before its job exists: it waits, then queues a heavy job."""
+    inside.set()
+    go_on.wait(5)
+    state.runner.enqueue_tool(1, "heavy", lambda progress: release.wait(5) and {})
+    return {"number": 1}  # what an export answers; the other starts ignore it
+
+
 @pytest.mark.parametrize("setup", STARTS)
 def test_a_delete_that_comes_second_is_refused_while_the_start_holds_the_lock(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, setup: Callable[..., Any]
@@ -84,13 +93,7 @@ def test_a_delete_that_comes_second_is_refused_while_the_start_holds_the_lock(
     client, state, send, method = setup(tmp_path, monkeypatch)
     inside, go_on, release, errors, answers = threading.Event(), threading.Event(), threading.Event(), [], []
 
-    def queue_and_wait(*args: Any, **kwargs: Any) -> Any:  # the start, inside its lock, before its job exists
-        inside.set()
-        go_on.wait(5)
-        state.runner.enqueue_tool(1, "heavy", lambda progress: release.wait(5) and {})
-        return {"number": 1}  # what an export answers; the other starts ignore it
-
-    monkeypatch.setattr(state.runner, method, queue_and_wait)
+    monkeypatch.setattr(state.runner, method, partial(_queue_and_wait, state, inside, go_on, release))
     starting = start(lambda: answers.append(("start", send())), errors)
     assert inside.wait(5)
     deleting = start_blocked(lambda: answers.append(("delete", _delete(client)())), errors)
@@ -111,11 +114,8 @@ def test_a_start_that_comes_second_finds_the_project_gone_and_queues_nothing(
     client, state, send, _ = setup(tmp_path, monkeypatch)
     deleting_now, go_on, errors, answers = threading.Event(), threading.Event(), [], []
 
-    def busy_waits(*args: Any) -> None:  # the delete stops after its check, before it deletes
-        deleting_now.set()
-        go_on.wait(5)
-
-    monkeypatch.setattr(state, "busy", busy_waits)
+    # the delete stops after its check, before it deletes
+    monkeypatch.setattr(state, "busy", PausesHere(deleting_now, go_on))
     delete = start(lambda: answers.append(("delete", _delete(client)())), errors)
     assert deleting_now.wait(5)
     starting = start_blocked(lambda: answers.append(("start", send())), errors)

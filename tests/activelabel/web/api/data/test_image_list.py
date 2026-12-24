@@ -1,6 +1,7 @@
 """Tests of the image list endpoint (``activelabel.web.api.data.image_list``)."""
 
 import time
+from functools import partial
 
 import numpy as np
 import pytest
@@ -33,6 +34,11 @@ def setup_project(tmp_path, task="detection"):
     return client, state
 
 
+def _ids_in_order(client, url, query):
+    """The ids of the images the list gives for ``query``, in order."""
+    return [i["id"] for i in client.get(f"{url}?{query}").json()["items"]]
+
+
 def test_images_sort_and_filter_by_uniqueness(tmp_path):
     client, state = make_client(tmp_path)
     client.post("/api/projects", json={"name": "P", "task": "classification", "classes": ["a"]})
@@ -44,9 +50,7 @@ def test_images_sort_and_filter_by_uniqueness(tmp_path):
     scores = {ids[0]: 0.9, ids[1]: 0.1, ids[2]: 0.5}  # the fourth image has no score
     uniqueness.UniquenessStore(state.store.dir(1)).update(status="done", scores=scores)
 
-    def order(query):
-        return [i["id"] for i in client.get(f"{url}?{query}").json()["items"]]
-
+    order = partial(_ids_in_order, client, url)
     assert order("sort=uniqueness_desc") == [ids[0], ids[2], ids[1], ids[3]]
     assert order("sort=uniqueness_asc") == [ids[1], ids[2], ids[0], ids[3]]
     below = client.get(f"{url}?unique_below=0.6&sort=uniqueness_asc").json()

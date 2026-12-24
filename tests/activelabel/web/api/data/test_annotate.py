@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 from api_client import make_client, upload
+from raisers import Raises
 from sample_images import make_image
 
 from activelabel.annotate import registry
@@ -217,10 +218,9 @@ def test_an_apply_that_fails_leaves_the_edits_for_the_review(tmp_path, monkeypat
     client, state, folder, ids, sid, tool = _tagged_session(tmp_path, {})
     monkeypatch.setattr(annotate_api, "open_dataset", lambda project, state: None)
 
-    def changed(*args):
-        raise ApiError(409, "annotations_changed", "changed")
-
-    monkeypatch.setattr(annotate_api, "_apply_pulled", changed)
+    monkeypatch.setattr(
+        annotate_api, "_apply_pulled", Raises(ApiError(409, "annotations_changed", "changed"))
+    )
     result = _auto_pull(state, folder, sid, tool)
     assert result["review"] == "annotations_changed" and "applied" not in result
 

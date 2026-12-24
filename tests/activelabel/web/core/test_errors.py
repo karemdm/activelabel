@@ -26,22 +26,32 @@ from activelabel.web.core.errors import (
 )
 
 
+def _raise_coded() -> None:
+    raise ApiError(409, "busy", "Wait.", name="x")
+
+
+def _raise_running() -> None:
+    raise JobRunning("x_running", "Already queued.")
+
+
+def _raise_damaged() -> None:
+    raise DamagedFile("broken", "projects.json")
+
+
+def _numbers(body: dict[str, int]) -> None:
+    return None
+
+
+def _query(page: int) -> None:
+    return None
+
+
 def _app() -> TestClient:
     app = FastAPI()
     install_error_handlers(app)
-
-    @app.get("/coded")
-    def coded() -> None:
-        raise ApiError(409, "busy", "Wait.", name="x")
-
-    @app.get("/running")
-    def running() -> None:
-        raise JobRunning("x_running", "Already queued.")
-
-    @app.get("/damaged")
-    def damaged() -> None:
-        raise DamagedFile("broken", "projects.json")
-
+    app.get("/coded")(_raise_coded)
+    app.get("/running")(_raise_running)
+    app.get("/damaged")(_raise_damaged)
     return TestClient(app, raise_server_exceptions=False)
 
 
@@ -83,14 +93,8 @@ def test_a_request_with_wrong_types_answers_422_with_a_code_and_the_problems() -
     app = FastAPI()
     install_error_handlers(app)
 
-    @app.post("/n")
-    def numbers(body: dict[str, int]) -> None:
-        return None
-
-    @app.get("/q")
-    def query(page: int) -> None:
-        return None
-
+    app.post("/n")(_numbers)
+    app.get("/q")(_query)
     client = TestClient(app, raise_server_exceptions=False)
     body = client.post("/n", json={"a": "x"}).json()
     assert body["code"] == "validation_error" and isinstance(body["detail"], str)

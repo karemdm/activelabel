@@ -3,6 +3,7 @@
 import os
 import threading
 import time
+from functools import partial, partialmethod
 
 from api_client import make_client
 
@@ -29,19 +30,31 @@ def _wait_for_size(state):
     raise AssertionError("the size was never measured")
 
 
+def _slow_size(calls, release, path):
+    """``folder_size`` that notes the folder and waits for ``release``."""
+    calls.append(path)
+    release.wait(5)
+    return 7
+
+
+def _count_gpu(self, reads):
+    """``gpu`` that counts its reads."""
+    reads["gpu"] += 1
+
+
+def _count_packages(self, reads):
+    """``installed`` that counts its reads."""
+    reads["packages"] += 1
+    return {"torch": "2.0"}
+
+
 def test_the_size_is_measured_in_the_background_once_until_the_environment_changes(tmp_path, monkeypatch):
     _, state = make_client(tmp_path)
     env = tmp_path / "env"
     (env / "Lib" / "site-packages").mkdir(parents=True)
-    calls = []
+    calls: list = []
     release = threading.Event()
-
-    def slow_size(path):
-        calls.append(path)
-        release.wait(5)
-        return 7
-
-    monkeypatch.setattr(features_report_module, "folder_size", slow_size)
+    monkeypatch.setattr(features_report_module, "folder_size", partial(_slow_size, calls, release))
     monkeypatch.setattr(TrainingEnvironment, "path", property(lambda self: env))
     monkeypatch.setattr(TrainingEnvironment, "exists", lambda self: True)
     monkeypatch.setattr(TrainingEnvironment, "installed", lambda self: {"torch": "2"})
@@ -67,16 +80,9 @@ def test_warm_up_reads_the_gpus_and_the_packages_once_for_the_screens_that_ask_l
     features_report_module.forget_gpus()
     reads = {"gpu": 0, "packages": 0}
 
-    def gpu(self):
-        reads["gpu"] += 1
-
-    def installed(self):
-        reads["packages"] += 1
-        return {"torch": "2.0"}
-
-    monkeypatch.setattr(TrainingEnvironment, "gpu", gpu)
+    monkeypatch.setattr(TrainingEnvironment, "gpu", partialmethod(_count_gpu, reads))
     monkeypatch.setattr(TrainingEnvironment, "gpu_count", lambda self: 0)
-    monkeypatch.setattr(TrainingEnvironment, "installed", installed)
+    monkeypatch.setattr(TrainingEnvironment, "installed", partialmethod(_count_packages, reads))
     monkeypatch.setattr(TrainingEnvironment, "exists", lambda self: True)
     features_report_module.warm_up(tmp_path)
     env = TrainingEnvironment(tmp_path)
