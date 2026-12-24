@@ -19,3 +19,14 @@ export function analyzed(state) {
 export function flaggedCount(state) {
   return (state.summary && state.summary.flagged) || 0;
 }
+/**
+ * How many images are excluded in the scope the step shows: the project's, or the task's when one is chosen (the
+ * summary counts them for the task), so the tab never says 3 above an empty grid.
+ * @param {CurationState} state The step.
+ * @returns {number} The count, 0 when there is none.
+ */
+export function excludedCount(state) {
+  const totals = state.task != null && state.summary ? state.summary.totals : null;
+  if (totals && totals.excluded != null) return totals.excluded;
+  return ((state.ctx.project || {}).counts || {}).excluded || 0;
+}
