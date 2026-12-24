@@ -11,10 +11,14 @@ const { loadMessages, readBootData } = await import('../../../src/activelabel/we
 /** A page whose JSON block holds `text`. */
 const page = (text) => new JSDOM(`<!doctype html><body><script type="application/json" id="al-boot">${text}</script></body>`).window.document;
 
+/** What each request said it accepts. */
+const accepts = [];
+
 /** Replaces `fetch` with an answer; returns the addresses asked for. */
 function answerWith(response) {
   const asked = [];
-  globalThis.fetch = async (address) => { asked.push(address); return response; };
+  accepts.length = 0;
+  globalThis.fetch = async (address, init) => { asked.push(address); accepts.push(init?.headers?.Accept); return response; };
   return asked;
 }
 
@@ -25,6 +29,7 @@ test('the page settings come from the JSON block and the texts from the address 
   const asked = answerWith({ ok: true, json: async () => ({ 'app.name': 'ActiveLabel' }) });
   await loadMessages();
   assert.deepEqual(asked, ['/api/i18n/en/abc']);
+  assert.deepEqual(accepts, ['application/json'], 'asking for JSON is what makes the server compress the texts');
   assert.deepEqual(window.I18N, { 'app.name': 'ActiveLabel' });
 });
 
