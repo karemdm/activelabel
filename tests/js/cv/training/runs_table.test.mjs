@@ -132,6 +132,17 @@ test('#1934: the star marks the run the summary names best, never a failed run w
   assert.equal(none.querySelector('.dt-best'), null);   // no finished run: no star, as the figure shows none
 });
 
+test('#2579: runs that tie with the best one as the cell shows it all carry the star, a failed one never', () => {
+  const runs = [...RUNS, { number: 4, name: '', tags: [], note: '', status: 'done', best: { value: 0.72 } },
+    { number: 5, name: '', tags: [], note: '', status: 'failed', best: { value: 0.72 } }];
+  const table = runsTable({
+    runs, sort: null, onSort: () => {}, chosen: new Set(), comparable: () => false, onChoose: () => {}, onOpen: () => {},
+    status: (r) => r.status, modelText: () => '', metricLabel: 'mAP', fmtVal: (v) => v.toFixed(2), durationMs: () => null, fmtDuration: String,
+    bestNumber: 3, ...PARTS, metricText: () => 'mAP',
+  });
+  assert.deepEqual([...table.querySelectorAll('.dt-best')].map((s) => s.closest('tr').dataset.key), ['3', '4']);
+});
+
 test('#2201: the name, the note and the tags of a run are marked as the person\'s', () => {
   const table = runsTable({
     runs: RUNS, sort: null, onSort: () => {}, chosen: new Set(), comparable: () => false, onChoose: () => {}, onOpen: () => {},

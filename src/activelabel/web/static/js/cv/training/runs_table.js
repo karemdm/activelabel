@@ -100,6 +100,10 @@ function bestCell(o, r, value) {
  */
 function runColumns(o) {
   const best = (r) => (r.best && typeof r.best.value === 'number' ? r.best.value : null);
+  const top = (o.runs || []).find((r) => r.number === o.bestNumber);
+  /* runs that tie with the best one as the cell shows it carry the star too: a tie must not look like an advantage (#2579) */
+  const starred = (r) => o.bestNumber != null && (r.number === o.bestNumber
+    || (!!top && r.status === top.status && best(r) != null && o.fmtVal(best(r)) === o.fmtVal(best(top)) && o.metricText(r) === o.metricText(top)));
   const tagChips = (r) => ((r.tags || []).length
     ? el('span', { class: 'rt-tags' }, ...r.tags.map((tag) => el('span', { class: 'chip static', translate: 'no' }, tag)))
     : null);
@@ -118,7 +122,7 @@ function runColumns(o) {
     /* kept on a laptop (#1772): the model tells the runs apart; it folds away on a phone */
     { key: 'model', label: t('rt.model'), value: (r) => o.modelText(r) },
     /* the star marks the run the figure above names best (one rule, #1934): finished, one metric for every run */
-    { key: 'best', label: o.metricLabel || t('rt.best'), numeric: true, value: best, starred: (r) => o.bestNumber != null && r.number === o.bestNumber,
+    { key: 'best', label: o.metricLabel || t('rt.best'), numeric: true, value: best, starred,
       cell: (r) => bestCell(o, r, best(r)) },
     { key: 'duration', label: t('rt.duration'), numeric: true, secondary: true, value: (r) => o.durationMs(r),
       cell: (r) => (o.durationMs(r) == null ? '—' : o.fmtDuration(o.durationMs(r))) },

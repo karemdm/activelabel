@@ -1899,7 +1899,7 @@
   "tr.yaml_failed": "Could not copy. Select the text and copy it.",
   "tr.curves": "Progress per epoch",
   "tr.log": "Log",
-  "tr.log_title": "Log of run {n}",
+  "tr.log_title": "Log of run #{n}",
   "tr.log_help": "The last {n} lines this training wrote: downloads, warnings, epochs and errors. It updates by itself while the training runs.",
   "tr.log_empty": "This training has not written a log yet.",
   "tr.log_download": "Download the whole log",

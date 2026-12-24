@@ -45,7 +45,7 @@ async function builtState(preset = null) {
   return state;
 }
 
-const { chooseFamily, drawModel, setMode } = await import(JS + 'cv/training/new_run_model.js');
+const { changesLine, chooseFamily, drawModel, setMode } = await import(JS + 'cv/training/new_run_model.js');
 
 test('drawModel: shows the metrics and the way to start of the model chosen', async () => {
   const state = await builtState();
@@ -73,4 +73,12 @@ test('chooseFamily: another family takes its own default model', async () => {
   chooseFamily(state, 'ultralytics');
   assert.equal(state.st.family, 'ultralytics');
   assert.equal(state.st.model, 'yolo');
+});
+
+test('the line of changes names two of them and counts the rest, so the form does not start to scroll (#2579)', () => {
+  setMessages({ 'tr.chg_title': 'On switching to {model}:', 'tr.params_more': '+{n}' }, 'en');
+  assert.equal(changesLine('M', []), '');
+  assert.equal(changesLine('M', ['a', 'b']), 'On switching to M: a · b');
+  assert.equal(changesLine('M', ['a', 'b', 'c']), 'On switching to M: a · b · +1');
+  assert.equal(changesLine('M', ['a', 'b', 'c', 'd', 'e']), 'On switching to M: a · b · +3');
 });

@@ -92,7 +92,8 @@ export function importCount(report, mode) {
   if (mode === 'replace') return (report.replacement || {}).labels_entering || 0;
   if (mode === 'add') return (report.addition || {}).objects_added || 0;
   if (mode === 'update') { const u = report.update || {}; return (u.values_updated || 0) + (u.values_added || 0); }
-  return Math.max(((report.counts || {}).labels_total || 0) - ((report.completion || {}).labels_skipped || 0), 0);
+  const done = report.completion || {};   // Complete writes an object the files repeat once, as Add objects does (#2579)
+  return Math.max(((report.counts || {}).labels_total || 0) - (done.labels_skipped || 0) - (done.labels_repeated || 0), 0);
 }
 
 /**
