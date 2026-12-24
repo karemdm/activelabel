@@ -9,7 +9,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
 const queue = await import('../../../src/activelabel/web/static/js/shell/queue_indicator.js');
-const { QUEUE_ROWS, SEEN_KEY, initQueue, loadQueue, rowsFromQueue } = queue;
+const { QUEUE_ROWS, SEEN_KEY, endedTotal, initQueue, loadQueue, rowsFromQueue } = queue;
 const { PANEL_OPEN } = await import('../../../src/activelabel/web/static/js/shell/sidebar.js');
 
 setMessages({
@@ -213,4 +213,11 @@ test('#2235: a language switch draws an open list again and leaves a closed one 
     panel.stop();
     globalThis.fetch = real;
   }
+});
+
+test('the jobs ended count adds the projects: a change says a job ended, even one the rows never showed', () => {
+  assert.equal(endedTotal({ 1: 2, 4: 3 }), 5);
+  assert.equal(endedTotal({}), 0);
+  assert.equal(endedTotal(undefined), 0);
+  assert.notEqual(endedTotal({ 1: 2 }), endedTotal({ 1: 3 }));
 });

@@ -12,10 +12,13 @@ from activelabel.core.config import Settings
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.history import JobHistory
 from activelabel.jobs.jobs import BUSY, BUSY_MESSAGE, Job, JobManager
-from activelabel.jobs.scheduler import Limits, Scheduler
+from activelabel.jobs.scheduler import Limits, Queued, Scheduler
 from activelabel.training.runs.runner import TrainingRunner
 from activelabel.web.core.errors import ApiError
 from activelabel.workspace.projects import Project, ProjectNotFound, ProjectStore
+
+#: Jobs that only read the project (they write a zip to download): finishing one changes nothing in it.
+READ_ONLY_JOBS = frozenset({"project_export", "dataset_export"})
 
 
 class AppState:
@@ -42,7 +45,7 @@ class AppState:
             self.scheduler = jobs.scheduler
             if jobs.history is None:
                 jobs.history = self.history
-        self.scheduler.on_finished(lambda job: self.store.touch(job.project_id))
+        self.scheduler.on_finished(self.job_finished)
         self.runner = TrainingRunner(
             settings.workspace,
             self.store.dir,
@@ -51,6 +54,15 @@ class AppState:
             scheduler=self.scheduler,
             history=self.history,
         )
+
+    def job_finished(self, job: Queued) -> None:
+        """Move the ``updated`` time of the job's project, unless the job only read it (an export).
+
+        Args:
+            job: The job that ended, on the global queue.
+        """
+        if job.kind not in READ_ONLY_JOBS:
+            self.store.touch(job.project_id)
 
     def project(self, project_id: int) -> Project:
         """A project, or HTTP 404 with a readable message.

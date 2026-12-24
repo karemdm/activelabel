@@ -43,15 +43,30 @@ function stateCell(item) {
 export const rowSig = (item) => JSON.stringify([item.status, item.position, item.done, item.total, item.name, item.when, item.error]);
 
 /**
+ * What decides the entries of the menu of a line: a job that waits can move and be cancelled, one that runs only be
+ * cancelled, a finished one has none.
+ * @param {{status: string, position?: number|null}} item A line.
+ * @returns {string} A text that is equal while the entries are the same.
+ */
+const actionsSig = (item) => `${item.status}|${item.position ? 'lane' : ''}`;
+
+/**
  * Patches a row to show a line again (the status, the bar, the percentage), without making the row anew: the focus
- * on its link or its menu button stays.
+ * on its link or its menu button stays. The menu or Cancel button is made again only when the entries change (a job
+ * that ended must not keep its Cancel button), not at every step of a running job.
  * @param {HTMLElement} li The row made by jobRow.
  * @param {object} item The line it shows now.
+ * @param {() => {label?: string, onclick?: () => void, disabled?: boolean, separator?: boolean}[]} items The entries of its menu.
  * @returns {void}
  */
-export function patchRow(li, item) {
+export function patchRow(li, item, items) {
   li.className = `act-row st-${item.status}`;
   li.dataset.sig = rowSig(item);
+  const cell = li.querySelector('.act-actions');
+  if (cell && li.dataset.acts !== actionsSig(item)) {
+    li.dataset.acts = actionsSig(item);
+    fill(cell, items().length ? actions(item.name, items) : null);
+  }
   const state = li.querySelector('.act-state');
   if (state) fill(state, stateCell(item));
   const name = li.querySelector('.act-name');
@@ -82,7 +97,7 @@ function actions(name, items) {
  */
 export function jobRow(item, items, open) {
   const name = el('button', { type: 'button', class: 'link-btn act-name', onclick: open }, item.name);
-  return el('li', { class: `act-row st-${item.status}`, 'data-job': item.id, 'data-sig': rowSig(item) },
+  return el('li', { class: `act-row st-${item.status}`, 'data-job': item.id, 'data-sig': rowSig(item), 'data-acts': actionsSig(item) },
     el('div', { class: 'act-main' }, name, el('span', { class: 'act-when muted' }, fmtDateTime(item.when))),
     el('div', { class: 'act-project' }, projectCell(item)),
     el('div', { class: 'act-state' }, stateCell(item)),

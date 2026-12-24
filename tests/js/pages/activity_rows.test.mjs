@@ -7,7 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { durationText, fromEvent, fromQueue, jobRow } = await import('../../../src/activelabel/web/static/js/pages/activity_rows.js');
+const { durationText, fromEvent, fromQueue, jobRow, patchRow } = await import('../../../src/activelabel/web/static/js/pages/activity_rows.js');
 
 setMessages({
   'job.kind.training': 'Training', 'activity.type_map': 'Map', 'activity.status_failed': 'Failed', 'activity.status_done': 'Done',
@@ -63,4 +63,18 @@ test('#1958: queued runs of one project are told apart by their number and versi
   assert.notEqual(jobRow(a, none).dataset.sig, jobRow(b, none).dataset.sig);
   const done = fromEvent({ id: 'e', kind: 'training', type: 'training', status: 'done', when: '2026-12-01T10:00:00Z', project_id: 3, project_name: 'Cats', project_deleted: false, result: { number: 97 } });
   assert.equal(done.name, 'Training #97');
+});
+
+test('a job that ends loses its Cancel button, and a running job keeps its button (focus) while its bar moves', () => {
+  const running = fromQueue({ id: 'r', kind: 'training', status: 'running', position: null, done: 1, total: 4, project_id: 3, project_name: 'Cats' });
+  const cancel = (line) => () => (line.status === 'running' ? [{ label: 'Cancel', onclick: noop }] : []);
+  const row = jobRow(running, cancel(running), noop);
+  const button = row.querySelector('.act-actions button');
+  assert.ok(button, 'running: Cancel');
+  const half = { ...running, done: 2 };
+  patchRow(row, half, cancel(half));
+  assert.equal(row.querySelector('.act-actions button'), button, 'the bar moved: the same button stays');
+  const ended = { ...running, status: 'done' };
+  patchRow(row, ended, cancel(ended));
+  assert.equal(row.querySelector('.act-actions').children.length, 0, 'done: no Cancel left');
 });

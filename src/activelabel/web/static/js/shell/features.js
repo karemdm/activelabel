@@ -8,7 +8,7 @@
 import { api } from './api.js';
 import { confirmDialog } from './dialogs.js';
 import { el, fill, icon } from './dom.js';
-import { fmtBytes, num, t, tn, tr } from './i18n.js';
+import { fmtBytes, t, tn, tr } from './i18n.js';
 import { toast } from './toast.js';
 import { errorState } from './widgets.js';
 
@@ -181,8 +181,7 @@ function environmentCard(env, redraw) {
         env.exists ? (size ? t('features.env_size', { size }) : t('features.env_size_pending')) : t('features.not_installed'))),
     el('p', { class: 'muted' }, t(env.exists ? 'features.env_help' : 'features.env_none')),
     env.exists ? el('dl', { class: 'facts' },
-      el('div', null, el('dt', null, t('features.env_path')), el('dd', null, el('code', null, ...breakablePath(env.path || '')))),
-      el('div', null, el('dt', null, t('features.env_packages')), el('dd', null, num(packages.length)))) : null,
+      el('div', null, el('dt', null, t('features.env_path')), el('dd', null, el('code', null, ...breakablePath(env.path || ''))))) : null,
     env.exists && packages.length ? el('details', { class: 'feature-packages' },
       el('summary', null, tn('features.env_packages_n', packages.length)),
       el('ul', { class: 'plain feature-list mono-list' }, ...packages.sort(([a], [b]) => a.localeCompare(b)).map(([name, version]) => el('li', null, `${name} ${version}`)))) : null,

@@ -4,6 +4,7 @@
 import { api } from '../shell/api.js';
 import { openModal, requestClose } from '../shell/dialogs.js';
 import { el } from '../shell/dom.js';
+import { filePicker } from '../shell/file_picker.js';
 import { t } from '../shell/i18n.js';
 import { toastError } from '../shell/toast.js';
 
@@ -12,8 +13,8 @@ export const projectUrl = (project) => `/projects/${project.id}`;
 
 /** Sends the chosen zip; the new project opens when it is made, a refusal is said in the dialog. */
 async function send(box) {
-  const file = box.input.files && box.input.files[0];
-  if (!file) { box.status.textContent = t('package.import_choose'); box.input.focus(); return; }
+  const file = box.picker.file();
+  if (!file) { box.status.textContent = t('package.import_choose'); box.picker.button.focus(); return; }
   box.button.disabled = true;
   box.status.textContent = t('package.importing');
   const body = new FormData();
@@ -37,7 +38,7 @@ async function send(box) {
 export function openPackageImport(go = (url) => { location.href = url; }) {
   const box = {
     go,
-    input: el('input', { id: 'pk-file', type: 'file', accept: '.zip,application/zip' }),
+    picker: filePicker({ id: 'pk-file', accept: '.zip,application/zip', onChange: () => { box.status.textContent = ''; } }),
     button: el('button', { type: 'submit', class: 'btn primary', 'data-act': 'import-package' }, t('package.import_button')),
     status: el('p', { class: 'hint', role: 'status' }),
     dlg: null,
@@ -46,7 +47,7 @@ export function openPackageImport(go = (url) => { location.href = url; }) {
     el('form', { class: 'dialog-body form', method: 'dialog' },
       el('h2', null, t('package.import_title')),
       el('p', { class: 'hint' }, t('package.import_help')),
-      el('div', { class: 'field' }, el('label', { for: 'pk-file' }, t('package.import_file')), box.input),
+      el('div', { class: 'field' }, el('label', { for: 'pk-file' }, t('package.import_file')), box.picker.node),
       box.status,
       el('div', { class: 'form-actions' }, el('button', { type: 'button', class: 'btn', onclick: () => requestClose(box.dlg) }, t('common.cancel')), box.button)));
   box.dlg.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); send(box); });

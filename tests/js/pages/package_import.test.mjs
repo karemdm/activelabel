@@ -39,7 +39,7 @@ test('the zip is sent as a form and the new project opens', async () => {
   };
   try {
     const dlg = openPackageImport((url) => went.push(url));
-    const input = dlg.querySelector('#pk-file');
+    const input = dlg.querySelector('#pk-file-input');
     Object.defineProperty(input, 'files', { value: [new window.File(['x'], 'p.zip')], configurable: true });
     submit(dlg);
     await settle();
@@ -55,7 +55,7 @@ test('a refusal is shown, the button is free again and nothing opens', async () 
   globalThis.fetch = async () => ({ ok: false, status: 400, text: async () => JSON.stringify({ detail: 'x', code: 'package_newer', params: { version: 9 } }) });
   try {
     const dlg = openPackageImport((url) => went.push(url));
-    const input = dlg.querySelector('#pk-file');
+    const input = dlg.querySelector('#pk-file-input');
     Object.defineProperty(input, 'files', { value: [new window.File(['x'], 'p.zip')], configurable: true });
     submit(dlg);
     await settle();

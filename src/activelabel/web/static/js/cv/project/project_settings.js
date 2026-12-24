@@ -47,7 +47,7 @@ const MAKERS = {
 /**
  * The settings panel. `page` gives ctx and refreshProject; it mounts and redraws like a step.
  * @param {any} page The page object.
- * @returns {{node: HTMLElement, mounted: boolean, mount: () => Promise<void>, show: () => void, refresh: () => void}} The panel.
+ * @returns {{node: HTMLElement, mounted: boolean, pending: () => boolean, mount: () => Promise<void>, show: () => void, refresh: () => void}} The panel; `pending` says whether something is typed and not saved (leaving the page asks first).
  */
 export function settingsPanel(page) {
   const node = el('div', { class: 'ps-page settings-layout', hidden: true });
@@ -58,10 +58,10 @@ export function settingsPanel(page) {
   const saveAll = /** @type {HTMLButtonElement} */ (el('button', { type: 'button', class: 'btn primary', disabled: true }, t('ps.save')));
   const unsaved = el('span', { class: 'muted', hidden: true }, t('ps.unsaved'));
   const bar = el('div', { class: 'ps-savebar' }, saveAll, unsaved);
+  const pending = () => Object.values(parts).some((part) => part.save && part.dirty());
   const syncBar = () => {
-    const pending = Object.values(parts).some((part) => part.save && part.dirty());
-    saveAll.disabled = !pending;
-    unsaved.hidden = !pending;
+    saveAll.disabled = !pending();
+    unsaved.hidden = !pending();
   };
   node.addEventListener('ps-dirty', syncBar);
   saveAll.addEventListener('click', async () => {
@@ -84,6 +84,7 @@ export function settingsPanel(page) {
   };
   const panel = {
     node, mounted: false,
+    pending,
     async mount() {
       build();
       const loading = Object.values(parts).filter((part) => part.load).map((part) => part.load());
