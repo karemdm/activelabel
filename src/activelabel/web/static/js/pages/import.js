@@ -54,6 +54,7 @@ function ready(page, tool) {
 /** "Ready" only once the server answered: saved settings alone may point to a server that is down (#634)
  *  @param {ImportPage} page */
 function badge(page, tool) {
+  if (!page.state.tools[tool]) return ['todo', 'info', t('annotate.checking')];   // the list of tools has not answered: not "Set up needed" yet
   if (!ready(page, tool)) return ['todo', 'info', t('annotate.not_ready')];
   if (page.state.conn[tool] === 'ok') return ['ok', 'check', t('annotate.ready')];
   if (page.state.conn[tool] === 'failed') return ['bad', 'warning', t('annotate.not_connected')];
@@ -81,8 +82,10 @@ function drawSource(page) {
       return el('div', { class: 'import-source-line', 'data-tool': tool },
         icon(tool, 22), el('strong', null, toolName(tool)),
         el('span', { class: `ready-badge ${kind}` }, icon(mark, 14), label),
-        el('a', { class: 'btn small', href: INTEGRATIONS_URL, 'aria-label': t('annotate.setup_for', { tool: toolName(tool) }) },
-          ready(page, tool) ? t('annotate.settings') : t('annotate.setup')));
+        page.state.tools[tool]
+          ? el('a', { class: 'btn small', href: INTEGRATIONS_URL, 'aria-label': t('annotate.setup_for', { tool: toolName(tool) }) },
+            ready(page, tool) ? t('annotate.settings') : t('annotate.setup'))
+          : null);
     }));
 }
 /** @param {ImportPage} page */
