@@ -22,6 +22,14 @@ export function runText(r) {
   return [`#${r.number}`, [`m${r.model}`, r.model_label].filter(Boolean).join(' '), r.task_name].filter(Boolean).join(' · ');
 }
 
+/** The short text of a run in the picker (#2281): the number and the model, so a narrow select does not cut it; the
+ *  whole `runText` is its tooltip.
+ *  @param {{number: number, model: number, model_label: string}} r A run with confidences.
+ *  @returns {string} For example "#3 · Faster R-CNN". */
+export function runShortText(r) {
+  return [`#${r.number}`, r.model_label || `m${r.model}`].join(' · ');
+}
+
 /** The count typed: a whole number from 1 to `most`, or null. */
 export function parseCount(text, most) {
   const n = Number(String(text).trim());
@@ -275,7 +283,7 @@ function prerequisiteButtons(block) {
 /** @param {NextImagesState} block */
 function formNode(block) {
   const run = runOf(block);
-  const runSel = el('select', { id: 'al-run', class: 'tr-select', onchange: (e) => {
+  const runSel = el('select', { id: 'al-run', class: 'tr-select', title: run ? runText(run) : null, onchange: (e) => {
     block.form.touched = true;
     block.form.run = e.target.value === '' ? null : Number(e.target.value);
     const r = runOf(block);
@@ -283,7 +291,7 @@ function formNode(block) {
     block.result = null;
     draw(block);
   } },
-  ...block.data.runs.map((r) => el('option', { value: String(r.number), selected: r.number === block.form.run }, runText(r))),
+  ...block.data.runs.map((r) => el('option', { value: String(r.number), selected: r.number === block.form.run, title: runText(r) }, runShortText(r))),
   el('option', { value: '', selected: block.form.run == null }, t('al.run_none')));
   const runHint = !block.data.runs.length ? t('al.no_runs') : run ? tn('al.run_scored', block.data.pool, { scored: num(run.scored) }) : t('al.run_none_help');
   const strategySel = run && run.strategies.length

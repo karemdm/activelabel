@@ -5,7 +5,7 @@ import { annotatorPath } from '../annotator/annotator_queue.js';
 import { deviceName, metricName } from '../common/names.js';
 import { api } from '../../shell/api.js';
 import { dataTable, dateCell } from '../../shell/data_table.js';
-import { confirmDialog } from '../../shell/dialogs.js';
+import { confirmDialog, menuButton } from '../../shell/dialogs.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { scrollToNode } from '../../shell/motion.js';
 import { fmtMetric, nf3, num, t, tn } from '../../shell/i18n.js';
@@ -418,29 +418,35 @@ function updateLive(block, run) {
   if (bar) /** @type {HTMLProgressElement} */ (bar).value = run.total ? Math.round(((run.done || 0) / run.total) * 100) : 0;
   return true;
 }
-/** "Review in CVAT": off, with the reason in its title, until the CVAT login is saved
+/** The "Review in CVAT" item of the menu: off, with the reason under it, until the CVAT login is saved.
  *  @param {PreannotateState} block
  *  @param {{id: number}} x The task. */
-function cvatButton(block, x) {
+function cvatItem(block, x) {
   const ready = !block.hooks.cvatReady || block.hooks.cvatReady();
-  return el('button', { type: 'button', class: 'btn small', disabled: !ready, title: ready ? null : t('open.cvat_not_configured'), onclick: () => block.hooks.reviewCvat(x.id) }, icon('cvat', 14), t('pre.review_cvat'));
+  return { label: t('pre.review_cvat'), disabled: !ready, reason: ready ? undefined : t('open.cvat_not_configured'), onclick: () => block.hooks.reviewCvat(x.id) };
 }
-/** the buttons of a task waiting for review: the tools, or the Images screen for suggested values (#712)
+/** The actions of a task waiting for review (#2281): the way to review in the app as the primary button, Accept beside
+ *  it and, for the tools and the rarer Reject, a menu. A regression project (#712) reviews on the Images screen and has
+ *  only three actions, so they stay as buttons (a menu of one item would hide Reject for nothing).
  *  @param {PreannotateState} block */
 function reviewActions(block, x) {
+  const accept = el('button', { type: 'button', class: 'btn small', onclick: () => acceptTask(block, x) }, icon('check', 14), t('pre.accept'));
   if (regression(block)) {
     return [
-      el('button', { type: 'button', class: 'btn small', onclick: () => block.hooks.reviewImages(x.id) }, icon('images', 14), t('pre.review_images')),
-      el('button', { type: 'button', class: 'btn small', onclick: () => acceptTask(block, x) }, icon('check', 14), t('pre.accept')),
+      el('button', { type: 'button', class: 'btn small primary', onclick: () => block.hooks.reviewImages(x.id) }, icon('images', 14), t('pre.review_images')),
+      accept,
       el('button', { type: 'button', class: 'btn small danger-outline', onclick: () => rejectTask(block, x) }, icon('close', 14), t('pre.reject')),
     ];
   }
   return [
-    el('a', { class: 'btn small pre-review-app', href: annotatorPath(block.projectId, { task: x.id }, true, 'annotations/preannotate'), 'aria-label': t('pre.review_app_aria', { name: x.name }) }, icon('edit', 14), t('pre.review_app')),
-    cvatButton(block, x),
-    el('button', { type: 'button', class: 'btn small', onclick: () => block.hooks.reviewFiftyone() }, icon('fiftyone', 14), t('pre.review_fiftyone')),
-    el('button', { type: 'button', class: 'btn small', onclick: () => acceptTask(block, x) }, icon('check', 14), t('pre.accept')),
-    el('button', { type: 'button', class: 'btn small danger-outline', onclick: () => rejectTask(block, x) }, icon('close', 14), t('pre.reject')),
+    el('a', { class: 'btn small primary pre-review-app', href: annotatorPath(block.projectId, { task: x.id }, true, 'annotations/preannotate'), 'aria-label': t('pre.review_app_aria', { name: x.name }) }, icon('edit', 14), t('pre.review_app')),
+    accept,
+    menuButton('more', t('tasks.actions', { name: x.name }), () => [
+      cvatItem(block, x),
+      { label: t('pre.review_fiftyone'), onclick: () => block.hooks.reviewFiftyone() },
+      { separator: true },
+      { label: t('pre.reject'), danger: true, onclick: () => rejectTask(block, x) },
+    ], 'pre-review-menu'),
   ];
 }
 /** @param {PreannotateState} block */

@@ -10,7 +10,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { choiceText, gain, nextImagesBlock, parseCount, runText } = await import('../../../../src/activelabel/web/static/js/cv/annotations/next_images.js');
+const { choiceText, gain, nextImagesBlock, parseCount, runShortText, runText } = await import('../../../../src/activelabel/web/static/js/cv/annotations/next_images.js');
 
 const EN = JSON.parse(fs.readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
 setMessages(EN, 'en');
@@ -48,6 +48,7 @@ function block(opened = [], project = { task: 'classification', capabilities: CA
 
 test('the helpers name a run, read a count, sign the gain and say the choice', () => {
   assert.equal(runText(RUN), '#3 · m2 ResNet-18 · Task 1');
+  assert.equal(runShortText(RUN), '#3 · ResNet-18', 'the picker shows the short text; the whole one is its tooltip (#2281)');
   assert.equal(parseCount('20', 500), 20);
   assert.equal(parseCount('0', 500), null);
   assert.equal(parseCount('2.5', 500), null);
