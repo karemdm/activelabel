@@ -6,6 +6,7 @@ import asyncio
 import json
 
 import pytest
+from api_client import make_projects
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
@@ -202,3 +203,15 @@ def test_an_error_without_a_code_gets_the_fallback_code_of_its_class() -> None:
     assert coded_error(TrainingEnvError("Install failed.")).code == "training_env_failed"
     assert coded_error(ToolError("odd")).code == "tool_failed"
     assert coded_error(RunnerError("Stopped.", "run_x")).code == "run_x"
+
+
+def test_errors_carry_codes_next_to_the_english_detail(tmp_path):
+    client, _ = make_projects(tmp_path, 1)
+    taken = client.post("/api/projects", json={"name": "p0", "task": "detection"}).json()
+    assert taken["detail"] == "A project named 'P0' already exists." and taken["code"] == "project_name_taken"
+    missing = client.get("/api/projects/99").json()
+    assert missing["code"] == "project_not_found" and "detail" in missing
+    delete = client.post("/api/projects/1/images/delete", json={"ids": []})
+    assert delete.json()["code"] == "confirm_required"
+    gone = client.get("/api/jobs/nope").json()
+    assert gone["code"] == "activity_not_found"

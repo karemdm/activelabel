@@ -5,7 +5,8 @@ import tempfile
 import threading
 from pathlib import Path
 
-from api_client import make_client, upload
+import pytest
+from api_client import make_client, make_projects, upload
 from races import PausesHere, start, start_blocked
 from sample_images import make_image
 
@@ -19,6 +20,7 @@ from activelabel.labels.model import (
 )
 from activelabel.labels.tasks import Task
 from activelabel.training.models.store import ModelStore
+from activelabel.workspace.tasks_store import TaskStore
 
 
 def setup_project(tmp_path, task="detection"):
@@ -493,3 +495,144 @@ def test_a_regression_project_is_created_with_its_targets(regression):
     client, _ = regression
     body = client.get("/api/projects/1").json()
     assert body["task"] == "regression" and body["classes"] == ["age"]
+
+
+def test_one_damaged_project_file_does_not_hide_the_others(tmp_path):
+    client, state = make_projects(tmp_path)
+    (state.store.dir(1) / "project.json").write_text("{cut", encoding="utf-8")
+    listed = client.get("/api/projects")
+    assert listed.status_code == 200
+    by_id = {p["id"]: p for p in listed.json()}
+    assert "project.json is damaged" in by_id[1]["damaged"] and by_id[1]["counts"]["images"] == 0
+    assert "damaged" not in by_id[2]
+    detail = client.get("/api/projects/1")
+    assert detail.status_code == 409 and "project.json is damaged" in detail.json()["detail"]
+
+
+def test_damaged_images_file_flags_only_that_project(tmp_path):
+    client, state = make_projects(tmp_path)
+    (state.store.dir(2) / "images.json").write_text("[", encoding="utf-8")
+    by_id = {p["id"]: p for p in client.get("/api/projects").json()}
+    assert "images.json is damaged" in by_id[2]["damaged"] and by_id[2]["name"] == "P1"
+    assert "damaged" not in by_id[1]
+
+
+WRONG_SHAPES = [
+    ("tasks.json", "[]", ("", "/images")),  # the summary does not read the tasks
+    ("tasks.json", '{"zzz": 1}', ("", "/images")),
+    ("tasks.json", '{"next_id": 2, "tasks": [{"name": "no id"}]}', ("", "/images")),
+    ("images.json", '{"images": []}', ("", "/images", "/summary")),  # [] is an empty project, not damage
+    ("images.json", '[{"name": "no id"}]', ("", "/images", "/summary")),
+    ("annotations.json", "[]", ("", "/images", "/summary")),
+    ("annotations.json", '{"zzz": 1}', ("", "/images", "/summary")),
+    ("annotations.json", '{"task": "detection", "images": {"x": [1]}}', ("", "/images", "/summary")),
+]
+
+
+@pytest.mark.parametrize(("name", "content", "routes"), WRONG_SHAPES)
+def test_a_data_file_of_the_wrong_shape_is_damaged_not_empty(tmp_path, name, content, routes):
+    client, state = make_client(tmp_path)
+    created = client.post("/api/projects", json={"name": "P", "task": "detection", "classes": ["cat"]})
+    assert created.status_code == 200
+    upload(client, 1, [make_image(tmp_path / "a.png"), make_image(tmp_path / "b.png", seed=1)])
+    image, revision = _label_first_image(client)
+    (state.store.dir(1) / name).write_text(content, encoding="utf-8")
+    for route in routes:
+        found = client.get(f"/api/projects/1{route}")
+        assert found.status_code == 409, (route, found.text)
+        assert found.json()["code"] == "file_damaged" and found.json()["params"] == {"file": name}
+    client.post("/api/projects/1/images/exclude", json={"ids": [image]})
+    client.put(f"/api/projects/1/images/{image}/labels", json={"labels": [], "revision": revision})
+    assert (state.store.dir(1) / name).read_text(encoding="utf-8") == content  # never written over
+
+
+def _label_first_image(client):
+    image = client.get("/api/projects/1/images").json()["items"][0]["id"]
+    path = f"/api/projects/1/images/{image}/labels"
+    body = {
+        "labels": [{"label": "cat", "bbox": [0.5, 0.5, 0.2, 0.2]}],
+        "revision": client.get(path).json()["revision"],
+    }
+    saved = client.put(path, json=body)
+    assert saved.status_code == 200, saved.text
+    return image, saved.json()["revision"]
+
+
+def test_creating_a_project_next_to_a_damaged_one_never_reuses_its_id(tmp_path):
+    client, state = make_projects(tmp_path)
+    (state.store.dir(2) / "project.json").write_text("{cut", encoding="utf-8")
+    (state.store.root / "next_id.json").unlink()
+    created = client.post("/api/projects", json={"name": "New", "task": "detection"})
+    assert created.status_code == 200 and created.json()["id"] == 3
+
+
+def test_a_damaged_counter_is_not_a_bad_request(tmp_path):
+    client, state = make_projects(tmp_path, 1)
+    (state.store.root / "next_id.json").write_text("{", encoding="utf-8")
+    response = client.post("/api/projects", json={"name": "New", "task": "detection"})
+    assert response.status_code == 409 and "next_id.json is damaged" in response.json()["detail"]
+
+
+def _hold_the_lock(state, holding, release):
+    """What ingest does for a whole upload: hold the lock of the tasks until ``release``."""
+    with TaskStore(state.store.dir(1)).locked():
+        holding.set()
+        release.wait(10)
+
+
+def _read_lists(client, results):
+    """Read the lists of projects and tasks, keeping the status of each."""
+    for url in ("/api/projects", "/api/projects/1", "/api/projects/1/tasks"):
+        results[url] = client.get(url).status_code
+
+
+def test_reading_projects_and_tasks_does_not_wait_for_a_running_upload(tmp_path):
+    client, state = make_projects(tmp_path, 1)
+    path = tmp_path / "a.png"
+    make_image(path)
+    assert upload(client, 1, [path]).status_code == 200
+    holding, release = threading.Event(), threading.Event()
+
+    holder = threading.Thread(target=_hold_the_lock, args=(state, holding, release))
+    holder.start()
+    assert holding.wait(5)
+    results: dict = {}
+    reader = threading.Thread(target=_read_lists, args=(client, results))
+    reader.start()
+    reader.join(5)
+    still_waiting = reader.is_alive()
+    release.set()
+    holder.join()
+    reader.join()
+    assert not still_waiting and set(results.values()) == {200}
+
+
+def test_class_names_are_limited(tmp_path):
+    client, _ = make_projects(tmp_path, 1)
+    long_name = client.patch("/api/projects/1", json={"classes": ["x" * 101]})
+    assert long_name.status_code == 400 and long_name.json()["code"] == "class_name_too_long"
+    assert long_name.json()["params"]["max"] == 100
+    many = client.patch("/api/projects/1", json={"classes": [f"c{i}" for i in range(1001)]})
+    assert many.status_code == 400 and many.json()["code"] == "too_many_classes"
+    assert (
+        client.patch("/api/projects/1", json={"classes": ["x" * 100, "b\x00"]}).json()["code"]
+        == "class_name_invalid"
+    )
+    ok = client.patch("/api/projects/1", json={"classes": ["x" * 100, *[f"c{i}" for i in range(999)]]})
+    assert ok.status_code == 200
+    created = client.post("/api/projects", json={"name": "N", "task": "detection", "classes": ["y" * 101]})
+    assert created.status_code == 400 and created.json()["code"] == "class_name_too_long"
+
+
+def test_class_names_with_a_comma_or_the_background_name_are_refused(tmp_path):
+    client, state = make_projects(tmp_path, 1)
+    comma = client.post("/api/projects", json={"name": "N", "task": "detection", "classes": ["a,b"]})
+    assert comma.status_code == 400 and comma.json()["code"] == "class_name_has_comma"
+    for name in ("background", "__Background__"):
+        reserved = client.patch("/api/projects/1", json={"classes": ["cat", name]})
+        assert reserved.status_code == 400 and reserved.json()["code"] == "class_name_reserved"
+    assert client.patch("/api/projects/1", json={"classes": ["cat", "dog"]}).status_code == 200
+    # a project that already has the name keeps it (made before the rule)
+    state.store.update(1, classes=["Background", "cat"])
+    kept = client.patch("/api/projects/1", json={"classes": ["Background", "cat", "dog"]})
+    assert kept.status_code == 200 and kept.json()["classes"] == ["Background", "cat", "dog"]

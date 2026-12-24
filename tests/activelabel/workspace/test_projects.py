@@ -321,3 +321,9 @@ def test_restore_refuses_an_id_in_the_list_and_a_copy_without_project_file(tmp_p
     (copy / "project.json").unlink()
     with pytest.raises(ProjectNotFound):
         store.restore(copy, 1)
+
+
+def test_clean_classes_keeps_first_spelling_and_order():
+    assert clean_classes([" Cat", "cat", "", "Dog", "DOG", "bird"]) == ["Cat", "Dog", "bird"]
+    many = [f"c{i}" for i in range(20000)]
+    assert clean_classes(many + many) == many
