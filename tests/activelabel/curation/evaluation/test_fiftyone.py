@@ -1,4 +1,5 @@
 import uuid
+from functools import partial
 from types import SimpleNamespace
 
 import fiftyone as fo
@@ -86,14 +87,16 @@ def test_the_macro_f1_leaves_out_the_classes_without_images():
     assert ef.macro_f1({"macro avg": {"f1-score": 0.4, "support": 0}}) == 0.0
 
 
+def _ask_confusion_matrix(asked, classes, include_other, include_missing):
+    """A fake ``confusion_matrix`` of the evaluation: notes what it was asked and gives a 4x4 matrix."""
+    asked.update(classes=classes, other=include_other, missing=include_missing)
+    return np.arange(16).reshape(4, 4)
+
+
 def test_the_confusion_matrix_keeps_the_frequent_classes_and_sums_the_rest(monkeypatch):
     monkeypatch.setattr(ef, "MATRIX_CLASSES", 2)
     asked = {}
-
-    def confusion_matrix(classes, include_other, include_missing):
-        asked.update(classes=classes, other=include_other, missing=include_missing)
-        return np.arange(16).reshape(4, 4)
-
+    confusion_matrix = partial(_ask_confusion_matrix, asked)
     rows = [{"class": name} for name in ("a", "b", "c")]
     got = ef.confusion(SimpleNamespace(confusion_matrix=confusion_matrix), rows, True)
     assert asked == {"classes": ["a", "b"], "other": True, "missing": True}

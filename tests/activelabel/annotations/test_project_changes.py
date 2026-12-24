@@ -88,13 +88,28 @@ def test_removing_used_classes_needs_a_decision_then_cleans():
     assert decide_class_removal(["cat", "dog", "bird"], None, _gt()) == (None, None)
 
 
+class _Project:
+    """A project that only has classes."""
+
+    classes = ["Cat", "Bird"]
+
+
+class _BackupSpy:
+    """Stands in for ``make_backup``: notes whether the annotations lock is held, then makes the backup."""
+
+    def __init__(self, real):
+        self.real = real
+        self.held = []
+
+    def __call__(self, project_dir, reason=""):
+        self.held.append(annotations_lock(project_dir)._is_owned())  # noqa: SLF001 - held since the load
+        return self.real(project_dir, reason)
+
+
 def test_with_classes_takes_the_spelling_of_the_project():
     annotations = AnnotationSet(Task.DETECTION, ["cat"], {1: [Label("cat", BOX)]}, {})
 
-    class P:
-        classes = ["Cat", "Bird"]
-
-    assert with_classes(annotations, P()).classes == ["Cat", "Bird"]  # type: ignore[arg-type]
+    assert with_classes(annotations, _Project()).classes == ["Cat", "Bird"]  # type: ignore[arg-type]
     assert annotations.images[1][0].label == "Cat"
 
 
@@ -128,15 +143,9 @@ def test_change_project_removes_labels_of_removed_classes(tmp_path):
 
 def test_change_project_holds_the_annotations_lock_while_it_backs_up(tmp_path, monkeypatch):
     store, project = _store(tmp_path)
-    held = []
-    real = project_changes.make_backup
-
-    def backup(project_dir, reason=""):
-        held.append(annotations_lock(project_dir)._is_owned())  # noqa: SLF001 - held since the load
-        return real(project_dir, reason)
-
-    monkeypatch.setattr(project_changes, "make_backup", backup)
+    spy = _BackupSpy(project_changes.make_backup)
+    monkeypatch.setattr(project_changes, "make_backup", spy)
     change_project(
         store, project.id, {"task": Task.CLASSIFICATION}, task=Task.CLASSIFICATION, annotations="discard"
     )
-    assert held == [True]
+    assert spy.held == [True]

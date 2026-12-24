@@ -1,4 +1,5 @@
 import uuid
+from functools import partial
 from types import SimpleNamespace
 
 import fiftyone as fo
@@ -251,6 +252,13 @@ def test_a_new_similarity_map_resets_the_regrouping(setup):
     assert clustering_job.state(runner, state.store.dir(1)) == {}
 
 
+def _cluster_then_new_map(real, store, new_map, vectors, method, groups, min_size):
+    """Regroup, and meanwhile save the map of another model, as a second job would."""
+    labels = real(vectors, method, groups, min_size)
+    store.update(**new_map)
+    return labels
+
+
 def test_a_regrouping_that_ends_after_a_new_map_leaves_the_new_map(setup, monkeypatch):
     client, state, runner, published = setup
     ids = save_map(state)
@@ -263,12 +271,9 @@ def test_a_regrouping_that_ends_after_a_new_map_leaves_the_new_map(setup, monkey
         "clustering": {},
     }
 
-    def a_new_map_meanwhile(vectors, method, groups, min_size):
-        labels = real(vectors, method, groups, min_size)
-        store.update(**new_map)  # the map of another model is saved while the regrouping works
-        return labels
-
-    monkeypatch.setattr(clustering_job.similarity, "cluster", a_new_map_meanwhile)
+    monkeypatch.setattr(
+        clustering_job.similarity, "cluster", partial(_cluster_then_new_map, real, store, new_map)
+    )
     clustering_job.start(runner, state.project(1), state.store.dir(1), "hdbscan", min_size=4)
     wait_for(lambda: (jobs := runner.jobs()) and all(j.status in FINISHED for j in jobs))
     data = store.read()

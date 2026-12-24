@@ -1,3 +1,4 @@
+from functools import partial, partialmethod
 from types import SimpleNamespace
 
 import pytest
@@ -340,17 +341,18 @@ DOWNLOADING_EMBED = FAKE_EMBED.replace(
 )
 
 
+def _update_noting_phase(self, update, phases, **fields):
+    """``SimilarityStore.update`` that notes the phase and total it is given."""
+    phases.append((fields.get("phase"), fields.get("total")))
+    return update(self, **fields)
+
+
 def test_the_weights_are_downloaded_once_per_model_and_the_phase_says_so(setup, tmp_path, monkeypatch):
     """#1736: every map downloaded its weights again, and showed "Reading 0 of N" meanwhile."""
     client, state, runner, _ = setup
     (tmp_path / "embed.py").write_text(DOWNLOADING_EMBED)
     phases = []
-    update = similarity.SimilarityStore.update
-
-    def spy(self, **fields):
-        phases.append((fields.get("phase"), fields.get("total")))
-        return update(self, **fields)
-
+    spy = partialmethod(_update_noting_phase, similarity.SimilarityStore.update, phases)
     monkeypatch.setattr(similarity.SimilarityStore, "update", spy)
     for _ in range(2):
         similarity_job.start(runner, state.project(1), state.store.dir(1))
@@ -366,18 +368,20 @@ def test_the_weights_are_downloaded_once_per_model_and_the_phase_says_so(setup, 
     wait_for(finished(state))
 
 
+def _build_map_noting_queue(runner, seen, build, ids, vectors):
+    """``build_map`` that notes the progress the queue shows for the running job while the map is built."""
+    items = runner.scheduler.snapshot(1)["items"]
+    seen.extend((i["done"], i["total"]) for i in items if i["status"] == "running")
+    return build(ids, vectors)
+
+
 def test_the_queue_shows_no_count_while_the_map_is_built(setup, monkeypatch):
     """#2278: the bar read 100% (all the images read) while the map was still being built."""
     client, state, runner, _ = setup
     seen = []
-    build = similarity.build_map
-
-    def spy(ids, vectors):
-        items = runner.scheduler.snapshot(1)["items"]
-        seen.extend((i["done"], i["total"]) for i in items if i["status"] == "running")
-        return build(ids, vectors)
-
-    monkeypatch.setattr(similarity, "build_map", spy)
+    monkeypatch.setattr(
+        similarity, "build_map", partial(_build_map_noting_queue, runner, seen, similarity.build_map)
+    )
     similarity_job.start(runner, state.project(1), state.store.dir(1))
     assert wait_for(finished(state))["status"] == "done"
     assert seen == [(0, 0)]
