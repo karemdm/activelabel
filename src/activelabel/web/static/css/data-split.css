@@ -145,5 +145,5 @@ dialog.ds-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 .dt-wrap:has(.versions-table) { max-height: none; }
 .versions-table .ds-split-cell { display: block; }
 .versions-table .ds-split-cell .muted { display: block; font-size: var(--text-xs); }
-/* a narrow window: the train button keeps its icon, so the split and the note fit without scrolling sideways */
-@media (max-width: 1279px) { .versions-table .ds-train-with { font-size: 0; gap: 0; padding-inline: var(--space-2); } }
+/* a narrow window: the train button keeps its icon, except the primary one (a beginner needs the words), so the split and the note fit without scrolling sideways */
+@media (max-width: 1279px) { .versions-table .ds-train-with:not(.primary) { font-size: 0; gap: 0; padding-inline: var(--space-2); } }
