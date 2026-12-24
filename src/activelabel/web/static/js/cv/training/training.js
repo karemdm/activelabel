@@ -25,7 +25,7 @@ import { onLanguage } from '../../shell/language.js';
 import { LOCALE, decimalSign, listSeparator, runName, num, t, tn } from '../../shell/i18n.js';
 import { isActiveJob, poll } from '../../shell/poll.js';
 import { toastError } from '../../shell/toast.js';
-import { emptyState } from '../../shell/widgets.js';
+import { emptyState, nextStep } from '../../shell/widgets.js';
 import { cancelButton, cancelRun, removeRun, repeatButton, repeatRun, replicasButton, resumeRun, saveModel } from './training_actions.js';
 import { createTrainingState } from './training_state.js';
 
@@ -103,6 +103,7 @@ function assemblePanel(state) {
     state.cmpBarBox,
     state.tableBox,
     state.pagerBox,
+    state.nextBox,
     state.cmpBox);
   state.panel.mount = () => { state.opening = true; return state.load().then(() => followRunAddress(state)); };
   state.panel.show = () => (state.opening ? undefined : state.load(true));   // the page shows the step again at once: the first read is on its way (#2112)
@@ -318,7 +319,7 @@ function drawTable(state, shown) {
   const metrics = state.metricsOf(shown);
   const slots = state.slotsNow();
   const lead = leadOf(state);
-  const sig = JSON.stringify([shown.map(rowShape), state.runSort, [...state.chosen], state.catalog ? 1 : 0, [...state.ctx.weightless], lead, [...state.deleting]]);
+  const sig = JSON.stringify([shown.map(rowShape), state.runSort, [...state.chosen], state.catalog ? 1 : 0, [...state.ctx.weightless], lead, state.info.best && state.info.best.number, state.runs.some((r) => r.model_number), [...state.deleting]]);
   const parts = tableParts(state, shown, metrics, slots, lead);
   if (sig === state.tableSig || (shown.length && state.tableBox.querySelector('table') && tableInUse(state))) {
     updateRunCells(state.tableBox, parts);
@@ -333,13 +334,26 @@ function drawTable(state, shown) {
     fill(state.tableBox, emptyState('search', { text: t('rt.none'), compact: true }));
     return;
   }
-  fill(state.tableBox, runsTable(parts));
+  fill(state.tableBox, runsTable(parts), starLegend(state, shown));
+  fill(state.nextBox, state.runs.some((r) => r.model_number) ? nextStep(t('step.models'), () => state.page.showTab('models', true)) : null);   // after Save as model, the toast is gone in seconds
   if (again) {
     const target = (again.id && document.getElementById(again.id))
       || (again.sort && state.tableBox.querySelector(`[data-sort="${again.sort}"]`))
       || (again.row && again.act && state.tableBox.querySelector(`tr[data-key="${again.row}"] [data-act="${again.act}"]`));
     if (target) target.focus();
   }
+}
+/**
+ * The line that says what the star of the table means (a tooltip alone does not show on a touch screen or to a keyboard).
+ *
+ * @param {TrainingState} state The panel's state.
+ * @param {object[]} shown The runs the filter keeps.
+ * @returns {HTMLElement|null} The line, or null when no run shown carries the star.
+ */
+function starLegend(state, shown) {
+  const best = state.info.best;
+  if (!best || !shown.some((r) => r.number === best.number)) return null;
+  return el('p', { class: 'hint rt-star-legend' }, el('span', { class: 'dt-best', 'aria-hidden': 'true' }, '★'), ` ${t('rt.star_legend')}`);
 }
 /**
  * What the runs table is given: the runs, their sort and choice, and how to draw each cell.
@@ -379,6 +393,7 @@ function draw(state) {
   if (!state.info.total) {
     state.tableSig = '';
     fill(state.pagerBox);
+    fill(state.nextBox);
     fill(state.tableBox, emptyState('chart', { title: t('tr.empty_title'), text: t('tr.empty') },
       el('button', { type: 'button', class: 'btn primary', onclick: once(() => state.openNew(state.newBtn)) }, icon('plus', 16), t('tr.new'))));
     fill(state.cmpBarBox);

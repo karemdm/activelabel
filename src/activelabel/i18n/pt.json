@@ -4406,6 +4406,7 @@
   "error.segmentation_mode_has_instance_models": "Este projeto tem {count} modelos de instância: exclua-os antes de mudar para semântica.",
   "error.segmentation_mode_overlap": "Objetos que se sobrepõem viram regiões por classe no projeto semântico e voltam a ser separados no de instância: confira os objetos sobrepostos.",
   "error.model_instance_in_semantic": "Este projeto é semântico: ele não treina modelos de instância ({models}).",
+  "rt.star_legend": "Melhor valor entre os treinos mostrados.",
   "dt.best": "O melhor valor",
   "rt.compare": "Comparar",
   "rt.run": "Execução",
