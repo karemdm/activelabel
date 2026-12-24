@@ -1,11 +1,14 @@
 """The stored dataset versions."""
 
 import json
+import os
+from unittest import mock
 
 import pytest
 from dataset_cases import balanced, build, build_with, plan, video_case
 
 from activelabel.core.storage import write_json
+from activelabel.datasets import store as store_module
 from activelabel.datasets.store import DatasetNotFound, DatasetStore
 from activelabel.images.manifest import Manifest
 from activelabel.labels.model import Label, load_annotations, save_annotations
@@ -222,3 +225,21 @@ def test_prune_kept_removes_only_the_parts_no_model_needs(tmp_path):
         store.read_kept(first)
     assert store.prune_kept(set()) == [second] and not (pdir / "datasets" / "deleted").exists()
     assert store.exists(live)
+
+
+def test_sizes_are_read_once_while_the_version_and_the_manifest_do_not_change(tmp_path):
+    pdir, project = build(tmp_path, balanced(12))
+    store = DatasetStore(pdir)
+    store.create(plan(pdir, project))
+    for path in (pdir / "datasets" / "v1.json", pdir / "images.json"):
+        os.utime(path, (1_700_000_000, 1_700_000_000))  # older than the two seconds a fresh write is not kept
+    with mock.patch.object(store_module, "size_stats", wraps=store_module.size_stats) as measured:
+        first = store.sizes(1)
+        first["images"] = -1  # each caller gets its own copy
+        assert store.sizes(1)["images"] == 12
+        assert measured.call_count == 1, "a version of 20,000 images is 20 MB: it is not parsed at each visit"
+        Manifest(pdir).delete(["i000"])  # the manifest changed: measured again
+        store.sizes(1)
+        assert measured.call_count == 2
+    with pytest.raises(DatasetNotFound):
+        store.sizes(9)
