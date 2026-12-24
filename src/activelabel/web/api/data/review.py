@@ -117,9 +117,10 @@ def _origins(state: AppState, project_id: int, models: list[str]) -> dict[str, d
         models: the names of the models of the queue (``m3``).
 
     Returns:
-        ``{model: {number, arch, version}}`` for the saved models of the queue (``arch``: the name of its
-        network as the model lists show it; ``version``: the dataset version it was trained on, None when
-        the card does not say); a model that was deleted is left out.
+        ``{model: {number, arch, version, metric, value}}`` for the saved models of the queue (``arch``:
+        the name of its network as the model lists show it; ``version``: the dataset version it was trained
+        on, None when the card does not say; ``metric`` and ``value``: the test result of the card, None
+        when it has none); a model that was deleted is left out.
     """
     out: dict[str, dict[str, Any]] = {}
     for card in ModelStore(state.store.dir(project_id)).list():
@@ -131,6 +132,8 @@ def _origins(state: AppState, project_id: int, models: list[str]) -> dict[str, d
                 "number": card["number"],
                 "arch": str(card.get("label") or (spec.label if spec else card.get("model") or "")),
                 "version": version if isinstance(version, int) else None,
+                "metric": card.get("metric") or None,
+                "value": card.get("value") if isinstance(card.get("value"), (int, float)) else None,
             }
     return out
 

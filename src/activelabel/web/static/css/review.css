@@ -16,6 +16,7 @@
 .review-below { margin-inline-start: auto; }
 .review-hide { display: inline-flex; align-items: center; gap: var(--space-2); cursor: pointer; }
 .review-suggested { font-size: var(--text-xs); }
+.review-warning { flex: 1 1 100%; padding: var(--space-1) 0; color: var(--warning-text); font-size: var(--text-xs); font-weight: 600; }
 /* "hide under the minimum confidence": what the threshold dims goes, except the one selected */
 .annot-review.hide-low .is-dim:not(.is-selected), .annot-review.hide-low .review-row.is-low:not(.is-selected) { display: none; }
 

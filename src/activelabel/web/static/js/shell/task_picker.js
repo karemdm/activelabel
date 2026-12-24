@@ -65,7 +65,7 @@ export const jobText = (job) => (job.first != null ? t('tasks.job_option', { n: 
  */
 export function taskPicker({ projectId, id, allText, onPick }) {
   return itemPicker({
-    id, label: t('tasks.filter_task'), allText, onPick,
+    id, label: t('tasks.filter_task'), allText, onPick, hover: true,
     load: async (query, offset) => {
       const page = await api('GET', tasksPath(projectId, query, offset));
       return { items: page.tasks || [], total: Number(page.total) || 0 };

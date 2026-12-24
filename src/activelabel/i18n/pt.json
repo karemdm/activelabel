@@ -2628,6 +2628,8 @@
   "pre.why.mismatch": "{model}: gera rótulos de {kind}, que este projeto não usa.",
   "pre.why.more": "e mais {n}",
   "pre.result_at_limit": "{n} de {total} imagens chegaram ao máximo de {max} detecções, então podem faltar objetos. Aumente \"Máximo de objetos por imagem\" nos ajustes e execute de novo.",
+  "quality.weak": "Atenção: o resultado deste modelo no teste é baixo ({metric} {value}), então a maioria dos rótulos provavelmente está errada. Revise antes de aceitar.",
+  "quality.unknown": "Atenção: este modelo não tem resultado de teste, então sua qualidade é desconhecida. Revise os rótulos antes de aceitar.",
   "pre.model_result": "Resultado deste modelo: {metric} {value}",
   "pre.model_open_vocab": "Vocabulário aberto: o modelo procura cada classe escolhida por um texto, por padrão o nome dela (textos em inglês funcionam melhor).",
   "pre.weights_download": "Os pesos deste modelo (cerca de {size} MB) são baixados na primeira execução e ficam guardados para as próximas.",

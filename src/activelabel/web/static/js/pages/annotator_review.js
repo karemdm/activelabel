@@ -26,6 +26,7 @@ import { createViewKeys } from '../cv/annotator/view_keys.js';
 import { bottomBar, conflictNotice, floatBar, helpDialog, queueList, topBar } from '../cv/annotator/annotator_view.js';
 import { aboveCount, acceptLabels, acceptPlaces, belowCount, HIDE_LOW_KEY, moveScores, nextPending, pendingIndexes, predictionsOf, rejectLabels, REVIEW_FILTERS, reviewPath, rowsOf, savedThreshold, scoreTable, suggestedThreshold, thresholdKey, withMode } from '../cv/annotator/review_queue.js';
 import { decisionBar, predictionsPanel, reviewBar, reviewLook } from '../cv/annotator/review_view.js';
+import { qualityWarnings } from '../cv/common/model_quality.js';
 import { createPointEditor } from '../cv/annotator/shapes/point_editor.js';
 import { createPolygonEditor } from '../cv/annotator/shapes/polygon_editor.js';
 import { samApi } from '../cv/annotator/shapes/sam_api.js';
@@ -84,6 +85,7 @@ function build(root, project, review, scope, back) {
   a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo'), redo: () => travel(a, 'redo'), onQueue: () => toggleQueue(a), goTo: (at) => goTo(a, at) });
   a.bar = reviewBar({ projectId: project.id, models: review.models, origins: a.origins, classes: project.classes, threshold: a.threshold, hideLow: a.hideLow, onModel: (m) => chooseModel(a, m), onClass: (c) => { a.label = c; refresh(a); }, onThreshold: (v) => setThreshold(a, v), onAcceptAll: () => batch(a, 'accept'), onRejectBelow: () => batch(a, 'reject'), onHideLow: (on) => setHideLow(a, on) });
   a.bar.setSuggested(!a.kept && Object.keys(a.suggested).length > 0);
+  a.bar.setWarning(poorModels(a));
   if (project.task === 'segmentation') addSam(a);
   a.decide = decisionBar({ onReject: () => decide(a, 'reject'), onChange: () => setChanging(a, !a.changing), onAccept: () => decide(a, 'accept'), onRefine: a.sam ? () => toggleSam(a, !a.sam.state.on) : undefined });
   a.panel = predictionsPanel({ picker: a.picker.element, onSelect: (place) => { a.selected = place; draw(a); }, onAccept: (place) => decide(a, 'accept', { places: [place] }), onReject: (place) => decide(a, 'reject', { places: [place] }) });
@@ -238,9 +240,18 @@ function edit(a, labels, id) {
   if (id) a.session.save(id, labels);
 }
 
+/** The warning about the model chosen in the bar (or every model of the queue) when its test result is poor or missing (#2489).
+ *  @param {any} a The state.
+ *  @returns {string} The sentence, '' when nothing is wrong. */
+function poorModels(a) {
+  const names = a.model ? [a.model] : Object.keys(a.origins);
+  return qualityWarnings(names.map((m) => [m, a.origins[m]]));
+}
+
 /** Picks the model of the bar; while the person has not chosen a threshold it follows what that model's validation suggested. */
 function chooseModel(a, model) {
   a.model = model;
+  a.bar.setWarning(poorModels(a));
   if (!a.kept) {
     a.threshold = suggestedThreshold(a.suggested, model);
     a.bar.setThreshold(a.threshold);
@@ -372,7 +383,8 @@ async function batch(a, kind) {
     const plan = await api('POST', path, { json: { ...body, dry_run: true } });
     if (!plan.labels) { toast(t('review.none_batch'), 'info'); return; }
     const key = accept ? 'review.confirm_text' : 'review.reject_text';
-    const ok = await confirmDialog({ title: t(accept ? 'review.confirm_title' : 'review.reject_title'), text: tn(key, plan.labels, { score: scoreNum(a.threshold), images: tn('review.n_images', plan.images) }), confirmLabel: t(accept ? 'review.confirm' : 'review.reject_confirm'), danger: !accept, cancelLabel: t('common.cancel') });
+    const warn = accept ? poorModels(a) : '';   // one more line in the question when the model is poor (#2489)
+    const ok = await confirmDialog({ title: t(accept ? 'review.confirm_title' : 'review.reject_title'), text: [tn(key, plan.labels, { score: scoreNum(a.threshold), images: tn('review.n_images', plan.images) }), warn].filter(Boolean).join(' '), confirmLabel: t(accept ? 'review.confirm' : 'review.reject_confirm'), danger: !accept, cancelLabel: t('common.cancel') });
     if (!ok) return;
     const done = await api('POST', path, { json: body });
     if (done.skipped.length) toastError(new Error(tn('review.skipped', done.skipped.length)));
@@ -392,6 +404,7 @@ async function reloadQueue(a, scope) {
   a.total = review.total;
   a.scores = scoreTable(review.scores);
   a.origins = { ...a.origins, ...review.origins };
+  a.bar.setWarning(poorModels(a));
   a.failed.clear();
   a.top.setScope(scope);
   refreshUnsent(a);
