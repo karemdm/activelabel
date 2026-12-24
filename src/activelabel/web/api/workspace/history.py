@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import os
+import threading
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Query
@@ -48,6 +51,60 @@ EventType = Literal[
 PERIOD_DAYS = {"today": 1, "7d": 7, "30d": 30}
 RUN_STATUS = {"done": DONE, "failed": FAILED, "cancelled": "cancelled"}
 StatusFilter = Literal["all", "failed", "done", "stopped"]
+
+#: The runs of each project already read, by runs folder, with the signature of their ``run.json`` (#2583).
+_RUNS_KEPT: dict[Path, tuple[tuple[tuple[str, int, int], ...], list[dict[str, Any]]]] = {}
+_RUNS_LOCK = threading.Lock()
+
+
+def _runs_signature(runs_dir: Path) -> tuple[tuple[str, int, int], ...]:
+    """Name, modification time and size of the ``run.json`` of each run folder (a stat each, no file read).
+
+    Args:
+        runs_dir: The ``runs`` folder of a project.
+
+    Returns:
+        One entry per run folder that has a ``run.json``; empty without the folder.
+    """
+    found = []
+    try:
+        entries = list(os.scandir(runs_dir))
+    except OSError:
+        return ()
+    for entry in entries:
+        try:
+            stat = os.stat(os.path.join(entry.path, "run.json"))
+        except OSError:
+            continue
+        found.append((entry.name, stat.st_mtime_ns, stat.st_size))
+    return tuple(sorted(found))
+
+
+def _runs_of(folder: Path) -> list[dict[str, Any]]:
+    """The runs of a project (``RunStore.list``), read again only when a ``run.json`` changed.
+
+    The history is asked on every page (the failures badge): without this every run of every project was read
+    each time.
+
+    Args:
+        folder: The project folder.
+
+    Returns:
+        The runs, newest first (the list kept: callers only read it).
+
+    Raises:
+        DamagedFile: A ``run.json`` cannot be read.
+    """
+    store = RunStore(folder)
+    signature = _runs_signature(store.dir)
+    with _RUNS_LOCK:
+        kept = _RUNS_KEPT.get(store.dir)
+    if kept is not None and kept[0] == signature:
+        return kept[1]
+    runs = store.list()
+    with _RUNS_LOCK:
+        _RUNS_KEPT[store.dir] = (signature, runs)
+    return runs
 
 
 def _passes_status(event: dict[str, Any], status: str) -> bool:
@@ -124,12 +181,30 @@ def _event(
     }
 
 
-def _project_events(state: AppState, project: Project) -> list[dict[str, Any]]:
+def _sources(event_type: str | None, status: str) -> tuple[bool, bool]:
+    """Whether the filters can keep a training and a data version: a project's files are read only if needed.
+
+    Args:
+        event_type: The type asked for (None for every type).
+        status: The status filter (a version is always ``done`` and only ``all`` keeps it).
+
+    Returns:
+        ``(runs, versions)``: True when that kind of event can pass the filters.
+    """
+    runs = event_type in (None, "training")
+    versions = event_type in (None, "version") and status == "all"
+    return runs, versions
+
+
+def _project_events(
+    state: AppState, project: Project, sources: tuple[bool, bool] = (True, True)
+) -> list[dict[str, Any]]:
     """Finished trainings and data versions saved in a project.
 
     Args:
         state: The shared state of the application.
         project: The project.
+        sources: Whether to read the trainings and the versions (see :func:`_sources`).
 
     Returns:
         The events (a damaged store gives none).
@@ -137,8 +212,9 @@ def _project_events(state: AppState, project: Project) -> list[dict[str, Any]]:
     folder = state.store.dir(project.id)
     events = []
     try:
-        runs = RunStore(folder).list()
-        versions = DatasetStore(folder).versions(stale=False)  # only the dates: no label counts (#1953)
+        runs = _runs_of(folder) if sources[0] else []
+        # only the dates: no label counts (#1953)
+        versions = DatasetStore(folder).versions(stale=False) if sources[1] else []
     except DamagedFile:
         return []
     for run in runs:
@@ -246,9 +322,10 @@ def activity_history(
     """
     projects = {p.id: p for p in state.store.list()}
     events = _job_events(state, projects)
+    sources = _sources(event_type, status)
     for owner in projects.values():
-        if project in (None, owner.id):
-            events.extend(_project_events(state, owner))
+        if project in (None, owner.id) and any(sources):
+            events.extend(_project_events(state, owner, sources))
     since = _since(period)
     kept = [
         e

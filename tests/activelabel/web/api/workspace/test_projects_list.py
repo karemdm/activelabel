@@ -116,3 +116,23 @@ def test_the_summary_is_kept_until_a_file_of_the_project_changes(tmp_path):
     assert client.get("/api/projects", params={"limit": 5}).json()["items"][0]["origin"] == {
         "kind": "example"
     }
+
+
+def test_the_paged_list_brings_the_progress_of_each_project_so_a_row_reads_nothing(tmp_path):
+    """#2583: the table made 3 requests per row (versions, runs, models)."""
+    client, state = seeded(tmp_path, 2)
+    folder = state.store.dir(1)
+    write_json(folder / "runs" / "r1" / "run.json", {"number": 1, "status": "done", "created": "2026-01-01"})
+    write_json(folder / "models" / "m1" / "model.json", {"number": 1, "metric": "map50"})
+    write_json(folder / "models" / "m1" / "results.json", {"val": {"map50": 0.6}})
+    write_json(folder / "models" / "current.json", {"model": 1})
+    items = {item["id"]: item for item in client.get("/api/projects?limit=50").json()["items"]}
+    assert items[1]["progress"] == {
+        "versions": 0,
+        "runs_done": 1,
+        "runs_active": 0,
+        "models": 1,
+        "model": {"number": 1, "metric": "map50", "value": 0.6},
+    }
+    assert items[2]["progress"]["model"] is None
+    assert "progress" not in client.get("/api/projects").json()[0]  # only the paged list carries it

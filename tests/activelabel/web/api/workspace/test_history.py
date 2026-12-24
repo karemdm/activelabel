@@ -141,3 +141,27 @@ def test_a_map_of_the_runner_and_jobs_from_before_a_restart_stay_in_the_history(
     items = restarted.get("/api/activity/history").json()["items"]
     assert [(e["id"], e["type"], e["result"]) for e in items] == [(job_id, "map", {"images": 3})]
     assert items[0]["params"] == {}  # what the job started with, for the details (#1693)
+
+
+def test_a_run_that_changes_is_read_again_and_the_failures_count_reads_no_version(tmp_path, monkeypatch):
+    """#2583: the runs are kept until a run.json changes; a filter that cannot keep a version reads none."""
+    client, state = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "A", "task": "classification"})
+    run = state.store.dir(1) / "runs" / "r1" / "run.json"
+    run.parent.mkdir(parents=True)
+    run.write_text(
+        json.dumps({"number": 1, "status": "done", "created": _ago(0), "finished": _ago(0)}), "utf-8"
+    )
+    url = "/api/activity/history?status=failed&period=today&limit=1"
+    assert client.get(url).json()["total"] == 0
+    time.sleep(0.01)
+    run.write_text(
+        json.dumps({"number": 1, "status": "failed", "created": _ago(0), "finished": _ago(0)}), "utf-8"
+    )
+
+    def no_versions(*_args, **_kwargs):
+        raise AssertionError("the versions are read")
+
+    monkeypatch.setattr("activelabel.datasets.store.DatasetStore.versions", no_versions)
+    assert _ids(client.get(url)) == ["run-1-1"]
+    assert client.get("/api/activity/history?type=import").json()["total"] == 0

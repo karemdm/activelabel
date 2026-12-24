@@ -173,6 +173,7 @@ def overview(
     project_id: int,
     runs_only: bool = False,
     runs: int = Query(RUNS_SHOWN, ge=1, le=MAX_RUNS),
+    unreviewed_only: bool = False,
     state: AppState = STATE,
 ) -> dict[str, Any]:
     """Models that can pre-annotate, tasks with their counts, and the newest runs.
@@ -182,10 +183,13 @@ def overview(
         runs_only: Only the runs (#1810: what the tab asks every few seconds while a run goes, without the
             counts of every image of every task).
         runs: The most runs returned, newest first.
+        unreviewed_only: Only how many images wait for review (#2583: what the Annotate step shows on each
+            visit, without every task and job).
         state: The shared state of the application.
 
     Returns:
-        ``{models, tasks, runs, runs_total}`` (with ``runs_only``: ``{runs, runs_total}``); each model has its
+        ``{models, tasks, runs, runs_total}`` (with ``runs_only``: ``{runs, runs_total}``; with
+        ``unreviewed_only``: ``{unreviewed}``); each model has its
         ``classes`` (``name``, ``in_project``; the targets of a regression model, #712), the ``options`` its
         kind takes (see :func:`activelabel.preannotate.options.schema`) and the confidence its validation
         suggested (``suggested_threshold``, the default confidence; ``None`` without one); ``runs_total`` is
@@ -193,6 +197,8 @@ def overview(
     """
     state.project(project_id)
     project_dir = state.store.dir(project_id)
+    if unreviewed_only:
+        return {"unreviewed": sum(task["unreviewed"] for task in preannotate.task_counts(project_dir))}
     every = [_listed(r) for r in preannotate.PreannotationStore(project_dir).list()]
     history = {"runs": every[:runs], "runs_total": len(every)}
     if runs_only:
