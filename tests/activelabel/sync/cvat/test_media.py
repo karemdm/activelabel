@@ -15,6 +15,7 @@ from cvat_remote_cases import (
 )
 
 from activelabel.sync.contract import ToolError
+from activelabel.sync.cvat.media import on_server
 from activelabel.sync.cvat.remote import CvatRemote
 
 
@@ -64,3 +65,18 @@ def test_video_source_removes_the_temporary_file_on_cancel_and_bad_archive(
     with pytest.raises(KeyboardInterrupt):
         CvatRemote().video_source(SETTINGS, str(tid), tmp_path / "b")
     assert not (tmp_path / "b" / "backup.zip").exists()
+
+
+def test_video_source_downloads_the_backup_from_the_set_up_server_only(cvat: FakeCvat, tmp_path: Any) -> None:
+    tid = video_task(cvat, ["task.json", "data/clip.mp4"])
+    cvat.backup_origin = "http://inner-host:8080"  # the fake answers only on cvat.test: the login stays there
+    found = CvatRemote().video_source(SETTINGS, str(tid), tmp_path / "dl")
+    assert found is not None and found[0].read_bytes() == b"video-bytes"
+    assert ("GET", f"/api/backup/bk{tid}.zip") in [(m, p) for m, p, _ in cvat.calls]
+
+
+def test_on_server_keeps_path_and_query_on_the_set_up_host() -> None:
+    server = "https://cvat.test:8443/cvat"
+    assert on_server(server, "/api/x?a=1") == "https://cvat.test:8443/cvat/api/x?a=1"
+    assert on_server(server, "http://evil.test/api/b.zip?t=2") == "https://cvat.test:8443/api/b.zip?t=2"
+    assert on_server(server, "https://user:pw@evil.test") == "https://cvat.test:8443/"

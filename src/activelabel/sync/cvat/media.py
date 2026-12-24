@@ -6,6 +6,7 @@ import shutil
 import zipfile
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from activelabel.images.video import VIDEO_EXTENSIONS
 from activelabel.jobs.jobs import check_cancelled
@@ -21,6 +22,27 @@ from activelabel.sync.cvat.api import (
     wait_between_checks,
 )
 from activelabel.sync.cvat.remote_base import CvatBase
+
+
+def on_server(server: str, url: str) -> str:
+    """The address of a file CVAT made, always on the server the user set up.
+
+    CVAT answers with the address of the backup it made, and the download sends the user's login with it.
+    A full address naming another host (CVAT behind a proxy names its inner host, a hostile server any
+    host) would get that login, so only its path and query are kept, on the scheme and host of ``server``.
+
+    Args:
+        server: The address of the CVAT server, without a trailing ``/``.
+        url: The address from CVAT, full or starting with ``/``.
+
+    Returns:
+        ``server + url`` for a path, else the path and query of ``url`` on the scheme and host of ``server``.
+    """
+    if url.startswith("/"):
+        return f"{server}{url}"
+    base, found = urlsplit(server), urlsplit(url)
+    query = f"?{found.query}" if found.query else ""
+    return f"{base.scheme}://{base.netloc}{found.path or '/'}{query}"
 
 
 class CvatMedia(CvatBase):
@@ -102,8 +124,7 @@ class CvatMedia(CvatBase):
             wait_between_checks(POLL_INTERVAL)
         if not url:
             raise ToolError("CVAT did not finish the task backup in time.", "cvat_backup_timeout")
-        if url.startswith("/"):
-            url = f"{api.url}{url}"
+        url = on_server(api.url, url)
         dest_dir.mkdir(parents=True, exist_ok=True)
         archive = dest_dir / "backup.zip"
         try:
