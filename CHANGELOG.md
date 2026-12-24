@@ -11,6 +11,10 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ## Unreleased
 
+### Added
+
+- The release workflow publishes the wheel and the sdist to PyPI with Trusted Publishing, after the approval of the draft; `pip install activelabel` is the main way to install (RELEASING.md lists the one-time setup on pypi.org).
+
 ## 0.8.0 - 2026-12-24
 
 ### Added
