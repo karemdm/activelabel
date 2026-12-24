@@ -1295,6 +1295,8 @@
   "jobs.result_sync_plan_none": "Já está sincronizado.",
   "jobs.result_dataset_export_one": "v{version} em {format}: {n} imagem.",
   "jobs.result_dataset_export_other": "v{version} em {format}: {n} imagens.",
+  "jobs.result_dataset_export_labels_one": "v{version} em {format}, só rótulos: {n} imagem.",
+  "jobs.result_dataset_export_labels_other": "v{version} em {format}, só rótulos: {n} imagens.",
   "video.mode_images": "Imagens",
   "video.mode_video": "Vídeo",
   "video.drop_title": "Solte um vídeo aqui",

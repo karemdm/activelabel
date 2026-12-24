@@ -1295,6 +1295,8 @@
   "jobs.result_sync_plan_none": "Already in sync.",
   "jobs.result_dataset_export_one": "v{version} as {format}: {n} image.",
   "jobs.result_dataset_export_other": "v{version} as {format}: {n} images.",
+  "jobs.result_dataset_export_labels_one": "v{version} as {format}, labels only: {n} image.",
+  "jobs.result_dataset_export_labels_other": "v{version} as {format}, labels only: {n} images.",
   "video.mode_images": "Images",
   "video.mode_video": "Video",
   "video.drop_title": "Drop a video here",

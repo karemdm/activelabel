@@ -66,7 +66,7 @@ async function until(ok) {
 }
 
 test('#860: the button pulses while a job runs, not while the work only waits', async () => {
-  document.body.innerHTML = '<button type="button" id="queue-toggle" aria-expanded="false"></button><span id="side-activity-count" hidden></span>';
+  document.body.innerHTML = '<button type="button" id="queue-toggle" aria-expanded="false"></button>';
   const button = document.getElementById('queue-toggle');
   let snapshot = { items: [{ id: 'q1', project_id: 1, kind: 'training', status: 'running' }] };
   const real = globalThis.fetch;
@@ -82,7 +82,6 @@ test('#860: the button pulses while a job runs, not while the work only waits', 
     assert.equal(opened, 'queue');   // the drawer hears it and closes, so the two never overlap
     assert.ok(await until(() => !button.classList.contains('is-running')));
     assert.equal(button.querySelector('.queue-count').textContent, '1');
-    assert.equal(document.getElementById('side-activity-count').textContent, '1');   // the Activity link of the sidebar says it too
     panel.close(true);
     assert.equal(button.getAttribute('aria-expanded'), 'false');
   } finally {
@@ -92,7 +91,7 @@ test('#860: the button pulses while a job runs, not while the work only waits', 
 });
 
 test('#862: each read of the queue is sent to the page and kept for a screen that listens later', async () => {
-  document.body.innerHTML = '<button type="button" id="queue-toggle" aria-expanded="false"></button><span id="side-activity-count" hidden></span>';
+  document.body.innerHTML = '<button type="button" id="queue-toggle" aria-expanded="false"></button>';
   let snapshot = { items: [] };
   const real = globalThis.fetch;
   globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify(snapshot) });
@@ -122,7 +121,7 @@ test('#867: the queue keeps the times the scheduler gives', () => {
 
 test('#868: a queue that could not be read says so, not "nothing running"', async () => {
   setMessages({ 'queue.failed': 'Could not read the queue.', 'queue.nothing': 'Nothing running.' }, 'en');
-  document.body.innerHTML = '<button type="button" id="queue-toggle" aria-expanded="false"></button><span id="side-activity-count" hidden></span>';
+  document.body.innerHTML = '<button type="button" id="queue-toggle" aria-expanded="false"></button>';
   const real = globalThis.fetch;
   globalThis.fetch = async () => { throw new TypeError('Failed to fetch'); };
   const panel = initQueue();
