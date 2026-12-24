@@ -27,21 +27,25 @@ test('#1393: a project is new without images or without any annotation', () => {
   assert.equal(isNewProject(ctx({ active: 5, empty: 2 })), false);
 });
 
-test('#1393: the rows lead to the real tabs and the first one not done is the current one', () => {
+test('#1393: the rows lead to the real tabs and the first one not done and needed is the current one (the map is optional)', () => {
   const rows = checklistRows(ctx({ active: 5 }));
-  assert.deepEqual(rows.map((r) => r.href), ['#images', '#explore/map', '#annotations/rounds']);
+  assert.deepEqual(rows.map((r) => r.href), ['#images', '#explore/map', '#annotations/annotate']);
   assert.deepEqual(rows.map((r) => r.done), [true, false, false]);
   const node = checklistPanel(ctx({ active: 5 }));
-  assert.equal(node.querySelector('.is-current').getAttribute('data-item'), 'explore');
+  assert.equal(node.querySelector('.is-current').getAttribute('data-item'), 'annotate');
   assert.equal(node.querySelectorAll('.btn.primary').length, 1);
-  assert.equal(node.querySelector('.btn.primary').getAttribute('href'), '#explore/map');
+  assert.equal(node.querySelector('.btn.primary').getAttribute('href'), '#annotations/annotate');
+  assert.equal(node.querySelector('.btn.primary').textContent, 'Annotate in the app');
+  assert.equal(node.querySelector('[data-item="explore"] .btn').getAttribute('href'), '#explore/map');
   assert.equal(node.querySelector('[data-item="images"] .ov-check-hint').textContent, '5 images');
-  assert.equal(node.querySelector('[data-item="annotate"] .ov-check-link').getAttribute('href'), '#annotations/annotate');
+  assert.equal(node.querySelector('[data-item="annotate"] .ov-check-link').getAttribute('href'), '#annotations/rounds');
 });
 
 test('#2083: a regression project has no link to the app annotator', () => {
   const rows = checklistRows({ ...ctx({ active: 5 }), project: { task: 'regression', counts: { active: 5 } } });
-  assert.equal(rows.find((r) => r.key === 'annotate').secondary, null);
+  const annotate = rows.find((r) => r.key === 'annotate');
+  assert.equal(annotate.secondary, null);
+  assert.equal(annotate.href, '#annotations/rounds');
 });
 
 test('#1393: a project without images has Add images as its primary', () => {
@@ -61,7 +65,7 @@ test('#1686: "Add images" asks the Images step to open the dialog that adds them
   assert.equal(page.openNewTask, true);
 });
 
-test('#2290: without images only Add images works, and the rows carry the menu numbers', () => {
+test('#2290: without images only Add images works, and the rows are numbered in the order shown', () => {
   const node = checklistPanel(ctx({}));
   assert.equal(node.querySelector('[data-act="check-images"]').getAttribute('href'), '#images');
   for (const key of ['explore', 'annotate']) {
@@ -71,5 +75,5 @@ test('#2290: without images only Add images works, and the rows carry the menu n
     assert.equal(node.querySelector(`[data-item="${key}"] .ov-check-hint`).textContent, 'Add images first.');
   }
   assert.equal(node.querySelector('[data-item="annotate"] .ov-check-link'), null);
-  assert.deepEqual([...node.querySelectorAll('.ov-mark')].map((m) => m.textContent), ['1', '2', '4']);
+  assert.deepEqual([...node.querySelectorAll('.ov-mark')].map((m) => m.textContent), ['1', '2', '3']);
 });
