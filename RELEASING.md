@@ -9,12 +9,6 @@ carries the number of the last tag. The CI accepts a wheel of version `0.0` only
 
 - In **Settings > Environments**, create the environment `release` and add the owner as a required
   reviewer, so the draft release waits for an approval.
-- On [pypi.org](https://pypi.org), so that `pip install activelabel` works, add a **pending publisher** (Trusted
-  Publishing; no API token is created or stored). Sign in, open **Your account > Publishing**, and in
-  *Add a new pending publisher* fill in: PyPI project name `activelabel`, owner `karemdm`, repository name
-  `activelabel`, workflow name `release.yml`, environment name `pypi`. The first upload then creates the project.
-- In **Settings > Environments**, create the environment `pypi` (the workflow job of the same name uses it).
-  Optionally add the owner as a required reviewer.
 
 ## Each release
 
@@ -35,20 +29,21 @@ carries the number of the last tag. The CI accepts a wheel of version `0.0` only
    whole CI on the tagged commit (a red CI stops it before the build), then builds the wheel and the sdist, checks that their
    version is exactly `0.9.0`, installs the wheel on Linux and Windows and starts the server, then
    waits for the approval of the `release` environment and creates a **draft** release with both files
-   and the notes grouped by label (`.github/release.yml`). Once the draft exists, the `pypi` job uploads the
-   same two files to PyPI with Trusted Publishing.
+   and the notes grouped by label (`.github/release.yml`).
 5. **Review the draft** in **Releases**: read the notes, download the wheel and try it in a new virtual
    environment (`python -m pip install "./activelabel-0.9.0-py3-none-any.whl"`, then `activelabel serve`).
-   Publish the draft. The README tells users to run `pip install activelabel`, or to install the wheel of the
-   latest release.
+   Publish the draft.
+6. **Point the install command at the new release.** ActiveLabel is not on PyPI: users install the wheel of the
+   release from its URL, `https://github.com/karemdm/activelabel/releases/download/v0.9.0/activelabel-0.9.0-py3-none-any.whl`.
+   In a pull request replace the previous version in that URL in README.md, docs/GUIA.pt-BR.md and
+   docs/DEVELOPMENT.md (`grep -rn "download/v" README.md docs`). The application builds its own command from the
+   running version, so it needs no edit.
 
 ## When something goes wrong
 
-- **The workflow failed before the draft:** nothing was published (the `pypi` job runs after the draft). Fix the problem on `main`, then move the
+- **The workflow failed before the draft:** nothing was published. Fix the problem on `main`, then move the
   tag to the new commit: `git tag -d v0.9.0`, `git push origin :refs/tags/v0.9.0`, and tag again (step 3).
 - **The draft is wrong:** delete the draft (not published, so nobody saw it) and the tag, then start again.
-- **The `pypi` job failed:** the draft already exists. Check the pending publisher (the four values above must match
-  exactly), then re-run the failed job in the Actions tab. A file uploaded to PyPI can never be replaced.
 - **A published release is wrong:** do not move its tag. Fix it on `main` and release the next patch
   version (v0.9.1).
 

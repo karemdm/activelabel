@@ -36,30 +36,24 @@ a mesma palavra nos dois idiomas, como no CVAT. Os documentos em inglês
 
 ## Instalar
 
-Python 3.12 ou mais novo. Há três formas de instalar; a primeira é a usual.
+Python 3.12 ou mais novo. O ActiveLabel não está no PyPI: um comando `pip` instala o wheel de um release do
+GitHub, sem git e sem conta.
 
-**Pelo PyPI** (para usar):
-
-```bash
-python -m venv .venv
-# Windows: .venv\Scripts\activate    Linux/macOS: source .venv/bin/activate
-python -m pip install activelabel             # o núcleo
-python -m pip install "activelabel[fiftyone]"  # o núcleo mais o FiftyOne
-activelabel serve --open
-```
-
-**A partir do wheel de um release** (o mesmo, a partir de um arquivo): baixe `activelabel-<versão>-py3-none-any.whl` na página
-[Releases](https://github.com/karemdm/activelabel/releases) e, na pasta do arquivo:
+**Pelo wheel do release** (para usar):
 
 ```bash
 python -m venv .venv
 # Windows: .venv\Scripts\activate    Linux/macOS: source .venv/bin/activate
-python -m pip install "./activelabel-<versão>-py3-none-any.whl"            # o núcleo
-python -m pip install "./activelabel-<versão>-py3-none-any.whl[fiftyone]"  # o núcleo mais o FiftyOne
+python -m pip install https://github.com/karemdm/activelabel/releases/download/v0.8.0/activelabel-0.8.0-py3-none-any.whl
+python -m pip install "activelabel[fiftyone] @ https://github.com/karemdm/activelabel/releases/download/v0.8.0/activelabel-0.8.0-py3-none-any.whl"  # no lugar da linha acima: o núcleo mais o FiftyOne
 activelabel serve --open
 ```
 
-**A partir de um clone** (para desenvolver, ou para usar o código mais novo da `main`):
+O comando usa a versão 0.8.0; a página [Releases](https://github.com/karemdm/activelabel/releases) tem a mais
+nova (troque a versão nos dois pontos da URL). O mesmo wheel pode ser baixado e instalado na pasta do arquivo:
+`python -m pip install "./activelabel-0.8.0-py3-none-any.whl"`.
+
+**A partir de um clone** (para desenvolver, ou para usar o código mais novo da `main`; precisa do git):
 
 ```bash
 git clone https://github.com/karemdm/activelabel.git
@@ -787,8 +781,8 @@ o que precisa. Apagar a pasta à mão, com o servidor parado, também funciona.
 #### "O FiftyOne não está instalado" (501 `fiftyone_not_installed`)
 
 *Causa:* o FiftyOne é um extra do pacote; sem
-ele o resto funciona, e o que depende dele avisa. *Solução:* `python -m pip install -e ".[fiftyone]"` (a mensagem
-mostra o comando; *Configurações*, *Componentes instalados*, mostra e copia), e reinicie o servidor.
+ele o resto funciona, e o que depende dele avisa. *Solução:* o comando da mensagem, que aponta para o wheel da versão em uso
+(`python -m pip install "activelabel[fiftyone] @ <URL do wheel>"`; num clone, `python -m pip install -e ".[fiftyone]"`; *Configurações*, *Componentes instalados*, mostra e copia), e reinicie o servidor.
 
 #### O banco do FiftyOne não responde (503 `fiftyone_unavailable`)
 

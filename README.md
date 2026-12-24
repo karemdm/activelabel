@@ -45,30 +45,24 @@ as in CVAT. The full list is in
 
 ## Install
 
-Python 3.12 or newer. There are three ways to install it; the first is the usual one.
+Python 3.12 or newer. ActiveLabel is not on PyPI: one `pip` command installs the wheel of a release from
+GitHub, with no git and no account.
 
-**From PyPI** (to use it):
-
-```bash
-python -m venv .venv
-# Windows: .venv\Scripts\activate    Linux/macOS: source .venv/bin/activate
-python -m pip install activelabel             # the core
-python -m pip install "activelabel[fiftyone]"  # the core plus FiftyOne
-activelabel serve --open
-```
-
-**From a release wheel** (the same, from a file): download `activelabel-<version>-py3-none-any.whl` from the
-[Releases](https://github.com/karemdm/activelabel/releases) page, then, in the folder of the file:
+**From the release wheel** (to use it):
 
 ```bash
 python -m venv .venv
 # Windows: .venv\Scripts\activate    Linux/macOS: source .venv/bin/activate
-python -m pip install "./activelabel-<version>-py3-none-any.whl"            # the core
-python -m pip install "./activelabel-<version>-py3-none-any.whl[fiftyone]"  # the core plus FiftyOne
+python -m pip install https://github.com/karemdm/activelabel/releases/download/v0.8.0/activelabel-0.8.0-py3-none-any.whl
+python -m pip install "activelabel[fiftyone] @ https://github.com/karemdm/activelabel/releases/download/v0.8.0/activelabel-0.8.0-py3-none-any.whl"  # instead of the line above: the core plus FiftyOne
 activelabel serve --open
 ```
 
-**From a clone** (to develop, or to run the newest code of `main`):
+The command names version 0.8.0; the [Releases](https://github.com/karemdm/activelabel/releases) page has the
+newest one (replace the version in both places of the URL). The same wheel can be downloaded and installed from
+the folder of the file: `python -m pip install "./activelabel-0.8.0-py3-none-any.whl"`.
+
+**From a clone** (to develop, or to run the newest code of `main`; it needs git):
 
 ```bash
 git clone https://github.com/karemdm/activelabel.git

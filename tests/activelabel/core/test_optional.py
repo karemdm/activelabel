@@ -79,3 +79,19 @@ def test_the_app_runs_without_fiftyone(tmp_path: Path) -> None:
     )
     assert done.returncode == 0, done.stdout + done.stderr
     assert "LIGHT-OK" in done.stdout
+
+
+def test_install_command_of_a_released_version_points_at_the_wheel_of_that_release() -> None:
+    command = optional.fiftyone_install_command("0.8.0")
+    url = "https://github.com/karemdm/activelabel/releases/download/v0.8.0/activelabel-0.8.0-py3-none-any.whl"
+    assert command == f'pip install "activelabel[fiftyone] @ {url}"'
+    assert "pypi" not in command.lower()
+
+
+@pytest.mark.parametrize("version", ["0.8.1.dev3+g1a2b3c4", "0.0.0+unknown", "0.8", "0.8.0rc1"])
+def test_install_command_of_a_build_that_is_not_a_release_is_the_one_of_a_clone(version: str) -> None:
+    assert optional.fiftyone_install_command(version) == 'pip install -e ".[fiftyone]"'
+
+
+def test_the_install_command_shown_by_the_app_is_built_from_the_running_version() -> None:
+    assert optional.FIFTYONE_INSTALL == optional.fiftyone_install_command(optional.__version__)

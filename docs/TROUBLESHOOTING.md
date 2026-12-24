@@ -206,7 +206,8 @@ time (or the [offline mode](#offline-mode)).
 ### "FiftyOne is not installed" (501 `fiftyone_not_installed`)
 
 - **Cause:** FiftyOne is an extra of the package. Without it everything else works, and what needs it says so.
-- **Fix:** `python -m pip install -e ".[fiftyone]"` (the message shows the command; *Settings*, *Installed parts*,
+- **Fix:** the command of the message, which points at the wheel of the running version
+  (`python -m pip install "activelabel[fiftyone] @ <URL of the wheel>"`; in a clone, `python -m pip install -e ".[fiftyone]"`; *Settings*, *Installed parts*,
   shows and copies it), then restart the server.
 
 ### The FiftyOne database does not respond (503 `fiftyone_unavailable`)
