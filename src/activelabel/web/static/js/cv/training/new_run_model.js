@@ -163,7 +163,7 @@ export function drawModel(state, sizeOnly = false) {
   if (state.shownModel && sizeOnly && !notes.resets) state.modelChanges.textContent = '';
   else if (state.shownModel) {
     const shown = notes.length > 4 ? [...notes.slice(0, 4), t('tr.params_more', { n: notes.length - 4 })] : notes;
-    state.modelChanges.textContent = notes.length ? `${t('tr.chg_title', { model: modelName(m) })} ${shown.join(' · ')}` : t('tr.chg_none', { model: modelName(m) });
+    state.modelChanges.textContent = notes.length ? `${t('tr.chg_title', { model: modelName(m) })} ${shown.join(' · ')}` : '';   // nothing changed: nothing to say
   }
   state.shownModel = m;
   drawCpuWarning(state);

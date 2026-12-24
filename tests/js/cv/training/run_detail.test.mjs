@@ -180,3 +180,12 @@ test('#2273: the actions sit in the header of the run, and the batch is said onc
   assert.ok(chips.some((c) => /10/.test(c)), 'the other settings stay');
   dialog.close();
 });
+
+test('the seed and the deterministic mode are said once, in "Reproducibility"', async () => {
+  const run = { ...RUN, config: { ...RUN.config, params: { epochs: 10, seed: 7, deterministic: false } }, setup: { device: 'cpu', reproducibility: { seed: 7, deterministic: false } } };
+  const { dialog } = await open(run);
+  const chips = [...dialog.querySelectorAll('.tr-chips li')].map((li) => li.textContent);
+  assert.ok(!chips.some((c) => c.startsWith(en['tr.p.seed']) || c.startsWith(en['tr.p.deterministic'])), 'no seed or deterministic chip');
+  assert.ok(chips.some((c) => /10/.test(c)), 'the other settings stay');
+  dialog.close();
+});

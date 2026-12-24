@@ -134,10 +134,10 @@ def environment(model: str | None = None, state: AppState = STATE) -> dict[str, 
         state: The shared state of the application.
 
     Returns:
-        ``{exists, build_mismatch, packages, gpu, devices, default_size}`` (plus ``missing`` and
-        ``install_needed`` with ``model``); ``build_mismatch`` is true when PyTorch is the CPU build and a
-        GPU with a supported CUDA exists (the next run replaces it); ``default_size`` is the model size the
-        dialog proposes first here (``n`` without a GPU,
+        ``{exists, build_mismatch, packages, gpu, devices, default_size}`` (plus ``missing``,
+        ``install_needed``, ``licence`` and ``licence_accepted`` with ``model``); ``build_mismatch`` is
+        true when PyTorch is the CPU build and a GPU with a supported CUDA exists (the next run replaces
+        it); ``default_size`` is the model size the dialog proposes first here (``n`` without a GPU,
         ``s`` on a GPU under 8 GB, ``m`` from 8 GB);
         ``devices`` are the device choices of this computer (``auto``, ``cpu``, ``cuda:N``, ``mps``).
 

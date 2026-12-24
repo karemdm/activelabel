@@ -187,9 +187,12 @@ class WorkerTraining(ProcessRunner):
             log.write(f"resumed after epoch {event.get('epoch')}\n")
             log.flush()
         elif kind == "setup":
-            state["setup"] = {**state.get("setup", {}), **{k: v for k, v in event.items() if k != "event"}}
+            added = {k: v for k, v in event.items() if k != "event"}
+            state["setup"] = {**state.get("setup", {}), **added}
             target.update(setup=dict(state["setup"]))
-            log.write("setup: " + json.dumps(state["setup"]) + "\n")
+            log.write(
+                "setup: " + json.dumps(added) + "\n"
+            )  # only what this event adds: the log says each value once
             log.flush()
         elif kind == "done":
             state["results"] = event.get("results")

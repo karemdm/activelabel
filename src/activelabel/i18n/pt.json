@@ -1802,7 +1802,6 @@
   "tr.params_invalid_other": "{n} valores a corrigir",
   "tr.params_changed": "valores alterados",
   "tr.chg_title": "Ao trocar para {model}:",
-  "tr.chg_none": "Ao trocar para {model}: mesmos hiperparâmetros e padrões.",
   "tr.chg_default": "{p} passou para {v} (padrão)",
   "tr.chg_reset": "{p} voltou a {v} ({old} não vale para este modelo)",
   "tr.chg_new": "{p}: novo parâmetro",

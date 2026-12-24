@@ -183,7 +183,8 @@ def download_env(tmp: Path) -> dict[str, str]:
         tmp: temporary folder of the run.
 
     Returns:
-        Variable names and values (cache folders inside ``tmp``, unbuffered UTF-8 output).
+        Variable names and values (cache folders inside ``tmp``, unbuffered UTF-8 output, no Hugging Face
+        notices that are not errors).
     """
     cache = {
         "TORCH_HOME": tmp / "t",
@@ -199,6 +200,8 @@ def download_env(tmp: Path) -> dict[str, str]:
     out = {k: str(v) for k, v in cache.items()}
     out["PYTHONUNBUFFERED"] = "1"
     out["PYTHONIOENCODING"] = "utf-8"
+    out["HF_HUB_DISABLE_SYMLINKS_WARNING"] = "1"  # Windows without symlinks: a long warning, no failure
+    out["HF_HUB_VERBOSITY"] = "error"  # no "unauthenticated requests" notice in the log of every download
     return out
 
 

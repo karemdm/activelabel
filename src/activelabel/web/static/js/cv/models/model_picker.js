@@ -57,6 +57,12 @@ export function sizeFacts(m) {
  *  has no architecture. torchvision and timm name the same networks differently ("ResNet-18", "ResNet 18"). */
 export const modelName = (m) => (m.arch ? [m.arch, m.variant].filter(Boolean).join(' ') : m.label || m.id);
 
+/** The name of a catalogue model with its family, where runs and models of several families sit together: the
+ *  family tells apart names alike, torchvision's and timm's ResNet 18 (#1766).
+ *  @param {{arch?: string, variant?: string, label?: string, id: string, family?: string}} m The catalogue model.
+ *  @returns {string} "ResNet 18 (timm)"; the name alone for a model without a family. */
+export const modelFullName = (m) => (m.family ? `${modelName(m)} (${tr(`tr.family.${m.family}`, m.family)})` : modelName(m));
+
 /** Parameters (in millions) from which a model is "very large" for a computer without a GPU (#668): ViT-L, the
  *  largest RegNets and EfficientNets. */
 const LARGE_ON_CPU_M = 100;
