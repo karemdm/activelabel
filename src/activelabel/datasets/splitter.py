@@ -575,7 +575,7 @@ def _best_attempt(
             if final is None or _quality(trial, strata, total) < _quality(final, strata, total):
                 final = trial
     if final is None:  # unreachable: the first attempt either returns or raises
-        raise ValueError("No split attempt was made.")
+        raise CodedError("split_no_attempt", "No split attempt was made.")
     return final
 
 

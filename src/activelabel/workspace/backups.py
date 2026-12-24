@@ -58,10 +58,10 @@ def make_backup(project_dir: Path, reason: str = "", keep_names: frozenset[str] 
         The file name of the copy, or an empty string when the project has no ``annotations.json``.
 
     Raises:
-        ValueError: ``reason`` is not one of :data:`REASONS`.
+        CodedError: ``reason`` is not one of :data:`REASONS` (``backup_reason_unknown``).
     """
     if reason and reason not in REASONS:
-        raise ValueError(f"Unknown backup reason: {reason}")
+        raise CodedError("backup_reason_unknown", f"Unknown backup reason: {reason}", reason=reason)
     source = annotations_path(project_dir)
     if not source.exists():
         return ""
