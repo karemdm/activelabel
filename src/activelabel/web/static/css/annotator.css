@@ -21,7 +21,7 @@
 /* the queue: a task picker and, for a task of several jobs, a job picker (#1701); the crumb does not clip their lists */
 .annot-scope { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .annot-scope .ipk { min-width: min(100%, 14ch); }
-.annot-scope .ipk-value { max-width: 22ch; min-width: 8ch; }   /* a narrow bar cuts the name with an ellipsis, never down to one letter (#2488) */
+.annot-scope .ipk-value { max-width: clamp(22ch, 18vw, 40ch); min-width: 8ch; }   /* a narrow bar cuts the name with an ellipsis, never down to one letter (#2488); a wide one shows more of it */
 .annot-scope .ipk-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* named for screen readers; the value has the room */
 .annot-scope .ipk[hidden] { display: none; }
 .annot-project { overflow: hidden; text-overflow: ellipsis; max-width: 24ch; color: var(--text-primary); font-weight: 600; }

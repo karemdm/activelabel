@@ -118,6 +118,18 @@ test('the model list is short and the result of the chosen model is said under i
   pre.node.remove();
 });
 
+test('#2489: a model with a poor test result says the warning, with its result, in place of the plain result', async () => {
+  setMessages({ 'md.current': 'Current', 'pre.model_result': 'Result of this model: {metric} {value}', 'tr.metric.map50_95': 'mAP50-95', 'quality.weak': 'Low test result ({metric} {value})' }, 'en');
+  const model = { number: 1, supported: true, current: true, label: 'YOLO26n', kind: 'detection', metric: 'map50_95', value: 0.12, options: [], classes: [] };
+  const pre = preannotateBlock({ projectId: 5 }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {} });
+  document.body.appendChild(pre.node);
+  await withApi({ models: [model], runs: [] }, () => pre.load());
+  assert.equal(pre.node.querySelector('#pre-model-detail'), null, 'the result is said once');
+  assert.equal(pre.node.querySelector('#pre-model-quality').textContent, 'Low test result (mAP50-95 0.120)');
+  assert.match(pre.node.querySelector('#pre-model').getAttribute('aria-describedby'), /pre-model-quality/);
+  pre.node.remove();
+});
+
 test('#342: without a saved model the empty state offers Models only when the catalogue has public models for the project', async () => {
   setMessages({ 'pre.no_models': 'Save a model or add a public one', 'pre.no_models_train': 'Train a model and save it', 'pre.go_models': 'Go to Models', 'md.go_training': 'Go to Training' }, 'en');
   for (const [catalogue, text, link] of [[[], 'Train a model and save it', '#training'], [[{ id: 'p1' }], 'Save a model or add a public one', '#models']]) {
@@ -451,7 +463,7 @@ test('#1811: the keypoint sentence is only in the test-time augmentation hint of
 
 test('#1807: "Accept as they are" asks, gives the keyboard to the confirming button, and posts the accept even when the tab is drawn again meanwhile', async () => {
   setMessages({ 'pre.accept': 'Accept as they are', 'pre.accept_title': 'Accept the pre-annotations of {task}?', 'pre.accept_text_one': '{n} image', 'pre.accept_text_other': '{n} images', 'pre.accepted_other': '{n} accepted', 'pre.reject': 'Reject', 'common.cancel': 'Cancel', 'common.close': 'Close' }, 'en');
-  const model = { number: 1, supported: true, current: true, label: 'SSD', task_kind: 'detection', options: [], classes: [{ name: 'cat', in_project: true }] };
+  const model = { number: 1, supported: true, current: true, label: 'SSD', task_kind: 'detection', metric: 'map50_95', value: 0.6, options: [], classes: [{ name: 'cat', in_project: true }] };
   const task = { id: 7, name: 'T7', images: 3, unlabeled: 0, unreviewed: 3, models: ['m1'] };
   const answer = { models: [model], tasks: [task], runs: [], accepted: 3 };
   const posts = [];

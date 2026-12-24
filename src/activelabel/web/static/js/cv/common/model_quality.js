@@ -3,8 +3,9 @@
 import { fmtMetric, t } from '../../shell/i18n.js';
 import { metricName } from './names.js';
 
-/** Metrics where a lower value is better: no fixed limit tells a poor one from a good one. */
-const ERROR_METRICS = ['loss', 'mae', 'rmse'];
+/** Metrics where a lower value is better: the loss and the error metrics (catalog.LOWER_IS_BETTER, #619); no fixed
+ *  limit tells a poor one from a good one. */
+export const LOWER_IS_BETTER = ['loss', 'mae', 'rmse'];
 /** A score under this is poor for the metrics that go from 0 to 1 (mAP, accuracy, F1, mIoU, R2). */
 export const WEAK_BELOW = 0.3;
 
@@ -16,7 +17,7 @@ export const WEAK_BELOW = 0.3;
 export function modelQuality(model) {
   if (!model) return null;
   if (typeof model.value !== 'number' || !model.metric) return 'unknown';
-  if (ERROR_METRICS.includes(model.metric)) return null;
+  if (LOWER_IS_BETTER.includes(model.metric)) return null;
   return model.value < WEAK_BELOW ? 'weak' : null;
 }
 

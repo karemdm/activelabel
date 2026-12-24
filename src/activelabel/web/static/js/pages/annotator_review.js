@@ -15,6 +15,7 @@ import { confirmDialog, openModal } from '../shell/dialogs.js';
 import { el, fill } from '../shell/dom.js';
 import { createHotkeys } from '../shell/hotkeys.js';
 import { num, scoreNum, t, tn } from '../shell/i18n.js';
+import { onLanguage } from '../shell/language.js';
 import { toast, toastError } from '../shell/toast.js';
 import { createClassPicker, readRecent, rememberClass } from '../cv/annotator/class_picker.js';
 import { createLabelCanvas } from '../cv/annotator/label_canvas.js';
@@ -74,7 +75,7 @@ export const loadReview = (projectId, scope, offset = 0) => api('GET', reviewPat
  */
 function build(root, project, review, scope, back) {
   const kept = savedThreshold(project.id);
-  const a = /** @type {any} */ ({ project, items: review.items, total: review.total, scores: scoreTable(review.scores), loads: 0, scope: { task: scope.task, job: scope.job, round: scope.round, ids: scope.ids }, at: 0, filter: 'todo', model: '', label: '', threshold: kept ?? suggestedThreshold(review.suggested, ''), kept: kept !== null, suggested: review.suggested ?? {}, origins: review.origins ?? {}, hideLow: readItem(`${HIDE_LOW_KEY}:${project.id}`) === 'on', selected: null, labels: [], failed: new Set(), changing: false });
+  const a = /** @type {any} */ ({ project, items: review.items, total: review.total, scores: scoreTable(review.scores), loads: 0, scope: { task: scope.task, job: scope.job, round: scope.round, ids: scope.ids }, at: 0, filter: 'todo', model: '', label: '', threshold: kept ?? suggestedThreshold(review.suggested, ''), kept: kept !== null, suggested: review.suggested ?? {}, origins: review.origins ?? {}, models: review.models, hideLow: readItem(`${HIDE_LOW_KEY}:${project.id}`) === 'on', selected: null, labels: [], failed: new Set(), changing: false });
   a.session = makeSession(a);
   a.canvas = createLabelCanvas({ onZoom: (zoom) => { a.float.setZoom(zoom); a.shapes?.setZoom(zoom); } });
   const editor = { canvas: a.canvas, classes: project.classes, colors: () => project.class_colors, onChange: (/** @type {any[]} */ labels, /** @type {string|null} */ id) => edit(a, labels, id), onSelect: (/** @type {number|null} */ place) => selectFromCanvas(a, place), look: (/** @type {any} */ lb) => reviewLook(lb, a.threshold) };
@@ -86,6 +87,7 @@ function build(root, project, review, scope, back) {
   a.bar = reviewBar({ projectId: project.id, models: review.models, origins: a.origins, classes: project.classes, threshold: a.threshold, hideLow: a.hideLow, onModel: (m) => chooseModel(a, m), onClass: (c) => { a.label = c; refresh(a); }, onThreshold: (v) => setThreshold(a, v), onAcceptAll: () => batch(a, 'accept'), onRejectBelow: () => batch(a, 'reject'), onHideLow: (on) => setHideLow(a, on) });
   a.bar.setSuggested(!a.kept && Object.keys(a.suggested).length > 0);
   a.bar.setWarning(poorModels(a));
+  onLanguage(a.bar.element, () => a.bar.setWarning(poorModels(a)));   // the metric name inside the sentence is not swapped in place
   if (project.task === 'segmentation') addSam(a);
   a.decide = decisionBar({ onReject: () => decide(a, 'reject'), onChange: () => setChanging(a, !a.changing), onAccept: () => decide(a, 'accept'), onRefine: a.sam ? () => toggleSam(a, !a.sam.state.on) : undefined });
   a.panel = predictionsPanel({ picker: a.picker.element, onSelect: (place) => { a.selected = place; draw(a); }, onAccept: (place) => decide(a, 'accept', { places: [place] }), onReject: (place) => decide(a, 'reject', { places: [place] }) });
@@ -240,11 +242,11 @@ function edit(a, labels, id) {
   if (id) a.session.save(id, labels);
 }
 
-/** The warning about the model chosen in the bar (or every model of the queue) when its test result is poor or missing (#2489).
+/** The warning about the model chosen in the bar (or every model of the queue now) when its test result is poor or missing (#2489).
  *  @param {any} a The state.
  *  @returns {string} The sentence, '' when nothing is wrong. */
 function poorModels(a) {
-  const names = a.model ? [a.model] : Object.keys(a.origins);
+  const names = a.model ? [a.model] : a.models;
   return qualityWarnings(names.map((m) => [m, a.origins[m]]));
 }
 
@@ -383,8 +385,8 @@ async function batch(a, kind) {
     const plan = await api('POST', path, { json: { ...body, dry_run: true } });
     if (!plan.labels) { toast(t('review.none_batch'), 'info'); return; }
     const key = accept ? 'review.confirm_text' : 'review.reject_text';
-    const warn = accept ? poorModels(a) : '';   // one more line in the question when the model is poor (#2489)
-    const ok = await confirmDialog({ title: t(accept ? 'review.confirm_title' : 'review.reject_title'), text: [tn(key, plan.labels, { score: scoreNum(a.threshold), images: tn('review.n_images', plan.images) }), warn].filter(Boolean).join(' '), confirmLabel: t(accept ? 'review.confirm' : 'review.reject_confirm'), danger: !accept, cancelLabel: t('common.cancel') });
+    const warn = accept ? poorModels(a) : '';   // said under the question when the model is poor (#2489)
+    const ok = await confirmDialog({ title: t(accept ? 'review.confirm_title' : 'review.reject_title'), text: tn(key, plan.labels, { score: scoreNum(a.threshold), images: tn('review.n_images', plan.images) }), warning: warn, confirmLabel: t(accept ? 'review.confirm' : 'review.reject_confirm'), danger: !accept, cancelLabel: t('common.cancel') });
     if (!ok) return;
     const done = await api('POST', path, { json: body });
     if (done.skipped.length) toastError(new Error(tn('review.skipped', done.skipped.length)));
@@ -404,6 +406,8 @@ async function reloadQueue(a, scope) {
   a.total = review.total;
   a.scores = scoreTable(review.scores);
   a.origins = { ...a.origins, ...review.origins };
+  a.models = review.models;
+  a.model = a.bar.setModels(review.models, a.origins);   // another task may have other models: a model gone from the queue is no longer chosen
   a.bar.setWarning(poorModels(a));
   a.failed.clear();
   a.top.setScope(scope);

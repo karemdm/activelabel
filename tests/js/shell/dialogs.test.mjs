@@ -86,6 +86,21 @@ test('confirmDialog names the typed field and its complaint when asked to (#2367
   assert.equal(await pending, false);
 });
 
+test('confirmDialog says a warning in a paragraph of its own under the explanation, and nothing without one (#2489)', async () => {
+  const pending = confirmDialog({ title: 'Accept all', text: 'Accept 5 labels?', warning: 'Low test result.', confirmLabel: 'Accept', danger: false });
+  const dlg = document.querySelector('dialog[aria-label="Accept all"]');
+  const paragraphs = [...dlg.querySelectorAll('p')];
+  assert.deepEqual(paragraphs.map((p) => [p.textContent, p.className]), [['Accept 5 labels?', ''], ['Low test result.', 'model-warning']]);
+  assert.equal(document.activeElement.textContent, 'Cancel', 'a warned question: Enter does not accept');
+  dlg.close('cancel');
+  assert.equal(await pending, false);
+  const plain = confirmDialog({ title: 'Accept some', text: 'Accept 2 labels?', confirmLabel: 'Accept', danger: false });
+  const other = document.querySelector('dialog[aria-label="Accept some"]');
+  assert.equal(other.querySelector('.model-warning'), null);
+  other.close('cancel');
+  assert.equal(await plain, false);
+});
+
 test('confirmDialog with requireText enables its button only for the exact text', async () => {
   const pending = confirmDialog({ title: 'Delete', text: 'Sure?', confirmLabel: 'Delete', requireText: 'cats' });
   const dlg = document.querySelector('dialog[aria-label="Delete"]');

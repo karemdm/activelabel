@@ -329,6 +329,8 @@ const openQuestions = new Map();
  * @param {object} options The question.
  * @param {string} options.title The heading.
  * @param {string} options.text The explanation.
+ * @param {string} [options.warning] A warning said under the explanation, in the warning colour (none when empty); with one,
+ *   Cancel has the focus, as for a destructive question.
  * @param {string} options.confirmLabel The text of the confirming button.
  * @param {boolean} [options.danger] Whether the confirming button is the red one (default true).
  * @param {string|null} [options.requireText] A text the person must type before confirming (for a deletion).
@@ -342,7 +344,7 @@ const openQuestions = new Map();
  *   with that error.
  * @returns {Promise<boolean>} True when confirmed (and `work` finished), false when cancelled or closed.
  */
-export function confirmDialog({ title, text, confirmLabel, danger = true, requireText = null, typing = null, cancelLabel = null, work = null }) {
+export function confirmDialog({ title, text, warning = '', confirmLabel, danger = true, requireText = null, typing = null, cancelLabel = null, work = null }) {
   const key = `${title}\n${text}`;
   const existing = openQuestions.get(key);
   if (existing && existing.isConnected) return Promise.resolve(false);   // a dialog taken out of the page without closing is not open any more
@@ -364,6 +366,7 @@ export function confirmDialog({ title, text, confirmLabel, danger = true, requir
     const form = el('form', { method: 'dialog', class: 'dialog-body' },
       el('h2', null, title),
       el('p', null, text),
+      warning ? el('p', { class: 'model-warning' }, warning) : null,
       input,
       input ? mismatch : null,
       el('div', { class: 'form-actions' },
@@ -401,6 +404,6 @@ export function confirmDialog({ title, text, confirmLabel, danger = true, requir
     if (Observer) new Observer(settle).observe(dlg, { attributes: true, attributeFilter: ['open'] });
     document.body.appendChild(dlg);
     openModal(dlg);
-    (input || (danger ? cancelBtn : okBtn)).focus();  // a destructive answer is never the one Enter gives
+    (input || (danger || warning ? cancelBtn : okBtn)).focus();  // a destructive or warned answer is never the one Enter gives
   });
 }

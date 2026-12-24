@@ -29,6 +29,7 @@ test('#1419: the top bar shows the progress and the save state, with Try again o
   assert.match(bar.element.textContent, /31 labeled/);
   assert.equal(bar.element.querySelector('[role="progressbar"]').getAttribute('aria-valuenow'), '26');
   assert.equal(bar.element.querySelector('.annot-back').getAttribute('href'), '/projects/1#images');
+  assert.equal(bar.element.querySelector('.annot-project').title, 'Cats', 'a long project name cut by the bar is read whole on hover');
   bar.setSave('saved');
   assert.equal(bar.element.querySelector('.annot-save').textContent, 'Saved');
   assert.equal(bar.element.querySelector('.annot-retry').hidden, true);

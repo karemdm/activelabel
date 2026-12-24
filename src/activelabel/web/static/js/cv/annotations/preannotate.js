@@ -252,7 +252,7 @@ async function cancel(block, run) {
 async function acceptTask(block, task) {
   const cards = (task.models || []).map((m) => [m, (block.data.models || []).find((c) => `m${c.number}` === m && !c.public)]);
   const warn = qualityWarnings(cards.filter(([, c]) => c));   // one more line when a model of these labels is poor (#2489)
-  const ok = await confirmDialog({ title: t('pre.accept_title', { task: task.name }), text: [tn(tk(block, 'pre.accept_text'), task.unreviewed), warn].filter(Boolean).join(' '), confirmLabel: t('pre.accept'), danger: false });
+  const ok = await confirmDialog({ title: t('pre.accept_title', { task: task.name }), text: tn(tk(block, 'pre.accept_text'), task.unreviewed), warning: warn, confirmLabel: t('pre.accept'), danger: false });
   if (!ok) return;
   try {
     const r = await api('POST', `/projects/${block.projectId}/preannotations/accept`, { json: { task: task.id } });
@@ -293,7 +293,8 @@ function formBlock(block) {
   const running = (block.data.runs || []).find(isActiveJob);
   /* a saved model that cannot pre-annotate this project is listed, disabled, and says why (#1809) */
   const gone = (block.data.models || []).filter((m) => m.why_not);
-  const modelSel = el('select', { id: 'pre-model', class: 'tr-select', 'aria-describedby': [model && model.value != null ? 'pre-model-detail' : null, model && model.open_vocabulary ? 'pre-model-open' : null, ...weightsNotes(model, block.environment).map((_, i) => `pre-model-weights-${i}`), gone.length ? 'pre-model-hint' : null].filter(Boolean).join(' ') || null, onchange: (e) => { block.form.model = Number(e.target.value); block.form.query = ''; draw(block, true); } },
+  const warning = model && !model.public ? qualityWarning(model) : '';
+  const modelSel = el('select', { id: 'pre-model', class: 'tr-select', 'aria-describedby': [warning ? 'pre-model-quality' : model && model.value != null ? 'pre-model-detail' : null, model && model.open_vocabulary ? 'pre-model-open' : null, ...weightsNotes(model, block.environment).map((_, i) => `pre-model-weights-${i}`), gone.length ? 'pre-model-hint' : null].filter(Boolean).join(' ') || null, onchange: (e) => { block.form.model = Number(e.target.value); block.form.query = ''; draw(block, true); } },
     ...models.map((m) => el('option', { value: String(m.number), selected: m.number === block.form.model },
       modelOptionText(m))),
     ...gone.map((m) => el('option', { value: String(m.number), disabled: true }, `m${m.number} · ${m.label} · ${t('pre.model_missing')}`)));
@@ -319,9 +320,9 @@ function formBlock(block) {
     el('p', { class: 'muted' }, t(tk(block, 'pre.form_intro'))),
     el('div', { class: 'pre-form' },
       el('div', { class: 'field' }, el('label', { for: 'pre-model' }, t('pre.model')), modelSel,
-        model && model.value != null ? el('p', { class: 'hint', id: 'pre-model-detail' }, t('pre.model_result', { metric: metricName(model.metric), value: fmtMetric(model.value) })) : null,
-        /* a model with a poor or missing test result: its labels need a close look (#2489) */
-        model && !model.public && qualityWarning(model) ? el('p', { class: 'hint model-warning', id: 'pre-model-quality', role: 'status' }, qualityWarning(model)) : null,
+        /* a model with a poor or missing test result: the warning, which says the result, in place of the plain result (#2489) */
+        warning ? el('p', { class: 'hint model-warning', id: 'pre-model-quality', role: 'status' }, warning)
+          : model && model.value != null ? el('p', { class: 'hint', id: 'pre-model-detail' }, t('pre.model_result', { metric: metricName(model.metric), value: fmtMetric(model.value) })) : null,
         /* an open-vocabulary model (#625) looks for the chosen classes by their names */
         model && model.open_vocabulary ? el('p', { class: 'hint', id: 'pre-model-open' }, t('pre.model_open_vocab')) : null,
         /* what a public model downloads and installs the first time, before it starts (#1809) */
