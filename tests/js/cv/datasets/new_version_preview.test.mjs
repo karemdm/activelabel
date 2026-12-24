@@ -32,16 +32,22 @@ test('drawReport fills the preview box with the table and the sizes', () => {
 const ITEMS = [{ key: 'train', label: 'Train', n: 30, cls: 'train' }, { key: 'val', label: 'Validation', n: 15, cls: 'val' }, { key: 'test', label: 'Test', n: 15, cls: 'test' }];
 
 /** Draws the preview of a split with these class counts and warnings, and returns the box. */
-function previewOf(stats, warnings = [], items = ITEMS) {
+function previewOf(stats, warnings = [], items = ITEMS, leaks = null) {
   const previewBox = document.createElement('div');
   const host = { step: { projectId: 1, ctx: { project: { task: 'detection', capabilities: CAPABILITIES.detection } } }, cls: false, previewBox, allowBox: document.createElement('input') };
-  drawReport(host, { options: {}, stats, warnings, leaks: null }, { train: 30, val: 15, test: 15 }, items);
+  drawReport(host, { options: {}, stats, warnings, leaks }, { train: 30, val: 15, test: 15 }, items);
   return previewBox;
 }
 test('the preview says how many images of the tasks stay out, next to the count (#2522)', () => {
   const box = previewOf({}, [{ code: 'unlabelled_left_out', images: 19 }]);
   assert.match(box.querySelector('h3 + p').textContent, /19 images of the chosen tasks stay out/);
   assert.equal(previewOf({}, []).querySelector('h3 + p'), null);
+});
+
+test('each fact is said once: the left-out images above the table, the unchecked duplicates by the leak report (#2578)', () => {
+  const box = previewOf({}, [{ code: 'unlabelled_left_out', images: 19 }, { code: 'unreviewed_left_out', images: 2 }, { code: 'no_curation' }], ITEMS, { pairs: 0, checked: ['exact'] });
+  assert.equal(box.querySelectorAll('.ds-warns li').length, 0);
+  assert.match(box.querySelector('h3 + p').textContent, /21 images of the chosen tasks stay out/);
 });
 
 test('the class table header says what its percentages are a share of (#2522)', () => {
