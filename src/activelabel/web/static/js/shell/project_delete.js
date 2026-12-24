@@ -1,6 +1,6 @@
 // @ts-check
 /* Deleting a project (#1826), from the list of projects and from its settings: first what goes with it and
- * whether an activity blocks it, then the name to type, then the request inside the dialog. The project goes to the
+ * whether an activity blocks it, then the request inside the dialog. The project goes to the
  * trash (#1911): the next page offers Undo (shell/trash_undo.js). */
 import { api } from './api.js';
 import { jobName } from './activity_format.js';
@@ -22,13 +22,12 @@ const ITEMS = [
  * @returns {string} The text.
  */
 export function deleteText(name, impact) {
-  const ask = t('delete.type_to_confirm');
-  if (!impact) return `${t('delete.text', { name })} ${ask}`;
+  if (!impact) return t('delete.text', { name });
   const items = ITEMS.filter(([field]) => impact[field] > 0).map(([field, key]) => tn(key, impact[field]));
   if (impact.fiftyone) items.push(t('delete.n_fiftyone'));
   const what = items.length ? t('delete.text_impact', { name, items: items.join(', '), size: fmtBytes(impact.bytes || 0) }) : t('delete.text_empty', { name });
   const zips = impact.exports > 0 ? `${tn('delete.n_exports_removed', impact.exports)} ` : '';
-  return `${what} ${zips}${ask}`;
+  return `${what} ${zips}`.trim();
 }
 
 /**
@@ -58,7 +57,7 @@ export async function confirmDeleteProject(project) {
   try { impact = await api('GET', `/projects/${project.id}/delete-impact`); } catch { /* the plain question still works */ }
   if (impact && impact.busy) { await explainBusy(impact.busy); return false; }
   return confirmDialog({
-    title: t('delete.title'), text: deleteText(project.name, impact), confirmLabel: t('delete.confirm'), requireText: project.name,
+    title: t('delete.title'), text: deleteText(project.name, impact), confirmLabel: t('delete.confirm'),   // the name is typed only to delete for good (#2367)
     work: async () => {
       const answer = await api('DELETE', `/projects/${project.id}`, { json: { confirm_name: project.name } });
       if (answer && answer.trash) rememberDeleted({ trash: answer.trash, name: project.name, next: project.next });

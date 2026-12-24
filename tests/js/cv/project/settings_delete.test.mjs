@@ -18,7 +18,7 @@ setMessages({ 'ps.nav_delete': 'Delete project', 'project.danger_text': 'Deletin
 
 const dialogs = () => [...document.querySelectorAll('dialog')];
 
-test('the section is a danger panel with the button; nothing is sent until the name is typed', async () => {
+test('the section is a danger panel with the button; the Trash question has no name to type (#2367)', async () => {
   const real = globalThis.fetch;
   const sent = [];
   globalThis.fetch = async (url, init = {}) => { if (init.method && init.method !== 'GET') sent.push(`${init.method} ${url} ${init.body || ''}`); /* the read of what goes with the project is not a change */ return { ok: true, status: 200, text: async () => '{}' }; };
@@ -32,12 +32,7 @@ test('the section is a danger panel with the button; nothing is sent until the n
     await wait();
     const dialog = dialogs().find((d) => d.textContent.includes('Delete this project?'));
     assert.ok(dialog, 'the question opens');
-    const input = dialog.querySelector('input');
-    const confirm = [...dialog.querySelectorAll('button')].find((b) => b.textContent === 'Delete it');
-    assert.equal(confirm.disabled, true, 'the button waits for the name');
-    input.value = 'birds';
-    input.dispatchEvent(new window.Event('input'));
-    assert.equal(confirm.disabled, true, 'the letter case counts');
+    assert.equal(dialog.querySelector('input'), null);
     assert.deepEqual(sent, []);
     [...dialog.querySelectorAll('button')].find((b) => b.textContent === 'Cancel').click();
     await wait();
@@ -46,7 +41,7 @@ test('the section is a danger panel with the button; nothing is sent until the n
   } finally { globalThis.fetch = real; dialogs().forEach((d) => d.remove()); }
 });
 
-test('the exact name sends one DELETE with the name', async () => {
+test('confirming sends one DELETE with the name of the project', async () => {
   const real = globalThis.fetch;
   const sent = [];
   globalThis.fetch = async (url, init = {}) => { if (init.method && init.method !== 'GET') sent.push(`${init.method} ${url} ${init.body || ''}`); /* the read of what goes with the project is not a change */ return { ok: true, status: 200, text: async () => '{}' }; };
@@ -56,9 +51,6 @@ test('the exact name sends one DELETE with the name', async () => {
     section.querySelector('#ps-delete').click();
     await wait();
     const dialog = dialogs().find((d) => d.textContent.includes('Delete this project?'));
-    const input = dialog.querySelector('input');
-    input.value = 'Birds';
-    input.dispatchEvent(new window.Event('input'));
     const confirm = [...dialog.querySelectorAll('button')].find((b) => b.textContent === 'Delete it');
     assert.equal(confirm.disabled, false);
     dialog.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));   // what the submit button of the form does: the request runs inside the dialog
