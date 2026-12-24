@@ -18,7 +18,8 @@
   .bars li { grid-template-columns: 90px 1fr 3rem; }
   .toolbar { top: var(--topbar-h); flex-wrap: nowrap; overflow-x: auto; }
   .toolbar > * { flex: none; white-space: nowrap; }
-  .cur-select-hint { display: none; }
+  .cur-main .toolbar { flex-wrap: wrap; }   /* its scope and selection line takes a line of its own (#2636) */
+  .cur-main .toolbar .sel-line { flex: 1 0 100%; white-space: normal; }
   .btn, .chip-btn, .tab, .icon-btn, select, .lang-switch a { min-height: 44px; }
   .btn.small { min-height: 44px; }
   .toast .icon-btn { min-height: 0; }
