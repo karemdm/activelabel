@@ -52,8 +52,9 @@ TILE_OPTIONS = ("tile_size", "tile_overlap", "tile_full_image")
 TTA_KINDS = ("classification", "detection", "keypoints", "instance", "semantic")
 #: Kinds of model without inference parameters: a regression model predicts a value per target, no confidence.
 NO_OPTIONS = ("regression",)
-#: Default minimum confidence: a classifier's top class needs more than a detector's box.
-CONFIDENCE_DEFAULTS = {"classification": 0.5}
+#: Default minimum confidence of every kind. A classifier's top class is only a suggestion to review, and the
+#: scores of a model trained on few images sit just above chance (about 0.3 among four classes): a higher bar
+#: would leave every image without a label.
 CONFIDENCE_DEFAULT = 0.25
 #: Default minimum confidence of an open-vocabulary model: a text scores lower than a trained class.
 CONFIDENCE_OPEN_VOCABULARY = 0.1
@@ -142,7 +143,6 @@ def trained_tiles(card: dict[str, Any]) -> dict[str, Any] | None:
 
 def default_of(
     spec: OptionSpec,
-    kind: str,
     suggested: float | None = None,
     trained: dict[str, Any] | None = None,
     open_vocabulary: bool = False,
@@ -151,21 +151,21 @@ def default_of(
 
     Args:
         spec: the parameter.
-        kind: the kind of model.
         suggested: the confidence the model's validation suggested (:func:`suggested_confidence`), if any.
         trained: the tiles the model was trained on (:func:`trained_tiles`), if any.
         open_vocabulary: whether the model looks for classes by a text (#1809).
 
     Returns:
         The default value: for the confidence, the suggestion when there is one, else a lower one for an
-        open-vocabulary model; for the tile size and overlap, those of the training when it was made on tiles.
+        open-vocabulary model and :data:`CONFIDENCE_DEFAULT` for the others; for the tile size and overlap,
+        those of the training when it was made on tiles.
     """
     if spec.name == "confidence":
         if suggested is not None:
             return suggested
         if open_vocabulary:
             return CONFIDENCE_OPEN_VOCABULARY
-        return CONFIDENCE_DEFAULTS.get(kind, CONFIDENCE_DEFAULT)
+        return CONFIDENCE_DEFAULT
     if trained and spec.name in trained:
         return trained[spec.name]
     return spec.default
@@ -210,7 +210,7 @@ def schema(
         option: dict[str, Any] = {
             "name": s.name,
             "type": s.type,
-            "default": default_of(s, kind, suggested, trained, open_vocabulary),
+            "default": default_of(s, suggested, trained, open_vocabulary),
             "min": s.minimum,
             "max": s.maximum,
             "step": s.step,
@@ -301,7 +301,7 @@ def resolve(
     return {
         s.name: _check(s, given[s.name])
         if s.name in given
-        else default_of(s, kind, suggested, trained, open_vocabulary)
+        else default_of(s, suggested, trained, open_vocabulary)
         for s in specs
     }
 

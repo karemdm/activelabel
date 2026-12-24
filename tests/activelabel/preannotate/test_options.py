@@ -59,8 +59,9 @@ def test_the_schema_describes_every_parameter() -> None:
                 assert option["min"] <= option["default"] <= option["max"] and option["step"] > 0
 
 
-def test_the_default_confidence_depends_on_the_kind() -> None:
-    assert po.resolve("classification", None)["confidence"] == 0.5
+def test_the_default_confidence_is_low_for_every_kind() -> None:
+    """A classifier's scores sit just above chance when trained on few images: 0.5 left every image empty."""
+    assert po.resolve("classification", None)["confidence"] == 0.25
     assert po.resolve("detection", {})["confidence"] == 0.25
 
 
