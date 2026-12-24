@@ -123,3 +123,11 @@ test('#2201: a placeholder holds what the person wrote, so a name equal to an in
   assert.equal(toPt('Size Small of Small'), 'Tamanho Small de Small');
   assert.equal(toPt('Finding: Small'), 'Achado: Pequena');
 });
+
+test('the theme switch of the settings ("Light", "Dark", "System") keeps its own words when the language changes', () => {
+  const en = { 'tr.opt.light': 'Light', 'settings.theme_light': 'Light', 'issue.dark': 'Dark', 'settings.theme_dark': 'Dark', 'tr.repro_platform': 'System', 'settings.theme_system': 'System' };
+  const pt = { 'tr.opt.light': 'Leve', 'settings.theme_light': 'Claro', 'issue.dark': 'Escuras', 'settings.theme_dark': 'Escuro', 'tr.repro_platform': 'Sistema', 'settings.theme_system': 'Do sistema' };
+  document.body.innerHTML = '<div class="seg"><label for="set-theme-light">Light</label><label for="set-theme-dark">Dark</label><label for="set-theme-system">System</label></div>';
+  retranslate(document.body, makeTranslator(en, pt, 'en', 'pt-BR'));
+  assert.deepEqual([...document.querySelectorAll('label')].map((l) => l.textContent), ['Claro', 'Escuro', 'Do sistema']);
+});

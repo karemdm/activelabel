@@ -33,6 +33,7 @@ const CONTEXT_KEYS = [
   ['.cpair', 'cpair.'],
   ['.storage-box', 'storage.'],
   ['.mgal-title, #mgal-exclude', 'mgal.'],
+  ['label[for^="set-theme-"]', 'settings.theme_'],   // "Light" / "Dark" / "System" of the theme switch, not the augmentation or issue words
 ];
 /** The texts a placeholder of a key holds come from this group of keys ("Finding: {names}" lists the tags of an image). */
 const VALUE_KEYS = [['grid.finding', 'tag.']];
