@@ -199,3 +199,32 @@ test('an image whose prepare job waits behind another heavy job says it is in th
   tool.setOn(false);
   tool.close();
 });
+
+test('area8 r2: no button behind the open consent dialog; after a No the panel offers the download again', async () => {
+  const { tool } = make({ consent: true, answer: false });
+  const retry = () => [...tool.panel.querySelectorAll('button')].find((b) => b.textContent === 'shapes.sam_download' || b.textContent === 'shapes.sam_retry');
+  let hiddenWhileAsked = null;
+  tool.state.o.ask = async () => { hiddenWhileAsked = retry().hidden; return false; };
+  tool.setOn(true);
+  await settle();
+  await settle();
+  assert.equal(hiddenWhileAsked, true);
+  assert.equal(retry().hidden, false);
+  assert.equal(retry().textContent, 'shapes.sam_download');
+});
+
+test('area8 r2: picking another class while a mask is shown names it in the panel', async () => {
+  const { setMessages } = await import('../../../../../src/activelabel/web/static/js/shell/i18n.js');
+  setMessages({ 'shapes.sam_choose': 'Enter keeps the mask as {label}.' }, 'en');
+  let cls = 'dog';
+  const { tool, element } = make();
+  tool.state.o.currentClass = () => cls;
+  tool.setOn(true);
+  await settle();
+  press(element, 'pointerdown', 100, 50);
+  press(window, 'pointerup', 100, 50);
+  await settle();
+  cls = 'cat';
+  tool.classChanged();
+  assert.match(tool.panel.querySelector('.sam-status').textContent, /cat/);
+});

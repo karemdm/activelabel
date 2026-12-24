@@ -9,7 +9,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 const l = await import('../../../../src/activelabel/web/static/js/cv/annotator/annotator_layout.js');
 
-setMessages({ 'annotator.fit_named': 'Fit (0)', 'annotator.key_full': 'Full screen' }, 'en');
+setMessages({ 'annotator.fit_named': 'Fit (0)', 'annotator.key_fit': 'Fit the image', 'annotator.key_full': 'Full screen' }, 'en');
 
 test('#1661: the queue opens at the start only on a wide screen, as the person left it there', () => {
   localStorage.clear();
@@ -35,6 +35,7 @@ test('#1661: 0 fits the image and F enters full screen, as in Continuous Learnin
   assert.deepEqual(keys.map((b) => [b.label, b.codes]), [['0', ['Digit0', 'Numpad0']], ['F', ['KeyF']]]);
   for (const b of keys) b.handler(new window.KeyboardEvent('keydown'));
   assert.deepEqual(done, ['fit', 'full']);
+  assert.equal(keys[0].description(), 'Fit the image', 'the help row does not repeat the key in its text');
 });
 
 test('#1662: Home goes to the first image and End to the last; the help lists them on one line', () => {
@@ -46,4 +47,14 @@ test('#1662: Home goes to the first image and End to the last; the help lists th
   assert.deepEqual(went, ['first', 'last']);
   assert.deepEqual([home.codes, home.label, end.codes, end.listLabel()], [['Home'], 'Home / End', ['End'], ''], 'End has no line of its own');
   assert.equal(home.description(), 'First / last image');
+});
+
+test('area8 r2: undo and the two redo keys share one help row; + and − zoom', () => {
+  const done = [];
+  const history = l.historyBindings((way) => done.push(way));
+  assert.deepEqual(history.map((b) => b.listLabel ?? null), [null, l.REDO_LIST, '']);
+  for (const b of history) b.handler(new window.KeyboardEvent('keydown'));
+  const zoom = l.zoomBindings((d) => done.push(d));
+  for (const b of zoom) b.handler(new window.KeyboardEvent('keydown'));
+  assert.deepEqual(done, ['undo', 'redo', 'redo', 1, -1]);
 });

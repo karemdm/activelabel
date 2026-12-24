@@ -7,12 +7,13 @@ import { menuButton, openModal } from '../../shell/dialogs.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { createPanelTabs } from './panel_tabs.js';
 import { createPositionField } from './position_field.js';
-import { num, t, tn } from '../../shell/i18n.js';
+import { nf1, num, t, tn } from '../../shell/i18n.js';
 import { languageSwitch } from '../../shell/language.js';
 import { oneKeySwitch } from '../../shell/hotkeys_switch.js';
 import { progressBar } from '../../shell/widgets.js';
 import { FILTERS, isLabelled } from './annotator_queue.js';
 import { scopeControl } from './annotator_scope.js';
+import { MAX_ZOOM } from './canvas_view.js';
 
 /** A button with an icon or a text, and its name as aria-label and title. */
 const tool = (cls, label, onclick, content) => el('button', { type: 'button', class: cls, 'aria-label': label, title: label, onclick }, content);
@@ -95,7 +96,7 @@ export function topBar(o) {
     setProgress(at, total, count) {
       drawMode(pendingNow); // the address carries the image now
       fill(bar, progressBar(count, total, t(o.progress ?? 'annotator.progress')));
-      done.textContent = tn(o.done ?? 'annotator.done', count);
+      done.textContent = tn(o.done ?? 'annotator.done', count, { total: num(total) });   // the share needs its whole
     },
     setSave(state) {
       save.textContent = saveText(state);
@@ -156,7 +157,17 @@ export function floatBar(o) {
   const position = createPositionField({ onGo: (at) => o.goTo?.(at) });
   const queue = o.onQueue ? el('button', { type: 'button', class: 'icon-btn small annot-queue-btn', 'aria-pressed': 'true', 'aria-controls': 'annot-queue', 'aria-label': t('annotator.queue_toggle'), title: t('annotator.queue_toggle'), onclick: o.onQueue }, icon('queue', 16)) : null;
   const full = el('button', { type: 'button', class: 'icon-btn small annot-full' });
-  const zoom = el('span', { class: 'annot-float-zoom' });
+  const zoom = el('span', { class: 'annot-float-zoom', title: t('annotator.zoom_level') });
+  const zoomOut = tool('icon-btn small', t('annotator.zoom_out'), () => o.zoom(-1), '−');
+  const zoomIn = tool('icon-btn small', t('annotator.zoom_in'), () => o.zoom(1), '+');
+  const fit = el('button', { type: 'button', class: 'btn small', 'aria-label': t('annotator.fit_named'), title: t('annotator.fit_named'), onclick: o.fit }, t('annotator.fit'));
+  const setZoom = (/** @type {number} */ value) => {
+    zoom.textContent = `${nf1.format(value)}×`;   // times the fitted size, as in Continuous Learning ("100%" read as the image's own pixels)
+    zoomOut.disabled = value <= 1;
+    fit.disabled = value <= 1;
+    zoomIn.disabled = value >= MAX_ZOOM;
+  };
+  setZoom(1);
   const undo = tool('btn small annot-undo', t('annotator.undo'), o.undo, t('annotator.undo'));
   const redo = tool('btn small annot-redo', t('annotator.redo'), o.redo, t('annotator.redo'));
   undo.title = t('annotator.undo_named');   // the shortcut shows on hover, like fit (0) and full screen (F)
@@ -174,10 +185,10 @@ export function floatBar(o) {
     tool('icon-btn small', t('annotator.next'), () => o.go('next'), '›'),
     tool('icon-btn small', t('annotator.last'), () => o.go('last'), '›|'),
     el('span', { class: 'annot-float-sep', 'aria-hidden': 'true' }),
-    tool('icon-btn small', t('annotator.zoom_out'), () => o.zoom(-1), '−'),
+    zoomOut,
     zoom,
-    tool('icon-btn small', t('annotator.zoom_in'), () => o.zoom(1), '+'),
-    el('button', { type: 'button', class: 'btn small', 'aria-label': t('annotator.fit_named'), title: t('annotator.fit_named'), onclick: o.fit }, t('annotator.fit')),
+    zoomIn,
+    fit,
     full,
     el('span', { class: 'annot-float-sep', 'aria-hidden': 'true' }),
     undo,
@@ -187,7 +198,7 @@ export function floatBar(o) {
     full,
     setQueueOpen(open) { queue?.setAttribute('aria-pressed', String(open)); },
     setPosition(at, total) { position.set(at, total); },
-    setZoom(value) { zoom.textContent = `${Math.round(value * 100)}%`; },
+    setZoom,
     setUndo(canUndo, canRedo) { undo.disabled = !canUndo; redo.disabled = !canRedo; },
   };
 }

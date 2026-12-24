@@ -23,7 +23,7 @@ import { readItem, writeItem } from '../shell/storage.js';
 import { toast, toastError } from '../shell/toast.js';
 import { createClassPicker, readRecent, rememberClass } from '../cv/annotator/class_picker.js';
 import { createLabelCanvas } from '../cv/annotator/label_canvas.js';
-import { endBindings, queueOpenAtStart, setQueueOpen, viewBindings } from '../cv/annotator/annotator_layout.js';
+import { endBindings, historyBindings, queueOpenAtStart, setQueueOpen, viewBindings, zoomBindings } from '../cv/annotator/annotator_layout.js';
 import { mountFullscreen } from '../cv/annotator/fullscreen.js';
 import { createShapeList, shapeRows } from '../cv/annotator/shape_list.js';
 import { attributeForm, withAttribute } from '../cv/annotator/shape_attributes.js';
@@ -391,7 +391,7 @@ function pick(a, name) {
   a.cls = name;
   rememberClass(String(a.project.id), name);
   a.picker.setRecent(readRecent(String(a.project.id)));
-  if (a.shapes) { a.shapes.setClass(name); a.picker.setCurrent(name); return; }
+  if (a.shapes) { a.shapes.setClass(name); a.picker.setCurrent(name); a.sam?.classChanged(); return; }
   showClass(a, name);
   if (!(a.advance && a.at < a.items.length - 1)) a.announce.textContent = t('annotator.announce_class', { name });   // moving on, the next image says it
   if (!a.prior.has(item.id)) a.prior.set(item.id, item.classes);   // what the queue showed before this choice, to put back if the save is refused
@@ -520,13 +520,10 @@ function annotatorKeys(a) {
     { id: 'annotator.next', codes: ['ArrowRight', 'KeyD'], repeat: true, label: '→ / D', description: () => t('annotator.next'), handler: () => goBy(a, 'next') },
     { id: 'annotator.prev', codes: ['ArrowLeft', 'KeyA'], repeat: true, label: '← / A', description: () => t('annotator.prev'), handler: () => goBy(a, 'prev') },
     ...endBindings((where) => goBy(a, where)),
-    { id: 'annotator.undo', codes: ['KeyZ'], mod: true, description: () => t('annotator.undo'), handler: () => travel(a, 'undo') },
-    { id: 'annotator.redo', codes: ['KeyZ'], mod: true, shift: true, description: () => t('annotator.redo'), handler: () => travel(a, 'redo') },
-    { id: 'annotator.redo_y', codes: ['KeyY'], mod: true, description: () => t('annotator.redo'), handler: () => travel(a, 'redo') },
+    ...historyBindings((way) => travel(a, way)),
     ...viewBindings({ fit: () => a.canvas.fit(), full: () => a.toggleFull() }),
     ...a.view.bindings,
-    { id: 'annotator.zoom_in', codes: ['Equal', 'NumpadAdd'], byKey: true, label: '+', description: () => t('annotator.zoom_in'), handler: () => a.canvas.zoomBy(1) },
-    { id: 'annotator.zoom_out', codes: ['Minus', 'NumpadSubtract'], label: '−', description: () => t('annotator.zoom_out'), handler: () => a.canvas.zoomBy(-1) },
+    ...zoomBindings((d) => a.canvas.zoomBy(d)),
     ...(a.shapes ? [{ id: 'annotator.delete', codes: ['Delete', 'Backspace'], label: 'Del', description: () => t('shapes.key_delete'), handler: () => { a.shapes.remove(); } }] : []),   // the help lists Delete before a shape is selected
     ...(a.shapes ? [{ id: 'annotator.names', codes: ['KeyL'], label: 'L', description: () => t('annotator.key_names'), handler: () => toggleNames(a) }] : []),
     { id: 'annotator.search', codes: ['Slash'], label: '/', description: () => t('annotator.key_search'), handler: () => a.picker.focusSearch() },

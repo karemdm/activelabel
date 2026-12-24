@@ -72,6 +72,7 @@ export function reviewBar(o) {
   let origins = o.origins;
   const modelText = (/** @type {string} */ m) => originText(origins, m);
   const models = choice(t('review.model'), t('review.model_all'), o.models, o.onModel, modelText);
+  models.hidden = o.models.length < 2;   // one model: "All models" and its one name are the same choice
   let now = o.threshold;
   /* the two batch buttons stay side by side; the warning takes the room left before them, so the bar wraps once at most on a wide screen */
   const element = el('div', { class: 'review-bar', role: 'group', 'aria-label': t('review.bar') },
@@ -91,6 +92,7 @@ export function reviewBar(o) {
       const keep = names.includes(models.value) ? models.value : '';
       fill(models, ...choiceOptions(t('review.model_all'), names, modelText));
       models.value = keep;
+      models.hidden = names.length < 2;
       return keep;
     },
     setCounts(count, under = 0) {

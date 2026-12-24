@@ -358,7 +358,9 @@ test('#1807: Ctrl+Z undoes an acceptance and Ctrl+Y (as Ctrl+Shift+Z) does it ag
   press('KeyZ', { ctrlKey: true, shiftKey: true });
   await settle();
   assert.equal(server.labels.a.labels[0].model, null, 'Ctrl+Shift+Z still redoes');
-  assert.ok(screen.keys.list().some((k) => k.id === 'annotator.redo_y'));
+  const redo = screen.keys.list().filter((k) => k.description === screen.keys.list().find((r) => r.id === 'annotator.redo')?.description);
+  assert.equal(redo.length, 1, 'the help lists redo once, with both keys');
+  assert.match(redo[0].label, /Shift \+ Z, .*Y$/);
   screen.keys.destroy();
 });
 
