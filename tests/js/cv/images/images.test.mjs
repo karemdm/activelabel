@@ -335,6 +335,33 @@ test('#706: "Edit in FiftyOne" in the lightbox sends that one image and opens th
   }
 });
 
+test('#2516: an image named in the address opens in the window that turns through the page of the grid', async () => {
+  const { page } = withTabs(makePage(true));
+  page.ctx.project.counts = { active: 3 };
+  const real = globalThis.fetch;
+  const items = ['i0', 'i1', 'i2'].map((id) => ({ id, name: `${id}.png`, status: 'active' }));
+  globalThis.fetch = async (url) => {
+    const body = url.includes('/tasks') ? { tasks: [] } : { total: 3, items };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  window.history.replaceState(null, '', '/projects/2?image=i1#images');
+  try {
+    const panel = imagesPanel(page);
+    document.body.append(panel.node);
+    panel.mount();
+    await wait(() => document.querySelector('dialog.lightbox[open]'));
+    const box = () => document.querySelector('dialog.lightbox');
+    assert.match(box().textContent, /i1\.png/);
+    [...box().querySelectorAll('button')].find((b) => b.textContent === '›').click();   // the window turns to the next image of the grid page
+    await wait(() => /i2\.png/.test(box().textContent));
+  } finally {
+    globalThis.fetch = real;
+    window.history.replaceState(null, '', '/');
+    document.querySelectorAll('dialog.lightbox').forEach((n) => n.close());   // the window is one element the tests share: closed, not removed
+    document.querySelectorAll('section.panel').forEach((n) => n.remove());
+  }
+});
+
 test('#706: a keypoints project gets no "Edit in FiftyOne" in the lightbox (the App cannot edit keypoints)', async () => {
   const { page } = withTabs(makePage(true));
   Object.assign(page.ctx.project, { task: 'keypoints', capabilities: CAPABILITIES.keypoints });
