@@ -1,9 +1,17 @@
 from __future__ import annotations
 
+import posixpath
 import re
 
 from activelabel.web.core import module_graph
-from activelabel.web.core.module_graph import PAGE_MODULES, page_modules, static_closure, static_imports
+from activelabel.web.core.module_graph import (
+    PAGE_MODULES,
+    PROJECT_STEPS,
+    page_modules,
+    static_closure,
+    static_imports,
+    step_modules,
+)
 from activelabel.web.core.pages import STATIC_DIR, WEB_DIR
 
 JS = STATIC_DIR / "js"
@@ -70,3 +78,35 @@ def test_page_modules_match_what_main_js_loads_on_demand():
     assert all((JS / m).is_file() for m in named)
     assert all((WEB_DIR / "templates" / t).is_file() for t in PAGE_MODULES)
     assert not any(m.startswith("pages/") for m in static_closure(JS, ["main.js"]))
+
+
+def test_step_modules_are_what_each_step_adds_to_the_project_page(tmp_path, monkeypatch):
+    _write(
+        tmp_path,
+        {
+            "main.js": "import './shell.js';\n",
+            "shell.js": "",
+            "pages/project.js": "import '../frame.js';\n",
+            "frame.js": "",
+            "steps/a.js": "import '../frame.js';\nimport './a_part.js';\n",
+            "steps/a_part.js": "import '../shell.js';\n",
+            "steps/b.js": "",
+        },
+    )
+    monkeypatch.setattr(module_graph, "PAGE_MODULES", {"project.html": ("pages/project.js",)})
+    monkeypatch.setattr(module_graph, "PROJECT_STEPS", {"a": "steps/a.js", "b": "steps/b.js"})
+    assert step_modules(tmp_path) == {"a": ["steps/a.js", "steps/a_part.js"], "b": ["steps/b.js"]}
+
+
+def test_project_steps_match_what_the_page_loads_on_demand():
+    """Each step that lazy_steps.js loads with import() is named, with the same module, and the page
+    itself does not import any step statically (#2463)."""
+    lazy = (JS / "cv/project/lazy_steps.js").read_text(encoding="utf-8")
+    loaded = {
+        step: posixpath.normpath(posixpath.join("cv/project", path))
+        for step, path in re.findall(r"^\s*(\w+): \(\) => import\('([^']+)'\)", lazy, re.M)
+    }
+    assert loaded == PROJECT_STEPS
+    frame = set(page_modules(JS, "project.html"))
+    assert not frame & set(PROJECT_STEPS.values())
+    assert all(modules for modules in step_modules(JS).values())

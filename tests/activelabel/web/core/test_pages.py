@@ -140,16 +140,24 @@ def test_every_module_has_the_version_in_its_path(client):
 
 
 def test_a_page_preloads_only_its_own_modules(client):
-    """The list of projects does not fetch the steps of the project page; the project page preloads them."""
+    """The list of projects does not fetch the steps of the project page; the project page preloads its
+    frame only and names each step's modules, which it preloads when the step is first needed (#2463)."""
     version = pages.asset_version()
     explore = f"/static/v/{version}/js/cv/explore/explore.js"
     main = f"/static/v/{version}/js/main.js"
+    frame = f"/static/v/{version}/js/cv/project/lazy_steps.js"
     preload = re.compile(r'<link rel="modulepreload" href="([^"]+)">')
     projects = set(preload.findall(client.get("/").text))
-    project = set(preload.findall(client.get("/projects/7").text))
+    html = client.get("/projects/7").text
+    project = set(preload.findall(html))
     assert main in projects and explore not in projects
-    assert main in project and explore in project
+    assert main in project and frame in project and explore not in project
     assert len(projects) < len(project)
+    block = re.search(r'<script type="application/json" id="al-boot">(.*?)</script>', html, re.S)
+    boot = json.loads(block.group(1))
+    steps = boot["vl"]["stepModules"]
+    assert "cv/explore/explore.js" in steps["explore"]
+    assert not any(f"/static/v/{version}/js/{m}" in project for modules in steps.values() for m in modules)
 
 
 def test_js_modules_lists_the_versioned_modules_of_the_page(tmp_path, monkeypatch):

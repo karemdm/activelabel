@@ -19,7 +19,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from activelabel.i18n import DEFAULT, SUPPORTED, messages, pick_language, translate
 from activelabel.web.core.errors import plain_http_error
-from activelabel.web.core.module_graph import PAGE_MODULES, page_modules
+from activelabel.web.core.module_graph import PAGE_MODULES, page_modules, step_modules
 from activelabel.workspace.projects import ProjectNotFound
 
 WEB_DIR = Path(__file__).parents[1]
@@ -125,6 +125,26 @@ def cached_js_modules(version: str, template: str) -> list[str]:
         return list(per_page[template])
 
 
+def cached_step_modules(version: str) -> dict[str, list[str]]:
+    """The modules of each step of the project page, listed once per version.
+
+    See :func:`~activelabel.web.core.module_graph.step_modules`. The paths are relative to ``static/js``:
+    the page resolves them against the address of its own modules, which carries the version (#2463).
+
+    Args:
+        version: The version stamp of the static files (:func:`asset_version`).
+
+    Returns:
+        For each step, the modules it adds to what the project page preloads.
+    """
+    with _VERSION_LOCK:
+        cached = _VERSION.get("steps")
+        if cached is None or cached[0] != version:
+            cached = (version, step_modules(STATIC_DIR / "js"))
+            _VERSION["steps"] = cached
+        return cached[1]
+
+
 @cache
 def messages_json(lang: str) -> str:
     """The texts of one language as JSON, serialised once (about 330 KB).
@@ -156,6 +176,7 @@ def warm_up() -> None:
     version = asset_version()
     for template in (*PAGE_MODULES, "notfound.html"):
         cached_js_modules(version, template)
+    cached_step_modules(version)
     for lang in SUPPORTED:
         messages_json(lang)
     for name in templates.env.list_templates(extensions=["html"]):
@@ -374,7 +395,9 @@ def project_page(request: Request, project_id: str) -> HTMLResponse:
         return render(request, "notfound.html", status_code=404)
     number = int(project_id)
     status = 404 if _is_gone(request, number) else 200
-    return render(request, "project.html", status_code=status, project_id=number, vl={"projectId": number})
+    # each step preloads its own modules when it is first needed (#2463)
+    vl = {"projectId": number, "stepModules": cached_step_modules(asset_version())}
+    return render(request, "project.html", status_code=status, project_id=number, vl=vl)
 
 
 @router.get("/projects/{project_id}/annotate", response_class=HTMLResponse)

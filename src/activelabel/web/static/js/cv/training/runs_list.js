@@ -10,11 +10,12 @@ import { fmtDuration } from '../../shell/duration.js';
 import { LOCALE, num, runName, t, tn } from '../../shell/i18n.js';
 import { pager } from '../../shell/pager.js';
 import { isActiveJob } from '../../shell/poll.js';
+import { PAGE_SIZE, listQuery } from './runs_query.js';
+import { firstRead } from '../project/step_counts.js';
+
 
 /** @typedef {import('./training_state.js').TrainingState} TrainingState */
 
-/** Runs in one page of the table. */
-export const PAGE_SIZE = 50;
 /** Light reads (only the active runs) between two reads of the whole page and its summary. */
 export const FULL_EVERY = 10;
 
@@ -34,37 +35,6 @@ export const FULL_EVERY = 10;
 
 /** The summary before the first read. @type {RunsSummary} */
 export const NO_RUNS = Object.freeze({ total: 0, matched: 0, counts: {}, active: [], tags: [], best: null, lead: null, time: { ms: 0, timed: 0 } });
-
-/**
- * The query string of a page of runs.
- *
- * @param {{text?: string, tags?: Iterable<string>, status?: string}} filter The words, tags and status asked for.
- * @param {{key: string, dir: 'ascending'|'descending'}} sort The sorted column.
- * @param {number} page The page (0-based).
- * @returns {string} The query, without the "?".
- */
-export function listQuery(filter, sort, page) {
-  const params = filterParams(filter, sort);
-  params.set('limit', String(PAGE_SIZE));
-  params.set('offset', String(page * PAGE_SIZE));
-  return params.toString();
-}
-
-/**
- * The filter and the order of the table as query parameters (the list and its CSV take the same).
- *
- * @param {{text?: string, tags?: Iterable<string>, status?: string}} filter The words, tags and status asked for.
- * @param {{key: string, dir: 'ascending'|'descending'}} sort The sorted column.
- * @returns {URLSearchParams} The parameters.
- */
-export function filterParams(filter, sort) {
-  const params = new URLSearchParams({ sort: sort.key, desc: String(sort.dir === 'descending') });
-  const text = String(filter.text || '').trim();
-  if (text) params.set('q', text);
-  if (filter.status) params.set('status', filter.status);
-  for (const tag of filter.tags || []) params.append('tag', tag);
-  return params;
-}
 
 /**
  * The summary of an answer of the list.
@@ -131,7 +101,7 @@ export async function readRuns(state) {
   }
   state.full = false;
   state.lightReads = 0;
-  const d = await readOnce(state, !state.loaded && defaultView(state), () => api('GET', `/projects/${state.projectId}/runs?${listQuery(state.runFilter, state.runSort, state.pageNo)}`));
+  const d = await readOnce(firstRead(state.ctx, 'runs'), !state.loaded && defaultView(state), () => api('GET', `/projects/${state.projectId}/runs?${listQuery(state.runFilter, state.runSort, state.pageNo)}`));
   const info = summaryOf(d);
   const last = Math.max(0, Math.ceil(info.matched / PAGE_SIZE) - 1);
   if (state.pageNo > last) {   // the page emptied (runs deleted, a narrower filter): the last one with runs

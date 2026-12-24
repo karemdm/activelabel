@@ -4,7 +4,9 @@
 import { compareBar, compareTable, isBestFold, mapSource } from '../models/compare.js';
 import { configFields } from '../models/compare_config.js';
 import { runsTable, updateRunCells } from './runs_table.js';
-import { defaultView, drawCount, drawStats, drawTagFilter, filterParams, listQuery, readRuns } from './runs_list.js';
+import { defaultView, drawCount, drawStats, drawTagFilter, readRuns } from './runs_list.js';
+import { filterParams, listQuery } from './runs_query.js';
+import { countRuns } from '../project/step_counts.js';
 import { compareCurves } from './run_curves.js';
 import { modelName } from '../models/model_picker.js';
 import { metricName } from '../common/names.js';
@@ -16,7 +18,7 @@ import { REPLICAS } from './new_run_replicas.js';
 import { fmtDuration } from '../../shell/duration.js';
 import { failedChildren, fmtScore, fmtVal, foldsNote, percentOf, phaseText, savable } from './run_format.js';
 import { jobMessage } from '../../integrations/tools.js';
-import { api, readOnce } from '../../shell/api.js';
+import { api } from '../../shell/api.js';
 import { menuButton, once, requestClose } from '../../shell/dialogs.js';
 import { add, el, fill, icon, redraw } from '../../shell/dom.js';
 import { onLanguage } from '../../shell/language.js';
@@ -114,15 +116,7 @@ function assemblePanel(state) {
     if (state.panel.mounted) state.load(true);
   };
   /** Run counts for the step's status line, before the panel is opened. */
-  state.panel.count = async () => {
-    try {
-      const d = await readOnce(state, !state.loaded, () => api('GET', `/projects/${state.projectId}/runs?${listQuery(state.runFilter, state.runSort, 0)}`));
-      state.ctx.runs = d.runs || [];
-      state.ctx.runCount = d.total ?? state.ctx.runs.length;
-      state.ctx.runActive = (d.active || []).length;
-      state.renderStepper();
-    } catch (err) { /* the status stays "no runs" */ }
-  };
+  state.panel.count = () => countRuns(state, { canShare: !state.loaded, query: listQuery(state.runFilter, state.runSort, 0) });
 }
 
 // ---- small helpers

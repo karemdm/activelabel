@@ -10,6 +10,7 @@ import { onLanguage } from '../../shell/language.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { emptyState, errorState } from '../../shell/widgets.js';
 import { openNewVersion } from './new_version.js';
+import { countVersions } from '../project/step_counts.js';
 import { normSizes, trainBlockReason } from './version_card.js';
 import { editVersionNote } from './version_note.js';
 import { versionsTable } from './versions_table.js';
@@ -83,13 +84,7 @@ function buildPanel(state) {
   state.panel.refresh = () => load(state);
   state.panel.show = () => draw(state); // coming back after a run started: the primary moves from the newest version to "New version"
   /** Number of versions for the step's status line, before the panel is opened. */
-  state.panel.count = async () => {
-    try {
-      state.ctx.versions = (await api('GET', `/projects/${state.projectId}/datasets`)).versions || [];
-      state.ctx.datasetCount = state.ctx.versions.length;
-      state.renderStepper();
-    } catch (err) { /* the status stays "no versions" */ }
-  };
+  state.panel.count = () => countVersions(state);
   state.openNew = (trigger, from) => openNewVersion(state, trigger, from);
   state.reload = () => load(state);
   state.remove = (v) => remove(state, v);

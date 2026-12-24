@@ -9,6 +9,7 @@ import { errorParams, jobFailure } from '../../shell/api.js';
 import { el, icon } from '../../shell/dom.js';
 import { I18N, tn, tr, t } from '../../shell/i18n.js';
 import { NO_RUNS } from './runs_list.js';
+import { DEFAULT_SORT } from './runs_query.js';
 import { durationMs, isComposite } from './run_format.js';
 
 /** How long the filter field waits after the last key before the runs are read again (ms). */
@@ -159,7 +160,7 @@ export function createTrainingState(page, redraw) {
   state.resumable = (r) => (r.status === 'failed' || r.status === 'cancelled') && !!r.checkpoint_epoch && r.has_checkpoint !== false && !isComposite(r);
   // ---------------------------------------------------------------- the runs as a table (#866)
   /** @type {{key: string, dir: 'ascending'|'descending'}} */
-  state.runSort = { key: 'number', dir: 'descending' };
+  state.runSort = { ...DEFAULT_SORT };
   state.runFilter = { text: '', tags: new Set(), status: '' };
   state.searchInput = el('input', { type: 'search', id: 'tr-filter', class: 'rt-search', autocomplete: 'off', placeholder: t('rt.filter'), 'aria-label': t('rt.filter') });
   state.typingTimer = null;
