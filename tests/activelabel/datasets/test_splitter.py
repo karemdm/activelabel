@@ -148,11 +148,13 @@ def test_classification_keeps_the_first_class_and_says_so(tmp_path):
     assert [lb["label"] for lb in p.labels["i00"]] == ["a"]
 
 
-def test_poses_must_have_the_same_number_of_points(tmp_path):
-    def pose(n):
-        return [Label("a", bbox=[0, 0, 0.5, 0.5], keypoints=[[0.1 * k, 0.2, 2] for k in range(n)])]
+def _pose(n):
+    """The labels of one image: a box with ``n`` keypoints."""
+    return [Label("a", bbox=[0, 0, 0.5, 0.5], keypoints=[[0.1 * k, 0.2, 2] for k in range(n)])]
 
-    spec = {f"p{k:02d}": pose(3) for k in range(12)} | {"odd1": pose(2), "odd2": pose(5)}
+
+def test_poses_must_have_the_same_number_of_points(tmp_path):
+    spec = {f"p{k:02d}": _pose(3) for k in range(12)} | {"odd1": _pose(2), "odd2": _pose(5)}
     pdir, project = build_with(tmp_path, "keypoints", spec)
     p = plan(pdir, project)
     warning = codes(p)["keypoints_count_mismatch"]

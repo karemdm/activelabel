@@ -165,11 +165,13 @@ def test_a_version_made_before_the_leak_check_has_no_report(tmp_path):
     assert store.get(number)["leaks"] is None
 
 
-def test_a_pose_version_freezes_the_keypoint_schema_of_the_project(tmp_path):
-    def pose():
-        return [Label("a", bbox=[0, 0, 0.5, 0.5], keypoints=[[0.1 * k, 0.2, 2] for k in range(3)])]
+def _pose():
+    """The labels of one image: a box with three keypoints."""
+    return [Label("a", bbox=[0, 0, 0.5, 0.5], keypoints=[[0.1 * k, 0.2, 2] for k in range(3)])]
 
-    pdir, project = build_with(tmp_path, "keypoints", {f"p{k:02d}": pose() for k in range(14)})
+
+def test_a_pose_version_freezes_the_keypoint_schema_of_the_project(tmp_path):
+    pdir, project = build_with(tmp_path, "keypoints", {f"p{k:02d}": _pose() for k in range(14)})
     schema = {"names": ["nose", "l", "r"], "flip_pairs": [[1, 2]], "skeleton": [[0, 1]]}
     named = ProjectStore(pdir.parent).update(
         project.id, keypoint_names=schema["names"], keypoint_flip_pairs=[[1, 2]], keypoint_skeleton=[[0, 1]]

@@ -231,25 +231,30 @@ def test_cache_is_bounded(tmp_path):
     assert len(labels._CACHE) <= labels._CACHE_SIZE
 
 
+def _read_often(folder, errors: list[Exception]) -> None:
+    """Load the annotations 30 times, keeping any error."""
+    try:
+        for _ in range(30):
+            assert load_annotations(folder).task is Task.DETECTION
+    except Exception as exc:  # noqa: BLE001
+        errors.append(exc)
+
+
+def _write_often(folder, errors: list[Exception]) -> None:
+    """Save the annotations 10 times, keeping any error."""
+    try:
+        for number in range(10):
+            _saved(folder, name=f"{number}.jpg")
+    except Exception as exc:  # noqa: BLE001
+        errors.append(exc)
+
+
 def test_concurrent_readers_and_a_writer_never_fail(tmp_path):
     _saved(tmp_path)
     errors: list[Exception] = []
 
-    def read() -> None:
-        try:
-            for _ in range(30):
-                assert load_annotations(tmp_path).task is Task.DETECTION
-        except Exception as exc:  # noqa: BLE001
-            errors.append(exc)
-
-    def write() -> None:
-        try:
-            for number in range(10):
-                _saved(tmp_path, name=f"{number}.jpg")
-        except Exception as exc:  # noqa: BLE001
-            errors.append(exc)
-
-    threads = [threading.Thread(target=read) for _ in range(4)] + [threading.Thread(target=write)]
+    threads = [threading.Thread(target=_read_often, args=(tmp_path, errors)) for _ in range(4)]
+    threads.append(threading.Thread(target=_write_often, args=(tmp_path, errors)))
     for thread in threads:
         thread.start()
     for thread in threads:

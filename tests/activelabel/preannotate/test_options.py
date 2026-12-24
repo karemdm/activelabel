@@ -295,14 +295,17 @@ def test_resolve_prompts_defaults_to_the_class_name_and_checks_the_texts() -> No
     assert po.resolve_prompts({"cat": "x" * po.PROMPT_MAX}, ["cat"])["cat"] == ["x" * po.PROMPT_MAX]
 
 
+def _confidence(options: list[dict]) -> dict:
+    """The ``confidence`` option of a schema."""
+    return next(o for o in options if o["name"] == "confidence")
+
+
 def test_an_open_vocabulary_model_starts_from_a_lower_confidence_unless_its_validation_suggested_one() -> (
     None
 ):
     """#1809: a text scores lower than a trained class, so 0.25 found nothing with OWL-ViT."""
 
-    def confidence(options: list[dict]) -> dict:
-        return next(o for o in options if o["name"] == "confidence")
-
+    confidence = _confidence
     plain = confidence(po.schema("detection"))
     assert plain["default"] == po.CONFIDENCE_DEFAULT
     opened = confidence(po.schema("detection", open_vocabulary=True))

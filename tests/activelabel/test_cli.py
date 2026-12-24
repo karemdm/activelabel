@@ -1,6 +1,7 @@
 import os
 import socket
 import time
+from functools import partial
 
 import pytest
 
@@ -60,17 +61,19 @@ def _free_port() -> int:
         return probe.getsockname()[1]
 
 
+def _listen_until_opened(served, listen_port, app, **kw):
+    """A fake ``uvicorn.run``: notes what was opened so far, then listens until the browser is opened."""
+    served["opened_before_listening"] = list(served["opened"])
+    with socket.create_server(("127.0.0.1", listen_port)):
+        end = time.monotonic() + 10
+        while not served["opened"] and time.monotonic() < end:
+            time.sleep(0.05)
+
+
 def test_open_waits_until_the_server_accepts_connections(served, monkeypatch):
     port = _free_port()
 
-    def run(app, **kw):
-        served["opened_before_listening"] = list(served["opened"])
-        with socket.create_server(("127.0.0.1", port)):
-            end = time.monotonic() + 10
-            while not served["opened"] and time.monotonic() < end:
-                time.sleep(0.05)
-
-    monkeypatch.setattr(cli.uvicorn, "run", run)
+    monkeypatch.setattr(cli.uvicorn, "run", partial(_listen_until_opened, served, port))
     cli.main(["serve", "--port", str(port), "--open"])
     assert served["opened_before_listening"] == []
     assert served["opened"] == [f"http://127.0.0.1:{port}"]
