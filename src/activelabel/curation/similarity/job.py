@@ -23,6 +23,7 @@ import numpy as np
 
 from activelabel.core import optional
 from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
+from activelabel.core.errors import CodedError
 from activelabel.core.storage import now, read_json
 from activelabel.curation.checks import issues
 from activelabel.curation.similarity import embedding_models
@@ -251,7 +252,7 @@ def run(
             r.id for r in manifest.active() if r.id not in listed
         ]  # no file: not read, like unreadable
         if not items:
-            raise ValueError("The project has no image to map.")
+            raise CodedError("similarity_no_images", "The project has no image to map.")
         runner.environment.ensure(
             embedding_models.packages(model), progress.check, partial(tell_message, store)
         )

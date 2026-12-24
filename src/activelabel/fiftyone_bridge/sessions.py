@@ -237,10 +237,10 @@ def create(
         The new session.
 
     Raises:
-        ValueError: no images.
+        CodedError: no images.
     """
     if not image_ids:
-        raise ValueError("No images to annotate. Pick at least one image.")
+        raise CodedError("annotate_no_images", "No images to annotate. Pick at least one image.")
     session = {
         "id": session_id or new_id(),
         "tool": tool,

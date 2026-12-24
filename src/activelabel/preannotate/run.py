@@ -163,13 +163,13 @@ def decode_mask(mask: dict[str, Any]) -> Any:
         The array of shape ``(height, width)``, true where the mask is set.
 
     Raises:
-        ValueError: the runs do not add up to ``height * width``.
+        CodedError: the runs do not add up to ``height * width``.
     """
     height, width = mask["size"]
     values = np.arange(len(mask["counts"])) % 2 == 1
     flat = np.repeat(values, mask["counts"])
     if flat.size != height * width:
-        raise ValueError("A mask does not fit its size.")
+        raise CodedError("preannotate_mask_size", "A mask does not fit its size.")
     return flat.reshape(height, width)
 
 
