@@ -68,6 +68,10 @@ PROBLEMS: dict[str, tuple[str, str]] = {
         "warning",
         "Some images have more than one value for a target; only the first one is kept.",
     ),
+    "duplicate_objects": (
+        "warning",
+        "Some annotations repeat another one of the same image (same class, same box or shape).",
+    ),
     "no_geometry": ("warning", "Some labels lack the shape this task needs and were skipped."),
     "keypoints_count_mismatch": (
         "warning",
@@ -220,6 +224,8 @@ class ValidationReport:
             project's (see :func:`activelabel.annotations.importer.apply`).
         targets_found: regression: every target of the files with ``{values, min, max}`` (the ones the project
             has and the ones it does not), to check the scale before importing; empty for the other tasks.
+        classes_merged: classes of the files spelled differently from the project's only in upper or lower
+            case, with the class of the project they join: ``{class of the file: class of the project}``.
     """
 
     format: str
@@ -236,6 +242,7 @@ class ValidationReport:
     unmatched: dict[str, Any]
     targets_unknown: dict[str, int] = field(default_factory=dict)
     targets_found: dict[str, dict[str, float | int]] = field(default_factory=dict)
+    classes_merged: dict[str, str] = field(default_factory=dict)
 
     def as_dict(self) -> dict[str, Any]:
         """JSON-ready form.

@@ -28,10 +28,11 @@ export function modeChooser(report, onChange = () => {}, values = false) {
   const skipImages = el('p');
   const skipLabels = el('p');
   const skipNote = el('div', { class: 'hint', 'data-role': 'completion-skipped' }, skipImages, skipLabels);
-  /* "Add objects": how many objects of the file enter and how many are left out as already there */
+  /* "Add objects": how many objects of the file enter, how many are left out as already there and how many the file repeats (#2517) */
   const addObjects = el('p');
   const addSkipped = el('p');
-  const addNote = el('div', { class: 'hint', 'data-role': 'addition-counts' }, addObjects, addSkipped);
+  const addRepeated = el('p');
+  const addNote = el('div', { class: 'hint', 'data-role': 'addition-counts' }, addObjects, addSkipped, addRepeated);
   /* "Update values": how many values change, are new, or are the same already */
   const updChanged = el('p');
   const updAdded = el('p');
@@ -48,6 +49,8 @@ export function modeChooser(report, onChange = () => {}, values = false) {
     skipLabels.textContent = tn((values ? 'ann.completion_labels_values' : 'ann.completion_labels'), skip.labels_skipped || 0);
     addObjects.textContent = tn((values ? 'ann.addition_objects_values' : 'ann.addition_objects'), add.objects_added || 0);
     addSkipped.textContent = tn((values ? 'ann.addition_skipped_values' : 'ann.addition_skipped'), add.objects_skipped || 0);
+    addRepeated.textContent = add.objects_repeated ? tn((values ? 'ann.addition_repeated_values' : 'ann.addition_repeated'), add.objects_repeated) : '';
+    addRepeated.hidden = !add.objects_repeated;
     updChanged.textContent = tn('ann.update_changed', upd.values_updated || 0);
     updAdded.textContent = tn('ann.update_added', upd.values_added || 0);
     updSame.textContent = tn('ann.update_same', upd.values_unchanged || 0);

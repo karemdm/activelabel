@@ -6,6 +6,7 @@ import math
 
 from PIL import Image, ImageChops, ImageDraw
 
+from activelabel.annotations.models import MAX_EXAMPLES
 from activelabel.labels.geometry import box_iou, label_box
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
@@ -121,3 +122,35 @@ def add_labels(task: Task, current: list[Label], incoming: list[Label]) -> tuple
             continue
         entering.append(label)
     return entering, len(incoming) - len(entering)
+
+
+def repeated_in(
+    task: Task, labels: dict[str, list[Label]], names: dict[str, str] | None = None
+) -> tuple[int, list[str]]:
+    """The objects of the files that repeat another object of the same image (same class, same place).
+
+    Args:
+        task: task of the labels; only objects (boxes, polygons, points) can repeat.
+        labels: the labels of the files, per image id.
+        names: ``{image id: file name}`` for the examples (the id is shown for an image not in it).
+
+    Returns:
+        ``(count, examples)``: how many objects repeat an earlier one of their image, and up to
+        :data:`MAX_EXAMPLES` ``"image · class"`` examples, in the order of the files.
+    """
+    if task in (Task.CLASSIFICATION, Task.REGRESSION):
+        return 0, []
+    count = 0
+    examples: list[str] = []
+    for key, items in labels.items():
+        if len(items) < 2:
+            continue
+        entering, _ = add_labels(task, [], items)
+        count += len(items) - len(entering)
+        if len(entering) < len(items) and len(examples) < MAX_EXAMPLES:
+            kept = {id(lb) for lb in entering}
+            for lb in items:
+                text = f"{(names or {}).get(key, key)} \u00b7 {lb.label}"
+                if id(lb) not in kept and text not in examples and len(examples) < MAX_EXAMPLES:
+                    examples.append(text)
+    return count, examples

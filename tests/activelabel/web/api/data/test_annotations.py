@@ -508,11 +508,11 @@ def test_the_previews_follow_the_targets_the_person_mapped(tmp_path):
     )
     files = [("files", ("values.csv", b"image,value\n0.png,0.25\n1.png,0.75\n"))]
     report = client.post("/api/projects/1/annotations", files=files).json()
-    assert report["addition"] == {"objects_added": 2, "objects_skipped": 0}
+    assert report["addition"] == {"objects_added": 2, "objects_skipped": 0, "objects_repeated": 0}
     url = f"/api/projects/1/annotations/{report['token']}/previews"
     mapped = client.post(url, json={"targets": {"value": "brilho"}})
     assert mapped.status_code == 200
-    assert mapped.json()["addition"] == {"objects_added": 1, "objects_skipped": 1}
+    assert mapped.json()["addition"] == {"objects_added": 1, "objects_skipped": 1, "objects_repeated": 0}
     assert set(mapped.json()) == {"completion", "addition", "replacement", "update"}
     assert client.post(url, json={"targets": {"value": "azul"}}).json()["code"] == "target_map_unknown"
     gone = client.post(f"/api/projects/1/annotations/{'0' * 16}/previews", json={})
@@ -602,7 +602,7 @@ def test_the_check_says_what_add_objects_does_and_apply_adds_them(tmp_path):
     _save_labels(state, [[Label("cat", bbox=box)], []])
     files = [("files", ("instances.json", coco_all(["0.png", "1.png"]).encode()))]
     report = client.post("/api/projects/1/annotations", files=files).json()
-    assert report["addition"] == {"objects_added": 1, "objects_skipped": 1}
+    assert report["addition"] == {"objects_added": 1, "objects_skipped": 1, "objects_repeated": 0}
     assert report["replacement"]["labels_removed"] == 1  # #1684: Replace says what goes
     assert report["replacement"]["images_removed"] == 1
     summary = client.post(

@@ -66,25 +66,35 @@ def completion_preview(existing: AnnotationSet | None, labels: dict[str, list[La
 def addition_preview(existing: AnnotationSet | None, labels: dict[str, list[Label]]) -> dict[str, int]:
     """What the ``add`` mode (shown as "Add objects") would do with the labels of the files.
 
+    An object that repeats another of the same image in the files themselves is counted apart from one the
+    image already has: "Add objects" writes it once.
+
     Args:
         existing: the labels the project has now, or None.
         labels: the labels read from the files, by image id (those the task cannot use are not counted).
 
     Returns:
-        ``objects_added`` (labels that would enter) and ``objects_skipped`` (labels of annotated images
-        left out because the image already has them).
+        ``objects_added`` (labels that would enter), ``objects_skipped`` (labels of annotated images left out
+        because the image already has them) and ``objects_repeated`` (labels left out because the files
+        repeat them for the same image).
     """
     if existing is None:
-        return {"objects_added": sum(len(v) for v in labels.values()), "objects_skipped": 0}
+        return {
+            "objects_added": sum(len(v) for v in labels.values()),
+            "objects_skipped": 0,
+            "objects_repeated": 0,
+        }
     usable = {k: [replace(lb) for lb in v] for k, v in labels.items()}
     _drop_unusable(existing.task, usable)
-    added = skipped = 0
+    added = skipped = repeated = 0
     for key, items in usable.items():
+        own, again = add_labels(existing.task, [], items)
         current = existing.images.get(key)
-        entering, left_out = add_labels(existing.task, current, items) if current else (items, 0)
+        entering, left_out = add_labels(existing.task, current, own) if current else (own, 0)
         added += len(entering)
         skipped += left_out
-    return {"objects_added": added, "objects_skipped": skipped}
+        repeated += again
+    return {"objects_added": added, "objects_skipped": skipped, "objects_repeated": repeated}
 
 
 def _values_of(labels: list[Label] | None) -> dict[str, float | None]:
@@ -345,6 +355,7 @@ def _summary(action: str, mode: str, staged: _Staged, merged: Any, did: _Changes
         "labels_imported": merged.n_labels,
         "images_kept": merged.kept,
         "labels_skipped": merged.skipped,
+        "labels_repeated": merged.repeated,
         "images_added": merged.added,
         "converted": did.converted,
         "classes_reduced": did.reduced,
@@ -471,9 +482,9 @@ def apply(
 
     Returns:
         Summary: action, mode, format, task, images/labels imported, kept (merge, add), ``labels_skipped``
-        (add: labels the images already had), added classes, ``backup`` (the copy of the previous file, empty
-        when there was none), ``labels_dropped`` (``{reason: count}`` of labels without the shape the task
-        needs), ``classes_reduced`` (images that had several classes, or several values of one regression
+        (add: labels the images already had), ``labels_repeated`` (add: labels the files repeat for one
+        image), added classes, ``backup`` (the copy of the previous file, empty when there was none),
+        ``labels_dropped`` (``{reason: count}`` of labels without the shape the task
         target, and kept only the first), ``attributes_added`` (the label attributes the files brought) and
         ``class_map`` (``{id, class}``, the id in the file and the class of the project after the mapping, per
         declared class; empty when the ids and the project's order agree).
@@ -588,7 +599,7 @@ def _read_staged(project_dir: Path, manifest: Manifest, token: str, project: Pro
         )
     images = target.images() if target else manifest.active_readonly()
     result = parse(files, fmt, images, target, manifest.excluded_readonly())
-    report = validate(result, project)
+    report = validate(result, project, {r.id: r.name for r in images})
     if action not in report.options:
         raise CodedError(
             "annotation_action_not_possible",
@@ -723,6 +734,7 @@ class _Merged:
         n_labels: labels imported.
         kept: images whose labels stayed as they were (merge, add).
         skipped: labels the images already had (add).
+        repeated: labels the files repeat for the same image (add): written once.
         imported: the lists of labels that entered (merge, add).
     """
 
@@ -731,6 +743,7 @@ class _Merged:
     n_labels: int = 0
     kept: int = 0
     skipped: int = 0
+    repeated: int = 0
     imported: list[list[Label]] = field(default_factory=list)
 
 
@@ -810,6 +823,9 @@ def _completed(mode: str, task: Task, labels: dict[str, list[Label]], existing: 
             else:
                 final.setdefault(key, [])
             continue
+        if mode == "add":  # an object the files repeat for one image is written once
+            items, again = add_labels(task, [], items)
+            merged.repeated += again
         entering, left_out = add_labels(task, reviewed, items) if mode == "add" and current else (items, 0)
         merged.skipped += left_out
         if not entering:

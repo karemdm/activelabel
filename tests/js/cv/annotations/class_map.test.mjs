@@ -131,3 +131,10 @@ test('nothing to map: no block and nothing sent', () => {
   }
   assert.deepEqual(mappingSummary(['a', 'b'], { a: 2, b: 3 }, { b: 'x' }), { created: 1, mapped: 1, labels: 3 });
 });
+
+test('#2517: a class that differs from one of the project only in case says the class it joins', () => {
+  const chips = foundChips(['person', 'Cat'], { person: 3, Cat: 1 }, new Set(), { person: 'Person' });
+  const [first, second] = chips.node.querySelectorAll('li');
+  assert.equal(first.querySelector('[data-role=merged]').textContent, '→ Person');
+  assert.equal(second.querySelector('[data-role=merged]'), null);
+});
