@@ -18,8 +18,15 @@ def scene(tmp_path):
     return client, state, [r.id for r in state.manifest(1).all()]
 
 
-def put(client, image_id, values, project=1):
-    return client.put(f"/api/projects/{project}/images/{image_id}/values", json={"values": values})
+def revision_of(client, image_id, project=1):
+    """The revision the labels of an image have now, as the image list gives it."""
+    items = client.get(f"/api/projects/{project}/images").json()["items"]
+    return next(i["revision"] for i in items if i["id"] == image_id)
+
+
+def put(client, image_id, values, project=1, revision=None):
+    body = {"values": values, "revision": revision or revision_of(client, image_id, project)}
+    return client.put(f"/api/projects/{project}/images/{image_id}/values", json=body)
 
 
 def test_a_value_is_set_changed_and_cleared(scene):
@@ -34,14 +41,26 @@ def test_a_value_is_set_changed_and_cleared(scene):
     assert {i["id"]: i["values"] for i in listed} == {ids[0]: {"age": 32.5}, ids[1]: {}}
 
 
+def test_values_read_before_another_edit_are_refused_with_the_current_revision(scene):
+    """#2643: two tabs open on one image: the second save does not overwrite the first without a warning."""
+    client, _, ids = scene
+    first = revision_of(client, ids[0])
+    done = put(client, ids[0], {"age": 30}, revision=first).json()
+    assert done["revision"] == revision_of(client, ids[0]) != first
+    stale = put(client, ids[0], {"age": 99}, revision=first)
+    assert stale.status_code == 409 and stale.json()["code"] == "labels_changed"
+    assert stale.json()["params"]["revision"] == done["revision"]
+    assert put(client, ids[0], {"age": 31}, revision=done["revision"]).json()["values"] == {"age": 31.0}
+
+
 def test_a_bad_request_is_refused_with_a_code(scene):
     client, _, ids = scene
     assert put(client, ids[0], {"weight": 3}).json()["code"] == "target_unknown"
-    assert put(client, "nope", {"age": 3}).json()["code"] == "image_not_found"
+    assert put(client, "nope", {"age": 3}, revision="x").json()["code"] == "image_not_found"
     assert put(client, ids[0], {"age": "x"}).status_code == 422
     assert client.put(
         f"/api/projects/1/images/{ids[0]}/values",
-        content='{"values": {"age": NaN}}',
+        content='{"values": {"age": NaN}, "revision": "x"}',
         headers={"content-type": "application/json"},
     ).status_code in (400, 422)
 
@@ -56,7 +75,7 @@ def test_only_a_regression_project_has_values(tmp_path):
     )
     assert upload(client, 1, [make_image(tmp_path / "s" / "a.png", seed=1, fmt="PNG")]).status_code == 200
     image_id = state.manifest(1).all()[0].id
-    reply = put(client, image_id, {"a": 1})
+    reply = put(client, image_id, {"a": 1}, revision="x")
     assert reply.status_code == 400 and reply.json()["code"] == "values_not_regression"
 
 

@@ -7,6 +7,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends
 
+from activelabel.annotations.edit import revision
 from activelabel.labels.model import (
     AnnotationSet,
     Label,
@@ -30,9 +31,12 @@ class ImageValues(Body):
     Attributes:
         values: ``{target: number}``; ``null`` clears the value of that target. Targets not named stay
             as they are.
+        revision: the revision of the labels of the image when the person read them (``revision`` of the
+            image in the list, or of ``GET .../labels``).
     """
 
     values: dict[str, float | None]
+    revision: str
 
 
 @router.put("/projects/{project_id}/images/{image_id}/values")
@@ -49,12 +53,15 @@ def set_values(project_id: int, image_id: str, body: ImageValues, state: AppStat
         state: The shared state of the application.
 
     Returns:
-        ``{image_id, values, suggested}``: the values of the image after the change, ``{target: number}``,
-        and the predicted values still waiting for review, ``{target: {value, model}}``.
+        ``{image_id, values, suggested, revision}``: the values of the image after the change,
+        ``{target: number}``, the predicted values still waiting for review, ``{target: {value, model}}``,
+        and the new revision.
 
     Raises:
         ApiError: ``values_not_regression`` (the project has no values), ``image_not_found``,
-            ``target_unknown`` (not a target of the project) or ``value_invalid`` (not a finite number).
+            ``target_unknown`` (not a target of the project), ``value_invalid`` (not a finite number) or
+            ``labels_changed`` (409: the image changed since ``revision``; its current revision is in
+            the params).
     """
     project = state.project(project_id)
     if project.task is not Task.REGRESSION:
@@ -73,7 +80,15 @@ def set_values(project_id: int, image_id: str, body: ImageValues, state: AppStat
     project_dir = state.store.dir(project_id)
     with annotations_lock(project_dir):
         found = load_annotations(project_dir) or AnnotationSet(Task.REGRESSION, list(project.classes), {}, {})
-        kept = [lb for lb in found.images.get(image_id, []) if lb.label not in body.values]
+        current = found.images.get(image_id, [])
+        if revision(current) != body.revision:
+            raise ApiError(
+                409,
+                "labels_changed",
+                "The labels of this image changed since you opened it: reload them and edit again.",
+                revision=revision(current),
+            )
+        kept = [lb for lb in current if lb.label not in body.values]
         kept += [Label(t, value=v) for t, v in body.values.items() if v is not None]
         order = {name: i for i, name in enumerate(project.classes)}
         kept.sort(key=lambda lb: order.get(lb.label, len(order)))
@@ -81,4 +96,4 @@ def set_values(project_id: int, image_id: str, body: ImageValues, state: AppStat
         found.classes = list(project.classes)
         save_annotations(project_dir, found)
     values, suggested = image_values(kept)
-    return {"image_id": image_id, "values": values, "suggested": suggested}
+    return {"image_id": image_id, "values": values, "suggested": suggested, "revision": revision(kept)}

@@ -267,11 +267,11 @@ test('a regression card shows one value per target; click, type and Enter saves 
   const real = globalThis.fetch;
   globalThis.fetch = async (url, init) => {
     if (init && init.method === 'PUT') {
-      const sent = JSON.parse(init.body).values;
-      calls.push([url, sent]);
-      return { ok: true, status: 200, text: async () => JSON.stringify({ image_id: 'i0', values: { age: 40.5 } }) };
+      const body = JSON.parse(init.body);
+      calls.push([url, body.values, body.revision]);
+      return { ok: true, status: 200, text: async () => JSON.stringify({ image_id: 'i0', values: { age: 40.5 }, revision: 'r2' }) };
     }
-    const item = { id: 'i0', name: 'a.png', issues: [], values: { age: 31 } };
+    const item = { id: 'i0', name: 'a.png', issues: [], values: { age: 31 }, revision: 'r1' };
     return { ok: true, status: 200, text: async () => JSON.stringify({ total: 1, items: [item] }) };
   };
   try {
@@ -286,7 +286,7 @@ test('a regression card shows one value per target; click, type and Enter saves 
     field.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter' }));
     await tick();
     await tick();
-    assert.deepEqual(calls, [['/api/projects/5/images/i0/values', { age: 40.5 }]]);
+    assert.deepEqual(calls, [['/api/projects/5/images/i0/values', { age: 40.5 }, 'r1']]);   // the revision the card was read at (#2643)
     assert.equal(cells[0].textContent.trim(), 'age 40.5');
     cells[0].querySelector('button').click();
     cells[0].querySelector('input').value = '99';
@@ -305,9 +305,10 @@ test('#712: a suggested value shows its model and is accepted, rejected or edite
   let saved = 0;
   const real = globalThis.fetch;
   globalThis.fetch = async (url, init) => {
+    if (String(url).endsWith('/images/i0/labels')) return { ok: true, status: 200, text: async () => JSON.stringify({ labels: [], revision: 'r9' }) };   // read again after an accept
     if (init && init.method && init.method !== 'GET') {
       calls.push([init.method, url, JSON.parse(init.body)]);
-      const reply = init.method === 'PUT' ? { values: { height: 1.9 }, suggested: {} } : { accepted: 1, rejected: 1 };
+      const reply = init.method === 'PUT' ? { values: { height: 1.9 }, suggested: {}, revision: 'r10' } : { images: 1, labels: 1, skipped: [], backup: 'b' };
       return { ok: true, status: 200, text: async () => JSON.stringify(reply) };
     }
     const suggested = { age: { value: 41.5, model: 'm3' }, height: { value: 1.8, model: 'm3' }, weight: { value: 70, model: 'm3' } };
@@ -345,7 +346,7 @@ test('#712: a suggested value shows its model and is accepted, rejected or edite
     assert.deepEqual(calls, [
       ['POST', '/api/projects/5/preannotations/accept', { images: ['i0'], classes: ['age'] }],
       ['POST', '/api/projects/5/preannotations/reject', { images: ['i0'], classes: ['weight'] }],
-      ['PUT', '/api/projects/5/images/i0/values', { values: { height: 1.9 } }],
+      ['PUT', '/api/projects/5/images/i0/values', { values: { height: 1.9 }, revision: 'r9' }],
     ]);
     assert.equal(saved, 3);
   } finally {

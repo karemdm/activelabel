@@ -375,6 +375,19 @@ def test_queue_json_lists_running_and_queued_in_order(tmp_path):
     probe.release("a", "b", "c")
 
 
+def test_a_job_that_started_is_saved_with_its_start_time(tmp_path):
+    """#2643: the saved queue says when a running job began, as the job's own record does."""
+    path = tmp_path / "queue.json"
+    probe = Probe(Scheduler(path))
+    probe.add(FakeJob("a"))
+    probe.add(FakeJob("b", device="cuda:0"))
+    probe.add(FakeJob("c"))
+    probe.wait_started(2)
+    jobs = {e["id"]: e for e in json.loads(path.read_text(encoding="utf-8"))["jobs"]}
+    assert jobs["a"]["started"] and jobs["b"]["started"] and jobs["c"]["started"] == ""
+    probe.release("a", "b", "c")
+
+
 def test_saved_is_read_once_and_running_entries_are_interrupted(tmp_path):
     path = tmp_path / "queue.json"
     entries = [

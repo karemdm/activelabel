@@ -62,6 +62,7 @@ async function reviewValue(projectId, img, target, accept) {
   if (!suggestion) return false;
   try {
     await api('POST', `/projects/${projectId}/preannotations/${accept ? 'accept' : 'reject'}`, { json: { images: [img.id], classes: [target] } });
+    img.revision = (await api('GET', `/projects/${projectId}/images/${encodeURIComponent(img.id)}/labels`)).revision;   // the accept changed it
   } catch (err) { toastError(err); return false; }
   const rest = { ...img.suggested };
   delete rest[target];
@@ -151,8 +152,9 @@ async function save(entry, text) {
   const number = clear ? null : parseNumber(text);
   if (!clear && !Number.isFinite(number)) { toastError(t('grid.value_invalid', { target: entry.target })); return false; }
   try {
-    const reply = await api('PUT', `/projects/${entry.projectId}/images/${entry.img.id}/values`, { json: { values: { [entry.target]: number } } });
+    const reply = await api('PUT', `/projects/${entry.projectId}/images/${entry.img.id}/values`, { json: { values: { [entry.target]: number }, revision: entry.img.revision } });
     entry.img.values = reply.values;
+    entry.img.revision = reply.revision;
     entry.img.suggested = reply.suggested || {};
     if (entry.saved) entry.saved();
   } catch (err) { toastError(err); }
