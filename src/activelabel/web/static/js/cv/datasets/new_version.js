@@ -1,6 +1,7 @@
 // @ts-check
 /* Step 4, Data split: the dialog that makes a new dataset version (ratios or k folds, the grouping, the seed, the live
  * preview of the split and its checks). The dialog keeps its state in one object (`state`) that each function receives. */
+import { filePicker } from '../../shell/file_picker.js';
 import { baseFields, baseMode, baseVersion, syncBase } from './inherit_ui.js';
 import { blockedParts, drawReport } from './new_version_preview.js';
 import { drawMode, drawRatios, field, int, kOff, limitK, linkShares, numInput, options } from './new_version_options.js';
@@ -57,7 +58,8 @@ const TASKS_TOOLS_FROM = 8;
  * @property {HTMLElement} mapNote The note that a similarity map is needed.
  * @property {HTMLInputElement} levelInput The folder level of the groups.
  * @property {HTMLElement} folderRow The row of the folder level.
- * @property {HTMLInputElement} csvInput The file of groups.
+ * @property {HTMLInputElement} csvInput The native input of the file of groups.
+ * @property {ReturnType<typeof filePicker>} csvPicker The chooser of the file of groups.
  * @property {HTMLElement} csvNote What was read of the file.
  * @property {HTMLElement} csvRow The row of the file.
  * @property {HTMLInputElement} gapInput The safety gap in seconds.
@@ -135,9 +137,10 @@ function buildFields(state) {
   /* the groups the person defines (#976): a folder level of the original names, or a CSV image,group read here */
   state.levelInput = numInput('ds-folder-level', 1, 1, 10);
   state.folderRow = el('div', { class: 'ds-group-folder', hidden: true }, field(t('ds.folder_level'), state.levelInput), el('p', { class: 'muted ds-help' }, t('ds.folder_level_help')));
-  state.csvInput = el('input', { type: 'file', id: 'ds-group-csv', accept: '.csv,.txt,text/csv', onchange: () => readGroupCsv(state) });
+  state.csvPicker = filePicker({ id: 'ds-group-csv', accept: '.csv,.txt,text/csv', onChange: () => readGroupCsv(state) });
+  state.csvInput = state.csvPicker.input;
   state.csvNote = el('p', { class: 'muted ds-help', role: 'status' });
-  state.csvRow = el('div', { class: 'ds-group-csv', hidden: true }, el('div', { class: 'field' }, el('label', { for: 'ds-group-csv' }, t('ds.group_csv_file')), state.csvInput),
+  state.csvRow = el('div', { class: 'ds-group-csv', hidden: true }, el('div', { class: 'field' }, el('label', { for: 'ds-group-csv' }, t('ds.group_csv_file')), state.csvPicker.node),
     el('p', { class: 'muted ds-help' }, t('ds.group_csv_help')), state.csvNote);
   state.gapInput = el('input', { type: 'text', id: 'ds-gap', inputmode: 'decimal', autocomplete: 'off', value: num(0.5) }); // text: "0,5" in pt
   /* the safety gap is a choice: on by default, off sends 0 seconds (frames of one video may then sit on both sides) */
@@ -463,7 +466,7 @@ async function runPreview(state) {
   } catch (err) {
     if (mine !== state.token) return;
     state.create.disabled = true;  // a version the server refuses to preview cannot be created
-    if (err.code === 'group_csv_expired') { state.st.csv = null; state.csvInput.value = ''; state.csvNote.textContent = ''; }
+    if (err.code === 'group_csv_expired') { state.st.csv = null; state.csvPicker.reset(); state.csvNote.textContent = ''; }
     if (err.code === 'kfold_too_few_groups' && limitK(state, err.params.groups)) { changed(state); return; }  // that many groups is the most folds
     if (err.code === 'split_no_map') noMap(state, true);
     showMsg(state, err.message || String(err), 'ds-error');

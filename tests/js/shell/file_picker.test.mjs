@@ -39,3 +39,18 @@ test('the button opens the native chooser; a chosen file shows its name and is r
   assert.equal(picker.node.querySelector('.file-picker-name').textContent, 'No file chosen');
   assert.deepEqual(seen, ['pacote.zip', null]);
 });
+
+test('several files show how many were chosen; reset and setDisabled act on the input and the button', () => {
+  setMessages({ 'common.choose_file': 'Choose file', 'common.no_file_chosen': 'No file chosen', 'common.files_chosen_one': '{n} file chosen', 'common.files_chosen_other': '{n} files chosen' }, 'en');
+  const picker = filePicker({ id: 'h', multiple: true });
+  assert.equal(picker.input.multiple, true);
+  const name = () => picker.node.querySelector('.file-picker-name').textContent;
+  Object.defineProperty(picker.input, 'files', { value: [new window.File(['x'], 'a.png'), new window.File(['y'], 'b.png')], configurable: true });
+  picker.input.dispatchEvent(new window.Event('change'));
+  assert.equal(name(), '2 files chosen');
+  picker.setDisabled(true);
+  assert.equal(picker.button.disabled && picker.input.disabled, true);
+  Object.defineProperty(picker.input, 'files', { value: [], configurable: true });
+  picker.reset();
+  assert.equal(name(), 'No file chosen');
+});

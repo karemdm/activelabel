@@ -3,6 +3,7 @@
  * archives) are sent to the server but never added to the project; the prediction runs on the queue with the same
  * settings as the pre-annotation, and the uploaded images are deleted when it ends. One batch at a time per project. */
 import { api } from '../../shell/api.js';
+import { filePicker } from '../../shell/file_picker.js';
 import { openModal } from '../../shell/dialogs.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
@@ -63,7 +64,8 @@ export function chunks(files, size = CHUNK) {
 export function openBatchPredict({ projectId, model, trigger }) {
   const bx = { projectId, model, trigger, state: null, sending: false, error: '', rejected: [] };
   bx.path = `/projects/${projectId}/batch-predict`;
-  bx.file = el('input', { type: 'file', id: 'bp-files', multiple: true, accept: 'image/*,.zip', 'data-testid': 'bp-files' });
+  bx.picker = filePicker({ id: 'bp-files', multiple: true, accept: 'image/*,.zip' });
+  bx.file = bx.picker.input;
   bx.confidence = el('input', { type: 'number', id: 'bp-confidence', min: '0.01', max: '1', step: '0.01', placeholder: t('bp.confidence_auto') });
   bx.status = el('p', { class: 'hint', role: 'status', 'data-testid': 'bp-status' });
   bx.actions = el('div', { class: 'form-actions' });
@@ -71,7 +73,7 @@ export function openBatchPredict({ projectId, model, trigger }) {
     el('form', { class: 'dialog-body form', method: 'dialog' },
       el('h2', { id: 'bp-t' }, t('bp.title', { n: model.number })),
       el('p', { class: 'muted' }, t('bp.help')),
-      el('div', { class: 'field' }, el('label', { for: 'bp-files' }, t('bp.files')), bx.file),
+      el('div', { class: 'field' }, el('label', { for: 'bp-files' }, t('bp.files')), bx.picker.node),
       OBJECT_KINDS.includes(model.task_kind)
         ? el('div', { class: 'field' }, el('label', { for: 'bp-confidence' }, t('bp.confidence'), el('span', { class: 'optional' }, ` · ${t('step.optional')}`)), bx.confidence)
         : null,
@@ -119,7 +121,7 @@ export async function send(bx) {
     const confidence = parseFloat(String(bx.confidence.value).replace(',', '.'));
     const body = { model: bx.model.number, ...(Number.isFinite(confidence) ? { confidence } : {}) };
     bx.state = await api('POST', bx.path, { json: body });
-    bx.file.value = '';
+    bx.picker.reset();
   } catch (err) {
     bx.error = String((err && err.message) || '');
   }
@@ -170,7 +172,7 @@ export function draw(bx) {
   const rejected = bx.rejected.length ? tn('bp.rejected', bx.rejected.length, { n: num(bx.rejected.length), list: bx.rejected.slice(0, 5).join(', ') }) : '';
   bx.status.textContent = [bx.sending ? t('bp.sending') : statusText(s), rejected, bx.error].filter(Boolean).join(' ');
   bx.status.classList.toggle('warn', !!bx.error);
-  bx.file.disabled = active || bx.sending;
+  bx.picker.setDisabled(active || bx.sending);
   const otherModel = active && s && s.model !== bx.model.number ? t('bp.other_model', { n: s.model }) : '';
   fill(bx.actions,
     otherModel ? el('span', { class: 'muted' }, otherModel) : null,

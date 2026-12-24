@@ -81,6 +81,7 @@ test('starting without files says so; with files they go in chunks, then the mod
   assert.ok(bx.actions.querySelector('[data-act="cancel"]'));
   assert.equal(bx.actions.querySelector('[data-act="start"]'), null);
   assert.equal(bx.file.disabled, true);
+  assert.equal(bx.picker.button.disabled, true);
   bx.poller.stop();
   bx.dlg.remove();
 });

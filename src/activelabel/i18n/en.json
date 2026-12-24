@@ -25,6 +25,8 @@
   "common.cancel": "Cancel",
   "common.choose_file": "Choose file",
   "common.no_file_chosen": "No file chosen",
+  "common.files_chosen_one": "{n} file chosen",
+  "common.files_chosen_other": "{n} files chosen",
   "common.chars_used": "{n} of {max} characters",
   "common.chars_limit": "Limit of {max} characters reached",
   "discard.title": "Discard your changes?",

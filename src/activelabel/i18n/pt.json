@@ -25,6 +25,8 @@
   "common.cancel": "Cancelar",
   "common.choose_file": "Escolher arquivo",
   "common.no_file_chosen": "Nenhum arquivo escolhido",
+  "common.files_chosen_one": "{n} arquivo escolhido",
+  "common.files_chosen_other": "{n} arquivos escolhidos",
   "common.chars_used": "{n} de {max} caracteres",
   "common.chars_limit": "Limite de {max} caracteres atingido",
   "discard.title": "Descartar as alterações?",
