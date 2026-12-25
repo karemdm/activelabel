@@ -6,7 +6,7 @@
 import { taskName } from '../cv/common/names.js';
 import { api } from '../shell/api.js';
 import { confirmDialog, openModal } from '../shell/dialogs.js';
-import { el, fill } from '../shell/dom.js';
+import { el, fill, icon } from '../shell/dom.js';
 import { fmtBytes, fmtDateTime, t, tn } from '../shell/i18n.js';
 import { onLanguage } from '../shell/language.js';
 import { pager } from '../shell/pager.js';
@@ -101,7 +101,8 @@ export async function restoreProject(item) {
  * @param {Trashed} item The copy in the trash.
  * @param {(focus: string) => void} redraw Reads the trash again and puts the focus on the row with that id (or the
  *   next one).
- * @param {{on: boolean, change: (on: boolean) => void}} pick Whether the row is selected, and what a click on its box does.
+ * @param {{on: boolean, change: (on: boolean) => void}|null} pick Whether the row is selected, and what a click on its box
+ *   does; null when the Trash holds this project only (nothing to select).
  * @returns {HTMLElement} The row.
  */
 function trashRow(item, redraw, pick) {
@@ -122,7 +123,7 @@ function trashRow(item, redraw, pick) {
     redraw(item.id);
   };
   return el('li', { class: 'trash-row', 'data-trash': item.id },
-    el('input', { type: 'checkbox', class: 'trash-pick', 'aria-label': t('trash.select_one', { name: item.name }), checked: pick.on, onchange: (e) => pick.change(e.currentTarget.checked) }),
+    pick ? el('input', { type: 'checkbox', class: 'trash-pick', 'aria-label': t('trash.select_one', { name: item.name }), checked: pick.on, onchange: (e) => pick.change(e.currentTarget.checked) }) : null,
     el('div', null,
       el('strong', { translate: 'no', title: item.name }, item.name),
       el('p', { class: 'hint' }, [item.task ? taskName(item.task) : '', t('trash.deleted_at', { date: fmtDateTime(item.deleted_at) }), fmtBytes(item.bytes)].filter(Boolean).join(' · '))),
@@ -209,23 +210,46 @@ function searchField(body, again) {
 }
 
 /**
- * The line above the rows: select the page, how many are selected and what to do with them.
+ * The line on top of the list: the count and Empty Trash, or, while projects are selected, how many and what to do with
+ * them. Both take the same line, so selecting moves nothing (#2241).
  * @param {HTMLElement} body Where the list goes.
- * @param {Trashed[]} items Every copy in the trash.
- * @param {Trashed[]} rows The page shown.
+ * @param {{projects: Trashed[], bytes: number}} answer The trash as read.
  * @param {{again: () => void, redraw: (focus: string) => void}} ways Draws the list again, or reads it again.
  * @returns {HTMLElement} The line.
  */
-function selectionBar(body, items, rows, ways) {
+function trashBar(body, answer, ways) {
   const view = viewOf(body);
-  const chosen = items.filter((item) => view.picked.has(item.id));
-  const all = el('input', { type: 'checkbox', id: 'trash-pick-all', checked: allPicked(view.picked, rows), onchange: (e) => { pickPage(view.picked, rows, e.currentTarget.checked); ways.again(); } });
-  return el('div', { class: 'trash-select' },
-    el('label', null, all, t('trash.select_all', { n: rows.length })),
-    chosen.length ? el('span', { class: 'hint', role: 'status', 'data-testid': 'trash-selected' }, tn('trash.selected', chosen.length)) : null,
-    chosen.length ? el('button', { type: 'button', class: 'btn small', 'data-act': 'restore-selected', onclick: async () => { await restoreChosen(chosen); view.picked.clear(); ways.redraw(''); } }, t('trash.restore_selected')) : null,
-    chosen.length ? el('button', { type: 'button', class: 'btn danger-outline small', 'data-act': 'delete-selected', onclick: async () => { if (await deleteChosen(chosen)) { view.picked.clear(); ways.redraw(''); } } }, t('trash.delete_selected')) : null,
-    chosen.length ? el('button', { type: 'button', class: 'btn small', 'data-act': 'clear-selection', onclick: () => { view.picked.clear(); ways.again(); } }, t('trash.clear_selection')) : null);
+  const chosen = answer.projects.filter((item) => view.picked.has(item.id));
+  if (!chosen.length) {
+    return el('div', { class: 'trash-bar' },
+      el('p', { class: 'hint', role: 'status' }, tn('trash.summary', answer.projects.length, { size: fmtBytes(answer.bytes) })),
+      el('button', { type: 'button', class: 'btn danger-outline small', 'data-act': 'empty-trash', onclick: () => emptyTrash(answer, ways.redraw) }, t('trash.empty')));
+  }
+  const clear = () => {
+    view.picked.clear();
+    ways.again();
+    /** @type {HTMLElement|null} */ (body.querySelector('#trash-pick-all'))?.focus();
+  };
+  return el('div', { class: 'trash-bar' },
+    el('div', { class: 'trash-chosen' },
+      el('button', { type: 'button', class: 'icon-btn small', 'data-act': 'clear-selection', 'aria-label': t('trash.clear_selection'), title: t('trash.clear_selection'), onclick: clear }, icon('close', 16)),
+      el('p', { class: 'hint', role: 'status', 'data-testid': 'trash-selected' }, tn('trash.selected', chosen.length))),
+    el('div', { class: 'trash-actions' },
+      el('button', { type: 'button', class: 'btn small', 'data-act': 'restore-selected', onclick: async () => { await restoreChosen(chosen); view.picked.clear(); ways.redraw(''); } }, t('trash.restore_selected')),
+      el('button', { type: 'button', class: 'btn danger-outline small', 'data-act': 'delete-selected', onclick: async () => { if (await deleteChosen(chosen)) { view.picked.clear(); ways.redraw(''); } } }, t('trash.delete_selected'))));
+}
+
+/**
+ * The box that selects the page shown (a Trash with one project has no selection).
+ * @param {HTMLElement} body Where the list goes.
+ * @param {Trashed[]} rows The page shown.
+ * @param {() => void} again Draws the list again.
+ * @returns {HTMLElement} The line.
+ */
+function selectionBar(body, rows, again) {
+  const view = viewOf(body);
+  const all = el('input', { type: 'checkbox', id: 'trash-pick-all', checked: allPicked(view.picked, rows), onchange: (e) => { pickPage(view.picked, rows, e.currentTarget.checked); again(); } });
+  return el('div', { class: 'trash-select' }, el('label', null, all, tn('trash.select_all', rows.length)));
 }
 
 /**
@@ -273,14 +297,13 @@ function paintTrash(body, answer, redraw) {
   const { rows, page } = pageOf(found, view.page);
   view.page = page;
   const searching = items.length >= SEARCH_FROM || !!view.query.trim();
+  const selectable = items.length > 1;
   fill(body,
-    el('div', { class: 'trash-bar' },
-      el('p', { class: 'hint', role: 'status' }, tn('trash.summary', items.length, { size: fmtBytes(answer.bytes) })),
-      el('button', { type: 'button', class: 'btn danger-outline small', 'data-act': 'empty-trash', onclick: () => emptyTrash(answer, redraw) }, t('trash.empty'))),
+    trashBar(body, answer, { again, redraw }),
     searching ? el('div', { class: 'trash-tools', role: 'search' }, searchField(body, again)) : null,
-    found.length ? selectionBar(body, items, rows, { again, redraw }) : null,
+    found.length && selectable ? selectionBar(body, rows, again) : null,
     found.length
-      ? el('ul', { class: 'trash-list' }, ...rows.map((item) => trashRow(item, redraw, { on: view.picked.has(item.id), change: (on) => { if (on) view.picked.add(item.id); else view.picked.delete(item.id); again(); } })))
+      ? el('ul', { class: 'trash-list' }, ...rows.map((item) => trashRow(item, redraw, selectable ? { on: view.picked.has(item.id), change: (on) => { if (on) view.picked.add(item.id); else view.picked.delete(item.id); again(); } } : null)))
       : el('p', { class: 'muted', role: 'status', 'data-trash-none': '' }, t('trash.search_none', { query: view.query.trim() }), ' ',
         el('button', { type: 'button', class: 'btn small', 'data-act': 'search-clear', onclick: () => { view.query = ''; view.page = 0; again(); } }, t('trash.search_clear'))),
     found.length > rows.length || page > 0 ? pager({ page, size: TRASH_PAGE, total: found.length, id: 'trash-pager', onGo: (p) => { view.page = p; again(); } }) : null);
