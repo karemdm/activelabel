@@ -196,7 +196,7 @@ table.dt tr.dt-sub td:first-child { max-width: 28rem; }
 .gf-search-panel { padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border-subtle); }
 .gf-search-panel .icon { left: calc(var(--space-4) + var(--space-2)); }
 .gf-search-bar { display: none; flex: 0 1 240px; min-width: 140px; }
-@media (min-width: 768px) and (max-width: 1100px) {   /* up to 1100 px: with the sidebar open (961 and up) the grid would keep 430 px beside a 272 px filter column */
+@media (min-width: 768px) and (max-width: 1279px) {   /* below 1280 px: with the sidebar open (961 and up) the grid would keep 430 px beside a 272 px filter column */
   .gf-layout { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .gf-toggle { display: inline-flex; }
   .gf-search-bar { display: flex; }
