@@ -4027,7 +4027,7 @@
   "md.eval_images_n_other": "{n} imagens",
   "md.eval_unreadable_n_one": "{n} imagem não pôde ser lida",
   "md.eval_unreadable_n_other": "{n} imagens não puderam ser lidas",
-  "md.eval_counts": "Objetos: {tp} encontrados, {fp} errados ou inventados, {fn} perdidos.",
+  "md.eval_counts": "Objetos: {tp} encontrados, {fp} errados ou inventados, {fn} não encontrados.",
   "md.eval_classes": "Métricas de cada classe",
   "md.eval_class": "Classe",
   "md.eval_support_images": "Imagens",
