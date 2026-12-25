@@ -107,10 +107,10 @@ class AppState:
                 raise ApiError(
                     400,
                     "all_images_excluded",
-                    "Every image of the project is excluded: restore some first (step 3, Excluded tab).",
+                    "Every image of the project is excluded: restore some first (Excluded tab of Curation).",
                     count=excluded,
                 )
-            raise ApiError(400, "no_images", "Add images to the project first (step 1).")
+            raise ApiError(400, "no_images", "Add images to the project first (Images step).")
         return manifest
 
     def busy(self, project_id: int, training: bool = False) -> None:

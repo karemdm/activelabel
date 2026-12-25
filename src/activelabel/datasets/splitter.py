@@ -459,7 +459,7 @@ def _candidates(
     if excluded and excluded == len(manifest):
         raise CodedError(
             "all_images_excluded",
-            "Every image of the project is excluded: restore some first (step 3, Excluded tab).",
+            "Every image of the project is excluded: restore some first (Excluded tab of Curation).",
             count=excluded,
         )
     raise CodedError("nothing_to_split", "There are no images to split: choose tasks with annotated images.")
