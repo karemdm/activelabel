@@ -18,7 +18,7 @@ test('modelQuality: weak under the limit, unknown without a result, fine otherwi
   assert.equal(modelQuality({}), 'unknown');
   assert.equal(modelQuality({ metric: 'rmse', value: 5 }), null);
   assert.equal(modelQuality(null), null);
-  assert.deepEqual(LOWER_IS_BETTER, ['loss', 'mae', 'rmse']);   // the error metrics, as in catalog.LOWER_IS_BETTER
+  assert.deepEqual(LOWER_IS_BETTER, ['loss', 'mae', 'rmse', 'mae_norm', 'rmse_norm']);   // the error metrics, as in catalog.LOWER_IS_BETTER (and the loss)
 });
 
 test('qualityWarning shows the metric and value; qualityWarnings names the model when there are several', () => {
