@@ -6,6 +6,7 @@ from api_client import make_client, upload
 from sample_images import make_image
 
 from activelabel.fiftyone_bridge.names import record_name
+from activelabel.training.inference import sam_click
 from activelabel.web.api.workspace import storage as storage_api
 from activelabel.web.api.workspace import trash as trash_api
 
@@ -87,8 +88,12 @@ def test_deleting_for_good_removes_the_folder_and_drops_the_fiftyone_dataset(tmp
     monkeypatch.setattr(
         trash_api.bridge_datasets, "delete_dataset", lambda *args: dropped.append(args) or True
     )
+    embedding = sam_click.root(state.settings.workspace) / "cache" / "m" / str(pid) / "a.npz"
+    embedding.parent.mkdir(parents=True)
+    embedding.write_bytes(b"x")
     copy = _delete(client, pid)
     assert dropped == [] and state.jobs.list(pid) == []  # in the trash the dataset stays
+    assert embedding.exists()  # and the embeddings, for a restore
     refused = client.request("DELETE", f"/api/trash/{copy}", json={})
     assert refused.status_code == 400 and refused.json()["code"] == "confirm_required"
     assert client.request("DELETE", f"/api/trash/{copy}", json={"confirm": True}).json() == {"deleted": pid}
@@ -97,6 +102,7 @@ def test_deleting_for_good_removes_the_folder_and_drops_the_fiftyone_dataset(tmp
     assert dropped == [(state.store.dir(pid), pid, "activelabel-1-abc12345")]
     assert [p.name for p in state.store.root.iterdir() if p.name != "next_id.json"] == [".deleted"]
     assert not any(state.store.deleted_dir.iterdir())
+    assert not embedding.parent.exists()
     gone = client.request("DELETE", f"/api/trash/{copy}", json={"confirm": True})
     assert gone.status_code == 404
 

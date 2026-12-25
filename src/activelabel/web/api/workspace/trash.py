@@ -2,8 +2,8 @@
 
 ``GET /api/trash`` lists the deleted projects with their size and the date they were deleted;
 ``POST /api/trash/{copy_id}/restore`` puts one back; ``DELETE /api/trash/{copy_id}`` deletes one for good
-and ``DELETE /api/trash`` empties the trash. Deleting for good also drops the project's FiftyOne dataset, in
-a job.
+and ``DELETE /api/trash`` empties the trash. Deleting for good also removes the project's click-to-segment
+embeddings and drops its FiftyOne dataset, in a job.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ from fastapi import APIRouter
 from activelabel.core.optional import FIFTYONE
 from activelabel.fiftyone_bridge import datasets as bridge_datasets
 from activelabel.jobs.jobs import Progress
+from activelabel.training.inference import sam_click
 from activelabel.web.core import project_trash
 from activelabel.web.core.api_common import STATE, Body
 from activelabel.web.core.errors import ApiError
@@ -125,7 +126,7 @@ def empty_trash(body: ConfirmDelete, state: AppState = STATE) -> dict[str, Any]:
 
 
 def _delete_copy(state: AppState, copy_id: str) -> int:
-    """Delete one copy for good and queue the drop of its FiftyOne dataset.
+    """Delete one copy for good with its click-to-segment embeddings; queue the drop of its FiftyOne dataset.
 
     Args:
         state: The shared state of the application.
@@ -137,6 +138,7 @@ def _delete_copy(state: AppState, copy_id: str) -> int:
     item = project_trash.find_copy(state.store, copy_id)
     with state.idle(item.project_id):  # one step against a restore of the same copy
         project_id, recorded = project_trash.delete_copy(state.store, copy_id)
+    sam_click.forget_cache(state.settings.workspace, project_id)  # its click-to-segment embeddings
     if recorded and FIFTYONE:  # a project that never used FiftyOne has nothing there: do not start it
         folder = state.store.dir(project_id)
         state.jobs.submit(

@@ -19,6 +19,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import os
+import shutil
 import urllib.request
 from dataclasses import dataclass
 from functools import partial
@@ -27,6 +28,7 @@ from typing import Any
 
 from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING, UNFINISHED
 from activelabel.core.errors import CodedError
+from activelabel.core.safe_paths import is_safe_name
 from activelabel.core.storage import TRAINING_DIR, now
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, readable_error
@@ -308,6 +310,24 @@ def trim_cache(workspace: Path, keep: int = CACHE_FILES) -> int:
     for path in files[keep:]:
         path.unlink(missing_ok=True)
     return max(0, len(files) - keep)
+
+
+def forget_cache(workspace: Path, project_id: int, image_ids: list[str] | None = None) -> None:
+    """Remove the embedding files of deleted images, or of a whole project deleted for good.
+
+    They would only leave with :func:`trim_cache`, and each one takes megabytes.
+
+    Args:
+        workspace: the workspace folder.
+        project_id: id of the project.
+        image_ids: the images deleted; None for every image of the project.
+    """
+    for folder in (root(workspace) / "cache").glob(f"*/{project_id}"):
+        if image_ids is None:
+            shutil.rmtree(folder, ignore_errors=True)
+            continue
+        for image_id in filter(is_safe_name, image_ids):  # an id that is a path never reaches another file
+            (folder / f"{image_id}.npz").unlink(missing_ok=True)
 
 
 def helper(runner: TrainingRunner, workspace: Path, model: ClickModel, device: str, fake: bool) -> SamHelper:
