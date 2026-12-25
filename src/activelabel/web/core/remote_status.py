@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
@@ -16,6 +17,7 @@ REMOTE_TTL = 60.0  # seconds a read of the CVAT tasks/jobs (or its failure) is r
 REMOTE_TIMEOUT = 8.0  # seconds the task list waits for CVAT before showing the tasks without it
 _remote_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="activelabel-cvat-status")
 _remote_cache: dict[tuple[int, str], tuple[float, dict[str, Any]]] = {}
+_remote_lock = threading.Lock()  # requests run in a thread pool: the cache is changed by several at once
 
 
 def forget_remote(project_id: int) -> None:
@@ -24,8 +26,22 @@ def forget_remote(project_id: int) -> None:
     Args:
         project_id: Id of the project.
     """
-    for key in [k for k in _remote_cache if k[0] == project_id]:
-        _remote_cache.pop(key, None)
+    with _remote_lock:
+        for key in [k for k in _remote_cache if k[0] == project_id]:
+            del _remote_cache[key]
+
+
+def _remember(key: tuple[int, str], out: dict[str, Any]) -> None:
+    """Keep what was read for a project, dropping what an older sync of it read.
+
+    Args:
+        key: ``(project id, CVAT project and last sync)``.
+        out: What was read (empty for a failure).
+    """
+    with _remote_lock:
+        for old in [k for k in _remote_cache if k[0] == key[0]]:
+            del _remote_cache[old]
+        _remote_cache[key] = (time.monotonic(), out)
 
 
 def remote_status(state: AppState, project_id: int, refresh: bool = False) -> dict[str, Any]:
@@ -50,7 +66,8 @@ def remote_status(state: AppState, project_id: int, refresh: bool = False) -> di
     if not link or not tmap:
         return {}
     key = (project_id, f"{link['remote_id']}@{link.get('last_sync', '')}")  # a new sync reads again
-    cached = _remote_cache.get(key)
+    with _remote_lock:
+        cached = _remote_cache.get(key)
     if cached and not refresh and time.monotonic() - cached[0] < REMOTE_TTL:
         return cached[1]
     settings = credentials.load_settings(state.settings.workspace, "cvat")
@@ -61,7 +78,7 @@ def remote_status(state: AppState, project_id: int, refresh: bool = False) -> di
         future = _remote_pool.submit(remote.tasks, settings, str(link["remote_id"]))
         found = {rt.id: rt for rt in future.result(timeout=REMOTE_TIMEOUT)}
     except Exception:  # noqa: BLE001 - unreachable, slow, login refused...: the list shows without CVAT
-        _remote_cache[key] = (time.monotonic(), {})
+        _remember(key, {})
         return {}
     missing = "removed_remote" if found else _missing_reason(remote, settings, str(link["remote_id"]))
     out: dict[str, Any] = {}
@@ -86,7 +103,7 @@ def remote_status(state: AppState, project_id: int, refresh: bool = False) -> di
                 for j in rt.jobs
             ],
         }
-    _remote_cache[key] = (time.monotonic(), out)
+    _remember(key, out)
     return out
 
 

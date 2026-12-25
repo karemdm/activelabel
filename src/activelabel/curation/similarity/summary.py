@@ -13,6 +13,7 @@ the cluster on the map (the same rule finds one for the images without a cluster
 from __future__ import annotations
 
 import math
+import threading
 from collections import Counter
 from dataclasses import dataclass
 from typing import Any
@@ -29,6 +30,7 @@ CACHE_SIZE = 64  # summaries kept (a few clusters of a few projects)
 #: read, a hash of the active ids and the summary. A new map, a regrouping, a change of the images or of the
 #: annotations misses it. The ids themselves are not kept: 64 copies of 100,000 ids would stay in memory.
 _cache: dict[tuple[str, str, int, int], tuple[AnnotationSet | None, int, dict[str, Any]]] = {}
+_cache_lock = threading.Lock()  # requests run in a thread pool
 
 
 @dataclass(frozen=True)
@@ -436,11 +438,13 @@ def cached_summary(
     """
     slot = (key, str(data.get("points_version") or ""), group, len(active))
     digest = hash(frozenset(active))  # the same images, whatever the order
-    hit = _cache.get(slot)
+    with _cache_lock:
+        hit = _cache.get(slot)
     if hit and hit[0] is annotations and hit[1] == digest:
         return hit[2]
     out = cluster_summary(data, group, active, annotations, task)
-    if len(_cache) >= CACHE_SIZE:
-        _cache.pop(next(iter(_cache)))
-    _cache[slot] = (annotations, digest, out)
+    with _cache_lock:
+        while len(_cache) >= CACHE_SIZE:
+            del _cache[next(iter(_cache))]
+        _cache[slot] = (annotations, digest, out)
     return out
