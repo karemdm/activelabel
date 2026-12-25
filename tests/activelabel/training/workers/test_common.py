@@ -224,3 +224,19 @@ def test_read_spec_gives_back_a_valid_spec(common, tmp_path):
     path = tmp_path / "spec.json"
     path.write_text(json.dumps(SPEC), encoding="utf-8")
     assert common.read_spec(path) == SPEC
+
+
+def test_the_data_line_counts_the_fold_from_one_as_the_app_does(common):
+    spec = {"parts": {"train": [1, 2], "val": [3], "test": []}, "fold": 0}
+    assert common.parts_note(spec) == "Images: train 2, val 1, test 0, fold 1."
+    assert common.parts_note({"parts": {"train": [1]}}) == "Images: train 1."
+
+
+def test_every_checkpoint_records_the_same_model_fields(common):
+    spec = {"model": "m", "family": "timm", "params": {"image_size": "224", "resize": "letterbox"}}
+    assert common.model_meta(spec) == {
+        "model": "m",
+        "family": "timm",
+        "image_size": 224,
+        "resize": "letterbox",
+    }

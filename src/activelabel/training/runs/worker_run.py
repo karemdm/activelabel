@@ -71,6 +71,54 @@ def warning_entry(event: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _value_text(value: Any) -> str:
+    """One value of an event as the log writes it: numbers with 4 significant digits, a group in brackets.
+
+    Args:
+        value: the value (number, text, list or dict).
+
+    Returns:
+        The text.
+    """
+    if value is None:
+        return "none"
+    if isinstance(value, bool):
+        return str(value).lower()
+    if isinstance(value, float):
+        return f"{value:.4g}"
+    if isinstance(value, dict):
+        return "(" + fields_text(value) + ")"
+    if isinstance(value, list):
+        return "[" + ", ".join(_value_text(v) for v in value) + "]"
+    return str(value)
+
+
+def fields_text(fields: dict[str, Any]) -> str:
+    """The fields of an event as one readable line: ``name=value, name=value``.
+
+    Args:
+        fields: the fields (nested dicts are written in brackets).
+
+    Returns:
+        The line.
+    """
+    return ", ".join(f"{k}={_value_text(v)}" for k, v in fields.items())
+
+
+def epoch_text(row: dict[str, Any]) -> str:
+    """The log line of an ``epoch`` event: the epoch, its losses and scores, and whether it is the best.
+
+    Args:
+        row: the event without ``event``, ``checkpoint`` and ``selection`` (``epoch``, ``epochs``, scores...).
+
+    Returns:
+        ``"Epoch 1/10: train_loss=0.9585, val_loss=0.3263, ..., seconds=1.2 (best)"``.
+    """
+    scores = {k: v for k, v in row.items() if k not in ("epoch", "epochs", "best")}
+    best = " (best)" if row.get("best") else ""
+    return f"Epoch {row.get('epoch')}/{row.get('epochs')}: {fields_text(scores)}{best}"
+
+
 class WorkerTraining(ProcessRunner):
     """Runs one worker process and follows its events (a base of the runner)."""
 
@@ -201,7 +249,7 @@ class WorkerTraining(ProcessRunner):
                 fields["best"] = {"epoch": row.get("epoch"), "value": row.get(key)}
             target.update(**fields)
             target.clock.epoch(progress, int(row.get("epoch") or 0))
-            log.write(text + "\n")
+            log.write(epoch_text(row) + "\n")
             log.flush()
         elif kind == "resumed":
             drop_metrics_after(target.dir / "metrics.jsonl", int(event.get("epoch") or 0))
@@ -212,9 +260,7 @@ class WorkerTraining(ProcessRunner):
             added = {k: v for k, v in event.items() if k != "event"}
             state["setup"] = {**state.get("setup", {}), **added}
             target.update(setup=dict(state["setup"]))
-            log.write(
-                "setup: " + json.dumps(added) + "\n"
-            )  # only what this event adds: the log says each value once
+            log.write("setup: " + fields_text(added) + "\n")  # only what this event adds: each value once
             log.flush()
         elif kind == "done":
             state["results"] = event.get("results")

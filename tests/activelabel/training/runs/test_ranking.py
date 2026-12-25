@@ -69,7 +69,7 @@ def test_only_a_closed_combination_can_be_the_best():
 
 
 def test_a_grid_with_several_regression_targets_ranks_by_the_normalised_error():
-    """#885: the large target no longer decides alone; the best value stays in the metric's units."""
+    """#885: the large target no longer decides alone; #2598: the run's value is that normalized error."""
     entries = [{"id": f"c{i}", "combo": i, "fold": None, "values": {"lr": i}} for i in (1, 2)]
     results = {
         "c1": {"selection": "rmse_norm", "val": {"rmse": 50.25, "rmse_norm": 0.3}},
@@ -78,7 +78,7 @@ def test_a_grid_with_several_regression_targets_ranks_by_the_normalised_error():
     rows = rank_children(entries, results, "rmse", 1)
     assert rows["selection"] == "rmse_norm" and rows["best_child"] == "c2"
     assert [r["combo"] for r in rows["ranking"]] == [2, 1] and rows["ranking"][0]["mean"] == 0.105
-    assert rows["best_value"] == 55.05 and rows["best_fold_value"] == 55.05
+    assert rows["best_value"] == 0.105 and rows["best_fold_value"] == 0.105
     old = {k: {"val": {"rmse": v["val"]["rmse"]}} for k, v in results.items()}  # a run before #885
     before = rank_children(entries, old, "rmse", 1)
     assert before["selection"] == "rmse" and before["best_child"] == "c1" and before["best_value"] == 50.25
@@ -155,3 +155,22 @@ def test_drop_metrics_after_keeps_the_old_file_when_the_write_fails(tmp_path, mo
         drop_metrics_after(path, 1)
     assert path.read_text(encoding="utf-8") == old
     assert [p.name for p in tmp_path.iterdir()] == ["metrics.jsonl"]  # no temporary file left behind
+
+
+def test_the_folds_of_a_regression_give_validation_and_test_in_the_same_normalized_error():
+    """#2598: a K-fold run shown as Normalized RMSE has no value in the units of the targets."""
+    entries = [{"id": f"c{i}", "combo": 1, "fold": i - 1, "values": {}} for i in (1, 2)]
+    results = {
+        f"c{i}": {
+            "selection": "rmse_norm",
+            "val": {"rmse": 5.0 * i, "rmse_norm": 0.5 * i},
+            "test": {"rmse": 12.0, "rmse_norm": 1.2},
+        }
+        for i in (1, 2)
+    }
+    rows = rank_children(entries, results, "rmse", 2)
+    assert rows["best_value"] == pytest.approx(0.75) and rows["best_fold_value"] == 0.5
+    assert rows["best_test_value"] == pytest.approx(1.2) and rows["ranking"][0]["test_scores"] == {
+        "c1": 1.2,
+        "c2": 1.2,
+    }

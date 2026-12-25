@@ -9,7 +9,13 @@ from activelabel.training.runs import ranking as runs_ranking
 from activelabel.training.runs import runner as queue_runner
 from activelabel.training.runs.config import RunConfig
 from activelabel.training.runs.store import RunStore
-from activelabel.training.runs.worker_run import applied_params, failure_fields, warning_entry
+from activelabel.training.runs.worker_run import (
+    applied_params,
+    epoch_text,
+    failure_fields,
+    fields_text,
+    warning_entry,
+)
 
 
 def test_failures_and_warnings_keep_their_code_and_params():
@@ -97,3 +103,13 @@ def test_an_epoch_that_names_its_selection_keeps_that_value_as_the_best(tmp_path
     assert run["best"] == {"epoch": 1, "value": 0.7} and run["selection"] == "rmse_norm"
     rows = (store.path(n) / "metrics.jsonl").read_text(encoding="utf-8")
     assert "selection" not in rows and "val_rmse_norm" in rows
+
+
+def test_the_log_writes_setup_and_epoch_events_as_readable_lines():
+    """#2678: the log has no raw JSON; numbers keep 4 significant digits."""
+    assert fields_text({"device": "cpu", "amp": False, "repro": {"seed": 42, "cuda": None}}) == (
+        "device=cpu, amp=false, repro=(seed=42, cuda=none)"
+    )
+    row = {"epoch": 2, "epochs": 5, "train_loss": 0.958472, "lr": 0.00025, "best": True}
+    assert epoch_text(row) == "Epoch 2/5: train_loss=0.9585, lr=0.00025 (best)"
+    assert epoch_text({**row, "best": False}).endswith("lr=0.00025")

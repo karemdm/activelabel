@@ -40,6 +40,8 @@ try:
         SpecError,
         batch_fields,
         emit,
+        model_meta,
+        parts_note,
         read_spec,
         report_step,
         run,
@@ -58,6 +60,8 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
         SpecError,
         batch_fields,
         emit,
+        model_meta,
+        parts_note,
         read_spec,
         report_step,
         run,
@@ -139,11 +143,8 @@ def split_note(spec: dict[str, Any]) -> str:
     Returns:
         The sentence with image counts per part, the fold, the classes and the training objects.
     """
-    parts = spec["parts"]
-    sizes = ", ".join(f"{k} {len(v)}" for k, v in parts.items())
-    objects = sum(len(i.get("objects", [])) for i in parts["train"])
-    fold = f", fold {spec['fold']}" if spec.get("fold") is not None else ""
-    return f"Images: {sizes}{fold}. Classes: {len(spec['classes'])}. Training objects: {objects}."
+    objects = sum(len(i.get("objects", [])) for i in spec["parts"]["train"])
+    return f"{parts_note(spec)} Classes: {len(spec['classes'])}. Training objects: {objects}."
 
 
 # ---------------------------------------------------------------------------
@@ -457,19 +458,15 @@ def _meta(spec: dict[str, Any]) -> dict[str, Any]:
         Classes, model, family, task, keypoints, image size and resize policy; for a transformers model,
         whether its input is normalized with the ImageNet mean and deviation (``imagenet_input``).
     """
-    p = spec["params"]
     hf: dict[str, Any] = {}
     if spec["family"] == "transformers":
         arch, _ = hf_models.split_id(str(spec["model"]))
         hf["imagenet_input"] = hf_models.imagenet_input(arch, spec.get("imagenet_input"))
     return {
         "classes": spec["classes"],
-        "model": spec["model"],
-        "family": spec["family"],
+        **model_meta(spec),
         "task": spec["task"],
         "num_keypoints": int(spec.get("num_keypoints") or 0),
-        "image_size": int(p["image_size"]),
-        "resize": str(p["resize"]),
         **hf,
     }
 
