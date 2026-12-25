@@ -74,3 +74,14 @@ def test_a_plural_portuguese_text_does_not_end_in_a_singular_pronoun():
     messages = _messages("pt")
     for key in ("error.export_images_missing", "error.export_images_missing_other"):
         assert messages[key].rstrip(".").endswith("exportá-las"), key
+
+
+def test_the_texts_name_the_step_and_never_number_it():
+    """The sidebar has no step numbers, so no text sends the person to "etapa 3" or "step 5" (#2722)."""
+    numbered = {
+        "pt": re.compile(r"\b(etapa|passo)s? \d", re.I),
+        "en": re.compile(r"\b(step|stage)s? \d", re.I),
+    }
+    for lang, pattern in numbered.items():
+        found = [key for key, text in _messages(lang).items() if pattern.search(text)]
+        assert not found, found

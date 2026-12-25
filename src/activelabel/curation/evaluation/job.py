@@ -219,7 +219,7 @@ def target(
         versions: list[int] = [v["version"] for v in datasets.versions(stale=False)]
         if not versions:
             raise ConflictError(
-                "no_dataset_version", "Create a data split first (step 4): it holds the test part."
+                "no_dataset_version", "Create a data split first (Data split step): it holds the test part."
             )
         number = versions[0]
     ids_of = datasets.kept_image_ids if number == own else datasets.image_ids  # its own may be deleted
