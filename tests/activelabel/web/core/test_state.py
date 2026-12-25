@@ -108,12 +108,12 @@ def test_idle_refuses_a_busy_project_with_a_409(state: AppState) -> None:
     assert (caught.value.status_code, caught.value.code) == (409, "busy")
 
 
-def test_an_export_does_not_move_updated_but_other_jobs_do(state: AppState) -> None:
-    """Finishing an export changes nothing in the project, so "Updated" stays; any other job moves it."""
+def test_an_export_or_a_thumbnail_rebuild_does_not_move_updated_but_other_jobs_do(state: AppState) -> None:
+    """An export or a thumbnail rebuild leaves "Updated" as it is; any other job moves it."""
     project = state.store.create("Cats", "", "classification", ["cat"])
     touched: list[int] = []
     state.store.touch = touched.append  # type: ignore[method-assign]
-    for kind in ("project_export", "dataset_export"):
+    for kind in ("project_export", "dataset_export", "rebuild_thumbnails"):
         state.job_finished(SimpleNamespace(kind=kind, project_id=project.id))  # type: ignore[arg-type]
     assert touched == []
     state.job_finished(SimpleNamespace(kind="similarity", project_id=project.id))  # type: ignore[arg-type]

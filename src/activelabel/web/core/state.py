@@ -17,8 +17,9 @@ from activelabel.training.runs.runner import TrainingRunner
 from activelabel.web.core.errors import ApiError
 from activelabel.workspace.projects import Project, ProjectNotFound, ProjectStore
 
-#: Jobs that only read the project (they write a zip to download): finishing one changes nothing in it.
-READ_ONLY_JOBS = frozenset({"project_export", "dataset_export"})
+#: Jobs that leave the project as it is (an export writes a zip, a thumbnail rebuild only touches the cache):
+#: finishing one does not move "Updated".
+READ_ONLY_JOBS = frozenset({"project_export", "dataset_export", "rebuild_thumbnails"})
 
 
 class AppState:
