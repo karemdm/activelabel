@@ -144,7 +144,7 @@ test.describe('keyboard', () => {
     const progress = page.locator('.annot-progress');
     await expect(page.locator('.annot-pos-input')).toHaveValue('1');   // the place of the image is in the floating bar (#2081)
     await expect(page.locator('.annot-pos-total')).toHaveText('/5');
-    await expect(progress).toContainText(/0 anotadas?/);
+    await expect(progress).toContainText('0 de 5 anotadas');
     const zoom = page.locator('.annot-float-zoom');
     await expect(zoom).toHaveText('100%');
     await page.locator('.annot-stage .canvas').hover();
@@ -153,7 +153,7 @@ test.describe('keyboard', () => {
     await page.keyboard.press('0');   // 0 fits the image (F is full screen, as in Continuous Learning)
     await expect(zoom).toHaveText('100%');
     for (const key of ['Digit1', 'Digit2', 'Digit1', 'Digit2', 'Digit1']) await page.keyboard.press(key);
-    await expect(progress).toContainText('5 anotadas');
+    await expect(progress).toContainText('5 de 5 anotadas');
     await expect(page.locator('.annot-save')).toHaveText('Salvo');
     const listed = await (await request.get(`/api/projects/${id}/images?task=${task}`)).json();
     expect(listed.items.map((i) => i.classes)).toEqual([['a'], ['b'], ['a'], ['b'], ['a']]);

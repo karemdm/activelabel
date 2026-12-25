@@ -66,6 +66,7 @@ const SETTLE_MS = 600;
  * @property {Record<string, any>|null} summary The answer of the Curation endpoint.
  * @property {Record<string, any>|null} dists The distributions of the annotations.
  * @property {string} issue The problem chosen as filter (a key, ANY, or empty).
+ * @property {boolean} addressRead Whether the address was read into the filter already (the address is written only after).
  * @property {boolean} lowOn Whether the low-uniqueness chip is chosen.
  * @property {string} tag The tag of the images the grid keeps (#2520); empty for every image.
  * @property {ReturnType<typeof tagFilter>} tagFilter The tag picker above the grid.
@@ -117,6 +118,7 @@ export function curationPanel(page) {
     summary: null,
     dists: null,
     issue: '',
+    addressRead: false,
     lowOn: false, // the low-uniqueness chip is chosen: the grid keeps the images below the summary's `low_uniqueness_below` (#865)
     view: 'active',
     tag: '',
@@ -221,6 +223,7 @@ function buildPanel(state) {
   state.panel.mount = () => {
     const asked = curationFromSearch(window.location.search);   // a reload, Back or a link keeps the chip chosen (the problem, low uniqueness or Excluded)
     if (asked) { Object.assign(state, { issue: asked.issue, lowOn: asked.low, view: asked.view, tag: asked.tag || '', task: asked.task ?? null, firstLoad: asked.decided ? false : state.firstLoad }); state.tagFilter.set(state.tag); state.selLine.draw(); }
+    state.addressRead = true;
     state.scope.set(state.task);
     reserve(state);
     return Promise.allSettled([load(state), state.labelCheck.load(), loadMap(state), state.scope.load()]);   // a skeleton shows meanwhile (#1103)
@@ -237,11 +240,13 @@ function buildPanel(state) {
 }
 
 /**
- * Writes the step's address while the step is the one on screen (another step keeps its own, #2281).
+ * Writes the step's address while the step is the one on screen (another step keeps its own, #2281), and only once the
+ * address was read into the filter: the stepper shows the open tab just before mounting the step, and writing then
+ * would erase the problem chosen before F5.
  * @param {CurationState} state The step.
  */
 function syncAddress(state) {
-  if (state.ctx.tab === 'curation') curationToUrl(addressOf(state));
+  if (state.addressRead && state.ctx.tab === 'curation') curationToUrl(addressOf(state));
 }
 
 /**

@@ -564,6 +564,32 @@ test('#1870: a chip chosen goes into the address, and opening the step on that a
   }
 });
 
+test('#1870: the tab shown by the stepper just before the mount does not erase the problem of the address (F5)', async () => {
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const path = url.split('?')[0];
+    const summary = { totals: { measured: 4, active: 4 }, issues: { dark: 2, blurry: 1 }, flagged: 3, thresholds: {} };
+    const body = path.endsWith('/images') ? { total: 2, items: [] } : path.endsWith('/curation') ? summary : {};
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  const ctx = { tab: 'curation', project: { id: 6, counts: { active: 4 } }, jobs: [], panels: {}, watchers: [] };
+  const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
+  document.body.appendChild(panel.node);
+  try {
+    window.history.replaceState(null, '', '/projects/6?problem=dark#curation');
+    SECTIONS.tabs[0].onShow();   // the stepper runs the onShow of the open tab, then mounts the step
+    assert.equal(window.location.search, '?problem=dark');
+    await panel.mount();
+    await wait();
+    assert.equal(panel.node.querySelector('[data-issue="dark"]').getAttribute('aria-checked'), 'true');
+    assert.equal(window.location.search, '?problem=dark');
+  } finally {
+    globalThis.fetch = real;
+    panel.node.remove();
+    window.history.replaceState(null, '', '/');
+  }
+});
+
 test('#2053: coming back to the step reads the counts once and does not reopen the step (no request loop)', async () => {
   const ctx = { project: { id: 6, counts: { active: 2, excluded: 0 } }, jobs: [], panels: {}, watchers: [] };
   const calls = { project: 0, counts: 0 };
