@@ -267,7 +267,7 @@ def evaluable(project_dir: Path, task: Task, ids: list[str]) -> list[dict[str, s
     annotations = load_annotations(project_dir)
     images: dict[str, list[Label]] = annotations.images if annotations else {}
     if task is Task.CLASSIFICATION:
-        reviewed = preannotate.annotated_ids(images, ids)
+        reviewed = preannotate.annotated_ids(images, ids) - preannotate.empty_ids(images, ids)
     elif task is Task.REGRESSION:
         reviewed = {
             i for i in ids if preannotate.image_state(images, i) == "human" and image_values(images[i])[0]
