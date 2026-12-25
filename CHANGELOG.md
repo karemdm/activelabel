@@ -6,22 +6,15 @@ and the versions follow [Semantic Versioning](https://semver.org/).
 The version of the package is read from the last git tag (`vMAJOR.MINOR.PATCH`), so there is no version
 number to edit in the code; a build between two releases carries the number of the last tag. How a release
 is made is in [RELEASING.md](RELEASING.md): move the "Unreleased" entries under the new version heading,
-tag, and publish the draft release that the `release` workflow creates. The detailed list of changes is in
-the release notes, generated from the merged pull requests and grouped by label (`.github/release.yml`).
+tag, and publish the draft release that the `release` workflow creates. The notes of each GitHub release are the
+section of its version in this file.
 
 ## Unreleased
 
-### Added
+## 0.8.0 - 2026-12-25
 
+### Added
 - Install with one `pip` command and no git or account: ActiveLabel is not on PyPI, and the command installs the wheel that each GitHub release carries (`pip install https://github.com/karemdm/activelabel/releases/download/v0.8.0/activelabel-0.8.0-py3-none-any.whl`; `"activelabel[fiftyone] @ <URL>"` adds FiftyOne). The release workflow checks the file name of the wheel.
-
-### Fixed
-
-- The message that asks for FiftyOne (the 501 answer, `/api/features`, the jobs and the buttons) shows a command that works without PyPI: it points at the wheel of the running version (#2605).
-
-## 0.8.0 - 2026-12-24
-
-### Added
 - Annotator (#1448, #1454, #1480): a full-screen annotator at `/projects/{id}/annotate` with a layered canvas (zoom, pan,
   pinch, fit), a queue, revision-checked saving with undo, and scoped hotkeys with a class picker (search, recents,
   number keys). It edits boxes, polygons and keypoints (Select, Box, Polygon and Point tools), and classification.
@@ -95,6 +88,7 @@ the release notes, generated from the merged pull requests and grouped by label 
 - Open-vocabulary pre-annotation no longer offers YOLO-World (#1207) and the video curation no longer thins frames (#1208).
 
 ### Fixed
+- The message that asks for FiftyOne (the 501 answer, `/api/features`, the jobs and the buttons) shows a command that works without PyPI: it points at the wheel of the running version (#2605).
 - Annotator (#2491, #2496): the SAM download dialog starts the download as soon as it is confirmed, and Undo and Redo
   show their shortcuts.
 - Accessibility (#2098, #2114, #1159, #1161): readable breadcrumb at 200 % zoom, reduced motion, accessible names for
