@@ -293,18 +293,18 @@ def rank_children(
     Returns:
         ``{"ranking", "best_combo", "best_child", "best_value", "best_std", "best_count", "best_fold_value",
         "best_test_value", "best_test_std", "folds", "trainings", "failed", "selection"}`` (``best_value`` is
-        the mean over the folds of ``metric``, ``best_std`` its sample standard deviation and ``best_count``
+        the mean over the folds of ``selection``, ``best_std`` its sample standard deviation, ``best_count``
         how many folds it averages, #1947; ``best_fold_value`` its value for ``best_child``,
-        ``best_test_value`` and ``best_test_std`` the same mean and deviation of ``metric`` on the test part,
+        ``best_test_value`` and ``best_test_std`` the same mean and deviation on the test part,
         #1773; ``trainings`` counts the children and ``failed`` those that failed). The combinations are
         ranked by ``selection``: the ``selection`` the workers wrote in their results (a regression with
-        several targets ranks by the normalized error, #885), else ``metric``; the ranking rows hold that
-        value.
+        several targets ranks by the normalized error, #885), else ``metric``; the ranking rows and every
+        value above are in that one (#2598: the run is shown by it).
         A ranking row has ``rank``, ``combo``, ``values``, ``model`` and its ``params_m`` (``None`` for a
         child recorded before the model was kept, or a size the catalog does not know), ``children``,
         ``scores`` (per finished child), ``finished`` (how many have a score) and ``failed`` (how many
         failed), ``mean``, ``std`` (the sample standard deviation, ``None`` for fewer than two values),
-        ``test_scores``, ``test_mean`` and ``test_std`` (the same of ``metric`` on the test part, empty and
+        ``test_scores``, ``test_mean`` and ``test_std`` (the same on the test part, empty and
         ``None`` without one), ``complete`` and ``closed`` (every child done or failed: not canceled,
         skipped or still to train; an entry without ``status`` counts as done); closed then complete
         combinations come first. A value that is not a finite number counts as missing, so a combination
@@ -319,7 +319,7 @@ def rank_children(
     for combo, members in combos.items():
         scores = _child_scores(members, results, key)
         values = list(scores.values())
-        tests = _child_scores(members, results, metric, "test")
+        tests = _child_scores(members, results, key, "test")
         model = members[0].get("model")
         spec = get_model(str(model)) if model else None
         ranking.append(
@@ -341,7 +341,7 @@ def rank_children(
                 "closed": all(e.get("status", DONE) in (DONE, FAILED) for e in members),
             }
         )
-    sign = -1.0 if lower_is_better(metric) else 1.0  # the best mean first either way
+    sign = -1.0 if lower_is_better(key) else 1.0  # the best mean first either way
     ranking.sort(
         key=lambda r: (
             r["mean"] is not None and r["closed"],
@@ -357,8 +357,6 @@ def rank_children(
     top = ranking[0] if ranking and ranking[0]["mean"] is not None and ranking[0]["closed"] else None
     best_child = max(top["scores"], key=lambda c: sign * top["scores"][c]) if top else None
     real = top["scores"] if top else {}
-    if top and key != metric:  # the run's best value stays in the metric's units
-        real = _child_scores([e for e in entries if e["id"] in top["scores"]], results, metric)
     return {
         "ranking": ranking,
         "best_combo": top["combo"] if top else None,

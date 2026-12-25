@@ -179,6 +179,38 @@ def batch_fields(p: dict[str, Any], batch: int, sampling: bool = True) -> dict[s
     }
 
 
+def parts_note(spec: dict[str, Any]) -> str:
+    """The images of each part and the fold of a training, the start of its data line in the log.
+
+    Args:
+        spec: The job spec (``parts`` and optionally ``fold``, counted from 0).
+
+    Returns:
+        ``"Images: train 18, val 9, test 3, fold 1."``; the fold is counted from 1, as the app shows it.
+    """
+    sizes = ", ".join(f"{k} {len(v)}" for k, v in spec["parts"].items())
+    fold = f", fold {int(spec['fold']) + 1}" if spec.get("fold") is not None else ""
+    return f"Images: {sizes}{fold}."
+
+
+def model_meta(spec: dict[str, Any]) -> dict[str, Any]:
+    """What every checkpoint records about its model, whatever the task.
+
+    Args:
+        spec: The checked job spec (``model``, ``family`` and ``params`` with ``image_size`` and ``resize``).
+
+    Returns:
+        The model, its family, the image size and the resize policy.
+    """
+    p = spec["params"]
+    return {
+        "model": spec["model"],
+        "family": spec["family"],
+        "image_size": int(p["image_size"]),
+        "resize": str(p["resize"]),
+    }
+
+
 def save_checkpoint(path: Path, model: Any, meta: dict[str, Any], epoch: int) -> None:
     """Write the weights of ``model`` with what is needed to rebuild it.
 

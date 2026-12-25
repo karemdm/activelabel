@@ -30,6 +30,8 @@ try:
         SpecError,
         batch_fields,
         emit,
+        model_meta,
+        parts_note,
         read_spec,
         report_step,
         run,
@@ -47,6 +49,8 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
         SpecError,
         batch_fields,
         emit,
+        model_meta,
+        parts_note,
         read_spec,
         report_step,
         run,
@@ -121,10 +125,7 @@ def split_folds_note(spec: dict[str, Any]) -> str:
     Returns:
         The sentence with image counts per part, the fold and the number of classes.
     """
-    parts = spec["parts"]
-    sizes = ", ".join(f"{k} {len(v)}" for k, v in parts.items())
-    fold = f", fold {spec['fold']}" if spec.get("fold") is not None else ""
-    return f"Images: {sizes}{fold}. Classes: {len(spec['classes'])}."
+    return f"{parts_note(spec)} Classes: {len(spec['classes'])}."
 
 
 def label_counts(items: list[dict[str, Any]], n_classes: int) -> list[int]:
@@ -421,10 +422,7 @@ def _meta(spec: dict[str, Any], normalised: tuple[Any, Any]) -> dict[str, Any]:
     """
     return {
         "classes": spec["classes"],
-        "model": spec["model"],
-        "family": spec["family"],
-        "image_size": int(spec["params"]["image_size"]),
-        "resize": str(spec["params"]["resize"]),
+        **model_meta(spec),
         "mean": normalised[0],
         "std": normalised[1],
     }
