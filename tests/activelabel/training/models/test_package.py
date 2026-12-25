@@ -94,6 +94,9 @@ def test_the_readme_says_the_input_side_and_the_normalisation():
     assert "normalizes them itself" in package._input_lines(detector)[1]
     yolo = {"exports": {"onnx": {"image_size": 640, "exporter": "ultralytics"}}}
     assert package._input_lines(yolo)[1] == "Values: RGB values 0..1, no mean or std."
+    letterboxed = package._input_lines({**yolo, "resize": "letterbox"})[0]
+    assert letterboxed.endswith("letterbox (the photo centered, the bands filled with gray 114).")
+    assert "RGB 124, 116, 104" in package._input_lines({**detector, "resize": "letterbox"})[0]
     bare = package._input_lines({})
     assert "image_size in best.pt" in bare[0] and "keys mean and std" in bare[1]
 

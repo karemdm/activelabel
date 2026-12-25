@@ -68,8 +68,13 @@ def _input_lines(card: dict[str, Any]) -> list[str]:
         else "the side it was trained with (image_size in best.pt, imgsz in train_args for Ultralytics)"
     )
     policy = card.get("resize") or "as in config.yaml"
+    yolo = any(e.get("exporter") == "ultralytics" for e in exports)
+    if policy == "letterbox":  # the bands are part of what the network learned on (workers/fitting.py)
+        policy += (
+            f" (the photo centered, the bands filled with {'gray 114' if yolo else 'RGB 124, 116, 104'})"
+        )
     norm = next(((e["mean"], e.get("std") or []) for e in exports if isinstance(e.get("mean"), list)), None)
-    if any(e.get("exporter") == "ultralytics" for e in exports):
+    if yolo:
         values = "RGB values 0..1, no mean or std."
     elif norm is not None and norm[0]:
         values = f"RGB values 0..1, then (value - mean) / std per channel: mean {norm[0]}, std {norm[1]}."
