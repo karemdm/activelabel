@@ -283,7 +283,7 @@ function takeMap(state, { ready, noise, model, version, total, clusters, drawn }
   if (state.uniq) state.uniq.setMap(ready);
   if (`${ready}|${model || ''}` !== state.mapKey) {
     state.mapKey = `${ready}|${model || ''}`;
-    if (state.panel && state.panel.mounted) { state.txt.load(); loadPairs(state); }   // an unopened step reads them when it opens
+    if (state.mapDone && state.panel && state.panel.mounted) { state.txt.load(); loadPairs(state); }   // an unopened step reads them when it opens, and one being mounted already does, so not for the map it is still reading
   }
   const made = `${ready}|${version || ''}`;
   if (state.mapMade !== undefined && made !== state.mapMade) reloadBand(state);   // a map was (re)computed: its groups of similar images are new (#1541)

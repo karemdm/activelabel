@@ -358,4 +358,4 @@ dialog.map-compute { max-width: min(480px, calc(100vw - 2rem)); }
 .lcs-table .lcs-name { max-width: 18ch; }
 .lcs .dt-wrap { max-height: none; }   /* the page scrolls, not the table: a page of 50 rows in its own scroll box clipped the last row */
 .lcs-actions { display: flex; flex-wrap: nowrap; justify-content: flex-end; gap: var(--space-2); }
-@media (max-width: 1279px) { .lcs-actions { flex-wrap: wrap; max-width: 9.5rem; margin-left: auto; } }   /* a laptop: two buttons on a row, so the table fits without crushing the other columns */
+@media (max-width: 1279px) { .lcs-actions { display: grid; grid-template-columns: 1fr 1fr; max-width: 9.5rem; margin-left: auto; } .lcs-actions .btn { width: 100%; justify-content: center; } .lcs-actions [data-act="open"] { grid-column: 1 / -1; } }   /* a laptop: Accept and Keep side by side, Open as wide as both under them, so the table fits without crushing the other columns */
