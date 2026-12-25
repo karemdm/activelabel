@@ -88,8 +88,12 @@
 .cvat-info .link-facts { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); margin-bottom: 0.4rem; }
 .cvat-info > p { margin: 0.6rem 0 0.4rem; }
 .cvat-dir .seg { max-width: 100%; display: grid; grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); }   /* the three directions: equal cells, their long names wrap inside (#2243, #2515) */
-.cvat-dir .seg-opt { white-space: normal; }
+.cvat-dir .seg .seg-opt { white-space: normal; }   /* .field .seg-opt (sync.css, loaded later) says nowrap: this wins by one more class, so the long names wrap instead of overlapping */
 .dir-help { margin: var(--space-2) 0 0; }
+.card.sync-running { display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-4); }   /* a comparison or an apply under way: title, bar, step */
+.card.sync-running .job-msg { margin: 0; }
+.card.sync-running .act-progress { display: flex; }
+.card.sync-running .act-progress .progress { width: 100%; }
 .cvat-card .send-row { margin-top: 0.2rem; }
 /* Open in CVAT / Open in FiftyOne (#602): the button, or why it cannot open yet, and how the edits come back */
 .open-row { display: flex; align-items: center; gap: var(--space-2) var(--space-4); flex-wrap: wrap; margin: var(--space-2) 0 var(--space-3); }

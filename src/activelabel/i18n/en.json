@@ -1150,6 +1150,8 @@
   "sync.choose_left_other": "Choose for {n} more conflicts.",
   "sync.apply": "Apply synchronization",
   "sync.apply_started": "Synchronizing…",
+  "sync.running_wait": "Starting…",
+  "sync.running_leave": "You can leave this page: the work goes on and shows in Activity.",
   "sync.applied": "Synchronized.",
   "sync.apply_failed_reading": "Nothing was changed in {tool} or in this project: you can apply again.",
   "sync.apply_failed_writing": "Some changes may already be in {tool}; this project was not updated. Compare again to see what is left.",

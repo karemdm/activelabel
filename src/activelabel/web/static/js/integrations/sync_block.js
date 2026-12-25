@@ -4,13 +4,13 @@
 import { planCard } from './sync_plan.js';
 import { learnTaskNames } from './task_names.js';
 import { unlinkTool } from './unlink.js';
-import { TOOLS, isHttp, toolName } from './tools.js';
+import { TOOLS, isHttp, jobMessage, toolName } from './tools.js';
 import { once } from '../shell/dialogs.js';
 import { add, el, fill, icon } from '../shell/dom.js';
 import { fmtDateTime, num, t } from '../shell/i18n.js';
 import { scrollToNode } from '../shell/motion.js';
 import { toastError } from '../shell/toast.js';
-import { errorState } from '../shell/widgets.js';
+import { errorState, progressBar } from '../shell/widgets.js';
 
 const RESULT_KEYS = ['pulled', 'pushed', 'images_new', 'labels_new', 'removed_remote', 'removed_local', 'restored_remote', 'restored_local',
     'tasks_created', 'tasks_imported', 'tasks_deleted', 'tasks_kept_remote', 'tasks_renamed', 'project_renamed', 'conflicts_left'];
@@ -229,6 +229,21 @@ function failedCard(block, job) {
   return errorState({ text: note ? `${why} ${note}` : why, card: true }, ...actions);
 }
 /**
+ * The card of a comparison or an apply that is running: what it does, its progress and that leaving the page is safe.
+ * @param {any} job The running synchronisation job.
+ * @returns {HTMLElement} The card.
+ */
+function runningCard(job) {
+  const title = t(job.kind === 'sync_apply' ? 'sync.apply_started' : 'sync.comparing');
+  const bar = progressBar(job.done, job.total, title);
+  bar.classList.add('thin');
+  return el('div', { class: 'card sync-running', role: 'status', 'aria-live': 'polite' },
+    el('strong', null, title),
+    el('span', { class: `act-progress${job.total ? '' : ' indeterminate'}` }, bar),
+    el('p', { class: 'muted small job-msg' }, job.message ? jobMessage(job) : t('sync.running_wait')),
+    el('p', { class: 'muted small' }, t('sync.running_leave')));
+}
+/**
  * Draws the block (only when what it shows changed, unless `force`): the links, the progress, the failure, the result or the comparison.
  * @param {SyncBlockState} block The sync block's state.
  */
@@ -236,13 +251,15 @@ function draw(block, force) {
   const job = planJob(block);
   const plan = job ? job.result : null;
   const st = plan && block.states.get(plan.plan_id);
-  const applying = block.sync.ctx.jobs.some((j) => j.kind === 'sync_apply' && block.sync.isActive(j));
+  const running = (/** @type {string} */ kind) => block.sync.ctx.jobs.find((j) => j.kind === kind && block.sync.isActive(j));
+  const activeJob = running('sync_apply') || running('sync_plan');
+  const applying = activeJob?.kind === 'sync_apply';
   const latest = [...block.sync.ctx.jobs].sort((a, b) => String(b.created).localeCompare(String(a.created))).find((j) => /^sync_/.test(j.kind));
   const failedJob = latest && latest.status === 'failed' && !block.sync.ctx.syncDismissed.has(latest.id) && (!plan || latest.kind === 'sync_apply') ? latest : null;
   const done = !plan && !applying ? resultJob(block) : null;
   const scope = plan && plan.scope;   // the name of its task is read once, then the block is drawn again
   if (scope && scope.task != null) learnTaskNames(block.sync.ctx, block.sync.projectId, [scope.task]).then((added) => { if (added) draw(block, true); });
-  const sig = JSON.stringify([block.sync.ctx.links, plan && plan.plan_id, planningTools(block), applying, failedJob && failedJob.id, done && done.id, (block.sync.ctx.taskNames || new Map()).size, block.sync.ctx.cvatReady]);
+  const sig = JSON.stringify([block.sync.ctx.links, plan && plan.plan_id, planningTools(block), activeJob && [activeJob.id, activeJob.done, activeJob.total, activeJob.message], failedJob && failedJob.id, done && done.id, (block.sync.ctx.taskNames || new Map()).size, block.sync.ctx.cvatReady]);
   if (!force && sig === block.lastSig && !(st && st.error)) return;
   block.lastSig = sig;
   fill(block.box, ...[
@@ -250,8 +267,7 @@ function draw(block, force) {
     block.sync.ctx.links.some((l) => l.tool !== 'cvat')
       ? el('ul', { class: 'plain link-list' }, ...block.sync.ctx.links.filter((l) => l.tool !== 'cvat').map((link) => linkCard(block, link)))
       : null,
-    planningTools(block).length ? el('p', { class: 'muted', 'aria-live': 'polite' }, t('sync.comparing')) : null,
-    applying ? el('p', { class: 'muted', 'aria-live': 'polite' }, t('sync.apply_started')) : null,
+    activeJob ? runningCard(activeJob) : null,
     failedJob ? failedCard(block, failedJob) : null,
     done ? resultCard(block, done) : null,
     job ? planCard(block, job) : null].filter(Boolean));
