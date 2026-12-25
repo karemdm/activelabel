@@ -456,6 +456,7 @@ test('#1809: "Back" returns to the tab the review was opened from, else to Annot
   const first = await initReview();
   await settle();
   assert.equal(document.querySelector('.annot-back')?.getAttribute('href'), '/projects/5#annotations/preannotate');
+  assert.equal(document.querySelector('.review-end a')?.getAttribute('href'), '/projects/5#annotations/preannotate', 'the end of the queue goes back to the same tab');
   first.keys.destroy();
   mount();
   const second = await initReview();
