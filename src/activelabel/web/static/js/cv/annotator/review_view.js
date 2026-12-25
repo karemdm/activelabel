@@ -65,7 +65,7 @@ function choice(label, allText, names, onchange, text = (/** @type {string} */ n
  *   setSuggested: (on: boolean) => void, setWarning: (text: string) => void, setModels: (names: string[], origins?: Record<string, {arch?: string, version?: number|null}>) => string,
  *   setLoaded: (loaded: number, total: number) => void}} The bar and its updates
  *   (`setCounts`: predictions at or above the threshold and under it, for the texts and the buttons; `setSuggested`: says
- *   the threshold is the one the model's validation suggested; `setWarning`: the warning about a poor model, '' for none;
+ *   the threshold is the one the model's validation suggested, and once said keeps its room when turned off; `setWarning`: the warning about a poor model, '' for none;
  *   `setModels`: the models of a new queue and their origins, keeping the one chosen when it is still there and returning the choice now; `setLoaded`: images of the queue read of all, said until
  *   they are all read).
  */
@@ -97,7 +97,8 @@ export function reviewBar(o) {
   return {
     element,
     setThreshold,
-    setSuggested(on) { suggested.hidden = !on; },
+    /* once said, the note keeps its room when the person moves the threshold: the bar does not wrap again under the pointer */
+    setSuggested(on) { if (on) suggested.hidden = false; suggested.style.visibility = on ? '' : 'hidden'; },
     setWarning(text) { warning.textContent = text; warning.hidden = !text; },
     setModels(names, known) {
       origins = known;
