@@ -194,6 +194,22 @@ test('#1054: a tab has its own address, restored on load; an unknown one opens t
   history.replaceState(null, '', '/projects/1');
 });
 
+test('a tab the address names counts as the person\'s choice, so a reload keeps it even when the step has no images', () => {
+  const tabs = [{ id: 'gallery', label: 'G', nodes: [] }, { id: 'tasks', label: 'T', nodes: [] }];
+  history.replaceState(null, '', '/projects/1#images/gallery');
+  let { parts } = makeStepper({ active: 3 });
+  assert.equal(parts.tabsView('images', 'Images', tabs, 'tasks').remembered, true, 'the address names the tab');
+  localStorage.clear();   // the tab above was written as the last one visited
+  history.replaceState(null, '', '/projects/1#images');
+  ({ parts } = makeStepper({ active: 3 }));
+  assert.equal(parts.tabsView('images', 'Images', tabs, 'tasks').remembered, false, 'no tab in the address, no last visit');
+  localStorage.clear();
+  history.replaceState(null, '', '/projects/1#images/nowhere');
+  ({ parts } = makeStepper({ active: 3 }));
+  assert.equal(parts.tabsView('images', 'Images', tabs, 'tasks').remembered, false, 'an unknown tab is no choice');
+  history.replaceState(null, '', '/projects/1');
+});
+
 test('#1054: choosing a tab writes its address as a history entry; the first tab and showTab write theirs too', () => {
   const tabs = [{ id: 'gallery', label: 'G', nodes: [] }, { id: 'tasks', label: 'T', nodes: [] }];
   history.replaceState(null, '', '/projects/1');

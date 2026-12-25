@@ -283,8 +283,8 @@ function tabsView(steps, key, label, tabs, initial, groups = null) {
     currentLabel: () => { const part = bar.parts.get(bar.current || ''); return part ? [...part.button.childNodes].filter((n) => n !== part.count).map((n) => n.textContent).join('').trim() : ''; },
     /** the step was just opened for the first time: the open tab reads what it shows (it did not before, #1891) */
     activate: () => showCurrent(bar),
-    /** true when the tab came from the person's last visit */
-    remembered: bar.parts.has(saved),
+    /** true when the tab came from the person's choice: the address names it (a reload or a link) or it is the last one visited */
+    remembered: (named && bar.parts.has(hashTab)) || bar.parts.has(saved),
     /** takes a tab out of the step (and shows the first one when it was the open one) */
     hide: (id) => {
       const part = bar.parts.get(id);
