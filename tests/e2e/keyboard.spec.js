@@ -146,12 +146,12 @@ test.describe('keyboard', () => {
     await expect(page.locator('.annot-pos-total')).toHaveText('/5');
     await expect(progress).toContainText('0 de 5 anotadas');
     const zoom = page.locator('.annot-float-zoom');
-    await expect(zoom).toHaveText('100%');
+    await expect(zoom).toHaveText('1×');
     await page.locator('.annot-stage .canvas').hover();
     await page.mouse.wheel(0, -400);
-    await expect(zoom).not.toHaveText('100%');
+    await expect(zoom).not.toHaveText('1×');
     await page.keyboard.press('0');   // 0 fits the image (F is full screen, as in Continuous Learning)
-    await expect(zoom).toHaveText('100%');
+    await expect(zoom).toHaveText('1×');
     for (const key of ['Digit1', 'Digit2', 'Digit1', 'Digit2', 'Digit1']) await page.keyboard.press(key);
     await expect(progress).toContainText('5 de 5 anotadas');
     await expect(page.locator('.annot-save')).toHaveText('Salvo');
