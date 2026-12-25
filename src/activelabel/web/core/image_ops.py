@@ -9,6 +9,7 @@ from fastapi import UploadFile
 from activelabel.curation.similarity.drawn_groups import GroupStore
 from activelabel.images.ingest import ingest_files
 from activelabel.images.manifest import Manifest
+from activelabel.training.inference import sam_click
 from activelabel.web.core.fiftyone_follow import follow_images
 from activelabel.web.core.state import AppState
 from activelabel.workspace import image_removal
@@ -31,7 +32,8 @@ def ingest_uploads(manifest: Manifest, files: list[UploadFile]) -> tuple[dict[st
 def delete_image_files(state: AppState, project_id: int, ids: list[str]) -> int:
     """Delete images for good (see :func:`activelabel.workspace.image_removal.delete_images`).
 
-    They also leave the groups drawn on the map, so that reading the groups never writes (#1743).
+    They also leave the groups drawn on the map, so that reading the groups never writes (#1743), and their
+    click-to-segment embeddings are removed.
 
     Args:
         state: The shared state of the application.
@@ -48,5 +50,6 @@ def delete_image_files(state: AppState, project_id: int, ids: list[str]) -> int:
         project_dir = state.store.dir(project_id)
         deleted = image_removal.delete_images(project_dir, state.manifest(project_id), ids)
         GroupStore(project_dir).forget(ids)
+        sam_click.forget_cache(state.settings.workspace, project_id, ids)
         follow_images(state, project_id)  # an open FiftyOne loses their samples at once (#1828)
         return deleted

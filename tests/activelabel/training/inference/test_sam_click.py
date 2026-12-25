@@ -121,3 +121,31 @@ def test_prepare_encodes_once_then_each_click_decodes(setup):
 
 def test_the_share_of_a_mask():
     assert sam_click.mask_share({"size": [2, 5], "counts": [3, 4, 3]}) == 0.4
+
+
+def test_forget_cache_removes_the_embeddings_of_deleted_images_or_of_a_whole_project(tmp_path):
+    cache = sam_click.root(tmp_path) / "cache"
+    files = [
+        cache / model / str(pid) / f"{image}.npz"
+        for model in ("m1", "m2")
+        for pid in (1, 2)
+        for image in "ab"
+    ]
+    for path in files:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"x")
+    outside = cache / "m1" / "a.npz"
+    outside.write_bytes(b"x")
+    sam_click.forget_cache(tmp_path, 1, ["a", "..\\a"])
+    assert sorted(p.relative_to(cache).as_posix() for p in cache.rglob("*.npz")) == [
+        "m1/1/b.npz",
+        "m1/2/a.npz",
+        "m1/2/b.npz",
+        "m1/a.npz",
+        "m2/1/b.npz",
+        "m2/2/a.npz",
+        "m2/2/b.npz",
+    ]
+    sam_click.forget_cache(tmp_path, 2)
+    assert not (cache / "m1" / "2").exists() and not (cache / "m2" / "2").exists()
+    assert outside.exists() and (cache / "m1" / "1" / "b.npz").exists()
