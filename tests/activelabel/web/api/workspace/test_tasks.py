@@ -427,7 +427,9 @@ def test_annotated_is_the_same_number_on_the_step_bar_and_in_the_tasks(tmp_path)
     save_annotations(project_dir, AnnotationSet(Task.CLASSIFICATION, ["cat"], images, {}))
     counts = client.get("/api/projects/1").json()["counts"]
     task = client.get("/api/projects/1/tasks").json()["tasks"][0]
-    assert counts["annotated"] == task["annotated"] == sum(j["annotated"] for j in task["jobs"]) == 2
+    assert (
+        counts["annotated"] == task["annotated"] == sum(j["annotated"] for j in task["jobs"]) == 4
+    )  # #2720: with the 2 reviewed without objects
     assert (counts["empty"], counts["preannotated"]) == (2, 1)
     assert client.get("/api/projects/1").json()["steps"]["annotations"] == "loaded"
 

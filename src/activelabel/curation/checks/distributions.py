@@ -79,7 +79,8 @@ def distributions(
     """Class balance, objects per image and box sizes of the active images.
 
     Excluded images are left out, and so are the images with a pre-annotation to review (counted apart in
-    ``preannotated``: their labels are not ground truth yet). Classification counts images per class only
+    ``preannotated``: their labels are not ground truth yet). "Annotated" counts the images listed in the
+    annotations, with objects or reviewed with none (#2720). Classification counts images per class only
     (one class per image) and regression has no classes, so neither has the object histograms.
 
     Args:
@@ -104,6 +105,7 @@ def distributions(
     per_image: list[int] = []
     areas: list[float] = []
     without = 0
+    unlisted = 0
     waiting = 0
     for image_id in active:
         found = [] if regression else list(labels.get(image_id) or [])
@@ -113,6 +115,7 @@ def distributions(
         if caps.single_class:
             found = found[:1]
         without += not found
+        unlisted += image_id not in labels  # an image listed with no objects is reviewed: annotated (#2720)
         per_image.append(len(found))
         objects.update(lb.label for lb in found)
         images.update({lb.label for lb in found})
@@ -126,7 +129,7 @@ def distributions(
         "task": task.value,
         "single_class": caps.single_class,
         "images": len(active),
-        "annotated": len(active) - without - waiting if not regression else 0,
+        "annotated": len(active) - unlisted - waiting if not regression else 0,
         "preannotated": waiting,
         "without_annotations": without if not regression else 0,
         "classes": rows,

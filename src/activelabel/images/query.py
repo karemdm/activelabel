@@ -155,7 +155,7 @@ def page_items(
     for record in page:
         mine = every.get(record.id, [])
         pending = sum(1 for lb in mine if is_preannotation(lb))
-        item = image_item(record, len(mine) - pending, pending)
+        item = image_item(record, len(mine) - pending, pending, record.id in every and not mine)
         if named and annotations:
             confirmed = (lb for lb in annotations.images.get(record.id, []) if not is_preannotation(lb))
             item["classes"] = sorted(
@@ -209,19 +209,23 @@ def similar(project_dir: Path, image_id: str, count: int) -> dict[str, float]:
     return {image_id: 0.0, **dict(near)}
 
 
-def image_item(record: ImageRecord, labels: int, suggestions: int = 0) -> dict[str, Any]:
+def image_item(
+    record: ImageRecord, labels: int, suggestions: int = 0, reviewed: bool = False
+) -> dict[str, Any]:
     """An image record as the image list shows it.
 
     Args:
         record: The image record.
         labels: How many labels a person made or accepted the image has.
         suggestions: How many pre-annotations of the image wait for review (#1806).
+        reviewed: Whether the image is in the annotations with no objects (confirmed empty, #2720).
 
     Returns:
-        The image as the interface lists it (without its file path), with ``labels`` and ``suggestions``.
+        The image as the interface lists it (no file path), plus ``labels``, ``suggestions``, ``reviewed``.
     """
     item = record.as_dict()
     item.pop("file", None)
     item["labels"] = labels
     item["suggestions"] = suggestions
+    item["reviewed"] = reviewed
     return item

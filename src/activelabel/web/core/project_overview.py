@@ -96,8 +96,8 @@ def project_overview(state: AppState, project: Project) -> dict[str, Any]:
     active = [r for r in records if r.status == ACTIVE]
     annotations = load_annotations_readonly(project_dir)
     ids = {r.id for r in active}
-    # "annotated" = at least one reviewed label, as in the tasks and jobs; an image reviewed with no
-    # objects is counted apart (empty) and an image with only pre-annotations waits for review
+    # "annotated" = a reviewed label or reviewed with no objects, as in the tasks and jobs (#2720); the
+    # ones with no objects are also counted apart (empty); an image with only pre-annotations waits
     images_map = annotations.images if annotations else {}
     labelled = annotated_ids(images_map, ids)
     empty = empty_ids(images_map, ids)

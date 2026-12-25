@@ -40,7 +40,7 @@ const summary = (over = {}) => ({
   annotated: 6, without_annotations: 2, coverage: 0.75, boxes: 30,
   classes: [{ name: 'car', images: 6, objects: 24 }, { name: 'cone', images: 3, objects: 6 }], ...over,
 });
-const detection = { task: 'detection', capabilities: CAPABILITIES.detection, classes: ['cone', 'car'], counts: { active: 8 } };
+const detection = { task: 'detection', capabilities: CAPABILITIES.detection, classes: ['cone', 'car'], counts: { active: 8, annotated: 6 } };
 const texts = (nodes) => [...nodes].map((n) => n.textContent);
 
 test('#861, #2636: the health numbers: coverage, objects per image and the rarest class (the annotated count is in the header)', () => {
@@ -119,7 +119,7 @@ test('#861: the curation card lists only the kinds with problems, and says when 
 });
 
 test('#861: images marked without objects count in the coverage, as in the Annotations step', () => {
-  const stats = healthStats(summary(), { ...detection, counts: { active: 8, empty: 1 } });
+  const stats = healthStats(summary(), { ...detection, counts: { active: 8, annotated: 7, empty: 1 } });   // annotated includes the one without objects (#2720)
   assert.equal(stats[0].querySelector('.ov-stat-v').textContent, '87.5%');
   assert.equal(stats[0].querySelector('.ov-stat-d').textContent, '1 without annotations · 1 without objects');
 });

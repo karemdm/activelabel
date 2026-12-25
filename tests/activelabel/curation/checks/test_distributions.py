@@ -2,8 +2,10 @@ from curation_images import build
 
 from activelabel.core.constants import EXCLUDED
 from activelabel.curation.checks.distributions import distributions
+from activelabel.images.filters import facts_of
 from activelabel.labels.model import AnnotationSet, Label
 from activelabel.labels.tasks import Task
+from activelabel.preannotate.run import annotated_ids
 
 
 def box(name, w, h):
@@ -116,3 +118,16 @@ def test_images_with_suggestions_are_counted_apart(tmp_path):
     rows = {r["name"]: r for r in data["classes"]}
     assert rows["b"] == {"name": "b", "objects": 1, "images": 1} and data["boxes"] == 15
     assert sum(b["images"] for b in data["objects_per_image"]) == 5
+
+
+def test_an_image_marked_without_objects_is_annotated_on_every_screen(tmp_path):
+    """#2720: the distributions, the gallery status and the shared id set (tasks, jobs, overview) agree."""
+    manifest = build(tmp_path)
+    ids, annotations = detection(manifest)
+    annotations.images[ids[3]] = []  # reviewed, no objects
+    data = distributions(annotations, manifest, annotations.classes, Task.DETECTION)
+    shared = annotated_ids(annotations.images, ids)
+    assert data["annotated"] == len(shared) == 4 and ids[3] in shared
+    assert data["without_annotations"] == 4  # no objects: the empty one and the 3 never listed
+    statuses = [facts_of(annotations.images.get(i), Task.DETECTION).status for i in ids]
+    assert statuses.count("yes") == data["annotated"]
