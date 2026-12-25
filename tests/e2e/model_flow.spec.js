@@ -7,7 +7,7 @@ const { test, expect, LANGS, tr, makeProject, addImages, labelImages, addTask } 
 // with the button). On each screen: F5, the step buttons and the browser's back and forward, Esc on a dialog, and
 // the language switched in the middle.
 
-const REVIEW_COUNT = (lang, n) => tr(lang, 'review.done_other', { n });
+const REVIEW_COUNT = (lang, n) => tr(lang, 'review.done_other', { n, total: 3 });   // the three images that got suggestions
 
 for (const { lang, locale, other } of LANGS) {
   test.describe(`model flow (${lang})`, () => {
@@ -94,7 +94,7 @@ for (const { lang, locale, other } of LANGS) {
       const waiting = page.locator('.review-row-act').first();   // the keys do nothing until the suggestions of the image are read (slower on Firefox)
       await expect(waiting).toBeVisible();
       await page.keyboard.press('Enter');
-      await expect(page.getByText(tr(other, 'review.done_one', { n: 1 }), { exact: true })).toBeVisible();
+      await expect(page.getByText(tr(other, 'review.done_one', { n: 1, total: 3 }), { exact: true })).toBeVisible();
       await expect(waiting).toBeVisible();
       await page.keyboard.press('Delete');
       await expect(page.getByText(REVIEW_COUNT(other, 2), { exact: true })).toBeVisible();

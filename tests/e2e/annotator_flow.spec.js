@@ -19,19 +19,19 @@ for (const { lang, locale, other } of LANGS) {
       // a class with a number key: saved, and the annotator goes to the next image
       await page.keyboard.press('Digit1');
       await expect(page.locator('.annot-save')).toHaveText(tr(lang, 'annotator.save_saved'));
-      await expect(progress).toContainText(tr(lang, 'annotator.done_one', { n: 1 }));
+      await expect(progress).toContainText(tr(lang, 'annotator.done_one', { n: 1, total: 4 }));
       await expectPosition(page, 2, 4);
       await page.keyboard.press('Digit2');
-      await expect(progress).toContainText(tr(lang, 'annotator.done_other', { n: 2 }));
+      await expect(progress).toContainText(tr(lang, 'annotator.done_other', { n: 2, total: 4 }));
 
       // the arrows move between images; undo takes the class back
       await page.keyboard.press('ArrowLeft');
       await expectPosition(page, 2, 4);
       await expect(page.locator('.annot-tag')).toHaveText('b');
       await page.keyboard.press('Control+z');
-      await expect(progress).toContainText(tr(lang, 'annotator.done_one', { n: 1 }));
+      await expect(progress).toContainText(tr(lang, 'annotator.done_one', { n: 1, total: 4 }));
       await page.keyboard.press('Control+Shift+z');
-      await expect(progress).toContainText(tr(lang, 'annotator.done_other', { n: 2 }));
+      await expect(progress).toContainText(tr(lang, 'annotator.done_other', { n: 2, total: 4 }));
 
       // the shortcuts window opens with ? and closes with Esc
       await page.getByRole('button', { name: tr(lang, 'annotator.help') }).click();
@@ -48,7 +48,7 @@ for (const { lang, locale, other } of LANGS) {
 
       // the address in the other language shows the screen in it
       await page.goto(`${here}${here.includes('?') ? '&' : '?'}lang=${other}`);
-      await expect(progress).toContainText(tr(other, 'annotator.done_other', { n: 2 }));
+      await expect(progress).toContainText(tr(other, 'annotator.done_other', { n: 2, total: 4 }));
 
       // Back leaves for the project; the browser's back comes to the same image
       await page.locator('.annot-back').click();
