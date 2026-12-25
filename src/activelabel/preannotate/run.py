@@ -11,8 +11,8 @@ Dataset versions ignore pre-annotations, so a pre-annotation never trains a mode
 Rules that keep people's work safe:
 
 - a pre-annotation never replaces a label made by a person;
-- ``unlabeled`` fills only images without labels; ``unreviewed`` redoes only images whose labels are
-  all pre-annotations (for example with a better model).
+- ``unlabeled`` fills only images that are not annotated (an image reviewed as empty is annotated);
+  ``unreviewed`` redoes only images whose labels are all pre-annotations (for example with a better model).
 
 A regression image is reviewed value by value (the Images screen accepts or rejects each suggestion): it
 waits for review while ANY of its values is a prediction, and redoing it replaces only the predicted values,
@@ -106,9 +106,9 @@ def image_state(images: dict[str, list[Label]], image_id: str) -> str:
 def fillable(images: dict[str, list[Label]], image_id: str, scope: str) -> bool:
     """Whether a pre-annotation with ``scope`` may fill the image.
 
-    ``unlabeled`` fills what the Gallery calls "Not annotated": an image that is not in the annotations and an
-    image listed with no objects (an empty entry of an import), both with nothing to review (#1908).
-    ``unreviewed`` fills the images that only have suggestions.
+    ``unlabeled`` fills what every screen calls "Not annotated": an image that is not in the annotations. An
+    image listed with no objects was reviewed and found empty, so it counts as annotated (#2720) and is never
+    filled. ``unreviewed`` fills the images that only have suggestions.
 
     Args:
         images: image id -> its labels (the annotations of the project).
@@ -120,7 +120,7 @@ def fillable(images: dict[str, list[Label]], image_id: str, scope: str) -> bool:
     """
     if scope == "unreviewed":
         return image_state(images, image_id) == "pre"
-    return image_id not in images or not images[image_id]
+    return image_id not in images
 
 
 def annotated_ids(images: dict[str, list[Label]], ids: Iterable[str]) -> set[str]:

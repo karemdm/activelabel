@@ -18,7 +18,7 @@ trained elsewhere and checked here.
    models that can pre-annotate this project are listed, and a model saved with an architecture this version no
    longer offers is shown disabled as *unavailable*; each entry is short, `m1 (Current) · name`, and the result of the
    chosen model, such as its mAP50-95, is said in a line under the list), task (the newest one with images without annotations by
-   default), which images (*Without annotations* or *Not reviewed*, that is, pre-annotated and not reviewed;
+   default), which images (*Not annotated* or *Not reviewed*, that is, pre-annotated and not reviewed;
    each with its count, and a choice with no image is disabled) and the device; one button, which says how many
    images it will pre-annotate. Above the button, one folded line, *Pre-annotation settings* (*Ajustes da
    pré-anotação*), says what differs from the defaults (for example `2 of 6 classes · NMS IoU 0.6 · +1`, marked
@@ -43,7 +43,7 @@ trained elsewhere and checked here.
 - A pre-annotation is a label with a `score` (the model's confidence) and the `model` that made it
   (`m1`…). A predicted regression value has no confidence: it is a value with only its `model`
   ([below](#regression-predicted-values)).
-- It **never replaces a label made by a person**. *Without annotations* fills only images without labels;
+- It **never replaces a label made by a person**. *Not annotated* fills only images that are not annotated (an image reviewed as having no objects is annotated);
   *Pre-annotated, not reviewed* redoes only images whose labels are all pre-annotations (for example with a better
   model). An image a person labelled while the run was going is left as it is.
 - It **never trains a model by accident**: a dataset version ignores pre-annotations (labels with a score or a
