@@ -66,6 +66,50 @@ export function updateRunCells(box, o) {
       if (td) fill(td, shown);
     }
   }
+  fitRunColumns(box);
+}
+
+/** The columns that fold away, in the order they do, when the table is wider than its box: what the run is called and
+ *  when it ran go first, the version and the duration last, to find a run among many (#2295). */
+const FOLDABLE = ['created', 'note', 'name', 'duration', 'version'];
+
+/**
+ * Hides the columns of {@link FOLDABLE}, the first ones first, until the runs table fits the box that holds it (#2730).
+ *
+ * The box is measured, not the window: the side menu, the scroll bar, the language and what a run holds (a long name,
+ * a progress bar) change the room, and a width in the stylesheet could not follow them. The hidden columns are in
+ * `data-fold` of the table, and the stylesheet hides them.
+ *
+ * @param {HTMLElement} box What holds the table.
+ * @returns {void}
+ */
+export function fitRunColumns(box) {
+  const table = /** @type {HTMLElement|null} */ (box.querySelector('table.rt-table'));
+  const wrap = table && table.parentElement;
+  if (!table || !wrap) return;
+  delete table.dataset.fold;
+  const folded = [];
+  for (const key of FOLDABLE) {
+    if (table.offsetWidth <= wrap.clientWidth) break;
+    folded.push(key);
+    table.dataset.fold = folded.join(' ');
+  }
+}
+
+/**
+ * Fits the columns of the runs table again whenever the box that holds it changes its width.
+ *
+ * @param {HTMLElement} box What holds the table.
+ * @returns {void}
+ */
+export function watchRunColumns(box) {
+  if (typeof ResizeObserver === 'undefined') return;
+  let width = 0;
+  new ResizeObserver(() => {
+    if (box.clientWidth === width) return;
+    width = box.clientWidth;
+    fitRunColumns(box);
+  }).observe(box);
 }
 
 /**

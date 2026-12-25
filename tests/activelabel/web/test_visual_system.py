@@ -436,10 +436,15 @@ def test_a_table_wrap_clips_its_hidden_text_cells():
     assert "position: relative" in wrap and "overflow-x: auto" in wrap
 
 
-def test_the_runs_table_folds_name_note_and_date_below_1680px():
-    """At 1440 px the whole table was 10 px wider than its box and cut the row menu."""
-    rule = re.search(r"@media not all and \(min-width: 1680px\) \{ \.rt-table :is\(th, td\):is\(([^)]*)", CSS)
-    assert rule and all(col in rule.group(1) for col in ('"name"', '"note"', '"created"'))
+def test_the_runs_table_folds_its_columns_by_the_room_of_its_box():
+    """#2730: the script names the columns that fold in ``data-fold``, by the room of the box."""
+    script = (STATIC / "js/cv/training/runs_table.js").read_text(encoding="utf-8")
+    folded = re.search(r"const FOLDABLE = \[([^\]]*)\]", script).group(1)
+    rule = re.search(r"\.rt-table\[data-fold~=\"created\"\][^{]*\{ display: none; \}", CSS, re.S).group(0)
+    for col in re.findall(r"'(\w+)'", folded):
+        assert f'[data-fold~="{col}"] :is(th, td)[data-col="{col}"]' in rule
+    columns = "name|note|created|version|duration"
+    assert not re.search(rf"@media[^{{]*\{{ \.rt-table :is\(th, td\):is\(\[data-col=\"({columns})", CSS)
 
 
 def test_a_disabled_button_of_the_explore_toolbar_is_outlined_not_a_grey_block():

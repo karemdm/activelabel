@@ -10,6 +10,7 @@ import { el, icon } from '../../shell/dom.js';
 import { I18N, tn, tr, t } from '../../shell/i18n.js';
 import { NO_RUNS } from './runs_list.js';
 import { DEFAULT_SORT } from './runs_query.js';
+import { watchRunColumns } from './runs_table.js';
 import { durationMs, isComposite } from './run_format.js';
 
 /** How long the filter field waits after the last key before the runs are read again (ms). */
@@ -125,6 +126,7 @@ export function createTrainingState(page, redraw) {
   /** @type {TrainingState} */
   const state = { page, ctx: page.ctx, projectId: page.projectId, renderStepper: page.renderStepper, node, panel: { node, mounted: false } };
   state.tableBox = el('div', { class: 'rt-box' });
+  watchRunColumns(state.tableBox);
   state.statsBox = el('div', { class: 'rt-stats', hidden: true });
   state.cmpBarBox = el('div', { class: 'cmp-bar-box' });
   state.cmpBox = el('div', { class: 'cmp-box' });

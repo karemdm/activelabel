@@ -3,7 +3,7 @@
  * architecture and size of the model, hyperparameters, grid search), comparing the chosen runs and saving a run as a model. */
 import { compareBar, compareTable, isBestFold, mapSource } from '../models/compare.js';
 import { configFields } from '../models/compare_config.js';
-import { runsTable, updateRunCells } from './runs_table.js';
+import { fitRunColumns, runsTable, updateRunCells, watchRunColumns } from './runs_table.js';
 import { defaultView, drawCount, drawStats, drawTagFilter, readRuns } from './runs_list.js';
 import { filterParams, listQuery } from './runs_query.js';
 import { countRuns } from '../project/step_counts.js';
@@ -335,6 +335,7 @@ function drawTable(state, shown) {
     return;
   }
   fill(state.tableBox, runsTable(parts), starLegend(state, shown));
+  fitRunColumns(state.tableBox);
   fill(state.nextBox, state.runs.some((r) => r.model_number) ? nextStep(t('step.models'), () => state.page.showTab('models', true)) : null);   // after Save as model, the toast is gone in seconds
   if (again) {
     const target = (again.id && document.getElementById(again.id))
