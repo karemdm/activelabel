@@ -232,7 +232,8 @@ export const MAX_DOTS = 8;
  * The state of an image, as a badge over its thumbnail (the way the Continuous Learning grid says it): a dot in the
  * colour of each class it has (the name of the class in a classification project) and how many labels it has, apart
  * how many pre-annotations wait for review, and "No annotation" when it has neither. Its text for a screen reader is
- * the `.sr-only` line, outside the button of the thumbnail (#863, #2636).
+ * the `.sr-only` line, outside the button of the thumbnail (#863, #2636). An image confirmed empty (`reviewed`) says "No object", as the
+ * Annotated filter counts it.
  * @param {*} img The image.
  * @param {{classes: string[], class_colors: Record<string, string>, single?: boolean}} project The classes of the project and their
  *   colours; `single`: one class per image (classification), where a count of labels says nothing (#1685).
@@ -242,7 +243,8 @@ export const MAX_DOTS = 8;
 function infoLine(img, project) {
   const names = img.classes || [];
   if (!img.labels && !img.suggestions && !names.length) {
-    return { badge: el('span', { class: 'thumb-info is-none', 'aria-hidden': 'true' }, t('gal.not_annotated')), spoken: el('span', { class: 'sr-only' }, t('gal.not_annotated')) };
+    const text = t(img.reviewed && !project.single ? 'gal.objects_0' : 'gal.not_annotated');   // confirmed empty counts as annotated (#2720): the card says so
+    return { badge: el('span', { class: 'thumb-info is-none', 'aria-hidden': 'true' }, text), spoken: el('span', { class: 'sr-only' }, text) };
   }
   const rest = names.slice(MAX_DOTS);
   const badge = el('span', { class: 'thumb-info', 'aria-hidden': 'true' },

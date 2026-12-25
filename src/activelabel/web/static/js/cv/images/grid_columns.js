@@ -66,13 +66,16 @@ export function columnsControl(grid) {
   const node = el('span', { class: 'gf-size' }, icon('grid', 16), el('span', { class: 'gf-size-label' }, t('gal.columns')), range, reset);
   const refresh = () => {
     const most = maxColumns(grid.getBoundingClientRect().width);
-    const shown = state.manual == null ? most : Math.min(state.manual, most);   // a wide choice made on a larger screen is kept, but not used here
+    const choice = most > COLUMNS.min;   // a grid that fits no more than the fewest has nothing to choose: the layout stays automatic
+    const manual = choice ? state.manual : null;
+    const shown = manual == null ? most : Math.min(manual, most);   // a wide choice made on a larger screen is kept, but not used here
     range.max = String(most);
     range.value = String(shown);
     range.setAttribute('aria-valuetext', String(shown));
-    reset.hidden = state.manual == null;
-    grid.classList.toggle('has-cols', state.manual != null);
-    if (state.manual != null) grid.style.setProperty('--cols', String(shown)); else grid.style.removeProperty('--cols');
+    node.hidden = !choice;
+    reset.hidden = manual == null;
+    grid.classList.toggle('has-cols', manual != null);
+    if (manual != null) grid.style.setProperty('--cols', String(shown)); else grid.style.removeProperty('--cols');
   };
   range.addEventListener('input', () => { state.manual = Number(range.value); remember(state.manual); refresh(); });
   reset.addEventListener('click', () => { state.manual = null; remember(null); refresh(); range.focus(); });
