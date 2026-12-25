@@ -199,11 +199,11 @@ test('a long Trash has a search, pages and a select box on each row (#2367)', as
 });
 
 test('a short Trash has no search; the selection restores or deletes the chosen ones together (#2367)', async () => {
-  const [a, b, c] = many(3);
+  const [a, b, c, d] = many(4);
   const asked = await withApi({
-    'GET /api/trash': [{ projects: [a, b, c], bytes: 3000 }, { projects: [c], bytes: 1000 }, { projects: [], bytes: 0 }],
+    'GET /api/trash': [{ projects: [a, b, c, d], bytes: 4000 }, { projects: [c, d], bytes: 2000 }, { projects: [], bytes: 0 }],
     [`POST /api/trash/${a.id}/restore`]: { id: 1, name: a.name }, [`POST /api/trash/${b.id}/restore`]: { id: 2, name: b.name },
-    [`DELETE /api/trash/${c.id}`]: { deleted: 3 },
+    [`DELETE /api/trash/${c.id}`]: { deleted: 3 }, [`DELETE /api/trash/${d.id}`]: { deleted: 4 },
   }, async () => {
     const section = document.body.appendChild(s.trashSection());
     await settle();
@@ -217,7 +217,7 @@ test('a short Trash has no search; the selection restores or deletes the chosen 
     section.querySelector('[data-act="restore-selected"]').click();
     await settle();
     assert.match(document.querySelector('.toast').textContent, /2 projects restored/);
-    assert.deepEqual([...section.querySelectorAll('[data-trash] strong')].map((n) => n.textContent), [c.name]);
+    assert.deepEqual([...section.querySelectorAll('[data-trash] strong')].map((n) => n.textContent), [c.name, d.name]);
     section.querySelector('#trash-pick-all').checked = true;
     section.querySelector('#trash-pick-all').dispatchEvent(new window.Event('change'));
     section.querySelector('[data-act="delete-selected"]').click();
@@ -225,7 +225,7 @@ test('a short Trash has no search; the selection restores or deletes the chosen 
     const dlg = document.querySelector('dialog[open]');
     const ok = [...dlg.querySelectorAll('button')].find((x) => x.textContent === 'Delete selected for good');
     assert.equal(ok.disabled, true, 'the number of projects is typed');
-    dlg.querySelector('input').value = '1';
+    dlg.querySelector('input').value = '2';
     dlg.querySelector('input').dispatchEvent(new window.Event('input'));
     assert.equal(ok.disabled, false);
     submit(dlg);
@@ -233,6 +233,7 @@ test('a short Trash has no search; the selection restores or deletes the chosen 
     assert.match(section.textContent, /The Trash is empty/);
   });
   assert.ok(asked.includes(`DELETE /api/trash/${c.id} {"confirm":true}`));
+  assert.ok(asked.includes(`DELETE /api/trash/${d.id} {"confirm":true}`));
 });
 
 test('ticking a checkbox keeps the keyboard on it after the list is drawn again', async () => {
@@ -252,5 +253,28 @@ test('ticking a checkbox keeps the keyboard on it after the list is drawn again'
     all.dispatchEvent(new window.Event('change'));
     assert.notEqual(document.activeElement, all);
     assert.equal(document.activeElement.id, 'trash-pick-all');
+  });
+});
+
+test('selecting takes the line of the count, so the list does not move, and a Trash of one has nothing to select', async () => {
+  const [a, b] = many(2);
+  await withApi({ 'GET /api/trash': [{ projects: [a, b], bytes: 2000 }, { projects: [a], bytes: 1000 }] }, async () => {
+    const section = document.body.appendChild(s.trashSection());
+    await settle();
+    const bars = () => section.querySelectorAll('.trash-bar');
+    assert.equal(section.querySelector('#trash-pick-all').parentElement.textContent, 'Select all 2 shown');
+    const box = section.querySelector('[data-trash] .trash-pick');
+    box.checked = true;
+    box.dispatchEvent(new window.Event('change'));
+    assert.equal(bars().length, 1, 'one line on top, in place of the count');
+    assert.equal(section.querySelector('[data-act="empty-trash"]'), null);
+    assert.match(bars()[0].textContent, /1 selected/);
+    section.querySelector('[data-act="clear-selection"]').click();
+    assert.equal(section.querySelector('[data-testid="trash-selected"]'), null);
+    assert.ok(section.querySelector('[data-act="empty-trash"]'));
+    assert.equal(document.activeElement.id, 'trash-pick-all', 'the keyboard stays in the list');
+    await s.drawTrash(section.querySelector('.trash-body'));
+    assert.equal(section.querySelector('.trash-pick'), null);
+    assert.equal(section.querySelector('#trash-pick-all'), null);
   });
 });
