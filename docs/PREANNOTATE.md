@@ -22,7 +22,7 @@ trained elsewhere and checked here.
    each with its count, and a choice with no image is disabled) and the device; one button, which says how many
    images it will pre-annotate. Above the button, one folded line, *Pre-annotation settings* (*Ajustes da
    pré-anotação*), says what differs from the defaults (for example `2 of 6 classes · NMS IoU 0.6 · +1`, marked
-   *changed*) or `default`; opened, it shows the classes and the parameters (see *Settings* below). A run that is queued or running is shown
+   *changed*) or `default`; opened, it shows the classes and the parameters (see *Settings* below). A run that is queued or running (the first run of a public model says while it downloads its weights) is shown
    on the same screen with its progress and a stop button. When it ends with nothing written because the model
    was never sure enough, the screen says so and suggests a lower confidence.
    If the project has no model at all, the tab says *To pre-annotate, save a trained model or add a public model

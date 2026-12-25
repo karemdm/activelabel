@@ -47,6 +47,7 @@ from activelabel.training.runs.config import RunConfig
 
 LOG = logging.getLogger(__name__)
 PREDICT_SCRIPT = WORKERS_DIR / "predict.py"
+WEIGHTS_MESSAGE = "weights_download"  # the run step while a public model downloads its weights (first run)
 
 
 class _PredictionEvents:
@@ -105,8 +106,26 @@ class _PredictionEvents:
             self.unreadable.append(str(event.get("id")))
         elif kind == "progress" and time.monotonic() - self._last >= PROGRESS_EVERY:
             self._last = time.monotonic()
-            self._runs.update(self._number, done=event.get("step", 0), total=event.get("steps", self._total))
+            # the first image done also ends the download of the weights (WEIGHTS_MESSAGE)
+            self._runs.update(
+                self._number, done=event.get("step", 0), total=event.get("steps", self._total), message=""
+            )
             self._progress.update(done=event.get("step"), total=event.get("steps"))
+
+
+def weights_pending(public: Any, workspace: Path) -> bool:
+    """Whether a run must first download the weights of its model (a public model not kept in the cache yet).
+
+    Args:
+        public: The public model of the run (``None`` for a model trained here or an own model).
+        workspace: The workspace folder, where the weights cache is.
+
+    Returns:
+        True when the weights are not in the cache, so the screen says they are downloading.
+    """
+    if public is None:
+        return False
+    return not weights_cache.has_model(workspace, weights_cache.public_key(public.id))
 
 
 def _readable_items(project_dir: Path, image_ids: list[str]) -> list[dict[str, str]]:
@@ -333,6 +352,8 @@ class Predictions(ProcessRunner):
             prefix = f"{weights_cache.PUBLIC_PREFIX}{number}-" if predictor.public else f"p{number}-"
             # a public model keeps its weights between runs (#1809)
             tmp = Path(tempfile.mkdtemp(prefix=prefix, dir=self.tmp_root))
+            if weights_pending(predictor.public, weights_cache.workspace_of(tmp)):
+                runs.update(number, message=WEIGHTS_MESSAGE)
             device = str(run.get("device") or "auto")
             spec = self.prediction_spec(predictor, items, options, keep, device, run.get("prompts"))
             spec_file = tmp / RUN_SPEC_FILE

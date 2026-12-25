@@ -1,5 +1,6 @@
 import json
 import textwrap
+import threading
 from dataclasses import replace
 from functools import partial
 
@@ -15,10 +16,13 @@ from activelabel.core import constants
 from activelabel.datasets.options import DatasetOptions
 from activelabel.datasets.splitter import plan_split
 from activelabel.fiftyone_bridge.sessions import select_images
+from activelabel.jobs.jobs import Job, Progress
 from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
 from activelabel.labels.tasks import Task
 from activelabel.preannotate import run as preannotate
 from activelabel.preannotate import signals
+from activelabel.training.catalog.public_models import get_public
+from activelabel.training.environment import weights_cache
 from activelabel.training.environment.processes import RunnerError
 from activelabel.training.inference import prediction
 from activelabel.training.inference.prediction import Predictor
@@ -860,3 +864,22 @@ def test_keep_written_logs_a_flush_that_fails_and_still_ends_the_run(caplog):
         prediction._keep_written(_Runs(ended), 3, events, "failed", "boom")
     assert ended["status"] == "failed" and ended["counts"] == {"a": 1} and ended["number"] == 3
     assert any(r.exc_info and "could not be written" in r.getMessage() for r in caplog.records)
+
+
+def test_a_public_model_says_it_downloads_its_weights_until_the_first_image(tmp_path):
+    """The first run of a public model downloads its weights: the run says so until its first image."""
+    public = get_public("owlvit_base_patch32")
+    assert prediction.weights_pending(None, tmp_path) is False  # a model trained here has its weights
+    assert prediction.weights_pending(public, tmp_path) is True
+    kept = weights_cache.cache_dir(tmp_path) / "h" / "owl.safetensors"
+    kept.parent.mkdir(parents=True)
+    kept.write_bytes(b"w")
+    weights_cache.remember_model(tmp_path, weights_cache.public_key(public.id))
+    assert prediction.weights_pending(public, tmp_path) is False
+    store = preannotate.PreannotationStore(tmp_path)
+    number = store.create(model=1, task=1, scope="unlabeled", threshold=0.5)["number"]
+    store.update(number, message=prediction.WEIGHTS_MESSAGE)
+    progress = Progress(Job("j", 1, "preannotate"), threading.Event())
+    events = prediction._PredictionEvents(store, number, progress, 3)
+    events({"event": "progress", "step": 1, "steps": 3})
+    assert store.get(number)["message"] == "" and store.get(number)["done"] == 1

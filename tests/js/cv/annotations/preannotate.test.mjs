@@ -835,3 +835,26 @@ test('a failed run says why in the language of the page when the failure has a c
   ]);
   pre.node.remove();
 });
+
+test('the first run of a public model says it downloads the weights, then counts the images', async () => {
+  setMessages({ 'pre.running': 'Pre-annotating {done} of {total}', 'pre.downloading_weights': 'Downloading the weights of the model (first run only)…', 'jobs.stop': 'Stop' }, 'en');
+  const model = { number: 1, supported: true, current: true, label: 'OWL-ViT', task_kind: 'detection', options: [], classes: [{ name: 'cat', in_project: true }] };
+  let runs = [{ number: 1, status: 'running', model: 1, task: 1, scope: 'unlabeled', done: 0, total: 3, message: 'weights_download' }];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const body = url.includes('runs_only=true') ? { runs } : { models: [model], tasks: [{ id: 1, name: 'T1', unlabeled: 3, unreviewed: 0 }], runs };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  const pre = preannotateBlock({ projectId: 7 }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {} });
+  document.body.appendChild(pre.node);
+  try {
+    await pre.load();
+    assert.match(pre.node.querySelector('.pre-live').textContent, /Downloading the weights/);
+    runs = [{ ...runs[0], done: 1, message: '' }];
+    await pre.load();
+    assert.match(pre.node.querySelector('.pre-live').textContent, /Pre-annotating 1 of 3/);
+  } finally {
+    globalThis.fetch = real;
+    pre.node.remove();
+  }
+});

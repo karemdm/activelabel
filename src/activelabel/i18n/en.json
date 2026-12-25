@@ -2693,6 +2693,7 @@
   "pre.start_other": "Pre-annotate {n} images",
   "pre.start_none": "Nothing to pre-annotate here: every image of this choice already has annotations or suggestions waiting for review. Pick another task, job or set of images.",
   "pre.started": "Pre-annotation queued.",
+  "pre.downloading_weights": "Downloading the weights of the model (first run only)…",
   "pre.running": "Pre-annotating {done} of {total}",
   "pre.review_title": "To review",
   "pre.pending_one": "{n} image pre-annotated by {models}",

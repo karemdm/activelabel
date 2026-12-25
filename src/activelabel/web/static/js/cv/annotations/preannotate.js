@@ -400,6 +400,7 @@ function partialOutcome(block, r) {
 function liveText(run) {
   if (run.status === 'queued') return queuedText(run);
   if (run.message && run.message.startsWith('train_env_install:')) return t('md.installing', { pkg: run.message.split(':')[1] });
+  if (run.message === 'weights_download') return t('pre.downloading_weights');
   return t('pre.running', { done: num(run.done || 0), total: num(run.total || 0) });
 }
 /** @param {PreannotateState} block */

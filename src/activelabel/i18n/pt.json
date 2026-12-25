@@ -2693,6 +2693,7 @@
   "pre.start_other": "Pré-anotar {n} imagens",
   "pre.start_none": "Nada para pré-anotar aqui: todas as imagens desta escolha já têm anotações ou sugestões esperando revisão. Escolha outra task, outro job ou outro conjunto de imagens.",
   "pre.started": "Pré-anotação na fila.",
+  "pre.downloading_weights": "Baixando os pesos do modelo (só na primeira execução)…",
   "pre.running": "Pré-anotando {done} de {total}",
   "pre.review_title": "Para revisar",
   "pre.pending_one": "{n} imagem pré-anotada por {models}",
