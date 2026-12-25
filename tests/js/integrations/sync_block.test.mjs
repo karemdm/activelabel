@@ -17,11 +17,11 @@ const { createSync } = await import('../../../src/activelabel/web/static/js/inte
 setMessages({ 'annotate.tool.cvat': 'CVAT' }, 'en');
 
 /** A page object with what the sync reads; `started` collects the jobs handed to jobStarted. */
-function makePage() {
+function makePage(isActive = () => false) {
   const started = [];
   const ctx = { jobs: [], links: [], syncTool: {}, syncDismissed: new Set(), panels: {} };
   const page = {
-    ctx, projectId: 5, started, isActive: () => false, isRemoteGone: () => false, isStale: () => false,
+    ctx, projectId: 5, started, isActive, isRemoteGone: () => false, isStale: () => false,
     jobError: () => '', jobStarted: async (job) => { started.push(job); }, syncJobTool: () => 'cvat',
     planIsEmpty: () => true, refreshProject: async () => true, diffView: () => null, openLightbox: () => {},
   };
@@ -210,6 +210,27 @@ test('a newer comparison running or failed hides the old card (#1702)', () => {
     const block = sync.syncBlock();
     block.draw();
     assert.equal(block.node.querySelector('#sync-plan'), null, status);
+  }
+});
+
+test('a comparison or an apply under way shows a card with its title, a bar, its step and that leaving is safe', () => {
+  setMessages({ 'sync.comparing': 'Comparing', 'sync.apply_started': 'Synchronizing', 'sync.running_wait': 'Starting', 'sync.running_leave': 'You can leave', 'jobmsg.Writing to cvat': 'Writing' }, 'en');
+  for (const [kind, title] of [['sync_plan', 'Comparing'], ['sync_apply', 'Synchronizing']]) {
+    const { sync, ctx } = makePage((job) => job.status === 'running');
+    ctx.jobs = [{ id: 'r', kind, status: 'running', created: '2026-12-25T10:00:00+00:00', done: 1, total: 4, message: '' }];
+    const block = sync.syncBlock();
+    block.draw();
+    const card = block.node.querySelector('.sync-running');
+    assert.ok(card, kind);
+    assert.equal(card.querySelector('strong').textContent, title);
+    assert.equal(card.querySelector('[role="progressbar"]').getAttribute('aria-valuenow'), '25');
+    assert.match(card.textContent, /Starting/);
+    assert.match(card.textContent, /You can leave/);
+    assert.equal(card.querySelector('.indeterminate'), null, 'a job with a total has a real bar');
+    ctx.jobs[0].total = 0;
+    ctx.jobs[0].message = 'Writing to cvat';
+    block.draw();
+    assert.ok(block.node.querySelector('.act-progress.indeterminate'), 'no total: the bar slides');
   }
 });
 

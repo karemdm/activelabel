@@ -47,7 +47,7 @@
   .tasks-table th[data-col="jobs"] { width: 5rem; }
   .tasks-table th[data-col="progress"] { width: 24rem; }
   .tasks-table th[data-col="edited"] { width: 10rem; }
-  .tasks-table th[data-col="annotate"] { width: 6rem; }
+  .tasks-table th[data-col="annotate"] { width: 7rem; }   /* the button (72px) and the cell padding fit: at 6rem the cell overflowed and drew an ellipsis beside every button */
   .tasks-table th[data-col="menu"] { width: 44px; }
 }
 @media (min-width: 768px) and (max-width: 1279px) { .tasks-table th[data-col="progress"] { width: 20rem; } }
@@ -67,6 +67,7 @@
 .task-toggle[aria-expanded="true"] .icon { transform: rotate(180deg); }
 .task-toggle-spacer { flex: none; width: var(--control-h-sm); height: var(--control-h-sm); }
 /* the jobs are rows of the table: they keep its columns, the name is indented by the room of the arrow */
+table.dt tr.dt-sub .btn.small { min-height: var(--control-h-sm); }   /* the 36px job rows leave the 34px button no air */
 table.dt tr.dt-sub > td { height: 36px; background: var(--bg-surface-2); font-size: var(--text-sm); }
 table.dt tr.dt-sub td:first-child { max-width: 28rem; }
 .job-name-cell { padding-left: calc(var(--control-h-sm) + var(--space-1)); }
