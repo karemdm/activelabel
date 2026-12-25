@@ -23,7 +23,7 @@ def test_a_relative_box_becomes_corners_in_pixels_inside_the_image(module):
 
 def test_sam_needs_transformers(module, monkeypatch):
     monkeypatch.setattr(module.hf_models, "transformers", None)
-    with pytest.raises(ValueError, match="transformers"):
+    with pytest.raises(module.run_failures.CodedFailure, match="transformers"):
         module.load_sam("facebook/sam2.1-hiera-small")
 
 
@@ -72,7 +72,7 @@ def test_main_reports_an_error_event(module, tmp_path, capsys):
 
 def test_sam_video_needs_transformers(module, monkeypatch):
     monkeypatch.setattr(module.hf_models, "transformers", None)
-    with pytest.raises(ValueError, match="transformers"):
+    with pytest.raises(module.run_failures.CodedFailure, match="transformers"):
         module.load_sam_video("facebook/sam2.1-hiera-small")
 
 

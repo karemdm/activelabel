@@ -95,7 +95,8 @@ def load_sam_video(checkpoint: str) -> tuple[Any, Any]:
         ``(model, processor)``.
 
     Raises:
-        ValueError: ``transformers`` is missing from the training environment, or has no SAM 2 video model.
+        run_failures.CodedFailure: ``transformers`` is missing from the training environment, or lacks
+            the SAM 2 video model.
     """
     tf = hf_models.transformers
     if tf is None or not hasattr(tf, "Sam2VideoModel"):
