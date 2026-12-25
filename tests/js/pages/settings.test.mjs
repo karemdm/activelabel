@@ -170,3 +170,20 @@ test('#2277: an address that changes on the page takes it to that section and ma
   assert.deepEqual(picked, ['licences'], 'an address that names no section changes nothing');
   window.history.replaceState(null, '', '/settings');
 });
+
+test('an address that only changes the hash to #trash reads the Trash again, so the list is not stale', async () => {
+  const root = document.getElementById('settings-root');
+  root.querySelector('#trash')?.remove();   // the one a page drawn by an earlier test left
+  const section = root.appendChild(Object.assign(document.createElement('section'), { id: 'trash' }));
+  const body = section.appendChild(Object.assign(document.createElement('div'), { className: 'trash-body', textContent: 'stale' }));
+  section.scrollIntoView = () => {};
+  window.history.replaceState(null, '', '#trash');
+  const asked = await withApi({ 'GET /api/trash': { projects: [], bytes: 0 } }, async () => {
+    s.openAddress({ pick: () => {} });
+    await settle();
+  });
+  assert.deepEqual(asked, [['GET', '/api/trash']]);
+  assert.equal(body.textContent, 'trash.none', 'the list was drawn from the new answer, not left as it was');
+  section.remove();
+  window.history.replaceState(null, '', '/settings');
+});

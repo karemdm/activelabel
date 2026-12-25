@@ -16,7 +16,7 @@ import { toastError } from '../shell/toast.js';
 import { holdSection, subnav } from '../shell/subnav.js';
 import { statusBadge } from '../shell/widgets.js';
 import { integrationsSection } from './settings_integrations.js';
-import { trashSection } from './settings_trash.js';
+import { drawTrash, trashSection } from './settings_trash.js';
 import { weightsCacheCard } from './weights_cache.js';
 
 /** The languages of the interface, each named in itself. */
@@ -273,7 +273,8 @@ export function initSettings() {
 }
 
 /**
- * Takes the page to the section the address now names and marks its link, as when the page opens on it (#2277).
+ * Takes the page to the section the address now names and marks its link, as when the page opens on it (#2277). The
+ * Trash is read again, as the lists of the other pages are when the address brings the person back to them.
  * @param {{pick: (id: string) => void}} spy The subnavigation.
  */
 export function openAddress(spy) {
@@ -282,4 +283,6 @@ export function openAddress(spy) {
   if (!target) return;
   target.scrollIntoView({ block: 'start' });
   spy.pick(target.id);
+  const trash = target.id === 'trash' ? target.querySelector('.trash-body') : null;
+  if (trash) drawTrash(/** @type {HTMLElement} */ (trash));
 }
