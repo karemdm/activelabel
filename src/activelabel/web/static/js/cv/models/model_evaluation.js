@@ -224,7 +224,7 @@ function worstColumns(kind) {
 
 /**
  * The first worst images of a result, each with what the model said on it (#1762); null for a result saved before.
- * @param {{kind: string, worst?: string[], worst_notes?: Record<string, object>}} r The result.
+ * @param {{kind: string, worst?: string[], worst_notes?: Record<string, {name?: string}>}} r The result (each note may name its image).
  * @param {(id: string) => string} thumb The address of an image's thumbnail.
  * @returns {HTMLElement|null} The table.
  */
@@ -238,7 +238,7 @@ export function worstTable(r, thumb) {
     el('div', { class: 'tr-table-wrap' }, el('table', { class: 'tr-table', 'aria-label': t('md.eval_worst_title') },
       el('thead', null, el('tr', null, el('th', { scope: 'col' }, t('md.eval_worst_image')), ...cols.map(([h]) => el('th', { scope: 'col' }, h)))),
       el('tbody', null, ...ids.map((id) => el('tr', null,
-        el('td', null, el('img', { class: 'md-eval-thumb', src: thumb(id), alt: '', loading: 'lazy', title: id })),
+        el('td', null, el('img', { class: 'md-eval-thumb', src: thumb(id), alt: notes[id].name || '', loading: 'lazy', title: notes[id].name || id })),
         ...cols.map(([, value]) => el('td', null, value(notes[id])))))))),
     (r.worst || []).length > ids.length ? el('p', { class: 'muted tr-note' }, t('md.eval_worst_more', { n: ids.length, total: num(r.worst.length) })) : null);
 }
