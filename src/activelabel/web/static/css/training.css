@@ -38,6 +38,7 @@ button.tr-badge:hover { filter: brightness(0.96); }
 .rt-pager { margin-top: var(--space-2); }
 .rt-pager:empty { display: none; }
 .rt-name { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--space-1); min-width: 9rem; }
+.rt-name strong { max-width: 16rem; white-space: normal; overflow-wrap: anywhere; }   /* a long name wraps in its cell instead of widening the table (#2730) */
 .rt-tags { display: inline-flex; flex-wrap: nowrap; gap: var(--space-1); }
 /* a run over the folds: the mean on validation, then on test under it (#1773) */
 .rt-fold { display: inline-grid; grid-template-columns: auto auto; align-items: center; column-gap: var(--space-1); white-space: nowrap; }
@@ -304,11 +305,15 @@ circle.tr-dot { fill: var(--accent); fill-opacity: 0.55; stroke: var(--bg-surfac
 .tr-table { border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: var(--text-sm); }
 .tr-table th, .tr-table td { padding: 0.3rem 0.6rem; border-bottom: 1px solid var(--border-default); text-align: right; white-space: nowrap; }
 .tr-table th[scope="row"], .tr-table thead th:first-child { text-align: left; }
-/* the version and the duration stay down to a 1280px laptop, to find a run among many (#2295); the name, the note and the
-   date (in the details) fold away below 1680 px, while the model stays (#1772) */
-@media not all and (min-width: 1680px) { .rt-table :is(th, td):is([data-col="name"], [data-col="note"], [data-col="created"]) { display: none; } }   /* at 1440 px with the side menu open the whole table was 10 px wider than its box: it scrolled and cut the menu of the row */
-@media (max-width: 1279px) { .rt-table :is(th, td):is([data-col="version"], [data-col="duration"]) { display: none; } }   /* a small laptop: in the details */
+/* the columns that fold away when the table is wider than its box are named in data-fold by fitRunColumns (runs_table.js): the
+   box is measured, not the window, so the side menu, the language and a long name or a progress bar are all counted (#2730) */
+.rt-table[data-fold~="created"] :is(th, td)[data-col="created"], .rt-table[data-fold~="note"] :is(th, td)[data-col="note"], .rt-table[data-fold~="name"] :is(th, td)[data-col="name"],
+.rt-table[data-fold~="duration"] :is(th, td)[data-col="duration"], .rt-table[data-fold~="version"] :is(th, td)[data-col="version"] { display: none; }
 @media (max-width: 1439px) { .rt-table td[data-col="model"] { white-space: normal; max-width: 9.5rem; } }   /* the model name wraps: at 1024 and 1280 px the table was 50-80 px wider than its box and cut "Salvar como modelo" and the menu of the row */
+/* the cells that can grow wide fold onto a second line when their column is narrow, so a running run (badge and progress bar) or a run over
+   the folds (mean, count and test) fits the box too, not only a table of finished runs (#2730) */
+.rt-table .rt-status { flex-wrap: wrap; row-gap: 2px; }
+.rt-table .rt-fold { white-space: normal; }
 /* a phone: the model and the saved-model column (the one before the menu) fold away; the save button is in the menu */
 @media (max-width: 767px) {
   .rt-table :is(th, td):nth-last-child(2), .rt-table :is(th, td)[data-col="model"] { display: none; }

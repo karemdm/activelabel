@@ -7,7 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { runsTable, updateRunCells, withoutEmpty } = await import('../../../../src/activelabel/web/static/js/cv/training/runs_table.js');
+const { fitRunColumns, runsTable, updateRunCells, withoutEmpty } = await import('../../../../src/activelabel/web/static/js/cv/training/runs_table.js');
 
 setMessages({ 'rt.fold_val': 'val {v}', 'rt.fold_test': 'test {v}', 'rt.run': 'Run', 'rt.name': 'Name', 'tr.dataset_short': 'Split v{n}', 'rt.details_of': 'Details of {n}', 'run.name': 'run-{n}', 'tr.folds_done': '{n} of {k} folds' }, 'en');
 /** What the step gives the table besides the runs. */
@@ -151,4 +151,24 @@ test('#2201: the name, the note and the tags of a run are marked as the person\'
   const row = table.querySelector('tr[data-key="1"]');
   assert.deepEqual([...row.querySelectorAll('[translate="no"]')].map((n) => n.textContent).sort(), ['baseline', 'first try', 'small', 'yolo']);
   assert.equal(table.querySelector('tr[data-key="2"] .rt-name .muted').hasAttribute('translate'), false, 'the dash of a run with no name');
+});
+
+test('#2730: the columns fold away, the first ones first, until the table fits the box that holds it', () => {
+  const box = document.createElement('div');
+  const wrap = runsTable({
+    runs: RUNS, sort: null, onSort: () => {}, chosen: new Set(), comparable: () => false, onChoose: () => {}, onOpen: () => {},
+    status: (r) => r.status, modelText: () => '', metricLabel: '', fmtVal: String, durationMs: () => null, fmtDuration: String, ...PARTS,
+  });
+  box.append(wrap);
+  const table = wrap.querySelector('table');
+  const fits = (room) => {   // jsdom has no layout: the table is 100 px wider for each column not folded yet
+    Object.defineProperty(wrap, 'clientWidth', { value: room, configurable: true });
+    Object.defineProperty(table, 'offsetWidth', { configurable: true, get: () => 500 + 100 * (5 - (table.dataset.fold ? table.dataset.fold.split(' ').length : 0)) });
+    fitRunColumns(box);
+    return table.dataset.fold;
+  };
+  assert.equal(fits(2000), undefined, 'room enough: every column stays');
+  assert.equal(fits(850), 'created note', 'two columns too many: the date and the note go first');
+  assert.equal(fits(400), 'created note name duration version', 'a narrow box folds them all');
+  assert.equal(fits(2000), undefined, 'the box widens again: the columns come back');
 });
