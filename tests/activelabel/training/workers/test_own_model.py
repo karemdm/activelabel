@@ -63,6 +63,11 @@ class DetectionModel(torch.nn.Module):
             out[:, 4] = 0.8
         return (out, None)
 
+    def fuse(self, verbose=True):
+        """Ultralytics folds the batch normalization into the convolutions before predicting."""
+        type(self).fused_quietly = not verbose
+        return self
+
 
 class Evil:
     """Opens a file when unpickled: what a hostile checkpoint does (here harmless, but it must never run)."""
@@ -305,6 +310,17 @@ def test_an_ultralytics_checkpoint_is_read_and_run(own_model, predict, tmp_path,
     assert label["label"] == "gato" and label["bbox"][2] == pytest.approx(40 / 128, abs=0.01)
     # read as Ultralytics' predict does: a 64 x 32 input, without the gray bands above and below
     assert DetectionModel.last_input == (1, 3, 32, 64)
+
+
+def test_an_ultralytics_network_is_fused_before_it_predicts(own_model, tmp_path, fake_ultralytics):
+    """Fused as Ultralytics' predict does: the unfused network was about a third slower on the CPU."""
+    path = tmp_path / "yolo.pt"
+    torch.save({"model": DetectionModel(), "train_args": {"imgsz": 64, "task": "detect"}}, path)
+    own_spec = {"format": "ultralytics", "path": str(path), "task": "", "categories": []}
+    DetectionModel.fused_quietly = False
+    assert own_model.open_ultralytics(own_spec, "cpu", 0.5).engine is not None
+    assert DetectionModel.fused_quietly  # no summary line on the worker's output
+    assert own_model.fused(torch.nn.Identity()).__class__ is torch.nn.Identity  # nothing to fuse: kept
 
 
 def test_an_ultralytics_detector_uses_its_own_test_time_augmentation(
