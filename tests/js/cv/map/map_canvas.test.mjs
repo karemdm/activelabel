@@ -30,7 +30,7 @@ test('the map is drawn on a canvas: one dot per image, coloured by group, y upwa
   canvas.remove();
   assert.equal(calls.filter((c) => c[0] === 'arc').length, 2);
   assert.equal(canvas.width, 400);
-  assert.equal(calls.find((c) => c[0] === 'arc')[2], 392);   // y = 0 is at the bottom
+  assert.equal(calls.find((c) => c[0] === 'arc')[2], 366);   // y = 0 is at the bottom, above the room kept for the zoom buttons
   assert.deepEqual(mapPosition([1, 1], 400), [392, 8]);
   assert.equal(groupColour(CLUSTER_COLOURS), 'var(--group-1)');   // clusters beyond the palette reuse the colours
   assert.equal(groupColour(9), 'var(--group-10)');   // #1739: ten clusters take ten colours
@@ -58,7 +58,7 @@ test('#865: the marked images are drawn last, larger, with a ring, and only thos
   canvas.remove();
   assert.equal(calls.filter((c) => c[0] === 'arc').length, 4);   // three dots, then the marked one again on top
   const last = calls.filter((c) => c[0] === 'arc').at(-1);
-  assert.deepEqual(last.slice(1, 3), [200, 200]);
+  assert.deepEqual(last.slice(1, 3), [200, 187]);
   assert.ok(last[3] > calls.find((c) => c[0] === 'arc')[3], 'the marked dot is larger');
   assert.equal(calls.filter((c) => c[0] === 'stroke').length, 1);
 });
@@ -138,7 +138,7 @@ test('#1290: the images of a group without an outline on this map are ringed, no
   canvas.remove();
   const arcs = calls.filter((c) => c[0] === 'arc');
   assert.equal(arcs.length, 4);   // three dots, then a ring around b
-  assert.deepEqual(arcs.at(-1).slice(1, 3), [200, 200]);
+  assert.deepEqual(arcs.at(-1).slice(1, 3), [200, 187]);
   assert.ok(arcs.at(-1)[3] > arcs[0][3] * 2, 'the ring is around the dot');
   assert.equal(calls.filter((c) => c[0] === 'stroke').length, 1);
   assert.equal(calls.filter((c) => c[0] === 'fill').length, 2);   // the two groups only: a ring is not filled
@@ -220,6 +220,6 @@ test('#2251: a number that would cover another is left out, the largest cluster 
   drawMap(canvas, points, null, { outlines: true });
   canvas.remove();
   assert.deepEqual(calls.filter((c) => c[0] === 'fillText').map((c) => c[1]), ['1']);
-  assert.deepEqual(numberSpot([[0, 0]], 400, 10), [10, 390]);   // a corner cluster: the plate is not cut
-  assert.deepEqual(numberSpot([[0.5, 0.5]], 400, 10), [200, 200]);
+  assert.deepEqual(numberSpot([[0, 0]], 400, 10), [10, 366]);   // a corner cluster: the plate is not cut (the foot of the map is kept for the zoom buttons)
+  assert.deepEqual(numberSpot([[0.5, 0.5]], 400, 10), [200, 187]);
 });

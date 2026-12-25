@@ -19,6 +19,7 @@ export function groupColour(group) {
 
 const MAP_SIZE = 400;   // the map is laid out on a square of this side (CSS pixels); the canvas scales it
 const MAP_PAD = 8;
+const MAP_PAD_BOTTOM = 34;   // more room at the foot: the zoom buttons float there and must not cover a dot (#2251)
 
 /** The radius of a dot (CSS pixels at MAP_SIZE): large for a few images, small when they are many. */
 export function dotRadius(count) {
@@ -36,8 +37,8 @@ export function dotRadius(count) {
  * @returns {number[]} The pixel position `[x, y]`.
  */
 export function mapPosition([x, y], size, view = HOME) {
-  const pad = MAP_PAD * size / MAP_SIZE;
-  const at = [pad + x * (size - 2 * pad), size - pad - y * (size - 2 * pad)];
+  const [pad, foot] = [MAP_PAD, MAP_PAD_BOTTOM].map((n) => n * size / MAP_SIZE);
+  const at = [pad + x * (size - 2 * pad), size - foot - y * (size - pad - foot)];
   if (view.zoom === 1) return at;   // the whole map: a zoom of 1 is never panned
   return toView([at[0] / size, at[1] / size], view).map((f) => f * size);
 }
@@ -50,10 +51,9 @@ export function mapPosition([x, y], size, view = HOME) {
  * @returns {number[]} The point, `[x, y]` (0..1 inside the map).
  */
 export function mapPoint([px, py], size, view = HOME) {
-  const pad = MAP_PAD * size / MAP_SIZE;
-  const span = size - 2 * pad;
+  const [pad, foot] = [MAP_PAD, MAP_PAD_BOTTOM].map((n) => n * size / MAP_SIZE);
   const [sx, sy] = view.zoom === 1 ? [px, py] : fromView([px / size, py / size], view).map((f) => f * size);
-  return [(sx - pad) / span, (size - pad - sy) / span];
+  return [(sx - pad) / (size - 2 * pad), (size - foot - sy) / (size - pad - foot)];
 }
 
 /** The colour a group token has now, in the theme shown (a canvas does not understand `var(--x)`). */
