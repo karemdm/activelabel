@@ -148,7 +148,8 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev]" -c requirements-constraints.txt
       - name: Tests that use FiftyOne
-        run: python -m pytest -q -m integration
+        # the bridge is tested only here, so its coverage is measured and has a floor of its own (#2726)
+        run: python -m pytest -q -m integration --cov=activelabel.fiftyone_bridge --cov-report=term-missing --cov-report=xml --cov-fail-under=80
 
   package:
     # the checks above run on an editable install, which reads the source tree: only the built package
