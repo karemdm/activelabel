@@ -3,7 +3,8 @@
 A copy is made before anything that replaces labels in bulk (a class removed, a task change that discards the
 labels, a FiftyOne or CVAT apply, a class renamed in CVAT, an import that replaces, a restore). It is saved
 next to the original as ``annotations.<UTC time>Z[.<reason>].bak.json``; the reason is one of :data:`REASONS`.
-Copies made before this naming existed have no ``Z``; their time is the file's modification time. Only the
+Copies made before this naming existed have no ``Z``; their time is the file's modification time. Labels a
+copy holds for images deleted since are not counted and not restored (no label without its image). Only the
 newest :data:`KEEP_BACKUPS` copies of a project are kept, and only as many as fit in :data:`MAX_BACKUP_BYTES`
 (the newest one always).
 """
@@ -18,6 +19,7 @@ from typing import Any
 
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import DamagedFile, read_json
+from activelabel.images.manifest import Manifest
 from activelabel.labels.model import AnnotationSet, annotations_lock, annotations_path, save_annotations
 from activelabel.workspace.projects import ProjectStore
 
@@ -144,22 +146,35 @@ def _created(path: Path, stamp: str, utc: bool) -> str:
     return moment.isoformat(timespec="seconds")
 
 
-def _counts(path: Path) -> tuple[int, int] | None:
-    """Images with labels and labels of a copy, or None when it cannot be read as annotations.
+def _read_copy(path: Path, images: set[str]) -> AnnotationSet | None:
+    """The annotations of a copy, without the images deleted since, or None when it cannot be read.
 
     Args:
         path: the copy.
+        images: the ids of the project's images now.
 
     Returns:
-        ``(images, labels)``, or None.
+        The annotations of the images still in the project, or None.
     """
     try:
         data = read_json(path)
         found = AnnotationSet.from_dict(data) if data else None
     except (DamagedFile, KeyError, ValueError, TypeError, AttributeError):
         return None
-    if found is None:
-        return None
+    if found is not None:
+        found.images = {i: labels for i, labels in found.images.items() if i in images}
+    return found
+
+
+def _counts(found: AnnotationSet) -> tuple[int, int]:
+    """Images with labels and labels of a copy.
+
+    Args:
+        found: the copy as read by :func:`_read_copy`.
+
+    Returns:
+        ``(images, labels)``.
+    """
     return sum(1 for v in found.images.values() if v), sum(len(v) for v in found.images.values())
 
 
@@ -170,12 +185,15 @@ def list_backups(project_dir: Path) -> list[dict[str, Any]]:
         project_dir: the project folder.
 
     Returns:
-        One dict per copy: ``name``, ``created`` (UTC), ``images`` and ``labels`` (None when the copy
-        cannot be read), ``reason`` (empty when unknown) and ``valid`` (it can be restored).
+        One dict per copy: ``name``, ``created`` (UTC), ``images`` and ``labels`` of the images still in the
+        project (None when the copy cannot be read), ``reason`` (empty when unknown) and ``valid`` (it can be
+        restored).
     """
     found = []
+    images = set(Manifest(project_dir).ids())
     for path, match, created in _copies(project_dir):
-        counts = _counts(path)
+        copy = _read_copy(path, images)
+        counts = _counts(copy) if copy is not None else None
         found.append(
             {
                 "name": path.name,
@@ -216,7 +234,7 @@ def restore_backup(store: ProjectStore, project_id: int, name: str) -> dict[str,
     """Make a safety copy the ground truth again (after a copy of the current file).
 
     The project takes the task of the copy, and gets the classes of the copy it does not have yet (so no
-    label is left with a class the project does not know).
+    label is left with a class the project does not know). Labels of images deleted since stay out.
 
     Args:
         store: the projects.
@@ -225,7 +243,7 @@ def restore_backup(store: ProjectStore, project_id: int, name: str) -> dict[str,
 
     Returns:
         ``restored`` (the name), ``backup`` (the copy of the file that was replaced, empty when there was
-        none), ``images`` and ``labels`` of the restored ground truth.
+        none), ``images`` and ``labels`` of the restored ground truth (images still in the project only).
 
     Raises:
         CodedError: invalid name, or a copy that cannot be read (``backup_unreadable``).
@@ -234,12 +252,12 @@ def restore_backup(store: ProjectStore, project_id: int, name: str) -> dict[str,
     project_dir = store.dir(project_id)
     path = backup_path(project_dir, name)
     with annotations_lock(project_dir):
-        counts = _counts(path)
-        if counts is None:
+        restored = _read_copy(path, set(Manifest(project_dir).ids()))
+        if restored is None:
             raise CodedError(
                 "backup_unreadable", "That safety copy cannot be read, so it cannot be restored."
             )
-        restored = AnnotationSet.from_dict(read_json(path))
+        counts = _counts(restored)
         project = store.get(project_id)
         known = {c.lower() for c in project.classes}
         classes = [*project.classes]

@@ -4,6 +4,7 @@ import re
 import pytest
 
 from activelabel.core.errors import CodedError
+from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.labels.model import (
     AnnotationSet,
     Label,
@@ -28,6 +29,8 @@ def project(tmp_path):
     store = ProjectStore(tmp_path / "projects")
     created = store.create("P", "", "detection", ["cat"])
     folder = store.dir(created.id)
+    stamp = "2026-01-01T00:00:00+00:00"
+    Manifest(folder).add([ImageRecord(i, f"{i}.jpg", f"images/{i}.jpg", 1, 1, 1, stamp) for i in ("a", "b")])
     labels = {"a": [Label("cat", bbox=[0, 0, 0.5, 0.5])], "b": []}
     save_annotations(folder, AnnotationSet(Task.DETECTION, ["cat"], labels, {"format": "x"}))
     return store, created.id, folder
@@ -107,6 +110,18 @@ def test_restore_brings_the_old_labels_back_after_a_copy_of_the_current_ones(pro
     # the file that was replaced can itself be restored
     again = restore_backup(store, project_id, summary["backup"])
     assert again["labels"] == 0
+
+
+def test_labels_of_images_deleted_since_are_neither_counted_nor_restored(project):
+    """A copy made before an image was deleted must not bring back labels without an image."""
+    store, project_id, folder = project
+    name = make_backup(folder, "bulk")
+    Manifest(folder).delete(["a"])
+    assert list_backups(folder)[0]["images"] == 0 and list_backups(folder)[0]["labels"] == 0
+    summary = restore_backup(store, project_id, name)
+    assert summary["images"] == 0 and summary["labels"] == 0
+    restored = load_annotations(folder)
+    assert restored is not None and set(restored.images) == {"b"}
 
 
 def test_restore_follows_the_task_of_the_copy(project):
