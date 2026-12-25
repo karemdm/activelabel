@@ -16,9 +16,11 @@ const LINES = 500;   // lines of the end of the log that are asked
  * @param {number} number The run.
  * @param {() => boolean} isActive Whether the run is still going: the dialog reads the log again every 2 s until it is not.
  * @param {HTMLElement|null} trigger The button that opened the dialog.
+ * @param {HTMLDialogElement|null} [owner] The dialog it opened from (the run's detail): the log closes with it, so the
+ *   browser's back button, which closes the detail, leaves no log of a closed run on the screen.
  * @returns {Promise<void>} Resolves when the dialog is closed.
  */
-export function showRunLog(projectId, number, isActive, trigger) {
+export function showRunLog(projectId, number, isActive, trigger, owner = null) {
   return new Promise((resolve) => {
     const title = t('tr.log_title', { n: number });
     const body = el('pre', { class: 'pre-log', tabindex: '0', 'aria-label': title }, t('common.loading'));
@@ -37,7 +39,9 @@ export function showRunLog(projectId, number, isActive, trigger) {
       if (atEnd) body.scrollTop = body.scrollHeight;
       return isActive();
     }, { every: 2000, node: dlg, onError: (err) => { toastError(err); return false; } });
-    dlg.addEventListener('close', () => { poller.stop(); dlg.remove(); if (trigger && trigger.isConnected) trigger.focus(); resolve(); });
+    const closeWithOwner = () => { if (dlg.open) dlg.close(); };
+    if (owner) owner.addEventListener('close', closeWithOwner, { once: true });
+    dlg.addEventListener('close', () => { poller.stop(); dlg.remove(); if (owner) owner.removeEventListener('close', closeWithOwner); if (trigger && trigger.isConnected) trigger.focus(); resolve(); });
     document.body.appendChild(dlg);
     openModal(dlg);
     poller.start();

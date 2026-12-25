@@ -100,6 +100,7 @@ import { toast, toastError } from '../../shell/toast.js';
  * @property {HTMLElement} [reviewBox] The review of the run.
  * @property {object|null} [review] The plan the review shows (drawn again when the language changes).
  * @property {number|null} [reviewDownloadMb] Size of the weights the reviewed run downloads (null: not known).
+ * @property {object|null} [reviewPlan] The plan of the reviewed run (its estimated time is written in the current language).
  * @property {HTMLButtonElement} [back] The button that leaves the review.
  * @property {HTMLElement} [formError] The error of the form.
  * @property {HTMLElement} [blockedWhy] Why "Start" is off.

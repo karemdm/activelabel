@@ -48,3 +48,18 @@ test('the training log dialog shows the end of the log, links the whole file, sa
   await done;
   trigger.remove();
 });
+
+test('the log closes with the run detail it opened from (the browser back button closes the detail)', async () => {
+  const owner = document.createElement('dialog');
+  document.body.appendChild(owner);
+  owner.showModal();
+  let done;
+  await withApi({ lines: ['epoch 1'] }, async () => {
+    done = showRunLog(3, 9, () => false, null, owner);
+    await settle();
+  });
+  owner.close();
+  await done;
+  assert.equal(document.querySelector('dialog .pre-log'), null);
+  owner.remove();
+});

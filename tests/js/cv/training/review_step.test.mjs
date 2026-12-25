@@ -90,13 +90,15 @@ test('#2304: the warnings of the form come first in the review, before those of 
   assert.equal(only.querySelector('.hint.ok'), null, 'no "nothing to check" next to a warning');
 });
 
-test('the review says what a missing training environment installs and downloads, and nothing when it is there', () => {
+test('the review says what a missing training environment installs, the time and the weights the run downloads', () => {
   setMessages({
     'tr.review_env': 'Environment', 'tr.review_env_missing': 'Not installed yet.', 'tr.downloads': 'Weights download',
-    'tr.review_weights_size': 'about {mb} MB', 'tr.review_weights_unknown': 'size not known',
+    'tr.review_weights_size': 'about {mb} MB', 'tr.review_weights_unknown': 'size not known', 'tr.review_time': 'Estimated time',
   }, 'en');
-  assert.deepEqual(setupFacts({ exists: true }, 40), []);
-  assert.deepEqual(setupFacts(null, 40), [], 'nothing is claimed before the environment answers');
+  assert.deepEqual(setupFacts({ exists: true }, 0), []);
+  assert.deepEqual(setupFacts({ exists: true }, 9.5, '4 min to 6 min'), [['Estimated time', '4 min to 6 min'], ['Weights download', 'about 9.5 MB']], 'weights not kept: said with the environment there too');
+  assert.deepEqual(setupFacts({ exists: true }, null), [], 'an unknown size is said only with the environment missing');
+  assert.deepEqual(setupFacts(null, 0), [], 'nothing is claimed before the environment answers');
   assert.deepEqual(setupFacts({ exists: false }, 0), [['Environment', 'Not installed yet.']], 'from scratch: no weights');
   assert.deepEqual(setupFacts({ exists: false }, 44.7), [['Environment', 'Not installed yet.'], ['Weights download', 'about 44.7 MB']]);
   assert.equal(setupFacts({ exists: false }, null)[1][1], 'size not known');

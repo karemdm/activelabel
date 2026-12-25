@@ -74,6 +74,7 @@ test('the chart draws a dot per pair, the identity line and names the axes', () 
   assert.match(fig.querySelector('svg').getAttribute('aria-label'), /Predicted × actual: age \(3 images, R² 0.91\)/);
   const labels = [...fig.querySelectorAll('text')].map((n) => n.textContent);
   assert.ok(labels.includes('Actual') && labels.includes('Predicted'));
+  assert.equal(fig.querySelector('circle.tr-dot title').textContent, 'Actual 10 · Predicted 12', 'a point names its values on hover');
   assert.equal(scatterChart('age', [], 0.5), null);
 });
 

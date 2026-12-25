@@ -144,7 +144,7 @@ function setupBlock(r) {
 
 /** The button that opens the log of the run (it is read while the run goes). */
 function logButton(d, r) {
-  return el('button', { type: 'button', class: 'btn small', 'data-act': 'log', onclick: (e) => showRunLog(d.projectId, r.number, () => isActiveJob(d.data), e.currentTarget) }, t('tr.log'));
+  return el('button', { type: 'button', class: 'btn small', 'data-act': 'log', onclick: (e) => showRunLog(d.projectId, r.number, () => isActiveJob(d.data), e.currentTarget, d.dlg) }, t('tr.log'));
 }
 
 /**

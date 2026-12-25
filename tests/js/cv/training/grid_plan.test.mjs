@@ -62,3 +62,12 @@ test('gridFactors and countText: a random search counts the combinations it draw
   assert.deepEqual(factors, [{ name: 'model', count: 2 }, { name: 'trials', count: 10 }]);
   assert.equal(countText(factors, (n) => n), '20 trainings = 2 models × 10 combinations drawn');
 });
+
+test('the estimated time alone is the range of the plan, or nothing without one', async () => {
+  const { estimateRange } = await import('../../../../src/activelabel/web/static/js/cv/training/grid_plan.js');
+  setMessages({ 'tr.est_min': '{m} min', 'tr.est_range': '{low} to {high}', 'tr.est_under_minute': 'under 1 min' }, 'en');
+  assert.equal(estimateRange({ valid: true, estimate: { seconds: 286, seconds_low: 214, seconds_high: 372 } }), '4 min to 6 min');
+  assert.equal(estimateRange({ valid: true, estimate: null }), '');
+  assert.equal(estimateRange({ valid: false, estimate: { seconds: 10 } }), '');
+  assert.equal(estimateRange(null), '');
+});
