@@ -553,6 +553,7 @@ def open_onnx(own: dict[str, Any], device: str, threshold: float) -> Opened:
             points if kind == "keypoints" else 0,
             threshold,
             resize=str(metadata_input(meta).get("resize") or ""),  # a YOLO model exported here (#2507)
+            stride=rectangle_stride(shape, meta),
         )
         return opened
     settings = {**input_of(own, found["input"].get("size"), 224), **found["input"]}
@@ -561,6 +562,25 @@ def open_onnx(own: dict[str, Any], device: str, threshold: float) -> Opened:
     else:
         opened.engine = OnnxEngine(session, kind, settings)
     return opened
+
+
+def rectangle_stride(shape: list[Any], meta: dict[str, str]) -> int:
+    """The stride an Ultralytics ONNX export of dynamic size is letterboxed to, as its ``predict`` does.
+
+    Such a graph reads Ultralytics' minimum rectangle (the gray bands cut to a multiple of the stride) rather
+    than the whole square; a graph of fixed size, or another YOLO export, gets the square.
+
+    Args:
+        shape: the shape of the graph's input (text or None for a dynamic side).
+        meta: the file's metadata (an Ultralytics export names its ``stride``).
+
+    Returns:
+        The stride, or 0 for the whole square.
+    """
+    if "names" not in meta or len(shape) != 4 or all(isinstance(side, int) for side in shape[-2:]):
+        return 0
+    stride = str(meta.get("stride") or "")
+    return int(stride) if stride.isdigit() and int(stride) > 0 else 32
 
 
 def ultralytics_metadata(meta: dict[str, str], fixed: int | None) -> dict[str, Any]:
