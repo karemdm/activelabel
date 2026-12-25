@@ -20,7 +20,13 @@ from typing import Any
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import DamagedFile, read_json
 from activelabel.images.manifest import Manifest
-from activelabel.labels.model import AnnotationSet, annotations_lock, annotations_path, save_annotations
+from activelabel.labels.model import (
+    AnnotationSet,
+    annotations_lock,
+    annotations_path,
+    reviewed_images,
+    save_annotations,
+)
 from activelabel.workspace.projects import ProjectStore
 
 REASONS = (
@@ -167,7 +173,10 @@ def _read_copy(path: Path, images: set[str]) -> AnnotationSet | None:
 
 
 def _counts(found: AnnotationSet) -> tuple[int, int]:
-    """Images with labels and labels of a copy.
+    """Annotated images and their labels in a copy, counted like the project's own counts.
+
+    An image with a pre-annotation still to review is not annotated (:func:`reviewed_images`), so the counts
+    of a copy compare with the "annotated" count of the project.
 
     Args:
         found: the copy as read by :func:`_read_copy`.
@@ -175,7 +184,8 @@ def _counts(found: AnnotationSet) -> tuple[int, int]:
     Returns:
         ``(images, labels)``.
     """
-    return sum(1 for v in found.images.values() if v), sum(len(v) for v in found.images.values())
+    reviewed = reviewed_images(found.images)
+    return sum(1 for v in reviewed.values() if v), sum(len(v) for v in reviewed.values())
 
 
 def list_backups(project_dir: Path) -> list[dict[str, Any]]:
@@ -185,9 +195,9 @@ def list_backups(project_dir: Path) -> list[dict[str, Any]]:
         project_dir: the project folder.
 
     Returns:
-        One dict per copy: ``name``, ``created`` (UTC), ``images`` and ``labels`` of the images still in the
-        project (None when the copy cannot be read), ``reason`` (empty when unknown) and ``valid`` (it can be
-        restored).
+        One dict per copy: ``name``, ``created`` (UTC), ``images`` and ``labels`` of the annotated images
+        still in the project (None when the copy cannot be read), ``reason`` (empty when unknown) and
+        ``valid`` (it can be restored).
     """
     found = []
     images = set(Manifest(project_dir).ids())
@@ -243,7 +253,7 @@ def restore_backup(store: ProjectStore, project_id: int, name: str) -> dict[str,
 
     Returns:
         ``restored`` (the name), ``backup`` (the copy of the file that was replaced, empty when there was
-        none), ``images`` and ``labels`` of the restored ground truth (images still in the project only).
+        none), ``images`` and ``labels`` of the restored ground truth (annotated images still in the project).
 
     Raises:
         CodedError: invalid name, or a copy that cannot be read (``backup_unreadable``).

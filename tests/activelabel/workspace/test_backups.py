@@ -124,6 +124,18 @@ def test_labels_of_images_deleted_since_are_neither_counted_nor_restored(project
     assert restored is not None and set(restored.images) == {"b"}
 
 
+def test_images_with_a_pre_annotation_to_review_are_not_counted_as_annotated(project):
+    """The counts of a copy compare with the project's "annotated" count, which leaves suggestions out."""
+    _, _, folder = project
+    labels = {
+        "a": [Label("cat", bbox=[0, 0, 0.5, 0.5])],
+        "b": [Label("cat", bbox=[0, 0, 0.2, 0.2], score=0.9)],
+    }
+    save_annotations(folder, AnnotationSet(Task.DETECTION, ["cat"], labels, {}))
+    make_backup(folder, "bulk")
+    assert (list_backups(folder)[0]["images"], list_backups(folder)[0]["labels"]) == (1, 1)
+
+
 def test_restore_follows_the_task_of_the_copy(project):
     store, project_id, folder = project
     name = make_backup(folder, "task")
