@@ -82,9 +82,10 @@ class Facts:
         """The value of :data:`ANNOTATED` the image has.
 
         Returns:
-            ``pre`` with a pre-annotation to review, ``yes`` with objects, else ``no``.
+            ``pre`` with a pre-annotation to review, ``yes`` with objects or reviewed with none (#2720),
+            else ``no``.
         """
-        return "pre" if self.pending else "yes" if self.objects else "no"
+        return "pre" if self.pending else "yes" if self.objects or self.reviewed else "no"
 
 
 @dataclass(frozen=True)

@@ -17,7 +17,7 @@ export const FIRST_PAGE = 100;
 
 /**
  * A queue image as the image list gives it.
- * @typedef {{id: string, name: string, width?: number, height?: number, labels?: number, suggestions?: number, classes?: string[]}} QueueItem
+ * @typedef {{id: string, name: string, width?: number, height?: number, labels?: number, suggestions?: number, reviewed?: boolean, classes?: string[]}} QueueItem
  */
 
 /**
@@ -105,13 +105,13 @@ export function listPath(projectId, scope, offset, limit = PAGE) {
 }
 
 /**
- * Whether an image has a confirmed label and nothing left to review. The image list gives `classes` from the
- * ground truth only, and an image with a pre-annotation still waiting is not labelled, even when some of its
- * labels were accepted (#1806).
+ * Whether an image is annotated: it has a confirmed label, or it was reviewed and has no objects (#2720), and
+ * nothing is left to review. The image list gives `classes` from the ground truth only, and an image with a
+ * pre-annotation still waiting is not annotated, even when some of its labels were accepted (#1806).
  * @param {QueueItem} item The image.
- * @returns {boolean} True when it has a confirmed class and no suggestion.
+ * @returns {boolean} True when it has a confirmed class or is confirmed empty, and no suggestion.
  */
-export const isLabelled = (item) => Boolean(item.classes && item.classes.length && !item.suggestions);
+export const isLabelled = (item) => Boolean((item.reviewed || (item.classes && item.classes.length)) && !item.suggestions);
 
 /**
  * The progress of the queue, from the confirmed labels of its images.

@@ -143,7 +143,7 @@ def test_no_objects_counts_only_the_images_confirmed_empty():
     assert facts["b"].reviewed and not facts["c"].reviewed
     found = facets(ImageFilter(), facts, ["a", "b", "c"], ["cat"])
     assert found["objects"] == {"0": 1, "1": 1, "2-3": 0, "4-10": 0, "11+": 0}
-    assert found["annotated"] == {"yes": 1, "no": 2, "pre": 0}  # status still says "c" is not annotated
+    assert found["annotated"] == {"yes": 2, "no": 1, "pre": 0}  # empty is annotated (#2720)
     assert [keeps(ImageFilter(objects_min=0, objects_max=0), facts[i]) for i in "abc"] == [False, True, False]
     assert facts_of(None, Task.DETECTION) == Facts()
 

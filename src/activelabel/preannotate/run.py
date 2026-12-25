@@ -124,19 +124,20 @@ def fillable(images: dict[str, list[Label]], image_id: str, scope: str) -> bool:
 
 
 def annotated_ids(images: dict[str, list[Label]], ids: Iterable[str]) -> set[str]:
-    """Ids (among ``ids``) of the images with at least one reviewed label: what "annotated" means everywhere.
+    """Ids (among ``ids``) of the annotated images: what "annotated" means on every screen (#2720).
 
-    An image with any pre-annotation waits for review and is not counted, even when some of its labels were
-    accepted; an image reviewed with no objects is counted by :func:`empty_ids`.
+    An image is annotated when a person made its labels or reviewed it and found no objects (the ones
+    :func:`empty_ids` lists, a subset of these). An image with any pre-annotation waits for review and is
+    not counted, even when some of its labels were accepted.
 
     Args:
         images: Labels per image id (``AnnotationSet.images``).
         ids: The image ids to look at.
 
     Returns:
-        The ids with a label made by a person.
+        The ids with a label made by a person, or listed with no objects.
     """
-    return {i for i in ids if images.get(i) and image_state(images, i) == "human"}
+    return {i for i in ids if image_state(images, i) == "human"}
 
 
 def empty_ids(images: dict[str, list[Label]], ids: Iterable[str]) -> set[str]:

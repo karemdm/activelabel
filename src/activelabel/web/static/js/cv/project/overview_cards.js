@@ -67,7 +67,8 @@ function stat(label, value, note) {
  * The numbers of the health card: the coverage (what is left to annotate and the suggestions to review under it),
  * objects (classes in a classification project) and the rarest class; a regression project, without classes, has
  * only the coverage. How many images are annotated is in the summary beside the title, so it is not repeated here.
- * Images marked as having no objects count as annotated, as in the Annotations step (`counts.empty` of the project).
+ * Images marked as having no objects count as annotated (`counts.annotated` of the project includes them) and are
+ * named apart (`counts.empty`).
  * When several classes share the lowest count, the first is named with "+N" and the title lists them all.
  * @param {object} s The answer of /summary.
  * @param {object} project The project.
@@ -76,7 +77,7 @@ function stat(label, value, note) {
 export function healthStats(s, project) {
   const active = (s.totals && s.totals.active) || 0;
   const empty = (project.counts && project.counts.empty) || 0;
-  const done = Math.min(active, (s.annotated || 0) + empty);
+  const done = Math.min(active, (project.counts && project.counts.annotated) || 0);
   const toReview = Math.min(active - done, s.preannotated || 0);   // suggestions are counted apart, never twice (#1806): the gallery facets add up to the images
   const out = [
     stat(t('ovc.coverage'), percent(done, active), [tn('ovc.without', active - done - toReview), empty ? tn('status.empty', empty) : '', toReview ? tn('ovc.to_review', toReview) : ''].filter(Boolean).join(' · ')),
@@ -85,7 +86,7 @@ export function healthStats(s, project) {
   if (can(project, 'numeric_targets') || !classes.length) return out;
   const objects = classes.reduce((sum, c) => sum + (c.objects || 0), 0);
   if (can(project, 'single_class')) out.push(stat(t('ovc.classes'), num(classes.length), tn('ovc.with_images', classes.filter((c) => c.images).length)));
-  else out.push(stat(t('ovc.objects'), num(objects), s.annotated ? t('ovc.per_image', { n: nf1.format(objects / s.annotated) }) : null));
+  else out.push(stat(t('ovc.objects'), num(objects), done ? t('ovc.per_image', { n: nf1.format(objects / done) }) : null));
   const unit = can(project, 'single_class') ? 'images' : 'objects';
   const used = classes.filter((c) => (c[unit] || 0) > 0);   // a class nobody uses is not the rarest: it is unused (#2159)
   if (used.length > 1) {

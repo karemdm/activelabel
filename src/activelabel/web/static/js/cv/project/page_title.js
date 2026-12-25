@@ -19,7 +19,7 @@ export function projectSummary(project) {
   const c = /** @type {{active?: number, tasks?: number, annotated?: number, empty?: number}} */ (project.counts || {});
   const active = c.active || 0;
   if (!active) return '';
-  const annotated = Math.min(active, (c.annotated || 0) + (c.empty || 0));
+  const annotated = Math.min(active, c.annotated || 0);   // includes the ones marked without objects (#2720)
   return [tn('head.images', active), c.tasks ? tn('head.tasks', c.tasks) : '', tn('head.annotated', annotated)].filter(Boolean).join(' · ');
 }
 

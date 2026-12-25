@@ -332,8 +332,9 @@ IMAGES = {
 }
 
 
-def test_annotated_ids_needs_a_reviewed_label():
-    assert preannotate.annotated_ids(IMAGES, ["a", "b", "c", "d", "e"]) == {"a"}  # "d" waits (#1806)
+def test_annotated_ids_are_the_reviewed_images_with_or_without_objects():
+    """One rule for every screen (#2720): a human label or reviewed with none; "d" waits (#1806)."""
+    assert preannotate.annotated_ids(IMAGES, ["a", "b", "c", "d", "e"]) == {"a", "c"}
 
 
 def test_annotated_ids_only_looks_at_the_given_ids():

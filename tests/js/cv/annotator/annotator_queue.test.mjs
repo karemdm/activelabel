@@ -28,6 +28,14 @@ test('#1419: the progress counts the images with a label, worked out from the la
   assert.equal(q.isLabelled({ id: 'x', name: 'x', classes: ['cat'], labels: 1 }), true);
 });
 
+test('#2720: an image reviewed with no objects is annotated, as in the counts of the server', () => {
+  const empty = { id: 'e', name: 'e.png', classes: [], labels: 0, reviewed: true };
+  assert.equal(q.isLabelled(empty), true);
+  assert.equal(q.isLabelled({ ...empty, suggestions: 1 }), false, 'a suggestion left to review is not annotated');
+  assert.equal(q.isLabelled({ id: 'n', name: 'n.png', classes: [], labels: 0, reviewed: false }), false);
+  assert.deepEqual(q.progressOf([empty, { id: 'n', name: 'n.png', classes: [], labels: 0 }]), { done: 1, total: 2 });
+});
+
 test('#1463: an image with only a model guess (labels but no confirmed class) is not labelled', () => {
   const guessed = { id: 'p', name: 'p.png', classes: [], labels: 1 };
   assert.equal(q.isLabelled(guessed), false);

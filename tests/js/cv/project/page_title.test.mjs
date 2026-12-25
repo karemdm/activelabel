@@ -16,9 +16,9 @@ setMessages({
 }, 'en');
 
 test('#2636: the summary beside the title: images, tasks and annotated images (those without objects included)', () => {
-  assert.equal(projectSummary({ counts: { active: 92, tasks: 2, annotated: 80, empty: 1 } }), '92 images · 2 tasks · 81 annotated');
+  assert.equal(projectSummary({ counts: { active: 92, tasks: 2, annotated: 81, empty: 1 } }), '92 images · 2 tasks · 81 annotated');
   assert.equal(projectSummary({ counts: { active: 1, annotated: 0 } }), '1 image · 0 annotated', 'no task: not said');
-  assert.equal(projectSummary({ counts: { active: 3, annotated: 3, empty: 2 } }), '3 images · 3 annotated', 'never more than the images');
+  assert.equal(projectSummary({ counts: { active: 3, annotated: 5, empty: 2 } }), '3 images · 3 annotated', 'never more than the images');
   assert.equal(projectSummary({ counts: { active: 0 } }), '', 'no image: nothing');
   assert.equal(projectSummary({}), '');
 });
