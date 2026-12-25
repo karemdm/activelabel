@@ -70,3 +70,17 @@ test('#1682: the slider never offers more columns than fit, and a wider saved ch
   assert.equal(wide.range.value, '12');
   localStorage.clear();
 });
+
+test('a grid too narrow for more than the fewest columns has no slider, and a saved choice is not forced on it', () => {
+  localStorage.clear();
+  localStorage.setItem('al-gallery-cols', '6');
+  const narrow = box(430);
+  const control = columnsControl(narrow);
+  assert.equal(control.node.hidden, true);
+  assert.ok(!narrow.classList.contains('has-cols'));
+  assert.equal(savedColumns(), 6, 'the choice stays saved for a wider screen');
+  const wide = box(1011);
+  assert.equal(columnsControl(wide).node.hidden, false);
+  assert.ok(wide.classList.contains('has-cols'));
+  localStorage.clear();
+});

@@ -48,3 +48,9 @@ test('galleryToUrl replaces the entry of the history and keeps the path, the has
   assert.equal(window.location.search, '?task=2&lang=en');
   assert.equal(window.history.length, before);
 });
+
+test('every order of the sort menu, "most recent first" too, survives a reload', () => {
+  for (const sort of ['added', 'added_desc', 'name', 'objects']) {
+    assert.equal(galleryFromSearch(withGallery('', state({}, sort))).sort, sort);
+  }
+});

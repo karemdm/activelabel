@@ -11,7 +11,7 @@ const KEYS = ['annotated', 'issue', 'class', 'tag', 'size', 'objects', 'scope', 
 
 /** The status values and the orders the server knows. */
 const STATUSES = ['yes', 'no', 'pre'];
-const SORTS = ['added', 'name', 'objects'];
+const SORTS = ['added', 'added_desc', 'name', 'objects'];
 
 /** A scope: every image, the ones without a cluster, a cluster of the map or a group drawn on it. */
 const SCOPE = /^(none|cluster:\d+|group:.+)$/;

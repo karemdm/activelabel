@@ -667,3 +667,18 @@ test('#2636: the state of an image is a badge over its thumbnail, the same on ev
     }
   } finally { globalThis.fetch = real; }
 });
+
+test('an image confirmed without objects says "No object" on its card, as the Annotated filter counts it', async () => {
+  setMessages({ 'gal.objects_0': 'No object', 'gal.not_annotated': 'Not annotated' }, 'en');
+  const real = globalThis.fetch;
+  const items = [{ id: 'a', name: 'a.png', issues: [], labels: 0, reviewed: true }, { id: 'b', name: 'b.png', issues: [], labels: 0, reviewed: false }];
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ total: 2, items }) });
+  try {
+    const grid = imageGrid({ projectId: 1, query: () => ({}), cardInfo: () => ({ classes: ['cat'], class_colors: {} }) });
+    await grid.reload();
+    const [empty, fresh] = [...grid.node.querySelectorAll('.thumb')];
+    assert.equal(empty.querySelector('.thumb-info').textContent, 'No object');
+    assert.equal(empty.querySelector('.thumb-meta .sr-only').textContent, 'No object');
+    assert.equal(fresh.querySelector('.thumb-info').textContent, 'Not annotated');
+  } finally { globalThis.fetch = real; }
+});
