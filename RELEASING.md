@@ -29,7 +29,7 @@ carries the number of the last tag. The CI accepts a wheel of version `0.0` only
    whole CI on the tagged commit (a red CI stops it before the build), then builds the wheel and the sdist, checks that their
    version is exactly `0.9.0`, installs the wheel on Linux and Windows and starts the server, then
    waits for the approval of the `release` environment and creates a **draft** release with both files
-   and the notes grouped by label (`.github/release.yml`).
+   and, as its notes, the section of the version in `CHANGELOG.md`.
 5. **Review the draft** in **Releases**: read the notes, download the wheel and try it in a new virtual
    environment (`python -m pip install "./activelabel-0.9.0-py3-none-any.whl"`, then `activelabel serve`).
    Publish the draft.
