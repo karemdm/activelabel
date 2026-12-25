@@ -7,7 +7,7 @@ import { jobResult } from './job_result.js';
 import { api, jobFailure } from '../shell/api.js';
 import { openModal } from '../shell/dialogs.js';
 import { el, externalLink, fill, icon } from '../shell/dom.js';
-import { fmtDateTime, num, t, tn, tr } from '../shell/i18n.js';
+import { fmtDateTime, num, t, tn } from '../shell/i18n.js';
 import { dropTab, showInTab } from '../shell/newtab.js';
 import { percent } from '../shell/numbers.js';
 import { isActiveJob, poll } from '../shell/poll.js';

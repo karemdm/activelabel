@@ -4,7 +4,6 @@ import { openLicence } from './licence.js';
 import { defaultModel, largeForCpu, modelName } from '../models/model_picker.js';
 import { metricName, startName } from '../common/names.js';
 import { foldCount } from './run_format.js';
-import { once } from '../../shell/dialogs.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { listSeparator, nf1, parseNumber, splitNumbers, t, tr } from '../../shell/i18n.js';
 import { startHelpText } from './new_run_rules.js';

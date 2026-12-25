@@ -91,7 +91,7 @@
 .bar-value { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
 
 /* ---- thumbnails ---- */
-.thumb-grid { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--thumb-min, 112px)), 1fr)); gap: var(--space-3); }
+.thumb-grid { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 112px), 1fr)); gap: var(--space-3); }
 .thumb { position: relative; background: var(--bg-surface); border: 2px solid var(--border-default); border-radius: var(--radius-sm); overflow: hidden; display: flex; flex-direction: column; }
 .thumb.is-selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
 .thumb-btn { border: 0; padding: 0; background: var(--bg-media); cursor: zoom-in; display: block; aspect-ratio: 1; overflow: hidden; width: 100%; }

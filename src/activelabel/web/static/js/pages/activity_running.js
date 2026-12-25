@@ -2,7 +2,6 @@
 /* What the Activity page (#1387, #1590) does with the jobs that run or wait: it reads them from GET /api/queue, moves
  * a waiting job (POST /api/queue/<id>/move) and cancels any job after a confirmation (POST /api/jobs/<id>/cancel),
  * and gives a live row its menu (move and cancel; the details open from the name of the row). */
-import { rowsFromQueue } from '../shell/queue_indicator.js';
 import { api } from '../shell/api.js';
 import { el } from '../shell/dom.js';
 import { fmtDateTime, num, t } from '../shell/i18n.js';

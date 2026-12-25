@@ -11,7 +11,7 @@ import { pixelPanel, shareText } from './pixel_stats.js';
 import { driftReason, staleCount, sharesOf } from './split_math.js';
 import { targetPanel } from './target_stats.js';
 import { once } from '../../shell/dialogs.js';
-import { add, el, icon } from '../../shell/dom.js';
+import { el, icon } from '../../shell/dom.js';
 import { num, t, tn, tr } from '../../shell/i18n.js';
 import { can } from '../../shell/capabilities.js';
 

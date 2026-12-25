@@ -3,7 +3,7 @@
  * architecture and size of the model, hyperparameters, grid search), comparing the chosen runs and saving a run as a model. */
 import { compareBar, compareTable, isBestFold, mapSource } from '../models/compare.js';
 import { configFields } from '../models/compare_config.js';
-import { fitRunColumns, runsTable, updateRunCells, watchRunColumns } from './runs_table.js';
+import { fitRunColumns, runsTable, updateRunCells } from './runs_table.js';
 import { defaultView, drawCount, drawStats, drawTagFilter, readRuns } from './runs_list.js';
 import { filterParams, listQuery } from './runs_query.js';
 import { countRuns } from '../project/step_counts.js';
@@ -16,11 +16,11 @@ import { openRunDetail } from './run_detail.js';
 import { compareFromHash, keepCompareAddress, runAddress, runFromHash } from './run_address.js';
 import { REPLICAS } from './new_run_replicas.js';
 import { fmtDuration } from '../../shell/duration.js';
-import { failedChildren, fmtScore, fmtVal, foldsNote, percentOf, phaseText, savable } from './run_format.js';
+import { failedChildren, fmtScore, foldsNote, percentOf, phaseText, savable } from './run_format.js';
 import { jobMessage } from '../../integrations/tools.js';
 import { api } from '../../shell/api.js';
 import { menuButton, once, requestClose } from '../../shell/dialogs.js';
-import { add, el, fill, icon, redraw } from '../../shell/dom.js';
+import { add, el, fill, icon } from '../../shell/dom.js';
 import { onLanguage } from '../../shell/language.js';
 import { LOCALE, decimalSign, listSeparator, runName, num, t, tn } from '../../shell/i18n.js';
 import { isActiveJob, poll } from '../../shell/poll.js';

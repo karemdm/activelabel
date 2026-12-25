@@ -20,7 +20,7 @@ import { drawSelection, refreshDataSteps } from './gallery_selection.js';
 import { drawFilter, filterFromUrl, setFilter } from './task_filter.js';
 import { galleryFromSearch, galleryToUrl } from './gallery_address.js';
 import { api, errorParams } from '../../shell/api.js';
-import { confirmDialog, once } from '../../shell/dialogs.js';
+import { confirmDialog } from '../../shell/dialogs.js';
 import { add, el, fill, icon } from '../../shell/dom.js';
 import { refuseTaskWhileBusy } from '../../shell/project_delete.js';
 import { num, t, tn } from '../../shell/i18n.js';
