@@ -2481,8 +2481,6 @@
   "images.tab_gallery": "Galeria",
   "images.all_excluded_one": "{n} imagem do projeto está ignorada: nenhuma imagem ativa para mostrar aqui.",
   "images.all_excluded_other": "{n} imagens do projeto estão ignoradas: nenhuma imagem ativa para mostrar aqui.",
-  "images.some_excluded_one": "{n} imagem ignorada não aparece na galeria.",
-  "images.some_excluded_other": "{n} imagens ignoradas não aparecem na galeria.",
   "gal.filters": "Filtros",
   "gal.in_use": "Filtros em uso",
   "gal.status": "Status",

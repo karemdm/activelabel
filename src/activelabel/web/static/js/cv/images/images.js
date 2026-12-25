@@ -23,7 +23,7 @@ import { api, errorParams } from '../../shell/api.js';
 import { confirmDialog, once } from '../../shell/dialogs.js';
 import { add, el, fill, icon } from '../../shell/dom.js';
 import { refuseTaskWhileBusy } from '../../shell/project_delete.js';
-import { t, tn } from '../../shell/i18n.js';
+import { num, t, tn } from '../../shell/i18n.js';
 import { onLanguage } from '../../shell/language.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { can, targetsOf } from '../../shell/capabilities.js';
@@ -58,6 +58,8 @@ import { can, targetsOf } from '../../shell/capabilities.js';
  * @property {number} mapTotal The images on the similarity map.
  * @property {*} exploreCard The card that leads to the map.
  * @property {HTMLElement} excludedNote The note shown when every image is excluded.
+ * @property {HTMLElement} excludedLink The button of the view controls that opens the Excluded tab while some images are (it
+ *   takes a place that already exists, so excluding the first image moves nothing).
  * @property {any[]} versions The dataset versions, newest first.
  * @property {HTMLElement} tasksBox The Tasks and jobs tab.
  * @property {HTMLElement} filterBox The filter of a task, a part or a list.
@@ -155,6 +157,7 @@ function createParts(step) {
   step.mapTotal = 0; // the images on the similarity map
   step.exploreCard = exploreCard({ projectId: step.projectId });
   step.excludedNote = el('div', { class: 'callout', role: 'status', hidden: true });
+  step.excludedLink = el('button', { type: 'button', class: 'btn small', id: 'gallery-view-excluded-some', hidden: true, onclick: () => openExcluded(step) });
   step.versions = []; // the dataset versions, newest first: their parts filter the gallery (#863)
   step.tasksBox = el('div', { class: 'tasks-wrap' });
   step.filterBox = el('div', { class: 'task-filter' });
@@ -209,7 +212,7 @@ function buildGallery(step) {
     single: () => isSingleClass(step),
   });
   step.columns = columnsControl(step.grid.node);
-  step.tools = el('div', { class: 'gf-tools' }, step.labelsButton, step.columns.node,
+  step.tools = el('div', { class: 'gf-tools' }, step.excludedLink, step.labelsButton, step.columns.node,
     el('label', { class: 'sr-only', for: 'gallery-sort' }, t('gal.sort')), step.sortSelect);
   /* the side filters (#863): status, classes, size and objects per image, with the counts of the server */
   step.side = galleryFilters({
@@ -371,16 +374,26 @@ function excludedCount(step) {
 function allExcluded(step) {
   return excludedCount(step) > 0 && !((step.ctx.project || {}).counts || {}).active;
 }
-/** @param {ImagesStep} step */
+/** Opens the Excluded tab of Curation.
+ *  @param {ImagesStep} step */
+function openExcluded(step) {
+  step.showTab('curation', true);
+  if (step.ctx.panels.curation) step.ctx.panels.curation.showExcluded();
+}
+/** Says how many images are excluded. With every image excluded there is no grid to move, so a note says it with a
+ *  button; with only some, one button with the count joins the view controls (the toast of excluding already said
+ *  where to restore them, and a block above the filters would push the grid down, #2749).
+ *  @param {ImagesStep} step */
 function drawExcludedNote(step) {
   step.exploreCard.update((step.ctx.project || {}).counts, step.mapTotal);
-  step.excludedNote.hidden = excludedCount(step) === 0;
-  if (step.excludedNote.hidden) return;
+  const count = excludedCount(step);
   const all = allExcluded(step);
-  step.excludedNote.classList.toggle('excluded-line', !all);
-  const view = el('button', { type: 'button', class: all ? 'btn primary' : 'btn small', id: 'gallery-view-excluded', onclick: () => { step.showTab('curation', true); if (step.ctx.panels.curation) step.ctx.panels.curation.showExcluded(); } }, t('images.view_excluded'));
-  const text = el('p', null, tn(all ? 'images.all_excluded' : 'images.some_excluded', excludedCount(step)));
-  fill(step.excludedNote, icon('info'), all ? el('div', null, text, view) : text, all ? null : view);
+  step.excludedLink.hidden = count === 0 || all;
+  step.excludedLink.textContent = `${t('images.view_excluded')} (${num(count)})`;
+  step.excludedNote.hidden = !all;
+  if (!all) return;
+  const view = el('button', { type: 'button', class: 'btn primary', id: 'gallery-view-excluded', onclick: () => openExcluded(step) }, t('images.view_excluded'));
+  fill(step.excludedNote, icon('info'), el('div', null, el('p', null, tn('images.all_excluded', count)), view));
 }
 /** Reads the dataset versions again (one may have been made or deleted in step 4).
  *  @param {ImagesStep} step */
