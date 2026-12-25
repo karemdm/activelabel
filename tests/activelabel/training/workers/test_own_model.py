@@ -518,6 +518,30 @@ def test_a_raw_yolo_segmentation_onnx_is_read_by_its_shapes(own_model, tmp_path,
     assert int(ran["masks"][0].sum()) == 400
 
 
+def test_an_ultralytics_onnx_of_dynamic_size_reads_the_minimum_rectangle(
+    own_model, tmp_path, fake_onnxruntime
+):
+    """As Ultralytics' predict reads it: a 128 x 64 photo gives a 64 x 32 input, not the 64 px square."""
+    # a 20 px box at the center of the 64 x 32 input
+    box = torch.tensor([[32.0, 16.0, 20.0, 20.0, 0.9, 0.1]])
+    predictions = DetectionModel(boxes=box)(torch.zeros(1, 3, 64, 64))[0].detach().numpy()
+    meta = {"names": "{0: 'cat', 1: 'dog'}", "task": "detect", "imgsz": "[64, 64]", "stride": "32"}
+    session = FakeSession(
+        [["batch", 3, "height", "width"]], [("output0", ["batch", 6, "anchors"], FLOAT)], [predictions], meta
+    )
+    fake_onnxruntime.append(session)
+    spec = {"format": "onnx", "path": "m.onnx", "task": "", "categories": []}
+    ran = own_model.open_model(spec, "cpu", 0.5).engine.run(
+        Image.open(image(tmp_path, size=(128, 64))).convert("RGB")
+    )
+    assert session.feeds[0]["x"].shape == (1, 3, 32, 64)
+    # 20 px of the input are 40 px of the photo, the box in its middle
+    assert ran["boxes"][0] == pytest.approx([44, 12, 84, 52], abs=0.5)
+    assert own_model.rectangle_stride([1, 3, 64, 64], meta) == 0  # a fixed size: the whole square
+    assert own_model.rectangle_stride(["b", 3, "h", "w"], {}) == 0  # not an Ultralytics export
+    assert own_model.rectangle_stride(["b", 3, "h", "w"], {"names": "{}"}) == 32
+
+
 def test_a_raw_yolo_onnx_may_be_run_as_oriented_boxes(own_model, tmp_path, fake_onnxruntime):
     predictions = OBBModel()(torch.zeros(1, 3, 64, 64))[0].detach().numpy()
     fake_onnxruntime.append(FakeSession([[1, 3, 64, 64]], [("y", [1, 6, 1], FLOAT)], [predictions]))
