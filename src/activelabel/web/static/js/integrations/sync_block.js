@@ -6,7 +6,7 @@ import { learnTaskNames } from './task_names.js';
 import { unlinkTool } from './unlink.js';
 import { TOOLS, isHttp, jobMessage, toolName } from './tools.js';
 import { once } from '../shell/dialogs.js';
-import { add, el, fill, icon } from '../shell/dom.js';
+import { el, fill, icon } from '../shell/dom.js';
 import { fmtDateTime, num, t } from '../shell/i18n.js';
 import { scrollToNode } from '../shell/motion.js';
 import { toastError } from '../shell/toast.js';

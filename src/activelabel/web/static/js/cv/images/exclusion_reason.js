@@ -2,7 +2,6 @@
 /* Why an image is excluded, in words (#1742): the server keeps a short code with each excluded image ("manual", "suggested",
  * an issue key such as "blurry", "map:<cluster>", "tagged in FiftyOne", "deleted in <tool>", "video_thin"); the card of
  * the Excluded tab and the lightbox say it instead of the code. */
-import { issueName } from '../common/names.js';
 import { t, tr } from '../../shell/i18n.js';
 
 const TOOL_PREFIX = 'deleted in ';

@@ -7,7 +7,7 @@ import { jobPicker, taskPicker } from '../shell/task_picker.js';
 import { api } from '../shell/api.js';
 import { once } from '../shell/dialogs.js';
 import { el, fill, icon } from '../shell/dom.js';
-import { fmtDateTime, num, rangeText, t } from '../shell/i18n.js';
+import { fmtDateTime, num, t } from '../shell/i18n.js';
 import { toastError } from '../shell/toast.js';
 import { counts, isReady } from './external_scope.js';
 import { unlinkTool } from './unlink.js';

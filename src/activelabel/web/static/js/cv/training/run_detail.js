@@ -16,7 +16,7 @@ import { openModal } from '../../shell/dialogs.js';
 import { onLanguage } from '../../shell/language.js';
 import { add, el, fill, icon } from '../../shell/dom.js';
 import { copyText } from '../../shell/features.js';
-import { LOCALE, fmtDateTime, fmtMetric, nf1, num, t, tn, tr } from '../../shell/i18n.js';
+import { LOCALE, fmtDateTime, fmtMetric, nf1, num, t, tn } from '../../shell/i18n.js';
 import { isActiveJob, poll } from '../../shell/poll.js';
 import { toast, toastError } from '../../shell/toast.js';
 

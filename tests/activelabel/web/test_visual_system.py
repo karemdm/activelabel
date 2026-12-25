@@ -260,7 +260,7 @@ def test_runs_have_no_cards_and_the_remaining_tables_use_the_shared_one():
 def test_small_ux_fixes_of_the_audit():
     """#342 (CSS and wording): project types 2 x 2, the FiftyOne send button sized like the others, the class
     instruction in the help line (it was cut in the placeholder) and the annotation tile renamed."""
-    assert re.search(r"\.task-cards:not\(\.tool-cards\) \{ grid-template-columns: repeat\(2,", CSS)
+    assert re.search(r"\.task-cards \{ grid-template-columns: repeat\(2,", CSS)
     assert re.search(r"\.send-row \.btn\.big \{ min-height: var\(--control-h-lg\); font-size: inherit;", CSS)
     i18n = STATIC.parent.parent / "i18n"
     pt = json.loads((i18n / "pt.json").read_text(encoding="utf-8"))

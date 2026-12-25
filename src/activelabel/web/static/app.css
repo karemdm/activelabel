@@ -59,12 +59,12 @@
 
 /* #342: the four project types in a 2 x 2 grid (they wrapped 3 + 1); on a phone a compact card, the icon
    beside the title; the main action of Annotations is the same size as the other buttons */
-.task-cards:not(.tool-cards) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.task-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (max-width: 480px) {
-  .task-cards:not(.tool-cards) { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
-  .task-cards:not(.tool-cards) .task-card { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--space-3); align-items: center; padding: 0.6rem 0.8rem; }
-  .task-cards:not(.tool-cards) .task-card > .icon { grid-row: span 2; }
-  .task-cards:not(.tool-cards) .task-card-help { font-size: var(--text-xs); }
+  .task-cards { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+  .task-cards .task-card { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--space-3); align-items: center; padding: 0.6rem 0.8rem; }
+  .task-cards .task-card > .icon { grid-row: span 2; }
+  .task-cards .task-card-help { font-size: var(--text-xs); }
 }
 .send-row .btn.big { min-height: var(--control-h-lg); font-size: inherit; padding: 0 var(--space-4); }
 @media (max-width: 767px) { .send-row .btn.big { min-height: 44px; } }

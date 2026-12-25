@@ -4,7 +4,7 @@
 import { fill } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
 import { toast } from '../../shell/toast.js';
-import { ALL, NONE, drawnOf, drawnScope, scopeCluster, scopeGroup, scopeInfo } from './cluster_scope.js';
+import { ALL, NONE, drawnOf, scopeCluster, scopeGroup, scopeInfo } from './cluster_scope.js';
 import { drawnInTask } from './map_task.js';
 import { markRows } from './map_groups.js';
 import { idsInScope, idsOfCluster, selectionBar } from './map_select.js';
