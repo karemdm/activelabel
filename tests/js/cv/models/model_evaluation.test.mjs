@@ -420,6 +420,9 @@ test('#1762: the worst images are listed with what the model said on each, the f
   const objects = ev.worstTable({ kind: 'detection', worst: ['a'], worst_notes: { a: { fp: 2, fn: 1 } } }, thumb);
   assert.deepEqual([...objects.querySelectorAll('thead th')].map((h) => h.textContent), ['Image', 'False positives', 'Missed']);
   assert.match(text(objects.querySelector('tbody')), /21/);
+  const named = ev.worstTable({ kind: 'detection', worst: ['a'], worst_notes: { a: { fp: 1, fn: 0, name: 'cat.jpg' } } }, thumb);
+  assert.equal(named.querySelector('img').getAttribute('alt'), 'cat.jpg', 'the thumbnail is named by its file');
+  assert.equal(objects.querySelector('img').getAttribute('title'), 'a', 'an image gone from the project keeps its id');
   assert.equal(ev.worstTable({ kind: 'detection', worst: ['a'] }, thumb), null, 'a result saved before has no notes');
   const node = ev.evaluationResult({ number: 1 }, { status: 'done', result: { ...DETECTION, worst_notes: { a: { fp: 1, fn: 0 } } } }, { thumb });
   assert.ok(node.querySelector('.md-eval-worst'));

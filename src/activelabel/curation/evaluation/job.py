@@ -425,7 +425,8 @@ def state_of(runner: TrainingRunner, project_dir: Path, model: int) -> dict[str,
         The saved entry (``{}`` before the first evaluation) with ``active``: the model being evaluated
         now (any), or None; a queued one also has ``queue_position`` (1 for the next job of its lane); its
         ``result`` has ``version_deleted`` when it names a version (#1827); the ``boxes`` of the worst images
-        are left out (:func:`image_note` gives them one image at a time, #2545).
+        are left out (:func:`image_note` gives them one image at a time, #2545) and each note has the ``name``
+        of its image while the project still has it.
     """
     entry = lifecycle(project_dir, model).state(runner)
     if entry.get("status") == QUEUED and entry.get("job"):
@@ -435,11 +436,30 @@ def state_of(runner: TrainingRunner, project_dir: Path, model: int) -> dict[str,
         gone = not DatasetStore(project_dir).exists(result["version"])
         shown = {**result, "version_deleted": gone}
         if "worst_notes" in result:
+            names = worst_names(project_dir, list(result["worst_notes"]))
             shown["worst_notes"] = {
-                i: {k: v for k, v in n.items() if k != "boxes"} for i, n in result["worst_notes"].items()
+                i: {
+                    **{k: v for k, v in n.items() if k != "boxes"},
+                    **({"name": names[i]} if i in names else {}),
+                }
+                for i, n in result["worst_notes"].items()
             }
         entry = {**entry, "result": shown}
     return {**entry, "active": active_model(project_dir)}
+
+
+def worst_names(project_dir: Path, ids: list[str]) -> dict[str, str]:
+    """The file names of the worst images that the project still has.
+
+    Args:
+        project_dir: Folder of the project.
+        ids: The images.
+
+    Returns:
+        The name of each image found.
+    """
+    manifest = Manifest(project_dir)
+    return {i: manifest.get(i).name for i in ids if manifest.has(i)}
 
 
 def image_note(project_dir: Path, model: int, image_id: str) -> dict[str, Any] | None:
