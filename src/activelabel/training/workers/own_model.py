@@ -393,6 +393,22 @@ def yolo_kind(own: dict[str, Any], task_name: str) -> str:
     return kind
 
 
+def fused(network: Any) -> Any:
+    """An Ultralytics network made ready to predict as Ultralytics' own ``predict`` does.
+
+    Its convolutions absorb their batch normalization, and an end-to-end head (YOLO26) drops the one-to-many
+    branch that only training reads: the same answers, about a third faster on the CPU.
+
+    Args:
+        network: the network, in eval mode.
+
+    Returns:
+        The fused network (the same object), or the network as it is when it cannot be fused.
+    """
+    fuse = getattr(network, "fuse", None)
+    return fuse(verbose=False) if callable(fuse) else network
+
+
 def open_ultralytics(own: dict[str, Any], device: str, threshold: float) -> Opened:
     """Read an Ultralytics checkpoint (see :func:`load_ultralytics`).
 
@@ -410,7 +426,7 @@ def open_ultralytics(own: dict[str, Any], device: str, threshold: float) -> Open
         run_failures.CodedFailure: an oriented-box model set to another kind (``own_model_obb_project``).
     """
     data = load_ultralytics(Path(own["path"]))
-    network = (data.get("ema") or data["model"]).float().eval().to(device)
+    network = fused((data.get("ema") or data["model"]).float().eval()).to(device)
     task_name = YOLO_TASKS.get(type(network).__name__) or YOLO_TASKS.get(
         str((data.get("train_args") or {}).get("task"))
     )
