@@ -97,6 +97,20 @@ test('the dialog draws the finished maps of this model and closes', async () => 
   assert.equal(document.activeElement, trigger);
 });
 
+test('the fields say the part, the choice and the count of the maps shown, not the defaults', async () => {
+  fakeFetch([[200, { ...DONE, part: 'test', pick: 'wrong', count: 5, names: [] }]], []);
+  const gx = mod.openGradcam({ projectId: 1, model: { number: 2 }, sizes: { val: 16, test: 8 } });
+  await settle();
+  assert.deepEqual([gx.part.value, gx.pick.value, gx.count.value], ['test', 'wrong', '5']);
+  assert.ok(gx.namesField.hidden);
+  gx.dlg.close();
+  fakeFetch([[200, { ...DONE, model: 3, part: 'test', pick: 'names', count: 2, names: ['a.jpg'] }]], []);
+  const other = mod.openGradcam({ projectId: 1, model: { number: 2 } });
+  await settle();
+  assert.deepEqual([other.part.value, other.pick.value, other.count.value], ['val', 'first', '8'], 'the maps of another model leave the defaults');
+  other.dlg.close();
+});
+
 test('maps of another model are not shown; a running job of another model is named', async () => {
   const calls = [];
   fakeFetch([[200, { ...DONE, model: 5 }]], calls);

@@ -83,6 +83,24 @@ export function fitCount(gx) {
 }
 
 /**
+ * The fields take the settings of the maps shown, once, so the form never says another part or choice than
+ * the maps under it.
+ * @param {object} gx The state of the dialog.
+ * @param {object|null} s The state the server answered.
+ */
+export function seedFields(gx, s) {
+  if (gx.seeded || !s || s.model !== gx.model.number || !PARTS.includes(s.part)) return;
+  gx.seeded = true;
+  const option = [...gx.part.options].find((o) => o.value === s.part);
+  if (option && !option.disabled) gx.part.value = s.part;
+  if (PICKS.includes(s.pick)) gx.pick.value = s.pick;
+  if (Number.isInteger(s.count) && s.count > 0) gx.count.value = String(s.count);
+  gx.names.value = (s.names || []).join('\n');
+  gx.namesField.hidden = gx.pick.value !== 'names';
+  fitCount(gx);
+}
+
+/**
  * The file names typed, one per line or separated by commas.
  * @param {string} text What the field holds.
  * @returns {string[]} The names, without blanks.
@@ -223,6 +241,7 @@ export function openGradcam({ projectId, model, trigger, showImages, sizes = nul
 export async function read(gx) {
   try {
     gx.state = await api('GET', gx.path);
+    seedFields(gx, gx.state);
   } catch (err) {
     gx.error = String((err && err.message) || '');
   }
@@ -246,6 +265,7 @@ export async function start(gx) {
     draw(gx);
     return;
   }
+  gx.seeded = true;  // what was asked stays in the fields
   try {
     gx.state = await api('POST', gx.path, { json: { model: gx.model.number, part: gx.part.value, pick: gx.pick.value, count, names } });
   } catch (err) {
