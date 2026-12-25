@@ -123,6 +123,9 @@ test('#1807: the bar has "Reject under" with its count, the hide choice and the 
   assert.equal(note.hidden, true);
   bar.setSuggested(true);
   assert.equal(note.hidden, false);
+  bar.setSuggested(false);
+  assert.equal(note.hidden, false, 'the note keeps its room, so the bar does not wrap again while the slider moves');
+  assert.equal(note.style.visibility, 'hidden');
 });
 
 test('#1674: each suggestion says where it comes from (model, network, dataset version), and so does the model filter', () => {
