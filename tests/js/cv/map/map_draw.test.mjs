@@ -65,7 +65,7 @@ function tool({ groups = [], limit = 50, save = async () => ({}) } = {}) {
 }
 const key = (node, k, extra = {}) => node.dispatchEvent(new window.KeyboardEvent('keydown', { key: k, bubbles: true, ...extra }));
 /** A click on the overlay at a point of the map (jsdom lays nothing out: the overlay counts as 400 px). */
-const clickAt = (dw, [x, y]) => dw.overlay.dispatchEvent(new window.MouseEvent('click', { clientX: 8 + x * 384, clientY: 392 - y * 384, bubbles: true }));
+const clickAt = (dw, [x, y]) => dw.overlay.dispatchEvent(new window.MouseEvent('click', { clientX: 8 + x * 384, clientY: 366 - y * 358, bubbles: true }));
 
 test('#1290, #1739: clicks mark the points, the counter says the images inside, a click on the first point closes it and the selection is saved with a name', async () => {
   const { dw, calls } = tool();
@@ -157,7 +157,7 @@ test('#1365: the stroke of the drawing takes the colour offered, then the one pi
 });
 
 /** A pointer event on the overlay at a point of the map. */
-const pointer = (dw, type, [x, y]) => dw.overlay.dispatchEvent(new window.MouseEvent(type, { clientX: 8 + x * 384, clientY: 392 - y * 384, bubbles: true }));
+const pointer = (dw, type, [x, y]) => dw.overlay.dispatchEvent(new window.MouseEvent(type, { clientX: 8 + x * 384, clientY: 366 - y * 358, bubbles: true }));
 
 test('#1406: the Box tool picks the images inside a drag and ends; a click only picks nothing', () => {
   const { dw, calls } = tool();
