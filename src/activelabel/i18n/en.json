@@ -1864,6 +1864,7 @@
   "tr.review_env_missing": "Not installed yet. It is installed before the run starts; its size is not known in advance and it needs internet and disk space.",
   "tr.review_weights_size": "about {mb} MB",
   "tr.review_weights_unknown": "size not known in advance",
+  "tr.review_time": "Estimated time",
   "tr.review_failed": "The review could not be made. Try again.",
   "tr.review_licence": "License {name}: {models}. It must be accepted before the run starts.",
   "tr.blocked_fields": "To start, fix: {fields}.",

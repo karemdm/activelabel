@@ -55,6 +55,18 @@ export function countText(factors, paramName) {
 }
 
 /**
+ * The time the server's dry run estimates, as a range ("4 min to 6 min"), or '' without an estimate.
+ *
+ * @param {object|null} plan The answer of the plan endpoint.
+ * @returns {string} The range.
+ */
+export function estimateRange(plan) {
+  const e = plan && plan.valid ? plan.estimate : null;
+  if (!e || e.seconds == null) return '';
+  return durationText(e.seconds_low) === durationText(e.seconds_high) ? durationText(e.seconds) : t('tr.est_range', { low: durationText(e.seconds_low), high: durationText(e.seconds_high) });
+}
+
+/**
  * What the server's dry run says about time and download, as one line, or '' when it has nothing to say.
  * An estimate is shown as a range; without history only the work (trainings x epochs) is named.
  *
@@ -65,8 +77,8 @@ export function estimateText(plan) {
   if (!plan || !plan.valid) return '';
   const parts = [];
   const e = plan.estimate;
-  if (e && e.seconds != null) {
-    const range = durationText(e.seconds_low) === durationText(e.seconds_high) ? durationText(e.seconds) : t('tr.est_range', { low: durationText(e.seconds_low), high: durationText(e.seconds_high) });
+  const range = estimateRange(plan);
+  if (range) {
     parts.push(tn(e.basis === 'history' ? 'tr.est_history' : 'tr.est_similar', e.runs || 0, { range }));
   } else if (plan.epochs) {
     parts.push(t('tr.est_none', { trainings: tn('tr.trainings', plan.count), epochs: num(plan.epochs) }));

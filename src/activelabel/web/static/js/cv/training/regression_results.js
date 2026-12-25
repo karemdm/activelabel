@@ -78,7 +78,9 @@ export function scatterChart(name, pairs, r2) {
   kids.push(svgEl('text', { class: 'tr-axis', x: (m.l + W - m.r) / 2, y: H - 6, 'text-anchor': 'middle' }, t('tr.reg_actual')));
   kids.push(svgEl('text', { class: 'tr-axis', transform: `translate(12 ${(m.t + H - m.b) / 2}) rotate(-90)`, 'text-anchor': 'middle' }, t('tr.reg_predicted')));
   kids.push(svgEl('line', { class: 'tr-ident', x1: X(lo), y1: Y(lo), x2: X(hi), y2: Y(hi) }));
-  pairs.forEach(([a, p]) => kids.push(svgEl('circle', { class: 'tr-dot', cx: X(a).toFixed(1), cy: Y(p).toFixed(1), r: 2.6 })));
+  // each point names its two values on hover: which image is off, and by how much, without reading the axes
+  const pointText = (a, p) => `${t('tr.reg_actual')} ${tick.format(a)} · ${t('tr.reg_predicted')} ${tick.format(p)}`;
+  pairs.forEach(([a, p]) => kids.push(svgEl('circle', { class: 'tr-dot', cx: X(a).toFixed(1), cy: Y(p).toFixed(1), r: 3 }, svgEl('title', null, pointText(a, p)))));
   const title = `${t('tr.reg_scatter')}: ${name}`;
   const summary = tn('tr.reg_points', pairs.length);
   return el('figure', { class: 'tr-chart' },

@@ -8,6 +8,9 @@
 .ds-head p { margin: 0; }
 .versions-table .ds-bar { min-width: 3rem; height: 8px; }
 .versions-table .ds-version { display: flex; align-items: center; gap: var(--space-1); font-weight: var(--weight-medium); }
+/* the arrow points up while the details are open, as in the tasks table */
+.ds-toggle .icon { transition: transform 0.15s; }
+.ds-toggle[aria-expanded="true"] .icon { transform: rotate(180deg); }
 .versions-table td .ds-badge { white-space: nowrap; }
 .ds-note-cell { display: block; max-width: 7rem; overflow: hidden; text-overflow: ellipsis; }
 .ds-detail { display: flex; flex-direction: column; gap: 0.6rem; min-width: 0; }

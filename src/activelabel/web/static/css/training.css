@@ -93,6 +93,9 @@ dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 /* the detail of a run is a wide panel: its charts and tables use the width of the screen (#2273) */
 dialog.tr-run-detail { width: min(1680px, calc(100vw - 1.5rem)); max-width: min(1680px, calc(100vw - 1.5rem)); }
 dialog.new-run-dialog { height: min(46rem, 92vh); }   /* the form and its review share one height: the dialog does not jump between them (#2087) */
+/* the buttons stay at the foot of that height when the review is short: Start sits where Review was */
+.new-run-dialog > .tr-form { display: flex; flex-direction: column; }
+.new-run-dialog > .tr-form > .tr-form-main, .new-run-dialog > .tr-form > .tr-review { flex: 1 0 auto; }
 .tr-form h2, .tr-detail h2 { margin-top: 0; }
 .tr-form-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 var(--space-6); }
 @media (min-width: 961px) { .tr-form-grid { grid-template-columns: minmax(300px, 420px) minmax(0, 1fr); } }

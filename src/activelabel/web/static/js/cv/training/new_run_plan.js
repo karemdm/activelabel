@@ -1,7 +1,7 @@
 // @ts-check
 /* The Training step, the new-run dialog: the request the form makes, the server's plan of it, the review before the run
  * starts and the notes that depend on the values (the learning rate, the size suggestions, the line of changed settings). */
-import { doubleCompensationText, estimateText } from './grid_plan.js';
+import { doubleCompensationText, estimateRange, estimateText } from './grid_plan.js';
 import { staleCount } from '../datasets/split_math.js';
 import { modelName } from '../models/model_picker.js';
 import { foldCount, paramName } from './run_format.js';
@@ -29,6 +29,7 @@ export async function showReview(state) {
     if (plan.error || !plan.review) throw new Error(plan.error ? errorMessage({ detail: plan.error }) : t('tr.review_failed'));
     state.review = plan.review;
     state.reviewDownloadMb = plan.download_mb;
+    state.reviewPlan = plan;
     fill(state.reviewBox, ...reviewNodes(plan.review, reviewModelName(state.cat.models), reviewFacts(state), reviewNotes(state)));
     state.reviewing = true;
     state.formMain.hidden = true;
@@ -46,8 +47,8 @@ export async function showReview(state) {
 
 /**
  * What the form chose that changes the result and the table of the review does not show: the version, how it starts,
- * the metric of the best epoch, the device and, while the training environment is missing, what the run installs and
- * downloads first.
+ * the metric of the best epoch, the device, the estimated time, the weights it downloads and, while the training
+ * environment is missing, that it installs it first.
  *
  * @param {NewRunState} state The dialog's state.
  * @returns {Array<[string, string]>} `[name, value]` pairs, as the form shows them.
@@ -61,7 +62,7 @@ export function reviewFacts(state) {
     [t('tr.start'), start],
     [t('tr.select_metric'), chosen(state.metricSel)],
     [t('tr.device_label'), chosen(state.deviceSel)],
-  ].filter(([, value]) => value).concat(setupFacts(state.st.env, state.reviewDownloadMb)));
+  ].filter(([, value]) => value).concat(setupFacts(state.st.env, state.reviewDownloadMb, estimateRange(state.reviewPlan || null))));
 }
 
 /**

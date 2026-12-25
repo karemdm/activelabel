@@ -31,17 +31,20 @@ export const reviewModelName = (models) => (child) => {
 };
 
 /**
- * What the first run of a workspace downloads: the environment is installed first, and the weights of the models.
+ * What the run costs before and while it trains: the environment a first run installs, the time the plan estimates
+ * and the weights it downloads.
  * @param {{exists?: boolean}|null|undefined} env The training environment (null until it answers).
  * @param {number|null|undefined} downloadMb Size of the weights the run downloads (0: none, null: not known).
- * @returns {Array<[string, string]>} `[name, value]` pairs for the facts of the review; none when the environment
- *   is there (or not known yet), so nothing is claimed.
+ * @param {string} [time] The estimated time ('' without an estimate).
+ * @returns {Array<[string, string]>} `[name, value]` pairs for the facts of the review; the environment only when it
+ *   is missing, and an unknown download size only then (nothing is claimed before the environment answers).
  */
-export function setupFacts(env, downloadMb) {
-  if (!env || env.exists !== false) return [];
-  const facts = [[t('tr.review_env'), t('tr.review_env_missing')]];
-  if (downloadMb == null) facts.push([t('tr.downloads'), t('tr.review_weights_unknown')]);
-  else if (downloadMb > 0) facts.push([t('tr.downloads'), t('tr.review_weights_size', { mb: num(Math.round(downloadMb * 10) / 10) })]);
+export function setupFacts(env, downloadMb, time = '') {
+  const missing = !!env && env.exists === false;
+  const facts = missing ? [[t('tr.review_env'), t('tr.review_env_missing')]] : [];
+  if (time) facts.push([t('tr.review_time'), time]);
+  if (downloadMb == null && missing) facts.push([t('tr.downloads'), t('tr.review_weights_unknown')]);
+  else if (downloadMb != null && downloadMb > 0) facts.push([t('tr.downloads'), t('tr.review_weights_size', { mb: num(Math.round(downloadMb * 10) / 10) })]);
   return /** @type {Array<[string, string]>} */ (facts);
 }
 

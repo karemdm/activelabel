@@ -1864,6 +1864,7 @@
   "tr.review_env_missing": "Ainda não instalado. É instalado antes de o treino começar; o tamanho não é conhecido de antemão e precisa de internet e de espaço em disco.",
   "tr.review_weights_size": "cerca de {mb} MB",
   "tr.review_weights_unknown": "tamanho não conhecido de antemão",
+  "tr.review_time": "Tempo estimado",
   "tr.review_failed": "Não foi possível montar a revisão. Tente de novo.",
   "tr.review_licence": "Licença {name}: {models}. Ela precisa ser aceita antes de o treino começar.",
   "tr.blocked_fields": "Para iniciar, corrija: {fields}.",
