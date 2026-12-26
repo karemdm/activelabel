@@ -531,7 +531,8 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 .pre-section.card { margin-bottom: var(--space-4); }
 .pre-section.card > :last-child { margin-bottom: 0; }
 .pre-form { display: grid; grid-template-columns: minmax(220px, 1.4fr) minmax(200px, 1fr) auto minmax(150px, 0.6fr); gap: var(--space-3) var(--space-4); align-items: start; }
-@media (max-width: 1279px) { .pre-form { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); } }
+@media (max-width: 1279px) { .pre-form { grid-template-columns: minmax(260px, 2fr) minmax(200px, 1.2fr) minmax(150px, 0.8fr); } }   /* the model, the widest name, takes half the row (#2770) */
+@media (max-width: 899px) { .pre-form { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); } }
 .pre-note { display: inline-flex; align-items: center; gap: 0.4rem; margin: 0; }
 .pre-note.warn { color: var(--warning-text); }
 .pre-note.ok { color: var(--success-text); }

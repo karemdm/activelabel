@@ -50,6 +50,7 @@ export function modelOptionText(m) {
  *   query: string, scopeSeen: boolean, syncedRun: number}} form The choices of the form. `task` is `'all'` for every task and
  *   `'selection'` for the images selected in the gallery, and `job` a job of the task (#1809); `scopeSeen`: the scope was
  *   picked for the task (it is not changed again by itself); `syncedRun`: the last run whose choices the form took.
+ * @property {{key: string, done: boolean}} seen The form last checked with the server and whether the model already looked at all its images (#2770).
  * @property {{sig: string, counts: *}} selection The gallery selection last counted (its ids as text) and the answer of the server
  *   for it (null before the answer or with nothing selected).
  * @property {boolean} pressing Whether a button is being pressed in the tab (the form is not drawn again until it is let go).
@@ -87,6 +88,7 @@ export function preannotateBlock(page, hooks) {
     live: el('p', { class: 'sr-only', 'aria-live': 'polite' }),
     form: { model: null, task: null, job: null, scope: 'unlabeled', device: 'auto', open: false, more: false, query: '', scopeSeen: false, syncedRun: 0 },
     selection: { sig: '', counts: null },
+    seen: { key: '', done: false },
     pressing: false,
     pending: false,
     queued: false,
@@ -221,6 +223,37 @@ function pickDefaults(block) {
     if (!focus[block.form.scope] && focus[block.form.scope === 'unlabeled' ? 'unreviewed' : 'unlabeled']) block.form.scope = block.form.scope === 'unlabeled' ? 'unreviewed' : 'unlabeled';
   }
 }
+/** What the form asks the server to run: the body of Start, and of the check that tells beforehand whether it would be refused.
+ *  @param {PreannotateState} block
+ *  @returns {Object<string, *>} */
+function runBody(block) {
+  const model = (block.data.models || []).find((m) => m.number === block.form.model);
+  const s = model ? settingsOf(block, model) : { options: {}, classes: null };
+  const wholeProject = block.form.task === allTasks || block.form.task === selectionTask;
+  const json = { model: block.form.model, task: wholeProject ? null : block.form.task, job: block.form.job, scope: block.form.scope, device: block.form.device, options: sentOptions(block, model) };
+  if (block.form.task === selectionTask) json.images = selectedImages(block);
+  if (s.classes) json.classes = s.classes;
+  if (model && model.open_vocabulary) json.prompts = Object.fromEntries(chosenClasses(block, model).map((c) => [c, promptOf(block, model, c)]));
+  return json;
+}
+/** Asks the server, once for each form and set of runs, whether the model already looked at every image of the choice
+ *  with these settings (#2770), so Start is off before the click and says why. The answer redraws the form.
+ *  @param {PreannotateState} block
+ *  @param {boolean} ready Whether the form can be started at all (nothing to ask otherwise).
+ *  @returns {boolean} Whether the answer for the current form is "already done". */
+function alreadyDone(block, ready) {
+  if (!ready) return false;
+  const body = runBody(block);
+  const key = JSON.stringify([body, (block.data.runs || []).map((r) => [r.number, r.status])]);
+  if (key !== block.seen.key) {
+    block.seen.key = key;
+    block.seen.done = false;
+    api('POST', `/projects/${block.projectId}/preannotations/check`, { json: body })
+      .then((r) => { if (block.seen.key === key && r.already_done) { block.seen.done = true; block.redraw(); } })
+      .catch(() => {});   // the click shows the server's reason
+  }
+  return block.seen.done;
+}
 /** @param {PreannotateState} block */
 async function start(block, button) {
   const focus = focusOf(block);
@@ -230,14 +263,7 @@ async function start(block, button) {
   }
   button.disabled = true;
   try {
-    const model = (block.data.models || []).find((m) => m.number === block.form.model);
-    const s = model ? settingsOf(block, model) : { options: {}, classes: null };
-    const wholeProject = block.form.task === allTasks || block.form.task === selectionTask;
-    const json = { model: block.form.model, task: wholeProject ? null : block.form.task, job: block.form.job, scope: block.form.scope, device: block.form.device, options: sentOptions(block, model) };
-    if (block.form.task === selectionTask) json.images = selectedImages(block);
-    if (s.classes) json.classes = s.classes;
-    if (model && model.open_vocabulary) json.prompts = Object.fromEntries(chosenClasses(block, model).map((c) => [c, promptOf(block, model, c)]));
-    await api('POST', `/projects/${block.projectId}/preannotations`, { json });
+    await api('POST', `/projects/${block.projectId}/preannotations`, { json: runBody(block) });
     block.live.textContent = t('pre.started');
   } catch (err) { toastError(err); }
   await load(block);
@@ -314,7 +340,8 @@ function formBlock(block) {
     return el('label', { for: id, class: `seg-opt${count ? '' : ' is-disabled'}` }, input, label, el('span', { class: 'count' }, num(count)));
   };
   const blocked = model ? settingsProblem(block, model) : null;
-  const go = el('button', { type: 'button', class: 'btn primary', id: 'pre-start', disabled: !n || !!running || !!blocked, 'aria-describedby': !n && !running ? 'pre-start-hint' : blocked ? 'pre-set-problem' : null, onclick: (e) => start(block, e.currentTarget) }, icon('wand', 16), tn('pre.start', n));
+  const seen = alreadyDone(block, !!n && !running && !blocked && !!model);
+  const go = el('button', { type: 'button', class: 'btn primary', id: 'pre-start', disabled: !n || !!running || !!blocked || seen, 'aria-describedby': (!n || seen) && !running ? 'pre-start-hint' : blocked ? 'pre-set-problem' : null, onclick: (e) => start(block, e.currentTarget) }, icon('wand', 16), tn('pre.start', n));
   return el('section', { class: 'pre-section', 'aria-labelledby': 'pre-h-form' },
     el('h3', { id: 'pre-h-form' }, t('pre.form_title')),
     el('p', { class: 'muted' }, t(tk(block, 'pre.form_intro'))),
@@ -336,7 +363,7 @@ function formBlock(block) {
           ...(block.devices || ['auto', 'cpu']).map((d) => el('option', { value: d, selected: d === block.form.device }, deviceName(d)))),
         el('p', { class: 'hint', id: 'pre-device-hint' }, t(deviceHelpKey(block.devices))))),
     model ? settingsBlock(block, model) : null,
-    el('div', { class: 'pre-actions' }, go, ...(running ? [liveLine(block, running)] : [lastOutcome(block), n ? null : el('p', { class: 'hint', id: 'pre-start-hint' }, t('pre.start_none'))])));
+    el('div', { class: 'pre-actions' }, go, ...(running ? [liveLine(block, running)] : [lastOutcome(block), n && !seen ? null : el('p', { class: 'hint', id: 'pre-start-hint' }, t(n ? 'error.preannotation_already_done' : 'pre.start_none'))])));
 }
 /** the settings a run used, in one line, and a way to fill the form with them
  *  @param {PreannotateState} block */
