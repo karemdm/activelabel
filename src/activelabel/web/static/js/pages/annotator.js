@@ -42,6 +42,7 @@ import { bottomBar, conflictDialog, conflictNotice, floatBar, helpDialog, queueL
 import { showShell } from '../cv/annotator/annotator_shell.js';
 import { createPointEditor } from '../cv/annotator/shapes/point_editor.js';
 import { reviewPath, withMode } from '../cv/annotator/review_queue.js';
+import { completeButton, imageState, stateStrip } from '../cv/annotator/annotator_complete.js';
 import { chipRow, keepFilter, startFilter } from '../cv/annotator/annotator_chips.js';
 import { createPolygonEditor } from '../cv/annotator/shapes/polygon_editor.js';
 import { imageFileUrl, imageThumbUrl } from '../cv/common/image_urls.js';
@@ -167,7 +168,9 @@ function build(root, project, queue, scope, back) {
   a.tag = el('div', { class: 'annot-tag' });   // not live: the announcement of the image says its class (#2061)
   a.announce = el('p', { class: 'sr-only', role: 'status', 'aria-live': 'polite' });
   a.tag.hidden = Boolean(a.shapes);
-  const stage = stageSection({ head: [a.meta, a.tag], rail: a.tools?.element, canvas: [a.canvas.element, a.announce, a.shapes?.notice ?? null, a.shapes?.status ?? null], bar: [a.float.element] });
+  a.state = a.shapes ? stateStrip() : null;   // a class picked is the label of a classification image: no state to confirm
+  a.complete = a.shapes ? completeButton(() => complete(a)) : null;
+  const stage = stageSection({ head: [a.meta, a.tag], strip: a.state?.element, rail: a.tools?.element, canvas: [a.canvas.element, a.announce, a.shapes?.notice ?? null, a.shapes?.status ?? null], bar: [a.float.element, a.complete?.element ?? null] });
   const body = el('div', { class: 'annot-body' });   // the <main> is the page of the shell
   a.splitter = createSplitter({ layout: body });
   fill(body, a.queue.element, stage, a.splitter.element, a.panel.element);
@@ -252,6 +255,24 @@ function drawShapes(a) {
   a.list.update(rows, a.shapes.selected(), { hidden: a.hide.places(), all: a.view?.hidden() ?? false });
   a.list.setDetails(selectedAttributes(a));
   a.panel.refresh();
+  const now = imageState(item, a.shapes.labels());
+  a.state?.set(now);
+  a.complete?.set(now.state, a.loaded === item?.id);   // not before the labels of the image are read: they could be there
+}
+
+/**
+ * Marks the image now complete with no objects (Ctrl+Enter, the last button under the image): the empty list is
+ * saved, the queue counts it as annotated, and the next image opens.
+ */
+function complete(a) {
+  const item = a.items[a.at];
+  if (!item || a.loaded !== item.id || imageState(item, a.shapes.labels()).state !== 'todo') return;
+  item.reviewed = true;
+  a.session.save(item.id, []);
+  a.announce.textContent = t('annotator.announce_complete');
+  if (a.at < a.items.length - 1) { go(a, a.at + 1); return; }
+  drawShapes(a);
+  drawQueue(a);
 }
 
 /** A row of the Shapes tab chosen: a shape hidden from the tab comes back, since a selected shape is always on screen. */
@@ -288,6 +309,7 @@ function selectBox(a, place) {
 
 /** Shows the labels of the image now: its boxes (detection) or its class. */
 function showLabels(a, item, labels, arrived = false) {
+  a.loaded = item.id;
   if (a.shapes) { a.shapes.show(labels, { key: item.id, size: item.width ? item : null }); drawShapes(a); }
   else showClass(a, classOf(labels));
   if (arrived) a.announce.textContent = imageAnnouncement(a, item, a.shapes ? undefined : classOf(labels));
@@ -403,6 +425,7 @@ async function go(a, at) {
   a.panel.setInfo([[t('annotator.info_name'), item.name], [t('annotator.info_size'), item.width ? `${item.width} × ${item.height}` : '—']]);
   history.replaceState(null, '', withImage(location.href, item.id));
   setPageTitle(() => `${item.name} · ${a.project.name} · ${t('app.name')}`);
+  a.loaded = null;
   a.shapes?.show([], { key: item.id });
   a.sam?.imageChanged();
   a.brush?.imageChanged();
@@ -589,6 +612,7 @@ function annotatorKeys(a) {
     ...a.view.bindings,
     ...zoomBindings((d) => a.canvas.zoomBy(d)),
     ...(a.shapes ? [{ id: 'annotator.delete', codes: ['Delete', 'Backspace'], label: 'Del', description: () => t('shapes.key_delete'), handler: () => { a.shapes.remove(); } }] : []),   // the help lists Delete before a shape is selected
+    ...(a.shapes ? [{ id: 'annotator.complete', codes: ['Enter'], mod: true, description: () => t('annotator.key_complete'), handler: () => complete(a) }] : []),
     ...(a.shapes ? [{ id: 'annotator.names', codes: ['KeyL'], label: 'L', description: () => t('annotator.key_names'), handler: () => toggleNames(a) }] : []),
     { id: 'annotator.search', codes: ['Slash'], label: '/', description: () => t('annotator.key_search'), handler: () => a.picker.focusSearch() },
     { id: 'annotator.help', codes: [], byKey: true, label: '?', description: () => t('annotator.help'), handler: () => openHelp(a) },

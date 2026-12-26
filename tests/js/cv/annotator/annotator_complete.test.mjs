@@ -1,0 +1,42 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, HTMLElement: window.HTMLElement })) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
+const c = await import('../../../../src/activelabel/web/static/js/cv/annotator/annotator_complete.js');
+setMessages({ 'annotator.state_done': 'Complete', 'annotator.state_todo': 'Not labeled', 'annotator.state_review_one': '{n} suggestion to review', 'annotator.state_review_other': '{n} suggestions to review', 'annotator.state_shapes_one': '{n} shape', 'annotator.state_shapes_other': '{n} shapes', 'annotator.complete': 'Mark as complete', 'annotator.complete_named': 'Mark (Ctrl+Enter)', 'annotator.complete_done': 'Done', 'annotator.complete_review': 'Review first' }, 'en');
+
+test('#1669: the state of an image comes from its shapes: a suggestion waits, a confirmed shape or "no objects" is complete', () => {
+  assert.deepEqual(c.imageState({}, []), { state: 'todo', suggestions: 0, shapes: 0 });
+  assert.deepEqual(c.imageState({ reviewed: true }, []), { state: 'done', suggestions: 0, shapes: 0 });
+  assert.deepEqual(c.imageState(undefined, [{ score: null }]), { state: 'done', suggestions: 0, shapes: 1 });
+  assert.deepEqual(c.imageState({ reviewed: true }, [{}, { score: 0.3, model: 'm' }]), { state: 'review', suggestions: 1, shapes: 2 });
+});
+
+test('#1669: the strip writes the state and the count; the button marks only an image still to label, once its labels are read', () => {
+  const strip = c.stateStrip();
+  strip.set({ state: 'review', suggestions: 2, shapes: 3 });
+  assert.equal(strip.element.dataset.state, 'review');
+  assert.equal(strip.element.textContent, '2 suggestions to review3 shapes');
+  strip.set({ state: 'done', suggestions: 0, shapes: 1 });
+  assert.ok(strip.element.querySelector('svg'), 'a complete image gets the check');
+  let pressed = 0;
+  const button = c.completeButton(() => { pressed += 1; });
+  button.set('todo', false);
+  assert.equal(button.element.disabled, true, 'not before the labels are read');
+  button.set('todo');
+  assert.equal(button.element.disabled, false);
+  assert.equal(button.element.title, 'Mark (Ctrl+Enter)');
+  assert.equal(button.element.getAttribute('aria-keyshortcuts'), 'Control+Enter');
+  button.element.click();
+  assert.equal(pressed, 1);
+  button.set('done');
+  assert.equal(button.element.textContent, 'Complete');
+  assert.equal(button.element.disabled, true);
+  button.set('review');
+  assert.equal(button.element.title, 'Review first');
+});
