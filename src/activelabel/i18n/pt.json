@@ -4909,6 +4909,7 @@
   "review.confirm": "Aceitar",
   "review.threshold_suggested": "sugerida pelo modelo",
   "review.hide_low": "Ocultar abaixo da confiança mínima",
+  "review.image_clear": "Nada mais a revisar nesta imagem",
   "review.reject_below": "Rejeitar abaixo de {score} ({n})",
   "review.none_batch": "Nenhuma sugestão se encaixa mais: a fila mudou.",
   "review.confirm_text_one": "{n} sugestão, em {images}, com confiança {score} ou mais vira um rótulo revisado por você. Nada é enviado ao CVAT.",

@@ -19,7 +19,7 @@ test('#1422: the review bar shows the count and the batch button, which is off w
   const seen = [];
   const bar = v.reviewBar({ projectId: 1, models: ['m1'], classes: ['cat'], threshold: 0.8, onModel: (m) => seen.push(['model', m]), onClass: () => {}, onThreshold: (n) => seen.push(['t', n]), onAcceptAll: () => seen.push('all') });
   bar.setCounts(132);
-  const all = bar.element.querySelector('.review-all');
+  const all = bar.strip.querySelector('.review-all');   // the batch buttons are in the strip over the image (#1669)
   assert.equal(all.textContent, 'Accept all above 0.80 (132)');
   assert.match(bar.element.querySelector('.review-above').textContent, /132 above/);
   all.click();
@@ -109,12 +109,12 @@ test('#1807: the bar has "Reject under" with its count, the hide choice and the 
   const seen = [];
   const bar = v.reviewBar({ projectId: 1, models: [], classes: ['cat'], threshold: 0.6, hideLow: true, onModel: () => {}, onClass: () => {}, onThreshold: () => {}, onAcceptAll: () => {}, onRejectBelow: () => seen.push('reject'), onHideLow: (on) => seen.push(on) });
   bar.setCounts(5, 7);
-  const below = bar.element.querySelector('.review-below');
+  const below = bar.strip.querySelector('.review-below');
   assert.equal(below.textContent, 'Reject under 0.60 (7)');
   below.click();
   bar.setCounts(5, 0);
   assert.equal(below.disabled, true, 'nothing under the threshold: nothing to reject');
-  const hide = bar.element.querySelector('#review-hide-low');
+  const hide = bar.strip.querySelector('#review-hide-low');
   assert.equal(hide.checked, true);
   hide.checked = false;
   hide.dispatchEvent(new window.Event('change'));
@@ -154,7 +154,7 @@ test('#1674: the decision bar has "Refine with SAM" only when the page gives it'
   assert.equal(bar.element.querySelector('.review-refine').disabled, true);
 });
 
-test('#2489: the warning sits before the batch buttons, which stay together; a new queue replaces the models of the filter', () => {
+test('#2489, #1669: the warning stays with the filters, the batch buttons stay together in the strip over the image; a new queue replaces the models of the filter', () => {
   const origins = { m1: { arch: 'yolo26n', version: 1 }, m2: { arch: 'yolo26s', version: 2 } };
   const bar = v.reviewBar({ projectId: 1, models: ['m1', 'm2'], origins, classes: ['cat'], threshold: 0.5, onModel: () => {}, onClass: () => {}, onThreshold: () => {}, onAcceptAll: () => {} });
   const warning = bar.element.querySelector('.review-warning');
@@ -162,9 +162,14 @@ test('#2489: the warning sits before the batch buttons, which stay together; a n
   bar.setWarning('Low result');
   assert.equal(warning.hidden, false);
   assert.equal(warning.textContent, 'Low result');
-  const actions = bar.element.querySelector('.review-actions');
+  const actions = bar.strip.querySelector('.review-actions');
   assert.deepEqual([...actions.children].map((b) => b.className.split(' ').pop()), ['review-below', 'review-all']);
-  assert.equal(warning.nextElementSibling, actions);
+  assert.equal(actions, bar.strip.lastElementChild, 'the batch buttons end the strip');
+  assert.equal(bar.element.querySelector('.review-actions'), null);
+  bar.setImage(2);
+  assert.equal(bar.strip.dataset.state, 'review');
+  bar.setImage(0);
+  assert.equal(bar.strip.dataset.state, 'done');
   bar.setWarning('');
   assert.equal(warning.hidden, true);
   const select = bar.element.querySelector('select');
