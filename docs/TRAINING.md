@@ -1003,10 +1003,8 @@ Done: catalogue, training environment, runner, YOLO models in the training dialo
 instance segmentation (Mask R-CNN) and keypoints (torchvision), grid search and all folds, the step 5 screen (Treinamento), and step 6
 (Modelos) with save, current model, comparison, download and ONNX and TorchScript export of every kind.
 
-Pre-annotation works with classification, detection, keypoint, instance segmentation and semantic
-segmentation models (docs/PREANNOTATE.md).
-
-Regression models train (#619) and export to ONNX and TorchScript; their pre-annotation comes next.
+Pre-annotation works with classification, detection, keypoint, instance segmentation, semantic
+segmentation and regression models (docs/PREANNOTATE.md).
 
 ## Image orientation
 
