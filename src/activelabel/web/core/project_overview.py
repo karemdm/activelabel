@@ -62,6 +62,15 @@ def project_overview_cached(state: AppState, project: Project) -> dict[str, Any]
     return dict(kept[1])
 
 
+def forget_overview(project_dir: Path) -> None:
+    """Drop the overview kept for a project folder (the project was deleted: nothing asks for it again).
+
+    Args:
+        project_dir: The project folder.
+    """
+    _KEPT.pop(project_dir, None)
+
+
 def notes_everywhere(active: list[ImageRecord]) -> list[str]:
     """The informative checks every active image has (#2292): said once for the project, not on each card.
 
