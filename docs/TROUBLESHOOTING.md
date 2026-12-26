@@ -45,8 +45,8 @@ gives the data to attach to a report.
 
 ### The port 8090 is busy
 
-- **Cause:** another program, or another ActiveLabel, listens on the port, and the server stops at start with an
-  address-already-in-use error of the system.
+- **Cause:** another program, or another ActiveLabel, listens on the port, and the server stops at start and says that
+  the port is in use (exit code 1).
 - **Fix:** start on another port, `activelabel serve --port 8091`, or stop the program that holds 8090. Check what
   it is before stopping it. The FiftyOne App has its own port (see [The FiftyOne App does not open](#the-fiftyone-app-does-not-open)).
 
@@ -64,7 +64,7 @@ gives the data to attach to a report.
 
 - **Cause:** the workspace was last used by a newer ActiveLabel than the one installed; this one would drop the
   fields it does not know, so it refuses to open it, and changes nothing.
-- **Fix:** update ActiveLabel (`python -m pip install -U -e .` in the checkout, after `git pull`), or use another
+- **Fix:** update ActiveLabel (from a release: `python -m pip install -U <URL of the newer wheel>`, as in the README, *Install*; in a clone: `python -m pip install -U -e .` after `git pull`), or use another
   workspace.
 
 ### The page answers "403": `host_not_allowed` or `origin_not_allowed`
@@ -151,7 +151,7 @@ time (or the [offline mode](#offline-mode)).
   a model whose weights are not there cannot be used.
 - **Error `offline_wheels_missing`:** the offline mode is on and the folder of wheels does not exist: create it
   and put the wheels there, or point `ACTIVELABEL_WHEELS` to their folder. The message gives the folder.
-- *Settings*, section *Installed parts*, card *Pretrained weights*, says when the offline mode is on.
+- *Settings*, section *Weights and cache*, card *Pretrained weights*, says when the offline mode is on.
 
 ### Weights cannot be downloaded (`weights_download_failed`)
 
@@ -160,7 +160,7 @@ time (or the [offline mode](#offline-mode)).
   the next job downloads them again.
 - **Fix:** check the connection and the proxy variables (above) and run again, or train from scratch (no pretrained
   weights). To download once and keep them, turn on *Keep the pretrained weights that are downloaded* in
-  *Settings*, *Installed parts*, card *Pretrained weights* (off by default): the weights go to `<workspace>/training/weights-cache`,
+  *Settings*, *Weights and cache*, card *Pretrained weights* (off by default): the weights go to `<workspace>/training/weights-cache`,
   the card shows the size, and *Clear the cache* deletes them (the API refuses it with 409 `busy_training` while a
   training, pre-annotation, export or similarity map waits or runs). Run each model once with a connection, and
   later runs, also in the offline mode, download nothing.
@@ -195,7 +195,7 @@ time (or the [offline mode](#offline-mode)).
 ### Recreate the training environment
 
 - **Situation:** the environment is broken, a package is at the wrong version, or the space is needed.
-- **Fix:** *Settings*, *Installed parts*, *Training environment*, *Remove the environment* (the API:
+- **Fix:** *Settings*, *Components*, *Training environment*, *Remove the environment* (the API:
   `DELETE /api/training/environment` with `{"confirm": true}`; without it, 400 `confirm_required`; while a training,
   pre-annotation, export or similarity map waits or runs, 409 `busy_training`: wait or cancel it). Runs, models and
   projects are not deleted; the next training, pre-annotation or export creates the environment again and installs the
@@ -207,7 +207,7 @@ time (or the [offline mode](#offline-mode)).
 
 - **Cause:** FiftyOne is an extra of the package. Without it everything else works, and what needs it says so.
 - **Fix:** the command of the message, which points at the wheel of the running version
-  (`python -m pip install "activelabel[fiftyone] @ <URL of the wheel>"`; in a clone, `python -m pip install -e ".[fiftyone]"`; *Settings*, *Installed parts*,
+  (`python -m pip install "activelabel[fiftyone] @ <URL of the wheel>"`; in a clone, `python -m pip install -e ".[fiftyone]"`; *Settings*, *Components*,
   shows and copies it), then restart the server.
 
 ### The FiftyOne database does not respond (503 `fiftyone_unavailable`)
