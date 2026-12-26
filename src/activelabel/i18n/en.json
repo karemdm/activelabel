@@ -4945,7 +4945,7 @@
   "shapes.tool_eraser": "Eraser",
   "shapes.brush_hint": "Paint on the selected polygon, or a new one in the current class. Right button erases; Shift + click draws a straight line.",
   "shapes.eraser_hint": "Erase from the selected polygon, or from every polygon under the stroke.",
-  "shapes.brush_size": "Size ([ ])",
+  "shapes.brush_size": "Size (keys [ and ])",
   "shapes.sam_part": "Part",
   "shapes.sam_piece": "Piece",
   "shapes.sam_whole": "Whole object",

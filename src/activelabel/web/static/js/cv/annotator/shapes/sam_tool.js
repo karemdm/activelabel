@@ -3,8 +3,9 @@
  * object, a right click or Alt + click a point outside it, a drag of more than 4 px a box around it; a click on a point
  * takes it away and Backspace the last one. Each change asks the server for up to three candidates (part, piece,
  * whole; the best one is chosen), shown at half opacity over the image and as thumbnails in the panel; `,` and `.`
- * switch between them. Enter turns the chosen mask into polygons of the current class (one per separate part, with its
- * holes, simplified as the panel's slider says) in one change, so one Ctrl+Z takes them back; Esc lets the prompt go.
+ * switch between them. Enter turns the chosen mask into one label of the current class (its separate parts are the
+ * polygons of that label, with their holes, simplified as the panel's slider says), selected, in one change, so one
+ * Ctrl+Z takes it back; Esc lets the prompt go.
  * The image on screen and the next ones of the queue are prepared ahead (the encoder runs in a job of the queue); the
  * first time, a dialog says the size and the licence of the weights and what will be installed, and nothing is
  * downloaded before it is confirmed. While an image is prepared the panel says so, with Cancel. With a model's
@@ -261,7 +262,7 @@ async function accept(s) {
   const labels = s.o.labels();
   const place = s.refine && labels[s.refine.place] === s.refine.label ? s.refine.place : -1;   // the suggestion is still there, unchanged
   if (place >= 0) s.o.commit(withRefined(labels, place, objects), place);
-  else s.o.commit(withSamObjects(labels, name, objects));
+  else s.o.commit(withSamObjects(labels, name, objects), labels.length);   // selected: a number key gives it another class
   clear(s);
   return true;
 }

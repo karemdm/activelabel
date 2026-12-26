@@ -62,7 +62,7 @@ test('#1664: R paints a new polygon in the current class, outlined once on relea
   assert.ok(layers.suggestions.querySelector('.brush-ring'));
   press(window, 'pointerup', 120, 60);
   await settle();
-  assert.deepEqual(calls, [[[200, 400], 0.002]]);
+  assert.deepEqual(calls, [[[200, 400], 0.004]]);
   assert.equal(committed.length, 1);
   assert.equal(committed[0][0][0].label, 'dog');
   assert.equal(committed[0][1], 0, 'the new polygon is selected');

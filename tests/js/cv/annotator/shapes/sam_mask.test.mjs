@@ -19,24 +19,27 @@ test('#1666: three candidates are part, piece and whole; one alone is the mask',
   assert.equal(m.candidateName(0, 1), 'shapes.sam_mask');
 });
 
-test('#1666: the objects of a mask are added as polygons of the class, holes kept, in one new list', () => {
+test('#1666: a mask is added as one label of the class, its separate parts as its polygons, holes kept, in one new list', () => {
   const before = [{ label: 'cat', bbox: [0, 0, 0.1, 0.1], polygons: [[[0, 0], [0.1, 0], [0.1, 0.1]]] }];
   const ring = [[0.2, 0.2], [0.2, 0.6], [0.6, 0.6], [0.6, 0.2]];
+  const speck = [[0.7, 0.7], [0.9, 0.7], [0.9, 0.9]];
   const hole = [[0.3, 0.3], [0.3, 0.4], [0.4, 0.4]];
-  const after = m.withSamObjects(before, 'dog', [{ polygons: [ring], holes: [hole] }, { polygons: [[[0.7, 0.7], [0.9, 0.7], [0.9, 0.9]]], holes: [] }]);
-  assert.equal(after.length, 3);
+  const after = m.withSamObjects(before, 'dog', [{ polygons: [ring], holes: [hole] }, { polygons: [speck], holes: [] }]);
+  assert.equal(after.length, 2, 'one click, one object');
   assert.equal(before.length, 1, 'the list given is not changed');
-  assert.deepEqual(after[1], { label: 'dog', bbox: [0.2, 0.2, 0.4, 0.4], polygons: [ring], holes: [hole] });
-  assert.equal('holes' in after[2], false);
+  assert.deepEqual(after[1], { label: 'dog', bbox: [0.2, 0.2, 0.7, 0.7], polygons: [ring, speck], holes: [hole] });
+  assert.equal('holes' in m.withSamObjects([], 'dog', [{ polygons: [ring] }])[0], false);
 });
 
-test('#1674: a refined suggestion is replaced in its place by the objects, with its class and attributes and no score', () => {
+test('#1674: a refined suggestion is replaced in its place by one label, with its class and attributes and no score', () => {
   const ring = [[0, 0], [0.2, 0], [0.2, 0.2]];
+  const hole = [[0.05, 0.05], [0.1, 0.05], [0.1, 0.1]];
   const labels = [{ label: 'a' }, { label: 'cat', bbox: [0, 0, 1, 1], polygons: [[[0, 0], [1, 0], [1, 1]]], holes: [[[0.4, 0.4], [0.5, 0.4], [0.5, 0.5]]], score: 0.3, model: 'm1', attributes: { x: 1 } }, { label: 'b' }];
-  const out = m.withRefined(labels, 1, [{ polygons: [ring] }, { polygons: [ring], holes: [[[0.05, 0.05], [0.1, 0.05], [0.1, 0.1]]] }]);
-  assert.deepEqual(out.map((lb) => lb.label), ['a', 'cat', 'cat', 'b']);
-  assert.deepEqual(out[1], { label: 'cat', attributes: { x: 1 }, bbox: [0, 0, 0.2, 0.2], polygons: [ring] }, 'the old holes and box go with the old rings');
-  assert.equal(out[2].holes.length, 1);
+  assert.deepEqual(m.withRefined(labels, 1, [{ polygons: [ring] }]).map((lb) => lb.label), ['a', 'cat', 'b']);
+  assert.deepEqual(m.withRefined(labels, 1, [{ polygons: [ring] }])[1], { label: 'cat', attributes: { x: 1 }, bbox: [0, 0, 0.2, 0.2], polygons: [ring] }, 'the old holes and box go with the old rings');
+  const two = m.withRefined(labels, 1, [{ polygons: [ring] }, { polygons: [ring], holes: [hole] }]);
+  assert.equal(two.length, 3);
+  assert.deepEqual([two[1].polygons.length, two[1].holes], [2, [hole]]);
   assert.deepEqual(m.boxOf({ bbox: [0.1, 0.2, 0.3, 0.4] }).map((v) => Math.round(v * 10) / 10), [0.1, 0.2, 0.4, 0.6]);
   assert.equal(m.boxOf({}), null);
 });

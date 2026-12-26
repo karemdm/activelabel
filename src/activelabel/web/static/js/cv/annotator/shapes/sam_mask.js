@@ -80,34 +80,43 @@ export function dragBox(a, b) {
 export const candidateName = (index, count) => (count === CANDIDATE_NAMES.length ? CANDIDATE_NAMES[index] : 'shapes.sam_mask');
 
 /**
- * The labels with the objects of a mask added, one polygon (and its holes) each, in a class.
- * @param {object[]} labels The labels of the image.
+ * One label of a class for the whole mask: the separate parts of the outline are its polygons (with their holes), so
+ * one click is one object, as a mask is one object in CVAT, and not one object per speck the mask left apart.
  * @param {string} name The class.
  * @param {Array<{polygons: number[][][], holes?: number[][][]}>} objects The objects of the outline.
- * @returns {object[]} The new list (one change: one undo takes them all back).
+ * @returns {Record<string, any>} The label (no `holes` when there are none).
  */
-export function withSamObjects(labels, name, objects) {
-  const added = objects.map((o) => {
-    const label = /** @type {Record<string, any>} */ ({ label: name, bbox: ringsBox(/** @type {any} */ (o.polygons)), polygons: o.polygons });
-    if (o.holes?.length) label.holes = o.holes;
-    return label;
-  });
-  return [...labels, ...added];
+function samLabel(name, objects) {
+  const polygons = objects.flatMap((o) => o.polygons);
+  const holes = objects.flatMap((o) => o.holes ?? []);
+  const label = /** @type {Record<string, any>} */ ({ label: name, bbox: ringsBox(/** @type {any} */ (polygons)), polygons });
+  if (holes.length) label.holes = holes;
+  return label;
 }
 
 /**
- * The labels with a model's suggestion replaced by the objects of a mask (#1674: SAM refines a pre-annotated shape).
- * The new polygons keep the class and the attributes of the suggestion and lose its `model` and `score`: a person
- * made them, so they count as reviewed.
+ * The labels with the mask added as one label of a class.
+ * @param {object[]} labels The labels of the image.
+ * @param {string} name The class.
+ * @param {Array<{polygons: number[][][], holes?: number[][][]}>} objects The objects of the outline.
+ * @returns {object[]} The new list (one change: one undo takes it back); the mask is its last label.
+ */
+export function withSamObjects(labels, name, objects) {
+  return [...labels, samLabel(name, objects)];
+}
+
+/**
+ * The labels with a model's suggestion replaced by the mask (#1674: SAM refines a pre-annotated shape). The new
+ * label keeps the class and the attributes of the suggestion and loses its `model` and `score`: a person made it, so
+ * it counts as reviewed.
  * @param {object[]} labels The labels of the image.
  * @param {number} place The place of the suggestion.
  * @param {Array<{polygons: number[][][], holes?: number[][][]}>} objects The objects of the outline.
- * @returns {object[]} The new list (one change), the objects in the place of the suggestion.
+ * @returns {object[]} The new list (one change), the mask in the place of the suggestion.
  */
 export function withRefined(labels, place, objects) {
   const { score: _score, model: _model, polygons: _rings, holes: _holes, bbox: _box, ...kept } = /** @type {Record<string, any>} */ (labels[place]);
-  const made = withSamObjects([], kept.label, objects).map((lb) => ({ ...kept, ...lb }));
-  return [...labels.slice(0, place), ...made, ...labels.slice(place + 1)];
+  return [...labels.slice(0, place), { ...kept, ...samLabel(kept.label, objects) }, ...labels.slice(place + 1)];
 }
 
 /**

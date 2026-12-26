@@ -65,7 +65,9 @@ test('#1666: the tool prepares the image and the next two, a click asks for cand
   await settle();
   assert.deepEqual(calls[2], ['outline', MASKS[2].mask, 0.004]);
   assert.equal(committed.length, 1, 'one change for all the polygons');
-  assert.equal(committed[0][0].label, 'dog');
+  const [made, place] = committed[0];
+  assert.equal(made.at(-1).label, 'dog');
+  assert.equal(place, made.length - 1, 'the mask, one label, is selected');
   assert.equal(tool.state.points.length, 0, 'the prompt goes once kept');
 });
 
