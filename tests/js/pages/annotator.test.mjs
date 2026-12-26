@@ -375,7 +375,7 @@ test('#1425: in keypoints the poses are edited: H hides the selected point, Dele
   const screen = await initAnnotator();
   await settle();
   assert.equal(root.querySelectorAll('.shape-point').length, 2);
-  assert.deepEqual([...root.querySelectorAll('.shape-tool')].map((b) => b.dataset.tool), ['select', 'point']);
+  assert.deepEqual([...root.querySelectorAll('.shape-tool[data-tool]')].map((b) => b.dataset.tool), ['select', 'point', 'pan']);
   root.querySelector('.shape-point[data-point="1"]').focus();
   press('KeyH', { shiftKey: true });   // Shift + H: H alone hides every shape (#1662)
   await settle();
@@ -405,7 +405,7 @@ test('#1426: in segmentation the polygons are edited: a vertex is deleted and sa
   const screen = await initAnnotator();
   await settle();
   assert.equal(root.querySelectorAll('.shape-poly').length, 1);
-  assert.deepEqual([...root.querySelectorAll('.shape-tool')].map((b) => b.dataset.tool), ['select', 'polygon', 'hole', 'sam', 'brush', 'eraser']);
+  assert.deepEqual([...root.querySelectorAll('.shape-tool[data-tool]')].map((b) => b.dataset.tool), ['select', 'polygon', 'hole', 'sam', 'brush', 'eraser', 'pan']);
   root.querySelector('.shape-poly').focus();
   assert.equal(root.querySelectorAll('.shape-vertex').length, 4);
   root.querySelector('.shape-vertex[data-index="3"]').focus();

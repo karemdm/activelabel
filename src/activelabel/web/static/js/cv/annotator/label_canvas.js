@@ -24,7 +24,7 @@ function createState(onZoom, onFail) {
   const frame = el('div', { class: 'canvas-frame' }, ...layers.values());
   const stage = el('div', { class: 'canvas-stage' }, frame);
   const element = el('div', { class: 'canvas', tabindex: '-1' }, stage);
-  return { onZoom, onFail, picture, layers, frame, stage, element, size: null, view: { zoom: 1, x: 0, y: 0 }, token: 0, pointers: new Map(), gesture: null, panning: false };
+  return { onZoom, onFail, picture, layers, frame, stage, element, size: null, view: { zoom: 1, x: 0, y: 0 }, token: 0, pointers: new Map(), gesture: null, panning: false, held: false, panTool: false };
 }
 
 /**
@@ -132,13 +132,16 @@ function onPanDown(s, event) {
 }
 
 /**
- * Turns the pan mode on or off; the canvas shows a hand while it is on.
+ * Turns the pan mode on or off: while Space is held (`held`) or while the Pan tool is in use (`tool`); the canvas
+ * shows a hand while either is on, so letting Space go keeps the Pan tool.
  * @param {object} s The state.
  * @param {boolean} on Whether a press drags the image.
+ * @param {'held'|'panTool'} [source] Space held (default) or the Pan tool.
  */
-function setPan(s, on) {
-  s.panning = on;
-  s.element.classList.toggle('is-panning', on);
+function setPan(s, on, source = 'held') {
+  s[source] = on;
+  s.panning = s.held || s.panTool;
+  s.element.classList.toggle('is-panning', s.panning);
 }
 
 /**
@@ -233,8 +236,9 @@ function clear(s) {
  * @param {{onZoom?: (zoom: number) => void, onFail?: () => void}} [options] `onZoom` gets the zoom (1 is "fit")
  *   whenever it changes; `onFail` is called when the original could not be read.
  * @returns {{element: HTMLElement, show: Function, clear: Function, preload: Function, zoomBy: Function, fit: Function,
- *   zoom: () => number, layer: (name: string) => HTMLElement|undefined, setPan: (on: boolean) => void}} The canvas
- *   (`setPan`: while on, a press drags the image instead of reaching a tool).
+ *   zoom: () => number, layer: (name: string) => HTMLElement|undefined, setPan: (on: boolean) => void,
+ *   setPanTool: (on: boolean) => void}} The canvas (`setPan`: while Space is held, a press drags the image instead of
+ *   reaching a tool; `setPanTool`: the same while the Pan tool is in use).
  */
 export function createLabelCanvas({ onZoom = () => {}, onFail = () => {} } = {}) {
   const s = createState(onZoom, onFail);
@@ -261,5 +265,6 @@ export function createLabelCanvas({ onZoom = () => {}, onFail = () => {} } = {})
     zoom: () => s.view.zoom,
     layer: (name) => s.layers.get(name),
     setPan: (on) => setPan(s, on),
+    setPanTool: (on) => setPan(s, on, 'panTool'),
   };
 }
