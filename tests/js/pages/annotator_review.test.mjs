@@ -17,7 +17,7 @@ const { initReview, loadReview } = await import('../../../src/activelabel/web/st
 setMessages({
   'review.done_one': '{n} reviewed', 'review.done_other': '{n} reviewed', 'review.above_one': '{n} above', 'review.above_other': '{n} above', 'review.empty': 'Nothing waits.',
   'review.only_types': 'Classification, detection, polygon and keypoints only.', 'review.only_regression': 'Review the suggested values in Images.', 'review.end': 'Nothing more to review in this queue.', 'review.accepted': 'accepted',
-  'review.accept_all': 'Accept all above {score} ({n})', 'annotator.save_saved': 'Saved', 'review.confirm_title': 'Accept?', 'review.confirm_text_one': '{n} at {score} in {images}', 'review.confirm_text_other': '{n} at {score} in {images}', 'review.n_images_one': '{n} image', 'review.n_images_other': '{n} images', 'review.reject_text_one': 'Remove {n} under {score} in {images}', 'review.reject_text_other': 'Remove {n} under {score} in {images}', 'review.reject_title': 'Reject?', 'review.reject_confirm': 'Reject', 'review.reject_below': 'Reject under {score} ({n})', 'review.hide_low': 'Hide',
+  'review.accept_all': 'Accept all above {score} ({n})', 'annotator.save_saved': 'Saved', 'review.confirm_title': 'Accept?', 'review.confirm_text_one': '{n} at {score} in {images}', 'review.confirm_text_other': '{n} at {score} in {images}', 'review.n_images_one': '{n} image', 'review.n_images_other': '{n} images', 'review.reject_text_one': 'Remove {n} under {score} in {images}', 'review.reject_text_other': 'Remove {n} under {score} in {images}', 'review.reject_title': 'Reject?', 'review.reject_confirm': 'Reject', 'review.reject_below': 'Reject under {score} ({n})', 'review.hide_low': 'Hide', 'annotator.state_review_one': '{n} suggestion to review', 'annotator.state_review_other': '{n} suggestions to review', 'review.image_clear': 'Nothing left',
   'review.confirm': 'Accept', 'common.cancel': 'Cancel', 'review.end_cleared_one': '{n} back in Not annotated', 'review.end_cleared_other': '{n} back in Not annotated', 'review.loaded': 'Queue: {n} of {total} images loaded',
 }, 'en');
 const proto = window.HTMLDialogElement.prototype;
@@ -90,6 +90,23 @@ const mount = () => {
 
 /** The place of the image (said once, in the floating bar, #2081) and the progress of the top bar. */
 const place = (root) => `${root.querySelector('.annot-pos-input').value}${root.querySelector('.annot-pos-total').textContent} ${root.querySelector('.annot-progress').textContent}`;   // the position field (#1662)
+
+test('#1669: laid out as in Continuous Learning: the filters on the line of the chips, the strip over the image with the batch buttons, the decision at the end of the row under it', async () => {
+  serve();
+  const root = mount();
+  const screen = await initReview();
+  await settle();
+  const line = root.querySelector('.annot-top .annot-chipline');
+  assert.ok(line.querySelector('.annot-chips') && line.querySelector('.review-bar .review-slider'));
+  const strip = root.querySelector('.annot-stage > .annot-state.review-strip');
+  assert.equal(strip.nextElementSibling.className, 'annot-work', 'the strip sits right over the image');
+  assert.ok(strip.querySelector('.review-actions .review-all') && strip.querySelector('#review-hide-low'));
+  assert.equal(strip.dataset.state, 'review');
+  assert.equal(strip.querySelector('.review-waiting').textContent, '1 suggestion to review');
+  assert.equal(root.querySelector('.annot-toolbar').lastElementChild, root.querySelector('.review-decide'));
+  assert.equal(root.querySelector(':scope > .review-bar'), null, 'no separate band under the header');
+  screen.keys.destroy();
+});
 
 test('#1422: Enter accepts: model and score are cleared through PUT with the revision, the count falls and the next image opens', async () => {
   const server = serve();

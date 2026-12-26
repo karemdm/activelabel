@@ -55,15 +55,18 @@ function choice(label, allText, names, onchange, text = (/** @type {string} */ n
 }
 
 /**
- * The review bar.
+ * The review controls, laid out as in Continuous Learning (#1669): the filters (model, class, minimum confidence) sit
+ * on the line of the status chips; the strip over the image says what waits on it, with "hide under" and the batch
+ * buttons (Reject under, Accept above).
  * @param {{projectId: number|string, models: string[], origins?: Record<string, {arch?: string, version?: number|null, metric?: string|null, value?: number|null}>, classes: string[], threshold: number, hideLow?: boolean,
  *   onModel: (model: string) => void, onClass: (name: string) => void, onThreshold: (value: number) => void,
  *   onAcceptAll: () => void, onRejectBelow?: () => void, onHideLow?: (hide: boolean) => void}} o
  *   The models (named by their origin) and classes to choose from, the threshold now, whether the predictions under it are hidden, and what each
  *   control does.
- * @returns {{element: HTMLElement, setCounts: (above: number, below?: number) => void, setThreshold: (value: number) => void,
+ * @returns {{element: HTMLElement, strip: HTMLElement, setImage: (pending: number) => void, setCounts: (above: number, below?: number) => void, setThreshold: (value: number) => void,
  *   setSuggested: (on: boolean) => void, setWarning: (text: string) => void, setModels: (names: string[], origins?: Record<string, {arch?: string, version?: number|null}>) => string,
- *   setLoaded: (loaded: number, total: number) => void}} The bar and its updates
+ *   setLoaded: (loaded: number, total: number) => void}} The filters (`element`), the strip over the image and their
+ *   updates (`setImage`: the suggestions still waiting on the image now);
  *   (`setCounts`: predictions at or above the threshold and under it, for the texts and the buttons; `setSuggested`: says
  *   the threshold is the one the model's validation suggested, and once said keeps its room when turned off; `setWarning`: the warning about a poor model, '' for none;
  *   `setModels`: the models of a new queue and their origins, keeping the one chosen when it is still there and returning the choice now; `setLoaded`: images of the queue read of all, said until
@@ -90,12 +93,19 @@ export function reviewBar(o) {
   const element = el('div', { class: 'review-bar', role: 'group', 'aria-label': t('review.bar') },
     models,
     classPicker({ id: 'review-class', projectId: o.projectId, label: t('review.class'), allText: t('review.class_all'), classes: () => o.classes, onPick: (name) => o.onClass(name || '') }).node,
-    el('label', { class: 'review-threshold', for: 'review-slider' }, t('review.threshold'), slider, value), suggested, above,
-    el('label', { class: 'review-hide', for: 'review-hide-low' }, hide, t('review.hide_low')), loaded, warning, el('span', { class: 'review-actions' }, below, all));
+    el('label', { class: 'review-threshold', for: 'review-slider' }, t('review.threshold'), slider, value), suggested, above, loaded, warning);
+  const waiting = el('strong', { class: 'review-waiting' });
+  const strip = el('div', { class: 'annot-state review-strip' }, waiting,
+    el('label', { class: 'review-hide', for: 'review-hide-low' }, hide, t('review.hide_low')), el('span', { class: 'review-actions' }, below, all));
   const setThreshold = (/** @type {number} */ next) => { now = next; slider.value = String(next); value.textContent = scoreNum(next); };
   setThreshold(o.threshold);
   return {
     element,
+    strip,
+    setImage(pending) {
+      strip.dataset.state = pending ? 'review' : 'done';
+      waiting.textContent = pending ? tn('annotator.state_review', pending) : t('review.image_clear');
+    },
     setThreshold,
     /* once said, the note keeps its room when the person moves the threshold: the bar does not wrap again under the pointer */
     setSuggested(on) { if (on) suggested.hidden = false; suggested.style.visibility = on ? '' : 'hidden'; },

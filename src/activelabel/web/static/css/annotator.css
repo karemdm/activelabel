@@ -66,7 +66,7 @@ body:has(.annot[data-full]) .app { padding-left: 0; }
 .annot-body > .annot-stage { flex: 1 1 0; }
 /* the queue, the stage and the panel are cards on the page, as in Continuous Learning */
 .annot-queue, .annot-stage, .annot-panel { border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface); overflow: hidden; }
-.annot-body > .annot-panel { flex: 0 0 var(--side-w, 300px); width: var(--side-w, 300px); }
+.annot-body > .annot-panel { flex: 0 0 var(--side-w, clamp(240px, 21vw, 300px)); width: var(--side-w, clamp(240px, 21vw, 300px)); }   /* narrower on a smaller screen, so the row under the image keeps one line */
 
 .annot-queue { flex: 0 0 200px; width: 200px; display: flex; flex-direction: column; min-height: 0; }
 .annot-filter { margin: var(--space-2); }
@@ -104,9 +104,9 @@ body:has(.annot[data-full]) .app { padding-left: 0; }
 .annot-state[data-state="review"] { color: var(--warning-text); background: var(--warning-soft); border-color: transparent; }
 .annot-state-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; opacity: .6; }
 .annot-state-n { color: var(--text-secondary); }
-.annot-toolbar:has(.annot-complete) { flex-wrap: nowrap; justify-content: space-between; column-gap: var(--space-2); }
-.annot-toolbar:has(.annot-complete) > .annot-float { flex: 1 1 auto; min-width: 0; justify-content: flex-start; }
-.annot-complete { flex: none; }
+.annot-toolbar:has(.annot-complete) { justify-content: space-between; column-gap: var(--space-2); }
+.annot-toolbar:has(.annot-complete) > .annot-float { flex: 1 0 auto; max-width: 100%; justify-content: flex-start; }   /* never crushed: the main action takes a line of its own first */
+.annot-complete { flex: none; margin-inline-start: auto; }
 .annot-toolbar { container-type: inline-size; }
 @container (max-width: 640px) { .annot-complete-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }   /* a narrow stage keeps the check, the name stays for screen readers */
 .annot-complete { color: var(--success-text); border-color: currentColor; }

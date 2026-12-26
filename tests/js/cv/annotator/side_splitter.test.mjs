@@ -30,7 +30,8 @@ test('#1661: the arrows, Home, End and a double click move the divider; the widt
   const layout = document.createElement('div');
   const bar = s.createSplitter({ layout });
   assert.equal(bar.element.getAttribute('role'), 'separator');
-  assert.equal(layout.style.getPropertyValue('--side-w'), '300px');
+  assert.equal(layout.style.getPropertyValue('--side-w'), '', 'never moved: the width of the style sheet, narrower on a smaller screen');
+  assert.equal(bar.element.getAttribute('aria-valuenow'), '300');
   key(bar.element, 'End');
   assert.equal(layout.style.getPropertyValue('--side-w'), '520px');
   assert.equal(bar.element.getAttribute('aria-valuenow'), '520');

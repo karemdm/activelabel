@@ -4909,6 +4909,7 @@
   "review.confirm": "Accept",
   "review.threshold_suggested": "suggested by the model",
   "review.hide_low": "Hide under the minimum confidence",
+  "review.image_clear": "Nothing left to review on this image",
   "review.reject_below": "Reject under {score} ({n})",
   "review.none_batch": "No suggestion fits any more: the queue changed.",
   "review.confirm_text_one": "{n} suggestion, in {images}, with a confidence of {score} or more becomes a label you reviewed. Nothing is sent to CVAT.",

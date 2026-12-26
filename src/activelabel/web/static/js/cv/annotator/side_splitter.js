@@ -43,7 +43,8 @@ export function widthForKey(key, width) {
  * @returns {{element: HTMLElement, width: () => number, setWidth: (next: number) => void}} The divider and its width.
  */
 export function createSplitter({ layout, storage = undefined }) {
-  let width = clampWidth(Number(readItem(SIDE_KEY, null, storage) ?? SIDE_WIDTH.default));
+  const kept = readItem(SIDE_KEY, null, storage);
+  let width = clampWidth(Number(kept ?? SIDE_WIDTH.default));
   const element = el('div', {
     class: 'annot-splitter', role: 'separator', tabindex: '0', 'aria-orientation': 'vertical', 'aria-label': t('annotator.resize_panel'),
     'aria-valuemin': String(SIDE_WIDTH.min), 'aria-valuemax': String(SIDE_WIDTH.max), title: t('annotator.resize_panel'),
@@ -67,7 +68,7 @@ export function createSplitter({ layout, storage = undefined }) {
     setWidth(next);
   });
   element.addEventListener('dblclick', () => setWidth(SIDE_WIDTH.default));
-  layout.style.setProperty('--side-w', `${width}px`);
+  if (kept !== null) layout.style.setProperty('--side-w', `${width}px`);   // never moved: the style sheet's width, narrower on a smaller screen
   element.setAttribute('aria-valuenow', String(width));
   return { element, width: () => width, setWidth };
 }

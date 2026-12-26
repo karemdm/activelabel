@@ -87,13 +87,13 @@ function build(root, project, review, scope, back) {
   a.top = topBar({ project: project.name, projectId: project.id, scope, scopeName, onScope: (next) => switchScope(a, next), compare: `/projects/${project.id}#annotations`, onHelp: () => openHelp(a), onRetry: () => a.session.retry(), progress: 'review.progress', done: 'review.done' });
   showShell(project, back);
   a.chips = chipRow({ label: t('annotator.status'), onFilter: (f) => { a.filter = f; drawQueue(a); } });
-  a.top.element.append(a.chips.element);
   a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at), dotOf: reviewDot });
   a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo', go), redo: () => travel(a, 'redo', go), onQueue: () => toggleQueue(a), goTo: (at) => goTo(a, at) });
   a.bar = reviewBar({ projectId: project.id, models: review.models, origins: a.origins, classes: project.classes, threshold: a.threshold, hideLow: a.hideLow, onModel: (m) => chooseModel(a, m), onClass: (c) => { a.label = c; refresh(a); }, onThreshold: (v) => setThreshold(a, v), onAcceptAll: () => batch(a, 'accept'), onRejectBelow: () => batch(a, 'reject'), onHideLow: (on) => setHideLow(a, on) });
   a.bar.setSuggested(!a.kept && Object.keys(a.suggested).length > 0);
   a.bar.setWarning(poorModels(a));
   onLanguage(a.bar.element, () => a.bar.setWarning(poorModels(a)));   // the metric name inside the sentence is not swapped in place
+  a.top.element.append(el('div', { class: 'annot-chipline' }, a.chips.element, a.bar.element));   // the filters on the line of the chips, as in Continuous Learning
   if (project.task === 'segmentation') addSam(a);
   a.decide = decisionBar({ onReject: () => decide(a, 'reject'), onChange: () => setChanging(a, !a.changing), onAccept: () => decide(a, 'accept'), onRefine: a.sam ? () => toggleSam(a, !a.sam.state.on) : undefined });
   a.panel = predictionsPanel({ picker: a.picker.element, onSelect: (place) => { a.selected = place; draw(a); }, onAccept: (place) => decide(a, 'accept', { places: [place] }), onReject: (place) => decide(a, 'reject', { places: [place] }) });
@@ -103,11 +103,11 @@ function build(root, project, review, scope, back) {
   a.end = el('div', { class: 'review-end', hidden: true }, el('p', {}, t('review.end')), a.endCleared, el('a', { class: 'btn primary', href: back }, t('review.end_back')));
   a.meta = el('div', { class: 'annot-meta' });
   a.announce = el('p', { class: 'sr-only', role: 'status', 'aria-live': 'polite' });   // H and O say what they did
-  const stage = stageSection({ head: [a.meta], canvas: [a.canvas.element, a.announce, a.shapes.notice, a.shapes.status ?? null, a.end], bar: [a.decide.element, a.float.element] });
+  const stage = stageSection({ head: [a.meta], strip: a.bar.strip, canvas: [a.canvas.element, a.announce, a.shapes.notice, a.shapes.status ?? null, a.end], bar: [a.float.element, a.decide.element] });   // the decision ends the row, as Mark as complete
   root.removeAttribute('aria-busy');
   root.classList.add('annot-review');
   root.classList.toggle('hide-low', a.hideLow);
-  fill(root, a.top.element, a.bar.element, a.notice, el('div', { class: 'annot-body' }, a.queue.element, stage, a.panel.element), bottomBar((where) => goBy(a, where)));
+  fill(root, a.top.element, a.notice, el('div', { class: 'annot-body' }, a.queue.element, stage, a.panel.element), bottomBar((where) => goBy(a, where)));
   a.toggleFull = mountFullscreen({ root, button: a.float.full });
   a.float.setUndo(false, false);
   refreshUnsent(a);
@@ -244,7 +244,9 @@ function draw(a) {
   a.panel.render(a.labels, classes, a.threshold, a.selected, a.project.class_colors, a.origins);
   const item = a.items[a.at];
   a.shapes.show(a.labels, { key: item?.id ?? null, size: item?.width ? item : null, selected: a.selected });
-  a.decide.setEnabled(pendingIndexes(a.labels).length > 0);
+  const pending = pendingIndexes(a.labels).length;
+  a.decide.setEnabled(pending > 0);
+  a.bar.setImage(pending);
 }
 
 /** A box selected on the canvas (a click, or the focus): the panel follows, and the keys of the shape. */
