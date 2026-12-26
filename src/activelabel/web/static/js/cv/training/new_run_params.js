@@ -116,9 +116,36 @@ const ULTRALYTICS_NOTES = { accumulate: 'tr.ph.accumulate_ultralytics', determin
  * @returns {string} The help.
  */
 function helpText(state, spec) {
+  if (spec.name === 'augmentation' && isRegression(state)) return t('tr.ph.augmentation_regression');
   const base = tr(`tr.ph.${spec.name}`, spec.help || '');
   const note = ULTRALYTICS_NOTES[spec.name];
   return note && state.modelNow().family === 'ultralytics' ? `${base} ${t(note)}` : base;
+}
+
+/** Whether the project is a regression one, whose targets some techniques change (#2846).
+ * @param {NewRunState} state The state of the dialog.
+ * @returns {boolean} True for a regression project.
+ */
+function isRegression(state) {
+  return state.env?.ctx?.project?.task === 'regression';
+}
+
+/** In a regression project, what each technique can change in a target, by the key of the words (#2846). */
+const REGRESSION_EFFECTS = {
+  hflip: 'tr.aug_reg.mirror', vflip: 'tr.aug_reg.mirror', rotation: 'tr.aug_reg.rotation',
+  color_jitter: 'tr.aug_reg.colour', grayscale: 'tr.aug_reg.colour', blur: 'tr.aug_reg.blur',
+};
+
+/**
+ * The warning of a regression project with techniques chosen: what each one changes in the targets (#2846).
+ * @param {NewRunState} state The state of the dialog.
+ * @returns {string} The warning, or an empty text when no chosen technique changes a target.
+ */
+export function regressionWarning(state) {
+  if (!isRegression(state)) return '';
+  const list = augEntries(state).filter((e) => REGRESSION_EFFECTS[e.name])
+    .map((e) => `${tr(`tr.aug.${e.name}`, e.name)} (${t(REGRESSION_EFFECTS[e.name])})`);
+  return list.length ? t('tr.aug_reg_warn', { list: list.join(', ') }) : '';
 }
 
 /** The kinds of project whose annotations are boxes (the rotation of an image turns each one into its enclosing box). */
@@ -132,6 +159,8 @@ const BOX_TASKS = ['detection', 'keypoints'];
  */
 function augHelpText(state, tq) {
   const base = tr(`tr.augh.${tq.name}`, tq.help || '');
+  const effect = isRegression(state) && REGRESSION_EFFECTS[tq.name];
+  if (effect) return `${base} ${t('tr.aug_reg_changes', { what: t(effect) })}`;
   return tq.name === 'rotation' && BOX_TASKS.includes(state.env.ctx.project.task) ? `${base} ${t('tr.augh.rotation_boxes')}` : base;
 }
 
@@ -289,8 +318,10 @@ function drawAug(state) {
   const kind = state.augKind();
   state.augBox.hidden = !kind.techniques.length || state.augLevels().length !== 1;
   if (state.augBox.hidden) { fill(state.augBox); return; }
+  const warning = regressionWarning(state);
   fill(state.augBox, el('legend', null, t('tr.aug_title')),
     el('p', { class: 'hint' }, augEntries(state).length ? t('tr.aug_help') : t('tr.aug_none')),
+    warning ? el('p', { class: 'hint tr-aug-warn', id: 'tr-aug-reg-warn', role: 'status' }, warning) : null,
     el('div', { class: 'tr-aug-list' }, ...kind.techniques.map((tq) => augItem(state, tq))),
     drawPreview(state, () => augEntries(state)));
 }

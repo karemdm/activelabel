@@ -116,3 +116,12 @@ def test_timm_offers_its_classification_families_under_its_own_ids():
     assert eva.default == eva.min == eva.max == 448  # fixed position embeddings
     fastvit = get_model("fastvit_t8").param("image_size")
     assert fastvit.default == 256 and fastvit.min < 256
+
+
+def test_regression_models_start_without_augmentation():
+    """#2846: every preset changes some targets: regression starts at none, its classifier at light."""
+    regression = registry.models_for("regression")
+    assert regression
+    assert {m.param("augmentation").default for m in regression} == {"none"}
+    assert get_model("resnet18").param("augmentation").default == "light"
+    assert get_model("reg_resnet18").param("lr").default == get_model("resnet18").param("lr").default

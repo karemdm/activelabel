@@ -8,7 +8,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { readParam, fieldText, augEntries, carryValues, relocalize, syncAug, valueText } = await import('../../../../src/activelabel/web/static/js/cv/training/new_run_params.js');
+const { readParam, fieldText, augEntries, carryValues, relocalize, syncAug, valueText, regressionWarning } = await import('../../../../src/activelabel/web/static/js/cv/training/new_run_params.js');
 const en = JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
 setMessages(en, 'en');
 
@@ -151,4 +151,25 @@ test('#2295: a decimal setting of a technique writes and reads the decimal sign 
     const kernel = /** @type {HTMLInputElement} */ (s.augBox.querySelector('#tr-aug-blur-kernel'));
     assert.equal(kernel.type, 'number', 'a whole number keeps the number field');
   } finally { setMessages(en, 'en'); document.body.replaceChildren(); }
+});
+
+test('#2846: in a regression project each technique says what it changes in the targets, with a warning when chosen', () => {
+  const tech = (name) => ({ name, help: '', conflicts: [], params: [] });
+  const s = {
+    ...augState(), env: { projectId: 1, ctx: { project: { task: 'regression' } } },
+    augKind: () => ({ techniques: [tech('hflip'), tech('color_jitter'), tech('blur')] }),
+  };
+  s.st.aug = {};
+  syncAug(s);
+  assert.equal(s.augBox.querySelector('#tr-aug-reg-warn'), null, 'nothing chosen, nothing to warn');
+  assert.match(s.augBox.querySelector('#tr-aug-hflip-hint').textContent, /position and direction/);
+  assert.match(s.augBox.querySelector('#tr-aug-color_jitter-hint').textContent, /brightness, contrast and color/);
+  const flip = /** @type {HTMLInputElement} */ (s.augBox.querySelector('#tr-aug-hflip'));
+  flip.checked = true;
+  flip.dispatchEvent(new Event('change'));
+  const warn = s.augBox.querySelector('#tr-aug-reg-warn');
+  assert.equal(warn.textContent, en['tr.aug_reg_warn'].replace('{list}', `${en['tr.aug.hflip']} (${en['tr.aug_reg.mirror']})`));
+  assert.equal(s.st.augLevel, 'custom');
+  assert.equal(regressionWarning({ ...s, env: { ctx: { project: { task: 'classification' } } } }), '', 'only regression warns');
+  document.body.replaceChildren();
 });
