@@ -322,7 +322,7 @@ def confusable_classes(project_id: int, state: AppState = STATE) -> dict[str, An
 @router.get("/projects/{project_id}/curation/similarity/similar-groups")
 def similar_image_groups(
     project_id: int,
-    distance: float | None = None,
+    distance: float | None = Query(None, allow_inf_nan=False),
     offset: int = Query(0, ge=0),
     limit: int = Query(similar.PAGE, ge=1, le=100),
     state: AppState = STATE,
