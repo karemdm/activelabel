@@ -128,7 +128,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             except migrations.WorkspaceNewer as exc:
                 print(translate(f"error.{exc.code}", settings.language, **exc.params), file=sys.stderr)
                 return 1
-            print(f"activelabel: {url}", file=sys.stderr)
+            print(f"activelabel: starting at {url}", file=sys.stderr)  # before the start-up work
             token = new_token() if needs_token(args.host) else None
             if token:
                 _say_token(args.host, args.port, token)
