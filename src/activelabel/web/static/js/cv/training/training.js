@@ -145,7 +145,7 @@ function followRunAddress(state) {
   }
 }
 /**
- * Reads the training catalog of the project's task once and returns it.
+ * Reads the training catalogue of the project's task once and returns it.
  *
  * @param {TrainingState} state The panel's state.
  */

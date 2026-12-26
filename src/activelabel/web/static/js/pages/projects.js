@@ -194,7 +194,7 @@ const isPhone = () => typeof matchMedia === 'function' && matchMedia(PHONE_QUERY
  * page only): the counts give the first steps; `details` (see `progressOf`) the versions, trainings and models.
  * @param {object} p The project, as GET /projects gives it.
  * @param {{datasetCount?: number, runCount?: number, runActive?: number, modelCount?: number}} [details] What
- *   was read of the project's last three steps (`runCount` is the finished runs: a failed or canceled one is not a training done).
+ *   was read of the project's last three steps (`runCount` is the finished runs: a failed or cancelled one is not a training done).
  * @returns {Array<{step: string, state: 'done'|'attention'|'busy'|'todo'}>} The steps in order.
  */
 export function projectSteps(p, details = {}) {

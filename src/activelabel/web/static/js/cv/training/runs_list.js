@@ -158,7 +158,7 @@ const STATS_FROM = 3;
 
 /**
  * Draws the figures above the runs: the best result (one metric for all runs), how many runs and how long they
- * trained (#866). The model of the best run is named only when the catalog knows it (#1772).
+ * trained (#866). The model of the best run is named only when the catalogue knows it (#1772).
  *
  * @param {TrainingState} state The panel's state; `statsSig` is set.
  * @returns {void}

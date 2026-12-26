@@ -78,7 +78,7 @@ const lightboxPositionText = (offset, index, count, total) => {
  *   filter the grid had when it opened; with it the window goes on past the page, `size` images at a time (#851).
  * @param {number} [options.size] The images of one page of `fetchPage`.
  * @param {boolean} [options.gallery] Opened from the Images gallery (#2516): the image shown is in the address (Back
- *   closes the window, F5 reopens the image) and an image not analyzed links to Curation.
+ *   closes the window, F5 reopens the image) and an image not analysed links to Curation.
  * @param {number|null} [options.evaluation] The model whose worst images these are (#2545): the window draws what its
  *   evaluation found on each image (right, false positive, missed) instead of the annotations.
  * @param {(shown: {position: number, id: string}) => void} [options.onClose] Gets the position and id of the image
@@ -241,7 +241,7 @@ function analyzeLink() {
  *  uniqueness and its metrics; each title only when there is something under it.
  *  @param {*} img The image shown.
  *  @param {Array<[string, number]>} metrics Its metrics that are numbers.
- *  @param {boolean} gallery Whether the window was opened from the gallery (an image not analyzed links to Curation).
+ *  @param {boolean} gallery Whether the window was opened from the gallery (an image not analysed links to Curation).
  *  @returns {Array<HTMLElement|null>} The titles and their content, in order (null for what is left out). */
 function factsOf(img, metrics, gallery) {
   return [

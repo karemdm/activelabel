@@ -44,9 +44,9 @@ function boxOf(bbox) {
 /** The shapes to draw for the labels of one image (the API's `labels`), in percent of the image: `kind` is
  *  `box`, `polygon`, `keypoints` or `class` (a class of the whole image); regression values are not drawn.
  *  A label with a `score` is a pre-annotation (`pre`). `bbox` is `{x, y, w, h}`, `rings` lists of `[x, y]`, `points`
- *  `{x, y, v, name?}` (v: 1 hidden, 2 visible; points not labeled, v 0, are left out; `name` when the project names
+ *  `{x, y, v, name?}` (v: 1 hidden, 2 visible; points not labelled, v 0, are left out; `name` when the project names
  *  its points) and `lines` of a keypoints shape `{from: {x, y}, to: {x, y}}`: the project's skeleton lines whose two
- *  points are both labeled (#315). `schema` is the project's `{names, skeleton}` (the API's `keypoints`). Each shape
+ *  points are both labelled (#315). `schema` is the project's `{names, skeleton}` (the API's `keypoints`). Each shape
  *  has the `values` of the project's label attributes for its class (#702, see `labelValues`; empty without any) and the
  *  colour of its class (#1503, see `classColour`): `colour` for the photo (the dark variant), `swatch` for the legend.
  *  `colors` is the project's `class_colors`. */

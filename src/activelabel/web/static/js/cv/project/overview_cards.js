@@ -159,7 +159,7 @@ export function healthCard(s, project, showTab) {
  * The curation card: the images with each kind of problem (only the kinds that have any), or a short line while
  * the images are not analysed or have no problem.
  * @param {object|null} s The answer of /summary, or null while it is not read.
- * @param {object} counts The counts of the project (active, analyzed, with_issues).
+ * @param {object} counts The counts of the project (active, analysed, with_issues).
  * @param {(step: string) => void} showTab Opens a step.
  * @returns {HTMLElement} The card.
  */
@@ -180,7 +180,7 @@ export function curationCard(s, counts, showTab) {
 }
 
 /**
- * The two numbers on top of the curation card, as the health card has its own: the images analyzed (with the excluded
+ * The two numbers on top of the curation card, as the health card has its own: the images analysed (with the excluded
  * ones noted) and the share of them without a problem.
  * @param {object} s The answer of /summary.
  * @param {object} counts The counts of the project (`with_issues`).
@@ -358,7 +358,7 @@ function runState(r) {
  * @param {object} counts The counts of the project (active).
  * @param {(step: string) => void} showTab Opens a step.
  * @param {object[]|null} [metrics] The metrics per epoch of the run shown, when read.
- * @param {string} [modelLabel] The name of its model in the catalog, when read (else its id).
+ * @param {string} [modelLabel] The name of its model in the catalogue, when read (else its id).
  * @param {number} [total] How many runs the project has (the list may be one page of them).
  * @returns {HTMLElement} The card.
  */
