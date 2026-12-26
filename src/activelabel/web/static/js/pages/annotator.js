@@ -157,8 +157,8 @@ function build(root, project, queue, scope, back) {
   a.chips = chipRow({ label: t('annotator.status'), onFilter: (f) => setFilter(a, f) });
   a.top.element.append(a.chips.element);
   a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at) });
-  a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo'), redo: () => travel(a, 'redo'), onQueue: () => toggleQueue(a), goTo: (at) => goTo(a, at) });
-  a.list = a.shapes ? createShapeList({ colorOf: (name) => classColour(project, name).color, onSelect: (place) => selectRow(a, place), onDelete: (place) => { a.shapes.select(place); if (a.shapes.removePose) a.shapes.removePose(); else a.shapes.remove(); }, onEye: (place, alone) => pressEye(a, place, alone), onEyeAll: () => a.view?.toggleHidden() }) : null;
+  a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo'), redo: () => travel(a, 'redo'), onQueue: () => toggleQueue(a), goTo: (at) => goTo(a, at), rail: a.tools?.element, edit: a.shapes ? { duplicate: () => { a.shapes.duplicate(); }, remove: () => removeSelected(a), whole: Boolean(a.shapes.removePose) } : undefined });
+  a.list = a.shapes ? createShapeList({ colorOf: (name) => classColour(project, name).color, onSelect: (place) => selectRow(a, place), onDelete: (place) => { a.shapes.select(place); removeSelected(a); }, onEye: (place, alone) => pressEye(a, place, alone), onEyeAll: () => a.view?.toggleHidden() }) : null;
   a.hide = a.list ? createShapeVisibility(a.list.element) : null;
   const onAdvance = (/** @type {boolean} */ on) => { a.advance = on; writeItem(ADVANCE_KEY, on ? 'on' : 'off'); };   // a class picked for a shape never moves on; Mark as complete does
   a.panel = sidePanel({ picker: a.picker.element, advance: a.advance, onAdvance, shapes: a.list ?? undefined });
@@ -250,6 +250,7 @@ function pickTool(a, id) {
 function drawShapes(a) {
   if (!a.list) return;
   const item = a.items[a.at];
+  a.float?.setSelection(a.shapes.selected() !== null && a.shapes.editable());
   const rows = shapeRows(a.project.task, a.shapes.labels(), item?.width ? item : null);
   a.hide.sync(`${item?.id ?? ''}|${a.shapes.labels().length}`, rows);   // another image or a shape added or removed: every shape shown again
   a.list.update(rows, a.shapes.selected(), { hidden: a.hide.places(), all: a.view?.hidden() ?? false });
@@ -305,6 +306,12 @@ function selectBox(a, place) {
   if (place === null) return;
   a.cls = a.shapes.labels()[place]?.label ?? a.cls;
   a.picker.setCurrent(a.shapes.labels()[place]?.label ?? null);
+}
+
+/** Deletes the selected shape: the whole pose or polygon where one point or vertex could be meant (the list, the bar). */
+function removeSelected(a) {
+  if (a.shapes.removePose) a.shapes.removePose();
+  else a.shapes.remove();
 }
 
 /** Shows the labels of the image now: its boxes (detection) or its class. */

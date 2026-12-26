@@ -44,7 +44,8 @@ export function stateStrip() {
 }
 
 /**
- * The main action at the end of the row under the image.
+ * The main action at the end of the row under the image. It keeps a word at every width: a narrow row shows the
+ * short one.
  * @param {() => void} onComplete What it does (the page saves the image with no objects and opens the next one).
  * @returns {{element: HTMLButtonElement, set: (state: ImageState, ready?: boolean) => void}} The button and its update:
  *   it marks an image still to label once its labels are read (`ready`); a complete one says so, one with suggestions
@@ -52,13 +53,15 @@ export function stateStrip() {
  */
 export function completeButton(onComplete) {
   const text = el('span', { class: 'annot-complete-text' }, t('annotator.complete'));
-  const element = /** @type {HTMLButtonElement} */ (el('button', { type: 'button', class: 'btn small annot-complete', 'aria-keyshortcuts': 'Control+Enter', onclick: onComplete }, icon('check', 16), text));
+  const short = el('span', { class: 'annot-complete-short' }, t('annotator.complete_short'));   // a narrow row shows the short word, as in Continuous Learning
+  const element = /** @type {HTMLButtonElement} */ (el('button', { type: 'button', class: 'btn small annot-complete', 'aria-keyshortcuts': 'Control+Enter', onclick: onComplete }, icon('check', 16), text, short));
   return {
     element,
     set(state, ready = true) {
       element.disabled = state !== 'todo' || !ready;
       element.dataset.state = state;
       text.textContent = t(state === 'done' ? 'annotator.state_done' : 'annotator.complete');
+      short.textContent = t(state === 'done' ? 'annotator.state_done' : 'annotator.complete_short');
       element.title = t({ todo: 'annotator.complete_named', done: 'annotator.complete_done', review: 'annotator.complete_review' }[state]);
     },
   };
