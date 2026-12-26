@@ -27,7 +27,8 @@ import { mountFullscreen } from '../cv/annotator/fullscreen.js';
 import { createViewKeys } from '../cv/annotator/view_keys.js';
 import { bottomBar, conflictNotice, floatBar, queueList, showImageName, stageSection, topBar } from '../cv/annotator/annotator_view.js';
 import { showShell } from '../cv/annotator/annotator_shell.js';
-import { aboveCount, acceptLabels, acceptPlaces, belowCount, HIDE_LOW_KEY, moveScores, nextPending, pendingIndexes, predictionsOf, rejectLabels, REVIEW_FILTERS, reviewCounts, reviewDot, reviewPath, rowsOf, savedThreshold, scoreTable, suggestedThreshold, thresholdKey, withMode } from '../cv/annotator/review_queue.js';
+import { chipRow, withFilter } from '../cv/annotator/annotator_chips.js';
+import { aboveCount, acceptLabels, acceptPlaces, belowCount, HIDE_LOW_KEY, moveScores, nextPending, pendingIndexes, predictionsOf, rejectLabels, REVIEW_FILTERS, reviewCounts, reviewDot, reviewPath, rowsOf, savedThreshold, scoreTable, suggestedThreshold, thresholdKey } from '../cv/annotator/review_queue.js';
 import { decisionBar, predictionsPanel, reviewBar, reviewLook } from '../cv/annotator/review_view.js';
 import { qualityWarnings } from '../cv/common/model_quality.js';
 import { createPointEditor } from '../cv/annotator/shapes/point_editor.js';
@@ -83,9 +84,11 @@ function build(root, project, review, scope, back) {
   const editor = { canvas: a.canvas, classes: project.classes, colors: () => project.class_colors, onChange: (/** @type {any[]} */ labels, /** @type {string|null} */ id) => edit(a, labels, id), onSelect: (/** @type {number|null} */ place) => selectFromCanvas(a, place), look: (/** @type {any} */ lb) => reviewLook(lb, a.threshold) };
   a.shapes = editorOf(project, editor);
   a.picker = createClassPicker({ classes: project.classes, colors: project.class_colors, recent: readRecent(String(project.id)), dark: true, onPick: (name) => changeTo(a, name), onEscape: () => setChanging(a, false) });
-  a.top = topBar({ project: project.name, projectId: project.id, scope, scopeName, onScope: (next) => switchScope(a, next), compare: `/projects/${project.id}#annotations`, onHelp: () => openHelp(a), onRetry: () => a.session.retry(), progress: 'review.progress', done: 'review.done', mode: 'review', pending: review.items.length, modeHref: (to) => withMode(location.href, to) });
+  a.top = topBar({ project: project.name, projectId: project.id, scope, scopeName, onScope: (next) => switchScope(a, next), compare: `/projects/${project.id}#annotations`, onHelp: () => openHelp(a), onRetry: () => a.session.retry(), progress: 'review.progress', done: 'review.done' });
   showShell(project, back);
-  a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at), onFilter: (f) => { a.filter = f; drawQueue(a); }, filters: REVIEW_FILTERS, filterText: (f) => t(f === 'todo' ? 'review.filter_todo' : 'review.filter_all'), dotOf: reviewDot });
+  a.chips = chipRow({ label: t('annotator.status'), onFilter: (f) => { a.filter = f; drawQueue(a); } });
+  a.top.element.append(a.chips.element);
+  a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at), dotOf: reviewDot });
   a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo', go), redo: () => travel(a, 'redo', go), onQueue: () => toggleQueue(a), goTo: (at) => goTo(a, at) });
   a.bar = reviewBar({ projectId: project.id, models: review.models, origins: a.origins, classes: project.classes, threshold: a.threshold, hideLow: a.hideLow, onModel: (m) => chooseModel(a, m), onClass: (c) => { a.label = c; refresh(a); }, onThreshold: (v) => setThreshold(a, v), onAcceptAll: () => batch(a, 'accept'), onRejectBelow: () => batch(a, 'reject'), onHideLow: (on) => setHideLow(a, on) });
   a.bar.setSuggested(!a.kept && Object.keys(a.suggested).length > 0);
@@ -104,7 +107,7 @@ function build(root, project, review, scope, back) {
   root.removeAttribute('aria-busy');
   root.classList.add('annot-review');
   root.classList.toggle('hide-low', a.hideLow);
-  fill(root, a.top.element, a.bar.element, a.notice, el('main', { class: 'annot-body' }, a.queue.element, stage, a.panel.element), bottomBar((where) => goBy(a, where)));
+  fill(root, a.top.element, a.bar.element, a.notice, el('div', { class: 'annot-body' }, a.queue.element, stage, a.panel.element), bottomBar((where) => goBy(a, where)));
   a.toggleFull = mountFullscreen({ root, button: a.float.full });
   a.float.setUndo(false, false);
   refreshUnsent(a);
@@ -192,6 +195,19 @@ function refresh(a) {
 }
 
 /**
+ * Draws the status chips, as Continuous Learning: Not annotated and Annotated open the annotate screen with that filter,
+ * Review is the screen on view; then the filters of this queue, Not reviewed and All.
+ * @param {any} a The state of the screen.
+ * @param {number} waiting The images still waiting for review.
+ */
+function drawChips(a, waiting) {
+  a.chips.update([
+    [{ id: 'label-todo', text: t('annotator.filter_todo'), href: withFilter(location.href, 'todo') }, { id: 'review', text: t('annotator.chip_review'), count: waiting, current: true }, { id: 'label-done', text: t('annotator.filter_done'), href: withFilter(location.href, 'done') }],
+    REVIEW_FILTERS.map((id) => ({ id, text: t(id === 'todo' ? 'review.filter_todo' : 'review.filter_all'), count: id === 'todo' ? waiting : a.total, pressed: a.filter === id })),
+  ]);
+}
+
+/**
  * Redraws the queue list and the progress (images reviewed of the images the screen opened with, read or not yet).
  * An image whose suggestions were all rejected is back in "Not annotated" (#1808): it no longer waits, but it is not
  * counted as reviewed, and the end of the queue says how many went back (#2770).
@@ -199,7 +215,7 @@ function refresh(a) {
 function drawQueue(a) {
   const { reviewed, cleared } = reviewCounts(a.items);
   a.queue.render(a.items, rowsOf(a.items, a.filter), a.at, a.failed);
-  a.top.setPending(a.total - reviewed - cleared);
+  drawChips(a, a.total - reviewed - cleared);
   a.top.setProgress(a.at, a.total, reviewed);
   a.endCleared.textContent = cleared ? tn('review.end_cleared', cleared) : '';
   a.endCleared.hidden = !cleared;

@@ -26,6 +26,21 @@ body:has(.annot[data-full]) .app { padding-left: 0; }
    of its own); on a narrower screen it wraps to a second row instead of cutting the save state, the CVAT chip or the menu */
 .annot-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-height: 52px; padding: var(--space-2) var(--space-3) 0; min-width: 0; }
 .annot-title { margin: 0; font-size: var(--text-xl); font-weight: 600; line-height: 1.2; color: var(--text-primary); white-space: nowrap; }
+/* the status chips, as Continuous Learning: a row of their own under the header (joined groups, the one on view
+   marked); they replace the filter menu of the queue and the "Annotate | Review" switch */
+.annot-chips { flex: 1 0 100%; order: 10; display: flex; flex-wrap: wrap; gap: var(--space-2); padding-bottom: var(--space-1); }
+.annot-chip-group { display: inline-flex; }
+.annot-chip { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 32px; padding: 0 var(--space-3); border: 1px solid var(--border-control); background: var(--bg-surface); color: var(--text-primary); font: inherit; font-size: var(--text-sm); text-decoration: none; white-space: nowrap; cursor: pointer; }
+.annot-chip-group .annot-chip + .annot-chip { margin-left: -1px; }
+.annot-chip-group .annot-chip:first-child { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
+.annot-chip-group .annot-chip:last-child { border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+.annot-chip-group .annot-chip:only-child { border-radius: var(--radius-sm); }
+.annot-chip:hover { background: var(--bg-hover); }
+.annot-chip.is-on { position: relative; background: var(--accent-soft); border-color: var(--accent); color: var(--accent-text); }
+.annot-chip[aria-disabled="true"] { color: var(--text-disabled); cursor: default; background: var(--bg-surface); }
+.annot-chip-n { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.annot-chip.is-on .annot-chip-n { color: inherit; }
+.annot-chip[aria-disabled="true"] .annot-chip-n { color: inherit; }
 .annot-crumb { flex: 0 1 auto; display: flex; align-items: center; gap: var(--space-1); min-width: min-content; white-space: nowrap; font-size: var(--text-sm); color: var(--text-secondary); }
 /* the queue: a task picker and, for a task of several jobs, a job picker (#1701); the crumb does not clip their lists */
 .annot-scope { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; }
@@ -55,6 +70,7 @@ body:has(.annot[data-full]) .app { padding-left: 0; }
 
 .annot-queue { flex: 0 0 200px; width: 200px; display: flex; flex-direction: column; min-height: 0; }
 .annot-filter { margin: var(--space-2); }
+.annot-queue-none { margin: 0; padding: var(--space-3); color: var(--text-secondary); font-size: var(--text-sm); }
 .annot-rows { list-style: none; margin: 0; padding: 0 0 var(--space-2); overflow-y: auto; min-height: 0; }
 .annot-row { display: grid; grid-template-columns: 56px minmax(0, 1fr) 8px; align-items: center; gap: var(--space-2); width: 100%; padding: var(--space-1) var(--space-2); border: 0; background: transparent; color: var(--text-primary); text-align: left; cursor: pointer; font-variant-numeric: tabular-nums; font-size: var(--text-sm); }
 .annot-row:hover { background: var(--bg-hover); }

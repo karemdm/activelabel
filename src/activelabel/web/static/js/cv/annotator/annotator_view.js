@@ -118,7 +118,7 @@ export function topBar(o) {
 
 /**
  * The queue list with its filter.
- * @param {{thumb: (id: string) => string, onPick: (at: number) => void, onFilter: (filter: string) => void,
+ * @param {{thumb: (id: string) => string, onPick: (at: number) => void, onFilter?: (filter: string) => void,
  *   filters?: string[], filterText?: (filter: string) => string, dotOf?: (item: any) => [string, string]}} o The thumbnail address of an image, and what
  *   a row and the filter do (`filters` and `filterText`: the filters of the menu and their texts,
  *   `dotOf`: the class of an image's dot and the key of its text; the labelling ones by default).
@@ -126,10 +126,12 @@ export function topBar(o) {
  *   failed: Set<string>) => void}} The list and its redraw (`rows`: the places the filter keeps).
  */
 export function queueList(o) {
-  const select = el('select', { class: 'annot-filter', 'aria-label': t('annotator.filter'), onchange: () => { o.onFilter(select.value); select.blur(); } },
-    ...(o.filters ?? FILTERS).map((f) => el('option', { value: f }, (o.filterText ?? ((x) => t(`annotator.filter_${x}`)))(f))));
+  const onFilter = o.onFilter;   // the screens filter with the status chips (annotator_chips.js); the menu stays for a list without them
+  const select = onFilter ? el('select', { class: 'annot-filter', 'aria-label': t('annotator.filter'), onchange: () => { onFilter(select.value); select.blur(); } },
+    ...(o.filters ?? FILTERS).map((f) => el('option', { value: f }, (o.filterText ?? ((x) => t(`annotator.filter_${x}`)))(f)))) : null;
   const list = el('ol', { class: 'annot-rows' });
-  const element = el('aside', { class: 'annot-queue', id: 'annot-queue', 'aria-label': t('annotator.queue') }, select, list);
+  const none = el('p', { class: 'annot-queue-none', hidden: true }, t('annotator.queue_none'));
+  const element = el('aside', { class: 'annot-queue', id: 'annot-queue', 'aria-label': t('annotator.queue') }, select, none, list);
   /** @type {QueueView} */
   const view = { o, list, items: [], rows: [], at: -1, failed: new Set(), rowPx: ROW_PX };
   list.addEventListener('scroll', () => drawWindow(view), { passive: true });
@@ -139,6 +141,7 @@ export function queueList(o) {
     element,
     render(items, rows, at, failed) {
       Object.assign(view, { items, rows, at, failed });
+      none.hidden = rows.length > 0 || items.length === 0;   // a filter that keeps no image says so
       showCurrent(view);
       drawWindow(view);
     },
