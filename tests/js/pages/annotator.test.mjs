@@ -17,6 +17,7 @@ const { setMessages } = await import('../../../src/activelabel/web/static/js/she
 const { initAnnotator, scopeName, suggestionAt, ADVANCE_KEY, NAMES_KEY } = await import('../../../src/activelabel/web/static/js/pages/annotator.js');
 
 setMessages({
+  'annotator.state_class_is': 'Labeled as', 'annotator.state_class_none': 'No class yet. Pick one.', 'annotator.state_class_pick': 'Pick the class to confirm',
   'tasks.job_name': 'Job {n}',
   'annotator.scope_all': 'All images', 'annotator.scope_ids_one': '{n} selected image', 'annotator.scope_ids_other': '{n} selected images', 'annotator.scope_task': 'Task {n}', 'annotator.scope_job': 'Job {n}', 'annotator.done_one': '{n} labeled', 'annotator.done_other': '{n} labeled',
   'annotator.save_saved': 'Saved', 'annotator.only_types': 'Classification, detection, polygon and keypoints only.', 'annotator.only_regression': 'Set the values in Images.', 'annotator.open_images': 'Open Images', 'annotator.empty': 'This queue has no images.', 'annotator.conflict': 'Changed elsewhere.', 'annotator.conflict_named': '{name} changed elsewhere and was not saved.',
@@ -105,7 +106,7 @@ test('#1419: a number key saves the class through PUT with the revision, the pro
   assert.equal(server.calls.filter((c) => c.includes('cvat') && !c.startsWith('GET ')).length, 0, 'nothing is sent to CVAT');
   press('ArrowLeft');
   await settle();
-  assert.match(root.querySelector('.annot-tag').textContent, /dog/);
+  assert.match(root.querySelector('.annot-state').textContent, /dog/);
   press('KeyZ', { ctrlKey: true, key: 'z' });
   await settle();
   assert.deepEqual(server.labels.a.labels, [], 'Undo puts the labels back');
@@ -150,7 +151,7 @@ test('#2061: a new image is announced once with its name, place and class; the s
   const live = root.querySelector('.annot-stage p[role="status"]');
   assert.equal(live.textContent, 'a.png, 1 of 3, no class');
   assert.equal(document.title, 'a.png · Pets · ActiveLabel');
-  assert.equal(root.querySelector('.annot-tag').getAttribute('aria-live'), null);
+  assert.equal(root.querySelector('.annot-state').getAttribute('aria-live'), null);
   assert.equal(root.querySelector('.annot-save').getAttribute('aria-live'), null);
   press('Digit2');
   await settle();
@@ -176,7 +177,7 @@ test('#1419: a revision conflict shows the notice and overwrites nothing', async
   root.querySelector('.annot-reload').click();
   await settle();
   assert.equal(root.querySelector('.annot-notice').hidden, true);
-  assert.match(root.querySelector('.annot-tag').textContent, /cat/);
+  assert.match(root.querySelector('.annot-state').textContent, /cat/);
   screen.keys.destroy();
 });
 
@@ -205,7 +206,7 @@ test('#1668: a conflict asks what stays: Use mine sends this screen over the sav
   dlg.querySelector('[data-act="saved"]').click();
   await settle();
   assert.deepEqual(server.labels.a.labels, [{ label: 'cat' }], 'nothing was overwritten');
-  assert.match(root.querySelector('.annot-tag').textContent, /cat/);
+  assert.match(root.querySelector('.annot-state').textContent, /cat/);
   assert.equal(root.querySelector('.annot-notice').hidden, true);
   screen.keys.destroy();
 });
@@ -219,7 +220,7 @@ test('#1423: in detection the boxes are edited: a class key changes the selected
   assert.equal(root.querySelectorAll('.shape-box').length, 2);
   assert.equal(root.querySelector('.annot-float .annot-duplicate').disabled, true, 'copy and delete in the bar wait for a selected box');
   assert.equal(root.querySelector('.shape-tool').getAttribute('aria-pressed'), 'true');
-  assert.equal(root.querySelector('.annot-tag').hidden, true);
+  assert.equal(root.querySelector('.annot-stage-head .annot-state'), null, 'the class line is gone: the strip says the state');
   press('Digit2');
   await settle();
   assert.equal(server.calls.filter((c) => c.startsWith('PUT')).length, 0, 'with no box selected a class key saves nothing');
@@ -512,7 +513,7 @@ test('#1420, #1669: the status chips have "Review N" with the images of the queu
   await settle();
   assert.ok(server.calls.some((c) => /^GET \/api\/projects\/5\/review\?offset=0&limit=1&task=2&job=\d$/.test(c)), 'asks for the queue now only');
   const chips = [...root.querySelectorAll('.annot-chip')];
-  assert.deepEqual(chips.map((c) => c.dataset.chip), ['todo', 'review', 'done', 'all', 'empty'], 'no Problems chip before the curation checks flagged an image');
+  assert.deepEqual(chips.map((c) => c.dataset.chip), ['todo', 'review', 'done', 'all'], 'no Problems chip before the curation checks flagged an image, no "No objects" in classification');
   assert.equal(chips[1].textContent, 'Review2');
   assert.match(chips[1].getAttribute('href'), /^\/projects\/5\/annotate\?task=2&job=\d&image=\w&mode=review$/);
   assert.equal(root.querySelector('.annot-mode').hidden, true, 'the chips replace the "Label | Review" switch');

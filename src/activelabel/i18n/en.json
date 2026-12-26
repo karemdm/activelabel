@@ -4859,7 +4859,6 @@
   "annotator.canvas": "Image",
   "annotator.info_name": "File",
   "annotator.info_size": "Size",
-  "annotator.no_class": "No class",
   "annotator.scope": "Queue scope",
   "annotator.scope_all": "All images",
   "annotator.scope_task": "Task {n}",
@@ -5289,5 +5288,8 @@
   "annotator.tune_contrast": "Contrast",
   "annotator.tune_reset": "Back to the original",
   "annotator.tune_close": "Close",
-  "annotator.tune_badge": "View adjusted. Show the original"
+  "annotator.tune_badge": "View adjusted. Show the original",
+  "annotator.state_class_is": "Labeled as",
+  "annotator.state_class_none": "No class yet. Pick one.",
+  "annotator.state_class_pick": "Pick the class to confirm"
 }

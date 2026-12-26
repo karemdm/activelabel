@@ -1,6 +1,7 @@
 // @ts-check
 /* The state of the image on the annotator, as in Continuous Learning (#1669): a strip over the image says whether the
- * image is complete, still to label or has suggestions to review, and how many shapes it has; the row under the image
+ * image is complete, still to label or has suggestions to review, and how many shapes it has (in classification, its
+ * class or what to do, with no Mark as complete: picking a class is the label); the row under the image
  * ends in "Mark as complete" (Ctrl+Enter). An image with shapes is complete as soon as they are saved, so the button
  * marks an image with no objects: the empty list saved is what "annotated with no objects" means (#2720). */
 
@@ -24,23 +25,50 @@ export function imageState(item, labels) {
 }
 
 /**
- * The strip over the image: the state, then the number of shapes.
- * @returns {{element: HTMLElement, set: (now: {state: ImageState, suggestions: number, shapes: number}) => void}}
+ * The state of a classification image, from its labels: `done` with a class confirmed, `review` while only a
+ * suggestion is there, `todo` otherwise.
+ * @param {Array<{label: string, score?: number|null, model?: string|null}>} labels Its labels, suggestions included.
+ * @returns {{state: ImageState, suggestions: number, shapes: number, cls: string|null}} The state, the suggestions,
+ *   no shapes and the confirmed class (null without one).
+ */
+export function classState(labels) {
+  const cls = labels.find((label) => !isPrediction(label))?.label ?? null;
+  const suggestions = labels.filter(isPrediction).length;
+  return { state: cls ? 'done' : suggestions ? 'review' : 'todo', suggestions, shapes: 0, cls };
+}
+
+/**
+ * The strip over the image: the state, then the number of shapes; in classification, as in Continuous Learning, the
+ * class of the image or what to do ("No class yet. Pick one.").
+ * @param {{classification?: boolean}} [o] Whether the image takes one class instead of shapes.
+ * @returns {{element: HTMLElement, set: (now: {state: ImageState, suggestions: number, shapes: number, cls?: string|null}) => void}}
  *   The strip and its update.
  */
-export function stateStrip() {
+export function stateStrip({ classification = false } = {}) {
   const element = el('div', { class: 'annot-state' });
   return {
     element,
     set(now) {
       element.dataset.state = now.state;
-      const text = now.state === 'review' ? tn('annotator.state_review', now.suggestions) : t(`annotator.state_${now.state}`);
       fill(element,
         now.state === 'done' ? icon('check', 14) : el('span', { class: 'annot-state-dot', 'aria-hidden': 'true' }),
-        el('strong', {}, text),
-        el('span', { class: 'annot-state-n' }, tn('annotator.state_shapes', now.shapes)));
+        ...(classification ? classParts(now) : [el('strong', {}, stateText(now)), el('span', { class: 'annot-state-n' }, tn('annotator.state_shapes', now.shapes))]));
     },
   };
+}
+
+/** The words of a state of an image with shapes. */
+const stateText = (/** @type {{state: ImageState, suggestions: number}} */ now) => (now.state === 'review' ? tn('annotator.state_review', now.suggestions) : t(`annotator.state_${now.state}`));
+
+/**
+ * The words of the state of a classification image: its class, or what to do.
+ * @param {{state: ImageState, suggestions: number, cls?: string|null}} now The state.
+ * @returns {HTMLElement[]} The parts after the mark.
+ */
+function classParts(now) {
+  if (now.state === 'done') return [el('strong', {}, t('annotator.state_class_is')), el('span', { class: 'annot-state-class', translate: 'no' }, now.cls ?? '')];
+  if (now.state === 'review') return [el('strong', {}, tn('annotator.state_review', now.suggestions)), el('span', { class: 'annot-state-n' }, t('annotator.state_class_pick'))];
+  return [el('strong', {}, t('annotator.state_class_none'))];
 }
 
 /**

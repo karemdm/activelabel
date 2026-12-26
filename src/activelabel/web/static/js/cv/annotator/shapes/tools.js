@@ -56,7 +56,7 @@ export function toolBar({ current, onPick, tools = TOOLS, end = [] }) {
     onclick: () => onPick(tool.id),
   }, icon(tool.icon, 20), tool.label ? el('span', { class: 'shape-tool-key', 'aria-hidden': 'true' }, tool.label) : null));
   return {
-    element: el('nav', { class: 'shape-tools', 'aria-label': t('shapes.tools') }, ...buttons, ...(end.length ? [el('span', { class: 'shape-tools-sep', 'aria-hidden': 'true' }), ...end] : [])),
+    element: el('nav', { class: 'shape-tools', 'aria-label': t('shapes.tools') }, ...buttons, ...(end.length && buttons.length ? [el('span', { class: 'shape-tools-sep', 'aria-hidden': 'true' })] : []), ...end),
     setCurrent(id) { for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.tool === id)); },
   };
 }
