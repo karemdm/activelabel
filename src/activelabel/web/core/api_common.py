@@ -22,9 +22,11 @@ class Body(BaseModel):
     """The base of every request body of the API: a field the route does not know is a 422, never ignored.
 
     Without it a misspelled field (``{"trian": 50}``) is dropped and the route answers 200 with the default.
+    ``NaN`` and ``Infinity`` (which Python's JSON reader accepts) are a 422 too: saved, they made files that
+    are not JSON and pages that failed on them (a label score of ``NaN`` broke the review list).
     """
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
 
 def _query_names(dependant: Dependant) -> set[str]:
