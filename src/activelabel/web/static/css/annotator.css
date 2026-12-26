@@ -1,11 +1,19 @@
-/* The full-screen annotator (#1419): its own top bar of 48 px, no sidebar. Wide: queue 200 · stage (tools, canvas and
+/* The annotator inside the app shell, as in Continuous Learning (#1669): the sidebar, the top bar with the breadcrumb,
+   then its header row (the title, the queue pickers, the mode, the progress). Wide: queue 200 · stage (tools, canvas and
    the toolbar under it) · divider · panel (--side-w, 240–520, 300 by default, #1661), as cards; medium: the queue opens over the canvas; phone: the canvas takes
    55dvh, the classes are a grid of 44 px buttons and a bottom bar of 56 px has previous and next. Full screen (F) hides
-   the top bar. The canvas is dark in both themes. */
-.annot { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; height: 100dvh; overflow: hidden; background: var(--bg-canvas); }
+   the sidebar, the top bar and the header row. The canvas is dark in both themes. */
+.annot { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; flex: 1 1 auto; min-height: 0; overflow: hidden; background: var(--bg-canvas); }
+/* the page of the shell keeps no padding and the annotator fills the room under the top bar, never scrolling the page */
+body[data-page="annotate"] .app-main { height: 100dvh; min-height: 0; }
+body[data-page="annotate"] .app-main > .page { flex: 1 1 auto; min-height: 0; padding: 0; display: flex; flex-direction: column; }
+/* full screen (F), as Continuous Learning: the chrome of the shell goes too */
+body:has(.annot[data-full]) .sidebar, body:has(.annot[data-full]) .topbar { display: none; }
+body:has(.annot[data-full]) .app { padding-left: 0; }
+/* the steps of the project in the sidebar are links here (buttons on the project page): drawn the same */
+.side-project a.step { text-decoration: none; }
 .annot-top { grid-row: 1; }
-.annot[data-full] { grid-template-rows: 0 auto minmax(0, 1fr) auto; }
-.annot[data-full] .annot-top { display: none; }
+.annot[data-full] .annot-top { display: none; }   /* its row is then empty: 0 high, in the review screen too */
 .annot-notice { grid-row: 2; }
 .annot-body { grid-row: 3; }
 .annot-bottom { grid-row: 4; }
@@ -14,11 +22,10 @@
 .annot-message .ds-empty { min-width: min(32rem, 100%); background: var(--bg-surface); }
 .annot-message .ds-empty-actions { margin-top: var(--space-2); }
 
-/* the top bar is one row of 48 px on a wide screen; on a narrower one it wraps to a second row (as the header of
-   Continuous Learning) instead of cutting the save state, the CVAT chip or the menu at the right edge */
-.annot-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); min-height: 48px; padding: var(--space-1) var(--space-3); background: var(--bg-surface); border-bottom: 1px solid var(--border-default); min-width: 0; }
-.annot-back { color: var(--text-primary); text-decoration: none; white-space: nowrap; font-size: var(--text-sm); display: inline-flex; align-items: center; min-height: 24px; }   /* a target of 24 px (WCAG 2.5.8) */
-.annot-back:hover { text-decoration: underline; }
+/* the header row, as in Continuous Learning: the title, the queue pickers, the mode and the progress on the page (no bar
+   of its own); on a narrower screen it wraps to a second row instead of cutting the save state, the CVAT chip or the menu */
+.annot-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-height: 52px; padding: var(--space-2) var(--space-3) 0; min-width: 0; }
+.annot-title { margin: 0; font-size: var(--text-xl); font-weight: 600; line-height: 1.2; color: var(--text-primary); white-space: nowrap; }
 .annot-crumb { flex: 0 1 auto; display: flex; align-items: center; gap: var(--space-1); min-width: min-content; white-space: nowrap; font-size: var(--text-sm); color: var(--text-secondary); }
 /* the queue: a task picker and, for a task of several jobs, a job picker (#1701); the crumb does not clip their lists */
 .annot-scope { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; }
@@ -26,9 +33,8 @@
 .annot-scope .ipk-value { max-width: clamp(22ch, 18vw, 40ch); min-width: 8ch; }   /* a narrow bar cuts the name with an ellipsis, never down to one letter (#2488); a wide one shows more of it */
 .annot-scope .ipk-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* named for screen readers; the value has the room */
 .annot-scope .ipk[hidden] { display: none; }
-.annot-project { overflow: hidden; text-overflow: ellipsis; max-width: 24ch; color: var(--text-primary); font-weight: 600; }
 .annot-progress { flex: 1 1 auto; justify-content: center; display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.annot-bar .progress { width: 160px; height: 6px; background: var(--bg-sunken); border-radius: var(--radius-full); overflow: hidden; }
+.annot-bar .progress { width: clamp(64px, 9vw, 160px); height: 6px; background: var(--bg-sunken); border-radius: var(--radius-full); overflow: hidden; }
 .annot-bar .progress-fill { height: 100%; background: var(--accent); }
 .annot-top-end { display: flex; align-items: center; gap: var(--space-2); margin-inline-start: auto; }
 .annot-top-end .btn { white-space: nowrap; }

@@ -98,13 +98,13 @@ def test_project_page_knows_its_id(client):
     assert '"projectId": 42' in html or '"projectId":42' in html
 
 
-def test_annotator_page_has_no_sidebar_and_its_own_entry(client):
-    """#1419: the full-screen annotator knows its project and starts from main.js, without the app shell."""
+def test_annotator_page_sits_in_the_app_shell(client):
+    """#1669: the annotator knows its project and starts from main.js inside the app shell, as in CL."""
     response = client.get("/projects/42/annotate", params={"lang": "pt", "task": "2", "job": "3"})
     assert response.status_code == 200
     html = response.text
     assert 'data-page="annotate"' in html and 'data-project-id="42"' in html
-    assert '<aside class="sidebar"' not in html and 'class="topbar"' not in html
+    assert '<aside class="sidebar"' in html and 'class="topbar"' in html and 'id="crumbs"' in html
     assert f'<script type="module" src="/static/v/{pages.asset_version()}/js/main.js">' in html
     assert "/static/css/annotator.css?v=" in html
     assert client.get("/projects/x1/annotate").status_code == 404
