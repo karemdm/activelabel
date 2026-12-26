@@ -260,7 +260,7 @@ export function floatBar(o) {
   const zoom = el('span', { class: 'annot-float-zoom', title: t('annotator.zoom_level') });
   const zoomOut = tool('icon-btn small', t('annotator.zoom_out'), () => o.zoom(-1), '−');
   const zoomIn = tool('icon-btn small', t('annotator.zoom_in'), () => o.zoom(1), '+');
-  const fit = el('button', { type: 'button', class: 'btn small', 'aria-label': t('annotator.fit_named'), title: t('annotator.fit_named'), onclick: o.fit }, t('annotator.fit'));
+  const fit = el('button', { type: 'button', class: 'icon-btn small annot-fit', 'aria-label': t('annotator.fit_named'), title: t('annotator.fit_named'), onclick: o.fit }, icon('fit', 16));   // an icon, as in Continuous Learning: the row keeps room for the main action
   const setZoom = (/** @type {number} */ value) => {
     zoom.textContent = `${nf1.format(value)}×`;   // times the fitted size, as in Continuous Learning ("100%" read as the image's own pixels)
     zoomOut.disabled = value <= 1;
@@ -268,8 +268,8 @@ export function floatBar(o) {
     zoomIn.disabled = value >= MAX_ZOOM;
   };
   setZoom(1);
-  const undo = tool('btn small annot-undo', t('annotator.undo'), o.undo, icon('undo'));
-  const redo = tool('btn small annot-redo', t('annotator.redo'), o.redo, icon('redo'));
+  const undo = tool('icon-btn small annot-undo', t('annotator.undo'), o.undo, icon('undo'));
+  const redo = tool('icon-btn small annot-redo', t('annotator.redo'), o.redo, icon('redo'));
   undo.title = t('annotator.undo_named');   // the shortcut shows on hover, like fit (0) and full screen (F)
   redo.title = t('annotator.redo_named');
   undo.setAttribute('aria-keyshortcuts', 'Control+Z');
@@ -373,14 +373,16 @@ export function conflictDialog({ name, saved, mine }) {
  * The stage of the annotator, laid out as in Continuous Learning: a line with the name of the image on top, then the
  * tool rail and the canvas side by side, then the toolbar as a row under the canvas. The toolbar and the decision
  * buttons are never drawn over the image, so fitting the image uses only the room left to the canvas.
- * @param {{head: (HTMLElement|null)[], rail?: HTMLElement|null, canvas: (HTMLElement|null)[], bar: (HTMLElement|null)[]}} o
- *   `head` the parts of the top line, `rail` the tool column, `canvas` the canvas and what is drawn over it (notices,
+ * @param {{head: (HTMLElement|null)[], strip?: HTMLElement|null, rail?: HTMLElement|null, canvas: (HTMLElement|null)[],
+ *   bar: (HTMLElement|null)[]}} o `head` the parts of the top line, `strip` the state of the image over it (as in
+ *   Continuous Learning), `rail` the tool column, `canvas` the canvas and what is drawn over it (notices,
  *   the end of the review), `bar` the parts of the row under it.
  * @returns {HTMLElement} The stage.
  */
 export function stageSection(o) {
   return el('section', { class: 'annot-stage', 'aria-label': t('annotator.canvas') },
     el('div', { class: 'annot-stage-head' }, ...o.head),
+    o.strip ?? null,
     el('div', { class: 'annot-work' }, o.rail ?? null, el('div', { class: 'annot-canvas' }, ...o.canvas)),
     el('div', { class: 'annot-toolbar' }, ...o.bar));
 }

@@ -23,6 +23,7 @@ setMessages({
   'shapes.point_next': 'Place {name} ({n} of {total})', 'kpedit.point_n': 'Point {n}', 'shapes.poly_vertex': 'Vertex {n} of {total}', 'shapes.poly_start': 'Start a {label}',
   'annotator.announce_place': '{n} of {total}', 'annotator.announce_class': 'class {name}', 'annotator.announce_no_class': 'no class', 'app.name': 'ActiveLabel',
   'annotator.mode_label': 'Label', 'annotator.mode_review': 'Review ({n})', 'annotator.mode': 'Mode', 'annotator.chip_review': 'Review', 'annotator.status': 'Image status', 'annotator.filter_all': 'All', 'annotator.filter_todo': 'Not labeled', 'annotator.filter_done': 'Labeled',
+  'annotator.state_done': 'Complete', 'annotator.state_todo': 'Not labeled', 'annotator.state_review_one': '{n} suggestion to review', 'annotator.state_review_other': '{n} suggestions to review', 'annotator.complete': 'Mark as complete', 'annotator.state_shapes_one': '{n} shape', 'annotator.state_shapes_other': '{n} shapes',
   'annotator.unsent_one': '{n} changed here, not sent to CVAT', 'annotator.unsent_other': '{n} changed here, not sent to CVAT',
 }, 'en');
 const ITEMS = ['a', 'b', 'c'].map((id) => ({ id, name: `${id}.png`, width: 40, height: 30, classes: [], labels: 0 }));
@@ -237,6 +238,42 @@ test('#1423: in detection the boxes are edited: a class key changes the selected
   await settle();
   assert.match(location.search, /image=b/, 'with nothing selected the arrows go through the queue');
   assert.equal(root.querySelectorAll('.shape-box').length, 0);
+  screen.keys.destroy();
+});
+
+test('#1669: the strip over the image says its state; Ctrl+Enter and the last button mark an image with no objects complete (the empty list saved) and open the next', async () => {
+  const items = ITEMS.map((i) => ({ ...i }));
+  const server = serve({ id: 5, name: 'Boxes', task: 'detection', classes: ['cat', 'dog'] }, items);
+  server.labels.c = { labels: [{ label: 'cat', bbox: [0.1, 0.1, 0.3, 0.3], score: 0.4, model: 'm1' }], revision: 'r0' };
+  history.replaceState(null, '', '/projects/5/annotate?task=2&job=1');   // the test before left another image in the address
+  const root = mount();
+  const screen = await initAnnotator();
+  await settle();
+  const strip = root.querySelector('.annot-stage > .annot-state');
+  const done = root.querySelector('.annot-toolbar > .annot-complete');
+  assert.equal(root.querySelector('.annot-toolbar').lastElementChild, done, 'the main action ends the row under the image');
+  assert.equal(strip.dataset.state, 'todo');
+  assert.equal(strip.textContent, 'Not labeled0 shapes');
+  assert.equal(done.disabled, false);
+  press('Enter', { ctrlKey: true });
+  await settle();
+  assert.deepEqual(server.labels.a, { labels: [], revision: 'r0+' }, 'the empty list is saved: annotated with no objects');
+  assert.match(location.search, /image=b/);
+  assert.match(root.querySelector('.annot-progress').textContent, /^1/);
+  done.click();
+  await settle();
+  assert.match(location.search, /image=c/);
+  assert.equal(strip.dataset.state, 'review');
+  assert.equal(strip.textContent, '1 suggestion to review1 shape');
+  assert.equal(done.disabled, true, 'a suggestion waits: nothing to mark');
+  press('Enter', { ctrlKey: true });
+  await settle();
+  assert.equal(server.labels.c.labels.length, 1, 'Ctrl+Enter does nothing over a suggestion');
+  press('ArrowLeft');
+  await settle();
+  assert.equal(strip.dataset.state, 'done');
+  assert.equal(done.textContent, 'Complete');
+  assert.equal(done.disabled, true);
   screen.keys.destroy();
 });
 

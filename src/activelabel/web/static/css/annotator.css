@@ -98,14 +98,27 @@ body:has(.annot[data-full]) .app { padding-left: 0; }
 .annot-canvas { position: relative; flex: 1 1 0; min-width: 0; min-height: 0; display: flex; overflow: hidden; border-radius: var(--radius-sm); background: var(--gray-900); }
 .annot-canvas > .canvas { flex: 1 1 0; min-width: 0; background: var(--gray-900); }
 .annot-toolbar { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--space-2) var(--space-4); min-height: 36px; }
-.annot-float { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--space-1); font-size: var(--text-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.annot-float-pos, .annot-float-zoom { min-width: 3.5rem; text-align: center; }
+/* the state of the image over it and the main action at the end of the row under it, as in Continuous Learning */
+.annot-state { flex: none; display: flex; align-items: center; gap: var(--space-2); min-height: 32px; padding: 0 var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--bg-sunken); font-size: var(--text-sm); }
+.annot-state[data-state="done"] { color: var(--success-text); background: var(--success-soft); border-color: transparent; }
+.annot-state[data-state="review"] { color: var(--warning-text); background: var(--warning-soft); border-color: transparent; }
+.annot-state-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; opacity: .6; }
+.annot-state-n { color: var(--text-secondary); }
+.annot-toolbar:has(.annot-complete) { flex-wrap: nowrap; justify-content: space-between; column-gap: var(--space-2); }
+.annot-toolbar:has(.annot-complete) > .annot-float { flex: 1 1 auto; min-width: 0; justify-content: flex-start; }
+.annot-complete { flex: none; }
+.annot-toolbar { container-type: inline-size; }
+@container (max-width: 640px) { .annot-complete-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }   /* a narrow stage keeps the check, the name stays for screen readers */
+.annot-complete { color: var(--success-text); border-color: currentColor; }
+.annot-complete[data-state="done"]:disabled { opacity: 1; color: var(--success-text); border-color: transparent; background: var(--success-soft); }
+.annot-float { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px; font-size: var(--text-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.annot-float-pos, .annot-float-zoom { min-width: 2.75rem; text-align: center; }
 /* the position is a field (#1662): a number and Enter go to that image */
 .annot-float-pos { display: inline-flex; align-items: baseline; justify-content: center; }
 .annot-float .annot-pos-input { width: auto; min-width: 2ch; height: 28px; min-height: 0; padding: 0 var(--space-1); border: 1px solid var(--border-subtle); border-radius: var(--radius-xs); background: transparent; color: inherit; font: inherit; text-align: right; }
 .annot-float .annot-pos-input:hover { border-color: var(--border-default); }
 .annot-float .annot-pos-input:focus-visible { border-color: var(--border-focus); outline: 2px solid transparent; }
-.annot-float-sep { width: 1px; align-self: stretch; margin: 0 var(--space-1); background: var(--border-subtle); }
+.annot-float-sep { width: 1px; align-self: stretch; margin: 0 2px; background: var(--border-subtle); }
 
 .annot-panel { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 .annot-tabs { display: flex; border-bottom: 1px solid var(--border-subtle); }
