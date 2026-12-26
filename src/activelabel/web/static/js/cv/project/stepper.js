@@ -119,10 +119,18 @@ export function stepMetric(step, ctx) {
 }
 
 /**
+ * Whether the read of a list failed and left no count (its step must not say "none" for what it does not know).
+ * @param {{unread?: Record<string, boolean>}} ctx The page context.
+ * @param {'versions'|'runs'|'models'} list The list.
+ * @returns {boolean} True when the list could not be read.
+ */
+const unread = (ctx, list) => Boolean(ctx.unread?.[list]);
+
+/**
  * What a step holds, in words (its summary in the sidebar and on the overview): images, clusters, annotations, problems,
  * versions, trainings or models, or what is still missing.
  * @param {string} step The step.
- * @param {object} ctx The page context (the project, datasetCount, runCount, runActive, modelCount, currentModel).
+ * @param {object} ctx The page context (the project, datasetCount, runCount, runActive, modelCount, currentModel, unread: the lists that could not be read).
  * @returns {string} The summary.
  */
 export function stepStatus(step, ctx) {
@@ -140,12 +148,12 @@ export function stepStatus(step, ctx) {
       : t('status.annotations_none');
   }
   if (step === 'training') {
-    if (!ctx.runCount) return t('status.runs_none');
+    if (!ctx.runCount) return t(unread(ctx, 'runs') ? 'status.unread' : 'status.runs_none');
     return `${tn('status.runs', ctx.runCount)}${ctx.runActive ? ` · ${tn('status.runs_active', ctx.runActive)}` : ''}`;
   }
-  if (step === 'datasets') return ctx.datasetCount ? tn('status.versions', ctx.datasetCount) : t('status.versions_none');
+  if (step === 'datasets') return ctx.datasetCount ? tn('status.versions', ctx.datasetCount) : t(unread(ctx, 'versions') ? 'status.unread' : 'status.versions_none');
   if (step === 'models') {
-    if (!ctx.modelCount) return t('status.models_none');
+    if (!ctx.modelCount) return t(unread(ctx, 'models') ? 'status.unread' : 'status.models_none');
     return `${tn('status.models', ctx.modelCount)}${ctx.currentModel ? ` · ${t('status.current_model', { n: ctx.currentModel })}` : ''}`;
   }
   return c.analyzed > 0 ? tn('status.issues', c.with_issues || 0) : t('status.not_analyzed');
