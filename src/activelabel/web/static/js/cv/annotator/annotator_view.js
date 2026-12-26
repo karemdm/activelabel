@@ -245,21 +245,29 @@ const labelDot = (item) => (isLabelled(item) ? ['is-done', 'annotator.row_done']
 
 /**
  * The toolbar under the canvas: the queue button; first, previous, position, next, last; zoom out, zoom, zoom in,
- * fit and full screen; undo and redo. It stays in full screen, so the queue and the way out are always at hand.
+ * fit and full screen; undo and redo; with shapes, copy and delete the selected shape (as in Continuous Learning).
+ * It stays in full screen, so the queue and the way out are always at hand.
  * @param {{go: (where: 'first'|'prev'|'next'|'last') => void, zoom: (direction: number) => void, fit: () => void,
- *   undo: () => void, redo: () => void, onQueue?: () => void, goTo?: (at: number) => void}} o What the buttons do
- *   (`onQueue`: show or hide the queue, no queue button without it; `goTo`: the image of a position typed in the bar).
+ *   undo: () => void, redo: () => void, onQueue?: () => void, goTo?: (at: number) => void, rail?: HTMLElement|null,
+ *   edit?: {duplicate: () => void, remove: () => void, whole?: boolean}}} o What the buttons do (`onQueue`: show or hide the queue, no
+ *   queue button without it; `goTo`: the image of a position typed in the bar; `rail`: the tool column, where the
+ *   queue button goes on top as in Continuous Learning, leaving the row its room; `edit`: copy and delete the
+ *   selected shape, no such buttons without it; `whole`: delete takes the whole pose, not one point).
  * @returns {{element: HTMLElement, full: HTMLElement, setPosition: (at: number, total: number) => void, setZoom: (zoom: number) => void,
- *   setUndo: (canUndo: boolean, canRedo: boolean) => void, setQueueOpen: (open: boolean) => void}} The bar, its full
- *   screen button (wired by fullscreen.js) and its updates.
+ *   setUndo: (canUndo: boolean, canRedo: boolean) => void, setQueueOpen: (open: boolean) => void,
+ *   setSelection: (on: boolean) => void}} The bar, its full screen button (wired by fullscreen.js) and its updates
+ *   (`setSelection`: whether a shape is selected and can change, for copy and delete).
  */
 export function floatBar(o) {
   const position = createPositionField({ onGo: (at) => o.goTo?.(at) });
-  const queue = o.onQueue ? el('button', { type: 'button', class: 'icon-btn small annot-queue-btn', 'aria-pressed': 'true', 'aria-controls': 'annot-queue', 'aria-label': t('annotator.queue_toggle'), title: t('annotator.queue_toggle'), onclick: o.onQueue }, icon('queue', 16)) : null;
+  const queue = o.onQueue ? el('button', { type: 'button', class: o.rail ? 'rail-btn annot-queue-btn' : 'icon-btn small annot-queue-btn', 'aria-pressed': 'true', 'aria-controls': 'annot-queue', 'aria-label': t('annotator.queue_toggle'), title: t('annotator.queue_toggle'), onclick: o.onQueue }, icon('queue', o.rail ? 20 : 16)) : null;
+  if (queue && o.rail) o.rail.prepend(queue, el('span', { class: 'shape-tools-sep', 'aria-hidden': 'true' }));
+  const inBar = o.rail ? null : queue;
+  const edit = editButtons(o.edit);
   const full = el('button', { type: 'button', class: 'icon-btn small annot-full' });
   const zoom = el('span', { class: 'annot-float-zoom', title: t('annotator.zoom_level') });
-  const zoomOut = tool('icon-btn small', t('annotator.zoom_out'), () => o.zoom(-1), '−');
-  const zoomIn = tool('icon-btn small', t('annotator.zoom_in'), () => o.zoom(1), '+');
+  const zoomOut = tool('icon-btn small annot-zoom-out', t('annotator.zoom_out'), () => o.zoom(-1), '−');
+  const zoomIn = tool('icon-btn small annot-zoom-in', t('annotator.zoom_in'), () => o.zoom(1), '+');
   const fit = el('button', { type: 'button', class: 'icon-btn small annot-fit', 'aria-label': t('annotator.fit_named'), title: t('annotator.fit_named'), onclick: o.fit }, icon('fit', 16));   // an icon, as in Continuous Learning: the row keeps room for the main action
   const setZoom = (/** @type {number} */ value) => {
     zoom.textContent = `${nf1.format(value)}×`;   // times the fitted size, as in Continuous Learning ("100%" read as the image's own pixels)
@@ -277,13 +285,13 @@ export function floatBar(o) {
   undo.disabled = true;   // nothing to undo or redo before the first change
   redo.disabled = true;
   const element = el('div', { class: 'annot-float', role: 'toolbar', 'aria-label': t('annotator.toolbar') },
-    queue,
-    queue ? el('span', { class: 'annot-float-sep', 'aria-hidden': 'true' }) : null,
-    tool('icon-btn small', t('annotator.first'), () => o.go('first'), '|‹'),
+    inBar,
+    inBar ? el('span', { class: 'annot-float-sep', 'aria-hidden': 'true' }) : null,
+    tool('icon-btn small annot-first', t('annotator.first'), () => o.go('first'), '|‹'),
     tool('icon-btn small', t('annotator.prev'), () => o.go('prev'), '‹'),
     position.element,
     tool('icon-btn small', t('annotator.next'), () => o.go('next'), '›'),
-    tool('icon-btn small', t('annotator.last'), () => o.go('last'), '›|'),
+    tool('icon-btn small annot-last', t('annotator.last'), () => o.go('last'), '›|'),
     el('span', { class: 'annot-float-sep', 'aria-hidden': 'true' }),
     zoomOut,
     zoom,
@@ -292,7 +300,8 @@ export function floatBar(o) {
     full,
     el('span', { class: 'annot-float-sep', 'aria-hidden': 'true' }),
     undo,
-    redo);
+    redo,
+    ...edit.parts);
   return {
     element,
     full,
@@ -300,7 +309,26 @@ export function floatBar(o) {
     setPosition(at, total) { position.set(at, total); },
     setZoom,
     setUndo(canUndo, canRedo) { undo.disabled = !canUndo; redo.disabled = !canRedo; },
+    setSelection: edit.set,
   };
+}
+
+/**
+ * Copy and delete of the selected shape, after undo and redo as in Continuous Learning; off until a shape is selected.
+ * @param {{duplicate: () => void, remove: () => void, whole?: boolean}|undefined} edit What they do (`whole`: delete
+ *   takes the whole pose or polygon); none without it.
+ * @returns {{parts: HTMLElement[], set: (on: boolean) => void}} The separator and the two buttons, and their switch.
+ */
+function editButtons(edit) {
+  if (!edit) return { parts: [], set: () => {} };
+  const copy = tool('icon-btn small annot-duplicate', t('shapes.key_duplicate'), edit.duplicate, icon('copy'));
+  const remove = tool('icon-btn small annot-delete', t(edit.whole ? 'shapes.key_delete_pose' : 'shapes.key_delete'), edit.remove, icon('trash'));
+  copy.title = t('annotator.duplicate_named');   // the shortcut shows on hover, like undo
+  copy.setAttribute('aria-keyshortcuts', 'Control+D');
+  if (!edit.whole) { remove.title = t('annotator.delete_named'); remove.setAttribute('aria-keyshortcuts', 'Delete'); }   // in keypoints Delete takes one point
+  const set = (/** @type {boolean} */ on) => { copy.disabled = !on; remove.disabled = !on; };
+  set(false);
+  return { parts: [el('span', { class: 'annot-float-sep', 'aria-hidden': 'true' }), copy, remove], set };
 }
 
 /**

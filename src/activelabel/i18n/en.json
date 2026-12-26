@@ -5277,5 +5277,8 @@
   "annotator.shape_placed": "{n} of {total} points",
   "annotator.shape_suggested": "suggestion",
   "cur.on_map": "Show on the map",
-  "cur.on_map_hint": "Opens Explore › Map with the images of this problem selected"
+  "cur.on_map_hint": "Opens Explore › Map with the images of this problem selected",
+  "annotator.duplicate_named": "Copy the selected shape (Ctrl+D)",
+  "annotator.delete_named": "Delete the selected shape (Delete)",
+  "annotator.complete_short": "Complete"
 }

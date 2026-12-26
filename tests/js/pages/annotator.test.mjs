@@ -217,6 +217,7 @@ test('#1423: in detection the boxes are edited: a class key changes the selected
   const screen = await initAnnotator();
   await settle();
   assert.equal(root.querySelectorAll('.shape-box').length, 2);
+  assert.equal(root.querySelector('.annot-float .annot-duplicate').disabled, true, 'copy and delete in the bar wait for a selected box');
   assert.equal(root.querySelector('.shape-tool').getAttribute('aria-pressed'), 'true');
   assert.equal(root.querySelector('.annot-tag').hidden, true);
   press('Digit2');
@@ -234,6 +235,16 @@ test('#1423: in detection the boxes are edited: a class key changes the selected
   press('KeyZ', { ctrlKey: true });
   await settle();
   assert.equal(server.labels.a.labels.length, 2, 'Undo puts the box back');
+  const copy = root.querySelector('.annot-float .annot-duplicate');
+  root.querySelector('.shape-box[data-place="1"]').focus();
+  assert.equal(copy.disabled, false);
+  copy.click();
+  await settle();
+  assert.equal(server.labels.a.labels.length, 3, 'the bar copies the selected box');
+  root.querySelector('.annot-float .annot-delete').click();
+  await settle();
+  assert.equal(server.labels.a.labels.length, 2, 'and deletes it');
+  assert.equal(root.querySelector('.shape-tools').firstElementChild.classList.contains('annot-queue-btn'), true, 'the queue switch heads the tool column');
   press('ArrowRight');
   await settle();
   assert.match(location.search, /image=b/, 'with nothing selected the arrows go through the queue');
@@ -273,7 +284,7 @@ test('#1669: the strip over the image says its state; Ctrl+Enter and the last bu
   press('ArrowLeft');
   await settle();
   assert.equal(strip.dataset.state, 'done');
-  assert.equal(done.textContent, 'Complete');
+  assert.equal(done.querySelector('.annot-complete-text').textContent, 'Complete');
   assert.equal(done.disabled, true);
   screen.keys.destroy();
 });

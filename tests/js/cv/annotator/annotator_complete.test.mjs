@@ -35,7 +35,8 @@ test('#1669: the strip writes the state and the count; the button marks only an 
   button.element.click();
   assert.equal(pressed, 1);
   button.set('done');
-  assert.equal(button.element.textContent, 'Complete');
+  assert.equal(button.element.querySelector('.annot-complete-text').textContent, 'Complete');
+  assert.equal(button.element.querySelector('.annot-complete-short').textContent, 'Complete', 'the short word of a narrow row says it too');
   assert.equal(button.element.disabled, true);
   button.set('review');
   assert.equal(button.element.title, 'Review first');
