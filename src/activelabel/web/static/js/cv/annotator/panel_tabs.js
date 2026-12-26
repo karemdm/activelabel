@@ -49,13 +49,16 @@ function paint(s) {
 
 /**
  * Makes the tabs.
- * @param {{tabs: PanelTab[], storage?: import('../../shell/storage.js').Store}} o The tabs, in order (`text`: the key of the name; `count`: the number
- *   after it, none for 0), and where the choice is kept (default: localStorage).
- * @returns {{element: HTMLElement, refresh: () => void}} The tab list, and `refresh` (draws the counts again).
+ * @param {{tabs: PanelTab[], start?: string, storage?: import('../../shell/storage.js').Store}} o The tabs, in order (`text`: the key of the
+ *   name; `count`: the number after it, none for 0), the tab shown before the person picks one (default: the first), and
+ *   where the choice is kept (default: localStorage).
+ * @returns {{element: HTMLElement, refresh: () => void, select: (id: string) => void}} The tab list, `refresh` (draws
+ *   the counts again) and `select` (shows a tab for the screen, without keeping it as the person's choice).
  */
-export function createPanelTabs({ tabs, storage = undefined }) {
+export function createPanelTabs({ tabs, start = undefined, storage = undefined }) {
   const kept = readItem(TAB_KEY, null, storage);
-  const s = { tabs, buttons: new Map(), current: tabs.some((tab) => tab.id === kept) ? /** @type {string} */ (kept) : tabs[0].id };
+  const first = tabs.some((tab) => tab.id === start) ? /** @type {string} */ (start) : tabs[0].id;
+  const s = { tabs, buttons: new Map(), current: tabs.some((tab) => tab.id === kept) ? /** @type {string} */ (kept) : first };
   const show = (/** @type {string} */ id, byPerson = false) => {
     if (!s.buttons.has(id)) return;
     s.current = id;
@@ -81,5 +84,5 @@ export function createPanelTabs({ tabs, storage = undefined }) {
     show(next, true);
   });
   paint(s);
-  return { element: list, refresh: () => paint(s) };
+  return { element: list, refresh: () => paint(s), select: (id) => show(id) };
 }

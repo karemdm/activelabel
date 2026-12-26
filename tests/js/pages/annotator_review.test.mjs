@@ -149,10 +149,23 @@ test('#1422: Change class accepts the prediction with the class picked', async (
   const screen = await initReview();
   await settle();
   press('KeyC');
-  assert.equal(root.querySelector('.review-picker').hidden, false);
+  assert.equal(root.querySelector('.review-picker').closest('[role="tabpanel"]').hidden, false, 'C opens the Classes tab');
   root.querySelector('.picker-option[data-name="dog"]').click();
   await settle();
   assert.deepEqual(server.labels.a.labels, [{ label: 'dog', bbox: BOX, score: null, model: null }]);
+  screen.keys.destroy();
+});
+
+test('#1669: a class picked in the Classes tab, without C, changes the class of the suggestion as in Continuous Learning', async () => {
+  const server = serve();
+  const root = mount();
+  const screen = await initReview();
+  await settle();
+  root.querySelector('#annot-tabbtn-classes').click();
+  root.querySelector('.picker-option[data-name="dog"]').click();
+  await settle();
+  assert.deepEqual(server.labels.a.labels, [{ label: 'dog', bbox: BOX, score: null, model: null }]);
+  localStorage.removeItem('al-annotator-tab');
   screen.keys.destroy();
 });
 

@@ -388,7 +388,7 @@ async function advance(a) {
 
 /** The class picked while "Change class" is on: the predictions in question are accepted with that class. */
 function changeTo(a, name) {
-  if (a.changing) decide(a, 'accept', { label: name });
+  if (pendingIndexes(a.labels).length) decide(a, 'accept', { label: name });   // a class picked in the Classes tab is a change of class, with C or without
 }
 
 /**
