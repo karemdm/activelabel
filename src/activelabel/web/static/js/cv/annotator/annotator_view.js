@@ -356,6 +356,32 @@ export function conflictDialog({ name, saved, mine }) {
 }
 
 /**
+ * The stage of the annotator, laid out as in Continuous Learning: a line with the name of the image on top, then the
+ * tool rail and the canvas side by side, then the toolbar as a row under the canvas. The toolbar and the decision
+ * buttons are never drawn over the image, so fitting the image uses only the room left to the canvas.
+ * @param {{head: (HTMLElement|null)[], rail?: HTMLElement|null, canvas: (HTMLElement|null)[], bar: (HTMLElement|null)[]}} o
+ *   `head` the parts of the top line, `rail` the tool column, `canvas` the canvas and what is drawn over it (notices,
+ *   the end of the review), `bar` the parts of the row under it.
+ * @returns {HTMLElement} The stage.
+ */
+export function stageSection(o) {
+  return el('section', { class: 'annot-stage', 'aria-label': t('annotator.canvas') },
+    el('div', { class: 'annot-stage-head' }, ...o.head),
+    el('div', { class: 'annot-work' }, o.rail ?? null, el('div', { class: 'annot-canvas' }, ...o.canvas)),
+    el('div', { class: 'annot-toolbar' }, ...o.bar));
+}
+
+/**
+ * Writes the top line of the stage: the file name of the image and its size in pixels.
+ * @param {HTMLElement} node The line.
+ * @param {{name: string, width?: number, height?: number}} item The image.
+ */
+export function showImageName(node, item) {
+  fill(node, el('span', { class: 'annot-name', translate: 'no', title: item.name }, item.name),
+    item.width ? el('span', { class: 'annot-dims muted' }, `${num(item.width)} × ${num(item.height ?? 0)} px`) : null);
+}
+
+/**
  * The bottom bar of a phone: previous and next as big buttons.
  * @param {(where: 'prev'|'next') => void} go What the buttons do.
  * @returns {HTMLElement} The bar.

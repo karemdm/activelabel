@@ -1,5 +1,5 @@
-/* The full-screen annotator (#1419): its own top bar of 48 px, no sidebar. Wide: queue 200 · tools · canvas · divider ·
-   panel (--side-w, 240–520, 300 by default, #1661); medium: the queue opens over the canvas; phone: the canvas takes
+/* The full-screen annotator (#1419): its own top bar of 48 px, no sidebar. Wide: queue 200 · stage (tools, canvas and
+   the toolbar under it) · divider · panel (--side-w, 240–520, 300 by default, #1661), as cards; medium: the queue opens over the canvas; phone: the canvas takes
    55dvh, the classes are a grid of 44 px buttons and a bottom bar of 56 px has previous and next. Full screen (F) hides
    the top bar. The canvas is dark in both themes. */
 .annot { display: grid; grid-template-rows: 48px auto minmax(0, 1fr) auto; height: 100dvh; overflow: hidden; background: var(--bg-canvas); }
@@ -38,11 +38,13 @@
 
 .annot-notice { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); background: var(--warning-soft); color: var(--warning-text); border-bottom: 1px solid var(--border-default); font-size: var(--text-sm); }
 
-.annot-body { display: flex; min-height: 0; min-width: 0; }
+.annot-body { display: flex; gap: var(--space-2); padding: var(--space-2); min-height: 0; min-width: 0; }
 .annot-body > .annot-stage { flex: 1 1 0; }
+/* the queue, the stage and the panel are cards on the page, as in Continuous Learning */
+.annot-queue, .annot-stage, .annot-panel { border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface); overflow: hidden; }
 .annot-body > .annot-panel { flex: 0 0 var(--side-w, 300px); width: var(--side-w, 300px); }
 
-.annot-queue { flex: 0 0 200px; width: 200px; display: flex; flex-direction: column; min-height: 0; background: var(--bg-surface); border-right: 1px solid var(--border-default); }
+.annot-queue { flex: 0 0 200px; width: 200px; display: flex; flex-direction: column; min-height: 0; }
 .annot-filter { margin: var(--space-2); }
 .annot-rows { list-style: none; margin: 0; padding: 0 0 var(--space-2); overflow-y: auto; min-height: 0; }
 .annot-row { display: grid; grid-template-columns: 56px minmax(0, 1fr) 8px; align-items: center; gap: var(--space-2); width: 100%; padding: var(--space-1) var(--space-2); border: 0; background: transparent; color: var(--text-primary); text-align: left; cursor: pointer; font-variant-numeric: tabular-nums; font-size: var(--text-sm); }
@@ -54,13 +56,21 @@
 .annot-dot.is-failed { background: var(--danger); border-color: var(--danger); }
 .annot-dot.is-cleared { border-style: dashed; }   /* review: every suggestion rejected, back in "Not annotated" */
 
-.annot-stage { position: relative; min-height: 0; min-width: 0; background: var(--gray-900); }
-.annot-stage .canvas { background: var(--gray-900); }
-.annot-meta, .annot-tag { position: absolute; left: var(--space-3); pointer-events: none; color: var(--gray-0); text-shadow: 0 1px 2px var(--bg-overlay); }
-.annot-meta { top: var(--space-2); font-size: var(--text-xs); }
-.annot-tag { top: calc(var(--space-2) + 20px); padding: 2px var(--space-2); border-radius: var(--radius-xs); background: var(--bg-overlay); font-size: var(--text-sm); font-weight: 600; }
-.annot-tag.is-empty { font-weight: 400; font-style: italic; }
-.annot-float { position: absolute; left: 50%; bottom: var(--space-3); transform: translateX(-50%); display: flex; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-2); background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: var(--radius-md); box-shadow: var(--shadow-lg); font-size: var(--text-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* the stage (#1661, as in Continuous Learning): the name of the image on top, the tool rail and the canvas, and the
+   toolbar as a row under the canvas: nothing is drawn over the image, so the fitted image never sits under a bar */
+.annot-stage { position: relative; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2); min-height: 0; min-width: 0; }
+.annot-stage-head { display: flex; align-items: center; gap: var(--space-2) var(--space-3); min-width: 0; min-height: 28px; padding-inline: var(--space-1); }
+.annot-meta { display: flex; align-items: baseline; gap: var(--space-3); min-width: 0; }
+.annot-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.annot-dims { flex: none; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.annot-tag { flex: none; padding: 2px var(--space-2); border-radius: var(--radius-full); background: var(--accent-soft); color: var(--accent-text); font-size: var(--text-sm); font-weight: 600; }
+.annot-tag.is-empty { background: var(--bg-sunken); color: var(--text-secondary); font-weight: 400; font-style: italic; }
+.annot-tag[hidden] { display: none; }
+.annot-work { flex: 1 1 0; min-height: 0; min-width: 0; display: flex; gap: var(--space-2); }
+.annot-canvas { position: relative; flex: 1 1 0; min-width: 0; min-height: 0; display: flex; overflow: hidden; border-radius: var(--radius-sm); background: var(--gray-900); }
+.annot-canvas > .canvas { flex: 1 1 0; min-width: 0; background: var(--gray-900); }
+.annot-toolbar { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--space-2) var(--space-4); min-height: 36px; }
+.annot-float { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--space-1); font-size: var(--text-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .annot-float-pos, .annot-float-zoom { min-width: 3.5rem; text-align: center; }
 /* the position is a field (#1662): a number and Enter go to that image */
 .annot-float-pos { display: inline-flex; align-items: baseline; justify-content: center; }
@@ -69,7 +79,7 @@
 .annot-float .annot-pos-input:focus-visible { border-color: var(--border-focus); outline: 2px solid transparent; }
 .annot-float-sep { width: 1px; align-self: stretch; margin: 0 var(--space-1); background: var(--border-subtle); }
 
-.annot-panel { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--bg-surface); border-left: 1px solid var(--border-default); }
+.annot-panel { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 .annot-tabs { display: flex; border-bottom: 1px solid var(--border-subtle); }
 .annot-tab { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); height: 40px; border: 0; background: transparent; color: var(--text-secondary); font: inherit; font-size: var(--text-sm); cursor: pointer; }
 .annot-tab:hover { color: var(--text-primary); }
@@ -77,7 +87,7 @@
 .annot-tab:focus-visible { outline: 3px solid var(--border-focus); outline-offset: -3px; }
 .annot-tab-count { min-width: 1.25rem; padding: 0 var(--space-1); border-radius: var(--radius-full); background: var(--bg-sunken); color: var(--text-secondary); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
 /* the divider between the canvas and the panel (#1661): 6 px to grab, a line in the middle */
-.annot-splitter { flex: 0 0 6px; margin-inline-end: -6px; position: relative; z-index: 2; cursor: col-resize; touch-action: none; background: transparent; }
+.annot-splitter { flex: 0 0 6px; margin-inline: -7px; position: relative; z-index: 2; cursor: col-resize; touch-action: none; background: transparent; }
 .annot-splitter::after { content: ""; position: absolute; inset-block: 0; left: 50%; width: 2px; transform: translateX(-50%); background: transparent; }
 .annot-splitter:hover::after, .annot-splitter[data-dragging]::after { background: var(--accent); }
 .annot-splitter:focus-visible { outline: 0; }
@@ -109,17 +119,19 @@
 /* medium: the queue opens over the canvas */
 @media (max-width: 1279px) {
   .annot-body { position: relative; }
-  .annot-queue { position: absolute; z-index: 3; inset-block: 0; left: 0; width: 200px; box-shadow: var(--shadow-lg); }
+  .annot-queue { position: absolute; z-index: 3; inset-block: var(--space-2); left: var(--space-2); width: 200px; box-shadow: var(--shadow-lg); }
 }
 /* phone: canvas on top, classes below as a grid of big buttons, previous and next at the bottom */
 @media (max-width: 767px) {
   .annot-crumb, .annot-help-btn, .annot-float, .annot-splitter { display: none; }
+  .annot-body { gap: var(--space-1); padding: var(--space-1); }
+  .annot-toolbar:not(:has(.review-decide:not([hidden]))) { display: none; }   /* the bottom bar has previous and next */
   .annot-bar .progress { width: 64px; }
   .annot-done { display: none; }
   .annot-mode-opt { padding: 0 var(--space-2); }
   .annot-body { flex-direction: column; }
   .annot-body > .annot-stage { flex: 0 0 55dvh; }
-  .annot-body > .annot-panel { flex: 1 1 0; width: auto; border-left: 0; border-top: 1px solid var(--border-default); }
+  .annot-body > .annot-panel { flex: 1 1 0; width: auto; }
   .annot-tabpanel .picker-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
   .annot-tabpanel .picker-option { height: 44px; border: 1px solid var(--border-default); }
   .annot-bottom { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); height: 56px; padding: var(--space-1) var(--space-3); background: var(--bg-surface); border-top: 1px solid var(--border-default); }
