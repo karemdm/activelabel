@@ -22,7 +22,7 @@ setMessages({
   'annotator.save_saved': 'Saved', 'annotator.only_types': 'Classification, detection, polygon and keypoints only.', 'annotator.only_regression': 'Set the values in Images.', 'annotator.open_images': 'Open Images', 'annotator.empty': 'This queue has no images.', 'annotator.conflict': 'Changed elsewhere.', 'annotator.conflict_named': '{name} changed elsewhere and was not saved.',
   'shapes.point_next': 'Place {name} ({n} of {total})', 'kpedit.point_n': 'Point {n}', 'shapes.poly_vertex': 'Vertex {n} of {total}', 'shapes.poly_start': 'Start a {label}',
   'annotator.announce_place': '{n} of {total}', 'annotator.announce_class': 'class {name}', 'annotator.announce_no_class': 'no class', 'app.name': 'ActiveLabel',
-  'annotator.mode_label': 'Label', 'annotator.mode_review': 'Review ({n})', 'annotator.mode': 'Mode',
+  'annotator.mode_label': 'Label', 'annotator.mode_review': 'Review ({n})', 'annotator.mode': 'Mode', 'annotator.chip_review': 'Review', 'annotator.status': 'Image status', 'annotator.filter_all': 'All', 'annotator.filter_todo': 'Not labeled', 'annotator.filter_done': 'Labeled',
   'annotator.unsent_one': '{n} changed here, not sent to CVAT', 'annotator.unsent_other': '{n} changed here, not sent to CVAT',
 }, 'en');
 const ITEMS = ['a', 'b', 'c'].map((id) => ({ id, name: `${id}.png`, width: 40, height: 30, classes: [], labels: 0 }));
@@ -374,7 +374,7 @@ test('#1419: another project type and an empty queue get a message with the way 
   assert.equal(root.querySelector('a.btn.primary').getAttribute('href'), '/projects/5#images');
   assert.equal(root.querySelector('a.btn.primary').textContent, 'Open Images');
   assert.ok(root.querySelector('.annot-message .ds-empty.card'), 'the same empty state as the app');
-  assert.ok(root.querySelector('main.annot-message h1.sr-only'), 'a main landmark with one heading (a11y round 2)');
+  assert.ok(root.querySelector('section.annot-message h1.sr-only'), 'one heading, inside the <main> of the shell (a11y round 2, #1669)');
   serve(undefined, []);
   root = mount();
   await initAnnotator();
@@ -435,16 +435,25 @@ test('#1463: the progress ignores a model guess, and the scope selector changes 
   screen.keys.destroy();
 });
 
-test('#1420: the top bar has "Label | Review (N)" with the images of the queue that wait for review, as a link to review mode', async () => {
+test('#1420, #1669: the status chips have "Review N" with the images of the queue that wait for review, as a link to review mode', async () => {
   const server = serve();
   server.reviewItems.push({ id: 'b' }, { id: 'c' });
   const root = mount();
   const screen = await initAnnotator();
   await settle();
   assert.ok(server.calls.some((c) => /^GET \/api\/projects\/5\/review\?offset=0&limit=1&task=2&job=\d$/.test(c)), 'asks for the queue now only');
-  const options = [...root.querySelectorAll('.annot-mode-opt')];
-  assert.deepEqual(options.map((o) => o.textContent), ['Label', 'Review (2)']);
-  assert.match(options[1].getAttribute('href'), /^\/projects\/5\/annotate\?task=2&job=\d&image=\w&mode=review$/);
+  const chips = [...root.querySelectorAll('.annot-chip')];
+  assert.deepEqual(chips.map((c) => c.dataset.chip), ['todo', 'review', 'done', 'all']);
+  assert.equal(chips[1].textContent, 'Review2');
+  assert.match(chips[1].getAttribute('href'), /^\/projects\/5\/annotate\?task=2&job=\d&image=\w&mode=review$/);
+  assert.equal(root.querySelector('.annot-mode').hidden, true, 'the chips replace the "Label | Review" switch');
+  assert.equal(root.querySelector('.annot-filter'), null, 'and the filter menu of the queue');
+  chips[0].click();
+  assert.equal(root.querySelector('[data-chip="todo"]').getAttribute('aria-pressed'), 'true');
+  assert.equal(new URL(location.href).searchParams.get('filter'), 'todo', 'the address keeps the filter');
+  root.querySelector('[data-chip="todo"]').click();
+  assert.equal(root.querySelector('[data-chip="all"]').getAttribute('aria-pressed'), 'true', 'pressed again: all images');
+  assert.equal(new URL(location.href).searchParams.get('filter'), null);
   screen.keys.destroy();
 });
 
@@ -461,7 +470,7 @@ test('#1485: the count of "Review (N)" is read again after each save in label mo
   press('Digit1');
   await settle();
   assert.equal(reads(), before + 1);
-  assert.equal(root.querySelectorAll('.annot-mode-opt')[1].textContent, 'Review (1)');
+  assert.equal(root.querySelector('[data-chip="review"] .annot-chip-n').textContent, '1');
   screen.keys.destroy();
 });
 

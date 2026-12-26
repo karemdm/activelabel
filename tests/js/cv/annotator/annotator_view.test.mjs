@@ -365,3 +365,14 @@ test('a row of the queue shows its place and a short file name that keeps the en
   assert.equal(row.querySelector('.annot-row-name').textContent, '000…000009.jpg');
   assert.equal(row.title, '000000000009.jpg');
 });
+
+test('#1669: a status chip that keeps no image says so in the queue, and the note goes once rows come back', () => {
+  const list = v.queueList({ thumb: (id) => `/t/${id}`, onPick: () => {} });
+  const none = list.element.querySelector('.annot-queue-none');
+  assert.equal(list.element.querySelector('.annot-filter'), null, 'without onFilter there is no status menu');
+  const items = [{ id: 'a', name: 'a', classes: [] }];
+  list.render(items, [], -1, new Set());
+  assert.equal(none.hidden, false);
+  list.render(items, [0], 0, new Set());
+  assert.equal(none.hidden, true);
+});

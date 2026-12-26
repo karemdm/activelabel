@@ -34,7 +34,7 @@ import { createSplitter } from '../cv/annotator/side_splitter.js';
 import { createViewKeys } from '../cv/annotator/view_keys.js';
 import { createKeyDraw, drawHelp } from '../cv/annotator/shapes/key_draw.js';
 import { classColour } from '../cv/common/class_colors.js';
-import { ANNOTATOR_TYPES, backPath, classCounts, classLabels, classOf, confirmedClasses, FIRST_PAGE, listPath, placeFor, progressOf, queueScope, stepTo, visibleRows, withImage, withScope } from '../cv/annotator/annotator_queue.js';
+import { ANNOTATOR_TYPES, backPath, classCounts, classLabels, classOf, confirmedClasses, FIRST_PAGE, isLabelled, listPath, placeFor, progressOf, queueScope, stepTo, visibleRows, withImage, withScope } from '../cv/annotator/annotator_queue.js';
 import { fiftyoneItems } from '../cv/annotator/annotator_fiftyone.js';
 import { neighbourItems } from '../cv/annotator/annotator_neighbours.js';
 import { createSession } from '../cv/annotator/annotator_session.js';
@@ -42,6 +42,7 @@ import { bottomBar, conflictDialog, conflictNotice, floatBar, helpDialog, queueL
 import { showShell } from '../cv/annotator/annotator_shell.js';
 import { createPointEditor } from '../cv/annotator/shapes/point_editor.js';
 import { reviewPath, withMode } from '../cv/annotator/review_queue.js';
+import { chipRow, keepFilter, startFilter } from '../cv/annotator/annotator_chips.js';
 import { createPolygonEditor } from '../cv/annotator/shapes/polygon_editor.js';
 import { imageFileUrl, imageThumbUrl } from '../cv/common/image_urls.js';
 import { isPrediction } from '../cv/common/labels.js';
@@ -128,7 +129,7 @@ export function scopeName(scope) {
  */
 export function message(root, text, back, go = t('annotator.back')) {
   root.removeAttribute('aria-busy');
-  fill(root, el('main', { class: 'annot-message' }, el('h1', { class: 'sr-only' }, t('annotator.title')), emptyState('info', { text, card: true }, el('a', { class: 'btn primary', href: back }, go))));   // a page of its own: one main landmark and one heading
+  fill(root, el('section', { class: 'annot-message' }, el('h1', { class: 'sr-only' }, t('annotator.title')), emptyState('info', { text, card: true }, el('a', { class: 'btn primary', href: back }, go))));   // in the page of the shell (its <main>): one heading
 }
 
 /**
@@ -142,7 +143,7 @@ export function message(root, text, back, go = t('annotator.back')) {
  */
 function build(root, project, queue, scope, back) {
   const { items } = queue;
-  const a = /** @type {any} */ ({ project, items, total: queue.total, loads: 0, rest: Promise.resolve(), scope: { task: scope.task, job: scope.job, round: scope.round, ids: scope.ids }, at: 0, filter: 'all', failed: new Set(), prior: new Map(), advance: readItem(ADVANCE_KEY) !== 'off' });
+  const a = /** @type {any} */ ({ project, items, total: queue.total, loads: 0, rest: Promise.resolve(), scope: { task: scope.task, job: scope.job, round: scope.round, ids: scope.ids }, at: 0, filter: startFilter(location.search), pending: null, failed: new Set(), prior: new Map(), advance: readItem(ADVANCE_KEY) !== 'off' });
   a.session = createSession({ projectId: project.id, onState: (state, id) => onState(a, state, id), onSaved: (id, data) => onSaved(a, id, data) });
   a.canvas = createLabelCanvas({ onZoom: (zoom) => { a.float.setZoom(zoom); a.shapes?.setZoom(zoom); } });
   a.canvas.element.classList.toggle('names-off', readItem(NAMES_KEY) === 'off');
@@ -150,9 +151,11 @@ function build(root, project, queue, scope, back) {
   else if (project.task === 'keypoints') addPoints(a);
   else if (project.task === 'segmentation') addPolygons(a);
   a.picker = createClassPicker({ classes: project.classes, counts: classCounts(items), colors: project.class_colors, recent: readRecent(String(project.id)), dark: true, onPick: (name) => pick(a, name) });
-  a.top = topBar({ project: project.name, projectId: project.id, scope, scopeName, onScope: (next) => switchScope(a, next), compare: `/projects/${project.id}#annotations`, onHelp: () => openHelp(a), onRetry: () => a.session.retry(), mode: 'label', pending: 0, modeHref: (review) => withMode(location.href, review), menu: () => [...neighbourItems({ projectId: project.id, task: project.task, scope: () => a.scope, onDone: () => suggested(a) }), ...fiftyoneItems({ projectId: project.id, task: project.task, imageId: () => a.items[a.at]?.id ?? null })] });
+  a.top = topBar({ project: project.name, projectId: project.id, scope, scopeName, onScope: (next) => switchScope(a, next), compare: `/projects/${project.id}#annotations`, onHelp: () => openHelp(a), onRetry: () => a.session.retry(), menu: () => [...neighbourItems({ projectId: project.id, task: project.task, scope: () => a.scope, onDone: () => suggested(a) }), ...fiftyoneItems({ projectId: project.id, task: project.task, imageId: () => a.items[a.at]?.id ?? null })] });
   showShell(project, back);
-  a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at), onFilter: (f) => { a.filter = f; drawQueue(a); } });
+  a.chips = chipRow({ label: t('annotator.status'), onFilter: (f) => setFilter(a, f) });
+  a.top.element.append(a.chips.element);
+  a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at) });
   a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo'), redo: () => travel(a, 'redo'), onQueue: () => toggleQueue(a), goTo: (at) => goTo(a, at) });
   a.list = a.shapes ? createShapeList({ colorOf: (name) => classColour(project, name).color, onSelect: (place) => selectRow(a, place), onDelete: (place) => { a.shapes.select(place); if (a.shapes.removePose) a.shapes.removePose(); else a.shapes.remove(); }, onEye: (place, alone) => pressEye(a, place, alone), onEyeAll: () => a.view?.toggleHidden() }) : null;
   a.hide = a.list ? createShapeVisibility(a.list.element) : null;
@@ -165,7 +168,7 @@ function build(root, project, queue, scope, back) {
   a.announce = el('p', { class: 'sr-only', role: 'status', 'aria-live': 'polite' });
   a.tag.hidden = Boolean(a.shapes);
   const stage = stageSection({ head: [a.meta, a.tag], rail: a.tools?.element, canvas: [a.canvas.element, a.announce, a.shapes?.notice ?? null, a.shapes?.status ?? null], bar: [a.float.element] });
-  const body = el('main', { class: 'annot-body' });
+  const body = el('div', { class: 'annot-body' });   // the <main> is the page of the shell
   a.splitter = createSplitter({ layout: body });
   fill(body, a.queue.element, stage, a.splitter.element, a.panel.element);
   root.removeAttribute('aria-busy');
@@ -325,8 +328,26 @@ async function refreshPending(a) {
   const asked = (a.pendingAsked = (a.pendingAsked || 0) + 1);
   try {
     const data = await api('GET', reviewPath(a.project.id, a.scope, { limit: 1 }));   // only the total is needed
-    if (asked === a.pendingAsked) a.top.setPending(data.total);
-  } catch { /* the control keeps its count */ }
+    if (asked === a.pendingAsked) { a.pending = data.total; drawChips(a); }
+  } catch { /* the chip keeps its count */ }
+}
+
+/** A filter chip pressed: the queue shows those images, the address keeps the filter, and a second press shows all again. */
+function setFilter(a, filter) {
+  a.filter = filter === a.filter && filter !== 'all' ? 'all' : filter;
+  history.replaceState(null, '', keepFilter(location.href, a.filter));
+  drawQueue(a);
+}
+
+/** Draws the status chips, as Continuous Learning: Not annotated · Review · Annotated, then All, with their counts. */
+function drawChips(a) {
+  const done = a.items.filter(isLabelled).length;
+  const total = a.total ?? a.items.length;
+  const chip = (/** @type {string} */ id, /** @type {number} */ count) => ({ id, text: t(`annotator.filter_${id}`), count, pressed: a.filter === id });
+  a.chips.update([
+    [chip('todo', total - done), { id: 'review', text: t('annotator.chip_review'), count: a.pending, href: a.pending ? withMode(location.href, true) : null }, chip('done', done)],
+    [chip('all', total)],
+  ]);
 }
 
 /** Reads the queue of another task or job and shows it in place (nothing else of the screen is rebuilt). */
@@ -366,6 +387,7 @@ function drawQueue(a) {
   const total = a.total ?? a.items.length;   // the whole queue, also while its last pages are still being read
   a.queue.render(a.items, visibleRows(a.items, a.filter), a.at, a.failed);
   a.top.setProgress(a.at, total, done);
+  drawChips(a);
   a.float.setPosition(a.at, total);
   a.picker.setCounts(classCounts(a.items));
 }
