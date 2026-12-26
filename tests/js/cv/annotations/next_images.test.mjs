@@ -59,7 +59,7 @@ test('the helpers name a run, read a count, sign the gain and say the choice', (
   assert.equal(choiceText({ run: 3, strategy: 'entropy', diversity: 'kcenter' }), 'Entropy · k-center (cover the map)');
   assert.equal(choiceText({ run: null, strategy: '', diversity: 'clusters' }), 'Diversity only · Balanced groups');
   assert.equal(choiceText({ run: 3, strategy: 'object_entropy', diversity: 'none', empty_share: 0.2 }),
-    'Object entropy · None: uncertainty only · 20 % without detections');
+    'Object entropy · None: uncertainty only · 20% without detections');
 });
 
 test('a detection run offers a share for images without detections and sends it', async () => {
