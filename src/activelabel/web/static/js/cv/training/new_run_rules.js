@@ -14,7 +14,7 @@ export const listExample = (whole = false) => (whole ? [8, 16] : [0.1, 0.2]).map
 /** What a way of starting does with this model (#653): the general sentence, then only what is true of it. The
  *  proposal network is in the two-stage R-CNN models only; Ultralytics freezes its first layers for transfer and
  *  trains the whole network at one rate when fine-tuning (no backbone factor); the trainable-layers setting exists
- *  only where the catalogue gives it. `m` is a catalogue model, `start` transfer, finetune or scratch. */
+ *  only where the catalog gives it. `m` is a catalog model, `start` transfer, finetune or scratch. */
 export function startHelpText(m, start) {
   const yolo = m.family === 'ultralytics';
   const has = (name) => (m.params || []).some((p) => p.name === name);
@@ -45,12 +45,12 @@ export function scheduleClash(reads) {
   return null;
 }
 
-/** Learning rate from which Adam and AdamW often make a network without batch normalisation predict one class (#981). */
+/** Learning rate from which Adam and AdamW often make a network without batch normalization predict one class (#981). */
 const SINGLE_CLASS_LR = 1e-3;
 
-/** The models of a request (the body sent to the server) that train without batch normalisation (VGG without BN,
- *  AlexNet: `no_batch_norm` in the catalogue) with Adam or AdamW at SINGLE_CLASS_LR or more, in some training of it.
- *  A setting left out of the body takes each model's own default, as on the server. `models` is the catalogue list.
+/** The models of a request (the body sent to the server) that train without batch normalization (VGG without BN,
+ *  AlexNet: `no_batch_norm` in the catalog) with Adam or AdamW at SINGLE_CLASS_LR or more, in some training of it.
+ *  A setting left out of the body takes each model's own default, as on the server. `models` is the catalog list.
  *  Returns those models, in the order of the request. */
 export function singleClassRisk(body, models) {
   const ids = body.models || [body.model];

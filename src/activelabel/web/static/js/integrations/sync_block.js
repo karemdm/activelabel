@@ -16,7 +16,7 @@ const RESULT_KEYS = ['pulled', 'pushed', 'images_new', 'labels_new', 'removed_re
     'tasks_created', 'tasks_imported', 'tasks_deleted', 'tasks_kept_remote', 'tasks_renamed', 'project_renamed', 'conflicts_left'];
 
 /**
- * What the sync block reads of the synchronisation (see `SyncState` in `sync.js`).
+ * What the sync block reads of the synchronization (see `SyncState` in `sync.js`).
  *
  * @typedef {object} SyncHost
  * @property {{jobs: object[], links: {tool: string, url?: string, remote_name?: string, supported?: boolean, images?: number, last_sync?: string}[], syncDismissed: Set<string>, taskNames?: Map<number, string>, cvatReady?: boolean|null,
@@ -31,15 +31,15 @@ const RESULT_KEYS = ['pulled', 'pushed', 'images_new', 'labels_new', 'removed_re
  * @property {(projectId: number, items: {id: string, name: string}[], index: number) => void} openLightbox Opens the lightbox on an image.
  * @property {(plan: object) => boolean} planIsEmpty Whether a comparison has nothing to apply.
  * @property {() => Promise<void>} refreshProject Reads the project again.
- * @property {(job: object) => string|undefined} syncJobTool The tool a synchronisation job belongs to.
- * @property {(tool: string, body?: object) => Promise<void>} startSync Queues a synchronisation.
+ * @property {(job: object) => string|undefined} syncJobTool The tool a synchronization job belongs to.
+ * @property {(tool: string, body?: object) => Promise<void>} startSync Queues a synchronization.
  */
 
 /**
  * What one sync block keeps.
  *
  * @typedef {object} SyncBlockState
- * @property {SyncHost} sync The synchronisation.
+ * @property {SyncHost} sync The synchronization.
  * @property {HTMLElement} node The block.
  * @property {HTMLElement} box Holds what the block shows.
  * @property {Map<string, {res: Record<string, string>, def: string|null, error: string|null, del: boolean}>} states The choices made on each plan.
@@ -50,7 +50,7 @@ const RESULT_KEYS = ['pulled', 'pushed', 'images_new', 'labels_new', 'removed_re
 /**
  * The sync block of the Annotations step: the plan of a comparison with CVAT, its review, applying it, and the older
  * links of a tool that is paused. It redraws itself from the jobs of the page.
- * @param {SyncHost} sync The state of the synchronisation (`ctx`, `projectId`, `startSync`, and what the page brings).
+ * @param {SyncHost} sync The state of the synchronization (`ctx`, `projectId`, `startSync`, and what the page brings).
  * @returns {{node: HTMLElement, draw: function(): void, reveal: function(...*): void, plan: function(): (object|null)}} The block, how to redraw it, how to bring a result into view and the comparison it shows.
  */
 export function syncBlock(sync) {
@@ -103,7 +103,7 @@ function planningTools(block) {
   return block.sync.ctx.jobs.filter((j) => j.kind === 'sync_plan' && block.sync.isActive(j)).map(block.sync.syncJobTool);
 }
 /**
- * The card of a link to a tool: its project, its images, its last synchronisation, and the buttons to compare and to unlink.
+ * The card of a link to a tool: its project, its images, its last synchronization, and the buttons to compare and to unlink.
  * @param {SyncBlockState} block The sync block's state.
  */
 function linkCard(block, link) {
@@ -230,7 +230,7 @@ function failedCard(block, job) {
 }
 /**
  * The card of a comparison or an apply that is running: what it does, its progress and that leaving the page is safe.
- * @param {any} job The running synchronisation job.
+ * @param {any} job The running synchronization job.
  * @returns {HTMLElement} The card.
  */
 function runningCard(job) {
@@ -263,7 +263,7 @@ function draw(block, force) {
   if (!force && sig === block.lastSig && !(st && st.error)) return;
   block.lastSig = sig;
   fill(block.box, ...[
-    /* CVAT has its own card above; a link of a tool that is not synchronised any more can only be forgotten here */
+    /* CVAT has its own card above; a link of a tool that is not synchronized any more can only be forgotten here */
     block.sync.ctx.links.some((l) => l.tool !== 'cvat')
       ? el('ul', { class: 'plain link-list' }, ...block.sync.ctx.links.filter((l) => l.tool !== 'cvat').map((link) => linkCard(block, link)))
       : null,

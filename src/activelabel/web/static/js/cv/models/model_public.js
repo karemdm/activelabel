@@ -1,5 +1,5 @@
 // @ts-check
-/* Step 6, Models: adding a public model (#728): the facts and licence of each one, and the mapping of its categories to the
+/* Step 6, Models: adding a public model (#728): the facts and license of each one, and the mapping of its categories to the
  * classes of the project. */
 import { mappingEditor } from './class_mapping.js';
 import { MAX_MODEL_NOTE } from '../common/limits.js';
@@ -18,7 +18,7 @@ export function publicStats(m) {
   return t('md.public_size', { mb: num(m.size_mb) });
 }
 
-/** The text key of the licence of a public model that needs none accepted (an ImageNet network says its family). */
+/** The text key of the license of a public model that needs none accepted (an ImageNet network says its family). */
 export function publicLicenceKey(m) {
   if (m.task_kind === 'semantic') return 'md.public_license_voc';  // torchvision weights on COCO with the VOC categories
   if (m.family) return `md.public_license_${m.family}`;
@@ -41,12 +41,12 @@ export function publicLicenceKey(m) {
  * @property {HTMLElement} err The error of the form.
  * @property {ReturnType<typeof mappingEditor>} editor The mapping of the categories to the classes.
  * @property {HTMLElement} mapField The field of the mapping.
- * @property {HTMLElement} licence The licence of the model chosen.
+ * @property {HTMLElement} licence The license of the model chosen.
  * @property {HTMLDialogElement} dlg The dialog.
  */
 
 /**
- * Reads the public models of the catalogue and opens the dialog that adds one.
+ * Reads the public models of the catalog and opens the dialog that adds one.
  *
  * @param {object} o
  * @param {number|string} o.projectId The project.
@@ -154,7 +154,7 @@ function drawChoices(state) {
   }));
 }
 /**
- * Draws the mapping of the categories (or the note of an open-vocabulary model) and the licence of the model chosen.
+ * Draws the mapping of the categories (or the note of an open-vocabulary model) and the license of the model chosen.
  * @param {PublicState} state The dialog's state.
  */
 function drawMapping(state) {

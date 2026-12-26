@@ -1,5 +1,5 @@
 // @ts-check
-/* The label check in the Curation step (#881, #900): a saved model (or, without one, an initial estimate) predicts on the labelled images and the
+/* The label check in the Curation step (#881, #900): a saved model (or, without one, an initial estimate) predicts on the labeled images and the
  * predictions are compared with the labels, which marks the images whose labels may be wrong (the "Suspicious
  * annotations" tile counts them). The block starts the check (a job of the global queue), offers the
  * out-of-fold mode when the model's data split has a model for every fold, and says how many images were checked,

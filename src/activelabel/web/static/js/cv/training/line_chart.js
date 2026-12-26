@@ -135,7 +135,7 @@ export function spreadLabels(ys, gap) {
  *
  * @param {object} o
  * @param {string} o.title The title.
- * @param {{name: string, points: number[][], cls?: string, end?: string}[]} o.series The series; `cls` colours a line
+ * @param {{name: string, points: number[][], cls?: string, end?: string}[]} o.series The series; `cls` colors a line
  *   (default `s1`, `s2`… by position) and `end` is a short name for the end of the line.
  * @param {number|null} [o.best] An epoch marked by a dashed vertical line (the best one).
  * @param {(v: number) => string} [o.label] Writes a value (three decimals by default).

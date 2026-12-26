@@ -1,6 +1,6 @@
 // @ts-check
 /* How the polygon layer of the annotator looks (polygon_editor.js holds what it does): the polygons of the image in
- * the colour of their class (a prediction dashed, dimmed under the review threshold), their holes cut out of them and
+ * the color of their class (a prediction dashed, dimmed under the review threshold), their holes cut out of them and
  * outlined (#1663), the handles of the selected one (its vertices and a dot on each edge, holes included) and the
  * status line. */
 import { el, fill, setAttrs, SVG_NS } from '../../../shell/dom.js';

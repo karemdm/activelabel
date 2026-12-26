@@ -2,7 +2,7 @@
 /* Models: Grad-CAM maps of a classification model trained here (#959). The person picks the validation or the
  * test part of the model's dataset version, which images (the first ones, only the wrong ones, or images named
  * one by one) and how many; a queue job draws, for each image, where the model looked for the class it
- * predicted and for the class the image is labelled with. One set of maps per project (the last asked for). */
+ * predicted and for the class the image is labeled with. One set of maps per project (the last asked for). */
 import { api, jobFailure } from '../../shell/api.js';
 import { openModal } from '../../shell/dialogs.js';
 import { el, fill } from '../../shell/dom.js';
@@ -62,7 +62,7 @@ export function partLabel(sizes, part) {
 }
 
 /**
- * The colour scale of the maps, cold to hot, the colours the server paints them with (#2362).
+ * The color scale of the maps, cold to hot, the colors the server paints them with (#2362).
  * @returns {HTMLElement} The legend.
  */
 function legend() {
@@ -166,7 +166,7 @@ function shot(src, label) {
 }
 
 /**
- * The figure of one image: the map of the predicted class, and of the labelled class when it is another; its
+ * The figure of one image: the map of the predicted class, and of the labeled class when it is another; its
  * file name opens the image in the gallery when the dialog was given a way to.
  * @param {number} projectId The project.
  * @param {object} image ``{id, name, predicted, score, truth, files}`` of the state.

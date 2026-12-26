@@ -1,6 +1,6 @@
 // @ts-check
 /* The model of a new run in three fields (#632): family, then architecture (or generation), then its size or
- * variant. The catalogue gives every model its `arch` and `variant`; the task comes from the project type, so
+ * variant. The catalog gives every model its `arch` and `variant`; the task comes from the project type, so
  * it is never a choice (it is said in the summary line). A family names the two fields in its own words:
  * Ultralytics "Generation" and "Size", torchvision and timm "Architecture" and "Variant", smp "Decoder" and
  * "Encoder", transformers "Model" and "Size". Short variant lists are a radio group (arrow keys move, a
@@ -13,10 +13,10 @@ const MAX_RADIOS = 8;
 /** Longest variant name a radio group shows ("Ti/14 336" fits; longer names go in a select). */
 const MAX_RADIO_TEXT = 9;
 
-/** The architectures of a family, in catalogue order. `models` are the catalogue's; returns their names. */
+/** The architectures of a family, in catalog order. `models` are the catalogue's; returns their names. */
 export const archsOf = (models, family) => [...new Set(models.filter((m) => m.family === family).map((m) => m.arch || m.label))];
 
-/** The models of one architecture of a family, in catalogue order (smallest first in the catalogue). */
+/** The models of one architecture of a family, in catalog order (smallest first in the catalog). */
 export const variantsOf = (models, family, arch) => models.filter((m) => m.family === family && (m.arch || m.label) === arch);
 
 /** The name of a model inside its architecture: its variant, or nothing when the architecture has only it. */
@@ -35,7 +35,7 @@ export const ordered = (list) => list.length >= 3 && (
   list.every((m, i) => i === 0 || SIZES.indexOf(m.variant) > SIZES.indexOf(list[i - 1].variant)) && SIZES.includes(list[0].variant)
   || list.every((m, i) => m.params_m != null && (i === 0 || m.params_m >= list[i - 1].params_m)));
 
-/** The model a family proposes first: its default architecture (`defaultArch`, from the catalogue) or its first
+/** The model a family proposes first: its default architecture (`defaultArch`, from the catalog) or its first
  *  one, in the size this computer suits (`size`, from /training/environment) when the architecture has it,
  *  else its first variant. Returns the model, or null when the family has none. */
 export function defaultModel(models, family, defaultArch = {}, size = null) {
@@ -46,20 +46,20 @@ export function defaultModel(models, family, defaultArch = {}, size = null) {
   return list.find((m) => size && m.variant === size) || list[0];
 }
 
-/** "25.9 M parameters · ~99 MB" (in the interface language), or '' when the catalogue does not know the size. */
+/** "25.9 M parameters · ~99 MB" (in the interface language), or '' when the catalog does not know the size. */
 export function sizeFacts(m) {
   if (m.params_m == null) return '';
   return t('tr.size_facts', { params: nf1.format(m.params_m), mb: num(Math.round(m.file_mb)) });
 }
 
-/** The name of a catalogue model on every screen, in one style whatever its family (#668): its architecture and
- *  its variant with a space ("ResNet 18", "EfficientNet B5", "YOLO26 m"); the catalogue label only when the model
+/** The name of a catalog model on every screen, in one style whatever its family (#668): its architecture and
+ *  its variant with a space ("ResNet 18", "EfficientNet B5", "YOLO26 m"); the catalog label only when the model
  *  has no architecture. torchvision and timm name the same networks differently ("ResNet-18", "ResNet 18"). */
 export const modelName = (m) => (m.arch ? [m.arch, m.variant].filter(Boolean).join(' ') : m.label || m.id);
 
-/** The name of a catalogue model with its family, where runs and models of several families sit together: the
+/** The name of a catalog model with its family, where runs and models of several families sit together: the
  *  family tells apart names alike, torchvision's and timm's ResNet 18 (#1766).
- *  @param {{arch?: string, variant?: string, label?: string, id: string, family?: string}} m The catalogue model.
+ *  @param {{arch?: string, variant?: string, label?: string, id: string, family?: string}} m The catalog model.
  *  @returns {string} "ResNet 18 (timm)"; the name alone for a model without a family. */
 export const modelFullName = (m) => (m.family ? `${modelName(m)} (${tr(`tr.family.${m.family}`, m.family)})` : modelName(m));
 

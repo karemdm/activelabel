@@ -15,13 +15,13 @@ export const MISSING = '—';
 /**
  * The comparable configuration fields of one run or model.
  *
- * A hyperparameter set nowhere takes the default of its catalogue model, so two runs that differ only by one
+ * A hyperparameter set nowhere takes the default of its catalog model, so two runs that differ only by one
  * having written the default explicitly are the same; a hyperparameter a grid varies shows its list of values.
  * A configuration without `params` and `grid` (a model card) has no hyperparameter fields.
  *
  * @param {object|null|undefined} config The configuration (`model`, `models`, `start`, `metric`, `params`, `grid`,
  *   `augmentations`; any of them may be missing in an older run or a model card).
- * @param {function(string): (object|null|undefined)} modelOf The catalogue model of an id (null when unknown).
+ * @param {function(string): (object|null|undefined)} modelOf The catalog model of an id (null when unknown).
  * @returns {Map<string, {label: string, value: string}>} Field key -> its label and its value as text.
  */
 export function configFields(config, modelOf) {

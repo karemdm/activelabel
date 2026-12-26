@@ -40,7 +40,7 @@ export const exportUrl = (projectId, version, jobId) => `/api/projects/${project
 const waiting = new Set();
 
 /** Downloads the zip of each export job started on this page that is done (called after every read of the jobs);
- *  a failed or cancelled one is only forgotten (the activity panel says why). */
+ *  a failed or canceled one is only forgotten (the activity panel says why). */
 export function downloadFinished(projectId, jobs) {
   for (const job of jobs) {
     if (!waiting.has(job.id) || job.status === 'queued' || job.status === 'running') continue;

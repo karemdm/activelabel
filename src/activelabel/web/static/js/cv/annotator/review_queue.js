@@ -52,7 +52,7 @@ const BUCKETS = 101;
 export const isReviewMode = (search) => new URLSearchParams(search).get('mode') === 'review';
 
 /**
- * The address of the screen in the other mode: the review without `mode`, the labelling with it dropped.
+ * The address of the screen in the other mode: the review without `mode`, the labeling with it dropped.
  * @param {string} href The address now.
  * @param {boolean} review Whether the other mode is the review.
  * @returns {string} The same screen, same queue and image, in the other mode.

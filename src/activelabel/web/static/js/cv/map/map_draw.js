@@ -2,7 +2,7 @@
 /* The Lasso of the similarity map (#1290, #1406): a polygon marked point by point over the map (a click, or the arrow
  * keys and Space), closed on its first point, with a double click or Enter; the images inside it (even-odd rule, as
  * the server counts them) stand out while it grows and become the selection. "Save as group" then asks for a name and a
- * colour; the Lasso is the one way to draw a group (#1739). The same SVG laid over the canvas shows the outlines of
+ * color; the Lasso is the one way to draw a group (#1739). The same SVG laid over the canvas shows the outlines of
  * the groups (map_outline.js) and edits one (map_edit.js). */
 import { GROUP_COLOURS, groupColour } from './map_canvas.js';
 import { MIN_POINTS, VIEW, groupOutlines, idsInside, onView, pathOf, pointerOn, viewOfTool } from './map_outline.js';
@@ -34,9 +34,9 @@ export function suggestedName(groups) {
 }
 
 /**
- * The colour offered for a new group: the first one no group uses (they all in use: round again).
+ * The color offered for a new group: the first one no group uses (they all in use: round again).
  * @param {{color_index: number}[]} groups The groups of the project.
- * @returns {number} The colour, 0 to 7.
+ * @returns {number} The color, 0 to 7.
  */
 export function freeColour(groups) {
   const used = new Set(groups.map((g) => g.color_index));
@@ -204,7 +204,7 @@ function start(dw) {
   paint(dw);
 }
 
-/** Saves the images of a selection as a group of the map: asks for a name and a colour; the group keeps the ids of
+/** Saves the images of a selection as a group of the map: asks for a name and a color; the group keeps the ids of
  *  the selection, with its outline as the one drawn. */
 function saveAs(dw, polygon, ids) {
   if (dw.mode || !dw.allowed) return;
@@ -218,7 +218,7 @@ function saveAs(dw, polygon, ids) {
   nameForm(dw);
 }
 
-/** The stroke of the drawing takes the colour of the group (the one offered, or the one picked in the form). */
+/** The stroke of the drawing takes the color of the group (the one offered, or the one picked in the form). */
 function tint(dw, colour) {
   dw.layer.style.setProperty('--c', groupColour(colour));
 }
@@ -357,7 +357,7 @@ function drawStatus(dw) {
     el('button', { type: 'button', class: 'btn', onclick: () => cancel(dw) }, t('common.cancel')));
 }
 
-/** The form that names the group, picks its colour and saves it. */
+/** The form that names the group, picks its color and saves it. */
 function nameForm(dw) {
   const groups = dw.o.groups();
   let colour = freeColour(groups);
@@ -393,8 +393,8 @@ function nameForm(dw) {
 }
 
 /**
- * The eight colours of a group, as radio buttons (the arrow keys move between them).
- * @param {number} picked The colour picked, 0 to 7.
+ * The eight colors of a group, as radio buttons (the arrow keys move between them).
+ * @param {number} picked The color picked, 0 to 7.
  * @param {(c: number) => void} onPick What a pick does.
  * @returns {HTMLElement} The group of radio buttons.
  */

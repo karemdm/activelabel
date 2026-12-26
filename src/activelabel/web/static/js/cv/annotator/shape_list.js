@@ -3,7 +3,7 @@
  * the image on screen (a box, a polygon or a pose), with the swatch and the name of its class, its number and its size
  * or points; a suggestion of a model says so. A click on a row selects the shape on the canvas (and the canvas
  * selecting a shape selects its row). The arrows, Home and End move between the rows; Enter or Space selects; Delete
- * deletes. The class colour is only the swatch: rows are never tinted. With hundreds of shapes the list scrolls and the
+ * deletes. The class color is only the swatch: rows are never tinted. With hundreds of shapes the list scrolls and the
  * selected row is kept in view. The eye of a row hides its shape (with Shift: shows only its class, shape_visibility.js)
  * and the eye of the header hides every shape, like H. */
 import { el, fill, icon } from '../../shell/dom.js';
@@ -183,7 +183,7 @@ function paintEyeAll(s) {
 /**
  * Makes the list.
  * @param {{colorOf: (name: string) => string, onSelect: (place: number) => void, onDelete: (place: number) => void,
- *   onEye?: (place: number, alone: boolean) => void, onEyeAll?: () => void}} o The colour of a class, what selecting
+ *   onEye?: (place: number, alone: boolean) => void, onEyeAll?: () => void}} o The color of a class, what selecting
  *   and deleting a row do (with the place of its label), the eye of a row pressed (with Shift: `alone`) and the eye of
  *   the header pressed.
  * @returns {{element: HTMLElement, update: (rows: ShapeRow[], selected: number|null, view?: ShapeView) => void, count: () => number, setDetails: (node: HTMLElement|null) => void}}

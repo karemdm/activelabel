@@ -1,16 +1,16 @@
 // @ts-check
-/* What colours the dots of the similarity map (#1403): "Colour by" cluster, annotated or not, or class, with the
- * legend of the colours and the switch that shows the outline of the cluster; the choice is kept for each project.
- * The colours of the classes are the ones the project gave them (see class_colors.js). */
+/* What colors the dots of the similarity map (#1403): "Color by" cluster, annotated or not, or class, with the
+ * legend of the colors and the switch that shows the outline of the cluster; the choice is kept for each project.
+ * The colors of the classes are the ones the project gave them (see class_colors.js). */
 import { el } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
 import { classColour } from '../common/class_colors.js';
 import { readItem, writeItem } from '../../shell/storage.js';
 import { can } from '../../shell/capabilities.js';
 
-/** The ways to colour the map; `cluster` is the one of a map nobody chose for. */
+/** The ways to color the map; `cluster` is the one of a map nobody chose for. */
 const MODES = ['cluster', 'annotated', 'class'];
-/** The colour of the dots of an annotated image, and of the ones that are not (they fade into the background). */
+/** The color of the dots of an annotated image, and of the ones that are not (they fade into the background). */
 export const ANNOTATED = 'var(--cat-1-dark)';
 export const QUIET = 'var(--group-none)';
 
@@ -18,7 +18,7 @@ const MODE_KEY = 'al-map-colour:';
 const CLUSTERS_KEY = 'al-map-clusters:';
 
 /**
- * The ways a project can colour its map: a project whose classes are targets (regression) has no classes.
+ * The ways a project can color its map: a project whose classes are targets (regression) has no classes.
  * @param {Record<string, any>} project The project, with its capabilities.
  * @returns {string[]} The modes.
  */
@@ -27,7 +27,7 @@ export function modesFor(project) {
 }
 
 /**
- * The way the project colours its map, as it was left.
+ * The way the project colors its map, as it was left.
  * @param {number} projectId The project.
  * @param {Record<string, any>} project The project, with its capabilities.
  * @param {Storage} [storage] Where it is kept (default: localStorage).
@@ -39,7 +39,7 @@ export function readMode(projectId, project, storage = undefined) {
 }
 
 /**
- * Keeps the way a project colours its map.
+ * Keeps the way a project colors its map.
  * @param {number} projectId The project.
  * @param {string} mode The mode.
  * @param {Storage} [storage] Where it is kept (default: localStorage).
@@ -94,12 +94,12 @@ export function marksOf(answer, ids) {
 }
 
 /**
- * The colour of each dot of the map in a mode, and what fades.
+ * The color of each dot of the map in a mode, and what fades.
  * @param {string} mode `cluster`, `annotated` or `class`.
  * @param {{ids?: string[]}|null} points The points of the map.
  * @param {Marks|null} marks The marks (null while they are read: every image counts as not annotated).
- * @param {{classes?: string[], class_colors?: Record<string, string>}|null} project The project (its class colours).
- * @returns {{colour: string[]|null, quiet: string|null}} The colour token of each dot (null: the colour of its
+ * @param {{classes?: string[], class_colors?: Record<string, string>}|null} project The project (its class colors).
+ * @returns {{colour: string[]|null, quiet: string|null}} The color token of each dot (null: the color of its
  *   cluster) and the token of the dots that fade into the background.
  */
 export function paintOf(mode, points, marks, project) {
@@ -114,7 +114,7 @@ export function paintOf(mode, points, marks, project) {
 }
 
 /**
- * The entries of the legend of a mode: a colour and a name, for the ones the map shows.
+ * The entries of the legend of a mode: a color and a name, for the ones the map shows.
  * @param {string} mode `cluster`, `annotated` or `class`.
  * @param {Marks|null} marks The marks.
  * @param {{classes?: string[], class_colors?: Record<string, string>}|null} project The project.
@@ -132,7 +132,7 @@ export function legendOf(mode, marks, project) {
 }
 
 /**
- * The legend over the map: a chip and a name for each colour (empty, and hidden, for the clusters).
+ * The legend over the map: a chip and a name for each color (empty, and hidden, for the clusters).
  * @param {{label: string, colour: string, dashed: boolean}[]} entries See `legendOf`.
  * @returns {HTMLElement} The box.
  */
@@ -144,7 +144,7 @@ export function legendBox(entries) {
 }
 
 /**
- * The controls of the bar: "Colour by" with its modes, and the switch that shows the outline of the cluster.
+ * The controls of the bar: "Color by" with its modes, and the switch that shows the outline of the cluster.
  * @param {object} o What the controls show and do.
  * @param {string} o.mode The mode now.
  * @param {string[]} o.modes The modes the project has.

@@ -1,6 +1,6 @@
 // @ts-check
 /* The polygon layer of the annotator (#1426): the polygons of an image on the `labels` layer of the canvas
- * (cv/annotator/label_canvas.js), outlined in the colour of their class and lightly filled (a prediction dashed, dimmed under
+ * (cv/annotator/label_canvas.js), outlined in the color of their class and lightly filled (a prediction dashed, dimmed under
  * the review threshold). The Select tool picks a polygon (a click, or Tab: each one is focusable) and shows its vertices
  * and, between them, a small dot on each edge; a drag on the polygon moves it, a drag on a vertex moves that vertex, a
  * press on an edge dot adds a vertex there (and drags it), the arrows nudge the selected vertex (the polygon when no
@@ -288,7 +288,7 @@ function onMove(s, event) {
 }
 
 /**
- * The end of a drag: a moved polygon or vertex (or an added one) is handed over as one change; a cancelled drag puts
+ * The end of a drag: a moved polygon or vertex (or an added one) is handed over as one change; a canceled drag puts
  * everything back.
  * @param {PolygonEditorState} s The state.
  * @param {PointerEvent} event The pointerup or pointercancel.
@@ -391,8 +391,8 @@ function listen(s) {
  * wires any of them the same way.
  * @param {object} o What it draws on and what it tells.
  * @param {{element: HTMLElement, layer: (name: string) => HTMLElement|undefined}} o.canvas The canvas.
- * @param {string[]} o.classes The project's classes (their order gives the colours of those without one of their own).
- * @param {() => Record<string, string>} [o.colors] The project's `class_colors` now (the colour each class was given).
+ * @param {string[]} o.classes The project's classes (their order gives the colors of those without one of their own).
+ * @param {() => Record<string, string>} [o.colors] The project's `class_colors` now (the color each class was given).
  * @param {(labels: object[], key: string|null) => void} o.onChange Told each finished change, with the new labels and
  *   the image they belong to.
  * @param {(place: number|null) => void} [o.onSelect] Told when the selected polygon changes.

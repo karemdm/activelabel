@@ -94,7 +94,7 @@ export const datasetText = (r) => (r.dataset == null ? '' : [t('tr.dataset_short
 export const isComposite = (r) => ['grid', 'random', 'replicas'].includes(r.mode) || r.fold === 'all';
 
 /**
- * Whether a run can be saved as a model: a finished run, or a composite one cancelled or failed after some of its
+ * Whether a run can be saved as a model: a finished run, or a composite one canceled or failed after some of its
  * trainings finished (the best of them was kept, #1934). The server applies the same rule.
  * @param {{status?: string, best_child?: string|null}} r The run.
  * @returns {boolean} True when "Save as model" applies.

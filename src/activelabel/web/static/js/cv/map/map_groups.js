@@ -113,15 +113,15 @@ export async function loadDrawn(projectId) {
  *   onDeleted: (group: import('./cluster_scope.js').DrawnInfo) => void,
  *   onEdit: (group: import('./cluster_scope.js').DrawnInfo) => void}} GroupListOptions
  *   The sizes on the map (with the groups), what a row does (as in clusterList), the project, what follows a group
- *   changed (renamed, coloured or kept by its images) or
+ *   changed (renamed, colored or kept by its images) or
  *   deleted, and what "Edit outline" and "Redraw" do.
  */
 
 /**
- * The panel of the drawn groups: a square in the colour of each, its name, its images and its state; a field filters
+ * The panel of the drawn groups: a square in the color of each, its name, its images and its state; a field filters
  * them by name past FILTER_FROM groups; without groups, the panel says how to make one (the Lasso, then "Save as group", #1739).
  * Each row has a menu (rename, also with F2; edit the outline, or draw it again when it is of an older map; change the
- * colour; delete, after a confirmation).
+ * color; delete, after a confirmation).
  * @param {GroupListOptions} o What the list shows and does.
  * @returns {HTMLElement} The panel (draw its state with markRows).
  */
@@ -213,7 +213,7 @@ async function saveName(o, g, value, { state, fail, stop }) {
   }
 }
 
-/** The eight colours under the row of a group: a click recolours it, Esc closes them. */
+/** The eight colors under the row of a group: a click recolours it, Esc closes them. */
 function showColours(o, g, li) {
   li.querySelector('.sim-row-colours')?.remove();
   const close = () => { box.remove(); /** @type {HTMLElement} */ (li.querySelector('.sim-row-menu')).focus(); };
@@ -229,10 +229,10 @@ function showColours(o, g, li) {
 }
 
 /**
- * Gives a group another colour and tells the page; a failure shows as a toast.
+ * Gives a group another color and tells the page; a failure shows as a toast.
  * @param {any} o The options of the list.
  * @param {any} g The group.
- * @param {number} colour The index of the colour.
+ * @param {number} colour The index of the color.
  * @returns {Promise<void>} Resolves when done.
  */
 async function recolour(o, g, colour) {

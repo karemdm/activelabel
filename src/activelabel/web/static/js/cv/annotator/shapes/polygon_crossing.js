@@ -40,7 +40,7 @@ export function segmentsMeet(a, b, c, d) {
 /**
  * Whether a closed ring crosses itself: an edge meets another edge that does not follow or precede it.
  * @param {number[][]} ring The vertices, in order (the last joins the first).
- * @returns {boolean} True when two edges that are not neighbours meet.
+ * @returns {boolean} True when two edges that are not neighbors meet.
  */
 export function ringCrosses(ring) {
   const n = ring.length;

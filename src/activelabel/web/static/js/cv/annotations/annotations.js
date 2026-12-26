@@ -95,7 +95,7 @@ function createParts(view) {
      nothing to give back after a reload: this browser keeps it until other files are checked (#651). */
   view.lastKey = `al-ann-report-${view.projectId}`;
   /* the classes with their counts: the biggest few, a search and "see all" when there are many; `colourOf` gives a
-   * bar the colour of its class, as in the gallery and the viewer (attribute values keep the accent) */
+   * bar the color of its class, as in the gallery and the viewer (attribute values keep the accent) */
   view.pre = preannotateBlock(view.page, {
     reviewCvat: (taskId) => { view.annTabs.select('sync', false, true); view.annotate.focusCvatTask(taskId); },
     cvatReady: () => view.annotate.cvatReady(),

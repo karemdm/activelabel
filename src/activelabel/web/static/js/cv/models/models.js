@@ -28,7 +28,7 @@ import { isActiveJob, poll } from '../../shell/poll.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { emptyState } from '../../shell/widgets.js';
 
-/** The facts and the licence of a public model, as the dialog that adds one says them. */
+/** The facts and the license of a public model, as the dialog that adds one says them. */
 export { onnxNote, publicLicenceKey, publicStats };
 
 /**
@@ -58,7 +58,7 @@ export { onnxNote, publicLicenceKey, publicStats };
  * @property {Record<string, string>} labels The catalogue's name of each model.
  * @property {string|null} [labelsTask] The project type the names were read for.
  * @property {Map<number, number>|null} staleOf Dataset version to its count of changed images, read when two models are compared.
- * @property {object[]} catalog The catalogue.
+ * @property {object[]} catalog The catalog.
  * @property {any[]} models The saved models as last read.
  * @property {boolean} quiet Whether a read does not toast its error.
  * @property {boolean} full Whether the next read reads every model (else only the busy ones, #1765).
@@ -70,7 +70,7 @@ export { onnxNote, publicLicenceKey, publicStats };
  * @property {{query: string, page: number}} view The search typed and the page of the table (0-based).
  * @property {HTMLElement} toolbar The search bar (kept between redraws).
  * @property {string} sig What the table showed last.
- * @property {boolean|null} publicAvailable Whether the catalogue has public models for this project type, null until known.
+ * @property {boolean|null} publicAvailable Whether the catalog has public models for this project type, null until known.
  * @property {Set<number>} chosen The models chosen for the comparison.
  * @property {Set<number>} open The models unfolded under their row.
  * @property {boolean} opened Whether the first unfolding was done.
@@ -97,7 +97,7 @@ export function modelsPanel(page) {
     staleOf: null, // dataset version -> images changed after it was made (#958), read when two models are compared
     catalog: [], models: [], quiet: false, // the reads after the first one do not toast their errors
     full: true, rev: 0, view: { query: '', page: 0 }, toolbar: null,
-    sig: '', publicAvailable: null, // whether the catalogue has public models for this project type (asked once; null = not known yet)
+    sig: '', publicAvailable: null, // whether the catalog has public models for this project type (asked once; null = not known yet)
     chosen: new Set(), // the models chosen for the comparison (#214): only trained ones have metrics to compare
     open: new Set(), // the models unfolded under their row
     opened: false, sort: null,
@@ -143,9 +143,9 @@ function assemblePanel(state) {
   onLanguage(state.node, () => { state.sig = ''; if (state.models.length) draw(state); });
   state.panel.mount = () => { state.opening = true; return load(state); };
   state.panel.show = () => (state.opening ? undefined : load(state, true));   // the page shows the step again at once: the first read is on its way (#2112)
-  /** The project changed (its task type may have): model names come from the new catalogue. */
+  /** The project changed (its task type may have): model names come from the new catalog. */
   state.panel.refresh = () => {
-    state.staleOf = null;   // the names stay until the new catalogue is read: a read on its way draws with them, not with bare ids
+    state.staleOf = null;   // the names stay until the new catalog is read: a read on its way draws with them, not with bare ids
     state.publicAvailable = null;
     if (state.panel.mounted) load(state, true);
   };
@@ -170,7 +170,7 @@ function isPublic(m) {
   return m.source === 'public';
 }
 /**
- * Asks once whether the catalogue has public models for this project type.
+ * Asks once whether the catalog has public models for this project type.
  * @param {ModelsState} state The panel's state.
  */
 async function ensurePublic(state) {
@@ -180,7 +180,7 @@ async function ensurePublic(state) {
   } catch (err) { state.publicAvailable = true; }  // the button stays and says why when it is used
 }
 /**
- * Reads the catalogue once, without the hyperparameters (#1765), for the name, family and kind of each model.
+ * Reads the catalog once, without the hyperparameters (#1765), for the name, family and kind of each model.
  * @param {ModelsState} state The panel's state.
  */
 async function ensureLabels(state) {
@@ -191,7 +191,7 @@ async function ensureLabels(state) {
     state.catalog = cat.models || [];
     state.labels = Object.fromEntries(state.catalog.map((x) => [x.id, modelFullName(x)]));   // replaced whole, never emptied while a read draws
     state.labelsTask = task;
-  } catch (err) { /* the catalogue ids are shown instead */ }
+  } catch (err) { /* the catalog ids are shown instead */ }
 }
 /**
  * Changes a model (its note, or making it the current one), says so, and reads the models again.
@@ -443,7 +443,7 @@ function compareBlock(state) {
   });
 }
 /**
- * What an own model is (#728): its format, its licence and where it comes from.
+ * What an own model is (#728): its format, its license and where it comes from.
  * @param {any} m The model.
  * @returns {HTMLElement} The line.
  */

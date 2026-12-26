@@ -1,6 +1,6 @@
 // @ts-check
 /* Snapping of a polygon being drawn (#1663), as in the Continuous Learning: a vertex put a few screen pixels from a
- * vertex of another polygon of the image lands exactly on it, so neighbouring regions share their border without a gap.
+ * vertex of another polygon of the image lands exactly on it, so neighboring regions share their border without a gap.
  * Ctrl held turns it off for that click. Pure functions over relative points and the size of the frame on screen. */
 
 /** How near, in screen pixels, a click is to a vertex of another polygon for it to snap. */

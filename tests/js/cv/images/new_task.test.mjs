@@ -174,7 +174,7 @@ test('a wrong number of images per job is said under its field and nothing is se
   }
 });
 
-/* ---- cancelling, class folders and the video tab (#853) ---- */
+/* ---- canceling, class folders and the video tab (#853) ---- */
 
 /** The dialog on a classification project (class folders are offered only there). */
 function makeClassification() {

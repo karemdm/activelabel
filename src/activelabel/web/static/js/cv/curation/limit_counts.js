@@ -11,7 +11,7 @@ const MAP_LIMITS = ['embedding_distance'];
 /** The pause, in milliseconds, after the last change of a limit before the count is asked. */
 const COUNT_PAUSE_MS = 500;
 
-/** One limit as a labelled number field (named after the limit). */
+/** One limit as a labeled number field (named after the limit). */
 export function limitField(k, v) {
   const id = `th-${k}`;
   return el('div', { class: 'field inline' }, el('label', { for: id }, tr(`threshold.${k}`, k)),

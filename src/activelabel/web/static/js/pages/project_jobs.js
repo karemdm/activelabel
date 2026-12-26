@@ -48,7 +48,7 @@ function stage1(fm) {
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => placeToasts(fm)).observe(fm.jobsBox);
   /* the comparison no longer matches the project or the tool: compare again */
   /* Runs, exports and pre-annotations stop through their own endpoint (it ends the process and marks the
-     run), which needs the run number: the job does not carry it, so these are cancelled in their step. */
+     run), which needs the run number: the job does not carry it, so these are canceled in their step. */
   /* A small pill in the corner (#262): what is running, or the latest finished activity. A failure stays
      on the pill (red, with its icon and word) until the person opens it; a success fades after a few
      seconds. The pill opens the card with the details and the history; finished activities that were
@@ -191,7 +191,7 @@ function jobRow(fm, job) {
     job.error ? el('div', { class: 'job-error' }, `${t('common.error')} ${jobFailure(job)}`) : null);
 }
 /**
- * Remembers in this browser whether the strip is minimised and which finished jobs were closed.
+ * Remembers in this browser whether the strip is minimized and which finished jobs were closed.
  * @param {any} fm The state of the activity strip.
  */
 function saveJobsPrefs(fm) {

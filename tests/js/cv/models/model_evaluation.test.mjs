@@ -372,7 +372,7 @@ test('a regression evaluation shows the errors of each target and its worst imag
   node.querySelector('[data-act="eval-worst"]').click();
   assert.deepEqual(shown, [[['c', 'a'], 3]]);
   assert.equal(ev.targetTable([]), null);
-  // newer results also give the normalised RMSE, the metric a training of several targets is chosen by
+  // newer results also give the normalized RMSE, the metric a training of several targets is chosen by
   const norm = { ...REGRESSION, metrics: { rmse_norm: 0.5, mae_norm: 0.4, r2: 0.6 }, targets: REGRESSION.targets.map((r) => ({ ...r, rmse_norm: 0.45 })) };
   assert.deepEqual(ev.mainMetrics(norm).map(([label]) => label), ['Normalised RMSE', 'Normalised MAE', 'R²']);
   assert.match(text(ev.targetTable(norm.targets).querySelector('thead')), /R².*Normalised RMSE.*Normalised MAE/);

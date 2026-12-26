@@ -1,6 +1,6 @@
 // @ts-check
 /* The Training step, the new-run dialog: the state it keeps (`NewRunState`, one object that each function of the
- * dialog receives) and the reading of what it is made from: the catalogue, the licences, the augmentations and the
+ * dialog receives) and the reading of what it is made from: the catalog, the licenses, the augmentations and the
  * dataset versions. */
 import { DEFAULT_LIMITS } from './grid_plan.js';
 import { presetReplicas } from './new_run_replicas.js';
@@ -15,9 +15,9 @@ import { toast, toastError } from '../../shell/toast.js';
  * What the step gives the dialog.
  *
  * @typedef {object} NewRunEnv
- * @property {() => Promise<object>} ensureCatalog Reads the catalogue (the names of every run's model).
+ * @property {() => Promise<object>} ensureCatalog Reads the catalog (the names of every run's model).
  * @property {{project: {task: string, id?: number|string, keypoint_flip_pairs?: unknown}}} ctx The project page's shared state.
- * @property {{models: object[], grid?: object, default_arch?: object}} catalog The catalogue read.
+ * @property {{models: object[], grid?: object, default_arch?: object}} catalog The catalog read.
  * @property {number|string} projectId The project.
  * @property {(quiet?: boolean) => Promise<unknown>} load Reads the runs again.
  * @property {HTMLElement} node The step's panel.
@@ -57,12 +57,12 @@ import { toast, toastError } from '../../shell/toast.js';
  * @property {number|null} version The dataset version proposed first.
  * @property {object|null} preset The configuration of a run to repeat, with its `number` and `device`.
  * @property {() => void} onChange Reads the form again after any change.
- * @property {{models: object[], grid?: object, default_arch?: object}} cat The catalogue of the project's mode.
+ * @property {{models: object[], grid?: object, default_arch?: object}} cat The catalog of the project's mode.
  * @property {object[]} versions The dataset versions, newest first.
- * @property {{kinds?: Record<string, {techniques: object[], presets: object}>}} augCat The augmentation catalogue.
- * @property {{id: string, name: string, package: string, url: string, accepted: boolean}[]} licences The licences of the families that have one.
+ * @property {{kinds?: Record<string, {techniques: object[], presets: object}>}} augCat The augmentation catalog.
+ * @property {{id: string, name: string, package: string, url: string, accepted: boolean}[]} licences The licenses of the families that have one.
  * @property {{max: number, warn_at: number}} limits Most trainings of a grid, and where the screen starts to warn.
- * @property {object[]} allModels Every model of the catalogue.
+ * @property {object[]} allModels Every model of the catalog.
  * @property {string[]} kinds The kinds of task the project's mode trains (more than one: the Tipo is chosen).
  * @property {string|null} kind The kind chosen.
  * @property {object[]} models The models of the kind chosen (one array refilled at each change).
@@ -79,15 +79,15 @@ import { toast, toastError } from '../../shell/toast.js';
  * @property {boolean} planBlocked Whether the server's plan refused the selection.
  * @property {ReturnType<typeof setTimeout>|null} planTimer The timer of the next plan request.
  * @property {number} planSeq The number of the last plan request, so that an older answer is ignored.
- * @property {object|null} presetAny The model of the repeated run in the whole catalogue.
- * @property {object|null} presetModel The model of the repeated run, null when it left the catalogue or waits for its licence.
+ * @property {object|null} presetAny The model of the repeated run in the whole catalog.
+ * @property {object|null} presetModel The model of the repeated run, null when it left the catalog or waits for its license.
  * @property {object|null} first The model proposed first.
  * @property {string} [firstFamily] The family proposed first.
  * @property {object} [shown] The model the form starts with.
  * @property {string[]} [FAMILIES] The families listed.
  * @property {(k: string|null) => object[]} [ofKind] The models of a kind.
- * @property {(f: string) => {id: string, name: string, package: string, url: string, accepted: boolean}|null} [licenceOf] The licence of a family.
- * @property {(f: string) => boolean} [blocked] Whether a family waits for its licence.
+ * @property {(f: string) => {id: string, name: string, package: string, url: string, accepted: boolean}|null} [licenceOf] The license of a family.
+ * @property {(f: string) => boolean} [blocked] Whether a family waits for its license.
  * @property {() => string[]} [familiesOf] The families that have a model for the kind chosen.
  * @property {(f: string) => string|null} [familyReason] Why a family cannot be chosen, null when it can.
  * @property {() => any} [versionOf] The dataset version chosen.
@@ -109,7 +109,7 @@ import { toast, toastError } from '../../shell/toast.js';
  * @property {HTMLElement} [foldField] The field of the fold.
  * @property {HTMLElement} [staleNote] The note of a version whose labels changed afterwards.
  * @property {HTMLSelectElement} [familySel] The family.
- * @property {HTMLElement} [familyNote] The hint and the licence buttons of the families.
+ * @property {HTMLElement} [familyNote] The hint and the license buttons of the families.
  * @property {HTMLElement} [modelNote] The packages the model needs.
  * @property {HTMLElement} [modelChanges] What a change of model did to the settings.
  * @property {HTMLElement} [lrNote] The warning of an optimizer and learning rate that tend to predict one class.
@@ -156,7 +156,7 @@ import { toast, toastError } from '../../shell/toast.js';
  */
 
 /**
- * Reads the catalogue, the licences, the augmentations and the dataset versions, and puts them in a new state, with
+ * Reads the catalog, the licenses, the augmentations and the dataset versions, and puts them in a new state, with
  * the model the form starts with.
  *
  * @param {object} o
@@ -197,13 +197,13 @@ export async function createState({ env, trigger, version, preset, onChange }) {
 }
 
 /**
- * Works out which models the form offers: the licence of each family, the kinds of task, the kind to start with, the
+ * Works out which models the form offers: the license of each family, the kinds of task, the kind to start with, the
  * family and the model proposed first.
  *
  * @param {NewRunState} state The dialog's state.
  */
 function chooseCatalogModels(state) {
-  /* a family whose licence was not accepted (Ultralytics, AGPL-3.0) cannot be chosen until it is (#213) */
+  /* a family whose license was not accepted (Ultralytics, AGPL-3.0) cannot be chosen until it is (#213) */
   state.licenceOf = (f) => state.licences.find((l) => l.id === f) || null;
   state.blocked = (f) => !!state.licenceOf(f) && !state.licenceOf(f).accepted;
   /* the Tipo of an instance segmentation project (#986): the instance models first, the semantic ones after the
@@ -220,8 +220,8 @@ function chooseCatalogModels(state) {
 }
 
 /**
- * Sets what the form starts with: the model (that of a repeated run, unless it left the catalogue or waits for its
- * licence), the dataset version, the way to start, the mode and the families listed.
+ * Sets what the form starts with: the model (that of a repeated run, unless it left the catalog or waits for its
+ * license), the dataset version, the way to start, the mode and the families listed.
  *
  * @param {NewRunState} state The dialog's state, with its models chosen.
  */
@@ -241,7 +241,7 @@ function initChoices(state) {
   state.versionOf = () => state.versions.find((v) => v.version === state.st.dataset);
   state.modelNow = () => state.models.find((m) => m.id === state.st.model);
   state.sel = (id, ...opts) => el('select', { id, class: 'tr-select' }, ...opts);
-  /* only the families with a model for this project type are listed (#601); one whose licence waits to be accepted
+  /* only the families with a model for this project type are listed (#601); one whose license waits to be accepted
      (Ultralytics, AGPL-3.0) stays in the list, disabled, with the reason */
   state.familiesOf = () => [...new Set(['torchvision', 'timm', 'ultralytics', ...state.models.map((m) => m.family)])]
     .filter((f) => state.models.some((m) => m.family === f));

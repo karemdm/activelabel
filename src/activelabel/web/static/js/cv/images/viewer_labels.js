@@ -1,7 +1,7 @@
 // @ts-check
 /* The annotations drawn over the image of the lightbox (read-only, #339): boxes, polygons, keypoints and image
-   classes with the colour of their class, a legend, and pre-annotations (dashed, with their score) told apart
-   from ground truth. The geometry and colour logic is plain functions; the DOM parts only place what they return. */
+   classes with the color of their class, a legend, and pre-annotations (dashed, with their score) told apart
+   from ground truth. The geometry and color logic is plain functions; the DOM parts only place what they return. */
 import { api } from '../../shell/api.js';
 import { el, fill, svgEl } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
@@ -13,7 +13,7 @@ import { readItem, writeItem } from '../../shell/storage.js';
 const PREF_KEY = 'al-lightbox-annotations';
 
 /** Where an image of `imgW` x `imgH` is drawn inside a box of `boxW` x `boxH` with `object-fit: contain`
- *  (centred, scaled to fit): the rectangle, in the box's pixels, the annotation layer must cover. */
+ *  (centered, scaled to fit): the rectangle, in the box's pixels, the annotation layer must cover. */
 export function containedRect(boxW, boxH, imgW, imgH) {
   if (!(boxW > 0 && boxH > 0 && imgW > 0 && imgH > 0)) return { x: 0, y: 0, w: boxW || 0, h: boxH || 0 };
   const scale = Math.min(boxW / imgW, boxH / imgH);
@@ -44,11 +44,11 @@ function boxOf(bbox) {
 /** The shapes to draw for the labels of one image (the API's `labels`), in percent of the image: `kind` is
  *  `box`, `polygon`, `keypoints` or `class` (a class of the whole image); regression values are not drawn.
  *  A label with a `score` is a pre-annotation (`pre`). `bbox` is `{x, y, w, h}`, `rings` lists of `[x, y]`, `points`
- *  `{x, y, v, name?}` (v: 1 hidden, 2 visible; points not labelled, v 0, are left out; `name` when the project names
+ *  `{x, y, v, name?}` (v: 1 hidden, 2 visible; points not labeled, v 0, are left out; `name` when the project names
  *  its points) and `lines` of a keypoints shape `{from: {x, y}, to: {x, y}}`: the project's skeleton lines whose two
- *  points are both labelled (#315). `schema` is the project's `{names, skeleton}` (the API's `keypoints`). Each shape
+ *  points are both labeled (#315). `schema` is the project's `{names, skeleton}` (the API's `keypoints`). Each shape
  *  has the `values` of the project's label attributes for its class (#702, see `labelValues`; empty without any) and the
- *  colour of its class (#1503, see `classColour`): `colour` for the photo (the dark variant), `swatch` for the legend.
+ *  color of its class (#1503, see `classColour`): `colour` for the photo (the dark variant), `swatch` for the legend.
  *  `colors` is the project's `class_colors`. */
 export function shapesOf(labels, classes, schema, attributes, colors = {}) {
   const names = (schema && schema.names) || [];
@@ -89,7 +89,7 @@ export function anchorOf(shape) {
   return null;
 }
 
-/** One entry per class present: `{name, colour, swatch, count, pre}` (pre: how many are pre-annotations), most frequent first. */
+/** One entry per class present: `{name, color, swatch, count, pre}` (pre: how many are pre-annotations), most frequent first. */
 export function legendOf(shapes) {
   const byName = new Map();
   for (const s of shapes) {
@@ -153,7 +153,7 @@ export function showClass(host, name, on) {
 }
 
 /**
- * The text list of the annotations (also for a screen reader): a colour swatch, the class, how many; a note for the
+ * The text list of the annotations (also for a screen reader): a color swatch, the class, how many; a note for the
  * pre-annotations (dashed on the image) among them. Given the layer, each class has a checkbox that shows or hides
  * its objects on the image (#864).
  * @param {*[]} shapes The shapes of the image.

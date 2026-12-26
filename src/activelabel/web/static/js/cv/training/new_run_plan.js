@@ -174,7 +174,7 @@ export function requestBody(state) {
 }
 
 /**
- * Warns of the networks without batch normalisation that the chosen optimizer and learning rate tend to make predict one class.
+ * Warns of the networks without batch normalization that the chosen optimizer and learning rate tend to make predict one class.
  *
  * @param {NewRunState} state The dialog's state.
  */

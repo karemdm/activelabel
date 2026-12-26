@@ -1,6 +1,6 @@
 // @ts-check
 /* The List mode of the Projects page (#1383): one row of 44 px per project, as a table with the name, the type,
- * the classes as colour chips, the numbers, the current model, the steps as a mini bar and the last update. The
+ * the classes as color chips, the numbers, the current model, the steps as a mini bar and the last update. The
  * rows come from GET /projects, with the model and the steps 4-6 of each project (projects.js, #2583). The sort is made
  * by the heads of the table. */
 import { taskBadge } from '../cv/common/names.js';
@@ -13,7 +13,7 @@ import { fmtDate, fmtMomentFull, fmtTime, num, t, tn } from '../shell/i18n.js';
 import { projectMenu } from './project_actions.js';
 import { can } from '../shell/capabilities.js';
 
-/** How many colour dots the class cell draws; the pill beside them has the total. */
+/** How many color dots the class cell draws; the pill beside them has the total. */
 const DOTS_SHOWN = 8;
 
 /**
@@ -28,14 +28,14 @@ export function annotatedOf(p) {
   return { n, pct: total ? Math.round((100 * n) / total) : 0 };
 }
 
-/** The colour square of a class: the colour it was given, else by its place in the project (dashed from the 13th class on). */
+/** The color square of a class: the color it was given, else by its place in the project (dashed from the 13th class on). */
 function classSquare(p, name) {
   const { color, dashed } = classColour(p, name);
   return el('span', { class: `picker-chip${dashed ? ' is-dashed' : ''}`, style: `--c:${color}`, 'aria-hidden': 'true' });
 }
 
 /**
- * The classes of a row: up to DOTS_SHOWN colour dots (each with its name as the tooltip) and the total in a pill whose
+ * The classes of a row: up to DOTS_SHOWN color dots (each with its name as the tooltip) and the total in a pill whose
  * tooltip lists every name. A regression project has targets, not classes, so its cell is a dash.
  * @param {{task: string, classes?: string[], class_count?: number, class_colors?: Record<string, string>}} p The project.
  * @returns {HTMLElement|string} The cell.

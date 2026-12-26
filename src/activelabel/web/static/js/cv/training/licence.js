@@ -1,5 +1,5 @@
 // @ts-check
-/* The dialog of the licence of a family of models that asks for one to be accepted (Ultralytics, AGPL-3.0). */
+/* The dialog of the license of a family of models that asks for one to be accepted (Ultralytics, AGPL-3.0). */
 import { api } from '../../shell/api.js';
 import { openModal, dialogCancelButton } from '../../shell/dialogs.js';
 import { el, externalLink, icon } from '../../shell/dom.js';
@@ -7,10 +7,10 @@ import { t, tr } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
 
 /**
- * The dialog that explains what accepting the AGPL-3.0 licence of Ultralytics means, in plain words, with the link
+ * The dialog that explains what accepting the AGPL-3.0 license of Ultralytics means, in plain words, with the link
  * to its text and an explicit confirmation (#213). Asked for before a training with its family.
- * @param {{id: string, name: string, package: string, url: string}} licence The licence the server describes.
- * @param {(saved: object) => void} onAccepted Called with the licence as the server keeps it, once it is accepted.
+ * @param {{id: string, name: string, package: string, url: string}} licence The license the server describes.
+ * @param {(saved: object) => void} onAccepted Called with the license as the server keeps it, once it is accepted.
  * @returns {void}
  */
 export function openLicence(licence, onAccepted) {

@@ -10,7 +10,7 @@ export const MAX_ZOOM = 8;
 export const ZOOM_STEP = 1.5;
 
 /**
- * Keeps the image inside its frame: a zoomed image may not be dragged past its edges, and at 1x it is centred.
+ * Keeps the image inside its frame: a zoomed image may not be dragged past its edges, and at 1x it is centered.
  * @param {{s: number, x: number, y: number}} v The view: scale and shift in pixels.
  * @param {number} w The width of the frame.
  * @param {number} h The height of the frame.
@@ -54,7 +54,7 @@ export function transformOf(v) {
  * @param {HTMLElement} target The element that holds the image and its annotations (it gets the transform).
  * @param {{onChange?: function({s: number, x: number, y: number}): void}} [o] Told after each change.
  * @returns {{zoomBy: function(number): void, fit: function(): void, view: function(): {s: number, x: number, y: number}}}
- *   The buttons and keys zoom around the centre; fit goes back to the whole image.
+ *   The buttons and keys zoom around the center; fit goes back to the whole image.
  */
 export function zoomable(frame, target, o = {}) {
   let v = { s: 1, x: 0, y: 0 };

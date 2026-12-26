@@ -218,7 +218,7 @@ export function dropZone(o, onDrop, ...actions) {
 }
 
 /**
- * A failure says what went wrong, in the danger colour, and may put the way out (retry, back) beside it. It is an
+ * A failure says what went wrong, in the danger color, and may put the way out (retry, back) beside it. It is an
  * alert, so a screen reader reads it when it appears. `content` is the message, or { text, title, card }.
  * @param {string|object} content The message, or `{text, title, card}`.
  * @param {...any} actions The buttons or links.
@@ -236,7 +236,7 @@ export function errorState(content, ...actions) {
 
 const STATUS_TONE = { done: 'ok', ok: 'ok', failed: 'bad', bad: 'bad', warn: 'warn', warning: 'warn' };
 
-/** A small pill with the state of something, in words (colour only reinforces it). `status` is a job status
+/** A small pill with the state of something, in words (color only reinforces it). `status` is a job status
  *  (done, failed, running, queued...) or a tone (ok, warn, bad); anything else is neutral. */
 export function statusBadge(status, text) {
   return el('span', { class: `status-badge tone-${STATUS_TONE[status] || 'neutral'}`, 'data-status': status }, text);

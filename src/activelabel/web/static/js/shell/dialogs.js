@@ -88,7 +88,7 @@ export function dialogCancelButton() {
   return /** @type {HTMLButtonElement} */ (el('button', { type: 'button', class: 'btn', onclick }, t('common.cancel')));
 }
 
-/** Closes every open dialog, except one that refuses to be cancelled (an upload in progress); a form dialog with
+/** Closes every open dialog, except one that refuses to be canceled (an upload in progress); a form dialog with
  *  changes asks first (#852). Resolves false when one was kept open.
  *  @param {string} [keep] A selector of the dialogs to leave open (the one the new address opens itself).
  *  @returns {Promise<boolean>} */
@@ -314,7 +314,7 @@ export function guardDialog(dlg, dirty) {
   });
 }
 
-/** A question with several answers; resolves with the chosen value, or null when cancelled. */
+/** A question with several answers; resolves with the chosen value, or null when canceled. */
 export function choiceDialog({ title, text, choices }) {
   return new Promise((resolve) => {
     const dlg = el('dialog', { class: 'dialog wide', 'aria-label': title });
@@ -344,7 +344,7 @@ const openQuestions = new Map();
  * @param {object} options The question.
  * @param {string} options.title The heading.
  * @param {string} options.text The explanation.
- * @param {string} [options.warning] A warning said under the explanation, in the warning colour (none when empty); with one,
+ * @param {string} [options.warning] A warning said under the explanation, in the warning color (none when empty); with one,
  *   Cancel has the focus, as for a destructive question.
  * @param {string[]} [options.lines] What else goes with it, one short line each, as a list under the text.
  * @param {string} options.confirmLabel The text of the confirming button.
@@ -352,13 +352,13 @@ const openQuestions = new Map();
  * @param {string|null} [options.requireText] A text the person must type before confirming (for a deletion).
  * @param {{label?: string, mismatch?: string}|null} [options.typing] What the typed field is called and what is said when
  *   the text is wrong (default: the project name).
- * @param {string|null} [options.cancelLabel] The text of the cancelling button.
+ * @param {string|null} [options.cancelLabel] The text of the canceling button.
  * @param {((report: (text: string) => void) => Promise<any>)|null} [options.work] What confirming does (the request). It gets
  *   `report(text)` to replace "Working…" on the button with a progress ("Deleting… 200 of 1,000"). The dialog then stays open
  *   with its buttons off and "Working…" on the confirming one until it settles, so nothing can be confirmed twice and
  *   the person sees it is going on; it closes when done. If it throws, the dialog closes and the promise rejects
  *   with that error.
- * @returns {Promise<boolean>} True when confirmed (and `work` finished), false when cancelled or closed.
+ * @returns {Promise<boolean>} True when confirmed (and `work` finished), false when canceled or closed.
  */
 export function confirmDialog({ title, text, lines = [], warning = '', confirmLabel, danger = true, requireText = null, typing = null, cancelLabel = null, work = null }) {
   const key = `${title}\n${text}\n${lines.join('\n')}`;

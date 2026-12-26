@@ -61,8 +61,8 @@ function stateCell(item) {
 export const rowSig = (item) => JSON.stringify([item.status, item.position, item.done, item.total, item.name, item.when, item.error, item.duration]);
 
 /**
- * What decides the entries of the menu of a line: a job that waits can move and be cancelled, one that runs only be
- * cancelled, a finished one has none.
+ * What decides the entries of the menu of a line: a job that waits can move and be canceled, one that runs only be
+ * canceled, a finished one has none.
  * @param {{status: string, position?: number|null}} item A line.
  * @returns {string} A text that is equal while the entries are the same.
  */
@@ -111,7 +111,7 @@ function actions(name, items) {
 
 /**
  * One line of the list. Its name is the one control that opens the details (a second "See details" button said the
- * same, #2085); the menu only holds what the name does not do: moving and cancelling a job that runs or waits.
+ * same, #2085); the menu only holds what the name does not do: moving and canceling a job that runs or waits.
  * @param {object} item A line (fromQueue or fromEvent).
  * @param {() => {label?: string, onclick?: () => void, disabled?: boolean, separator?: boolean}[]} items The entries of its menu.
  * @param {() => void} open Opens the details of the line.

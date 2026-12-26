@@ -10,7 +10,7 @@ import { t, tn } from '../../shell/i18n.js';
  * What one comparison of models keeps.
  *
  * @typedef {object} CompareState
- * @property {{id: string, family: string, task_kind?: string, variant?: string}[]} models The catalogue models of the project.
+ * @property {{id: string, family: string, task_kind?: string, variant?: string}[]} models The catalog models of the project.
  * @property {(ids: string[]) => void} onChange Called with the ids of every compared model.
  * @property {{id: string, family: string, task_kind?: string}|null} primary The model chosen, always compared.
  * @property {Set<string>} extra The ids of the other models ticked.
@@ -25,7 +25,7 @@ import { t, tn } from '../../shell/i18n.js';
  * The models a grid compares, as a fieldset of check boxes.
  *
  * @param {object} p The options.
- * @param {object[]} p.models The catalogue models of the project.
+ * @param {object[]} p.models The catalog models of the project.
  * @param {function(string[]): void} p.onChange Called with the ids of every compared model (the chosen one first).
  * @returns {{node: HTMLElement, setPrimary: function(object): void, ids: function(): string[], select: function(string[]): void}}
  *   `setPrimary(model)` changes the chosen model (keeping the ticks that still apply), `ids()` lists the models

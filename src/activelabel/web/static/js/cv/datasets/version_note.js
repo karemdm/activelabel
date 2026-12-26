@@ -13,7 +13,7 @@ import { toast, toastError } from '../../shell/toast.js';
  *
  * @param {number} projectId The project.
  * @param {{version: number, note?: string}} v The version.
- * @returns {Promise<boolean>} True when the note was saved, false when the dialog was cancelled or closed.
+ * @returns {Promise<boolean>} True when the note was saved, false when the dialog was canceled or closed.
  */
 export function editVersionNote(projectId, v) {
   return new Promise((resolve) => {

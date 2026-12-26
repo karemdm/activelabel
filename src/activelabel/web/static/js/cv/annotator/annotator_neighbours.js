@@ -1,8 +1,8 @@
 // @ts-check
-/* "Suggest by neighbours" in the menu of the annotator (#1427): the unlabelled images of the queue get the class of
- * their most similar labelled images as a pre-annotation with a confidence (POST .../suggest/neighbours, which reads
+/* "Suggest by neighbors" in the menu of the annotator (#1427): the unlabelled images of the queue get the class of
+ * their most similar labeled images as a pre-annotation with a confidence (POST .../suggest/neighbours, which reads
  * the embeddings of the similarity map and computes nothing else). The suggestions are never labels: they wait in
- * "Review". Without a similarity map, or with fewer than 5 labelled images in two classes, the server refuses and the
+ * "Review". Without a similarity map, or with fewer than 5 labeled images in two classes, the server refuses and the
  * message says what is missing (and where to compute the map). */
 import { api } from '../../shell/api.js';
 import { el } from '../../shell/dom.js';
@@ -33,7 +33,7 @@ export async function suggestByNeighbours({ projectId, scope }) {
 }
 
 /**
- * The item of the annotator's menu that suggests classes from the neighbours (classification only).
+ * The item of the annotator's menu that suggests classes from the neighbors (classification only).
  * @param {{projectId: number, task: string, scope: () => {task: number|null, job: number|null, round?: number|null, ids?: string[]}, onDone: () => void}} o
  *   The project, its type, the queue now and what to do when suggestions were written.
  * @returns {{label: string, reason: string, onclick: () => void}[]} The item (none for another type).

@@ -194,7 +194,7 @@ const isPhone = () => typeof matchMedia === 'function' && matchMedia(PHONE_QUERY
  * page only): the counts give the first steps; `details` (see `progressOf`) the versions, trainings and models.
  * @param {object} p The project, as GET /projects gives it.
  * @param {{datasetCount?: number, runCount?: number, runActive?: number, modelCount?: number}} [details] What
- *   was read of the project's last three steps (`runCount` is the finished runs: a failed or cancelled one is not a training done).
+ *   was read of the project's last three steps (`runCount` is the finished runs: a failed or canceled one is not a training done).
  * @returns {Array<{step: string, state: 'done'|'attention'|'busy'|'todo'}>} The steps in order.
  */
 export function projectSteps(p, details = {}) {
@@ -259,7 +259,7 @@ export function projectCard(p, actions = { onChange: () => {}, onDelete: () => {
         nextLink(href, steps))));
 }
 
-/** The steps as a bar of one segment each, done ones in the colour of the type; its name says how many. */
+/** The steps as a bar of one segment each, done ones in the color of the type; its name says how many. */
 function stepsBar(steps) {
   const done = steps.filter((s) => s.state === 'done').length;
   return el('div', { class: 'pc-steps', role: 'img', 'aria-label': t('projects.steps_done', { n: num(done), total: num(steps.length) }) },

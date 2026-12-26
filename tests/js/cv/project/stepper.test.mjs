@@ -97,12 +97,12 @@ test('#860: the state and the short number of each step', () => {
   assert.equal(stepState('models', ctx), 'todo');
   assert.equal(stepMetric('images', ctx), '1,200');
   assert.equal(stepMetric('annotations', ctx), '40');
-  assert.equal(stepMetric('curation', ctx), '0');  // analysed, no problems: a number, not a blank
+  assert.equal(stepMetric('curation', ctx), '0');  // analyzed, no problems: a number, not a blank
   assert.equal(stepMetric('datasets', ctx), '2');
   assert.equal(stepMetric('models', ctx), '');
   const fresh = { project: { counts: { preannotated: 5 } } };
   assert.equal(stepState('annotations', fresh), 'attention');
-  assert.equal(stepMetric('curation', fresh), '');  // not analysed yet
+  assert.equal(stepMetric('curation', fresh), '');  // not analyzed yet
   assert.equal(stepState('datasets', { project: null }), 'todo');
 });
 

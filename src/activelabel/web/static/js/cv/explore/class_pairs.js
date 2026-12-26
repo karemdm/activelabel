@@ -1,6 +1,6 @@
 // @ts-check
 /* Classes that the embeddings of the similarity map mix up (#969), in the Map tab of the Curation step: per pair of
- * classes, how many images of one have their nearest image in the other, and how close the two class centres are.
+ * classes, how many images of one have their nearest image in the other, and how close the two class centers are.
  * A pair opens its border images in the grid (the ones whose nearest image is in the other class), the most similar
  * first. Only the pairs some image confuses are listed; the block stays hidden until the map exists (#1740).
  * Classification projects only. */

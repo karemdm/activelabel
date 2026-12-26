@@ -12,7 +12,7 @@ import { isComposite } from './run_format.js';
 /** @typedef {import('./training_state.js').TrainingState} TrainingState */
 
 /**
- * Asks, then goes on with a failed or cancelled run from its checkpoint.
+ * Asks, then goes on with a failed or canceled run from its checkpoint.
  *
  * @param {TrainingState} state The panel's state.
  * @param {object} r The run.
@@ -33,7 +33,7 @@ export async function resumeRun(state, r, onDone = null) {
 }
 
 /**
- * "Resume" in the detail dialog of a failed or cancelled run that has a checkpoint: the same question as in the row's menu.
+ * "Resume" in the detail dialog of a failed or canceled run that has a checkpoint: the same question as in the row's menu.
  *
  * @param {TrainingState} state The panel's state.
  * @param {object} r The run.
@@ -185,7 +185,7 @@ export function saveModel(state, r, onSaved = null) {
  * @param {TrainingState} state The panel's state.
  */
 export async function removeRun(state, r) {
-  let ok = false;   // true: deleted; false: cancelled; null: failed
+  let ok = false;   // true: deleted; false: canceled; null: failed
   try {
     ok = await confirmDialog({
       title: t('tr.delete_title', { n: r.number }), text: r.model_number ? t('tr.delete_text_saved', { n: r.model_number }) : t('tr.delete_text'), confirmLabel: t('tr.delete'),

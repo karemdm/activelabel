@@ -290,7 +290,7 @@ test('#867: a version card has its parts in series colours and a closed class ba
   assert.deepEqual([...balance.querySelectorAll('.dist-balance-row .bar-label')].map((s) => s.textContent), ['bird', 'dog', 'cat']);
   /* without class counts there is nothing to balance */
   assert.equal(panel.node.querySelector('#ds-v1 .ds-card-balance'), null);
-  /* folds take the series colours in turn: the seventh fold is back on the first colour */
+  /* folds take the series colors in turn: the seventh fold is back on the first color */
   const segs = [...panel.node.querySelectorAll('#ds-v2 .ds-bar .ds-seg')].map((s) => s.classList[1]);
   assert.deepEqual(segs, ['ds-fold-0', 'ds-fold-1', 'ds-fold-2', 'ds-fold-3', 'ds-fold-4', 'ds-fold-5', 'ds-fold-0', 'ds-test']);
 });

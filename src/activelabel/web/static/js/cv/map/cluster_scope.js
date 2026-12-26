@@ -16,7 +16,7 @@ export const NONE = 'none';
 /**
  * @typedef {{id: string, name: string, color_index: number, size: number, status: string, ids?: string[],
  *   polygon?: number[][]}} DrawnInfo
- *   A group on the map: its id, name, colour (0 to 7), number of images, state (always `ok`) and, as the server
+ *   A group on the map: its id, name, color (0 to 7), number of images, state (always `ok`) and, as the server
  *   lists it, the ids of its images and the corners of its outline on the map now.
  * @typedef {{method: string, groups?: number, min_size?: number}} Grouping
  *   How the clusters of the map were made: `auto`, `kmeans` (with `groups`) or `hdbscan` (with `min_size`).
@@ -195,10 +195,10 @@ export function scopeChoices(info) {
 }
 
 /**
- * The swatch of a scope: the colour of its cluster, a hollow dot for the images without a cluster, a square outlined
- * in its colour for a drawn group (the shape tells the two apart, not only the colour).
+ * The swatch of a scope: the color of its cluster, a hollow dot for the images without a cluster, a square outlined
+ * in its color for a drawn group (the shape tells the two apart, not only the color).
  * @param {string} scope The scope.
- * @param {ScopeInfo|null} [info] The sizes on the map (the colour of a drawn group is there).
+ * @param {ScopeInfo|null} [info] The sizes on the map (the color of a drawn group is there).
  * @returns {HTMLElement|null} The swatch, or null for every image.
  */
 export function scopeSwatch(scope, info = null) {

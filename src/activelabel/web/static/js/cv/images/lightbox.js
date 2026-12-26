@@ -33,7 +33,7 @@ let lightbox = null;  // one lightbox dialog, reused
  * @property {any[]} items The page of images the window goes through.
  * @property {number} start Where `items` begin among the `count` images of the filter.
  * @property {number} count The images of the filter.
- * @property {boolean} turning Whether a neighbour page is being read.
+ * @property {boolean} turning Whether a neighbor page is being read.
  * @property {boolean} gallery Opened from the Images gallery: the image is in the address and "Not analyzed" links to Curation.
  * @property {number|null} evaluation The model whose evaluation the images are the worst of (#2545): the window draws what it found on each image instead of the annotations.
  * @property {boolean} added Whether the window added a history entry for its address.
@@ -78,7 +78,7 @@ const lightboxPositionText = (offset, index, count, total) => {
  *   filter the grid had when it opened; with it the window goes on past the page, `size` images at a time (#851).
  * @param {number} [options.size] The images of one page of `fetchPage`.
  * @param {boolean} [options.gallery] Opened from the Images gallery (#2516): the image shown is in the address (Back
- *   closes the window, F5 reopens the image) and an image not analysed links to Curation.
+ *   closes the window, F5 reopens the image) and an image not analyzed links to Curation.
  * @param {number|null} [options.evaluation] The model whose worst images these are (#2545): the window draws what its
  *   evaluation found on each image (right, false positive, missed) instead of the annotations.
  * @param {(shown: {position: number, id: string}) => void} [options.onClose] Gets the position and id of the image
@@ -93,7 +93,7 @@ export function openLightbox(projectId, pageItems, index, { edit = null, similar
     items: pageItems.slice(), // the grid redraws its own list when the filter changes: the window keeps this page
     start: offset, // where `items` begin among the `count` images of the filter
     count: total ?? pageItems.length,
-    turning: false, // a neighbour page is being read
+    turning: false, // a neighbor page is being read
     i: index,
     reading: null, // the request for the labels of the image shown: one per image opened
     zoom: null, // the zoom of the image shown: the buttons and the keys use it
@@ -141,7 +141,7 @@ function bindDialog(state) {
   lightbox.onkeydown = (e) => {
     if (e.key === 'ArrowLeft' && !atStart(state)) go(state, -1);
     if (e.key === 'ArrowRight' && !atEnd(state)) go(state, 1);
-    /* 0 fits the image, + and - zoom around the centre (#864); a field keeps its keys */
+    /* 0 fits the image, + and - zoom around the center (#864); a field keeps its keys */
     const from = /** @type {Element} */ (e.target);
     const typing = from && typeof from.closest === 'function' && from.closest('input, textarea, select, [contenteditable="true"]');
     const zoomKey = { 0: () => state.zoom.fit(), '+': () => state.zoom.zoomBy(ZOOM_STEP), '=': () => state.zoom.zoomBy(ZOOM_STEP), '-': () => state.zoom.zoomBy(1 / ZOOM_STEP) }[e.key];
@@ -157,7 +157,7 @@ function atStart(state) {
 function atEnd(state) {
   return state.i >= state.items.length - 1 && (!state.fetchPage || state.start + state.items.length >= state.count);
 }
-/** Moves one image; past the end of the page it reads the neighbour page of the same filter (#851).
+/** Moves one image; past the end of the page it reads the neighbor page of the same filter (#851).
  *  @param {LightboxState} state */
 function go(state, step) {
   const next = state.i + step;
@@ -241,7 +241,7 @@ function analyzeLink() {
  *  uniqueness and its metrics; each title only when there is something under it.
  *  @param {*} img The image shown.
  *  @param {Array<[string, number]>} metrics Its metrics that are numbers.
- *  @param {boolean} gallery Whether the window was opened from the gallery (an image not analysed links to Curation).
+ *  @param {boolean} gallery Whether the window was opened from the gallery (an image not analyzed links to Curation).
  *  @returns {Array<HTMLElement|null>} The titles and their content, in order (null for what is left out). */
 function factsOf(img, metrics, gallery) {
   return [

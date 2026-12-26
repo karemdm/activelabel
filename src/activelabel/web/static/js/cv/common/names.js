@@ -25,7 +25,7 @@ export const SKIP_FILES = new Set(['.ds_store', 'thumbs.db']);
  */
 export const taskName = (task) => tr(`task.${task}`, task || '?');
 
-/** The number of series colours the folds of a k-fold split cycle through (`fold-0` to `fold-5` in the CSS). */
+/** The number of series colors the folds of a k-fold split cycle through (`fold-0` to `fold-5` in the CSS). */
 export const FOLD_COLOURS = 6;
 
 /** The text of a training metric key, in the interface language (the key itself, spaced, when it has no text).
@@ -117,7 +117,7 @@ export function taskPicker(name, value) {
 }
 
 /**
- * The type badge: the task colour (app.css .task-<type>) always with its icon and its name (#621); a segmentation
+ * The type badge: the task color (app.css .task-<type>) always with its icon and its name (#621); a segmentation
  * project adds its mode (`instance` or `semantic`, #1080)
  * @param {string} task The kind of task.
  * @param {string|null} [mode] `instance` or `semantic`, for a segmentation project.

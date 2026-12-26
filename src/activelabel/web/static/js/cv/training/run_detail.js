@@ -56,7 +56,7 @@ function usedShown(r, key) {
 }
 
 /**
- * Every hyperparameter the training started with, the catalogue defaults included (the config keeps only what was set).
+ * Every hyperparameter the training started with, the catalog defaults included (the config keeps only what was set).
  * @param {any} r The run.
  * @returns {HTMLElement|null} The folded list, or null for a run made before it was recorded.
  */
@@ -178,7 +178,7 @@ function progressBlock(d, r) {
     pct != null ? el('progress', { class: 'tr-progress', max: '100', value: String(pct), 'aria-label': t('common.progress') }) : null);
 }
 
-/** The name of a model by its id (the id itself when it left the catalogue). */
+/** The name of a model by its id (the id itself when it left the catalog). */
 function modelText(d, id) {
   const m = d.modelOf(id);
   return m ? modelFullName(m) : String(id);
@@ -294,7 +294,7 @@ function trainingsBlock(d, r) {
   const names = Object.keys(kids[0].values || {});
   const perCombo = replicas ? kids.filter((c) => (c.values || {}).seed === (kids[0].values || {}).seed).length : kids.filter((c) => c.combo === kids[0].combo).length;
   const sized = names.includes('model') && !!ranked;   // models compared: their size in millions of parameters
-  const rankedBy = (ranked && res.selection) || metric;   // several regression targets: their normalised error (#885)
+  const rankedBy = (ranked && res.selection) || metric;   // several regression targets: their normalized error (#885)
   const viewBtn = (id, label) => viewButton(d, r, id, label);
   const hasTest = !!ranked && ranked.some((row) => row.test_mean != null);
   const head = el('tr', null,
@@ -332,7 +332,7 @@ function trainingsBlock(d, r) {
       el('td', { class: 'num', title: c.error || null }, c.best && c.best.value != null ? fmtMetric(c.best.value) : el('span', { class: 'muted' }, phaseText(c))),
       el('td', null, c.status !== 'queued' ? viewBtn(c.id, childLabel(d, c)) : null)));
   }
-  /* a grid cut short (cancelled, or stopped by a failure that would repeat in every training): the ranking is partial */
+  /* a grid cut short (canceled, or stopped by a failure that would repeat in every training): the ranking is partial */
   const stopped = r.stopped_at ? kids.find((c) => c.id === r.stopped_at) : null;
   const notStarted = kids.filter((c) => c.status === 'skipped').length;
   const folds = ranked && ranked.length === 1 && perCombo > 1 && !replicas;   // a plain K-fold run: its folds, not a ranking of one row

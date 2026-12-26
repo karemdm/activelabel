@@ -31,7 +31,7 @@ export function deleteText(name, impact) {
 }
 
 /**
- * Tells which activity of the project must end first and offers the Activity page, where it can be cancelled.
+ * Tells which activity of the project must end first and offers the Activity page, where it can be canceled.
  * @param {{kind: string}} busy The activity that blocks the deletion.
  * @param {string} [what] What is being deleted: 'project' (default) or 'task'.
  * @returns {Promise<void>} Done when the dialog is closed.
@@ -50,7 +50,7 @@ async function explainBusy(busy, what = 'project') {
  * is asked; otherwise the dialog counts what goes with it and the request runs inside it. The caller then leaves or
  * reloads the page, whose list of projects shows the toast with Undo.
  * @param {{id: number, name: string, next?: string}} project The project, and the address of the one next to it in the list (the focus goes there).
- * @returns {Promise<boolean>} True when the project was deleted; false when it was not (cancelled or busy).
+ * @returns {Promise<boolean>} True when the project was deleted; false when it was not (canceled or busy).
  */
 export async function confirmDeleteProject(project) {
   let impact = null;

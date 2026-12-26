@@ -81,10 +81,10 @@ function weightsSection() {
 }
 
 /**
- * One licence of the list: its name and package, the date it was accepted (or that it was not) and, when accepted,
+ * One license of the list: its name and package, the date it was accepted (or that it was not) and, when accepted,
  * the way to take the acceptance back.
  * @param {{id: string, name: string, package: string, url: string, accepted: boolean, accepted_at: string|null}} lic
- *   A licence as GET /training/licences sends it.
+ *   A license as GET /training/licences sends it.
  * @param {function(string): Promise<void>} onRevoke Called with the id when the person confirms the revoke.
  * @returns {HTMLElement} The row.
  */
@@ -111,7 +111,7 @@ export function licenceRow(lic, onRevoke) {
       : null);
 }
 
-/** The licences section: each licence that must be accepted before a package is used, and its state. */
+/** The licenses section: each license that must be accepted before a package is used, and its state. */
 export function licencesSection() {
   const list = el('ul', { class: 'plain settings-licences' });
   loadLicences(list).catch(toastError);
@@ -121,7 +121,7 @@ export function licencesSection() {
     el('div', { class: 'card' }, list));
 }
 
-/** Reads the licences into the list; revoking one reads them again.
+/** Reads the licenses into the list; revoking one reads them again.
  *  @param {HTMLElement} list The list of the section. */
 async function loadLicences(list) {
   const data = await api('GET', '/training/licences');
@@ -267,7 +267,7 @@ export function initSettings() {
   const target = hash && (document.getElementById(hash === 'look' ? 'general' : hash));
   if (target) target.scrollIntoView({ block: 'start' });
   if (target) holdSection(document.body, target, spy);
-  if (target) spy.pick(target.id);   // a short section (Licences) opened by the address keeps the mark though the next title is above the line (#2105)
+  if (target) spy.pick(target.id);   // a short section (Licenses) opened by the address keeps the mark though the next title is above the line (#2105)
   else spy.update();
   window.addEventListener('hashchange', () => openAddress(spy));   // the address changes on this page (back, forward, a link): the same
 }

@@ -145,7 +145,7 @@ function followRunAddress(state) {
   }
 }
 /**
- * Reads the training catalogue of the project's task once and returns it.
+ * Reads the training catalog of the project's task once and returns it.
  *
  * @param {TrainingState} state The panel's state.
  */
@@ -371,7 +371,7 @@ function starLegend(state, shown) {
  * @param {TrainingState} state The panel's state.
  * @param {object[]} shown The runs the filter keeps.
  * @param {Set<string>} metrics The metrics of the runs shown.
- * @param {Map<number, string>} slots The colour slots of the chosen runs.
+ * @param {Map<number, string>} slots The color slots of the chosen runs.
  * @param {number|null} lead The run whose "Save as model" is the primary action.
  * @returns {object} The options of `runsTable`.
  */
@@ -488,7 +488,7 @@ async function drawCompare(state) {
  */
 const configOf = (state, r) => ((state.details.get(r.number) || {}).data || {}).config || {};
 /**
- * the curves of the first three chosen runs, each in its colour (#866): the selection metric, the other validation metrics every run has (one more at most) and the validation loss
+ * the curves of the first three chosen runs, each in its color (#866): the selection metric, the other validation metrics every run has (one more at most) and the validation loss
  *
  * @param {TrainingState} state The panel's state.
  */

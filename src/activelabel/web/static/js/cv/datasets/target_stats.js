@@ -23,7 +23,7 @@ export function figure(x) {
 /**
  * A small histogram: one bar per shared bin, the tallest bar of the part full height.
  * @param {number[]} counts The values of the part in each bin.
- * @param {string} cls The colour class of the part (`train`, `fold-0`...).
+ * @param {string} cls The color class of the part (`train`, `fold-0`...).
  * @param {number[]} edges The edges of the bins (their range is the title of a bar).
  * @returns {HTMLElement} The `span.tg-hist`.
  */

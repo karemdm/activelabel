@@ -31,7 +31,7 @@ import { createState } from './new_run_state.js';
  */
 
 /**
- * Opens the new-run dialog: reads the catalogue, the licences and the dataset versions, then builds the form.
+ * Opens the new-run dialog: reads the catalog, the licenses and the dataset versions, then builds the form.
  *
  * @param {import('./new_run_state.js').NewRunEnv} env What the step gives the dialog: `ensureCatalog`, `ctx`, `catalog`, `projectId`, `load` and `node`.
  * @param {HTMLElement} trigger The button that opened it (the focus returns to it).
@@ -213,7 +213,7 @@ function changed(state) {
   const count = readCount(state, problems);
   const noData = state.st.dataset == null;   // a repeated run whose version is gone: the person picks another (#1772)
   if (noData) problems.wrong.unshift(t('tr.dataset'));
-  const noLicence = state.blocked(state.st.family);   // the family chosen waits for its licence to be accepted
+  const noLicence = state.blocked(state.st.family);   // the family chosen waits for its license to be accepted
   if (noLicence) problems.wrong.unshift(t('tr.licence_field'));
   const blocked = drawSummary(state, count, problems.bad) || noData || noLicence;
   drawLrNote(state, problems.bad);

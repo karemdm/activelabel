@@ -71,14 +71,14 @@ import { queuedText } from '../../shell/queued.js';
  * @property {ReturnType<typeof mapCanvas>} canvas The canvas of the map.
  * @property {import('./map_view.js').MapView} view The zoom and the pan of the map (#2251).
  * @property {ReturnType<typeof mapZoom>} zoom The zoom and the pan controls.
- * @property {string} mode What colours the dots: cluster, annotated or class.
+ * @property {string} mode What colors the dots: cluster, annotated or class.
  * @property {boolean} clusters Whether the outline of the cluster picked is drawn.
  * @property {Map<number, import('./map_rank.js').ClusterStat>} stats How much of each cluster is annotated.
  * @property {string} order How the list orders the clusters.
  * @property {number} clusterPage The page of the list of clusters shown (#1740).
  * @property {ReturnType<typeof marksOf>|null} marks The annotated images and their classes.
- * @property {{points: *, mode: string, marks: *, colors: *, out: *, quiet: *}|null} painted The points with the colour of each dot, kept while nothing they depend on changes.
- * @property {HTMLElement} legend Where the colour legend is drawn.
+ * @property {{points: *, mode: string, marks: *, colors: *, out: *, quiet: *}|null} painted The points with the color of each dot, kept while nothing they depend on changes.
+ * @property {HTMLElement} legend Where the color legend is drawn.
  * @property {{ids: Set<string>, polygon: *, scope: string|null}|null} sel The images picked on the map.
  * @property {HTMLElement} selHost Where the bar of the selection is drawn.
  * @property {{ids: Set<string>, polygon: *, scope: string|null}|null} selShown The selection the bar was built for.
@@ -177,13 +177,13 @@ export function similarityBlock(page) {
     picked: null, // the embedding model the person chose (#627); null: the map's own, else the default
     canvas: mapCanvas(),
     view: HOME, // the zoom and the pan of the map (#2251): the whole map again with each new map
-    mode: readMode(page.projectId, project),   // what colours the dots (#1403): cluster, annotated or class
+    mode: readMode(page.projectId, project),   // what colors the dots (#1403): cluster, annotated or class
     clusters: readClusters(page.projectId),   // the outline of the cluster picked is drawn
     stats: new Map(), // how much of each cluster is annotated (#1404), read with the map
     order: readOrder(page.projectId), // how the list orders the clusters: by size, lowest coverage or most mixed
     clusterPage: 0, // the page of the list of clusters shown
-    marks: null, // the annotated images and their classes, read once the map is coloured by them
-    painted: null, // the points with the colour of each dot, kept while nothing they depend on changes
+    marks: null, // the annotated images and their classes, read once the map is colored by them
+    painted: null, // the points with the color of each dot, kept while nothing they depend on changes
     legend: el('div', { class: 'map-legend-host' }),
     sel: null, // the images picked on the map (#1406): {ids, polygon, scope}; not saved, gone with Esc
     selHost: el('div', { class: 'sim-selhost' }),
@@ -256,7 +256,7 @@ function takeState(block, answer) {
   const { points, ...rest } = answer || {};
   block.state = rest;
 }
-/** Reads which images are annotated and their classes, when the map is coloured by them (#1403), a number per point (#1743). @param {SimilarityBlock} block The block. */
+/** Reads which images are annotated and their classes, when the map is colored by them (#1403), a number per point (#1743). @param {SimilarityBlock} block The block. */
 async function loadMarks(block) {
   if (block.mode === 'cluster') return;
   try {
@@ -267,7 +267,7 @@ async function loadMarks(block) {
     if (err.status !== 404) toastError(err);
   }
 }
-/** Colours the map in another way (#1403): kept for the project, with the marks read when they are needed. @param {SimilarityBlock} block The block. */
+/** Colors the map in another way (#1403): kept for the project, with the marks read when they are needed. @param {SimilarityBlock} block The block. */
 async function colourBy(block, mode) {
   block.mode = mode;
   rememberMode(block.projectId, mode);
@@ -522,11 +522,11 @@ function emptyPanel(block, status) {
       el('a', { class: 'btn', href: '/activity' }, t('sim.details')));
   }
   const empty = emptyState('grid', { title: t('sim.empty_title'), level: 3, text: status && block.state.status === 'cancelled' ? status : t('sim.empty') }, compute);
-  empty.append(el('p', { class: 'muted sim-empty-note' }, t('sim.empty_note')));   // the licence comes before any download, the images stay here (#2251)
+  empty.append(el('p', { class: 'muted sim-empty-note' }, t('sim.empty_note')));   // the license comes before any download, the images stay here (#2251)
   return el('div', { class: 'sim-empty' }, empty,
     few ? el('p', { class: 'hint' }, t('sim.too_few', { min: num(block.reqs.min_images), n: num(block.reqs.images) })) : null);
 }
-/** The bar of a finished map, with the model it was made with and the licence of its weights in the menu. @param {SimilarityBlock} block The block. */
+/** The bar of a finished map, with the model it was made with and the license of its weights in the menu. @param {SimilarityBlock} block The block. */
 function barOf(block) {
   const models = (block.reqs && block.reqs.models) || [];
   const made = models.find((m) => m.key === block.state.backbone);

@@ -13,7 +13,7 @@ const MANY_PARTS = 4;
 /**
  * A list of bars on one common scale, each with its label and value.
  * @param {{label: string, value: number, text?: string, title?: string, colour?: string, user?: boolean}[]} rows The bars (a
- *   colour, such as the colour of a class, paints its bar instead of the accent; `user`: the label is a name the
+ *   color, such as the color of a class, paints its bar instead of the accent; `user`: the label is a name the
  *   person wrote, a class, so a change of language leaves it).
  * @param {number} [max] The value of a full bar (the largest value when not given).
  * @returns {HTMLElement} The `ul.bars` list.
@@ -47,7 +47,7 @@ function chart(title, rows, note) {
  * @property {boolean} classification Whether the project is a classification one (images per class, not objects).
  * @property {{name: string, images: number, objects: number}[]} classes The classes, as the endpoint lists them.
  * @property {boolean} all Whether every class is shown, not the first {@link SHOWN}.
- * @property {((name: string) => string)|undefined} colourOf The colour of a class, when the caller has the project.
+ * @property {((name: string) => string)|undefined} colourOf The color of a class, when the caller has the project.
  * @property {HTMLElement} classBox Where the class chart is drawn.
  * @property {HTMLButtonElement} more The button that shows all the classes or fewer.
  * @property {{label: string, value: number}[]} perImage The rows of "objects per image".
@@ -57,7 +57,7 @@ function chart(title, rows, note) {
 /**
  * The Curation block "Distribution of the annotations".
  * @param {object|null} data The answer of the distributions endpoint.
- * @param {(name: string) => string} [colourOf] The colour of a class (the one it has on every screen); the accent when not given.
+ * @param {(name: string) => string} [colourOf] The color of a class (the one it has on every screen); the accent when not given.
  * @returns {HTMLElement|null} The block, or null when there is nothing to show (no images or no annotations).
  */
 export function distributionsBlock(data, colourOf) {

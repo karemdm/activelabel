@@ -45,7 +45,7 @@ export function freeName(name, taken) {
  * @param {Trashed} item The copy in the trash.
  * @param {string} proposed The name proposed.
  * @param {string} [problem] Why the last name was refused, shown in the dialog.
- * @returns {Promise<string|null>} The name typed, or null when cancelled.
+ * @returns {Promise<string|null>} The name typed, or null when canceled.
  */
 function askNewName(item, proposed, problem = '') {
   return new Promise((resolve) => {
