@@ -17,6 +17,7 @@ import { t, tn } from '../../../shell/i18n.js';
 import { cancelById } from '../../../shell/job_cancel.js';
 import { pointOnImage } from './shape_draw.js';
 import { boxOf, candidateName, dragBox, isDrag, maskPixels, MOST_OF_IMAGE, thumbCrop, withRefined, withSamObjects } from './sam_mask.js';
+import { listenWhileConnected } from './window_listeners.js';
 
 /** How long to wait before asking again whether the image is prepared, in milliseconds. */
 export const POLL_MS = 1500;
@@ -396,15 +397,13 @@ function panel(s) {
 function listen(s) {
   const { element } = s.o.canvas;
   element.addEventListener('pointerdown', (/** @type {PointerEvent} */ e) => { if (down(s, e)) { e.stopPropagation(); e.preventDefault(); } }, true);
-  window.addEventListener('pointermove', (/** @type {PointerEvent} */ e) => move(s, e));
-  window.addEventListener('pointerup', (/** @type {PointerEvent} */ e) => up(s, e));
-  window.addEventListener('pointercancel', () => { s.gesture = null; s.box = null; paint(s); });
   element.addEventListener('contextmenu', (/** @type {Event} */ e) => { if (s.on) e.preventDefault(); });
-  const onKey = (/** @type {KeyboardEvent} */ e) => {
-    if (!element.isConnected) { window.removeEventListener('keydown', onKey, true); return; }
-    if (key(s, e)) { e.stopImmediatePropagation(); e.preventDefault(); }
-  };
-  window.addEventListener('keydown', onKey, true);
+  listenWhileConnected(element, [   // the canvas leaving the page takes them off the window
+    ['pointermove', (/** @type {PointerEvent} */ e) => move(s, e)],
+    ['pointerup', (/** @type {PointerEvent} */ e) => up(s, e)],
+    ['pointercancel', () => { s.gesture = null; s.box = null; paint(s); }],
+    ['keydown', (/** @type {KeyboardEvent} */ e) => { if (key(s, e)) { e.stopImmediatePropagation(); e.preventDefault(); } }, true],
+  ]);
 }
 
 /**

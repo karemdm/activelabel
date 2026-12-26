@@ -16,6 +16,7 @@ import { isPrediction } from '../../common/labels.js';
 import { growBox, handlePoints, hasBox, minSide, nudgeBox, paintOrder, withBox, withClass, withDuplicate, withNewBox, withoutLabel } from './box_geometry.js';
 import { createDrawer } from './shape_draw.js';
 import { dragTo, startDrag } from './shape_drag.js';
+import { listenWhileConnected } from './window_listeners.js';
 
 /** How long after the last arrow key the nudged box is handed over as one change, in ms. */
 export const NUDGE_WAIT = 600;
@@ -345,11 +346,9 @@ function listen(s) {
   element.addEventListener('pointermove', (event) => s.drawer.move(event));
   element.addEventListener('pointerup', (event) => s.drawer.up(event));
   element.addEventListener('pointercancel', () => s.drawer.cancel());
-  const onWindowKey = (event) => {  // Esc lets the box in progress go, before anything else takes it
-    if (!element.isConnected) window.removeEventListener('keydown', onWindowKey, true);   // the canvas left the page: the editor goes with it
-    else if (event.key === 'Escape' && s.drawer.cancel()) { event.stopImmediatePropagation(); event.preventDefault(); }
-  };
-  window.addEventListener('keydown', onWindowKey, true);
+  listenWhileConnected(element, [['keydown', (event) => {  // Esc lets the box in progress go, before anything else takes it
+    if (event.key === 'Escape' && s.drawer.cancel()) { event.stopImmediatePropagation(); event.preventDefault(); }
+  }, true]]);   // the canvas leaving the page: the editor goes with it
   element.addEventListener('pointerdown', (event) => { s.down = { x: event.clientX, y: event.clientY }; }, true);
   element.addEventListener('click', (event) => {
     const far = s.down && Math.hypot(event.clientX - s.down.x, event.clientY - s.down.y) > 4;

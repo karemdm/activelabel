@@ -25,6 +25,7 @@ import { allRings, cutPath, cutTarget, withAllRings, withHole, withVertexAdded, 
 import { drawHandles, paint, pointsOf, render, status } from './polygon_layer.js';
 import { DRAG_SLOP } from './shape_drag.js';
 import { change, flush, NUDGE_WAIT } from './shape_editor.js';
+import { listenWhileConnected } from './window_listeners.js';
 
 /** How many polygon layers were made (it numbers the ids of their clip paths). */
 let editors = 0;
@@ -366,11 +367,7 @@ function listen(s) {
   }, true);
   element.addEventListener('pointermove', (/** @type {PointerEvent} */ event) => { if (drawing()) s.drawer.move(event); });
   element.addEventListener('dblclick', (/** @type {Event} */ event) => { if (drawing() && s.drawer.finish()) { event.preventDefault(); status(s); } });
-  const onWindowKey = (/** @type {KeyboardEvent} */ event) => {
-    if (!element.isConnected) window.removeEventListener('keydown', onWindowKey, true);   // the canvas left the page: the editor goes with it
-    else onKey(s, event);
-  };
-  window.addEventListener('keydown', onWindowKey, true);
+  listenWhileConnected(element, [['keydown', (/** @type {KeyboardEvent} */ event) => onKey(s, event), true]]);   // the canvas leaving the page: the editor goes with it
   element.addEventListener('pointerdown', (/** @type {PointerEvent} */ event) => { s.down = { x: event.clientX, y: event.clientY }; }, true);
   element.addEventListener('click', (/** @type {MouseEvent} */ event) => {
     const far = s.down && Math.hypot(event.clientX - s.down.x, event.clientY - s.down.y) > 4;
