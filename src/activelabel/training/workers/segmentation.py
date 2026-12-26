@@ -84,6 +84,7 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
 
 try:
     from activelabel.training.workers.segmentation_data import (
+        IGNORE,
         MEAN,
         STD,
         count_box_only,
@@ -91,7 +92,14 @@ try:
         pixel_counts,
     )
 except ImportError:  # run as a script in the training environment (no ActiveLabel)
-    from segmentation_data import MEAN, STD, count_box_only, make_loader, pixel_counts  # type: ignore[no-redef]
+    from segmentation_data import (  # type: ignore[no-redef]
+        IGNORE,
+        MEAN,
+        STD,
+        count_box_only,
+        make_loader,
+        pixel_counts,
+    )
 
 try:
     from activelabel.training.workers.segmentation_eval import BACKGROUND, add_test_ci, evaluation, ratio
@@ -217,7 +225,8 @@ def run_epoch(
             test metric, #964).
 
     Returns:
-        ``(mean loss per image, confusion matrix[true][predicted] of pixel counts)``.
+        ``(mean loss per image, confusion matrix[true][predicted] of pixel counts)``; the pixels outside the
+        photo (``IGNORE`` in the mask: letterbox bands, rotated corners) are not counted (#2847).
 
     Raises:
         RuntimeError: A training loss is not finite.
@@ -236,14 +245,15 @@ def run_epoch(
                 stepper(loss, step, len(loader))
             total += float(loss.detach()) * len(masks)
             count += len(masks)
-            predicted = output["out"].argmax(1)
-            matrix += torch.bincount((masks * n_classes + predicted).flatten(), minlength=n_classes**2)
+            valid = masks != IGNORE
+            pairs = masks * n_classes + output["out"].argmax(1)
+            matrix += torch.bincount(pairs[valid], minlength=n_classes**2)
             if per_image is not None:
                 per_image.extend(
-                    torch.bincount(pair.flatten(), minlength=n_classes**2)
+                    torch.bincount(pair[inside], minlength=n_classes**2)
                     .reshape(n_classes, n_classes)
                     .tolist()
-                    for pair in masks * n_classes + predicted
+                    for pair, inside in zip(pairs, valid, strict=True)
                 )
             if on_step:
                 on_step(step, len(loader))
@@ -365,7 +375,9 @@ def _loss_of(spec: dict[str, Any], device: str) -> Any:
             message="Class weights (inverse pixel frequency, background first): "
             + str([round(w, 2) for w in weights]),
         )
-    return loss_functions.build_loss(str(p.get("loss", "cross_entropy")), weights).to(device)
+    return loss_functions.build_loss(str(p.get("loss", "cross_entropy")), weights, ignore_index=IGNORE).to(
+        device
+    )
 
 
 def _fit_batch(spec: dict[str, Any], model: Any, loop: tuple[Any, ...], device: str, batch: int) -> int:

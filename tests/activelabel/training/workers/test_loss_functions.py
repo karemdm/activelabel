@@ -47,3 +47,17 @@ def test_build_loss_gives_each_kind(loss_functions, torch):
     assert float(both) > float(loss_functions.build_loss("dice")(logits, target))
     with pytest.raises(ValueError, match="Unknown loss"):
         loss_functions.build_loss("hinge")
+
+
+def test_every_loss_leaves_the_ignored_pixels_out(loss_functions, torch):
+    """#2847: with the right half ignored (255), each loss equals the loss of the left half alone."""
+    generator = torch.Generator().manual_seed(0)
+    logits = torch.randn(1, 3, 2, 4, generator=generator)
+    target = torch.randint(0, 3, (1, 2, 4), generator=generator)
+    target[..., 2:] = 255
+    left_logits, left_target = logits[..., :2].contiguous(), target[..., :2].contiguous()
+    for name in ("cross_entropy", "focal", "dice", "cross_entropy_dice"):
+        for weights in (None, [1.0, 2.0, 0.5]):
+            ignoring = loss_functions.build_loss(name, weights, ignore_index=255)(logits, target)
+            alone = loss_functions.build_loss(name, weights)(left_logits, left_target)
+            assert float(ignoring) == pytest.approx(float(alone), rel=1e-5), (name, weights)

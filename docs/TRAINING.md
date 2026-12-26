@@ -220,8 +220,9 @@ and test parts, in pre-annotation (docs/PREANNOTATE.md) and in the ONNX file, wh
 keypoints go through the same transformation into the network and back to the photo, so predictions come back
 in the photo's own coordinates. The policy is saved with the weights (and on the model card); a model saved
 before the policy existed is read as it was trained (stretched for classification and segmentation, the photo as
-it is for detection). In semantic segmentation the letterbox bands are background in the mask, so they count
-as background pixels in the metrics; objects that a centre crop cuts away entirely are dropped from the target.
+it is for detection). In semantic segmentation the letterbox bands, and the corners a rotation uncovers, are
+marked "ignore" in the mask (255, the loss's `ignore_index`): they count in no class, neither in the loss, the
+class weights nor the metrics (#2847); objects that a centre crop cuts away entirely are dropped from the target.
 The default is `stretch`, and `letterbox` for the torchvision detectors, instance segmentation and keypoint
 models.
 
@@ -490,7 +491,7 @@ cases, and against hand-computed examples (`tests/activelabel/training/test_metr
 
 Segmentation metrics are measured on the images resized to the run's `image_size` by the run's resize policy
 (both sides for `stretch`), not at their original resolution, so every image weighs the same number of pixels;
-with `letterbox` the added bands are background. Box and mask IoU between an image's detections and its objects
+with `letterbox` the added bands are left out (they are not part of the photo). Box and mask IoU between an image's detections and its objects
 is a matrix of size (detections × objects): an image with no objects or no detections gives an empty matrix, so
 its detections are false positives and its objects misses, and a mask pair whose union is empty has IoU 0. For
 instance segmentation the box of an object is the extent of its polygons, and for a pose the stored box grown to

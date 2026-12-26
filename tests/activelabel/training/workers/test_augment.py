@@ -420,3 +420,13 @@ def test_flip_pairs_and_params(aug):
     assert aug.flip_pairs(entries) == [[0, 1], [2, 3]]
     assert aug.flip_pairs([entry("vflip", p=1.0)]) == []
     assert aug.params_of(entries)["blur"] == {"p": 0.2, "sigma_max": 1.0}
+
+
+def test_augment_pair_fills_the_uncovered_mask_with_the_value_given(aug):
+    """#2847: the training marks the rotated corners with its ignore value; by default they stay 0."""
+    mask = Image.new("L", (WIDTH, HEIGHT), 1)
+    rotation = [entry("rotation", degrees=45.0)]
+    _, kept = aug.augment_pair(rectangle_image(), mask, rotation, EdgeRng())
+    _, marked = aug.augment_pair(rectangle_image(), mask, rotation, EdgeRng(), mask_fill=255)
+    assert kept.getpixel((0, 0)) == 0 and marked.getpixel((0, 0)) == 255
+    assert marked.getpixel((WIDTH // 2, HEIGHT // 2)) == 1
