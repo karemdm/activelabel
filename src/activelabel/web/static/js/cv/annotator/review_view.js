@@ -9,6 +9,7 @@ import { el, fill } from '../../shell/dom.js';
 import { num, scoreNum, t, tn } from '../../shell/i18n.js';
 import { classPicker } from '../../shell/class_picker.js';
 import { classColour } from '../common/class_colors.js';
+import { createPanelTabs } from './panel_tabs.js';
 import { isAbove } from './review_queue.js';
 
 /**
@@ -154,8 +155,9 @@ export function decisionBar(o) {
 }
 
 /**
- * The panel of the screen: the predictions of the image, and under them the class picker while a class is being
- * changed.
+ * The panel of the screen, with the tabs of the annotate screen as in Continuous Learning (#1669): Classes (the
+ * picker: a class picked gives it to the suggestion, as Change class), Shapes (the suggestions of the image, with
+ * their count) and Info. Change class (C) opens the Classes tab.
  * @param {{picker: HTMLElement, onSelect: (place: number|null) => void, onAccept: (place: number) => void,
  *   onReject: (place: number) => void}} o The picker element and what a row and its buttons do (a place is the place
  *   of the label in the image).
@@ -168,12 +170,22 @@ export function predictionsPanel(o) {
   const empty = el('p', { class: 'muted review-empty', hidden: true }, t('review.none'));
   const loading = el('p', { class: 'muted review-loading', role: 'status', hidden: true }, t('common.loading'));
   const info = el('dl', { class: 'annot-info' });
-  const picker = el('div', { class: 'review-picker', hidden: true }, el('p', { class: 'review-picker-title' }, t('review.change_title')), o.picker);
-  const element = el('aside', { class: 'annot-panel review-panel', 'aria-label': t('review.panel') },
-    el('h2', { class: 'review-title' }, t('review.predictions')), picker, loading, list, empty, info);   // the picker sits under the title, in view whatever the length of the list
+  const picker = el('div', { class: 'review-picker' }, el('p', { class: 'review-picker-title' }, t('review.change_title')), o.picker);
+  const classes = el('div', { class: 'annot-tabpanel' }, picker);
+  const shapes = el('div', { class: 'annot-tabpanel review-shapes' }, el('h2', { class: 'sr-only' }, t('review.predictions')), loading, list, empty);
+  const facts = el('div', { class: 'annot-tabpanel' }, info);
+  let count = 0;
+  const tabs = createPanelTabs({ start: 'shapes', tabs: [
+    { id: 'classes', text: 'annotator.tab_classes', panel: classes },
+    { id: 'shapes', text: 'annotator.tab_shapes', panel: shapes, count: () => count },
+    { id: 'info', text: 'annotator.tab_info', panel: facts },
+  ] });
+  const element = el('aside', { class: 'annot-panel review-panel', 'aria-label': t('review.panel') }, tabs.element, classes, shapes, facts);
   return {
     element,
     render(labels, classes, threshold, selected, colors = {}, origins = {}) {
+      count = labels.length;
+      tabs.refresh();
       empty.hidden = labels.length > 0;
       loading.hidden = true;
       fill(list, ...labels.map((lb, i) => {
@@ -193,7 +205,7 @@ export function predictionsPanel(o) {
     },
     /** Empties the list while the labels of another image are read: "Loading…", not "none" (they are not known yet). */
     clear() { empty.hidden = true; loading.hidden = false; fill(list); },
-    setChanging(on) { picker.hidden = !on; },
+    setChanging(on) { picker.classList.toggle('is-changing', on); if (on) tabs.select('classes'); },
     setInfo(rows) { fill(info, ...rows.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)])); },
   };
 }

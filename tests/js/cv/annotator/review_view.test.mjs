@@ -84,12 +84,22 @@ test('#1422, #1423: on the canvas a prediction shows its class and score, dimmed
   assert.deepEqual(v.reviewLook({ label: 'cow', bbox: [0, 0, 1, 1] }, 0.8), { tag: 'cow', dim: false });
 });
 
-test('#1807: a score keeps its third decimal when it matters (0.502 and 0.498 are not "0.5"), and the picker sits above the list', () => {
+test('#1807, #1669: a score keeps its third decimal when it matters (0.502 and 0.498 are not "0.5"); the picker has a tab of its own, opened by Change class, never under a long list', () => {
   assert.equal(v.reviewLook({ label: 'cat', score: 0.5024, model: 'm1' }, 0.8).tag, 'cat 0.502');
   assert.equal(v.reviewLook({ label: 'cat', score: 0.4976, model: 'm1' }, 0.8).tag, 'cat 0.498');
   const panel = v.predictionsPanel({ picker: document.createElement('div'), onSelect: () => {}, onAccept: () => {}, onReject: () => {} });
-  const order = [...panel.element.children].map((c) => c.className.split(' ')[0]);
-  assert.ok(order.indexOf('review-picker') < order.indexOf('review-list'), 'the class picker opens in view, not after a list of a hundred rows');
+  const tabs = [...panel.element.querySelectorAll('[role="tab"]')];
+  assert.deepEqual(tabs.map((tab) => tab.id), ['annot-tabbtn-classes', 'annot-tabbtn-shapes', 'annot-tabbtn-info'], 'the tabs of the annotate screen');
+  const picker = panel.element.querySelector('.review-picker');
+  const list = panel.element.querySelector('.review-list');
+  assert.equal(picker.closest('[role="tabpanel"]') === list.closest('[role="tabpanel"]'), false, 'the class picker is not after a list of a hundred rows');
+  panel.render([{ label: 'cat', score: 0.9, model: 'm1' }, { label: 'dog', score: 0.4, model: 'm1' }], ['cat', 'dog'], 0.8, null);
+  assert.equal(tabs[1].getAttribute('aria-selected'), 'true', 'the suggestions show first');
+  assert.match(tabs[1].textContent, /2$/, 'with their count');
+  panel.setChanging(true);
+  assert.equal(tabs[0].getAttribute('aria-selected'), 'true', 'Change class opens the Classes tab');
+  assert.equal(picker.closest('[role="tabpanel"]').hidden, false);
+  assert.ok(picker.classList.contains('is-changing'));
 });
 
 test('#1807: the panel says "Loading" while the labels of an image are read, and not "no labels"', () => {
