@@ -3452,6 +3452,7 @@
   "error.url_has_credentials": "Informe o usuário e a senha nos campos próprios, não no endereço.",
   "error.url_required": "Informe o endereço da ferramenta.",
   "error.remote_gone": "O projeto vinculado no CVAT não existe mais (foi apagado lá). Use “Desvincular” e compare de novo: um novo projeto é criado no CVAT.",
+  "error.link_other_server": "Este projeto está vinculado a um projeto de outro servidor CVAT, não ao configurado agora. Use “Desvincular” e compare de novo: o projeto é enviado ao servidor configurado.",
   "error.sync_remote_changed": "O projeto no CVAT mudou depois da comparação. Compare de novo.",
   "error.sync_local_changed": "As anotações do projeto mudaram depois da comparação. Compare de novo.",
   "error.sync_link_changed": "O vínculo com o CVAT mudou depois da comparação (outra sincronização foi feita). Compare de novo.",

@@ -1,6 +1,7 @@
 """What a plan reads before comparing: the scope, the remote tasks to read and the task mapping."""
 
 import pytest
+from engine_cases import env, plan  # noqa: F401  (pytest fixtures)
 
 from activelabel.annotations import links
 from activelabel.labels.tasks import Task
@@ -46,3 +47,13 @@ def test_the_remote_tasks_read_depend_on_the_scope():
     }
     scoped = plan_read._tasks_to_read(request("task"), TASKS, ["a", "d"], mapping, items, remote)
     assert scoped == {"7", "8"}
+
+
+def test_a_link_of_another_server_is_refused_before_anything_is_read(env):
+    """A project linked on another server (imported, or the server set up changed) never syncs into the
+    project that has the same id on this one."""
+    link = links.get_link(env.dir, "cvat")
+    links.save_link(env.dir, "cvat", {**link, "url": f"https://another-cvat.test/projects/{env.rid}"})
+    with pytest.raises(SyncError) as refused:
+        plan(env)
+    assert refused.value.code == "link_other_server"

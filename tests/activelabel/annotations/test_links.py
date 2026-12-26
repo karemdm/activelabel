@@ -277,3 +277,17 @@ def test_holes_count_in_the_hash_and_comparison_only_when_there_are_some():
     )
     assert links.label_hash([plain]) != links.label_hash([holed])
     assert not same_labels([plain], [holed]) and same_labels([holed], [holed.copy()])
+
+
+@pytest.mark.parametrize(
+    ("url", "server", "expected"),
+    [
+        ("https://cvat.test/projects/7", "https://cvat.test", True),
+        ("https://CVAT.test/projects/7", "https://cvat.test/", True),
+        ("https://cvat.test.evil/projects/7", "https://cvat.test", False),
+        ("https://other.test/projects/7", "https://cvat.test", False),
+        ("https://cvat.test/projects/7", "", False),
+    ],
+)
+def test_a_link_is_on_a_server_only_when_its_address_starts_with_the_server_one(url, server, expected):
+    assert links.on_server({"url": url}, server) is expected

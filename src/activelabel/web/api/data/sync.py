@@ -10,6 +10,7 @@ from pydantic import field_validator
 
 from activelabel.annotate import credentials
 from activelabel.annotations import links
+from activelabel.importing.cvat_import import linked_projects
 from activelabel.jobs.jobs import Progress
 from activelabel.sync import apply as sync_apply
 from activelabel.sync import constants, plan_files, unsent
@@ -97,13 +98,9 @@ def cvat_audit(state: AppState = STATE) -> dict[str, Any]:
         found = remote_adapter("cvat").audit(settings)
     except ToolError as exc:
         raise tool_failure(exc, "cvat") from exc
-    linked: dict[str, dict[str, Any]] = {}
-    for project in state.store.list():
-        link = links.get_link(state.store.dir(project.id), "cvat")
-        if link and str(link.get("url", "")).rstrip("/") == settings.url.rstrip("/"):
-            linked[str(link["remote_id"])] = {"id": project.id, "name": project.name}
+    linked = {rid: {"id": p.id, "name": p.name} for rid, p in linked_projects(state.store, settings).items()}
     for entry in found["projects"]:
-        entry["linked_to"] = linked.get(entry["id"])
+        entry["linked_to"] = linked.get(str(entry["id"]))
     return {"url": settings.url.rstrip("/"), **found}
 
 

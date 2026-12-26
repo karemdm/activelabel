@@ -337,7 +337,7 @@ def test_real_fiftyone_dataset(cvat, tmp_path, monkeypatch):
 def tasks_remote(cvat, monkeypatch):
     """A CVAT-like in-memory remote (id 1): task A (4 frames, job size 2, 2 boxes) and task B (1 frame)."""
 
-    fake = FakeRemote("cvat")
+    fake = FakeRemote("cvat", BASE)
     monkeypatch.setitem(registry.OVERRIDES, "cvat", fake)
     fake.seed("Street", classes=("car",))
     fake.new_task("1", "t1", [(f"a{i}.png", [box("car")] if i < 2 else []) for i in range(4)], 2, "10")
@@ -817,7 +817,7 @@ def attributed_car(cvat, tmp_path):
 
 
 def test_a_project_import_brings_the_attribute_definitions_and_the_values(cvat, tmp_path, monkeypatch):
-    fake = FakeRemote("cvat")
+    fake = FakeRemote("cvat", BASE)
     monkeypatch.setitem(registry.OVERRIDES, "cvat", fake)
     fake.seed("Street", classes=("car",))
     shaped = Label(

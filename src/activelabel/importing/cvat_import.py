@@ -172,11 +172,10 @@ def linked_projects(store: ProjectStore, settings: ToolSettings) -> dict[str, Pr
         ``{remote project id: local project}``; when several projects are linked to the same remote one,
         the oldest.
     """
-    base = settings.url.strip().rstrip("/").lower() + "/"
     found: dict[str, Project] = {}
     for project in sorted(store.list(), key=lambda p: p.id, reverse=True):
         link = links.get_link(store.dir(project.id), "cvat")
-        if link and str(link.get("url", "")).lower().startswith(base):
+        if link and links.on_server(link, settings.url):
             found[str(link["remote_id"])] = project
     return found
 

@@ -414,6 +414,24 @@ def get_link(project_dir: Path, tool: str) -> dict[str, Any] | None:
     return link if isinstance(link, dict) else None
 
 
+def on_server(link: dict[str, Any], server: str) -> bool:
+    """Whether a link names a project of a server (its address starts with the server's).
+
+    A link keeps the address of its remote project. After the server set up changes, or in a project imported
+    from another workspace, the remote id belongs to another server: on this one it names an unrelated
+    project, or none.
+
+    Args:
+        link: The stored link record.
+        server: The address of the server set up now.
+
+    Returns:
+        True when the address of the linked project is on ``server`` (compared in lower case).
+    """
+    base = server.strip().rstrip("/").lower()
+    return bool(base) and str(link.get("url", "")).lower().startswith(base + "/")
+
+
 def save_link(project_dir: Path, tool: str, link: dict[str, Any]) -> None:
     """Create or replace the link with one tool (its ``revision`` goes up by one: plans notice it).
 

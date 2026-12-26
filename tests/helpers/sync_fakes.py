@@ -37,8 +37,9 @@ class FakeRemote:
     ``items()``, ``frame()`` bytes, ``add_task`` / ``set_frames`` / ``delete_task``.
     """
 
-    def __init__(self, tool="cvat"):
+    def __init__(self, tool="cvat", server="http://remote"):
         self.tool = tool
+        self.server = server  # the address of the server set up (a link names its projects under it)
         self.task_meta: dict[str, dict[str, dict]] = {}
         self.frame_bytes: dict[tuple[str, int], bytes] = {}
         self.videos: dict[str, dict] = {}
@@ -54,7 +55,7 @@ class FakeRemote:
         self._check()
         return {
             "projects": [
-                {"id": rid, "name": p["name"], "url": f"http://remote/projects/{rid}", "tasks": []}
+                {"id": rid, "name": p["name"], "url": f"{self.server}/projects/{rid}", "tasks": []}
                 for rid, p in self.projects.items()
             ],
             "loose": [],
@@ -95,7 +96,7 @@ class FakeRemote:
     def info(self, rid) -> RemoteInfo:
         p = self.projects[rid]
         shown = [k for k in p["items"] if not self._hidden(rid, k)]
-        return RemoteInfo(rid, p["name"], f"http://remote/projects/{rid}", len(shown))
+        return RemoteInfo(rid, p["name"], f"{self.server}/projects/{rid}", len(shown))
 
     def _hidden(self, rid, key) -> bool:
         task, _, frame = key.partition(":")
