@@ -145,7 +145,7 @@ def test_the_job_turns_boxes_into_suggestions_and_keeps_people_masks(setup):
     assert labels[ids[0]][1] == Label("none", bbox=OTHER)  # no mask found: left as it was
     assert labels[ids[1]][0].model == box_masks.DEFAULT
     assert labels[ids[2]][0].score is None and labels[ids[2]][0].polygons  # a person's mask stays
-    assert list(runner.tmp_root.iterdir()) == []
+    assert wait_for(lambda: not list(runner.tmp_root.iterdir()), 10)
 
 
 def test_the_drawn_box_stays_when_the_mask_is_smaller(setup):

@@ -5278,7 +5278,7 @@
   "cur.on_map": "Mostrar no mapa",
   "cur.on_map_hint": "Abre Explorar › Mapa com as imagens deste problema selecionadas",
   "annotator.duplicate_named": "Copiar a forma selecionada (Ctrl+D)",
-  "annotator.delete_named": "Excluir a forma selecionada (Delete)",
+  "annotator.delete_named": "Excluir a forma selecionada (Del)",
   "annotator.complete_short": "Completa",
   "shapes.tool_pan": "Mover a imagem (segure Espaço)",
   "annotator.tune_open": "Ajustar brilho e contraste (só na tela)",

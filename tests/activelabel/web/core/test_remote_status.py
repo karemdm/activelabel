@@ -30,19 +30,20 @@ def test_a_new_read_of_a_project_replaces_the_one_of_its_older_sync(monkeypatch)
     assert sorted(cache) == [(1, "7@b"), (2, "9@a")]
 
 
+def _hammer_the_cache(n, errors):
+    """Remember and forget entries of the cache in a loop; any failure is collected in ``errors``."""
+    try:
+        for i in range(300):
+            remote_status._remember((n, str(i)), {})
+            remote_status.forget_remote((n + 1) % 4)
+    except Exception as exc:  # noqa: BLE001 - the test collects any failure
+        errors.append(exc)
+
+
 def test_threads_can_remember_and_forget_at_once(monkeypatch):
     monkeypatch.setattr(remote_status, "_remote_cache", {})
     errors = []
-
-    def work(n):
-        try:
-            for i in range(300):
-                remote_status._remember((n, str(i)), {})
-                remote_status.forget_remote((n + 1) % 4)
-        except Exception as exc:  # noqa: BLE001 - the test collects any failure
-            errors.append(exc)
-
-    threads = [threading.Thread(target=work, args=(n,)) for n in range(4)]
+    threads = [threading.Thread(target=_hammer_the_cache, args=(n, errors)) for n in range(4)]
     for thread in threads:
         thread.start()
     for thread in threads:

@@ -94,7 +94,7 @@ body:has(.annot[data-full]) .app { padding-left: 0; }
 .annot-work { flex: 1 1 0; min-height: 0; min-width: 0; display: flex; gap: var(--space-2); }
 .annot-canvas { position: relative; flex: 1 1 0; min-width: 0; min-height: 0; display: flex; overflow: hidden; border-radius: var(--radius-sm); background: var(--gray-900); }
 .annot-canvas > .canvas { flex: 1 1 0; min-width: 0; background: var(--gray-900); }
-.annot-toolbar { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--space-2) var(--space-4); min-height: 36px; }
+.annot-toolbar { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--space-2) var(--space-4); min-height: var(--control-h); }
 /* the state of the image over it and the main action at the end of the row under it, as in Continuous Learning */
 .annot-state { flex: none; display: flex; align-items: center; gap: var(--space-2); min-height: 32px; padding: 0 var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--bg-sunken); font-size: var(--text-sm); }
 .annot-state[data-state="done"] { color: var(--success-text); background: var(--success-soft); border-color: transparent; }
