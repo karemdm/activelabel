@@ -42,7 +42,7 @@ import { bottomBar, conflictDialog, conflictNotice, floatBar, helpDialog, queueL
 import { showShell } from '../cv/annotator/annotator_shell.js';
 import { createPointEditor } from '../cv/annotator/shapes/point_editor.js';
 import { reviewPath, withMode } from '../cv/annotator/review_queue.js';
-import { completeButton, imageState, stateStrip } from '../cv/annotator/annotator_complete.js';
+import { classState, completeButton, imageState, stateStrip } from '../cv/annotator/annotator_complete.js';
 import { chipRow, keepFilter, startFilter } from '../cv/annotator/annotator_chips.js';
 import { createPolygonEditor } from '../cv/annotator/shapes/polygon_editor.js';
 import { imageFileUrl, imageThumbUrl } from '../cv/common/image_urls.js';
@@ -152,6 +152,7 @@ function build(root, project, queue, scope, back) {
   if (project.task === 'detection') addShapes(a);
   else if (project.task === 'keypoints') addPoints(a);
   else if (project.task === 'segmentation') addPolygons(a);
+  else addTools(a, []);   // classification: no drawing tool, the column keeps the queue and the view adjustments, as in Continuous Learning
   a.picker = createClassPicker({ classes: project.classes, counts: classCounts(items), colors: project.class_colors, recent: readRecent(String(project.id)), dark: true, onPick: (name) => pick(a, name) });
   a.top = topBar({ project: project.name, projectId: project.id, scope, scopeName, onScope: (next) => switchScope(a, next), compare: `/projects/${project.id}#annotations`, onHelp: () => openHelp(a), onRetry: () => a.session.retry(), menu: () => [...neighbourItems({ projectId: project.id, task: project.task, scope: () => a.scope, onDone: () => suggested(a) }), ...fiftyoneItems({ projectId: project.id, task: project.task, imageId: () => a.items[a.at]?.id ?? null })] });
   showShell(project, back);
@@ -166,12 +167,10 @@ function build(root, project, queue, scope, back) {
   a.panel.element.prepend(...[a.sam?.panel, a.brush?.panel].filter((x) => x !== undefined));   // the options of Segment by click and Brush head the side panel, leaving the image free
   a.notice = conflictNotice(() => reload(a));
   a.meta = el('div', { class: 'annot-meta' });
-  a.tag = el('div', { class: 'annot-tag' });   // not live: the announcement of the image says its class (#2061)
   a.announce = el('p', { class: 'sr-only', role: 'status', 'aria-live': 'polite' });
-  a.tag.hidden = Boolean(a.shapes);
-  a.state = a.shapes ? stateStrip() : null;   // a class picked is the label of a classification image: no state to confirm
+  a.state = stateStrip({ classification: !a.shapes });   // not live: the announcement of the image says its class (#2061); a class picked is the label, so no Mark as complete
   a.complete = a.shapes ? completeButton(() => complete(a)) : null;
-  const stage = stageSection({ head: [a.meta, a.tag], strip: a.state?.element, rail: a.tools?.element, canvas: [a.canvas.element, a.tune?.element ?? null, a.tune?.badge ?? null, a.announce, a.shapes?.notice ?? null, a.shapes?.status ?? null], bar: [a.float.element, a.complete?.element ?? null] });
+  const stage = stageSection({ head: [a.meta], strip: a.state.element, rail: a.tools?.element, canvas: [a.canvas.element, a.tune?.element ?? null, a.tune?.badge ?? null, a.announce, a.shapes?.notice ?? null, a.shapes?.status ?? null], bar: [a.float.element, a.complete?.element ?? null] });
   const body = el('div', { class: 'annot-body' });   // the <main> is the page of the shell
   a.splitter = createSplitter({ layout: body });
   fill(body, a.queue.element, stage, a.splitter.element, a.panel.element);
@@ -231,11 +230,15 @@ export function suggestionAt(shapes) {
   return label && isPrediction(label) ? { place, label } : null;
 }
 
-/** The tool column of the project type, ended by the view adjustments (brightness and contrast) as in Continuous Learning. */
-function addTools(a) {
+/**
+ * The tool column of the project type, ended by the view adjustments (brightness and contrast) as in Continuous Learning.
+ * @param {object} a The annotator.
+ * @param {import('../cv/annotator/shapes/tools.js').Tool[]} [tools] The tools (default: those of the project type).
+ */
+function addTools(a, tools = toolsFor(a.project.task)) {
   const adjust = el('button', { type: 'button', class: 'shape-tool annot-tune-btn', 'aria-pressed': 'false', 'aria-label': t('annotator.tune_open'), title: t('annotator.tune_open'), onclick: () => a.tune.toggle() }, icon('sliders', 20));
   a.tune = createImageTune({ projectId: a.project.id, target: a.canvas.element, onToggle: (open) => adjust.setAttribute('aria-pressed', String(open)), onAdjusted: (on) => adjust.classList.toggle('is-adjusted', on) });
-  a.tools = toolBar({ current: 'select', tools: toolsFor(a.project.task), onPick: (id) => pickTool(a, id), end: [adjust] });
+  a.tools = toolBar({ current: 'select', tools, onPick: (id) => pickTool(a, id), end: [adjust] });
 }
 
 /** A tool picked (by a click or its key): the column and the shape layer follow; the Hole tool picked again goes back to Polygon. */
@@ -261,7 +264,7 @@ function drawShapes(a) {
   a.list.setDetails(selectedAttributes(a));
   a.panel.refresh();
   const now = imageState(item, a.shapes.labels());
-  a.state?.set(now);
+  a.state.set(now);
   a.complete?.set(now.state, a.loaded === item?.id);   // not before the labels of the image are read: they could be there
 }
 
@@ -322,7 +325,7 @@ function removeSelected(a) {
 function showLabels(a, item, labels, arrived = false) {
   a.loaded = item.id;
   if (a.shapes) { a.shapes.show(labels, { key: item.id, size: item.width ? item : null }); drawShapes(a); }
-  else showClass(a, classOf(labels));
+  else { showClass(a, classOf(labels)); a.state.set(classState(labels)); }
   if (arrived) a.announce.textContent = imageAnnouncement(a, item, a.shapes ? undefined : classOf(labels));
 }
 
@@ -383,7 +386,7 @@ function drawChips(a) {
   a.chips.update([
     [chip('todo', total - done), { id: 'review', text: t('annotator.chip_review'), count: a.pending, href: a.pending ? withMode(location.href, true) : null }, chip('done', done)],
     [chip('all', total)],
-    [chip('empty', empty)],
+    ...(a.shapes ? [[chip('empty', empty)]] : []),   // a classification image always takes a class: no "no objects"
     ...(issues || a.filter === 'issues' ? [[chip('issues', issues)]] : []),   // 0 until the checks ran: no chip that says "no problem" before
   ]);
 }
@@ -469,11 +472,9 @@ async function goTo(a, at) {
   if (to >= 0) go(a, to);
 }
 
-/** Shows the class of the image now on the canvas and in the list. */
+/** Shows the class of the image now in the list. */
 function showClass(a, name) {
   a.picker.setCurrent(name);
-  a.tag.textContent = name ?? t('annotator.no_class');
-  a.tag.classList.toggle('is-empty', !name);
 }
 
 /** Gives the image now a class (detection: the selected box): saved at once, and on to the next image when the choice is on. */
@@ -485,6 +486,7 @@ function pick(a, name) {
   a.picker.setRecent(readRecent(String(a.project.id)));
   if (a.shapes) { a.shapes.setClass(name); a.picker.setCurrent(name); a.sam?.classChanged(); return; }
   showClass(a, name);
+  a.state.set({ state: 'done', suggestions: 0, shapes: 0, cls: name });
   if (!(a.advance && a.at < a.items.length - 1)) a.announce.textContent = t('annotator.announce_class', { name });   // moving on, the next image says it
   if (!a.prior.has(item.id)) a.prior.set(item.id, item.classes);   // what the queue showed before this choice, to put back if the save is refused
   item.classes = [name];
@@ -632,13 +634,13 @@ function annotatorKeys(a) {
     ...(a.shapes ? [{ id: 'annotator.names', codes: ['KeyL'], label: 'L', description: () => t('annotator.key_names'), handler: () => toggleNames(a) }] : []),
     { id: 'annotator.search', codes: ['Slash'], label: '/', description: () => t('annotator.key_search'), handler: () => a.picker.focusSearch() },
     { id: 'annotator.help', codes: [], byKey: true, label: '?', description: () => t('annotator.help'), handler: () => openHelp(a) },
-    ...(a.tools ? toolBindings((id) => pickTool(a, id), toolsFor(a.project.task)) : []),
-    ...(a.tools ? drawHelp() : []),
+    ...(a.shapes ? toolBindings((id) => pickTool(a, id), toolsFor(a.project.task)) : []),
+    ...(a.shapes ? drawHelp() : []),
     ...(a.project.task === 'detection' && a.shapes ? [{ id: 'annotator.resize', codes: [], label: RESIZE_LIST, description: () => t('shapes.key_resize'), handler: () => {} }] : []),   // listed before a box is selected
   ]);
   keys.activate('annotator');
   if (a.shapes) a.follow = followSelection(keys, a.shapes);
-  if (a.tools) a.keyDraw = createKeyDraw({ canvas: a.canvas, keys, tool: () => a.tool ?? 'select', announce: (text) => { a.announce.textContent = text; } });
+  if (a.shapes) a.keyDraw = createKeyDraw({ canvas: a.canvas, keys, tool: () => a.tool ?? 'select', announce: (text) => { a.announce.textContent = text; } });
   return keys;
 }
 

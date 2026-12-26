@@ -228,7 +228,7 @@ function drawChips(a, waiting) {
   a.chips.update([
     [link('todo', f ? (f.annotated?.no ?? 0) + (f.annotated?.pre ?? 0) : undefined), { id: 'review', text: t('annotator.chip_review'), count: waiting, current: true }, link('done', f?.annotated?.yes)],   // an image that waits for review is not annotated yet (#1806)
     REVIEW_FILTERS.map((id) => ({ id, text: t(id === 'todo' ? 'review.filter_todo' : 'review.filter_all'), count: id === 'todo' ? waiting : a.total, pressed: a.filter === id })),
-    [link('empty', f?.objects?.['0'])],
+    ...(a.project.task === 'classification' ? [] : [[link('empty', f?.objects?.['0'])]]),   // a classification image always takes a class
     ...(issues ? [[link('issues', issues)]] : []),
   ]);
 }

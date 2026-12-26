@@ -91,9 +91,6 @@ body:has(.annot[data-full]) .app { padding-left: 0; }
 .annot-meta { display: flex; align-items: baseline; gap: var(--space-3); min-width: 0; }
 .annot-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .annot-dims { flex: none; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
-.annot-tag { flex: none; padding: 2px var(--space-2); border-radius: var(--radius-full); background: var(--accent-soft); color: var(--accent-text); font-size: var(--text-sm); font-weight: 600; }
-.annot-tag.is-empty { background: var(--bg-sunken); color: var(--text-secondary); font-weight: 400; font-style: italic; }
-.annot-tag[hidden] { display: none; }
 .annot-work { flex: 1 1 0; min-height: 0; min-width: 0; display: flex; gap: var(--space-2); }
 .annot-canvas { position: relative; flex: 1 1 0; min-width: 0; min-height: 0; display: flex; overflow: hidden; border-radius: var(--radius-sm); background: var(--gray-900); }
 .annot-canvas > .canvas { flex: 1 1 0; min-width: 0; background: var(--gray-900); }
@@ -104,6 +101,7 @@ body:has(.annot[data-full]) .app { padding-left: 0; }
 .annot-state[data-state="review"] { color: var(--warning-text); background: var(--warning-soft); border-color: transparent; }
 .annot-state-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; opacity: .6; }
 .annot-state-n { color: var(--text-secondary); }
+.annot-state-class { padding: 0 var(--space-2); border-radius: var(--radius-full); background: var(--bg-surface); color: var(--text-primary); font-weight: 600; }   /* the class of a classification image, as a chip */
 .annot-toolbar:has(.annot-complete) { justify-content: space-between; column-gap: var(--space-2); }
 .annot-toolbar:has(.annot-complete) > .annot-float { flex: 1 0 auto; max-width: 100%; justify-content: flex-start; }   /* never crushed: the main action takes a line of its own first */
 .annot-complete { flex: none; margin-inline-start: auto; }
