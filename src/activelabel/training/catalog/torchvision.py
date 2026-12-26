@@ -342,7 +342,9 @@ def regressor(classifier: ModelSpec) -> ModelSpec:
     """The regression model of a classification network (#619): the same network, one output per target.
 
     Regression models have ids of their own (``reg_<id of the classifier>``): a catalog entry has one kind
-    of task, which decides its worker, metrics and parameters.
+    of task, which decides its worker, metrics and parameters. Their augmentation starts at ``none`` (#2846):
+    every preset changes some targets (a flip changes position and direction, colour changes brightness),
+    so a target only changes when the person training chooses it.
 
     Args:
         classifier: a torchvision or timm classification model.
@@ -356,6 +358,7 @@ def regressor(classifier: ModelSpec) -> ModelSpec:
         types=("regression",),
         task_kind="regression",
         params=(REG_LOSS, HUBER_DELTA),
+        defaults={**classifier.defaults, "augmentation": "none"},
         builder=classifier.library_name,
     )
 

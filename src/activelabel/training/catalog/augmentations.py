@@ -25,8 +25,9 @@ CUSTOM = "custom"
 LEVELS = (*PRESETS_NAMES, CUSTOM)
 CLASSIFICATION = ("classification",)
 OBJECTS = ("detection", "instance", "keypoints", "semantic")
-#: Regression (#619) has the techniques that keep the value of an image: no crop (it can cut what is
-#: counted), no mixing of images, no erasing.
+#: Regression (#619) has no crop (it can cut what is counted), no mixing of images and no erasing. The other
+#: techniques can still change a target (a flip its position or direction, colour its brightness): the
+#: regression models start at ``none`` and the form says what each one changes (#2846).
 REGRESSION = ("regression",)
 ALL_KINDS = CLASSIFICATION + OBJECTS + REGRESSION
 
@@ -261,7 +262,7 @@ _SEMANTIC_PRESETS: dict[str, list[tuple[str, dict[str, Any]]]] = {
         ("color_jitter", {"brightness": 0.4, "contrast": 0.4, "saturation": 0.4}),
     ],
 }
-#: Regression (#619): photometric changes and flips, which keep the value of an image.
+#: Regression (#619): flips, then colour, rotation and blur; each one changes some kinds of target (#2846).
 _REG_PRESETS: dict[str, list[tuple[str, dict[str, Any]]]] = {
     "none": [],
     "light": [("hflip", {})],

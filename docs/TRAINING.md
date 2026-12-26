@@ -171,8 +171,10 @@ same start modes, learning rates and `backbone_lr_factor`). The worker is `regre
 - the targets are normalised with the mean and standard deviation of the training part, kept in the checkpoint
   (`target_mean`, `target_std`), so targets of very different scales weigh alike; the metrics use real values;
 - the loss (`loss`) is `mse` (default), `mae` or `huber` (`huber_delta`, in standard deviations of the target);
-- the augmentations keep the value of an image: flips, rotation, colour, blur and grey; no crop (it can cut
-  what is counted), no mixup, cutmix or erasing;
+- the augmentations are flips, rotation, colour, blur and grey; no crop (it can cut what is counted), no mixup,
+  cutmix or erasing. Each one can change some targets (a flip changes position and direction, colour changes
+  brightness and colour, rotation an angle, blur sharpness), so the level starts at `none`; the form says what
+  each technique changes and warns when one is chosen (#2846);
 - the selection metric is RMSE (default), MAE or R²: RMSE and MAE are better lower (see *Selection*);
 - with more than one target, RMSE and MAE select through their **normalised** mean (#885): each target's error is
   divided by its standard deviation in the training part, then averaged (`rmse_norm`, `mae_norm`; per target
@@ -365,7 +367,7 @@ settings (`POST /api/projects/{id}/runs/{n}/resume`); it is refused when the con
 and grid and all-folds runs cannot be resumed yet. The card and the details of a run show its warnings and its failure
 in the interface language, by their codes (`tr.warn.*`, `error.*`); a run made before the codes keeps the text it has.
 
-**Data augmentation.** The `augmentation` level (default `light`) is a preset (`none`, `light`, `standard`,
+**Data augmentation.** The `augmentation` level (default `light`; `none` for regression) is a preset (`none`, `light`, `standard`,
 `strong`) or `custom`. Each preset is a list of techniques for the model's kind of task (the same techniques the
 workers applied before they could be chosen); `custom` takes the list from the `augmentations` option of the
 configuration, `[{"name", "params"}]`, checked against the catalogue (`training/augmentations.py`,
