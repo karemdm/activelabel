@@ -5,6 +5,7 @@
  * out-of-fold mode when the model's data split has a model for every fold, and says how many images were checked,
  * how many look wrong and how many the model had learnt from (their numbers are too good). The images under suspicion
  * are listed below it (label_suspects.js), to accept the suggested class or keep the label (#1742). */
+import { modelFullName } from '../models/model_picker.js';
 import { scopeBody } from '../map/map_actions.js';
 import { suspectsList } from './label_suspects.js';
 import { api } from '../../shell/api.js';
@@ -27,9 +28,13 @@ export function statusText(state) {
 /** Whether the numbers come from the initial estimate (no trained model) and not from a model's predictions. */
 export const isEstimate = (state) => !!state && state.source === 'estimate';
 
-/** The name of a saved model in the list: its number and its note; a model that cannot predict here says so (#2250). */
-export const modelLabel = (m) => {
-  const name = `m${m.number}${m.note ? ` - ${m.note}` : ''}`;
+/** The name of a saved model in the list, as every screen writes it: its number and its architecture (#2770); a model
+ *  that cannot predict here says so (#2250).
+ *  @param {{number: number, model?: string, label?: string}} m The saved model.
+ *  @param {Object<string, string>} [names] The catalogue's name of each architecture, by id (empty until read).
+ *  @returns {string} "m2 · YOLO26 n". */
+export const modelLabel = (m, names = {}) => {
+  const name = [`m${m.number}`, names[m.model] || m.label || m.model].filter(Boolean).join(' · ');
   return canCheck(m) ? name : t('lc.model_cannot', { model: name });
 };
 
@@ -77,9 +82,22 @@ async function read(lc) {
   return isActiveJob(lc.state);
 }
 
+/** Reads the catalogue's names of the architectures once, so the models are named as in the other screens (#2770).
+ *  @param {*} lc The block's state. */
+async function readNames(lc) {
+  const task = lc.page.task ? lc.page.task() : '';
+  if (!task || lc.namesTask === task) return;
+  try {
+    const cat = await api('GET', `/training/catalog?type=${encodeURIComponent(task)}&brief=true`);
+    lc.names = Object.fromEntries((cat.models || []).map((x) => [x.id, modelFullName(x)]));
+    lc.namesTask = task;
+  } catch (err) { /* the architecture ids are shown instead */ }
+}
+
 /** Reads the saved models (the automatic mode stays chosen until one is picked), the offer and the state. */
 async function load(lc) {
   try { lc.models = (await api('GET', `/projects/${lc.projectId}/models`)).models || []; } catch (err) { lc.models = []; }
+  await readNames(lc);
   if (!lc.models.some((m) => m.number === lc.model && canCheck(m))) lc.model = null;
   await readOffer(lc);
   lc.loaded = true;
@@ -134,7 +152,7 @@ async function choose(lc, value) {
 function controls(lc, active) {
   const select = el('select', { id: 'lc-model', class: 'tr-select', disabled: active, onchange: (e) => choose(lc, e.target.value) },
     el('option', { value: '', selected: lc.model == null }, t('lc.model_auto')),
-    ...lc.models.map((m) => el('option', { value: String(m.number), selected: m.number === lc.model, disabled: !canCheck(m) }, modelLabel(m))));
+    ...lc.models.map((m) => el('option', { value: String(m.number), selected: m.number === lc.model, disabled: !canCheck(m) }, modelLabel(m, lc.names))));
   const fold = el('input', {
     id: 'lc-fold', type: 'checkbox', checked: lc.outOfFold, disabled: active || !lc.offer.available, 'aria-describedby': 'lc-fold-help',
     onchange: (e) => { lc.outOfFold = e.target.checked; },
@@ -203,7 +221,7 @@ function draw(lc) {
 export function labelCheckBlock(page) {
   /** @type {CheckBlock} */
   const lc = {
-    page, projectId: page.projectId, onChange: page.onChange, state: {}, loaded: false, models: [], model: null, offer: { available: false, folds: 0 }, outOfFold: false,
+    page, projectId: page.projectId, onChange: page.onChange, state: {}, loaded: false, models: [], names: {}, namesTask: '', model: null, offer: { available: false, folds: 0 }, outOfFold: false,
     node: el('section', { class: 'lc', 'aria-labelledby': 'h-lc' }), live: el('p', { class: 'sr-only', 'aria-live': 'polite' }), poller: null, list: null,
   };
   lc.poller = poll(() => read(lc), { every: 2000, node: lc.node });

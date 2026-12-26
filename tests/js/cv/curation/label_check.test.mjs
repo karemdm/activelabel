@@ -22,8 +22,9 @@ setMessages({
 }, 'en');
 
 
-test('the model is named by its number and note and the status line follows the job', () => {
-  assert.equal(modelLabel({ number: 2, note: 'big' }), 'm2 - big');
+test('the model is named by its number and architecture and the status line follows the job', () => {
+  assert.equal(modelLabel({ number: 2, model: 'yolo26n', note: 'big' }, { yolo26n: 'YOLO26 n' }), 'm2 · YOLO26 n');   // as every screen writes it (#2770)
+  assert.equal(modelLabel({ number: 2, model: 'yolo26n' }), 'm2 · yolo26n');
   assert.equal(modelLabel({ number: 3 }), 'm3');
   assert.equal(statusText({ status: 'queued' }), 'Waiting');
   assert.equal(statusText({ status: 'running', phase: 'scoring' }), 'Comparing');
