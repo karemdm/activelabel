@@ -478,6 +478,7 @@ async function drawCompare(state) {
     fieldsOf: (r) => configFields(configOf(state, r), state.modelOf),
     sourceOf: (r) => mapSource(((state.details.get(r.number) || {}).data || {}).results, (state.modelOf(r.model) || {}).family),
     head: (r) => { const m = state.modelOf(r.model); return [`#${r.number}`, el('span', { class: 'md-arch' }, m ? modelFullName(m) : r.model)]; },
+    difference: { nameOf: (r) => `#${r.number}`, urlOf: (a, b) => `/projects/${state.projectId}/runs/${a.number}/paired/${b.number}` },   // #2814
   }), curvesOf(state, cols, slots));
 }
 /**

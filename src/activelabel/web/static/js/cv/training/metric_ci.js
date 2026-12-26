@@ -19,20 +19,3 @@ export function ciNote(ci) {
   const drawn = t('ci.note', { resamples: num(ci.resamples), total: num(ci.images) });
   return ci.discarded ? `${drawn} ${tn('ci.discarded', ci.discarded, { n: num(ci.discarded) })}` : drawn;
 }
-
-/**
- * Whether the best value of a row is within the interval of another column: the intervals of the best column
- * and of at least one other overlap, so the difference may come from the choice of test images alone.
- *
- * @param {Array<number|undefined>} values The values of the row.
- * @param {Array<{low: number, high: number}|null>} cis The interval of each column (null: none).
- * @param {number|null} best The best value of the row (see compare.bestOf), null when there is none.
- * @returns {boolean} True when the best column and another column both have an interval and they overlap.
- */
-export function withinInterval(values, cis, best) {
-  if (best == null) return false;
-  const i = values.indexOf(best);
-  const top = cis[i];
-  if (!top) return false;
-  return cis.some((ci, j) => j !== i && ci && values[j] !== best && ci.low <= top.high && top.low <= ci.high);
-}

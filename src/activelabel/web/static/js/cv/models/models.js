@@ -438,6 +438,8 @@ function compareBlock(state) {
     foldOf: (m) => m.fold, staleOf: (v) => state.staleOf.get(v) || 0, fieldsOf: (m) => configFields(m, modelOf),
     sourceOf: (m) => mapSource(m.results, (state.catalog.find((x) => x.id === m.model) || {}).family),
     head: (m) => [`m${m.number}`, m.current ? el('span', { class: 'md-star', title: t('md.current') }, icon('star', 12)) : null, el('span', { class: 'md-arch' }, archName(state, m))],
+    /* the test images of a model are those of the run it was saved from (#2814) */
+    difference: { nameOf: (m) => `m${m.number}`, urlOf: (a, b) => (a.run && b.run && !a.child && !b.child ? `/projects/${state.projectId}/runs/${a.run}/paired/${b.run}` : null) },
   });
 }
 /**

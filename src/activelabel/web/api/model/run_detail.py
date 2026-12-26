@@ -1,4 +1,4 @@
-"""HTTP API of one training run: detail, log, labels, children, deletion, reproduction, resume, cancel."""
+"""HTTP API of one training run: detail, log, labels, children, pairing, deletion, rerun, resume, cancel."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ from activelabel.core.errors import NotFoundError
 from activelabel.core.storage import RUN_LOG_FILE, now
 from activelabel.training.environment.processes import RunnerError
 from activelabel.training.models.store import WEIGHTS, ModelStore
+from activelabel.training.runs.compare_paired import compare_runs
 from activelabel.training.runs.spec import check_resume
 from activelabel.training.runs.store import ChildNotFound, RunNotFound
 from activelabel.web.core.api_common import Body
@@ -132,6 +133,25 @@ def get_run(project_id: int, number: int, state: AppState = STATE) -> dict[str, 
         "model_number": saved.get(number),
         "has_weights": (store.path(number) / WEIGHTS).exists(),
     }
+
+
+@router.get("/projects/{project_id}/runs/{number}/paired/{other}")
+def paired_runs(project_id: int, number: int, other: int, state: AppState = STATE) -> dict[str, Any]:
+    """Run ``other`` against run ``number`` on the same test images: a paired bootstrap of the difference.
+
+    Args:
+        project_id: Id of the project.
+        number: The run compared against (A).
+        other: The run judged (B).
+        state: The shared state of the application.
+
+    Returns:
+        See :func:`activelabel.training.runs.compare_paired.compare_runs`.
+    """
+    store = run_store(state, project_id)
+    store.require(number)
+    store.require(other)
+    return compare_runs(store, number, other)
 
 
 @router.patch("/projects/{project_id}/runs/{number}")

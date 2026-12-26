@@ -1,15 +1,17 @@
 // @ts-check
 /* Comparing only the chosen training runs or models (#214): the checkbox of a card, the compare bar (how many
  * are chosen, select all of this list, clear) and the table, one row per metric with the best value of each
- * row highlighted. The classes whose value is 0 (or missing) in every chosen column are folded away. */
+ * row highlighted. The classes whose value is 0 (or missing) in every chosen column are folded away. Under the
+ * table, the difference of each column with the first on the same test images (#2814). */
 import { el, icon } from '../../shell/dom.js';
 import { emptyState } from '../../shell/widgets.js';
 import { fmtBytes, fmtMetric, num, t, tn } from '../../shell/i18n.js';
 import { configTable, dataVerdict, verdictTexts } from './compare_config.js';
-import { ciOf, ciText, withinInterval } from '../training/metric_ci.js';
+import { ciOf, ciText } from '../training/metric_ci.js';
 import { metricName } from '../common/names.js';
 import { LOWER_IS_BETTER } from '../common/model_quality.js';
 import { pairedPanel } from './paired.js';
+import { differencePanel } from './compare_difference.js';
 import { foldsNote } from '../training/run_format.js';
 
 const PER_CLASS_KEYS = ['f1', 'ap50_95', 'iou'];
@@ -107,9 +109,12 @@ export const isBestFold = (col) => !!col && col.fold === 'all';
  *  data (#958: dataset version, `foldOf(col)` and the images changed after the version, `staleOf(version)`; see
  *  dataVerdict); `sourceOf(col)`, when given, tags the columns whose mAP is Ultralytics' and warns when the
  *  columns mix the two implementations (see mapSource); `fieldsOf(col)`, when given, adds the configuration
- *  fields that differ (see configTable). */
-export function compareTable({ id, title, help, cols, head, resultsOf, sizeOf = null, versionOf = null, foldOf = null, staleOf = null, sourceOf = null, fieldsOf = null }) {
-  const verdict = versionOf ? verdictTexts(dataVerdict(cols, { versionOf, foldOf: foldOf || (() => null), staleOf }), cols.map(versionOf).find((v) => v != null) ?? null) : { warnings: [], same: '' };
+ *  fields that differ (see configTable); `difference` (`{nameOf, urlOf}`, see differencePanel), when given, adds
+ *  the difference of each column with the first on the same test images, unless the versions or folds differ. */
+export function compareTable({ id, title, help, cols, head, resultsOf, sizeOf = null, versionOf = null, foldOf = null, staleOf = null, sourceOf = null, fieldsOf = null, difference = null }) {
+  const data = versionOf ? dataVerdict(cols, { versionOf, foldOf: foldOf || (() => null), staleOf }) : null;
+  const verdict = data ? verdictTexts(data, cols.map(versionOf).find((v) => v != null) ?? null) : { warnings: [], same: '' };
+  const sameImages = !!data && !data.versions.length && !data.folds.length;   // other images: no paired verdict
   const ultralytics = (c) => !!sourceOf && sourceOf(c) === 'ultralytics';
   const warnings = [...verdict.warnings];
   if (sourceOf && mixedSources(cols, sourceOf)) warnings.push(t('cmp.mixed_map'));
@@ -127,8 +132,7 @@ export function compareTable({ id, title, help, cols, head, resultsOf, sizeOf = 
     g.rows.forEach((row) => {
       const kp = String(row.key || '').startsWith('kp_');
       const best = bestOf(kp ? { ...row, values: row.values.map((v, i) => (apart[i] ? undefined : v)) } : row);
-      const within = !!row.cis && withinInterval(row.values, row.cis, best);
-      body.push(el('tr', null, el('th', { scope: 'row' }, row.label, within ? el('span', { class: 'cmp-within', title: t('ci.within_help') }, t('ci.within')) : null),
+      body.push(el('tr', null, el('th', { scope: 'row' }, row.label),
         ...row.values.map((v, i) => cell(row, v, best != null && v === best && !(kp && apart[i]), row.cis && row.cis[i]))));
     });
   });
@@ -150,6 +154,7 @@ export function compareTable({ id, title, help, cols, head, resultsOf, sizeOf = 
           el('summary', null, tn('cmp.zero_classes', zeroClasses.length)),
           el('p', { class: 'muted' }, zeroClasses.join(', ')))
       : null,
+    difference && sameImages && groups.length ? differencePanel({ cols, ...difference }) : null,
     pairedPanel(cols, resultsOf, head),   // two replicas runs, seed by seed (#965)
     fieldsOf ? configTable({ id: `${id}-config`, cols, head, fieldsOf }) : null);
 }
