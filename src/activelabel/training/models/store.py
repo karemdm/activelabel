@@ -299,6 +299,7 @@ class ModelStore:
                 # the tiles it was trained on (#331): pre-annotation and evaluation start from them
                 **({"tiling": tiles} if (tiles := run.get("tiling") or best.get("tiling")) else {}),
                 "packages": run.get("packages"),
+                "activelabel_version": run.get("activelabel_version"),  # the app that trained it (#2830)
                 "size": (run_dir / WEIGHTS).stat().st_size,
                 "sha256": sha256,
                 "exports": {},

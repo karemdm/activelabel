@@ -124,7 +124,7 @@ function setupBlock(r) {
   const batch = su.batch_size == null ? ''
     : asked != null && Number(asked) !== Number(su.batch_size) ? t('tr.setup_batch_asked', { used: num(su.batch_size), asked: num(asked) }) : num(su.batch_size);
   const row = (k, v) => (v ? el('div', { class: 'tr-kv' }, el('dt', null, k), el('dd', null, v)) : null);
-  const repro = reproducibilityRows(su.reproducibility);
+  const repro = reproducibilityRows(su.reproducibility, r.activelabel_version);
   return el('section', { class: 'tr-section', 'aria-labelledby': 'trd-setup' },
     el('h3', { id: 'trd-setup', class: 'section-title' }, t('tr.setup')),
     el('dl', { class: 'tr-dl' },

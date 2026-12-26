@@ -65,6 +65,8 @@ def test_save_list_current_and_delete(models):
     assert resp.status_code == 200, resp.text
     card = resp.json()
     assert card["number"] == 1 and card["current"] and card["note"] == "baseline"
+    # the app that trained it (#2830)
+    assert card["activelabel_version"] == runs.get(first)["activelabel_version"]
     assert card["run"] == first and card["model"] == "resnet18" and card["metric"] == "accuracy"
     assert card["classes"] == ["a", "b"] and card["dataset"] == 1 and card["size"] > 0
     assert card["value"] == 1.0 and card["task_kind"] == "classification"

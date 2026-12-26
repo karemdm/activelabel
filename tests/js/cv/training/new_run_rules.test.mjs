@@ -64,6 +64,9 @@ test('reproducibilityRows names the seed, the mode and the software; the dataset
   const rows = reproducibilityRows({ seed: 7, deterministic: false, python: '3.12.1', torch: '2.5.0', cuda: null, numpy: '2.1', platform: 'Linux' });
   assert.deepEqual(rows, [['Seed', '7'], ['Deterministic', 'off'], ['Software', 'Python 3.12.1 · PyTorch 2.5.0 · NumPy 2.1'], ['System', 'Linux']]);
   assert.deepEqual(reproducibilityRows(undefined), [], 'a run made before the record');
+  const named = reproducibilityRows({ python: '3.12.1', torch: '2.5.0' }, '0.8.3');
+  assert.deepEqual(named, [['Software', 'ActiveLabel 0.8.3 · Python 3.12.1 · PyTorch 2.5.0']], 'the app that ran it (#2830)');
+  assert.deepEqual(reproducibilityRows(undefined, '0.8.3'), [], 'no software row without the record of the worker');
 });
 
 test('tilingText says the tiles a training was cut into, and nothing for whole images (#331)', () => {

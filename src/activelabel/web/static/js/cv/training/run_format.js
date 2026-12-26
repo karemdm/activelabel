@@ -222,13 +222,14 @@ export function effectiveBatch(setup) {
 }
 
 /** What a repeated training needs to know (#327), from the worker's `setup.reproducibility`: [label, value] pairs
- *  for the seed, the deterministic mode and the software. The dataset version (and its fingerprint) is in the
- *  configuration (#2087).
+ *  for the seed, the deterministic mode and the software (with the ActiveLabel that ran it, #2830). The dataset
+ *  version (and its fingerprint) is in the configuration (#2087).
  *  @param {object|null|undefined} record The `setup.reproducibility` of the run.
+ *  @param {string} [app] The `activelabel_version` of the run.
  *  @returns {Array<string[]>} The `[label, value]` rows that have a value. */
-export function reproducibilityRows(record) {
+export function reproducibilityRows(record, app = '') {
   const rec = record || {};
-  const software = [rec.python && `Python ${rec.python}`, rec.torch && `PyTorch ${rec.torch}`, rec.cuda && `CUDA ${rec.cuda}`, rec.cudnn && `cuDNN ${rec.cudnn}`, rec.numpy && `NumPy ${rec.numpy}`].filter(Boolean).join(' · ');
+  const software = [rec.python && app && `ActiveLabel ${app}`, rec.python && `Python ${rec.python}`, rec.torch && `PyTorch ${rec.torch}`, rec.cuda && `CUDA ${rec.cuda}`, rec.cudnn && `cuDNN ${rec.cudnn}`, rec.numpy && `NumPy ${rec.numpy}`].filter(Boolean).join(' · ');
   return [
     [t('tr.p.seed'), rec.seed == null ? '' : String(rec.seed)],
     [t('tr.p.deterministic'), rec.deterministic == null ? '' : t(rec.deterministic ? 'tr.opt.on' : 'tr.opt.off')],
