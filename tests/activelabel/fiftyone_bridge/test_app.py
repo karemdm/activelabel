@@ -192,3 +192,51 @@ def test_with_sample_adds_the_sample_to_the_query():
         == "http://localhost:5161/datasets/d?id=abc"
     )
     assert app.with_sample("http://localhost:5161/datasets/d?view=v", "abc").endswith("?view=v&id=abc")
+
+
+class _RefusingDataset(SimpleNamespace):
+    """A dataset whose App settings FiftyOne refuses: every access to them raises."""
+
+    media_type = "image"
+
+    @property
+    def app_config(self):
+        raise RuntimeError("refused")
+
+    def generate_label_schemas(self, *args, **kwargs):
+        raise RuntimeError("refused")
+
+
+def test_an_app_that_refuses_the_schema_or_the_sidebar_leaves_the_dataset_as_it_is(project, caplog):
+    """The labels can still be seen: the failure is logged and neither call raises."""
+    dataset = _RefusingDataset()
+    with caplog.at_level("WARNING"):
+        assert app.enable_editing(dataset, project) is False
+        assert app.tidy_app(dataset) is None
+    assert "Could not enable editing" in caplog.text and "Could not tidy" in caplog.text
+
+
+def test_a_session_that_cannot_be_closed_is_left_behind_with_a_warning(caplog):
+    def refuse():
+        raise RuntimeError("stuck")
+
+    with caplog.at_level("WARNING"):
+        app._drop_session(SimpleNamespace(close=refuse))
+    assert "could not be closed" in caplog.text
+
+
+def test_the_shown_dataset_is_named_only_while_a_working_session_exists(monkeypatch):
+    class Broken:
+        @property
+        def dataset(self):
+            raise RuntimeError("closed")
+
+    monkeypatch.setattr(app, "_session", None)
+    assert app.has_session() is False and app.shown_dataset() is None
+    for session, name in [
+        (SimpleNamespace(dataset=SimpleNamespace(name="cats")), "cats"),
+        (SimpleNamespace(dataset=None), None),
+        (Broken(), None),
+    ]:
+        monkeypatch.setattr(app, "_session", session)
+        assert app.has_session() is True and app.shown_dataset() == name
