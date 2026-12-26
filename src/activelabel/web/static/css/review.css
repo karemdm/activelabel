@@ -25,7 +25,7 @@
 .review-end { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3); background: var(--bg-overlay); color: var(--gray-0); }
 
 .review-panel { padding: var(--space-3); gap: var(--space-3); overflow-y: auto; }
-.review-title { margin: 0; font-size: var(--text-base); }
+.review-title { margin: 0; font-size: var(--text-md); }
 .review-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
 .review-row { display: flex; align-items: center; min-height: 32px; border-radius: var(--radius-xs); }
 .review-row.is-selected { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); }

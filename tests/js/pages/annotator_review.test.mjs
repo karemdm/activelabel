@@ -18,7 +18,7 @@ setMessages({
   'review.done_one': '{n} reviewed', 'review.done_other': '{n} reviewed', 'review.above_one': '{n} above', 'review.above_other': '{n} above', 'review.empty': 'Nothing waits.',
   'review.only_types': 'Classification, detection, polygon and keypoints only.', 'review.only_regression': 'Review the suggested values in Images.', 'review.end': 'Nothing more to review in this queue.', 'review.accepted': 'accepted',
   'review.accept_all': 'Accept all above {score} ({n})', 'annotator.save_saved': 'Saved', 'review.confirm_title': 'Accept?', 'review.confirm_text_one': '{n} at {score} in {images}', 'review.confirm_text_other': '{n} at {score} in {images}', 'review.n_images_one': '{n} image', 'review.n_images_other': '{n} images', 'review.reject_text_one': 'Remove {n} under {score} in {images}', 'review.reject_text_other': 'Remove {n} under {score} in {images}', 'review.reject_title': 'Reject?', 'review.reject_confirm': 'Reject', 'review.reject_below': 'Reject under {score} ({n})', 'review.hide_low': 'Hide',
-  'review.confirm': 'Accept', 'common.cancel': 'Cancel', 'review.loaded': 'Queue: {n} of {total} images loaded',
+  'review.confirm': 'Accept', 'common.cancel': 'Cancel', 'review.end_cleared_one': '{n} back in Not annotated', 'review.end_cleared_other': '{n} back in Not annotated', 'review.loaded': 'Queue: {n} of {total} images loaded',
 }, 'en');
 const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
@@ -120,6 +120,9 @@ test('#1422: Delete rejects a prediction (it is removed), and at the end of the 
   assert.deepEqual(server.labels.b.labels, []);
   assert.equal(root.querySelector('.review-end').hidden, false);
   assert.match(root.querySelector('.review-end').textContent, /Nothing more to review/);
+  // #2770: with no label left the image is back in "Not annotated": not counted as reviewed, and the end says so
+  assert.match(place(root), /0 reviewed/);
+  assert.match(root.querySelector('.review-end').textContent, /1 back in Not annotated/);
   screen.keys.destroy();
 });
 
@@ -417,7 +420,7 @@ test('#1807: the threshold starts from the confidence the model suggested until 
   const slider = root.querySelector('.review-slider');
   slider.value = '0.7';
   slider.dispatchEvent(new window.Event('input'));
-  assert.equal(root.querySelector('.review-suggested').hidden, true);
+  assert.equal(root.querySelector('.review-suggested').style.visibility, 'hidden', 'the note goes but keeps its room (no reflow)');
   assert.equal(localStorage.getItem('al-review-threshold:5'), '0.7');
   screen.keys.destroy();
   const again = mount();
@@ -480,11 +483,12 @@ test('#1674: S on a selected suggestion of a segmentation project starts SAM fro
   await settle();
   const sent = server.calls.filter((c) => c.startsWith('BODY')).map((c) => JSON.parse(c.slice(5)));
   assert.deepEqual(sent.at(-1).box.map((v) => Math.round(v * 10) / 10), [0.1, 0.1, 0.5, 0.5], 'the box of the suggestion');
-  assert.equal(root.querySelector('.review-refine').getAttribute('aria-pressed'), 'true');
+  assert.equal(root.querySelector('.review-decide').hidden, true, 'one Enter on screen: the decision bar steps aside (#2770)');
   window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }));
   await settle();
   await settle();
   assert.deepEqual(server.labels.a.labels, [{ label: 'cat', bbox: [0.2, 0.2, 0.4, 0.4], polygons: [[[0.2, 0.2], [0.6, 0.2], [0.4, 0.6]]] }], 'a label of the person, no score');
   assert.equal(screen.sam.state.on, false, 'the tool leaves once the mask is kept');
+  assert.equal(root.querySelector('.review-decide').hidden, false, 'and the decision bar comes back');
   screen.keys.destroy();
 });

@@ -15,7 +15,7 @@ import { api } from '../shell/api.js';
 import { confirmDialog } from '../shell/dialogs.js';
 import { el, fill } from '../shell/dom.js';
 import { createHotkeys } from '../shell/hotkeys.js';
-import { num, scoreNum, t, tn } from '../shell/i18n.js';
+import { scoreNum, t, tn } from '../shell/i18n.js';
 import { onLanguage } from '../shell/language.js';
 import { toast, toastError } from '../shell/toast.js';
 import { createClassPicker, readRecent, rememberClass } from '../cv/annotator/class_picker.js';
@@ -26,7 +26,7 @@ import { endBindings, followWidth, historyBindings, queueOpenAtStart, setQueueOp
 import { mountFullscreen } from '../cv/annotator/fullscreen.js';
 import { createViewKeys } from '../cv/annotator/view_keys.js';
 import { bottomBar, conflictNotice, floatBar, queueList, topBar } from '../cv/annotator/annotator_view.js';
-import { aboveCount, acceptLabels, acceptPlaces, belowCount, HIDE_LOW_KEY, moveScores, nextPending, pendingIndexes, predictionsOf, rejectLabels, REVIEW_FILTERS, reviewPath, rowsOf, savedThreshold, scoreTable, suggestedThreshold, thresholdKey, withMode } from '../cv/annotator/review_queue.js';
+import { aboveCount, acceptLabels, acceptPlaces, belowCount, HIDE_LOW_KEY, moveScores, nextPending, pendingIndexes, predictionsOf, rejectLabels, REVIEW_FILTERS, reviewCounts, reviewDot, reviewPath, rowsOf, savedThreshold, scoreTable, suggestedThreshold, thresholdKey, withMode } from '../cv/annotator/review_queue.js';
 import { decisionBar, predictionsPanel, reviewBar, reviewLook } from '../cv/annotator/review_view.js';
 import { qualityWarnings } from '../cv/common/model_quality.js';
 import { createPointEditor } from '../cv/annotator/shapes/point_editor.js';
@@ -83,7 +83,7 @@ function build(root, project, review, scope, back) {
   a.shapes = editorOf(project, editor);
   a.picker = createClassPicker({ classes: project.classes, colors: project.class_colors, recent: readRecent(String(project.id)), dark: true, onPick: (name) => changeTo(a, name), onEscape: () => setChanging(a, false) });
   a.top = topBar({ back, project: project.name, projectId: project.id, scope, scopeName, onScope: (next) => switchScope(a, next), compare: `/projects/${project.id}#annotations`, onHelp: () => openHelp(a), onRetry: () => a.session.retry(), progress: 'review.progress', done: 'review.done', mode: 'review', pending: review.items.length, modeHref: (to) => withMode(location.href, to) });
-  a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at), onFilter: (f) => { a.filter = f; drawQueue(a); }, filters: REVIEW_FILTERS, filterText: (f) => t(f === 'todo' ? 'review.filter_todo' : 'review.filter_all'), isDone: (item) => item.pending === 0 });
+  a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at), onFilter: (f) => { a.filter = f; drawQueue(a); }, filters: REVIEW_FILTERS, filterText: (f) => t(f === 'todo' ? 'review.filter_todo' : 'review.filter_all'), dotOf: reviewDot });
   a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo', go), redo: () => travel(a, 'redo', go), onQueue: () => toggleQueue(a), goTo: (at) => goTo(a, at) });
   a.bar = reviewBar({ projectId: project.id, models: review.models, origins: a.origins, classes: project.classes, threshold: a.threshold, hideLow: a.hideLow, onModel: (m) => chooseModel(a, m), onClass: (c) => { a.label = c; refresh(a); }, onThreshold: (v) => setThreshold(a, v), onAcceptAll: () => batch(a, 'accept'), onRejectBelow: () => batch(a, 'reject'), onHideLow: (on) => setHideLow(a, on) });
   a.bar.setSuggested(!a.kept && Object.keys(a.suggested).length > 0);
@@ -94,7 +94,8 @@ function build(root, project, review, scope, back) {
   a.panel = predictionsPanel({ picker: a.picker.element, onSelect: (place) => { a.selected = place; draw(a); }, onAccept: (place) => decide(a, 'accept', { places: [place] }), onReject: (place) => decide(a, 'reject', { places: [place] }) });
   if (a.sam) a.panel.element.prepend(a.sam.panel);   // the options of Segment by click head the side panel, leaving the image free
   a.notice = conflictNotice(() => reload(a));
-  a.end = el('div', { class: 'review-end', hidden: true }, el('p', {}, t('review.end')), el('a', { class: 'btn primary', href: back }, t('review.end_back')));
+  a.endCleared = el('p', { hidden: true });
+  a.end = el('div', { class: 'review-end', hidden: true }, el('p', {}, t('review.end')), a.endCleared, el('a', { class: 'btn primary', href: back }, t('review.end_back')));
   a.meta = el('div', { class: 'annot-meta' });
   a.announce = el('p', { class: 'sr-only', role: 'status', 'aria-live': 'polite' });   // H and O say what they did
   const stage = el('section', { class: 'annot-stage', 'aria-label': t('annotator.canvas') }, a.canvas.element, a.meta, a.announce, a.shapes.notice, a.shapes.status ?? null, a.decide.element, a.float.element, a.end);
@@ -128,11 +129,14 @@ function addSam(a) {
   window.addEventListener('pagehide', () => a.sam.close());
 }
 
-/** Turns Segment by click on or off; the canvas stops taking the presses of the shapes while it is on. */
+/**
+ * Turns Segment by click on or off; the canvas stops taking the presses of the shapes while it is on, and the
+ * decision bar steps aside, so only the tool's own Keep (Enter) shows (#2770).
+ */
 function toggleSam(a, on) {
   if (!a.sam || on === a.sam.state.on) return;
   a.sam.setOn(on);
-  a.decide.element.querySelector('.review-refine')?.setAttribute('aria-pressed', String(on));
+  a.decide.element.hidden = on;
 }
 
 /** The mask of Segment by click kept: saved as one change; with nothing left to review the next image follows. */
@@ -185,12 +189,18 @@ function refresh(a) {
   draw(a);
 }
 
-/** Redraws the queue list and the progress (images reviewed of the images the screen opened with, read or not yet). */
+/**
+ * Redraws the queue list and the progress (images reviewed of the images the screen opened with, read or not yet).
+ * An image whose suggestions were all rejected is back in "Not annotated" (#1808): it no longer waits, but it is not
+ * counted as reviewed, and the end of the queue says how many went back (#2770).
+ */
 function drawQueue(a) {
-  const reviewed = a.items.filter((i) => i.pending === 0).length;
+  const { reviewed, cleared } = reviewCounts(a.items);
   a.queue.render(a.items, rowsOf(a.items, a.filter), a.at, a.failed);
-  a.top.setPending(a.total - reviewed);
+  a.top.setPending(a.total - reviewed - cleared);
   a.top.setProgress(a.at, a.total, reviewed);
+  a.endCleared.textContent = cleared ? tn('review.end_cleared', cleared) : '';
+  a.endCleared.hidden = !cleared;
   a.float.setPosition(a.at, a.total);
   showCounts(a);
 }
@@ -207,6 +217,7 @@ function track(a, item, labels) {
   moveScores(a.scores, item.preds ?? after, after);
   item.preds = after;
   item.pending = after.length;
+  item.cleared = labels.length === 0;
 }
 
 /** Draws the labels of the image now: the boxes, the list of predictions and what the decision bar can do. */

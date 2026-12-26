@@ -34,7 +34,9 @@ const BUCKETS = 101;
 /**
  * One image of the review queue as `GET /review` gives it: how many predictions wait in it (`pending`) and, once its
  * labels were read on the screen, those predictions (`preds`).
- * @typedef {{id: string, name: string, width?: number, height?: number, pending: number, preds?: ReviewPrediction[]}} ReviewItem
+ * @typedef {{id: string, name: string, width?: number, height?: number, pending: number, preds?: ReviewPrediction[],
+ *   cleared?: boolean}} ReviewItem `cleared`: every suggestion was rejected and no label is left, so the image is back
+ *   in "Not annotated" (#1808), not reviewed.
  */
 
 /**
@@ -225,6 +227,28 @@ export const rowsOf = (items, filter) => items.flatMap((item, at) => (filter ===
  * @returns {number} The place, or -1 when none after this one waits.
  */
 export const nextPending = (items, at) => items.findIndex((item, i) => i > at && item.pending > 0);
+
+/**
+ * How many images of the queue are reviewed (nothing waits and a label stays) and how many went back to "Not
+ * annotated" (every suggestion rejected).
+ * @param {ReviewItem[]} items The queue read so far.
+ * @returns {{reviewed: number, cleared: number}} The counts.
+ */
+export function reviewCounts(items) {
+  const decided = items.filter((item) => item.pending === 0);
+  const cleared = decided.filter((item) => item.cleared).length;
+  return { reviewed: decided.length - cleared, cleared };
+}
+
+/**
+ * The dot of an image in the review queue: reviewed, still waiting, or back in "Not annotated".
+ * @param {ReviewItem} item The image.
+ * @returns {[string, string]} The class of the dot and the key of its text.
+ */
+export function reviewDot(item) {
+  if (item.pending > 0) return ['', 'review.row_todo'];
+  return item.cleared ? ['is-cleared', 'annotator.row_todo'] : ['is-done', 'review.row_done'];
+}
 
 /**
  * The labels after accepting some predictions: they lose `model` and `score` and may take another class. A

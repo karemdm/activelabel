@@ -52,6 +52,7 @@
 .annot-dot { width: 8px; height: 8px; border-radius: var(--radius-full); border: 1px solid var(--text-tertiary); }
 .annot-dot.is-done { background: var(--success); border-color: var(--success); }
 .annot-dot.is-failed { background: var(--danger); border-color: var(--danger); }
+.annot-dot.is-cleared { border-style: dashed; }   /* review: every suggestion rejected, back in "Not annotated" */
 
 .annot-stage { position: relative; min-height: 0; min-width: 0; background: var(--gray-900); }
 .annot-stage .canvas { background: var(--gray-900); }
