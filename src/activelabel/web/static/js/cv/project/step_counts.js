@@ -25,7 +25,18 @@ export function firstRead(ctx, list) {
 }
 
 /**
- * Reads the dataset versions into `ctx.versions` and `ctx.datasetCount`; a failure leaves "no versions".
+ * Notes whether a list could be read: a list that failed and has no count shows "could not be read" in its step, not "none".
+ * @param {CountPage} page The page.
+ * @param {'versions'|'runs'|'models'} list The list.
+ * @param {boolean} failed Whether the read failed.
+ */
+function noteRead(page, list, failed) {
+  page.ctx.unread = { ...page.ctx.unread, [list]: failed };
+}
+
+/**
+ * Reads the dataset versions into `ctx.versions` and `ctx.datasetCount`; a failure leaves the count as it was and
+ * marks the list as unread.
  * @param {CountPage} page The page.
  * @returns {Promise<void>} Resolves when read.
  */
@@ -33,12 +44,14 @@ export async function countVersions(page) {
   try {
     page.ctx.versions = (await api('GET', `/projects/${page.projectId}/datasets`)).versions || [];
     page.ctx.datasetCount = page.ctx.versions.length;
-    page.renderStepper();
-  } catch (err) { /* the status stays "no versions" */ }
+    noteRead(page, 'versions', false);
+  } catch (err) { noteRead(page, 'versions', true); }
+  page.renderStepper();
 }
 
 /**
- * Reads the first page of runs into `ctx.runs`, `ctx.runCount` and `ctx.runActive`; a failure leaves "no runs".
+ * Reads the first page of runs into `ctx.runs`, `ctx.runCount` and `ctx.runActive`; a failure leaves the counts as they were and
+ * marks the list as unread.
  * @param {CountPage} page The page.
  * @param {{canShare?: boolean, query?: string}} [how] Whether the read may be shared with the step's own (true
  *   until the step has read its list) and the query of the list (the newest runs first, unfiltered, by default).
@@ -50,12 +63,14 @@ export async function countRuns(page, { canShare = true, query = listQuery({}, D
     page.ctx.runs = d.runs || [];
     page.ctx.runCount = d.total ?? page.ctx.runs.length;
     page.ctx.runActive = (d.active || []).length;
-    page.renderStepper();
-  } catch (err) { /* the status stays "no runs" */ }
+    noteRead(page, 'runs', false);
+  } catch (err) { noteRead(page, 'runs', true); }
+  page.renderStepper();
 }
 
 /**
- * Reads the models into `ctx.models`, `ctx.modelCount` and `ctx.currentModel`; a failure leaves "no models".
+ * Reads the models into `ctx.models`, `ctx.modelCount` and `ctx.currentModel`; a failure leaves the counts as they were and
+ * marks the list as unread.
  * @param {CountPage} page The page.
  * @param {boolean} [canShare] Whether the read may be shared with the step's own (until the step has read its list).
  * @returns {Promise<void>} Resolves when read.
@@ -66,6 +81,7 @@ export async function countModels(page, canShare = true) {
     page.ctx.models = d.models || [];
     page.ctx.modelCount = page.ctx.models.length;
     page.ctx.currentModel = d.current;
-    page.renderStepper();
-  } catch (err) { /* the status stays "no models" */ }
+    noteRead(page, 'models', false);
+  } catch (err) { noteRead(page, 'models', true); }
+  page.renderStepper();
 }

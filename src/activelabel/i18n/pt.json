@@ -402,6 +402,7 @@
   "status.clusters_one": "{n} cluster",
   "status.clusters_other": "{n} clusters",
   "status.map_none": "Sem mapa",
+  "status.unread": "Não foi possível ler",
   "images.drop_title": "Solte aqui imagens, pastas ou um .zip",
   "images.drop_help": "JPEG, PNG, BMP, WebP, TIFF",
   "images.choose_files": "Escolher arquivos",

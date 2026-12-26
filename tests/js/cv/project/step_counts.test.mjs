@@ -35,7 +35,7 @@ test('#2463: the counts of the step bar are read into the page state and the bar
   assert.equal(asked[1], '/api/projects/5/runs?sort=number&desc=true&limit=50&offset=0', 'the newest runs first, unfiltered: the table\'s first page');
 });
 
-test('#2463: a count that cannot be read leaves the step as it was', async () => {
+test('a count that cannot be read leaves the count as it was, marks the list as unread and draws the bar', async () => {
   const page = newPage();
   await withApi(() => null, async () => {
     await countVersions(page);
@@ -45,7 +45,14 @@ test('#2463: a count that cannot be read leaves the step as it was', async () =>
   assert.equal(page.ctx.datasetCount, undefined);
   assert.equal(page.ctx.runCount, undefined);
   assert.equal(page.ctx.modelCount, undefined);
-  assert.equal(page.drawn, 0);
+  assert.deepEqual(page.ctx.unread, { versions: true, runs: true, models: true });
+  assert.equal(page.drawn, 3, 'the bar says so');
+  await withApi(() => ({ versions: [], runs: [], models: [], total: 0 }), async () => {
+    await countVersions(page);
+    await countRuns(page);
+    await countModels(page);
+  });
+  assert.deepEqual(page.ctx.unread, { versions: false, runs: false, models: false }, 'a later read that works clears it');
 });
 
 test('#2112, #2463: the first read of the runs and of the models is kept in the page state for the step to share', async () => {

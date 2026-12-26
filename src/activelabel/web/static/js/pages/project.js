@@ -158,6 +158,7 @@ function newContext(projectId) {
     shown: false,
     pollFailing: false,
     runCount: null,
+    unread: {},  // the lists (versions, runs, models) whose read failed: their steps say so instead of "none"
     countsRead: false,  // the version and run counts were asked (the Training gate waits for them, #1955)
     runActive: 0,
     firstReads: { runs: {}, models: {} },  // the first read of each list, shared by the count and the step (#2112)

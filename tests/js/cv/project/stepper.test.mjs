@@ -138,6 +138,14 @@ test('#861: the summary of a step in words', () => {
   assert.equal(stepStatus('models', ctx), 'No model');
 });
 
+test('a list that could not be read says so in its step, and a count that is known stays', () => {
+  setMessages({ 'status.unread': 'Could not be read', 'status.versions_none': 'No version', 'status.runs_none': 'No run', 'status.models_none': 'No model', 'status.versions_other': '{n} versions' }, 'en');
+  const ctx = { project: { task: 'detection', classes: [], counts: {} }, unread: { versions: true, runs: true, models: true } };
+  for (const step of ['datasets', 'training', 'models']) assert.equal(stepStatus(step, ctx), 'Could not be read');
+  assert.equal(stepStatus('datasets', { ...ctx, datasetCount: 2 }), '2 versions', 'an earlier read that worked is kept');
+  assert.equal(stepStatus('datasets', { ...ctx, unread: { versions: false } }), 'No version');
+});
+
 test('#867: tabs in groups sit under their group label, and the arrow keys cross the groups', () => {
   const { parts } = makeStepper({ active: 3 });
   const view = parts.tabsView('demo', 'Demo', [
