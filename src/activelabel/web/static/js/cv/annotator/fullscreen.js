@@ -1,6 +1,6 @@
 // @ts-check
 /* Full screen in the annotator (#1661), as in Continuous Learning (components/label-fullscreen.js): the button of the
- * floating bar or F hides the top bar of the screen and asks the browser for real full screen. What the work needs
+ * toolbar or F hides the top bar of the screen and asks the browser for real full screen. What the work needs
  * stays: the queue, the tools, the canvas, the side panel, every shortcut, dialogs and messages. The same button, F or
  * Esc leaves; an Esc that closes a dialog, cancels a drawing or lets a shape go does only that. Where the browser
  * refuses full screen, the page still hides its bar. */

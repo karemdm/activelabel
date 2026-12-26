@@ -1,6 +1,6 @@
 // @ts-check
 /* The parts of the full-screen annotator screen (#1419): the top bar (back, project, queue, progress, save state,
- * help), the queue list, the floating bar over the canvas (the queue button, the place, zoom, full screen, undo), the
+ * help), the queue list, the toolbar under the canvas (the queue button, the place, zoom, full screen, undo), the
  * side panel (the tabs Classes, Shapes and Info, #1661), the conflict notice and the bottom bar of a phone. Each part is built once and updated with its own `set...`
  * functions; the page (pages/annotator.js) wires them. */
 import { menuButton, openModal } from '../../shell/dialogs.js';
@@ -63,7 +63,7 @@ function moreControl(menu) {
  *   setSave: (state: import('./annotator_session.js').SaveState) => void,
  *   setUnsent: (count: number|null) => void, setScope: (scope: {task: number|null, job: number|null, round?: number|null}) => void,
  *   setPending: (count: number) => void}} The bar and its updates (`setUnsent`: images changed here and not sent
- *   to CVAT; null when the project is not linked). The place of the image is said once, in the floating bar (#2081).
+ *   to CVAT; null when the project is not linked). The place of the image is said once, in the toolbar (#2081).
  */
 export function topBar(o) {
   const scope = scopeControl({ projectId: o.projectId, scope: o.scope, scopeName: o.scopeName, onScope: o.onScope });
@@ -230,7 +230,7 @@ function queueRow(view, i, place) {
 const labelDot = (item) => (isLabelled(item) ? ['is-done', 'annotator.row_done'] : ['', 'annotator.row_todo']);
 
 /**
- * The floating bar over the canvas: the queue button; first, previous, position, next, last; zoom out, zoom, zoom in,
+ * The toolbar under the canvas: the queue button; first, previous, position, next, last; zoom out, zoom, zoom in,
  * fit and full screen; undo and redo. It stays in full screen, so the queue and the way out are always at hand.
  * @param {{go: (where: 'first'|'prev'|'next'|'last') => void, zoom: (direction: number) => void, fit: () => void,
  *   undo: () => void, redo: () => void, onQueue?: () => void, goTo?: (at: number) => void}} o What the buttons do
