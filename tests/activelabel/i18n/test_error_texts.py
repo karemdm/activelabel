@@ -21,6 +21,7 @@ CODED = {
     "CodedRuntimeError": 1,
     "CodedValueError": 1,
     "ConfigError": 0,
+    "ConflictError": 0,
     "ModelError": 0,
     "RemoteChanged": 1,
     "RemoteNotFound": 1,
