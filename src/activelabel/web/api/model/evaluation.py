@@ -13,6 +13,7 @@ from activelabel.training.models.store import ModelStore
 from activelabel.web.core.api_common import STATE, Body
 from activelabel.web.core.errors import ApiError, bad_request, need_fiftyone
 from activelabel.web.core.state import AppState
+from activelabel.web.core.training_runs import leak_alerts
 
 router = APIRouter(prefix="/api")
 
@@ -58,13 +59,20 @@ def evaluation_state(project_id: int, model: int, state: AppState = STATE) -> di
 
     Returns:
         The saved entry (job fields and ``result``; only ``active`` when it was never evaluated); ``active``
-        is the number of the model being evaluated now, or None.
+        is the number of the model being evaluated now, or None. A result measured on the test part of a
+        version with near-identical images in other parts has ``alerts`` (``test_leaks``, as the runs have).
 
     Raises:
         ApiError: 404 ``model_not_found``.
     """
     project_dir = _model_dir(state, project_id, model)
-    return evaluation_job.state_of(state.runner, project_dir, model)
+    entry = evaluation_job.state_of(state.runner, project_dir, model)
+    result = entry.get("result")
+    if isinstance(result, dict) and result.get("part") == "test" and isinstance(result.get("version"), int):
+        alerts = leak_alerts(project_dir, result["version"])
+        if alerts:
+            return {**entry, "result": {**result, "alerts": alerts}}
+    return entry
 
 
 @router.get("/projects/{project_id}/models/{model}/evaluation/images/{image_id}")

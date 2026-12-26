@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from typing import Any
 
 from activelabel.core.constants import CHECKPOINT, DONE, QUEUED
@@ -99,23 +100,36 @@ def with_queue_place(run: dict[str, Any], places: dict[int, int]) -> dict[str, A
     return {**run, "queue_position": places.get(run["number"]) if run.get("status") == QUEUED else None}
 
 
-def version_leak_alerts(store: RunStore, version: int) -> list[dict[str, Any]]:
-    """The alert that the test part of a run's version shares near-identical images with other parts (#2818).
+def leak_alerts(project_dir: Path, version: int) -> list[dict[str, Any]]:
+    """The alert that a version's test part shares near-identical images with other parts (#2818).
 
     The version's leak report is the one it shows now: a version made before the curation is checked again
-    once the curation measured its images, so a model trained on it learns that its test score is optimistic.
+    once the curation measured its images.
+
+    Args:
+        project_dir: Folder of the project.
+        version: The dataset version.
+
+    Returns:
+        ``[{code: "test_leaks", params: {pairs, version}}]`` when some pair has an image in the test part,
+        else an empty list.
+    """
+    report = DatasetStore(project_dir).leaks(version) or {}
+    pairs = sum(x["pairs"] for x in report.get("by_parts") or [] if "test" in x["parts"])
+    return [{"code": "test_leaks", "params": {"pairs": pairs, "version": version}}] if pairs else []
+
+
+def version_leak_alerts(store: RunStore, version: int) -> list[dict[str, Any]]:
+    """The :func:`leak_alerts` of the version a run trained on (its test score is optimistic).
 
     Args:
         store: The run store of the project.
         version: The dataset version the run trained on.
 
     Returns:
-        ``[{code: "test_leaks", params: {pairs, version}}]`` when some pair has an image in the test part,
-        else an empty list.
+        The alert, or an empty list.
     """
-    report = DatasetStore(store.dir.parent).leaks(version) or {}
-    pairs = sum(x["pairs"] for x in report.get("by_parts") or [] if "test" in x["parts"])
-    return [{"code": "test_leaks", "params": {"pairs": pairs, "version": version}}] if pairs else []
+    return leak_alerts(store.dir.parent, version)
 
 
 def run_summary(store: RunStore, run: dict[str, Any]) -> dict[str, Any]:
