@@ -171,7 +171,7 @@ test('#1630: the floating bar has a Redo button, on only when there is something
   const went = [];
   const bar = v.floatBar({ go: () => {}, zoom: () => {}, fit: () => {}, undo: () => went.push('undo'), redo: () => went.push('redo') });
   const redo = bar.element.querySelector('.annot-redo');
-  assert.equal(redo.textContent, 'Redo');
+  assert.equal(redo.getAttribute('aria-label'), 'Redo');   // an icon button, as in Continuous Learning
   assert.equal(redo.disabled, true);
   bar.setUndo(true, true);
   assert.equal(redo.disabled, false);
@@ -352,4 +352,16 @@ test('the name line of the stage shows the file name and the size in pixels', ()
   assert.match(node.querySelector('.annot-dims').textContent, /640 × 480 px/);
   v.showImageName(node, { name: 'b.jpg' });
   assert.equal(node.querySelector('.annot-dims'), null);
+});
+
+test('a row of the queue shows its place and a short file name that keeps the end (names often differ only there)', () => {
+  assert.equal(v.shortName('a.jpg'), 'a.jpg');
+  assert.equal(v.shortName('000000000009.jpg'), '000…000009.jpg');
+  assert.equal(v.shortName('new_gazania_train_00066.jpg', 18), 'new_g…in_00066.jpg');
+  const queue = v.queueList({ thumb: () => '', onPick: () => {}, onFilter: () => {} });
+  queue.render([{ id: 'a', name: '000000000009.jpg', classes: [] }], [0], 0, new Set());
+  const row = queue.element.querySelector('.annot-row');
+  assert.equal(row.querySelector('.annot-row-n').textContent, '1');
+  assert.equal(row.querySelector('.annot-row-name').textContent, '000…000009.jpg');
+  assert.equal(row.title, '000000000009.jpg');
 });

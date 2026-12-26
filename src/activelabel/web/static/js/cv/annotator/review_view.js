@@ -74,7 +74,7 @@ export function reviewBar(o) {
     oninput: () => o.onThreshold(Number(slider.value)) });
   const value = el('output', { class: 'review-value', for: 'review-slider' });
   slider.id = 'review-slider';
-  const above = el('span', { class: 'review-above muted', 'aria-live': 'polite' });
+  const above = el('span', { class: 'review-above sr-only', 'aria-live': 'polite' });
   const suggested = el('span', { class: 'review-suggested muted', hidden: true }, t('review.threshold_suggested'));
   const all = el('button', { type: 'button', class: 'btn review-all', onclick: o.onAcceptAll });
   const below = el('button', { type: 'button', class: 'btn danger-outline review-below', onclick: () => o.onRejectBelow?.() });
