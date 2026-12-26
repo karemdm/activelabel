@@ -57,7 +57,7 @@ test('the other screens that remember a choice start without storage', () => {
   const note = card.exploreCard({ projectId: 1 });
   note.node.querySelector('button').click();
   theme.setTheme('dark');
-  assert.equal(layout.queueOpenAtStart(false), true);
+  assert.equal(layout.queueOpenAtStart(false), false);
   layout.setQueueOpen({ element: document.createElement('div') }, { setQueueOpen() {} }, false, { remember: true });
   assert.deepEqual(picker.rememberClass('p', 'cat'), ['cat']);
   assert.deepEqual(settings.loadSettings(1), {});

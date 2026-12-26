@@ -9,17 +9,18 @@ import { readItem, removeItem, writeItem } from '../../shell/storage.js';
 /** The two redo keys, listed in one row of the help. */
 export const REDO_LIST = 'Ctrl / ⌘ + Shift + Z, Ctrl / ⌘ + Y';
 
-/** Where the choice "queue closed" of a wide screen is kept. */
+/** Where the choice "queue open" of a wide screen is kept. */
 const QUEUE_KEY = 'al-annotator-queue';
 
 /**
  * Whether the queue is open when the screen starts.
  * @param {boolean} medium Whether the screen is narrower than a wide one (the queue then covers the canvas).
  * @param {import('../../shell/storage.js').Store} [storage] Where the choice is kept (default: localStorage).
- * @returns {boolean} True on a wide screen, unless the person closed it there.
+ * @returns {boolean} True on a wide screen where the person opened it; closed otherwise, as in Continuous Learning
+ *   (the image gets the width; the queue opens from the toolbar as a card beside it).
  */
 export function queueOpenAtStart(medium, storage = undefined) {
-  return !medium && readItem(QUEUE_KEY, null, storage) !== 'off';
+  return !medium && readItem(QUEUE_KEY, null, storage) === 'on';
 }
 
 /**
@@ -33,8 +34,8 @@ export function setQueueOpen(queue, float, open, { remember = false, storage = u
   queue.element.hidden = !open;
   float.setQueueOpen(open);
   if (!remember) return;
-  if (open) removeItem(QUEUE_KEY, storage);
-  else writeItem(QUEUE_KEY, 'off', storage);
+  if (open) writeItem(QUEUE_KEY, 'on', storage);
+  else removeItem(QUEUE_KEY, storage);
 }
 
 /**

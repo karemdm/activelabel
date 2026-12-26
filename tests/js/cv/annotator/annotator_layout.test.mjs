@@ -11,10 +11,13 @@ const l = await import('../../../../src/activelabel/web/static/js/cv/annotator/a
 
 setMessages({ 'annotator.fit_named': 'Fit (0)', 'annotator.key_fit': 'Fit the image', 'annotator.key_full': 'Full screen' }, 'en');
 
-test('#1661: the queue opens at the start only on a wide screen, as the person left it there', () => {
+test('#1661, #1669: the queue starts closed as in Continuous Learning, and opens at the start on a wide screen where the person opened it', () => {
   localStorage.clear();
   assert.equal(l.queueOpenAtStart(true), false);
-  assert.equal(l.queueOpenAtStart(false), true);
+  assert.equal(l.queueOpenAtStart(false), false, 'closed by default: the image gets the width');
+  l.setQueueOpen({ element: document.createElement('aside') }, { setQueueOpen() {} }, true, { remember: true });
+  assert.equal(l.queueOpenAtStart(false), true, 'opened on a wide screen: open at the next visit');
+  assert.equal(l.queueOpenAtStart(true), false, 'a narrow screen still starts closed');
   const queue = { element: document.createElement('aside') };
   const states = [];
   const float = { setQueueOpen: (open) => states.push(open) };
@@ -59,8 +62,8 @@ test('area8 r2: undo and the two redo keys share one help row; + and − zoom', 
   assert.deepEqual(done, ['undo', 'redo', 'redo', 1, -1]);
 });
 
-test('area8 r2: narrowing the window closes the queue that would cover the canvas; widening opens it again', () => {
-  localStorage.clear();
+test('area8 r2: narrowing the window closes the queue that would cover the canvas; widening opens it again where the person opened it', () => {
+  localStorage.setItem('al-annotator-queue', 'on');
   const media = new window.EventTarget();
   const queue = { element: document.createElement('aside') };
   const float = { setQueueOpen: () => {} };
@@ -69,6 +72,7 @@ test('area8 r2: narrowing the window closes the queue that would cover the canva
   assert.equal(queue.element.hidden, true);
   media.dispatchEvent(Object.assign(new window.Event('change'), { matches: false }));
   assert.equal(queue.element.hidden, false);
+  localStorage.clear();
 });
 
 test('area8 r2: → / D and ← / A step through the queue and repeat when held', () => {
