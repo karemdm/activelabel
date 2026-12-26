@@ -20,6 +20,7 @@ from activelabel.core.storage import (
     read_json,
     write_json,
 )
+from activelabel.datasets.leak_recheck import current_leaks, with_current_leaks
 from activelabel.datasets.options import PARTS, summary_options
 from activelabel.datasets.plan import Plan
 from activelabel.datasets.size_stats import size_stats
@@ -351,7 +352,8 @@ class DatasetStore:
         """Summaries of the versions, newest first; only the files of the asked page are read.
 
         A version file is read once while it does not change, and the ``stale`` counts are kept until the
-        labels, the images or the version change (see :func:`versions_stale`).
+        labels, the images or the version change (see :func:`versions_stale`). The leak report is the one the
+        version shows now (checked again once the curation or the map compares more, #2818).
 
         Args:
             offset: how many of the newest versions to skip.
@@ -373,9 +375,8 @@ class DatasetStore:
             found = cached_read(self._file(n), _summary_in)
             if found is not None:
                 summary, ids = found
-                out.append(
-                    {**copy.deepcopy(summary), "incomplete": bool(ids - known), "stale": counts.get(n)}
-                )
+                item = {**copy.deepcopy(summary), "incomplete": bool(ids - known), "stale": counts.get(n)}
+                out.append(with_current_leaks(item, self.project_dir, self._file(n)))
         return out
 
     def _stale(self, number: int) -> dict[str, int]:
@@ -409,6 +410,9 @@ class DatasetStore:
     def get(self, number: int) -> dict[str, Any]:
         """A version without the label copy, plus its summary fields (``sizes``, ``incomplete``, ``stale``).
 
+        Its leak report is the one it shows now (see
+        :func:`~activelabel.datasets.leak_recheck.with_current_leaks`).
+
         Args:
             number: the version number.
 
@@ -421,7 +425,20 @@ class DatasetStore:
         data = self.read(number)
         stale = self._stale(number)
         data.pop("labels", None)
-        return {**data, **_summary(data, self._manifest_ids(), stale)}
+        summary = {**data, **_summary(data, self._manifest_ids(), stale)}
+        return with_current_leaks(summary, self.project_dir, self._file(number))
+
+    def leaks(self, number: int) -> dict[str, Any] | None:
+        """The leak report a version shows now (checked again once the curation compares more, #2818).
+
+        Args:
+            number: the version number.
+
+        Returns:
+            The report (shared: treat it as read-only); None for a missing version or one made before the
+            leak check (#609).
+        """
+        return current_leaks(self.project_dir, self._file(number))
 
     def sizes(self, number: int) -> dict[str, Any]:
         """Median sizes of the images and objects of a version, for the size suggestions of training (#977).

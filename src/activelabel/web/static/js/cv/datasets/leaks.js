@@ -76,7 +76,8 @@ export function openLeakPairs(report, projectId) {
 
 /** The leak report of a split: an alert with the pairs per part and a button to see them, a line saying none were
  *  found (with what was compared), or null for a version made before the check existed. `compact` leaves out the
- *  "none found" line (the cards of the versions only say when there is a leak). */
+ *  "none found" line (the cards of the versions only say when there is a leak). A saved version's report checked
+ *  again after the curation (`rechecked`) says so, with what to do. */
 export function leakPanel(report, projectId, compact = false) {
   if (!report || typeof report !== 'object') return null;
   const groups = groupLeakLine(report);
@@ -94,6 +95,7 @@ export function leakPanel(report, projectId, compact = false) {
       el('p', null, el('strong', null, tn('leaks.found', report.pairs, { n: num(report.pairs), images: num(report.images) }))),
       between.length ? el('ul', { class: 'leak-between' }, ...between) : null,
       groups,
+      report.rechecked ? el('p', { class: 'ds-help leak-rechecked' }, t('leaks.rechecked')) : null,   // a version made before the curation (#2818)
       compact ? null : el('p', { class: 'muted ds-help' }, t('leaks.checked', { list: checkedText(report) }), ...uncheckedNotes(report).map((x) => ` ${x}`)),
       el('button', { type: 'button', class: 'btn small leak-see', onclick: () => openLeakPairs(report, projectId) }, icon('images', 14), t('leaks.see'))));
 }

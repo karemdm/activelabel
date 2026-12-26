@@ -115,3 +115,15 @@ test('versionsTable: aria-controls names the card only while it is unfolded (#26
   assert.equal(box.querySelector('.ds-toggle[data-n="1"]').getAttribute('aria-controls'), null);
   assert.equal(box.querySelector('.ds-toggle[data-n="2"]').getAttribute('aria-controls'), 'ds-v2');
 });
+
+test('versionsTable: a version with leaks counts them in its checks, not "no warnings" (#2818)', () => {
+  const { fm, env } = stepOf();
+  const leaky = version(2, { warnings: [{ code: 'split_leaks', pairs: 15, images: 18 }, { code: 'no_curation' }] });
+  fm.ctx.project = { counts: { analyzed: 24 } };   // the curation ran: "not checked" no longer counts
+  const box = versionsTable(fm, [leaky, version(1)], env);
+  const cell = (n) => box.querySelector(`tr[data-key="${n}"] td:nth-child(5)`);
+  const badge = cell(2).querySelector('.ds-badge.warn');
+  assert.equal(badge.textContent, '1');
+  assert.match(badge.title, new RegExp(en['ds.warn_g_leaks'].replace('{n}', '1').replace(/[()]/g, '\\$&')));
+  assert.equal(cell(1).querySelector('.ds-badge'), null);
+});

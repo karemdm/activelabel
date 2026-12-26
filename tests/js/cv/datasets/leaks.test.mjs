@@ -134,3 +134,10 @@ test('a group in more than one part is an alert, with or without near-identical 
   const both = leakPanel({ ...full, pairs: 1, images: 2, by_parts: [], groups }, 1);
   assert.ok(both.querySelector('.leak-groups') && both.querySelector('.leak-see'));
 });
+
+test('leakPanel: a saved version checked again after the curation says the leaks were found later (#2818)', () => {
+  const report = { ...full, pairs: 15, images: 18, by_parts: [{ parts: ['train', 'val'], pairs: 9 }], examples: [], rechecked: true };
+  const panel = leakPanel(report, 1, true);
+  assert.equal(panel.querySelector('.leak-rechecked').textContent, en['leaks.rechecked']);
+  assert.equal(leakPanel({ ...report, rechecked: undefined }, 1, true).querySelector('.leak-rechecked'), null);
+});

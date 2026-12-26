@@ -22,7 +22,7 @@ const WARN_GROUP = {
   class_missing: 'classes', classes_missing: 'classes', part_empty: 'size', few_images: 'size',
   labels_without_geometry: 'labels', multiple_classes: 'labels', keypoints_count_mismatch: 'labels',
   classes_unused: 'classes', few_images_folds: 'size', no_curation: 'curation', target_constant: 'labels',
-  split_leaks: 'leaks', map_incomplete: 'curation', split_group_leaks: 'leaks',
+  split_leaks: 'leaks', map_incomplete: 'curation', split_group_leaks: 'leaks', video_parts_shared: 'leaks',
   group_folder_missing: 'groups', group_csv_missing: 'groups', group_csv_unknown: 'groups', inherit_removed: 'size', inherit_left_out: 'size',
   target_out_of_range: 'balance', background_heavy: 'balance', unlabelled_left_out: 'labels', background_left_out: 'labels', unreviewed_left_out: 'labels', inherit_identical: 'size',
 };
@@ -493,12 +493,26 @@ export function trainButton(step, v, lead = false) {
     onclick: () => { step.showTab('training'); step.ctx.panels.training.startWith(v.version); } }, icon('chart', 14), t('ds.train_with'));
 }
 
+/** The warnings that have their own alert on a version (a video shared between parts, leaks) instead of a badge. */
+const OWN_ALERTS = ['video_parts_shared', 'split_leaks', 'split_group_leaks'];
+
 /** The warnings of a version, without the ones that have their own panel (a video shared between parts, leaks). */
 export function shownWarnings(v, analysed = false) {
   const items = partItems(normSizes(v), v.options);
-  const own = ['video_parts_shared', 'split_leaks', 'split_group_leaks'];
   /* "duplicates not checked" was true when the version was made: once the curation ran, the leaks panel is the check */
-  return cleanWarnings(v.warnings, items).filter((w) => !own.includes(w.code) && !(analysed && w.code === 'no_curation'));
+  return cleanWarnings(v.warnings, items).filter((w) => !OWN_ALERTS.includes(w.code) && !(analysed && w.code === 'no_curation'));
+}
+
+/**
+ * Every warning the Checks column of a version counts: the badges plus the alerts with their own panel, so a version
+ * with leaks never shows "no warnings" in its row (#2818).
+ * @param {{warnings?: any[], [field: string]: any}} v The version.
+ * @param {boolean} [analysed] Whether the curation measured the project's images.
+ * @returns {any[]} The warnings, one per alert.
+ */
+export function checkWarnings(v, analysed = false) {
+  const alerts = OWN_ALERTS.map((code) => (v.warnings || []).find((w) => w.code === code)).filter(Boolean);
+  return [...shownWarnings(v, analysed), ...alerts];
 }
 
 /**
