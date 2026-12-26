@@ -59,6 +59,26 @@ def test_isolated_env_uses_a_uri_and_folders_of_the_run(tmp_path: Path) -> None:
     assert all(str(tmp_path) in env[k] for k in ("FIFTYONE_DATABASE_DIR", "FIFTYONE_DEFAULT_DATASET_DIR"))
 
 
+def test_the_data_folders_earlier_runs_left_are_deleted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Each start makes a data folder of about 300 MB: those of stopped runs go, one in use stays."""
+    for name in ("db-old", "db-busy", "old-db-half"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "WiredTiger").write_text("x")
+    (tmp_path / "other").mkdir()
+    monkeypatch.setattr(isolation, "_live_pid", lambda folder: folder.name == "db-busy")
+    assert isolation.remove_stale_data(tmp_path) == 1
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["db-busy", "other"]
+
+
+def test_a_lock_file_names_a_running_mongod_only_with_a_live_pid(tmp_path: Path) -> None:
+    (tmp_path / "mongod.lock").write_text("")
+    assert not isolation._live_pid(tmp_path)  # emptied by a clean stop
+    (tmp_path / "mongod.lock").write_text(str(os.getpid()))
+    assert isolation._live_pid(tmp_path) is (not sys.platform.startswith("win"))
+
+
 def test_apply_drops_the_private_port_a_parent_fiftyone_leaves(tmp_path: Path) -> None:
     environ = {"FIFTYONE_PRIVATE_DATABASE_PORT": "27017"}
     isolation.apply(environ, tmp_path, 40002)

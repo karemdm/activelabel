@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -25,6 +26,7 @@ TESTS_HOME = Path(tempfile.gettempdir()) / "activelabel-tests" / "fiftyone"
 START_TIMEOUT = 180.0  # seconds to wait for the mongod to accept connections (on Windows its start can wait
 # about a minute for the system performance counters, more on a busy machine)
 DROPPED = ("FIFTYONE_PRIVATE_DATABASE_PORT",)  # set by a FiftyOne parent process: would override the URI
+DATA_PREFIX = "db-"  # the data folders of the runs' mongods, one per start, under the home
 
 
 def mongod_path() -> Path:
@@ -154,6 +156,64 @@ def _accepts(port: int) -> bool:
         return False
 
 
+def _live_pid(folder: Path) -> bool:
+    """Whether the ``mongod.lock`` of a data folder names a process that still runs (POSIX only).
+
+    A mongod writes its process id in that file and empties it when it stops cleanly.
+
+    Args:
+        folder: A data folder.
+
+    Returns:
+        True when the file holds the id of a running process; False when it is empty, missing or unreadable,
+        and always on Windows, where the rename of :func:`remove_stale_data` is the check (a folder with
+        open files cannot be renamed there).
+    """
+    if sys.platform.startswith("win"):
+        return False
+    try:
+        pid = int((folder / "mongod.lock").read_text(encoding="ascii").strip() or 0)
+    except (OSError, ValueError):
+        return False
+    if pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def remove_stale_data(home: Path) -> int:
+    """Delete the data folders earlier runs left under ``home`` (each start makes one of about 300 MB).
+
+    A folder still in use by another run is kept: its mongod has its files open, so on Windows the folder
+    cannot be renamed, and elsewhere its ``mongod.lock`` names a running process.
+
+    Args:
+        home: The folder that holds the data folders.
+
+    Returns:
+        How many folders were deleted.
+    """
+    removed = 0
+    for folder in sorted(home.glob(f"{DATA_PREFIX}*")):
+        if not folder.is_dir() or _live_pid(folder):
+            continue
+        trash = folder.with_name(f"old-{folder.name}")
+        try:
+            folder.rename(trash)  # renamed first: a folder in use stays whole
+        except OSError:
+            continue
+        shutil.rmtree(trash, ignore_errors=True)
+        removed += 1
+    for trash in home.glob(f"old-{DATA_PREFIX}*"):  # what an interrupted deletion left
+        shutil.rmtree(trash, ignore_errors=True)
+    return removed
+
+
 class OwnDatabase:
     """A mongod started for one test run (or one test server), stopped by :meth:`stop`."""
 
@@ -168,9 +228,12 @@ class OwnDatabase:
         self.port = port
         self.uri = database_uri(port)
         self.process: subprocess.Popen[bytes] | None = None
+        self.data: Path | None = None
 
     def start(self) -> None:
         """Start the mongod with a fresh data folder and wait until it accepts connections.
+
+        The data folders earlier runs left are deleted first (:func:`remove_stale_data`).
 
         Raises:
             RuntimeError: it stopped or did not answer in time.
@@ -178,7 +241,9 @@ class OwnDatabase:
         if self.process is not None:
             return
         self.home.mkdir(parents=True, exist_ok=True)
-        data = Path(tempfile.mkdtemp(prefix="db-", dir=self.home))
+        remove_stale_data(self.home)
+        data = Path(tempfile.mkdtemp(prefix=DATA_PREFIX, dir=self.home))
+        self.data = data
         args = [str(mongod_path()), "--dbpath", str(data), "--port", str(self.port), "--bind_ip", "127.0.0.1"]
         args += ["--logpath", str(data / "mongod.log")]
         if not sys.platform.startswith("win"):
@@ -195,7 +260,7 @@ class OwnDatabase:
         raise RuntimeError(f"The test mongod did not answer on port {self.port} in {START_TIMEOUT:.0f} s.")
 
     def stop(self) -> None:
-        """Stop the mongod (nothing happens when it was not started)."""
+        """Stop the mongod and delete its data folder (nothing happens when it was not started)."""
         if self.process is None:
             return
         self.process.terminate()
@@ -203,7 +268,11 @@ class OwnDatabase:
             self.process.wait(timeout=20)
         except subprocess.TimeoutExpired:
             self.process.kill()
+            self.process.wait(timeout=20)
         self.process = None
+        if self.data is not None:
+            shutil.rmtree(self.data, ignore_errors=True)
+            self.data = None
 
 
 def apply(environ: dict[str, str] | os._Environ[str], home: Path, port: int) -> None:
