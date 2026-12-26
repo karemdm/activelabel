@@ -14,6 +14,9 @@ from the Hugging Face Hub, as in training) and the saved weights are loaded into
 - classification: ``images`` (N×3×S×S, normalized with the ``mean`` and ``std`` of the metadata) →
   ``logits`` (N×classes);
 - semantic segmentation: ``images`` → ``logits`` (N×(classes+1)×S×S, class 0 is the background);
+- regression: ``images`` (as for classification) → ``values`` (N×targets, in the units of the targets: the
+  network's normalized outputs times the standard deviation of each target in the training part, plus its
+  mean, both recorded in the checkpoint);
 - detection, instance segmentation and keypoints (torchvision, and DETR, RT-DETR and Mask2Former of
   ``transformers``): one image ``image`` (3×S×S, RGB values 0..1: the network normalizes it) →
   ``boxes`` (K×4, ``x1, y1, x2, y2`` in pixels of the S×S input), ``labels`` (K, int64, 1 = the first
@@ -29,8 +32,8 @@ The photo becomes the S×S input outside the graph, by the resize policy the mod
 each index of the outputs), the TorchScript file in its extra file ``activelabel.json``, and the export
 results give it too. An Ultralytics ONNX file gets the same keys next to Ultralytics' own, and a
 ``description`` without the local paths of the training. ONNX: opset ``OPSET``, dynamic batch size for
-classification and segmentation, a dynamic number of detections for the detectors. TorchScript: the
-network traced with ``torch.jit.trace`` on an example input (load it with ``torch.jit.load``).
+classification, regression and segmentation, a dynamic number of detections for the detectors. TorchScript:
+the network traced with ``torch.jit.trace`` on an example input (load it with ``torch.jit.load``).
 
 Prints JSON lines on stdout: ``{"event": "log"|"done"|"error", ...}``.
 """
@@ -86,6 +89,7 @@ LOCAL_PATH = re.compile(r"(?:^|[\s'\"(=])(?:[A-Za-z]:[\\/]|/(?:home|Users|tmp|va
 OUTPUTS = {
     "classification": ("logits",),
     "semantic": ("logits",),
+    "regression": ("values",),
     "detection": ("boxes", "labels", "scores"),
     "instance": ("boxes", "labels", "scores", "masks"),
     "keypoints": ("boxes", "labels", "scores", "keypoints", "keypoints_scores"),
@@ -140,6 +144,34 @@ class Logits(torch.nn.Module):
             The ``out`` logits tensor.
         """
         return self.inner(x)["out"]
+
+
+class Values(torch.nn.Module):
+    """A regression model that returns its values in the units of the targets, not normalized."""
+
+    def __init__(self, inner: Any, mean: list[float], std: list[float]) -> None:
+        """Wrap a regression model.
+
+        Args:
+            inner: The network of the regression worker (one normalized output per target).
+            mean: The mean of each target in the training part (``target_mean`` of the checkpoint).
+            std: Its standard deviation (``target_std``).
+        """
+        super().__init__()
+        self.inner = inner
+        self.register_buffer("mean", torch.tensor(mean, dtype=torch.float32))
+        self.register_buffer("std", torch.tensor(std, dtype=torch.float32))
+
+    def forward(self, x: Any) -> Any:
+        """The values of the targets for the images ``x``.
+
+        Args:
+            x: Batch of images (N×3×H×W), normalized as for classification.
+
+        Returns:
+            N×targets values, in the units of the targets.
+        """
+        return self.inner(x).float() * self.std + self.mean
 
 
 class Detections(torch.nn.Module):
@@ -285,26 +317,34 @@ def load_network(spec: dict[str, Any], checkpoint: dict[str, Any]) -> Any:
     return model.eval()
 
 
-def graph_of(model: Any, task: str, size: int) -> tuple[Any, Any, dict[str, dict[int, str]]]:
+def graph_of(
+    model: Any, task: str, size: int, checkpoint: dict[str, Any] | None = None
+) -> tuple[Any, Any, dict[str, dict[int, str]]]:
     """The module to export, an example input and the dynamic axes of the ONNX graph.
 
     Args:
         model: The network of the task, in evaluation mode.
         task: Kind of task (a key of ``OUTPUTS``).
         size: Side of the square input.
+        checkpoint: The loaded ``best.pt`` (a regression reads ``target_mean`` and ``target_std`` from it).
 
     Returns:
         ``(module, example, dynamic_axes)``: a classifier is exported as it is, a segmentation model
-        through :class:`Logits` and a detector through :class:`Detections` (one image, traced on a fixed
-        random image).
+        through :class:`Logits`, a regression model through :class:`Values` and a detector through
+        :class:`Detections` (one image, traced on a fixed random image).
     """
     names = OUTPUTS[task]
     if task in DETECTION_KINDS:
         generator = torch.Generator().manual_seed(EXAMPLE_SEED)
         example = torch.rand(3, size, size, generator=generator)
         return Detections(model, names).eval(), example, {name: {0: "detections"} for name in names}
-    module = Logits(model).eval() if task == "semantic" else model
-    axes = {"images": {0: "batch"}, "logits": {0: "batch"}}
+    module = model
+    if task == "semantic":
+        module = Logits(model).eval()
+    elif task == "regression":
+        saved = checkpoint or {}
+        module = Values(model, list(saved["target_mean"]), list(saved["target_std"])).eval()
+    axes = {"images": {0: "batch"}, names[0]: {0: "batch"}}
     return module, torch.zeros(1, 3, size, size), axes
 
 
@@ -483,7 +523,7 @@ def export(spec: dict[str, Any]) -> dict[str, Any]:
     size = int(checkpoint.get("image_size") or params.get("image_size") or 224)
     policy = str(checkpoint.get("resize") or fitting.LEGACY_RESIZE)
     emit("log", message=f"exporting {spec['build']['model']} ({task}) to {fmt} at {size}px, resize {policy}")
-    module, example, axes = graph_of(model, task, size)
+    module, example, axes = graph_of(model, task, size, checkpoint)
     metadata = onnx_metadata(checkpoint, size, policy, task, list(spec["build"].get("classes") or []))
     checked: dict[str, Any] = {}
     if fmt == "onnx":
