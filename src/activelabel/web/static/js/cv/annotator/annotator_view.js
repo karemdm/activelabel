@@ -218,7 +218,7 @@ function queueRow(view, i, place) {
     type: 'button', class: `annot-row${i === at ? ' is-current' : ''}`, 'aria-current': i === at ? 'true' : null, title: item.name, onclick: () => o.onPick(i),
   },
   el('img', { src: o.thumb(item.id), alt: '', loading: 'lazy', width: '56', height: '42' }),
-  el('span', { class: 'annot-row-n' }, num(i + 1)),
+  el('span', { class: 'annot-row-text' }, el('span', { class: 'annot-row-n' }, num(i + 1)), el('span', { class: 'annot-row-name muted', translate: 'no' }, shortName(item.name))),
   el('span', { class: `annot-dot ${dot}`, 'aria-label': t(text) })));
 }
 
@@ -227,6 +227,19 @@ function queueRow(view, i, place) {
  * @param {import('./annotator_queue.js').QueueItem} item The image.
  * @returns {[string, string]} The class of the dot and the key of its text.
  */
+/**
+ * A file name short enough for a row of the queue: the start and the end with an ellipsis between, so names that only
+ * differ at the end ("000000000009.jpg", "000000000025.jpg") stay apart. The row's tooltip has the whole name.
+ * @param {string} name The file name.
+ * @param {number} [room] The most characters shown.
+ * @returns {string} The name, or its start, "…" and its end.
+ */
+export function shortName(name, room = 14) {
+  if (name.length <= room) return name;
+  const tail = Math.ceil((room - 1) * 0.7);
+  return `${name.slice(0, room - 1 - tail)}…${name.slice(-tail)}`;
+}
+
 const labelDot = (item) => (isLabelled(item) ? ['is-done', 'annotator.row_done'] : ['', 'annotator.row_todo']);
 
 /**
@@ -254,8 +267,8 @@ export function floatBar(o) {
     zoomIn.disabled = value >= MAX_ZOOM;
   };
   setZoom(1);
-  const undo = tool('btn small annot-undo', t('annotator.undo'), o.undo, t('annotator.undo'));
-  const redo = tool('btn small annot-redo', t('annotator.redo'), o.redo, t('annotator.redo'));
+  const undo = tool('btn small annot-undo', t('annotator.undo'), o.undo, icon('undo'));
+  const redo = tool('btn small annot-redo', t('annotator.redo'), o.redo, icon('redo'));
   undo.title = t('annotator.undo_named');   // the shortcut shows on hover, like fit (0) and full screen (F)
   redo.title = t('annotator.redo_named');
   undo.setAttribute('aria-keyshortcuts', 'Control+Z');
