@@ -4,8 +4,8 @@
  * for review and does not count; the progress is worked out from the labels each time, never stored), the rows the queue filter keeps and where "next" and "previous" go. */
 import { isPrediction } from '../common/labels.js';
 
-/** The queue filters, in the order of the menu. */
-export const FILTERS = ['all', 'todo', 'done'];
+/** The queue filters: every image, not annotated, annotated, annotated with no objects, and with a problem found by the curation checks. */
+export const FILTERS = ['all', 'todo', 'done', 'empty', 'issues'];
 /** The project types the annotator labels: a class per image, boxes, polygons, or poses. */
 export const ANNOTATOR_TYPES = ['classification', 'detection', 'segmentation', 'keypoints'];
 /** The images asked per call of the image list (its largest page). */
@@ -17,7 +17,7 @@ export const FIRST_PAGE = 100;
 
 /**
  * A queue image as the image list gives it.
- * @typedef {{id: string, name: string, width?: number, height?: number, labels?: number, suggestions?: number, reviewed?: boolean, classes?: string[]}} QueueItem
+ * @typedef {{id: string, name: string, width?: number, height?: number, labels?: number, suggestions?: number, reviewed?: boolean, classes?: string[], issues?: string[]}} QueueItem
  */
 
 /**
@@ -123,6 +123,32 @@ export const facetsPath = (projectId, scope) => `${listPath(projectId, scope, 0,
 export const isLabelled = (item) => Boolean((item.reviewed || (item.classes && item.classes.length)) && !item.suggestions);
 
 /**
+ * Whether an image is annotated with no objects: marked complete with nothing on it (#2720).
+ * @param {QueueItem} item The image.
+ * @returns {boolean} True when it is annotated and has no confirmed class.
+ */
+export const isEmptyDone = (item) => isLabelled(item) && !(item.classes && item.classes.length);
+
+/**
+ * Whether the curation checks flagged an image (blurry, dark, a duplicate…).
+ * @param {QueueItem} item The image.
+ * @returns {boolean} True with at least one problem.
+ */
+export const hasIssues = (item) => Boolean(item.issues && item.issues.length);
+
+/** What each filter keeps. @type {Record<string, (item: QueueItem) => boolean>} */
+const KEEP = { todo: (item) => !isLabelled(item), done: isLabelled, empty: isEmptyDone, issues: hasIssues };
+
+/**
+ * How many images of the queue each filter keeps, for the counts of the status chips.
+ * @param {QueueItem[]} items The queue (the images read so far).
+ * @returns {{done: number, empty: number, issues: number}} Annotated, annotated with no objects, with a problem.
+ */
+export function queueCounts(items) {
+  return { done: items.filter(isLabelled).length, empty: items.filter(isEmptyDone).length, issues: items.filter(hasIssues).length };
+}
+
+/**
  * The progress of the queue, from the confirmed labels of its images.
  * @param {QueueItem[]} items The queue.
  * @returns {{done: number, total: number}} Images with a confirmed label, and images.
@@ -134,11 +160,12 @@ export function progressOf(items) {
 /**
  * The places of the queue the filter keeps.
  * @param {QueueItem[]} items The queue.
- * @param {string} filter `all`, `todo` (without labels) or `done` (with labels).
+ * @param {string} filter `all`, `todo` (without labels), `done` (with labels), `empty` (annotated with no objects) or
+ *   `issues` (flagged by the curation checks).
  * @returns {number[]} The places, in queue order.
  */
 export function visibleRows(items, filter) {
-  const keep = filter === 'todo' ? (/** @type {QueueItem} */ i) => !isLabelled(i) : filter === 'done' ? isLabelled : () => true;
+  const keep = KEEP[filter] ?? (() => true);
   return items.flatMap((item, at) => (keep(item) ? [at] : []));
 }
 

@@ -18,7 +18,7 @@ setMessages({
   'review.done_one': '{n} reviewed', 'review.done_other': '{n} reviewed', 'review.above_one': '{n} above', 'review.above_other': '{n} above', 'review.empty': 'Nothing waits.',
   'review.only_types': 'Classification, detection, polygon and keypoints only.', 'review.only_regression': 'Review the suggested values in Images.', 'review.end': 'Nothing more to review in this queue.', 'review.accepted': 'accepted',
   'review.accept_all': 'Accept all above {score} ({n})', 'annotator.save_saved': 'Saved', 'review.confirm_title': 'Accept?', 'review.confirm_text_one': '{n} at {score} in {images}', 'review.confirm_text_other': '{n} at {score} in {images}', 'review.n_images_one': '{n} image', 'review.n_images_other': '{n} images', 'review.reject_text_one': 'Remove {n} under {score} in {images}', 'review.reject_text_other': 'Remove {n} under {score} in {images}', 'review.reject_title': 'Reject?', 'review.reject_confirm': 'Reject', 'review.reject_below': 'Reject under {score} ({n})', 'review.hide_low': 'Hide', 'annotator.state_review_one': '{n} suggestion to review', 'annotator.state_review_other': '{n} suggestions to review', 'review.image_clear': 'Nothing left',
-  'picker.count': '{n} img', 'review.confirm': 'Accept', 'common.cancel': 'Cancel', 'review.end_cleared_one': '{n} back in Not annotated', 'review.end_cleared_other': '{n} back in Not annotated', 'review.loaded': 'Queue: {n} of {total} images loaded',
+  'picker.count': '{n} img', 'review.scope_image': 'This image:', 'review.scope_queue': 'Whole queue:', 'annotator.filter_todo': 'Not annotated', 'annotator.filter_done': 'Annotated', 'annotator.filter_empty': 'No objects', 'annotator.filter_issues': 'Problems', 'annotator.chip_review': 'Review', 'review.confirm': 'Accept', 'common.cancel': 'Cancel', 'review.end_cleared_one': '{n} back in Not annotated', 'review.end_cleared_other': '{n} back in Not annotated', 'review.loaded': 'Queue: {n} of {total} images loaded',
 }, 'en');
 const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
@@ -538,5 +538,19 @@ test('the Classes tab counts the images of each class in the queue, read again a
   press('Enter');
   await settle();
   assert.ok(server.calls.filter((c) => c.startsWith('FACETS')).length > asked, 'a saved decision reads the counts again');
+  screen.keys.destroy();
+});
+
+test('the chips of the review keep their counts, read from the facets of the queue, and the strip names the scope of each side', async () => {
+  serve();
+  const root = mount();
+  const screen = await initReview();
+  await settle();
+  const chip = (id) => root.querySelector(`[data-chip="${id}"]`);
+  assert.deepEqual(['label-todo', 'review', 'label-done', 'label-empty', 'label-issues'].map((id) => chip(id).textContent), ['Not annotated4', 'Review2', 'Annotated5', 'No objects1', 'Problems3']);
+  assert.match(chip('label-empty').getAttribute('href'), /filter=empty/);
+  const strip = root.querySelector('.review-strip');
+  assert.match(strip.textContent, /^This image:1 suggestion to review/);
+  assert.equal(strip.querySelector('.review-actions').firstElementChild.textContent, 'Whole queue:', 'the batch buttons act on the whole queue');
   screen.keys.destroy();
 });

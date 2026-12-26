@@ -173,7 +173,7 @@ test('#2489, #1669: the warning stays with the filters, the batch buttons stay t
   assert.equal(warning.hidden, false);
   assert.equal(warning.textContent, 'Low result');
   const actions = bar.strip.querySelector('.review-actions');
-  assert.deepEqual([...actions.children].map((b) => b.className.split(' ').pop()), ['review-below', 'review-all']);
+  assert.deepEqual([...actions.children].map((b) => b.className.split(' ').pop()), ['review-scope', 'review-below', 'review-all']);
   assert.equal(actions, bar.strip.lastElementChild, 'the batch buttons end the strip');
   assert.equal(bar.element.querySelector('.review-actions'), null);
   bar.setImage(2);
