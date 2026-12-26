@@ -111,6 +111,18 @@ def _class_scores(val: dict[str, Any]) -> dict[str, float]:
     return out
 
 
+def _class_score_key(val: dict[str, Any]) -> str | None:
+    """The per-class key the class scores are read from (:data:`CLASS_SCORE_KEYS`), to name it in the alerts.
+
+    Args:
+        val: the ``val`` part of ``results.json``.
+
+    Returns:
+        ``recall``, ``ap50`` or ``iou`` (the first one an entry has), or None without any.
+    """
+    return next((k for entry in _entries(val).values() for k in CLASS_SCORE_KEYS if k in entry), None)
+
+
 def _single_class(val: dict[str, Any]) -> dict[str, Any] | None:
     """The class that takes (almost) all the predictions of a classifier.
 
@@ -165,11 +177,13 @@ def _loss_gap(results: dict[str, Any], metrics: list[dict[str, Any]]) -> dict[st
     return {"train": round(train, 3), "val": round(val, 3)}
 
 
-def _class_alerts(scores: dict[str, float]) -> list[dict[str, Any]]:
+def _class_alerts(scores: dict[str, float], metric: str | None = None) -> list[dict[str, Any]]:
     """Alerts about classes much weaker than the others.
 
     Args:
         scores: score of each class (``_class_scores``).
+        metric: the per-class metric of the scores (``_class_score_key``): ``class_far_below`` names it, so
+            its value can be found in the table of the classes (a recall, not the F1 shown next to it).
 
     Returns:
         ``class_zero`` and ``class_far_below`` alerts, the weakest classes first, at most
@@ -184,6 +198,8 @@ def _class_alerts(scores: dict[str, float]) -> list[dict[str, Any]]:
             out.append({"code": "class_zero", "params": {"class": name}})
         elif mean > CLASS_GAP_MIN_MEAN and score < CLASS_GAP_FRACTION * mean:
             params = {"class": name, "value": round(score, 3), "mean": round(mean, 3)}
+            if metric:
+                params["metric"] = metric
             out.append({"code": "class_far_below", "params": params})
     return out[:MAX_CLASSES_NAMED]
 
@@ -379,7 +395,7 @@ def quality_alerts(
     alerts.append({"code": "constant_predictions", "params": flat} if flat else None)
     found = [a for a in alerts if a]
     if not single:  # one predicted class already explains why every other class scores 0 (#148 QA)
-        found.extend(_class_alerts(_class_scores(val)))
+        found.extend(_class_alerts(_class_scores(val), _class_score_key(val)))
     gap = _loss_gap(results, metrics or [])
     if gap:
         found.append({"code": "val_worse_than_train", "params": gap})

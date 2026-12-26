@@ -69,6 +69,10 @@ test('#2304: a quality alert says it in the words of the type of annotation, and
   assert.match(alertText(zero, 'detection'), /^The class pug was never found correctly .* Annotate more objects of it/);
   assert.match(alertText({ code: 'few_val_images', params: { n: 3 } }), /\(3\).* Make a version with more images/);
   assert.equal(alertText({ code: 'unknown_code' }), 'unknown_code');
+  // a weak class names the metric of its value; an alert saved before the metric was kept says "score"
+  const far = { code: 'class_far_below', params: { class: 'pug', value: 0.25, mean: 0.75, metric: 'recall' } };
+  assert.match(alertText(far), /pug .*\(Recall 0\.25, mean of the classes 0\.75\)/);
+  assert.match(alertText({ code: 'class_far_below', params: { class: 'pug', value: 0.25, mean: 0.75 } }), /\(score 0\.25,/);
   const state = createTrainingState({ ...page(), ctx: { project: { task: 'classification' }, weightless: new Set() } }, () => {});
   assert.match(state.alertText(zero), /never got the class pug right/);
 });
