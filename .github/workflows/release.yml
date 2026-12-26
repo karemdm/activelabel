@@ -2,8 +2,8 @@ name: release
 
 # A v* tag (vMAJOR.MINOR.PATCH, see RELEASING.md) must be a commit of main; the whole ci.yml runs on it (a red
 # CI stops the release before the build), then the workflow builds the wheel and the sdist, smoke-tests the wheel on
-# Linux and Windows and creates a DRAFT GitHub release with the notes grouped by label
-# (.github/release.yml). Nothing is public until a person reviews the draft and publishes it. The "release"
+# Linux and Windows and creates a DRAFT GitHub release whose notes are the section of the version in
+# CHANGELOG.md. Nothing is public until a person reviews the draft and publishes it. The "release"
 # environment (Settings > Environments) can have required reviewers, so the draft also waits for an approval.
 # The wheel keeps the name activelabel-X.Y.Z-py3-none-any.whl, so the install command of the README
 # (pip install <URL of the wheel of the release>) works without PyPI, git or an account.
@@ -43,6 +43,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          persist-credentials: false
           fetch-depth: 0  # the version comes from the git tags (setuptools-scm)
       - uses: actions/setup-python@v7
         with:
@@ -75,6 +76,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
@@ -107,6 +110,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          persist-credentials: false
           sparse-checkout: CHANGELOG.md
           sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v8
