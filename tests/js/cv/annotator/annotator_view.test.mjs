@@ -331,3 +331,25 @@ test('#1668: the conflict dialog says both sides and gives the choice; closing i
   dlg.querySelector('[data-act="close"]').click();
   assert.equal(await closed, 'saved');
 });
+
+test('the stage is laid out as in Continuous Learning: name line, rail and canvas, then the toolbar as a row under the canvas', () => {
+  const canvas = document.createElement('div');
+  const rail = document.createElement('nav');
+  const bar = document.createElement('div');
+  const name = document.createElement('div');
+  const stage = v.stageSection({ head: [name], rail, canvas: [canvas, null], bar: [bar] });
+  assert.deepEqual([...stage.children].map((c) => c.className), ['annot-stage-head', 'annot-work', 'annot-toolbar']);
+  assert.equal(stage.querySelector('.annot-work').firstElementChild, rail);
+  assert.equal(stage.querySelector('.annot-canvas').firstElementChild, canvas);
+  assert.equal(stage.querySelector('.annot-toolbar').firstElementChild, bar);   // the bar is not inside the canvas, so it never covers the image
+  assert.equal(canvas.closest('.annot-toolbar'), null);
+});
+
+test('the name line of the stage shows the file name and the size in pixels', () => {
+  const node = document.createElement('div');
+  v.showImageName(node, { name: 'a.jpg', width: 640, height: 480 });
+  assert.equal(node.querySelector('.annot-name').textContent, 'a.jpg');
+  assert.match(node.querySelector('.annot-dims').textContent, /640 × 480 px/);
+  v.showImageName(node, { name: 'b.jpg' });
+  assert.equal(node.querySelector('.annot-dims'), null);
+});

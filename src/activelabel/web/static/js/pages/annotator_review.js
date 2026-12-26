@@ -25,7 +25,7 @@ import { createSession } from '../cv/annotator/annotator_session.js';
 import { endBindings, followWidth, historyBindings, queueOpenAtStart, setQueueOpen, stepBindings, viewBindings, zoomBindings } from '../cv/annotator/annotator_layout.js';
 import { mountFullscreen } from '../cv/annotator/fullscreen.js';
 import { createViewKeys } from '../cv/annotator/view_keys.js';
-import { bottomBar, conflictNotice, floatBar, queueList, topBar } from '../cv/annotator/annotator_view.js';
+import { bottomBar, conflictNotice, floatBar, queueList, showImageName, stageSection, topBar } from '../cv/annotator/annotator_view.js';
 import { aboveCount, acceptLabels, acceptPlaces, belowCount, HIDE_LOW_KEY, moveScores, nextPending, pendingIndexes, predictionsOf, rejectLabels, REVIEW_FILTERS, reviewCounts, reviewDot, reviewPath, rowsOf, savedThreshold, scoreTable, suggestedThreshold, thresholdKey, withMode } from '../cv/annotator/review_queue.js';
 import { decisionBar, predictionsPanel, reviewBar, reviewLook } from '../cv/annotator/review_view.js';
 import { qualityWarnings } from '../cv/common/model_quality.js';
@@ -98,7 +98,7 @@ function build(root, project, review, scope, back) {
   a.end = el('div', { class: 'review-end', hidden: true }, el('p', {}, t('review.end')), a.endCleared, el('a', { class: 'btn primary', href: back }, t('review.end_back')));
   a.meta = el('div', { class: 'annot-meta' });
   a.announce = el('p', { class: 'sr-only', role: 'status', 'aria-live': 'polite' });   // H and O say what they did
-  const stage = el('section', { class: 'annot-stage', 'aria-label': t('annotator.canvas') }, a.canvas.element, a.meta, a.announce, a.shapes.notice, a.shapes.status ?? null, a.decide.element, a.float.element, a.end);
+  const stage = stageSection({ head: [a.meta], canvas: [a.canvas.element, a.announce, a.shapes.notice, a.shapes.status ?? null, a.end], bar: [a.decide.element, a.float.element] });
   root.removeAttribute('aria-busy');
   root.classList.add('annot-review');
   root.classList.toggle('hide-low', a.hideLow);
@@ -299,7 +299,7 @@ async function go(a, at) {
   a.canvas.show({ thumb: imageThumbUrl(a.project.id, item.id), src: imageFileUrl(a.project.id, item.id), alt: item.name, width: item.width, height: item.height });
   const next = a.items[a.at + 1];
   if (next) a.canvas.preload(imageFileUrl(a.project.id, next.id));
-  a.meta.textContent = item.width ? `${item.name} · ${item.width}×${item.height}` : item.name;
+  showImageName(a.meta, item);
   a.panel.setInfo([[t('annotator.info_name'), item.name], [t('annotator.info_size'), item.width ? `${item.width} × ${item.height}` : '—']]);
   history.replaceState(null, '', withImage(location.href, item.id));
   a.labels = [];

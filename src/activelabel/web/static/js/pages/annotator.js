@@ -37,7 +37,7 @@ import { ANNOTATOR_TYPES, backPath, classCounts, classLabels, classOf, confirmed
 import { fiftyoneItems } from '../cv/annotator/annotator_fiftyone.js';
 import { neighbourItems } from '../cv/annotator/annotator_neighbours.js';
 import { createSession } from '../cv/annotator/annotator_session.js';
-import { bottomBar, conflictDialog, conflictNotice, floatBar, helpDialog, queueList, sidePanel, topBar } from '../cv/annotator/annotator_view.js';
+import { bottomBar, conflictDialog, conflictNotice, floatBar, helpDialog, queueList, showImageName, sidePanel, stageSection, topBar } from '../cv/annotator/annotator_view.js';
 import { createPointEditor } from '../cv/annotator/shapes/point_editor.js';
 import { reviewPath, withMode } from '../cv/annotator/review_queue.js';
 import { createPolygonEditor } from '../cv/annotator/shapes/polygon_editor.js';
@@ -160,10 +160,10 @@ function build(root, project, queue, scope, back) {
   a.tag = el('div', { class: 'annot-tag' });   // not live: the announcement of the image says its class (#2061)
   a.announce = el('p', { class: 'sr-only', role: 'status', 'aria-live': 'polite' });
   a.tag.hidden = Boolean(a.shapes);
-  const stage = el('section', { class: 'annot-stage', 'aria-label': t('annotator.canvas') }, a.canvas.element, a.meta, a.tag, a.announce, a.shapes?.notice ?? null, a.shapes?.status ?? null, a.float.element);
+  const stage = stageSection({ head: [a.meta, a.tag], rail: a.tools?.element, canvas: [a.canvas.element, a.announce, a.shapes?.notice ?? null, a.shapes?.status ?? null], bar: [a.float.element] });
   const body = el('main', { class: 'annot-body' });
   a.splitter = createSplitter({ layout: body });
-  fill(body, a.queue.element, a.tools?.element ?? null, stage, a.splitter.element, a.panel.element);
+  fill(body, a.queue.element, stage, a.splitter.element, a.panel.element);
   root.removeAttribute('aria-busy');
   fill(root, a.top.element, a.notice, body, bottomBar((where) => goBy(a, where)));
   a.toggleFull = mountFullscreen({ root, button: a.float.full });
@@ -356,7 +356,7 @@ async function go(a, at) {
   a.canvas.show({ thumb: imageThumbUrl(a.project.id, item.id), src: imageFileUrl(a.project.id, item.id), alt: item.name, width: item.width, height: item.height });
   const next = a.items[a.at + 1];
   if (next) a.canvas.preload(imageFileUrl(a.project.id, next.id));
-  a.meta.textContent = item.width ? `${item.name} · ${item.width}×${item.height}` : item.name;
+  showImageName(a.meta, item);
   a.panel.setInfo([[t('annotator.info_name'), item.name], [t('annotator.info_size'), item.width ? `${item.width} × ${item.height}` : '—']]);
   history.replaceState(null, '', withImage(location.href, item.id));
   setPageTitle(() => `${item.name} · ${a.project.name} · ${t('app.name')}`);
