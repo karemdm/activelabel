@@ -21,10 +21,8 @@ makes the computation fast on a CPU.
 from __future__ import annotations
 
 import numpy as np
-from sklearn.cluster import KMeans
-from sklearn.decomposition import PCA
 
-from activelabel.images.similarity_index import NOISE
+from activelabel.images.similarity_index import NOISE, PCA, KMeans
 
 METHODS = ("typical", "kcenter", "clusters", "none")
 REDUCED_DIMS = 50

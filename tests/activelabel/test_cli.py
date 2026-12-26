@@ -1,7 +1,10 @@
 import os
 import socket
+import subprocess
+import sys
 import time
 from functools import partial
+from pathlib import Path
 
 import pytest
 
@@ -29,7 +32,7 @@ def test_serve_runs_the_app_on_the_local_address_by_default(served, capsys):
     assert served["app"] == "the-app"
     assert (served["host"], served["port"]) == ("127.0.0.1", 8090)
     assert served["opened"] == []
-    assert "activelabel: http://127.0.0.1:8090" in capsys.readouterr().err
+    assert "activelabel: starting at http://127.0.0.1:8090" in capsys.readouterr().err
 
 
 def test_serve_takes_host_and_port(served, capsys):
@@ -164,3 +167,17 @@ def test_the_version_is_told(served, capsys):
         cli.main(["--version"])
     assert stop.value.code == 0
     assert capsys.readouterr().out.startswith("activelabel ")
+
+
+def test_starting_the_server_does_not_import_fiftyone_or_scikit_learn():
+    """FiftyOne (~30 s) and scikit-learn load on first use: importing the command and the app stays light."""
+    code = (
+        "import sys, activelabel.cli, activelabel.web.core.app; "
+        "print(sorted(m for m in ('fiftyone', 'sklearn', 'scipy', 'pandas') if m in sys.modules))"
+    )
+    env = {**os.environ, "PYTHONPATH": str(Path(cli.__file__).resolve().parents[1])}  # this checkout's code
+    done = subprocess.run(
+        [sys.executable, "-c", code], env=env, capture_output=True, text=True, timeout=300, check=False
+    )
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.strip() == "[]"

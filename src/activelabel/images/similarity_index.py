@@ -27,15 +27,19 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from sklearn.cluster import HDBSCAN, KMeans
-from sklearn.decomposition import PCA
-from sklearn.manifold import TSNE
-from sklearn.metrics import silhouette_score
-from sklearn.neighbors import NearestNeighbors
 
 from activelabel.core.errors import CodedError
+from activelabel.core.lazy import LazyName
 from activelabel.core.locks import folder_lock_registry
 from activelabel.core.storage import cached_read, read_json_object, write_json
+
+# scikit-learn takes seconds to import: it loads on the first map or grouping, not when the server starts
+HDBSCAN = LazyName("sklearn.cluster", "HDBSCAN")
+KMeans = LazyName("sklearn.cluster", "KMeans")
+PCA = LazyName("sklearn.decomposition", "PCA")
+TSNE = LazyName("sklearn.manifold", "TSNE")
+silhouette_score = LazyName("sklearn.metrics", "silhouette_score")
+NearestNeighbors = LazyName("sklearn.neighbors", "NearestNeighbors")
 
 STATE_FILE = "similarity.json"
 VECTORS_FILE = "similarity.npz"

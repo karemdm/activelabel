@@ -8,18 +8,24 @@ CVAT reader) and the similarity map in the App. Without it these answer ``fiftyo
 rest works.
 
 Modules that need FiftyOne import it from here; when it is missing the names are None and
-:data:`FIFTYONE` is False.
+:data:`FIFTYONE` is False. The names are lazy (:mod:`activelabel.core.lazy`): FiftyOne takes tens of seconds
+to import, so the real import runs the first time a feature uses it, not when the server starts.
 """
 
 from __future__ import annotations
 
 import re
 from importlib import metadata
+from importlib.util import find_spec
+from typing import TYPE_CHECKING
 
 from activelabel import __version__
 from activelabel.core.errors import CodedError
+from activelabel.core.lazy import LazyModule, LazyName
 
-try:
+#: Whether FiftyOne can be used (found without importing it).
+FIFTYONE = find_spec("fiftyone") is not None
+if TYPE_CHECKING:  # the type checker sees the real names
     import fiftyone as fo
     import fiftyone.brain as fob
     from fiftyone import ViewField as F
@@ -27,18 +33,18 @@ try:
     from fiftyone.core.utils import to_slug
     from fiftyone.utils import cvat as fouc
     from fiftyone.utils.eval.base import BaseClassificationResults
-except ImportError:  # the light install: FiftyOne is an extra
-    fo = None
-    fob = None
-    F = None
-    ActiveFields = None
-    SidebarGroupDocument = None
-    to_slug = None
-    fouc = None
-    BaseClassificationResults = None
+elif FIFTYONE:
+    fo = LazyModule("fiftyone")
+    fob = LazyModule("fiftyone.brain")
+    fouc = LazyModule("fiftyone.utils.cvat")
+    F = LazyName("fiftyone", "ViewField")
+    ActiveFields = LazyName("fiftyone.core.odm.dataset", "ActiveFields")
+    SidebarGroupDocument = LazyName("fiftyone.core.odm.dataset", "SidebarGroupDocument")
+    to_slug = LazyName("fiftyone.core.utils", "to_slug")
+    BaseClassificationResults = LazyName("fiftyone.utils.eval.base", "BaseClassificationResults")
+else:  # the light install: FiftyOne is an extra
+    fo = fob = fouc = F = ActiveFields = SidebarGroupDocument = to_slug = BaseClassificationResults = None
 
-#: Whether FiftyOne can be used.
-FIFTYONE = fo is not None
 #: The wheel that each GitHub release carries (ActiveLabel is not on PyPI).
 RELEASE_WHEEL_URL = "https://github.com/karemdm/activelabel/releases/download/v{version}/activelabel-{version}-py3-none-any.whl"
 _RELEASE_VERSION = re.compile(r"\d+\.\d+\.\d+")
