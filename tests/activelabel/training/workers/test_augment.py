@@ -197,6 +197,12 @@ def test_points_pushed_outside_are_missing(aug):
     assert moved[0, 1].tolist() == [0.0, 0.0, 0.0]  # x = 104.5 is outside
 
 
+def test_a_point_on_the_edge_stays_when_mirrored(aug):
+    mirror = np.array([[-1, 0, WIDTH], [0, 1, 0], [0, 0, 1]], dtype=float)
+    moved = aug.move_keypoints(np.array([[[0.0, 10.0, 2.0]]]), mirror, WIDTH, HEIGHT, [])
+    assert moved[0, 0].tolist() == [float(WIDTH), 10.0, 2.0]
+
+
 def test_missing_points_stay_missing(aug):
     keypoints = dots_target()["keypoints"]
     keypoints[0, 0] = 0

@@ -425,7 +425,10 @@ def move_keypoints(keypoints: Array, matrix: Array, width: int, height: int, swa
         return out
     visible = out[:, :, 2] > 0
     moved = move_points(out[:, :, :2].reshape(-1, 2), matrix).reshape(out.shape[0], out.shape[1], 2)
-    inside = (moved[..., 0] >= 0) & (moved[..., 0] < width) & (moved[..., 1] >= 0) & (moved[..., 1] < height)
+    # the right and bottom edges belong to the image: a point on the left edge stays when mirrored
+    inside = (
+        (moved[..., 0] >= 0) & (moved[..., 0] <= width) & (moved[..., 1] >= 0) & (moved[..., 1] <= height)
+    )
     out[:, :, :2] = moved
     out[~(visible & inside)] = 0.0
     for left, right in swap:
