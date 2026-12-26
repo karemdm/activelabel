@@ -4472,6 +4472,7 @@
   "error.batch_prediction_running": "Um batch está sendo previsto: espere ou cancele.",
   "error.batch_prediction_no_result": "Nenhuma predição de batch terminou.",
   "error.gradcam_not_trained": "Este modelo não tem pesos treinados.",
+  "error.gradcam_classification_only": "Mapas de calor são gerados só para modelos de classificação.",
   "error.gradcam_unsupported": "Mapas de calor não estão disponíveis para {arch}.",
   "error.gradcam_part_invalid": "Escolha imagens de validação ou de teste.",
   "error.gradcam_no_images": "O split {part} não tem imagens.",

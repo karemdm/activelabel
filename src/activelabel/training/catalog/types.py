@@ -183,7 +183,7 @@ class ModelSpec:
         types: project types that offer it.
         family: ``torchvision``, ``timm``, ``smp`` (segmentation_models_pytorch), ``transformers`` (Hugging
             Face) or ``ultralytics``.
-        task_kind: classification, detection, semantic, instance or keypoints.
+        task_kind: classification, regression, detection, semantic, instance or keypoints.
         packages: pip requirement names the training environment needs.
         image_size: default input size (pixels, square).
         supports_pretrained: whether transfer learning / fine-tuning are possible.
