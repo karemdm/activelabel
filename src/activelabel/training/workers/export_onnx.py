@@ -30,8 +30,9 @@ The photo becomes the S×S input outside the graph, by the resize policy the mod
 (``options.py``: stretch, letterbox or center crop). The ONNX file records it in its metadata (``resize``,
 ``image_size``, ``mean``, ``std``, ``task``, ``outputs``, ``classes`` and ``output_classes``: the class of
 each index of the outputs), the TorchScript file in its extra file ``activelabel.json``, and the export
-results give it too. An Ultralytics ONNX file gets the same keys next to Ultralytics' own, and a
-``description`` without the local paths of the training. ONNX: opset ``OPSET``, dynamic batch size for
+results give it too. An Ultralytics file gets the same keys (ONNX: next to Ultralytics' own; TorchScript: in
+``activelabel.json`` next to Ultralytics' ``config.txt``), and a ``description`` without the local paths of
+the training. ONNX: opset ``OPSET``, dynamic batch size for
 classification, regression and segmentation, a dynamic number of detections for the detectors. TorchScript:
 the network traced with ``torch.jit.trace`` on an example input (load it with ``torch.jit.load``).
 
@@ -96,6 +97,7 @@ OUTPUTS = {
 }
 KINDS = tuple(OUTPUTS)
 METADATA_FILE = "activelabel.json"  # extra file of a TorchScript export
+ULTRALYTICS_CONFIG = "config.txt"  # Ultralytics' own extra file of its TorchScript export (JSON)
 EXAMPLE_SEED = 0  # the example image a detector is traced with
 
 
@@ -253,6 +255,25 @@ def onnx_metadata(
     return meta
 
 
+def without_local(values: dict[str, Any], local: list[str]) -> dict[str, Any]:
+    """The values that name none of the ``local`` folders and no other absolute path (:data:`LOCAL_PATH`).
+
+    Args:
+        values: Keys and values of a file's metadata.
+        local: Folders that must not appear in the file.
+
+    Returns:
+        The values kept.
+    """
+    marks = [mark.replace("\\", "/").lower() for mark in local if mark]
+    return {
+        key: value
+        for key, value in values.items()
+        if not LOCAL_PATH.search(str(value))
+        and not any(mark in str(value).replace("\\", "/").lower() for mark in marks)
+    }
+
+
 def clean_ultralytics_onnx(path: Path, metadata: dict[str, str], local: list[str]) -> None:
     """Give an Ultralytics ONNX file ActiveLabel's metadata and drop the local paths it records.
 
@@ -274,19 +295,33 @@ def clean_ultralytics_onnx(path: Path, metadata: dict[str, str], local: list[str
             "onnx is not installed in the training environment.", "train_package_missing", package="onnx"
         )
     graph = onnx.load(str(path))
-    marks = [mark.replace("\\", "/").lower() for mark in local if mark]
-    kept = {
-        entry.key: entry.value
-        for entry in graph.metadata_props
-        if not LOCAL_PATH.search(entry.value)
-        and not any(mark in entry.value.replace("\\", "/").lower() for mark in marks)
-    }
+    kept = without_local({entry.key: entry.value for entry in graph.metadata_props}, local)
     kept = {**metadata, **kept, "description": ULTRALYTICS_DESCRIPTION}
     del graph.metadata_props[:]
     for key, value in kept.items():
         entry = graph.metadata_props.add()
         entry.key, entry.value = key, value
     onnx.save(graph, str(path))
+
+
+def clean_ultralytics_torchscript(path: Path, metadata: dict[str, str], local: list[str]) -> None:
+    """Give an Ultralytics TorchScript file ActiveLabel's ``METADATA_FILE`` and drop its local paths.
+
+    Ultralytics keeps its metadata as JSON in the extra file ``config.txt``: its ``description`` becomes a
+    plain one and any value holding a local folder or an absolute path is removed, as for its ONNX file
+    (:func:`clean_ultralytics_onnx`).
+
+    Args:
+        path: The TorchScript file, rewritten in place.
+        metadata: ActiveLabel's keys and values, saved as ``METADATA_FILE`` (JSON).
+        local: Folders that must not appear in the file (the training's and the person's home).
+    """
+    extra = {ULTRALYTICS_CONFIG: ""}
+    module = torch.jit.load(str(path), map_location="cpu", _extra_files=extra)
+    config = json.loads(extra[ULTRALYTICS_CONFIG] or "{}")
+    kept = {**without_local(config, local), "description": ULTRALYTICS_DESCRIPTION}
+    files = {ULTRALYTICS_CONFIG: json.dumps(kept), METADATA_FILE: json.dumps(metadata)}
+    torch.jit.save(module, str(path), _extra_files=files)
 
 
 def load_network(spec: dict[str, Any], checkpoint: dict[str, Any]) -> Any:
@@ -498,15 +533,15 @@ def export(spec: dict[str, Any]) -> dict[str, Any]:
         worker = importlib.import_module(spec["worker"])
         info = worker.export_weights(Path(spec["checkpoint"]), fmt, size, OPSET, tmp)
         classes = list(spec["build"].get("classes") or [])
-        if fmt == "onnx":
-            meta = {
-                "resize": policy,
-                "image_size": str(size),
-                "task": task,
-                "classes": json.dumps(classes),
-                "output_classes": json.dumps(output_classes(task, classes, "ultralytics")),
-            }
-            clean_ultralytics_onnx(tmp, meta, [str(Path(spec["checkpoint"]).parent.parent), str(Path.home())])
+        meta = {
+            "resize": policy,
+            "image_size": str(size),
+            "task": task,
+            "classes": json.dumps(classes),
+            "output_classes": json.dumps(output_classes(task, classes, "ultralytics")),
+        }
+        local = [str(Path(spec["checkpoint"]).parent.parent), str(Path.home())]
+        (clean_ultralytics_onnx if fmt == "onnx" else clean_ultralytics_torchscript)(tmp, meta, local)
         os.replace(tmp, out)
         # checked once in place: Ultralytics reads the file by its suffix, which the ".part" one lacks (#1764)
         verified = (
