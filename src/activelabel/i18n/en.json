@@ -3657,7 +3657,7 @@
   "cmp.need_two": "Select 2 or more to compare",
   "pc.title": "Paired comparison of the replicas",
   "pc.help": "{b} minus {a}, seed by seed (seeds {seeds}): the luck of each seed cancels out. Mean difference with its 95% interval (Student's t), p-values of the paired t test and of the exact Wilcoxon signed-rank test, both corrected by Holm over the metrics of the table.",
-  "pc.few_seeds": "With {n} seeds the Wilcoxon test cannot reach significance at 5%: train both configurations with at least 6 seeds.",
+  "pc.few_seeds": "With {n} seeds, the Wilcoxon test corrected by Holm over the metrics of the table cannot reach significance at 5%: train both configurations with at least {need} seeds.",
   "pc.seeds_differ": "The two runs were not trained on the same seeds ({a} and {b}): a paired comparison needs the same seeds. Repeat one of them with the seeds of the other.",
   "pc.part": "Part",
   "pc.metric": "Metric",
