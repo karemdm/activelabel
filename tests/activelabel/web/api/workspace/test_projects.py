@@ -20,6 +20,8 @@ from activelabel.labels.model import (
 )
 from activelabel.labels.tasks import Task
 from activelabel.training.models.store import ModelStore
+from activelabel.web.api.workspace import history
+from activelabel.web.core import project_overview
 from activelabel.workspace.tasks_store import TaskStore
 
 
@@ -330,6 +332,17 @@ def test_a_project_deleted_by_another_request_meanwhile_answers_404(tmp_path, mo
     monkeypatch.setattr(state, "busy", lambda *args: state.store.delete(1))
     answer = client.request("DELETE", "/api/projects/1", json={"confirm_name": "Cats"})
     assert answer.status_code == 404 and answer.json()["code"] == "project_not_found"
+
+
+def test_a_deleted_project_leaves_nothing_kept_in_memory(tmp_path):
+    client, state = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "Cats", "task": "detection"})
+    folder = state.store.dir(1)
+    assert client.get("/api/projects/1").status_code == 200
+    assert client.get("/api/activity/history").status_code == 200
+    assert folder in project_overview._KEPT and folder / "runs" in history._RUNS_KEPT
+    assert client.request("DELETE", "/api/projects/1", json={"confirm_name": "Cats"}).status_code == 200
+    assert folder not in project_overview._KEPT and folder / "runs" not in history._RUNS_KEPT
 
 
 def test_a_job_queued_while_a_project_is_being_deleted_waits_for_the_delete(tmp_path, monkeypatch):

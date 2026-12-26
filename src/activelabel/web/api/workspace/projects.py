@@ -14,12 +14,13 @@ from activelabel.core.storage import DamagedFile
 from activelabel.core.textcheck import message_of
 from activelabel.labels.tasks import Task
 from activelabel.training.models.store import ModelStore
+from activelabel.web.api.workspace.history import forget_runs
 from activelabel.web.core.api_common import STATE, Body
 from activelabel.web.core.delete_impact import busy_activity, delete_impact
 from activelabel.web.core.errors import ApiError, bad_request, coded_error
 from activelabel.web.core.export_jobs import drop_project_zips
 from activelabel.web.core.project_list import MAX_PAGE, Sort, ordered, page_of
-from activelabel.web.core.project_overview import project_overview, project_overview_cached
+from activelabel.web.core.project_overview import forget_overview, project_overview, project_overview_cached
 from activelabel.web.core.project_progress import project_progress
 from activelabel.web.core.state import AppState
 from activelabel.workspace.class_merge import merge_project_classes
@@ -588,6 +589,7 @@ def delete_project(project_id: int, body: DeleteProject, state: AppState = STATE
     project = state.project(project_id)
     if body.confirm_name.strip() != project.name:
         raise ApiError(400, "name_mismatch", "The name does not match; nothing was deleted.")
+    project_dir = state.store.dir(project_id)
     with state.idle(project_id, training=True):
         try:
             copy = state.store.move_to_deleted(project_id)
@@ -595,4 +597,6 @@ def delete_project(project_id: int, body: DeleteProject, state: AppState = STATE
             state.project(project_id)  # raises the same 404 as an unknown project
             raise
         drop_project_zips(state, project_id)  # its exports cannot be downloaded again (#1828)
+    forget_overview(project_dir)  # what was kept in memory for the folder (a restore reads it again)
+    forget_runs(project_dir)
     return {"deleted": project_id, "trash": copy.name}

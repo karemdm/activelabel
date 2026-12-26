@@ -107,6 +107,16 @@ def _runs_of(folder: Path) -> list[dict[str, Any]]:
     return runs
 
 
+def forget_runs(folder: Path) -> None:
+    """Drop the runs kept for a project folder (the project was deleted: nothing asks for them again).
+
+    Args:
+        folder: The project folder.
+    """
+    with _RUNS_LOCK:
+        _RUNS_KEPT.pop(RunStore(folder).dir, None)
+
+
 def _passes_status(event: dict[str, Any], status: str) -> bool:
     """Whether an event matches the status filter.
 
