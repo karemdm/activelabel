@@ -19,7 +19,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from activelabel.i18n import DEFAULT, SUPPORTED, messages, pick_language, translate
 from activelabel.web.core.errors import plain_http_error
-from activelabel.web.core.module_graph import PAGE_MODULES, page_modules, step_modules
+from activelabel.web.core.module_graph import PAGE_MODULES, ImportMemo, page_modules, step_modules
 from activelabel.workspace.projects import ProjectNotFound
 
 WEB_DIR = Path(__file__).parents[1]
@@ -37,17 +37,21 @@ templates = Jinja2Templates(directory=str(WEB_DIR / "templates"))
 templates.env.auto_reload = os.environ.get(WATCH_ENV) == "1"  # else every page would stat each template
 
 
-def compute_asset_version() -> str:
+def compute_asset_version(files: list[Path] | None = None) -> str:
     """Short hash of the static files, so a changed file always gets a new URL.
+
+    Args:
+        files: The static files, sorted (as :func:`_static_stamp` lists them); None walks the folder.
 
     Returns:
         Ten hexadecimal characters.
     """
+    if files is None:
+        files = [path for path in sorted(STATIC_DIR.rglob("*")) if path.is_file()]
     digest = hashlib.sha256()
-    for path in sorted(STATIC_DIR.rglob("*")):
-        if path.is_file():
-            digest.update(path.relative_to(STATIC_DIR).as_posix().encode())
-            digest.update(path.read_bytes())
+    for path in files:
+        digest.update(path.relative_to(STATIC_DIR).as_posix().encode())
+        digest.update(path.read_bytes())
     return digest.hexdigest()[:10]
 
 
@@ -84,8 +88,24 @@ def asset_version() -> str:
         if watch or _VERSION["stamp"] is None:
             stamp = _static_stamp()
             if _VERSION["stamp"] != stamp:
-                _VERSION.update(stamp=stamp, value=compute_asset_version(), modules_version=None)
+                files = [Path(name) for name, _, _ in stamp]  # the same walk: the folder is not listed twice
+                _VERSION.update(stamp=stamp, value=compute_asset_version(files), modules_version=None)
         return str(_VERSION["value"])
+
+
+def _import_memo(version: str) -> ImportMemo:
+    """The static imports already read for one version of the static files, shared by every page and step.
+
+    Args:
+        version: The version stamp of the static files (:func:`asset_version`).
+
+    Returns:
+        The memo (a new one when the version changed).
+    """
+    if _VERSION.get("graph_version") != version:
+        _VERSION.update(graph_version=version, graph={})
+    memo: ImportMemo = _VERSION["graph"]
+    return memo
 
 
 def js_modules(version: str, template: str) -> list[str]:
@@ -105,7 +125,8 @@ def js_modules(version: str, template: str) -> list[str]:
     Returns:
         ``["/static/v/<version>/js/main.js", ...]``, sorted.
     """
-    return [f"{VERSIONED_PREFIX}/{version}/js/{m}" for m in page_modules(STATIC_DIR / "js", template)]
+    modules = page_modules(STATIC_DIR / "js", template, _import_memo(version))
+    return [f"{VERSIONED_PREFIX}/{version}/js/{m}" for m in modules]
 
 
 def cached_js_modules(version: str, template: str) -> list[str]:
@@ -142,7 +163,7 @@ def cached_step_modules(version: str) -> dict[str, list[str]]:
     with _VERSION_LOCK:
         cached = _VERSION.get("steps")
         if cached is None or cached[0] != version:
-            cached = (version, step_modules(STATIC_DIR / "js"))
+            cached = (version, step_modules(STATIC_DIR / "js", _import_memo(version)))
             _VERSION["steps"] = cached
         return cached[1]
 

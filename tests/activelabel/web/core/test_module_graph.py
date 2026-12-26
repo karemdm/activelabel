@@ -110,3 +110,19 @@ def test_project_steps_match_what_the_page_loads_on_demand():
     frame = set(page_modules(JS, "project.html"))
     assert not frame & set(PROJECT_STEPS.values())
     assert all(modules for modules in step_modules(JS).values())
+
+
+def test_a_shared_memo_reads_each_module_once(monkeypatch):
+    """The pages and the steps share their static imports: each module is read once, not once per graph."""
+    reads: list[str] = []
+    real = module_graph.static_imports
+    monkeypatch.setattr(
+        module_graph, "static_imports", lambda base, module: reads.append(module) or real(base, module)
+    )
+    memo: module_graph.ImportMemo = {}
+    expected = {template: page_modules(JS, template) for template in PAGE_MODULES}
+    expected_steps = step_modules(JS)
+    reads.clear()
+    assert {template: page_modules(JS, template, memo) for template in PAGE_MODULES} == expected
+    assert step_modules(JS, memo) == expected_steps
+    assert reads and len(reads) == len(set(reads))
