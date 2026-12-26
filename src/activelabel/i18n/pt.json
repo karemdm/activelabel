@@ -3037,6 +3037,7 @@
   "error.v.extra_forbidden": "campo desconhecido",
   "error.project_name_empty": "Dê um nome ao projeto.",
   "error.project_name_taken": "Já existe um projeto chamado “{name}”.",
+  "error.port_in_use": "A porta {port} já está em uso por outro programa (talvez outro ActiveLabel). Inicie em outra porta, por exemplo: activelabel serve --port {other}, ou pare o programa que a usa.",
   "error.workspace_in_use": "O workspace {workspace} já está em uso pelo servidor do ActiveLabel em {url} (processo {pid}). Pare esse servidor ou inicie este em outro workspace (ACTIVELABEL_WORKSPACE).",
   "error.workspace_newer": "O workspace {workspace} foi gravado por uma versão mais nova do ActiveLabel (formato {version}; esta versão lê até o {supported}). Atualize o ActiveLabel para abri-lo; nada foi alterado.",
   "error.project_name_too_long": "O nome é longo demais (no máximo {max} caracteres).",
