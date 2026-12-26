@@ -19,8 +19,8 @@ except ImportError:  # run as a script in the training environment: the sibling 
 try:
     from activelabel.training.workers.own_decode import (
         MASK_THRESHOLD,
-        MAX_MASKED,
         as_numpy,
+        best_candidates,
         corners_of,
         find_protos,
         first_tensor,
@@ -36,8 +36,8 @@ try:
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling file
     from own_decode import (  # type: ignore[no-redef]
         MASK_THRESHOLD,
-        MAX_MASKED,
         as_numpy,
+        best_candidates,
         corners_of,
         find_protos,
         first_tensor,
@@ -163,7 +163,7 @@ class YoloEngine:
     def segments(
         self, raw: Any, out: Any, image_size: tuple[int, int], shift: tuple[int, int] = (0, 0)
     ) -> dict[str, Any]:
-        """Objects of a YOLO segmentation model: its best ``MAX_MASKED`` candidates with their masks.
+        """Objects of a YOLO segmentation model: its best candidates after an NMS, with their masks.
 
         Args:
             raw: the whole output (the prototypes are found in it, :func:`find_protos`).
@@ -181,8 +181,9 @@ class YoloEngine:
         four, labels, scores, coefficients, centred = yolo_rows(
             out, self.count, int(protos.shape[1]), self.threshold
         )
-        best = np.argsort(-scores, kind="stable")[:MAX_MASKED]
-        boxes = (corners_of(four) if centred else four)[best] + [*shift, *shift]
+        corners = corners_of(four) if centred else four
+        best = best_candidates(corners, labels, scores)
+        boxes = corners[best] + [*shift, *shift]
         masks = yolo_masks(
             coefficients[best], protos, boxes, image_size, (self.size, self.policy), self.mask_threshold
         )

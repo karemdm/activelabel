@@ -116,3 +116,17 @@ def test_yolo_masks_are_cut_to_their_box_and_brought_to_the_photo(own_decode):
     assert [m.shape for m in masks] == [(32, 64), (32, 64)]
     # letterbox: the 64 x 32 photo fills the middle rows of the 32 px input; the box is its left half
     assert masks[0][:, :32].all() and not masks[0][:, 32:].any() and not masks[1].any()
+
+
+def test_the_duplicates_of_strong_objects_do_not_take_the_places_of_weaker_ones(own_decode):
+    # 40 objects with 10 shifted candidates each: a cut at 300 before the NMS loses 10 objects
+    boxes, scores = [], []
+    for obj in range(40):
+        for copy in range(10):
+            boxes.append([obj * 20 + copy * 0.1, 0, obj * 20 + 10 + copy * 0.1, 10])
+            scores.append(1.0 - obj * 0.01 - copy * 0.0001)
+    kept = own_decode.best_candidates(np.array(boxes), np.zeros(400, int), np.array(scores))
+    assert sorted(int(i) // 10 for i in kept) == list(range(40))
+    other = own_decode.best_candidates(np.array(boxes[:2]), np.array([0, 1]), np.array(scores[:2]))
+    assert list(other) == [0, 1]  # the same box of two categories stays twice
+    assert len(own_decode.best_candidates(np.array(boxes), np.zeros(400, int), np.array(scores), 5)) == 5

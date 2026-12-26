@@ -22,7 +22,38 @@ except ImportError:  # run as a script in the training environment: the sibling 
 MASK_SIDE = 512  # longer side of a semantic map sent back (predict.MAX_MASK_SIDE)
 MASK_THRESHOLD = 0.5  # instance mask probability that counts as inside the object (predict.MASK_THRESHOLD)
 MAX_MASKED = 300  # a YOLO segmentation model keeps its best candidates (Ultralytics' max_det) for the masks
+CANDIDATE_IOU = 0.7  # Ultralytics' default NMS IoU: the raw candidates are merged with it before that cut
 MASK_CHUNK = 16  # masks brought back to the photo at once (bounds the memory of a run)
+
+
+def best_candidates(boxes: Any, labels: Any, scores: Any, most: int = MAX_MASKED) -> Any:
+    """The best candidates of a raw YOLO output after a per-class NMS, as Ultralytics keeps them.
+
+    The NMS comes first, so the duplicates of strong objects do not take the places of weaker objects; the
+    prediction's own NMS (with its IoU) runs again afterwards.
+
+    Args:
+        boxes: ``(n, 4)`` corners ``x1, y1, x2, y2``.
+        labels: ``(n,)`` categories.
+        scores: ``(n,)`` scores.
+        most: the most kept.
+
+    Returns:
+        Indices of the kept candidates, best score first.
+    """
+    boxes = np.asarray(boxes, dtype="float64").reshape(-1, 4)
+    labels = np.asarray(labels).reshape(-1)
+    areas = np.prod(np.clip(boxes[:, 2:] - boxes[:, :2], 0, None), axis=1)
+    order = np.argsort(-np.asarray(scores), kind="stable")
+    kept: list[int] = []
+    while order.size and len(kept) < most:
+        top, rest = order[0], order[1:]
+        kept.append(int(top))
+        sides = np.minimum(boxes[top, 2:], boxes[rest, 2:]) - np.maximum(boxes[top, :2], boxes[rest, :2])
+        inter = np.prod(np.clip(sides, 0, None), axis=1)
+        iou = inter / np.maximum(areas[top] + areas[rest] - inter, 1e-9)
+        order = rest[(iou <= CANDIDATE_IOU) | (labels[rest] != labels[top])]
+    return np.asarray(kept, dtype=int)
 
 
 def first_tensor(value: Any) -> Any:
