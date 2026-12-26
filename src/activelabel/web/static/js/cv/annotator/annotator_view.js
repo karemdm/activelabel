@@ -121,9 +121,9 @@ export function topBar(o) {
 /**
  * The queue list with its filter.
  * @param {{thumb: (id: string) => string, onPick: (at: number) => void, onFilter: (filter: string) => void,
- *   filters?: string[], filterText?: (filter: string) => string, isDone?: (item: any) => boolean}} o The thumbnail address of an image, and what
+ *   filters?: string[], filterText?: (filter: string) => string, dotOf?: (item: any) => [string, string]}} o The thumbnail address of an image, and what
  *   a row and the filter do (`filters` and `filterText`: the filters of the menu and their texts,
- *   `isDone`: which images get the done dot; the labelling ones by default).
+ *   `dotOf`: the class of an image's dot and the key of its text; the labelling ones by default).
  * @returns {{element: HTMLElement, render: (items: import('./annotator_queue.js').QueueItem[], rows: number[], at: number,
  *   failed: Set<string>) => void}} The list and its redraw (`rows`: the places the filter keeps).
  */
@@ -150,7 +150,7 @@ export function queueList(o) {
 /**
  * What the queue list draws from: only the rows in sight are in the page, so a queue of 20,000 images keeps a few
  * dozen rows and a step to the next image does not rebuild them all.
- * @typedef {{o: {thumb: (id: string) => string, onPick: (at: number) => void, isDone?: (item: any) => boolean},
+ * @typedef {{o: {thumb: (id: string) => string, onPick: (at: number) => void, dotOf?: (item: any) => [string, string]},
  *   list: HTMLElement, items: any[], rows: number[], at: number, failed: Set<string>, rowPx: number}} QueueView
  */
 
@@ -213,14 +213,21 @@ function gap(count, rowPx) {
 function queueRow(view, i, place) {
   const { o, items, at, failed } = view;
   const item = items[i];
-  const dot = failed.has(item.id) ? 'is-failed' : (o.isDone ?? isLabelled)(item) ? 'is-done' : '';
+  const [dot, text] = failed.has(item.id) ? ['is-failed', 'annotator.row_failed'] : (o.dotOf ?? labelDot)(item);
   return el('li', { 'aria-posinset': String(place + 1), 'aria-setsize': String(view.rows.length) }, el('button', {
     type: 'button', class: `annot-row${i === at ? ' is-current' : ''}`, 'aria-current': i === at ? 'true' : null, title: item.name, onclick: () => o.onPick(i),
   },
   el('img', { src: o.thumb(item.id), alt: '', loading: 'lazy', width: '56', height: '42' }),
   el('span', { class: 'annot-row-n' }, num(i + 1)),
-  el('span', { class: `annot-dot ${dot}`, 'aria-label': t(dot === 'is-failed' ? 'annotator.row_failed' : dot ? 'annotator.row_done' : 'annotator.row_todo') })));
+  el('span', { class: `annot-dot ${dot}`, 'aria-label': t(text) })));
 }
+
+/**
+ * The dot of an image in the labelling queue: done once it is annotated.
+ * @param {import('./annotator_queue.js').QueueItem} item The image.
+ * @returns {[string, string]} The class of the dot and the key of its text.
+ */
+const labelDot = (item) => (isLabelled(item) ? ['is-done', 'annotator.row_done'] : ['', 'annotator.row_todo']);
 
 /**
  * The floating bar over the canvas: the queue button; first, previous, position, next, last; zoom out, zoom, zoom in,

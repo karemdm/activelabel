@@ -61,6 +61,12 @@ test('#1422: the queue shows what waits by default, and the next place does not 
   assert.equal(q.nextPending(items, 3), -1);
 });
 
+test('#2770: an image with every suggestion rejected is not reviewed: it is counted and drawn apart', () => {
+  const items = [item('a', [pred(0, 'cat', 0.9)]), item('b', []), { ...item('c', []), cleared: true }];
+  assert.deepEqual(q.reviewCounts(items), { reviewed: 1, cleared: 1 });
+  assert.deepEqual(items.map(q.reviewDot), [['', 'review.row_todo'], ['is-done', 'review.row_done'], ['is-cleared', 'annotator.row_todo']]);
+});
+
 test('#1422: accepting clears model and score, keeps the rest and may give another class', () => {
   const labels = [{ label: 'cat', bbox: [0, 0, 1, 1], score: 0.9, model: 'm1', track: 2 }, { label: 'dog', score: 0.4, model: 'm1' }, { label: 'cow' }];
   const out = q.acceptLabels(labels, [0]);
