@@ -7,7 +7,7 @@
  * difference, so this replaces the old "difference within the interval" mark. */
 import { api } from '../../shell/api.js';
 import { el, fill, icon } from '../../shell/dom.js';
-import { fmtMetric, num, t } from '../../shell/i18n.js';
+import { fmtMetric, num, t, tn } from '../../shell/i18n.js';
 import { metricName } from '../common/names.js';
 import { pText } from './paired.js';
 
@@ -41,7 +41,7 @@ export function differenceText(p, names) {
   const details = [t('cmpd.difference', { ...names, metric: metricName(p.metric), value: signed(d.value), low: signed(d.low), high: signed(d.high), level: num(Math.round(d.level * 100)) })];
   const c = p.discordant;
   if (c) details.push(t('cmpd.discordant', { ...names, nb: num(c.b_only), na: num(c.a_only), p: pText(c.p_value) }));
-  if (p.blocked && c) details.push(t('cmpd.blocked', { n: num(Math.max(c.b_only, c.a_only)), floor: num(c.floor) }));
+  if (p.blocked && c) details.push(tn('cmpd.blocked', Math.max(c.b_only, c.a_only), { floor: num(c.floor) }));
   return { verdict, kind, details };
 }
 
