@@ -28,6 +28,7 @@ import { createLabelCanvas } from '../cv/annotator/label_canvas.js';
 import { endBindings, followWidth, historyBindings, queueOpenAtStart, setQueueOpen, stepBindings, viewBindings, zoomBindings } from '../cv/annotator/annotator_layout.js';
 import { mountFullscreen } from '../cv/annotator/fullscreen.js';
 import { createShapeList, shapeRows } from '../cv/annotator/shape_list.js';
+import { createShapeVisibility } from '../cv/annotator/shape_visibility.js';
 import { attributeForm, withAttribute } from '../cv/annotator/shape_attributes.js';
 import { createSplitter } from '../cv/annotator/side_splitter.js';
 import { createViewKeys } from '../cv/annotator/view_keys.js';
@@ -151,7 +152,8 @@ function build(root, project, queue, scope, back) {
   a.top = topBar({ back, project: project.name, projectId: project.id, scope, scopeName, onScope: (next) => switchScope(a, next), compare: `/projects/${project.id}#annotations`, onHelp: () => openHelp(a), onRetry: () => a.session.retry(), mode: 'label', pending: 0, modeHref: (review) => withMode(location.href, review), menu: () => [...neighbourItems({ projectId: project.id, task: project.task, scope: () => a.scope, onDone: () => suggested(a) }), ...fiftyoneItems({ projectId: project.id, task: project.task, imageId: () => a.items[a.at]?.id ?? null })] });
   a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at), onFilter: (f) => { a.filter = f; drawQueue(a); } });
   a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo'), redo: () => travel(a, 'redo'), onQueue: () => toggleQueue(a), goTo: (at) => goTo(a, at) });
-  a.list = a.shapes ? createShapeList({ colorOf: (name) => classColour(project, name).color, onSelect: (place) => a.shapes.select(place), onDelete: (place) => { a.shapes.select(place); if (a.shapes.removePose) a.shapes.removePose(); else a.shapes.remove(); } }) : null;
+  a.list = a.shapes ? createShapeList({ colorOf: (name) => classColour(project, name).color, onSelect: (place) => selectRow(a, place), onDelete: (place) => { a.shapes.select(place); if (a.shapes.removePose) a.shapes.removePose(); else a.shapes.remove(); }, onEye: (place, alone) => pressEye(a, place, alone), onEyeAll: () => a.view?.toggleHidden() }) : null;
+  a.hide = a.list ? createShapeVisibility(a.list.element) : null;
   const onAdvance = a.shapes ? undefined : (/** @type {boolean} */ on) => { a.advance = on; writeItem(ADVANCE_KEY, on ? 'on' : 'off'); };   // a class picked for a shape never moves on
   a.panel = sidePanel({ picker: a.picker.element, advance: a.advance, onAdvance, shapes: a.list ?? undefined });
   a.panel.element.prepend(...[a.sam?.panel, a.brush?.panel].filter((x) => x !== undefined));   // the options of Segment by click and Brush head the side panel, leaving the image free
@@ -240,9 +242,26 @@ function pickTool(a, id) {
 function drawShapes(a) {
   if (!a.list) return;
   const item = a.items[a.at];
-  a.list.update(shapeRows(a.project.task, a.shapes.labels(), item?.width ? item : null), a.shapes.selected());
+  const rows = shapeRows(a.project.task, a.shapes.labels(), item?.width ? item : null);
+  a.hide.sync(`${item?.id ?? ''}|${a.shapes.labels().length}`, rows);   // another image or a shape added or removed: every shape shown again
+  a.list.update(rows, a.shapes.selected(), { hidden: a.hide.places(), all: a.view?.hidden() ?? false });
   a.list.setDetails(selectedAttributes(a));
   a.panel.refresh();
+}
+
+/** A row of the Shapes tab chosen: a shape hidden from the tab comes back, since a selected shape is always on screen. */
+function selectRow(a, place) {
+  if (a.hide.isHidden(place)) a.hide.show(place);
+  a.shapes.select(place);
+  drawShapes(a);
+}
+
+/** The eye of a row pressed (with Shift: only its class is shown); a selected shape that goes out of sight is let go. */
+function pressEye(a, place, alone) {
+  a.hide.eye(place, alone);
+  const selected = a.shapes.selected();
+  if (selected !== null && a.hide.isHidden(selected)) a.shapes.select(null);
+  drawShapes(a);
 }
 
 /** The attributes of the selected shape for the Shapes tab (#1667), or null when it has none. */
@@ -535,7 +554,7 @@ export function openHelp(a) {
  */
 function annotatorKeys(a) {
   const keys = createHotkeys();
-  a.view = createViewKeys({ canvas: a.canvas, task: a.project.task, shapes: a.shapes ?? undefined, tool: () => a.shapes?.tool?.() ?? a.tool ?? 'select', pickTool: (id) => pickTool(a, id), announce: (text) => { a.announce.textContent = text; }, enabled: () => keys.isEnabled() });
+  a.view = createViewKeys({ canvas: a.canvas, task: a.project.task, shapes: a.shapes ?? undefined, tool: () => a.shapes?.tool?.() ?? a.tool ?? 'select', pickTool: (id) => pickTool(a, id), announce: (text) => { a.announce.textContent = text; }, enabled: () => keys.isEnabled(), visible: (place) => !a.hide?.isHidden(place), onHidden: () => drawShapes(a) });
   keys.register('annotator', [
     ...digitBindings((n) => a.picker.pickByNumber(n), () => t('annotator.key_class'), false, () => a.picker.keyedCount()),
     ...digitBindings((n) => a.picker.pickRecent(n), () => t('annotator.key_recent'), true, () => a.picker.recentCount()),

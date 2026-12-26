@@ -4,8 +4,9 @@
  * or points; a suggestion of a model says so. A click on a row selects the shape on the canvas (and the canvas
  * selecting a shape selects its row). The arrows, Home and End move between the rows; Enter or Space selects; Delete
  * deletes. The class colour is only the swatch: rows are never tinted. With hundreds of shapes the list scrolls and the
- * selected row is kept in view. */
-import { el, fill } from '../../shell/dom.js';
+ * selected row is kept in view. The eye of a row hides its shape (with Shift: shows only its class, shape_visibility.js)
+ * and the eye of the header hides every shape, like H. */
+import { el, fill, icon } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
 import { isPrediction } from '../common/labels.js';
 
@@ -61,6 +62,23 @@ export function shapeRows(task, labels, size) {
 }
 
 /**
+ * The eye of a row: it hides or shows the shape (with Shift: shows only its class) without selecting the row.
+ * @param {any} s The state of the list.
+ * @param {ShapeRow} row The row.
+ * @param {string} number Its number ("#2").
+ * @param {boolean} off Whether the shape is hidden.
+ * @returns {HTMLElement} The button.
+ */
+function eyeButton(s, row, number, off) {
+  const label = t('annotator.shape_hide_one', { name: row.name, number });
+  return el('button', {
+    type: 'button', class: 'icon-btn small annot-shape-eye', tabindex: '-1', 'aria-pressed': String(off), 'aria-label': label,
+    title: `${label}. ${t('annotator.shape_hide_hint')}`,
+    onclick: (/** @type {MouseEvent} */ event) => { event.stopPropagation(); s.onEye(row.place, event.shiftKey); },
+  }, icon(off ? 'eye_off' : 'eye', 16));
+}
+
+/**
  * The row of a shape.
  * @param {any} s The state of the list.
  * @param {ShapeRow} row The row.
@@ -71,11 +89,13 @@ function rowElement(s, row, index) {
   const chosen = row.place === s.selected;
   const number = `#${num(index + 1)}`;
   const focusable = chosen || (s.selected === null && index === 0);
+  const off = s.hidden.has(row.place);
   return el('li', {
-    class: `annot-shape${row.suggested ? ' is-suggestion' : ''}`, role: 'option', tabindex: focusable ? '0' : '-1', 'aria-selected': String(chosen), 'data-place': String(row.place),
-    'aria-label': `${row.name} ${number}, ${row.detail}${row.suggested ? `, ${t('annotator.shape_suggested')}` : ''}`,
+    class: `annot-shape${row.suggested ? ' is-suggestion' : ''}${off ? ' is-hidden' : ''}`, role: 'option', tabindex: focusable ? '0' : '-1', 'aria-selected': String(chosen), 'data-place': String(row.place),
+    'aria-label': `${row.name} ${number}, ${row.detail}${row.suggested ? `, ${t('annotator.shape_suggested')}` : ''}${off ? `, ${t('annotator.shape_hidden')}` : ''}`,
     onclick: () => s.onSelect(row.place),
   },
+  eyeButton(s, row, number, off),
   el('span', { class: 'annot-shape-swatch', style: `--c:${s.colorOf(row.name)}`, 'aria-hidden': 'true' }),
   el('span', { class: 'annot-shape-name', translate: 'no', title: row.name }, row.name),
   el('span', { class: 'annot-shape-meta muted' }, `${number} · ${row.detail}`),
@@ -144,26 +164,48 @@ function setDetails(box, node) {
 }
 
 /**
- * Makes the list.
- * @param {{colorOf: (name: string) => string, onSelect: (place: number) => void, onDelete: (place: number) => void}} o
- *   The colour of a class, and what selecting and deleting a row do (with the place of its label).
- * @returns {{element: HTMLElement, update: (rows: ShapeRow[], selected: number|null) => void, count: () => number, setDetails: (node: HTMLElement|null) => void}}
- *   The list, its redraw (the rows of the image and the place selected), how many rows it has, and the place under
- *   the list for what belongs to the selected shape (its attributes, #1667; a control that had the focus keeps it).
+ * Draws the eye of the header: closed while every shape is hidden (H).
+ * @param {any} s The state of the list.
  */
-export function createShapeList({ colorOf, onSelect, onDelete }) {
-  const s = { colorOf, onSelect, onDelete, rows: /** @type {ShapeRow[]} */ ([]), selected: /** @type {number|null} */ (null),
+function paintEyeAll(s) {
+  const label = t(s.all ? 'annotator.shapes_show_all' : 'annotator.shapes_hide_all');
+  s.eyeAll.setAttribute('aria-pressed', String(s.all));
+  s.eyeAll.setAttribute('aria-label', label);
+  s.eyeAll.title = label;
+  fill(s.eyeAll, icon(s.all ? 'eye_off' : 'eye', 16));
+}
+
+/**
+ * What the list shows of the shapes hidden: the places hidden one by one and whether every shape is hidden (H).
+ * @typedef {{hidden?: Set<number>, all?: boolean}} ShapeView
+ */
+
+/**
+ * Makes the list.
+ * @param {{colorOf: (name: string) => string, onSelect: (place: number) => void, onDelete: (place: number) => void,
+ *   onEye?: (place: number, alone: boolean) => void, onEyeAll?: () => void}} o The colour of a class, what selecting
+ *   and deleting a row do (with the place of its label), the eye of a row pressed (with Shift: `alone`) and the eye of
+ *   the header pressed.
+ * @returns {{element: HTMLElement, update: (rows: ShapeRow[], selected: number|null, view?: ShapeView) => void, count: () => number, setDetails: (node: HTMLElement|null) => void}}
+ *   The list, its redraw (the rows of the image, the place selected and what is hidden), how many rows it has, and the
+ *   place under the list for what belongs to the selected shape (its attributes, #1667; a control that had the focus keeps it).
+ */
+export function createShapeList({ colorOf, onSelect, onDelete, onEye = () => {}, onEyeAll = () => {} }) {
+  const s = { colorOf, onSelect, onDelete, onEye, rows: /** @type {ShapeRow[]} */ ([]), selected: /** @type {number|null} */ (null),
+    hidden: /** @type {Set<number>} */ (new Set()), all: false,
     title: el('p', { class: 'annot-shapes-title' }), empty: el('p', { class: 'annot-shapes-empty muted' }, t('annotator.shapes_empty')),
+    eyeAll: el('button', { type: 'button', class: 'icon-btn small annot-shapes-eye', onclick: () => onEyeAll() }),
     list: el('ul', { class: 'annot-shapes', role: 'listbox', 'aria-label': t('annotator.tab_shapes') }) };
   s.list.addEventListener('keydown', (event) => onKey(s, event));
   const details = el('div', { class: 'annot-shape-details' });
-  const element = el('div', { class: 'annot-shapes-panel' }, s.title, s.empty, s.list, details);
-  const update = (/** @type {ShapeRow[]} */ rows, /** @type {number|null} */ selected) => {
-    s.rows = rows;
-    s.selected = selected;
+  const head = el('div', { class: 'annot-shapes-head' }, s.title, s.eyeAll);
+  const element = el('div', { class: 'annot-shapes-panel' }, head, s.empty, s.list, details);
+  const update = (/** @type {ShapeRow[]} */ rows, /** @type {number|null} */ selected, /** @type {ShapeView} */ view = {}) => {
+    Object.assign(s, { rows, selected, hidden: view.hidden ?? new Set(), all: Boolean(view.all) });
     const focused = s.list.contains(document.activeElement);
     s.title.textContent = tn('annotator.shapes_count', rows.length);
-    s.title.hidden = rows.length === 0;
+    head.hidden = rows.length === 0;
+    paintEyeAll(s);
     s.empty.hidden = rows.length > 0;
     fill(s.list, ...rows.map((row, index) => rowElement(s, row, index)));
     const current = /** @type {HTMLElement|null} */ (s.list.querySelector('[aria-selected="true"]'));

@@ -164,3 +164,30 @@ test('#1662: the pan ends when the window loses the focus, and destroy stops lis
   assert.deepEqual(canvas.pans, [true, false]);
   canvas.element.remove();
 });
+
+test('annot r3: Tab skips a shape hidden from the Shapes tab, takes none while every shape is hidden, and the eye of the tab acts as H', () => {
+  const canvas = canvasWithShapes();
+  const shapes = editor(3);
+  const told = [];
+  const { view, stop } = mount({ canvas, task: 'detection', shapes, visible: (place) => place !== 1, onHidden: (hidden) => told.push(hidden) });
+  send('keydown', { code: 'Tab', key: 'Tab' });
+  assert.equal(shapes.selected(), 0);
+  send('keydown', { code: 'Tab', key: 'Tab' }, document.activeElement);
+  assert.equal(shapes.selected(), 2, 'the hidden shape 1 is skipped');
+  view.toggleHidden();
+  assert.equal(canvas.element.dataset.shapes, 'hidden');
+  send('keydown', { code: 'Tab', key: 'Tab' });
+  assert.equal(shapes.selected(), 2, 'nothing on screen: Tab takes no shape');
+  view.toggleHidden();
+  assert.deepEqual(told, [true, false]);
+  stop();
+});
+
+test('annot r3: Tab takes no shape when every shape is hidden from the Shapes tab', () => {
+  const canvas = canvasWithShapes();
+  const shapes = editor(2);
+  const { stop } = mount({ canvas, task: 'detection', shapes, visible: () => false });
+  send('keydown', { code: 'Tab', key: 'Tab' });
+  assert.equal(shapes.selected(), null);
+  stop();
+});
