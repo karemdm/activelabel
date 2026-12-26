@@ -484,12 +484,30 @@ def rename_class(project_id: int, body: ClassRename, state: AppState = STATE) ->
         ApiError: 404 ``class_not_found``; 409 ``class_exists`` (another class has the name, apart from
             its letter case); 400 for a bad name.
     """
-    project = state.project(project_id)
     new = body.new.strip()
-    if body.old not in project.classes:
-        raise ApiError(
-            404, "class_not_found", f"The class '{body.old[:30]}' does not exist.", name=body.old[:30]
-        )
+    with state.jobs.admission(
+        project_id
+    ):  # checked and renamed as one step: two renames cannot take one name
+        _check_rename(state.project(project_id), body.old, new)
+        if new != body.old:
+            with state.idle(project_id, training=True):
+                rename_project_classes(state.store, project_id, [{"from": body.old, "to": new}])
+    return project_overview(state, state.project(project_id))
+
+
+def _check_rename(project: Project, old: str, new: str) -> None:
+    """Refuse a class rename that cannot be done.
+
+    Args:
+        project: The project as it is now.
+        old: The class to rename.
+        new: Its new name, stripped.
+
+    Raises:
+        ApiError: 404 ``class_not_found``; 409 ``class_exists``; 400 ``class_name_empty`` or a bad name.
+    """
+    if old not in project.classes:
+        raise ApiError(404, "class_not_found", f"The class '{old[:30]}' does not exist.", name=old[:30])
     try:
         check_classes([new])
         check_class_spelling([new], project.classes)
@@ -497,15 +515,11 @@ def rename_class(project_id: int, body: ClassRename, state: AppState = STATE) ->
         raise bad_request(exc) from exc
     if not new:
         raise ApiError(400, "class_name_empty", "Give the class a name.")
-    taken = [c for c in project.classes if c != body.old and c.lower() == new.lower()]
+    taken = [c for c in project.classes if c != old and c.lower() == new.lower()]
     if taken:
         raise ApiError(
             409, "class_exists", f"A class named '{taken[0][:30]}' already exists.", name=taken[0][:30]
         )
-    if new != body.old:
-        with state.idle(project_id, training=True):
-            rename_project_classes(state.store, project_id, [{"from": body.old, "to": new}])
-    return project_overview(state, state.project(project_id))
 
 
 @router.post("/projects/{project_id}/classes/merge")
@@ -527,13 +541,15 @@ def merge_classes(project_id: int, body: ClassMerge, state: AppState = STATE) ->
     Raises:
         ApiError: 404 ``class_not_found``; 400 ``class_merge_same`` when both are the same class.
     """
-    project = state.project(project_id)
-    for name in (body.source, body.target):
-        if name not in project.classes:
-            raise ApiError(404, "class_not_found", f"The class '{name[:30]}' does not exist.", name=name[:30])
-    if body.source == body.target:
-        raise ApiError(400, "class_merge_same", "Choose another class to merge with.")
-    with state.idle(project_id, training=True):
+    with state.idle(project_id, training=True):  # checked and merged as one step (two merges at once)
+        project = state.project(project_id)
+        for name in (body.source, body.target):
+            if name not in project.classes:
+                raise ApiError(
+                    404, "class_not_found", f"The class '{name[:30]}' does not exist.", name=name[:30]
+                )
+        if body.source == body.target:
+            raise ApiError(400, "class_merge_same", "Choose another class to merge with.")
         result = merge_project_classes(state.store, project_id, body.source, body.target)
         return {**project_overview(state, state.project(project_id)), "merge": result}
 

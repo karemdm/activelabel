@@ -21,6 +21,7 @@ from activelabel.labels.model import (
 from activelabel.labels.tasks import Task
 from activelabel.training.models.store import ModelStore
 from activelabel.web.api.workspace import history
+from activelabel.web.api.workspace import projects as projects_api
 from activelabel.web.core import project_overview
 from activelabel.workspace.tasks_store import TaskStore
 
@@ -703,6 +704,33 @@ def test_rename_refuses_a_taken_unknown_or_empty_name(tmp_path):
     assert empty.status_code == 400 and empty.json()["code"] == "class_name_empty"
     case = client.post("/api/projects/1/classes/rename", json={"old": "cat", "new": "Cat"})
     assert case.status_code == 200 and case.json()["classes"] == ["Cat", "dog"]
+
+
+def test_two_renames_at_once_cannot_give_two_classes_one_name(tmp_path, monkeypatch):
+    """Both renames found the name free before either renamed: cat and dog became one class silently."""
+    client, _, _ = _project(tmp_path)
+    renaming, go_on, errors, answers = threading.Event(), threading.Event(), [], []
+    real = projects_api.rename_project_classes
+
+    def paused(*args):
+        PausesHere(renaming, go_on)()
+        real(*args)
+
+    monkeypatch.setattr(projects_api, "rename_project_classes", paused)
+    first = start(
+        lambda: client.post("/api/projects/1/classes/rename", json={"old": "cat", "new": "owl"}), errors
+    )
+    assert renaming.wait(5)
+    monkeypatch.setattr(projects_api, "rename_project_classes", real)
+    rename_dog = {"old": "dog", "new": "owl"}
+    second = start_blocked(
+        lambda: answers.append(client.post("/api/projects/1/classes/rename", json=rename_dog)), errors
+    )
+    go_on.set()
+    first.join(5)
+    second.join(5)
+    assert not errors and answers[0].status_code == 409 and answers[0].json()["code"] == "class_exists"
+    assert client.get("/api/projects/1").json()["classes"] == ["owl", "dog"]
 
 
 def test_the_summary_counts_the_images_of_each_class(tmp_path):
