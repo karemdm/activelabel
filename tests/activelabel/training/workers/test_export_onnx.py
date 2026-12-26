@@ -226,6 +226,27 @@ def test_an_ultralytics_onnx_file_loses_its_local_paths_and_gets_the_classes(mod
     }
 
 
+def test_an_ultralytics_torchscript_file_gets_the_activelabel_metadata_without_local_paths(module, tmp_path):
+    torch = module.torch
+    path = tmp_path / "model.part"
+    config = {
+        "description": "Ultralytics YOLO26n model trained on C:\\Users\\someone\\AppData\\tmp\\data.yaml",
+        "names": {"0": "a"},
+        "args": {"data": "/home/someone/run/data.yaml"},
+        "imgsz": [320, 320],
+    }
+    torch.jit.save(
+        torch.jit.script(torch.nn.Identity()), str(path), _extra_files={"config.txt": json.dumps(config)}
+    )
+    module.clean_ultralytics_torchscript(path, {"resize": "letterbox", "classes": '["a"]'}, [str(tmp_path)])
+    extra = {"config.txt": "", "activelabel.json": ""}
+    loaded = torch.jit.load(str(path), _extra_files=extra)
+    assert json.loads(extra["activelabel.json"]) == {"resize": "letterbox", "classes": '["a"]'}
+    kept = json.loads(extra["config.txt"])
+    assert kept == {"description": module.ULTRALYTICS_DESCRIPTION, "names": {"0": "a"}, "imgsz": [320, 320]}
+    assert float(loaded(torch.ones(2)).sum()) == 2.0
+
+
 def test_emit_writes_one_json_line(module, capsys):
     module.emit("log", message="hi")
     assert capsys.readouterr().out.strip() == '{"event": "log", "message": "hi"}'
@@ -505,5 +526,8 @@ def test_ultralytics_models_are_exported_by_the_yolo_worker(module, tmp_path, mo
         b"yolo",
     )
     assert info["onnx_check"]["passed"] is True and info["onnx_ms"] == 4.2
+    tagged = []
+    monkeypatch.setattr(module, "clean_ultralytics_torchscript", lambda *args: tagged.append(args))
     module.export({**spec, "format": "torchscript", "output": str(tmp_path / "model.torchscript")})
     assert len(fake_check_onnx.calls) == 1, "a TorchScript file has no ONNX check"
+    assert tagged[0][1] == meta, "a TorchScript file gets the same metadata as the ONNX one"
