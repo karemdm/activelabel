@@ -89,7 +89,7 @@ test('cleanWarnings keeps the grouping warnings apart from a drift (#976)', () =
 test('warnText says which images of the previous version left and which new ones stay out (#975)', () => {
   const items = [{ key: 'train', label: 'Training', n: 5 }];
   const removed = { code: 'inherit_removed', version: 2, excluded: 1, unlabelled: 2, other: 0 };
-  assert.equal(warnText(removed, items), '3 images of version 2 left their parts: 1 excluded, 2 without annotations, 0 out of the chosen tasks.');
+  assert.equal(warnText(removed, items), '3 images of version 2 left their parts: 1 excluded, 2 without objects or not annotated, 0 out of the chosen tasks.');
   assert.equal(warnText(removed, items, true), '3 images of version 2 removed');
   assert.equal(warnText({ code: 'inherit_left_out', version: 4, images: 1 }, items, true), '1 new image left out');
   const kept = cleanWarnings([removed, { code: 'inherit_left_out', version: 4, images: 1 }], items).map((w) => w.code);
