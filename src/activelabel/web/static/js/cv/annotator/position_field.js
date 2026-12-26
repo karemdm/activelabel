@@ -1,5 +1,5 @@
 // @ts-check
-/* The position of the image in the floating bar (#1662): "4/20", where the number is a field that takes another one and
+/* The position of the image in the toolbar under the canvas (#1662): "4/20", where the number is a field that takes another one and
    Enter, to jump straight to an image of a long queue. Esc or leaving the field puts the position back. */
 import { el } from '../../shell/dom.js';
 import { num, t } from '../../shell/i18n.js';

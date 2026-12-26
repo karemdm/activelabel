@@ -25,7 +25,7 @@ export function queueOpenAtStart(medium, storage = undefined) {
 /**
  * Opens or closes the queue column and says so on its button.
  * @param {{element: HTMLElement}} queue The queue list.
- * @param {{setQueueOpen: (open: boolean) => void}} float The floating bar, whose button shows the state.
+ * @param {{setQueueOpen: (open: boolean) => void}} float The toolbar under the canvas, whose button shows the state.
  * @param {boolean} open Whether to open it.
  * @param {{remember?: boolean, storage?: import('../../shell/storage.js').Store}} [o] `remember`: keep the choice (a wide screen, by the person).
  */
@@ -41,7 +41,7 @@ export function setQueueOpen(queue, float, open, { remember = false, storage = u
  * Keeps the queue right when the window crosses the wide width: narrower, the queue would cover the canvas, so it
  * closes; wider again, it opens as the person left it on a wide screen.
  * @param {{element: HTMLElement}} queue The queue list.
- * @param {{setQueueOpen: (open: boolean) => void}} float The floating bar.
+ * @param {{setQueueOpen: (open: boolean) => void}} float The toolbar under the canvas.
  * @param {MediaQueryList|undefined} media The query of a narrower screen (MEDIUM_QUERY).
  * @param {import('../../shell/storage.js').Store} [storage] Where the choice is kept (default: localStorage).
  */
