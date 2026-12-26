@@ -5,7 +5,7 @@ import { MAX_MODEL_NOTE } from '../common/limits.js';
 import { api } from '../../shell/api.js';
 import { filePicker } from '../../shell/file_picker.js';
 import { openModal, dialogCancelButton } from '../../shell/dialogs.js';
-import { el, icon } from '../../shell/dom.js';
+import { el } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
 import { toast } from '../../shell/toast.js';
 
