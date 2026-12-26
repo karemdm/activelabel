@@ -187,7 +187,7 @@ function option(s, name) {
   el('kbd', { class: 'picker-key', 'aria-hidden': 'true' }, index < KEYED ? String(index + 1) : ''),
   el('span', { class: `picker-chip${dashed ? ' is-dashed' : ''}`, style: `--c: ${color}`, 'aria-hidden': 'true' }),
   el('span', { class: 'picker-name', translate: 'no' }, name),
-  el('span', { class: 'picker-count', 'aria-hidden': 'true' }, num(count)));
+  el('span', { class: 'picker-count', 'aria-hidden': 'true' }, t('picker.count', { n: num(count) })));   // "9 img", as in Continuous Learning
 }
 
 /**

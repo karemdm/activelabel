@@ -160,7 +160,7 @@ function build(root, project, queue, scope, back) {
   a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo'), redo: () => travel(a, 'redo'), onQueue: () => toggleQueue(a), goTo: (at) => goTo(a, at) });
   a.list = a.shapes ? createShapeList({ colorOf: (name) => classColour(project, name).color, onSelect: (place) => selectRow(a, place), onDelete: (place) => { a.shapes.select(place); if (a.shapes.removePose) a.shapes.removePose(); else a.shapes.remove(); }, onEye: (place, alone) => pressEye(a, place, alone), onEyeAll: () => a.view?.toggleHidden() }) : null;
   a.hide = a.list ? createShapeVisibility(a.list.element) : null;
-  const onAdvance = a.shapes ? undefined : (/** @type {boolean} */ on) => { a.advance = on; writeItem(ADVANCE_KEY, on ? 'on' : 'off'); };   // a class picked for a shape never moves on
+  const onAdvance = (/** @type {boolean} */ on) => { a.advance = on; writeItem(ADVANCE_KEY, on ? 'on' : 'off'); };   // a class picked for a shape never moves on; Mark as complete does
   a.panel = sidePanel({ picker: a.picker.element, advance: a.advance, onAdvance, shapes: a.list ?? undefined });
   a.panel.element.prepend(...[a.sam?.panel, a.brush?.panel].filter((x) => x !== undefined));   // the options of Segment by click and Brush head the side panel, leaving the image free
   a.notice = conflictNotice(() => reload(a));
@@ -262,7 +262,7 @@ function drawShapes(a) {
 
 /**
  * Marks the image now complete with no objects (Ctrl+Enter, the last button under the image): the empty list is
- * saved, the queue counts it as annotated, and the next image opens.
+ * saved, the queue counts it as annotated, and the next image opens when "go to the next image" is on.
  */
 function complete(a) {
   const item = a.items[a.at];
@@ -270,7 +270,7 @@ function complete(a) {
   item.reviewed = true;
   a.session.save(item.id, []);
   a.announce.textContent = t('annotator.announce_complete');
-  if (a.at < a.items.length - 1) { go(a, a.at + 1); return; }
+  if (a.advance && a.at < a.items.length - 1) { go(a, a.at + 1); return; }
   drawShapes(a);
   drawQueue(a);
 }

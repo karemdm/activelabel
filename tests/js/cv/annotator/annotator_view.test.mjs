@@ -195,6 +195,8 @@ test('#1419: the panel switches between Classes and Info and keeps the "next aft
   panel.setInfo([['File', 'a.png']]);
   assert.match(panel.element.querySelector('.annot-info').textContent, /Filea\.png/);
   const box = panel.element.querySelector('#annot-advance');
+  assert.equal(box.closest('[role="tabpanel"]'), null, 'the choice sits under the tabs, in every tab, as in Continuous Learning');
+  assert.equal(panel.element.lastElementChild, box.closest('label'));
   box.checked = false;
   box.dispatchEvent(new window.Event('change'));
   assert.deepEqual(choices, [false]);

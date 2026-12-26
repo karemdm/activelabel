@@ -105,6 +105,15 @@ export function listPath(projectId, scope, offset, limit = PAGE) {
 }
 
 /**
+ * The address that counts the images of a queue by state and by class (the facets of the image list), without
+ * reading its images: the review reads its counts there, as its own list holds only the images that wait.
+ * @param {number|string} projectId The project.
+ * @param {{task: number|null, job: number|null, round?: number|null, ids?: string[]}} scope The queue.
+ * @returns {string} The API path (one image asked, with `facets`).
+ */
+export const facetsPath = (projectId, scope) => `${listPath(projectId, scope, 0, 1)}&facets=true`;
+
+/**
  * Whether an image is annotated: it has a confirmed label, or it was reviewed and has no objects (#2720), and
  * nothing is left to review. The image list gives `classes` from the ground truth only, and an image with a
  * pre-annotation still waiting is not annotated, even when some of its labels were accepted (#1806).

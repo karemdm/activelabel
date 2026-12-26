@@ -242,6 +242,7 @@ test('#1423: in detection the boxes are edited: a class key changes the selected
 });
 
 test('#1669: the strip over the image says its state; Ctrl+Enter and the last button mark an image with no objects complete (the empty list saved) and open the next', async () => {
+  localStorage.removeItem(ADVANCE_KEY);   // "go to the next image" on, as by default
   const items = ITEMS.map((i) => ({ ...i }));
   const server = serve({ id: 5, name: 'Boxes', task: 'detection', classes: ['cat', 'dog'] }, items);
   server.labels.c = { labels: [{ label: 'cat', bbox: [0.1, 0.1, 0.3, 0.3], score: 0.4, model: 'm1' }], revision: 'r0' };
@@ -274,6 +275,26 @@ test('#1669: the strip over the image says its state; Ctrl+Enter and the last bu
   assert.equal(strip.dataset.state, 'done');
   assert.equal(done.textContent, 'Complete');
   assert.equal(done.disabled, true);
+  screen.keys.destroy();
+});
+
+test('the "next image" choice is offered for every type: turned off, Mark as complete stays on the image', async () => {
+  const items = ITEMS.map((i) => ({ ...i }));
+  const server = serve({ id: 5, name: 'Boxes', task: 'detection', classes: ['cat', 'dog'] }, items);
+  history.replaceState(null, '', '/projects/5/annotate?task=2&job=1');
+  const root = mount();
+  const screen = await initAnnotator();
+  await settle();
+  const box = root.querySelector('#annot-advance');
+  assert.ok(box, 'detection has the choice too');
+  box.checked = false;
+  box.dispatchEvent(new window.Event('change'));
+  root.querySelector('.annot-complete').click();
+  await settle();
+  assert.deepEqual(server.labels.a.labels, [], 'the image is saved complete');
+  assert.match(location.search, /image=a/, 'and stays on screen');
+  assert.equal(localStorage.getItem(ADVANCE_KEY), 'off');
+  localStorage.removeItem(ADVANCE_KEY);
   screen.keys.destroy();
 });
 

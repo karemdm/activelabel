@@ -193,3 +193,14 @@ test('#2489, #1669: the warning stays with the filters, the batch buttons stay t
   bar.setModels(['m2', 'm3'], origins);
   assert.equal(select.hidden, false);
 });
+
+test('the second tab of a classification review is named after its suggestions, not shapes; the origin has its tooltip', () => {
+  setMessages({ 'annotator.tab_classes': 'Classes', 'annotator.tab_shapes': 'Shapes', 'annotator.tab_info': 'Info', 'review.predictions': 'Suggestions', 'review.origin_version': 'version {version}' }, 'en');
+  const tabNames = (panel) => [...panel.element.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent.replace(/\d+$/, '').trim());
+  const shapes = v.predictionsPanel({ picker: document.createElement('div'), onSelect: () => {}, onAccept: () => {}, onReject: () => {} });
+  assert.deepEqual(tabNames(shapes), ['Classes', 'Shapes', 'Info']);
+  const classes = v.predictionsPanel({ picker: document.createElement('div'), onSelect: () => {}, onAccept: () => {}, onReject: () => {}, classification: true });
+  assert.deepEqual(tabNames(classes), ['Classes', 'Suggestions', 'Info']);
+  classes.render([{ label: 'cat', score: 0.9, model: 'm1' }], ['cat'], 0.5, null, {}, { m1: { number: 1, arch: 'mobilenet', version: 1 } });
+  assert.equal(classes.element.querySelector('.review-row-origin').title, 'm1 · mobilenet · version 1');
+});

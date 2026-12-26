@@ -20,7 +20,7 @@ import { onLanguage } from '../shell/language.js';
 import { toast, toastError } from '../shell/toast.js';
 import { createClassPicker, readRecent, rememberClass } from '../cv/annotator/class_picker.js';
 import { createLabelCanvas } from '../cv/annotator/label_canvas.js';
-import { backPath, placeFor, queueScope, stepTo, withImage, withScope } from '../cv/annotator/annotator_queue.js';
+import { backPath, facetsPath, placeFor, queueScope, stepTo, withImage, withScope } from '../cv/annotator/annotator_queue.js';
 import { createSession } from '../cv/annotator/annotator_session.js';
 import { endBindings, followWidth, historyBindings, queueOpenAtStart, setQueueOpen, stepBindings, viewBindings, zoomBindings } from '../cv/annotator/annotator_layout.js';
 import { mountFullscreen } from '../cv/annotator/fullscreen.js';
@@ -96,7 +96,7 @@ function build(root, project, review, scope, back) {
   a.top.element.append(el('div', { class: 'annot-chipline' }, a.chips.element, a.bar.element));   // the filters on the line of the chips, as in Continuous Learning
   if (project.task === 'segmentation') addSam(a);
   a.decide = decisionBar({ onReject: () => decide(a, 'reject'), onChange: () => setChanging(a, !a.changing), onAccept: () => decide(a, 'accept'), onRefine: a.sam ? () => toggleSam(a, !a.sam.state.on) : undefined });
-  a.panel = predictionsPanel({ picker: a.picker.element, onSelect: (place) => { a.selected = place; draw(a); }, onAccept: (place) => decide(a, 'accept', { places: [place] }), onReject: (place) => decide(a, 'reject', { places: [place] }) });
+  a.panel = predictionsPanel({ picker: a.picker.element, onSelect: (place) => { a.selected = place; draw(a); }, onAccept: (place) => decide(a, 'accept', { places: [place] }), onReject: (place) => decide(a, 'reject', { places: [place] }), classification: project.task === 'classification' });
   if (a.sam) a.panel.element.prepend(a.sam.panel);   // the options of Segment by click head the side panel, leaving the image free
   a.notice = conflictNotice(() => reload(a));
   a.endCleared = el('p', { hidden: true });
@@ -116,7 +116,24 @@ function build(root, project, review, scope, back) {
   const first = scope.image ? a.items.findIndex((i) => i.id === scope.image) : -1;
   go(a, first >= 0 ? first : 0);
   loadRest(a);
+  refreshFacets(a);
   return a;
+}
+
+/**
+ * Reads how many images of the queue each class has (the facets of the image list), for the counts of the Classes
+ * tab, as the annotate screen shows them; a failed read keeps the counts as they were.
+ * @param {any} a The state of the screen.
+ * @returns {Promise<void>} Once shown.
+ */
+async function refreshFacets(a) {
+  const asked = (a.facetsAsked = (a.facetsAsked || 0) + 1);
+  try {
+    const data = await api('GET', facetsPath(a.project.id, a.scope));
+    if (asked !== a.facetsAsked) return;
+    a.facets = data.facets;
+    a.picker.setCounts(data.facets?.classes ?? {});
+  } catch { /* the counts stay as they were */ }
 }
 
 /**
@@ -436,6 +453,7 @@ async function reloadQueue(a, scope) {
   a.failed.clear();
   a.top.setScope(scope);
   refreshUnsent(a);
+  refreshFacets(a);
   if (!a.items.length) { a.loads += 1; a.bar.setLoaded(0, 0); a.labels = []; a.canvas.clear(); draw(a); drawQueue(a); a.end.hidden = false; return; }
   loadRest(a);
   await go(a, 0);
@@ -464,6 +482,7 @@ function onSaved(a, id, data) {
   if (item) track(a, item, data.labels);
   a.failed.delete(id);
   refreshUnsent(a);
+  refreshFacets(a);
   if (a.items[a.at]?.id === id) { a.labels = data.labels; draw(a); a.end.hidden = a.items[a.at].pending > 0 || nextPending(a.items, a.at) >= 0; }   // an undo at the end of the queue brings a suggestion back
   a.float.setUndo(a.session.canUndo(), a.session.canRedo());
   drawQueue(a);

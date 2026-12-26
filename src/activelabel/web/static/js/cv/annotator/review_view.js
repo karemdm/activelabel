@@ -157,10 +157,11 @@ export function decisionBar(o) {
 /**
  * The panel of the screen, with the tabs of the annotate screen as in Continuous Learning (#1669): Classes (the
  * picker: a class picked gives it to the suggestion, as Change class), Shapes (the suggestions of the image, with
- * their count) and Info. Change class (C) opens the Classes tab.
+ * their count; named Suggestions in a classification project, whose suggestions are classes, not shapes) and Info.
+ * Change class (C) opens the Classes tab.
  * @param {{picker: HTMLElement, onSelect: (place: number|null) => void, onAccept: (place: number) => void,
- *   onReject: (place: number) => void}} o The picker element and what a row and its buttons do (a place is the place
- *   of the label in the image).
+ *   onReject: (place: number) => void, classification?: boolean}} o The picker element, what a row and its buttons do
+ *   (a place is the place of the label in the image) and whether the project gives one class per image.
  * @returns {{element: HTMLElement, render: (labels: import('./review_queue.js').ReviewLabel[], classes: string[],
  *   threshold: number, selected: number|null, colors?: Record<string, string>, origins?: Record<string, {arch?: string, version?: number|null}>) => void, clear: () => void, setChanging: (on: boolean) => void,
  *   setInfo: (rows: Array<[string, string]>) => void}} The panel and its updates (`clear` shows "Loading…" until the next `render`).
@@ -177,7 +178,7 @@ export function predictionsPanel(o) {
   let count = 0;
   const tabs = createPanelTabs({ start: 'shapes', tabs: [
     { id: 'classes', text: 'annotator.tab_classes', panel: classes },
-    { id: 'shapes', text: 'annotator.tab_shapes', panel: shapes, count: () => count },
+    { id: 'shapes', text: o.classification ? 'review.predictions' : 'annotator.tab_shapes', panel: shapes, count: () => count },
     { id: 'info', text: 'annotator.tab_info', panel: facts },
   ] });
   const element = el('aside', { class: 'annot-panel review-panel', 'aria-label': t('review.panel') }, tabs.element, classes, shapes, facts);
@@ -197,7 +198,7 @@ export function predictionsPanel(o) {
           el('button', { type: 'button', class: 'review-row-main', 'aria-pressed': String(i === selected), onclick: () => o.onSelect(i === selected ? null : i) },
             el('span', { class: 'picker-chip', style: `--c: ${color}`, 'aria-hidden': 'true' }), el('span', { class: 'review-row-name' }, lb.label),
             el('span', { class: 'review-row-score' }, waiting ? scoreText(lb.score) : t('review.accepted')),
-            waiting && lb.model ? el('span', { class: 'review-row-origin muted' }, originText(origins, lb.model)) : null),
+            waiting && lb.model ? el('span', { class: 'review-row-origin muted', title: originText(origins, lb.model) }, originText(origins, lb.model)) : null),
           waiting ? el('span', { class: 'review-row-act' },
             el('button', { type: 'button', class: 'icon-btn small', 'aria-label': t('review.reject_row', named), title: t('review.reject'), onclick: () => o.onReject(i) }, '✕'),
             el('button', { type: 'button', class: 'icon-btn small', 'aria-label': t('review.accept_row', named), title: t('review.accept'), onclick: () => o.onAccept(i) }, '✓')) : null);
