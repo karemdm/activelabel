@@ -77,6 +77,11 @@ test('errorParams names known ids in the interface language', () => {
   assert.equal(en.errorParams({ runs: 3 }).runs, '#3');   // as the screens name the runs (#1772)
 });
 
+test('an augmentation a warning names is shown by its label on the training form', () => {
+  assert.equal(pt.errorParams({ technique: 'blur' }).technique, messages('pt')['tr.aug.blur']);
+  assert.equal(en.errorParams({ technique: 'blur' }).technique, messages('en')['tr.aug.blur']);
+});
+
 test('#1775: an error that names only the first runs says that more are left out', () => {
   assert.equal(en.errorParams({ runs: [1, 2], count: 2 }).runs, '#1, #2');
   assert.equal(en.errorParams({ runs: [1, 2], count: 301 }).runs, '#1, #2, …');

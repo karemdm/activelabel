@@ -13,6 +13,7 @@ const ERROR_PARAMS = {
   file: (file) => file || t('error.this_file'),
   job: (kind) => tr(`job.kind.${kind}`, kind),   // the job that holds the queue (busy_training)
   what: (what) => tr(`error.what.${what}`, what),
+  technique: (name) => tr(`tr.aug.${name}`, name),   // an augmentation, by its label on the training form
 };
 
 /** Adds the ways to name error params that need names the API layer does not know (tasks, tools...). */
