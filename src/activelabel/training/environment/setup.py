@@ -40,8 +40,9 @@ from activelabel.training.environment.packages import (
 )
 from activelabel.training.environment.shell import IS_WINDOWS, CheckFn, capture, remove_tree, run_logged
 
-#: The troubleshooting guide (in the repository), named in the errors of the environment.
-TROUBLESHOOTING_GUIDE = "docs/TROUBLESHOOTING.md"
+#: The troubleshooting guide, named in the errors of the environment: an address, because the wheel of a
+#: release does not carry the ``docs`` folder.
+TROUBLESHOOTING_GUIDE = "https://github.com/karemdm/activelabel/blob/main/docs/TROUBLESHOOTING.md"
 MAX_PATH_LENGTH = 90  # longer environment paths break the 260-character limit on Windows
 
 #: Ends with code 0 when the Python of the environment finds pip (without importing it).
@@ -256,16 +257,20 @@ class TrainingEnvironment:
 
     # -- changes ---------------------------------------------------------
 
-    def _fail(self, what: str) -> TrainingEnvError:
+    def _fail(self, code: str, what: str, **params: Any) -> TrainingEnvError:
         """Build the error for a failed step, pointing to the install log.
 
         Args:
-            what: what failed.
+            code: ``train_env_create_failed`` or ``train_env_install_failed`` (translated by the interface).
+            what: what failed, in English, for the API and the logs.
+            **params: the values the translated text names (besides ``log``, the install log).
 
         Returns:
             The error to raise.
         """
-        return TrainingEnvError(f"{what}. Details in {self.log}. Help: {TROUBLESHOOTING_GUIDE}")
+        return TrainingEnvError(
+            f"{what}. Details in {self.log}. Help: {TROUBLESHOOTING_GUIDE}", code, log=str(self.log), **params
+        )
 
     def _too_long(self) -> TrainingEnvError:
         """The error of an environment folder too long for Windows (#991).
@@ -333,7 +338,7 @@ class TrainingEnvironment:
             raise
         if not created:
             remove_tree(self.path)
-            raise self._fail("Could not create the training environment")
+            raise self._fail("train_env_create_failed", "Could not create the training environment")
 
     def offline_wheels(self) -> Path | None:
         """The folder pip installs from when the offline mode is on (``ACTIVELABEL_OFFLINE``, #891).
@@ -403,7 +408,11 @@ class TrainingEnvironment:
                 raise (
                     self._too_long()
                     if self._long_path_in_log()
-                    else self._fail(f"Could not install {', '.join(todo)}")
+                    else self._fail(
+                        "train_env_install_failed",
+                        f"Could not install {', '.join(todo)}",
+                        packages=", ".join(todo),
+                    )
                 )
         return self.installed()
 
