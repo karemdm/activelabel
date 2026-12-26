@@ -238,6 +238,19 @@ def test_thumbnail_cached_and_regenerated(manifest, tmp_path):
     assert thumbnail(manifest, record).exists()
 
 
+def test_thumbnail_of_a_big_rotated_jpeg_keeps_orientation_and_colour(manifest, tmp_path):
+    """A JPEG decoded at reduced scale (draft) keeps the EXIF turn, the 256 px side and the colour."""
+    exif = Image.Exif()
+    exif[0x0112] = 6  # rotate 90°: the 2000x1000 photo shows as 1000x2000
+    buffer = io.BytesIO()
+    Image.new("RGB", (2000, 1000), (200, 30, 30)).save(buffer, format="JPEG", quality=90, exif=exif)
+    ingest_files(manifest, [("big.jpg", io.BytesIO(buffer.getvalue()))])
+    with Image.open(thumbnail(manifest, manifest.all()[0])) as thumb:
+        assert thumb.size == (128, 256)
+        red, green, blue = thumb.getpixel((64, 128))
+    assert abs(red - 200) < 12 and green < 45 and blue < 45
+
+
 def _flaky_replace(real_replace, failures, src, dst):
     """``os.replace`` that fails twice, as Windows does for a file in use, then works."""
     if len(failures) < 2:
