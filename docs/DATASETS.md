@@ -60,7 +60,8 @@ warnings. Nothing is saved until the person confirms.
   still loses its direct neighbours); the longest time between two frames of the video that curation
   found to be near duplicates; but no more than a tenth of the video's duration (unless `gap_seconds`
   asks for more). `gap_seconds: 0` turns the gap off. Time is `ImageRecord.time`, or `frame / fps`; if
-  a frame of the video has neither, that video has no gap. The distance is inclusive. Between folds
+  a frame of the video has neither, its gap is one frame in frame order (the frames directly next to a
+  protected segment are left out; `gap_seconds` stays 0). The distance is inclusive. Between folds
   there is no gap. Left-out frames are counted per video and in `stats.gap`.
 - **Residual leakage**: segments of one video are in training and in validation/test even with the
   gap: the scene, the objects and the light are the same, so the scores measure frames of videos the

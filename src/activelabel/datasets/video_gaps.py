@@ -95,8 +95,12 @@ def gap_ids(
     protected: set[str],
     droppable: set[str],
     seconds: dict[str, float],
+    by_order: set[str] | frozenset[str] = frozenset(),
 ) -> dict[str, set[str]]:
-    """Per video, the droppable frames within its gap of a protected frame (needs every frame's time).
+    """Per video, the droppable frames within its gap of a protected frame.
+
+    The gap is measured in seconds when every frame has a time; a video in ``by_order`` (frames without a
+    time) loses the droppable frames directly next to a protected one in frame order (a gap of one frame).
 
     Args:
         frames_of: video id -> its candidate frames.
@@ -104,12 +108,24 @@ def gap_ids(
         protected: frames that keep their neighborhood (val/test).
         droppable: frames that may be left out (train or the folds).
         seconds: video id -> its safety gap in seconds (absent, 0 or less = no frame is dropped).
+        by_order: videos whose gap is one frame in frame order, because a frame has no time.
 
     Returns:
-        Video id -> the frames to leave out; videos with none, or with a frame of unknown time, are absent.
+        Video id -> the frames to leave out; videos with none are absent.
     """
     out: dict[str, set[str]] = {}
     for video, ids in frames_of.items():
+        if video in by_order:
+            near_frames = {
+                ids[j]
+                for n, i in enumerate(ids)
+                if i in protected
+                for j in (n - 1, n + 1)
+                if 0 <= j < len(ids) and ids[j] in droppable and ids[j] not in protected
+            }
+            if near_frames:
+                out[video] = near_frames
+            continue
         if seconds.get(video, 0.0) <= 0:
             continue
         at: dict[str, float] = {}
@@ -155,7 +171,8 @@ def find_video_gaps(
         seconds: the requested gap.
 
     Returns:
-        Video id -> its gap (0 for a video with a frame of unknown time: no frame is dropped there).
+        Video id -> its gap (0 for a video with a frame of unknown time: it gets a gap of one frame instead,
+        see :func:`gap_ids`).
     """
     out: dict[str, float] = {}
     for video, ids in frames_of.items():

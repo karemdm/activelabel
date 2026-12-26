@@ -680,7 +680,8 @@ def _gap(
 ) -> tuple[dict[str, set[str]], dict[str, Any]]:
     """The frames of cut videos left out next to a segment of a more protected part.
 
-    Train (or the folds) loses its frames near val and test, and val near test.
+    Train (or the folds) loses its frames near val and test, and val near test. A video whose frames have no
+    time loses the frames directly next to a segment of a more protected part (one frame, in frame order).
 
     Args:
         final: the attempt kept.
@@ -696,9 +697,12 @@ def _gap(
     cut_frames = {v: frames_of[v] for v in final.split}
     times = {i: seconds_in_video(manifest[i], fps) for ids in cut_frames.values() for i in ids}
     gaps = find_video_gaps(cut_frames, times, duplicate_of, gap_seconds)
+    by_order = {  # no time for some frame: the gap is one frame in frame order
+        v for v, ids in cut_frames.items() if gap_seconds > 0 and any(times[i] is None for i in ids)
+    }
     gap: dict[str, set[str]] = {}
     for kept, losing in _guards(final):
-        for video, near in gap_ids(cut_frames, times, kept, losing, gaps).items():
+        for video, near in gap_ids(cut_frames, times, kept, losing, gaps, by_order).items():
             gap.setdefault(video, set()).update(near)
     return gap, gaps
 

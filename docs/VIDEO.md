@@ -74,7 +74,7 @@ frames next to a test segment) within a **safety gap** are left out of the versi
 default; it is sized per video: at least the minimum seconds asked (0.5 s by default), grown to one frame
 interval and to the longest time between two frames of the video that curation found to be near duplicates, but
 at most a tenth of the video's duration. It is measured with each frame's `time`, or `frame` divided by the
-video's FPS, so a video whose frames have neither gets no gap. The preview and the version card report each cut
+video's FPS, so a video whose frames have neither gets a gap of one frame, by frame order. The preview and the version card report each cut
 video (number of segments, frames left out, gap used) and warn that the scores may be optimistic, because
 segments of one video are on both sides (`video_parts_shared`). To measure how the model does on new videos,
 record more videos and use *Always keep whole*.
