@@ -18,7 +18,7 @@ test('the interval belongs to its metric; a result without one has none', () => 
 });
 
 test('the texts in Portuguese, with the decimal comma', () => {
-  assert.equal(ciText(CI), 'IC 95 %: 0,610–0,700');
+  assert.equal(ciText(CI), 'IC 95%: 0,610–0,700');
   assert.match(ciNote(CI), /^Intervalo de confiança por bootstrap: as 30 imagens de teste sorteadas de novo 200 vezes/);
   assert.doesNotMatch(ciNote(CI), /descartad/);
   assert.match(ciNote({ ...CI, discarded: 1 }), /1 sorteio sem alguma das classes \(ou alvos\) do teste foi descartado\.$/);

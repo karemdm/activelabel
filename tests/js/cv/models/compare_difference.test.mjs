@@ -31,7 +31,7 @@ test('differenceText: no clear difference, with the interval and McNemar, in pt 
   assert.equal(said.kind, 'none');
   assert.equal(said.verdict, '#2 e #1: sem diferença clara com estas imagens.');
   assert.deepEqual(said.details, [
-    'Diferença (Acurácia, #2 − #1): 0,000 (IC 95 %: −0,375 a +0,375).',
+    'Diferença (Acurácia, #2 − #1): 0,000 (IC 95%: −0,375 a +0,375).',
     'Imagens que só #2 acertou: 1; só #1: 1. Teste de McNemar: p = 1,000.',
   ]);
   setMessages(en, 'en');
