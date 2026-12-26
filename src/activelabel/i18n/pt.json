@@ -2418,7 +2418,7 @@
   "md.sha256": "SHA-256 {hash}",
   "md.export_queued": "Exportação {format} na fila",
   "md.exporting": "Exportando {format}…",
-  "md.export_later": "Estes modelos não podem ser exportados",
+  "md.export_none": "ONNX e TorchScript não estão disponíveis para este tipo de modelo.",
   "md.retry_export": "{format} · exportar de novo",
   "md.export_as": "{format} · exportar",
   "md.export_queued_at": "Exportação {format} na fila (n.º {n})",

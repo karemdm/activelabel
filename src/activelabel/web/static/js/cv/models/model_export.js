@@ -166,7 +166,7 @@ function exportBlock(state, m, fmt) {
  */
 export function exportBlocks(state, m) {
   const formats = exportFormats(state, m);
-  if (!formats.length) return [el('span', { class: 'muted md-export' }, t('md.export_later'))];
+  if (!formats.length) return [el('span', { class: 'muted md-export' }, t('md.export_none'))];
   return /** @type {HTMLElement[]} */ (formats.map((fmt) => exportBlock(state, m, fmt)).filter(Boolean));
 }
 
