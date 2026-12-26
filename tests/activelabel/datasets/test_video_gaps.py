@@ -18,7 +18,7 @@ from dataset_cases import (
 )
 
 from activelabel.core.storage import write_json
-from activelabel.datasets.video_gaps import video_meta
+from activelabel.datasets.video_gaps import gap_ids, video_meta
 from activelabel.images.curation_record import curation_path
 from activelabel.workspace.tasks_store import ImageTask
 
@@ -90,11 +90,27 @@ def test_gap_frames_are_left_out_and_counted(tmp_path):
     )  # 0 = off: no frame dropped
 
 
-def test_gap_seconds_is_zero_when_frames_have_no_time(tmp_path):
-    pdir, project = video_case(tmp_path, fps=None)  # frames without time: no gap can be measured
+def test_frames_without_time_get_a_gap_of_one_frame_in_frame_order(tmp_path):
+    pdir, project = video_case(tmp_path, fps=None)  # frames without time: the gap is one frame, by order
     p = plan(pdir, project, gap_seconds=1.0)
     (video,) = p.videos
-    assert video["split"] and video["gap"] == 0 and video["gap_seconds"] == 0.0
+    assert video["split"] and video["gap_seconds"] == 0.0 and video["gap"] > 0
+    where = part_of(p)
+    frames = {k: f"f{k:02d}" for k in range(50)}
+    protected = [n for n, i in frames.items() if where.get(i) in ("val", "test")]
+    for n, i in frames.items():  # no train frame directly next to a val/test frame
+        if where.get(i) == "train":
+            assert all(abs(n - m) > 1 for m in protected)
+    assert len({i for i in frames.values() if i not in where}) == video["gap"] == p.stats["gap"]
+    assert any(w["code"] == "video_parts_shared" for w in p.warnings)  # still the same scene on both sides
+    off = plan(pdir, project, gap_seconds=0)
+    assert off.videos[0]["gap"] == 0 and sum(off.sizes().values()) == 52
+
+
+def test_gap_ids_by_order_drops_only_droppable_neighbours():
+    ids = [f"f{k}" for k in range(6)]
+    out = gap_ids({"v": ids}, {}, {"f2"}, {"f0", "f1", "f3", "f5"}, {}, {"v"})
+    assert out == {"v": {"f1", "f3"}}
 
 
 def test_whole_mode_keeps_the_video_together(tmp_path):
