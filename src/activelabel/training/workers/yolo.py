@@ -110,7 +110,9 @@ FROZEN_LAYERS = 10
 FINAL_LR_FRACTION = 0.01  # Ultralytics' default ``lrf``
 #: Ultralytics' nominal batch (``nbs``): it adds up the gradients of batches until about this many images.
 NOMINAL_BATCH = 64
-UNSUPPORTED_TECHNIQUES = ("blur", "grayscale")
+UNSUPPORTED_TECHNIQUES = ("blur", "grayscale", "trivialaugment", "mixup", "cutmix")
+#: Techniques Ultralytics' classification pipeline does not apply (it has no rotation or zoom out).
+UNSUPPORTED_CLASSIFY = ("rotation",)
 EXPORT_FORMATS = ("onnx", "torchscript")  # Ultralytics' names of the export formats ActiveLabel offers
 Scores = dict[str, Any]
 
@@ -182,13 +184,14 @@ def augmentation_args(
     Args:
         techniques: the resolved entries ``{"name", "params"}`` of the spec.
         mosaic: the model's ``mosaic`` option (four images in one).
-        task: ``detection``, ``instance`` or ``keypoints``.
+        task: ``detection``, ``instance``, ``keypoints`` or ``classification``.
         num_keypoints: points per object (pose).
 
     Returns:
         ``(args, flip_idx, unsupported)``: the ``train`` arguments, the left/right point permutation for the
         horizontal flip of a pose (``None`` for other tasks) and the names of techniques Ultralytics cannot
-        apply.
+        apply. A color change keeps its hue, saturation and brightness (Ultralytics has no contrast jitter).
+        Ultralytics' own classification extras (RandAugment, random erasing) are off unless chosen.
     """
     args: dict[str, Any] = {
         "hsv_h": 0.0,
@@ -204,6 +207,8 @@ def augmentation_args(
         "mixup": 0.0,
         "copy_paste": 0.0,
         "mosaic": 1.0 if mosaic else 0.0,
+        "auto_augment": None,
+        "erasing": 0.0,
     }
     flip_idx = list(range(num_keypoints)) if task == "keypoints" else None
     unsupported: list[str] = []
@@ -216,18 +221,24 @@ def augmentation_args(
                     flip_idx[a], flip_idx[b] = b, a
         elif name == "vflip":
             args["flipud"] = float(params.get("p", 0.5))
-        elif name == "rotation":
+        elif name == "rotation" and task != "classification":
             args["degrees"] = float(params.get("degrees", 0.0))
         elif name == "scale_jitter":
             low, high = float(params.get("scale_min", 1.0)), float(params.get("scale_max", 1.0))
-            args["scale"] = max(1.0 - low, high - 1.0)  # Ultralytics zooms by a gain in [1 - s, 1 + s]
+            args["scale"] = (low, high) if (low, high) != (1.0, 1.0) else 0.0  # absolute zoom range
         elif name == "translate":
             args["translate"] = float(params.get("fraction", 0.0))
         elif name == "color_jitter":
             args["hsv_h"] = float(params.get("hue", 0.0))
             args["hsv_s"] = float(params.get("saturation", 0.0))
             args["hsv_v"] = float(params.get("brightness", 0.0))
-        elif name in UNSUPPORTED_TECHNIQUES:
+        elif name == "random_resized_crop":
+            args["scale"] = 1.0 - float(params.get("scale_min", 1.0))  # crop area in [1 - scale, 1]
+        elif name == "randaugment":
+            args["auto_augment"] = "randaugment"
+        elif name == "random_erasing":
+            args["erasing"] = float(params.get("p", 0.25))
+        elif name in UNSUPPORTED_TECHNIQUES or (task == "classification" and name in UNSUPPORTED_CLASSIFY):
             unsupported.append(name)
     return args, flip_idx, unsupported
 

@@ -185,8 +185,32 @@ def test_augmentation_args_follow_the_techniques(w):
     ]
     args, _, unsupported = w.augmentation_args(techniques, True, "detection", 0)
     assert (args["fliplr"], args["flipud"], args["degrees"], args["translate"]) == (0.3, 0.2, 12.0, 0.2)
-    assert args["scale"] == 0.5 and (args["hsv_h"], args["hsv_s"], args["hsv_v"]) == (0.1, 0.3, 0.4)
+    assert args["scale"] == (0.75, 1.5) and (args["hsv_h"], args["hsv_s"], args["hsv_v"]) == (0.1, 0.3, 0.4)
     assert args["mosaic"] == 1.0 and unsupported == ["blur", "grayscale"]
+
+
+def test_a_classifier_gets_only_the_augmentations_it_chose(w):
+    off, _, _ = w.augmentation_args([], False, "classification", 0)
+    # not Ultralytics' own extras
+    assert off["auto_augment"] is None and off["erasing"] == 0.0 and off["scale"] == 0.0
+    techniques = [
+        {"name": "random_resized_crop", "params": {"scale_min": 0.6}},
+        {"name": "randaugment", "params": {}},
+        {"name": "random_erasing", "params": {"p": 0.3}},
+        {"name": "rotation", "params": {"degrees": 15.0}},
+        {"name": "trivialaugment", "params": {}},
+        {"name": "mixup", "params": {}},
+    ]
+    args, _, unsupported = w.augmentation_args(techniques, False, "classification", 0)
+    assert args["scale"] == pytest.approx(0.4) and args["auto_augment"] == "randaugment"
+    assert args["erasing"] == 0.3
+    assert args["degrees"] == 0.0 and unsupported == ["rotation", "trivialaugment", "mixup"]
+
+
+def test_a_zoom_range_reaches_ultralytics_as_it_was_chosen(w):
+    zoom = [{"name": "scale_jitter", "params": {"scale_min": 1.0, "scale_max": 3.0}}]
+    # not 1 ± 2, which Ultralytics refuses (above 1)
+    assert w.augmentation_args(zoom, False, "detection", 0)[0]["scale"] == (1.0, 3.0)
 
 
 def test_pose_flip_pairs_become_the_flip_index(w):
