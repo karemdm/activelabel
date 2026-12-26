@@ -7,7 +7,7 @@ import { configFields } from './compare_config.js';
 import { evaluateControl, evaluationResult, evaluationStore, openApp } from './model_evaluation.js';
 import { offersMaps, openGradcam, rowState } from './model_gradcam.js';
 import { addModelMenu } from './model_add_menu.js';
-import { exportBlocks, exportFormats, exportMenu, exporting, onnxNote } from './model_export.js';
+import { exportBlocks, exportMenu, exporting, onnxNote } from './model_export.js';
 import { modelFullName } from './model_picker.js';
 import { openAddPublic, publicLicenceKey, publicStats } from './model_public.js';
 import { busyNumbers, keepModels, listFooter, modelsSearch, openAtFirst, pageOf, SEARCH_FROM } from './models_list.js';
