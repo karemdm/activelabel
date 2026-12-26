@@ -110,6 +110,17 @@ def test_unknown_image_and_project(tmp_path):
     assert save(client, "nope", [], revision="x").json()["code"] == "image_not_found"
 
 
+def test_a_score_that_is_not_a_number_is_refused_and_nothing_is_saved(tmp_path):
+    client, _, ids = setup(tmp_path)
+    revision = client.get(url(ids[0])).json()["revision"]
+    label = '{"label": "cat", "bbox": [0.1, 0.1, 0.3, 0.3], "score": NaN}'
+    body = f'{{"labels": [{label}], "revision": "{revision}"}}'
+    response = client.put(url(ids[0]), content=body, headers={"Content-Type": "application/json"})
+    assert response.status_code == 422 and response.json()["code"] == "validation_error"
+    assert client.get(url(ids[0])).json()["labels"] == []
+    assert client.get("/api/projects/1/review").status_code == 200
+
+
 def test_revision_changes_when_the_labels_change(tmp_path):
     client, _, ids = setup(tmp_path)
     first = client.get(url(ids[0])).json()["revision"]
