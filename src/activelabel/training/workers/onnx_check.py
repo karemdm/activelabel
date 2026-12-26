@@ -27,6 +27,7 @@ except ImportError:  # installed with the onnx export; reported in the check
 #: then boxes and keypoints in pixels of the input; labels must be equal.
 TOLERANCES = {
     "logits": 1e-2,
+    "values": 1e-2,
     "scores": 1e-2,
     "masks": 1e-2,
     "keypoints_scores": 1e-2,
@@ -35,7 +36,8 @@ TOLERANCES = {
     "labels": 0.0,
 }
 RUNS = 10
-NORMALISED = ("classification", "semantic")  # the graph takes normalized images; detectors take 0..1
+#: The graph takes normalized images; detectors take 0..1.
+NORMALISED = ("classification", "regression", "semantic")
 
 
 def picture(path: str | None, size: int, seed: int = 0) -> np.ndarray:
@@ -69,7 +71,8 @@ def model_input(task: str, pixels: np.ndarray, mean: list[float], std: list[floa
         std: Its standard deviation per channel.
 
     Returns:
-        ``1×3×S×S`` normalized for a classifier or a segmentation model, else the picture as it is.
+        ``1×3×S×S`` normalized for a classifier, a regression or a segmentation model, else the picture as
+        it is.
     """
     if task not in NORMALISED:
         return pixels

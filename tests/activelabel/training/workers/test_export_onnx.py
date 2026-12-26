@@ -126,9 +126,9 @@ def calibrate(model, torch):
     model.eval()
 
 
-def check_exports(module, ort, tmp_path, model, task, inputs, torch):
+def check_exports(module, ort, tmp_path, model, task, inputs, torch, checkpoint=None):
     """Export ``model`` to TorchScript and ONNX and compare both with PyTorch on ``inputs``."""
-    net, example, axes = module.graph_of(model, task, SIZE)
+    net, example, axes = module.graph_of(model, task, SIZE, checkpoint)
     meta = module.onnx_metadata({}, SIZE, "letterbox", task)
     names = module.OUTPUTS[task]
     detections = task in module.DETECTION_KINDS
@@ -170,7 +170,7 @@ def test_export_worker_key_check(module):
         module.check_keys(["head.weight"], [])
     with pytest.raises(ValueError, match="do not match"):
         module.check_keys([], ["extra.weight"])
-    assert module.KINDS == ("classification", "semantic", "detection", "instance", "keypoints")
+    assert module.KINDS == ("classification", "semantic", "regression", "detection", "instance", "keypoints")
 
 
 def test_metadata_and_input_of_each_kind(module):
@@ -237,8 +237,8 @@ def test_main_reports_a_bad_spec_as_an_error_event(module, tmp_path, capsys):
 
 
 def test_export_refuses_other_kinds_and_formats(module):
-    spec = {"task": "regression", "output": "x", "build": {"params": {}}}
-    with pytest.raises(ValueError, match="regression models is not available"):
+    spec = {"task": "anomaly", "output": "x", "build": {"params": {}}}
+    with pytest.raises(ValueError, match="anomaly models is not available"):
         module.export(spec)
     with pytest.raises(ValueError, match="Unknown export format"):
         module.export({**spec, "task": "detection", "format": "tflite"})
@@ -413,6 +413,43 @@ def test_a_classifier_exports_from_its_checkpoint(module, tmp_path):
     x = torch.rand(3, 3, 64, 64)
     with torch.no_grad():
         assert float((loaded(x) - model(x)).abs().max()) < TOLERANCE
+
+
+def test_a_regression_model_exports_its_values_in_the_units_of_the_targets(module, ort, tmp_path):
+    """#619: the graph gives each target's value, not the normalized output the network learned."""
+    regression = load_worker("regression")
+    torch = regression.torch
+    build = {
+        "model": "resnet18",
+        "family": "torchvision",
+        "classes": ["age", "size"],
+        "params": {"image_size": 64},
+    }
+    model = regression.build_model(build, False)[0].eval()
+    stats = {"target_mean": [40.0, 0.5], "target_std": [12.0, 0.1]}
+    save_checkpoint(
+        torch, model, tmp_path / "best.pt", image_size=64, mean=[0.5] * 3, std=[0.25] * 3, **stats
+    )
+    spec = {
+        "checkpoint": str(tmp_path / "best.pt"),
+        "output": str(tmp_path / "model.torchscript"),
+        "format": "torchscript",
+        "worker": regression.__name__,
+        "task": "regression",
+        "build": {**build, "start": "scratch"},
+    }
+    info = module.export(spec)
+    assert info["inputs"] == {"images": ["batch", "3", "64", "64"]} and info["outputs"] == ["values"]
+    loaded = torch.jit.load(spec["output"])
+    x = torch.rand(2, 3, 64, 64)
+    with torch.no_grad():
+        expected = model(x) * torch.tensor([12.0, 0.1]) + torch.tensor([40.0, 0.5])
+        assert float((loaded(x) - expected).abs().max()) < TOLERANCE
+    net, _, axes = module.graph_of(model, "regression", SIZE, stats)
+    assert axes == {"images": {0: "batch"}, "values": {0: "batch"}}
+    check_exports(
+        module, ort, tmp_path, net.inner, "regression", [torch.rand(1, 3, SIZE, SIZE)], torch, stats
+    )
 
 
 # -- Ultralytics ----------------------------------------

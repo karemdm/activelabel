@@ -152,7 +152,7 @@ class ParamSpec:
 #: Formats a saved model can be exported to (``training/workers/export_onnx.py``; YOLO by Ultralytics).
 EXPORT_FORMATS = ("onnx", "torchscript")
 #: Kinds of task whose saved models can be exported.
-EXPORT_KINDS = ("classification", "semantic", "detection", "instance", "keypoints")
+EXPORT_KINDS = ("classification", "regression", "semantic", "detection", "instance", "keypoints")
 
 
 #: Deep networks without batch normalization: with Adam or AdamW at 1e-3 they often settle on predicting one
@@ -251,7 +251,7 @@ class ModelSpec:
         """The formats a saved model of this kind can be exported to (docs/TRAINING.md, Export).
 
         Returns:
-            ``EXPORT_FORMATS`` for the kinds of ``EXPORT_KINDS``, else nothing (none for regression models).
+            ``EXPORT_FORMATS`` for the kinds of ``EXPORT_KINDS``, else nothing.
         """
         return EXPORT_FORMATS if self.task_kind in EXPORT_KINDS else ()
 

@@ -76,6 +76,9 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
     from regression_eval import add_test_ci, evaluation, selection_key  # type: ignore[no-redef]
 
 METRICS = ("rmse", "mae", "r2")
+#: The network of a regression model: a classifier with one output per target (``classes`` are the targets).
+#: The export (``export_onnx.load_network``) rebuilds a saved model by this name, as for the other workers.
+build_model = classification.build_model
 LOSSES = ("mse", "mae", "huber")
 
 

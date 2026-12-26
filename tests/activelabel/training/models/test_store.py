@@ -8,6 +8,7 @@ from runner_cases import FAKE_EXPORT_PARTIAL, composite, new_run, save_model
 from training_fakes import FAKE_WORKER, FakeEnv, finished, settled, tmp_dirs, wait_for
 
 from activelabel.datasets.store import DatasetStore
+from activelabel.training.catalog import types
 from activelabel.training.models.own_models import new_card
 from activelabel.training.models.store import (
     ModelError,
@@ -202,7 +203,7 @@ def test_torchscript_export_and_the_formats_on_the_card(models):
     )
 
 
-def test_detection_models_export_and_regression_ones_are_refused(models):
+def test_detection_and_regression_models_export_and_other_kinds_are_refused(models, monkeypatch):
     client, state, runner = models
     run = finished_run(state, runner)
     client.post("/api/projects/1/models", json={"run": run})
@@ -215,6 +216,8 @@ def test_detection_models_export_and_regression_ones_are_refused(models):
     assert spec["task"] == "instance" and spec["build"]["model"] == "maskrcnn_resnet50_fpn"
 
     store.update(1, model="reg_resnet18")
+    assert client.get("/api/projects/1/models/1").json()["export_formats"] == ["onnx", "torchscript"]
+    monkeypatch.setattr(types, "EXPORT_KINDS", ("classification",))  # a kind with no export
     assert client.get("/api/projects/1/models/1").json()["export_formats"] == []
     before = len(runner.environment.ensured)
     resp = client.post("/api/projects/1/models/1/export", json={"format": "onnx"})
@@ -223,13 +226,14 @@ def test_detection_models_export_and_regression_ones_are_refused(models):
     assert len(runner.environment.ensured) == before  # nothing queued, nothing installed
 
 
-def test_an_export_whose_model_became_unexportable_fails_in_its_job(models):
+def test_an_export_whose_model_became_unexportable_fails_in_its_job(models, monkeypatch):
     client, state, runner = models
     run = finished_run(state, runner)
     client.post("/api/projects/1/models", json={"run": run})
     store = ModelStore(state.store.dir(1))
     store.set_export(1, "onnx", status="queued")
     store.update(1, model="reg_resnet18")  # changed while the export waited
+    monkeypatch.setattr(types, "EXPORT_KINDS", ("classification",))  # to a kind with no export
     before = len(runner.environment.ensured)
     runner._export(1, 1, "onnx", NoProgress())
     failed = export_state(client, 1)

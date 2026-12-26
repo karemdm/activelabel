@@ -801,8 +801,8 @@ regression), which is then queued right after saving.
 - **Downloads**: the PyTorch weights (`.pt`, a dict with `state_dict`, `classes`, `model`, `family`,
   `image_size`, `resize` and, for classification and segmentation, `mean`/`std`).
 - **Export** (#326, #661): each model card has *Export ONNX* and *Export TorchScript* for classification,
-  semantic segmentation, detection, instance segmentation and keypoint models of every family (torchvision,
-  timm, smp, transformers, Ultralytics); regression models come later. The export is queued on the CPU lane of
+  regression, semantic segmentation, detection, instance segmentation and keypoint models of every family
+  (torchvision, timm, smp, transformers, Ultralytics). The export is queued on the CPU lane of
   the global queue; the `onnx` package is installed in the training environment on the first ONNX export
   (TorchScript needs only PyTorch). The network is rebuilt without its pretrained weights (a transformers
   model reads its configuration from the Hugging Face Hub, as in training), the saved weights are loaded and
@@ -815,12 +815,13 @@ regression), which is then queued right after saving.
     (`torch.jit.load(path, _extra_files={"activelabel.json": ""})`). PyTorch marks TorchScript as deprecated
     in favour of `torch.export`; it still loads and runs, and ONNX is the format for other runtimes.
   - **Input**: the photo is fitted to the S×S input of the training outside the graph, by the training's
-    resize policy (stretch, letterbox or centre crop, in the metadata). Classification and semantic
+    resize policy (stretch, letterbox or centre crop, in the metadata). Classification, regression and semantic
     segmentation take `images` (N×3×S×S, normalised with `mean` and `std`; the batch size is dynamic).
     Detection, instance and keypoint models take one image `image` (3×S×S, RGB values 0..1: the network
     normalises it).
-  - **Outputs**: classification `logits` (N×classes); semantic segmentation `logits` (N×(classes+1)×S×S,
-    class 0 is the background). Detectors: `boxes` (K×4, `x1, y1, x2, y2` in pixels of the S×S input),
+  - **Outputs**: classification `logits` (N×classes); regression `values` (N×targets, in the units of the
+    targets: the normalisation learned in training is undone inside the graph); semantic segmentation
+    `logits` (N×(classes+1)×S×S, class 0 is the background). Detectors: `boxes` (K×4, `x1, y1, x2, y2` in pixels of the S×S input),
     `labels` (K, int64, 1 is the first class), `scores` (K, best first); instance models add `masks`
     (K×1×S×S probabilities, inside above 0.5); keypoint models add `keypoints` (K×P×3: `x`, `y`,
     visibility) and `keypoints_scores` (K×P). K, the number of detections, is a dynamic axis: it changes with
@@ -1000,15 +1001,12 @@ To update the versions:
 
 Done: catalogue, training environment, runner, YOLO models in the training dialog after the licence is accepted, resume of a run, classification, detection, semantic segmentation,
 instance segmentation (Mask R-CNN) and keypoints (torchvision), grid search and all folds, the step 5 screen (Treinamento), and step 6
-(Modelos) with save, current model, comparison, download and ONNX and TorchScript export of every kind but
-regression.
+(Modelos) with save, current model, comparison, download and ONNX and TorchScript export of every kind.
 
 Pre-annotation works with classification, detection, keypoint, instance segmentation and semantic
 segmentation models (docs/PREANNOTATE.md).
 
-Regression models train (#619); their pre-annotation and export come next.
-
-Not yet: export of regression models.
+Regression models train (#619) and export to ONNX and TorchScript; their pre-annotation comes next.
 
 ## Image orientation
 
