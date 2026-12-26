@@ -262,7 +262,7 @@ test('a model card says which classes were renamed since training (#521)', async
 test('a model card offers each export format it has and downloads the finished ones (#326)', async () => {
   setMessages({
     'md.export_as': 'Export {format}', 'md.retry_export': 'Export {format} again', 'md.export_queued': '{format} export queued',
-    'md.exporting': 'Exporting {format}…', 'md.export_later': 'These models cannot be exported', 'tr.dataset_short': 'v{n}', 'md.from_run': 'run {n}', 'md.export_failed': '{format} failed: {error}',
+    'md.exporting': 'Exporting {format}…', 'md.export_none': 'These models cannot be exported', 'tr.dataset_short': 'v{n}', 'md.from_run': 'run {n}', 'md.export_failed': '{format} failed: {error}',
   }, 'en');
   const ctx = { project: { id: 5, task: 'detection' }, jobs: [], panels: {}, watchers: [], weightless: new Set() };
   const panel = modelsPanel({ ctx, projectId: 5, renderStepper: () => {}, showTab: () => {} });

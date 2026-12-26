@@ -136,7 +136,7 @@ export function saveModel(state, r, onSaved = null) {
     el('legend', null, t('md.formats')),
     el('p', { class: 'md-always' }, icon('check', 14), el('span', null, t('md.format_pt'))),
     el('label', { class: 'ds-check', for: 'md-onnx' }, onnx, el('span', null, t('md.format_onnx'))),
-    el('p', { class: 'hint' }, canOnnx ? t('md.format_onnx_help') : t('md.export_later')));
+    el('p', { class: 'hint' }, canOnnx ? t('md.format_onnx_help') : t('md.export_none')));
   const note = el('textarea', { id: 'md-note', rows: '2', maxlength: String(MAX_MODEL_NOTE), placeholder: t('md.note_placeholder') });
   const save = el('button', { type: 'submit', class: 'btn primary' }, icon('box', 16), t('md.save'));
   const dlg = el('dialog', { class: 'dialog', 'aria-labelledby': 'md-save-t' },
