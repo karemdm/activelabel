@@ -406,14 +406,15 @@ def _candidates(
     Args:
         project_dir: folder of the project.
         project: the project (its type and keypoint count).
-        options: the options of the version (``background``: keep images without labels).
+        options: the options of the version (``background``: keep the images marked as having no objects).
         tasks: the tasks of the project.
         wanted: ids of the chosen tasks.
         manifest: the images of the project, by id.
 
     Returns:
         The chosen image ids, the usable labels per image, the label problems (``unusable``, ``warnings``,
-        with ``unlabelled_left_out`` for the images of the chosen tasks without annotation that stay out and
+        with ``unlabelled_left_out`` for the images of the chosen tasks without annotation that stay out,
+        ``background_left_out`` for those marked as having no objects while the background is off and
         ``unreviewed_left_out`` for those with a pre-annotation still to review)
         and the ids to place.
 
@@ -436,15 +437,20 @@ def _candidates(
         project.task, {i: people[i] for i in chosen if people.get(i)}, project.keypoint_count()
     )
     waiting = {i for i in chosen if i in every and i not in people}  # never background: objects not reviewed
-    candidates = [
-        i for i in chosen if labels.get(i) or (options.background and not people.get(i) and i not in waiting)
-    ]
+    # marked as having no objects: the background images
+    empty = {i for i in chosen if i in people and not people[i]}
+    candidates = [i for i in chosen if labels.get(i) or (options.background and i in empty)]
     if project.task in (Task.CLASSIFICATION, Task.REGRESSION):  # labeled images only: no background images
         candidates = [i for i in candidates if labels.get(i)]
     placed = set(candidates)
-    bare = sum(1 for i in chosen if not people.get(i) and i not in placed and i not in waiting)
+    background_out = len(empty - placed) if project.task not in (Task.CLASSIFICATION, Task.REGRESSION) else 0
+    bare = (
+        sum(1 for i in chosen if not people.get(i) and i not in placed and i not in waiting) - background_out
+    )
     if bare and candidates:  # images of the chosen tasks nobody annotated: said, not silently dropped (#1771)
         problems["warnings"].append({"code": "unlabelled_left_out", "images": bare})
+    if background_out and candidates:  # out only because the background switch is off
+        problems["warnings"].append({"code": "background_left_out", "images": background_out})
     if waiting and candidates:
         problems["warnings"].append({"code": "unreviewed_left_out", "images": len(waiting)})
     if candidates:

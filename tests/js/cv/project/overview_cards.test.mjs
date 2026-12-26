@@ -13,7 +13,7 @@ const { CARD_ROWS, activityCard, classBars, curationCard, curvePoints, healthCar
 setMessages({
   'ovc.health': 'Data health', 'ovc.open_images': 'Open images', 'ovc.health_none': 'No active images yet.',
   'ovc.annotated': 'Annotated images', 'ovc.without_other': '{n} without annotations', 'ovc.without_one': '{n} without annotations', 'ovc.coverage': 'Coverage',
-  'ovc.to_review_one': '{n} to review', 'ovc.to_review_other': '{n} to review', 'status.empty_other': '{n} without objects', 'status.empty_one': '{n} without objects', 'ovc.classes': 'Classes', 'ovc.with_images_other': '{n} with images',
+  'ovc.to_review_one': '{n} to review', 'ovc.to_review_other': '{n} to review', 'ovc.empty_other': '{n} without objects, counted as annotated', 'ovc.empty_one': '{n} without objects, counted as annotated', 'ovc.classes': 'Classes', 'ovc.with_images_other': '{n} with images',
   'ovc.objects': 'Objects', 'ovc.per_image': '{n} per annotated image', 'ovc.rarest': 'Rarest class', 'ovc.rarest_tied': 'Rarest classes', 'ovc.each': 'each',
   'ovc.objects_other': '{n} objects', 'ovc.images_other': '{n} images', 'ovc.by_class_objects': 'Objects per class',
   'ovc.by_class_images': 'Images per class', 'ovc.more_classes_one': '{n} more class in Curation', 'ovc.more_classes_other': '{n} more classes in Curation',
@@ -121,7 +121,7 @@ test('#861: the curation card lists only the kinds with problems, and says when 
 test('#861: images marked without objects count in the coverage, as in the Annotations step', () => {
   const stats = healthStats(summary(), { ...detection, counts: { active: 8, annotated: 7, empty: 1 } });   // annotated includes the one without objects (#2720)
   assert.equal(stats[0].querySelector('.ov-stat-v').textContent, '87.5%');
-  assert.equal(stats[0].querySelector('.ov-stat-d').textContent, '1 without annotations · 1 without objects');
+  assert.equal(stats[0].querySelector('.ov-stat-d').textContent, '1 without annotations · 1 without objects, counted as annotated');
 });
 
 test('the images with a suggestion to review are not also counted as without annotation (the gallery facets add up)', () => {
