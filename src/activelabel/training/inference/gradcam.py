@@ -111,13 +111,16 @@ def explained_model(project_dir: Path, number: int) -> tuple[dict[str, Any], Mod
 
     Raises:
         ModelNotFound: unknown model.
-        CodedError: ``gradcam_not_trained`` (a public or own model: no ``best.pt`` of this project) or
-            ``gradcam_unsupported`` (a family without a target layer; the ``arch`` is given).
+        CodedError: ``gradcam_not_trained`` (a public or own model: no ``best.pt`` of this project),
+            ``gradcam_classification_only`` (a model of another task kind, such as regression) or
+            ``gradcam_unsupported`` (a classifier family without a target layer; the ``arch`` is given).
     """
     card = ModelStore(project_dir).get(number)
     spec = get_model(str(card.get("model") or "")) if card.get("source") not in ("public", "own") else None
     if spec is None:
         raise CodedError("gradcam_not_trained", "Maps are drawn for models trained in this project.")
+    if spec.task_kind != "classification":
+        raise CodedError("gradcam_classification_only", "Maps are drawn only for classification models.")
     layer = target_layer(spec)
     if layer is None:
         raise CodedError(

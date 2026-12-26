@@ -4472,6 +4472,7 @@
   "error.batch_prediction_running": "A batch is being predicted: wait for it or cancel it.",
   "error.batch_prediction_no_result": "No batch prediction has finished.",
   "error.gradcam_not_trained": "This model has no trained weights.",
+  "error.gradcam_classification_only": "Heat maps are drawn only for classification models.",
   "error.gradcam_unsupported": "Heat maps are not available for {arch}.",
   "error.gradcam_part_invalid": "Choose validation or test images.",
   "error.gradcam_no_images": "The {part} split has no images.",

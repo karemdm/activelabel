@@ -78,6 +78,16 @@ def test_models_that_cannot_be_explained_are_refused_with_a_reason(project, monk
     assert public.value.code == "gradcam_not_trained"
 
 
+def test_a_regression_model_is_refused_for_its_task_kind_not_its_family(project, monkeypatch):
+    client, state, runner, project_dir = project
+    card = ModelStore(project_dir).get(1)
+    monkeypatch.setattr(ModelStore, "get", lambda self, n: {**card, "model": "reg_mobilenet_v3_small"})
+    with pytest.raises(CodedError) as refused:
+        gradcam.explained_model(project_dir, 1)
+    assert refused.value.code == "gradcam_classification_only" and "MobileNet" not in str(refused.value)
+    assert not gradcam.explains({**card, "model": "reg_mobilenet_v3_small"})
+
+
 def test_a_part_without_images_is_refused(project, monkeypatch):
     client, state, runner, project_dir = project
     monkeypatch.setattr(gradcam, "items_of", lambda *args: [])
