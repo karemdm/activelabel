@@ -706,12 +706,12 @@ def test_task_names_are_unique_per_project_ignoring_case(tmp_path):
     new_task = partial(_new_task, client, path)
     assert new_task("T A", 1).status_code == 200
     dup = new_task("t a", 2)
-    assert dup.status_code == 400 and dup.json()["code"] == "task_name_taken"
+    assert dup.status_code == 409 and dup.json()["code"] == "task_name_taken"
     assert dup.json()["params"] == {"name": "T A"}
     assert len(client.get("/api/projects/1/images").json()["items"]) == 1  # nothing stored by the refused one
     assert new_task("T B", 3).status_code == 200
     renamed = client.patch("/api/projects/1/tasks/2", json={"name": "T a"})
-    assert renamed.status_code == 400 and renamed.json()["code"] == "task_name_taken"
+    assert renamed.status_code == 409 and renamed.json()["code"] == "task_name_taken"
     assert client.patch("/api/projects/1/tasks/2", json={"name": "t b"}).status_code == 200  # its own name
 
 

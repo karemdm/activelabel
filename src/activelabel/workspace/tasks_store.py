@@ -15,7 +15,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from activelabel.core.errors import CodedError, RecordNotFound
+from activelabel.core.errors import CodedError, ConflictError, RecordNotFound
 from activelabel.core.locks import folder_lock_registry
 from activelabel.core.storage import (
     cached_read,
@@ -388,12 +388,12 @@ class TaskStore:
             own_id: the task being renamed, which may keep its own name; None for a new task.
 
         Raises:
-            CodedError: ``task_name_taken``.
+            ConflictError: ``task_name_taken`` (HTTP 409, like the other names already taken).
         """
         wanted = name.strip().lower()
         for task in self.load():
             if task.id != own_id and task.name.lower() == wanted:
-                raise CodedError(
+                raise ConflictError(
                     "task_name_taken", f"A task named '{task.name}' already exists.", name=task.name
                 )
 

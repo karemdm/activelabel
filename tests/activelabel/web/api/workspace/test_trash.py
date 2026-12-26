@@ -61,7 +61,7 @@ def test_restore_under_a_new_name_when_another_project_took_it(tmp_path):
     copy = _delete(client, _project(tmp_path, client))
     client.post("/api/projects", json={"name": "cats", "task": "detection"})
     taken = client.post(f"/api/trash/{copy}/restore")
-    assert taken.status_code == 400 and taken.json()["code"] == "project_name_taken"
+    assert taken.status_code == 409 and taken.json()["code"] == "project_name_taken"
     assert client.post(f"/api/trash/{copy}/restore", json={"name": "Cats (2)"}).json()["name"] == "Cats (2)"
 
 

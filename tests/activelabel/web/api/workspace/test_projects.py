@@ -64,7 +64,7 @@ def test_project_lifecycle(tmp_path):
         "annotations": "none",
         "curation": "not_analyzed",
     }
-    assert client.post("/api/projects", json={"name": "cats", "task": "detection"}).status_code == 400
+    assert client.post("/api/projects", json={"name": "cats", "task": "detection"}).status_code == 409
     assert client.post("/api/projects", json={"name": "X", "task": "nope"}).status_code == 422
     changed = client.patch("/api/projects/1", json={"description": "d", "task": "segmentation"}).json()
     assert changed["task"] == "segmentation" and changed["description"] == "d"
