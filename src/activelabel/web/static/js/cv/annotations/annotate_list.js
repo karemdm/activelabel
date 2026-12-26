@@ -6,13 +6,14 @@ import { api } from '../../shell/api.js';
 import { el } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
 import { readItem, writeItem } from '../../shell/storage.js';
+import { onTyping, TYPING_PAUSE_MS } from '../../shell/typing.js';
 
 /** Tasks per page of the list. */
 export const ANNOT_PAGE = 20;
 /** Jobs read at a time under an unfolded task. */
 const ANNOT_JOBS_PAGE = 50;
 /** How long typing in the search waits before reading the tasks (ms). */
-export const SEARCH_DELAY = 250;
+export const SEARCH_DELAY = TYPING_PAUSE_MS;
 /** The filters of the list: every task, the ones with images left to annotate, the finished ones. */
 const FILTERS = ['', 'missing', 'done'];
 
@@ -128,9 +129,8 @@ export async function continueTarget(projectId) {
  * @returns {HTMLElement} The bar.
  */
 export function annotToolbar(query, onChange) {
-  let timer = 0;
   const search = el('input', { type: 'search', id: 'annot-search', value: query.q, autocomplete: 'off', placeholder: t('tasks.search'), 'aria-label': t('tasks.search') });
-  search.addEventListener('input', () => { window.clearTimeout(timer); timer = window.setTimeout(() => onChange({ q: /** @type {HTMLInputElement} */ (search).value }), SEARCH_DELAY); });
+  onTyping(search, (q) => onChange({ q }));
   const names = { '': 'tasks.progress_all', missing: 'annot_tab.filter_missing', done: 'tasks.progress_done' };
   const progress = el('select', { id: 'annot-progress', 'aria-label': t('tasks.progress_filter'), onchange: (/** @type {Event} */ e) => onChange({ progress: /** @type {HTMLSelectElement} */ (e.target).value }) },
     ...FILTERS.map((value) => el('option', { value, selected: value === query.progress }, t(names[/** @type {'' | 'missing' | 'done'} */ (value)]))));
