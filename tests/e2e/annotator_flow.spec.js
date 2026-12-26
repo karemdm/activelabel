@@ -3,7 +3,7 @@ const { test, expect, LANGS, tr, makeProject, addImages, expectPosition } = requ
 
 // The full-screen annotator, in Portuguese and in English (#1838): a class given with a number key, the arrows between
 // images, undo, the saved mark, a box drawn with the mouse and kept when moving to another image and back, the
-// shortcuts window, F5, the Back button of the page and the browser's back, and the language of the address.
+// shortcuts window, F5, the project crumb and the browser's back, and the language of the address.
 
 for (const { lang, locale, other } of LANGS) {
   test.describe(`annotator flow (${lang})`, () => {
@@ -50,8 +50,8 @@ for (const { lang, locale, other } of LANGS) {
       await page.goto(`${here}${here.includes('?') ? '&' : '?'}lang=${other}`);
       await expect(progress).toContainText(tr(other, 'annotator.done_other', { n: 2, total: 4 }));
 
-      // Back leaves for the project; the browser's back comes to the same image
-      await page.locator('.annot-back').click();
+      // the project crumb leaves for the project; the browser's back comes to the same image
+      await page.locator('#crumbs').getByRole('link', { name, exact: true }).click();
       await page.waitForURL(new RegExp(`/projects/${id}(\\?|#|$)`));
       await expect(page.locator('#crumbs')).toContainText(name);
       await page.goBack();
