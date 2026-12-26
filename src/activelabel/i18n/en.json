@@ -3452,6 +3452,7 @@
   "error.url_has_credentials": "Put the user and the password in their own fields, not in the URL.",
   "error.url_required": "Enter the address of the tool.",
   "error.remote_gone": "The CVAT project linked to this one no longer exists (it was deleted in CVAT). Use “Unlink” and compare again: a new CVAT project is created.",
+  "error.link_other_server": "This project is linked to a project of another CVAT server than the one set up. Use “Unlink” and compare again: the project is then sent to the server set up now.",
   "error.sync_remote_changed": "The CVAT project changed since the comparison. Compare again.",
   "error.sync_local_changed": "The project's annotations changed since the comparison. Compare again.",
   "error.sync_link_changed": "The link with CVAT changed since the comparison (another synchronization ran). Compare again.",

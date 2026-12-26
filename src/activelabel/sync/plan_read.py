@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from activelabel.annotations import links
 from activelabel.sync.constants import SCOPES, SyncError
 from activelabel.sync.contract import ToolSettings
 from activelabel.sync.cvat.http import RemoteNotFound
@@ -51,10 +52,16 @@ def _find_remote(
         The remote project, or None when it does not exist and ``create`` is set.
 
     Raises:
-        SyncError: there is no remote project and ``create`` is not set.
+        SyncError: there is no remote project and ``create`` is not set, or the link names a project of
+            another server than the one set up (``link_other_server``).
         RemoteNotFound: the linked remote project was deleted in the tool (code ``remote_gone``).
     """
     if link:
+        if not links.on_server(link, settings.url):
+            raise SyncError(
+                "This project is linked to a project of another CVAT server: use Unlink, then compare again.",
+                "link_other_server",
+            )
         try:
             return remote.get(settings, str(link["remote_id"]))
         except RemoteNotFound:

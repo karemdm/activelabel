@@ -238,8 +238,12 @@ def test_audit_lists_the_server_read_only_and_says_which_project_is_linked(env):
         ("Pets remote", None),
         ("Somebody else's", None),
     ]
+    folder = env.state.store.dir(env.pid)
+    links.save_link(folder, "cvat", links.new_link("http://remote2/projects/1", env.rid, "Pets remote"))
+    found = {p["id"]: p["linked_to"] for p in env.client.get("/api/cvat/audit").json()["projects"]}
+    assert found == {env.rid: None, other.id: None}  # a link of another server is not this project's
     links.save_link(
-        env.state.store.dir(env.pid), "cvat", links.new_link("http://remote", env.rid, "Pets remote")
+        folder, "cvat", links.new_link(f"http://remote/projects/{env.rid}", env.rid, "Pets remote")
     )
     found = {p["id"]: p["linked_to"] for p in env.client.get("/api/cvat/audit").json()["projects"]}
     assert found == {env.rid: {"id": env.pid, "name": "Pets"}, other.id: None}
