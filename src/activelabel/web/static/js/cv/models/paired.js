@@ -12,14 +12,15 @@ import { ALPHA, holm, pairedT, wilcoxon } from './paired_stats.js';
  * The paired comparison of two replicas summaries.
  * @param {any} a The `replicas` of the first run's results (`seeds`, `val` and `test` by metric).
  * @param {any} b The same for the second run.
- * @returns {{error?: string, seeds: Array<string|number>, rows: any[], minP: number|null}} The rows (`part`,
- *   `key`, `n`, `mean`, `low`, `high`, `pT`, `pW`, both Holm-corrected, and `significant`), or `error: 'seeds'`
- *   when the runs were not trained on the same seeds.
+ * @returns {{error?: string, seeds: Array<string|number>, rows: any[], minP: number|null, need: number|null}} The
+ *   rows (`part`, `key`, `n`, `mean`, `low`, `high`, `pT`, `pW`, both Holm-corrected, and `significant`), the
+ *   smallest Holm-corrected Wilcoxon p-value these seeds and rows can give (`minP`) and the seeds that would let
+ *   it pass 5 % (`need`), or `error: 'seeds'` when the runs were not trained on the same seeds.
  */
 export function pairedComparison(a, b) {
   const sa = (a.seeds || []).map(String);
   const sb = (b.seeds || []).map(String);
-  if (sa.length !== sb.length || sa.some((s) => !sb.includes(s))) return { error: 'seeds', seeds: [], rows: [], minP: null };
+  if (sa.length !== sb.length || sa.some((s) => !sb.includes(s))) return { error: 'seeds', seeds: [], rows: [], minP: null, need: null };
   const rows = ['val', 'test'].flatMap((part) => Object.keys(a[part] || {}).filter((k) => (b[part] || {})[k]).map((key) => {
     const va = a[part][key].values || [];
     const vb = b[part][key].values || [];
@@ -30,7 +31,21 @@ export function pairedComparison(a, b) {
   const pT = holm(rows.map((r) => r.pT));
   const pW = holm(rows.map((r) => r.pW));
   const out = rows.map((r, i) => ({ ...r, pT: pT[i], pW: pW[i], significant: pT[i] != null && pT[i] < ALPHA }));
-  return { seeds: a.seeds || [], rows: out, minP: wilcoxon(sa.map(() => 1)).minP };
+  const lowest = wilcoxon(sa.map(() => 1)).minP;   // every seed on one side: the smallest exact p-value
+  const m = Math.max(1, rows.length);   // Holm multiplies the smallest p-value by the number of rows
+  return { seeds: a.seeds || [], rows: out, minP: lowest == null ? null : Math.min(1, m * lowest), need: seedsNeeded(m) };
+}
+
+/**
+ * The seeds the Wilcoxon test needs to reach 5 % after Holm's correction over `rows` metrics: its smallest
+ * two-sided p-value with n seeds is 2 / 2^n, multiplied by the number of rows.
+ * @param {number} rows The metrics compared (at least 1).
+ * @returns {number} The smallest number of seeds.
+ */
+export function seedsNeeded(rows) {
+  let n = 1;
+  while (rows * 2 / 2 ** n >= ALPHA) n += 1;
+  return n;
 }
 
 /**
@@ -73,7 +88,7 @@ export function pairedPanel(cols, resultsOf, head) {
   const few = cmp.minP != null && cmp.minP > ALPHA;
   return el('section', { class: 'pc-panel', 'data-testid': 'pc-panel' }, title,
     el('p', { class: 'muted tr-note' }, t('pc.help', { a: names[0], b: names[1], seeds: cmp.seeds.join(', ') })),
-    few ? el('p', { class: 'tr-warnings' }, icon('warning', 14), ` ${t('pc.few_seeds', { n: num(cmp.seeds.length) })}`) : null,
+    few ? el('p', { class: 'tr-warnings' }, icon('warning', 14), ` ${t('pc.few_seeds', { n: num(cmp.seeds.length), need: num(cmp.need || 0) })}`) : null,
     el('div', { class: 'tr-table-wrap' }, el('table', { class: 'tr-table' },
       el('caption', { class: 'sr-only' }, t('pc.title')),
       el('thead', null, el('tr', null, ...['pc.part', 'pc.metric', 'pc.diff', 'pc.ci', 'pc.p_t', 'pc.p_w', 'pc.verdict'].map((k) => el('th', { scope: 'col' }, t(k))))),

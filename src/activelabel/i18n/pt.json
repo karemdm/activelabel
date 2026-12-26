@@ -3657,7 +3657,7 @@
   "cmp.need_two": "Selecione 2 ou mais para comparar",
   "pc.title": "Comparação pareada das réplicas",
   "pc.help": "{b} menos {a}, seed a seed (seeds {seeds}): a sorte de cada seed se cancela. Diferença média com o intervalo de 95% (t de Student), p-valores do teste t pareado e do teste exato de postos sinalizados de Wilcoxon, os dois corrigidos por Holm sobre as métricas da tabela.",
-  "pc.few_seeds": "Com {n} seeds o teste de Wilcoxon não consegue chegar à significância de 5%: treine as duas configurações com pelo menos 6 seeds.",
+  "pc.few_seeds": "Com {n} seeds, o teste de Wilcoxon corrigido por Holm sobre as métricas da tabela não consegue chegar à significância de 5%: treine as duas configurações com pelo menos {need} seeds.",
   "pc.seeds_differ": "Os dois treinos não usaram as mesmas seeds ({a} e {b}): a comparação pareada precisa das mesmas seeds. Repita um deles com as seeds do outro.",
   "pc.part": "Parte",
   "pc.metric": "Métrica",
