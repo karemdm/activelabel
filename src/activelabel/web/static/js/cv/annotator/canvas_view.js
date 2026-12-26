@@ -22,7 +22,7 @@ const LINE_PX = 16;
 export const clampZoom = (zoom) => clamp(zoom, MIN_ZOOM, MAX_ZOOM);
 
 /**
- * The rectangle that the image covers when it is fitted in the panel (centred, same ratio, never cropped).
+ * The rectangle that the image covers when it is fitted in the panel (centered, same ratio, never cropped).
  * @param {{width: number, height: number}} box The panel.
  * @param {{width: number, height: number}|null} size The image in pixels, or null when it is not known.
  * @returns {{left: number, top: number, width: number, height: number}|null} The frame, or null without a size.
@@ -36,7 +36,7 @@ export function fitFrame(box, size) {
 }
 
 /**
- * Keeps the zoomed stage from being dragged out of the panel; at "fit" it is centred at 0, 0.
+ * Keeps the zoomed stage from being dragged out of the panel; at "fit" it is centered at 0, 0.
  * @param {{width: number, height: number}} box The panel.
  * @param {{zoom: number, x: number, y: number}} view The view.
  * @returns {{zoom: number, x: number, y: number}} The view with x and y inside the limits.
@@ -51,12 +51,12 @@ export function clampView(box, view) {
 }
 
 /**
- * Zooms keeping the point `px, py` of the panel where it is (the pointer under the wheel, or the centre).
+ * Zooms keeping the point `px, py` of the panel where it is (the pointer under the wheel, or the center).
  * @param {{width: number, height: number}} box The panel.
  * @param {{zoom: number, x: number, y: number}} view The view now.
  * @param {number} factor What to multiply the zoom by.
- * @param {number} [px] X of the point in the panel (default: the centre).
- * @param {number} [py] Y of the point in the panel (default: the centre).
+ * @param {number} [px] X of the point in the panel (default: the center).
+ * @param {number} [py] Y of the point in the panel (default: the center).
  * @returns {{zoom: number, x: number, y: number}} The new view, clamped.
  */
 export function zoomAround(box, view, factor, px, py) {

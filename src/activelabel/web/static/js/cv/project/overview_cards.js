@@ -1,6 +1,6 @@
 // @ts-check
 /* The cards of the overview (#861). From GET /projects/{id}/summary: the health of the data (annotated images,
- * coverage, objects, the rarest class and the objects per class in the colours of the classes) and the open
+ * coverage, objects, the rarest class and the objects per class in the colors of the classes) and the open
  * problems of the curation by kind. From the lists the steps already read (ctx.versions, ctx.models): the newest
  * versions of the dataset with their split, and the models with the current one first; from ctx.runs and
  * ctx.jobs: the training going on (or the last one) with a mini curve of its validation metric, and the newest
@@ -115,7 +115,7 @@ function unusedLine(n, unit, showTab) {
 }
 
 /**
- * The bars of the classes (objects, or images in a classification project), each in the colour of its class,
+ * The bars of the classes (objects, or images in a classification project), each in the color of its class,
  * the first SHOWN of the classes in use and a line with how many more there are; the classes with no object are
  * only counted in the line under the bars.
  * @param {object} s The answer of /summary.
@@ -157,9 +157,9 @@ export function healthCard(s, project, showTab) {
 
 /**
  * The curation card: the images with each kind of problem (only the kinds that have any), or a short line while
- * the images are not analysed or have no problem.
+ * the images are not analyzed or have no problem.
  * @param {object|null} s The answer of /summary, or null while it is not read.
- * @param {object} counts The counts of the project (active, analysed, with_issues).
+ * @param {object} counts The counts of the project (active, analyzed, with_issues).
  * @param {(step: string) => void} showTab Opens a step.
  * @returns {HTMLElement} The card.
  */
@@ -180,7 +180,7 @@ export function curationCard(s, counts, showTab) {
 }
 
 /**
- * The two numbers on top of the curation card, as the health card has its own: the images analysed (with the excluded
+ * The two numbers on top of the curation card, as the health card has its own: the images analyzed (with the excluded
  * ones noted) and the share of them without a problem.
  * @param {object} s The answer of /summary.
  * @param {object} counts The counts of the project (`with_issues`).
@@ -200,7 +200,7 @@ const partOrder = (cls) => (cls === 'train' ? 0 : cls === 'val' ? 1 : cls === 't
 /**
  * The parts of a version as the Data split step draws them: train, val and test, or the folds and test.
  * @param {object} v The version.
- * @returns {{cls: string, label: string, n: number}[]} The parts, with their colour class and images.
+ * @returns {{cls: string, label: string, n: number}[]} The parts, with their color class and images.
  */
 export function versionParts(v) {
   const sizes = v.sizes || {};
@@ -225,7 +225,7 @@ function versionRow(v) {
 }
 
 /**
- * The versions card: the newest CARD_ROWS versions with their split and, under them, what the colours are.
+ * The versions card: the newest CARD_ROWS versions with their split and, under them, what the colors are.
  * @param {object[]} versions The versions of the project (at least one).
  * @param {object} counts The counts of the project (active).
  * @param {(step: string) => void} showTab Opens a step.
@@ -236,7 +236,7 @@ export function versionsCard(versions, counts, showTab) {
     counts.active > 0 ? { label: t('ovc.open_versions'), step: 'datasets' } : null, showTab);
   const card = (...body) => el('section', { class: 'card ov-card ov-versions' }, head, ...body);
   const shown = versions.slice().sort((a, b) => b.version - a.version).slice(0, CARD_ROWS);
-  const kinds = [...new Map(shown.flatMap(versionParts).filter((p) => p.n > 0).map((p) => [p.cls, p])).values()]   // the colours drawn,
+  const kinds = [...new Map(shown.flatMap(versionParts).filter((p) => p.n > 0).map((p) => [p.cls, p])).values()]   // the colors drawn,
     .sort((a, b) => partOrder(a.cls) - partOrder(b.cls));   // in the order of a split, whichever version has them
   return card(
     el('ul', { class: 'ov-list ov-rows' }, ...shown.map(versionRow)),
@@ -358,7 +358,7 @@ function runState(r) {
  * @param {object} counts The counts of the project (active).
  * @param {(step: string) => void} showTab Opens a step.
  * @param {object[]|null} [metrics] The metrics per epoch of the run shown, when read.
- * @param {string} [modelLabel] The name of its model in the catalogue, when read (else its id).
+ * @param {string} [modelLabel] The name of its model in the catalog, when read (else its id).
  * @param {number} [total] How many runs the project has (the list may be one page of them).
  * @returns {HTMLElement} The card.
  */

@@ -21,7 +21,7 @@ const RAW_NUMBER = /^[+-]?\d+(\.\d+)?(e[+-]?\d+)?$/i;
  * Reads the field of one hyperparameter: its one value, the list of a grid or of a random search, or the minimum and
  * maximum of a range of a random search, checked as the server checks them.
  * @param {NewRunState} state The state of the dialog.
- * @param {object} spec The parameter, as the catalogue describes it.
+ * @param {object} spec The parameter, as the catalog describes it.
  * @returns {{list?: Array<*>, range?: string, error?: string}} The values (`range`: `linear` or `log` when `list` is a
  *   minimum and a maximum), or the text of what is wrong.
  */
@@ -217,7 +217,7 @@ function loadPreset(state, level) {
 /**
  * The techniques of the augmentation now chosen, with their settings.
  * @param {NewRunState} state The state of the dialog.
- * @returns {{name: string, params: object}[]} One per technique, in the order of the catalogue.
+ * @returns {{name: string, params: object}[]} One per technique, in the order of the catalog.
  */
 export function augEntries(state) {
   return state.augKind().techniques.filter((tq) => state.st.aug[tq.name]).map((tq) => ({ name: tq.name, params: { ...state.st.aug[tq.name] } }));

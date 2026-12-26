@@ -10,7 +10,7 @@ import { emptyState } from '../../shell/widgets.js';
  * The content of the Distribution tab.
  * @param {object|null} data The answer of the distributions endpoint (null when it failed).
  * @param {() => void} onAnnotate What the button does: opens the Annotations step.
- * @param {(name: string) => string} [colourOf] The colour of a class, the same as on the other screens.
+ * @param {(name: string) => string} [colourOf] The color of a class, the same as on the other screens.
  * @returns {HTMLElement} The distribution block, or the empty state naming what it needs: annotated images.
  */
 export function distributionPanel(data, onAnnotate, colourOf) {

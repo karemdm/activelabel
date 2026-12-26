@@ -100,9 +100,9 @@ export function mainMetrics(result) {
   if (result.kind === 'classification') {
     return [[t('tr.metric.accuracy'), m.accuracy], [t('tr.metric.macro_f1'), m.macro_f1]];
   }
-  if (result.kind === 'regression') { // one target: its errors in its unit; several: the mean of the normalised ones (#960)
+  if (result.kind === 'regression') { // one target: its errors in its unit; several: the mean of the normalized ones (#960)
     const own = m.mae != null ? [[t('tr.metric.mae'), m.mae], [t('tr.metric.rmse'), m.rmse]] : [];
-    // the normalised RMSE chooses a training of several targets (#2598); evaluations made before it have none
+    // the normalized RMSE chooses a training of several targets (#2598); evaluations made before it have none
     const rmse = m.rmse_norm != null ? [[t('tr.metric.rmse_norm'), m.rmse_norm]] : [];
     return [...own, ...rmse, [t('tr.metric.mae_norm'), m.mae_norm], [t('tr.metric.r2'), m.r2]];
   }
@@ -175,7 +175,7 @@ export function pixelTable(rows) {
 /** The table with the errors of each target of a regression evaluation (#960), in the order of the project. */
 export function targetTable(rows) {
   if (!rows || !rows.length) return null;
-  const norm = rows.some((r) => r.rmse_norm != null);   // older evaluations have no normalised RMSE
+  const norm = rows.some((r) => r.rmse_norm != null);   // older evaluations have no normalized RMSE
   const heads = [t('md.eval_target'), t('tr.metric.mae'), t('tr.metric.rmse'), t('tr.metric.r2'), ...(norm ? [t('tr.metric.rmse_norm')] : []), t('tr.metric.mae_norm'), t('md.eval_support_images')];
   return el('div', { class: 'tr-block md-eval-classes' },
     el('h4', null, t('md.eval_targets')),

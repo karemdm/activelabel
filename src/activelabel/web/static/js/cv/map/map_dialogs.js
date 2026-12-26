@@ -7,7 +7,7 @@ import { num, t } from '../../shell/i18n.js';
 import { groupingForm } from './grouping_form.js';
 import { deviceName } from '../common/names.js';
 
-/** The weights of a model as the list of the dialog says it: their licence and download size, on one line, and
+/** The weights of a model as the list of the dialog says it: their license and download size, on one line, and
  *  whether the model reads text too (text search and zero-shot, #1741). */
 export function modelFacts(model) {
   const facts = t('sim.model_facts', { licence: model.licence, size: num(model.size_mb) });
@@ -27,7 +27,7 @@ export function modelLabel(models, key) {
 }
 
 /**
- * Shows a form as a modal and resolves with what `read()` gives when it is submitted, or null when cancelled.
+ * Shows a form as a modal and resolves with what `read()` gives when it is submitted, or null when canceled.
  * @param {{title: string, label: string, size?: string, body: HTMLElement[], submit: string, read: () => (object|null)}} o
  *   `size` is a class of the dialog (its width); `read()` gives the result, or null to keep the dialog open.
  * @returns {Promise<object|null>} The result, or null.
@@ -58,7 +58,7 @@ function formDialog(o) {
  * The dialog that asks how to group the map again, starting from the grouping in use (#1739).
  * @param {{images: number, current?: {method?: string, groups?: number, min_size?: number}, clusters?: number}} o
  *   How many images the map has, the grouping in use and how many clusters it made.
- * @returns {Promise<object|null>} {method, groups, min_size}, or null when cancelled.
+ * @returns {Promise<object|null>} {method, groups, min_size}, or null when canceled.
  */
 export function regroupDialog({ images, current = {}, clusters = 0 }) {
   const form = groupingForm({ images, current, clusters });
@@ -78,7 +78,7 @@ export function regroupDialog({ images, current = {}, clusters = 0 }) {
  */
 
 /**
- * The list of the models of the dialog: one radio each, with the licence and size under its name.
+ * The list of the models of the dialog: one radio each, with the license and size under its name.
  * @param {ModelPick} pick The models and the one chosen.
  * @returns {HTMLElement} The fieldset.
  */
@@ -98,7 +98,7 @@ function modelList(pick) {
 
 /**
  * The dialog that asks what to compute the map with. Resolves with {model, device, grouping} (`grouping` is the
- * choice under "Advanced": {method, groups, min_size}), or null when cancelled.
+ * choice under "Advanced": {method, groups, min_size}), or null when canceled.
  * @param {{models: ModelPick['models'], devices: string[], model?: string, device: string, mapModel?: string, images?: number,
  *   current?: object, onModel?: (key: string) => void}} o `models` are the offered networks, `model` the one
  *   chosen first, `mapModel` the model of the map now (a map of another model is replaced), `images` how many images

@@ -38,7 +38,7 @@ const LIVE_COLUMNS = ['status', 'duration'];
  * @param {(v: number) => string} o.fmtVal Formats a result.
  * @param {(r: object) => (number|null)} o.durationMs How long a run took (or has taken).
  * @param {(ms: number) => string} o.fmtDuration Formats a duration.
- * @param {(n: number) => (string|null)} [o.colorOf] The colour of a run's curves in the comparison, if drawn.
+ * @param {(n: number) => (string|null)} [o.colorOf] The color of a run's curves in the comparison, if drawn.
  * @returns {HTMLElement} The table.
  */
 export function runsTable(o) {
@@ -155,7 +155,7 @@ function runColumns(o) {
     { key: 'cmp', label: el('span', { class: 'sr-only' }, t('rt.compare')),
       cell: (r) => (o.comparable(r) ? el('span', { class: 'rt-cmp' },
         compareCheck({ id: `run-${r.number}-tcmp`, label: runName(r.number), checked: o.chosen.has(r.number), onChange: (on) => o.onChoose(r.number, on) }),
-        /* the colour of the run in the charts; its place is kept while it is not chosen, so choosing moves nothing (#2246) */
+        /* the color of the run in the charts; its place is kept while it is not chosen, so choosing moves nothing (#2246) */
         el('span', { class: `tr-swatch ${(o.colorOf && o.colorOf(r.number)) || 'off'}`, 'aria-hidden': 'true' })) : null) },
     { key: 'number', label: t('rt.run'), numeric: true, value: (r) => r.number,
       cell: (r) => el('button', { type: 'button', class: 'rt-open', 'data-act': 'detail', onclick: () => o.onOpen(r.number) }, runName(r.number)) },

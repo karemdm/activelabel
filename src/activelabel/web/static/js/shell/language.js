@@ -2,7 +2,7 @@
 /* The language switch of the header and of the settings page. The page is NOT reloaded: the texts of the new language
  * are fetched, the texts on the screen are swapped in place (shell/retranslate.js) and later screens are built in the
  * new language, so filters, selection, scroll, open dialogs and running jobs stay as they are. When the texts cannot
- * be fetched, the page reloads in the language (the old behaviour). */
+ * be fetched, the page reloads in the language (the old behavior). */
 import { api } from './api.js';
 import { el } from './dom.js';
 import { I18N, LOCALE, setMessages, t } from './i18n.js';

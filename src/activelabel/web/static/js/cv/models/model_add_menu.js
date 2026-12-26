@@ -7,7 +7,7 @@ import { t } from '../../shell/i18n.js';
 /**
  * The "Add model" menu button.
  * @param {object} ways What each entry does.
- * @param {() => boolean} ways.publicAvailable Whether the catalogue has public models for this project type (read each time the menu opens).
+ * @param {() => boolean} ways.publicAvailable Whether the catalog has public models for this project type (read each time the menu opens).
  * @param {(trigger: HTMLElement) => void} ways.onPublic Opens the public-model dialog.
  * @param {(trigger: HTMLElement) => void} ways.onOwn Opens the dialog to send an own model.
  * @param {(trigger: HTMLElement) => void} ways.onPackage Opens the package import dialog.

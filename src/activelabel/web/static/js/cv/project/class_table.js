@@ -1,5 +1,5 @@
 // @ts-check
-/* The table of the classes in the project settings (#1391): a handle to reorder, the colour square, the name
+/* The table of the classes in the project settings (#1391): a handle to reorder, the color square, the name
  * (edited in place), the images and objects that have the class, and a menu (rename, delete). It draws what it is
  * given and calls back; the page asks the server and draws it again. */
 import { classColour, colorPicker } from '../common/class_colors.js';
@@ -40,7 +40,7 @@ export function matching(classes, query) {
 
 /**
  * @typedef {object} ClassTableHandlers
- * @property {(name: string, value: string) => void} recolor A colour was picked.
+ * @property {(name: string, value: string) => void} recolor A color was picked.
  * @property {(name: string, to: string, fail: (message: string) => void) => void} rename A name was edited; `fail` says why it was refused beside the field.
  * @property {(name: string) => void} merge Merge with… was chosen.
  * @property {(name: string) => void} remove Delete was chosen.
@@ -97,7 +97,7 @@ function nameInput(name, on, targets) {
  * @param {string} o.query The text of the search box ('' shows all; drag is off while it filters).
  * @param {number} [o.limit] How many rows to draw (the first matches); default `ROWS_PAGE`.
  * @param {ClassTableHandlers} o.on What to do.
- * @param {boolean} [o.targets] The classes are the targets of a regression project: no colour, no Merge and no Objects column (a target has one value per image, so it would repeat Images).
+ * @param {boolean} [o.targets] The classes are the targets of a regression project: no color, no Merge and no Objects column (a target has one value per image, so it would repeat Images).
  * @param {boolean} [o.single] One class per image (classification): no Objects column either, it would repeat Images (#2636).
  * @returns {HTMLElement} The table in its scrolling box.
  */

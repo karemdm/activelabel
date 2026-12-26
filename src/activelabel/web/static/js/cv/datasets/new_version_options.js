@@ -74,7 +74,7 @@ function validPct(inp) {
 }
 
 /**
- * A labelled number field.
+ * A labeled number field.
  * @param {string} label The label.
  * @param {HTMLInputElement|HTMLSelectElement} input The input.
  * @returns {HTMLElement} The field.

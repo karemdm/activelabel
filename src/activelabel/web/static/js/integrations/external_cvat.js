@@ -1,6 +1,6 @@
 // @ts-check
 /* Annotating in an external tool from the Annotations step: the CVAT card, with its link, the scope and the direction
- * of a synchronisation, and the button that compares. */
+ * of a synchronization, and the button that compares. */
 import { cvatOpenRow, cvatProjectGone } from './open.js';
 import { isHttp, openCvatAudit, openToolSetup, serverName, toolName } from './tools.js';
 import { jobPicker, taskPicker } from '../shell/task_picker.js';
@@ -18,7 +18,7 @@ import { keepEven } from '../shell/even.js';
 const DIRECTIONS = ['both', 'pull', 'push'];
 
 /**
- * The task chosen for the synchronisation with CVAT (read with its jobs and its state in CVAT), or null.
+ * The task chosen for the synchronization with CVAT (read with its jobs and its state in CVAT), or null.
  * @param {ExternalState} block The step's state.
  */
 function cvatTask(block) {
@@ -60,7 +60,7 @@ export async function readCvatTask(block) {
 }
 
 /**
- * The pickers of the task and the job to synchronise (a search and a page at a time), made once.
+ * The pickers of the task and the job to synchronize (a search and a page at a time), made once.
  * @param {ExternalState} block The step's state.
  */
 function scopePickers(block) {
@@ -200,7 +200,7 @@ function drawCvatInfo(block) {
 }
 
 /**
- * Draws the choice of the direction of the synchronisation.
+ * Draws the choice of the direction of the synchronization.
  * @param {ExternalState} block The step's state.
  */
 export function drawCvatDirection(block) {

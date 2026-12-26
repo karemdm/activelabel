@@ -18,7 +18,7 @@ import { listenWhileConnected } from './window_listeners.js';
 /** The simplification of the outlines, as a share of their perimeter (the default of Segment by click): a finer one
  * gave a short stroke some 55 vertices, and an erased shape grew to almost a hundred. */
 const SIMPLIFY = 0.004;
-/** The colour the strokes are painted in on the grids (the preview shows it at half opacity). */
+/** The color the strokes are painted in on the grids (the preview shows it at half opacity). */
 const PAINT = 'royalblue';
 
 /**

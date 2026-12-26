@@ -1,20 +1,20 @@
 // @ts-check
-/* The curves of the runs chosen for the comparison (#866): up to three runs, each in its own colour for as long as it
-   stays chosen (the same colour beside its checkbox), drawn as small multiples with the name at the end of each line,
+/* The curves of the runs chosen for the comparison (#866): up to three runs, each in its own color for as long as it
+   stays chosen (the same color beside its checkbox), drawn as small multiples with the name at the end of each line,
    and the series shown exported as CSV. */
 import { lineChart } from './line_chart.js';
 import { el, icon } from '../../shell/dom.js';
 import { t, tn } from '../../shell/i18n.js';
 
-/** The colours of the compared runs, in the order they were chosen (`--series-1`, `--series-3`, `--series-7`). */
+/** The colors of the compared runs, in the order they were chosen (`--series-1`, `--series-3`, `--series-7`). */
 const CURVE_SLOTS = ['r1', 'r2', 'r3'];
 
 /**
- * The colour of each of the first three chosen runs.
+ * The color of each of the first three chosen runs.
  *
  * @param {Iterable<number>} chosen The chosen run numbers.
  * @param {(n: number) => boolean} [can] Whether a run can be compared.
- * @returns {Map<number, string>} Run number to colour class.
+ * @returns {Map<number, string>} Run number to color class.
  */
 export function curveSlots(chosen, can = () => true) {
   /* in the order of the columns of the comparison, not of the clicks (#2365) */
@@ -56,7 +56,7 @@ export function curvesCsv(charts, { sep = ',', decimal = '.', epoch = 'epoch' } 
  * The curves of the compared runs.
  *
  * @param {object} o
- * @param {{label: string, cls: string, metrics: object[]}[]} o.entries The runs with a colour, in the order chosen.
+ * @param {{label: string, cls: string, metrics: object[]}[]} o.entries The runs with a color, in the order chosen.
  * @param {{key: string, title: string}[]} o.charts The keys to draw, each with its title.
  * @param {number} o.more How many runs are chosen beyond the ones drawn.
  * @param {{sep: string, decimal: string}} o.csv How numbers are written in the CSV.

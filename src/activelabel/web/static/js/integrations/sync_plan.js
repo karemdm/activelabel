@@ -14,7 +14,7 @@ import { toastError } from '../shell/toast.js';
  * @typedef {object} PlanHost
  * @property {{ctx: {syncDismissed: Set<string>, syncTool: Record<string, string>, taskNames?: Map<number, string>}, projectId: number, diffView: (projectId: number, diff: object) => HTMLElement,
  *   jobStarted: (job: object) => Promise<void>, openLightbox: (projectId: number, items: {id: string, name: string}[], index: number) => void,
- *   planIsEmpty: (plan: object) => boolean, startSync: (tool: string, body?: object) => Promise<void>, syncJobTool: (job: object) => string|undefined}} sync The synchronisation.
+ *   planIsEmpty: (plan: object) => boolean, startSync: (tool: string, body?: object) => Promise<void>, syncJobTool: (job: object) => string|undefined}} sync The synchronization.
  * @property {Map<string, {res: Record<string, string>, def: string|null, error: string|null, del: boolean}>} states The choices made on each plan.
  * @property {() => void} redraw Draws the block again.
  */

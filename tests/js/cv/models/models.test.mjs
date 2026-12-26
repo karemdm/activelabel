@@ -296,7 +296,7 @@ test('a model card offers each export format it has and downloads the finished o
     assert.match(panel.node.querySelector('#model-2').textContent, /These models cannot be exported/);
     const third = panel.node.querySelector('#model-3');
     assert.match(third.querySelector('[data-format="torchscript"]').textContent, /TorchScript export queued/);
-    // a queued export reads the weights only later: the actions that read them stay, and it can be cancelled (#1759)
+    // a queued export reads the weights only later: the actions that read them stay, and it can be canceled (#1759)
     for (const act of ['preannotate', 'export-cancel-torchscript', 'batch-predict']) assert.ok(third.querySelector(`[data-act="${act}"]`), act);
     assert.equal(third.querySelectorAll('.md-export-menu').length, 1, 'one Export menu per model (#2085)');
     closeMenu(third);
@@ -715,7 +715,7 @@ test('#2112: the step bar count and the first read of the panel share one reques
   assert.equal(asked.filter((u) => u === '/api/projects/8/models').length, 1);
 });
 
-/** The Models step over a stand-in API: `models` is the list, `publicCount` what the public catalogue holds. */
+/** The Models step over a stand-in API: `models` is the list, `publicCount` what the public catalog holds. */
 async function openModels(models, publicCount, showTab = () => {}, annotations = {}) {
   const ctx = { project: { id: 4, task: 'detection', classes: ['car'] }, jobs: [], panels: { annotations }, watchers: [], weightless: new Set() };
   const panel = modelsPanel({ ctx, projectId: 4, renderStepper: () => {}, showTab });
@@ -837,7 +837,7 @@ test('a refresh keeps the catalogue names until the new catalogue is read: a red
     const cell = () => panel.node.querySelector('tr[data-key="1"] .md-arch-cell').textContent;
     assert.equal(cell(), 'MobileNetV3 Small 1.0 (timm)');
     gate.hold = true;
-    panel.refresh();   // the catalogue is read again and waits
+    panel.refresh();   // the catalog is read again and waits
     await settle();
     panel.node.querySelector('.md-toggle').click();   // the table is drawn again meanwhile
     await settle();

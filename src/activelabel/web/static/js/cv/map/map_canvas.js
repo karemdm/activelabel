@@ -1,17 +1,17 @@
 // @ts-check
-/* The canvas of the similarity map (#865, #902): one dot per image, coloured by its cluster (or by what the points
+/* The canvas of the similarity map (#865, #902): one dot per image, colored by its cluster (or by what the points
  * carry in `colour`, #1403: annotated or not, class), drawn sharp on dense screens and again when the box or the
  * theme changes. */
 import { el } from '../../shell/dom.js';
 import { num, tn } from '../../shell/i18n.js';
 import { HOME, fromView, sameView, toView } from './map_view.js';
 
-export const GROUP_COLOURS = 8;   // the colours a drawn group may take (--group-1..8 in tokens.css)
-export const CLUSTER_COLOURS = 12;   // --group-1..12: the clusters of the map; more clusters reuse the colours (#1739)
+export const GROUP_COLOURS = 8;   // the colors a drawn group may take (--group-1..8 in tokens.css)
+export const CLUSTER_COLOURS = 12;   // --group-1..12: the clusters of the map; more clusters reuse the colors (#1739)
 export const NO_GROUP = -1;       // the images HDBSCAN leaves without a group (noise)
 export const MAP_DRAWN = 20000;   // most dots the map draws; a bigger map draws an even sample of its images (#902)
 
-/** The colour token of a group (numbered from 0); the images without a group have a neutral one. */
+/** The color token of a group (numbered from 0); the images without a group have a neutral one. */
 export function groupColour(group) {
   if (group === NO_GROUP) return 'var(--group-none)';
   return `var(--group-${(group % CLUSTER_COLOURS) + 1})`;
@@ -56,7 +56,7 @@ export function mapPoint([px, py], size, view = HOME) {
   return [(sx - pad) / (size - 2 * pad), (size - foot - sy) / (size - pad - foot)];
 }
 
-/** The colour a group token has now, in the theme shown (a canvas does not understand `var(--x)`). */
+/** The color a group token has now, in the theme shown (a canvas does not understand `var(--x)`). */
 function resolvedColour(token, canvas) {
   const probe = canvas.ownerDocument.createElement('span');
   probe.style.color = token;
@@ -70,9 +70,9 @@ function resolvedColour(token, canvas) {
  * The dots the map draws: all of them up to `most`, else every k-th image in the order of the map (an even
  * sample, so each group keeps about its share and the drawing stays quick with tens of thousands of images).
  * @param {{xy?: number[][], group?: number[], colour?: string[]}|null} points The points of the map (`colour`: the
- *   colour token of each dot, when it is not the one of its group).
+ *   color token of each dot, when it is not the one of its group).
  * @param {number} [most] The most dots drawn.
- * @returns {{xy: number[][], group: number[], colour?: string[]}} The dots to draw, with their groups (and colours).
+ * @returns {{xy: number[][], group: number[], colour?: string[]}} The dots to draw, with their groups (and colors).
  */
 export function mapSample(points, most = MAP_DRAWN) {
   const xy = (points && points.xy) || [];
@@ -97,11 +97,11 @@ export function markedPoints(points, marked) {
 }
 
 /**
- * The marked images by colour, each in the colour the map gives its dot (its cluster, or what the points carry in
- * `colour`): a picked cluster keeps its colour instead of turning dark (#1739).
+ * The marked images by color, each in the color the map gives its dot (its cluster, or what the points carry in
+ * `colour`): a picked cluster keeps its color instead of turning dark (#1739).
  * @param {{ids?: string[], xy?: number[][], group?: number[], colour?: string[]}|null} points The points of the map.
  * @param {Set<string>|null} marked The ids marked.
- * @returns {{token: string, dots: number[][]}[]} The dots of each colour.
+ * @returns {{token: string, dots: number[][]}[]} The dots of each color.
  */
 export function markedByColour(points, marked) {
   if (!marked || !marked.size || !points) return [];
@@ -162,7 +162,7 @@ export function convexHull(points) {
   return hull.length >= 3 ? hull : [];
 }
 
-/** The dots of the map by group and by colour: `{group, token, dots}` each, the colour token being the group's own
+/** The dots of the map by group and by colour: `{group, token, dots}` each, the color token being the group's own
  *  unless the points carry one. */
 function bucketed(xy, groups, colours) {
   const buckets = new Map();
@@ -268,12 +268,12 @@ function drawNumbers(ctx, canvas, clusters, side, view) {
   }
 }
 
-/** Draws the map on `canvas`: one dot per image (a sample above MAP_DRAWN, see mapSample), coloured by group, drawn
- *  group by group (one colour change each, the group that stands out last), the dashed outline of the cluster of the
- *  scope, then the `marked` images on top, larger, in their own colour with a dark ring, and a ring in the colour of a warning
+/** Draws the map on `canvas`: one dot per image (a sample above MAP_DRAWN, see mapSample), colored by group, drawn
+ *  group by group (one color change each, the group that stands out last), the dashed outline of the cluster of the
+ *  scope, then the `marked` images on top, larger, in their own color with a dark ring, and a ring in the color of a warning
  *  around the images of `look.ring` (a drawn group whose outline is of an older map, #1290). `look` says what stands
  *  out (see groupAlpha), whether the outline of the cluster of the scope is drawn (`hull`, on unless false), whether
- *  every cluster has its outline and its number (`outlines`, #2251) and the colour token of the dots that fade into
+ *  every cluster has its outline and its number (`outlines`, #2251) and the color token of the dots that fade into
  *  the background (`quiet`, #1403), and the zoom and the pan (`view`, #2251). The canvas takes the size of its box, so
  *  it stays sharp on dense screens; nothing is drawn without a 2-D context. */
 export function drawMap(canvas, points, marked = null, look = {}) {

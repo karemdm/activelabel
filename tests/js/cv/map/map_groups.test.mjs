@@ -192,7 +192,7 @@ test('#1290: the menu changes the colour of a group with one of eight buttons', 
     menuItem(row(1), 'Change colour').click();
     const buttons = [...row(1).querySelectorAll('.sim-colour-btn')];
     assert.equal(buttons.length, 8);
-    assert.equal(document.activeElement, buttons[1]);   // its colour now
+    assert.equal(document.activeElement, buttons[1]);   // its color now
     buttons[4].click();
     await settle();
     assert.deepEqual(seen.asked, [['PATCH', '/api/projects/3/curation/groups/g2', { color_index: 4 }]]);

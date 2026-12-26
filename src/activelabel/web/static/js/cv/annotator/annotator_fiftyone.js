@@ -30,7 +30,7 @@ export function appUrl(job) {
  * Waits for a job to end.
  * @param {string} id The job.
  * @param {number} wait Milliseconds between two reads.
- * @returns {Promise<any>} The job when it is done, failed or cancelled.
+ * @returns {Promise<any>} The job when it is done, failed or canceled.
  */
 async function waitJob(id, wait = POLL_MS) {
   for (;;) {

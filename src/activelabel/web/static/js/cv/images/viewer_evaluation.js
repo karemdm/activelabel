@@ -10,14 +10,14 @@ import { t } from '../../shell/i18n.js';
 import { score } from './grid.js';
 import { annotationLayer, mountAnnotations, shapesOf, toggleButton } from './viewer_labels.js';
 
-/** The colour of each kind of object (the tokens follow the theme). */
+/** The color of each kind of object (the tokens follow the theme). */
 export const STATUS_COLOUR = { tp: 'var(--success)', fp: 'var(--danger)', fn: 'var(--warning)' };
 /** The statuses in the order the legend lists them. */
 const STATUSES = ['tp', 'fp', 'fn'];
 
 /**
  * The shapes to draw for the objects of an image of an evaluation: a prediction is dashed and says its confidence
- * (it is drawn as a pre-annotation), an object the model missed is solid; the colour is the status.
+ * (it is drawn as a pre-annotation), an object the model missed is solid; the color is the status.
  * @param {{status: string, label: string, score: number|null, bbox?: number[], polygons?: number[][][]}[]} boxes
  *   The objects of the image (the API's `note.boxes`).
  * @returns {object[]} The shapes (see `shapesOf`), each with its `status`.

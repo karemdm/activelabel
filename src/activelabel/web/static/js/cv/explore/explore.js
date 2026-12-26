@@ -2,7 +2,7 @@
 /* Step 2, Explore (#1397): what the image embeddings show before any label. Four tabs: the similarity map with its
  * clusters (the one place the map is drawn in full; other steps show a preview of it), the text search, the
  * similar images and the uniqueness. One grid under the tabs shows the images of the map's scope, of a search, of
- * an image's neighbours or of a border between two classes, sorted or filtered by uniqueness. */
+ * an image's neighbors or of a border between two classes, sorted or filtered by uniqueness. */
 import { borderChip, borderText, classPairsBlock } from './class_pairs.js';
 import { ALL, NONE, clusterScope, scopeCluster, scopeExists, scopeName, scopeRow } from '../map/cluster_scope.js';
 import { clearOnEscape } from '../curation/clear_key.js';
@@ -32,7 +32,7 @@ import { can, targetsOf } from '../../shell/capabilities.js';
 const TEXT_MODEL = 'clip_vit_b32';
 
 /**
- * The query of the grid of the step: the neighbours of an image or the border of a pair of classes first, then a
+ * The query of the grid of the step: the neighbors of an image or the border of a pair of classes first, then a
  * text search, else the uniqueness sort and filter; always within the scope of the map and its task.
  * @param {{similar: {id?: string, pair?: {a: string, b: string, border: string[]}, group?: string[]}|null, textFilter: object|null, uniqueness: object,
  *   scope: string, task: number|null}} o What the step shows now.
@@ -73,7 +73,7 @@ export function exploreQuery(o) {
  * @property {Record<string, any>} ctx The context the steps share.
  * @property {number} projectId The project.
  * @property {HTMLElement} node The step's section.
- * @property {{id?: string, name?: string, pair?: {a: string, b: string, border: string[]}, group?: string[]}|null} similar The neighbours of an image, the border of two classes or a group of similar images.
+ * @property {{id?: string, name?: string, pair?: {a: string, b: string, border: string[]}, group?: string[]}|null} similar The neighbors of an image, the border of two classes or a group of similar images.
  * @property {Record<string, any>|null} textFilter A text search or the images of one zero-shot class.
  * @property {string} mapKey The map and its model: the text search and the class pairs depend on them.
  * @property {string} scope The cluster or drawn group the grid shows.
@@ -85,7 +85,7 @@ export function exploreQuery(o) {
  * @property {(() => void)[]} listeners What to tell when the map changes.
  * @property {number} filterTotal The images of the filter now shown.
  * @property {HTMLElement} toolbar The toolbar over the grid.
- * @property {HTMLElement} similarBox The line that says which image the neighbours are of.
+ * @property {HTMLElement} similarBox The line that says which image the neighbors are of.
  * @property {ReturnType<typeof selectionLine>} selLine The selection line.
  * @property {ReturnType<typeof scopeActions>} scopeActions The actions of a scope.
  * @property {ReturnType<typeof scopeRow>} scopeRow The scope picker above the grid.
@@ -115,7 +115,7 @@ export function explorePanel(page) {
   const init = {
     page, ctx: page.ctx, projectId: page.projectId,
     node: el('section', { class: 'panel', id: 'panel-explore', hidden: true, 'aria-labelledby': 'h-explore' }),
-    similar: null, // {id, name}: the neighbours of an image (#613); {pair}: the border of two classes (#969)
+    similar: null, // {id, name}: the neighbors of an image (#613); {pair}: the border of two classes (#969)
     textFilter: null, // a text search or the images of one zero-shot class (#624)
     mapKey: '', // the map and its model: the text search and the class pairs depend on them
     scope: exploreScopeFromSearch(window.location.search), // the cluster or drawn group the grid shows (#1288), see cluster_scope.js; a reload keeps it in the address (#2440)

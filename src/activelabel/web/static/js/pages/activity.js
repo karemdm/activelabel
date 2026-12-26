@@ -1,6 +1,6 @@
 // @ts-check
 /* The Activity page (#1590), /activity: one list of the jobs of every project, newest first, with the chips All,
- * Running, Done, Failed or cancelled and Versions, and the Project select. The jobs that
+ * Running, Done, Failed or canceled and Versions, and the Project select. The jobs that
  * run or wait come from the top bar's read of GET /api/queue (every 3 s here); the finished ones from GET /api/activity/history, 50 at a time
  * ("Load more"). The chip and the project are kept in the address (?status=running&project=3), so a reload and a
  * link keep them; the old #running and #history addresses open the chips that took their place. */

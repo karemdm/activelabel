@@ -30,7 +30,7 @@ test('#1290: a new group is offered a free name and the first colour no group us
   assert.equal(suggestedName([]), 'Group 1');
   assert.equal(suggestedName([{ name: 'group 2' }]), 'Group 3');
   assert.equal(freeColour([{ color_index: 0 }, { color_index: 2 }]), 1);
-  assert.equal(freeColour(Array.from({ length: 9 }, (_, c) => ({ color_index: c % 8 }))), 1);   // every colour used: round again
+  assert.equal(freeColour(Array.from({ length: 9 }, (_, c) => ({ color_index: c % 8 }))), 1);   // every color used: round again
 });
 
 test('#1290: a name is refused empty, too long or taken by another group (case aside)', () => {

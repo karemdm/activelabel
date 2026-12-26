@@ -9,7 +9,7 @@ export const STATUSES = ['all', 'running', 'done', 'failed', 'versions'];
 /** Events read per page. */
 export const PAGE = 50;
 
-/** What the server filters the history by for each chip (`failed` is "failed or cancelled"). */
+/** What the server filters the history by for each chip (`failed` is "failed or canceled"). */
 const HISTORY_FILTER = { done: 'status=done', failed: 'status=stopped', versions: 'type=version' };
 
 /** The chip an old hash maps to. */

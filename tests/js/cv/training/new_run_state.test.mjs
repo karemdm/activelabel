@@ -42,7 +42,7 @@ test('createState: the newest dataset version and the first model that can be ch
   const state = await withApi(() => createState({ env, trigger: document.body, version: null, preset: null, onChange: () => {} }));
   assert.deepEqual(state.versions.map((v) => v.version), [2, 1]);
   assert.equal(state.st.dataset, 2);
-  assert.equal(state.st.family, 'torchvision');   // the Ultralytics licence is not accepted
+  assert.equal(state.st.family, 'torchvision');   // the Ultralytics license is not accepted
   assert.equal(state.st.model, 'frcnn');
   assert.equal(state.blocked('ultralytics'), true);
   assert.equal(state.blocked('torchvision'), false);

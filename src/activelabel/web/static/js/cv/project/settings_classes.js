@@ -1,7 +1,7 @@
 // @ts-check
-/* The Classes section of the project settings (#1391): the count and "New class" on top, the table below (colour,
+/* The Classes section of the project settings (#1391): the count and "New class" on top, the table below (color,
  * name in place, images, objects, order) and a search box from 13 classes on. Each change is one request: add and
- * reorder and colour are a PATCH of the project, rename is POST .../classes/rename (the labels, models and runs
+ * reorder and color are a PATCH of the project, rename is POST .../classes/rename (the labels, models and runs
  * follow the new name), merge is POST .../classes/merge (#1504), delete is a PATCH that asks first when annotations use the class. */
 import { materialised } from '../common/class_colors.js';
 import { mergeDialog } from './class_merge.js';
@@ -73,7 +73,7 @@ async function readCounts(projectId) {
  * The Classes section.
  * @param {{ctx: any, refreshProject: () => Promise<boolean>}} page The page object.
  * @param {string} id The id of the section (the anchor of the subnavigation).
- * @param {boolean} [targets] True for a regression project: the section is Targets, with no colour and no Merge.
+ * @param {boolean} [targets] True for a regression project: the section is Targets, with no color and no Merge.
  * @returns {{node: HTMLElement, load: () => Promise<void>, draw: () => void}} The section, `load` reads the counts and draws, `draw` redraws.
  */
 export function classesSection(page, id, targets = false) {

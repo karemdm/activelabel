@@ -1,6 +1,6 @@
 // @ts-check
 /* The keypoint layer of the annotator (#1425): the poses of an image on the `labels` layer of the canvas
- * (cv/annotator/label_canvas.js), as the dots of their points joined by the project's skeleton, in the colour of the class (a
+ * (cv/annotator/label_canvas.js), as the dots of their points joined by the project's skeleton, in the color of the class (a
  * prediction dashed, a hidden point hollow). The Select tool picks a point (a click, or Tab: each dot is focusable),
  * moves it by dragging or with the arrow keys, and Shift+H makes it hidden or visible again; Delete takes the point off the
  * image (not labeled: its place in the pose is kept) and Shift+Delete the whole pose. The Point tool places the points
@@ -40,7 +40,7 @@ const pointCount = (s) => s.names.length || s.labels.find(isPose)?.keypoints.len
  * @param {number} place The place of the pose.
  * @param {{ends: number[], points: import('./point_geometry.js').Point[]}} bone The line (see {@link skeletonLines}).
  * @param {string} cls The classes of the line.
- * @param {string} color The colour of the class.
+ * @param {string} color The color of the class.
  * @returns {SVGElement} The element.
  */
 function lineElement(place, { ends, points }, cls, color) {
@@ -361,7 +361,7 @@ function onMove(s, event) {
 }
 
 /**
- * The end of a drag: a moved point is handed over as one change; a cancelled drag puts it back.
+ * The end of a drag: a moved point is handed over as one change; a canceled drag puts it back.
  * @param {any} s The state.
  * @param {PointerEvent} event The pointerup or pointercancel.
  * @param {boolean} keep Whether the drag ended normally.
@@ -411,8 +411,8 @@ function listen(s) {
  * wires either one the same way.
  * @param {object} o What it draws on and what it tells.
  * @param {{element: HTMLElement, layer: (name: string) => HTMLElement|undefined}} o.canvas The canvas.
- * @param {string[]} o.classes The project's classes (their order gives the colours of those without one of their own).
- * @param {() => Record<string, string>} [o.colors] The project's `class_colors` now (the colour each class was given).
+ * @param {string[]} o.classes The project's classes (their order gives the colors of those without one of their own).
+ * @param {() => Record<string, string>} [o.colors] The project's `class_colors` now (the color each class was given).
  * @param {string[]} [o.names] The project's point names, in the order of a pose.
  * @param {number[][]} [o.skeleton] The project's skeleton, as pairs of point places.
  * @param {(labels: object[], key: string|null) => void} o.onChange Told each finished change, with the new labels and

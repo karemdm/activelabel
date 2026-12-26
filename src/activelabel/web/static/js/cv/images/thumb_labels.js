@@ -1,5 +1,5 @@
 // @ts-check
-/* The labels drawn over the thumbnails of the gallery (#863): boxes, polygons and keypoints in the colour of their
+/* The labels drawn over the thumbnails of the gallery (#863): boxes, polygons and keypoints in the color of their
  * class, over the whole image (the gallery does not cut its thumbnails), read only for the cards that come into view, so a page of hundreds of
  * thumbnails scrolls without waiting for them. The cards that come into view together are read in one request (GET
  * /projects/{id}/labels?ids=…, the classes of the project once, #1957), one request at a time, each image once. */
@@ -18,7 +18,7 @@ const PREF_KEY = 'al-gallery-labels';
 
 /**
  * Where the layer of an image goes inside its square thumbnail, which shows the whole image in the gallery
- * (`object-fit: contain`, centred, so no label near an edge is cut away): percent of the square. The shapes are
+ * (`object-fit: contain`, centered, so no label near an edge is cut away): percent of the square. The shapes are
  * relative to the image.
  * @param {number} w The width of the image in pixels.
  * @param {number} h The height of the image in pixels.

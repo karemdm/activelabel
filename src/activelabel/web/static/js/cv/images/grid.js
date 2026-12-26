@@ -230,13 +230,13 @@ export const MAX_DOTS = 8;
 
 /**
  * The state of an image, as a badge over its thumbnail (the way the Continuous Learning grid says it): a dot in the
- * colour of each class it has (the name of the class in a classification project) and how many labels it has, apart
+ * color of each class it has (the name of the class in a classification project) and how many labels it has, apart
  * how many pre-annotations wait for review, and "No annotation" when it has neither. Its text for a screen reader is
  * the `.sr-only` line, outside the button of the thumbnail (#863, #2636). An image confirmed empty (`reviewed`) says "No object", as the
  * Annotated filter counts it.
  * @param {*} img The image.
  * @param {{classes: string[], class_colors: Record<string, string>, single?: boolean}} project The classes of the project and their
- *   colours; `single`: one class per image (classification), where a count of labels says nothing (#1685).
+ *   colors; `single`: one class per image (classification), where a count of labels says nothing (#1685).
  * @returns {{badge: HTMLElement, spoken: HTMLElement|null}} The badge (hidden from a screen reader) and the text a screen
  *   reader hears instead (null when the image has no class).
  */
@@ -275,7 +275,7 @@ function infoLine(img, project) {
  * @property {(() => {classes: string[], class_colors: Record<string, string>, single?: boolean})|null} cardInfo The project of a grid that shows the
  *   class dots and the count of labels of each card without the rest of the gallery's cards (Explore, Curation, #2268).
  * @property {(() => boolean)|null} single Whether each image has one class (classification): then a card shows no count of labels.
- * @property {(() => Record<string, string>)|null} colors The colour each class was given.
+ * @property {(() => Record<string, string>)|null} colors The color each class was given.
  * @property {(() => string[])|null} quiet The informative checks every image has: said once over the grid, not on each card (#2292).
  * @property {Set<string>} selected The ids marked.
  * @property {any[]} items The images of the page.
@@ -299,7 +299,7 @@ function infoLine(img, project) {
  * every card shows an editable value for each (#619); `onValue()` is called after one is saved; `onLoad(total,
  * facets)` after a page is drawn, with the number of images of the filter and its facets when the query asks (#863);
  * `decorate(card, image)` after each card is in the grid (the gallery draws the labels over it). Given the classes of
- * the project (the gallery) and the colour each was given (`colors`), a card also shows its labels and a flag when it has a curation issue (#863).
+ * the project (the gallery) and the color each was given (`colors`), a card also shows its labels and a flag when it has a curation issue (#863).
  * @param {{projectId: number, query: function(): object, selectable?: boolean, onSelect?: function(*): void,
  *   onOpen?: function(object[], number, object): void, targets?: (function(): string[])|null,
  *   onValue?: function(): void, onLoad?: function(number, *): void, decorate?: function(HTMLElement, *): void,

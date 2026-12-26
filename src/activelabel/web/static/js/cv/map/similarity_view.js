@@ -1,5 +1,5 @@
 // @ts-check
-/* The similarity map of the Curation step: what is drawn on the canvas (the points with their colours, the scope and
+/* The similarity map of the Curation step: what is drawn on the canvas (the points with their colors, the scope and
  * the selection standing out) and how a pick on the map or on a list changes the selection. */
 import { fill } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
@@ -32,7 +32,7 @@ export function scopeOf(block) {
 export function infoOf(block) {
   return { ...scopeInfo(block.state), drawn: drawnInTask(block.drawn, taskOf(block), mapPoints(block).ids) };
 }
-/** The points the canvas draws: the map's own, with the colour of each dot when it is coloured by annotation or class. @param {SimilarityBlock} block The block. */
+/** The points the canvas draws: the map's own, with the color of each dot when it is colored by annotation or class. @param {SimilarityBlock} block The block. */
 function paintedPoints(block) {
   const points = mapPoints(block);
   const project = projectOf(block);

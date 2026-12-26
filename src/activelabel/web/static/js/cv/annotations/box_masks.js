@@ -33,7 +33,7 @@ export function statusText(job) {
     .filter(Boolean).join(' ');
 }
 
-/** The text of a SAM model in the list: its name, the licence of its weights and their download size. */
+/** The text of a SAM model in the list: its name, the license of its weights and their download size. */
 export const modelOptionText = (m) => t('bm.model_option', { label: m.label, licence: m.licence, size: num(m.size_mb) });
 
 /**

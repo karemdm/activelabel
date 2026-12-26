@@ -43,7 +43,7 @@ test('#1398: the buttons call back; while something computes Recompute and Regro
   const bar = mapBar({ model: '', busy: false, few: false, on: { compute: () => calls.push('compute'), regroup: () => calls.push('regroup'), openApp: () => calls.push('app') } });
   bar.querySelectorAll('.map-bar-end > .btn').forEach((b) => b.click());
   assert.deepEqual(calls, ['compute', 'regroup', 'app']);
-  assert.equal(bar.querySelector('.map-bar-menu'), null);   // nothing in the menu without a model or a licence
+  assert.equal(bar.querySelector('.map-bar-menu'), null);   // nothing in the menu without a model or a license
   const busy = mapBar({ busy: true, few: false, on: on() });
   assert.deepEqual(labels(busy), ['Recompute', 'Regroup']);
   assert.equal(busy.querySelector('#sim-recompute').disabled, true);
@@ -53,7 +53,7 @@ test('#1398: the buttons call back; while something computes Recompute and Regro
 
 test('#1398: items added by other parts of the map go after the licence in the menu', () => {
   const bar = mapBar({ busy: false, few: false, licence: 'MIT', items: [{ label: 'Export', onclick: () => {} }], on: on() });
-  bar.querySelector('.map-bar-menu').click();   // the licence first, then the items
+  bar.querySelector('.map-bar-menu').click();   // the license first, then the items
   assert.deepEqual([...bar.querySelectorAll('[role=menuitem] .menu-label')].map((x) => x.textContent), ['Licence of the model', 'Export']);
 });
 

@@ -1,6 +1,6 @@
 // @ts-check
 /* The review of pre-annotations in the full-screen annotator (#1422), at /projects/{id}/annotate?mode=review: the
- * images a model labelled and nobody reviewed, with the same canvas, queue, class picker and saving as the labelling
+ * images a model labeled and nobody reviewed, with the same canvas, queue, class picker and saving as the labeling
  * screen. A person accepts (the label loses its `model` and `score` and becomes ground truth), rejects, changes the
  * class, moves the threshold, or accepts every prediction above a score in one step. Each decision is saved through
  * PUT .../labels with the revision read (cv/annotator/annotator_session.js), so the image changes and stops being "not

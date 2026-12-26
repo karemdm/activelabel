@@ -26,7 +26,7 @@ export function mergeText(source, target, labels) {
  * @param {string[]} o.classes The classes of the project.
  * @param {Record<string, number> | null} o.labels The labels of each class (null: not read).
  * @param {number|string} [o.projectId] The project (the classes used last are kept for it).
- * @returns {Promise<string | null>} The target (the confirm button waits for one), or null when cancelled.
+ * @returns {Promise<string | null>} The target (the confirm button waits for one), or null when canceled.
  */
 export function mergeDialog({ source, classes, labels, projectId }) {
   return new Promise((resolve) => {

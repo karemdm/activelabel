@@ -61,9 +61,9 @@ export const pathOf = (pts, view = HOME) => pts.map((p) => onView(p, view).map((
 
 /**
  * Where the name of a group is centred: over its outline, but never past the edge of the map.
- * @param {number} x The centre wanted.
+ * @param {number} x The center wanted.
  * @param {string} name The name.
- * @returns {number} The centre, so that the whole name stays inside the overlay.
+ * @returns {number} The center, so that the whole name stays inside the overlay.
  */
 export function labelX(x, name) {
   const half = Math.min(VIEW / 2, name.length * LABEL_CHAR + 2);
@@ -71,7 +71,7 @@ export function labelX(x, name) {
 }
 
 /**
- * The outlines of the groups drawn, for the overlay: every group with an outline (the one drawn, or the one of its images on this map), each in its colour,
+ * The outlines of the groups drawn, for the overlay: every group with an outline (the one drawn, or the one of its images on this map), each in its color,
  * the picked one stronger; every name when there are a few groups, else only the picked one's.
  * @param {DrawnGroup[]} groups The groups of the project.
  * @param {string} pickedId The group picked ('' for none).

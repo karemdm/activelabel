@@ -1,6 +1,6 @@
 // @ts-check
 /* Video frames in the Curation step (#628): per video, its clips (runs of similar consecutive frames) with a timeline
- * strip coloured by uniqueness, per-video statistics, the restore of the frames an earlier version excluded by
+ * strip colored by uniqueness, per-video statistics, the restore of the frames an earlier version excluded by
  * thinning; the clips with objects of each class, to review in the gallery or in FiftyOne's video views. The block shows nothing for a project without video frames. */
 import { api } from '../../shell/api.js';
 import { confirmDialog, once } from '../../shell/dialogs.js';

@@ -1,8 +1,8 @@
 // @ts-check
 /* The groups of similar images in Explore (#1324, #1738): images that are alike on the similarity map but are not
  * copies of each other. The cut-off follows the network of the map (a percentile of the nearest-neighbour distances)
- * and can be moved, with the count of groups at once. Each group has a centre image and only the images close to that
- * centre (no chains); its card tells its size and distance and offers to show it in the grid or to keep one image
+ * and can be moved, with the count of groups at once. Each group has a center image and only the images close to that
+ * center (no chains); its card tells its size and distance and offers to show it in the grid or to keep one image
  * and exclude the others. The groups come a page at a time. Without the map's embeddings the block offers to
  * compute them. */
 import { excludeIds } from '../images/bulk_exclude.js';
@@ -49,7 +49,7 @@ const STEPS = 100;
  * @property {number} turn The number of the last request (an older answer is dropped).
  * @property {number} timer The pending request after a move of the cut-off.
  * @property {Map<string, {id: string, name: string}>} images The names of the images of the groups, once asked.
- * @property {Map<string, string>} keep The image to keep of each group, by the group's centre.
+ * @property {Map<string, string>} keep The image to keep of each group, by the group's center.
  * @property {boolean} shown Whether the block was shown (before it, the cards and their thumbnails are not drawn).
  */
 
@@ -76,7 +76,7 @@ export function groupsQuery(distance, offset) {
 
 /** The images of a group that "keep one, exclude the others" excludes.
  * @param {SimilarGroup} group The group.
- * @param {string|undefined} kept The image chosen to stay (the centre when none was chosen).
+ * @param {string|undefined} kept The image chosen to stay (the center when none was chosen).
  * @returns {string[]} The others. */
 export function othersOf(group, kept) {
   const stays = kept && group.ids.includes(kept) ? kept : group.ids[0];

@@ -1,7 +1,7 @@
 // @ts-check
 /* The one "New project" button of the projects page (#1385): a menu with a blank project, one from CVAT, one from a
  * .zip package and a small example. The first three open the page or dialog that already exists; the example makes
- * a classification project of real photos, part of them labelled, and opens it. */
+ * a classification project of real photos, part of them labeled, and opens it. */
 import { api } from '../shell/api.js';
 import { menuButton } from '../shell/dialogs.js';
 import { t } from '../shell/i18n.js';
@@ -10,7 +10,7 @@ import { openPackageImport } from './package_import.js';
 
 /**
  * Makes the example project: the backend creates a classification project from a small public dataset shipped with the
- * package (real photos in four classes, part of them already labelled). A name already taken gets a number there.
+ * package (real photos in four classes, part of them already labeled). A name already taken gets a number there.
  * @returns {Promise<{id: number}>} The new project.
  */
 export function createExample() {

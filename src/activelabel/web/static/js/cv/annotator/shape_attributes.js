@@ -77,7 +77,7 @@ function defaultOf(spec) {
  * @param {*} value Its value on the shape (or the default).
  * @param {boolean} editable Whether it can change.
  * @param {(value: string|number|boolean) => void} onChange Told the new value.
- * @returns {HTMLElement} The labelled control.
+ * @returns {HTMLElement} The labeled control.
  */
 function control(spec, value, editable, onChange) {
   const common = { 'data-attr': spec.name, disabled: !editable };

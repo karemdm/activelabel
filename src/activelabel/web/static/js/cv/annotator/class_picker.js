@@ -1,6 +1,6 @@
 // @ts-check
 /* The class picker of the annotator (#1417): a search box on top, the classes used last (when the project has more than
- * nine) and the list of classes, each row with its number key 1 to 9, its colour chip, its name and its count. Typing
+ * nine) and the list of classes, each row with its number key 1 to 9, its color chip, its name and its count. Typing
  * filters by name (accents and case ignored, names that start with the text first); the arrows move through the
  * matches, Enter picks, Esc clears the text and, with nothing typed, calls `onEscape`. The list is a `listbox` driven
  * from the search box (`aria-activedescendant`), so a screen reader hears how many classes match. The number keys
@@ -66,8 +66,8 @@ export function filterClasses(classes, query) {
  * @param {Record<string, number>} [o.counts] The images or objects per class name, shown on each row.
  * @param {string[]} [o.recent] The classes used last, newest first (shown when there are more than nine classes).
  * @param {string|null} [o.current] The class now (marked as selected).
- * @param {Record<string, string>} [o.colors] The project's `class_colors` (the colour each class was given).
- * @param {boolean} [o.dark] Colours for a dark ground.
+ * @param {Record<string, string>} [o.colors] The project's `class_colors` (the color each class was given).
+ * @param {boolean} [o.dark] Colors for a dark ground.
  * @param {(name: string, how: 'click'|'key'|'number'|'recent') => void} o.onPick Called with the class chosen and how.
  * @param {() => void} [o.onEscape] Called when Esc is pressed with nothing typed.
  * @returns {{
@@ -160,10 +160,10 @@ function pick(s, name, how) {
 }
 
 /**
- * The colour of a class in the picker: the one the project gave it, else by its place in the list.
+ * The color of a class in the picker: the one the project gave it, else by its place in the list.
  * @param {*} s The state of the picker.
  * @param {string} name The class.
- * @returns {{color: string, dashed: boolean}} The colour and whether it is drawn dashed.
+ * @returns {{color: string, dashed: boolean}} The color and whether it is drawn dashed.
  */
 function chipColour(s, name) {
   return classColour({ classes: s.classes, class_colors: s.colors }, name, s.dark);

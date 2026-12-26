@@ -61,7 +61,7 @@ const STATUS_CHOICES = [['', 'rt.status_any'], ['active', 'rt.status_active'], [
  * @property {boolean} [opening] Whether the first read after mounting is not over.
  * @property {{promise: Promise<object>, until: number}|null} [firstRead] The first page the step's status line asked for, for the table's first read to share (#2112).
  * @property {() => void} [reload] Reads the first page again (the filter changed).
- * @property {{models: object[]}|null} [catalog] The training catalogue, null until read.
+ * @property {{models: object[]}|null} [catalog] The training catalog, null until read.
  * @property {boolean} [quiet] Set by `load(true)`: the read does not toast its error.
  * @property {boolean} [loaded] Whether the runs were read once.
  * @property {Map<number, string>} [lastText] Run number to the last announced status text.
@@ -71,7 +71,7 @@ const STATUS_CHOICES = [['', 'rt.status_any'], ['active', 'rt.status_active'], [
  * @property {(w: {code?: string, message: string, params?: object}) => string} [warningText] A warning in the interface language.
  * @property {(a: {code: string, params?: object}) => string} [alertText] A quality alert in the interface language.
  * @property {(r: object) => object[]} [alertsOf] The alerts of a finished run.
- * @property {(r: object) => boolean} [resumable] Whether a failed or cancelled run can go on from its checkpoint.
+ * @property {(r: object) => boolean} [resumable] Whether a failed or canceled run can go on from its checkpoint.
  * @property {{key: string, dir: 'ascending'|'descending'}} [runSort] How the table is sorted.
  * @property {{text: string, tags: Set<string>, status: string}} [runFilter] The text, status and tags the table is filtered by.
  * @property {HTMLInputElement} [searchInput] The filter field.
@@ -87,7 +87,7 @@ const STATUS_CHOICES = [['', 'rt.status_any'], ['active', 'rt.status_active'], [
  * @property {(r: object) => string} [modelText] The model of a run, in words.
  * @property {(r: object) => string} [runMetric] The metric a run was selected by.
  * @property {(list?: object[]) => Set<string>} [metricsOf] The metrics of the runs.
- * @property {() => Map<number, string>} [slotsNow] The colour slots of the chosen runs.
+ * @property {() => Map<number, string>} [slotsNow] The color slots of the chosen runs.
  * @property {Set<number>} [chosen] Run numbers chosen for the comparison.
  * @property {Map<number, {sig: string, data: object}>} [details] Run number to the results read for the comparison.
  * @property {Map<number, number>} [staleOf] Dataset version to its count of changed images.
@@ -161,7 +161,7 @@ export function createTrainingState(page, redraw) {
   /* quality alerts of a finished run (#148): never block saving */
   state.alertText = (a) => alertText(a, state.ctx.project.task);
   state.alertsOf = (r) => (r.status === 'done' ? r.alerts || [] : []);
-  /* a failed or cancelled single run with a checkpoint goes on from it (same number); grids and all-folds runs later */
+  /* a failed or canceled single run with a checkpoint goes on from it (same number); grids and all-folds runs later */
   /* the same rule as `check_resume` (`training/runs/spec.py`), which the server applies again on the resume */
   state.resumable = (r) => (r.status === 'failed' || r.status === 'cancelled') && !!r.checkpoint_epoch && r.has_checkpoint !== false && !isComposite(r);
   // ---------------------------------------------------------------- the runs as a table (#866)

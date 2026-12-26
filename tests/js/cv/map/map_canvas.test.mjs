@@ -32,9 +32,9 @@ test('the map is drawn on a canvas: one dot per image, coloured by group, y upwa
   assert.equal(canvas.width, 400);
   assert.equal(calls.find((c) => c[0] === 'arc')[2], 366);   // y = 0 is at the bottom, above the room kept for the zoom buttons
   assert.deepEqual(mapPosition([1, 1], 400), [392, 8]);
-  assert.equal(groupColour(CLUSTER_COLOURS), 'var(--group-1)');   // clusters beyond the palette reuse the colours
-  assert.equal(groupColour(9), 'var(--group-10)');   // #1739: ten clusters take ten colours
-  assert.equal(calls.filter((c) => c[0] === 'fill').length, 2);   // one fill per colour, not per dot
+  assert.equal(groupColour(CLUSTER_COLOURS), 'var(--group-1)');   // clusters beyond the palette reuse the colors
+  assert.equal(groupColour(9), 'var(--group-10)');   // #1739: ten clusters take ten colors
+  assert.equal(calls.filter((c) => c[0] === 'fill').length, 2);   // one fill per color, not per dot
 });
 
 test('#1739: marked images keep the colour of their own cluster', () => {

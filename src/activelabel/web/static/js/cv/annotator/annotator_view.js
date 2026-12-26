@@ -55,7 +55,7 @@ function moreControl(menu) {
  *   onRetry: () => void, progress?: string, done?: string, mode?: 'label'|'review', pending?: number,
  *   modeHref?: (review: boolean) => string, menu?: () => {label: string, reason?: string, disabled?: boolean, onclick: () => void}[]}} o Where "Compare with CVAT" goes, the project name and id (the task
  *   and job pickers of the queue read its tasks a page at a time, #1701), the queue now, its name and what the selector and the buttons do (`progress` and `done`: the keys of the texts
- *   of the progress bar and of the count, the labelling ones by default; `mode`, `pending` and `modeHref`: the screen
+ *   of the progress bar and of the count, the labeling ones by default; `mode`, `pending` and `modeHref`: the screen
  *   now, the images waiting for review and the address of each mode, for the control "Label | Review (N)"; `menu`: the
  *   items of the "⋯" menu, read when it opens (no menu when none is given or it gives none)).
  * @returns {{element: HTMLElement, setProgress: (at: number, total: number, done: number) => void,
@@ -121,7 +121,7 @@ export function topBar(o) {
  * @param {{thumb: (id: string) => string, onPick: (at: number) => void, onFilter?: (filter: string) => void,
  *   filters?: string[], filterText?: (filter: string) => string, dotOf?: (item: any) => [string, string]}} o The thumbnail address of an image, and what
  *   a row and the filter do (`filters` and `filterText`: the filters of the menu and their texts,
- *   `dotOf`: the class of an image's dot and the key of its text; the labelling ones by default).
+ *   `dotOf`: the class of an image's dot and the key of its text; the labeling ones by default).
  * @returns {{element: HTMLElement, render: (items: import('./annotator_queue.js').QueueItem[], rows: number[], at: number,
  *   failed: Set<string>) => void}} The list and its redraw (`rows`: the places the filter keeps).
  */
@@ -224,7 +224,7 @@ function queueRow(view, i, place) {
 }
 
 /**
- * The dot of an image in the labelling queue: done once it is annotated.
+ * The dot of an image in the labeling queue: done once it is annotated.
  * @param {import('./annotator_queue.js').QueueItem} item The image.
  * @returns {[string, string]} The class of the dot and the key of its text.
  */

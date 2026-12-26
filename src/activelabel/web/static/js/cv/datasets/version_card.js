@@ -69,7 +69,7 @@ export function normSizes(d) {
   return out;
 }
 
-/* one entry per part to draw: {key, label, n, cls, part, fold}; folds take the series colours in turn */
+/* one entry per part to draw: {key, label, n, cls, part, fold}; folds take the series colors in turn */
 /**
  * Parts to show: the ones with images, and the ones that were asked for even if they ended up empty
  * @param {any} sizes The sizes of the parts.

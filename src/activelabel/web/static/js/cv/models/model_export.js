@@ -49,7 +49,7 @@ async function exportModel(state, m, fmt) {
 
 /**
  * Cancels the export of a model in one format (#1759): a queued one leaves the queue, a running one stops
- * at its next check, which takes a while: the block says it is being cancelled until then.
+ * at its next check, which takes a while: the block says it is being canceled until then.
  * @param {ModelsState} state The panel's state.
  * @param {HTMLElement} [block] The export's block, marked at once while the request goes.
  */

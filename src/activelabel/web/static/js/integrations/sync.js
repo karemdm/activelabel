@@ -1,5 +1,5 @@
 // @ts-check
-/* Synchronisation with CVAT on the project page: the links, the comparison (plan) and applying it, and the
+/* Synchronization with CVAT on the project page: the links, the comparison (plan) and applying it, and the
  * sync block of the Annotations step. */
 import { api } from '../shell/api.js';
 import { toastError } from '../shell/toast.js';
@@ -20,11 +20,11 @@ import { syncBlock } from './sync_block.js';
  * @property {(projectId: number, items: {id: string, name: string}[], index: number) => void} openLightbox Opens the lightbox on an image.
  * @property {(plan: object) => boolean} planIsEmpty Whether a comparison has nothing to apply.
  * @property {() => Promise<void>} refreshProject Reads the project again.
- * @property {(job: object) => string|undefined} syncJobTool The tool a synchronisation job belongs to.
+ * @property {(job: object) => string|undefined} syncJobTool The tool a synchronization job belongs to.
  */
 
 /**
- * What the synchronisation keeps: the fields of the page it reads, and the function that starts a synchronisation.
+ * What the synchronization keeps: the fields of the page it reads, and the function that starts a synchronization.
  *
  * @typedef {object} SyncState
  * @property {SyncPage} page What the project page gives it.
@@ -39,15 +39,15 @@ import { syncBlock } from './sync_block.js';
  * @property {SyncPage['openLightbox']} openLightbox Opens the lightbox on an image.
  * @property {SyncPage['planIsEmpty']} planIsEmpty Whether a comparison has nothing to apply.
  * @property {SyncPage['refreshProject']} refreshProject Reads the project again.
- * @property {SyncPage['syncJobTool']} syncJobTool The tool a synchronisation job belongs to.
- * @property {(tool: string, body?: object) => Promise<void>} startSync Queues a synchronisation.
+ * @property {SyncPage['syncJobTool']} syncJobTool The tool a synchronization job belongs to.
+ * @property {(tool: string, body?: object) => Promise<void>} startSync Queues a synchronization.
  */
 
-/** Builds the CVAT synchronisation of the project page and returns loadLinks, startSync and syncBlock (the
+/** Builds the CVAT synchronization of the project page and returns loadLinks, startSync and syncBlock (the
  *  block shown in the Annotations step). `page` is the object of the project page; it also brings diffView and
  *  openLightbox, which live above this layer.
  *
- * @param {SyncPage} page What the project page gives the synchronisation.
+ * @param {SyncPage} page What the project page gives the synchronization.
  * @returns {{loadLinks: () => Promise<void>, startSync: (tool: string, body?: object) => Promise<void>, syncBlock: () => ReturnType<typeof syncBlock>}}
  *   The functions the page uses.
  */
@@ -77,7 +77,7 @@ async function loadLinks(sync) {
   }
 }
 /**
- * Queues a synchronisation with a tool and follows its job.
+ * Queues a synchronization with a tool and follows its job.
  *
  * @param {SyncState} sync The synchronisation's state.
  * @param {string} tool The tool.

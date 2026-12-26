@@ -121,7 +121,7 @@ export function toggled(f, group, value, on) {
  * One option of a group: a checkbox (or radio) with its label and the number of images.
  * @param {{type: string, name: string, id: string, checked: boolean, label: string, count: number|null, colour?: string, chip?: string,
  *   user?: boolean, dot?: HTMLElement|null, onchange: (on: boolean) => void}} o The option (`dot`: a swatch of its own, instead of
- *   the colour; `user`: the label is a name the person wrote, so a change of language leaves it).
+ *   the color; `user`: the label is a name the person wrote, so a change of language leaves it).
  * @returns {HTMLElement} The row.
  */
 function option(o) {
@@ -253,7 +253,7 @@ function group(id, title, inUse, clear, options) {
  * the number of results and Clear filters.
  * @param {{project: () => (Record<string, any>|null), classes: () => string[], colors?: () => Record<string, string>, onChange: () => void, tools?: HTMLElement, lead?: HTMLElement,
  *   split?: {version: () => *, current: () => *, choose: (part: *) => void}}} o The annotation type, the classes of
- *   the project and the colour each was given (`colors`), what runs when a filter changes (the grid reloads), the view controls that end the bar, `lead` (the Task and Job pickers) that sit beside the search, and the
+ *   the project and the color each was given (`colors`), what runs when a filter changes (the grid reloads), the view controls that end the bar, `lead` (the Task and Job pickers) that sit beside the search, and the
  *   dataset version whose parts the panel offers (the gallery keeps the part in use and shows its chip).
  * @returns {{panel: HTMLElement, bar: HTMLElement, query: () => ReturnType<typeof filterQuery>, active: () => boolean,
  *   setFacets: (facets: *, total: number) => void, setMap: (info: import('../map/cluster_scope.js').ScopeInfo|null) => void,

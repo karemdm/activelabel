@@ -117,7 +117,7 @@ async function askExclude(env, o) {
  * The dialog that asks for a tag.
  * @param {ActionsOf} o The scope.
  * @param {boolean} [remove] The tag is to be taken off the images, not applied.
- * @returns {Promise<string>} The tag typed, or '' when cancelled.
+ * @returns {Promise<string>} The tag typed, or '' when canceled.
  */
 export function tagDialog(o, remove = false) {
   const key = remove ? 'untag' : 'tag';

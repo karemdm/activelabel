@@ -12,8 +12,8 @@ import { carryValues, drawParams, fieldText } from './new_run_params.js';
 /** @typedef {import('./new_run_state.js').NewRunState} NewRunState */
 
 /**
- * Lists the families and draws their hint. A family that waits for its licence stays in the list, with the reason, and
- * can be chosen to read and accept the licence; Start stays off until it is accepted.
+ * Lists the families and draws their hint. A family that waits for its license stays in the list, with the reason, and
+ * can be chosen to read and accept the license; Start stays off until it is accepted.
  *
  * @param {NewRunState} state The dialog's state.
  */
@@ -27,8 +27,8 @@ export function drawFamilies(state) {
 }
 
 /**
- * Draws the hint under the family list: with a family that waits for its licence chosen, the button that reads and
- * accepts it. With any other family the licence is not mentioned.
+ * Draws the hint under the family list: with a family that waits for its license chosen, the button that reads and
+ * accepts it. With any other family the license is not mentioned.
  *
  * @param {NewRunState} state The dialog's state.
  */

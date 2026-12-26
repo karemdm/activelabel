@@ -442,7 +442,7 @@ async function openFromLink(step) {
     return;
   }
   const at = step.grid.items().findIndex((img) => img.id === id);
-  if (at >= 0) { step.grid.open(at); return; }   // the image is on the page of the grid: the window turns through its neighbours
+  if (at >= 0) { step.grid.open(at); return; }   // the image is on the page of the grid: the window turns through its neighbors
   try {
     const found = await api('GET', `/projects/${step.projectId}/images?status=all&limit=1&ids=${encodeURIComponent(id)}`);
     const items = (found && found.items) || [];

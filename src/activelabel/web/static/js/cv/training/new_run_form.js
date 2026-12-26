@@ -44,7 +44,7 @@ function buildDataFields(state) {
   state.datasetSel.addEventListener('change', () => { state.st.dataset = Number(state.datasetSel.value); drawFolds(state); drawStale(state); loadSizes(state); state.onChange(); });
   state.foldSel.addEventListener('change', () => { state.st.fold = state.foldSel.value; state.onChange(); });
   // family, then model (#537): only the families with a model for this project type are listed (#601); one whose
-  // licence waits to be accepted (Ultralytics, AGPL-3.0) stays in the list, disabled, with the reason
+  // license waits to be accepted (Ultralytics, AGPL-3.0) stays in the list, disabled, with the reason
   state.familySel = state.sel('tr-family');
   state.familyNote = el('div', { class: 'hint tr-family-note', id: 'tr-family-note' });
   drawFamilies(state);

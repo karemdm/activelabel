@@ -1,4 +1,4 @@
-// Colours live in one place: static/tokens.css. A hex colour anywhere else under static/ fails here (#859), so a
+// Colors live in one place: static/tokens.css. A hex color anywhere else under static/ fails here (#859), so a
 // new rule reaches for a role (var(--text-secondary), var(--accent)...) and both themes follow it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -21,13 +21,13 @@ function files(dir) {
   });
 }
 
-/** The code without its comments: a comment may cite an issue (#613), which is not a colour. */
+/** The code without its comments: a comment may cite an issue (#613), which is not a color. */
 function withoutComments(text, ext) {
   const blocks = text.replace(/\/\*[\s\S]*?\*\//g, '');
   return ext === '.css' ? blocks : blocks.replace(/(^|\s)\/\/.*$/gm, '$1');
 }
 
-/** The hex and rgb()/rgba() colours of a file's code. */
+/** The hex and rgb()/rgba() colors of a file's code. */
 function hexColours(text, ext) {
   return withoutComments(text, ext).match(COLOUR) || [];
 }
@@ -47,7 +47,7 @@ test('no hex or rgb() colour outside tokens.css', () => {
   assert.deepEqual(found, [], 'use a role of static/tokens.css instead (the roles: docs/DESIGN.md, Visual system)');
 });
 
-// The 12 colours of the class palette (#1380) keep 3:1 (WCAG 1.4.11, non-text) on the surface and the canvas of
+// The 12 colors of the class palette (#1380) keep 3:1 (WCAG 1.4.11, non-text) on the surface and the canvas of
 // their theme; the dark variant is the one the annotation canvas uses in both themes.
 const css = readFileSync(TOKENS, 'utf8');
 const hexOf = (name) => css.match(new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})`))[1];

@@ -27,9 +27,9 @@ export const NUDGE_WAIT = 600;
  */
 
 /**
- * The style of a box element: its place on the image (percent) and its colour.
+ * The style of a box element: its place on the image (percent) and its color.
  * @param {number[]} box The box.
- * @param {string} color The colour of its class.
+ * @param {string} color The color of its class.
  * @returns {string} The inline style.
  */
 const boxStyle = (box, color) => `left:${box[0] * 100}%;top:${box[1] * 100}%;width:${box[2] * 100}%;height:${box[3] * 100}%;--c:${color}`;
@@ -313,7 +313,7 @@ function onMove(s, event) {
 }
 
 /**
- * The end of a drag: a moved box is handed over as one change; a cancelled drag puts the box back.
+ * The end of a drag: a moved box is handed over as one change; a canceled drag puts the box back.
  * @param {object} s The state.
  * @param {PointerEvent} event The pointerup or pointercancel.
  * @param {boolean} keep Whether the drag ended normally.
@@ -369,8 +369,8 @@ function listen(s) {
  * Makes the shape layer of a canvas.
  * @param {object} o What it draws on and what it tells.
  * @param {{element: HTMLElement, layer: (name: string) => HTMLElement|undefined}} o.canvas The canvas.
- * @param {string[]} o.classes The project's classes (their order gives the colours of those without one of their own; the list may grow).
- * @param {() => Record<string, string>} [o.colors] The project's `class_colors` now (the colour each class was given).
+ * @param {string[]} o.classes The project's classes (their order gives the colors of those without one of their own; the list may grow).
+ * @param {() => Record<string, string>} [o.colors] The project's `class_colors` now (the color each class was given).
  * @param {(labels: import('./box_geometry.js').ShapeLabel[], key: string|null) => void} o.onChange Told each finished
  *   change, with the new labels and the image they belong to.
  * @param {(place: number|null) => void} [o.onSelect] Told when the selection changes.

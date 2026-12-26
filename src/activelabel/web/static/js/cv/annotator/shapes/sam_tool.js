@@ -7,7 +7,7 @@
  * polygons of that label, with their holes, simplified as the panel's slider says), selected, in one change, so one
  * Ctrl+Z takes it back; Esc lets the prompt go.
  * The image on screen and the next ones of the queue are prepared ahead (the encoder runs in a job of the queue); the
- * first time, a dialog says the size and the licence of the weights and what will be installed, and nothing is
+ * first time, a dialog says the size and the license of the weights and what will be installed, and nothing is
  * downloaded before it is confirmed. While an image is prepared the panel says so, with Cancel. With a model's
  * suggestion selected when the tool is picked, the prompt starts from the box of the suggestion and Enter puts the
  * mask in its place, as a label of the person (#1674: SAM refines a pre-annotated shape). */
@@ -64,7 +64,7 @@ function paint(s) {
 }
 
 /**
- * A mask drawn on a canvas, in the colour of the tool.
+ * A mask drawn on a canvas, in the color of the tool.
  * @param {{size: number[], counts: number[]}} mask The mask.
  * @param {string} cls The class of the canvas.
  * @param {{x: number, y: number, side: number}|null} [crop] Only this square of the image (a thumbnail); null: all of it.
@@ -142,7 +142,7 @@ function choose(s, index) {
 }
 
 /**
- * Asks whether the download may start: the size and licence of the weights and the packages to install.
+ * Asks whether the download may start: the size and license of the weights and the packages to install.
  * @param {{params?: Record<string, any>}} err The 409 answer.
  * @returns {Promise<boolean>} True when confirmed.
  */

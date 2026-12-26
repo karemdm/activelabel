@@ -268,7 +268,7 @@ function refresh(fm) {
   return fm.poller.start();
 }
 /**
- * Cancels a job of the queue and reads the queue again once it is cancelled.
+ * Cancels a job of the queue and reads the queue again once it is canceled.
  * @param {any} fm The state of the queue indicator.
  * @param {any} row The row of the job.
  * @returns {Promise<void>} Resolves when done.

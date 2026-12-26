@@ -48,7 +48,7 @@ import { api } from '../../shell/api.js';
  *   a conflict refused; `keepMine`: sends them over what is saved now (an undoable change); `keepSaved`: drops them and
  *   reads the image as it is saved; `unsaved`: whether something is waiting, failed or refused; `leave`: the page goes,
  *   the next saves are sent so that they finish without it; `forget`: drops what was read, so the next
- *   read asks the server (labels were written by something else, as the suggestions of the neighbours); `queued`: how many saves are
+ *   read asks the server (labels were written by something else, as the suggestions of the neighbors); `queued`: how many saves are
  *   waiting or running (the one that just finished still counts in `onSaved`).
  */
 export function createSession({ projectId, call = api, onState = () => {}, onSaved = () => {} }) {

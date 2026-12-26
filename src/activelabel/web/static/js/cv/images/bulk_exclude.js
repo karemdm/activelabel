@@ -44,7 +44,7 @@ function previewNodes(projectId, chosen) {
  * Asks before excluding images: the count, a preview and a box per kind (when there are several).
  * @param {{projectId: number, title: string, kinds: ExcludeKind[]}} o The project, the heading and the kinds (a
  *   single kind for a selection or a cluster).
- * @returns {Promise<string[]|null>} The keys of the kinds to exclude, or null when cancelled.
+ * @returns {Promise<string[]|null>} The keys of the kinds to exclude, or null when canceled.
  */
 export function askExclusion(o) {
   return new Promise((resolve) => {

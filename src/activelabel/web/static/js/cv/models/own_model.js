@@ -1,6 +1,6 @@
 // @ts-check
 /* Own models (#728): a model trained elsewhere (a weights file or a Hugging Face Hub id) sent to the Models step,
- * its settings (kind of task, architecture, categories, input, mapping, licence) and its check on a few images.
+ * its settings (kind of task, architecture, categories, input, mapping, license) and its check on a few images.
  * The server keeps the card (see training/models/own_models.py); this module draws its part of the card and dialogs. */
 import { mappingEditor } from './class_mapping.js';
 import { api, jobFailure } from '../../shell/api.js';
@@ -191,7 +191,7 @@ function inputFieldset(format, { size, mean, std, resize }) {
       field('md-own-mean', t('md.own_mean'), mean), field('md-own-std', t('md.own_std'), std)));
 }
 
-/** The settings dialog of an own model. `catalog`: the training catalogue entries of the project's type. */
+/** The settings dialog of an own model. `catalog`: the training catalog entries of the project's type. */
 export function ownSettingsDialog({ projectId, model: m, catalog, projectClasses, archName, trigger, onSaved }) {
   const s = m.settings || {};
   const kinds = m.kinds || [];

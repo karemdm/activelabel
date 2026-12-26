@@ -1,25 +1,25 @@
 // @ts-check
-/* The colour of a class (#1391, #1503): the one it was given in the project settings (a slot of the palette of 12 or a
- * custom #rrggbb, kept in the project's `class_colors`) or the palette colour of its place in the list, the same on
- * every screen; and the small popover that picks one (the 12 slots and a custom colour). */
+/* The color of a class (#1391, #1503): the one it was given in the project settings (a slot of the palette of 12 or a
+ * custom #rrggbb, kept in the project's `class_colors`) or the palette color of its place in the list, the same on
+ * every screen; and the small popover that picks one (the 12 slots and a custom color). */
 import { el } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
 import { openInView } from '../../shell/in_view.js';
 
-/** The palette has this many colours (--cat-1..12); the next class repeats the first one with a round chip. */
+/** The palette has this many colors (--cat-1..12); the next class repeats the first one with a round chip. */
 const PALETTE = 12;
 const HEX = /^#[0-9a-f]{6}$/i;
 const NEUTRAL = 'var(--cls-none)';   // a class the project does not list
 
 /**
- * The CSS colour of a class on every screen (#1503): the one it was given in the settings, else the palette colour of
+ * The CSS color of a class on every screen (#1503): the one it was given in the settings, else the palette color of
  * its place in the class list.
  * @param {{classes?: string[], class_colors?: Record<string, string>} | null | undefined} project The project (its
  *   class list and `class_colors`; both may be missing).
  * @param {string} name The class.
  * @param {boolean} [dark] The variant for a dark ground (the annotation canvas and the shapes over a photo), in both themes.
- * @returns {{color: string, dashed: boolean}} A CSS colour; `dashed` only for a class from the 13th on that has no
- *   colour of its own, so two classes never look identical in a legend. A class not in the list is neutral.
+ * @returns {{color: string, dashed: boolean}} A CSS color; `dashed` only for a class from the 13th on that has no
+ *   color of its own, so two classes never look identical in a legend. A class not in the list is neutral.
  */
 export function classColour(project, name, dark = false) {
   const own = ((project && project.class_colors) || {})[name];
@@ -32,21 +32,21 @@ export function classColour(project, name, dark = false) {
 }
 
 /**
- * Every class with the colour it shows now, as a value to store: reordering then keeps each colour.
+ * Every class with the color it shows now, as a value to store: reordering then keeps each color.
  * @param {string[]} classes The classes in order.
- * @param {Record<string, string>} colors The colours already chosen.
- * @returns {Record<string, string>} A colour for every class (its palette slot when it had none).
+ * @param {Record<string, string>} colors The colors already chosen.
+ * @returns {Record<string, string>} A color for every class (its palette slot when it had none).
  */
 export function materialised(classes, colors) {
   return Object.fromEntries(classes.map((name, i) => [name, (colors || {})[name] || `cat-${(i % PALETTE) + 1}`]));
 }
 
 /**
- * The button of the colour square (22 px) that opens the palette of 12 and a custom colour.
+ * The button of the color square (22 px) that opens the palette of 12 and a custom color.
  * @param {object} o
  * @param {string} o.name The class, for the accessible name.
- * @param {{color: string, dashed: boolean}} o.current The colour shown now.
- * @param {string | undefined} o.value The stored colour of the class ('' when it has none).
+ * @param {{color: string, dashed: boolean}} o.current The color shown now.
+ * @param {string | undefined} o.value The stored color of the class ('' when it has none).
  * @param {(value: string) => void} o.onPick Called with `cat-N` or `#rrggbb`.
  * @returns {HTMLElement} The button with its popover.
  */

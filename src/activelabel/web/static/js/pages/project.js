@@ -325,7 +325,7 @@ function showMissing(view) {
 /** @param {ProjectView} view */
 function renderHeader(view) {
   const p = view.ctx.project;
-  /* the page takes the colour of the task type of the project (app.css: data-task, #621) */
+  /* the page takes the color of the task type of the project (app.css: data-task, #621) */
   document.documentElement.dataset.task = p.task;
   /* one line: the title of the step, the type and the tools of the project, its summary; the primary action of the step goes
      in `.step-primary`, at the right. The classes, the description and Edit are not here (the overview and the

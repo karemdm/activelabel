@@ -29,7 +29,7 @@ const exporting = new Set();
  * @param {boolean} [o.required] The field cannot be empty.
  * @param {number} [o.maxlength] The longest text.
  * @param {(value: string) => Promise<void>} o.save Sends the new text; it throws when the server refuses.
- * @returns {Promise<boolean>} True when it was saved, false when the dialog was cancelled.
+ * @returns {Promise<boolean>} True when it was saved, false when the dialog was canceled.
  */
 function fieldDialog({ title, label, value, multiline = false, required = false, maxlength = 100, save }) {
   return new Promise((resolve) => {

@@ -42,7 +42,7 @@ export function overviewAction(ctx) {
  * @param {object} ctx The page context.
  * @param {object|null} summary The answer of /summary, or null while it is not read.
  * @param {(step: string) => void} showTab Opens a step.
- * @param {{metrics: object[]|null, label: string, labelOf?: (id: string) => string}} curve The mini curve of the training card, its model name and the catalogue name of any model id.
+ * @param {{metrics: object[]|null, label: string, labelOf?: (id: string) => string}} curve The mini curve of the training card, its model name and the catalog name of any model id.
  * @returns {HTMLElement[]} The cards.
  */
 export function dataCards(ctx, summary, showTab, curve) {
@@ -76,7 +76,7 @@ export function cardColumns(cards) {
 }
 
 /**
- * Reads the metrics per epoch of the run the training card shows (and, once, the catalogue that names the models),
+ * Reads the metrics per epoch of the run the training card shows (and, once, the catalog that names the models),
  * only when the run, its state or its epoch changed.
  * @param {*} ctx The context of the project page.
  * @param {{key: string|null, metrics: any[]|null, models: any[]|null}} curve What was read, updated in place.

@@ -74,7 +74,7 @@ function fit(s) {
  * Zooms keeping a point of the panel where it is.
  * @param {object} s The state.
  * @param {number} factor What to multiply the zoom by.
- * @param {{x: number, y: number}} [at] The point (default: the centre).
+ * @param {{x: number, y: number}} [at] The point (default: the center).
  */
 function zoomAt(s, factor, at) {
   s.view = zoomAround(panel(s), s.view, factor, at?.x, at?.y);

@@ -1,5 +1,5 @@
 // @ts-check
-/* The parts of the review screen (#1422) that the labelling screen does not have: the review bar under the top bar
+/* The parts of the review screen (#1422) that the labeling screen does not have: the review bar under the top bar
  * (model, class, threshold, and "accept all above"), the decision buttons in the toolbar under the canvas (reject, change class,
  * accept), the list of predictions in the side panel (each with its score and its origin: model, network and dataset
  * version, #1674) and how a box looks on the canvas (a prediction dashed, and

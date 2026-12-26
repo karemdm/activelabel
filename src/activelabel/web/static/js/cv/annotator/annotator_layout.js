@@ -87,7 +87,7 @@ export function endBindings(go) {
 }
 
 /**
- * The keys of the zoom: + zooms in and − out, towards the centre.
+ * The keys of the zoom: + zooms in and − out, towards the center.
  * @param {(direction: 1|-1) => void} zoomBy What they do.
  * @returns {import('../../shell/hotkeys.js').Binding[]} The bindings.
  */

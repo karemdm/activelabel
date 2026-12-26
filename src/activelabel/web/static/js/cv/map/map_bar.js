@@ -1,7 +1,7 @@
 // @ts-check
-/* The one bar above the similarity map (#1398, #2251): on the left the tools, the scope of the map and "Colour by",
+/* The one bar above the similarity map (#1398, #2251): on the left the tools, the scope of the map and "Color by",
  * on the right "Compute again", "Regroup", FiftyOne and a menu with what the map was made with (the model and its
- * date, the grouping in use and the licence of the weights), so the bar is one row of controls of one style, as in
+ * date, the grouping in use and the license of the weights), so the bar is one row of controls of one style, as in
  * Continuous Learning. The computation itself is asked in a dialog (map_dialogs.js). */
 import { menuButton } from '../../shell/dialogs.js';
 import { el } from '../../shell/dom.js';
@@ -37,9 +37,9 @@ export function groupingLine(grouping, clusters) {
  * @param {string} [o.grouping] The line with the grouping in use (see `groupingLine`).
  * @param {boolean} o.busy A map or a regrouping is being computed: they wait.
  * @param {boolean} o.few The project has too few images to compute a map.
- * @param {string} [o.licence] The line with the licence of the model's weights.
+ * @param {string} [o.licence] The line with the license of the model's weights.
  * @param {{label: string, reason?: string, disabled?: boolean, onclick?: () => void}[]} [o.items] Items of the
- *   menu, after the licence.
+ *   menu, after the license.
  * @param {{compute: (button: HTMLElement) => void, regroup: (button: HTMLElement) => void,
  *   openApp: () => void}} o.on What the buttons do.
  * @returns {HTMLElement} The bar.

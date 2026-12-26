@@ -250,7 +250,7 @@ function renderStepper(steps) {
   if (steps.ctx.tab === OVERVIEW && overview && overview.mounted && overview.refresh) overview.refresh();
 }
 /** Tabs inside a step: one subject per tab. The last tab is remembered per project and step. With `groups`
- * ([[id, label], ...], each tab naming its `group`) the tabs sit in labelled groups that wrap instead of
+ * ([[id, label], ...], each tab naming its `group`) the tabs sit in labeled groups that wrap instead of
  * scrolling, so the open tab is always in view (#867).
  *  @param {Stepper} steps */
 function tabsView(steps, key, label, tabs, initial, groups = null) {

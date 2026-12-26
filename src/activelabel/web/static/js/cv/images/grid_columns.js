@@ -2,7 +2,7 @@
 /* The columns of the Images gallery (#1395): by default as many as fit (a thumbnail of about 112 px, which is around
  * 8 columns on a 1600 px screen); the slider picks 4 to 12 by hand, and that choice is kept in the browser until the
  * person goes back to the automatic one. The slider never goes past what fits: a card narrower than the automatic
- * thumbnail cannot show its name, colours and summary (#1682), so the most is the automatic count of the width. */
+ * thumbnail cannot show its name, colors and summary (#1682), so the most is the automatic count of the width. */
 import { el, icon } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
 import { readItem, removeItem, writeItem } from '../../shell/storage.js';

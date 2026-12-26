@@ -42,7 +42,7 @@ export function leadSession(sessions, edited) {
  * @property {(job: object) => Promise<void>} jobStarted Follows a job that was just queued.
  * @property {number} projectId The project.
  * @property {() => Promise<void>} refreshProject Reads the project again.
- * @property {(tool: string, body?: object) => Promise<void>} startSync Queues a synchronisation.
+ * @property {(tool: string, body?: object) => Promise<void>} startSync Queues a synchronization.
  * @property {() => {node: HTMLElement, draw: () => void, reveal: () => void, plan: () => (object|null)}} syncBlock Makes the sync block.
  */
 
@@ -56,7 +56,7 @@ export function leadSession(sessions, edited) {
  * @property {string|null} scope The images to send to FiftyOne: `all`, `unlabeled`, `selected`, `preannotated` or `issue`.
  * @property {string} issue The kind of issue chosen.
  * @property {boolean} loaded Whether the tools and sessions were read.
- * @property {{scope: string, task: number|null, job: number|null, direction: string}} cvat What to synchronise with CVAT.
+ * @property {{scope: string, task: number|null, job: number|null, direction: string}} cvat What to synchronize with CVAT.
  * @property {number} [pre] How many pre-annotated images wait for review.
  */
 
@@ -72,11 +72,11 @@ export function leadSession(sessions, edited) {
  * @property {ExternalPage['jobStarted']} jobStarted Follows a job that was just queued.
  * @property {number} projectId The project.
  * @property {ExternalPage['refreshProject']} refreshProject Reads the project again.
- * @property {ExternalPage['startSync']} startSync Queues a synchronisation.
+ * @property {ExternalPage['startSync']} startSync Queues a synchronization.
  * @property {ExternalChoices} state The choices and what was read.
- * @property {HTMLElement} cvatScopeBox The scope of the synchronisation.
+ * @property {HTMLElement} cvatScopeBox The scope of the synchronization.
  * @property {HTMLElement} cvatInfoBox The link and the connection.
- * @property {HTMLElement} cvatDirBox The direction of the synchronisation.
+ * @property {HTMLElement} cvatDirBox The direction of the synchronization.
  * @property {HTMLElement} cvatSendBox The button that compares.
  * @property {HTMLElement} cvatCtaBox The invitation to connect CVAT.
  * @property {HTMLElement} cvatOpenBox The links that open CVAT.

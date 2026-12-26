@@ -20,7 +20,7 @@ export function reviewWarning(w) {
 }
 
 /**
- * How the review names the model of a training: as every other screen does (architecture and variant of the catalogue),
+ * How the review names the model of a training: as every other screen does (architecture and variant of the catalog),
  * not with the label the server sends.
  * @param {Array<{id: string}>} models The catalog of the dialog.
  * @returns {(child: {model: string, label: string}) => string} The name of the model of a training of the review.

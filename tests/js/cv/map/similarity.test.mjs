@@ -494,7 +494,7 @@ test('#1398: the bar shows the model of the map with its date and its licence', 
   const reasons = [...bar.querySelectorAll('[role=menuitem] .menu-reason')].map((x) => x.textContent);
   assert.match(reasons[0], /^MobileNetV3 small · Dec 13, 2026, 2:05 PM$/);
   assert.match(reasons[reasons.length - 1], /Licence of the weights: BSD-3-Clause/);
-  assert.doesNotMatch(block.node.textContent, /Embeddings by|Similarity map/);   // no paragraph about the licence or the model
+  assert.doesNotMatch(block.node.textContent, /Embeddings by|Similarity map/);   // no paragraph about the license or the model
 });
 
 test('#1398: another choice in the dialog says that it replaces the map', async () => {
@@ -560,7 +560,7 @@ test('#1403: "Colour by" is in the bar, kept per project; annotated and class re
   assert.equal(kept.get('al-map-colour:3'), 'class');
   assert.deepEqual([...block.node.querySelectorAll('.map-legend li')].map((li) => li.textContent), ['cat', 'dog', 'No class']);
   assert.equal(block.node.querySelector('.map-legend').hidden, false);
-  const again = similarityBlock({ projectId: 3, ctx });   // remembered: opens coloured by class
+  const again = similarityBlock({ projectId: 3, ctx });   // remembered: opens colored by class
   await withApi(DONE, () => again.load());
   assert.equal(again.node.querySelector('#sim-colour-by').value, 'class');
   const regression = similarityBlock({ projectId: 4, ctx: { openWhenDone: new Map(), project: { id: 4, task: 'regression', capabilities: CAPABILITIES.regression, classes: ['x'] } } });

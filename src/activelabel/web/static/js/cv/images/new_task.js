@@ -454,7 +454,7 @@ function openNewTask(dialog, entries, title) {
     dialog.staged = files.length ? files : null;
     drawStaged(dialog);
     setStage(dialog, 'form');
-    dialog.nameInput.value = '';   // a form that was cancelled starts empty again (#342)
+    dialog.nameInput.value = '';   // a form that was canceled starts empty again (#342)
     dialog.jobSizeInput.value = '';
     showJobSizeError(dialog, '');
     showNameError(dialog, '');

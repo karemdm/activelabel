@@ -69,7 +69,7 @@ export function modelOptionText(m) {
  *   once; auto and CPU when the environment cannot be read.
  * @property {{exists: boolean, packages: Object<string, string>}|null} environment The training environment (#1809):
  *   whether it exists and what it has installed, to say before a run what the first run installs; null until read.
- * @property {boolean|null} publicAvailable Whether the catalogue has public models for this project type (asked
+ * @property {boolean|null} publicAvailable Whether the catalog has public models for this project type (asked
  *   once, only when no model is saved; null = not known yet): the empty state sends the person to Models only when
  *   it can offer one there (#342).
  * @property {ReturnType<typeof poll>|null} poller Reads the state while a run goes.

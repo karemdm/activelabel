@@ -150,7 +150,7 @@ function unsentNotice(count, compare) {
  * @param {number} count The images changed here and not sent.
  * @param {string} href Where the task or job opens.
  * @param {() => void} compare Opens the comparison.
- * @returns {Promise<void>} Done once the person chose (cancelling does nothing).
+ * @returns {Promise<void>} Done once the person chose (canceling does nothing).
  */
 async function inviteToCompare(count, href, compare) {
   const choice = await choiceDialog({

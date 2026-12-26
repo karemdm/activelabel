@@ -271,7 +271,7 @@ function scopeTo(state, task) {
 }
 /** The Explore step, owner of the map (#1397); null on a page without it. @param {CurationState} state The step. */
 function exploreOf(state) { return (state.ctx.panels && state.ctx.panels.explore) || null; }
-/** "Show similar" of the lightbox: the neighbours of an image are shown in Explore, once a map exists. @param {CurationState} state The step. */
+/** "Show similar" of the lightbox: the neighbors of an image are shown in Explore, once a map exists. @param {CurationState} state The step. */
 function similarIn(state) {
   const map = exploreOf(state);
   return map && map.mapReady() ? (img) => map.showSimilar(img) : null;

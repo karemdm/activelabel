@@ -58,7 +58,7 @@ export function projectCell(row) {
 }
 
 /**
- * A status as a dot and a word (never the colour alone).
+ * A status as a dot and a word (never the color alone).
  * @param {string} status `running`, `queued`, `done`, `failed` or `cancelled`.
  * @param {string} text The word.
  * @returns {HTMLElement} The mark.

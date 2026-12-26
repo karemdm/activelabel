@@ -40,7 +40,7 @@ export function summaryPanel(o) {
   return { node: sm.node, show: showAs };
 }
 
-/** The key of what the panel shows: a group changes when renamed, coloured or drawn again. */
+/** The key of what the panel shows: a group changes when renamed, colored or drawn again. */
 function keyOf(scope, info, version) {
   if (scope === ALL) return `${version}|${scope}|${info.total}|${info.noise}`;
   const g = drawnOf(scope, info);
@@ -215,7 +215,7 @@ function mixRow(name, share, colour, extra = '') {
  * The class mix: the classes by share (the dominant first), the others added up, then the images without a label.
  * @param {{classes: {name: string, share: number}[], others: {count: number, share: number}, unlabelled: number}} mix
  *   The mix the server worked out.
- * @param {string} colour The colour of the cluster.
+ * @param {string} colour The color of the cluster.
  * @param {HTMLElement|null} [note] The note of a mixed cluster, after the bars.
  * @returns {HTMLElement} The block.
  */
