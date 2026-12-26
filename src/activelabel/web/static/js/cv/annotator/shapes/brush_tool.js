@@ -13,6 +13,7 @@ import { readItem, writeItem } from '../../../shell/storage.js';
 import { toastError } from '../../../shell/toast.js';
 import { pointOnImage } from './shape_draw.js';
 import { clampSize, gridOf, maskRuns, SIZE_KEY, SIZE_MAX, SIZE_MIN, stepSize, strokeBox, strokeTargets, withStroke } from './brush_mask.js';
+import { listenWhileConnected } from './window_listeners.js';
 
 /** The simplification of the outlines, as a share of their perimeter (the default of Segment by click): a finer one
  * gave a short stroke some 55 vertices, and an erased shape grew to almost a hundred. */
@@ -251,16 +252,14 @@ function render(s) {
 function listen(s) {
   const { element } = s.o.canvas;
   element.addEventListener('pointerdown', (/** @type {PointerEvent} */ e) => { if (down(s, e)) { e.stopPropagation(); e.preventDefault(); } }, true);
-  window.addEventListener('pointermove', (/** @type {PointerEvent} */ e) => move(s, e));
-  window.addEventListener('pointerup', (/** @type {PointerEvent} */ e) => { up(s, e); });
-  window.addEventListener('pointercancel', () => { s.stroke = null; paint(s); });
   element.addEventListener('pointerleave', () => { if (!s.stroke) { s.at = null; paint(s); } });
   element.addEventListener('contextmenu', (/** @type {Event} */ e) => { if (s.tool) e.preventDefault(); });
-  const onKey = (/** @type {KeyboardEvent} */ e) => {
-    if (!element.isConnected) { window.removeEventListener('keydown', onKey, true); return; }
-    if (key(s, e)) { e.stopImmediatePropagation(); e.preventDefault(); }
-  };
-  window.addEventListener('keydown', onKey, true);
+  listenWhileConnected(element, [   // the canvas leaving the page takes them off the window
+    ['pointermove', (/** @type {PointerEvent} */ e) => move(s, e)],
+    ['pointerup', (/** @type {PointerEvent} */ e) => { up(s, e); }],
+    ['pointercancel', () => { s.stroke = null; paint(s); }],
+    ['keydown', (/** @type {KeyboardEvent} */ e) => { if (key(s, e)) { e.stopImmediatePropagation(); e.preventDefault(); } }, true],
+  ]);
 }
 
 /**
