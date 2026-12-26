@@ -104,6 +104,7 @@ const STATUS_CHOICES = [['', 'rt.status_any'], ['active', 'rt.status_active'], [
 /**
  * A quality alert of a finished run (#148) in the interface language: `tr.alert.<code>`, or its own text for the type
  * of annotation when it has one (`tr.alert.class_zero_classification`, #2304). Each text ends with what to do next.
+ * The metric a weak class is measured by (`params.metric`) is named; an alert saved before it says "score".
  *
  * @param {{code: string, params?: object}} a The alert: its code and parameters.
  * @param {string} [task] The type of annotation of the project.
@@ -111,7 +112,7 @@ const STATUS_CHOICES = [['', 'rt.status_any'], ['active', 'rt.status_active'], [
  */
 export function alertText(a, task = '') {
   const key = `tr.alert.${a.code}_${task}` in I18N ? `tr.alert.${a.code}_${task}` : `tr.alert.${a.code}`;
-  return tr(key, a.code, { ...errorParams(a.params), ...(a.params && a.params.metric ? { metric: metricName(a.params.metric) } : {}) });
+  return tr(key, a.code, { ...errorParams(a.params), metric: a.params && a.params.metric ? metricName(a.params.metric) : t('tr.alert.score') });
 }
 
 /**

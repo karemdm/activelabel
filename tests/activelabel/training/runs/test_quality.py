@@ -96,6 +96,7 @@ def test_weak_classes_are_named_and_the_background_is_left_out():
     assert alerts[0] == {"code": "class_zero", "params": {"class": "car"}}
     assert alerts[1]["code"] == "class_far_below" and alerts[1]["params"]["class"] == "dog"
     assert alerts[1]["params"]["mean"] == 0.267
+    assert alerts[1]["params"]["metric"] == "iou"  # named: its value is the IoU of the table
 
 
 def test_class_gap_needs_a_decent_mean_and_two_classes_and_names_at_most_five():
