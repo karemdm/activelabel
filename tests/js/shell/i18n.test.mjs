@@ -104,8 +104,8 @@ test('plural texts of the screens read the real files: 1 item is singular in bot
   setMessages(load('en'), 'en');
   assert.equal(tn('cur.measured', 1, { measured: '1' }), '1 of 1 image measured.');
   assert.equal(tn('al.result', 1, { pool: '5' }), '1 image suggested out of 5 without annotations, from the most uncertain to the least.');
-  assert.equal(tn('ts.search_done', 1, { query: 'cat' }), '“cat”: 1 image ranked.');
-  assert.equal(tn('error.sync_task_has_new_images', 1, { name: 'T' }), "The task 'T' in CVAT has 1 image added since the last synchronization, so it was not deleted. Compare again.");
+  assert.equal(tn('ts.search_done', 1, { query: 'cat' }), '"cat": 1 image ranked.');
+  assert.equal(tn('error.sync_task_has_new_images', 1, { name: 'T' }), "The task \"T\" in CVAT has 1 image added since the last synchronization, so it was not deleted. Compare again.");
   setMessages(null);
 });
 
