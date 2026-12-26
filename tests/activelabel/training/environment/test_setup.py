@@ -436,16 +436,32 @@ def test_failure_messages_name_the_troubleshooting_guide(env, monkeypatch):
     with pytest.raises(TrainingEnvError) as caught:
         env.create(nothing, lambda s: None)
     assert envmod.TROUBLESHOOTING_GUIDE in str(caught.value) and str(env.log) in str(caught.value)
+    assert caught.value.code == "train_env_create_failed" and caught.value.params["log"] == str(env.log)
     guide = Path(__file__).parents[4] / "docs" / "TROUBLESHOOTING.md"
-    assert envmod.TROUBLESHOOTING_GUIDE == "docs/TROUBLESHOOTING.md" and guide.is_file()
+    # an address, not a path: the wheel of a release has no docs folder (#2787)
+    assert envmod.TROUBLESHOOTING_GUIDE.startswith("https://") and guide.is_file()
+    assert envmod.TROUBLESHOOTING_GUIDE.endswith("/docs/TROUBLESHOOTING.md")
     for lang in ("en", "pt"):
         texts = json.loads(
             (Path(envmod.__file__).parents[2] / "i18n" / f"{lang}.json").read_text(encoding="utf-8")
         )
         for key in (
+            "train_env_create_failed",
+            "train_env_install_failed",
             "path_too_long",
             "train_env_no_space",
             "offline_wheels_missing",
             "weights_download_failed",
         ):
             assert envmod.TROUBLESHOOTING_GUIDE in texts[f"error.{key}"]
+
+
+def test_a_failed_pip_install_has_a_code_with_the_packages_and_the_log(env, monkeypatch):
+    """#2787: the failed install is translated by the interface (code, packages and log as params)."""
+    Recorder(env)([envmod.sys.executable, "-m", "venv", str(env.path)], env.log, nothing)
+    monkeypatch.setattr(envmod, "run_logged", lambda *a, **k: 1)
+    monkeypatch.setattr(env, "missing", lambda packages, installed=None: list(packages))
+    with pytest.raises(TrainingEnvError) as caught:
+        env.ensure(["numpy", "pillow"], nothing, lambda step: None)
+    assert caught.value.code == "train_env_install_failed"
+    assert caught.value.params == {"log": str(env.log), "packages": "numpy, pillow"}

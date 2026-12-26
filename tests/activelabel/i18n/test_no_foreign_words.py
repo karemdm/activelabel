@@ -115,13 +115,13 @@ def foreign_words(key: str, text: str, common: frozenset[str]) -> list[str]:
 
     Args:
         key: the message key, to look up the literals allowed in it.
-        text: the message text. Placeholders such as ``{name}`` are left out.
+        text: the message text. Placeholders such as ``{name}`` and web addresses are left out.
         common: the common words of the other language, in lower case.
 
     Returns:
         The offending words, in the order they appear (empty when the text is clean).
     """
-    cleaned = re.sub(r"\{[^}]*\}", " ", text)
+    cleaned = re.sub(r"https?://\S+|\{[^}]*\}", " ", text)
     allowed = ALLOWED | ALLOWED_IN_KEY.get(key, frozenset())
     words = re.findall(r"[^\W\d_]+", cleaned)
     return [w for w in words if w.lower() in common and w.lower() not in allowed]
