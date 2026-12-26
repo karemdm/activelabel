@@ -2,6 +2,7 @@ import pytest
 from ann_helpers import make_project
 
 from activelabel.core.errors import CodedError
+from activelabel.core.storage import write_json
 from activelabel.fiftyone_bridge import sessions
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
@@ -119,3 +120,20 @@ def test_public_hides_the_origins(proj):
     assert updated["origins"] == {ids[0]: ["h", None]}
     assert "origins" not in sessions.public(updated)
     assert "origins" not in sessions.public(sessions.get(folder, session["id"]))
+
+
+def test_closing_a_session_with_a_path_for_id_deletes_nothing_outside_the_project(proj):
+    folder, _, _ = proj
+    outside = folder.parent / "outside"
+    (outside / "keep").mkdir(parents=True)
+    unsafe = "..\\..\\outside" if folder.drive else "../../outside"
+    write_json(folder / "annotate.json", {"sessions": [{"id": unsafe, "tool": "cvat", "created": "x"}]})
+    sessions.close(folder, unsafe)
+    assert (outside / "keep").is_dir()
+    assert sessions.list_sessions(folder) == []
+
+
+@pytest.mark.parametrize("unsafe", ["..", "../x", "..\\x", "C:x", ""])
+def test_session_folder_refuses_an_id_that_is_not_a_plain_name(tmp_path, unsafe):
+    with pytest.raises(sessions.SessionNotFound):
+        sessions.session_dir(tmp_path, unsafe)

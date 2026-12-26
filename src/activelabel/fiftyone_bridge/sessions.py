@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.core.errors import CodedError, NotFoundError, RecordNotFound
+from activelabel.core.safe_paths import is_safe_name
 from activelabel.core.storage import now, read_json, write_json
 from activelabel.images.manifest import Manifest
 from activelabel.labels.model import load_annotations
@@ -47,7 +48,13 @@ def session_dir(project_dir: Path, session_id: str) -> Path:
 
     Returns:
         The folder path (not created here).
+
+    Raises:
+        SessionNotFound: the id is not a plain name: ``annotate.json`` may come from an imported package,
+            and an id such as ``../../x`` would name a folder outside the project.
     """
+    if not is_safe_name(session_id):
+        raise SessionNotFound(session_id)
     return project_dir / "annotate" / session_id
 
 
@@ -367,7 +374,8 @@ def close(project_dir: Path, session_id: str) -> None:
         if len(kept) == len(sessions):
             raise SessionNotFound(session_id)
         _save(project_dir, kept)
-    shutil.rmtree(session_dir(project_dir, session_id), ignore_errors=True)
+    if is_safe_name(session_id):  # an unsafe id (see session_dir) is only forgotten
+        shutil.rmtree(session_dir(project_dir, session_id), ignore_errors=True)
 
 
 def protected_images(project_dir: Path) -> set[str]:
