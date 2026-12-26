@@ -421,7 +421,8 @@ class ProjectStore:
             The name and the description, stripped.
 
         Raises:
-            CodedError: empty, too long or repeated name, too long description, control characters.
+            CodedError: empty or too long name, too long description, control characters.
+            ConflictError: ``project_name_taken``, another project has the name.
         """
         name, description = name.strip(), description.strip()
         if not name:
@@ -442,7 +443,7 @@ class ProjectStore:
             )
         for other in self.list():
             if other.id != own_id and other.name.lower() == name.lower():
-                raise CodedError(
+                raise ConflictError(  # HTTP 409, like the other names already taken
                     "project_name_taken", f"A project named '{other.name}' already exists.", name=other.name
                 )
         return name, description

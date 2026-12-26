@@ -77,7 +77,7 @@ test('Restore puts the project back, says so with a link to it, and reads the li
 });
 
 test('a name another project took is asked again, proposing a free one', async () => {
-  const taken = { status: 400, body: { code: 'project_name_taken', detail: 'A project named Cats already exists.' } };
+  const taken = { status: 409, body: { code: 'project_name_taken', detail: 'A project named Cats already exists.' } };
   const asked = await withApi({
     [`POST /api/trash/${CATS.id}/restore`]: [taken, { id: 1, name: 'Cats (2)' }],
     'GET /api/projects': [{ id: 5, name: 'cats' }],
@@ -94,7 +94,7 @@ test('a name another project took is asked again, proposing a free one', async (
 });
 
 test('a second refusal is said inside the dialog and keeps the name typed, with no toast (#2367)', async () => {
-  const taken = { status: 400, body: { code: 'project_name_taken', detail: 'A project named Cats already exists.' } };
+  const taken = { status: 409, body: { code: 'project_name_taken', detail: 'A project named Cats already exists.' } };
   await withApi({
     [`POST /api/trash/${CATS.id}/restore`]: [taken, taken, { id: 1, name: 'Dogs' }],
     'GET /api/projects': [{ id: 5, name: 'cats' }],

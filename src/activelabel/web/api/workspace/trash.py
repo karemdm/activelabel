@@ -71,7 +71,7 @@ def restore_project(
         ``{id, name}`` of the restored project.
 
     Raises:
-        ApiError: 404 ``trash_copy_not_found``; 400 ``project_name_taken`` (another project has the name: send
+        ApiError: 404 ``trash_copy_not_found``; 409 ``project_name_taken`` (another project has the name: send
             a new one) and the other name checks; 409 ``project_in_list``.
     """
     item = project_trash.find_copy(state.store, copy_id)

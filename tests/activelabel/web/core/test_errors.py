@@ -207,8 +207,10 @@ def test_an_error_without_a_code_gets_the_fallback_code_of_its_class() -> None:
 
 def test_errors_carry_codes_next_to_the_english_detail(tmp_path):
     client, _ = make_projects(tmp_path, 1)
-    taken = client.post("/api/projects", json={"name": "p0", "task": "detection"}).json()
-    assert taken["detail"] == "A project named 'P0' already exists." and taken["code"] == "project_name_taken"
+    answer = client.post("/api/projects", json={"name": "p0", "task": "detection"})
+    taken = answer.json()
+    assert answer.status_code == 409 and taken["code"] == "project_name_taken"
+    assert taken["detail"] == "A project named 'P0' already exists."
     missing = client.get("/api/projects/99").json()
     assert missing["code"] == "project_not_found" and "detail" in missing
     delete = client.post("/api/projects/1/images/delete", json={"ids": []})
