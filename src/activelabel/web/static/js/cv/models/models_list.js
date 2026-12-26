@@ -9,13 +9,12 @@ import { num, t } from '../../shell/i18n.js';
 import { pager } from '../../shell/pager.js';
 import { isActiveJob } from '../../shell/poll.js';
 import { fold } from '../../shell/search.js';
+import { onTyping } from '../../shell/typing.js';
 
 /** Models per page of the table. */
 export const MODELS_PAGE = 25;
 /** From this many models the step offers the search. */
 export const SEARCH_FROM = 10;
-/** How long typing waits before the list is filtered (ms). */
-const SEARCH_DELAY = 250;
 
 /**
  * Whether a model matches the search: its name ("m12"), architecture, kind or note has every word typed.
@@ -51,9 +50,8 @@ export function pageOf(models, view, arch, sorted) {
  * @returns {HTMLElement} The bar, hidden until `showSearch` shows it.
  */
 export function modelsSearch(onSearch) {
-  let timer = 0;
   const input = el('input', { type: 'search', id: 'md-search', autocomplete: 'off', placeholder: t('md.search'), 'aria-label': t('md.search') });
-  input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => onSearch(input.value), SEARCH_DELAY); });
+  onTyping(input, onSearch);
   return el('div', { class: 'md-toolbar', role: 'search', hidden: true }, input);
 }
 

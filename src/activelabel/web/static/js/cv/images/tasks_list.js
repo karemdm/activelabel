@@ -5,13 +5,14 @@
 import { api } from '../../shell/api.js';
 import { el } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
+import { onTyping, TYPING_PAUSE_MS } from '../../shell/typing.js';
 
 /** Tasks per page of the table. */
 export const TASKS_PAGE = 50;
 /** Jobs read at a time under an unfolded task. */
 const JOBS_PAGE = 50;
 /** How long typing in the search waits before reading the tasks (ms). */
-export const SEARCH_DELAY = 250;
+export const SEARCH_DELAY = TYPING_PAUSE_MS;
 const PROGRESS = ['todo', 'partial', 'done'];
 
 /**
@@ -151,10 +152,9 @@ const progressOptions = (current) => [['', 'tasks.progress_all'], ['todo', 'task
  * @returns {HTMLElement} The bar.
  */
 export function jobToolbar(task, query, onChange) {
-  let timer = 0;
   const search = el('input', { type: 'search', id: `jobs-search-${task.id}`, class: 'jobs-search', inputmode: 'numeric', value: query.q, autocomplete: 'off',
     placeholder: t('tasks.job_search'), 'aria-label': t('tasks.job_search_label', { name: task.name }) });
-  search.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => onChange({ q: search.value }), SEARCH_DELAY); });
+  onTyping(search, (q) => onChange({ q }));
   const progress = el('select', { id: `jobs-progress-${task.id}`, 'aria-label': t('tasks.job_progress_label', { name: task.name }), onchange: (e) => onChange({ progress: e.target.value }) }, ...progressOptions(query.progress));
   return el('div', { class: 'tasks-toolbar jobs-toolbar', role: 'search' }, search, progress);
 }
@@ -167,9 +167,8 @@ export function jobToolbar(task, query, onChange) {
  * @returns {HTMLElement} The bar.
  */
 export function taskToolbar(query, onChange) {
-  let timer = 0;
   const search = el('input', { type: 'search', id: 'tasks-search', value: query.q, autocomplete: 'off', placeholder: t('tasks.search'), 'aria-label': t('tasks.search') });
-  search.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => onChange({ q: search.value }), SEARCH_DELAY); });
+  onTyping(search, (q) => onChange({ q }));
   const progress = el('select', { id: 'tasks-progress', 'aria-label': t('tasks.progress_filter'), onchange: (e) => onChange({ progress: e.target.value }) }, ...progressOptions(query.progress));
   return el('div', { class: 'tasks-toolbar', role: 'search' }, search, progress);
 }

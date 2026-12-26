@@ -4,12 +4,11 @@
 import { TASKS, taskName } from '../cv/common/names.js';
 import { el, fill, icon } from '../shell/dom.js';
 import { num, t } from '../shell/i18n.js';
+import { onTyping } from '../shell/typing.js';
 import { DIR_KEY, SORTS, SORT_KEY, VIEW_KEY, defaultDesc, remember } from './projects_query.js';
 
 /** The two views of the list. */
 export const VIEWS = ['list', 'grid'];
-/** How long the search waits for the next key before it asks the server. */
-const TYPING_MS = 250;
 
 /**
  * @typedef {import('./projects_query.js').Choice & {view: string}} Chosen What is chosen on the page.
@@ -28,9 +27,8 @@ const TYPING_MS = 250;
  */
 export function projectToolbar({ tasks, state, onChange }) {
   const search = el('input', { type: 'search', id: 'projects-search', placeholder: t('projects.search_placeholder'), autocomplete: 'off', value: state.query });
-  let timer = /** @type {ReturnType<typeof setTimeout>|undefined} */ (undefined);
-  const ask = () => { clearTimeout(timer); state.query = search.value; state.page = 0; onChange(true); };
-  search.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(ask, TYPING_MS); });
+  const cancelTyping = onTyping(search, () => ask());
+  const ask = () => { cancelTyping(); state.query = search.value; state.page = 0; onChange(true); };
   search.addEventListener('keydown', (e) => { if (e.key === 'Enter') ask(); });
   const chips = el('div', { class: 'pl-chips', role: 'group', 'aria-label': t('projects.filter_type') });
   const mark = () => chips.querySelectorAll('.chip-btn').forEach((b) => {
@@ -74,6 +72,6 @@ export function projectToolbar({ tasks, state, onChange }) {
     chips,
     el('label', { class: 'pl-sort', for: 'projects-sort' }, el('span', { class: 'sr-only' }, t('projects.sort')), sort),
     views);
-  const reset = () => { clearTimeout(timer); search.value = ''; state.query = ''; state.task = ''; state.page = 0; mark(); };
+  const reset = () => { cancelTyping(); search.value = ''; state.query = ''; state.task = ''; state.page = 0; mark(); };
   return { node, reset, sync: () => { sort.value = state.sort; }, count };
 }
