@@ -459,3 +459,12 @@ test('#2360: a result on fewer images than the training trusts says so', () => {
   assert.equal(ev.fewImagesNote({ images: ev.FEW_IMAGES }), null);
   assert.equal(ev.fewImagesNote({}), null);
 });
+
+test('#2818: a result of the test part with near duplicates in other parts shows the alert of the runs', () => {
+  setMessages({ 'tr.alert.test_leaks': 'Test of version {version}: {pairs} pairs' }, 'en');
+  const alert = { code: 'test_leaks', params: { pairs: 6, version: 2 } };
+  const notes = ev.leakNotes({ alerts: [alert] });
+  assert.deepEqual(notes.map(text), ['Test of version 2: 6 pairs']);
+  assert.equal(notes[0].getAttribute('role'), 'note');
+  assert.deepEqual(ev.leakNotes({}), []);
+});

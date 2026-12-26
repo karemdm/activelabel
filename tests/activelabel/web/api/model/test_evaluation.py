@@ -9,6 +9,7 @@ from activelabel.datasets.store import DatasetStore
 from activelabel.labels.model import load_annotations, save_annotations
 from activelabel.labels.tasks import Task
 from activelabel.training.runs.store import RunStore
+from activelabel.web.api.model import evaluation as evaluation_api
 
 URL = "/api/projects/1/models/1/evaluation"
 FINISHED = ("done", "failed", "cancelled")
@@ -178,3 +179,18 @@ def test_the_note_of_a_worst_image_is_read_on_its_own(client):
     assert test_client.get(f"{URL}/images/x").json() == {"kind": "detection", "note": note}
     assert code(test_client.get(f"{URL}/images/y"), 404) == "evaluation_image_not_found"
     assert code(test_client.get("/api/projects/1/models/9/evaluation/images/x"), 404) == "model_not_found"
+
+
+def test_the_result_on_the_test_part_carries_the_leak_alert_of_its_version(client, monkeypatch):
+    """#2818: the ``test_leaks`` alert of the runs is also on the evaluation of a leaky test part."""
+    test_client, state = client
+    alert = {"code": "test_leaks", "params": {"pairs": 3, "version": 1}}
+    leaks = {1: [alert]}
+    monkeypatch.setattr(evaluation_api, "leak_alerts", lambda project_dir, version: leaks.get(version, []))
+    for part, expected in (("test", [alert]), ("val", None)):
+        result = {**RESULT, "version": 1, "part": part}
+        evaluation_job._patch(state.store.dir(1), 1, status="done", result=result)
+        assert test_client.get(URL).json()["result"].get("alerts") == expected
+    result = {**RESULT, "version": 2, "part": "test"}  # a version without near duplicates
+    evaluation_job._patch(state.store.dir(1), 1, status="done", result=result)
+    assert "alerts" not in test_client.get(URL).json()["result"]

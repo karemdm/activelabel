@@ -13,6 +13,7 @@ import { dropTab, reserveTab } from '../../shell/newtab.js';
 import { isActiveJob } from '../../shell/poll.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { confusionGrid } from '../training/confusion_grid.js';
+import { alertText } from '../training/training_state.js';
 import { partName } from '../common/names.js';
 import { openEvaluate } from './model_evaluate_dialog.js';
 import { isImported } from './model_package.js';
@@ -81,6 +82,16 @@ export const FEW_IMAGES = 10;
 export function fewImagesNote(r) {
   if (!r.images || r.images >= FEW_IMAGES) return null;
   return el('p', { class: 'md-eval-few', role: 'note' }, icon('warning', 14), el('span', null, tn('md.eval_few_images', r.images)));
+}
+
+/**
+ * The alerts of a result (#2818): the test part shares near-identical images with other parts, so its score is optimistic.
+ * They read as the alerts of the runs and the versions.
+ * @param {{alerts?: {code: string, params?: object}[]}} r The result of an evaluation.
+ * @returns {HTMLElement[]} One note per alert.
+ */
+export function leakNotes(r) {
+  return (r.alerts || []).map((a) => el('p', { class: 'md-eval-few', role: 'note' }, icon('warning', 14), el('span', null, alertText(a))));
 }
 
 /** The main numbers of a result, as the `[label, value]` pairs of the cards. */
@@ -367,6 +378,7 @@ export function evaluationResult(m, state, ways) {
       (r.unreadable || []).length ? ` · ${tn('md.eval_unreadable_n', r.unreadable.length)}` : ''),
     metricCards(r),
     fewImagesNote(r),
+    ...leakNotes(r),
     r.kind === 'detection' && r.metrics ? el('p', { class: 'muted tr-note' }, t('md.eval_counts', { tp: num(r.metrics.tp), fp: num(r.metrics.fp), fn: num(r.metrics.fn) }), thresholdText(r) ? ` ${thresholdText(r)}` : '') : null,
     r.kind === 'keypoints' && r.metrics ? el('p', { class: 'muted tr-note' }, tn('md.eval_poses', r.metrics.poses || 0, { n: num(r.metrics.poses || 0) })) : null,
     r.kind === 'semantic' ? el('p', { class: 'muted tr-note' }, t('md.eval_pixels', { n: num(r.metrics.pixels || 0) })) : null,
