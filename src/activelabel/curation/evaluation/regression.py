@@ -117,7 +117,7 @@ def image_score(errors: Values, spread: Values) -> float | None:
 
 
 def target_row(target: str, pairs: list[tuple[float, float]], spread: float) -> dict[str, Any]:
-    """MAE, RMSE and R² of one target, and its MAE divided by its spread.
+    """MAE, RMSE and R² of one target, and its MAE and RMSE divided by its spread.
 
     Args:
         target: Name of the target.
@@ -125,19 +125,21 @@ def target_row(target: str, pairs: list[tuple[float, float]], spread: float) -> 
         spread: The spread of the target (:func:`spreads`).
 
     Returns:
-        ``{"target", "mae", "rmse", "r2", "mae_norm", "images"}``.
+        ``{"target", "mae", "rmse", "r2", "mae_norm", "rmse_norm", "images"}``.
     """
     count = len(pairs)
     mean = sum(r for r, _ in pairs) / count
     mae = sum(abs(p - r) for r, p in pairs) / count
     squared = sum((p - r) ** 2 for r, p in pairs)
     total = sum((r - mean) ** 2 for r, _ in pairs)
+    rmse = math.sqrt(squared / count)
     return {
         "target": target,
         "mae": round(mae, 6),
-        "rmse": round(math.sqrt(squared / count), 6),
+        "rmse": round(rmse, 6),
         "r2": round(1.0 - squared / total, 6) if total > 0 else 0.0,
         "mae_norm": round(mae / spread, 6),
+        "rmse_norm": round(rmse / spread, 6),
         "images": count,
     }
 
@@ -165,18 +167,22 @@ def target_rows(
 
 
 def overall(rows: list[dict[str, Any]]) -> dict[str, float | None]:
-    """The main numbers: the mean over the targets of the normalized MAE and of R².
+    """The main numbers: the mean over the targets of the normalized RMSE and MAE and of R².
+
+    The normalized RMSE is the number a training of several targets is chosen by (#2598): the model and its
+    evaluation show the same metric.
 
     Args:
         rows: The metrics of each target (:func:`target_rows`).
 
     Returns:
-        ``{"mae_norm", "r2"}``; with a single target also its ``mae`` and ``rmse`` (in its unit). None
-        when no target could be measured.
+        ``{"rmse_norm", "mae_norm", "r2"}``; with a single target also its ``mae`` and ``rmse`` (in its unit).
+        None when no target could be measured.
     """
     if not rows:
-        return {"mae_norm": None, "r2": None}
+        return {"rmse_norm": None, "mae_norm": None, "r2": None}
     out: dict[str, float | None] = {
+        "rmse_norm": round(sum(r["rmse_norm"] for r in rows) / len(rows), 6),
         "mae_norm": round(sum(r["mae_norm"] for r in rows) / len(rows), 6),
         "r2": round(sum(r["r2"] for r in rows) / len(rows), 6),
     }

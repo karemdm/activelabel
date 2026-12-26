@@ -45,11 +45,13 @@ def test_the_metrics_of_each_target_and_the_overall_numbers():
     assert len(rows) == 1 and rows[0]["target"] == "age" and rows[0]["images"] == 3
     assert rows[0]["mae"] == pytest.approx(2 / 3, abs=1e-6) and rows[0]["r2"] == pytest.approx(0.75)
     assert rows[0]["mae_norm"] == pytest.approx((2 / 3) / spread["age"], abs=1e-6)
+    assert rows[0]["rmse_norm"] == pytest.approx((2 / 3) ** 0.5 / spread["age"], abs=1e-6)
     main = regression.overall(rows)
     assert main["mae"] == rows[0]["mae"] and main["rmse"] == rows[0]["rmse"] and main["r2"] == rows[0]["r2"]
     two = regression.overall([{**rows[0], "r2": 0.5}, {**rows[0], "target": "kg", "r2": 1.0}])
     assert two["r2"] == 0.75 and "mae" not in two  # values of different units are not averaged
-    assert regression.overall([]) == {"mae_norm": None, "r2": None}
+    assert two["rmse_norm"] == rows[0]["rmse_norm"]
+    assert regression.overall([]) == {"rmse_norm": None, "mae_norm": None, "r2": None}
 
 
 def test_the_worst_images_have_the_largest_error_and_a_perfect_one_is_left_out():
@@ -92,7 +94,7 @@ def test_a_regression_model_is_evaluated_with_its_errors_and_worst_images(datase
     assert result["targets"][1]["images"] == 3 and result["targets"][1]["mae"] == pytest.approx(
         10 / 3, abs=1e-6
     )
-    assert set(result["metrics"]) == {"mae_norm", "r2"}
+    assert set(result["metrics"]) == {"rmse_norm", "mae_norm", "r2"}
     assert result["worst"][0] == "i1" and "i0" not in result["worst"]
     assert list(result["worst_notes"]) == result["worst"] and result["worst_notes"]["i1"]["error"] > 0
     assert result["fields"] == ["eval_m2_pred", "eval_m2_errors", "eval_m2"]

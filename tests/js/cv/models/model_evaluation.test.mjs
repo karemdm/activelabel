@@ -353,6 +353,7 @@ const REGRESSION = {
 test('a regression evaluation shows the errors of each target and its worst images (#960)', () => {
   setMessages({
     'tr.metric.mae': 'MAE', 'tr.metric.rmse': 'RMSE', 'tr.metric.r2': 'R²', 'tr.metric.mae_norm': 'Normalised MAE', 'md.eval_support_images': 'Images',
+    'tr.metric.rmse_norm': 'Normalised RMSE',
     'md.eval_target': 'Target', 'md.eval_targets': 'Errors of each target', 'md.eval_worst_regression': 'Largest error first',
     'md.eval_fo_hint_regression': 'Sort by {key}', 'md.eval_worst': 'See the worst images ({n})',
   }, 'en');
@@ -371,6 +372,11 @@ test('a regression evaluation shows the errors of each target and its worst imag
   node.querySelector('[data-act="eval-worst"]').click();
   assert.deepEqual(shown, [[['c', 'a'], 3]]);
   assert.equal(ev.targetTable([]), null);
+  // newer results also give the normalised RMSE, the metric a training of several targets is chosen by
+  const norm = { ...REGRESSION, metrics: { rmse_norm: 0.5, mae_norm: 0.4, r2: 0.6 }, targets: REGRESSION.targets.map((r) => ({ ...r, rmse_norm: 0.45 })) };
+  assert.deepEqual(ev.mainMetrics(norm).map(([label]) => label), ['Normalised RMSE', 'Normalised MAE', 'R²']);
+  assert.match(text(ev.targetTable(norm.targets).querySelector('thead')), /R².*Normalised RMSE.*Normalised MAE/);
+  assert.match(text(ev.targetTable(norm.targets).querySelector('tbody tr')), /0\.450.*0\.300/);
 });
 
 test('a keypoints evaluation shows the mean OKS, the poses and its worst images (#960)', () => {

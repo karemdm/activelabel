@@ -418,8 +418,8 @@ def _regression(
 
     Returns:
         ``{"kind": "regression", "view", "images", "metrics", "targets", "worst", "worst_notes", "fields"}``;
-        ``metrics`` has ``mae_norm`` and ``r2`` (the mean over the targets; one target adds ``mae`` and
-        ``rmse``) and ``targets`` the metrics of each target (:func:`regression.target_rows`).
+        ``metrics`` has ``rmse_norm``, ``mae_norm`` and ``r2`` (the mean over the targets; one target adds
+        ``mae`` and ``rmse``) and ``targets`` the metrics of each target (:func:`regression.target_rows`).
 
     Raises:
         CodedError: ``no_images_in_part`` when no image has both a real and a predicted value.

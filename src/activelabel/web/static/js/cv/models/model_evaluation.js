@@ -91,7 +91,9 @@ export function mainMetrics(result) {
   }
   if (result.kind === 'regression') { // one target: its errors in its unit; several: the mean of the normalised ones (#960)
     const own = m.mae != null ? [[t('tr.metric.mae'), m.mae], [t('tr.metric.rmse'), m.rmse]] : [];
-    return [...own, [t('tr.metric.mae_norm'), m.mae_norm], [t('tr.metric.r2'), m.r2]];
+    // the normalised RMSE chooses a training of several targets (#2598); evaluations made before it have none
+    const rmse = m.rmse_norm != null ? [[t('tr.metric.rmse_norm'), m.rmse_norm]] : [];
+    return [...own, ...rmse, [t('tr.metric.mae_norm'), m.mae_norm], [t('tr.metric.r2'), m.r2]];
   }
   if (result.kind === 'keypoints') return [[t('md.eval_oks'), m.oks], [t('md.eval_found'), m.found]];   // #960
   if (result.kind === 'semantic') return [[t('tr.metric.miou'), m.miou], [t('tr.metric.dice'), m.dice], [t('tr.metric.pixel_accuracy'), m.pixel_accuracy]]; // #1760
@@ -162,14 +164,16 @@ export function pixelTable(rows) {
 /** The table with the errors of each target of a regression evaluation (#960), in the order of the project. */
 export function targetTable(rows) {
   if (!rows || !rows.length) return null;
-  const heads = [t('md.eval_target'), t('tr.metric.mae'), t('tr.metric.rmse'), t('tr.metric.r2'), t('tr.metric.mae_norm'), t('md.eval_support_images')];
+  const norm = rows.some((r) => r.rmse_norm != null);   // older evaluations have no normalised RMSE
+  const heads = [t('md.eval_target'), t('tr.metric.mae'), t('tr.metric.rmse'), t('tr.metric.r2'), ...(norm ? [t('tr.metric.rmse_norm')] : []), t('tr.metric.mae_norm'), t('md.eval_support_images')];
   return el('div', { class: 'tr-block md-eval-classes' },
     el('h4', null, t('md.eval_targets')),
     el('div', { class: 'tr-table-wrap md-eval-scroll' }, el('table', { class: 'tr-table', 'aria-label': t('md.eval_targets') },
       el('thead', null, el('tr', null, ...heads.map((h) => el('th', { scope: 'col' }, h)))),
       el('tbody', null, ...rows.map((r) => el('tr', null,
         el('th', { scope: 'row', title: r.target }, r.target),
-        el('td', null, fmtMetric(r.mae)), el('td', null, fmtMetric(r.rmse)), el('td', null, fmtMetric(r.r2)), el('td', null, fmtMetric(r.mae_norm)), el('td', null, num(r.images))))))));
+        el('td', null, fmtMetric(r.mae)), el('td', null, fmtMetric(r.rmse)), el('td', null, fmtMetric(r.r2)),
+        norm ? el('td', null, fmtMetric(r.rmse_norm)) : null, el('td', null, fmtMetric(r.mae_norm)), el('td', null, num(r.images))))))));
 }
 
 /**
