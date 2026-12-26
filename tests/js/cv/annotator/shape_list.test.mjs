@@ -94,3 +94,26 @@ test('area8 r2: a saved attribute change keeps the form on screen, so Tab and ty
   assert.notEqual(box.firstElementChild, shown, 'another class or attribute set replaces it');
   list.element.remove();
 });
+
+test('annot r3: the eye of a row hides its shape without selecting it, Shift is passed, and the eye of the header acts as H', () => {
+  setMessages({ 'annotator.shapes_count_one': '{n} shape', 'annotator.shapes_count_other': '{n} shapes', 'annotator.shape_hide_one': 'Hide shape {number} of {name}', 'annotator.shape_hide_hint': 'Shift+click shows only this class', 'annotator.shape_hidden': 'hidden', 'annotator.shapes_hide_all': 'Hide all shapes (H)', 'annotator.shapes_show_all': 'Show all shapes (H)', 'annotator.shapes_empty': 'No shapes.' }, 'en');
+  const done = [];
+  const list = s.createShapeList({ colorOf: () => '#f00', onSelect: (p) => done.push(['select', p]), onDelete: () => {}, onEye: (p, alone) => done.push(['eye', p, alone]), onEyeAll: () => done.push(['all']) });
+  const rows = [{ place: 0, name: 'cat', detail: '1 × 1 px', suggested: false }, { place: 1, name: 'dog', detail: '2 × 2 px', suggested: false }];
+  list.update(rows, null, { hidden: new Set([1]), all: false });
+  const eyes = list.element.querySelectorAll('.annot-shape-eye');
+  assert.equal(eyes[0].getAttribute('aria-label'), 'Hide shape #1 of cat');
+  assert.equal(eyes[1].getAttribute('aria-pressed'), 'true');
+  assert.match(list.element.querySelectorAll('.annot-shape')[1].getAttribute('aria-label'), /, hidden$/);
+  assert.ok(list.element.querySelectorAll('.annot-shape')[1].classList.contains('is-hidden'));
+  eyes[0].dispatchEvent(new window.MouseEvent('click', { bubbles: true, shiftKey: true }));
+  const all = list.element.querySelector('.annot-shapes-eye');
+  assert.equal(all.getAttribute('aria-label'), 'Hide all shapes (H)');
+  all.click();
+  assert.deepEqual(done, [['eye', 0, true], ['all']], 'the eye does not select the row');
+  list.update(rows, null, { all: true });
+  assert.equal(all.getAttribute('aria-pressed'), 'true');
+  assert.equal(all.title, 'Show all shapes (H)');
+  list.update([], null);
+  assert.equal(list.element.querySelector('.annot-shapes-head').hidden, true);
+});

@@ -57,6 +57,7 @@ function apply(s) {
 function toggleHidden(s, say = true) {
   s.hidden = !s.hidden;
   apply(s);
+  s.onHidden(s.hidden);
   if (say) s.announce(t(s.hidden ? 'annotator.shapes_hidden' : 'annotator.shapes_shown'));
 }
 
@@ -87,7 +88,10 @@ function setPan(s, on) {
  * @param {boolean} back Shift + Tab.
  */
 function stepShape(s, back) {
-  const place = nextPlace(s.shapes.labels().length, s.shapes.selected(), back);
+  if (s.hidden) return;   // nothing on screen to go to
+  const count = s.shapes.labels().length;
+  let place = nextPlace(count, s.shapes.selected(), back);
+  for (let tries = 1; place !== null && !s.visible(place); tries += 1) place = tries < count ? nextPlace(count, place, back) : null;   // a shape hidden from the Shapes tab is skipped
   if (place === null) return;
   s.shapes.select(place);
   /** @type {HTMLElement|null} */ (s.canvas.element.querySelector(`[data-place="${place}"][tabindex]`))?.focus({ preventScroll: true });
@@ -149,13 +153,18 @@ function shapeKeys(s) {
  * @param {() => boolean} [o.enabled] Whether the one-key shortcuts are on.
  * @param {Document} [o.doc] The document.
  * @param {() => number} [o.now] The clock (ms).
+ * @param {(place: number) => boolean} [o.visible] Whether a shape is on screen (one hidden from the Shapes tab is not):
+ *   Tab skips the others.
+ * @param {(hidden: boolean) => void} [o.onHidden] Told when every shape is hidden or shown again (H or `toggleHidden`).
  * @returns {{bindings: import('../../shell/hotkeys.js').Binding[], hidden: () => boolean, fill: () => boolean,
- *   destroy: () => void}} The bindings to register on the page, the state and a way to stop listening.
+ *   toggleHidden: () => void, destroy: () => void}} The bindings to register on the page, the state, the eye of the
+ *   Shapes tab (as H) and a way to stop listening.
  */
 export function createViewKeys(o) {
   const s = {
     canvas: o.canvas, task: o.task, shapes: o.shapes, tool: o.tool || (() => 'select'), pickTool: o.pickTool || (() => {}),
     announce: o.announce || (() => {}), enabled: o.enabled || (() => true), now: o.now || Date.now,
+    visible: o.visible || (() => true), onHidden: o.onHidden || (() => {}),
     hidden: false, fill: fillAtStart(o.task), pressed: 0, panning: false,
   };
   const doc = o.doc || document;
@@ -174,6 +183,7 @@ export function createViewKeys(o) {
     bindings,
     hidden: () => s.hidden,
     fill: () => s.fill,
+    toggleHidden: () => toggleHidden(s),
     destroy() {
       doc.removeEventListener('keydown', down, true);
       doc.removeEventListener('keyup', up);
