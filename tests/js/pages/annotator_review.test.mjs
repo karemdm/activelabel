@@ -18,7 +18,7 @@ setMessages({
   'review.done_one': '{n} reviewed', 'review.done_other': '{n} reviewed', 'review.above_one': '{n} above', 'review.above_other': '{n} above', 'review.empty': 'Nothing waits.',
   'review.only_types': 'Classification, detection, polygon and keypoints only.', 'review.only_regression': 'Review the suggested values in Images.', 'review.end': 'Nothing more to review in this queue.', 'review.accepted': 'accepted',
   'review.accept_all': 'Accept all above {score} ({n})', 'annotator.save_saved': 'Saved', 'review.confirm_title': 'Accept?', 'review.confirm_text_one': '{n} at {score} in {images}', 'review.confirm_text_other': '{n} at {score} in {images}', 'review.n_images_one': '{n} image', 'review.n_images_other': '{n} images', 'review.reject_text_one': 'Remove {n} under {score} in {images}', 'review.reject_text_other': 'Remove {n} under {score} in {images}', 'review.reject_title': 'Reject?', 'review.reject_confirm': 'Reject', 'review.reject_below': 'Reject under {score} ({n})', 'review.hide_low': 'Hide', 'annotator.state_review_one': '{n} suggestion to review', 'annotator.state_review_other': '{n} suggestions to review', 'review.image_clear': 'Nothing left',
-  'review.confirm': 'Accept', 'common.cancel': 'Cancel', 'review.end_cleared_one': '{n} back in Not annotated', 'review.end_cleared_other': '{n} back in Not annotated', 'review.loaded': 'Queue: {n} of {total} images loaded',
+  'picker.count': '{n} img', 'review.confirm': 'Accept', 'common.cancel': 'Cancel', 'review.end_cleared_one': '{n} back in Not annotated', 'review.end_cleared_other': '{n} back in Not annotated', 'review.loaded': 'Queue: {n} of {total} images loaded',
 }, 'en');
 const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
@@ -59,6 +59,10 @@ function serve(task = 'detection', start = null) {
       const offset = Number(q.get('offset') ?? 0);
       const all = queue();
       body = { items: all.slice(offset, offset + Number(q.get('limit') ?? 500)), total: all.length, offset, scores: scores(), models: ['m1'], classes: ['cat', 'dog'], task };
+    }
+    else if (url.startsWith('/api/projects/5/images?') && url.includes('facets=true')) {   // the counts of the queue: images per state and per class
+      calls.push(`FACETS ${url}`);
+      body = { total: 9, items: [], facets: { annotated: { yes: 5, no: 2, pre: 2 }, classes: { cat: 4, dog: 1 }, objects: { 0: 1 }, issue: { any: 3 } } };
     }
     else if (url === '/api/projects/5/sam/prepare') body = { ready: Object.fromEntries(JSON.parse(options.body).images.map((id) => [id, true])), job: null };
     else if (url === '/api/projects/5/sam/decode') { calls.push(`BODY ${options.body}`); body = { candidates: [{ mask: { size: [3, 4], counts: [0, 12] }, score: 0.9, area: 0.5 }], best: 0 }; }
@@ -520,5 +524,19 @@ test('#1674: S on a selected suggestion of a segmentation project starts SAM fro
   assert.deepEqual(server.labels.a.labels, [{ label: 'cat', bbox: [0.2, 0.2, 0.4, 0.4], polygons: [[[0.2, 0.2], [0.6, 0.2], [0.4, 0.6]]] }], 'a label of the person, no score');
   assert.equal(screen.sam.state.on, false, 'the tool leaves once the mask is kept');
   assert.equal(root.querySelector('.review-decide').hidden, false, 'and the decision bar comes back');
+  screen.keys.destroy();
+});
+
+test('the Classes tab counts the images of each class in the queue, read again after a decision', async () => {
+  const server = serve();
+  const root = mount();
+  const screen = await initReview();
+  await settle();
+  const count = (name) => root.querySelector(`.picker-option[data-name="${name}"] .picker-count`).textContent;
+  assert.deepEqual([count('cat'), count('dog')], ['4 img', '1 img']);
+  const asked = server.calls.filter((c) => c.startsWith('FACETS')).length;
+  press('Enter');
+  await settle();
+  assert.ok(server.calls.filter((c) => c.startsWith('FACETS')).length > asked, 'a saved decision reads the counts again');
   screen.keys.destroy();
 });

@@ -40,7 +40,7 @@
 .review-row.is-low { opacity: 0.55; }
 .review-row-main { flex: 1; display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); border: 0; background: transparent; color: var(--text-primary); font: inherit; font-size: var(--text-sm); text-align: left; cursor: pointer; padding: var(--space-1) var(--space-2); }
 .review-row-score { font-variant-numeric: tabular-nums; color: var(--text-secondary); }
-.review-row-origin { grid-column: 2 / -1; font-size: var(--text-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.review-row-origin { grid-column: 2 / -1; font-size: var(--text-xs); overflow-wrap: anywhere; }   /* a narrow panel wraps the origin, never cuts the version */
 .review-row.is-accepted .review-row-score { color: var(--success-text); }
 .review-row-act { display: flex; gap: var(--space-1); }
 .review-picker { display: flex; flex-direction: column; gap: var(--space-2); min-height: 0; flex: 1 1 auto; }

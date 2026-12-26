@@ -4786,6 +4786,7 @@
   "picker.none": "No class found.",
   "picker.matches_one": "{n} class matches",
   "picker.matches_other": "{n} classes match",
+  "picker.count": "{n} img",
   "picker.option_one": "{name}, {n} image",
   "picker.option_other": "{name}, {n} images",
   "annotator.title": "Annotator",

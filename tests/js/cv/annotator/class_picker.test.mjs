@@ -12,7 +12,7 @@ const { createClassPicker, filterClasses, readRecent, rememberClass, RECENT_MAX 
 setMessages({
   'picker.search': 'Search class', 'picker.label': 'Classes', 'picker.recent': 'Recent classes', 'picker.none': 'No class matches.',
   'picker.matches_one': '{n} class matches', 'picker.matches_other': '{n} classes match',
-  'picker.option_one': '{name}, {n} label', 'picker.option_other': '{name}, {n} labels',
+  'picker.option_one': '{name}, {n} label', 'picker.option_other': '{name}, {n} labels', 'picker.count': '{n} img',
 }, 'en');
 
 const names = (picker) => [...picker.element.querySelectorAll('.picker-option')].map((li) => li.getAttribute('data-name'));
@@ -52,7 +52,7 @@ test('the list shows the number keys of the first nine classes, the counts and t
   assert.equal(rows[0].querySelector('kbd').textContent, '1');
   assert.equal(rows[9].querySelector('kbd').textContent, '');
   assert.equal(rows[1].getAttribute('aria-selected'), 'true');
-  assert.equal(rows[1].querySelector('.picker-count').textContent, '1,500');
+  assert.equal(rows[1].querySelector('.picker-count').textContent, '1,500 img');
   assert.equal(rows[1].getAttribute('aria-label'), 'class 2, 1,500 labels');
   assert.equal(rows[12].querySelector('.picker-chip').classList.contains('is-dashed'), true);
   assert.equal(rows[0].querySelector('.picker-chip').style.getPropertyValue('--c'), 'var(--cat-1)');
@@ -140,7 +140,7 @@ test('the counts, the current class and the classes can change without rebuildin
   picker.setCounts({ dog: 7 });
   picker.setCurrent('dog');
   const dog = picker.element.querySelectorAll('.picker-option')[1];
-  assert.equal(dog.querySelector('.picker-count').textContent, '7');
+  assert.equal(dog.querySelector('.picker-count').textContent, '7 img');   // images, as in Continuous Learning
   assert.equal(dog.classList.contains('is-current'), true);
   picker.setClasses(['dog', 'cat', 'bird']);
   assert.deepEqual(names(picker), ['dog', 'cat', 'bird']);

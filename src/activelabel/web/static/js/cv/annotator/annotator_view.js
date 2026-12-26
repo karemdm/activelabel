@@ -304,9 +304,9 @@ export function floatBar(o) {
 }
 
 /**
- * The side panel: the tabs Classes, Shapes (only when a shape list is given) and Info (#1661), the class picker
- * with the "go to the next one" choice (classification only: the other types give the class to a shape), and the
- * facts of the image.
+ * The side panel: the tabs Classes, Shapes (only when a shape list is given) and Info (#1661), the class picker, the
+ * facts of the image and, under the tabs as in Continuous Learning, the "go to the next image after annotating"
+ * choice (in classification a class picked moves on; with shapes, Mark as complete does).
  * @param {{picker: HTMLElement, advance?: boolean, onAdvance?: (on: boolean) => void,
  *   shapes?: {element: HTMLElement, count: () => number}}} o The picker element, the choice (no choice without
  *   `onAdvance`) and the shape list.
@@ -316,7 +316,7 @@ export function floatBar(o) {
 export function sidePanel(o) {
   const box = el('input', { type: 'checkbox', id: 'annot-advance', checked: Boolean(o.advance), onchange: () => { o.onAdvance?.(box.checked); box.blur(); } });
   const info = el('dl', { class: 'annot-info' });
-  const classes = el('div', { class: 'annot-tabpanel' }, o.picker, o.onAdvance ? el('label', { class: 'annot-advance', for: 'annot-advance' }, box, t('annotator.advance')) : null);
+  const classes = el('div', { class: 'annot-tabpanel' }, o.picker);
   const shapes = o.shapes ? el('div', { class: 'annot-tabpanel' }, o.shapes.element) : null;
   const facts = el('div', { class: 'annot-tabpanel' }, info);
   const tabs = createPanelTabs({ tabs: [
@@ -324,7 +324,8 @@ export function sidePanel(o) {
     ...(shapes && o.shapes ? [{ id: 'shapes', text: 'annotator.tab_shapes', panel: shapes, count: o.shapes.count }] : []),
     { id: 'info', text: 'annotator.tab_info', panel: facts },
   ] });
-  const element = el('aside', { class: 'annot-panel', 'aria-label': t('annotator.panel') }, tabs.element, classes, shapes, facts);
+  const element = el('aside', { class: 'annot-panel', 'aria-label': t('annotator.panel') }, tabs.element, classes, shapes, facts,
+    o.onAdvance ? el('label', { class: 'annot-advance', for: 'annot-advance' }, box, t('annotator.advance')) : null);
   return {
     element,
     setInfo(rows) { fill(info, ...rows.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)])); },
