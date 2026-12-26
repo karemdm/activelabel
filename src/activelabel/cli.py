@@ -13,6 +13,7 @@ from collections.abc import Sequence
 
 import uvicorn
 
+from activelabel import __version__
 from activelabel.core import workspace_lock
 from activelabel.core.config import Settings
 from activelabel.core.constants import SERVER_URL_ENV
@@ -46,6 +47,24 @@ def _open_when_listening(url: str, host: str, port: int, timeout: float = 120.0)
         return
 
 
+def _port_in_use(host: str, port: int) -> bool:
+    """Whether something already accepts connections on the port ``serve`` is asked to listen on.
+
+    Args:
+        host: the address the server would listen on.
+        port: the port the server would listen on.
+
+    Returns:
+        True when a connection to that port (on this computer) succeeds.
+    """
+    probe = "127.0.0.1" if host in ("0.0.0.0", "") else host
+    try:
+        socket.create_connection((probe, port), timeout=1).close()
+    except OSError:
+        return False
+    return True
+
+
 def _say_token(host: str, port: int, token: str) -> None:
     """Warn that the server is reachable from the network, and give the address with the run's token.
 
@@ -69,18 +88,24 @@ def main(argv: Sequence[str] | None = None) -> int:
         argv: the arguments after the program name; None reads ``sys.argv``.
 
     Returns:
-        The exit code: 0 when the server stopped normally, 1 when another server already uses the workspace
-        or the workspace was written by a newer version.
+        The exit code: 0 when the server stopped normally, 1 when another server already uses the workspace,
+        another program holds the port, or the workspace was written by a newer version.
     """
     parser = argparse.ArgumentParser(prog="activelabel", description="Image datasets from curation to models")
+    parser.add_argument("--version", action="version", version=f"activelabel {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
-    serve = sub.add_parser("serve", help="Run the web interface")
+    serve = sub.add_parser(
+        "serve",
+        help="Run the web interface",
+        description="Run the web interface. The workspace (projects, images, models) is the folder "
+        "ACTIVELABEL_WORKSPACE, by default ~/.activelabel; one server runs on a workspace at a time.",
+    )
     serve.add_argument(
         "--host",
         default="127.0.0.1",
         help="Another address than 127.0.0.1 lets other machines in with the access token printed at start.",
     )
-    serve.add_argument("--port", type=int, default=8090)
+    serve.add_argument("--port", type=int, default=8090, help="The port to listen on (default: 8090).")
     serve.add_argument("--open", action="store_true", help="Open the browser")
     args = parser.parse_args(argv)
     if args.command == "serve":
@@ -92,6 +117,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(translate(f"error.{exc.code}", settings.language, **exc.params), file=sys.stderr)
             return 1
         with lock:
+            if _port_in_use(args.host, args.port):  # before the start-up work, not after it
+                print(
+                    translate("error.port_in_use", settings.language, port=args.port, other=args.port + 1),
+                    file=sys.stderr,
+                )
+                return 1
             try:
                 migrations.refuse_newer(settings.workspace)  # its first write would drop the newer fields
             except migrations.WorkspaceNewer as exc:

@@ -17,6 +17,7 @@ def served(monkeypatch, tmp_path):
     monkeypatch.setattr(
         cli, "create_app", lambda settings, access_token=None: calls.update(token=access_token) or "the-app"
     )
+    monkeypatch.setattr(cli, "_port_in_use", lambda host, port: False)  # 8090 may be the owner's server
     monkeypatch.setattr(cli, "new_token", lambda: "fixed-test-token-0001")
     monkeypatch.setattr(cli.uvicorn, "run", lambda app, **kw: calls.update(app=app, **kw))
     monkeypatch.setattr(cli.webbrowser, "open", lambda url: calls["opened"].append(url))  # type: ignore[attr-defined]
@@ -134,3 +135,32 @@ def test_the_message_follows_the_language(served, monkeypatch, tmp_path, capsys)
     with acquire(tmp_path, "http://127.0.0.1:9127"):
         assert cli.main(["serve"]) == 1
     assert "is already in use by the ActiveLabel server at http://127.0.0.1:9127" in capsys.readouterr().err
+
+
+def test_a_busy_port_stops_the_start_with_a_message_and_a_way_out(served, monkeypatch, tmp_path, capsys):
+    """#2788: said before the start-up work, not as the raw error of the system after it."""
+    monkeypatch.setattr(cli, "_port_in_use", lambda host, port: port == 9130)
+    monkeypatch.setenv("ACTIVELABEL_LANG", "pt")
+    assert cli.main(["serve", "--port", "9130"]) == 1
+    assert "app" not in served
+    err = capsys.readouterr().err
+    assert "A porta 9130 já está em uso" in err and "activelabel serve --port 9131" in err
+    with acquire(tmp_path, "http://127.0.0.1:9132"):  # the lock was freed
+        pass
+    assert cli.main(["serve", "--port", "9133"]) == 0
+
+
+def test_the_port_probe_sees_a_listening_socket():
+    with socket.socket() as server:
+        server.bind(("127.0.0.1", 0))
+        server.listen()
+        port = server.getsockname()[1]
+        assert cli._port_in_use("127.0.0.1", port) and cli._port_in_use("0.0.0.0", port)
+    assert not cli._port_in_use("127.0.0.1", port)
+
+
+def test_the_version_is_told(served, capsys):
+    with pytest.raises(SystemExit) as stop:
+        cli.main(["--version"])
+    assert stop.value.code == 0
+    assert capsys.readouterr().out.startswith("activelabel ")
