@@ -34,7 +34,7 @@ import { createSplitter } from '../cv/annotator/side_splitter.js';
 import { createViewKeys } from '../cv/annotator/view_keys.js';
 import { createKeyDraw, drawHelp } from '../cv/annotator/shapes/key_draw.js';
 import { classColour } from '../cv/common/class_colors.js';
-import { ANNOTATOR_TYPES, backPath, classCounts, classLabels, classOf, confirmedClasses, FIRST_PAGE, isLabelled, listPath, placeFor, progressOf, queueScope, stepTo, visibleRows, withImage, withScope } from '../cv/annotator/annotator_queue.js';
+import { ANNOTATOR_TYPES, backPath, classCounts, classLabels, classOf, confirmedClasses, FIRST_PAGE, listPath, placeFor, progressOf, queueCounts, queueScope, stepTo, visibleRows, withImage, withScope } from '../cv/annotator/annotator_queue.js';
 import { fiftyoneItems } from '../cv/annotator/annotator_fiftyone.js';
 import { neighbourItems } from '../cv/annotator/annotator_neighbours.js';
 import { createSession } from '../cv/annotator/annotator_session.js';
@@ -361,14 +361,19 @@ function setFilter(a, filter) {
   drawQueue(a);
 }
 
-/** Draws the status chips, as Continuous Learning: Not annotated · Review · Annotated, then All, with their counts. */
+/**
+ * Draws the status chips, as Continuous Learning: Not annotated · Review · Annotated, then All, No objects and, once
+ * the curation checks flagged some image, Problems, each with its count.
+ */
 function drawChips(a) {
-  const done = a.items.filter(isLabelled).length;
+  const { done, empty, issues } = queueCounts(a.items);
   const total = a.total ?? a.items.length;
   const chip = (/** @type {string} */ id, /** @type {number} */ count) => ({ id, text: t(`annotator.filter_${id}`), count, pressed: a.filter === id });
   a.chips.update([
     [chip('todo', total - done), { id: 'review', text: t('annotator.chip_review'), count: a.pending, href: a.pending ? withMode(location.href, true) : null }, chip('done', done)],
     [chip('all', total)],
+    [chip('empty', empty)],
+    ...(issues || a.filter === 'issues' ? [[chip('issues', issues)]] : []),   // 0 until the checks ran: no chip that says "no problem" before
   ]);
 }
 

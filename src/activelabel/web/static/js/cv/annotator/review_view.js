@@ -57,8 +57,8 @@ function choice(label, allText, names, onchange, text = (/** @type {string} */ n
 
 /**
  * The review controls, laid out as in Continuous Learning (#1669): the filters (model, class, minimum confidence) sit
- * on the line of the status chips; the strip over the image says what waits on it, with "hide under" and the batch
- * buttons (Reject under, Accept above).
+ * on the line of the status chips; the strip over the image says what waits on it ("This image: 3 suggestions to
+ * review"), with "hide under" and the batch buttons, named as acting on the whole queue (Reject under, Accept above).
  * @param {{projectId: number|string, models: string[], origins?: Record<string, {arch?: string, version?: number|null, metric?: string|null, value?: number|null}>, classes: string[], threshold: number, hideLow?: boolean,
  *   onModel: (model: string) => void, onClass: (name: string) => void, onThreshold: (value: number) => void,
  *   onAcceptAll: () => void, onRejectBelow?: () => void, onHideLow?: (hide: boolean) => void}} o
@@ -96,8 +96,10 @@ export function reviewBar(o) {
     classPicker({ id: 'review-class', projectId: o.projectId, label: t('review.class'), allText: t('review.class_all'), classes: () => o.classes, onPick: (name) => o.onClass(name || '') }).node,
     el('label', { class: 'review-threshold', for: 'review-slider' }, t('review.threshold'), slider, value), suggested, above, loaded, warning);
   const waiting = el('strong', { class: 'review-waiting' });
-  const strip = el('div', { class: 'annot-state review-strip' }, waiting,
-    el('label', { class: 'review-hide', for: 'review-hide-low' }, hide, t('review.hide_low')), el('span', { class: 'review-actions' }, below, all));
+  /* the count is of this image, the batch buttons of the whole queue: each side says its scope */
+  const strip = el('div', { class: 'annot-state review-strip' }, el('span', { class: 'review-scope' }, t('review.scope_image')), waiting,
+    el('label', { class: 'review-hide', for: 'review-hide-low' }, hide, t('review.hide_low')),
+    el('span', { class: 'review-actions', role: 'group', 'aria-label': t('review.scope_queue') }, el('span', { class: 'review-scope' }, t('review.scope_queue')), below, all));
   const setThreshold = (/** @type {number} */ next) => { now = next; slider.value = String(next); value.textContent = scoreNum(next); };
   setThreshold(o.threshold);
   return {

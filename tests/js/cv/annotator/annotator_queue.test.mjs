@@ -161,3 +161,15 @@ test('area8 r2: placeFor gives the place a move goes to, or -1 when it goes nowh
   assert.equal(q.placeFor(4, 0, 4), -1, 'a place past the images read');
   assert.equal(q.placeFor(1, 1, 4), -1, 'the place now');
 });
+
+test('the filters No objects and Problems, and the counts of the chips', () => {
+  const empty = { id: 'e', name: 'e.png', classes: [], labels: 0, reviewed: true };
+  const flagged = { id: 'f', name: 'f.png', classes: ['cat'], labels: 1, issues: ['dark'] };
+  const waiting = { id: 'w', name: 'w.png', classes: [], labels: 0, reviewed: true, suggestions: 2 };
+  const all = [empty, flagged, waiting];
+  assert.deepEqual(q.visibleRows(all, 'empty'), [0], 'an image with a suggestion still waiting is not annotated empty');
+  assert.deepEqual(q.visibleRows(all, 'issues'), [1]);
+  assert.deepEqual(q.visibleRows(all, 'nonsense'), [0, 1, 2]);
+  assert.deepEqual(q.queueCounts(all), { done: 2, empty: 1, issues: 1 });
+  assert.deepEqual(q.FILTERS, ['all', 'todo', 'done', 'empty', 'issues']);
+});

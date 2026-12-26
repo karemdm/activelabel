@@ -121,8 +121,9 @@ function build(root, project, review, scope, back) {
 }
 
 /**
- * Reads how many images of the queue each class has (the facets of the image list), for the counts of the Classes
- * tab, as the annotate screen shows them; a failed read keeps the counts as they were.
+ * Reads how many images of the queue each class and each state has (the facets of the image list), for the counts
+ * of the Classes tab and of the status chips, as the annotate screen shows them; a failed read keeps the counts as
+ * they were.
  * @param {any} a The state of the screen.
  * @returns {Promise<void>} Once shown.
  */
@@ -133,6 +134,7 @@ async function refreshFacets(a) {
     if (asked !== a.facetsAsked) return;
     a.facets = data.facets;
     a.picker.setCounts(data.facets?.classes ?? {});
+    drawQueue(a);   // the chips show the counts
   } catch { /* the counts stay as they were */ }
 }
 
@@ -213,14 +215,21 @@ function refresh(a) {
 
 /**
  * Draws the status chips, as Continuous Learning: Not annotated and Annotated open the annotate screen with that filter,
- * Review is the screen on view; then the filters of this queue, Not reviewed and All.
+ * Review is the screen on view; then the filters of this queue, Not reviewed and All; then No objects and Problems
+ * (once the curation checks flagged some image), which open the annotate screen too. The counts of the annotate
+ * screen's chips are read from the facets of the queue (`a.facets`), the same numbers that screen shows.
  * @param {any} a The state of the screen.
  * @param {number} waiting The images still waiting for review.
  */
 function drawChips(a, waiting) {
+  const f = a.facets;
+  const link = (/** @type {string} */ filter, /** @type {number|undefined} */ count) => ({ id: `label-${filter}`, text: t(`annotator.filter_${filter}`), count, href: withFilter(location.href, filter) });
+  const issues = f?.issue?.any ?? 0;
   a.chips.update([
-    [{ id: 'label-todo', text: t('annotator.filter_todo'), href: withFilter(location.href, 'todo') }, { id: 'review', text: t('annotator.chip_review'), count: waiting, current: true }, { id: 'label-done', text: t('annotator.filter_done'), href: withFilter(location.href, 'done') }],
+    [link('todo', f ? (f.annotated?.no ?? 0) + (f.annotated?.pre ?? 0) : undefined), { id: 'review', text: t('annotator.chip_review'), count: waiting, current: true }, link('done', f?.annotated?.yes)],   // an image that waits for review is not annotated yet (#1806)
     REVIEW_FILTERS.map((id) => ({ id, text: t(id === 'todo' ? 'review.filter_todo' : 'review.filter_all'), count: id === 'todo' ? waiting : a.total, pressed: a.filter === id })),
+    [link('empty', f?.objects?.['0'])],
+    ...(issues ? [[link('issues', issues)]] : []),
   ]);
 }
 
