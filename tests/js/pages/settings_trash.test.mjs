@@ -192,7 +192,7 @@ test('a long Trash has a search, pages and a select box on each row (#2367)', as
     assert.deepEqual([...section.querySelectorAll('[data-trash] strong')].map((n) => n.textContent), ['Cats 10', 'Cats 12', 'Cats 14', 'Cats 16', 'Cats 18']);
     search.value = 'zebra';
     search.dispatchEvent(new window.Event('input'));
-    assert.match(section.querySelector('[data-trash-none]').textContent, /No deleted project matches “zebra”/);
+    assert.match(section.querySelector('[data-trash-none]').textContent, /No deleted project matches "zebra"/);
     section.querySelector('[data-act="search-clear"]').click();
     assert.equal(section.querySelectorAll('[data-trash]').length, 20);
   });

@@ -52,7 +52,7 @@ test('listFooter: the count of a search with a Clear button, the message when no
   pages.querySelector('[aria-current="page"]').previousElementSibling.click();
   assert.deepEqual(calls, [['clear'], ['go', 0]]);
   const [none] = listFooter({ total: 0, all: 152, page: 0, query: 'zzz', onGo, onClear });
-  assert.match(none.textContent, /No model matches “zzz”/);
+  assert.match(none.textContent, /No model matches "zzz"/);
 });
 
 test('modelsSearch: hidden at first, labelled, and says what was typed once the typing stops', async () => {
