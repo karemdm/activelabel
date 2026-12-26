@@ -99,6 +99,25 @@ def with_queue_place(run: dict[str, Any], places: dict[int, int]) -> dict[str, A
     return {**run, "queue_position": places.get(run["number"]) if run.get("status") == QUEUED else None}
 
 
+def version_leak_alerts(store: RunStore, version: int) -> list[dict[str, Any]]:
+    """The alert that the test part of a run's version shares near-identical images with other parts (#2818).
+
+    The version's leak report is the one it shows now: a version made before the curation is checked again
+    once the curation measured its images, so a model trained on it learns that its test score is optimistic.
+
+    Args:
+        store: The run store of the project.
+        version: The dataset version the run trained on.
+
+    Returns:
+        ``[{code: "test_leaks", params: {pairs, version}}]`` when some pair has an image in the test part,
+        else an empty list.
+    """
+    report = DatasetStore(store.dir.parent).leaks(version) or {}
+    pairs = sum(x["pairs"] for x in report.get("by_parts") or [] if "test" in x["parts"])
+    return [{"code": "test_leaks", "params": {"pairs": pairs, "version": version}}] if pairs else []
+
+
 def run_summary(store: RunStore, run: dict[str, Any]) -> dict[str, Any]:
     """A run with the main fields of its configuration.
 
@@ -115,7 +134,7 @@ def run_summary(store: RunStore, run: dict[str, Any]) -> dict[str, Any]:
         ``models`` (the models the run trains: one unless a grid varies the model); ``has_checkpoint`` (its
         ``last.pt`` is still there, so it can be resumed: the storage cleanup may have removed it);
         ``alerts`` as ``{code, params}`` (a finished run made before the alerts gets them from its results,
-        without the validation size check).
+        without the validation size check), with :func:`version_leak_alerts` of its version.
     """
     alerts = run.get("alerts")
     if alerts is None and run.get("status") == DONE:
@@ -134,8 +153,10 @@ def run_summary(store: RunStore, run: dict[str, Any]) -> dict[str, Any]:
         LOG.warning("Run %s: unreadable config.yaml: %s", run["number"], exc)
         code = "config_missing" if isinstance(exc, FileNotFoundError) else "config_damaged"
         return {**run, "config_error": code, "config_message": CONFIG_MESSAGES[code]}
+    leaks = version_leak_alerts(store, config.dataset) if run.get("status") == DONE else []
     return {
         **run,
+        "alerts": [*run["alerts"], *leaks],
         "model": config.model,
         "models": config.model_ids(),
         "dataset": config.dataset,
