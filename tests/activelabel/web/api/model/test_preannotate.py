@@ -158,6 +158,25 @@ def test_start_refuses_a_choice_the_model_already_looked_at_with_these_settings(
     assert _start(client, pid, options={"confidence": 0.05}).status_code == 200
 
 
+def test_check_says_before_the_click_whether_the_model_already_looked_at_the_choice(
+    ready: tuple[TestClient, int],
+) -> None:
+    """#2770: the check answers what Start would refuse, without queueing anything."""
+    client, pid = ready
+    url = f"/api/projects/{pid}/preannotations/check"
+    assert client.post(url, json={"task": 1, "model": 1}).json() == {"already_done": False}
+    first = _start(client, pid).json()
+    folder = client.app.state.activelabel.store.dir(pid)
+    PreannotationStore(folder).update(first["number"], status="done")
+    preannotate_api.marks.record(
+        folder, preannotate_api.marks.signature(1, first["options"], first["classes"], None), {"x": []}
+    )
+    assert client.post(url, json={"task": 1, "model": 1}).json() == {"already_done": True}
+    other = client.post(url, json={"task": 1, "model": 1, "options": {"confidence": 0.05}})
+    assert other.json() == {"already_done": False}
+    assert len(client.get(f"/api/projects/{pid}/preannotations").json()["runs"]) == 1
+
+
 def test_the_run_store_keeps_a_device_given_at_creation(env: tuple[TestClient, int], tmp_path: Path) -> None:
     _, pid = env
     run = PreannotationStore(tmp_path / "x").create(model=1, task=1, device="cpu")

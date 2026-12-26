@@ -164,7 +164,7 @@ test('#325: test-time augmentation is a checkbox of the settings, off by default
   const sent = [];
   const real = globalThis.fetch;
   globalThis.fetch = async (url, init = {}) => {
-    if (init.method === 'POST') sent.push(JSON.parse(init.body));
+    if (init.method === 'POST' && !url.endsWith('/check')) sent.push(JSON.parse(init.body));
     return { ok: true, status: 200, text: async () => JSON.stringify({ models: [model], tasks, runs: [] }) };
   };
   const pre = preannotateBlock({ projectId: 5 }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {} });
@@ -208,7 +208,7 @@ test('#331: the tiles of a detector are settings of the form, their default the 
   const sent = [];
   const real = globalThis.fetch;
   globalThis.fetch = async (url, init = {}) => {
-    if (init.method === 'POST') sent.push(JSON.parse(init.body));
+    if (init.method === 'POST' && !url.endsWith('/check')) sent.push(JSON.parse(init.body));
     return { ok: true, status: 200, text: async () => JSON.stringify({ models: [model], tasks, runs: [] }) };
   };
   const pre = preannotateBlock({ projectId: 7 }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {} });
@@ -275,7 +275,7 @@ test('#625: an open-vocabulary model has a search text per chosen class, sent wi
   const sent = [];
   const real = globalThis.fetch;
   globalThis.fetch = async (url, init = {}) => {
-    if (init.method === 'POST') sent.push(JSON.parse(init.body));
+    if (init.method === 'POST' && !url.endsWith('/check')) sent.push(JSON.parse(init.body));
     return { ok: true, status: 200, text: async () => JSON.stringify({ models: [model], tasks, runs: [] }) };
   };
   const pre = preannotateBlock({ projectId: 8 }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {} });
@@ -375,7 +375,7 @@ test('#1810: while a run goes the tab asks only for the runs, and everything aga
     await pre.load();
     runs = [{ ...runs[0], status: 'done', counts: { images: 3, objects: 3 } }];
     await pre.load();
-    const own = asked.filter((u) => u.startsWith('/api/projects/6/'));
+    const own = asked.filter((u) => u.startsWith('/api/projects/6/') && !u.endsWith('/check'));
     assert.deepEqual(own, ['/api/projects/6/preannotations', '/api/projects/6/preannotations?runs_only=true', '/api/projects/6/preannotations?runs_only=true', '/api/projects/6/preannotations']);
     assert.match(pre.node.textContent, /T1/);   // the tasks read at the start are kept while only the runs are asked
   } finally {
@@ -556,7 +556,7 @@ test('#1809: a run can take one job of a task or every task, the counts follow t
   const sent = [];
   const real = globalThis.fetch;
   globalThis.fetch = async (url, init = {}) => {
-    if (init.method === 'POST') sent.push(JSON.parse(init.body));
+    if (init.method === 'POST' && !url.endsWith('/check')) sent.push(JSON.parse(init.body));
     return { ok: true, status: 200, text: async () => JSON.stringify({ models: [model], tasks, runs: [] }) };
   };
   const pre = preannotateBlock({ projectId: 5 }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {} });
@@ -601,7 +601,7 @@ test('#1809: the images selected in the gallery are a choice of their own: count
   let runs = [];
   const real = globalThis.fetch;
   globalThis.fetch = async (url, init = {}) => {
-    if (init.method === 'POST') sent.push([url, JSON.parse(init.body)]);
+    if (init.method === 'POST' && !url.endsWith('/check')) sent.push([url, JSON.parse(init.body)]);
     const body = url.endsWith('/preannotations/selection') ? { images: 3, unlabeled: 2, unreviewed: 1 } : { models: [model], tasks, runs };
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
@@ -678,10 +678,11 @@ test('#1987: the language switch draws the tab again, so a hint that joins two t
 window.HTMLElement.prototype.scrollIntoView = window.HTMLElement.prototype.scrollIntoView || function scrollIntoView() {};   // jsdom has none
 
 /** A tab for `models` (and `runs`) whose API records the POSTs; returns the tab, the bodies sent and a `done` that restores everything. */
-async function openTab({ models, runs = [], devices = ['auto', 'cpu'] }) {
+async function openTab({ models, runs = [], devices = ['auto', 'cpu'], seen = false }) {
   const sent = [];
   const real = globalThis.fetch;
   globalThis.fetch = async (url, init = {}) => {
+    if (url.endsWith('/check')) return { ok: true, status: 200, text: async () => JSON.stringify({ already_done: seen }) };   // asked before Start, never a run
     if (init.method === 'POST') sent.push(JSON.parse(init.body));
     return { ok: true, status: 200, text: async () => JSON.stringify({ models, tasks: [{ id: 1, name: 'T1', unlabeled: 3, unreviewed: 0 }], runs, devices }) };
   };
@@ -695,6 +696,23 @@ async function openTab({ models, runs = [], devices = ['auto', 'cpu'] }) {
 }
 const OPTION = (name, level, def = 0.5) => ({ name, type: 'float', default: def, min: 0.01, max: 0.99, step: 0.01, level });
 const MODEL = (extra = {}) => ({ number: 1, supported: true, current: true, label: 'M', task_kind: 'detection', options: [OPTION('confidence', 'basic', 0.25)], classes: ['a', 'b', 'c'].map((name) => ({ name, in_project: true })), ...extra });
+
+test('#2770: a choice the model already looked at has Start off, with the reason, before the click', async () => {
+  setMessages({ 'error.preannotation_already_done': 'This model already looked at every image of this choice with these settings.', 'pre.start': 'Pre-annotate {n}' }, 'en');
+  const { pre, done } = await openTab({ models: [MODEL()], seen: true });
+  try {
+    const button = pre.node.querySelector('#pre-start');
+    assert.equal(button.disabled, true);
+    const hint = pre.node.querySelector('#pre-start-hint');
+    assert.match(hint.textContent, /already looked at every image/);
+    assert.equal(button.getAttribute('aria-describedby'), 'pre-start-hint');
+  } finally { done(); }
+  const fresh = await openTab({ models: [MODEL()] });
+  try {
+    assert.equal(fresh.pre.node.querySelector('#pre-start').disabled, false);
+    assert.equal(fresh.pre.node.querySelector('#pre-start-hint'), null);
+  } finally { fresh.done(); }
+});
 
 test('#553: the tab offers the devices of the training dialog and sends the one chosen as the device of the run', async () => {
   setMessages({ 'tr.device_gpu': 'GPU {n}', 'tr.device_cpu': 'CPU', 'tr.device_auto': 'Automatic' }, 'en');

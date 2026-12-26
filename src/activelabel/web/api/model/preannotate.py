@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from contextlib import nullcontext
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import Field
@@ -383,6 +383,72 @@ def _refuse_seen(project_dir: Path, images: list[str], sig: str) -> None:
         )
 
 
+class _Choice(NamedTuple):
+    """What a run would do once checked: where, with which model and settings, on which images."""
+
+    project_dir: Path
+    card: dict[str, Any]
+    info: dict[str, Any]
+    options: dict[str, Any]
+    classes: list[str] | None
+    prompts: dict[str, Any] | None
+    images: list[str]
+
+
+def _choice(state: AppState, project_id: int, body: StartBody) -> _Choice:
+    """Resolve and check what a run would do: the model, its settings and the images it would take.
+
+    Args:
+        project_id: Id of the project.
+        body: The run asked for.
+        state: The shared state of the application.
+
+    Returns:
+        The folder, the model's card and info, the resolved settings and the images of the run.
+
+    Raises:
+        ApiError: 400 when the model, the settings or the choice of images cannot run, or when the
+            model already looked at every image with these settings (``preannotation_already_done``).
+    """
+    project_dir = state.store.dir(project_id)
+    card, info = _usable_model(state, project_id, body.model)
+    options, classes, prompts = _resolved(state, project_id, body, card, info)
+    try:
+        images = preannotate.targets(project_dir, body.task, body.scope, body.job, body.images)
+    except ValueError as error:
+        raise bad_request(error) from None
+    if not images:
+        raise ApiError(400, "no_images_for_choice", "No image of this task matches this choice.")
+    _refuse_seen(project_dir, images, marks.signature(body.model, options, classes, prompts))
+    return _Choice(project_dir, card, info, options, classes, prompts, images)
+
+
+@router.post("/projects/{project_id}/preannotations/check")
+def check(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str, bool]:
+    """Say whether a run would be accepted, before the person clicks Start (#2770).
+
+    Args:
+        project_id: Id of the project.
+        body: The run the form would start.
+        state: The shared state of the application.
+
+    Returns:
+        ``{already_done}``: true when the model already looked at every image of the
+        choice with these settings.
+
+    Raises:
+        ApiError: The other 400 of :func:`start` that depend on the choice (no images, unusable model
+            or settings).
+    """
+    try:
+        _choice(state, project_id, body)
+    except ApiError as error:
+        if error.code == "preannotation_already_done":
+            return {"already_done": True}
+        raise
+    return {"already_done": False}
+
+
 @router.post("/projects/{project_id}/preannotations")
 def start(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str, Any]:
     """Queue a pre-annotation of one task's images with a saved model.
@@ -402,20 +468,11 @@ def start(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str
     Returns:
         The queued pre-annotation run.
     """
-    project_dir = state.store.dir(project_id)
-    card, info = _usable_model(state, project_id, body.model)
     try:
         device = devices.check_here(body.device, state.settings.workspace)
     except devices.DeviceError as error:
         raise bad_request(error) from None
-    options, classes, prompts = _resolved(state, project_id, body, card, info)
-    try:
-        images = preannotate.targets(project_dir, body.task, body.scope, body.job, body.images)
-    except ValueError as error:
-        raise bad_request(error) from None
-    if not images:
-        raise ApiError(400, "no_images_for_choice", "No image of this task matches this choice.")
-    _refuse_seen(project_dir, images, marks.signature(body.model, options, classes, prompts))
+    project_dir, card, info, options, classes, prompts, images = _choice(state, project_id, body)
     with state.starting(project_id):  # a delete or restore waits; nothing is stored on a deleted project
         runs = preannotate.PreannotationStore(project_dir)
         if any(_overlaps(project_dir, r, body) for r in runs.list()):
