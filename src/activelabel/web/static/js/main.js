@@ -60,13 +60,12 @@ document.addEventListener('DOMContentLoaded', async () => {
   initLanguage();
   initSkipLink();
   const page = document.body.dataset.page;
-  if (page === 'annotate') { (await pageInit)(); return; }  // full screen: no sidebar, top bar or search (#1419, #1422)
-  initSidebar();
+  initSidebar();   // the annotator too sits in the shell, as in Continuous Learning (#1669); F hides it
   initCollapse();
   watchBrokenImages();
   initQueue();
   initConnection();
-  const root = document.getElementById('project-root');
+  const root = document.getElementById('project-root') ?? document.getElementById('annotator-root');
   const projectId = root ? root.dataset.projectId : '';
   setCrumbs(crumbsFor(page, { projectId, steps: [OVERVIEW, ...STEPS] }));
   initSearch({ projectId, steps: STEPS, taskLabel: taskName });

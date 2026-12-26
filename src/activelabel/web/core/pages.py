@@ -425,7 +425,9 @@ def project_page(request: Request, project_id: str) -> HTMLResponse:
 
 @router.get("/projects/{project_id}/annotate", response_class=HTMLResponse)
 def annotator_page(request: Request, project_id: str) -> HTMLResponse:
-    """The full-screen annotator of a project (#1419): no sidebar, its own top bar; the queue is in the query.
+    """The annotator of a project inside the app shell, as in Continuous Learning (#1669).
+
+    The queue is in the query.
 
     Args:
         request: The request (``task`` and ``job`` choose the queue and are read by the page's JavaScript).

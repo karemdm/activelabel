@@ -84,7 +84,7 @@ function serve(task = 'detection', start = null) {
 const press = (code, extra = {}) => document.dispatchEvent(new window.KeyboardEvent('keydown', { code, key: code, bubbles: true, cancelable: true, ...extra }));
 const mount = () => {
   history.replaceState(null, '', '/projects/5/annotate?mode=review');
-  document.body.innerHTML = '<div id="annotator-root" data-project-id="5"></div><div id="toasts"></div>';
+  document.body.innerHTML = '<nav id="crumbs"></nav><div id="side-project"></div><div id="annotator-root" data-project-id="5"></div><div id="toasts"></div>';   // the breadcrumb and the sidebar of the shell (#1669)
   return document.getElementById('annotator-root');
 };
 
@@ -452,19 +452,19 @@ test('#1807: hiding the predictions under the threshold is a class of the screen
   localStorage.clear();
 });
 
-test('#1809: "Back" returns to the tab the review was opened from, else to Annotations', async () => {
+test('#1809: the project crumb returns to the tab the review was opened from, else to Annotations', async () => {
   serve();
   mount();
   history.replaceState(null, '', '/projects/5/annotate?mode=review&task=1&from=annotations%2Fpreannotate');
   const first = await initReview();
   await settle();
-  assert.equal(document.querySelector('.annot-back')?.getAttribute('href'), '/projects/5#annotations/preannotate');
+  assert.equal(document.querySelector('#crumbs li:nth-child(2) a')?.getAttribute('href'), '/projects/5#annotations/preannotate');
   assert.equal(document.querySelector('.review-end a')?.getAttribute('href'), '/projects/5#annotations/preannotate', 'the end of the queue goes back to the same tab');
   first.keys.destroy();
   mount();
   const second = await initReview();
   await settle();
-  assert.equal(document.querySelector('.annot-back')?.getAttribute('href'), '/projects/5#annotations');
+  assert.equal(document.querySelector('#crumbs li:nth-child(2) a')?.getAttribute('href'), '/projects/5#annotations');
   second.keys.destroy();
 });
 

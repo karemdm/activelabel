@@ -8,7 +8,6 @@ import { el, fill, icon } from '../../shell/dom.js';
 import { createPanelTabs } from './panel_tabs.js';
 import { createPositionField } from './position_field.js';
 import { nf1, num, t, tn } from '../../shell/i18n.js';
-import { languageSwitch } from '../../shell/language.js';
 import { oneKeySwitch } from '../../shell/hotkeys_switch.js';
 import { progressBar } from '../../shell/widgets.js';
 import { FILTERS, isLabelled } from './annotator_queue.js';
@@ -50,11 +49,11 @@ function moreControl(menu) {
 
 /**
  * The top bar.
- * @param {{back: string, compare: string, project: string, projectId: number,
+ * @param {{compare: string, project: string, projectId: number,
  *   scope: {task: number|null, job: number|null, round?: number|null}, scopeName: (scope: {task: number|null, job: number|null, round?: number|null}) => string,
  *   onScope: (scope: {task: number|null, job: number|null, round?: number|null}) => void, onHelp: () => void,
  *   onRetry: () => void, progress?: string, done?: string, mode?: 'label'|'review', pending?: number,
- *   modeHref?: (review: boolean) => string, menu?: () => {label: string, reason?: string, disabled?: boolean, onclick: () => void}[]}} o Where back goes, where "Compare with CVAT" goes, the project name and id (the task
+ *   modeHref?: (review: boolean) => string, menu?: () => {label: string, reason?: string, disabled?: boolean, onclick: () => void}[]}} o Where "Compare with CVAT" goes, the project name and id (the task
  *   and job pickers of the queue read its tasks a page at a time, #1701), the queue now, its name and what the selector and the buttons do (`progress` and `done`: the keys of the texts
  *   of the progress bar and of the count, the labelling ones by default; `mode`, `pending` and `modeHref`: the screen
  *   now, the images waiting for review and the address of each mode, for the control "Label | Review (N)"; `menu`: the
@@ -89,12 +88,11 @@ export function topBar(o) {
   drawMode(o.pending ?? 0);
   mode.hidden = !o.modeHref;
   const element = el('header', { class: 'annot-top' },
-    el('h1', { class: 'sr-only' }, t('annotator.title'), ': ', el('span', { translate: 'no' }, o.project)),   // the screen has no visible title; one heading names it (#2064)
-    el('a', { class: 'annot-back', href: o.back }, el('span', { 'aria-hidden': 'true' }, '← '), t('annotator.back')),
-    el('span', { class: 'annot-crumb' }, el('span', { class: 'annot-project', translate: 'no', title: o.project }, o.project), el('span', { 'aria-hidden': 'true' }, ' › '), scope.node),
+    el('h1', { class: 'annot-title' }, t('step.annotations')),   // as Continuous Learning: the step is the title, the project is in the breadcrumb and the sidebar
+    el('span', { class: 'annot-crumb' }, scope.node),
     mode,
     el('div', { class: 'annot-progress' }, bar, done),
-    el('div', { class: 'annot-top-end' }, save, saveAlert, unsent, retry, languageSwitch(), tool('icon-btn small annot-help-btn', t('annotator.help'), o.onHelp, '?'), moreControl(o.menu)));
+    el('div', { class: 'annot-top-end' }, save, saveAlert, unsent, retry, tool('icon-btn small annot-help-btn', t('annotator.help'), o.onHelp, '?'), moreControl(o.menu)));
   let pendingNow = o.pending ?? 0;
   return {
     element,

@@ -22,14 +22,14 @@ test('#1419: the top bar shows the progress and the save state, with Try again o
   globalThis.fetch = async () => { throw new Error('offline'); };   // the task keeps the name the bar gives it
   let retried = 0;
   const scopes = [];
-  const bar = v.topBar({ back: '/projects/1#images', compare: '/projects/1#annotations', project: 'Cats', projectId: 1, scope: { task: 2, job: null }, scopeName: (s) => (s.task === null ? 'All' : s.job === null ? `Task ${s.task}` : `Task ${s.task} · Job ${s.job}`), onScope: (s) => scopes.push(s), onQueue: () => {}, onHelp: () => {}, onRetry: () => { retried += 1; } });
+  const bar = v.topBar({ compare: '/projects/1#annotations', project: 'Cats', projectId: 1, scope: { task: 2, job: null }, scopeName: (s) => (s.task === null ? 'All' : s.job === null ? `Task ${s.task}` : `Task ${s.task} · Job ${s.job}`), onScope: (s) => scopes.push(s), onQueue: () => {}, onHelp: () => {}, onRetry: () => { retried += 1; } });
   bar.setProgress(36, 120, 31);
   assert.doesNotMatch(bar.element.textContent, /37/, 'the place is said once, in the floating bar (#2081)');
   assert.equal(bar.element.querySelector('.annot-queue-btn'), null, 'the queue button sits in the floating bar, also in full screen');
   assert.match(bar.element.textContent, /31 of 120 labeled/, 'the count says of how many');
   assert.equal(bar.element.querySelector('[role="progressbar"]').getAttribute('aria-valuenow'), '26');
-  assert.equal(bar.element.querySelector('.annot-back').getAttribute('href'), '/projects/1#images');
-  assert.equal(bar.element.querySelector('.annot-project').title, 'Cats', 'a long project name cut by the bar is read whole on hover');
+  assert.equal(bar.element.querySelector('.annot-back'), null, 'the way back is the project crumb of the shell (#1669)');
+  assert.equal(bar.element.querySelector('.lang-switch'), null, 'the language is in the top bar of the shell');
   bar.setSave('saved');
   assert.equal(bar.element.querySelector('.annot-save').textContent, 'Saved');
   assert.equal(bar.element.querySelector('.annot-retry').hidden, true);
@@ -229,7 +229,7 @@ test('#1419: the conflict notice offers to read the image again', () => {
 
 test('#1420: the top bar has "Label | Review (N)": the other mode is a link on the same queue, the current one is not', () => {
   setMessages({ 'annotator.mode': 'Mode', 'annotator.mode_label': 'Label', 'annotator.mode_review': 'Review ({n})' }, 'en');
-  const base = { back: '/', compare: '/c', project: 'Cats', scopes: [{ task: null, job: null }], scope: { task: null, job: null }, scopeName: () => 'All', onScope: () => {}, onQueue: () => {}, onHelp: () => {}, onRetry: () => {} };
+  const base = { compare: '/c', project: 'Cats', scopes: [{ task: null, job: null }], scope: { task: null, job: null }, scopeName: () => 'All', onScope: () => {}, onQueue: () => {}, onHelp: () => {}, onRetry: () => {} };
   const href = (review) => (review ? '/projects/1/annotate?mode=review' : '/projects/1/annotate');
   const bar = v.topBar({ ...base, mode: 'label', pending: 48, modeHref: href });
   const opts = () => [...bar.element.querySelectorAll('.annot-mode-opt')];
@@ -247,7 +247,7 @@ test('#1420: the top bar has "Label | Review (N)": the other mode is a link on t
 });
 
 test('#1428: the top bar has a "⋯" menu only when it is given items, and reads them when it opens', () => {
-  const base = { back: '/b', compare: '/c', project: 'Cats', scopes: [{ task: null, job: null }], scope: { task: null, job: null }, scopeName: () => 'All', onScope: () => {}, onQueue: () => {}, onHelp: () => {}, onRetry: () => {} };
+  const base = { compare: '/c', project: 'Cats', scopes: [{ task: null, job: null }], scope: { task: null, job: null }, scopeName: () => 'All', onScope: () => {}, onQueue: () => {}, onHelp: () => {}, onRetry: () => {} };
   assert.equal(v.topBar(base).element.querySelector('.menu-wrap'), null);
   assert.equal(v.topBar({ ...base, menu: () => [] }).element.querySelector('.menu-wrap'), null);
   let clicked = 0;
@@ -284,7 +284,7 @@ test('#2058: the shortcuts dialog has the switch of the one-key shortcuts and it
 
 test('#2061: the save state is not a live region; only a failure or a conflict is said, in an alert', () => {
   setMessages({ 'annotator.save_failed': 'Not saved' }, 'en');
-  const bar = v.topBar({ back: '/', compare: '/', project: 'Cats', projectId: 1, scope: { task: null, job: null }, scopeName: () => 'All', onScope() {}, onQueue() {}, onHelp() {}, onRetry() {} });
+  const bar = v.topBar({ compare: '/', project: 'Cats', projectId: 1, scope: { task: null, job: null }, scopeName: () => 'All', onScope() {}, onQueue() {}, onHelp() {}, onRetry() {} });
   const alert = bar.element.querySelector('[role="alert"]');
   assert.equal(bar.element.querySelector('.annot-save').getAttribute('aria-live'), null);
   bar.setSave('saving');
@@ -296,18 +296,18 @@ test('#2061: the save state is not a live region; only a failure or a conflict i
   assert.equal(alert.textContent, '', 'the alert goes away with the failure');
 });
 
-test('#2064: the annotator has one heading that names the screen and the project', () => {
-  setMessages({ 'annotator.title': 'Annotator' }, 'en');
-  const bar = v.topBar({ back: '/', compare: '/', project: 'Cats', projectId: 1, scope: { task: null, job: null }, scopeName: () => 'All', onScope() {}, onQueue() {}, onHelp() {}, onRetry() {} });
+test('#2064, #1669: the annotator has one heading, the step, as the title of Continuous Learning (the project is in the breadcrumb)', () => {
+  setMessages({ 'step.annotations': 'Annotate' }, 'en');
+  const bar = v.topBar({ compare: '/', project: 'Cats', projectId: 1, scope: { task: null, job: null }, scopeName: () => 'All', onScope() {}, onQueue() {}, onHelp() {}, onRetry() {} });
   const headings = bar.element.querySelectorAll('h1');
   assert.equal(headings.length, 1);
-  assert.equal(headings[0].textContent, 'Annotator: Cats');
+  assert.equal(headings[0].textContent, 'Annotate');
+  assert.equal(headings[0].className, 'annot-title', 'a visible title');
 });
 
-test('#2201: the name of the project in the top bar is marked as the person\'s, the words around it are the interface', () => {
-  const bar = v.topBar({ back: '/', compare: '/', project: 'Explore', projectId: 1, scope: { task: null, job: null }, scopeName: () => 'All', onScope() {}, onQueue() {}, onHelp() {}, onRetry() {} });
-  const named = [...bar.element.querySelectorAll('[translate="no"]')].map((n) => n.textContent);
-  assert.deepEqual(named, ['Explore', 'Explore']);
+test('#1669: the header row does not repeat the name of the project, which the breadcrumb and the sidebar show', () => {
+  const bar = v.topBar({ compare: '/', project: 'Explore', projectId: 1, scope: { task: null, job: null }, scopeName: () => 'All', onScope() {}, onQueue() {}, onHelp() {}, onRetry() {} });
+  assert.doesNotMatch(bar.element.textContent, /Explore/);
   assert.equal(bar.element.querySelector('h1').hasAttribute('translate'), false);
 });
 

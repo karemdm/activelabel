@@ -1,4 +1,4 @@
-/* The review of pre-annotations in the full-screen annotator (#1422): a review bar of at least 44 px under the top bar, the
+/* The review of pre-annotations in the annotator (#1422): a review bar of at least 44 px under the header row, the
    decision bar over the canvas and the list of predictions. A prediction is dashed; under the threshold it is dimmed
    to 55%; an accepted label is a full line. */
 .annot-review { grid-template-rows: auto minmax(44px, auto) auto minmax(0, 1fr) auto; }   /* the bar grows when it wraps (big counts); the warning of a weak model takes a line of its own under it */

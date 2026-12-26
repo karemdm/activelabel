@@ -11,7 +11,7 @@ const { crumbsFor, setCrumbs } = await import('../../../src/activelabel/web/stat
 
 setMessages({
   'nav.projects': 'Projects', 'settings.title': 'Settings', 'new.title': 'New project', 'import.title': 'Import a project',
-  'notfound.title': 'Page not found', 'activity.title': 'Activity', 'project.title': 'Project', 'step.training': 'Training',
+  'notfound.title': 'Page not found', 'activity.title': 'Activity', 'project.title': 'Project', 'step.training': 'Training', 'step.annotations': 'Annotate',
 }, 'en');
 
 test('every page has its crumbs, the page itself last and without a link', () => {
@@ -42,4 +42,11 @@ test('setCrumbs draws links and marks the last crumb as the current page', () =>
   assert.equal(items[2].querySelector('[aria-current="page"]').textContent, 'Training');
   assert.equal(items[2].querySelector('a'), null);
   setCrumbs(crumbsFor('projects'), null);  // no breadcrumb on the page: nothing to draw, no error
+});
+
+test('#1669: the annotator names the project, whose crumb goes back where it was opened from, then Annotate', () => {
+  assert.deepEqual(crumbsFor('annotate', { projectId: '7', project: { name: 'Cats' }, back: '/projects/7#annotations/preannotate' }), [
+    { label: 'Projects', href: '/' }, { label: 'Cats', href: '/projects/7#annotations/preannotate' }, { label: 'Annotate' },
+  ]);
+  assert.equal(crumbsFor('annotate', { projectId: '7' })[1].href, '/projects/7', 'before the project is read: its page');
 });

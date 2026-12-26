@@ -10,8 +10,9 @@ import { projectSwitcher } from './project_switcher.js';
 /**
  * The crumbs of a page.
  * @param {string} page The page the server rendered (body[data-page]).
- * @param {{ projectId?: string, project?: { name: string } | null, step?: string | null, steps?: string[] }} [o] On the
- *   project page: its id, the project once read, the step shown and the steps a project has.
+ * @param {{ projectId?: string, project?: { name: string } | null, step?: string | null, steps?: string[], back?: string }} [o] On the
+ *   project page: its id, the project once read, the step shown and the steps a project has; in the annotator, also
+ *   where the project crumb leads (`back`).
  * @returns {Crumb[]} The crumbs, the current page last and without a link. The one of the project carries
  *   `switcher` (the popover of the other projects); its label is empty until the project is read.
  */
@@ -27,6 +28,10 @@ export function crumbsFor(page, o = {}) {
     const switcher = { projectId: o.projectId || '', name, step: o.step || null, steps: o.steps || [] };
     if (!o.step) return [projects, { label: name, switcher }];
     return [projects, { label: name, href: `/projects/${encodeURIComponent(o.projectId || '')}`, switcher }, { label: t(`step.${o.step}`) }];
+  }
+  if (page === 'annotate') {   // the project crumb goes back where the annotator was opened from (#1809)
+    const name = o.project && o.project.name ? o.project.name : '';
+    return [projects, { label: name, href: o.back || `/projects/${encodeURIComponent(o.projectId || '')}` }, { label: t('step.annotations') }];
   }
   return [{ label: t('nav.projects') }];
 }
