@@ -79,8 +79,8 @@ instalação, e o resto funciona. *GET /api/features* mostra o que está instala
 de treino ocupa; *DELETE /api/training/environment* remove esse ambiente (o próximo treino instala de novo o
 que precisar).
 
-*Configurações*, na barra lateral, reúne o idioma e o tema (claro, escuro ou o do sistema), os *Componentes
-instalados* e as ferramentas do workspace. O log do servidor fica em `<workspace>/logs/activelabel.log`; *Baixar
+*Configurações*, na barra lateral, reúne o idioma e o tema (claro, escuro ou o do sistema), os *Componentes*
+e as ferramentas do workspace. O log do servidor fica em `<workspace>/logs/activelabel.log`; *Baixar
 diagnóstico* gera um zip com o log, as versões, a fila, as atividades, a verificação de integridade dos projetos
 e o ambiente de treino, para anexar a um relato de problema (senhas, tokens e a pasta pessoal ficam de fora).
 *Verificar integridade* confere cada projeto, um de cada vez, e lista os problemas de cada um; *Ver e corrigir*
@@ -99,7 +99,7 @@ ele (`http://<máquina>:<porta>/?token=...`). A primeira visita com o token grav
 (`token_required`). Pedidos deste computador não precisam de token.
 
 Opções de `serve`: `--host` (padrão `127.0.0.1`), `--port` (padrão `8090`) e `--open` (abre o
-navegador). Sem ativar o ambiente, use o lançador do repositório, que roda o Python da pasta
+navegador); `activelabel --version` mostra a versão instalada. Sem ativar o ambiente, use o lançador do repositório, que roda o Python da pasta
 `.venv` ao lado dele: `activelabel.cmd serve --open` (Windows) ou `./activelabel.sh serve --open`
 (Linux, macOS). A interface abre em `http://127.0.0.1:8090`. O serviço não tem login: mantenha o
 host padrão `127.0.0.1`, a não ser numa rede confiável.
@@ -641,7 +641,7 @@ o lançador do repositório (`activelabel.cmd serve --open` ou `./activelabel.sh
 #### A porta 8090 está ocupada
 
 *Causa:* outro programa (ou outro ActiveLabel) escuta nela, e o servidor para ao
-iniciar com o erro de endereço em uso do sistema. *Solução:* `activelabel serve --port 8091`, ou pare o programa que
+iniciar e diz que a porta está em uso (código de saída 1). *Solução:* `activelabel serve --port 8091`, ou pare o programa que
 usa a 8090 (confira o que ele é antes de pará-lo).
 
 #### "O workspace … já está em uso" (`workspace_in_use`)
@@ -658,7 +658,7 @@ arquivo que sobrou não impede o próximo início e não deve ser apagado à mã
 
 *Causa:* o workspace foi usado por um
 ActiveLabel mais novo; este perderia os campos que não conhece, então recusa abri-lo, sem alterar nada. *Solução:*
-atualize o ActiveLabel, ou use outro workspace.
+atualize o ActiveLabel (de uma release: `python -m pip install -U <URL do wheel mais novo>`, como no README, *Install*; num clone: `python -m pip install -U -e .` depois de `git pull`), ou use outro workspace.
 
 #### A página responde 403 (`host_not_allowed`, `origin_not_allowed`)
 
@@ -733,7 +733,7 @@ dos pacotes de treino com as dependências deles, para o Python e o sistema daqu
 pré-treinados já precisam estar no [cache de pesos](#os-pesos-não-baixam-weights_download_failed); um modelo cujos
 pesos não estão lá não pode ser usado. Erro `offline_wheels_missing`: o modo offline está ligado e a pasta de wheels
 não existe; crie-a e coloque os wheels, ou aponte `ACTIVELABEL_WHEELS` para a pasta deles. *Configurações*, seção
-*Componentes instalados*, cartão *Pesos pré-treinados*, avisa quando o modo offline está ligado.
+*Pesos e cache*, cartão *Pesos pré-treinados*, avisa quando o modo offline está ligado.
 
 #### Os pesos não baixam (`weights_download_failed`)
 
@@ -741,7 +741,7 @@ não existe; crie-a e coloque os wheels, ou aponte `ACTIVELABEL_WHEELS` para a p
 pré-treinados do modelo, e o download falhou (sem internet, proxy ou servidor recusou); por padrão os pesos são
 apagados ao fim do job, e o próximo baixa de novo. *Solução:* confira a conexão e as variáveis de proxy e rode de
 novo, ou comece do zero (sem pesos pré-treinados). Para baixar uma vez e guardar, ligue *Guardar os pesos
-pré-treinados que forem baixados* em *Configurações*, *Componentes instalados*, cartão *Pesos pré-treinados*
+pré-treinados que forem baixados* em *Configurações*, *Pesos e cache*, cartão *Pesos pré-treinados*
 (desligado por padrão): os pesos vão para `<workspace>/training/weights-cache`, o cartão mostra o tamanho, e *Limpar
 o cache* os apaga (a API recusa com 409 `busy_training` enquanto um treino, pré-anotação, exportação ou mapa de
 similaridade espera ou roda). Rode cada modelo uma vez com conexão; as execuções seguintes, também no modo offline,
@@ -770,7 +770,7 @@ do seu aceite (Ultralytics, AGPL-3.0) antes de ser instalado ou usado. *Soluçã
 #### Recriar o ambiente de treino
 
 Para um ambiente quebrado, um pacote na versão errada ou espaço necessário:
-*Configurações*, *Componentes instalados*, *Ambiente de treino*, *Remover o ambiente* (API:
+*Configurações*, *Componentes*, *Ambiente de treino*, *Remover o ambiente* (API:
 `DELETE /api/training/environment` com `{"confirm": true}`; sem isso, 400 `confirm_required`; enquanto um treino,
 pré-anotação, exportação ou mapa de similaridade espera ou roda, 409 `busy_training`: espere ou cancele). Runs,
 modelos e projetos não são apagados; o próximo treino, pré-anotação ou exportação cria o ambiente de novo e instala
@@ -782,7 +782,7 @@ o que precisa. Apagar a pasta à mão, com o servidor parado, também funciona.
 
 *Causa:* o FiftyOne é um extra do pacote; sem
 ele o resto funciona, e o que depende dele avisa. *Solução:* o comando da mensagem, que aponta para o wheel da versão em uso
-(`python -m pip install "activelabel[fiftyone] @ <URL do wheel>"`; num clone, `python -m pip install -e ".[fiftyone]"`; *Configurações*, *Componentes instalados*, mostra e copia), e reinicie o servidor.
+(`python -m pip install "activelabel[fiftyone] @ <URL do wheel>"`; num clone, `python -m pip install -e ".[fiftyone]"`; *Configurações*, *Componentes*, mostra e copia), e reinicie o servidor.
 
 #### O banco do FiftyOne não responde (503 `fiftyone_unavailable`)
 

@@ -96,7 +96,7 @@ it needs again). See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), *Light install*
 If the install or the training environment fails (a Python below 3.12, a proxy, a busy port, no GPU, a long path on
 Windows), see [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
-*Settings*, in the sidebar, holds the language and the theme (light, dark or the system's), *Installed parts*
+*Settings*, in the sidebar, holds the language and the theme (light, dark or the system's), *Components*
 and the workspace tools. The server log is in `<workspace>/logs/activelabel.log`; *Download diagnostics* gives a
 zip with the log, the versions, the queue, the jobs, the integrity check of the projects and the training
 environment, to attach to a problem report (passwords, tokens and the home folder are left out). *Check
@@ -110,7 +110,7 @@ activelabel serve --open
 ```
 
 Options of `serve`: `--host` (default `127.0.0.1`), `--port` (default `8090`) and `--open` (opens
-the browser). With another `--host` than a loopback address (`0.0.0.0`, the address of a network card), other
+the browser); `activelabel --version` shows the installed version. With another `--host` than a loopback address (`0.0.0.0`, the address of a network card), other
 machines of the network can reach the server: `serve` then makes an access token for that run and prints the
 address to open with it (`http://<machine>:<port>/?token=...`). The first visit with the token sets an
 `HttpOnly`, `SameSite=Strict` cookie and drops the token from the address; a request from another machine
