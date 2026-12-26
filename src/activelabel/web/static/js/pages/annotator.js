@@ -16,7 +16,7 @@ import { MEDIUM_QUERY } from '../shell/breakpoints.js';
 import { api } from '../shell/api.js';
 import { setPageTitle } from '../shell/language.js';
 import { openModal } from '../shell/dialogs.js';
-import { el, fill } from '../shell/dom.js';
+import { el, fill, icon } from '../shell/dom.js';
 import { emptyState } from '../shell/widgets.js';
 import { createHotkeys, digitBindings } from '../shell/hotkeys.js';
 import { num, t, tn } from '../shell/i18n.js';
@@ -53,6 +53,7 @@ import { samApi } from '../cv/annotator/shapes/sam_api.js';
 import { createSamTool } from '../cv/annotator/shapes/sam_tool.js';
 import { createBrushTool } from '../cv/annotator/shapes/brush_tool.js';
 import { RESIZE_LIST, followSelection, toolBar, toolBindings, toolsFor } from '../cv/annotator/shapes/tools.js';
+import { createImageTune } from '../cv/annotator/image_tune.js';
 
 /** The project types the screen labels: a class per image, boxes, polygons, or poses. */
 export const TYPES = ANNOTATOR_TYPES;
@@ -170,7 +171,7 @@ function build(root, project, queue, scope, back) {
   a.tag.hidden = Boolean(a.shapes);
   a.state = a.shapes ? stateStrip() : null;   // a class picked is the label of a classification image: no state to confirm
   a.complete = a.shapes ? completeButton(() => complete(a)) : null;
-  const stage = stageSection({ head: [a.meta, a.tag], strip: a.state?.element, rail: a.tools?.element, canvas: [a.canvas.element, a.announce, a.shapes?.notice ?? null, a.shapes?.status ?? null], bar: [a.float.element, a.complete?.element ?? null] });
+  const stage = stageSection({ head: [a.meta, a.tag], strip: a.state?.element, rail: a.tools?.element, canvas: [a.canvas.element, a.tune?.element ?? null, a.tune?.badge ?? null, a.announce, a.shapes?.notice ?? null, a.shapes?.status ?? null], bar: [a.float.element, a.complete?.element ?? null] });
   const body = el('div', { class: 'annot-body' });   // the <main> is the page of the shell
   a.splitter = createSplitter({ layout: body });
   fill(body, a.queue.element, stage, a.splitter.element, a.panel.element);
@@ -230,9 +231,11 @@ export function suggestionAt(shapes) {
   return label && isPrediction(label) ? { place, label } : null;
 }
 
-/** The tool column of the project type. */
+/** The tool column of the project type, ended by the view adjustments (brightness and contrast) as in Continuous Learning. */
 function addTools(a) {
-  a.tools = toolBar({ current: 'select', tools: toolsFor(a.project.task), onPick: (id) => pickTool(a, id) });
+  const adjust = el('button', { type: 'button', class: 'shape-tool annot-tune-btn', 'aria-pressed': 'false', 'aria-label': t('annotator.tune_open'), title: t('annotator.tune_open'), onclick: () => a.tune.toggle() }, icon('sliders', 20));
+  a.tune = createImageTune({ projectId: a.project.id, target: a.canvas.element, onToggle: (open) => adjust.setAttribute('aria-pressed', String(open)), onAdjusted: (on) => adjust.classList.toggle('is-adjusted', on) });
+  a.tools = toolBar({ current: 'select', tools: toolsFor(a.project.task), onPick: (id) => pickTool(a, id), end: [adjust] });
 }
 
 /** A tool picked (by a click or its key): the column and the shape layer follow; the Hole tool picked again goes back to Polygon. */
@@ -240,7 +243,8 @@ function pickTool(a, id) {
   a.tool = id === 'hole' && a.tool === 'hole' ? 'polygon' : id;
   id = a.tool;
   a.tools.setCurrent(id);
-  a.shapes.setTool(id);
+  a.canvas.setPanTool(id === 'pan');   // Pan: a press drags the image, the shapes stay as they are
+  a.shapes.setTool(id === 'pan' ? 'select' : id);
   a.sam?.setOn(id === 'sam');
   a.brush?.setTool(id);
   a.keyDraw?.toolChanged();

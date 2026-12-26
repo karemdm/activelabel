@@ -211,3 +211,20 @@ a.annot-mode-opt:hover { background: var(--bg-hover); color: var(--text-primary)
 .annot-attr.is-bool input { margin: 0; justify-self: start; }
 .annot-attr-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .annot-attr input:not([type="checkbox"]), .annot-attr select { min-width: 0; }
+
+/* the view adjustments (brightness and contrast), as in Continuous Learning: a panel over the corner of the image,
+   not a modal, and a badge on the image while the view is adjusted; only the picture takes the filter */
+.annot-canvas .canvas-img { filter: var(--tune-filter, none); }
+.annot-tune { position: absolute; z-index: 4; top: var(--space-2); left: var(--space-2); width: min(19rem, calc(100% - var(--space-4))); max-height: calc(100% - var(--space-4)); overflow: auto; display: grid; gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface); color: var(--text-primary); box-shadow: var(--shadow-md); }
+.annot-tune[hidden], .annot-tune-badge[hidden] { display: none; }
+.annot-tune .tune-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.annot-tune .tune-title { margin: 0; font-size: var(--text-base); }
+.annot-tune .tune-note { margin: 0; font-size: var(--text-sm); }
+.annot-tune .tune-row { display: grid; gap: var(--space-1); }
+.annot-tune .tune-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); font-size: var(--text-sm); font-weight: 500; }
+.annot-tune .tune-value { font-variant-numeric: tabular-nums; font-weight: 400; }
+.annot-tune .tune-range { width: 100%; accent-color: var(--accent); }
+.annot-tune-badge { position: absolute; z-index: 3; top: var(--space-2); right: var(--space-2); max-width: calc(100% - var(--space-4)); min-height: 28px; padding: 0 var(--space-3); border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text-primary); font: inherit; font-size: var(--text-sm); font-weight: 500; cursor: pointer; }
+.annot-tune-badge:hover { background: var(--bg-hover); }
+.annot-tune-btn[aria-pressed="true"] { box-shadow: none; }   /* a panel switch, not a tool */
+.annot-tune-btn.is-adjusted::after { content: ""; position: absolute; top: 6px; right: 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }   /* the view is adjusted */

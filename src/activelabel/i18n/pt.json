@@ -5280,5 +5280,14 @@
   "cur.on_map_hint": "Abre Explorar › Mapa com as imagens deste problema selecionadas",
   "annotator.duplicate_named": "Copiar a forma selecionada (Ctrl+D)",
   "annotator.delete_named": "Excluir a forma selecionada (Delete)",
-  "annotator.complete_short": "Completa"
+  "annotator.complete_short": "Completa",
+  "shapes.tool_pan": "Mover a imagem (segure Espaço)",
+  "annotator.tune_open": "Ajustar brilho e contraste (só na tela)",
+  "annotator.tune_title": "Ajustar a visualização",
+  "annotator.tune_note": "Muda só como as imagens aparecem nesta tela, neste projeto. Os arquivos não são alterados.",
+  "annotator.tune_brightness": "Brilho",
+  "annotator.tune_contrast": "Contraste",
+  "annotator.tune_reset": "Voltar ao original",
+  "annotator.tune_close": "Fechar",
+  "annotator.tune_badge": "Visualização ajustada. Mostrar o original"
 }

@@ -166,3 +166,16 @@ test('#1662: in pan mode a press drags the zoomed image before a tool above sees
   assert.equal(canvas.element.classList.contains('is-panning'), false);
   canvas.element.remove();
 });
+
+test('the Pan tool keeps the hand when Space is let go, and Space held keeps it when the tool changes', () => {
+  const canvas = createLabelCanvas();
+  canvas.setPanTool(true);
+  canvas.setPan(true);
+  canvas.setPan(false);
+  assert.equal(canvas.element.classList.contains('is-panning'), true, 'Space let go: the Pan tool still drags');
+  canvas.setPan(true);
+  canvas.setPanTool(false);
+  assert.equal(canvas.element.classList.contains('is-panning'), true, 'another tool while Space is held: still a hand');
+  canvas.setPan(false);
+  assert.equal(canvas.element.classList.contains('is-panning'), false);
+});

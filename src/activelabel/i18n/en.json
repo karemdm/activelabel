@@ -5280,5 +5280,14 @@
   "cur.on_map_hint": "Opens Explore › Map with the images of this problem selected",
   "annotator.duplicate_named": "Copy the selected shape (Ctrl+D)",
   "annotator.delete_named": "Delete the selected shape (Delete)",
-  "annotator.complete_short": "Complete"
+  "annotator.complete_short": "Complete",
+  "shapes.tool_pan": "Move the image (hold Space)",
+  "annotator.tune_open": "Adjust brightness and contrast (only on screen)",
+  "annotator.tune_title": "Adjust the view",
+  "annotator.tune_note": "Changes only how the images look on this screen, in this project. The files are not changed.",
+  "annotator.tune_brightness": "Brightness",
+  "annotator.tune_contrast": "Contrast",
+  "annotator.tune_reset": "Back to the original",
+  "annotator.tune_close": "Close",
+  "annotator.tune_badge": "View adjusted. Show the original"
 }

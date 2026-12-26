@@ -5,7 +5,8 @@
  * entry plus the module that handles its pointer (box: shape_draw.js; point: point_editor.js; polygon: polygon_draw.js). While a shape is selected the scope `shapes` is active, on top of
  * the annotator's keys: the arrows nudge the shape (Shift: 10 pixels), Ctrl + the arrows resize a box from its bottom
  * right corner (#2059), Ctrl+D copies it, Delete takes it away and Esc lets it go; with
- * nothing selected the arrows go back to moving through the queue. */
+ * nothing selected the arrows go back to moving through the queue. Pan (every type, as in Continuous Learning) has no
+ * letter: holding Space does the same with any tool. */
 import { el, icon } from '../../../shell/dom.js';
 import { t } from '../../../shell/i18n.js';
 
@@ -17,8 +18,9 @@ export const BIG_STEP = 10;
 export const RESIZE_LIST = 'Ctrl + ← ↑ → ↓';
 
 /**
- * A tool of the shape layer: its id, key, the letter of the key, the key of its name, its icon and the types it is for.
- * @typedef {{id: string, code: string, label: string, text: string, icon: string, tasks?: string[]}} Tool
+ * A tool of the shape layer: its id, key, the letter of the key (none for Pan), the key of its name, its icon and the
+ * types it is for.
+ * @typedef {{id: string, code?: string, label?: string, text: string, icon: string, tasks?: string[]}} Tool
  */
 
 /** @type {Tool[]} The tools, in the order of the column. */
@@ -31,6 +33,7 @@ export const TOOLS = [
   { id: 'sam', code: 'KeyS', label: 'S', text: 'shapes.tool_sam', icon: 'wand', tasks: ['segmentation'] },
   { id: 'brush', code: 'KeyR', label: 'R', text: 'shapes.tool_brush', icon: 'brush', tasks: ['segmentation'] },
   { id: 'eraser', code: 'KeyE', label: 'E', text: 'shapes.tool_eraser', icon: 'eraser', tasks: ['segmentation'] },
+  { id: 'pan', text: 'shapes.tool_pan', icon: 'hand' },
 ];
 
 /**
@@ -43,17 +46,17 @@ export const toolsFor = (task) => TOOLS.filter((tool) => !tool.tasks || tool.tas
 /**
  * The tool column: each tool is its icon with the letter of its key in the corner (#2081); the name and the key are
  * its tooltip and its accessible name.
- * @param {{current: string, onPick: (id: string) => void, tools?: Tool[]}} o The tool in use, what a click does, and
- *   the tools (default: {@link TOOLS}).
+ * @param {{current: string, onPick: (id: string) => void, tools?: Tool[], end?: HTMLElement[]}} o The tool in use, what
+ *   a click does, the tools (default: {@link TOOLS}) and what ends the column (the view adjustments).
  * @returns {{element: HTMLElement, setCurrent: (id: string) => void}} The column and its update.
  */
-export function toolBar({ current, onPick, tools = TOOLS }) {
+export function toolBar({ current, onPick, tools = TOOLS, end = [] }) {
   const buttons = tools.map((tool) => el('button', {
-    type: 'button', class: 'shape-tool', 'data-tool': tool.id, 'aria-label': `${tool.label} ${t(tool.text)}`, 'aria-keyshortcuts': tool.label, 'aria-pressed': String(tool.id === current), title: `${t(tool.text)} (${tool.label})`,
+    type: 'button', class: 'shape-tool', 'data-tool': tool.id, 'aria-label': tool.label ? `${tool.label} ${t(tool.text)}` : t(tool.text), 'aria-keyshortcuts': tool.label ?? null, 'aria-pressed': String(tool.id === current), title: tool.label ? `${t(tool.text)} (${tool.label})` : t(tool.text),
     onclick: () => onPick(tool.id),
-  }, icon(tool.icon, 20), el('span', { class: 'shape-tool-key', 'aria-hidden': 'true' }, tool.label)));
+  }, icon(tool.icon, 20), tool.label ? el('span', { class: 'shape-tool-key', 'aria-hidden': 'true' }, tool.label) : null));
   return {
-    element: el('nav', { class: 'shape-tools', 'aria-label': t('shapes.tools') }, ...buttons),
+    element: el('nav', { class: 'shape-tools', 'aria-label': t('shapes.tools') }, ...buttons, ...(end.length ? [el('span', { class: 'shape-tools-sep', 'aria-hidden': 'true' }), ...end] : [])),
     setCurrent(id) { for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.tool === id)); },
   };
 }
@@ -62,10 +65,10 @@ export function toolBar({ current, onPick, tools = TOOLS }) {
  * The keys that pick a tool (in the annotator's own scope).
  * @param {(id: string) => void} onPick What a key does.
  * @param {Tool[]} [tools] The tools (default: {@link TOOLS}).
- * @returns {import('../../../shell/hotkeys.js').Binding[]} One binding per tool.
+ * @returns {import('../../../shell/hotkeys.js').Binding[]} One binding per tool with a key (Pan has none).
  */
-export const toolBindings = (onPick, tools = TOOLS) => tools.map((tool) => ({
-  id: `shapes.tool.${tool.id}`, codes: [tool.code], label: tool.label, description: () => t(tool.text), handler: () => onPick(tool.id),
+export const toolBindings = (onPick, tools = TOOLS) => tools.filter((tool) => tool.code).map((tool) => ({
+  id: `shapes.tool.${tool.id}`, codes: [String(tool.code)], label: tool.label, description: () => t(tool.text), handler: () => onPick(tool.id),
 }));
 
 /**
