@@ -34,10 +34,13 @@ jobs:
     steps:
       - name: Check out ActiveLabel
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Check out CVAT ${{ matrix.cvat_version }}
         uses: actions/checkout@v7
         with:
+          persist-credentials: false
           repository: cvat-ai/cvat
           ref: ${{ matrix.cvat_version }}
           path: cvat

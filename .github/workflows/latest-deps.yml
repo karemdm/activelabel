@@ -33,6 +33,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          persist-credentials: false
           fetch-depth: 0  # the version comes from the git tags
       - uses: actions/setup-python@v7
         with:
