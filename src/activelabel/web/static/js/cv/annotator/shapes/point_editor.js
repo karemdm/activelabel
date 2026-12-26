@@ -2,7 +2,7 @@
 /* The keypoint layer of the annotator (#1425): the poses of an image on the `labels` layer of the canvas
  * (cv/annotator/label_canvas.js), as the dots of their points joined by the project's skeleton, in the colour of the class (a
  * prediction dashed, a hidden point hollow). The Select tool picks a point (a click, or Tab: each dot is focusable),
- * moves it by dragging or with the arrow keys, and H makes it hidden or visible again; Delete takes the point off the
+ * moves it by dragging or with the arrow keys, and Shift+H makes it hidden or visible again; Delete takes the point off the
  * image (not labeled: its place in the pose is kept) and Shift+Delete the whole pose. The Point tool places the points
  * of a pose in the order of the schema, one click each (N leaves the next one out): a click with no pose selected, or
  * with a complete one, starts a new pose of the current class. A status line over the canvas says which point comes

@@ -438,17 +438,44 @@ export function bottomBar(go) {
 }
 
 /**
- * The help: every shortcut that works now and what it does.
- * @param {Array<{label: string, description: string}>} rows The shortcuts (hotkeys `list()`).
+ * The groups of the help, in the order of the work: decide, draw, name, edit, move on, look. A shortcut goes to the first
+ * group whose pattern matches its id; one that matches none goes to the last, "Other".
+ * @type {Array<[string, RegExp]>}
+ */
+const HELP_GROUPS = [
+  ['annotator.keys_review', /^review\./],
+  ['annotator.keys_tools', /^(shapes\.tool\.|shapes\.(help|key)_|shapes\.skip$|annotator\.tool_back$)/],
+  ['annotator.keys_classes', /^(shift\.)?digit\.|^annotator\.search$/],
+  ['annotator.keys_edit', /^(annotator\.(undo|redo|redo_y|delete|complete)$|shapes\.)/],
+  ['annotator.keys_images', /^annotator\.(next|prev|first|last)$/],
+  ['annotator.keys_view', /^annotator\./],
+  ['annotator.keys_other', /(?:)/],
+];
+
+/**
+ * The shortcuts split into the groups of the help, each keeping the order of the list; empty groups are left out.
+ * @param {Array<{id?: string, label: string, description: string}>} rows The shortcuts.
+ * @returns {Array<{title: string, rows: Array<{label: string, description: string}>}>} The groups, titles translated.
+ */
+export function helpGroups(rows) {
+  const at = (r) => HELP_GROUPS.findIndex(([, re]) => re.test(r.id ?? ''));
+  return HELP_GROUPS.map(([key], i) => ({ title: t(key), rows: rows.filter((r) => at(r) === i) })).filter((g) => g.rows.length);
+}
+
+/**
+ * The help: every shortcut that works now and what it does, in groups.
+ * @param {Array<{id?: string, label: string, description: string}>} rows The shortcuts (hotkeys `list()`).
  * @param {{isEnabled: () => boolean, setEnabled: (on: boolean) => void}} keys The shortcuts of the page: the switch of the
  *   one-key shortcuts at the top of the list turns them on or off (#2058).
  * @returns {HTMLDialogElement} The dialog, not yet open (`openModal` adds its X); it leaves the page when it closes.
  */
 export function helpDialog(rows, keys) {
+  const groups = helpGroups(rows).map((g) => el('section', { class: 'annot-keys-group' }, el('h3', {}, g.title),
+    el('dl', { class: 'annot-keys' }, ...g.rows.flatMap((r) => [el('dt', {}, el('kbd', {}, r.label)), el('dd', {}, r.description)]))));
   const dialog = /** @type {HTMLDialogElement} */ (el('dialog', { class: 'dialog annot-help', 'aria-label': t('annotator.help') },
     el('div', { class: 'dialog-body' }, el('h2', {}, t('annotator.help')),
       oneKeySwitch({ id: 'help-one-key', isOn: () => keys.isEnabled(), setOn: (on) => keys.setEnabled(on) }),
-      el('dl', { class: 'annot-keys' }, ...rows.flatMap((r) => [el('dt', {}, el('kbd', {}, r.label)), el('dd', {}, r.description)])))));
+      el('div', { class: 'annot-keys-groups' }, ...groups))));
   dialog.addEventListener('close', () => dialog.remove());
   return dialog;
 }

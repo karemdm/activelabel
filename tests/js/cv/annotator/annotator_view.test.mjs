@@ -308,6 +308,22 @@ test('#2058: the shortcuts dialog has the switch of the one-key shortcuts and it
   assert.match(dialog.textContent, /One-key shortcuts:\s?off/);
 });
 
+test('the help lists the shortcuts in groups, in the order of the work, each group keeping the order of the list', () => {
+  setMessages({ 'annotator.keys_review': 'Review', 'annotator.keys_tools': 'Tools', 'annotator.keys_classes': 'Classes', 'annotator.keys_edit': 'Edit', 'annotator.keys_images': 'Images', 'annotator.keys_view': 'View', 'annotator.keys_other': 'Other' }, 'en');
+  const rows = [
+    { id: 'annotator.fit', label: 'F', description: 'Fit' }, { id: 'annotator.next', label: 'D', description: 'Next' },
+    { id: 'annotator.undo', label: 'Ctrl+Z', description: 'Undo' }, { id: 'shapes.delete', label: 'Del', description: 'Delete' },
+    { id: 'digit.1', label: '1–3', description: 'Class' }, { id: 'shapes.tool.box', label: 'B', description: 'Box' },
+    { id: 'shapes.key_click', label: 'Enter', description: 'Click' }, { id: 'review.accept', label: 'A', description: 'Accept' },
+    { id: 'x', label: 'X', description: 'Else' },
+  ];
+  assert.deepEqual(v.helpGroups(rows).map((g) => [g.title, g.rows.map((r) => r.label)]), [
+    ['Review', ['A']], ['Tools', ['B', 'Enter']], ['Classes', ['1–3']], ['Edit', ['Ctrl+Z', 'Del']], ['Images', ['D']], ['View', ['F']], ['Other', ['X']],
+  ]);
+  const dialog = v.helpDialog(rows.slice(0, 2), { isEnabled: () => true, setEnabled() {} });
+  assert.deepEqual([...dialog.querySelectorAll('.annot-keys-group h3')].map((h) => h.textContent), ['Images', 'View']);
+});
+
 test('#2061: the save state is not a live region; only a failure or a conflict is said, in an alert', () => {
   setMessages({ 'annotator.save_failed': 'Not saved' }, 'en');
   const bar = v.topBar({ compare: '/', project: 'Cats', projectId: 1, scope: { task: null, job: null }, scopeName: () => 'All', onScope() {}, onQueue() {}, onHelp() {}, onRetry() {} });
