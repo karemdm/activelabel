@@ -64,52 +64,84 @@ def static_imports(base: Path, module: str) -> list[str]:
     ]
 
 
-def static_closure(base: Path, roots: list[str]) -> list[str]:
+#: The static imports of each module already read (``None``: no such file), shared by the closures of one
+#: version of the static files so that a module is read once, not once per page and step.
+ImportMemo = dict[str, "list[str] | None"]
+
+
+def _imports_of(base: Path, module: str, memo: ImportMemo) -> list[str] | None:
+    """:func:`static_imports` of one module, read once per ``memo``.
+
+    Args:
+        base: The ``static/js`` folder.
+        module: The module, relative to ``base``.
+        memo: The imports already read.
+
+    Returns:
+        The imported modules, or None when the module is not a file.
+    """
+    if module not in memo:
+        try:
+            memo[module] = static_imports(base, module)
+        except OSError:  # no such file (or a folder): not a module
+            memo[module] = None
+    return memo[module]
+
+
+def static_closure(base: Path, roots: list[str], memo: ImportMemo | None = None) -> list[str]:
     """Every module that the roots load before they run: themselves and their static imports, transitively.
 
     Args:
         base: The ``static/js`` folder.
         roots: The modules to start from, relative to ``base``.
+        memo: Imports already read, shared between calls on the same files (a new one when omitted).
 
     Returns:
         The modules, relative to ``base``, sorted.
     """
+    memo = {} if memo is None else memo
     seen: set[str] = set()
     pending = list(roots)
     while pending:
         module = pending.pop()
-        if module in seen or not (base / module).is_file():
+        if module in seen:
+            continue
+        imports = _imports_of(base, module, memo)
+        if imports is None:
             continue
         seen.add(module)
-        pending += static_imports(base, module)
+        pending += imports
     return sorted(seen)
 
 
-def page_modules(base: Path, template: str) -> list[str]:
+def page_modules(base: Path, template: str, memo: ImportMemo | None = None) -> list[str]:
     """The modules one page needs: ``main.js`` with its static graph, and the graph of the page's own module.
 
     Args:
         base: The ``static/js`` folder.
         template: The template name of the page (``project.html``...).
+        memo: Imports already read (see :func:`static_closure`).
 
     Returns:
         The modules, relative to ``base``, sorted.
     """
-    return static_closure(base, ["main.js", *PAGE_MODULES.get(template, ())])
+    return static_closure(base, ["main.js", *PAGE_MODULES.get(template, ())], memo)
 
 
-def step_modules(base: Path) -> dict[str, list[str]]:
+def step_modules(base: Path, memo: ImportMemo | None = None) -> dict[str, list[str]]:
     """The modules each step of the project page adds to what the page already preloads.
 
     Args:
         base: The ``static/js`` folder.
+        memo: Imports already read (see :func:`static_closure`); the steps share one in any case.
 
     Returns:
         For each step of :data:`PROJECT_STEPS`, the modules of its static graph that are not in
         ``page_modules(base, "project.html")``, relative to ``base`` and sorted.
     """
-    shared = set(page_modules(base, "project.html"))
+    memo = {} if memo is None else memo
+    shared = set(page_modules(base, "project.html", memo))
     return {
-        step: [m for m in static_closure(base, [root]) if m not in shared]
+        step: [m for m in static_closure(base, [root], memo) if m not in shared]
         for step, root in PROJECT_STEPS.items()
     }
