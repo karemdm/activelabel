@@ -30,7 +30,8 @@ class DatasetOptions:
         split: percentages ``{"train", "val", "test"}`` (whole numbers, sum 100).
         kfold: None, or K (2..10): K folds of the non-test part (``val`` is then not
             used, but must still be a valid percentage).
-        background: include active images without annotations (never for classification).
+        background: include the active images marked as having no objects, as background (never for
+            classification and regression).
         seed: seed of the random generator.
         videos: "auto" (a video that is too big to reach the requested proportions is cut into
             segments spread over the parts) or "whole" (a video always stays in one part).

@@ -182,11 +182,28 @@ def test_poses_with_another_number_of_points_than_the_project_names_are_left_out
 
 def test_images_without_annotation_left_out_are_counted(tmp_path):
     """#1771: the chosen tasks had 40 images, the preview used 24 and did not say why."""
-    spec = {f"i{k:02d}": (["a"] if k % 2 else ["b"]) for k in range(12)} | {"e1": [], "e2": [], "e3": []}
+    spec = {f"i{k:02d}": (["a"] if k % 2 else ["b"]) for k in range(12)} | {
+        "e1": None,
+        "e2": None,
+        "e3": None,
+    }
     pdir, project = build(tmp_path, spec)
     p = plan(pdir, project)
     assert codes(p)["unlabelled_left_out"] == {"code": "unlabelled_left_out", "images": 3}
-    assert "unlabelled_left_out" not in codes(plan(pdir, project, background=True))  # kept as background
+    assert (
+        codes(plan(pdir, project, background=True))["unlabelled_left_out"]["images"] == 3
+    )  # never background
+
+
+def test_images_marked_without_objects_are_background_and_never_called_unannotated(tmp_path):
+    """#2779: the 19 images marked without objects were reported as "unannotated", and the images nobody had
+    annotated became background when the switch was on."""
+    spec = {f"i{k:02d}": (["a"] if k % 2 else ["b"]) for k in range(12)} | {"e1": [], "e2": []}
+    pdir, project = build(tmp_path, spec)
+    off = codes(plan(pdir, project))
+    assert off["background_left_out"] == {"code": "background_left_out", "images": 2}
+    assert "unlabelled_left_out" not in off
+    assert "background_left_out" not in codes(plan(pdir, project, background=True))
 
 
 def test_images_with_suggestions_are_neither_trained_on_nor_background(tmp_path):

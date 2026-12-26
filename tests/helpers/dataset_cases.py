@@ -17,7 +17,8 @@ from activelabel.workspace.tasks_store import TaskStore
 
 
 def build(tmp_path, spec, task="detection", videos=None, tasks=None, fps=None, names=None):
-    """A project whose images are ``spec``: ``{image id: [class names]}`` (empty = background).
+    """A project whose images are ``spec``: ``{image id: [class names]}`` (empty = marked
+    as having no objects, the background; ``None`` = never annotated).
 
     ``videos`` maps image ids to a video id (frames are numbered in spec order; with ``fps`` they get
     a time too); ``names`` gives some images another original name than ``<id>.png``.
@@ -56,7 +57,7 @@ def build(tmp_path, spec, task="detection", videos=None, tasks=None, fps=None, n
     images = {
         i: [Label(c) if kind == Task.CLASSIFICATION else Label(c, bbox=[0, 0, 0.5, 0.5]) for c in cs]
         for i, cs in spec.items()
-        if cs
+        if cs is not None
     }
     save_annotations(pdir, AnnotationSet(kind, project.classes, images, {}))
     return pdir, project
