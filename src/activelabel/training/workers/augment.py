@@ -559,14 +559,18 @@ def augment_objects(
     return photometric(image, entries, rng), target
 
 
-def augment_pair(image: Any, mask: Any, entries: Entries, rng: Any = random) -> tuple[Any, Any]:
+def augment_pair(
+    image: Any, mask: Any, entries: Entries, rng: Any = random, mask_fill: int = 0
+) -> tuple[Any, Any]:
     """Training augmentation of an image and its class mask (semantic segmentation), same size out.
 
     Args:
         image: RGB PIL image.
-        mask: PIL class mask of the same size (0 is the background, which also fills uncovered pixels).
+        mask: PIL class mask of the same size (0 is the background).
         entries: the resolved techniques.
         rng: random source with ``random``, ``uniform`` and ``randint``.
+        mask_fill: mask value of the pixels the moved image does not cover (the training gives its ignore
+            value, so the rotated corners are not background; the preview keeps 0).
 
     Returns:
         ``(image, mask)`` augmented.
@@ -578,5 +582,5 @@ def augment_pair(image: Any, mask: Any, entries: Entries, rng: Any = random) -> 
     matrix, _ = geometry(entries, image.width, image.height, rng)
     if not np.allclose(matrix, np.eye(3)):
         image = warp(image, matrix, Image.Resampling.BILINEAR, (0, 0, 0))
-        mask = warp(mask, matrix, Image.Resampling.NEAREST, 0)
+        mask = warp(mask, matrix, Image.Resampling.NEAREST, mask_fill)
     return photometric(image, entries, rng), mask

@@ -3,6 +3,9 @@
 The masks are drawn from the polygons of the objects (a box without polygon is a filled rectangle; 0 is
 the background and class ``i`` is ``i + 1``), the images and masks resized together, the pixels of each
 class counted for the class weights, and the dataset and its loader built with the sampling of the spec.
+
+Pixels outside the photo (the letterbox bands, the corners a rotation uncovers) are ``IGNORE`` in the mask
+(#2847): they are not background, so the loss, the class counts and the metrics leave them out.
 """
 
 from __future__ import annotations
@@ -34,6 +37,7 @@ STD = (0.229, 0.224, 0.225)
 EXIF_ORIENTATION = 0x0112  # the EXIF tag with the orientation of the photo
 TRANSPOSED_ORIENTATIONS = (5, 6, 7, 8)  # the orientations that swap width and height
 PIXEL_COUNT_SIDE = 256  # longest side of the masks drawn to count the pixels of each class
+IGNORE = 255  # mask value of the pixels outside the photo (``ignore_index`` of the loss); classes stop at 254
 
 
 def class_id(label: Any, classes: list[str]) -> int:
@@ -124,7 +128,7 @@ def rasterize_mask(objects: list[dict[str, Any]], width: int, height: int, class
 def resize_pair(image: Any, mask: Any, size: int, policy: str = fitting.LEGACY_RESIZE) -> tuple[Any, Any]:
     """Image (bilinear) and mask (nearest) turned into the ``size`` x ``size`` input by the resize policy.
 
-    Letterbox bands are the background in the mask.
+    Letterbox bands are ``IGNORE`` in the mask: they are not part of the photo.
 
     Args:
         image: PIL image.
@@ -137,7 +141,7 @@ def resize_pair(image: Any, mask: Any, size: int, policy: str = fitting.LEGACY_R
     """
     return (
         fitting.fit_image(image, size, policy),
-        fitting.fit_image(mask, size, policy, Image.Resampling.NEAREST, 0),
+        fitting.fit_image(mask, size, policy, Image.Resampling.NEAREST, IGNORE),
     )
 
 
@@ -145,7 +149,7 @@ def pixel_counts(items: list[dict[str, Any]], classes: list[str], size: int, pol
     """Pixels of each class (the background first) in the masks of a part, as the network sees them.
 
     The masks are drawn on a reduced copy (at most ``PIXEL_COUNT_SIDE`` pixels a side) and resized with
-    the resize policy, so letterbox bands count as background.
+    the resize policy, as the network sees them; the letterbox bands are not counted (``IGNORE``).
 
     Args:
         items: The images of the part (``path`` and ``objects`` each).
@@ -167,8 +171,8 @@ def pixel_counts(items: list[dict[str, Any]], classes: list[str], size: int, pol
         mask = rasterize_mask(
             item.get("objects") or [], max(1, round(width * scale)), max(1, round(height * scale)), classes
         )
-        fitted = fitting.fit_image(mask, side, policy, Image.Resampling.NEAREST, 0)
-        counts += numpy.bincount(numpy.asarray(fitted).ravel(), minlength=len(classes) + 1)
+        fitted = fitting.fit_image(mask, side, policy, Image.Resampling.NEAREST, IGNORE)
+        counts += numpy.bincount(numpy.asarray(fitted).ravel(), minlength=IGNORE + 1)[: len(classes) + 1]
     return [int(c) for c in counts]
 
 
@@ -214,7 +218,8 @@ class SegmentationDataset:
             index: Position in the part.
 
         Returns:
-            ``(image tensor 3 x size x size, int64 mask tensor size x size)``.
+            ``(image tensor 3 x size x size, int64 mask tensor size x size)``; the pixels outside the photo
+            are ``IGNORE`` in the mask.
         """
         item = self.items[index]
         with Image.open(item["path"]) as opened:
@@ -222,7 +227,7 @@ class SegmentationDataset:
             image = (ImageOps.exif_transpose(opened) or opened).convert("RGB")
         mask = rasterize_mask(item.get("objects") or [], image.width, image.height, self.classes)
         if self.augmentations:
-            image, mask = augment.augment_pair(image, mask, self.augmentations)
+            image, mask = augment.augment_pair(image, mask, self.augmentations, mask_fill=IGNORE)
         image, mask = resize_pair(image, mask, self.size, self.resize)
         mean, std = numpy.array(MEAN, dtype="float32"), numpy.array(STD, dtype="float32")
         array = (numpy.asarray(image, dtype="float32") / 255.0 - mean) / std

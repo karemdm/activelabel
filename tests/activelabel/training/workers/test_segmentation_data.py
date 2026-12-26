@@ -57,7 +57,7 @@ def test_dataset_applies_the_techniques_to_image_and_mask(data, tmp_path):
         techniques = augmentations.preset(level, "semantic")
         image, mask = data.SegmentationDataset(items, CLASSES, 16, techniques)[0]
         assert image.shape == (3, 16, 16) and mask.shape == (16, 16)
-        assert set(mask.unique().tolist()) <= {0, 1}  # nearest: no invented class values
+        assert set(mask.unique().tolist()) <= {0, 1, data.IGNORE}  # nearest: no invented class values
     flip = [{"name": "hflip", "params": {"p": 1.0}}]
     flipped = data.SegmentationDataset(items, CLASSES, 16, flip)[0][1]
     assert torch.equal(flipped, plain.flip(-1))
@@ -74,24 +74,26 @@ def test_dataset_gives_the_image_and_its_class_mask(data, tmp_path):
     assert set(mask.unique().tolist()) == {0, 2}
 
 
-def test_letterbox_bands_are_background_in_the_mask(data, tmp_path):
+def test_letterbox_bands_are_ignored_in_the_mask(data, tmp_path):
+    """#2847: the bands are not part of the photo: IGNORE, not background."""
     Image.new("RGB", (32, 16), (200, 10, 10)).save(tmp_path / "wide.png")
     full = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]
     items = [{"path": str(tmp_path / "wide.png"), "objects": [{"label": 0, "polygons": [full]}]}]
     _, mask = data.SegmentationDataset(items, CLASSES, 16, None, "letterbox")[0]
-    assert mask[0, 8] == 0 and mask[8, 8] == 1 and mask[15, 8] == 0
+    assert mask[0, 8] == data.IGNORE and mask[8, 8] == 1 and mask[15, 8] == data.IGNORE
     _, stretched = data.SegmentationDataset(items, CLASSES, 16, None)[0]
     assert stretched[0, 8] == 1
 
 
-def test_pixel_counts_include_the_background_and_the_bands(data, tmp_path):
+def test_pixel_counts_leave_out_the_letterbox_bands(data, tmp_path):
+    """#2847: a 32x16 photo letterboxed to 16x16 is 16x8 of photo; the 2 bands of 4 rows are not counted."""
     Image.new("RGB", (32, 16), (200, 10, 10)).save(tmp_path / "wide.png")
     full = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]
     items = [{"path": str(tmp_path / "wide.png"), "objects": [{"label": 1, "polygons": [full]}]}]
     stretched = data.pixel_counts(items, CLASSES, 16, "stretch")
     assert stretched == [0, 0, 256]
     boxed = data.pixel_counts(items, CLASSES, 16, "letterbox")
-    assert boxed[0] > 0 and boxed[2] > 0 and sum(boxed) == 256 and boxed[1] == 0
+    assert boxed == [0, 0, 128]
 
 
 def test_pixel_counts_draw_the_masks_on_the_photo_as_shown(data, tmp_path, monkeypatch):
@@ -130,3 +132,29 @@ def test_rasterize_leaves_a_hole_to_the_object_below(data):
     mask = data.rasterize_mask(objs, 20, 20, CLASSES)
     assert mask.getpixel((10, 10)) == 1  # the hole shows the cat below
     assert mask.getpixel((4, 4)) == 2
+
+
+class MaxRng:
+    """Random source that always answers the largest value (a certain rotation by the largest angle)."""
+
+    def random(self):
+        return 0.0
+
+    def uniform(self, low, high):
+        return high
+
+    def randint(self, low, high):
+        return high
+
+
+def test_rotated_corners_are_ignored_in_the_training_mask(data, tmp_path, monkeypatch):
+    """#2847: the corners a rotation uncovers are IGNORE in the mask, and the photo keeps its class."""
+    Image.new("RGB", (32, 32), (200, 10, 10)).save(tmp_path / "a.png")
+    full = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]
+    items = [{"path": str(tmp_path / "a.png"), "objects": [{"label": 0, "polygons": [full]}]}]
+    rotation = augmentations.validate([{"name": "rotation", "params": {"degrees": 45.0}}], "semantic")
+    real = data.augment.augment_pair
+    monkeypatch.setattr(data.augment, "augment_pair", lambda *a, **k: real(*a, rng=MaxRng(), **k))
+    _, mask = data.SegmentationDataset(items, CLASSES, 32, rotation, "stretch")[0]
+    assert mask[0, 0] == data.IGNORE and mask[16, 16] == 1
+    assert set(mask.unique().tolist()) == {1, data.IGNORE}

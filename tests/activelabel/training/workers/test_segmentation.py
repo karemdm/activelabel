@@ -234,3 +234,28 @@ def test_the_test_part_keeps_each_image_matrix_and_the_interval_of_the_metric(wo
     worker.add_test_ci(tmp_path, test, images * 5, "miou")
     assert test["ci"]["metric"] == "miou" and test["ci"]["high"] <= 1.0
     assert json.loads((tmp_path / "test_images.json").read_text(encoding="utf-8"))["task"] == "semantic"
+
+
+def test_pixels_outside_the_photo_count_in_no_metric(worker):
+    """#2847, by hand: a 5x4 input whose rows 0 and 3 are letterbox bands (255) and rows 1-2 the photo, all of
+    class 1; the model finds 8 of those 10 pixels and answers background on the bands. Counting the bands as
+    background gave (10 + 8) / 20 = 90 % pixel accuracy; on the photo alone it is 8 / 10 = 80 %."""
+    torch = worker.torch
+    masks = torch.full((1, 4, 5), worker.IGNORE)
+    masks[0, 1:3] = 1
+    predicted = torch.zeros(1, 4, 5, dtype=torch.long)
+    predicted[0, 1:3] = 1
+    predicted[0, 2, :2] = 0  # 2 misses
+    logits = torch.nn.functional.one_hot(predicted, 2).permute(0, 3, 1, 2).float()
+    images = []
+    _, matrix = worker.run_epoch(
+        lambda x: {"out": logits},
+        [(torch.zeros(1, 3, 4, 5), masks)],
+        "cpu",
+        torch,
+        lambda out, target: torch.tensor(0.0),
+        2,
+        per_image=images,
+    )
+    assert matrix == [[0, 0], [2, 8]] and images == [matrix]
+    assert worker.evaluation(matrix, CLASSES[:1])["pixel_accuracy"] == pytest.approx(0.8)
