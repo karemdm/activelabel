@@ -169,7 +169,7 @@ test.describe('keyboard', () => {
     await dialog.locator('[data-act="saved"]').click();
     await expect(dialog).toBeHidden();
     await expect(notice).toBeHidden();
-    await expect(page.locator('.annot-tag')).toHaveText('b');
+    await expect(page.locator('.annot-state-class')).toHaveText('b');
     /* the refused save is a 409 the browser logs as a console error: expected here, so only the others count */
     errors = errors.filter((e) => !e.includes('409 (Conflict)'));
   });

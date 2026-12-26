@@ -27,7 +27,7 @@ for (const { lang, locale, other } of LANGS) {
       // the arrows move between images; undo takes the class back
       await page.keyboard.press('ArrowLeft');
       await expectPosition(page, 2, 4);
-      await expect(page.locator('.annot-tag')).toHaveText('b');
+      await expect(page.locator('.annot-state-class')).toHaveText('b');
       await page.keyboard.press('Control+z');
       await expect(progress).toContainText(tr(lang, 'annotator.done_one', { n: 1, total: 4 }));
       await page.keyboard.press('Control+Shift+z');
@@ -44,7 +44,7 @@ for (const { lang, locale, other } of LANGS) {
       await page.reload();
       await expect(page).toHaveURL(here);
       await expectPosition(page, 2, 4);
-      await expect(page.locator('.annot-tag')).toHaveText('b');
+      await expect(page.locator('.annot-state-class')).toHaveText('b');
 
       // the address in the other language shows the screen in it
       await page.goto(`${here}${here.includes('?') ? '&' : '?'}lang=${other}`);
