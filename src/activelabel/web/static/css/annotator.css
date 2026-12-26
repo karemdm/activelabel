@@ -167,6 +167,10 @@ body:has(.annot[data-full]) .app { padding-left: 0; }
 .annot-info dt { color: var(--text-secondary); }
 .annot-info dd, .annot-keys dd { margin: 0; overflow-wrap: anywhere; }
 .annot-keys kbd { font-family: var(--font-mono); font-size: var(--text-xs); padding: 1px var(--space-1); border: 1px solid var(--border-default); border-radius: var(--radius-xs); background: var(--bg-surface-2); }
+dialog.annot-help { max-width: min(880px, calc(100vw - 2rem)); }
+.annot-keys-groups { columns: 2 300px; column-gap: var(--space-6); margin-top: var(--space-3); }   /* two columns when there is room: the list fits a 768 px high screen */
+.annot-keys-group { break-inside: avoid; margin-bottom: var(--space-4); }
+.annot-keys-group h3 { margin: 0 0 var(--space-2); font-size: var(--text-sm); font-weight: 600; color: var(--text-secondary); }
 
 .annot-bottom { display: none; }
 
