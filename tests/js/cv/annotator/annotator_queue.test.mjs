@@ -164,6 +164,19 @@ test('area8 r2: placeFor gives the place a move goes to, or -1 when it goes nowh
   assert.equal(q.placeFor(1, 1, 4), -1, 'the place now');
 });
 
+test('#3089: rowFor moves inside the rows a chip keeps, also from an image outside them', () => {
+  const rows = [1, 4, 6];
+  assert.equal(q.rowFor(rows, 4, 'next'), 6);
+  assert.equal(q.rowFor(rows, 4, 'prev'), 1);
+  assert.equal(q.rowFor(rows, 2, 'next'), 4, 'the image now left the chip: the next row after it');
+  assert.equal(q.rowFor(rows, 2, 'prev'), 1);
+  assert.equal(q.rowFor(rows, 6, 'next'), -1);
+  assert.equal(q.rowFor(rows, 1, 'prev'), -1);
+  assert.equal(q.rowFor(rows, 4, 'first'), 1);
+  assert.equal(q.rowFor(rows, 6, 'last'), -1, 'the place now');
+  assert.equal(q.rowFor([], 0, 'next'), -1);
+});
+
 test('the filters No objects and Problems, and the counts of the chips', () => {
   const empty = { id: 'e', name: 'e.png', classes: [], labels: 0, reviewed: true };
   const flagged = { id: 'f', name: 'f.png', classes: ['cat'], labels: 1, issues: ['dark'] };

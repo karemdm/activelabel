@@ -34,7 +34,7 @@ import { createSplitter } from '../cv/annotator/side_splitter.js';
 import { createViewKeys } from '../cv/annotator/view_keys.js';
 import { createKeyDraw, drawHelp } from '../cv/annotator/shapes/key_draw.js';
 import { classColour } from '../cv/common/class_colors.js';
-import { ANNOTATOR_TYPES, backPath, classCounts, classLabels, classOf, confirmedClasses, FIRST_PAGE, listPath, placeFor, progressOf, queueCounts, queueScope, stepTo, visibleRows, withImage, withScope } from '../cv/annotator/annotator_queue.js';
+import { ANNOTATOR_TYPES, backPath, classCounts, classLabels, classOf, confirmedClasses, FIRST_PAGE, listPath, placeFor, progressOf, queueCounts, queueScope, rowFor, stepTo, visibleRows, withImage, withScope } from '../cv/annotator/annotator_queue.js';
 import { fiftyoneItems } from '../cv/annotator/annotator_fiftyone.js';
 import { neighbourItems } from '../cv/annotator/annotator_neighbours.js';
 import { createSession } from '../cv/annotator/annotator_session.js';
@@ -183,7 +183,7 @@ function build(root, project, queue, scope, back) {
   setQueueOpen(a.queue, a.float, queueOpenAtStart(Boolean(window.matchMedia?.(MEDIUM_QUERY).matches)));   // on a narrower screen it opens over the canvas
   followWidth(a.queue, a.float, window.matchMedia?.(MEDIUM_QUERY));
   const first = scope.image ? items.findIndex((i) => i.id === scope.image) : -1;
-  go(a, first >= 0 ? first : 0);
+  go(a, first >= 0 ? first : (rows(a)[0] ?? 0));   // no image named: the first one the chip of the address keeps
   loadRest(a);
   return a;
 }
@@ -278,7 +278,8 @@ function complete(a) {
   item.reviewed = true;
   a.session.save(item.id, []);
   a.announce.textContent = t('annotator.announce_complete');
-  if (a.advance && a.at < a.items.length - 1) { go(a, a.at + 1); return; }
+  const next = a.advance ? rowFor(rows(a), a.at, 'next') : -1;
+  if (next >= 0) { go(a, next); return; }
   drawShapes(a);
   drawQueue(a);
 }
@@ -338,7 +339,8 @@ function showLabels(a, item, labels, arrived = false) {
  * @returns {string} The sentence.
  */
 function imageAnnouncement(a, item, cls) {
-  const place = t('annotator.announce_place', { n: num(a.at + 1), total: num(a.total ?? a.items.length) });
+  const now = placeNow(a);
+  const place = t('annotator.announce_place', { n: num(now.at + 1), total: num(now.total) });
   if (cls === undefined) return `${item.name}, ${place}`;
   return `${item.name}, ${place}, ${cls ? t('annotator.announce_class', { name: cls }) : t('annotator.announce_no_class')}`;
 }
@@ -372,7 +374,27 @@ async function refreshPending(a) {
 function setFilter(a, filter) {
   a.filter = filter === a.filter && filter !== 'all' ? 'all' : filter;
   history.replaceState(null, '', keepFilter(location.href, a.filter));
-  drawQueue(a);
+  const kept = rows(a);
+  if (kept.length && !kept.includes(a.at)) go(a, kept[0]);   // the chip is the part of the queue the screen goes through (#3089)
+  else drawQueue(a);
+}
+
+/**
+ * The places of the queue the chip pressed keeps: the arrows, the position and "next image" go through them only.
+ * @param {any} a The state of the screen.
+ * @returns {number[]} The places, in queue order.
+ */
+const rows = (a) => visibleRows(a.items, a.filter);
+
+/**
+ * The place and the total the toolbar and the announcement say: inside the chip pressed, or in the whole queue (also
+ * the pages still being read) under "All" or while the image is outside the chip.
+ * @param {any} a The state of the screen.
+ * @returns {{at: number, total: number}} The place (0 for the first) and how many.
+ */
+function placeNow(a) {
+  const at = a.filter === 'all' ? -1 : rows(a).indexOf(a.at);
+  return at >= 0 ? { at, total: rows(a).length } : { at: a.at, total: a.total ?? a.items.length };
 }
 
 /**
@@ -427,10 +449,11 @@ function suggested(a) {
 function drawQueue(a) {
   const { done } = progressOf(a.items);
   const total = a.total ?? a.items.length;   // the whole queue, also while its last pages are still being read
-  a.queue.render(a.items, visibleRows(a.items, a.filter), a.at, a.failed);
+  a.queue.render(a.items, rows(a), a.at, a.failed);
   a.top.setProgress(a.at, total, done);
   drawChips(a);
-  a.float.setPosition(a.at, total);
+  const now = placeNow(a);
+  a.float.setPosition(now.at, now.total);
   a.picker.setCounts(classCounts(a.items));
 }
 
@@ -462,12 +485,17 @@ async function go(a, at) {
 /** Goes to the first, previous, next or last image. */
 async function goBy(a, where) {
   if (where === 'last') await a.rest;   // the last image of the queue is known once every page is read
-  const to = placeFor(where, a.at, a.items.length);
+  const to = a.filter === 'all' ? placeFor(where, a.at, a.items.length) : rowFor(rows(a), a.at, where);
   if (to >= 0) go(a, to);
 }
 
 /** Goes to a place of the queue typed in the floating bar; a place past the pages read so far waits for them. */
 async function goTo(a, at) {
+  if (a.filter !== 'all') {   // a place inside the chip pressed
+    const to = rows(a)[at] ?? -1;
+    if (to >= 0 && to !== a.at) go(a, to);
+    return;
+  }
   if (at >= a.items.length) await a.rest;
   const to = placeFor(at, a.at, a.items.length);
   if (to >= 0) go(a, to);
@@ -488,12 +516,13 @@ function pick(a, name) {
   if (a.shapes) { a.shapes.setClass(name); a.picker.setCurrent(name); a.sam?.classChanged(); return; }
   showClass(a, name);
   a.state.set({ state: 'done', suggestions: 0, shapes: 0, cls: name });
-  if (!(a.advance && a.at < a.items.length - 1)) a.announce.textContent = t('annotator.announce_class', { name });   // moving on, the next image says it
   if (!a.prior.has(item.id)) a.prior.set(item.id, item.classes);   // what the queue showed before this choice, to put back if the save is refused
   item.classes = [name];
   a.session.save(item.id, classLabels(name));
-  if (a.advance && a.at < a.items.length - 1) go(a, a.at + 1);
-  else drawQueue(a);
+  const next = a.advance ? rowFor(rows(a), a.at, 'next') : -1;
+  if (next >= 0) { go(a, next); return; }   // the next image says itself
+  a.announce.textContent = t('annotator.announce_class', { name });
+  drawQueue(a);
 }
 
 /** Keeps what the server saved in the queue (the progress follows it). */

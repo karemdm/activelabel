@@ -549,6 +549,44 @@ test('the chips No objects and Problems count and filter the images annotated em
   screen.keys.destroy();
 });
 
+test('#3089: a chip pressed is the part of the queue the screen goes through: the image, the position, the arrows and the next image', async () => {
+  localStorage.removeItem(ADVANCE_KEY);
+  const items = [
+    { id: 'a', name: 'a.png', width: 40, height: 30, classes: ['cat'], labels: 1 },
+    { id: 'b', name: 'b.png', width: 40, height: 30, classes: [], labels: 0 },
+    { id: 'c', name: 'c.png', width: 40, height: 30, classes: ['dog'], labels: 1 },
+    { id: 'd', name: 'd.png', width: 40, height: 30, classes: [], labels: 0 },
+  ];
+  serve(undefined, items);
+  history.replaceState(null, '', '/projects/5/annotate?task=2&job=1');
+  const root = mount();
+  const screen = await initAnnotator();
+  await settle();
+  root.querySelector('[data-chip="todo"]').click();
+  await settle();
+  assert.match(location.search, /image=b/, 'the first image the chip keeps opens');
+  assert.equal(pos(root), '1/2');
+  press('ArrowRight');
+  await settle();
+  assert.match(location.search, /image=d/, 'the arrow skips the annotated image');
+  assert.equal(pos(root), '2/2');
+  press('ArrowRight');
+  await settle();
+  assert.match(location.search, /image=d/, 'the end of the chip is the end');
+  press('Home', { key: 'Home' });
+  await settle();
+  assert.match(location.search, /image=b/);
+  press('Digit1');
+  await settle();
+  assert.match(location.search, /image=d/, 'the next image after a class is the next one still to annotate');
+  assert.equal(pos(root), '1/1');
+  root.querySelector('[data-chip="todo"]').click();   // pressed again: every image
+  await settle();
+  assert.equal(pos(root), '4/4');
+  screen.keys.destroy();
+  screen.view.destroy();
+});
+
 test('#1485: the count of "Review (N)" is read again after each save in label mode', async () => {
   localStorage.setItem(ADVANCE_KEY, 'off');
   const server = serve();
