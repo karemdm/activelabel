@@ -64,7 +64,7 @@ input[type="checkbox"]::before { clip-path: polygon(14% 44%, 0 62%, 42% 100%, 10
 input[type="checkbox"]:indeterminate::before { clip-path: inset(40% 0); }
 input[type="radio"]::before { width: 44%; height: 44%; border-radius: 50%; }
 input[type="checkbox"]:checked::before, input[type="checkbox"]:indeterminate::before, input[type="radio"]:checked::before { transform: scale(1); }
-input[type="checkbox"]:disabled, input[type="radio"]:disabled { background: var(--bg-sunken); border-color: var(--border-subtle); cursor: not-allowed; }
+input[type="checkbox"]:disabled, input[type="radio"]:disabled { background: var(--bg-sunken); border-color: var(--text-disabled); cursor: not-allowed; }   /* the box still shows (3:1) in the dark theme */
 input[type="checkbox"]:disabled:checked, input[type="radio"]:disabled:checked { background: var(--text-disabled); border-color: var(--text-disabled); }
 /* a file field: its button looks like a secondary button */
 input[type="file"] { font: inherit; font-size: var(--text-sm); color: var(--text-secondary); max-width: 100%; }
