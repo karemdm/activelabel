@@ -14,14 +14,23 @@ import { toast, toastError } from '../../shell/toast.js';
 /** Most rows a list of the report shows (the count in its title is always the full one). */
 export const MAX_ROWS = 200;
 
-/** A collapsible list: the title with the count, then at most MAX_ROWS rows and a "more" line. */
+/**
+ * A collapsible list: the title with the count, then at most MAX_ROWS rows and a "more" line.
+ * @param {string} title The title, with the count.
+ * @param {Array<string|Node>} rows The rows.
+ * @returns {HTMLElement} The list.
+ */
 export function problemList(title, rows) {
   const shown = rows.slice(0, MAX_ROWS).map((row) => el('li', null, row));
   if (rows.length > MAX_ROWS) shown.push(el('li', { class: 'muted' }, t('integrity.more', { n: rows.length - MAX_ROWS })));
   return el('details', { class: 'expand integrity-list' }, el('summary', null, title), el('ul', { class: 'plain scroll-box' }, ...shown));
 }
 
-/** One line per dataset version with problems: images out of the project and images without file. */
+/**
+ * One line per dataset version with problems: images out of the project and images without file.
+ * @param {{version: number, not_in_project: any[], missing_files: any[]}} v The version of the report.
+ * @returns {string} The line.
+ */
 export function versionRow(v) {
   const parts = [];
   if (v.not_in_project.length) parts.push(tn('integrity.version_not_in_project', v.not_in_project.length));
@@ -29,7 +38,11 @@ export function versionRow(v) {
   return `${t('integrity.version', { n: v.version })}: ${parts.join(' · ')}`;
 }
 
-/** The report drawn: a "nothing to fix" line, or one list per kind of problem. */
+/**
+ * The report drawn: a "nothing to fix" line, or one list per kind of problem.
+ * @param {any} report The report of the integrity API.
+ * @returns {Array<HTMLElement|null>} The nodes (null where a kind has no problem).
+ */
 export function reportNodes(report) {
   const thumbs = report.orphan_thumbnails
     ? el('p', { class: 'muted' }, tn('integrity.orphan_thumbnails', report.orphan_thumbnails))
@@ -61,13 +74,21 @@ export function reportNodes(report) {
   ];
 }
 
-/** One line per task that lists images the project does not have. */
+/**
+ * One line per task that lists images the project does not have.
+ * @param {{name: string, missing: number}} task The task of the report.
+ * @returns {string} The line.
+ */
 function taskRow(task) {
   return `${task.name}: ${tn('integrity.task_missing', task.missing)}`;
 }
 
-/** The text of the second confirmation when dataset versions use the images without file (the 409
- *  `missing_used_by_versions`, same rule as deleting a task, #875). */
+/**
+ * The text of the second confirmation when dataset versions use the images without file (the 409
+ * `missing_used_by_versions`, same rule as deleting a task, #875).
+ * @param {any} params The parameters of the error (`images`, `versions`, `runs`, `models`).
+ * @returns {string} The text.
+ */
 export function versionsText(params) {
   const p = params || {};
   return [
@@ -130,13 +151,20 @@ export function integrityCard(page, onRemoved = () => {}) {
   return { node, run: () => run(check) };
 }
 
-/** "Remove records without file", shown only when the report has some.
- *  @param {IntegrityCheck} check */
+/**
+ * "Remove records without file", shown only when the report has some.
+ * @param {IntegrityCheck} check The state of the card.
+ * @param {number} count How many images lack their file.
+ * @returns {HTMLButtonElement} The button.
+ */
 function removeButton(check, count) {
   return el('button', { type: 'button', class: 'btn danger', onclick: () => removeMissing(check, count) }, icon('trash', 16), t('integrity.remove'));
 }
-/** Checks the project and draws the report under the date of the check.
- *  @param {IntegrityCheck} check */
+/**
+ * Checks the project and draws the report under the date of the check.
+ * @param {IntegrityCheck} check The state of the card.
+ * @returns {Promise<void>} Resolves when the report is drawn.
+ */
 async function run(check) {
   check.button.disabled = true;
   check.last.hidden = true;   // "Not checked yet" and "Checking…" must not stand together
@@ -154,7 +182,12 @@ async function run(check) {
     check.last.hidden = false;
   }
 }
-/** @param {IntegrityCheck} check */
+/**
+ * Removes the images without file after a confirmation (and a second one when dataset versions use them), then checks again.
+ * @param {IntegrityCheck} check The state of the card.
+ * @param {number} count How many images lack their file.
+ * @returns {Promise<void>} Resolves when done.
+ */
 async function removeMissing(check, count) {
   const send = (extra) => api('POST', `${check.base}/remove-missing`, { json: { confirm: true, ...extra } });
   /** @type {any} */
@@ -179,7 +212,11 @@ async function removeMissing(check, count) {
     await run(check);
   }
 }
-/** @param {IntegrityCheck} check */
+/**
+ * Rebuilds the thumbnails after a confirmation (a job the activity strip follows).
+ * @param {IntegrityCheck} check The state of the card.
+ * @returns {Promise<void>} Resolves when the job was started or the person declined.
+ */
 async function rebuildThumbnails(check) {
   const ok = await confirmDialog({ title: t('integrity.thumbs_title'), text: t('integrity.thumbs_text'), confirmLabel: t('integrity.thumbs'), danger: false });
   if (!ok) return;

@@ -45,7 +45,11 @@ export const OVERVIEW = 'overview';
 /** The settings of a project (#1391): a page like the overview, with no number; #settings and #settings/<section>. */
 export const SETTINGS = 'settings';
 
-/** The counts of the project, empty before it is read. */
+/**
+ * The counts of the project, empty before it is read.
+ * @param {any} ctx The context of the project page.
+ * @returns {any} The counts.
+ */
 const countsOf = (ctx) => (ctx.project && ctx.project.counts) || {};
 
 /**
@@ -69,8 +73,11 @@ export function routeOf(hash) {
   return step === 'curation' && MOVED_TABS.includes(tab) ? ['explore', tab] : [step, tab];
 }
 
-/** The step and the tab of the address (`#images/tasks`): `['images', 'tasks']`; the tab is '' when there is none.
- *  An old address (#curation/map) is replaced by the new one (#explore/map). */
+/**
+ * The step and the tab of the address (`#images/tasks`): `['images', 'tasks']`; the tab is '' when there is none.
+ * An old address (#curation/map) is replaced by the new one (#explore/map).
+ * @returns {[string, string]} The step and the tab.
+ */
 export function hashParts() {
   const [step, tab] = routeOf(location.hash);
   const address = tab ? `#${step}/${tab}` : `#${step}`;
@@ -184,8 +191,12 @@ export function stepStatus(step, ctx) {
  * @property {*} view What the step uses of the tabs (`node`, `select`, `current`, `hide`, `setCount`, ...).
  */
 
-/** Builds the steps of the project in `page.stepper` (in the sidebar) and returns what the page and its steps
- *  use of it. `page` gives ctx, projectId, STEPS and the stepper element (the page object is made after it). */
+/**
+ * Builds the steps of the project in `page.stepper` (in the sidebar) and returns what the page and its steps
+ * use of it. `page` gives ctx, projectId, STEPS and the stepper element (the page object is made after it).
+ * @param {{ctx: any, projectId: any, STEPS: string[], stepper: HTMLElement}} page The project page, still being made.
+ * @returns {{gateDatasetNode: HTMLElement, gateNode: HTMLElement, hasImages: () => boolean, renderStepper: () => void, showTab: (step: string, scrollToPanel?: boolean, fromAddress?: boolean) => void, tabsView: (key: string, label: string, tabs: StepTabs['tabs'], initial?: string|(() => string), groups?: Array<[string, string]>|null) => any}} The two gates and the functions of the steps.
+ */
 export function createStepper(page) {
   /** @type {Stepper} */
   const steps = {
@@ -208,7 +219,10 @@ export function createStepper(page) {
   };
 }
 
-/** @param {Stepper} steps */
+/**
+ * Draws the overview button, the groups of steps and the settings link in the step bar.
+ * @param {Stepper} steps The step bar.
+ */
 function renderStepper(steps) {
   const item = (step) => {
     const state = stepState(step, steps.ctx);
@@ -249,10 +263,18 @@ function renderStepper(steps) {
   const overview = steps.ctx.panels && steps.ctx.panels[OVERVIEW];
   if (steps.ctx.tab === OVERVIEW && overview && overview.mounted && overview.refresh) overview.refresh();
 }
-/** Tabs inside a step: one subject per tab. The last tab is remembered per project and step. With `groups`
+/**
+ * Tabs inside a step: one subject per tab. The last tab is remembered per project and step. With `groups`
  * ([[id, label], ...], each tab naming its `group`) the tabs sit in labeled groups that wrap instead of
  * scrolling, so the open tab is always in view (#867).
- *  @param {Stepper} steps */
+ * @param {Stepper} steps The step bar.
+ * @param {string} key The step.
+ * @param {string} label The accessible name of the tab list.
+ * @param {StepTabs['tabs']} tabs The tabs.
+ * @param {string|(() => string)} [initial] The tab to open when the address and the last visit name none (or a function that gives it).
+ * @param {Array<[string, string]>|null} [groups] The groups of tabs, as [id, label].
+ * @returns {any} The view of the tabs (`node`, `select`, `current`, `hide`, `setCount`, ...).
+ */
 function tabsView(steps, key, label, tabs, initial, groups = null) {
   /** @type {StepTabs} */
   const bar = { steps: steps, key, tabs, store: tabStore(steps.projectId, key), current: null, actions: el('div', { class: 'step-tabs-actions', hidden: true }), shown: false, parts: new Map(), view: null };
@@ -308,9 +330,14 @@ function tabsView(steps, key, label, tabs, initial, groups = null) {
   return bar.view;
 }
 
-/** `address`: a tab the person chose is a history entry (Back returns to the previous tab); the first one, a
- *  hash that was followed and the tab that replaces a hidden one are not
- *  @param {StepTabs} bar */
+/**
+ * Opens a tab. `address`: a tab the person chose is a history entry (Back returns to the previous tab); the first one, a
+ * hash that was followed and the tab that replaces a hidden one are not.
+ * @param {StepTabs} bar The tabs of the step.
+ * @param {string} id The tab.
+ * @param {boolean} [focus] Whether to move the focus to the tab button.
+ * @param {boolean} [address] Whether the choice is a history entry.
+ */
 function select(bar, id, focus = false, address = false) {
   if (!bar.parts.has(id)) return;
   bar.current = id;
@@ -330,8 +357,10 @@ function select(bar, id, focus = false, address = false) {
   showCurrent(bar);
   if (bar.steps.ctx.tab === bar.key && bar.steps.ctx.shown && bar.view) syncPageTitle(bar.steps.ctx, address || focus);
 }
-/** Runs the `onShow` of the open tab, once the step is mounted: a step nobody opened reads nothing (#1891).
- *  @param {StepTabs} bar */
+/**
+ * Runs the `onShow` of the open tab, once the step is mounted: a step nobody opened reads nothing (#1891).
+ * @param {StepTabs} bar The tabs of the step.
+ */
 function showCurrent(bar) {
   const panel = bar.steps.ctx.panels[bar.key];
   if (bar.shown || !panel || !panel.mounted) return;
@@ -339,7 +368,11 @@ function showCurrent(bar) {
   const tab = bar.tabs.find((x) => x.id === bar.current);
   if (tab && tab.onShow) tab.onShow();
 }
-/** @param {StepTabs} bar */
+/**
+ * Moves between the tabs with the arrow keys, Home and End.
+ * @param {StepTabs} bar The tabs of the step.
+ * @param {KeyboardEvent} e The key event.
+ */
 function keys(bar, e) {
   const ids = [...bar.parts].filter(([, part]) => !part.button.hidden).map(([tid]) => tid);
   const at = ids.indexOf(bar.current);
@@ -348,14 +381,24 @@ function keys(bar, e) {
   e.preventDefault();
   select(bar, ids[(next + ids.length) % ids.length], true, true);
 }
-/** the steps after Images work on the project's images: without images they only say so
- *  @param {Stepper} steps */
+/**
+ * The steps after Images work on the project's images: without images they only say so.
+ * @param {Stepper} steps The step bar.
+ * @returns {boolean} True when the project has active or excluded images.
+ */
 function hasImages(steps) {
   const c = (steps.ctx.project && steps.ctx.project.counts) || {};
   return (c.active || 0) + (c.excluded || 0) > 0;  // excluded images can be restored in Curation
 }
-/** a gate is the blocked state of the step asked for: its title, what is missing and the way there (#868)
- *  @param {Stepper} steps */
+/**
+ * A gate is the blocked state of the step asked for: its title, what is missing and the way there (#868).
+ * @param {Stepper} steps The step bar.
+ * @param {HTMLElement} node The gate to draw in.
+ * @param {string} step The step that is blocked.
+ * @param {string} text What is missing.
+ * @param {string} target The step the button opens.
+ * @param {string} label The text of the button.
+ */
 function drawGate(steps, node, step, text, target, label) {
   return redraw(node, blockedState({ title: t(`step.${step}`), text },
   el('button', { type: 'button', class: 'btn primary', onclick: () => showTab(steps, target) }, label)));

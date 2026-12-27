@@ -23,10 +23,22 @@ const ACTIVE = ['queued', 'running'];
  * @returns {boolean} True when it is their own.
  */
 export const isOwn = (m) => m.source === 'own';
-/** Whether the check of an own model is queued or running (the panel polls meanwhile). */
+/**
+ * Whether the check of an own model is queued or running (the panel polls meanwhile).
+ * @param {any} m The model.
+ * @returns {boolean} True when it is their own and its check is queued or running.
+ */
 export const checking = (m) => isOwn(m) && ACTIVE.includes((m.check || {}).status);
 
-/** A text field with its label (and an optional hint under it). */
+/**
+ * A text field with its label (and an optional hint under it).
+ * @param {string} id The id of the input (the label points at it).
+ * @param {string} label The text of the label.
+ * @param {HTMLElement} input The input control.
+ * @param {string|null} [hint] The hint under the input, or null.
+ * @param {boolean} [optional] Whether to mark the field as optional.
+ * @returns {HTMLElement} The field.
+ */
 function field(id, label, input, hint, optional = false) {
   return el('div', { class: 'field' },
     el('label', { for: id }, label, optional ? el('span', { class: 'optional' }, ` · ${t('step.optional')}`) : null),
@@ -34,17 +46,31 @@ function field(id, label, input, hint, optional = false) {
     hint ? el('p', { class: 'hint', id: `${id}-hint` }, hint) : null);
 }
 
-/** Three numbers typed as "0.485, 0.456, 0.406" (null when they are not three numbers). */
+/**
+ * Three numbers typed as "0.485, 0.456, 0.406" (null when they are not three numbers).
+ * @param {string} text The text typed.
+ * @returns {number[]|null} The three numbers, or null.
+ */
 export function parseTriple(text) {
   const parts = String(text || '').split(/[,;\s]+/).filter(Boolean).map(Number);
   return parts.length === 3 && parts.every((n) => Number.isFinite(n)) ? parts : null;
 }
 
-/** The categories typed one per line (empty lines dropped). */
+/**
+ * The categories typed one per line (empty lines dropped).
+ * @param {string} text The text typed.
+ * @returns {string[]} The categories.
+ */
 export const parseCategories = (text) => String(text || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
 
-/** The mapping kept for new categories: the pairs whose category is still there, and a class of the same name
- *  (ignoring case) for each new category. */
+/**
+ * The mapping kept for new categories: the pairs whose category is still there, and a class of the same name
+ * (ignoring case) for each new category.
+ * @param {any} mapping The mapping so far (category to class).
+ * @param {string[]} categories The new categories.
+ * @param {string[]} projectClasses The classes of the project.
+ * @returns {Object<string, string>} The mapping to keep.
+ */
 function keepOrMatch(mapping, categories, projectClasses) {
   const out = Object.fromEntries(Object.entries(mapping || {}).filter(([c]) => categories.includes(c)));
   for (const c of categories) {
@@ -54,7 +80,11 @@ function keepOrMatch(mapping, categories, projectClasses) {
   return out;
 }
 
-/** The dialog that sends a weights file or a Hub id; resolves after the model was added (or the dialog closed). */
+/**
+ * The dialog that sends a weights file or a Hub id; resolves after the model was added (or the dialog closed).
+ * @param {{projectId: number|string, trigger?: HTMLElement|null, onAdded?: (model: any) => *}} opts The project, the control that opened the dialog (focus returns to it) and what runs after the model was added.
+ * @returns {HTMLDialogElement} The dialog, already open.
+ */
 export function ownUploadDialog({ projectId, trigger, onAdded }) {
   const picker = filePicker({ id: 'md-own-file', accept: OWN_ACCEPT });
   const file = picker.input;
@@ -123,7 +153,11 @@ export function ownUploadDialog({ projectId, trigger, onAdded }) {
   return dlg;
 }
 
-/** One line on the check of an own model: what it found, what it needs, or why it failed. */
+/**
+ * One line on the check of an own model: what it found, what it needs, or why it failed.
+ * @param {any} m The model.
+ * @returns {HTMLElement} The line.
+ */
 export function checkLine(m) {
   const c = m.check || {};
   const status = c.status || 'pending';
@@ -145,18 +179,32 @@ export function checkLine(m) {
   return el('p', { class: 'md-own-check muted', 'data-status': status }, t(m.blocker === 'settings' ? 'md.own_blocker_settings' : 'md.own_check_pending'));
 }
 
-/** What still keeps an own model from pre-annotating, as a sentence (null when nothing). */
+/**
+ * What still keeps an own model from pre-annotating, as a sentence (null when nothing).
+ * @param {any} m The model.
+ * @returns {string|null} The sentence, or null.
+ */
 export function blockerText(m) {
   if (!m.blocker || m.blocker === 'check' || m.blocker === 'settings') return null;
   return t(`md.own_blocker_${m.blocker}`);
 }
 
-/** Queue the check (again). */
+/**
+ * Queue the check (again).
+ * @param {number|string} projectId The project.
+ * @param {any} m The model.
+ * @returns {Promise<void>} Resolves when the request was sent (a failure is shown as a toast).
+ */
 export async function startCheck(projectId, m) {
   try { await api('POST', `/projects/${projectId}/models/${m.number}/check`); } catch (err) { toastError(err); }
 }
 
-/** Cancel a queued or running check. */
+/**
+ * Cancel a queued or running check.
+ * @param {number|string} projectId The project.
+ * @param {any} m The model.
+ * @returns {Promise<void>} Resolves when the job was asked to stop (a failure is shown as a toast).
+ */
 export async function cancelCheck(projectId, m) {
   try { await cancelById(m.check && m.check.job); } catch (err) { toastError(err); }
 }
@@ -191,7 +239,18 @@ function inputFieldset(format, { size, mean, std, resize }) {
       field('md-own-mean', t('md.own_mean'), mean), field('md-own-std', t('md.own_std'), std)));
 }
 
-/** The settings dialog of an own model. `catalog`: the training catalog entries of the project's type. */
+/**
+ * The settings dialog of an own model.
+ * @param {object} opts The options.
+ * @param {number|string} opts.projectId The project.
+ * @param {any} opts.model The own model.
+ * @param {any[]} [opts.catalog] The training catalog entries of the project's type.
+ * @param {string[]} opts.projectClasses The classes of the project.
+ * @param {(entry: any) => string} opts.archName The name of an architecture of the catalog.
+ * @param {HTMLElement|null} [opts.trigger] The control that opened the dialog (focus returns to it).
+ * @param {(model: any) => *} [opts.onSaved] Called after the settings were saved.
+ * @returns {HTMLDialogElement} The dialog, already open.
+ */
 export function ownSettingsDialog({ projectId, model: m, catalog, projectClasses, archName, trigger, onSaved }) {
   const s = m.settings || {};
   const kinds = m.kinds || [];
