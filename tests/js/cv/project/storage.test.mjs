@@ -25,7 +25,9 @@ setMessages({
   'storage.zips_hint_one': '{n} zip ({size})', 'storage.zips_none': 'No zip', 'storage.zips_done_one': '{n} zip removed ({size})',
   'storage.cat.backups': 'Backups', 'storage.cat.analyses': 'Analyses', 'storage.cat.other': 'Other',
   'storage.checkpoints_hint_other': '{n} runs hold {size}', 'storage.checkpoints_hint_one': '{n} run holds {size}', 'storage.checkpoints_none': 'None',
-  'storage.checkpoints_done_other': '{n} runs freed {size}', 'storage.old_none': 'None older than {days}', 'storage.days_invalid': 'Invalid days',
+  'storage.checkpoints_done_other': '{n} runs freed {size}', 'storage.cp_title': 'Remove?', 'storage.cp_text_other': '{n} runs lose {size}', 'storage.cp_text_one': '{n} run loses {size}',
+  'storage.cp_resume_option': 'Also the resume points', 'storage.cp_resume_line_one': '{n} resume point {size}', 'storage.cp_resume_line_other': '{n} resume points {size}', 'storage.cp_confirm': 'Remove checkpoints',
+  'storage.checkpoints_resume_hint_one': '{n} resume point stays ({size})', 'storage.checkpoints_resume_hint_other': '{n} resume points stay ({size})', 'storage.old_none': 'None older than {days}', 'storage.days_invalid': 'Invalid days',
   'storage.trash': 'Trash {size}', 'storage.old_text_one': '{n} run, {days} days, {size}', 'storage.old_title': 'Delete?', 'storage.old_done_one': '{n} run deleted ({size})',
 }, 'en');
 
@@ -34,9 +36,11 @@ const usage = { total: 2048, categories: { images: 1024, checkpoints: 1024, runs
 /** Runs `body` with a fetch that answers by address; returns the requests made. */
 async function withApi(answers, body) {
   const calls = [];
+  calls.bodies = [];   // what each request sent, in the same order
   const real = globalThis.fetch;
   globalThis.fetch = async (url, options = {}) => {
     calls.push([options.method || 'GET', url]);
+    calls.bodies.push(options.body ? JSON.parse(options.body) : null);
     const answer = answers[`${options.method || 'GET'} ${url}`];
     return { ok: true, status: 200, text: async () => JSON.stringify(answer) };
   };
@@ -78,7 +82,7 @@ test('refresh reads the usage again (the sizes change when a job ends)', async (
   });
 });
 
-test('removing the checkpoints calls the API and reloads the numbers', async () => {
+test('removing the checkpoints asks first, and sends the confirmation, without the resume points', async () => {
   await withApi({
     'GET /api/projects/4/storage': usage,
     'POST /api/projects/4/storage/remove-checkpoints': { runs: 2, bytes: 1024 },
@@ -87,8 +91,63 @@ test('removing the checkpoints calls the API and reloads the numbers', async () 
     await settle();
     section.querySelector('[data-act="remove-checkpoints"]').click();
     await settle();
+    const dlg = document.querySelector('dialog[open]');
+    assert.match(dlg.textContent, /2 runs lose 1\.0 KB/);
+    assert.equal(dlg.querySelector('input[type="checkbox"]'), null, 'no resume point: no box');
+    dlg.close('cancel');
+    await settle();
+    assert.deepEqual(calls.map((c) => c.join(' ')), ['GET /api/projects/4/storage']);   // Cancel removes nothing
+    section.querySelector('[data-act="remove-checkpoints"]').click();
+    await settle();
+    document.querySelector('dialog[open]').close('ok');
+    await settle();
     assert.deepEqual(calls.map((c) => c.join(' ')), ['GET /api/projects/4/storage', 'POST /api/projects/4/storage/remove-checkpoints', 'GET /api/projects/4/storage']);
+    assert.deepEqual(calls.bodies[1], { confirm: true, resume_points: false });
     assert.match(document.getElementById('toasts').textContent, /2 runs freed 1.0 KB/);
+  });
+});
+
+test('#3113: the resume points of the failed and canceled runs stay unless the box of the question is ticked', async () => {
+  const both = { ...usage, checkpoints: { runs: 1, bytes: 1024, resume_runs: 2, resume_bytes: 2048 } };
+  await withApi({ 'GET /api/projects/4/storage': both, 'POST /api/projects/4/storage/remove-checkpoints': { runs: 3, bytes: 3072 } }, async (calls) => {
+    const { node: section } = storageSection(4, 'settings/storage');
+    await settle();
+    assert.equal(section.querySelector('#st-checkpoints-hint').textContent, '1 run holds 1.0 KB 2 resume points stay (2.0 KB)');
+    section.querySelector('[data-act="remove-checkpoints"]').click();
+    await settle();
+    let dlg = document.querySelector('dialog[open]');
+    assert.match(dlg.textContent, /2 resume points 2\.0 KB/);
+    const box = dlg.querySelector('input[type="checkbox"]');
+    assert.equal(box.checked, false, 'unticked by default');
+    dlg.close('ok');   // the plain confirmation
+    await settle();
+    assert.deepEqual(calls.bodies[1], { confirm: true, resume_points: false });
+    section.querySelector('[data-act="remove-checkpoints"]').click();
+    await settle();
+    dlg = document.querySelector('dialog[open]');
+    dlg.querySelector('input[type="checkbox"]').click();
+    dlg.close('ok');
+    await settle();
+    assert.deepEqual(calls.bodies[3], { confirm: true, resume_points: true });
+  });
+});
+
+test('#3113: with only resume points left the button stays on and the box is what confirms', async () => {
+  const onlyResume = { ...usage, checkpoints: { runs: 0, bytes: 0, resume_runs: 1, resume_bytes: 512 } };
+  await withApi({ 'GET /api/projects/4/storage': onlyResume }, async () => {
+    const { node: section } = storageSection(4, 'settings/storage');
+    await settle();
+    const button = section.querySelector('[data-act="remove-checkpoints"]');
+    assert.equal(button.disabled, false);
+    assert.equal(section.querySelector('#st-checkpoints-hint').textContent, '1 resume point stays (512 B)');
+    button.click();
+    await settle();
+    const dlg = document.querySelector('dialog[open]');
+    const ok = dlg.querySelector('button[type="submit"]');
+    assert.equal(ok.disabled, true);
+    dlg.querySelector('input[type="checkbox"]').click();
+    assert.equal(ok.disabled, false);
+    dlg.close('cancel');
   });
 });
 
@@ -172,6 +231,8 @@ test('#3115: the focus does not fall to the page when a button switches itself o
     button.focus();
     answers['GET /api/projects/4/storage'] = done;   // nothing left to remove after the action
     button.click();
+    await settle();
+    document.querySelector('dialog[open]').close('ok');
     await settle();
     assert.equal(button.disabled, true);
     assert.equal(document.activeElement, section.querySelector('#st-checkpoints-hint'), 'the text of the result has the focus');

@@ -101,6 +101,32 @@ test('confirmDialog says a warning in a paragraph of its own under the explanati
   assert.equal(await plain, false);
 });
 
+test('confirmDialog with an option keeps option.checked up to date; a required one holds the confirming button off until ticked', async () => {
+  const option = { label: 'Also the extra', checked: false };
+  const plain = confirmDialog({ title: 'Opt', text: 'Sure?', confirmLabel: 'Go', option });
+  let dlg = document.querySelector('dialog[aria-label="Opt"]');
+  assert.equal(dlg.querySelector('label.confirm-option').textContent, 'Also the extra');
+  const box = dlg.querySelector('input[type="checkbox"]');
+  assert.equal(box.checked, false);
+  assert.equal(dlg.querySelector('button[type="submit"]').disabled, false, 'an optional box does not hold the button');
+  box.click();
+  assert.equal(option.checked, true);
+  dlg.close('ok');
+  assert.equal(await plain, true);
+  assert.equal(option.checked, true, 'the caller reads the choice after the question');
+  const required = { label: 'Also the extra', required: true };
+  const pending = confirmDialog({ title: 'Req', text: 'Sure?', confirmLabel: 'Go', option: required });
+  dlg = document.querySelector('dialog[aria-label="Req"]');
+  const ok = dlg.querySelector('button[type="submit"]');
+  assert.equal(ok.disabled, true);
+  dlg.querySelector('input[type="checkbox"]').click();
+  assert.equal(ok.disabled, false);
+  dlg.querySelector('input[type="checkbox"]').click();
+  assert.equal(ok.disabled, true);
+  dlg.close('cancel');
+  assert.equal(await pending, false);
+});
+
 test('confirmDialog with requireText enables its button only for the exact text', async () => {
   const pending = confirmDialog({ title: 'Delete', text: 'Sure?', confirmLabel: 'Delete', requireText: 'cats' });
   const dlg = document.querySelector('dialog[aria-label="Delete"]');

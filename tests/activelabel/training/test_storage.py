@@ -83,21 +83,36 @@ def test_trash_counts_the_folders_of_deleted_projects_only(tmp_path):
 
 def test_remove_checkpoints_keeps_best_weights_and_leaves_active_and_saved_runs(tmp_path):
     done = _run(tmp_path, "done")
-    failed = _run(tmp_path, "failed")
     running = _run(tmp_path, "running")
     queued = _run(tmp_path, "queued")
     saved = _run(tmp_path, "done")
     _save(tmp_path, saved)
     _file(RunStore(tmp_path).path(saved) / "last.pt", 100)  # a checkpoint left in a saved run is not touched
-    assert storage.checkpoints(tmp_path) == {"runs": 2, "bytes": 200}
-    assert storage.remove_checkpoints(tmp_path) == {"runs": 2, "bytes": 200}
+    assert storage.checkpoints(tmp_path) == {"runs": 1, "bytes": 100, "resume_runs": 0, "resume_bytes": 0}
+    assert storage.remove_checkpoints(tmp_path) == {"runs": 1, "bytes": 100}
     runs = RunStore(tmp_path)
-    for number in (done, failed):
-        assert not (runs.path(number) / "last.pt").exists() and (runs.path(number) / "best.pt").exists()
+    assert not (runs.path(done) / "last.pt").exists() and (runs.path(done) / "best.pt").exists()
     for number in (running, queued, saved):
         assert (runs.path(number) / "last.pt").exists()
     assert (tmp_path / "models" / "m1" / "best.pt").exists()
     assert storage.remove_checkpoints(tmp_path) == {"runs": 0, "bytes": 0}
+
+
+def test_the_resume_point_of_a_failed_or_canceled_run_stays_unless_asked_for(tmp_path):
+    """#3113: the checkpoint is the only way to resume a run that failed or was canceled."""
+    done = _run(tmp_path, "done")
+    failed = _run(tmp_path, "failed", checkpoint=300)
+    canceled = _run(tmp_path, "cancelled", checkpoint=200)
+    assert storage.checkpoints(tmp_path) == {"runs": 1, "bytes": 100, "resume_runs": 2, "resume_bytes": 500}
+    assert storage.remove_checkpoints(tmp_path) == {"runs": 1, "bytes": 100}
+    runs = RunStore(tmp_path)
+    assert not (runs.path(done) / "last.pt").exists()
+    assert (runs.path(failed) / "last.pt").exists() and (runs.path(canceled) / "last.pt").exists()
+    assert storage.checkpoints(tmp_path) == {"runs": 0, "bytes": 0, "resume_runs": 2, "resume_bytes": 500}
+    assert storage.remove_checkpoints(tmp_path, resume_points=True) == {"runs": 2, "bytes": 500}
+    for number in (failed, canceled):
+        assert not (runs.path(number) / "last.pt").exists() and (runs.path(number) / "best.pt").exists()
+    assert storage.checkpoints(tmp_path) == {"runs": 0, "bytes": 0, "resume_runs": 0, "resume_bytes": 0}
 
 
 def test_old_runs_are_the_ended_unsaved_ones_past_the_age(tmp_path):

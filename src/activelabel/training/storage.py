@@ -3,7 +3,8 @@
 :func:`usage` adds the bytes of every file of a project to one category (:data:`CATEGORIES`).
 :func:`remove_checkpoints` and :func:`delete_old_runs` free the space of the runs that were not saved as a
 model: a run is *saved* when a model card names it (``run``), and a run that is queued or running is never
-touched. A saved model keeps its own weights, so the cleanup never reaches them.
+touched. The checkpoint of a run that failed or was canceled is its resume point: it stays unless asked for
+(#3113). A saved model keeps its own weights, so the cleanup never reaches them.
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from activelabel.core.constants import CHECKPOINT, FINISHED
+from activelabel.core.constants import CANCELLED, CHECKPOINT, FAILED, FINISHED
 from activelabel.core.storage import THUMBS_DIR
 from activelabel.training.models.store import EXPORT_FILES, ModelStore
 from activelabel.training.runs.store import RunBusy, RunNotFound, RunStore
@@ -169,29 +170,62 @@ def _removable(project_dir: Path, store: RunStore) -> list[dict[str, Any]]:
     return [r for r in reversed(store.list()) if r.get("status") in FINISHED and r["number"] not in saved]
 
 
+def _checkpoint_files(store: RunStore, run: dict[str, Any]) -> list[Path]:
+    """The checkpoint files (``last.pt``) of a run.
+
+    Args:
+        store: the runs of the project.
+        run: its ``run.json``.
+
+    Returns:
+        The files, however deep the run keeps them.
+    """
+    return [f for f in store.path(run["number"]).rglob(CHECKPOINT) if f.is_file()]
+
+
+def _resumable(run: dict[str, Any]) -> bool:
+    """Whether the checkpoint of an ended run is its only way to go on: it failed or was canceled.
+
+    Args:
+        run: its ``run.json``.
+
+    Returns:
+        True for a failed or canceled run; a run that finished (``done``) has nothing to resume.
+    """
+    return run.get("status") in (FAILED, CANCELLED)
+
+
 def checkpoints(project_dir: Path) -> dict[str, int]:
-    """The checkpoints (``last.pt``) of the ended runs that were not saved.
+    """The checkpoints (``last.pt``) of the ended runs that were not saved, in two parts (#3113).
+
+    The runs that finished, and the resume points of the ones that failed or were canceled.
 
     Args:
         project_dir: the project folder.
 
     Returns:
-        ``{runs, bytes}``: how many runs hold one and how much disk they take.
+        ``{runs, bytes, resume_runs, resume_bytes}``: how many finished runs hold a checkpoint and the disk
+        they take, and the same for the failed or canceled runs, whose checkpoint is where they could resume.
     """
     store = RunStore(project_dir)
-    runs = bytes_ = 0
+    found = {"runs": 0, "bytes": 0, "resume_runs": 0, "resume_bytes": 0}
     for run in _removable(project_dir, store):
-        files = list(store.path(run["number"]).rglob(CHECKPOINT))
-        runs += bool(files)
-        bytes_ += sum(f.stat().st_size for f in files if f.is_file())
-    return {"runs": runs, "bytes": bytes_}
+        files = _checkpoint_files(store, run)
+        prefix = "resume_" if _resumable(run) else ""
+        found[f"{prefix}runs"] += bool(files)
+        found[f"{prefix}bytes"] += sum(f.stat().st_size for f in files)
+    return found
 
 
-def remove_checkpoints(project_dir: Path) -> dict[str, int]:
-    """Delete the checkpoint of every ended run that was not saved (its ``best.pt`` stays).
+def remove_checkpoints(project_dir: Path, resume_points: bool = False) -> dict[str, int]:
+    """Delete the checkpoint of the ended runs that were not saved (their ``best.pt`` stays).
+
+    A run that failed or was canceled keeps its checkpoint, the only way to resume it, unless
+    ``resume_points`` says to remove those too (#3113).
 
     Args:
         project_dir: the project folder.
+        resume_points: also remove the checkpoints of the failed and canceled runs (they cannot be resumed).
 
     Returns:
         ``{runs, bytes}``: how many runs lost it and how much disk that freed.
@@ -200,8 +234,10 @@ def remove_checkpoints(project_dir: Path) -> dict[str, int]:
     runs = freed = 0
     with store.lock:
         for run in _removable(project_dir, store):
+            if _resumable(run) and not resume_points:
+                continue
             removed = 0
-            for file in store.path(run["number"]).rglob(CHECKPOINT):
+            for file in _checkpoint_files(store, run):
                 size = file.stat().st_size
                 file.unlink()
                 removed += size

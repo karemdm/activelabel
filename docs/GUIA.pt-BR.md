@@ -832,8 +832,10 @@ do servidor (500 `internal_error`) tem o traceback no log.
 
 *No projeto:* o botão *Editar*, seção *Armazenamento*, mostra o que o projeto ocupa
 (imagens, versões da divisão dos dados, runs, checkpoints, modelos, exportações, cópias de segurança, análises).
-*Remover checkpoints de runs terminados* apaga o `last.pt` dos runs não salvos como modelo (eles mantêm o `best.pt`
-e só perdem o *Retomar*); *Excluir runs não salvos com mais de N dias* (1 a 3650; fora disso, `invalid_days`) apaga os
+*Remover checkpoints de treinos concluídos* pergunta antes e apaga o `last.pt` dos runs concluídos e não salvos como
+modelo (eles mantêm o `best.pt` e só perdem o *Retomar*); o `last.pt` de um run que falhou ou foi cancelado é o ponto de
+retomada dele e fica, a menos que se marque *Também os pontos de retomada* na pergunta (`confirm_required` pela API sem
+`confirm`; `resume_points` inclui esses runs); *Excluir runs não salvos com mais de N dias* (1 a 3650; fora disso, `invalid_days`) apaga os
 runs terminados não salvos como modelo, depois de uma confirmação que não pode ser desfeita (`confirm_required` pela
 API). Runs na fila, rodando ou salvos como modelo nunca são tocados. A API é `GET /api/projects/{id}/storage`,
 `GET …/storage/old-runs?days=N`, `POST …/storage/remove-checkpoints` e `POST …/storage/delete-old-runs`. *No
