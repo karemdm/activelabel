@@ -14,21 +14,36 @@ import { toast, toastError } from '../shell/toast.js';
 const LIVE = ['open', 'applied'];
 const FINISHED = ['done', 'failed', 'cancelled'];
 
-/** The sessions made by the jobs `jobIds` (a job of `jobs` that is done and has `result.session.id`). */
+/**
+ * The sessions made by the jobs `jobIds` (a job of `jobs` that is done and has `result.session.id`).
+ * @param {any[]} jobs The jobs of the page.
+ * @param {Set<string>} jobIds The ids of the jobs to look at.
+ * @returns {string[]} The ids of the sessions.
+ */
 export function sessionsOfJobs(jobs, jobIds) {
   return (jobs || []).filter((j) => jobIds.has(j.id) && j.status === 'done' && j.result && j.result.session && j.result.session.id)
     .map((j) => j.result.session.id);
 }
 
-/** Which of `ids` to bring back now: edited in the App (`data.edited`), open or applied, and not being brought back
- *  already (`busy`). `data` is the answer of GET /annotate. */
+/**
+ * Which of `ids` to bring back now: edited in the App (`data.edited`), open or applied, and not being brought back
+ * already (`busy`).
+ * @param {any} data The answer of GET /annotate.
+ * @param {string[]} ids The sessions to look at.
+ * @param {Set<string>} busy The sessions being brought back now.
+ * @returns {string[]} The ids that are due.
+ */
 export function dueSessions(data, ids, busy) {
   const edited = (data && data.edited) || {};
   const status = new Map(((data && data.sessions) || []).map((s) => [s.id, s.status]));
   return ids.filter((id) => (Number(edited[id]) || 0) > 0 && LIVE.includes(status.get(id)) && !busy.has(id));
 }
 
-/** The message of an apply: how many images changed and how (the counts of `applied`). */
+/**
+ * The message of an apply: how many images changed and how (the counts of `applied`).
+ * @param {any} applied The counts of the apply (`images_changed`, `added`, `edited`, `removed`).
+ * @returns {string} The message.
+ */
 export function appliedMessage(applied) {
   const a = applied || {};
   return t('quick.applied', {
@@ -37,7 +52,12 @@ export function appliedMessage(applied) {
   });
 }
 
-/** Waits for job `id` to end (one read per `every` ms). Returns the finished job. */
+/**
+ * Waits for job `id` to end (one read per `every` ms).
+ * @param {string} id The job.
+ * @param {{every?: number, sleep?: (ms: number) => Promise<void>}} [options] The wait between reads, and the way to wait (replaced in the tests).
+ * @returns {Promise<any>} The finished job.
+ */
 export async function waitJob(id, { every = 1000, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
   for (;;) {
     const job = await api('GET', `/jobs/${encodeURIComponent(id)}`);
@@ -70,9 +90,13 @@ export async function waitJob(id, { every = 1000, sleep = (ms) => new Promise((r
  * @property {((sid: string) => Promise<void>)|null} bringBackFn Brings a session back (set once the state exists).
  */
 
-/** Brings back the sessions started from the lightbox (`page.ctx.quickEditJobs`, the job ids of "Edit in FiftyOne")
- *  each time the count of edited images comes (on coming back to the window, see edited.js). `after()` is called
- *  after an apply or an undo (the step redraws its counts and images). Returns the watcher (for the tests). */
+/**
+ * Brings back the sessions started from the lightbox (`page.ctx.quickEditJobs`, the job ids of "Edit in FiftyOne")
+ * each time the count of edited images comes (on coming back to the window, see edited.js).
+ * @param {QuickEditsPage} page The project page.
+ * @param {{after?: () => unknown, wait?: (id: string) => Promise<any>}} [options] `after()` is called after an apply or an undo (the step redraws its counts and images); `wait` waits for a job.
+ * @returns {{watcher: (data: object) => void, bringBack: (sid: string) => Promise<void>}} The watcher and the way to bring a session back (for the tests).
+ */
 export function watchQuickEdits(page, { after = () => {}, wait = waitJob } = {}) {
   /** @type {QuickEditsState} */
   const watch = { page, ctx: page.ctx, projectId: page.projectId, after, wait, busy: new Set(), watcherFn: null, bringBackFn: null };
@@ -86,6 +110,9 @@ export function watchQuickEdits(page, { after = () => {}, wait = waitJob } = {})
 /**
  * Undoes the apply of a session brought back, from the button of the message.
  * @param {QuickEditsState} watch The watcher's state.
+ * @param {string} sid The session.
+ * @param {HTMLButtonElement} button The button of the message (disabled while it works).
+ * @returns {Promise<void>} Resolves when undone or failed.
  */
 async function undo(watch, sid, button) {
   button.disabled = true;
@@ -98,6 +125,7 @@ async function undo(watch, sid, button) {
 /**
  * Goes to the Annotations step and brings the session card into view.
  * @param {QuickEditsState} watch The watcher's state.
+ * @param {string} sid The session.
  */
 function review(watch, sid) {
   watch.page.showTab('annotations', true);
@@ -106,6 +134,8 @@ function review(watch, sid) {
 /**
  * Reads the edits of a session (`pull?apply=auto`) and says what it applied, or leads to the review.
  * @param {QuickEditsState} watch The watcher's state.
+ * @param {string} sid The session.
+ * @returns {Promise<void>} Resolves when the message was shown.
  */
 async function bringBack(watch, sid) {
   watch.busy.add(sid);
@@ -131,6 +161,7 @@ async function bringBack(watch, sid) {
 /**
  * Brings back the sessions of the lightbox that were edited in the App, when the count of edited images comes.
  * @param {QuickEditsState} watch The watcher's state.
+ * @param {any} data The answer of GET /annotate.
  */
 function watcher(watch, data) {
   if (!watch.ctx.quickEditJobs.size) return;

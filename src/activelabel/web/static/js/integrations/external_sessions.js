@@ -109,6 +109,9 @@ function sessionButtons(block, s, lead) {
  * One edit session's card; `lead` fills the button of its next step, the tab's one primary (#336).
  *
  * @param {ExternalState} block The step's state.
+ * @param {any} s The session.
+ * @param {boolean} [lead] Whether its next step is the tab's primary button.
+ * @returns {HTMLElement} The card.
  */
 export function sessionCard(block, s, lead = false) {
   const tool = s.tool;
@@ -146,6 +149,8 @@ export function sessionCard(block, s, lead = false) {
 /**
  * Asks, then closes a session (it is deleted).
  * @param {ExternalState} block The step's state.
+ * @param {any} s The session.
+ * @returns {Promise<void>} Resolves when closed or the person declined.
  */
 async function closeSession(block, s) {
   const ok = await new Promise((resolve) => {
@@ -173,6 +178,8 @@ async function closeSession(block, s) {
  * A 404/409 means the session is not what this tab shows (another tab applied, discarded or closed it): show the real state.
  *
  * @param {ExternalState} block The step's state.
+ * @param {any} err The error of the request.
+ * @returns {Promise<void>} Resolves when the sessions were read again (or at once for another error).
  */
 async function reloadIfChanged(block, err) {
   if (err && (err.status === 404 || err.status === 409)) await block.loadSessions();
