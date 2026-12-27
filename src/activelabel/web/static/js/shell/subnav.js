@@ -61,6 +61,7 @@ export function subnav(items, o) {
     const chosen = tops.find((s) => s.id === picked);
     if (atEnd && chosen && chosen.top >= 0 && chosen.top < window.innerHeight) { mark(chosen.id); return; }   // at the end the page cannot bring a link followed to the top: it stays marked while its title is on screen
     if (!atEnd && chosen && chosen.top >= -8 && chosen.top <= minLine + 40) { mark(chosen.id); return; }   // a short section followed by a link or an address sits at the top, with the next title already above the line (#2105)
+    if (!picked && tops.length && tops[0].top >= 0 && window.scrollY <= 0) { mark(tops[0].id); return; }   // at the very top the first section is the one being read, even in a tall window where the next titles are already in the upper half
     if (!atEnd) picked = '';
     mark(atEnd && tops.length ? tops[tops.length - 1].id : activeSection(tops, line));   // a short last section never reaches the line
   };
