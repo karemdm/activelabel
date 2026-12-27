@@ -658,6 +658,7 @@ export async function initAnnotator() {
   const scope = queueScope(location.search);
   try {
     const project = await api('GET', `/projects/${projectId}`);
+    showShell(project, back);   // the breadcrumb and the steps also frame a message (empty queue, regression)
     loadFeatures(); // whether FiftyOne is installed, for the menu
     const known = TYPES.includes(project.task);
     const queue = known ? await loadQueue(projectId, scope) : { items: [], total: 0 };

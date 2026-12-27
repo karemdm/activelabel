@@ -237,8 +237,8 @@ function refresh(a) {
 
 /**
  * Draws the status chips, as Continuous Learning: Not annotated and Annotated open the annotate screen with that filter,
- * Review is the screen on view; then the filters of this queue, Not reviewed and All; then No objects and Problems
- * (once the curation checks flagged some image), which open the annotate screen too. The counts of the annotate
+ * Review is the screen on view; then No objects and Problems (once the curation checks flagged some image), which open
+ * the annotate screen too, next to them; last the filters of this queue, Not reviewed and All. The counts of the annotate
  * screen's chips are read from the facets of the queue (`a.facets`), the same numbers that screen shows.
  * @param {any} a The state of the screen.
  * @param {number} waiting The images still waiting for review.
@@ -249,9 +249,9 @@ function drawChips(a, waiting) {
   const issues = f?.issue?.any ?? 0;
   a.chips.update([
     [link('todo', f ? f.annotated?.no ?? 0 : undefined), { id: 'review', text: t('annotator.chip_review'), count: waiting, current: true }, link('done', f?.annotated?.yes)],   // an image that waits for review is counted in Review, not here (#1806, #2921)
-    REVIEW_FILTERS.map((id) => ({ id, text: t(id === 'todo' ? 'review.filter_todo' : 'review.filter_all'), count: id === 'todo' ? waiting : a.total, pressed: a.filter === id })),
     ...(a.project.task === 'classification' ? [] : [[link('empty', f?.objects?.['0'])]]),   // a classification image always takes a class
     ...(issues ? [[link('issues', issues)]] : []),
+    REVIEW_FILTERS.map((id) => ({ id, text: t(id === 'todo' ? 'review.filter_todo' : 'review.filter_all'), count: id === 'todo' ? waiting : a.total, pressed: a.filter === id })),   // last: they filter this queue, the others open the annotate screen
   ]);
 }
 
@@ -656,6 +656,7 @@ export async function initReview() {
   const scope = queueScope(location.search);
   try {
     const project = await api('GET', `/projects/${projectId}`);
+    showShell(project, back);   // the breadcrumb and the steps also frame a message (empty queue, regression)
     if (!TYPES.includes(project.task)) {
       const values = project.task === 'regression';   // suggested values are reviewed on the Images screen (#1811)
       message(root, t(values ? 'review.only_regression' : 'review.only_types'), values ? `/projects/${projectId}#images` : back);

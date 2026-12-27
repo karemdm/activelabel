@@ -148,6 +148,7 @@ test('#1674: each suggestion says where it comes from (model, network, dataset v
   panel.render([{ label: 'cat', score: 0.9, model: 'm1' }, { label: 'dog' }], ['cat', 'dog'], 0.5, null, {}, origins);
   const rows = panel.element.querySelectorAll('.review-row');
   assert.equal(rows[0].querySelector('.review-row-origin').textContent, 'm1 · yolo26n · version 2');
+  assert.deepEqual([...rows[0].querySelectorAll('.review-origin-part')].map((p) => p.textContent), ['m1', 'yolo26n', 'version 2'], 'it wraps between parts, never inside "version 2"');
   assert.equal(rows[1].querySelector('.review-row-origin'), null, 'a label of a person has no origin');
   const bar = v.reviewBar({ projectId: 1, models: ['m1'], origins, classes: ['cat'], threshold: 0.5, onModel: () => {}, onClass: () => {}, onThreshold: () => {}, onAcceptAll: () => {} });
   assert.deepEqual([...bar.element.querySelectorAll('select option')].map((o) => [o.value, o.textContent]).slice(1), [['m1', 'm1 · yolo26n · version 2']]);
