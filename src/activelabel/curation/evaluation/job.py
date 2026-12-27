@@ -516,6 +516,10 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, model: int,
             **preannotate_options.resolve(predictor.kind, given, None, trained),
             "confidence": confidence_for(predictor.kind),
         }
+        if (
+            "point_threshold" in options
+        ):  # every predicted point keeps its position, as COCO's OKS counts them
+            options["point_threshold"] = 0.0
         runner.predict(
             project.id,
             predictor,
@@ -533,6 +537,7 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, model: int,
         annotations = load_annotations(project_dir)
         dataset = push.sync_dataset(project, Manifest(project_dir), annotations)
         drawn = annotations.images if annotations and project.task is Task.KEYPOINTS else None  # poses (#960)
+        sizes = {r.id: (r.width, r.height) for r in Manifest(project_dir).all_readonly()} if drawn else None
         threshold, source = object_threshold(predictor.card)
         target_spreads = (
             regression.training_spreads(ModelStore(project_dir).results(model))
@@ -540,7 +545,15 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, model: int,
             else None
         )
         result = evaluation_fiftyone.evaluate(
-            dataset, project.task, model, events.predictions, drawn, threshold, events.pixels, target_spreads
+            dataset,
+            project.task,
+            model,
+            events.predictions,
+            drawn,
+            threshold,
+            events.pixels,
+            target_spreads,
+            sizes,
         )
         if result["kind"] == "detection":
             result["metrics"]["threshold_source"] = source
