@@ -1,6 +1,6 @@
 // @ts-check
 /* The table of the classes in the project settings (#1391): a handle to reorder, the color square, the name
- * (edited in place), the images and objects that have the class, and a menu (rename, delete). It draws what it is
+ * (edited in place), the images and objects that have the class, and a menu (merge, delete; a target has only the delete button). It draws what it is
  * given and calls back; the page asks the server and draws it again. */
 import { classColour, colorPicker } from '../common/class_colors.js';
 import { menuButton } from '../../shell/dialogs.js';
@@ -89,6 +89,17 @@ function nameInput(name, on, targets) {
 }
 
 /**
+ * The button that deletes a target: a target has no other action (no merge), so it is the button itself and not a menu
+ * with one entry.
+ * @param {string} name The target.
+ * @param {ClassTableHandlers} on What to do.
+ * @returns {HTMLElement} The button.
+ */
+function deleteButton(name, on) {
+  return el('button', { type: 'button', class: 'icon-btn small danger ps-delete', 'aria-label': t('ps.delete_named', { name }), title: t('ps.delete'), onclick: () => on.remove(name) }, icon('trash', 16));
+}
+
+/**
  * The table.
  * @param {object} o
  * @param {string[]} o.classes The classes of the project, in order.
@@ -118,10 +129,9 @@ export function classTable({ classes, colors, counts, query, limit = ROWS_PAGE, 
       el('td', { class: 'ps-col-name' }, nameField),
       el('td', { class: 'num', 'data-label': t('ps.col_images') }, cell(counts && counts.images && counts.images[name])),
       ...(objects ? [el('td', { class: 'num ps-col-objects', 'data-label': t('ps.col_objects') }, cell(counts && counts.objects && counts.objects[name]))] : []),   // row.append would write a null as the text "null"
-      el('td', { class: 'ps-col-menu' }, menuButton('more', t('ps.menu', { name }), () => [
-        ...(targets ? [] : [
-          { label: t('ps.merge'), disabled: classes.length < 2, reason: classes.length < 2 ? t('ps.merge_only') : undefined, onclick: () => on.merge(name) },
-          { separator: true }]),
+      el('td', { class: 'ps-col-menu' }, targets ? deleteButton(name, on) : menuButton('more', t('ps.menu', { name }), () => [
+        { label: t('ps.merge'), disabled: classes.length < 2, reason: classes.length < 2 ? t('ps.merge_only') : undefined, onclick: () => on.merge(name) },
+        { separator: true },
         { label: t('ps.delete'), onclick: () => on.remove(name) },
       ], 'ps-menu')));
     row.addEventListener('dragover', (e) => { if (!filtering) { e.preventDefault(); row.classList.add('is-over'); } });

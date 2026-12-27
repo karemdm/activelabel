@@ -148,4 +148,5 @@
 .new-project .np-types:not(#seg-mode-field) .task-card { padding: var(--space-3); }
 .new-project .np-types:not(#seg-mode-field) .task-card-help { font-size: var(--text-xs); }
 .new-project .np-fields { width: 100%; max-width: 720px; }
+html:has(.np-actions), html:has(.ps-savebar) { scroll-padding-bottom: 5rem; }   /* a field focused or scrolled to is not left under the bar stuck to the bottom (its error message under it too) */
 .new-project .np-actions { position: sticky; bottom: 0; z-index: 2; margin: 0; padding: var(--space-3) 0; background: var(--bg-canvas); border-top: 1px solid var(--border-default); }
