@@ -78,7 +78,10 @@ export function modelOptionText(m) {
 
 /** The pre-annotation tab. `hooks` are the callbacks of the Annotations step: `changed()` after a run ends or
  *  is accepted or rejected, `reviewCvat(taskId)`, `reviewFiftyone()` and `reviewImages(taskId)` (regression: the
- *  suggested values are reviewed on the Images screen). Returns {node, load, choose}. */
+ *  suggested values are reviewed on the Images screen).
+ *  @param {PreannotateState['page']} page The project page.
+ *  @param {PreannotateState['hooks']} hooks The callbacks of the Annotations step.
+ *  @returns {{node: HTMLElement, load: () => *, choose: (number: number) => void}} The tab, the function that reads its state and the one that opens the form on a model. */
 export function preannotateBlock(page, hooks) {
   const node = el('div', { class: 'pre' });
   /** @type {PreannotateState} */
@@ -254,7 +257,12 @@ function alreadyDone(block, ready) {
   }
   return block.seen.done;
 }
-/** @param {PreannotateState} block */
+/**
+ * Starts a pre-annotation run with the form's choices, after a confirmation when suggestions are replaced.
+ * @param {PreannotateState} block
+ * @param {HTMLButtonElement} button The start button, disabled while the run is asked for.
+ * @returns {Promise<void>}
+ */
 async function start(block, button) {
   const focus = focusOf(block);
   if (block.form.scope === 'unreviewed' && focus && focus.unreviewed > 0) {   // the suggestions there are replaced (#1808)
@@ -269,12 +277,22 @@ async function start(block, button) {
   await load(block);
   /** @type {HTMLElement|null} */ (block.node.querySelector('.pre-live button'))?.focus();   // the Start button is off now: the keyboard goes to Stop
 }
-/** @param {PreannotateState} block */
+/**
+ * Stops a run that is going.
+ * @param {PreannotateState} block
+ * @param {{number: number}} run The run.
+ * @returns {Promise<void>}
+ */
 async function cancel(block, run) {
   try { await api('POST', `/projects/${block.projectId}/preannotations/${run.number}/cancel`); } catch (err) { toastError(err); }
   await load(block);
 }
-/** @param {PreannotateState} block */
+/**
+ * Accepts the pre-annotations of a task, after a confirmation.
+ * @param {PreannotateState} block
+ * @param {*} task The task waiting for review (id, name, unreviewed, models).
+ * @returns {Promise<void>}
+ */
 async function acceptTask(block, task) {
   const cards = (task.models || []).map((m) => [m, (block.data.models || []).find((c) => `m${c.number}` === m && !c.public)]);
   const warn = qualityWarnings(cards.filter(([, c]) => c));   // one more line when a model of these labels is poor (#2489)
@@ -288,7 +306,9 @@ async function acceptTask(block, task) {
   await load(block);
 }
 /** the pre-annotations of a task go, of any type (#712, #1808); the labels people made or accepted stay
- *  @param {PreannotateState} block */
+ *  @param {PreannotateState} block
+ *  @param {*} task The task waiting for review (id, name, unreviewed).
+ *  @returns {Promise<void>} */
 async function rejectTask(block, task) {
   const ok = await confirmDialog({ title: t(tk(block, 'pre.reject_title'), { task: task.name }), text: tn(tk(block, 'pre.reject_text'), task.unreviewed), confirmLabel: t('pre.reject'), danger: true });
   if (!ok) return;
@@ -366,7 +386,9 @@ function formBlock(block) {
     el('div', { class: 'pre-actions' }, go, ...(running ? [liveLine(block, running)] : [lastOutcome(block), n && !seen ? null : el('p', { class: 'hint', id: 'pre-start-hint' }, t(n ? 'error.preannotation_already_done' : 'pre.start_none'))])));
 }
 /** the settings a run used, in one line, and a way to fill the form with them
- *  @param {PreannotateState} block */
+ *  @param {PreannotateState} block
+ *  @param {*} r The run (model, options, threshold, classes, prompts).
+ *  @returns {string} The settings in one line. */
 function runSettings(block, r) {
   const model = (block.data.models || []).find((m) => m.number === r.model);
   const schema = model ? model.options || [] : [];
@@ -377,7 +399,13 @@ function runSettings(block, r) {
   const prompts = Object.entries(r.prompts || {}).filter(([c, texts]) => texts.join(',') !== c).length;   // #625
   return [conf, prompts ? tn('pre.set_prompts', prompts) : null, ...rest].filter(Boolean).join(' · ') || t('pre.set_default');
 }
-/** @param {PreannotateState} block */
+/**
+ * Fills the form with the settings of an earlier run.
+ * @param {PreannotateState} block
+ * @param {*} r The run to repeat.
+ * @param {Object<string, *>} [override] Options that replace the ones of the run.
+ * @returns {void}
+ */
 function repeatRun(block, r, override = {}) {
   const model = (block.data.models || []).find((m) => m.number === r.model && m.supported);
   if (!model) return;
@@ -430,7 +458,12 @@ function liveText(run) {
   if (run.message === 'weights_download') return t('pre.downloading_weights');
   return t('pre.running', { done: num(run.done || 0), total: num(run.total || 0) });
 }
-/** @param {PreannotateState} block */
+/**
+ * The line of a run that is going: its words, its bar and the Stop button.
+ * @param {PreannotateState} block
+ * @param {*} run The run (status, done, total).
+ * @returns {HTMLElement} The line.
+ */
 function liveLine(block, run) {
   const pct = percent(run.done, run.total);
   return el('div', { class: 'pre-live' },
@@ -462,7 +495,9 @@ function cvatItem(block, x) {
 /** The actions of a task waiting for review (#2281): the way to review in the app as the primary button, Accept beside
  *  it and, for the tools and the rarer Reject, a menu. A regression project (#712) reviews on the Images screen and has
  *  only three actions, so they stay as buttons (a menu of one item would hide Reject for nothing).
- *  @param {PreannotateState} block */
+ *  @param {PreannotateState} block
+ *  @param {*} x The task waiting for review.
+ *  @returns {HTMLElement[]} The buttons. */
 function reviewActions(block, x) {
   const accept = el('button', { type: 'button', class: 'btn small', onclick: () => acceptTask(block, x) }, icon('check', 14), t('pre.accept'));
   if (regression(block)) {
@@ -588,7 +623,12 @@ function drawProgress(block) {
   }
   return true;
 }
-/** @param {PreannotateState} block */
+/**
+ * Draws the tab, or only its progress when nothing else changed.
+ * @param {PreannotateState} block
+ * @param {boolean} [force] Draw it all again even when the layout did not change.
+ * @returns {void}
+ */
 function draw(block, force = false) {
   if (!block.data) { fill(block.node, el('p', { class: 'muted' }, t('common.loading'))); return; }
   const shape = layoutSig(block);
@@ -623,5 +663,7 @@ function draw(block, force = false) {
   restoreFocus(block.node, place);
 }
 /** Opens the form on this model (the step 6 button "pre-annotate with this one").
- *  @param {PreannotateState} block */
+ *  @param {PreannotateState} block
+ *  @param {number} number The number of the model.
+ *  @returns {void} */
 function choose(block, number) { block.form.model = number; block.form.query = ''; }

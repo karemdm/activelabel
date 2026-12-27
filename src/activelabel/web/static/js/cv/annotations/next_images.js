@@ -30,14 +30,22 @@ export function runShortText(r) {
   return [`#${r.number}`, r.model_label || `m${r.model}`].join(' · ');
 }
 
-/** The count typed: a whole number from 1 to `most`, or null. */
+/**
+ * The count typed: a whole number from 1 to `most`, or null.
+ * @param {string|number} text What was typed.
+ * @param {number} most The largest count allowed.
+ * @returns {number|null} The count, or null when the text is not valid.
+ */
 export function parseCount(text, most) {
   const n = Number(String(text).trim());
   return Number.isInteger(n) && n >= 1 && n <= most ? n : null;
 }
 
-/** The change of the metric from a round's model to the one saved after it, signed so that + is better.
- *  @returns {number|null} null when either value is missing. */
+/**
+ * The change of the metric from a round's model to the one saved after it, signed so that + is better.
+ * @param {{value: *, after?: {value: *}|null, lower_is_better?: boolean}} entry A round of the table.
+ * @returns {number|null} null when either value is missing.
+ */
 export function gain(entry) {
   const before = entry.value;
   const after = entry.after ? entry.after.value : null;
@@ -50,8 +58,12 @@ const OBJECT_KINDS = ['detection', 'keypoints', 'instance'];
 /** Shares of the batch that can be reserved for images without detections. */
 const EMPTY_SHARES = [0, 0.1, 0.2, 0.3];
 
-/** How a round chose its images, in words: "Entropy · k-center" or "Diversity only · clusters"
- *  (plus "10 % without detections" when a share was reserved for them). */
+/**
+ * How a round chose its images, in words: "Entropy · k-center" or "Diversity only · clusters"
+ *  (plus "10 % without detections" when a share was reserved for them).
+ * @param {*} entry A round (or the form of a suggestion): run, strategy, diversity and empty_share.
+ * @returns {string} The sentence.
+ */
 export function choiceText(entry) {
   const how = entry.run != null ? tr(`al.strategy.${entry.strategy}`, entry.strategy) : t('al.diversity_only');
   const parts = [how, tr(`al.method.${entry.diversity}`, entry.diversity)];
@@ -78,7 +90,12 @@ export function choiceText(entry) {
  * @property {*} roundSort How the table of rounds is sorted; null for the default.
  */
 
-/** The block. `page` is the project page; `ways` = {openImages(ids, text), preannotate(), train(), computeMap(button)}. Returns {node, load}. */
+/**
+ * The block.
+ * @param {NextImagesState['page']} page The project page.
+ * @param {NextImagesState['ways']} ways What the block opens: `openImages(ids, text)`, `preannotate()`, `train()`, `computeMap(button)`.
+ * @returns {{node: HTMLElement, load: () => Promise<void>}} The block and the function that reads its state.
+ */
 export function nextImagesBlock(page, ways) {
   /** @type {NextImagesState} */
   const block = {
@@ -127,14 +144,17 @@ async function load(block) {
 }
 /** Whether a diversity method can be used with the similarity map the project has: `typical` needs its clusters,
  *  the others its embeddings, and `none` a run to rank by.
- *  @param {NextImagesState} block */
+ *  @param {NextImagesState} block
+ *  @param {string} method The diversity method: `typical`, `kcenter`, `none`, ...
+ *  @returns {boolean} True when it can be used. */
 function usable(block, method) {
   if (method === 'none') return block.form.run != null;
   return method === 'typical' ? !!block.data.clusters : !!block.data.embeddings;
 }
 /** The diversity to show: the one chosen if it can be used, else the best the map allows (typical per cluster, then
  *  k-center, then none).
- *  @param {NextImagesState} block */
+ *  @param {NextImagesState} block
+ *  @returns {string} The method to show. */
 function pickDiversity(block) {
   if (block.form.diversityTouched && usable(block, block.form.diversity)) return block.form.diversity;
   return ['typical', 'kcenter'].find((m) => usable(block, m)) || 'none';
@@ -202,7 +222,9 @@ async function sendToFiftyone(block) {
   } catch (err) { dropTab(tab); if (!fiftyoneError(err)) toastError(err); }
 }
 /** Opens the annotator on the queue of one round (only its images, in the order they were chosen).
- *  @param {NextImagesState} block */
+ *  @param {NextImagesState} block
+ *  @param {number} number The number of the round.
+ *  @returns {void} */
 function annotateAt(block, number) {
   window.location.assign(annotatorPath(block.projectId, { round: number }));
 }
@@ -212,7 +234,12 @@ async function annotateInApp(block) {
     annotateAt(block, (await startRound(block)).number);
   } catch (err) { toastError(err); }
 }
-/** @param {NextImagesState} block */
+/**
+ * Opens the images of a round in the gallery.
+ * @param {NextImagesState} block
+ * @param {{number: number}} entry The round.
+ * @returns {Promise<void>}
+ */
 async function openRound(block, entry) {
   try {
     const round = await api('GET', `/projects/${block.projectId}/active-learning/rounds/${entry.number}`);
@@ -220,11 +247,18 @@ async function openRound(block, entry) {
   } catch (err) { toastError(err); }
 }
 /** Opens the Explore map with the images of a batch (a suggestion not yet kept, or a round) as the selection.
- *  @param {NextImagesState} block */
+ *  @param {NextImagesState} block
+ *  @param {string[]} ids The ids of the images.
+ *  @returns {void} */
 function showOnMap(block, ids) {
   block.ways.showOnMap(ids);
 }
-/** @param {NextImagesState} block */
+/**
+ * Opens the Explore map with the images of a round as the selection.
+ * @param {NextImagesState} block
+ * @param {{number: number}} entry The round.
+ * @returns {Promise<void>}
+ */
 async function openRoundOnMap(block, entry) {
   try {
     showOnMap(block, (await api('GET', `/projects/${block.projectId}/active-learning/rounds/${entry.number}`)).images);
@@ -369,7 +403,11 @@ function reviewNode(block) {
 function metricText(metric, value) {
   return typeof value === 'number' ? `${tr(`tr.metric.${metric}`, String(metric || '').replace(/_/g, ' '))} ${fmtMetric(value)}` : '—';
 }
-/** The model after a round and the gain of its metric (+ is better). */
+/**
+ * The model after a round and the gain of its metric (+ is better).
+ * @param {*} r A round of the table.
+ * @returns {HTMLElement} The cell.
+ */
 function afterCell(r) {
   if (!r.after) return el('span', { class: 'muted' }, t('al.after_none'));
   const delta = gain(r);
@@ -377,7 +415,9 @@ function afterCell(r) {
     delta != null ? el('span', { class: `al-delta ${delta > 0 ? 'up' : delta < 0 ? 'down' : ''}` }, ` (${delta > 0 ? '+' : delta < 0 ? '−' : '±'}${fmtMetric(Math.abs(delta))})`) : null);
 }
 /** The rounds as the table of the collections (#1433): sorted by a head, the images of a round open from its row.
- *  @param {NextImagesState} block */
+ *  @param {NextImagesState} block
+ *  @param {object[]} list The rounds, as the server lists them.
+ *  @returns {HTMLElement} The table. */
 function roundsTable(block, list) {
   /** @type {import('../../shell/data_table.js').Column[]} */
   const columns = [

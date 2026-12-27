@@ -15,7 +15,11 @@ import { cancelById } from '../../shell/job_cancel.js';
 import { queuedText } from '../../shell/queued.js';
 
 
-/** The line that says where the last job is (empty when there is nothing to say). */
+/**
+ * The line that says where the last job is (empty when there is nothing to say).
+ * @param {*} job The last job as the server reports it (status, phase, counts, result), or null.
+ * @returns {string} The sentence to show.
+ */
 export function statusText(job) {
   if (!job || !job.status) return '';
   if (job.status === 'queued') return queuedText(job);
@@ -33,7 +37,11 @@ export function statusText(job) {
     .filter(Boolean).join(' ');
 }
 
-/** The text of a SAM model in the list: its name, the license of its weights and their download size. */
+/**
+ * The text of a SAM model in the list: its name, the license of its weights and their download size.
+ * @param {{label: string, licence: string, size_mb: number}} m The model as the server lists it.
+ * @returns {string} The text of the option.
+ */
 export const modelOptionText = (m) => t('bm.model_option', { label: m.label, licence: m.licence, size: num(m.size_mb) });
 
 /**
@@ -51,8 +59,12 @@ export const modelOptionText = (m) => t('bm.model_option', { label: m.label, lic
  * @property {ReturnType<typeof poll>|null} poller Reads the state while a job goes.
  */
 
-/** The block, shown in instance segmentation projects only. `page` has `projectId` and `ctx.project`; `hooks.changed` runs
- *  when a job wrote masks. Returns `{ node, load }`. */
+/**
+ * The block, shown in instance segmentation projects only.
+ * @param {{projectId: number, ctx?: {project?: object}}} page The project page: its id and its context.
+ * @param {{changed: () => void}} hooks `changed` runs when a job wrote masks.
+ * @returns {{node: HTMLElement, load: () => Promise<void>}} The section and the function that reads the state.
+ */
 export function boxMasksBlock(page, hooks) {
   const node = el('section', { class: 'pre-section', 'aria-labelledby': 'bm-h', hidden: true });
   /** @type {BoxMasksState} */
@@ -92,8 +104,12 @@ async function read(block) {
 function load(block) {
   return block.poller.start();
 }
-/** the weights come down only now, and the first use installs the packages: both are said before it starts
- *  @param {BoxMasksState} block */
+/**
+ * the weights come down only now, and the first use installs the packages: both are said before it starts
+ * @param {BoxMasksState} block
+ * @param {{label: string, size_mb: number, licence: string}} model The chosen SAM model.
+ * @returns {Promise<boolean>} True when the person confirms.
+ */
 function confirmStart(block, model) {
   const install = block.data.install_needed ? ` ${t('tr.packages_note', { list: (block.data.missing || []).join(', ') })}` : '';
   return confirmDialog({
@@ -103,7 +119,12 @@ function confirmStart(block, model) {
     danger: false,
   });
 }
-/** @param {BoxMasksState} block */
+/**
+ * Starts a job with the chosen task and model, after the confirmation.
+ * @param {BoxMasksState} block
+ * @param {HTMLButtonElement} button The start button, disabled while the job is asked for.
+ * @returns {Promise<void>}
+ */
 async function start(block, button) {
   const model = (block.data.models || []).find((m) => m.key === block.form.model);
   if (!model || !(await confirmStart(block, model))) return;
@@ -153,8 +174,13 @@ function draw(block) {
     status ? el('p', { class: active ? 'muted' : 'hint', role: 'status' }, status) : null,
     block.live);
 }
-/** the range of a video: its first frame and how many frames SAM follows the objects through
- *  @param {BoxMasksState} block */
+/**
+ * the range of a video: its first frame and how many frames SAM follows the objects through
+ * @param {BoxMasksState} block
+ * @param {{frames: number}} task The video task.
+ * @param {boolean} active Whether a job goes (the fields are disabled).
+ * @returns {HTMLElement[]} The two fields.
+ */
 function videoFields(block, task, active) {
   const number = (id, key, max) => el('input', {
     type: 'number', id, inputmode: 'numeric', min: '1', max: String(max), step: '1', value: String(block.form[key]),
