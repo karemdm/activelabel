@@ -1661,6 +1661,7 @@
   "leaks.distance": "distância {d}",
   "leaks.same_video": "frames do mesmo vídeo",
   "leaks.fix": "Para eliminá-los: rode a Curadoria de novo (quase duplicatas ficam na mesma parte), mantenha os vídeos inteiros ou mantenha os grupos juntos.",
+  "leaks.checking": "Conferindo vazamento…",
   "leaks.rechecked": "Encontrados depois que esta versão foi criada, com a Curadoria atual. Os modelos treinados nela têm nota de teste otimista: crie uma versão nova, que mantém as quase duplicatas na mesma parte.",
   "ds.see_part": "Ver imagens de v{n}, {part}",
   "ds.delete": "Excluir",

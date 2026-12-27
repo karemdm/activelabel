@@ -20,7 +20,7 @@ from activelabel.core.storage import (
     read_json,
     write_json,
 )
-from activelabel.datasets.leak_recheck import current_leaks, with_current_leaks
+from activelabel.datasets.leak_recheck import current_leaks, forget_saved, with_current_leaks
 from activelabel.datasets.options import PARTS, summary_options
 from activelabel.datasets.plan import Plan
 from activelabel.datasets.size_stats import size_stats
@@ -353,15 +353,14 @@ class DatasetStore:
 
         A version file is read once while it does not change, and the ``stale`` counts are kept until the
         labels, the images or the version change (see :func:`versions_stale`). The leak report is the one the
-        version shows now (checked again once the curation or the map compares more, #2818): that check
-        compares the embeddings of every image and takes a minute per version on 20 thousand images, so a
-        list asked with ``stale=False`` leaves it out and keeps the report the version was saved with (#3119).
+        version shows now (checked again in the background once the curation or the map compares more, #2818,
+        #3124); a list asked with ``stale=False`` keeps the report the version was saved with (#3119).
 
         Args:
             offset: how many of the newest versions to skip.
             limit: the most versions to return (None: all of them).
-            stale: False leaves the ``stale`` counts out (None) and does not check the leaks again, for
-                callers that only list the versions (number, date, parts).
+            stale: False leaves the ``stale`` counts out (None) and the leak report as saved with the version,
+                for callers that only list the versions (number, date, parts).
 
         Returns:
             One summary per readable version file of the page.
@@ -438,10 +437,12 @@ class DatasetStore:
             number: the version number.
 
         Returns:
-            The report (shared: treat it as read-only); None for a missing version or one made before the
-            leak check (#609).
+            The last report saved for it (shared: treat it as read-only; a new check runs in the background
+            when the data changed, #3124); None for a missing version or one made before the leak check
+            (#609).
         """
-        return current_leaks(self.project_dir, self._file(number))
+        found = cached_read(self._file(number), _summary_in)
+        return current_leaks(self.project_dir, self._file(number), found[0]["leaks"])[0] if found else None
 
     def sizes(self, number: int) -> dict[str, Any]:
         """Median sizes of the images and objects of a version, for the size suggestions of training (#977).
@@ -483,6 +484,7 @@ class DatasetStore:
             kept = {key: data[key] for key in KEPT_FIELDS if key in data}
             write_json(self.dir / KEPT_DIR / f"v{number}.json", {**kept, "deleted": now()})
             self._file(number).unlink()
+            forget_saved(self._file(number))
 
     def prune_kept(self, used: set[int]) -> list[int]:
         """Remove the kept parts of deleted versions that no model was trained on any more.

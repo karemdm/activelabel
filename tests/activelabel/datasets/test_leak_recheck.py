@@ -1,7 +1,12 @@
-"""Leaks of a saved version checked again once the curation measured its images (#2818)."""
+"""Leaks of a saved version checked again once the curation measured its images (#2818), in the background."""
+
+import threading
+import time
 
 from dataset_cases import balanced, build, plan
 
+from activelabel.datasets import leak_recheck
+from activelabel.datasets.leak_recheck import saved_path, wait_for_checks
 from activelabel.datasets.store import DatasetStore
 from activelabel.images.manifest import Manifest
 
@@ -12,16 +17,32 @@ def _cross_pairs(sizes):
     return n[0] * n[1] + n[0] * n[2] + n[1] * n[2]
 
 
+def _hashes_later(pdir):
+    """The curation runs after the version was made: every image gets the same perceptual hash."""
+    Manifest(pdir).update({i: {"phash": "0" * 16} for i in Manifest(pdir).ids()})
+
+
+def _checked(store, number=1):
+    """The version once the background check asked by a first look has finished."""
+    store.get(number)
+    assert wait_for_checks(30)
+    return store.get(number)
+
+
 def test_a_version_made_before_the_curation_reports_the_leaks_found_later(tmp_path):
     pdir, project = build(tmp_path, balanced(20))
     store = DatasetStore(pdir)
     made = store.create(plan(pdir, project))
     assert made["leaks"]["checked"] == ["exact"] and made["leaks"]["pairs"] == 0
-    assert store.get(1)["leaks"].get("rechecked") is None  # nothing more to compare yet
-    Manifest(pdir).update({i: {"phash": "0" * 16} for i in Manifest(pdir).ids()})  # the curation ran later
+    assert _checked(store)["leaks"].get("rechecked") is None  # nothing more to compare yet
+    _hashes_later(pdir)
+    first = store.get(1)  # the last saved report, at once (#3124)
+    assert first["leaks_checking"] is True and first["leaks"] == made["leaks"]
+    assert wait_for_checks(30)
     for shown in (store.get(1), store.versions()[0]):
         leaks = shown["leaks"]
         expected = _cross_pairs(shown["sizes"])
+        assert shown["leaks_checking"] is False
         assert leaks["rechecked"] is True and leaks["checked"] == ["exact", "phash"]
         assert leaks["pairs"] == expected and leaks["images"] == 20 and leaks["unchecked"]["phash"] == 0
         assert leaks["groups"] == made["leaks"]["groups"]  # the groups of the grouping stay as frozen
@@ -35,7 +56,9 @@ def test_a_version_that_already_compared_the_hashes_keeps_its_report(tmp_path):
     store = DatasetStore(pdir)
     made = store.create(plan(pdir, project))
     assert made["leaks"]["checked"] == ["exact", "phash"]
-    assert store.get(1)["leaks"] == made["leaks"] and "rechecked" not in store.versions()[0]["leaks"]
+    shown = _checked(store)  # the map was not built: checked once in the background, nothing more found
+    assert shown["leaks"] == made["leaks"] and shown["leaks_checking"] is False
+    assert "rechecked" not in store.versions()[0]["leaks"]
 
 
 def test_images_removed_since_the_version_are_left_out_of_the_new_check(tmp_path):
@@ -44,7 +67,45 @@ def test_images_removed_since_the_version_are_left_out_of_the_new_check(tmp_path
     store.create(plan(pdir, project))
     gone = store.read(1)["parts"]["test"][0]
     Manifest(pdir).delete([gone])
-    Manifest(pdir).update({i: {"phash": "0" * 16} for i in Manifest(pdir).ids()})
-    leaks = store.get(1)["leaks"]
+    _hashes_later(pdir)
+    leaks = _checked(store)["leaks"]
     assert leaks["rechecked"] is True and leaks["images"] == 19
     assert all(gone not in (e["a"], e["b"]) for e in leaks["examples"])
+
+
+def test_the_check_never_holds_the_request_and_runs_once_per_change(tmp_path, monkeypatch):
+    pdir, project = build(tmp_path, balanced(20))
+    store = DatasetStore(pdir)
+    store.create(plan(pdir, project))
+    _hashes_later(pdir)
+    release, calls, real = threading.Event(), [], leak_recheck.find_leaks
+
+    def slow(*args):
+        calls.append(1)
+        release.wait(30)  # a check of 20 thousand images takes about a minute
+        return real(*args)
+
+    monkeypatch.setattr(leak_recheck, "find_leaks", slow)
+    started = time.perf_counter()
+    for _ in range(3):  # the list and the detail asked again while the check runs
+        assert store.get(1)["leaks_checking"] is True and store.versions()[0]["leaks_checking"] is True
+    assert time.perf_counter() - started < 5
+    release.set()
+    assert wait_for_checks(30)
+    assert store.get(1)["leaks"]["rechecked"] is True and store.leaks(1)["rechecked"] is True
+    assert calls == [1]  # one check, although six looks asked for it; nothing changed since: no new check
+
+
+def test_the_saved_report_outlives_the_server_and_goes_with_its_version(tmp_path, monkeypatch):
+    pdir, project = build(tmp_path, balanced(20))
+    store = DatasetStore(pdir)
+    store.create(plan(pdir, project))
+    _hashes_later(pdir)
+    assert _checked(store)["leaks"]["rechecked"] is True
+    monkeypatch.setattr(leak_recheck, "find_leaks", lambda *args: (_ for _ in ()).throw(AssertionError))
+    restarted = lambda path, build: build(path)  # noqa: E731 - a server started again: nothing in memory
+    monkeypatch.setattr(leak_recheck, "cached_read", restarted)
+    shown = DatasetStore(pdir).get(1)
+    assert shown["leaks"]["rechecked"] is True and shown["leaks_checking"] is False  # read, not checked again
+    store.delete(1)
+    assert not saved_path(store._file(1)).exists()

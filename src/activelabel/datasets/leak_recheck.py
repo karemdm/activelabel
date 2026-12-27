@@ -4,25 +4,35 @@ A version freezes the leak report of the moment it was made (:func:`activelabel.
 Made before the curation ran, it compared only identical copies, and near duplicates found later in different
 parts went unseen: the test scores of the models trained on it look better than they are. When the perceptual
 hashes or the similarity map now cover more of its images than they did, the report is made again on the
-version's own parts, with the current images and thresholds. The answer is kept while the version, the images,
-the curation and the map do not change.
+version's own parts, with the current images and thresholds.
+
+That check compares every image of the version and takes about a minute on 20 thousand images, so it never
+runs inside a request (#3124): a version shows at once the last report saved for it
+(``datasets/leaks/v<N>.json``, or the frozen one before the first check), and when the version, the images,
+the curation or the map changed since that report was saved, one worker checks again in the background,
+one version at a time. Nothing changed: nothing is checked again.
 """
 
 from __future__ import annotations
 
 import copy
-from functools import partial
+import logging
+import threading
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeGuard
 
-from activelabel.core.storage import cached_build, read_json
+from activelabel.core.storage import cached_read, file_stamp, read_json, write_json
 from activelabel.datasets.leaks import find_leaks
 from activelabel.datasets.options import PARTS
 from activelabel.images.curation_record import curation_path
 from activelabel.images.manifest import Manifest
 from activelabel.images.similarity_index import SimilarityStore
 
+log = logging.getLogger(__name__)
+
 WAYS = ("phash", "map")  # the ways of comparing that depend on what the curation and the map measured
+#: Folder of ``datasets/`` with the last report checked again of each version, and what it was made from.
+SAVED_DIR = "leaks"
 
 
 def _part_of(data: dict[str, Any]) -> tuple[dict[str, str], list[str]]:
@@ -56,6 +66,18 @@ def _measured(report: dict[str, Any], total: int) -> dict[str, int]:
     return {w: (total - int(missing.get(w, total))) if w in checked else 0 for w in WAYS}
 
 
+def can_recheck(frozen: Any) -> TypeGuard[dict[str, Any]]:
+    """Whether a frozen report left images out that a later curation or map may compare.
+
+    Args:
+        frozen: the report the version was saved with (None before the check existed, #609).
+
+    Returns:
+        True when some way of comparing did not cover every image of the version.
+    """
+    return isinstance(frozen, dict) and any((frozen.get("unchecked") or {}).get(w) for w in WAYS)
+
+
 def _recheck(project_dir: Path, path: Path) -> dict[str, Any] | None:
     """The leak report of a version, made again when the hashes or the map now cover more of its images.
 
@@ -69,7 +91,7 @@ def _recheck(project_dir: Path, path: Path) -> dict[str, Any] | None:
     """
     data = read_json(path)
     frozen = data.get("leaks") if data else None
-    if not isinstance(frozen, dict) or not any((frozen.get("unchecked") or {}).get(w) for w in WAYS):
+    if not can_recheck(frozen):
         return frozen
     part_of, order = _part_of(data)
     records = Manifest(project_dir).load()
@@ -84,37 +106,180 @@ def _recheck(project_dir: Path, path: Path) -> dict[str, Any] | None:
     return {**report, "groups": frozen.get("groups"), "rechecked": True}
 
 
-def current_leaks(project_dir: Path, path: Path) -> dict[str, Any] | None:
-    """The leak report a version shows now: the frozen one, or one made again (see :func:`_recheck`).
+def saved_path(path: Path) -> Path:
+    """File of the last report checked again of a version.
+
+    Args:
+        path: the version file (``datasets/v<N>.json``).
+
+    Returns:
+        ``datasets/leaks/v<N>.json``.
+    """
+    return path.parent / SAVED_DIR / path.name
+
+
+def _stamps(project_dir: Path, path: Path) -> list[list[int] | None]:
+    """What the check of a version reads, as it is now: the version, the images, the curation, the map.
 
     Args:
         project_dir: folder of the project.
         path: the version file.
 
     Returns:
-        The report (shared: copy it before changing it), or None for a version made before the check.
+        ``[mtime_ns, size]`` of each file (None for a file that does not exist), in a fixed order.
     """
-    paths = (
+    files = (
         path,
         Manifest(project_dir).path,
         curation_path(project_dir),
         SimilarityStore(project_dir).vectors_path,
     )
-    return cached_build(paths, partial(_recheck, project_dir, path), "version_leaks")
+    return [list(stamp) if stamp else None for stamp in map(file_stamp, files)]
+
+
+def _read_saved(path: Path) -> dict[str, Any] | None:
+    """A saved check, as written by :func:`_check_and_save`.
+
+    Args:
+        path: the file of the saved check.
+
+    Returns:
+        ``{stamps, report}``, or None when the file is missing or not a saved check.
+    """
+    data = read_json(path)
+    return data if isinstance(data, dict) and "stamps" in data and "report" in data else None
+
+
+def _check_and_save(project_dir: Path, path: Path) -> None:
+    """Check a version again and save the report with what it was made from (the body of the worker).
+
+    A version deleted, or a project moved to the trash, meanwhile is not written to.
+
+    Args:
+        project_dir: folder of the project.
+        path: the version file.
+    """
+    stamps = _stamps(project_dir, path)  # before the check: a change meanwhile makes it run again next time
+    report = _recheck(project_dir, path)
+    if path.is_file():
+        write_json(saved_path(path), {"stamps": stamps, "report": report})
+
+
+class _Worker:
+    """Checks the versions asked for in the background, one at a time, each once while it waits."""
+
+    def __init__(self) -> None:
+        """An idle worker (its thread starts with the first version asked for)."""
+        self._lock = threading.Lock()
+        self._waiting: dict[Path, Path] = {}  # version file -> project folder, in the order asked
+        self._busy: Path | None = None
+        self._idle = threading.Event()
+        self._idle.set()
+
+    def ask(self, project_dir: Path, path: Path) -> None:
+        """Queue a version, unless it is already waiting or being checked.
+
+        Args:
+            project_dir: folder of the project.
+            path: the version file.
+        """
+        with self._lock:
+            if path in self._waiting or path == self._busy:
+                return
+            self._waiting[path] = project_dir
+            if self._idle.is_set():
+                self._idle.clear()
+                threading.Thread(target=self._run, name="activelabel-leak-check", daemon=True).start()
+
+    def _run(self) -> None:
+        """Check the waiting versions until none is left."""
+        while True:
+            with self._lock:
+                if not self._waiting:
+                    self._busy = None
+                    self._idle.set()
+                    return
+                path = next(iter(self._waiting))
+                project_dir = self._waiting.pop(path)
+                self._busy = path
+            try:
+                _check_and_save(project_dir, path)
+            except Exception:  # noqa: BLE001 - one broken version must not stop the others
+                log.exception("Checking the leaks of %s again failed", path)
+
+    def wait(self, timeout: float | None = None) -> bool:
+        """Wait until no version waits or is being checked (for tests and shutdown).
+
+        Args:
+            timeout: the most seconds to wait (None: no limit).
+
+        Returns:
+            True when the worker is idle.
+        """
+        return self._idle.wait(timeout)
+
+
+_WORKER = _Worker()
+
+
+def wait_for_checks(timeout: float | None = None) -> bool:
+    """Wait for the background checks asked so far to finish (see :class:`_Worker`).
+
+    Args:
+        timeout: the most seconds to wait (None: no limit).
+
+    Returns:
+        True when no check is waiting or running.
+    """
+    return _WORKER.wait(timeout)
+
+
+def current_leaks(project_dir: Path, path: Path, frozen: Any) -> tuple[dict[str, Any] | None, bool]:
+    """The leak report a version shows now, at once, and whether a new check of it is on its way.
+
+    Args:
+        project_dir: folder of the project.
+        path: the version file.
+        frozen: the report the version was saved with.
+
+    Returns:
+        ``(report, checking)``: the last saved report (the frozen one before the first check; shared: copy
+        it before changing it), and True when the version, the images, the curation or the map changed since
+        it was saved, which queues a check in the background (see :class:`_Worker`).
+    """
+    if not can_recheck(frozen):
+        return frozen, False
+    saved = cached_read(saved_path(path), _read_saved)
+    report = saved["report"] if saved else frozen
+    if saved and saved["stamps"] == _stamps(project_dir, path):
+        return report, False
+    _WORKER.ask(project_dir, path)
+    return report, True
+
+
+def forget_saved(path: Path) -> None:
+    """Remove the saved check of a deleted version.
+
+    Args:
+        path: the version file.
+    """
+    saved_path(path).unlink(missing_ok=True)
 
 
 def with_current_leaks(summary: dict[str, Any], project_dir: Path, path: Path) -> dict[str, Any]:
     """A version summary with the leak report it shows now and the warning that goes with it.
 
     Args:
-        summary: the summary of the version (changed in place).
+        summary: the summary of the version, with the frozen ``leaks`` (changed in place).
         project_dir: folder of the project.
         path: the version file.
 
     Returns:
-        The summary; a report made again replaces ``leaks`` and the ``split_leaks`` warning.
+        The summary with ``leaks_checking`` (True while a check of it runs in the background); a report made
+        again replaces ``leaks`` and the ``split_leaks`` warning.
     """
-    report = current_leaks(project_dir, path)
+    report, checking = current_leaks(project_dir, path, summary.get("leaks"))
+    summary["leaks_checking"] = checking
     if not (isinstance(report, dict) and report.get("rechecked")):
         return summary
     summary["leaks"] = copy.deepcopy(report)

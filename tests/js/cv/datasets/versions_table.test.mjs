@@ -127,3 +127,15 @@ test('versionsTable: a version with leaks counts them in its checks, not "no war
   assert.match(badge.title, new RegExp(en['ds.warn_g_leaks'].replace('{n}', '1').replace(/[()]/g, '\\$&')));
   assert.equal(cell(1).querySelector('.ds-badge'), null);
 });
+
+test('versionsTable: while the leaks are checked again in the background the row and the card say so, not "no warnings" (#3124)', () => {
+  const { fm, env } = stepOf({ open: new Set([2]) });
+  const box = versionsTable(fm, [version(2, { leaks_checking: true }), version(1, { leaks_checking: false })], env);
+  const cell = (n) => box.querySelector(`tr[data-key="${n}"] td:nth-child(5)`);
+  assert.equal(cell(2).textContent, '…');
+  assert.equal(cell(2).firstChild.title, en['leaks.checking']);
+  assert.equal(cell(1).firstChild.title, en['ds.checks_ok']);
+  const status = box.querySelector('#ds-v2 .leak-checking');
+  assert.equal(status.textContent, en['leaks.checking']);
+  assert.equal(status.getAttribute('role'), 'status');
+});

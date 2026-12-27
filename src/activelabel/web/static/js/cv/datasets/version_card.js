@@ -582,6 +582,7 @@ export function versionDetail(step, v) {
         warns.length ? el('ul', { class: 'ds-badges ds-warns', 'aria-label': t('ds.warnings') }, ...warns) : null,
         sharedAlert(sharedVideos(v.warnings)),
         leakPanel(v.leaks, step.projectId, true),
+        v.leaks_checking ? el('p', { class: 'muted ds-help leak-checking', role: 'status' }, t('leaks.checking')) : null,   // checked again in the background (#3124)
         infoBadges.length ? el('ul', { class: 'ds-badges' }, ...infoBadges) : null,
         noTrain ? el('p', { class: 'ds-block', id: `${id}-block` }, icon('warning', 14), noTrain) : null,
         stale ? el('div', { class: 'ds-stale', role: 'status' },

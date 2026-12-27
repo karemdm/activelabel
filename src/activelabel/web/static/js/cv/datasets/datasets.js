@@ -15,6 +15,9 @@ import { normSizes, trainBlockReason } from './version_card.js';
 import { editVersionNote } from './version_note.js';
 import { versionsTable } from './versions_table.js';
 
+/** How often the list is read again while the leaks of a version are checked in the background (#3124). */
+const LEAK_POLL_MS = 3000;
+
 /**
  * What the project page gives this step.
  * @typedef {object} DatasetsPage
@@ -36,6 +39,7 @@ import { versionsTable } from './versions_table.js';
  * @property {{node: HTMLElement, mounted: boolean, [fn: string]: any}} panel What the page calls (`mount`, `refresh`, `count`, ...).
  * @property {HTMLElement} listBox Where the list of versions is drawn.
  * @property {boolean} loaded Whether the list was read at least once.
+ * @property {ReturnType<typeof setTimeout>} [leakTimer] The wait before the list is read again while leaks are checked.
  * @property {{version: number, [field: string]: any}[]} versions The versions, newest first.
  * @property {Set<number>} open The versions unfolded.
  * @property {{key: string, dir: 'ascending'|'descending'}} sort The column the table is sorted by.
@@ -142,6 +146,16 @@ async function load(state) {
   state.loaded = true;
   draw(state);
   state.renderStepper();
+  watchLeakChecks(state);
+}
+
+/** While a version's leaks are checked again in the background (#3124), reads the list again every few seconds
+ *  until every check is done; one wait at a time, and none once the step is no longer on the page.
+ *  @param {DatasetsState} state The step. */
+function watchLeakChecks(state) {
+  clearTimeout(state.leakTimer);
+  if (!state.versions.some((v) => v.leaks_checking)) return;
+  state.leakTimer = setTimeout(() => { if (state.node.isConnected) load(state); }, LEAK_POLL_MS);
 }
 
 /**
