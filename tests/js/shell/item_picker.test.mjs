@@ -83,6 +83,21 @@ test('#1701: typing searches after a pause, the arrows move and Enter picks; the
   assert.deepEqual(readRecentItems('p1').map((x) => x.id), [110]);
 });
 
+test('#3060: Enter and the arrows right after typing wait for the list of what was typed', async () => {
+  const { node, picked } = make({});
+  node.querySelector('#tp-btn').click();
+  await settle();
+  const input = node.querySelector('#tp-search');
+  input.value = 'task 11';
+  input.dispatchEvent(new Event('input'));
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));   // ignored: the list is still the old one
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+  assert.deepEqual(picked, [], 'nothing is picked from the old list');
+  await until(() => picked.length === 1, { message: 'the first match of what was typed is picked once it is listed' });
+  assert.equal(picked[0].id, 11);
+  assert.equal(node.querySelector('.ipk-pop').hidden, true);
+});
+
 test('#1701: with nothing typed the items used last come first, read again; Esc closes', async () => {
   localStorage.clear();
   rememberItem('p2', { id: 7, name: 'Old name' }, (x) => String(x.id));
