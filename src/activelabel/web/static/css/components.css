@@ -52,17 +52,30 @@ textarea { padding: var(--space-2) 10px; line-height: var(--leading-normal); }
 input[type="text"]:hover, input[type="number"]:hover, input[type="password"]:hover, input[type="url"]:hover, input[type="search"]:hover, textarea:hover, select:hover { border-color: var(--border-control-hover); }
 input[type="text"]:focus, input[type="number"]:focus, input[type="password"]:focus, input[type="url"]:focus, input[type="search"]:focus, textarea:focus, select:focus { border-color: var(--accent); }
 input:disabled, select:disabled, textarea:disabled { background-color: var(--bg-sunken); color: var(--text-disabled); border-color: var(--border-subtle); cursor: not-allowed; }
-/* checkbox and radio: the native control in the accent, at one size */
-input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); width: 16px; height: 16px; flex: none; cursor: pointer; }
+/* checkbox and radio: drawn with the tokens, at one size, so the empty box keeps the surface and a 3:1 border in both
+   themes instead of the grey fill of the native control in the dark theme; the mark is the text on the accent */
+input[type="checkbox"], input[type="radio"] { appearance: none; width: 16px; height: 16px; flex: none; position: relative; vertical-align: middle; border: 1.5px solid var(--border-control); border-radius: var(--radius-xs); background: var(--bg-surface); cursor: pointer; transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out); }
+input[type="radio"] { border-radius: 50%; }
+input[type="checkbox"]:hover, input[type="radio"]:hover { border-color: var(--border-control-hover); }
+input[type="checkbox"]:checked, input[type="checkbox"]:indeterminate, input[type="radio"]:checked { background: var(--accent); border-color: var(--accent); }
+input[type="checkbox"]::before, input[type="radio"]::before { content: ""; position: absolute; inset: 16%; background: var(--text-on-accent); transform: scale(0); transition: transform var(--dur-fast) var(--ease-out); }
+input[type="checkbox"]::before { clip-path: polygon(14% 44%, 0 62%, 42% 100%, 100% 18%, 84% 4%, 40% 70%); }
+input[type="checkbox"]:indeterminate::before { clip-path: inset(40% 0); }
+input[type="radio"]::before { inset: 26%; border-radius: 50%; }
+input[type="checkbox"]:checked::before, input[type="checkbox"]:indeterminate::before, input[type="radio"]:checked::before { transform: scale(1); }
+input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 2px; }
+input[type="checkbox"]:disabled, input[type="radio"]:disabled { background: var(--bg-sunken); border-color: var(--border-subtle); cursor: not-allowed; }
+input[type="checkbox"]:disabled:checked, input[type="radio"]:disabled:checked { background: var(--text-disabled); border-color: var(--text-disabled); }
 /* a file field: its button looks like a secondary button */
 input[type="file"] { font: inherit; font-size: var(--text-sm); color: var(--text-secondary); max-width: 100%; }
 input[type="file"]::file-selector-button { min-height: var(--control-h); margin-right: var(--space-3); padding: 0 var(--space-3); border: 1px solid var(--border-control); border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text-primary); font: inherit; font-weight: var(--weight-medium); cursor: pointer; }
 input[type="file"]::file-selector-button:hover { background: var(--bg-surface-2); border-color: var(--border-control-hover); }
 /* a switch (a checkbox with role="switch" and class="switch"): a track and a thumb */
-input[type="checkbox"].switch { appearance: none; width: 30px; height: 18px; border-radius: var(--radius-full); background: var(--border-control); position: relative; cursor: pointer; margin: 0; flex: none; transition: background var(--dur-base) var(--ease-out); }
+input[type="checkbox"].switch { appearance: none; display: inline-block; width: 30px; height: 18px; border: 0; border-radius: var(--radius-full); background: var(--border-control); position: relative; cursor: pointer; margin: 0; flex: none; transition: background var(--dur-base) var(--ease-out); }
 .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--text-on-accent); box-shadow: var(--shadow-xs); transition: transform var(--dur-base) var(--ease-out); }
 input[type="checkbox"].switch:checked { background: var(--accent); }   /* as specific as the track above, or the track stays grey when it is on (#2277) */
 .switch:checked::after { transform: translateX(12px); }
+input[type="checkbox"].switch::before { content: none; }   /* the track draws no check mark */
 /* a checkbox or a switch with its text on one line (#1689); the same look as .ds-check of the data steps */
 .check { display: flex; align-items: center; gap: var(--space-2); width: fit-content; max-width: 100%; min-height: 32px; margin: 0 0 var(--space-1); font-weight: 400; cursor: pointer; }
 .field label.check { display: flex; font-weight: 400; margin: 0 0 var(--space-1); }   /* ".field label" is a block with a bold name: a switch or a box keeps its row */
