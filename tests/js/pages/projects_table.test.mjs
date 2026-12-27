@@ -14,6 +14,7 @@ setMessages({
   'task.detection': 'Detection', 'task.regression': 'Regression', 'projects.steps_done': '{n} of {total} steps done', 'projects.all_done': 'All steps done', 'projects.pending': 'Pending: {step}',
   'projects.row_summary_other': '{n} images · {pct}% annotated · Next: {step}', 'projects.row_summary_one': '{n} image · {pct}% annotated · Next: {step}', 'projects.col_name': 'Name', 'projects.col_images': 'Images',
   'step.images': 'Images', 'step.annotations': 'Annotations', 'projects.step_done': 'done', 'projects.step_todo': 'to do', 'projects.settings': 'Settings',
+  'ps.targets_heading_one': '{n} target', 'ps.targets_heading_other': '{n} targets',
 }, 'en');
 
 const STEPS = [{ step: 'images', state: 'done' }, { step: 'annotations', state: 'todo' }];
@@ -32,7 +33,7 @@ test('#1383: annotatedOf is the count and the share of the images (0 without ima
   assert.deepEqual(annotatedOf({ counts: {} }), { n: 0, pct: 0 });
 });
 
-test('#1572: classesCell draws up to eight colour dots with their names and the total with every name, and a dash for regression', () => {
+test('#1572: classesCell draws up to eight colour dots with their names and the total with every name, and its number of targets for regression and a dash for none', () => {
   const cell = classesCell(P);
   const dots = [...cell.querySelectorAll('.pt-dots .picker-chip')];
   assert.deepEqual(dots.map((d) => d.getAttribute('title')), ['a', 'b', 'c', 'd', 'e']);
@@ -40,7 +41,11 @@ test('#1572: classesCell draws up to eight colour dots with their names and the 
   assert.equal(cell.querySelector('.pt-total').textContent, '5');
   assert.equal(cell.querySelector('.pt-total').getAttribute('title'), 'a, b, c, d, e');
   assert.equal(cell.querySelector('.sr-only').textContent, 'a, b, c, d, e', 'the names are text too: a tooltip is out of reach of keyboard and touch');
-  assert.equal(classesCell({ task: 'regression', capabilities: CAPABILITIES.regression, classes: ['age'] }), '—');
+  const targets = classesCell({ task: 'regression', capabilities: CAPABILITIES.regression, classes: ['age', 'size'] });
+  assert.equal(targets.textContent, '2 targets');
+  assert.equal(targets.getAttribute('title'), 'age, size');
+  assert.equal(classesCell({ task: 'regression', capabilities: CAPABILITIES.regression, classes: [] }), '—');
+  assert.equal(classesCell({ task: 'detection', capabilities: CAPABILITIES.detection, classes: [] }), '—');
   const names = Array.from({ length: 46 }, (_, i) => `c${i}`);
   const many = classesCell({ task: 'detection', capabilities: CAPABILITIES.detection, classes: names });
   assert.equal(many.querySelectorAll('.pt-dots .picker-chip').length, 8);
