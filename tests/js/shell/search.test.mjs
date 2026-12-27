@@ -73,6 +73,12 @@ test('a name that starts with the text comes first; accents and case do not matt
   assert.deepEqual(searchItems(PROJECTS, 'zebra', OPTIONS), []);
 });
 
+test('a project is also found by its #id and by its type, like in the list of projects', () => {
+  assert.deepEqual(searchItems(PROJECTS, '#8').map((i) => i.href), ['/projects/8']);
+  assert.deepEqual(searchItems(PROJECTS, 'detec').map((i) => i.href), ['/projects/7', '/projects/9']);
+  assert.deepEqual(searchItems(PROJECTS, '8').map((i) => i.href), []);   // a lone digit is not an id: it only matches names
+});
+
 test('Ctrl K opens the window over the page, the arrows move, Enter opens the step of the page on screen', async () => {
   const other = document.getElementById('other');
   other.focus();
