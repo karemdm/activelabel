@@ -80,7 +80,10 @@ export function columnsControl(grid) {
   range.addEventListener('input', () => { state.manual = Number(range.value); remember(state.manual); refresh(); });
   reset.addEventListener('click', () => { state.manual = null; remember(null); refresh(); range.focus(); });
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(refresh).observe(grid);
-  window.addEventListener('resize', refresh);
+  const onResize = () => {
+    if (grid.isConnected) refresh(); else window.removeEventListener('resize', onResize);   // the gallery was left: nothing to redraw
+  };
+  window.addEventListener('resize', onResize);
   refresh();
   return { node, range, refresh };
 }
