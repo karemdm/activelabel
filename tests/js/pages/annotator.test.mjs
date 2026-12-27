@@ -17,14 +17,14 @@ const { setMessages } = await import('../../../src/activelabel/web/static/js/she
 const { initAnnotator, scopeName, suggestionAt, ADVANCE_KEY, NAMES_KEY } = await import('../../../src/activelabel/web/static/js/pages/annotator.js');
 
 setMessages({
-  'annotator.state_class_is': 'Labeled as', 'annotator.state_class_none': 'No class yet. Pick one.', 'annotator.state_class_pick': 'Pick the class to confirm',
+  'annotator.state_class_is': 'Annotated as', 'annotator.state_class_none': 'No class yet. Pick one.', 'annotator.state_class_pick': 'Pick the class to confirm',
   'tasks.job_name': 'Job {n}',
   'annotator.scope_all': 'All images', 'annotator.scope_ids_one': '{n} selected image', 'annotator.scope_ids_other': '{n} selected images', 'annotator.scope_task': 'Task {n}', 'annotator.scope_job': 'Job {n}', 'annotator.done_one': '{n} labeled', 'annotator.done_other': '{n} labeled',
   'annotator.save_saved': 'Saved', 'annotator.only_types': 'Classification, detection, polygon and keypoints only.', 'annotator.only_regression': 'Set the values in Images.', 'annotator.open_images': 'Open Images', 'annotator.empty': 'This queue has no images.', 'annotator.conflict': 'Changed elsewhere.', 'annotator.conflict_named': '{name} changed elsewhere and was not saved.',
   'shapes.point_next': 'Place {name} ({n} of {total})', 'kpedit.point_n': 'Point {n}', 'shapes.poly_vertex': 'Vertex {n} of {total}', 'shapes.poly_start': 'Start a {label}',
   'annotator.announce_place': '{n} of {total}', 'annotator.announce_class': 'class {name}', 'annotator.announce_no_class': 'no class', 'app.name': 'ActiveLabel',
-  'annotator.mode_label': 'Label', 'annotator.mode_review': 'Review ({n})', 'annotator.mode': 'Mode', 'annotator.chip_review': 'Review', 'annotator.status': 'Image status', 'annotator.filter_all': 'All', 'annotator.filter_todo': 'Not labeled', 'annotator.filter_done': 'Labeled', 'annotator.filter_empty': 'No objects', 'annotator.filter_issues': 'Problems',
-  'annotator.state_done': 'Complete', 'annotator.state_todo': 'Not labeled', 'annotator.state_review_one': '{n} suggestion to review', 'annotator.state_review_other': '{n} suggestions to review', 'annotator.complete': 'Mark as complete', 'annotator.state_shapes_one': '{n} shape', 'annotator.state_shapes_other': '{n} shapes',
+  'annotator.mode_label': 'Annotate', 'annotator.mode_review': 'Review ({n})', 'annotator.mode': 'Mode', 'annotator.chip_review': 'Review', 'annotator.status': 'Image status', 'annotator.filter_all': 'All', 'annotator.filter_todo': 'Not annotated', 'annotator.filter_done': 'Annotated', 'annotator.filter_empty': 'No objects', 'annotator.filter_issues': 'Problems',
+  'annotator.state_done': 'Complete', 'annotator.state_todo': 'Not annotated', 'annotator.state_review_one': '{n} suggestion to review', 'annotator.state_review_other': '{n} suggestions to review', 'annotator.complete': 'Mark as complete', 'annotator.state_shapes_one': '{n} shape', 'annotator.state_shapes_other': '{n} shapes',
   'annotator.unsent_one': '{n} changed here, not sent to CVAT', 'annotator.unsent_other': '{n} changed here, not sent to CVAT',
 }, 'en');
 const ITEMS = ['a', 'b', 'c'].map((id) => ({ id, name: `${id}.png`, width: 40, height: 30, classes: [], labels: 0 }));
@@ -266,7 +266,7 @@ test('#1669: the strip over the image says its state; Ctrl+Enter and the last bu
   const done = root.querySelector('.annot-toolbar > .annot-complete');
   assert.equal(root.querySelector('.annot-toolbar').lastElementChild, done, 'the main action ends the row under the image');
   assert.equal(strip.dataset.state, 'todo');
-  assert.equal(strip.textContent, 'Not labeled0 shapes');
+  assert.equal(strip.textContent, 'Not annotated0 shapes');
   assert.equal(done.disabled, false);
   press('Enter', { ctrlKey: true });
   await settle();

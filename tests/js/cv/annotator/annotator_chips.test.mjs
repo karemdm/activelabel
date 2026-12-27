@@ -13,7 +13,7 @@ test('#1669: a filter chip is a toggle button, a link chip a link (or a disabled
   const row = c.chipRow({ label: 'Image status', onFilter: (id) => pressed.push(id) });
   document.body.append(row.element);
   row.update([
-    [{ id: 'todo', text: 'Not labeled', count: 3, pressed: true }, { id: 'review', text: 'Review', count: 0, href: null }, { id: 'done', text: 'Labeled', count: 1200 }],
+    [{ id: 'todo', text: 'Not annotated', count: 3, pressed: true }, { id: 'review', text: 'Review', count: 0, href: null }, { id: 'done', text: 'Annotated', count: 1200 }],
     [{ id: 'all', text: 'All', count: 1203 }, { id: 'here', text: 'Here', current: true }, { id: 'go', text: 'Go', href: '/x' }],
   ]);
   assert.equal(row.element.getAttribute('aria-label'), 'Image status');
@@ -28,7 +28,7 @@ test('#1669: a filter chip is a toggle button, a link chip a link (or a disabled
   todo.focus();
   todo.click();
   assert.deepEqual(pressed, ['todo']);
-  row.update([[{ id: 'todo', text: 'Not labeled', count: 2 }]]);
+  row.update([[{ id: 'todo', text: 'Not annotated', count: 2 }]]);
   assert.equal(document.activeElement, row.element.querySelector('[data-chip="todo"]'), 'a redraw keeps the chip in use focused');
   row.element.remove();
 });

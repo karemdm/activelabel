@@ -15,7 +15,7 @@ setMessages({
   'shapes.key_duplicate': 'Copy the shape', 'shapes.key_delete': 'Delete the shape', 'shapes.key_delete_pose': 'Delete the pose', 'annotator.duplicate_named': 'Copy (Ctrl+D)', 'annotator.delete_named': 'Delete (Delete)',
   'annotator.save_saved': 'Saved', 'annotator.save_saving': 'Saving…', 'annotator.save_failed': 'Not saved', 'annotator.retry': 'Try again',
   'annotator.done_one': '{n} of {total} labeled', 'annotator.done_other': '{n} of {total} labeled', 'annotator.back': 'Back', 'annotator.conflict': 'This image changed somewhere else.',
-  'annotator.reload': 'Reload the image', 'annotator.filter_todo': 'Not labeled', 'annotator.row_done': 'Labeled', 'annotator.row_todo': 'Not labeled', 'annotator.row_failed': 'Not saved',
+  'annotator.reload': 'Reload the image', 'annotator.filter_todo': 'Not annotated', 'annotator.row_done': 'Annotated', 'annotator.row_todo': 'Not annotated', 'annotator.row_failed': 'Not saved',
   'annotator.unsent_one': '{n} not sent', 'annotator.unsent_other': '{n} not sent', 'annotator.tab_classes': 'Classes', 'annotator.tab_info': 'Info', 'annotator.tab_shapes': 'Shapes', 'annotator.undo': 'Undo', 'annotator.redo': 'Redo', 'annotator.undo_named': 'Undo (Ctrl+Z)', 'annotator.redo_named': 'Redo (Ctrl+Shift+Z or Ctrl+Y)', 'annotator.scope': 'Queue scope',
 }, 'en');
 

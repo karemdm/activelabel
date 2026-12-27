@@ -175,8 +175,8 @@ test('#1109: the help of the share of images without detections says they fill t
   made.node.remove();
 });
 
-test('#1098: the intro and the run line agree with the number of images without annotations', async () => {
-  for (const [pool, words] of [[1, '1 image without annotations;'], [6, '6 images without annotations;']]) {
+test('#1098: the intro and the run line agree with the number of images not annotated', async () => {
+  for (const [pool, words] of [[1, '1 image not annotated;'], [6, '6 images not annotated;']]) {
     const made = block();
     await withApi({ '/active-learning': { ...OVERVIEW, pool } }, () => made.load());
     assert.ok(made.node.textContent.includes(words), words);
@@ -184,7 +184,7 @@ test('#1098: the intro and the run line agree with the number of images without 
   }
   const made = block();
   await withApi({ '/active-learning': { ...OVERVIEW, pool: 1, runs: [{ ...RUN, scored: 1 }] } }, () => made.load());
-  assert.ok(made.node.textContent.includes('of the 1 image without annotations'));
+  assert.ok(made.node.textContent.includes('of the 1 image not annotated'));
   made.node.remove();
 });
 
