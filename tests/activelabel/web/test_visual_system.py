@@ -244,7 +244,9 @@ def test_curation_histograms_fill_the_row_and_limits_show_their_state():
     """#340 items 2, 3 and alignment; #865: the thresholds fold beside the problems and show when open."""
     block = CSS[CSS.index("/* #340 (Curation)") :]
     assert re.search(r"\.hist \{ flex: 1 1 240px", block)
-    assert re.search(r"\.th-grid \.field\.inline \{[^}]*justify-content: flex-end", block)
+    # name, value and count share the rows of the grid (#2949)
+    assert re.search(r"\.th-grid \.field\.inline \{[^}]*grid-template-rows: subgrid", block)
+    assert re.search(r"\.th-grid \.field\.inline > label \{[^}]*align-self: end", block)
     # the caret every details has marks the Thresholds panel open
     assert re.search(r"\.cur-limits summary \{ display: flex", CSS)
     assert "el('details', { class: 'cur-limits', id: 'cur-limits'" in JS
