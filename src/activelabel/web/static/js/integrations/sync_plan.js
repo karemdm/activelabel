@@ -34,6 +34,7 @@ import { toastError } from '../shell/toast.js';
  * @property {string} pid The id of the comparison.
  * @property {{res: Record<string, string>, def: string|null, error: string|null, del: boolean}} st The choices made.
  * @property {any[]} tCreate Tasks to create in the tool.
+ * @property {any[]} tSkip Tasks of the scope that are not sent: an upload still open, or no images left (`reason`).
  * @property {any[]} tNew Tasks to bring here.
  * @property {any[]} tDelete Tasks to delete in the tool.
  * @property {any[]} tGone Tasks deleted in the tool, whose images are removed here (#695).
@@ -105,7 +106,7 @@ function planFacts(block, job) {
   const here = plan.only_here || {};   // "the tool wins": what exists only in this project is left alone
   return {
     block, job, plan, tool, name: toolName(tool), remote: plan.remote || {}, conflicts, only: plan.remote_only || {}, pid, st: block.states.get(pid),
-    tCreate: plan.tasks_create || [], tNew: plan.tasks_new || [], tDelete: plan.tasks_delete || [],
+    tCreate: plan.tasks_create || [], tSkip: plan.skipped_tasks || [], tNew: plan.tasks_new || [], tDelete: plan.tasks_delete || [],
     tGone: plan.tasks_removed_remote || [], /* tasks deleted in the tool: their images are removed here (#695) */
     renames, tRenamePush: renames.filter((x) => x.direction === 'push'), tRenamePull: renames.filter((x) => x.direction === 'pull'),
     cRename, pRename: plan.project_rename || null,
@@ -134,6 +135,7 @@ function buildDirections(view) {
   view.dirs = el('div', { class: 'sync-dirs' },
     dir(t('sync.push', { tool: view.name }), [
       line(t('sync.row_tasks_create'), view.tCreate.length, sub(view.tCreate, taskText)),
+      line(t('sync.row_tasks_skipped'), view.tSkip.length, sub(view.tSkip, skippedText)),
       line(t('sync.row_tasks_delete'), view.tDelete.length, el('div', null, sub(view.tDelete, (x) => x.name || `#${x.task}`), view.deleteBox)),
       view.pRename && view.pRename.direction === 'push' ? line(t('sync.row_project_rename'), 1, sub([view.pRename], renameText)) : null,
       line(t('sync.row_tasks_rename'), view.tRenamePush.length, sub(view.tRenamePush, renameText)),
@@ -368,6 +370,14 @@ function renameText(x) {
  */
 function taskText(x) {
   return [x.name, tn('sync.n_images', Number(x.images) || 0), x.job_size ? t('sync.per_job', { n: num(x.job_size) }) : null].filter(Boolean).join(' · ');
+}
+/**
+ * One task of the scope that is not sent, with why: its upload is still open, or it has no images left.
+ * @param {any} x The task (`name`, `images`, `reason`: `open` or `no_images`).
+ * @returns {string} The text.
+ */
+function skippedText(x) {
+  return t(`sync.skipped_${x.reason === 'open' ? 'open' : 'no_images'}`, { name: x.name, n: tn('sync.n_images', Number(x.images) || 0) });
 }
 /**
  * One direction of the card (to the tool or from it) with its lines; null lines are left out.
