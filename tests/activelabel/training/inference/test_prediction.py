@@ -894,3 +894,20 @@ def test_a_public_model_says_it_downloads_its_weights_until_the_first_image(tmp_
     events = prediction._PredictionEvents(store, number, progress, 3)
     events({"event": "progress", "step": 1, "steps": 3})
     assert store.get(number)["message"] == "" and store.get(number)["done"] == 1
+
+
+def test_a_canceled_run_that_predicted_an_image_keeps_the_weights_as_downloaded(tmp_path):
+    """#3184: the weights are in the cache once the first image is done, also when the run is canceled."""
+    public = get_public("owlvit_base_patch32")
+    kept = weights_cache.cache_dir(tmp_path) / "h" / "owl.safetensors"
+    kept.parent.mkdir(parents=True)
+    kept.write_bytes(b"w")
+    tmp = tmp_path / "training" / "tmp" / "job"
+    tmp.mkdir(parents=True)
+    nothing = type("Events", (), {"writer": type("Writer", (), {"totals": lambda self: {}})()})()
+    prediction._keep_weights_after_cancel(public, nothing, tmp)
+    prediction._keep_weights_after_cancel(None, None, tmp)
+    assert prediction.weights_pending(public, tmp_path) is True  # no image done: the download may be partial
+    one = type("Events", (), {"writer": type("Writer", (), {"totals": lambda self: {"images": 1}})()})()
+    prediction._keep_weights_after_cancel(public, one, tmp)
+    assert prediction.weights_pending(public, tmp_path) is False

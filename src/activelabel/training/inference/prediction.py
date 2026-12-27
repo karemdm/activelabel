@@ -189,6 +189,23 @@ def _unchanged_project(before: Any, load: Callable[[], Any]) -> Any:
     return now_project
 
 
+def _keep_weights_after_cancel(public: Any, events: _PredictionEvents | None, tmp: Path | None) -> None:
+    """Record the weights of a public model after a canceled run that already predicted an image.
+
+    The first image is done only after the download ended, so the weights are all in the cache: the next
+    run (and the form) must not say they are downloaded again (#3184).
+
+    Args:
+        public: The public model of the run (``None`` for a model trained here or an own model).
+        events: The events of the run (None when it stopped before the model ran).
+        tmp: The temporary folder of the job (``<workspace>/training/tmp/<job>``; None before it exists).
+    """
+    if tmp is None or public is None or events is None or events.writer is None:
+        return
+    if events.writer.totals():
+        weights_cache.remember_model(weights_cache.workspace_of(tmp), weights_cache.public_key(public.id))
+
+
 def _keep_written(
     runs: preannotate.PreannotationStore,
     number: int,
@@ -393,6 +410,7 @@ class Predictions(ProcessRunner):
                 weights_cache.remember_model(weights_cache.workspace_of(tmp), key)
         except Cancelled:
             _keep_written(runs, number, events, CANCELLED)
+            _keep_weights_after_cancel(predictor.public, events, tmp)
             raise  # the job ends canceled too, so Activity does not list it as done (#3098)
         except ModelNotFound as exc:
             runs.update(
