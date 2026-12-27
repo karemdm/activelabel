@@ -134,5 +134,5 @@ export function annotToolbar(query, onChange) {
   const names = { '': 'tasks.progress_all', missing: 'annot_tab.filter_missing', done: 'tasks.progress_done' };
   const progress = el('select', { id: 'annot-progress', 'aria-label': t('tasks.progress_filter'), onchange: (/** @type {Event} */ e) => onChange({ progress: /** @type {HTMLSelectElement} */ (e.target).value }) },
     ...FILTERS.map((value) => el('option', { value, selected: value === query.progress }, t(names[/** @type {'' | 'missing' | 'done'} */ (value)]))));
-  return el('div', { class: 'tasks-toolbar annot-toolbar', role: 'search' }, search, progress);
+  return el('div', { class: 'tasks-toolbar', role: 'search' }, search, progress);
 }
