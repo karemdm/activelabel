@@ -73,3 +73,15 @@ def test_a_card_kept_in_curation_lists_its_kept_problems_apart(tmp_path):
     page = [_record("kept", issues=["blurry", "dark"]), _record("other", issues=["blurry"])]
     items = query.page_items(tmp_path, Manifest(tmp_path), page, None, query.Ranks({}, {}), {})
     assert [(i["issues"], i.get("kept")) for i in items] == [(["dark"], ["blurry"]), (["blurry"], None)]
+
+
+def test_the_kept_filter_lists_the_images_kept_with_a_problem(tmp_path):
+    """#2939: the images kept as they are can be listed again, to count them as problems once more."""
+    reviewed = {"kept": ["blurry"], "fixed": ["dark"]}
+    records = [
+        _record("kept", issues=["blurry"]),
+        _record("fixed", issues=[]),
+        _record("other", issues=["blurry"]),
+    ]
+    assert [r.id for r in query.flagged(records, "all", query.KEPT, "", reviewed)] == ["kept"]
+    assert [r.id for r in query.flagged(records, "all", "any", "", reviewed)] == ["other"]
