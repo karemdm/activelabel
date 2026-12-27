@@ -36,10 +36,14 @@ export async function checkClassFolders(projectId) {
   return report && report.found ? report : null;
 }
 
-/** The card that previews the classes found in the folders and offers to use them.
- *  @param {{projectId: number|string, report: object, onApplied: () => Promise<void>|void}} options The project, the
- *    report of the check, and what to do once the classes were imported (read the project again).
- *  @returns {HTMLElement} The card. */
+/**
+ * The card that previews the classes found in the folders and offers to use them.
+ * @param {object} options What the card needs.
+ * @param {number|string} options.projectId The project.
+ * @param {Record<string, any>} options.report The report of the check.
+ * @param {() => Promise<void>|void} options.onApplied What to do once the classes were imported (read the project again).
+ * @returns {HTMLElement} The card.
+ */
 export function classFoldersCard({ projectId, report, onApplied }) {
   const rows = classRows(report);
   const counts = report.counts || {};

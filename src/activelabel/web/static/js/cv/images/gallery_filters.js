@@ -301,26 +301,43 @@ function buildFilters(filters) {
   draw(filters);
 }
 
-/** Opens or closes the panel behind the Filters button (an inline block on a phone, a drawer on a medium screen).
- *  @param {GalleryFilters} filters */
+/**
+ * Opens or closes the panel behind the Filters button (an inline block on a phone, a drawer on a medium screen).
+ * @param {GalleryFilters} filters
+ * @param {boolean} open Whether the panel is open.
+ */
 function setOpen(filters, open) {
   filters.toggle.setAttribute('aria-expanded', String(open));
   filters.panel.classList.toggle('is-open', open);
 }
-/** @param {GalleryFilters} filters */
+/**
+ * @param {GalleryFilters} filters
+ * @param {string} groupName The group of facets (`annotated`, `classes`, ...).
+ * @param {string} key The option inside the group.
+ * @returns {number|null} How many images the option would give, or null when unknown.
+ */
 function counted(filters, groupName, key) {
   return (filters.facets && filters.facets[groupName] && key in filters.facets[groupName] ? filters.facets[groupName][key] : null);
 }
-/** @param {GalleryFilters} filters */
+/**
+ * @param {GalleryFilters} filters
+ * @param {ReturnType<typeof noFilters>} next The new filters in use.
+ */
 function change(filters, next) { filters.f = next; draw(filters); filters.o.onChange(); }
-/** @param {GalleryFilters} filters */
+/**
+ * @param {GalleryFilters} filters
+ * @param {import('../map/cluster_scope.js').ScopeInfo|null|undefined} info The sizes on the similarity map, null without one.
+ */
 function setMap(filters, info) {
   filters.map = info && info.total ? info : null;
   if (scopeExists(filters.f.scope, filters.map || { total: 0, clusters: [], noise: 0 })) draw(filters);
   else change(filters, { ...filters.f, scope: ALL });
 }
-/** Takes one chip away; the chip of the cluster gives the focus back to its group (or to the Filters button).
- *  @param {GalleryFilters} filters */
+/**
+ * Takes one chip away; the chip of the cluster gives the focus back to its group (or to the Filters button).
+ * @param {GalleryFilters} filters
+ * @param {{group: string, value: *}} c The chip to take away: its group and value.
+ */
 function removeChip(filters, c) {
   change(filters, withoutValue(filters.f, c.group, c.value));
   if (c.group !== 'scope') return;

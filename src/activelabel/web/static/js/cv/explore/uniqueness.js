@@ -36,7 +36,11 @@ import { queuedText } from '../../shell/queued.js';
 
 export const SORTS = ['', 'uniqueness_desc', 'uniqueness_asc'];
 
-/** The line that says where the scoring is. */
+/**
+ * The line that says where the scoring is.
+ * @param {Record<string, any>} state The last answer of the endpoint (`status`, `phase`, `error`, ...).
+ * @returns {string} The text, empty when nothing is to be said.
+ */
 export function statusText(state) {
   if (state.status === 'queued') return queuedText(state);
   if (state.status === 'running') return tr(`uniq.phase.${state.phase || 'scoring'}`, t('uniq.phase.scoring'));
@@ -45,15 +49,23 @@ export function statusText(state) {
   return '';
 }
 
-/** The value typed in the "below" field: a number from 0 to 1, or NaN. Empty is null (no filter). */
+/**
+ * The value typed in the "below" field: a number from 0 to 1, or NaN. Empty is null (no filter).
+ * @param {string} text What is typed in the field.
+ * @returns {number|null} The value, null for an empty text, NaN for an invalid one.
+ */
 export function parseBelow(text) {
   if (!String(text).trim()) return null;
   const value = parseNumber(text);
   return Number.isFinite(value) && value >= 0 && value <= 1 ? value : NaN;
 }
 
-/** The uniqueness block. `page` gives {projectId, onChange}. Returns {node, controls, load, setMap, query}.
- *  `onChange()` is called when the grid must be asked again (a new sort or filter, or scores that appeared or went). */
+/**
+ * The uniqueness block. `page` gives {projectId, onChange}. Returns {node, controls, load, setMap, query}.
+ * `onChange()` is called when the grid must be asked again (a new sort or filter, or scores that appeared or went).
+ * @param {{projectId: number, onChange?: () => void}} page What the step gives the block.
+ * @returns {{node: HTMLElement, controls: HTMLElement, load: () => *, query: () => {sort: string, uniqueBelow: number|null}, setMap: (ready: boolean) => void, filterBelow: (value: number|null|undefined) => void}} The block's nodes and its operations.
+ */
 export function uniquenessBlock(page) {
   const block = /** @type {UniquenessBlock} */ ({
     page, projectId: page.projectId, onChange: page.onChange, state: {}, mapReady: false, sort: '', below: null, belowText: '', belowError: false, hadScores: false,
@@ -81,17 +93,28 @@ function mountBlock(block) {
   draw(block);
 }
 
-/** @param {UniquenessBlock} block The block. */
+/**
+ * @param {UniquenessBlock} block The block.
+ * @returns {boolean} Whether some images have a score.
+ */
 function hasScores(block) {
   return (block.state.scored || 0) > 0;
 } // the grid sorts and filters on the server: only the count is needed
-/** @param {UniquenessBlock} block The block. */
+/**
+ * @param {UniquenessBlock} block The block.
+ * @returns {{sort: string, uniqueBelow: number|null}} The sort and filter for the grid.
+ */
 function query(block) {
   return ({ sort: block.sort, uniqueBelow: block.below });
 }
-/** @param {UniquenessBlock} block The block. */
+/**
+ * @param {UniquenessBlock} block The block.
+ */
 function changed(block) { if (block.onChange) block.onChange(); }
-/** @param {UniquenessBlock} block The block. */
+/**
+ * @param {UniquenessBlock} block The block.
+ * @returns {Promise<boolean>} True while the job is still active (the poller goes on).
+ */
 async function read(block) {
   const was = block.state.status;
   try {
@@ -110,11 +133,18 @@ async function read(block) {
   }
   return isActiveJob(block.state);
 }
-/** @param {UniquenessBlock} block The block. */
+/**
+ * @param {UniquenessBlock} block The block.
+ * @returns {Promise<void>} Settles when the first read ends.
+ */
 function load(block) {
   return block.poller.start();
 }
-/** @param {UniquenessBlock} block The block. */
+/**
+ * @param {UniquenessBlock} block The block.
+ * @param {HTMLButtonElement} button The button that was pressed (disabled while the job starts).
+ * @returns {Promise<void>} Settles when the job was asked for.
+ */
 async function start(block, button) {
   button.disabled = true;
   try {
@@ -127,14 +157,20 @@ async function start(block, button) {
     button.disabled = false;
   }
 }
-/** @param {UniquenessBlock} block The block. */
+/**
+ * @param {UniquenessBlock} block The block.
+ * @returns {Promise<void>} Settles when the job was cancelled and the state read again.
+ */
 async function cancel(block) {
   try {
     await cancelById(block.state && block.state.job);
     load(block);
   } catch (err) { toastError(err); }
 }
-/** @param {UniquenessBlock} block The block. */
+/**
+ * @param {UniquenessBlock} block The block.
+ * @param {string} text What goes in the "below" field ('' for no filter).
+ */
 function applyBelow(block, text) {
   block.belowText = text;
   const value = parseBelow(text);

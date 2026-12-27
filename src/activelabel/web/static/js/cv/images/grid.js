@@ -14,13 +14,23 @@ import { readItem, writeItem } from '../../shell/storage.js';
 
 const SIZES = [60, 120, 240];
 
-/** A uniqueness score (0 to 1) as the person reads it: two decimals (the lightbox shows it too). */
+/**
+ * A uniqueness score (0 to 1) as the person reads it: two decimals (the lightbox shows it too).
+ * @param {number} value The score.
+ * @returns {string} The text.
+ */
 export const score = (value) => nf2.format(value);
 
 /** The most tags a card shows by name; the rest are one "+n" chip. */
 const USER_TAGS_SHOWN = 3;
 
-/** The query string of one page of the grid: `q` is what query() returns. */
+/**
+ * The query string of one page of the grid: `q` is what query() returns.
+ * @param {Record<string, any>} q The filter, the sort and the rest the grid shows.
+ * @param {number} offset The first image of the page.
+ * @param {number} limit The images of the page.
+ * @returns {URLSearchParams} The parameters of the request.
+ */
 function filterParams(q, offset, limit) {
   const params = new URLSearchParams({ status: q.status || 'active', offset: String(offset), limit: String(limit) });
   if (q.issue) params.set('issue', q.issue);
@@ -52,11 +62,22 @@ function filterParams(q, offset, limit) {
 }
 
 
-/** A regression value as people read it: up to four decimals, in the decimal sign of the language (#619). */
+/**
+ * A regression value as people read it: up to four decimals, in the decimal sign of the language (#619).
+ * @param {number} value The value.
+ * @returns {string} The text.
+ */
 export const shown = (value) => nf4.format(value);
 
-/** Accepts (`accept` true) or rejects the value a model suggested for one target of one image (#712): `img.values` and
- *  `img.suggested` are updated when the server agrees. Returns whether it did. */
+/**
+ * Accepts (`accept` true) or rejects the value a model suggested for one target of one image (#712): `img.values` and
+ * `img.suggested` are updated when the server agrees. Returns whether it did.
+ * @param {number} projectId The project.
+ * @param {*} img The image.
+ * @param {string} target The target the suggestion is for.
+ * @param {boolean} accept True to accept the suggestion, false to reject it.
+ * @returns {Promise<boolean>} Whether the server agreed.
+ */
 async function reviewValue(projectId, img, target, accept) {
   const suggestion = (img.suggested || {})[target];
   if (!suggestion) return false;
@@ -106,10 +127,17 @@ function updateCounts(cell, img) {
  * @property {boolean} leaving Whether the field was already settled (the blur that follows does nothing).
  */
 
-/** One value of a regression image on its card: a button that becomes a number field when clicked (Enter or leaving
- *  the field saves it, Escape cancels, an empty field clears the value). A value a model suggested (#712) is shown apart,
- *  with its model and buttons to accept or reject it; editing it saves the person's value. `img.values` and
- *  `img.suggested` are kept up to date. */
+/**
+ * One value of a regression image on its card: a button that becomes a number field when clicked (Enter or leaving
+ * the field saves it, Escape cancels, an empty field clears the value). A value a model suggested (#712) is shown apart,
+ * with its model and buttons to accept or reject it; editing it saves the person's value. `img.values` and
+ * `img.suggested` are kept up to date.
+ * @param {number} projectId The project.
+ * @param {*} img The image.
+ * @param {string} target The target the value is for.
+ * @param {(() => void)|undefined} saved Called after a value is saved.
+ * @returns {HTMLElement} The cell.
+ */
 function valueCell(projectId, img, target, saved) {
   /** @type {ValueCell} */
   const entry = {
@@ -121,7 +149,11 @@ function valueCell(projectId, img, target, saved) {
   return entry.cell;
 }
 
-/** @param {ValueCell} entry */
+/**
+ * Accepts or rejects the suggestion of the cell and draws the cell again.
+ * @param {ValueCell} entry
+ * @param {boolean} accept True to accept the suggestion, false to reject it.
+ */
 async function review(entry, accept) {
   if (!(await reviewValue(entry.projectId, entry.img, entry.target, accept))) return;
   show(entry);
@@ -146,7 +178,12 @@ function show(entry) {
   fill(entry.cell, el('button', { type: 'button', class: 'value-btn', title: t('grid.value_edit', { target: entry.target }), onclick: () => edit(entry) },
     el('span', { class: 'muted' }, `${entry.target} `), found == null ? el('span', { class: 'muted' }, '—') : shown(found)));
 }
-/** @param {ValueCell} entry */
+/**
+ * Saves what was typed in the field of a value.
+ * @param {ValueCell} entry
+ * @param {string} text What was typed ('' clears the value).
+ * @returns {Promise<boolean>} False when the text is not a number (the field stays open), true otherwise.
+ */
 async function save(entry, text) {
   const clear = !text.trim();
   const number = clear ? null : parseNumber(text);
@@ -189,7 +226,14 @@ function edit(entry) {
   field.select();
 }
 
-/** The values of a regression image on its card, one editable cell per target (nothing for other project types). */
+/**
+ * The values of a regression image on its card, one editable cell per target (nothing for other project types).
+ * @param {number} projectId The project.
+ * @param {*} img The image.
+ * @param {string[]|null|undefined} targets The targets of the project.
+ * @param {(() => void)|undefined} saved Called after a value is saved.
+ * @returns {HTMLElement|null} The values, or null when there is no target.
+ */
 const valueLine = (projectId, img, targets, saved) => (targets && targets.length
   ? el('span', { class: 'thumb-values' }, ...targets.map((target) => valueCell(projectId, img, target, saved)))
   : null);
@@ -300,13 +344,22 @@ function infoLine(img, project) {
  * facets)` after a page is drawn, with the number of images of the filter and its facets when the query asks (#863);
  * `decorate(card, image)` after each card is in the grid (the gallery draws the labels over it). Given the classes of
  * the project (the gallery) and the color each was given (`colors`), a card also shows its labels and a flag when it has a curation issue (#863).
- * @param {{projectId: number, query: function(): object, selectable?: boolean, onSelect?: function(*): void,
- *   onOpen?: function(object[], number, object): void, targets?: (function(): string[])|null,
- *   onValue?: function(): void, onLoad?: function(number, *): void, decorate?: function(HTMLElement, *): void,
- *   classes?: (function(): string[])|null, colors?: (function(): Record<string, string>)|null,
- *   single?: (function(): boolean)|null, quiet?: (function(): string[])|null,
- *   cardInfo?: (function(): {classes: string[], class_colors: Record<string, string>, single?: boolean})|null}} options
- *   What the grid shows and tells.
+ * @param {object} options What the grid shows and tells.
+ * @param {number} options.projectId The project.
+ * @param {() => object} options.query The filter, the sort and the rest the grid shows.
+ * @param {boolean} [options.selectable] Whether each card has a checkbox.
+ * @param {(selected: Set<string>) => void} [options.onSelect] Told the selection when it changes.
+ * @param {(items: object[], index: number, opening: object) => void} [options.onOpen] Opens an image.
+ * @param {(() => string[])|null} [options.targets] The targets of a regression project.
+ * @param {() => void} [options.onValue] Called after a value is saved.
+ * @param {(total: number, facets: *) => void} [options.onLoad] Called after a page is drawn.
+ * @param {(card: HTMLElement, img: *) => void} [options.decorate] Called for each card in the grid.
+ * @param {(() => string[])|null} [options.classes] The classes of the project.
+ * @param {(() => Record<string, string>)|null} [options.colors] The color each class was given.
+ * @param {(() => boolean)|null} [options.single] Whether each image has one class (classification).
+ * @param {(() => string[])|null} [options.quiet] The informative checks every image has, said once over the grid.
+ * @param {(() => {classes: string[], class_colors: Record<string, string>, single?: boolean})|null} [options.cardInfo] The project
+ *   of a grid that shows the class dots without the rest of the gallery's cards.
  * @returns {*} The grid: its `node`, `selected`, `reload(page)` (the first page, or the one an address names; a page past the end
  *   shows the last), `page()` and the other handles.
  */
@@ -356,20 +409,37 @@ function buildGrid(grid) {
   });
 }
 
-/** @param {ImageGrid} grid */
+/**
+ * The value on the card only when it is what the grid is about.
+ * @param {ImageGrid} grid
+ * @returns {boolean} Whether the cards show the uniqueness.
+ */
 function showUniqueness(grid) {
   return String(grid.query().sort || '').startsWith('uniqueness') || grid.query().uniqueBelow != null;
 } // the value on the card only when it is what the grid is about
-/** @param {ImageGrid} grid */
+/**
+ * The zero-shot class on the card while the grid shows one class (#624).
+ * @param {ImageGrid} grid
+ * @returns {boolean} Whether the cards show the suggested class.
+ */
 function showSuggestion(grid) {
   return !!(grid.query().zeroShot || grid.query().zeroShotDiverges);
 } // the zero-shot class on the card while the grid shows one class (#624)
-/** @param {ImageGrid} grid */
+/**
+ * Tells the owner of the grid what is selected.
+ * @param {ImageGrid} grid
+ * @returns {*} What `onSelect` returns, or undefined without one.
+ */
 function fire(grid) {
   return grid.onSelect && grid.onSelect(grid.selected);
 }
-/** Marks the card at `index` as `on`; with `range`, every card from the one marked last too.
- *  @param {ImageGrid} grid */
+/**
+ * Marks the card at `index` as `on`; with `range`, every card from the one marked last too.
+ * @param {ImageGrid} grid
+ * @param {number} index The card.
+ * @param {boolean} on True to mark it, false to unmark it.
+ * @param {boolean} range Whether to go from the card marked last.
+ */
 function pick(grid, index, on, range) {
   const cards = [...grid.list.children];
   const from = range && grid.anchor !== null ? Math.min(grid.anchor, index) : index;
@@ -386,9 +456,12 @@ function pick(grid, index, on, range) {
   grid.list.classList.toggle('selecting', grid.selected.size > 0);
   fire(grid);
 }
-/** What the lightbox needs to go on past this page: where the page is, the same filter frozen as it is now (a
- *  filter change meanwhile does not skip images), and what to do when it closes (#851).
- *  @param {ImageGrid} grid */
+/**
+ * What the lightbox needs to go on past this page: where the page is, the same filter frozen as it is now (a
+ * filter change meanwhile does not skip images), and what to do when it closes (#851).
+ * @param {ImageGrid} grid
+ * @returns {{offset: number, total: number, size: number, onClose: (shown: {position: number, id: string}) => Promise<void>, fetchPage: (offset: number) => Promise<{items: any[], total: number}>}} The opening.
+ */
 function openingAt(grid) {
   const q = grid.query();
   const pageSize = grid.size;
@@ -400,8 +473,14 @@ function openingAt(grid) {
     },
   };
 }
-/** Takes the grid to the page of the image the lightbox showed last and puts focus on its thumbnail.
- *  @param {ImageGrid} grid */
+/**
+ * Takes the grid to the page of the image the lightbox showed last and puts focus on its thumbnail.
+ * @param {ImageGrid} grid
+ * @param {object} shown The image the lightbox showed last.
+ * @param {number} shown.position Its position in the filter.
+ * @param {string} shown.id Its id.
+ * @returns {Promise<void>} Settles when the page is drawn.
+ */
 async function showAt(grid, { position, id }) {
   const target = Math.floor(position / grid.size);
   if (target !== grid.page) { grid.page = target; await load(grid, false); }
@@ -418,7 +497,13 @@ function cardState(grid, img) {
   if (grid.classes) return infoLine(img, { classes: grid.classes() || [], class_colors: grid.colors ? grid.colors() : {}, single: grid.single ? grid.single() : false });
   return grid.cardInfo ? infoLine(img, grid.cardInfo()) : null;
 }
-/** @param {ImageGrid} grid */
+/**
+ * The card of one image in the grid.
+ * @param {ImageGrid} grid
+ * @param {*} img The image.
+ * @param {number} index The place of the card on the page.
+ * @returns {HTMLElement} The card.
+ */
 function card(grid, img, index) {
   const box = grid.selectable
     ? el('label', { class: 'thumb-check' },
@@ -485,9 +570,11 @@ function userTags(img) {
     ...tags.slice(0, USER_TAGS_SHOWN).map((tag) => el('span', { class: 'tag tag-user', translate: 'no', title: tag }, tag)),
     tags.length > USER_TAGS_SHOWN ? el('span', { class: 'tag tag-user', title: tags.join(', ') }, `+${num(tags.length - USER_TAGS_SHOWN)}`) : null);
 }
-/** The line over the grid ("1–60 of 1,100"), in the language and number format of the page, with the informative
- *  checks every image has, said once here instead of on each card (#2292).
- *  @param {ImageGrid} grid */
+/**
+ * The line over the grid ("1â€“60 of 1,100"), in the language and number format of the page, with the informative
+ * checks every image has, said once here instead of on each card (#2292).
+ * @param {ImageGrid} grid
+ */
 function drawInfo(grid) {
   const from = grid.page * grid.size + 1;
   const quiet = grid.items.length && grid.quiet ? grid.quiet() : [];
@@ -496,7 +583,10 @@ function drawInfo(grid) {
     : (grid.query().emptyText || t('grid.empty'));
   grid.info.textContent = quiet.length ? `${range} · ${t('grid.everywhere', { names: quiet.map((i) => t('cur.chip_info', { name: issueName(i) })).join(', ') })}` : range;
 }
-/** @param {ImageGrid} grid */
+/**
+ * Draws the pager: the page buttons and the size of the page.
+ * @param {ImageGrid} grid
+ */
 function renderPager(grid) {
   const pages = Math.max(1, Math.ceil(grid.total / grid.size));
   const go = (p) => { if (p >= 0 && p < pages && p !== grid.page) { grid.page = p; load(grid, false); grid.node.scrollIntoView({ block: 'start' }); } };
@@ -524,7 +614,13 @@ function renderPager(grid) {
       btn('›', grid.page + 1, { disabled: grid.page >= pages - 1, aria: t('grid.next') })) : el('span'),
     grid.total > SIZES[0] ? el('label', { class: 'pager-size' }, t('grid.per_page'), sizeSelect) : el('span'));
 }
-/** @param {ImageGrid} grid */
+/**
+ * Reads a page of the filter and draws its cards.
+ * @param {ImageGrid} grid
+ * @param {boolean} reset Whether to start again: the selection is cleared and `page` is shown.
+ * @param {number} [page] The page to show when resetting.
+ * @returns {Promise<void>} Settles when the page is drawn.
+ */
 async function load(grid, reset, page = 0) {
   const mine = ++grid.token;
   if (reset) { grid.page = page; grid.selected.clear(); fire(grid); }
@@ -555,9 +651,12 @@ async function load(grid, reset, page = 0) {
   renderPager(grid);
   if (grid.onLoad) grid.onLoad(grid.total, grid.facets);
 }
-/** Ids of every image of the current filter, in one request that answers only the ids (#855); null when the
- *  filter changed while it was on its way, so the selection of an old filter is never applied.
- *  @param {ImageGrid} grid */
+/**
+ * Ids of every image of the current filter, in one request that answers only the ids (#855); null when the
+ * filter changed while it was on its way, so the selection of an old filter is never applied.
+ * @param {ImageGrid} grid
+ * @returns {Promise<string[]|null>} The ids, or null.
+ */
 async function allIds(grid) {
   const mine = grid.token;
   const params = filterParams(grid.query(), 0, 1);
@@ -565,7 +664,11 @@ async function allIds(grid) {
   const data = await api('GET', `/projects/${grid.projectId}/images?${params}`);
   return mine === grid.token ? (data.ids || []) : null;
 }
-/** @param {ImageGrid} grid */
+/**
+ * Marks exactly these images.
+ * @param {ImageGrid} grid
+ * @param {string[]} ids The ids to mark.
+ */
 function setSelected(grid, ids) {
   grid.selected.clear();
   ids.forEach((id) => grid.selected.add(id));
