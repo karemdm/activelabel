@@ -3865,6 +3865,7 @@
   "sim.regroup.groups": "Clusters",
   "sim.regroup.min_size": "Smallest cluster",
   "sim.regroup.noise_hint": "Images in no cluster of at least this many images are shown as \"No cluster\".",
+  "sim.regroup.none_found": "No cluster has at least {min} images: regroup with a smaller \"Smallest cluster\", or choose \"Number of clusters\".",
   "sim.regroup.groups_invalid": "Type a whole number of clusters from 2 to {max}.",
   "sim.regroup.groups_range": "From 2 to {max}.",
   "sim.regroup.min_size_invalid": "Type a whole number of images, at least {min}.",
