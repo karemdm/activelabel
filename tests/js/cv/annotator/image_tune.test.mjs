@@ -56,3 +56,22 @@ test('the panel filters only the target, shows a badge while adjusted, and the b
   assert.deepEqual(opened, [true, false]);
   assert.deepEqual(adjusted, [false, true, false]);
 });
+
+test('#3109: closed with Esc or with its X, the panel gives the focus back to the button that opened it', () => {
+  localStorage.clear();
+  const panel = tune.createImageTune({ projectId: 8, target: document.createElement('div') });
+  const opener = document.createElement('button');
+  document.body.append(opener, panel.element);
+  opener.focus();
+  panel.toggle();
+  assert.equal(document.activeElement.id, 'annot-tune-brightness');
+  document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.equal(panel.isOpen(), false);
+  assert.equal(document.activeElement, opener, 'Esc');
+  opener.focus();
+  panel.toggle();
+  panel.element.querySelector('.tune-bar button').click();
+  assert.equal(document.activeElement, opener, 'the X');
+  opener.remove();
+  panel.element.remove();
+});

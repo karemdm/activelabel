@@ -98,14 +98,18 @@ function apply(s, tune) {
 }
 
 /**
- * Opens or closes the panel.
+ * Opens or closes the panel. Closed with the focus inside, it gives the focus back to where it was when the panel
+ * opened, the button of the toolbar (#3109).
  * @param {object} s The state of the panel.
  * @param {boolean} open True to open.
  */
 function setOpen(s, open) {
+  const inside = s.element.contains(document.activeElement);
+  if (open && !inside) s.from = document.activeElement;
   s.element.hidden = !open;
   s.onToggle(open);
   if (open) s.inputs.brightness.focus();
+  else if (inside && s.from instanceof HTMLElement && s.from.isConnected) s.from.focus();
 }
 
 /**

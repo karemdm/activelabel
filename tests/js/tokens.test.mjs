@@ -61,6 +61,16 @@ const contrast = (a, b) => {
   return (hi + 0.05) / (lo + 0.05);
 };
 
+test('every var() without a fallback in the style sheets names a property some sheet or script sets (--text-base was none, #3109)', () => {
+  const all = files(STATIC);
+  const css = all.filter((f) => f.endsWith('.css')).map((f) => [f, readFileSync(f, 'utf8')]);
+  const scripts = all.filter((f) => f.endsWith('.js')).map((f) => readFileSync(f, 'utf8')).join('\n');
+  const defined = new Set(css.flatMap(([, text]) => [...text.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1])));
+  const missing = css.flatMap(([f, text]) => [...text.matchAll(/var\((--[\w-]+)\s*\)/g)]
+    .filter((m) => !defined.has(m[1]) && !scripts.includes(m[1])).map((m) => `${relative(STATIC, f)}: ${m[1]}`));
+  assert.deepEqual(missing, []);
+});
+
 test('the class palette has 12 colours with 3:1 contrast on the surface and canvas of each theme', () => {
   const grounds = { light: [hexOf('gray-0'), hexOf('gray-50')], dark: [hexOf('gray-900'), hexOf('gray-950')] };
   for (let i = 1; i <= 12; i += 1) {
