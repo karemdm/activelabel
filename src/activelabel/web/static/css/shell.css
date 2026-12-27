@@ -82,6 +82,10 @@ code { font-family: var(--font-sans); font-size: 0.9em; word-break: break-all; }
 .crumbs ol > li:not(:last-child) { flex: none; max-width: 40%; }
 .crumbs ol > li + li::before { content: "›"; margin-right: 6px; color: var(--text-tertiary); }
 .crumbs a { display: inline-flex; align-items: center; min-height: 24px; color: inherit; text-decoration: none; }   /* a 24px target (WCAG 2.5.8) */
+.crumbs ol > li:not(.crumb-switch) { display: flex; align-items: center; }   /* the separator and the text share the width: an inline link wider than it made the ellipsis replace all of it (#2948) */
+.crumbs ol > li::before { flex: none; }
+.crumbs ol > li > a, .crumbs ol > li > span { min-width: 0; max-width: 100%; }
+.crumb-text, .crumbs ol > li > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }   /* a long project name is cut with an ellipsis (#2948) */
 .crumbs a:hover { color: var(--text-primary); text-decoration: underline; }
 .crumbs [aria-current] { color: var(--text-primary); font-weight: var(--weight-medium); }
 /* the activity indicator (#1389): an icon button of the top bar with the count of jobs, a pulse while one runs and a dot after a failure */

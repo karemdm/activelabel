@@ -47,5 +47,5 @@ export function setCrumbs(crumbs, nav = document.getElementById('crumbs')) {
   const last = crumbs.length - 1;
   fill(nav, el('ol', null, ...crumbs.map((c, i) => el('li', { class: c.switcher ? 'crumb-switch' : null },
     c.switcher ? projectSwitcher(c.switcher)
-      : i === last || !c.href ? el('span', { 'aria-current': i === last ? 'page' : null }, c.label) : el('a', { href: c.href }, c.label)))));
+      : i === last || !c.href ? el('span', { 'aria-current': i === last ? 'page' : null }, c.label) : el('a', { href: c.href, title: c.label }, el('span', { class: 'crumb-text' }, c.label))))));
 }
