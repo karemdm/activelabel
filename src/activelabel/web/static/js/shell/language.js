@@ -4,8 +4,7 @@
  * new language, so filters, selection, scroll, open dialogs and running jobs stay as they are. When the texts cannot
  * be fetched, the page reloads in the language (the old behavior). */
 import { api } from './api.js';
-import { el } from './dom.js';
-import { I18N, LOCALE, setMessages, t } from './i18n.js';
+import { I18N, LOCALE, setMessages } from './i18n.js';
 import { makeTranslator, retranslate } from './retranslate.js';
 
 /** The event the document gets after the language changed (`detail.language`), for a screen that draws its own text. */
@@ -118,17 +117,4 @@ export function initLanguage(root = document) {
       switchLanguage(link.getAttribute('data-lang') || 'en');
     });
   }
-}
-
-/**
- * The language switch for a screen that has no header (the annotator): the same links as the header's, which change
- * the language in place, so the image, the scope and the drawing stay.
- * @returns {HTMLElement} The switch.
- */
-export function languageSwitch() {
-  const now = (document.documentElement.lang || 'en').slice(0, 2);
-  const box = el('div', { class: 'lang-switch', role: 'group', 'aria-label': t('nav.language') },
-    ...Object.keys(LOCALES).sort().map((code) => el('a', { href: `?lang=${code}`, hreflang: code, lang: code, 'data-lang': code, 'aria-current': code === now ? 'true' : null }, code.toUpperCase())));
-  initLanguage(box);
-  return box;
 }
