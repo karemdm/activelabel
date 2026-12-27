@@ -58,6 +58,7 @@ import { can, targetsOf } from '../../shell/capabilities.js';
  * @property {number} mapTotal The images on the similarity map.
  * @property {*} exploreCard The card that leads to the map.
  * @property {HTMLElement} excludedNote The note shown when every image is excluded.
+ * @property {boolean} [popstateBound] Whether the listener of the browser's Forward is set (once per step).
  * @property {HTMLElement} excludedLink The button of the view controls that opens the Excluded tab while some images are (it
  *   takes a place that already exists, so excluding the first image moves nothing).
  * @property {any[]} versions The dataset versions, newest first.
@@ -311,7 +312,14 @@ function wirePanel(step) {  /* a project without images opens on its tasks, wher
     loadMap(step);
     const reading = Promise.allSettled([loadTasks(step), step.grid.reload(shown.page)]);   // the step shows a skeleton until both answered (#1103)
     reading.then(() => openFromLink(step));   // once the page of the grid is there, the window can turn through it
-    window.addEventListener('popstate', () => { if (step.grid.node.isConnected && !lightboxIsOpen() && window.location.hash.startsWith('#images')) openFromLink(step); });   // Forward onto an image of the address
+    if (!step.popstateBound) {   // once per step, however many times it is reloaded
+      step.popstateBound = true;
+      const onPop = () => {
+        if (!step.grid.node.isConnected) { window.removeEventListener('popstate', onPop); return; }   // the gallery was left
+        if (!lightboxIsOpen() && window.location.hash.startsWith('#images')) openFromLink(step);   // Forward onto an image of the address
+      };
+      window.addEventListener('popstate', onPop);
+    }
     reading.then(() => openAsked(step));
     return reading;
   };

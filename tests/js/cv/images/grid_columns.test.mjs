@@ -84,3 +84,24 @@ test('a grid too narrow for more than the fewest columns has no slider, and a sa
   assert.ok(wide.classList.contains('has-cols'));
   localStorage.clear();
 });
+
+test('the resize listener follows the window while the gallery is on screen and is removed once it is left', () => {
+  localStorage.clear();
+  let width = 1011;
+  const grid = document.createElement('div');
+  grid.getBoundingClientRect = () => ({ width });
+  document.body.append(grid);
+  const control = columnsControl(grid);
+  assert.equal(control.range.value, '8');
+  width = 1331;
+  window.dispatchEvent(new window.Event('resize'));
+  assert.equal(control.range.value, '10', 'on screen: the window resize redraws it');
+  grid.remove();
+  width = 500;
+  window.dispatchEvent(new window.Event('resize'));
+  assert.equal(control.range.value, '10', 'left: nothing is redrawn');
+  document.body.append(grid);
+  window.dispatchEvent(new window.Event('resize'));
+  assert.equal(control.range.value, '10', 'and the listener is gone for good');
+  grid.remove();
+});
