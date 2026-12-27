@@ -187,7 +187,7 @@ export function noiseCount(points) {
  * points, compute}: `points()` gives the points of the map (`{ids, xy, group}`), for the compact map of the step
  * (#865); `compute(button)` starts a map as its own button does (the class pairs offer it, #969), with the model `wanted` preselected when given (#1741).
  * @param {SimilarityPage} page What the Curation step gives the block.
- * @returns {{node: HTMLElement, load: () => *, ready: () => boolean, points: () => {ids: string[], xy: number[][], group: number[]}, compute: (button: HTMLElement, wanted?: string) => Promise<void>, refresh: () => void, drawing: () => boolean, cancelDraw: () => void, selected: () => boolean, clearSelection: () => void, selectIds: (ids: string[]) => number}} The block's section and its operations.
+ * @returns {{node: HTMLElement, load: () => *, ready: () => boolean, points: () => {ids: string[], xy: number[][], group: number[]}, compute: (button: HTMLElement, wanted?: string) => Promise<void>, refresh: () => void, busy: () => boolean, status: () => string, drawing: () => boolean, cancelDraw: () => void, selected: () => boolean, clearSelection: () => void, selectIds: (ids: string[]) => number}} The block's section and its operations.
  */
 export function similarityBlock(page) {
   const project = (page.ctx && page.ctx.project) || {};
@@ -223,7 +223,7 @@ export function similarityBlock(page) {
     loadFn: () => load(block), hasMapFn: () => hasMap(block), mapPointsFn: () => mapPoints(block),
   });
   mountBlock(block);
-  return { node: block.node, load: block.loadFn, ready: block.hasMapFn, points: block.mapPointsFn, compute: (button, wanted) => { if (wanted) block.picked = wanted; return start(block, button); }, refresh: () => showMap(block), drawing: () => block.drawTool.active(), cancelDraw: () => block.drawTool.cancel(), selected: () => !!liveSelection(block), clearSelection: () => clearSelection(block), selectIds: (ids) => selectIds(block, ids) };
+  return { node: block.node, load: block.loadFn, ready: block.hasMapFn, points: block.mapPointsFn, compute: (button, wanted) => { if (wanted) block.picked = wanted; return start(block, button); }, refresh: () => showMap(block), busy: () => isActiveJob(block.state) || isActiveJob(block.cluster), status: () => statusText(block.state) || clusterStatusText(block.cluster), drawing: () => block.drawTool.active(), cancelDraw: () => block.drawTool.cancel(), selected: () => !!liveSelection(block), clearSelection: () => clearSelection(block), selectIds: (ids) => selectIds(block, ids) };
 }
 
 /**

@@ -21,6 +21,7 @@ import { scopeBar, withTask } from './curation_scope.js';
 import { tagFilter } from './curation_tag.js';
 import { exclude, excludeSuggested, openFiftyOne, pullExclusions, remove, restore } from './curation_actions.js';
 import { api } from '../../shell/api.js';
+import { poll } from '../../shell/poll.js';
 import { confirmDialog, once } from '../../shell/dialogs.js';
 import { add, el, fill, icon, redraw } from '../../shell/dom.js';
 import { num, t, tn, tr } from '../../shell/i18n.js';
@@ -91,6 +92,7 @@ const SETTLE_MS = 600;
  * @property {HTMLElement} tabs The Active and Excluded tabs.
  * @property {number} filterTotal The images of the filter now shown.
  * @property {boolean} mapHooked Whether the map preview follows the map.
+ * @property {ReturnType<typeof poll>|null} mapFollow Reads the map again while it is computed and Explore is closed (its own reads stop then).
  * @property {() => Promise<void>} after Reads the project and the step again after a change.
  * @property {() => void} draw Draws the step again.
  * @property {ReturnType<typeof selectionLine>} selLine The selection line.
@@ -144,6 +146,7 @@ export function curationPanel(page) {
     tabs: el('div', { class: 'tabs', role: 'group', 'aria-label': t('cur.view') }),
     filterTotal: 0, // the images of the filter now shown
     mapHooked: false,
+    mapFollow: null,
     after: () => after(state),
     draw: () => draw(state),
   }));
@@ -164,7 +167,8 @@ function buildParts(state) {
     projectId: state.projectId, onChange: () => load(state), classification: () => !state.ctx.project || can(state.ctx.project, 'single_class'),
     task: () => (state.ctx.project ? state.ctx.project.task : ''),
     mapReady: () => { const map = exploreOf(state); return map && map.mapRead() ? map.mapReady() : null; },
-    compute: (button) => { const map = exploreOf(state); if (map) map.compute(button); },
+    mapStatus: () => { const map = exploreOf(state); return map && map.mapRead() && map.mapBusy() ? map.mapStatus() || t('sim.phase.environment') : ''; },
+    compute: async (button) => { const map = exploreOf(state); if (map) { await map.compute(button); followMap(state, map); } },
   });
 }
 
@@ -366,6 +370,18 @@ async function loadMap(state) {
   if (!map) return;
   if (!state.mapHooked) { state.mapHooked = true; map.onMap(() => { drawToolbar(state); state.labelCheck.refresh(); }); }
   try { await map.loadMap(); } finally { drawToolbar(state); state.labelCheck.refresh(); }
+  followMap(state, map);
+}
+/**
+ * Follows a map being computed while Explore is closed (#2930: the label check said "Not computed yet" all along):
+ * reads it again every 2 s until it is done; each read redraws the preview and the label check through `onMap`.
+ * @param {CurationState} state The step.
+ * @param {*} map The Explore panel.
+ */
+function followMap(state, map) {
+  if (!map.mapBusy() || (state.mapFollow && state.mapFollow.running)) return;
+  state.mapFollow = poll(async () => { await map.loadMap(true); return map.mapBusy(); }, { every: 2000, node: state.labelCheck.node });
+  state.mapFollow.start(2000);
 }
 /** @param {CurationState} state The step. */
 function draw(state) {
