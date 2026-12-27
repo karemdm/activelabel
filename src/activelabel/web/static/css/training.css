@@ -559,6 +559,7 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 @media (max-width: 1279px) { .pre-table .dt-secondary { display: none; } }
 /* Next images (active learning, #149): the form takes the width of its fields, the scores sit under the names */
 .al-form { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.al-form input[type="number"] { max-width: 12rem; }   /* a count of images, not a box as wide as the column of a select */
 .al-result { margin-top: var(--space-4); }
 .al-score { font-size: var(--text-xs); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .al-delta.up { color: var(--success-text); }
