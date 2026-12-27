@@ -1,5 +1,5 @@
 // @ts-check
-/* "Suggest by neighbors" in the menu of the annotator (#1427): the unlabelled images of the queue get the class of
+/* "Suggest by neighbors" in the menu of the annotator (#1427): the unlabeled images of the queue get the class of
  * their most similar labeled images as a pre-annotation with a confidence (POST .../suggest/neighbours, which reads
  * the embeddings of the similarity map and computes nothing else). The suggestions are never labels: they wait in
  * "Review". Without a similarity map, or with fewer than 5 labeled images in two classes, the server refuses and the

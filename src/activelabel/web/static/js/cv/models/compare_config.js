@@ -87,7 +87,7 @@ export function configDiff(cols, fieldsOf) {
  * @param {function(object): (number|string|null|undefined)} p.foldOf The fold (`null` for a version without folds,
  *   `'all'` or the fold index).
  * @param {(function(number): number)|null} [p.staleOf] How many images of a version were added, removed, excluded,
- *   restored or relabelled after it was made (null: not known).
+ *   restored or relabeled after it was made (null: not known).
  * @returns {{versions: number[], folds: Array<number|string|null>, stale: {version: number, n: number}[]}} The
  *   versions when there is more than one, the folds when one version is used with more than one fold, and the
  *   versions changed after they were made; all empty when the data is the same.

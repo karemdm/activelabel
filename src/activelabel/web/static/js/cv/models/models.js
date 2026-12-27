@@ -153,7 +153,7 @@ function assemblePanel(state) {
 }
 
 /**
- * The catalogue's name of a model, in the one style of every screen (#668); a public or own model keeps its own.
+ * The catalog's name of a model, in the one style of every screen (#668); a public or own model keeps its own.
  * @param {ModelsState} state The panel's state.
  * @param {any} m The model.
  * @returns {string} Its name.

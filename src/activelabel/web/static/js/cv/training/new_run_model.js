@@ -86,7 +86,7 @@ export function drawStart(state) {
   if (!m.supports_pretrained) state.st.start = 'scratch';
   for (const [s, input] of Object.entries(state.startInputs)) {
     input.checked = state.st.start === s;
-    state.startLabels[s].hidden = s !== 'scratch' && !m.supports_pretrained;   // not offered, rather than greyed out
+    state.startLabels[s].hidden = s !== 'scratch' && !m.supports_pretrained;   // not offered, rather than grayed out
   }
   state.startHelp.textContent = m.supports_pretrained ? startHelpText(m, state.st.start) : t('tr.start_scratch_only');
 }
@@ -170,7 +170,7 @@ export function changesLine(model, notes) {
  */
 export function drawModel(state, sizeOnly = false) {
   const m = state.modelNow();
-  /* the catalogue's own note is English: the screen says it by family, in the interface language */
+  /* the catalog's own note is English: the screen says it by family, in the interface language */
   drawModelNote(state, m);
   const notes = carryValues(state, state.shownModel);
   if (!m.metrics.includes(state.st.metric)) {   // a metric the person chose stays while the new model has it

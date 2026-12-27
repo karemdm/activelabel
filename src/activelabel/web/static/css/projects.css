@@ -30,7 +30,7 @@
 .project-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: var(--space-4); }
 .project-grid > li { min-width: 0; }
 /* a project card: a cover of three images (a neutral well until they come), the type on it, the name as the link
-   of the whole card, three numbers in mono, the six steps in the colour of the type, and the next step */
+   of the whole card, three numbers in mono, the six steps in the color of the type, and the next step */
 .project-card { position: relative; display: flex; flex-direction: column; height: 100%; padding: 0; color: var(--text-primary); transition: box-shadow var(--dur-base) var(--ease-out), border-color var(--dur-base); }
 .project-card:hover { border-color: var(--task, var(--accent)); box-shadow: var(--shadow-md); }
 .project-card:focus-within { border-color: var(--task, var(--accent)); }
@@ -64,7 +64,7 @@
 /* badge: 20 px, radius 4, neutral; the type badge is the round chip of a task type */
 .badge { display: inline-flex; align-items: center; gap: 5px; min-height: 20px; padding: 0 7px; border-radius: var(--radius-xs); background: var(--bg-sunken); color: var(--text-secondary); border: 1px solid var(--border-subtle); font-size: var(--text-xs); font-weight: var(--weight-semibold); white-space: nowrap; }
 /* the type badge: the icon in the task color and the name in the text color, on a soft tint of the task
-   colour (never the colour alone; a type colour is not text, so the name keeps AA contrast) */
+   color (never the color alone; a type color is not text, so the name keeps AA contrast) */
 .task-badge { min-height: 22px; padding: 0 8px; border-radius: var(--radius-full); font-weight: var(--weight-medium); background: var(--task-soft, var(--accent-soft)); color: var(--text-primary); border-color: color-mix(in srgb, var(--task, var(--accent)) 35%, var(--bg-surface)); }
 .task-badge .icon { color: var(--task, var(--accent)); }
 .facts { margin: var(--space-3) 0 0; display: grid; gap: 0.35rem; }

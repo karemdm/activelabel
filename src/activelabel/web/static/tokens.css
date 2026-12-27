@@ -1,13 +1,13 @@
 /* activelabel design tokens: the "Instrument" visual (docs/design/instrument/tokens.css and direction.md).
 
-   This file is the only place with colour values: tests/js/tokens.test.mjs fails on a hex colour anywhere
+   This file is the only place with color values: tests/js/tokens.test.mjs fails on a hex color anywhere
    else under static/. Three layers:
-     1. primitives: raw scales (graphite greys, the Iris accent, status hues, the categorical palette);
+     1. primitives: raw scales (graphite grays, the Iris accent, status hues, the categorical palette);
      2. semantic roles: what the screens use (--bg-*, --text-*, --border-*, --accent*, status, --series-*,
-        --type-*); a rule never uses a primitive colour directly;
-     3. app tokens: class and group colours, marks on a photo, layout.
+        --type-*); a rule never uses a primitive color directly;
+     3. app tokens: class and group colors, marks on a photo, layout.
 
-   Light and dark: every colour role is light-dark(light, dark). The theme switch sets data-theme on <html>,
+   Light and dark: every color role is light-dark(light, dark). The theme switch sets data-theme on <html>,
    which fixes color-scheme and so picks one side; without it the system preference decides.
    Contrast of the role pairs is checked by tests/activelabel/web/test_contrast.py.
 
@@ -24,7 +24,7 @@
    widths of the design. */
 
 :root {
-  /* ---------- primitives: cool "graphite" greys ---------- */
+  /* ---------- primitives: cool "graphite" grays ---------- */
   --gray-0: #ffffff;
   --gray-25: #fafbfc;
   --gray-50: #f4f5f8;
@@ -64,7 +64,7 @@
   --amber-600: #b26b00; --amber-400: #f0b43b; --amber-50: #fff5e0; --amber-950: #2e2208;
   --red-600: #d42f3d;   --red-400: #ff6b72;   --red-50: #ffeced;   --red-950: #33121a;
 
-  /* categorical palette of classes and series: 12 colours, fixed order, each >= 3:1 on --bg-surface and --bg-canvas in
+  /* categorical palette of classes and series: 12 colors, fixed order, each >= 3:1 on --bg-surface and --bg-canvas in
      its own theme; --cat-N-dark is the variant for a dark ground in both themes (the annotation canvas) */
   --cat-1-dark: #5a9bf0;
   --cat-2-dark: #f2844a;
@@ -217,14 +217,14 @@
   --chart-seq-2: light-dark(var(--iris-300), #3a3aa0);
   --chart-seq-3: light-dark(var(--iris-500), var(--iris-500));
   --chart-seq-4: light-dark(var(--iris-700), var(--iris-300));
-  --heat-0: light-dark(#000080, #000080);   /* the colours the server paints a heat map with, in both themes */
-  --heat-1: light-dark(#0000ff, #0000ff);   /* the colours the server paints a heat map with, in both themes */
-  --heat-2: light-dark(#00ffff, #00ffff);   /* the colours the server paints a heat map with, in both themes */
-  --heat-3: light-dark(#ffff00, #ffff00);   /* the colours the server paints a heat map with, in both themes */
-  --heat-4: light-dark(#ff0000, #ff0000);   /* the colours the server paints a heat map with, in both themes */
-  --heat-5: light-dark(#800000, #800000);   /* the colours the server paints a heat map with, in both themes */
+  --heat-0: light-dark(#000080, #000080);   /* the colors the server paints a heat map with, in both themes */
+  --heat-1: light-dark(#0000ff, #0000ff);
+  --heat-2: light-dark(#00ffff, #00ffff);
+  --heat-3: light-dark(#ffff00, #ffff00);
+  --heat-4: light-dark(#ff0000, #ff0000);
+  --heat-5: light-dark(#800000, #800000);
 
-  /* annotation type: the identity of a project (a square and the name, never the colour alone); one per
+  /* annotation type: the identity of a project (a square and the name, never the color alone); one per
      task type of TASKS (cv/names.js), apart from each other (CIELAB, test_contrast.py) */
   --type-detection: light-dark(#257de0, #4b9bf0);
   --type-segmentation: light-dark(#00a383, #1cc39f);
@@ -239,7 +239,7 @@
   --group-5: var(--series-5); --group-6: var(--series-6); --group-7: var(--series-7); --group-8: var(--series-8);
   --group-9: var(--cat-9); --group-10: var(--cat-10); --group-11: var(--cat-11); --group-12: var(--cat-12);   /* clusters only (#1739) */
   --group-none: var(--text-tertiary);   /* images the map left without a group (HDBSCAN noise): neutral */
-  /* classes of a project (cv/viewer_labels.js): the 12 colours of the palette by place in the class list; the
+  /* classes of a project (cv/viewer_labels.js): the 12 colors of the palette by place in the class list; the
      13th class reuses the first and its chip turns round. --class-ring is the inner edge of a chip. */
   --cls-1: var(--cat-1);
   --cls-2: var(--cat-2);
