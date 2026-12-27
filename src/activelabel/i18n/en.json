@@ -2581,6 +2581,8 @@
   "bulk.had_other_one": "{n} already has another class",
   "bulk.had_other_other": "{n} already have another class",
   "bulk.preview_none": "Nothing to change: the images already have this class.",
+  "bulk.class_images_one": "{n} image",
+  "bulk.class_images_other": "{n} images",
   "bulk.n_objects_one": "{n} object",
   "bulk.n_objects_other": "{n} objects",
   "bulk.in_images_one": "in {n} image",

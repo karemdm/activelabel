@@ -6,7 +6,7 @@
 import { api } from '../../shell/api.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { num, t, tn, tr } from '../../shell/i18n.js';
-import { classPicker, readClassCounts } from '../../shell/class_picker.js';
+import { classPicker, readClassCounts, readClassTotals } from '../../shell/class_picker.js';
 import { onLanguage } from '../../shell/language.js';
 import { closeToast, toast, toastError } from '../../shell/toast.js';
 import { can } from '../../shell/capabilities.js';
@@ -118,10 +118,15 @@ export function bulkClassBar(o) {
     preview: el('span', { class: 'muted bulk-preview', id: 'bulk-preview', 'aria-live': 'polite' }),
     notice: el('div', { class: 'bulk-notice', hidden: true }),
   };
+  let totals = /** @type {Promise<{images: Record<string, number>, objects: Record<string, number>}>} */ (Promise.resolve({ images: {}, objects: {} }));
+  const shapes = () => !can(o.project(), 'single_class');   // with shapes an image may hold many objects of a class
   bar.pick = classPicker({
     id: 'bulk-class', projectId: o.projectId, label: t('bulk.class'), emptyText: t('bulk.pick'),
     classes: () => { const p = o.project(); return p ? p.classes : []; },
-    counts: () => { const p = o.project(); return readClassCounts(o.projectId, can(p, 'single_class')); },
+    // the same number as the class filter of the gallery: images; the objects follow as secondary information (#2988)
+    counts: () => { if (!shapes()) return readClassCounts(o.projectId, true); totals = readClassTotals(o.projectId); return totals.then((c) => c.images); },
+    also: () => (shapes() ? totals.then((c) => c.objects) : Promise.resolve({})),
+    metaText: (images, objects) => `${tn('bulk.class_images', images, { n: num(images) })} · ${tn('bulk.n_objects', objects, { n: num(objects) })}`,
     onPick: () => update(bar),
   });
   bar.apply.addEventListener('click', () => applyClass(bar));
