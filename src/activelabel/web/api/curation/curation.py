@@ -52,6 +52,13 @@ class Keep(Body):
     image: str
 
 
+class Review(Body):
+    """Body of POST /projects/{id}/curation/review."""
+
+    ids: list[str]
+    kept: bool = True
+
+
 def _scope(state: AppState, project_id: int, task: int | None) -> set[str] | None:
     """The images of the task a Curation request is limited to (#2422).
 
@@ -286,6 +293,43 @@ def keep_image(
         raise ApiError(400, exc.code, str(exc), **exc.params) from exc
     issues.flag_issues(manifest, curation_record.load_thresholds(project_dir))
     return _curation(state, project_id, task)
+
+
+@router.post("/projects/{project_id}/curation/review")
+def review_images(
+    project_id: int, body: Review, task: int | None = None, state: AppState = STATE
+) -> dict[str, Any]:
+    """Keep flagged images as they are (``kept``), or count their problems again (``kept`` false) (#2939).
+
+    A kept image is a reviewed one: its current problems stop counting in the summary, the filters and the
+    steps of the project, so the curation is done when every flagged image was kept or excluded. A problem
+    the image gets later counts again. Images with no problem are ignored.
+
+    Args:
+        project_id: Id of the project.
+        body: The image ids and whether they are kept.
+        task: Return the summary of this task only (#2422).
+        state: The shared state of the application.
+
+    Returns:
+        The curation summary (see :func:`_curation`) and ``changed``, the images kept or counted again.
+    """
+    project_dir = state.store.dir(project_id)
+    records = state.manifest(project_id).all_readonly()
+    wanted = set(body.ids)
+    reviewed = dict(curation_record.load_reviewed(project_dir))
+    changed = 0
+    for record in records:
+        if record.id not in wanted:
+            continue
+        problems = [i for i in record.issues if i not in curation_record.INFORMATIVE]
+        if not body.kept:
+            changed += reviewed.pop(record.id, None) is not None
+        elif problems and record.status == ACTIVE and reviewed.get(record.id) != problems:
+            reviewed[record.id] = problems
+            changed += 1
+    curation_record.save_reviewed(project_dir, reviewed)
+    return {**_curation(state, project_id, task), "changed": changed}
 
 
 @router.get("/projects/{project_id}/summary")

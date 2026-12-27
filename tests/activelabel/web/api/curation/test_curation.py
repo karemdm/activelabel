@@ -274,6 +274,34 @@ def test_keeping_another_image_swaps_the_group_and_stays_after_a_new_analysis(tm
     assert client.get("/api/projects/1/curation").json()["duplicate_groups"][0]["kept"] == other
 
 
+def test_a_flagged_image_kept_by_a_person_stops_counting_as_a_problem_until_undone(tmp_path):
+    """Kept images are reviewed: every count, filter and step of the project agrees (#2939)."""
+    client, state, (first, second, alone) = duplicate_project(tmp_path)
+    flagged = [r.id for r in state.manifest(1).all() if "near_duplicate" in r.issues]
+    assert len(flagged) == 1
+    before = client.get("/api/projects/1/curation").json()
+    assert (before["flagged"], before["kept"], before["issues"]["near_duplicate"]) == (1, 0, 1)
+    assert client.get("/api/projects/1").json()["counts"]["with_issues"] == 1
+    review = "/api/projects/1/curation/review"
+    kept = client.post(review, json={"ids": [*flagged, alone]}).json()
+    assert (kept["changed"], kept["flagged"], kept["kept"], kept["issues"]["near_duplicate"]) == (1, 0, 1, 0)
+    assert client.get("/api/projects/1").json()["counts"]["with_issues"] == 0
+    listed = client.get("/api/projects/1/images", params={"issue": "any", "limit": 10}).json()
+    assert listed["total"] == 0
+    assert client.get("/api/projects/1/images", params={"issue": "near_duplicate"}).json()["total"] == 0
+    assert client.post(review, json={"ids": flagged}).json()["changed"] == 0
+    assert client.get("/api/projects/1/curation/suggested").json()["kinds"]["near_duplicate"] == []
+    assert "near_duplicate" in state.manifest(1).get(flagged[0]).issues  # the analysis is not changed
+    undone = client.post(review, json={"ids": flagged, "kept": False}).json()
+    assert (undone["changed"], undone["flagged"], undone["kept"]) == (1, 1, 0)
+    assert client.get("/api/projects/1/images", params={"issue": "any"}).json()["total"] == 1
+
+
+def test_keeping_images_of_an_unknown_project_is_a_404(tmp_path):
+    client, _ = setup_project(tmp_path)
+    assert client.post("/api/projects/9/curation/review", json={"ids": []}).status_code == 404
+
+
 def test_keeping_an_image_that_cannot_be_kept_says_why(tmp_path):
     client, state, (first, second, alone) = duplicate_project(tmp_path)
     keep = "/api/projects/1/curation/keep"

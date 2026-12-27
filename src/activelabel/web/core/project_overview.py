@@ -7,7 +7,7 @@ from typing import Any
 
 from activelabel.core.constants import ACTIVE
 from activelabel.core.storage import PROJECT_FILE
-from activelabel.images.curation_record import INFORMATIVE, has_problem
+from activelabel.images.curation_record import INFORMATIVE, has_problem, load_reviewed, open_issues
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.labels.model import load_annotations_readonly
 from activelabel.preannotate.run import annotated_ids, empty_ids, image_state
@@ -17,7 +17,7 @@ from activelabel.workspace.projects import Project
 from activelabel.workspace.tasks_store import TaskStore
 
 #: The files the overview is made from: when none of them changed, the summary kept is still right.
-_SOURCES = (PROJECT_FILE, "images.json", "annotations.json", "tasks.json", "origin.json")
+_SOURCES = (PROJECT_FILE, "images.json", "annotations.json", "tasks.json", "origin.json", "curation.json")
 
 #: The overviews already made, by project folder, with the signature of the files they came from.
 _KEPT: dict[Path, tuple[tuple[tuple[int, int] | None, ...], dict[str, Any]]] = {}
@@ -112,7 +112,8 @@ def project_overview(state: AppState, project: Project) -> dict[str, Any]:
     empty = empty_ids(images_map, ids)
     preannotated = {i for i in ids if image_state(images_map, i) == "pre"}
     measured = [r for r in active if r.metrics]
-    with_issues = [r for r in active if has_problem(r.issues)]  # informative checks are not problems
+    reviewed = load_reviewed(project_dir)  # a problem a person kept no longer counts (#2939)
+    with_issues = [r for r in active if has_problem(open_issues(r, reviewed))]  # informative checks are not
     if not measured:
         curation = "not_analyzed"
     elif len(measured) < len(active):

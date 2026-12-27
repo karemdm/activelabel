@@ -3,12 +3,12 @@
  * FiftyOne view of the problems. Each one asks the step to read itself again when it is done. */
 import { askExclusion, excludeIds, excludeWithUndo } from '../images/bulk_exclude.js';
 import { api, errorParams } from '../../shell/api.js';
-import { confirmDialog } from '../../shell/dialogs.js';
+import { confirmDialog, once } from '../../shell/dialogs.js';
 import { el } from '../../shell/dom.js';
 import { fiftyoneError, sayFiftyoneMissing } from '../../shell/features.js';
 import { num, t, tn } from '../../shell/i18n.js';
 import { dropTab, reserveTab } from '../../shell/newtab.js';
-import { closeToastsWith, toast, toastError } from '../../shell/toast.js';
+import { closeToast, closeToastsWith, toast, toastError } from '../../shell/toast.js';
 import { withTask } from './curation_scope.js';
 
 /** @typedef {import('./curation.js').CurationState} CurationState */
@@ -47,6 +47,28 @@ export async function excludeSuggested(state) {
  */
 export async function exclude(state) {
   await excludeIds({ projectId: state.projectId, ids: [...state.grid.selected], reason: state.issue || 'manual', done: () => state.after(), extra: viewExcluded(state), text: 'cur.excluded_n' });
+}
+/**
+ * Keeps the flagged images selected in the grid as they are (#2939): they are reviewed, so they no longer count
+ * as problems; the toast can undo it.
+ * @param {CurationState} state The step.
+ */
+export async function keep(state) {
+  const ids = [...state.grid.selected];
+  const url = withTask(`/projects/${state.projectId}/curation/review`, state.task);
+  try {
+    const r = await api('POST', url, { json: { ids, kept: true } });
+    const n = (r && r.changed) || 0;
+    if (!n) { toast(t('cur.kept_none'), 'info', 5000); return; }
+    const undo = el('button', { type: 'button', class: 'btn small', 'data-act': 'undo-keep', onclick: once(async (button) => {
+      closeToast(button);
+      try { await api('POST', url, { json: { ids, kept: false } }); } catch (err) { toastError(err); }
+      await state.after();
+    }) }, t('bulk.undo'));
+    toast(el('span', null, tn('cur.kept_n', n, { n: num(n) }), ' ', undo), 'success', 12000);
+    state.grid.setSelected([]);
+    await state.after();
+  } catch (err) { toastError(err); }
 }
 /**
  * Restores the images selected in the Excluded tab.

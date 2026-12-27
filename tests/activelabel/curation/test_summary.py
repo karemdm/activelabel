@@ -42,11 +42,11 @@ def record(image_id, *issues):
 
 
 def test_suggest_exclusions_is_conservative():
-    assert _suggestion_kind(record("a", NEAR_DUPLICATE), set()) == NEAR_DUPLICATE
-    assert _suggestion_kind(record("a", NEAR_DUPLICATE), {"a"}) == EXACT_DUPLICATE
-    assert _suggestion_kind(record("b", BLURRY, DARK), set()) == BLURRY
-    assert _suggestion_kind(record("c", BLURRY), set()) is None  # blur alone is left to the person
-    assert _suggestion_kind(record("d", DARK), set()) is None
+    assert _suggestion_kind(record("a", NEAR_DUPLICATE), set(), {}) == NEAR_DUPLICATE
+    assert _suggestion_kind(record("a", NEAR_DUPLICATE), {"a"}, {}) == EXACT_DUPLICATE
+    assert _suggestion_kind(record("b", BLURRY, DARK), set(), {}) == BLURRY
+    assert _suggestion_kind(record("c", BLURRY), set(), {}) is None  # blur alone is left to the person
+    assert _suggestion_kind(record("d", DARK), set(), {}) is None
 
 
 def test_suggest_exclusions_skips_excluded_images(tmp_path):
