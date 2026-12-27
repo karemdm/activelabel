@@ -307,7 +307,7 @@ def make_optimizer(spec: dict[str, Any], model: Any, torch: Any) -> Any:
     return torch.optim.AdamW(groups, **kwargs)
 
 
-def train_epoch(model: Any, loader: Any, stepper: Any, device: str, torch: Any, on_step: Any = None) -> float:
+def train_epoch(model: Any, loader: Any, stepper: Any, device: str, on_step: Any = None) -> float:
     """One training pass; returns the mean of the summed model losses per image batch.
 
     Args:
@@ -316,7 +316,6 @@ def train_epoch(model: Any, loader: Any, stepper: Any, device: str, torch: Any, 
         stepper: The training steps (``scheduling.Stepper``: optimizer, schedule, mixed precision, gradient
             accumulation).
         device: Torch device name.
-        torch: The torch module.
         on_step: Called with ``(step, steps)`` after each batch (optional).
 
     Returns:
@@ -602,9 +601,7 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
     for epoch in range(ran + 1, epochs + 1):
         started = time.monotonic()
         model.train()
-        train_loss = train_epoch(
-            model, train_loader, stepper, device, torch, partial(report_step, epoch, epochs)
-        )
+        train_loss = train_epoch(model, train_loader, stepper, device, partial(report_step, epoch, epochs))
         scores = evaluate(scored, val_loader, spec, device, torch)
         schedule.end_epoch(scores[metric])
         ran = epoch

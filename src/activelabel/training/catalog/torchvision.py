@@ -343,7 +343,7 @@ def regressor(classifier: ModelSpec) -> ModelSpec:
 
     Regression models have ids of their own (``reg_<id of the classifier>``): a catalog entry has one kind
     of task, which decides its worker, metrics and parameters. Their augmentation starts at ``none`` (#2846):
-    every preset changes some targets (a flip changes position and direction, colour changes brightness),
+    every preset changes some targets (a flip changes position and direction, color changes brightness),
     so a target only changes when the person training chooses it.
 
     Args:

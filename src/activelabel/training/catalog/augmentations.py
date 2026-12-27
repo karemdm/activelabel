@@ -26,7 +26,7 @@ LEVELS = (*PRESETS_NAMES, CUSTOM)
 CLASSIFICATION = ("classification",)
 OBJECTS = ("detection", "instance", "keypoints", "semantic")
 #: Regression (#619) has no crop (it can cut what is counted), no mixing of images and no erasing. The other
-#: techniques can still change a target (a flip its position or direction, colour its brightness): the
+#: techniques can still change a target (a flip its position or direction, color its brightness): the
 #: regression models start at ``none`` and the form says what each one changes (#2846).
 REGRESSION = ("regression",)
 ALL_KINDS = CLASSIFICATION + OBJECTS + REGRESSION
@@ -175,7 +175,7 @@ TECHNIQUES: tuple[Technique, ...] = (
         (
             _p("brightness", 0.2, 0.0, 1.0, "Brightness change, up to this share."),
             _p("contrast", 0.2, 0.0, 1.0, "Contrast change, up to this share."),
-            _p("saturation", 0.2, 0.0, 1.0, "Colour saturation change, up to this share."),
+            _p("saturation", 0.2, 0.0, 1.0, "Color saturation change, up to this share."),
             _p("hue", 0.0, 0.0, 0.5, "Hue shift, up to this share of the color wheel."),
         ),
         "Changes brightness, contrast, saturation and hue at random.",
@@ -262,7 +262,7 @@ _SEMANTIC_PRESETS: dict[str, list[tuple[str, dict[str, Any]]]] = {
         ("color_jitter", {"brightness": 0.4, "contrast": 0.4, "saturation": 0.4}),
     ],
 }
-#: Regression (#619): flips, then colour, rotation and blur; each one changes some kinds of target (#2846).
+#: Regression (#619): flips, then color, rotation and blur; each one changes some kinds of target (#2846).
 _REG_PRESETS: dict[str, list[tuple[str, dict[str, Any]]]] = {
     "none": [],
     "light": [("hflip", {})],

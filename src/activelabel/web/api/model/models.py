@@ -597,21 +597,22 @@ def delete_model(
     store = _store(state, project_id)
     if not (body and body.confirm):
         raise ApiError(400, "confirm_required", "Confirm the deletion of this model.")
-    if _in_use(state, project_id, number):
-        raise ApiError(
-            409,
-            "model_in_use",
-            "A pre-annotation, an evaluation, heat maps or a batch prediction with this model is queued or "
-            "running: wait for it to end.",
-        )
-    try:
-        store.delete(number)
-    except ModelError as error:
-        raise ApiError(409, error.code, message_of(error), **error.params) from None
-    except OSError:  # a file still in use (Windows): nothing was removed from the list
-        raise ApiError(
-            409, "model_file_in_use", "A file of this model is in use: try again in a moment."
-        ) from None
+    with state.starting(project_id):  # the check and the deletion are one step against a job being queued
+        if _in_use(state, project_id, number):
+            raise ApiError(
+                409,
+                "model_in_use",
+                "A pre-annotation, an evaluation, heat maps or a batch prediction with this model is queued "
+                "or running: wait for it to end.",
+            )
+        try:
+            store.delete(number)
+        except ModelError as error:
+            raise ApiError(409, error.code, message_of(error), **error.params) from None
+        except OSError:  # a file still in use (Windows): nothing was removed from the list
+            raise ApiError(
+                409, "model_file_in_use", "A file of this model is in use: try again in a moment."
+            ) from None
     project_dir = state.store.dir(project_id)
     evaluation_job.forget(project_dir, project_id, number)  # its entry, fields, run and view (#611)
     gradcam.forget(project_dir, number)  # its heat maps, when the last ones are its own

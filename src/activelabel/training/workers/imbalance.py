@@ -44,7 +44,7 @@ def message(sampling: str) -> str:
     """
     return (
         f"Sampling '{sampling}' and inverse class weights are both on: the rare classes are drawn more often "
-        "and also weigh more in the loss, so they are favoured twice and the model leans towards them. "
+        "and also weigh more in the loss, so they are favored twice and the model leans towards them. "
         "Keep one of the two unless this is meant."
     )
 

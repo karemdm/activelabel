@@ -95,7 +95,7 @@ def check_staged(
         raise ApiError(
             400,
             "annotation_format_unknown",
-            "The annotation format was not recognised. Supported: COCO JSON, YOLO txt (with data.yaml or "
+            "The annotation format was not recognized. Supported: COCO JSON, YOLO txt (with data.yaml or "
             "classes.txt), Pascal VOC XML, CVAT for images or video XML, MOT txt and CSV or JSON values for "
             "regression.",
         )

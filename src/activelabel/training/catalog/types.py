@@ -10,7 +10,6 @@ from activelabel.core.errors import CodedError
 from activelabel.labels.tasks import TILE_KINDS
 from activelabel.training.environment.packages import HF_PACKAGES, TORCH_PACKAGES
 
-FAMILIES = ("torchvision", "timm", "smp", "transformers", "ultralytics")
 STARTS = ("transfer", "finetune", "scratch")
 #: How a photo becomes the square input of the network (see ``workers/options.py``).
 RESIZE_POLICIES = ("stretch", "letterbox", "center_crop")

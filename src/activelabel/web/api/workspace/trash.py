@@ -81,12 +81,14 @@ def restore_project(
 
 
 @router.delete("/trash/{copy_id}")
-def delete_for_good(copy_id: str, body: ConfirmDelete, state: AppState = STATE) -> dict[str, Any]:
+def delete_for_good(
+    copy_id: str, body: ConfirmDelete | None = None, state: AppState = STATE
+) -> dict[str, Any]:
     """Delete a project of the trash for good, with its FiftyOne dataset (needs ``{"confirm": true}``).
 
     Args:
         copy_id: The copy in the trash.
-        body: The confirmation.
+        body: The confirmation (without it, 400 ``confirm_required``).
         state: The shared state of the application.
 
     Returns:
@@ -95,17 +97,17 @@ def delete_for_good(copy_id: str, body: ConfirmDelete, state: AppState = STATE) 
     Raises:
         ApiError: 400 ``confirm_required``; 404 ``trash_copy_not_found``.
     """
-    if not body.confirm:
+    if not (body and body.confirm):
         raise ApiError(400, "confirm_required", "Confirm that the project is deleted for good.")
     return {"deleted": _delete_copy(state, copy_id)}
 
 
 @router.delete("/trash")
-def empty_trash(body: ConfirmDelete, state: AppState = STATE) -> dict[str, Any]:
+def empty_trash(body: ConfirmDelete | None = None, state: AppState = STATE) -> dict[str, Any]:
     """Delete every project of the trash for good (needs ``{"confirm": true}``).
 
     Args:
-        body: The confirmation.
+        body: The confirmation (without it, 400 ``confirm_required``).
         state: The shared state of the application.
 
     Returns:
@@ -114,7 +116,7 @@ def empty_trash(body: ConfirmDelete, state: AppState = STATE) -> dict[str, Any]:
     Raises:
         ApiError: 400 ``confirm_required``.
     """
-    if not body.confirm:
+    if not (body and body.confirm):
         raise ApiError(400, "confirm_required", "Confirm that the trash is emptied.")
     deleted = []
     for item in project_trash.list_trash(state.store, sizes=False):

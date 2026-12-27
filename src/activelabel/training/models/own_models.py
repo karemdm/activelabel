@@ -75,7 +75,7 @@ class OwnModelError(CodedError):
 
 
 def check_hub_id(hub: str) -> str:
-    """A Hugging Face Hub id (``organisation/name``).
+    """A Hugging Face Hub id (``organization/name``).
 
     Args:
         hub: the id typed by the person.
@@ -145,7 +145,7 @@ def architecture(model_id: str, kind: str) -> ModelSpec:
     if spec is None or spec.family not in CHECKPOINT_FAMILIES or spec.task_kind != kind:
         raise OwnModelError(
             "own_model_architecture",
-            "Choose an architecture of the catalogue (torchvision, timm or segmentation-models-pytorch) "
+            "Choose an architecture of the catalog (torchvision, timm or segmentation-models-pytorch) "
             "of this kind of task.",
             model=model_id,
         )

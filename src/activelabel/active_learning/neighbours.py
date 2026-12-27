@@ -1,4 +1,4 @@
-"""Suggest the class of unlabelled images from their labeled neighbors (#1427).
+"""Suggest the class of unlabeled images from their labeled neighbors (#1427).
 
 Served by ``POST /projects/{id}/suggest/neighbours``.
 For a classification project with a similarity map: every image of the scope that has no label gets one
@@ -113,7 +113,7 @@ def vote(
 
 
 def suggest(store: ProjectStore, project_id: int, scope_ids: list[str]) -> Suggested:
-    """Write a suggestion on every unlabelled image of a scope.
+    """Write a suggestion on every unlabeled image of a scope.
 
     Args:
         store: the project store.
@@ -150,7 +150,7 @@ def suggest(store: ProjectStore, project_id: int, scope_ids: list[str]) -> Sugge
             counts = ", ".join(f"{c} {n}" for c, n in short.items()) or "0"
             raise CodedError(
                 "neighbours_few_examples",
-                f"Each class needs {MIN_PER_CLASS} labelled images ({counts}).",
+                f"Each class needs {MIN_PER_CLASS} labeled images ({counts}).",
                 needed=MIN_PER_CLASS,
                 counts=counts,
             )

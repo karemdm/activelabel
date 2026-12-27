@@ -338,7 +338,7 @@ def load_network(spec: dict[str, Any], checkpoint: dict[str, Any]) -> Any:
         ValueError: the weights do not match the network.
     """
     worker = importlib.import_module(spec["worker"])
-    # a transformers detector trained before ``imagenet_input`` was recorded had ImageNet-normalised input
+    # a transformers detector trained before ``imagenet_input`` was recorded had ImageNet-normalized input
     imagenet = checkpoint.get("imagenet_input", True)
     build = {
         **spec["build"],

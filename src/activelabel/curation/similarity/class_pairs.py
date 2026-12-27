@@ -6,7 +6,7 @@ such image (cosine distance of the normalized embeddings, a block of rows at a t
 :func:`~activelabel.images.similarity_index.near_pairs` does). Two measures per pair of classes A and B:
 
 - the neighbor share: the fraction of the images of A whose nearest image is one of B (and of B whose
-  nearest is one of A), which says how often a nearest-neighbour classifier would answer the other class;
+  nearest is one of A), which says how often a nearest-neighbor classifier would answer the other class;
 - the centroid similarity: the cosine of the mean embeddings of A and B.
 
 The border of a pair are its images whose nearest image is in the other class, most similar first (#1740):

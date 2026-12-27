@@ -1,5 +1,6 @@
 """app"""
 
+import re
 import socket
 import threading
 from functools import partial
@@ -20,13 +21,17 @@ def test_launch_app_returns_url(tmp_path, project):
     """A free port of its own (#525): a fixed one may hold the App of another test run or a leftover one."""
     manifest = build(tmp_path, 1)
     dataset = push.sync_dataset(project, manifest, None)
-    port = free_port()
+    first = free_port()
     try:
-        url = app.launch_app(dataset, "curation - dark", port=port)
+        url = app.launch_app(dataset, "curation - dark", port=first)
+        # the port can be taken between free_port() and the launch (another test's mongod, a leftover): the
+        # App then answers on one of the next ones, and the URL names that one
+        used = int(re.fullmatch(r"http://localhost:(\d+)/.*", url).group(1))
+        assert first <= used < first + app.PORT_TRIES
         slug = "curation-dark"  # FiftyOne's slug of the view name
-        assert url == f"http://localhost:{port}/datasets/{dataset.name}?view={slug}"
+        assert url == f"http://localhost:{used}/datasets/{dataset.name}?view={slug}"
         assert dataset.has_workspace("ActiveLabel: distribuições")  # the charts workspace (#623)
-        assert app.launch_app(dataset, None, port=port) == f"http://localhost:{port}/datasets/{dataset.name}"
+        assert app.launch_app(dataset, None, port=first) == f"http://localhost:{used}/datasets/{dataset.name}"
     finally:
         if app._session is not None:
             app._drop_session(app._session)

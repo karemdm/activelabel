@@ -72,7 +72,7 @@ STD = (0.229, 0.224, 0.225)
 
 
 class ClassToken(torch.nn.Module):
-    """A DINOv2 network that answers with its class token (the layer-normalised summary of the image)."""
+    """A DINOv2 network that answers with its class token (the layer-normalized summary of the image)."""
 
     def __init__(self, network: Any) -> None:
         """Wrap a ``transformers`` DINOv2 network.

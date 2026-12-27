@@ -7,7 +7,7 @@ ticked, and deletes the ticked ones in one go. Outside the image window it works
 the App.
 
 The pre-annotations of a saved model are in ``predictions`` (#701), drawn next to ``ground_truth`` with their
-confidence; they are moved, resized or relabelled with the mouse like any label. *Aceitar pré-anotações*
+confidence; they are moved, resized or relabeled with the mouse like any label. *Aceitar pré-anotações*
 (a button in the image window's toolbar, and *Aceitar pré-anotações da vista* in the grid's toolbar) moves
 pre-annotations to ``ground_truth``: the ones selected, those of the image shown or those of every image of
 the view, at or above a minimum confidence, and can discard the others of those images.

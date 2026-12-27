@@ -183,7 +183,7 @@ class CvatUpload(CvatBase):
             ToolError: CVAT did not register an image or changed the order of the images.
         """
         if video is not None:
-            return self._fill_from_video(api, tid, video, job_size, batch, ids, specs, skeletons, attrs)
+            return self._fill_from_video(api, tid, video, batch, ids, specs, skeletons, attrs)
         names: dict[str, str] = {}  # image id -> file name in CVAT (unique inside the task)
         for rec, _, _ in batch:
             name = rec.name if rec.name not in names.values() else f"{rec.id}_{Path(rec.name).name}"
@@ -251,7 +251,6 @@ class CvatUpload(CvatBase):
         api: Api,
         tid: Any,
         video: tuple[Path, dict[str, Any]],
-        job_size: int | None,
         batch: list[tuple[ImageRecord, Path, list[Label]]],
         ids: dict[str, int],
         specs: dict[int, int] | None = None,
@@ -264,7 +263,6 @@ class CvatUpload(CvatBase):
             api: The REST client.
             tid: The CVAT task id.
             video: The video file and its selection ``{start, stop, step[, name]}`` (video frame indices).
-            job_size: Frames per job (``segment_size``); None for a single job.
             batch: For each image its record, the file (not used here) and its labels (relative 0..1).
             ids: CVAT label id of each class name.
             specs: Id of the :data:`VISIBILITY` attribute of each CVAT label that has one.

@@ -247,7 +247,7 @@ def _usable_model(state: AppState, project_id: int, number: int) -> tuple[dict[s
         raise ApiError(
             400,
             "model_not_in_catalogue",
-            "This model is not in the catalogue of this version of ActiveLabel.",
+            "This model is not in the catalog of this version of ActiveLabel.",
         )
     if info and info.get("blocker"):
         raise ApiError(

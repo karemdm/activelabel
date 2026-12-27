@@ -285,7 +285,7 @@ def similarity_marks(
 def confusable_classes(project_id: int, state: AppState = STATE) -> dict[str, Any]:
     """The pairs of classes the embeddings of the map mix up the most (#969), classification only.
 
-    Worked out from the saved embeddings on each call (no job: a nearest-neighbour search of the active
+    Worked out from the saved embeddings on each call (no job: a nearest-neighbor search of the active
     images, a block of rows at a time).
 
     Args:
