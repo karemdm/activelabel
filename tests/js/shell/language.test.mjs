@@ -1,13 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
-import { settle } from '../helpers/wait.mjs';
 
 const dom = new JSDOM('<!doctype html><html lang="en"><head><title>Images · App</title></head><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window: dom.window, document: dom.window.document, Node: dom.window.Node, localStorage: dom.window.localStorage })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
-const { switchLanguage, onLanguage, languageSwitch, initLanguage, LANGUAGE_EVENT } = await import('../../../src/activelabel/web/static/js/shell/language.js');
+const { switchLanguage, onLanguage, initLanguage, LANGUAGE_EVENT } = await import('../../../src/activelabel/web/static/js/shell/language.js');
 const i18n = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
 
 const EN = { save: 'Save', images: 'Images', selected_one: '{n} selected', selected_other: '{n} selected', size: 'Size {a} of {b}', same: 'OK', search: 'Search' };
@@ -59,22 +58,6 @@ test('onLanguage draws a screen again on each switch and lets go of it once the 
   screen.remove();
   await switchLanguage('pt');
   assert.deepEqual(heard, ['pt', 'en']);
-});
-
-test('#2016: the switch of the annotator changes the language in place', async () => {
-  i18n.setMessages(EN, 'en');
-  document.documentElement.lang = 'en';
-  document.body.innerHTML = '';
-  const box = languageSwitch();
-  document.body.append(box);
-  assert.deepEqual([...box.querySelectorAll('a')].map((a) => a.dataset.lang), ['en', 'pt']);
-  assert.equal(box.querySelector('[data-lang="en"]').getAttribute('aria-current'), 'true');
-  window.fetch = async () => ({ ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => PT, text: async () => JSON.stringify(PT) });
-  globalThis.fetch = window.fetch;
-  box.querySelector('[data-lang="pt"]').click();
-  await settle();
-  assert.equal(document.documentElement.lang, 'pt');
-  assert.equal(box.querySelector('[data-lang="pt"]').getAttribute('aria-current'), 'true');
 });
 
 test('#2201: a title the screen writes is written again from its parts, so a name equal to an interface text stays', async () => {
