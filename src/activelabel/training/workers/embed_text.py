@@ -24,12 +24,13 @@ import numpy as np
 import torch
 
 try:
-    from activelabel.training.workers import common, image_text, options, parent_watch
+    from activelabel.training.workers import common, image_text, options, parent_watch, run_failures
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
     import common  # type: ignore[no-redef]
     import image_text  # type: ignore[no-redef]
     import options  # type: ignore[no-redef]
     import parent_watch  # type: ignore[no-redef]
+    import run_failures  # type: ignore[no-redef]
 
 emit = common.emit  # one definition for every worker; a test replaces ``emit`` on the worker's own module
 
@@ -82,7 +83,9 @@ def main(argv: list[str]) -> int:
         spec = json.loads(Path(argv[1]).read_text(encoding="utf-8"))
         totals = embed_texts(spec)
     except Exception as exc:  # noqa: BLE001 - reported to ActiveLabel as an event
-        emit("error", message=str(exc) or type(exc).__name__)
+        # the code lets the interface say it in its language (a download without internet)
+        failure = run_failures.coded(exc, run_failures.MODEL_DOWNLOAD_FAILED)
+        emit("error", message=str(exc) or type(exc).__name__, **failure)
         print(traceback.format_exc(), file=sys.stderr, flush=True)
         return 1
     emit("done", results=totals)

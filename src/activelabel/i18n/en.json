@@ -3537,6 +3537,7 @@
   "error.train_env_no_space": "Not enough free disk space to install the training packages: about {need} MB are needed and {free} MB are free. Free some space or move the workspace to another disk. Help: https://github.com/karemdm/activelabel/blob/main/docs/TROUBLESHOOTING.md",
   "error.train_package_missing": "A package is missing from the training environment: {package}. Train again: missing packages are installed before the training starts. If the error comes back, remove the environment in Settings › Components and train again.",
   "tr.build_mismatch": "An NVIDIA GPU was found but PyTorch is installed for the CPU: the next training replaces it with the GPU build (a download of several GB).",
+  "error.model_download_failed": "Could not download the model weights (no internet connection, or the server refused): check the connection and try again.",
   "error.weights_download_failed": "Could not download the pretrained weights (no internet connection, or the server refused): check the connection and try again, or train from scratch. Help: https://github.com/karemdm/activelabel/blob/main/docs/TROUBLESHOOTING.md",
   "error.run_not_resumable": "Only a failed or canceled run can be resumed.",
   "error.run_not_active": "This run is neither queued nor running: there is nothing to cancel.",

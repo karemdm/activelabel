@@ -1,4 +1,5 @@
 import json
+import urllib.error
 
 import numpy as np
 import pytest
@@ -56,3 +57,16 @@ def test_main_reports_done_or_error(module, hub, tmp_path, capsys):
     assert module.main(["embed_text.py", str(spec)]) == 1
     last = json.loads(capsys.readouterr().out.splitlines()[-1])
     assert last == {"event": "error", "message": "No text to embed."}
+
+
+def _offline(name):
+    raise urllib.error.URLError("[Errno 11001] getaddrinfo failed")
+
+
+def test_main_gives_the_code_of_a_download_without_internet(module, tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(module.image_text, "load_model", _offline)
+    spec = tmp_path / "spec.json"
+    spec.write_text(json.dumps({"texts": ["x"], "backbone": "clip_vit_b32", "output": str(tmp_path)}))
+    assert module.main(["embed_text.py", str(spec)]) == 1
+    last = json.loads(capsys.readouterr().out.splitlines()[-1])
+    assert last["code"] == "model_download_failed" and "getaddrinfo" in last["message"]
