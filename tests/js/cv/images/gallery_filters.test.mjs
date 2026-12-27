@@ -12,7 +12,7 @@ const { activeChips, filterQuery, galleryFilters, noFilters, splitParts, toggled
 
 setMessages({
   'scope.chip_group': 'Group {name}', 'gal.tag_chip': 'Tag: {name}',
-  'gal.annotated': 'Annotated', 'gal.not_annotated': 'Not annotated', 'gal.issue': 'With a curation issue', 'gal.objects_0': 'No object',
+  'gal.annotated': 'Annotated', 'gal.not_annotated': 'Not annotated', 'gal.status_no': 'Not annotated', 'gal.issue': 'With a curation issue', 'gal.objects_0': 'No object',
   'gal.objects_2_3': '2 to 3 objects', 'dist.area.tiny': 'Tiny', 'gal.results_one': '{n} image', 'gal.results_other': '{n} images',
   'gal.remove': 'Remove the filter {name}', 'gal.filters': 'Filters',
   'scope.label': 'Cluster', 'scope.all': 'All', 'scope.cluster': 'Cluster {n}', 'scope.none': 'No group', 'gal.clear_group': 'Clear',

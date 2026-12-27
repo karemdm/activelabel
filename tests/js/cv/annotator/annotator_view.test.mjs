@@ -425,3 +425,17 @@ test('#1669: a status chip that keeps no image says so in the queue, and the not
   list.render(items, [0], 0, new Set());
   assert.equal(none.hidden, true);
 });
+
+test('#2966: a classification conflict names the classes of both sides, since two counts of 1 cannot tell them apart', async () => {
+  setMessages({
+    'annotator.conflict_title': 'This image changed elsewhere', 'annotator.conflict_text': '"{name}" was saved elsewhere.', 'annotator.conflict_saved_class': 'Saved now: {name}',
+    'annotator.conflict_mine_class': 'On this screen: {name}', 'annotator.conflict_no_class': 'no class', 'annotator.conflict_keep_saved': 'Keep the saved one',
+    'annotator.conflict_use_mine': 'Use mine', 'common.close': 'Close',
+  }, 'en');
+  const asked = v.conflictDialog({ name: 'a.png', saved: 1, mine: 0, savedClasses: ['rose'], mineClasses: [] });
+  const dlg = document.querySelector('dialog.annot-conflict');
+  assert.match(dlg.textContent, /Saved now: rose/);
+  assert.match(dlg.textContent, /On this screen: no class/);
+  dlg.querySelector('[data-act="saved"]').click();
+  assert.equal(await asked, 'saved');
+});

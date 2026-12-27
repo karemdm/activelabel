@@ -154,7 +154,7 @@ test('the project is sent with its name, task and classes; an error gives the bu
   assert.equal(form.elements.name.getAttribute('aria-invalid'), 'true');
   assert.equal(nameError.hidden, false);
   assert.equal(nameError.textContent, 'That name is taken');
-  assert.equal(form.elements.name.getAttribute('aria-describedby'), 'f-name-error');
+  assert.equal(form.elements.name.getAttribute('aria-describedby'), 'f-name-count f-name-error');
   assert.equal(document.activeElement, form.elements.name);
   form.elements.name.dispatchEvent(new window.Event('input', { bubbles: true }));
   assert.equal(form.elements.name.hasAttribute('aria-invalid'), false);
@@ -221,7 +221,7 @@ test('an empty name is marked on its field, with no toast that would stay after 
   assert.equal(await sendWith(), null);
   assert.equal(form.elements.name.getAttribute('aria-invalid'), 'true');
   assert.equal(form.querySelector('#f-name-error').textContent, 'Give the project a name');
-  assert.equal(form.elements.name.getAttribute('aria-describedby'), 'f-name-error');
+  assert.equal(form.elements.name.getAttribute('aria-describedby'), 'f-name-count f-name-error');
   form.elements.name.dispatchEvent(new window.Event('input', { bubbles: true }));
   assert.equal(form.elements.name.hasAttribute('aria-invalid'), false);
 });

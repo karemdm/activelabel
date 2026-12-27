@@ -540,7 +540,9 @@ async function askConflict(a, id) {
     const mine = a.session.refused();
     if (!mine) return;
     const item = a.items.find((i) => i.id === id);
-    const choice = await conflictDialog({ name: item ? item.name : id, saved: saved.labels.length, mine: mine.labels.length });
+    const named = a.project.task === 'classification';   // one class per image: the names tell what differs, not two counts of 1
+    const classesOf = (/** @type {{labels: {label: string}[]}} */ side) => (named ? side.labels.map((l) => l.label) : null);
+    const choice = await conflictDialog({ name: item ? item.name : id, saved: saved.labels.length, mine: mine.labels.length, savedClasses: classesOf(saved), mineClasses: classesOf(mine) });
     if (choice === 'mine') await a.session.keepMine();
     else await reload(a);
   } catch (err) {

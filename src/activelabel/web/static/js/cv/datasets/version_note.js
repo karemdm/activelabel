@@ -27,6 +27,7 @@ export function editVersionNote(projectId, v) {
         el('p', { class: 'hint' }, t('ds.note_help'))),
       el('div', { class: 'form-actions' },
         dialogCancelButton(), save));
+    field.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); form.requestSubmit(); } });   // Ctrl+Enter saves, as in the other dialogs with a text box
     const dlg = el('dialog', { class: 'dialog', 'aria-label': t('ds.note_title', { n: v.version }) }, form);
     form.addEventListener('submit', async (e) => {
       e.preventDefault();

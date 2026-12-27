@@ -48,6 +48,11 @@ export async function openNewRun(env, trigger, version = null, preset = null) {
   wireDialog(state);
 }
 
+/** Closes the details of a run left open under the dialog (a repeat started from them), so the run just created shows in the table (#2966). */
+export function closeRunDetails() {
+  document.querySelectorAll('dialog.tr-run-detail[open]').forEach((d) => /** @type {HTMLDialogElement} */ (d).close());
+}
+
 /**
  * Makes the form submit (the review first, then the run), draws it for the first time and opens the dialog.
  *
@@ -63,6 +68,7 @@ function wireDialog(state) {
     try {
       const made = await api('POST', `/projects/${state.env.projectId}/runs`, { json: requestBody(state) });
       state.dlg.close();
+      closeRunDetails();
       toast(t('tr.created', { n: made.number }), 'success', 4000);
       await state.env.load(true);
     } catch (err) {

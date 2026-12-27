@@ -373,15 +373,30 @@ export function conflictNotice(onReload) {
 }
 
 /**
+ * What one side of a conflict holds: its classes by name when they are given, else how many labels.
+ * @param {'saved'|'mine'} side The side.
+ * @param {number} count How many labels it has.
+ * @param {string[]|null} classes Its classes, or null to count the labels.
+ * @returns {string} The text.
+ */
+function sideText(side, count, classes) {
+  if (!classes) return tn(`annotator.conflict_${side}`, count);
+  return t(`annotator.conflict_${side}_class`, { name: classes.length ? classes.join(', ') : t('annotator.conflict_no_class') });
+}
+
+/**
  * Asks what stays when a save was refused because the image changed somewhere else (#1668): the labels saved now or
  * the ones of this screen. Closing it any other way (Esc, its X) keeps the saved ones, as nothing is overwritten.
  * @param {object} o The image and how many labels each side has.
  * @param {string} o.name The name of the image.
  * @param {number} o.saved How many labels were saved by the other change.
  * @param {number} o.mine How many labels this screen has.
+ * @param {string[]|null} [o.savedClasses] The classes saved now, to name them instead of counting labels (a
+ *   classification image has one class, and two counts of 1 cannot tell what differs).
+ * @param {string[]|null} [o.mineClasses] The classes on this screen.
  * @returns {Promise<'saved'|'mine'>} The choice.
  */
-export function conflictDialog({ name, saved, mine }) {
+export function conflictDialog({ name, saved, mine, savedClasses = null, mineClasses = null }) {
   return new Promise((resolve) => {
     let choice = /** @type {'saved'|'mine'} */ ('saved');
     const dlg = /** @type {HTMLDialogElement} */ (el('dialog', { class: 'dialog annot-conflict', 'aria-label': t('annotator.conflict_title') }));
@@ -391,7 +406,7 @@ export function conflictDialog({ name, saved, mine }) {
       el('h2', null, t('annotator.conflict_title')),
       el('p', null, t('annotator.conflict_text', { name })),
       el('ul', { class: 'annot-conflict-sides' },
-        el('li', null, tn('annotator.conflict_saved', saved)), el('li', null, tn('annotator.conflict_mine', mine))),
+        el('li', null, sideText('saved', saved, savedClasses)), el('li', null, sideText('mine', mine, mineClasses))),
       el('div', { class: 'form-actions' }, keep,
         el('button', { type: 'button', class: 'btn primary', 'data-act': 'mine', onclick: () => pick('mine') }, t('annotator.conflict_use_mine')))));
     dlg.addEventListener('close', () => { dlg.remove(); resolve(choice); });
