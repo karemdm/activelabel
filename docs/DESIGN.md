@@ -707,6 +707,7 @@ running.
 | POST | `/projects/{id}/images/restore` | `{ids}` | `{changed}` |
 | GET | `/projects/{id}/integrity` | | read-only check (`activelabel/integrity.py`, also usable by a diagnostic package): `{ok, images, missing_files: [{id, name}], versions: [{version, not_in_project, missing_files}], orphan_annotations, point_count_mismatch, orphan_thumbnails}` (`point_count_mismatch`: image ids with a pose whose number of points is not the project's named points, #992); `ok` ignores stray thumbnails (cache only) |
 | POST | `/projects/{id}/integrity/remove-missing` | `{confirm, delete_versions}` | removes the images whose file is gone, with their annotations: `{deleted, versions}` (the versions deleted); 400 `confirm_required`; 409 `missing_used_by_versions` while a split version uses them (as deleting a task, #875: `delete_versions: true` deletes those versions too), 409 `dataset_in_use` |
+| POST | `/projects/{id}/integrity/remove-orphan-files` | `{confirm}` | deletes the files of `images/` that no image record points to (left when a program held a file open while its image was deleted, or by an incomplete import): `{removed, bytes, left}` (`left`: files still held open); 400 `confirm_required` |
 | POST | `/projects/{id}/integrity/thumbnails` | | job `rebuild_thumbnails` (light): deletes the stray thumbnails and makes the missing ones; result `{removed, made, failed}` |
 | POST | `/projects/{id}/images/delete` | `{ids, confirm: true}` | `{deleted}` |
 | GET | `/projects/{id}/jobs` | | running and recent jobs, newest first |

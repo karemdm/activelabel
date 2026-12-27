@@ -107,6 +107,21 @@ test('"Remove records without file" appears only when the report has images with
   }
 });
 
+test('"Remove the stray files" appears only when the report has files no image points to', async () => {
+  const real = globalThis.fetch;
+  try {
+    for (const [report, shown] of [[{ ...BROKEN, orphan_files: ['images/a.png'] }, true], [BROKEN, false], [SOUND, false]]) {
+      stubFetch(report, []);
+      const card = integrityCard(makePage());
+      await card.run();
+      const labels = [...card.node.querySelectorAll('button')].map((b) => b.textContent);
+      assert.equal(labels.includes(en['integrity.stray']), shown);
+    }
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
 test('the thumbnails button waits for its job, and the report is read again when the job ends', async () => {
   const asked = [];
   const real = globalThis.fetch;
