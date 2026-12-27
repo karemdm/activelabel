@@ -141,6 +141,30 @@ test('tasksTable: renaming with no name says so under the field, and a save in p
   delete globalThis.fetch;
 });
 
+test('#3022: a name another task has stays in the form with its message; a task deleted elsewhere closes it', async () => {
+  const answers = [[409, { detail: "A task named 'Cats' already exists.", code: 'task_name_taken', params: { name: 'Cats' } }], [404, { detail: 'gone', code: 'task_not_found' }]];
+  for (const [status, body] of answers) {
+    const { env, calls } = envOf({ changed: async () => { calls.push(['changed']); return true; } });
+    env.view.renaming = 't1';
+    const table = tasksTable([task({ jobs: [job(1, 1, 10)] })], env);
+    const form = table.querySelector('form.task-rename');
+    form.querySelector('input').value = 'Cats';
+    globalThis.fetch = async () => ({ ok: false, status, text: async () => JSON.stringify(body) });
+    form.dispatchEvent(new window.Event('submit', { cancelable: true }));
+    await settle();
+    const error = form.querySelector('.field-error');
+    if (status === 409) {
+      assert.equal(error.hidden, false);
+      assert.equal(error.textContent, en['error.task_name_taken'].replace('{name}', 'Cats'));
+      assert.equal(form.querySelector('input').disabled, false, 'the person can type another name');
+      assert.deepEqual(calls, []);
+    } else {
+      assert.deepEqual(calls, [['changed']], 'a deleted task makes the step read its tasks again');
+    }
+  }
+  delete globalThis.fetch;
+});
+
 test('tasksTable: a task being deleted is dimmed and its menu says Deleting', () => {
   const { env } = envOf();
   env.view.busy = new Set(['t1']);
