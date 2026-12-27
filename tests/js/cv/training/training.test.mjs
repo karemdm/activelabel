@@ -896,6 +896,16 @@ test('#2304: an address #training/run/N opens the detail of that run, and closin
   const dialog = document.querySelector('dialog.tr-run-detail');
   assert.ok(dialog, 'the link opened the detail');
   assert.equal(window.location.hash, '#training/run/3');
+  const other = { ...run, number: 4 };
+  ANSWERS['/api/projects/5/runs/4'] = other;
+  window.location.hash = '#training/run/4';   // Back or Forward to the address of another run while a detail is open
+  window.dispatchEvent(new window.HashChangeEvent('hashchange'));
+  await withApi(async () => { await settle(); await settle(); });
+  assert.equal(document.querySelector('dialog.tr-run-detail[open]')?.dataset.run, '4', 'the detail follows the address');
+  window.location.hash = '#training/run/3';
+  window.dispatchEvent(new window.HashChangeEvent('hashchange'));
+  await withApi(async () => { await settle(); await settle(); });
+  assert.equal(document.querySelector('dialog.tr-run-detail[open]')?.dataset.run, '3');
   dialog.close();
   assert.equal(window.location.hash, '#training', 'the address no longer names the run');
   ANSWERS['/api/projects/5/runs'] = { runs: [] };

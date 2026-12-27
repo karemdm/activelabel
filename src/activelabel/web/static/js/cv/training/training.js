@@ -137,7 +137,9 @@ function followRunAddress(state) {
   const number = runFromHash(window.location.hash);
   const open = /** @type {HTMLDialogElement|null} */ (document.querySelector('dialog.tr-run-detail'));
   if (number && !open) state.openDetail(number);
-  else if (!number && open) {
+  else if (number && open && Number(open.dataset.run) !== number) {   // the address names another run: its detail replaces the open one
+    requestClose(open).then((closed) => (closed ? state.openDetail(number) : window.history.pushState(null, '', runAddress(Number(open.dataset.run)))));
+  } else if (!number && open) {
     /* Back with unsaved name, tags or note asks first; "Keep editing" puts the run's address back (#2350) */
     requestClose(open).then((closed) => {
       if (!closed && open.dataset.run) window.history.pushState(null, '', runAddress(Number(open.dataset.run)));
