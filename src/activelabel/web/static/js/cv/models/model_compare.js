@@ -81,7 +81,7 @@ function sameFamily(state) {
  * The check box of one model (the chosen one is ticked and cannot be unticked).
  *
  * @param {CompareState} state The comparison's state.
- * @param {{id: string, family: string, variant?: string}} m The model.
+ * @param {Record<string, any>} m The model (its `id`, `family` and `variant`).
  * @param {string} label What the box says (its variant, or its architecture).
  * @returns {HTMLElement} The box.
  */

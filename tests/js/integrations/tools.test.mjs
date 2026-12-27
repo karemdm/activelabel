@@ -110,6 +110,19 @@ test('an address problem is said under the address field, not at the foot of the
   delete globalThis.fetch;
 });
 
+test('a test the server stops at the address leaves no "Testing…" at the foot of the dialog', async () => {
+  globalThis.fetch = async () => ({ ok: false, status: 400, text: async () => JSON.stringify({ detail: 'Not an address.', code: 'url_invalid', params: {} }) });
+  tools.openToolSetup('cvat', {}, async () => {});
+  const dlg = document.querySelector('dialog[open]');
+  dlg.querySelector('#tool-url').value = 'cvat.test';
+  [...dlg.querySelectorAll('button')].find((b) => b.textContent === 'annotate.test').click();
+  for (let i = 0; i < 20 && dlg.querySelector('#tool-url-error').hidden; i += 1) await settle();
+  assert.equal(dlg.querySelector('#tool-url-error').hidden, false);
+  assert.equal(dlg.querySelector('#tool-result').textContent, '');
+  dlg.remove();
+  delete globalThis.fetch;
+});
+
 test('#1096: the steps of the training environment read as text, with the packages named', () => {
   assert.equal(jobMessage({ message: 'train_env_create' }), 'Creating the training environment');
   assert.equal(jobMessage({ message: 'train_env_install:ultralytics,pillow,numpy' }), 'Installing ultralytics, pillow, numpy…');
