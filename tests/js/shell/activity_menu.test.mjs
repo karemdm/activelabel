@@ -13,7 +13,7 @@ setMessages({
   'job.kind.training': 'Training', 'queue.running': 'Running', 'queue.waiting': 'Waiting', 'queue.position': 'Waiting · #{n}', 'queue.cancel': 'Cancel',
   'queue.section_running': 'In progress', 'queue.section_recent': 'Recently finished', 'queue.nothing': 'Nothing in progress.', 'queue.see_all': 'See all activity →',
   'queue.failed': 'Could not read the queue.', 'activity.type_map': 'Similarity map', 'activity.status_done': 'Done', 'activity.status_failed': 'Failed',
-  'job.kind.analyze': 'Analyze images', 'activity.type_curation': 'Curation', 'job.kind.project_export': 'Export project', 'activity.project_deleted': '{id} (deleted)',
+  'job.kind.analyze': 'Analyze images', 'activity.type_curation': 'Curation', 'job.kind.project_export': 'Export project', 'activity.project_deleted': '{id} (deleted)', 'activity.project_deleted_named': '{name} (deleted)',
 }, 'en');
 
 const job = (id, over = {}) => ({ id, project_id: 1, project_name: 'Cats', kind: 'training', status: 'running', done: 1, total: 4, position: null, cancel: `/jobs/${id}/cancel`, ...over });
@@ -48,6 +48,7 @@ test('#1693: a finished job has its own name, as on the Activity page, and a del
   assert.equal(analyze.querySelector('.act-menu-title').textContent, 'Analyze images · Cats');
   const gone = recentRow({ type: 'export', kind: 'project_export', status: 'done', when, project_id: 3, project_name: '', project_deleted: true });
   assert.equal(gone.querySelector('.act-menu-title').textContent, 'Export project · #3 (deleted)');
+  assert.equal(projectLabel({ project_id: 3, project_name: 'Cats', project_deleted: true }), 'Cats (deleted)');
   assert.equal(projectLabel({ project_id: 0 }), '');
   assert.equal(projectLabel({ project_id: 2, project_name: 'Dogs' }), 'Dogs');
 });

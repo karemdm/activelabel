@@ -166,12 +166,14 @@ def _event(
         event_type: One of ``EventType``.
         when: When it ended (ISO 8601, UTC).
         status: ``done``, ``failed`` or ``cancelled``.
-        **extra: ``result`` (a short, structured outcome), ``params`` (what the job started with), ``error``
+        **extra: ``result`` (a short, structured outcome), ``params`` (what the job started with),
+            ``project_name`` (the name the project had when the job ended, for when it is gone), ``error``
             (and ``error_code`` / ``error_params``, which the interface translates), ``id`` and ``started``
             (when it began).
 
     Returns:
-        The event; ``project_deleted`` is true when the project no longer exists. ``started`` and
+        The event; ``project_deleted`` is true when the project no longer exists (its ``project_name`` is then
+            the name the job recorded, or empty for an older one). ``started`` and
         ``duration`` (seconds) are empty / None when the start is unknown.
     """
     started = str(extra.get("started") or "")
@@ -183,7 +185,7 @@ def _event(
         "duration": _seconds_between(started, when),
         "status": status,
         "project_id": project_id,
-        "project_name": project.name if project else "",
+        "project_name": project.name if project else str(extra.get("project_name") or ""),
         "project_deleted": bool(project_id) and project is None,
         "result": extra.get("result", {}),
         "params": extra.get("params", {}),
@@ -292,6 +294,7 @@ def _job_events(state: AppState, projects: dict[int, Project]) -> list[dict[str,
             error_params=job.get("error_params", {}),
             id=job["id"],
             started=job.get("started", ""),
+            project_name=job.get("project_name", ""),
         )
         for job in state.job_records()
         if job.get("status") in FINISHED and job.get("kind") != "training"
@@ -335,7 +338,8 @@ def activity_history(
 
     Returns:
         ``{items, total, limit, offset}``; ``total`` counts every event that passes the filters. An event of
-        a deleted project has ``project_deleted`` true and an empty ``project_name``.
+        a deleted project has ``project_deleted`` true and the ``project_name`` its job recorded (empty for
+        a job recorded before the name was kept).
     """
     projects = {p.id: p for p in state.store.list()}
     events = _job_events(state, projects)

@@ -35,7 +35,9 @@ class AppState:
         """
         self.settings = settings
         self.store = ProjectStore(settings.projects_dir)
-        self.history = JobHistory(settings.workspace / "jobs" / "history.jsonl")
+        self.history = JobHistory(
+            settings.workspace / "jobs" / "history.jsonl", project_name=self._project_name
+        )
         if jobs is None:
             self.scheduler = Scheduler(
                 settings.workspace / "queue.json", Limits(cpu=settings.queue_cpu, gpu=settings.queue_gpu)
@@ -55,6 +57,20 @@ class AppState:
             scheduler=self.scheduler,
             history=self.history,
         )
+
+    def _project_name(self, project_id: int) -> str:
+        """The name of a project, for the job history (kept with the job, so it outlives the project).
+
+        Args:
+            project_id: Id of the project (0 for a job of no project).
+
+        Returns:
+            The name, or '' when the project does not exist.
+        """
+        try:
+            return self.store.get(project_id).name if project_id else ""
+        except ProjectNotFound:
+            return ""
 
     def job_finished(self, job: Queued) -> None:
         """Move the ``updated`` time of the job's project, unless the job only read it (an export).
@@ -211,11 +227,13 @@ class AppState:
         """Every job known: those in memory and those of the history, each once, newest first.
 
         Returns:
-            The jobs as JSON-ready data; a job still in memory wins over its line in the history.
+            The jobs as JSON-ready data; a job still in memory wins over its line in the history, except
+            for the project name the history recorded with it.
         """
         records = {entry["id"]: entry for entry in self.history.list()}
         for job in (*self.jobs.list(), *self.runner.jobs()):
-            records[job.id] = job.as_dict()
+            recorded = records.get(job.id, {}).get("project_name")
+            records[job.id] = job.as_dict() | ({"project_name": recorded} if recorded else {})
         return sorted(records.values(), key=lambda j: str(j.get("created", "")), reverse=True)
 
     def cancel_job(self, job_id: str) -> Job:

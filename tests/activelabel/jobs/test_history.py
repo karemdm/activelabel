@@ -52,3 +52,14 @@ def test_a_copy_does_not_change_the_history(tmp_path):
     history.list()[0]["status"] = "x"
     history.get("a")["status"] = "y"
     assert history.get("a")["status"] == "done"
+
+
+def test_a_job_is_recorded_with_the_name_its_project_has_then(tmp_path):
+    names = {1: "Cats"}
+    history = JobHistory(tmp_path / "h.jsonl", project_name=lambda project_id: names.get(project_id, ""))
+    history.record(_job("a"))
+    names.clear()  # the project is deleted afterwards: the line keeps the name
+    again = JobHistory(tmp_path / "h.jsonl")
+    assert again.get("a")["project_name"] == "Cats"
+    history.record(_job("b"))
+    assert "project_name" not in history.get("b")  # a project that cannot be named adds nothing

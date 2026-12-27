@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import logging
 import threading
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -52,14 +53,20 @@ def _parse(line: str) -> dict[str, Any] | None:
 class JobHistory:
     """The finished jobs of the workspace, oldest first, kept in one append-only file."""
 
-    def __init__(self, path: Path, keep: int = KEEP) -> None:
+    def __init__(
+        self, path: Path, keep: int = KEEP, project_name: Callable[[int], str] | None = None
+    ) -> None:
         """Bind the history to its file; nothing is read until it is first needed.
 
         Args:
             path: The ``history.jsonl`` file (its folder is created on the first write).
             keep: Jobs kept; past a quarter more than that, the oldest are dropped from the file.
+            project_name: Gives the name of a project by id ('' when it does not exist). A job is recorded
+                with the name its project has when it ends, so the Activity can still name it after the
+                project is deleted.
         """
         self.path = Path(path)
+        self._project_name = project_name
         self._keep = max(1, keep)
         self._lock = threading.Lock()
         self._entries: dict[str, dict[str, Any]] | None = None
@@ -73,6 +80,9 @@ class JobHistory:
             job: The job that ended.
         """
         entry = job.as_dict()
+        name = self._project_name(int(entry.get("project_id") or 0)) if self._project_name else ""
+        if name:
+            entry["project_name"] = name
         with self._lock:
             entries = self._load()
             entries.pop(entry["id"], None)
