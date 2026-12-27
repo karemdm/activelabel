@@ -61,9 +61,9 @@ test('#1422: the queue shows what waits by default, and the next place does not 
   assert.equal(q.nextPending(items, 3), -1);
 });
 
-test('#2770: an image with every suggestion rejected is not reviewed: it is counted and drawn apart', () => {
+test('#3088: an image with every suggestion rejected is reviewed, counted apart and drawn as Not annotated', () => {
   const items = [item('a', [pred(0, 'cat', 0.9)]), item('b', []), { ...item('c', []), cleared: true }];
-  assert.deepEqual(q.reviewCounts(items), { reviewed: 1, cleared: 1 });
+  assert.deepEqual(q.reviewCounts(items), { reviewed: 2, cleared: 1 });
   assert.deepEqual(items.map(q.reviewDot), [['', 'review.row_todo'], ['is-done', 'review.row_done'], ['is-cleared', 'annotator.row_todo']]);
 });
 

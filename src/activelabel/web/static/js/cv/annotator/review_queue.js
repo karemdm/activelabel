@@ -36,7 +36,7 @@ const BUCKETS = 101;
  * labels were read on the screen, those predictions (`preds`).
  * @typedef {{id: string, name: string, width?: number, height?: number, pending: number, preds?: ReviewPrediction[],
  *   cleared?: boolean}} ReviewItem `cleared`: every suggestion was rejected and no label is left, so the image is back
- *   in "Not annotated" (#1808), not reviewed.
+ *   in "Not annotated" (#1808); it still counts as reviewed (#3088).
  */
 
 /**
@@ -229,15 +229,14 @@ export const rowsOf = (items, filter) => items.flatMap((item, at) => (filter ===
 export const nextPending = (items, at) => items.findIndex((item, i) => i > at && item.pending > 0);
 
 /**
- * How many images of the queue are reviewed (nothing waits and a label stays) and how many went back to "Not
- * annotated" (every suggestion rejected).
+ * How many images of the queue are reviewed (nothing waits any more) and, among them, how many went back to "Not
+ * annotated" because every suggestion was rejected: rejecting all of them is a review too (#3088).
  * @param {ReviewItem[]} items The queue read so far.
- * @returns {{reviewed: number, cleared: number}} The counts.
+ * @returns {{reviewed: number, cleared: number}} The counts (`cleared` is part of `reviewed`).
  */
 export function reviewCounts(items) {
   const decided = items.filter((item) => item.pending === 0);
-  const cleared = decided.filter((item) => item.cleared).length;
-  return { reviewed: decided.length - cleared, cleared };
+  return { reviewed: decided.length, cleared: decided.filter((item) => item.cleared).length };
 }
 
 /**
