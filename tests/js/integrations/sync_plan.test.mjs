@@ -95,6 +95,16 @@ test('planCard: new images and new labels are two lines, each with its own unit 
   assert.match(text, /New labels to send5/);
 });
 
+test('planCard: a task of the scope that is not sent is listed with why (upload not finished, no images)', () => {
+  setMessages({ ...MSG, 'sync.row_tasks_skipped': 'Tasks not sent', 'sync.n_images_one': '{n} image', 'sync.n_images_other': '{n} images',
+    'sync.skipped_open': '{name} · {n} · its upload is not finished', 'sync.skipped_no_images': '{name} · no images' }, 'en');
+  const { host } = makeHost();
+  const text = planCard(host, job({ push: 1, skipped_tasks: [{ task: 2, name: 'Lote B', reason: 'open', images: 4 }, { task: 3, name: 'Old', reason: 'no_images', images: 0 }] })).textContent;
+  assert.match(text, /Tasks not sent2/);
+  assert.match(text, /Lote B · 4 images · its upload is not finished/);
+  assert.match(text, /Old · no images/);
+});
+
 test('planCard: only bringing from a tool with no project says there is nothing to bring (#1702)', () => {
   setMessages(MSG, 'en');
   const { host } = makeHost();
