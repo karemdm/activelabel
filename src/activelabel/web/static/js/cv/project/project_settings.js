@@ -40,7 +40,7 @@ const MAKERS = {
   attributes: attributesSection,
   cvat: cvatSection,
   integrity: integritySection,
-  storage: (page, id) => storageSection(page.projectId, id),
+  storage: (page, id) => storageSection(page.projectId, id, () => { page.ctx.panels.training.count(); page.ctx.panels.training.refresh(); }),
   package: (page, id) => ({ node: packageSection(page, id) }),
   delete: (page, id) => ({ node: deleteSection(page, id) }),
 };
