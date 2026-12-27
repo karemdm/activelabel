@@ -48,6 +48,7 @@ function drawFamilyNote(state) {
  * Another family: its default model, with the values that still apply carried over (#312).
  *
  * @param {NewRunState} state The dialog's state.
+ * @param {string} f The family.
  */
 export function chooseFamily(state, f) {
   state.st.family = f;
@@ -62,6 +63,7 @@ export function chooseFamily(state, f) {
  * Another Tipo: its families only, and the first one that can be chosen with its default model.
  *
  * @param {NewRunState} state The dialog's state.
+ * @param {string} k The kind of task.
  */
 export function chooseKind(state, k) {
   state.kind = k;
@@ -93,6 +95,7 @@ export function drawStart(state) {
  * Another mode (one run, grid, random search or replicas): one value per setting where the mode takes one, the helps and boxes of the mode, and the settings drawn again.
  *
  * @param {NewRunState} state The dialog's state.
+ * @param {string} mode The mode.
  */
 export function setMode(state, mode) {
   state.st.mode = mode;
@@ -117,6 +120,7 @@ export function setMode(state, mode) {
  * Says which packages a model needs, as what this computer has or lacks once the environment answered (#635).
  *
  * @param {NewRunState} state The dialog's state.
+ * @param {any} m The model.
  */
 export function drawModelNote(state, m) {
   const need = m.packages || [];
@@ -162,6 +166,7 @@ export function changesLine(model, notes) {
  * Shows the model chosen: its note, metrics, way to start and settings. Another size of the same architecture (`sizeOnly`) keeps every value the person chose and says nothing, unless a value had to go back to its default (#312, #632).
  *
  * @param {NewRunState} state The dialog's state.
+ * @param {boolean} [sizeOnly] Whether only the size of the same architecture changed.
  */
 export function drawModel(state, sizeOnly = false) {
   const m = state.modelNow();
