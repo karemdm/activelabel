@@ -39,6 +39,12 @@ test('a waiting job says its place; a failed event never shows its raw kind and 
   assert.equal(failed.querySelector('.act-state .act-status.st-failed').textContent, 'Failed');
 });
 
+test('#2963: a failure with a known code shows its sentence in the interface language as the title, not the raw English output', () => {
+  setMessages({ 'error.process_stopped': 'The process stopped with code {code}.' }, 'en');
+  const failed = jobRow(fromEvent({ id: 'p', kind: 'preannotate', type: 'prediction', status: 'failed', when: '2026-12-01T10:00:00Z', project_id: 3, project_name: 'Cats', project_deleted: false, error: 'The prediction process stopped with code 1.', error_code: 'process_stopped', error_params: { code: 1 } }), none, noop);
+  assert.equal(failed.querySelector('.act-state [title]').getAttribute('title'), 'The process stopped with code 1.');
+});
+
 test('a line with one entry gets that entry as a button, one with several keeps the menu (#1635)', () => {
   const line = fromEvent({ id: 'k', kind: 'curation_map', type: 'map', status: 'done', when: '2026-12-01T10:00:00Z', project_id: 3, project_name: 'Cats', project_deleted: false });
   let shown = 0;

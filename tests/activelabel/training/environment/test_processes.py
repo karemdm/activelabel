@@ -167,4 +167,8 @@ def test_a_native_crash_gets_a_translated_code_and_an_ordinary_exit_keeps_its_nu
     assert (crashed.code, crashed.params) == ("process_crashed", {"code": "0xC0000005"})
     assert str(crashed).startswith("The export process crashed (0xC0000005)") and str(crashed).endswith("x")
     plain = stopped_error("training", 2)
-    assert (str(plain), plain.code) == ("The training process stopped with code 2.", "")
+    assert (str(plain), plain.code, plain.params) == (
+        "The training process stopped with code 2.",
+        "process_stopped",
+        {"code": 2},
+    )
