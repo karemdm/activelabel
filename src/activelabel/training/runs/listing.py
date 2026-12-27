@@ -252,23 +252,33 @@ def best_run(runs: list[dict[str, Any]], metric_of: Callable[[dict[str, Any]], s
     return max(scored, key=lambda r: sign * (best_value(r) or 0.0), default=None)
 
 
-def lead_run(runs: Iterable[dict[str, Any]]) -> int | None:
-    """The run whose "Save as model" is the screen's one primary action.
+def lead_run(runs: Iterable[dict[str, Any]], metric_of: Callable[[dict[str, Any]], str]) -> int | None:
+    """The run whose "Save as model" is the screen's one primary action (#3051).
 
-    It is the newest finished run not saved yet that still has its weights.
+    It is the finished run not saved yet, still with its weights, with the best value of the metric it was
+    selected by (an error metric ranks the lowest first); on a tie, the newest. A run whose metric is zero or
+    missing did not learn and never leads, so a failed or empty run is not the one the screen offers to save.
+    When those runs were selected by different metrics their values do not rank, and the newest leads.
 
     Args:
         runs: Every run, each with ``model_number`` and ``has_weights``.
+        metric_of: The metric a run is selected by (empty when unknown).
 
     Returns:
         Its number, or ``None``.
     """
     ready = [
-        int(r["number"])
+        r
         for r in runs
-        if r.get("status") == DONE and not r.get("model_number") and r.get("has_weights") is not False
+        if r.get("status") == DONE
+        and not r.get("model_number")
+        and r.get("has_weights") is not False
+        and best_value(r)
     ]
-    return max(ready, default=None)
+    metrics = {metric_of(r) for r in ready}
+    sign = (-1.0 if lower_is_better(next(iter(metrics))) else 1.0) if len(metrics) == 1 else 0.0
+    lead = max(ready, key=lambda r: (sign * (best_value(r) or 0.0), int(r["number"])), default=None)
+    return int(lead["number"]) if lead else None
 
 
 def summary(runs: list[dict[str, Any]], metric_of: Callable[[dict[str, Any]], str]) -> dict[str, Any]:
@@ -294,6 +304,6 @@ def summary(runs: list[dict[str, Any]], metric_of: Callable[[dict[str, Any]], st
         "active": [int(r["number"]) for r in runs if is_active(r)],
         "tags": all_tags(runs),
         "best": best_run(runs, metric_of),
-        "lead": lead_run(runs),
+        "lead": lead_run(runs, metric_of),
         "time": {"ms": sum(times), "timed": len(times)},
     }

@@ -447,10 +447,15 @@ test('a finished run whose weights are gone says so and its save entry is off wi
   panel.node.remove();
 });
 
-test('#336: only the newest finished run not saved yet fills "Save as model"; without one "New run" is the primary', async () => {
+test('#336 #3051: the best finished run not saved yet fills "Save as model"; without one "New run" is the primary', async () => {
   assert.equal(leadRun([]), null);
-  const done = (number, extra = {}) => ({ number, status: 'done', model: 'frcnn', mode: 'single', warnings: [], ...extra });
-  assert.equal(leadRun([done(3), done(2), done(1)]), 3);
+  const done = (number, extra = {}) => ({ number, status: 'done', model: 'frcnn', mode: 'single', metric: 'map50_95', best: { value: 0.5 }, warnings: [], ...extra });
+  const at = (value, extra = {}) => ({ best: { value }, ...extra });
+  assert.equal(leadRun([done(3), done(2), done(1)]), 3, 'a tie: the newest');
+  assert.equal(leadRun([done(4, at(0)), done(3, at(0.2)), done(2, at(0.54)), done(1, at(0.3))]), 2, 'the best value, not the newest');
+  assert.equal(leadRun([done(2, at(0)), done(1, at(null))]), null, 'a run that did not learn never leads');
+  assert.equal(leadRun([done(2, at(0.4, { metric: 'rmse' })), done(1, at(0.2, { metric: 'rmse' }))]), 1, 'an error: the lowest');
+  assert.equal(leadRun([done(2, at(0.4, { metric: 'macro_f1' })), done(1, at(0.9, { metric: 'accuracy' }))]), 2, 'different metrics do not rank');
   assert.equal(leadRun([done(3, { model_number: 1 }), done(2)]), 2, 'a saved run has no Save button');
   assert.equal(leadRun([done(3, { has_weights: false }), done(2)], new Set()), 2, 'no weights: nothing to save');
   assert.equal(leadRun([done(3), done(2)], new Set([3])), 2);
