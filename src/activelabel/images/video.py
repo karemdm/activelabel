@@ -19,6 +19,7 @@ from activelabel.core.errors import CodedError
 from activelabel.core.locks import folder_lock_registry
 from activelabel.core.safe_paths import is_safe_name
 from activelabel.core.storage import known_fields, read_json, write_json
+from activelabel.images.video_seek import read_frames
 from activelabel.jobs.jobs import Progress
 
 VIDEO_EXTENSIONS = frozenset({".mp4", ".avi", ".mov", ".mkv", ".webm", ".m4v"})
@@ -316,7 +317,9 @@ def extract_frames(
 ) -> list[tuple[int, Path]]:
     """Write frames ``start, start+step, ... <= stop`` as JPEG files in ``target``.
 
-    Frames are read in sequence (``grab``/``retrieve``), which is exact and faster than seeking.
+    Frames come from :func:`~activelabel.images.video_seek.read_frames`: it seeks past the frames
+    before the range when the timestamps of the video allow it, and gives exactly the frames that
+    reading in sequence gives.
 
     Args:
         video: the video file.
@@ -334,31 +337,18 @@ def extract_frames(
         ValueError: a frame cannot be encoded as JPEG.
     """
     total = plan(start, stop, step)["frames"]
-    out: list[tuple[int, Path]] = []
-    cap = cv2.VideoCapture(str(video))
-    try:
-        for index in range(stop + 1):
-            if not cap.grab():
-                break
-            if index < start or (index - start) % step:
-                if progress is not None and index % 100 == 0:
-                    progress.check()
-                continue
-            ok, image = cap.retrieve()
-            if not ok:
-                break
-            path = target / f"{index:08d}.jpg"
-            # encode in memory and write with Python: cv2.imwrite fails on non-ASCII paths on Windows
-            ok, encoded = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, JPEG_QUALITY])
-            if not ok:
-                raise ValueError(f"Frame {index} could not be saved.")
-            path.write_bytes(encoded.tobytes())
-            out.append((index, path))
-            if progress is not None:
-                progress.update(len(out), total, "Extracting frames")
-    finally:
-        cap.release()
-    return out
+    written: dict[int, Path] = {}  # a read that starts again gives a frame twice: same file, same place
+    for index, image in read_frames(video, start, stop, step, progress):
+        path = target / f"{index:08d}.jpg"
+        # encode in memory and write with Python: cv2.imwrite fails on non-ASCII paths on Windows
+        ok, encoded = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, JPEG_QUALITY])
+        if not ok:
+            raise ValueError(f"Frame {index} could not be saved.")
+        path.write_bytes(encoded.tobytes())
+        written[index] = path
+        if progress is not None:
+            progress.update(len(written), total, "Extracting frames")
+    return list(written.items())
 
 
 def frame_jpeg(video: Path, index: int, width: int = 320) -> bytes:
