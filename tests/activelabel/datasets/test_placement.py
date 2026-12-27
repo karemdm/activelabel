@@ -114,6 +114,27 @@ def test_rare_class_reaches_every_part_when_it_has_enough_groups():
             assert all(class_counts(out[p])["rare"] >= 1 for p in SHARES), (n, seed)
 
 
+def test_a_class_in_fewer_groups_than_parts_stays_in_training():
+    """A rare class that shares its groups with a common one goes to training, not after the common class.
+
+    Five camera groups of about four images, every image with a person: the groups of the classes held by one
+    or two cameras went to validation and test (the part still lacking "person"), and training lost them.
+    """
+    cams = [
+        Group(["a0", "a1", "a2", "a3", "a4"], Counter({"person": 4, "airplane": 1, "car": 1})),
+        Group(["b0", "b1", "b2"], Counter({"person": 3, "bicycle": 1})),
+        Group(["m0", "m1", "m2", "m3", "m4"], Counter({"person": 4, "motorcycle": 2, "train": 1})),
+        Group(["t0", "t1", "t2", "t3"], Counter({"person": 2, "truck": 2, "train": 1, "car": 2})),
+        Group(["u0", "u1", "u2"], Counter({"person": 2, "truck": 1, "car": 1})),
+        Group(["p0"], Counter({"person": 1})),
+    ]
+    for seed in range(10):
+        out = assign(cams, SHARES, random.Random(seed))
+        train = class_counts(out["train"])
+        assert all(train[c] for c in ("airplane", "bicycle", "motorcycle", "train", "truck", "car")), seed
+        assert all(out[p] for p in SHARES), seed
+
+
 @pytest.mark.parametrize("kind", ("imbalanced", "longtail", "multilabel"))
 def test_classes_in_enough_groups_reach_every_part(kind):
     """A class in at least as many groups as parts is in every part (#347).

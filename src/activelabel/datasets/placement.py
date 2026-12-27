@@ -39,8 +39,12 @@ class _Placement:
         self.out: dict[str, list[Group]] = {p: [] for p in self.parts}
         total_images = sum(len(g.images) for g in groups)
         self.totals: Counter[str] = Counter()
+        held_by: Counter[str] = Counter()  # class -> groups that have it
         for g in groups:
             self.totals.update(g.classes)
+            held_by.update(set(g.classes))
+        # a class in fewer groups than parts cannot reach every part: it goes where it is needed most (train)
+        self.everywhere = {c for c, n in held_by.items() if n >= len(self.parts)}
         self.want_images = {p: total_images * fractions[p] for p in self.parts}
         slack = int(total_images * SLACK)
         self.cap = {p: n + slack for p, n in whole_counts(total_images, fractions).items()}
@@ -53,6 +57,9 @@ class _Placement:
         A part that has none of the group's rarest class comes first, so a rare class reaches every part
         when it has as many groups as there are parts (its share may then differ from the requested one);
         then a part that lacks more of the group's other classes that are frequent enough to reach every part.
+        That second rule is skipped when the rarest class is in fewer groups than there are parts: such a
+        class cannot reach every part, so its deficit decides and it goes to the largest part (training),
+        instead of following a frequent class to the part that still lacks it.
 
         Args:
             p: the part to score.
@@ -67,7 +74,9 @@ class _Placement:
         spread = len(self.parts)
         return (
             int(bool(names) and self.got[p][names[0]] == 0),
-            sum(1 for c in names[1:] if self.got[p][c] == 0 and self.totals[c] >= spread),
+            sum(1 for c in names[1:] if self.got[p][c] == 0 and self.totals[c] >= spread)
+            if not names or names[0] in self.everywhere
+            else 0,
             round(deficits[0], 6) if deficits else 0.0,
             round(sum(deficits[1:]), 6),
             round(self.want_images[p] - self.got_images[p], 6),
