@@ -9,7 +9,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
 const format = await import('../../../src/activelabel/web/static/js/shell/activity_format.js');
 
-setMessages({ 'activity.type_map': 'Map', 'activity.project_deleted': '{id} (deleted)', 'activity.result_added': 'added' }, 'en');
+setMessages({ 'activity.type_map': 'Map', 'activity.project_deleted': '{id} (deleted)', 'activity.project_deleted_named': '{name} (deleted)', 'activity.result_added': 'added' }, 'en');
 
 test('#1624: every queued kind has a translated name and the screen of its work', () => {
   const row = { project_id: 3, project_name: 'Cats' };
@@ -43,6 +43,7 @@ test('a deleted project has no link and says so', () => {
   const gone = format.projectCell({ project_id: 4, project_name: '', project_deleted: true });
   assert.equal(gone.tagName, 'SPAN');
   assert.equal(gone.textContent, '#4 (deleted)');
+  assert.equal(format.projectCell({ project_id: 4, project_name: 'Cats', project_deleted: true }).textContent, 'Cats (deleted)', 'a name kept by the job stays');
   assert.equal(format.projectCell({ project_id: 0 }), '—');
   assert.equal(format.eventName({ type: 'map' }), 'Map');
   setMessages({ 'job.kind.similarity': 'Compute map', 'activity.type_map': 'Map' }, 'en');

@@ -6,7 +6,7 @@ import { el, icon } from './dom.js';
 import { num, t } from './i18n.js';
 import { percent } from './numbers.js';
 import { progressBar } from './widgets.js';
-import { eventName, jobLabel, relativeTime, statusDot, statusWord } from './activity_format.js';
+import { deletedProject, eventName, jobLabel, relativeTime, statusDot, statusWord } from './activity_format.js';
 
 /** Running or waiting jobs the popover lists. */
 export const MAX_RUNNING = 5;
@@ -26,7 +26,7 @@ const titleOf = (name, project) => (project ? `${name} · ${project}` : name);
  */
 export function projectLabel(row) {
   if (!row.project_id) return '';
-  if (row.project_deleted || !row.project_name) return t('activity.project_deleted', { id: `#${row.project_id}` });
+  if (row.project_deleted || !row.project_name) return deletedProject(row);
   return row.project_name;
 }
 
