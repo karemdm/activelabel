@@ -52,9 +52,20 @@ export function stateStrip({ classification = false } = {}) {
       element.dataset.state = now.state;
       fill(element,
         now.state === 'done' ? icon('check', 14) : el('span', { class: 'annot-state-dot', 'aria-hidden': 'true' }),
-        ...(classification ? classParts(now) : [el('strong', {}, stateText(now)), el('span', { class: 'annot-state-n' }, tn('annotator.state_shapes', now.shapes))]));
+        ...(classification ? classParts(now) : shapeParts(now)));
     },
   };
+}
+
+/**
+ * The words of the state of an image with shapes: the state and the number of shapes; "No objects" alone when it was
+ * marked complete with none (not "Complete · 0 shapes").
+ * @param {{state: ImageState, suggestions: number, shapes: number}} now The state.
+ * @returns {HTMLElement[]} The parts after the mark.
+ */
+function shapeParts(now) {
+  if (now.state === 'done' && !now.shapes) return [el('strong', {}, t('annotator.filter_empty'))];
+  return [el('strong', {}, stateText(now)), el('span', { class: 'annot-state-n' }, tn('annotator.state_shapes', now.shapes))];
 }
 
 /** The words of a state of an image with shapes. */

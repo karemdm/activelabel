@@ -5,7 +5,7 @@
  * version, #1674) and how a box looks on the canvas (a prediction dashed, and
  * dimmed under the threshold; an accepted label in a full line). Each part is built once and updated with its own
  * `set...` functions; pages/annotator_review.js wires them. */
-import { el, fill } from '../../shell/dom.js';
+import { el, fill, icon } from '../../shell/dom.js';
 import { num, scoreNum, t, tn } from '../../shell/i18n.js';
 import { classPicker } from '../../shell/class_picker.js';
 import { classColour } from '../common/class_colors.js';
@@ -31,6 +31,16 @@ export function originText(origins, model) {
   if (!o) return model;
   const parts = [model, o.arch, o.version != null ? t('review.origin_version', { version: num(o.version) }) : ''];
   return parts.filter(Boolean).join(' · ');   // " · " parts: the language switch swaps the version word in place
+}
+
+/**
+ * The origin under a suggestion: it wraps between its parts, never inside one ("version 1" stays on a line).
+ * @param {string} text The origin, parts joined by " · ".
+ * @returns {HTMLElement} The line, with the whole origin as its tooltip.
+ */
+function originLine(text) {
+  const parts = text.split(' · ').flatMap((part, i) => [i ? ' · ' : '', el('span', { class: 'review-origin-part' }, part)]).filter(Boolean);
+  return el('span', { class: 'review-row-origin muted', title: text }, ...parts);
 }
 
 /** The options of a select: an "all" option first, then one per name (`text` names each).
@@ -84,7 +94,8 @@ export function reviewBar(o) {
   const below = el('button', { type: 'button', class: 'btn danger-outline review-below', onclick: () => o.onRejectBelow?.() });
   const hide = el('input', { type: 'checkbox', id: 'review-hide-low', checked: !!o.hideLow, onchange: () => o.onHideLow?.(hide.checked) });
   const loaded = el('span', { class: 'review-loaded muted', role: 'status', hidden: true });
-  const warning = el('span', { class: 'review-warning', role: 'status', hidden: true });   // a model with a poor or missing validation result (#2489)
+  const warningText = el('span');
+  const warning = el('span', { class: 'review-warning', role: 'status', hidden: true }, icon('warning', 14), warningText);   // a model with a poor or missing validation result (#2489), as a warning banner
   let origins = o.origins;
   const modelText = (/** @type {string} */ m) => originText(origins, m);
   const models = choice(t('review.model'), t('review.model_all'), o.models, o.onModel, modelText);
@@ -112,7 +123,7 @@ export function reviewBar(o) {
     setThreshold,
     /* once said, the note keeps its room when the person moves the threshold: the bar does not wrap again under the pointer */
     setSuggested(on) { if (on) suggested.hidden = false; suggested.style.visibility = on ? '' : 'hidden'; },
-    setWarning(text) { warning.textContent = text; warning.hidden = !text; },
+    setWarning(text) { warningText.textContent = text; warning.hidden = !text; },
     setModels(names, known) {
       origins = known;
       const keep = names.includes(models.value) ? models.value : '';
@@ -200,7 +211,7 @@ export function predictionsPanel(o) {
           el('button', { type: 'button', class: 'review-row-main', 'aria-pressed': String(i === selected), onclick: () => o.onSelect(i === selected ? null : i) },
             el('span', { class: 'picker-chip', style: `--c: ${color}`, 'aria-hidden': 'true' }), el('span', { class: 'review-row-name' }, lb.label),
             el('span', { class: 'review-row-score' }, waiting ? scoreText(lb.score) : t('review.accepted')),
-            waiting && lb.model ? el('span', { class: 'review-row-origin muted', title: originText(origins, lb.model) }, originText(origins, lb.model)) : null),
+            waiting && lb.model ? originLine(originText(origins, lb.model)) : null),
           waiting ? el('span', { class: 'review-row-act' },
             el('button', { type: 'button', class: 'icon-btn small', 'aria-label': t('review.reject_row', named), title: t('review.reject'), onclick: () => o.onReject(i) }, '✕'),
             el('button', { type: 'button', class: 'icon-btn small', 'aria-label': t('review.accept_row', named), title: t('review.accept'), onclick: () => o.onAccept(i) }, '✓')) : null);
