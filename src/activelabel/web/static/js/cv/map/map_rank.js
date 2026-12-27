@@ -129,19 +129,20 @@ export function topCell(stat) {
 }
 
 /**
- * What a row shows of its coverage: the badge of a cluster without annotation, a bar and the percentage.
+ * What a row shows of its coverage: the badge of a cluster without annotation, or a bar and the percentage
+ * (both would say the same, and the row would no longer fit a narrow column).
  * @param {ClusterStat|undefined} stat The cluster (none: nothing is shown).
- * @returns {(HTMLElement|null)[]} The badge and the meter.
+ * @returns {(HTMLElement|null)[]} The badge and the meter, one of them null.
  */
 export function coverageCells(stat) {
   if (!stat || !stat.size) return [null, null];
   const text = `${num(Math.round(stat.annotated * 100))}%`;
   const label = tn('sim.cov_of', stat.size, { done: num(stat.labelled) });
-  const badge = stat.labelled === 0 ? el('span', { class: 'badge sim-row-none' }, t('sim.cov_none')) : null;
+  if (stat.labelled === 0) return [el('span', { class: 'badge sim-row-none', title: label }, t('sim.cov_none')), null];
   const meter = el('span', { class: 'sim-cov', title: label },
     el('span', { class: 'sim-cov-bar', 'aria-hidden': 'true' }, el('span', { class: 'sim-cov-fill', style: `width:${Math.round(stat.annotated * 100)}%` })),
     el('span', { class: 'sim-cov-pct' }, text), el('span', { class: 'sr-only' }, label));
-  return [badge, meter];
+  return [null, meter];
 }
 
 /**
