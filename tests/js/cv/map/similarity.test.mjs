@@ -216,6 +216,22 @@ test('#1398: Compute map opens the dialog, and its button posts the request', as
   assert.ok(button(block.node, 'Cancel'));
 });
 
+test('the "Map queued" message goes when the map starts to run, or when the step changes', async () => {
+  const toasts = () => document.getElementById('toasts').textContent;
+  for (const leave of ['runs', 'hashchange']) {
+    document.getElementById('toasts').replaceChildren();
+    const block = similarityBlock({ projectId: 3 });
+    const dialog = await openCompute(block);
+    const body = { status: 'queued' };
+    await withApi(body, async () => {
+      startBtn(dialog).click(); await until(() => !document.querySelector('dialog')); await tick(); await tick();
+      assert.match(toasts(), /sim\.started/, 'queued: the message is up');
+      if (leave === 'runs') { body.status = 'running'; await block.load(); } else window.dispatchEvent(new window.Event('hashchange'));
+      assert.equal(toasts(), '', `the message is gone (${leave})`);
+    });
+  }
+});
+
 test('#1398: Cancel in the compute dialog asks nothing and gives the focus back', async () => {
   const block = similarityBlock({ projectId: 3 });
   document.body.appendChild(block.node);

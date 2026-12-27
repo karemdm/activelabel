@@ -90,6 +90,7 @@ import { queuedText } from '../../shell/queued.js';
  * @property {ReturnType<typeof mapPicker>} picker The picking on the canvas.
  * @property {ReturnType<typeof drawTool>} drawTool The tool that draws groups.
  * @property {ReturnType<typeof poll>} poller Reads the state while a job runs.
+ * @property {HTMLElement|null} queuedToast The "Map queued" message while it is on screen: it goes when the map starts or the step changes.
  * @property {() => Promise<boolean>} readFn Reads the state.
  * @property {() => Promise<void>} cancelFn Cancels the computation.
  * @property {() => Promise<void>} cancelRegroupFn Cancels the regrouping.
@@ -220,6 +221,7 @@ export function similarityBlock(page) {
     drawn: [], // the groups drawn on the map (#1290)
     limit: GROUP_LIMIT, // the most groups a project has
     foldOpen: false,
+    queuedToast: null,
     readFn: () => read(block), cancelFn: () => cancel(block), cancelRegroupFn: () => cancelRegroup(block), openAppFn: () => openApp(block),
     loadFn: () => load(block), hasMapFn: () => hasMap(block), mapPointsFn: () => mapPoints(block),
   });
@@ -411,6 +413,7 @@ async function read(block) {
   }
   await asking;
   block.loaded = true;
+  if (block.state.status !== 'queued') dropQueued(block);
   draw(block);
   return isActiveJob(block.state) || isActiveJob(block.cluster);
 }
@@ -514,7 +517,7 @@ async function start(block, button) {
     block.device = choice.device;
     if (!(await ready(block))) return;
     takeState(block, await api('POST', `/projects/${block.projectId}/curation/similarity`, { json: { device: block.device, model: model(block), grouping: choice.grouping } }));
-    toast(t('sim.started'), 'info', 4000);
+    showQueued(block);
     draw(block);
     block.poller.start(1000);
   } catch (err) {
@@ -523,6 +526,21 @@ async function start(block, button) {
     button.disabled = false;
     returnFocus(button, block.node.querySelector('#sim-recompute'), block.node.querySelector('#sim-compute'));
   }
+}
+/**
+ * Says the map is queued, until it is not (it runs, or ends) or the person goes to another step: the message must not
+ * stay over a map that is already running or over a step that has nothing to do with it.
+ * @param {SimilarityBlock} block The block.
+ */
+function showQueued(block) {
+  dropQueued(block);
+  block.queuedToast = toast(t('sim.started'), 'info', 4000);
+  window.addEventListener('hashchange', () => dropQueued(block), { once: true });
+}
+/** @param {SimilarityBlock} block The block. */
+function dropQueued(block) {
+  if (block.queuedToast) block.queuedToast.remove();
+  block.queuedToast = null;
 }
 /** @param {SimilarityBlock} block The block. */
 async function cancel(block) {
