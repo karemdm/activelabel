@@ -115,8 +115,12 @@ function createParts(view) {
   });
 }
 
-/** "Calculate map" of the rounds: starts the similarity map and shows it, where its progress is.
- *  @param {AnnotationsView} view */
+/**
+ * "Calculate map" of the rounds: starts the similarity map and shows it, where its progress is.
+ * @param {AnnotationsView} view
+ * @param {HTMLElement} [button] The button that was pressed (it loses the focus after the start).
+ * @returns {void}
+ */
 function computeMap(view, button) {
   const explore = view.ctx.panels && view.ctx.panels.explore;
   if (!explore) return;
@@ -196,7 +200,12 @@ async function loadVideoTasks(view) {
   } catch (err) { view.videoTasks = []; }
   drawTask(view);
 }
-/** @param {AnnotationsView} view */
+/**
+ * Sends the chosen files to be checked and shows the report.
+ * @param {AnnotationsView} view
+ * @param {File[]} files The files chosen or dropped.
+ * @returns {Promise<void>}
+ */
 async function upload(view, files) {
   if (!files.length || view.busy) return;
   view.busy = true;
@@ -216,7 +225,12 @@ async function upload(view, files) {
     view.busy = false;
   }
 }
-/** @param {AnnotationsView} view */
+/**
+ * Keeps the last report of a check in the session, or forgets it when it was applied.
+ * @param {AnnotationsView} view
+ * @param {*} report The report of the check, or null to forget the kept one.
+ * @returns {void}
+ */
 function keepLast(view, report) {
   if (report && !report.can_import) writeJson(view.lastKey, report, 'session');
   else removeItem(view.lastKey, 'session');   // storage off: the report is simply not kept
@@ -225,8 +239,12 @@ function keepLast(view, report) {
 function lastKept(view) {
   return readJson(view.lastKey, null, 'session');
 }
-/** the report of a check not yet applied or discarded comes back after a reload of the page
- *  @param {AnnotationsView} view */
+/**
+ * the report of a check not yet applied or discarded comes back after a reload of the page
+ * @param {AnnotationsView} view
+ * @param {boolean} [force] Show it even when the report box is not empty.
+ * @returns {Promise<void>}
+ */
 async function loadPending(view, force = false) {
   if (view.busy || (!force && view.reportBox.childNodes.length)) return;
   let report = null;
@@ -255,7 +273,12 @@ function taskLineOf(report, proj) {
   if (found === proj) return t('ann.task_same', { task: taskName(found) });
   return t('ann.task_diff', { found: taskName(found), project: taskName(proj) });
 }
-/** @param {AnnotationsView} view */
+/**
+ * Shows the report of a check, with what can be applied.
+ * @param {AnnotationsView} view
+ * @param {*} report The report of the check (counts, classes, problems, token, ...).
+ * @returns {void}
+ */
 function renderValidation(view, report) {
   view.drop.hidden = true;  // the report takes its place; "choose other files" is in the report
   view.ctx.pendingAnnotations = report.token ? report : null;  // the other steps warn about it until it is decided (#1686)
@@ -402,7 +425,13 @@ async function apply(view, report, action, mode, button, mapping = {}) {
 }
 /** The tiles of the summary that say "values" and "targets" in a regression project. */
 const VALUE_WORDS = ['images_imported', 'labels_imported', 'images_kept', 'classes_added'];
-/** @param {AnnotationsView} view */
+/**
+ * Shows what the import did, after the person applied the report.
+ * @param {AnnotationsView} view
+ * @param {*} s The summary that the server answers (counts, class map, problems).
+ * @param {*} report The report that was applied.
+ * @returns {void}
+ */
 function renderSummary(view, s, report) {
   const values = can(view.ctx.project, 'numeric_targets');   // regression: values and targets, not annotations and classes (#2356)
   /* what the person needs to know, in plain words; zero counts of optional facts are left out */
@@ -504,8 +533,12 @@ async function loadGt(view) {
     attributeBars(view, data.attribute_counts || {}),
     waitingReview ? null : nextStep(t('step.datasets'), () => view.page.showTab('datasets', true)));
 }
-/** how many labels have each value of each label attribute (#702), with the class bars' look
- *  @param {AnnotationsView} view */
+/**
+ * how many labels have each value of each label attribute (#702), with the class bars' look
+ * @param {AnnotationsView} view
+ * @param {Object<string, Object<string, number>>} counts The labels per value, by attribute name.
+ * @returns {HTMLElement|null} The block, or null when no attribute has values.
+ */
 function attributeBars(view, counts) {
   const used = Object.entries(counts).filter(([, values]) => Object.keys(values).length);
   if (!used.length) return null;

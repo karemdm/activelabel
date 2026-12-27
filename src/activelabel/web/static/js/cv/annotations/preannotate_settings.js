@@ -76,7 +76,12 @@ function fmtValue(o, v) {
 function defaultKey(o) {
   return (o.trained ? 'pre.opt_trained' : o.suggested ? 'pre.opt_suggested' : 'pre.opt_default');
 }
-/** @param {PreannotateState} block */
+/**
+ * The settings of a model in this project, created empty on the first use.
+ * @param {PreannotateState} block
+ * @param {*} model The model as the server lists it (`number`, `options`, `classes`, ...).
+ * @returns {PreannotateState['settings'][number]} Its options, classes and prompts.
+ */
 export function settingsOf(block, model) {
   if (!block.settings[model.number]) block.settings[model.number] = { options: {}, classes: null };
   return block.settings[model.number];
@@ -97,13 +102,21 @@ export function usableClasses(model) {
   return (model.classes || []).filter((c) => c.in_project).map((c) => c.name);
 }
 /** the classes chosen, in the model's order (null in the settings: all of them)
- *  @param {PreannotateState} block */
+ *  @param {PreannotateState} block
+ *  @param {*} model The model as the server lists it.
+ *  @returns {string[]} The class names. */
 export function chosenClasses(block, model) {
   const usable = usableClasses(model);
   const s = settingsOf(block, model);
   return s.classes ? usable.filter((c) => s.classes.includes(c)) : usable;
 }
-/** @param {PreannotateState} block */
+/**
+ * Keeps the classes the person chose (all of them are kept as "no choice") and draws the tab again.
+ * @param {PreannotateState} block
+ * @param {*} model The model as the server lists it.
+ * @param {string[]} names The classes chosen.
+ * @returns {void}
+ */
 function setClasses(block, model, names) {
   const usable = usableClasses(model);
   const picked = usable.filter((c) => names.includes(c));
@@ -143,7 +156,9 @@ function changed(o, s) {
   return o.name in s.options && Number(s.options[o.name]) !== Number(o.default);
 }
 /** the options sent: only those changed, as numbers or booleans (the server fills the defaults)
- *  @param {PreannotateState} block */
+ *  @param {PreannotateState} block
+ *  @param {*} model The model as the server lists it, or null.
+ *  @returns {object} The options that differ, by name (numbers or booleans). */
 export function sentOptions(block, model) {
   const out = {};
   if (!model) return out;
@@ -155,7 +170,12 @@ export function sentOptions(block, model) {
   }
   return out;
 }
-/** @param {PreannotateState} block */
+/**
+ * What keeps the settings from being used, in words.
+ * @param {PreannotateState} block
+ * @param {*} model The model as the server lists it.
+ * @returns {string|null} The problem, or null when the settings can be used.
+ */
 export function settingsProblem(block, model) {
   const s = settingsOf(block, model);
   if (usableClasses(model).length && !chosenClasses(block, model).length) return t(tk(block, 'error.no_class_selected'));
@@ -163,7 +183,12 @@ export function settingsProblem(block, model) {
   return (model.options || []).some((o) => o.name in s.options && optionError(o, s.options[o.name])) ? t('pre.opt_fix') : null;
 }
 /** one line: what differs from the defaults (the first three, then "+n")
- *  @param {PreannotateState} block */
+ *  @param {PreannotateState} block
+ *  @param {Object<string, *>} options The values of the options (by name).
+ *  @param {*[]} schema The options of the model that are described.
+ *  @param {number|null} classes How many classes are chosen, or null when it is not known.
+ *  @param {number} total How many classes the model can use.
+ *  @returns {string[]} The parts of the line. */
 export function summaryParts(block, options, schema, classes, total) {
   const parts = [];
   if (classes != null && classes < total) parts.push(t(tk(block, 'pre.set_classes'), { n: num(classes), total: num(total) }));
@@ -174,7 +199,14 @@ export function summaryParts(block, options, schema, classes, total) {
   }
   return parts.length > 4 ? [...parts.slice(0, 3), `+${parts.length - 3}`] : parts;
 }
-/** @param {PreannotateState} block */
+/**
+ * Keeps the value of an option (or forgets it when it is the default) and draws the tab again.
+ * @param {PreannotateState} block
+ * @param {*} model The model as the server lists it.
+ * @param {*} o The option (name, type, default).
+ * @param {string|boolean|undefined} value The value typed or chosen; undefined resets the option.
+ * @returns {void}
+ */
 function setOption(block, model, o, value) {
   const s = settingsOf(block, model);
   if (value === undefined || (o.type === 'bool' ? value === o.default : Number(value) === Number(o.default) && String(value).trim() !== '')) delete s.options[o.name];
@@ -182,7 +214,13 @@ function setOption(block, model, o, value) {
   remember(block);
   block.redraw();
 }
-/** @param {PreannotateState} block */
+/**
+ * The field of one option of the model.
+ * @param {PreannotateState} block
+ * @param {*} model The model as the server lists it.
+ * @param {*} o The option (name, type, default, ...).
+ * @returns {HTMLElement} The field.
+ */
 function optionField(block, model, o) {
   const s = settingsOf(block, model);
   const id = `pre-opt-${o.name}`;
@@ -208,25 +246,49 @@ function optionField(block, model, o) {
 }
 /** --- the texts an open-vocabulary model looks for (#625): the class name, or what the person wrote; the server
    saves them with the model, so the next run starts from them; edits not sent yet are remembered here ---
- *  @param {PreannotateState} block */
+ *  @param {PreannotateState} block
+ *  @param {*} model The model as the server lists it.
+ *  @param {string} name The class.
+ *  @returns {string} The text, comma separated. */
 export function promptOf(block, model, name) {
   const edited = (settingsOf(block, model).prompts || {})[name];
   if (edited != null) return edited;
   const saved = (model.prompts || {})[name];
   return saved && saved.length ? saved.join(', ') : name;
 }
-/** @param {PreannotateState} block */
+/**
+ * Whether the text of a class differs from its name.
+ * @param {PreannotateState} block
+ * @param {*} model The model as the server lists it.
+ * @param {string} name The class.
+ * @returns {boolean} True when it was changed.
+ */
 function promptEdited(block, model, name) {
   return splitPrompts(promptOf(block, model, name)).join(',') !== name;
 }
-/** @param {PreannotateState} block */
+/**
+ * Keeps the text a model looks for with one class.
+ * @param {PreannotateState} block
+ * @param {*} model The model as the server lists it.
+ * @param {string} name The class.
+ * @param {string} text What to look for.
+ * @param {boolean} [redraw] Draw the tab again.
+ * @returns {void}
+ */
 function setPrompt(block, model, name, text, redraw = true) {
   const s = settingsOf(block, model);
   s.prompts = { ...(s.prompts || {}), [name]: text };
   remember(block);
   if (redraw) block.redraw();
 }
-/** @param {PreannotateState} block */
+/**
+ * The field of the text of one class.
+ * @param {PreannotateState} block
+ * @param {*} model The model as the server lists it.
+ * @param {string} name The class.
+ * @param {number} i The position of the field (for its ids).
+ * @returns {HTMLElement} The field.
+ */
 function promptField(block, model, name, i) {
   const id = `pre-prompt-${i}`;
   const text = promptOf(block, model, name);
@@ -240,7 +302,12 @@ function promptField(block, model, name, i) {
       oninput: (e) => setPrompt(block, model, name, e.target.value, false), onchange: (e) => setPrompt(block, model, name, e.target.value) }, text),
     problem ? el('p', { class: 'hint pre-opt-error', id: hintId }, t(problem, { max: num(problem === 'pre.prompt_long' ? PROMPT_MAX : PROMPTS_PER_CLASS) })) : null);
 }
-/** @param {PreannotateState} block */
+/**
+ * The texts of the classes chosen, for an open-vocabulary model.
+ * @param {PreannotateState} block
+ * @param {*} model The model as the server lists it.
+ * @returns {HTMLElement|null} The block, or null when there is nothing to edit.
+ */
 function promptsBlock(block, model) {
   const chosen = model.open_vocabulary ? chosenClasses(block, model) : [];
   if (!chosen.length) return null;
@@ -249,7 +316,12 @@ function promptsBlock(block, model) {
     el('p', { class: 'hint' }, t('pre.prompts_help')),
     el('div', { class: 'pre-opts' }, ...chosen.map((c, i) => promptField(block, model, c, i))));
 }
-/** @param {PreannotateState} block */
+/**
+ * The classes the model can find, to choose from.
+ * @param {PreannotateState} block
+ * @param {*} model The model as the server lists it.
+ * @returns {HTMLElement|null} The block, or null when the model lists no class.
+ */
 function classesBlock(block, model) {
   const all = model.classes || [];
   const usable = usableClasses(model);
@@ -287,7 +359,12 @@ function classesBlock(block, model) {
     !chosen.length && usable.length ? el('p', { class: 'pre-note warn', id: 'pre-set-problem' }, icon('warning', 16), t(tk(block, 'error.no_class_selected'))) : null,   // the Start button points here
     outside.length ? el('p', { class: 'hint' }, t('pre.classes_outside', { names: outside.slice(0, 10).join(', ') + (outside.length > 10 ? '…' : '') })) : null);
 }
-/** @param {PreannotateState} block */
+/**
+ * The settings of a model: the classes, the options and the texts, folded with a summary.
+ * @param {PreannotateState} block
+ * @param {*} model The model as the server lists it.
+ * @returns {HTMLElement|null} The block, or null when the model has nothing to set.
+ */
 export function settingsBlock(block, model) {
   const s = settingsOf(block, model);
   const schema = model.options || [];
