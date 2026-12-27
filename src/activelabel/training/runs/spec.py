@@ -452,10 +452,10 @@ def _check_items(
             {"count": len(unusable), "kind": model.task_kind, "examples": ", ".join(unusable[:3])},
         )
     if not out_parts["train"]:
-        raise RunnerError("The training part has no labelled images.", "run_train_empty")
+        raise RunnerError("The training part has no labeled images.", "run_train_empty")
     if not out_parts["val"]:
         raise RunnerError(
-            "The validation part has no labelled images: make a version with validation.", "run_val_empty"
+            "The validation part has no labeled images: make a version with validation.", "run_val_empty"
         )
 
 
@@ -484,7 +484,7 @@ def _object_extra(
         return extra
     for name in ("train", "val"):
         if not any(i["objects"] for i in out_parts[name]):
-            raise RunnerError(f"The {name} part has no labelled objects.", f"run_{name}_no_objects")
+            raise RunnerError(f"The {name} part has no labeled objects.", f"run_{name}_no_objects")
     if model.task_kind == "keypoints":
         extra["num_keypoints"] = expected_points or 0
         if not extra["num_keypoints"]:
@@ -544,7 +544,7 @@ def check_resume(project_dir: Path, store: RunStore, number: int) -> dict[str, A
     """
     run = store.get(number)
     if run["status"] not in RESUMABLE:
-        raise RunConflict("Only a failed or cancelled run can be resumed.", "run_not_resumable")
+        raise RunConflict("Only a failed or canceled run can be resumed.", "run_not_resumable")
     config = store.config(number)
     if config.is_composite():
         raise RunnerError(f"Resuming a grid or all-folds run {NOT_SUPPORTED}.", "resume_composite")

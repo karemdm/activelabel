@@ -78,10 +78,10 @@ def test_a_change_on_the_side_that_lost_the_image_is_a_conflict():
 
 
 def test_one_winning_side_turns_conflicts_and_removals_its_way():
-    assert compare._directed(CONFLICT, "labels", PULL_ONLY, True, True) == PULL
-    assert compare._directed(PUSH, "", PULL_ONLY, True, True) == PULL
-    assert compare._directed(REMOVE_LOCAL, "", PUSH_ONLY, True, False) == RESTORE_REMOTE
-    assert compare._directed(REMOVE_REMOTE, "", PULL_ONLY, False, True) == SAME  # cannot be brought back
+    assert compare._directed(CONFLICT, "labels", PULL_ONLY, True) == PULL
+    assert compare._directed(PUSH, "", PULL_ONLY, True) == PULL
+    assert compare._directed(REMOVE_LOCAL, "", PUSH_ONLY, True) == RESTORE_REMOTE
+    assert compare._directed(REMOVE_REMOTE, "", PULL_ONLY, False) == SAME  # cannot be brought back
 
 
 def test_compare_images_records_pulls_and_never_sent_images():

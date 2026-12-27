@@ -296,6 +296,6 @@ def cancel_run(project_id: int, number: int, state: AppState = STATE) -> dict[st
     """
     store = run_store(state, project_id)
     if store.get(number)["status"] not in UNFINISHED:
-        raise ApiError(409, "run_not_active", "Only a queued or running run can be cancelled.")
+        raise ApiError(409, "run_not_active", "Only a queued or running run can be canceled.")
     state.runner.cancel(project_id, number)
     return run_summary(store, store.get(number))

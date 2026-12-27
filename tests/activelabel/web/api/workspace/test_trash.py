@@ -73,6 +73,8 @@ def test_the_storage_counts_the_trash_until_it_is_emptied(tmp_path):
     _delete(client, _project(tmp_path, client, "Dogs"), "Dogs")
     assert client.get(f"/api/projects/{keep}/storage").json()["trash"] > 0
     assert client.request("DELETE", "/api/trash", json={}).json()["code"] == "confirm_required"
+    bare = client.request("DELETE", "/api/trash")  # no body at all: the same 400, not a 422
+    assert bare.status_code == 400 and bare.json()["code"] == "confirm_required"
     assert sorted(client.request("DELETE", "/api/trash", json={"confirm": True}).json()["deleted"]) == [2, 3]
     assert client.get(f"/api/projects/{keep}/storage").json()["trash"] == 0
     assert not any(state.store.deleted_dir.iterdir())
@@ -96,6 +98,7 @@ def test_deleting_for_good_removes_the_folder_and_drops_the_fiftyone_dataset(tmp
     assert embedding.exists()  # and the embeddings, for a restore
     refused = client.request("DELETE", f"/api/trash/{copy}", json={})
     assert refused.status_code == 400 and refused.json()["code"] == "confirm_required"
+    assert client.request("DELETE", f"/api/trash/{copy}").status_code == 400  # no body: not a 422
     assert client.request("DELETE", f"/api/trash/{copy}", json={"confirm": True}).json() == {"deleted": pid}
     [job] = _finished(state, pid)
     assert (job.kind, job.status, job.result) == (trash_api.DROP_DATASET, "done", {"dataset_deleted": True})

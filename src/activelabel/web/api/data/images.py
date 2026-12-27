@@ -97,7 +97,8 @@ def _import_folder_job(
 def import_folder(project_id: int, body: FolderImport, state: AppState = STATE) -> dict[str, Any]:
     """Import a folder of this machine (only inside ACTIVELABEL_IMPORT_ROOT) as a new task, as a job.
 
-    A folder that is off limits or missing is refused at once (HTTP 400).
+    A folder that is off limits or missing is refused at once (HTTP 400). Asking again for a folder
+    whose import has not finished (a double click, two tabs) returns the same job instead of queuing another.
 
     Args:
         project_id: Id of the project.
@@ -115,7 +116,7 @@ def import_folder(project_id: int, body: FolderImport, state: AppState = STATE) 
         raise bad_request(exc) from exc
     tasks = TaskStore(state.store.dir(project_id))
     job = partial(_import_folder_job, manifest, tasks, folder, root)
-    return state.jobs.submit(project_id, "import_folder", job).as_dict()
+    return state.jobs.submit_once(project_id, "import_folder", job, {"folder": str(folder)}).as_dict()
 
 
 def _record(state: AppState, project_id: int, image_id: str) -> tuple[Any, ImageRecord]:

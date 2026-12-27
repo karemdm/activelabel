@@ -144,7 +144,8 @@ FAKE_PREDICT = textwrap.dedent(
     from pathlib import Path
 
     spec = json.loads(Path(sys.argv[1]).read_text())
-    (Path(spec["checkpoint"]).parent / "predict_spec.json").write_text(json.dumps(spec))
+    if "checkpoint" in spec:  # a public or ultralytics model has no checkpoint: nothing to record then
+        (Path(spec["checkpoint"]).parent / "predict_spec.json").write_text(json.dumps(spec))
     if spec["threshold"] > 0.95 or spec["device"] == "fail":
         print(json.dumps({"event": "error", "message": "too strict"}), flush=True)
         sys.exit(1)

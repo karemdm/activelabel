@@ -181,7 +181,7 @@ class OpenVocabEngine:
         floor: float,
         groups: list[int] | None = None,
     ) -> None:
-        """Tokenise the queries once for the whole run.
+        """Tokenize the queries once for the whole run.
 
         Args:
             model: the transformers network, in eval mode.

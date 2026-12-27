@@ -518,7 +518,7 @@ def apply_predictions(
     """Write a model's labels, never over a person's labels.
 
     Images that changed since the run started are skipped: with ``unlabeled`` an image a person
-    labelled (or reviewed as empty) meanwhile, with ``unreviewed`` an image reviewed in full meanwhile, and an
+    labeled (or reviewed as empty) meanwhile, with ``unreviewed`` an image reviewed in full meanwhile, and an
     image deleted or excluded meanwhile. Only labels of the project's CURRENT classes and
     with the shape its task needs are kept, and only of the classes chosen for the run; the others are
     counted, not written. The labels a person typed or accepted stay as they are and the old pre-annotations

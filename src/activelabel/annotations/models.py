@@ -1,4 +1,4 @@
-"""Result types of parsing and validating annotation files (all JSON-serialisable)."""
+"""Result types of parsing and validating annotation files (all JSON-serializable)."""
 
 from __future__ import annotations
 

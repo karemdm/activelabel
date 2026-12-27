@@ -497,7 +497,7 @@ class Predictions(ProcessRunner):
             return self._own_predictor(project_id, card, folder, checking)
         public = get_public(str(card.get("public") or "")) if card.get("source") == "public" else None
         if card.get("source") == "public" and public is None:
-            raise RunnerError("This public model is no longer in the catalogue.", "preannotation_public_gone")
+            raise RunnerError("This public model is no longer in the catalog.", "preannotation_public_gone")
         model = None if public else get_model(card["model"])
         if public is None and model is None:
             raise RunnerError(f"Unknown model '{card['model']}'.", "model_unknown", {"model": card["model"]})

@@ -199,11 +199,14 @@ def _queue_analysis(state: AppState, project_id: int, manifest: Manifest, recomp
         The queued job, or the analysis of the project already waiting or running (asking twice does not
         queue the same work twice, #603).
     """
-    waiting = [j for j in state.jobs.active(project_id) if j.kind == "analyze"]
-    if waiting:
-        return waiting[0]
     job = partial(_analyze_job, manifest, state.store.dir(project_id), recompute)
-    return state.jobs.submit(project_id, "analyze", job, {"recompute": recompute}, device=CPU)
+    with state.jobs.admission(
+        project_id
+    ):  # the look and the queuing are one step: two requests queue one job
+        waiting = [j for j in state.jobs.active(project_id) if j.kind == "analyze"]
+        if waiting:
+            return waiting[0]
+        return state.jobs.submit(project_id, "analyze", job, {"recompute": recompute}, device=CPU)
 
 
 def restore_analyze(state: AppState, entry: dict[str, Any]) -> None:

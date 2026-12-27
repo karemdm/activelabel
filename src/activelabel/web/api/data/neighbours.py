@@ -32,7 +32,7 @@ class NeighboursBody(Body):
 
 @router.post("/projects/{project_id}/suggest/neighbours")
 def post_neighbours(project_id: int, body: NeighboursBody, state: AppState = STATE) -> dict[str, Any]:
-    """Give every unlabelled image of a scope a pre-annotation voted by its labeled neighbors.
+    """Give every unlabeled image of a scope a pre-annotation voted by its labeled neighbors.
 
     Args:
         project_id: Id of the project.

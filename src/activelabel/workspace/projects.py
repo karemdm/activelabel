@@ -252,7 +252,7 @@ def clean_class_colors(colors: dict[str, str], classes: list[str] | tuple[str, .
     for name, color in colors.items():
         if not isinstance(color, str) or not CLASS_COLOR.match(color):
             raise CodedError(
-                "class_color_invalid", "A class colour is cat-1 to cat-12 or #rrggbb.", name=name[:30]
+                "class_color_invalid", "A class color is cat-1 to cat-12 or #rrggbb.", name=name[:30]
             )
         if name.lower() in spelling:
             found[spelling[name.lower()]] = color.lower() if color.startswith("#") else color

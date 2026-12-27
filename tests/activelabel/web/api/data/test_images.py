@@ -2,11 +2,13 @@
 
 import io
 import json
+import threading
 import zipfile
 
 from api_client import create_project, make_client, upload, wait_job
 from sample_images import make_corrupt, make_image
 
+from activelabel.images import ingest
 from activelabel.images.manifest import Manifest
 from activelabel.images.tags import load_tags, set_tags
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
@@ -132,6 +134,26 @@ def test_folder_import_is_a_job(tmp_path):
     assert outside.status_code == 400 and "import root" in outside.json()["detail"]  # at once, no job
     missing = client.post("/api/projects/1/images/folder", json={"path": str(root / "nope")})
     assert missing.status_code == 400 and "Not a folder" in missing.json()["detail"]
+    assert len(client.get("/api/projects/1/jobs").json()) == 1
+
+
+def test_folder_import_asked_twice_queues_one_job(tmp_path, monkeypatch):
+    root = tmp_path / "data"
+    make_image(root / "set/a.png")
+    client, _ = make_client(tmp_path, import_root=root)
+    client.post("/api/projects", json={"name": "P", "task": "detection"})
+    release = threading.Event()
+    real = ingest.ingest_folder
+    monkeypatch.setattr(
+        "activelabel.web.api.data.images.ingest_folder",
+        lambda *args: release.wait(10) and real(*args),
+    )
+    body = {"path": str(root / "set")}
+    first = client.post("/api/projects/1/images/folder", json=body).json()
+    second = client.post("/api/projects/1/images/folder", json=body).json()  # a double click
+    release.set()
+    assert second["id"] == first["id"]
+    assert wait_job(client, 1, first["id"])["result"]["added"] == 1
     assert len(client.get("/api/projects/1/jobs").json()) == 1
 
 

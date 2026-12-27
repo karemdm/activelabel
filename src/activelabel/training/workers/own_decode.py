@@ -120,7 +120,7 @@ def yolo_rows(pred: Any, count: int, extra: int, threshold: float) -> tuple[Any,
         threshold: lowest score kept.
 
     Returns:
-        ``(four box values (n, 4), categories from 0 (n,), scores (n,), extra columns (n, extra), centred)``:
+        ``(four box values (n, 4), categories from 0 (n,), scores (n,), extra columns (n, extra), centered)``:
         ``centred`` is True for the column layout (center, width, height).
 
     Raises:

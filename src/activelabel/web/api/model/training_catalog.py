@@ -207,9 +207,9 @@ def accept_licence(licence_id: str, body: AcceptLicence, state: AppState = STATE
         ApiError: unknown license (404), or ``accept`` is not true (400, ``licence_not_confirmed``).
     """
     if licence_id not in LICENCES:
-        raise ApiError(404, "licence_not_found", "This licence does not exist.")
+        raise ApiError(404, "licence_not_found", "This license does not exist.")
     if not body.accept:
-        raise ApiError(400, "licence_not_confirmed", "Send accept: true to accept the licence.")
+        raise ApiError(400, "licence_not_confirmed", "Send accept: true to accept the license.")
     store = LicenceStore(state.settings.workspace)
     store.accept(licence_id)
     return next(entry for entry in store.status() if entry["id"] == licence_id)
@@ -230,7 +230,7 @@ def revoke_licence(licence_id: str, state: AppState = STATE) -> dict[str, Any]:
         ApiError: unknown license (404, ``licence_not_found``).
     """
     if licence_id not in LICENCES:
-        raise ApiError(404, "licence_not_found", "This licence does not exist.")
+        raise ApiError(404, "licence_not_found", "This license does not exist.")
     store = LicenceStore(state.settings.workspace)
     store.revoke(licence_id)
     return next(entry for entry in store.status() if entry["id"] == licence_id)

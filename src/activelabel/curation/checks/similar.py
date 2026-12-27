@@ -31,7 +31,7 @@ from activelabel.images.curation_record import load_duplicate_of
 from activelabel.images.similarity_index import PAIR_BLOCK, SimilarityStore, unit_vectors
 
 NEIGHBOURS = 50  # nearest neighbors of each image looked at: the most images a group may have
-DEFAULT_PERCENTILE = 10  # default cut-off: this percentile of the nearest-neighbour distances
+DEFAULT_PERCENTILE = 10  # default cut-off: this percentile of the nearest-neighbor distances
 MIN_PERCENTILE = 1  # the lowest cut-off offered
 MAX_PERCENTILE = 60  # the highest cut-off offered
 PAGE = 12  # groups per page
@@ -151,7 +151,7 @@ def _up(distance: float) -> float:
 
 
 def cutoffs(hood: Neighbourhood, near: float) -> dict[str, float]:
-    """The cut-offs offered: the default and the range, from the nearest-neighbour distances of the map.
+    """The cut-offs offered: the default and the range, from the nearest-neighbor distances of the map.
 
     Distances at or below the near-duplicate limit are left out of the percentiles: those images are copies.
 
@@ -185,7 +185,7 @@ def group_images(hood: Neighbourhood, cutoff: float, duplicate_of: dict[str, str
         duplicate_of: Duplicate id -> id of the image it repeats (:func:`load_duplicate_of`).
 
     Returns:
-        ``[{"ids": [centre, ...nearest first], "distance": farthest from the centre}]``, the biggest groups
+        ``[{"ids": [center, ...nearest first], "distance": farthest from the center}]``, the biggest groups
         first, then the closest.
     """
     within = hood.distance <= cutoff

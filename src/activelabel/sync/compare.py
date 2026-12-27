@@ -201,7 +201,7 @@ def push_summary(
     }
 
 
-def _directed(action: str, kind: str, direction: str, here_exists: bool, there: bool) -> str:
+def _directed(action: str, kind: str, direction: str, here_exists: bool) -> str:
     """What a per-image action becomes when one side wins (``pull``: the tool, ``push``: this project).
 
     Args:
@@ -209,7 +209,6 @@ def _directed(action: str, kind: str, direction: str, here_exists: bool, there: 
         kind: Kind of conflict (``labels``, ``removed_local``, ``removed_remote``), used for a conflict.
         direction: ``pull`` (the tool wins) or ``push`` (this project wins).
         here_exists: Whether the image is still in the project.
-        there: Whether the item exists in the tool (not used by the decision).
 
     Returns:
         The action to carry out.
@@ -327,7 +326,7 @@ def _compare_one(
     theirs = their_labels(sides.project, item, mine, base) if item is not None else []
     action, kind = _image_action(sides.project, item, entry, base, mine, theirs, here, rec is not None)
     if direction != BOTH:  # one side wins: no conflicts, every difference goes one way
-        action, kind = _directed(action, kind, direction, rec is not None, there), ""
+        action, kind = _directed(action, kind, direction, rec is not None), ""
         if action == RESTORE_REMOTE and key_task(key) not in rtask_ids:
             action = SAME  # its task no longer exists in the tool: nothing to restore there
     out.decisions[image_id] = {

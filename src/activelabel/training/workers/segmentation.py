@@ -161,7 +161,7 @@ def load_spec(path: str | Path) -> dict[str, Any]:
         raise SpecError("Segmentation needs between 1 and 254 classes.")
     parts = spec["parts"]
     if len(parts["train"]) < 2:
-        raise SpecError("Training needs at least 2 training images (batch normalisation).")
+        raise SpecError("Training needs at least 2 training images (batch normalization).")
     return dict(spec)
 
 
