@@ -252,7 +252,7 @@ test('#1740: a row shows the dominant class; the coverage only while the cluster
   const stat = (group, labelled, top) => [group, { group, size: 3, labelled, annotated: labelled / 3, bits: 0, top }];
   const o = { projectId: 3, info: INFO, typical: new Map(), order: 'size', onOrder: () => {}, onPick: () => {} };
   const same = clusterList({ ...o, stats: new Map([stat(0, 3, { name: 'rose', share: 1 }), stat(-1, 3, null)]) });
-  assert.equal(same.querySelector('.sim-row-top').textContent, 'rose100%');
+  assert.equal(same.querySelector('.sim-row-top').textContent, 'rose');
   assert.equal(same.querySelector('.sim-cov'), null, 'every cluster is 100% annotated: not repeated on each row');
   const differ = clusterList({ ...o, stats: new Map([stat(0, 3, { name: 'rose', share: 1 }), stat(-1, 0, null)]) });
   assert.equal(differ.querySelectorAll('.sim-cov').length, 1, 'the cluster without annotation shows its badge, not a 0% bar');

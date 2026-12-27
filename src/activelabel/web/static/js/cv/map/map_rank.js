@@ -115,17 +115,20 @@ export function coverageVaries(stats) {
 }
 
 /**
- * What a row shows of its classes: the dominant one and its share (#1740), as "carnation 92%".
+ * What a row shows of its classes: the dominant one and, only when the cluster is mixed, its share (#1740),
+ * as "carnation 92%". A pure cluster shows the name alone: its 100% would sit next to the coverage percentage
+ * and read as a second, unlabelled one (#3153); the title keeps the share.
  * @param {ClusterStat|undefined} stat The cluster (none, or a cluster without a class: nothing is shown).
  * @returns {HTMLElement|null} The cell.
  */
 export function topCell(stat) {
   const top = stat && stat.top;
   if (!top) return null;
-  const share = `${num(Math.round(top.share * 100))}%`;
+  const percent = Math.round(top.share * 100);
+  const share = `${num(percent)}%`;
   const mixed = stat.bits != null && stat.bits >= MIXED_FROM;
   return el('span', { class: `sim-row-top${mixed ? ' is-mixed' : ''}`, title: t('sim.top_of', { name: top.name, share }) },
-    el('span', { class: 'sim-row-top-name' }, top.name), el('span', { class: 'sim-row-top-pct' }, share));
+    el('span', { class: 'sim-row-top-name' }, top.name), percent < 100 ? el('span', { class: 'sim-row-top-pct' }, share) : null);
 }
 
 /**

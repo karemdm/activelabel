@@ -630,7 +630,7 @@ test('#1412, #1740: "Most mixed" puts the cluster with two classes in equal part
   assert.deepEqual(rows().map((r) => r.dataset.scope), ['cluster:1', 'cluster:0']);
   assert.ok(rows()[0].querySelector('.sim-row-top.is-mixed'));
   assert.equal(rows()[1].querySelector('.sim-row-top.is-mixed'), null);
-  assert.equal(rows()[1].querySelector('.sim-row-top').textContent, 'cat100%');
+  assert.equal(rows()[1].querySelector('.sim-row-top').textContent, 'cat');
   kept.clear();
 });
 
