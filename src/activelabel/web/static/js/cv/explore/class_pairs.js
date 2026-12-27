@@ -78,7 +78,8 @@ export function borderChip(pair, onClear) {
 /** The block. `page` gives {projectId, onPair(pair)}: `onPair` shows the border images of a pair in the grid. Without a
  *  map it is hidden: the map block above it says the map is missing and has the one button that computes it (#1740).
  *  Returns {node, load}: `load()` reads the pairs again (the step calls it when the map or its model changes).
- *  @param {ClassPairsPage} page */
+ *  @param {ClassPairsPage} page
+ *  @returns {{node: HTMLElement, load: function(): Promise<void>}} The block. */
 export function classPairsBlock(page) {
   /** @type {ClassPairsState} */
   const state = { page, node: el('section', { class: 'sim cpair', 'aria-labelledby': 'h-cpair' }), answer: null, failed: false };

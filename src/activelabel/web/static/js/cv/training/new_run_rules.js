@@ -14,7 +14,10 @@ export const listExample = (whole = false) => (whole ? [8, 16] : [0.1, 0.2]).map
 /** What a way of starting does with this model (#653): the general sentence, then only what is true of it. The
  *  proposal network is in the two-stage R-CNN models only; Ultralytics freezes its first layers for transfer and
  *  trains the whole network at one rate when fine-tuning (no backbone factor); the trainable-layers setting exists
- *  only where the catalog gives it. `m` is a catalog model, `start` transfer, finetune or scratch. */
+ *  only where the catalog gives it. `m` is a catalog model, `start` transfer, finetune or scratch.
+ *  @param {{family?: string, arch?: string, label?: string, params?: {name: string}[]}} m The catalog model.
+ *  @param {string} start How the run starts.
+ *  @returns {string} The text. */
 export function startHelpText(m, start) {
   const yolo = m.family === 'ultralytics';
   const has = (name) => (m.params || []).some((p) => p.name === name);
@@ -33,7 +36,9 @@ export function startHelpText(m, start) {
 }
 
 /** The first warmup or patience that cannot fit in the epochs, over every value of the lists (a grid): same rule as the server's
- *  `_check_schedule`. `reads` maps a parameter to its list of numbers. Returns {field, key, value, epochs} or null. */
+ *  `_check_schedule`. `reads` maps a parameter to its list of numbers. Returns {field, key, value, epochs} or null.
+ *  @param {Object<string, number[]>} reads The numbers read for each parameter.
+ *  @returns {{field: string, key: string, value: number, epochs: number}|null} The clash, or null. */
 export function scheduleClash(reads) {
   const epochs = reads.epochs || [];
   if (!epochs.length) return null;
@@ -51,7 +56,10 @@ const SINGLE_CLASS_LR = 1e-3;
 /** The models of a request (the body sent to the server) that train without batch normalization (VGG without BN,
  *  AlexNet: `no_batch_norm` in the catalog) with Adam or AdamW at SINGLE_CLASS_LR or more, in some training of it.
  *  A setting left out of the body takes each model's own default, as on the server. `models` is the catalog list.
- *  Returns those models, in the order of the request. */
+ *  Returns those models, in the order of the request.
+ *  @param {object} body The request body.
+ *  @param {{id: string, no_batch_norm?: boolean}[]} models The catalog list.
+ *  @returns {object[]} The models at risk. */
 export function singleClassRisk(body, models) {
   const ids = body.models || [body.model];
   return ids.map((id) => models.find((m) => m.id === id)).filter((m) => m && m.no_batch_norm

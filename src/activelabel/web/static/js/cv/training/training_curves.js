@@ -16,14 +16,22 @@ import { confusionTable } from '../models/model_evaluation.js';
 /** Confidences listed in the table: every tenth point of the grid (0, 0.1 … 1). */
 const TABLE_STEP = 10;
 
-/** Whether a part of the results has curves to draw (older runs have none). */
+/**
+ * Whether a part of the results has curves to draw (older runs have none).
+ * @param {any} curves The `curves` of a part of the results (may be missing).
+ * @returns {boolean} Whether there are curves to draw.
+ */
 export function hasCurves(curves) {
   return !!curves && Array.isArray(curves.confidence) && curves.confidence.length > 1
     && !!curves.classes && Object.keys(curves.classes).length > 0;
 }
 
-/** The choices of the class picker: the mean of the classes first (value ''), then the classes with the most
- *  objects first (ties by name). */
+/**
+ * The choices of the class picker: the mean of the classes first (value ''), then the classes with the most
+ *  objects first (ties by name).
+ * @param {any} curves The `curves` of a part of the results.
+ * @returns {Array<{value: string, label: string, support: number|null}>} The choices, the mean first.
+ */
 export function curveChoices(curves) {
   const classes = Object.entries(curves.classes || {})
     .sort(([a, x], [b, y]) => (y.support || 0) - (x.support || 0) || a.localeCompare(b))
@@ -31,13 +39,23 @@ export function curveChoices(curves) {
   return [{ value: '', label: t('tr.curves_all'), support: null }, ...classes];
 }
 
-/** The curve of one class, or the mean of the classes for '' (or a class the part does not have). */
+/**
+ * The curve of one class, or the mean of the classes for '' (or a class the part does not have).
+ * @param {any} curves The `curves` of a part of the results.
+ * @param {string} name The class, or empty for the mean.
+ * @returns {{precision: number[], recall: number[], f1: number[]}} The curve.
+ */
 export function curveOf(curves, name) {
   return (name && curves.classes[name]) || curves.all || { precision: [], recall: [], f1: [] };
 }
 
-/** Points of the precision × recall curve, [recall, precision], from the most confident threshold to the least
- *  (recall only grows that way). */
+/**
+ * Points of the precision × recall curve, [recall, precision], from the most confident threshold to the least
+ *  (recall only grows that way).
+ * @param {any} curves The `curves` of a part of the results.
+ * @param {string} name The class, or empty for the mean.
+ * @returns {number[][]} The `[recall, precision]` points.
+ */
 export function prPoints(curves, name) {
   const c = curveOf(curves, name);
   const n = Math.min(c.recall.length, c.precision.length);
@@ -49,26 +67,47 @@ export function prPoints(curves, name) {
   return pts;
 }
 
-/** Points of the F1 × confidence curve, [confidence, F1]. */
+/**
+ * Points of the F1 × confidence curve, [confidence, F1].
+ * @param {any} curves The `curves` of a part of the results.
+ * @param {string} name The class, or empty for the mean.
+ * @returns {number[][]} The `[confidence, F1]` points.
+ */
 export function f1Points(curves, name) {
   const c = curveOf(curves, name);
   return curves.confidence.map((x, i) => [x, c.f1[i]]).filter(([x, y]) => Number.isFinite(x) && Number.isFinite(y));
 }
 
-/** The highest F1 and the confidence where it is reached (the first one when several tie), or null. */
+/**
+ * The highest F1 and the confidence where it is reached (the first one when several tie), or null.
+ * @param {any} curves The `curves` of a part of the results.
+ * @param {string} name The class, or empty for the mean.
+ * @returns {{confidence: number, f1: number}|null} The best point, or null when the F1 is never above zero.
+ */
 export function bestF1(curves, name) {
   let best = null;
   f1Points(curves, name).forEach(([x, y]) => { if (y > 0 && (!best || y > best.f1)) best = { confidence: x, f1: y }; });
   return best;
 }
 
-/** The threshold the validation suggested for a class ('' = the mean of the classes), or null. */
+/**
+ * The threshold the validation suggested for a class ('' = the mean of the classes), or null.
+ * @param {any} part The part of the results (`suggested_threshold` and `suggested_thresholds`).
+ * @param {string} name The class, or empty for the mean of the classes.
+ * @returns {number|null} The suggested confidence, or null.
+ */
 export function suggestionOf(part, name) {
   const value = name ? (part.suggested_thresholds || {})[name] : part.suggested_threshold;
   return Number.isFinite(value) ? value : null;
 }
 
-/** Rows of the accessible table: precision, recall and F1 at every `step`-th confidence of the grid. */
+/**
+ * Rows of the accessible table: precision, recall and F1 at every `step`-th confidence of the grid.
+ * @param {any} curves The `curves` of a part of the results.
+ * @param {string} name The class, or empty for the mean.
+ * @param {number} [step] Every how many points of the grid a row is made.
+ * @returns {Array<{confidence: number, precision: number, recall: number, f1: number}>} The rows.
+ */
 export function tableRows(curves, name, step = TABLE_STEP) {
   const c = curveOf(curves, name);
   return curves.confidence
@@ -158,8 +197,12 @@ function charts(part, name) {
 
 let pickers = 0;
 
-/** The block with the curves of a part of the results (`curves`, and the suggestions of the validation) and its
- *  class picker, or null without curves. */
+/**
+ * The block with the curves of a part of the results (`curves`, and the suggestions of the validation) and its
+ *  class picker, or null without curves.
+ * @param {any} part The part of the results.
+ * @returns {HTMLElement|null} The block, or null without curves.
+ */
 export function curvesBlock(part) {
   const { curves } = part || {};
   if (!hasCurves(curves)) return null;
@@ -180,7 +223,11 @@ export function curvesBlock(part) {
     box);
 }
 
-/** The confusion matrix of objects of a part (#324), with the threshold and IoU it was counted at, or null. */
+/**
+ * The confusion matrix of objects of a part (#324), with the threshold and IoU it was counted at, or null.
+ * @param {any} part The part of the results.
+ * @returns {HTMLElement|null} The table with its note, or null without a confusion matrix.
+ */
 export function objectConfusion(part) {
   const confusion = (part || {}).confusion;
   if (!confusion || !Array.isArray(confusion.matrix) || !confusion.matrix.length) return null;

@@ -111,7 +111,10 @@ export function licenceRow(lic, onRevoke) {
       : null);
 }
 
-/** The licenses section: each license that must be accepted before a package is used, and its state. */
+/**
+ * The licenses section: each license that must be accepted before a package is used, and its state.
+ * @returns {HTMLElement} The section.
+ */
 export function licencesSection() {
   const list = el('ul', { class: 'plain settings-licences' });
   loadLicences(list).catch(toastError);
@@ -136,7 +139,12 @@ async function loadLicences(list) {
 export const problemCount = (report) => ['missing_files', 'versions', 'orphan_annotations', 'point_count_mismatch', 'orphan_files', 'tasks_missing_images']
   .reduce((n, field) => n + (report[field] || []).length, 0);
 
-/** One row of the integrity table: the project, the images checked, the result and the way to its repairs. */
+/**
+ * One row of the integrity table: the project, the images checked, the result and the way to its repairs.
+ * @param {{id: number|string, name?: string}} project The project.
+ * @param {any} report Its integrity report, or null when it could not be read.
+ * @returns {HTMLElement} The table row.
+ */
 export function integrityRow(project, report) {
   const base = `/projects/${encodeURIComponent(project.id)}`;
   const href = `${base}#images`;
@@ -164,7 +172,10 @@ export function integrityRow(project, report) {
  * @property {AbortController|null} reading The project being read, aborted by Stop.
  */
 
-/** The integrity card: "Check integrity" reads every project's report, one at a time, into a table. */
+/**
+ * The integrity card: "Check integrity" reads every project's report, one at a time, into a table.
+ * @returns {{run: () => any, node: HTMLElement}} The card and the function that starts the check.
+ */
 export function integrityCard() {
   /** @type {IntegrityCard} */
   const card = {

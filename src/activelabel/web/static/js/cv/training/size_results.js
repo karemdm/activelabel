@@ -10,13 +10,21 @@ import { fmtMetric, num, t } from '../../shell/i18n.js';
 /** The object sizes, smallest first (the keys of `by_size` and of the box sizes chart `dist.area.*`). */
 export const SIZES = ['tiny', 'small', 'medium', 'large'];
 
-/** The rows of the table: `{ key, map50, map50_95, objects }` for each size the part has, smallest first. */
+/**
+ * The rows of the table: `{ key, map50, map50_95, objects }` for each size the part has, smallest first.
+ * @param {any} part The part of the results (`by_size` is read from it).
+ * @returns {Array<{key: string, map50?: number|null, map50_95?: number|null, objects?: number}>} The row of each size.
+ */
 export function sizeRows(part) {
   const by = (part && part.by_size) || {};
   return SIZES.filter((k) => by[k]).map((k) => ({ key: k, ...by[k] }));
 }
 
-/** The "by size" block of a part of the results, or null when the part has no `by_size`. */
+/**
+ * The "by size" block of a part of the results, or null when the part has no `by_size`.
+ * @param {any} part The part of the results.
+ * @returns {HTMLElement|null} The block, or null without rows.
+ */
 export function sizeBlock(part) {
   const rows = sizeRows(part);
   if (!rows.length) return null;

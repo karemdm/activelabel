@@ -20,7 +20,11 @@ const PER_CLASS_KEYS = ['f1', 'ap50_95', 'iou'];
 /** The rows of a comparison of `cols`, read through `resultsOf(col)` (an object with `val` and `test` parts).
  *  `sizeOf(col)`, when given, adds a size row. Returns `{ groups, zeroClasses }`: `groups` is a list of
  *  `{ title, rows }` (validation, its classes, test, size) whose rows are `{ label, values, lower, size }`, and
- *  `zeroClasses` the names of the classes left out because every column has 0 or nothing for them. */
+ *  `zeroClasses` the names of the classes left out because every column has 0 or nothing for them.
+ *  @param {any[]} cols The runs or models.
+ *  @param {function(*): *} resultsOf The results of a column.
+ *  @param {(function(*): number)|null} [sizeOf] The size of a column, to add the size row.
+ *  @returns {{groups: {title: string, rows: object[]}[], zeroClasses: string[]}} The groups of rows and the classes left out. */
 export function comparisonRows(cols, resultsOf, sizeOf = null) {
   const groups = [];
   const zeroClasses = [];
@@ -66,7 +70,9 @@ function perClassGroup(cols, resultsOf, zeroClasses) {
 }
 
 /** The best value of a row: the highest (the lowest for a loss or a size); null when there is nothing to choose
- *  (fewer than two numbers, or all equal). */
+ *  (fewer than two numbers, or all equal).
+ *  @param {{values: *[], lower?: boolean}} row The row.
+ *  @returns {number|null} The best value, or null. */
 export function bestOf(row) {
   const nums = row.values.filter((v) => typeof v === 'number');
   if (nums.length < 2 || new Set(nums).size < 2) return null;
@@ -76,7 +82,10 @@ export function bestOf(row) {
 /** Where the mAP of a run or model comes from (#882): `'ultralytics'` for a YOLO result scored by Ultralytics' own
  *  validation (made before the YOLO worker used the shared COCO evaluation), `'coco'` for the evaluation every
  *  worker shares; null when the result has no mAP. `results.map_source` says it; an older result of the
- *  `ultralytics` family has none and is Ultralytics'. */
+ *  `ultralytics` family has none and is Ultralytics'.
+ *  @param {object|null|undefined} results The results of the run or model.
+ *  @param {string} [family] The family of the model.
+ *  @returns {string|null} `ultralytics`, `coco` or null. */
 export function mapSource(results, family) {
   const val = (results || {}).val || {};
   if (typeof val.map50_95 !== 'number' && typeof val.map50 !== 'number') return null;
@@ -85,14 +94,19 @@ export function mapSource(results, family) {
 }
 
 /** Whether the chosen columns mix mAPs of different implementations (see mapSource): their values do not
- *  measure the same thing. `sourceOf(col)` is the source of a column (null: no mAP, left out). */
+ *  measure the same thing. `sourceOf(col)` is the source of a column (null: no mAP, left out).
+ *  @param {any[]} cols The chosen columns.
+ *  @param {function(*): (string|null)} sourceOf The source of a column.
+ *  @returns {boolean} True when there is more than one source. */
 export function mixedSources(cols, sourceOf) {
   return new Set(cols.map(sourceOf).filter(Boolean)).size > 1;
 }
 
 /** How the keypoint mAP of a result was measured (#878): `'old'` for a result with a keypoint mAP but no `oks`
  *  (one tolerance 1/K for every point and the whole box area: higher, the fewer the points), otherwise its
- *  `oks` (tolerance of each point and area factor) as text; null when the result has no keypoint mAP. */
+ *  `oks` (tolerance of each point and area factor) as text; null when the result has no keypoint mAP.
+ *  @param {object|null|undefined} results The results of the run or model.
+ *  @returns {string|null} `old`, the `oks` as text, or null. */
 export function oksConvention(results) {
   const val = (results || {}).val || {};
   if (typeof val.kp_map50 !== 'number' && typeof val.kp_map50_95 !== 'number') return null;
@@ -110,7 +124,8 @@ export const isBestFold = (col) => !!col && col.fold === 'all';
  *  dataVerdict); `sourceOf(col)`, when given, tags the columns whose mAP is Ultralytics' and warns when the
  *  columns mix the two implementations (see mapSource); `fieldsOf(col)`, when given, adds the configuration
  *  fields that differ (see configTable); `difference` (`{nameOf, urlOf}`, see differencePanel), when given, adds
- *  the difference of each column with the first on the same test images, unless the versions or folds differ. */
+ *  the difference of each column with the first on the same test images, unless the versions or folds differ.
+ *  @returns {HTMLElement} The section. */
 export function compareTable({ id, title, help, cols, head, resultsOf, sizeOf = null, versionOf = null, foldOf = null, staleOf = null, sourceOf = null, fieldsOf = null, difference = null }) {
   const data = versionOf ? dataVerdict(cols, { versionOf, foldOf: foldOf || (() => null), staleOf }) : null;
   const verdict = data ? verdictTexts(data, cols.map(versionOf).find((v) => v != null) ?? null) : { warnings: [], same: '' };
@@ -160,7 +175,8 @@ export function compareTable({ id, title, help, cols, head, resultsOf, sizeOf = 
 }
 
 /** The checkbox of a card: chooses it for the comparison. `label` names the card ("Compare #3", read out and
- *  shown on hover; the bar above the list says what the boxes are for). */
+ *  shown on hover; the bar above the list says what the boxes are for).
+ *  @returns {HTMLElement} The label with the checkbox. */
 export function compareCheck({ id, label, checked, onChange }) {
   const input = el('input', { type: 'checkbox', id, 'data-act': 'compare', 'aria-label': t('cmp.choose', { name: label }) });
   input.checked = checked;
@@ -169,7 +185,8 @@ export function compareCheck({ id, label, checked, onChange }) {
 }
 
 /** The compare bar: select all of this list (checked, mixed or not), how many are chosen, and clear.
- *  `chosen` and `total` are counts; `onAll(on)` and `onClear()` change the choice; `prefix` makes the ids unique. */
+ *  `chosen` and `total` are counts; `onAll(on)` and `onClear()` change the choice; `prefix` makes the ids unique.
+ *  @returns {HTMLElement} The bar. */
 export function compareBar({ prefix, chosen, total, onAll, onClear }) {
   const all = el('input', { type: 'checkbox', id: `${prefix}-all`, 'data-act': 'compare-all' });
   all.checked = total > 0 && chosen === total;

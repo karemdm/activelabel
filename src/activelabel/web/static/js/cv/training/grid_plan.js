@@ -30,7 +30,10 @@ export function gridFactors({ models, lists, folds, trials = 1 }) {
 /** Trainings a list of factors makes (1 without factors). */
 export const trainingsOf = (factors) => factors.reduce((n, f) => n * f.count, 1);
 
-/** How the count stands against the limits: "ok", "warn" (from `warn_at` up to the maximum) or "over". */
+/** How the count stands against the limits: "ok", "warn" (from `warn_at` up to the maximum) or "over".
+ *  @param {number} count The trainings counted.
+ *  @param {{max: number, warn_at: number}} limits The limits of the server.
+ *  @returns {'ok'|'warn'|'over'} The level. */
 export function levelOf(count, { max, warn_at: warnAt }) {
   if (count > max) return 'over';
   return count >= warnAt ? 'warn' : 'ok';
@@ -88,7 +91,9 @@ export function estimateText(plan) {
 }
 
 /** The warning of a selection that favours rare classes twice (#884): rebalanced sampling and inverse class
- *  weights both on, in every training or in some combinations of a grid; '' when none does. */
+ *  weights both on, in every training or in some combinations of a grid; '' when none does.
+ *  @param {{valid?: boolean, double_compensation?: number, count: number}|null} plan The answer of the plan endpoint.
+ *  @returns {string} The warning. */
 export function doubleCompensationText(plan) {
   const n = plan && plan.valid ? plan.double_compensation || 0 : 0;
   if (!n) return '';

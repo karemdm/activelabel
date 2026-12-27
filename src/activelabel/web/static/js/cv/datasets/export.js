@@ -40,7 +40,9 @@ export const exportUrl = (projectId, version, jobId) => `/api/projects/${project
 const waiting = new Set();
 
 /** Downloads the zip of each export job started on this page that is done (called after every read of the jobs);
- *  a failed or canceled one is only forgotten (the activity panel says why). */
+ *  a failed or canceled one is only forgotten (the activity panel says why).
+ *  @param {number} projectId The project.
+ *  @param {{id: number, status: string, params: {number: number}}[]} jobs The jobs the server lists. */
 export function downloadFinished(projectId, jobs) {
   for (const job of jobs) {
     if (!waiting.has(job.id) || job.status === 'queued' || job.status === 'running') continue;
@@ -59,7 +61,10 @@ async function start(page, version, format, name) {
 }
 
 /** The row "Export: YOLO, COCO" of a version card (CSV for regression). `page` gives the
- *  project id and `jobStarted` of the activity panel. */
+ *  project id and `jobStarted` of the activity panel.
+ *  @param {{projectId: number, jobStarted?: function(object): Promise<*>}} page The page (the project and the activity panel).
+ *  @param {{version: number, export_formats?: string[], single_class?: boolean, incomplete?: boolean}} v The version.
+ *  @returns {HTMLElement} The row. */
 export function exportRow(page, v) {
   const formats = exportFormats(v);
   return el('div', { class: 'ds-view ds-export' },

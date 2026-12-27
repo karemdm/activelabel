@@ -41,7 +41,9 @@ export function kfoldSumText(k, train, test) {
   return Number.isFinite(k) ? tn('ds.kfold_sum', k, { train, test }) : t('ds.kfold_sum_nok', { train, test });
 }
 /** The split a version really got, as shares of its images ("60/28/12 %": train / validation / test), or '' for a
- *  K-fold version or one without sizes; groups of images can make it differ from what was asked (#544). */
+ *  K-fold version or one without sizes; groups of images can make it differ from what was asked (#544).
+ *  @param {{sizes?: {train?: number, val?: number, test?: number, folds?: number[]}}} version The version.
+ *  @returns {string} The text, or ''. */
 export function realSplitText(version) {
   const sizes = version.sizes || {};
   if (Array.isArray(sizes.folds)) return '';

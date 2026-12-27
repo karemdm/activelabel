@@ -42,7 +42,12 @@ export function fieldError(field, id, anchor = field) {
 /** Longest class name the server accepts (characters). */
 const MAX_CLASS_NAME = 100;
 
-/** Chips input: type a name and press Enter (or comma); click x to remove. */
+/**
+ * Chips input: type a name and press Enter (or comma); click x to remove.
+ * @param {string} id The id of the text field.
+ * @param {string[]} [initial] The names the field starts with.
+ * @returns {{node: HTMLElement, setHelp: (text: string) => void, setPlaceholder: (text: string) => void, get: () => string[]}} The field (`node`) and its accessors.
+ */
 export function chipsInput(id, initial) {
   const items = [...(initial || [])];
   const list = el('ul', { class: 'chips' });
@@ -237,21 +242,35 @@ export function errorState(content, ...actions) {
 
 const STATUS_TONE = { done: 'ok', ok: 'ok', failed: 'bad', bad: 'bad', warn: 'warn', warning: 'warn' };
 
-/** A small pill with the state of something, in words (color only reinforces it). `status` is a job status
- *  (done, failed, running, queued...) or a tone (ok, warn, bad); anything else is neutral. */
+/**
+ * A small pill with the state of something, in words (color only reinforces it). `status` is a job status
+ *  (done, failed, running, queued...) or a tone (ok, warn, bad); anything else is neutral.
+ * @param {string} status A job status or a tone (ok, warn, bad).
+ * @param {string|Node} text The words.
+ * @returns {HTMLElement} The badge.
+ */
 export function statusBadge(status, text) {
   return el('span', { class: `status-badge tone-${STATUS_TONE[status] || 'neutral'}`, 'data-status': status }, text);
 }
 
-/** The way on to another step (#336): "Next step" and an outlined button with the step's name. It is never a
- *  filled button, so it does not compete with the one primary action of the screen. `go` opens the step. */
+/**
+ * The way on to another step (#336): "Next step" and an outlined button with the step's name. It is never a
+ *  filled button, so it does not compete with the one primary action of the screen. `go` opens the step.
+ * @param {string} stepLabel The name of the step.
+ * @param {() => any} go Opens the step.
+ * @returns {HTMLElement} The line.
+ */
 export function nextStep(stepLabel, go) {
   return el('p', { class: 'next-step' },
     el('span', { class: 'muted' }, t('next.label')),
     el('button', { type: 'button', class: 'btn small', 'data-act': 'next-step', onclick: go }, t('next.go', { step: stepLabel }), icon('chevron', 14)));
 }
 
-/** One problem of an import or check report: its message, how many times, and up to five examples. */
+/**
+ * One problem of an import or check report: its message, how many times, and up to five examples.
+ * @param {{code: string, message?: string, level?: string, count?: number, examples?: string[]}} p The problem of the report.
+ * @returns {HTMLElement} The list item.
+ */
 export function problemRow(p) {
   const message = tr(`problem.${p.code}`, p.message || p.code);
   const examples = (p.examples || []).slice(0, 5);

@@ -12,20 +12,33 @@ import { niceTicks } from './chart_scale.js';
 /** The most predicted × actual charts drawn (the table lists every target). */
 export const MAX_CHARTS = 12;
 
-/** Whether a part of the results has the scores per target (a regression run of this version or later). */
+/**
+ * Whether a part of the results has the scores per target (a regression run of this version or later).
+ * @param {any} part The part of the results (`per_target` when the run has the scores per target).
+ * @returns {boolean} Whether the part has scores per target.
+ */
 export function hasTargets(part) {
   const per = (part || {}).per_target;
   return !!per && typeof per === 'object' && Object.keys(per).length > 0;
 }
 
-/** The pairs [actual, predicted] of a target that can be drawn (both numbers finite); none for an older run. */
+/**
+ * The pairs [actual, predicted] of a target that can be drawn (both numbers finite); none for an older run.
+ * @param {any} part The part of the results (`points` is read from it).
+ * @param {string} name The target.
+ * @returns {Array<[number, number]>} The `[actual, predicted]` pairs, empty for an older run.
+ */
 export function pairsOf(part, name) {
   const list = ((part || {}).points || {})[name];
   return Array.isArray(list) ? list.filter((p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])) : [];
 }
 
-/** Rows of the table, in the order of `targets` (then the targets only `per_target` knows): the scores, the
- *  number of images with a value and the smallest and largest real value of the sample of points (null without). */
+/**
+ * Rows of the table, in the order of `targets` (then the targets only `per_target` knows): the scores, the
+ *  number of images with a value and the smallest and largest real value of the sample of points (null without).
+ * @param {any} part The part of the results (`per_target`, `targets` and `points`).
+ * @returns {Array<{name: string, count: number|null, rmse: number, mae: number, r2: number, min: number|null, max: number|null}>} The row of each target.
+ */
 export function targetRows(part) {
   const per = part.per_target || {};
   const named = (part.targets || []).filter((n) => n in per);
@@ -45,8 +58,12 @@ export function targetRows(part) {
   });
 }
 
-/** The axis of a predicted × actual chart: the same range on both axes (so the identity line is the diagonal) that
- *  holds every actual and predicted value, 4% wider on each side, and its round ticks. */
+/**
+ * The axis of a predicted × actual chart: the same range on both axes (so the identity line is the diagonal) that
+ *  holds every actual and predicted value, 4% wider on each side, and its round ticks.
+ * @param {Array<[number, number]>} pairs The `[actual, predicted]` pairs, at least one.
+ * @returns {{lo: number, hi: number, ticks: number[]}} The ends of the axis and its ticks.
+ */
 export function scatterAxis(pairs) {
   const all = pairs.flat();
   let lo = Math.min(...all);
@@ -58,7 +75,13 @@ export function scatterAxis(pairs) {
   return { lo, hi, ticks: niceTicks(lo, hi, 5) };
 }
 
-/** One predicted × actual chart (actual on x, predicted on y, as in the usual regression plots), or null without points. */
+/**
+ * One predicted × actual chart (actual on x, predicted on y, as in the usual regression plots), or null without points.
+ * @param {string} name The target.
+ * @param {Array<[number, number]>} pairs The `[actual, predicted]` pairs to draw.
+ * @param {number|undefined} r2 The R² of the target, for the text read by screen readers.
+ * @returns {HTMLElement|null} The chart, or null without pairs.
+ */
 export function scatterChart(name, pairs, r2) {
   if (!pairs.length) return null;
   const tick = new Intl.NumberFormat(LOCALE, { maximumSignificantDigits: 4 });
@@ -99,9 +122,14 @@ export function scatterChart(name, pairs, r2) {
  */
 const cell = (v, format) => el('td', null, Number.isFinite(v) ? format(v) : '–');
 
-/** The block of a part of a regression run: the table per target and the charts, or null for another task or an
+/**
+ * The block of a part of a regression run: the table per target and the charts, or null for another task or an
  *  older run without `per_target`. `selection` is the value that chose the best epoch (`rmse_norm` or `mae_norm`
- *  when several targets are weighed alike, #885): a note then says so. */
+ *  when several targets are weighed alike, #885): a note then says so.
+ * @param {any} part The part of the results.
+ * @param {string} [selection] The value that chose the best epoch (`rmse_norm`, `mae_norm`...), empty when none.
+ * @returns {HTMLElement|null} The block, or null for another task or an older run.
+ */
 export function regressionBlock(part, selection = '') {
   if (!hasTargets(part)) return null;
   const sig = new Intl.NumberFormat(LOCALE, { maximumSignificantDigits: 4 });

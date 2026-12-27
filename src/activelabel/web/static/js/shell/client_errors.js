@@ -24,7 +24,12 @@ const post = (body) => fetch('/api/client-errors', {
   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), keepalive: true,
 });
 
-/** The body of a report for an `error` or `unhandledrejection` event; null for an event with nothing to tell. */
+/**
+ * The body of a report for an `error` or `unhandledrejection` event; null for an event with nothing to tell.
+ * @param {any} event The `error` or `unhandledrejection` event.
+ * @param {string} [page] The path of the page.
+ * @returns {Record<string, any>|null} The report, or null.
+ */
 export function errorReport(event, page = '') {
   if (!event) return null;
   if (event.type === 'unhandledrejection') {
@@ -44,7 +49,12 @@ export function errorReport(event, page = '') {
   };
 }
 
-/** Start sending the unhandled errors of `target` (the window). Returns the function that reports one event. */
+/**
+ * Start sending the unhandled errors of `target` (the window). Returns the function that reports one event.
+ * @param {Window} [target] Where to listen (the window by default).
+ * @param {(body: object) => any} [send] Sends one report (a request to the server by default).
+ * @returns {(event: any) => void} The function that reports one event.
+ */
 export function watchErrors(target = window, send = post) {
   const seen = new Set();
   const report = (event) => {

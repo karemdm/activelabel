@@ -23,8 +23,12 @@ const RUN_KINDS = new Set(['training', 'export', 'preannotate']);
 const FRESH_MS = 3000;   // a read of the jobs this recent answers a read of the queue (no second request)
 const TOAST_GAP = 8;   // px between the activity strip and the toasts above it
 
-/** Builds the activity strip of the project page (`page.jobsBox`) and returns the job helpers the steps share.
- *  `page` is the object of the project page (pages/project.js will build it; today initProject in main.js). */
+/**
+ * Builds the activity strip of the project page (`page.jobsBox`) and returns the job helpers the steps share.
+ *  `page` is the object of the project page (pages/project.js will build it; today initProject in main.js).
+ * @param {any} page The project page (`ctx`, `jobsBox`, `projectId`...).
+ * @returns {object} The job helpers (`isActive`, `isStale`, `jobStarted`, `pollJobs`, `renderJobs`, `stopPolling`...).
+ */
 export function createActivities(page) {
   const fm = { page };
 

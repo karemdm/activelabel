@@ -7,9 +7,13 @@ import { el, safeHref } from './dom.js';
 import { t } from './i18n.js';
 import { toast } from './toast.js';
 
-/** Opens a blank tab that says `waiting` (call it from the click handler itself, before any `await`).
+/**
+ * Opens a blank tab that says `waiting` (call it from the click handler itself, before any `await`).
  *  Returns the tab, or null when the browser did not give one: then the person is told at once that the address
- *  will come as a link on this page, so a blocked window is no surprise two minutes later. */
+ *  will come as a link on this page, so a blocked window is no surprise two minutes later.
+ * @param {string} [waiting] The line the tab shows while it waits.
+ * @returns {Window|null} The tab, or null when blocked.
+ */
 export function reserveTab(waiting = '') {
   let tab = null;
   try { tab = window.open('', '_blank'); } catch (err) { tab = null; }
@@ -25,14 +29,22 @@ export function reserveTab(waiting = '') {
   return tab;
 }
 
-/** Closes a reserved tab that will not be used (the job failed, was stopped or never started). */
+/**
+ * Closes a reserved tab that will not be used (the job failed, was stopped or never started).
+ * @param {Window|null} tab The reserved tab, if any.
+ */
 export function dropTab(tab) {
   try { if (tab && !tab.closed) tab.close(); } catch (err) { /* already gone */ }
 }
 
-/** Shows `url` in the reserved tab, or in a new one, or, when the browser blocks both, in a toast with a link that
+/**
+ * Shows `url` in the reserved tab, or in a new one, or, when the browser blocks both, in a toast with a link that
  *  stays until it is closed. Returns whether a tab now shows the address. An address that is not http(s) is not
- *  opened at all (#903): the reserved tab closes. */
+ *  opened at all (#903): the reserved tab closes.
+ * @param {Window|null} tab The reserved tab, if any.
+ * @param {string} url The address to show.
+ * @returns {boolean} Whether a tab now shows the address.
+ */
 export function showInTab(tab, url) {
   if (!safeHref(url)) { dropTab(tab); return false; }
   try {

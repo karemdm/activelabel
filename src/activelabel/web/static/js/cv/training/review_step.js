@@ -10,7 +10,11 @@ import { choiceName, paramName, paramValueText } from './run_format.js';
 /** The settings shown for every training, in the order of the server's review. */
 export const REVIEW_PARAMS = ['lr', 'batch_size', 'optimizer', 'image_size', 'augmentation', 'epochs'];
 
-/** The text of one warning of the review: `{code, params}` from the server. */
+/**
+ * The text of one warning of the review: `{code, params}` from the server.
+ * @param {{code: string, params?: object}} w The warning, as the server sends it.
+ * @returns {string} The text of the warning.
+ */
 export function reviewWarning(w) {
   const p = w.params || {};
   if (w.code === 'double_compensation') return t('tr.double_compensation_some', p);
@@ -73,7 +77,10 @@ function childRow(child, named, nameOf) {
     ...REVIEW_PARAMS.map((name) => cell(child, name)));
 }
 
-/** Save the config.yaml text as a file. */
+/**
+ * Save the config.yaml text as a file.
+ * @param {string} text The text of the config.yaml.
+ */
 export function downloadYaml(text) {
   const url = URL.createObjectURL(new Blob([text], { type: 'application/x-yaml;charset=utf-8' }));
   const a = el('a', { href: url, download: 'config.yaml', hidden: true });
