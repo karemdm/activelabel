@@ -22,9 +22,10 @@ const METHODS = ['auto', 'kmeans', 'hdbscan'];
 
 /**
  * The form that asks how to group.
- * @param {{images?: number, current?: {method?: string, groups?: number, min_size?: number}, clusters?: number}} options
- *   `images` is how many images the map has (a number of clusters never goes past it), `current` the grouping in use
- *   (shown first) and `clusters` how many clusters it made (the number k-means starts from, #1739).
+ * @param {object} options What the form starts from.
+ * @param {number} [options.images] How many images the map has (a number of clusters never goes past it).
+ * @param {{method?: string, groups?: number, min_size?: number}} [options.current] The grouping in use (shown first).
+ * @param {number} [options.clusters] How many clusters it made (the number k-means starts from, #1739).
  * @returns {{node: HTMLElement, read: () => ({method: string, groups: number, min_size: number}|null)}} Its `node`
  *   (the options and the line of the error) and `read()`, which gives the choice, or shows why it cannot and gives
  *   null.
@@ -49,7 +50,13 @@ export function startGroups(current, clusters) {
   if (current.method === 'kmeans' && Number(current.groups) >= 2) return Number(current.groups);
   return clusters >= 2 ? Math.min(clusters, MAX_GROUPS) : 4;
 }
-/** @param {GroupingFormState} state */
+/**
+ * One method of grouping as a radio, with its field while it is the one chosen.
+ * @param {GroupingFormState} state
+ * @param {string} value The method (`auto`, `kmeans` or `hdbscan`).
+ * @param {HTMLElement|null} extra The field of the method, shown while it is chosen.
+ * @returns {HTMLElement} The choice.
+ */
 function choice(state, value, extra) {
   return el('div', { class: 'rg-choice' },
     el('label', { class: 'radio-row' },
@@ -73,7 +80,14 @@ function drawOptions(state) {
 function mostGroups(state) {
   return Math.min(MAX_GROUPS, state.images || MAX_GROUPS);
 }
-/** @param {GroupingFormState} state */
+/**
+ * Shows why the form cannot be read and puts the focus on the field at fault.
+ * @param {GroupingFormState} state
+ * @param {string} key The key of the message.
+ * @param {Record<string, string>} vars The values the message names.
+ * @param {HTMLInputElement} input The field at fault.
+ * @returns {null} Always null: the form gives no choice.
+ */
 function fail(state, key, vars, input) {
   state.error.textContent = t(key, vars);
   state.error.hidden = false;
@@ -81,7 +95,11 @@ function fail(state, key, vars, input) {
   input.focus();
   return null;
 }
-/** @param {GroupingFormState} state */
+/**
+ * Reads the choice, or shows why it cannot.
+ * @param {GroupingFormState} state
+ * @returns {{method: string, groups: number, min_size: number}|null} The choice, or null when a field is invalid.
+ */
 function read(state) {
   state.error.hidden = true;
   state.groupsInput.removeAttribute('aria-invalid');

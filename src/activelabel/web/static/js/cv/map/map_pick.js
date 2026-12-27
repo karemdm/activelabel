@@ -142,16 +142,23 @@ export function mapPicker(o) {
   return { node: state.node, hover: () => state.hover };
 }
 
-/** The index of the points shown, built again only when the map changes.
- *  @param {MapPickState} state */
+/**
+ * The index of the points shown, built again only when the map changes.
+ * @param {MapPickState} state
+ * @returns {PointIndex} The index of the dots now shown.
+ */
 function indexOf(state) {
   const points = state.o.points();
   if (points !== state.shown) { state.shown = points; state.index = pointIndex(points); }
   return /** @type {PointIndex} */ (state.index);
 }
 
-/** The group of the dot under a pointer event (null: no dot close enough).
- *  @param {MapPickState} state */
+/**
+ * The group of the dot under a pointer event (null: no dot close enough).
+ * @param {MapPickState} state
+ * @param {MouseEvent} e The pointer event over the canvas.
+ * @returns {number|null} The group, or null when no dot is close enough.
+ */
 function groupAt(state, e) {
   const size = state.o.canvas.clientWidth;
   if (!size) return null;
@@ -161,7 +168,11 @@ function groupAt(state, e) {
   return k < 0 ? null : index.group[k] ?? 0;
 }
 
-/** @param {MapPickState} state */
+/**
+ * Shows the tip of the dot under the pointer and makes its group stand out.
+ * @param {MapPickState} state
+ * @param {MouseEvent} e The pointer event over the canvas.
+ */
 function pointAt(state, e) {
   const group = groupAt(state, e);
   state.tip.hidden = group == null;
@@ -173,7 +184,11 @@ function pointAt(state, e) {
   setHover(state, group);
 }
 
-/** @param {MapPickState} state */
+/**
+ * Makes a group stand out (or none), and draws the map again when it changed.
+ * @param {MapPickState} state
+ * @param {number|null} group The group (-1: without a group), or null for none.
+ */
 function setHover(state, group) {
   state.o.canvas.style.cursor = group == null ? '' : 'pointer';
   if (group === state.hover) return;
@@ -181,7 +196,11 @@ function setHover(state, group) {
   state.o.draw(group);
 }
 
-/** @param {MapPickState} state */
+/**
+ * The keys of the map: the arrows move over the groups, Enter or space picks the one standing out, Escape picks every image.
+ * @param {MapPickState} state
+ * @param {KeyboardEvent} e The key event.
+ */
 function onKey(state, e) {
   const steps = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
   if (e.key in steps && !e.shiftKey) {   // Shift + an arrow pans the zoomed map (map_zoom.js)
