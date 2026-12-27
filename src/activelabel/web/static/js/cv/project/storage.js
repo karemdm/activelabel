@@ -57,32 +57,57 @@ async function load(ctx) {
   }
 }
 
+/**
+ * Runs the action of a button that switches itself off while it works (and stays off when nothing is left to do) and
+ * keeps the keyboard where it was: the button when it is on again, the text of its result when it stays off, so the focus
+ * does not fall to the page and a screen reader reads the result (#3115).
+ * @param {HTMLButtonElement} button The button of the action.
+ * @param {HTMLElement} note The text under it that tells the result.
+ * @param {() => Promise<void>} action What the click does (it disables the button and reads the numbers again).
+ */
+async function keepingFocus(button, note, action) {
+  const had = document.activeElement === button;
+  await action();
+  const now = document.activeElement;
+  const lost = !now || now === document.body || (now === button && button.disabled);   // a field the action focused itself (the days) keeps it
+  if (had && lost) (button.disabled ? note : button).focus({ preventScroll: true });
+}
+
 /** Removes the checkpoints of the finished runs that were not saved, then reads the usage again. */
 async function removeCheckpoints(ctx) {
-  ctx.checkpointsBtn.disabled = true;
-  try {
-    const done = await api('POST', `/projects/${ctx.projectId}/storage/remove-checkpoints`);
-    toast(tn('storage.checkpoints_done', done.runs, { size: fmtBytes(done.bytes) }), 'success', 5000);
-  } catch (err) {
-    toastError(err);
-  }
-  await load(ctx);
+  await keepingFocus(ctx.checkpointsBtn, ctx.checkpointsHint, async () => {
+    ctx.checkpointsBtn.disabled = true;
+    try {
+      const done = await api('POST', `/projects/${ctx.projectId}/storage/remove-checkpoints`);
+      toast(tn('storage.checkpoints_done', done.runs, { size: fmtBytes(done.bytes) }), 'success', 5000);
+    } catch (err) {
+      toastError(err);
+    }
+    await load(ctx);
+  });
 }
 
 /** Removes the zips of the project's exports, then reads the usage again. */
 async function removeZips(ctx) {
-  ctx.zipsBtn.disabled = true;
-  try {
-    const done = await api('POST', `/projects/${ctx.projectId}/storage/remove-export-zips`);
-    toast(tn('storage.zips_done', done.files, { size: fmtBytes(done.bytes) }), 'success', 5000);
-  } catch (err) {
-    toastError(err);
-  }
-  await load(ctx);
+  await keepingFocus(ctx.zipsBtn, ctx.zipsHint, async () => {
+    ctx.zipsBtn.disabled = true;
+    try {
+      const done = await api('POST', `/projects/${ctx.projectId}/storage/remove-export-zips`);
+      toast(tn('storage.zips_done', done.files, { size: fmtBytes(done.bytes) }), 'success', 5000);
+    } catch (err) {
+      toastError(err);
+    }
+    await load(ctx);
+  });
 }
 
 /** Deletes the old runs that were not saved: checks the days, shows what would go and asks first. */
-async function deleteOldRuns(ctx) {
+function deleteOldRuns(ctx) {
+  return keepingFocus(ctx.oldBtn, ctx.oldHint, () => deleteOld(ctx));
+}
+
+/** The steps of {@link deleteOldRuns}, with the button off while they run. */
+async function deleteOld(ctx) {
   const n = Math.floor(Number(ctx.days.value));
   if (!(n >= 1 && n <= 3650)) { ctx.days.setAttribute('aria-invalid', 'true'); ctx.days.focus(); ctx.oldHint.textContent = t('storage.days_invalid'); return; }
   ctx.days.removeAttribute('aria-invalid');
@@ -121,13 +146,13 @@ export function storageSection(projectId, id, onRunsDeleted = () => {}) {
     onRunsDeleted,
     table: el('div', { class: 'storage-box' }),
     trash: el('p', { class: 'hint', hidden: true }),
-    checkpointsHint: el('p', { class: 'hint', id: 'st-checkpoints-hint' }),
+    checkpointsHint: el('p', { class: 'hint', id: 'st-checkpoints-hint', tabindex: '-1' }),
     checkpointsBtn: el('button', { type: 'button', class: 'btn', 'data-act': 'remove-checkpoints', 'aria-describedby': 'st-checkpoints-hint' }, t('storage.checkpoints_button')),
-    zipsHint: el('p', { class: 'hint', id: 'st-zips-hint' }),
+    zipsHint: el('p', { class: 'hint', id: 'st-zips-hint', tabindex: '-1' }),
     zipsBtn: el('button', { type: 'button', class: 'btn', 'data-act': 'remove-export-zips', 'aria-describedby': 'st-zips-hint' }, t('storage.zips_button')),
     days: el('input', { id: 'st-days', type: 'number', min: '1', max: '3650', step: '1', value: String(DEFAULT_DAYS), inputmode: 'numeric' }),
     oldBtn: el('button', { type: 'button', class: 'btn danger-outline', 'data-act': 'delete-old-runs' }, t('storage.old_button')),
-    oldHint: el('p', { class: 'hint', role: 'status' }),   // what the delete of the old runs answers, under its button like the hints of the other two
+    oldHint: el('p', { class: 'hint', role: 'status', tabindex: '-1' }),   // what the delete of the old runs answers, under its button like the hints of the other two
     status: el('p', { class: 'hint', role: 'status' }),
   };
   ctx.checkpointsBtn.addEventListener('click', () => removeCheckpoints(ctx));

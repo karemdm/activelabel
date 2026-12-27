@@ -160,3 +160,40 @@ test('#3112: deleting old runs tells the page, so the Training count of the menu
     assert.equal(calls.at(-1).join(' '), 'GET /api/projects/4/storage');   // and the numbers were read again
   });
 });
+
+test('#3115: the focus does not fall to the page when a button switches itself off after its action', async () => {
+  const done = { ...usage, checkpoints: { runs: 0, bytes: 0 } };
+  const answers = { 'GET /api/projects/4/storage': usage, 'POST /api/projects/4/storage/remove-checkpoints': { runs: 2, bytes: 1024 } };
+  await withApi(answers, async () => {
+    const { node: section } = storageSection(4, 'settings/storage');
+    document.body.append(section);
+    await settle();
+    const button = section.querySelector('[data-act="remove-checkpoints"]');
+    button.focus();
+    answers['GET /api/projects/4/storage'] = done;   // nothing left to remove after the action
+    button.click();
+    await settle();
+    assert.equal(button.disabled, true);
+    assert.equal(document.activeElement, section.querySelector('#st-checkpoints-hint'), 'the text of the result has the focus');
+    assert.equal(section.querySelector('#st-checkpoints-hint').getAttribute('tabindex'), '-1');
+    section.remove();
+  });
+  await withApi({ 'GET /api/projects/4/storage': usage, 'GET /api/projects/4/storage/old-runs?days=30': { runs: [], bytes: 0 } }, async () => {
+    const { node: section } = storageSection(4, 'settings/storage');
+    document.body.append(section);
+    await settle();
+    const button = section.querySelector('[data-act="delete-old-runs"]');
+    const days = section.querySelector('#st-days');
+    button.focus();
+    days.value = '0';
+    button.click();
+    await settle();
+    assert.equal(document.activeElement, days, 'a wrong number sends the focus to the field, as before');
+    days.value = '30';
+    button.focus();
+    button.click();
+    await settle();
+    assert.equal(document.activeElement, button, 'nothing to delete: the button is on again with the focus');
+    section.remove();
+  });
+});
