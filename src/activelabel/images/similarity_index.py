@@ -483,7 +483,8 @@ def near_pairs(
     if rows < 2:
         return []
     unit = unit_vectors(vectors)
-    labels = None if apart is None else np.asarray(apart)
+    # the parts as integers: comparing a million pairs of labels as text takes twice as long (#3124)
+    labels = None if apart is None else np.unique(np.asarray(apart), return_inverse=True)[1]
     k = min(PAIR_NEIGHBOURS, rows - 1)
     found: dict[tuple[int, int], float] = {}
     chunk = max(1, PAIR_BLOCK // rows)
