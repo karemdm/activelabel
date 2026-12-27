@@ -4344,6 +4344,8 @@
   "al.after_none": "treine e salve um modelo",
   "al.diversity_only": "Só diversidade",
   "al.round_open": "Abrir",
+  "al.round_actions": "Ações da rodada {n}",
+  "al.round_open_images": "Abrir as imagens",
   "al.round_open_aria": "Abrir as imagens da rodada {n}",
   "al.on_map": "Ver no mapa",
   "al.on_map_aria": "Ver no mapa as imagens da rodada {n}",
