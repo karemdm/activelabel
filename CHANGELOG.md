@@ -11,6 +11,32 @@ section of its version in this file.
 
 ## Unreleased
 
+## 0.8.1 - 2026-12-27
+
+### Added
+- Annotator, same layout as Continuous Learning: the annotator sits in the app shell with a state strip over the image and *Mark as complete*, status chips (including *No objects* and *Problems*) with counts, a queue that starts closed, a toolbar under the canvas, a tool column with Pan, brightness and contrast, copy and delete, and a review laid out in Classes, Shapes and Info tabs; an eye shows or hides each shape; the shortcuts help is grouped by area.
+- Classification in the annotator has the same state strip and tool column as shapes, and class counts in images show in both modes.
+- Training: compare runs with a paired bootstrap of the difference and McNemar's test; the ActiveLabel version of a run is shown and kept on its model; regression models export to ONNX and TorchScript and pre-annotate; YOLO follows the chosen augmentation and names what it cannot apply.
+- Evaluation: the model evaluation shows the leak alert of its version and the normalized RMSE of a regression.
+- Curation: flagged images can be kept as they are, so a curation is done when every flagged image was kept or excluded.
+- Command line: a busy port is said before the start-up, in the interface language, and `activelabel --version` prints the version.
+
+### Changed
+- Performance: JPEG thumbnails decode at reduced scale, video frames are extracted by seeking near the range, and FiftyOne and scikit-learn load on first use; start-up reads each module once.
+- Documentation: the JSDoc of the interface scripts and the install guides follow the code and the screen, with one spelling.
+- Language: one term, one quote style and one menu-path symbol per concept in Portuguese and English; keypoints stay in English in Portuguese; no time or hardware promises in the texts.
+- Layout: the heat maps, shortcuts dialog, annotation summary, storage actions, models and data split tables, version cards, and the pre-annotate dialog fit at 1024 px and wider; on a wide screen the Explore cluster list runs beside the map; checkboxes and radios follow the theme in dark mode.
+- Accessibility: hints, units and axis values reach a 4.5:1 contrast, and the rename dialogs tie their error to the field.
+
+### Fixed
+- Security: a session id that is not a plain name never becomes a path; a CVAT link of another server is refused; request bodies and the similar-groups cut-off refuse NaN and Infinity; a YOLO TorchScript export no longer keeps local paths.
+- Data: a project or task name already taken answers 409; a class rename or merge is checked under the project lock; a deleted project leaves the overview; the CVAT status and cluster summary caches are guarded by a lock.
+- Data split and versions: a version is stale when annotated images exist outside it; images marked without objects are background and named the same everywhere; a video cut without frame times keeps one frame of gap; "Not annotated" means no annotation and no suggestion on every screen.
+- Training and models: semantic segmentation ignores the pixels outside the photo; regression starts without augmentation; an own YOLO segmentation model merges candidates before keeping the best 300; Grad-CAM refuses a regression model by its task kind; missing export formats are named.
+- Pre-annotation and review: the first run of a public model says it is downloading the weights; Start is off when the model already looked at the choice; an image with every suggestion rejected is not counted as reviewed; one click of *Segment by click* is one object.
+- Curation: the label check follows a map being computed and names models as every screen does; a failed process shows a translated sentence in Activity, with the English output in the details; the Explore search no longer names an empty model for a provisional map.
+- Many smaller fixes to layout, wording and flows of the annotator, evaluation, Import and settings.
+
 ## 0.8.0 - 2026-12-25
 
 ### Added
