@@ -28,6 +28,9 @@ export function shortHash(hash) {
 /**
  * The address that downloads one export of a model.
  * @param {ModelsState} state The panel's state.
+ * @param {{number: number}} m The model.
+ * @param {string} kind What to download (`weights`, `package` or a format).
+ * @returns {string} The address, with /api.
  */
 export function download(state, m, kind) {
   return `/api/projects/${state.projectId}/models/${m.number}/download/${kind}`;
@@ -36,6 +39,9 @@ export function download(state, m, kind) {
 /**
  * Queues the export of a model in one format.
  * @param {ModelsState} state The panel's state.
+ * @param {{number: number}} m The model.
+ * @param {string} fmt The format.
+ * @returns {Promise<void>} Settles when the panel read the models again.
  */
 async function exportModel(state, m, fmt) {
   try {
@@ -51,7 +57,10 @@ async function exportModel(state, m, fmt) {
  * Cancels the export of a model in one format (#1759): a queued one leaves the queue, a running one stops
  * at its next check, which takes a while: the block says it is being canceled until then.
  * @param {ModelsState} state The panel's state.
+ * @param {{number: number}} m The model.
+ * @param {string} fmt The format.
  * @param {HTMLElement} [block] The export's block, marked at once while the request goes.
+ * @returns {Promise<void>} Settles when the panel read the models again.
  */
 async function cancelExport(state, m, fmt, block) {
   if (block) block.replaceWith(cancellingBlock(m, fmt));
@@ -102,6 +111,8 @@ function failureText(e, format) {
 /**
  * The formats a model can be exported in, and the ones already exported.
  * @param {ModelsState} state The panel's state.
+ * @param {Record<string, any>} m The model (`export_formats`, `exports`).
+ * @returns {string[]} The formats.
  */
 export function exportFormats(state, m) {
   return [...new Set([...(m.export_formats || []), ...Object.keys(m.exports || {}).filter((f) => FORMAT_NAMES[f] && m.exports[f].status === 'done')])];

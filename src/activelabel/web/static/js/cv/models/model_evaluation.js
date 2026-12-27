@@ -94,7 +94,11 @@ export function leakNotes(r) {
   return (r.alerts || []).map((a) => el('p', { class: 'md-eval-few', role: 'note' }, icon('warning', 14), el('span', null, alertText(a))));
 }
 
-/** The main numbers of a result, as the `[label, value]` pairs of the cards. */
+/**
+ * The main numbers of a result, as the `[label, value]` pairs of the cards.
+ * @param {Record<string, any>} result The result of an evaluation (`kind`, `metrics`).
+ * @returns {Array<Array<*>>} The label and the value of each card.
+ */
 export function mainMetrics(result) {
   const m = result.metrics || {};
   if (result.kind === 'classification') {
@@ -157,7 +161,11 @@ export function classTable(rows, kind, order = []) {
     empty ? el('p', { class: 'muted tr-note' }, t('md.eval_no_images_class')) : null);
 }
 
-/** The table with the IoU, Dice and pixels of the background and of each class of a semantic segmentation (#1760). */
+/**
+ * The table with the IoU, Dice and pixels of the background and of each class of a semantic segmentation (#1760).
+ * @param {Record<string, any>[]|null|undefined} rows The row of each class (`class`, `iou`, `dice`, `support`).
+ * @returns {HTMLElement|null} The table, or null without rows.
+ */
 export function pixelTable(rows) {
   if (!rows || !rows.length) return null;
   const heads = [t('md.eval_class'), t('tr.metric.iou'), t('tr.metric.dice'), t('tr.support.pixels')];
@@ -172,7 +180,11 @@ export function pixelTable(rows) {
       })))));
 }
 
-/** The table with the errors of each target of a regression evaluation (#960), in the order of the project. */
+/**
+ * The table with the errors of each target of a regression evaluation (#960), in the order of the project.
+ * @param {Record<string, any>[]|null|undefined} rows The row of each target (`target`, `mae`, `rmse`, `r2`, `images`...).
+ * @returns {HTMLElement|null} The table, or null without rows.
+ */
 export function targetTable(rows) {
   if (!rows || !rows.length) return null;
   const norm = rows.some((r) => r.rmse_norm != null);   // older evaluations have no normalized RMSE
@@ -202,8 +214,14 @@ export function inProjectOrder(classes, matrix, order) {
   return { classes: perm.map((i) => classes[i]), matrix: all.map((i) => all.map((j) => (matrix[i] || [])[j])) };
 }
 
-/** The confusion matrix (real class in rows, predicted in columns); `other` and `missing` are the extra last ones.
- *  `order`: the classes of the project, which gives the order of the rows (as in the matrix of a training). */
+/**
+ * The confusion matrix (real class in rows, predicted in columns); `other` and `missing` are the extra last ones.
+ * `order`: the classes of the project, which gives the order of the rows (as in the matrix of a training).
+ * @param {Record<string, any>} confusion The confusion of the result (`classes`, `matrix`, `other`, `missing`, `background`).
+ * @param {string} [kind] The kind of evaluation.
+ * @param {string[]} [order] The classes of the project.
+ * @returns {HTMLElement|null} The matrix, or null when it is empty.
+ */
 export function confusionTable(confusion, kind = 'detection', order = []) {
   const ordered = confusion.matrix && order.length ? inProjectOrder(confusion.classes || [], confusion.matrix, order) : { classes: [...(confusion.classes || [])], matrix: confusion.matrix || [] };
   const names = ordered.classes;
@@ -269,28 +287,59 @@ export function worstTable(r, thumb) {
  * @property {((n: number) => Promise<void>)|null} loadOneFn Reads the evaluation of one model (set once the store exists).
  */
 
-/** The state of the evaluations of a project's models: loaded once, and again while one runs. `onChange` redraws. */
+/**
+ * The state of the evaluations of a project's models: loaded once, and again while one runs. `onChange` redraws.
+ * @param {number|string} projectId The project.
+ * @param {() => void} onChange Redraws what shows the evaluations.
+ * @returns {{projectId: number|string, get: (n: number) => Record<string, any>, active: () => number|null, setActive: (n: number|null|undefined) => void, signature: () => string, busy: () => boolean, sync: (numbers: number[]) => Promise<void>, start: (n: number, body?: object) => Promise<void>, cancel: (n: number) => Promise<void>}} The store.
+ */
 export function evaluationStore(projectId, onChange) {
   /** @type {EvaluationCache} */
   const cache = { projectId, onChange, states: new Map(), activeModel: null, loadOneFn: null };
   cache.loadOneFn = (n) => loadOne(cache, n);
   return {
     projectId,
+    /**
+     * The state of the evaluation of a model.
+     * @param {number} n The model number.
+     * @returns {Record<string, any>} The state (empty when none was read).
+     */
     get: (n) => cache.states.get(n) || {},
-    /** The model being evaluated now (any), or null. */
+    /**
+     * The model being evaluated now (any), or null.
+     * @returns {number|null} The model number.
+     */
     active: () => cache.activeModel,
-    /** Says which model is being evaluated now, as the list of the models tells it (#1765). */
+    /**
+     * Says which model is being evaluated now, as the list of the models tells it (#1765).
+     * @param {number|null|undefined} n The model number, or none.
+     */
     setActive(n) { cache.activeModel = n ?? null; },
-    /** What the cards show, to know when to draw them again. */
+    /**
+     * What the cards show, to know when to draw them again.
+     * @returns {string} The signature.
+     */
     signature: () => JSON.stringify([...cache.states]) + String(cache.activeModel),
-    /** Whether an evaluation is queued or running (the page keeps polling). */
+    /**
+     * Whether an evaluation is queued or running (the page keeps polling).
+     * @returns {boolean} Whether one is.
+     */
     busy: () => [...cache.states.values()].some(isActiveJob),
-    /** Reads the states of models not read yet and of the running ones; forgets the others (read again when asked). */
+    /**
+     * Reads the states of models not read yet and of the running ones; forgets the others (read again when asked).
+     * @param {number[]} numbers The numbers of the models of the project.
+     * @returns {Promise<void>} Settles when they were read.
+     */
     async sync(numbers) {
       for (const n of [...cache.states.keys()]) if (!numbers.includes(n)) cache.states.delete(n);
       await Promise.all(numbers.filter((n) => !cache.states.has(n) || isActiveJob(cache.states.get(n))).map(cache.loadOneFn));
     },
-    /** Starts the evaluation of model `n` on what `body` says (the dialog's choice; none: the server's default). */
+    /**
+     * Starts the evaluation of model `n` on what `body` says (the dialog's choice; none: the server's default).
+     * @param {number} n The model number.
+     * @param {object} [body] The request body.
+     * @returns {Promise<void>} Settles when it was asked for.
+     */
     async start(n, body = { device: 'auto' }) {
       try {
         keep(cache, n, await api('POST', url(cache, n), { json: body }));
@@ -298,6 +347,11 @@ export function evaluationStore(projectId, onChange) {
       } catch (err) { toastError(err); await loadOne(cache, n); }
       cache.onChange();
     },
+    /**
+     * Cancels the evaluation of model `n` and reads its state again.
+     * @param {number} n The model number.
+     * @returns {Promise<void>} Settles when the state was read.
+     */
     async cancel(n) {
       try { await cancelById((cache.states.get(n) || {}).job); } catch (err) { toastError(err); }
       await loadOne(cache, n);
@@ -320,6 +374,8 @@ function url(cache, n) {
  * Keeps the state an answer gave for a model; every answer says which model is being evaluated now.
  *
  * @param {EvaluationCache} cache The store's state.
+ * @param {number} n The number of the model.
+ * @param {Record<string, any>|null|undefined} s The answer of the server (`active`: the model being evaluated).
  */
 function keep(cache, n, s) {
   cache.states.set(n, s || {});
@@ -329,6 +385,8 @@ function keep(cache, n, s) {
  * Reads the evaluation of one model (a 404 means it has none).
  *
  * @param {EvaluationCache} cache The store's state.
+ * @param {number} n The number of the model.
+ * @returns {Promise<void>} Settles when the answer was kept.
  */
 async function loadOne(cache, n) {
   try {
@@ -395,7 +453,12 @@ export function evaluationResult(m, state, ways) {
     el('p', { class: 'hint' }, t(['regression', 'keypoints', 'semantic'].includes(r.kind) ? `md.eval_fo_hint_${r.kind}` : 'md.eval_fo_hint', { key: `eval_m${m.number}` })));
 }
 
-/** Opens the App on the images a model was evaluated on (the saved view the job made). `page` gives {ctx, projectId, jobStarted}. */
+/**
+ * Opens the App on the images a model was evaluated on (the saved view the job made). `page` gives {ctx, projectId, jobStarted}.
+ * @param {{ctx: Record<string, any>, projectId: number|string, jobStarted?: (job: any) => Promise<void>|void}} page What the page gives.
+ * @param {{view?: string}} result The result of the evaluation (`view`: the saved view).
+ * @returns {Promise<void>} Settles when the job was asked for.
+ */
 export async function openApp(page, result) {
   const { ctx, projectId, jobStarted } = page;
   if (sayFiftyoneMissing()) return;

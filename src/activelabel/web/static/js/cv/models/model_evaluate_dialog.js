@@ -120,9 +120,12 @@ function drawParts(dx, imported) {
 
 /**
  * Opens the dialog; the evaluation starts when it is sent.
- * @param {{projectId: number|string, model: any, imported: boolean, trigger: HTMLElement|null, onStart: (body: object) => unknown}} opts
- *   The project, the model, whether it came from another project, the button that opened it (it gets the focus back)
- *   and what starts the evaluation.
+ * @param {object} opts What the dialog needs.
+ * @param {number|string} opts.projectId The project.
+ * @param {any} opts.model The model.
+ * @param {boolean} opts.imported Whether it came from another project.
+ * @param {HTMLElement|null} opts.trigger The button that opened it (it gets the focus back).
+ * @param {(body: object) => unknown} opts.onStart What starts the evaluation.
  * @returns {Promise<EvaluateDialog|null>} The dialog, or null when the versions could not be read.
  */
 export async function openEvaluate({ projectId, model, imported, trigger, onStart }) {
