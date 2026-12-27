@@ -6,11 +6,13 @@ Shared by the image list endpoint and by the endpoints that act on "every image 
 from __future__ import annotations
 
 from dataclasses import dataclass, fields
+from functools import cache
 from pathlib import Path
-from typing import Any
+from typing import Any, get_type_hints
 
 from fastapi import Query
 from fastapi.params import Query as QueryInfo
+from pydantic import BaseModel, ConfigDict, ValidationError, create_model
 
 from activelabel.active_learning.rounds import RoundStore
 from activelabel.core.errors import CodedError
@@ -334,6 +336,42 @@ def _ranked(
     return answer
 
 
+@cache
+def _filter_model() -> type[BaseModel]:
+    """The model that checks the values of a filter as the query parameters of the list are checked.
+
+    Returns:
+        A model with every field of :class:`ImageQuery` (same types, patterns and bounds).
+    """
+    hints = get_type_hints(ImageQuery)
+    return create_model(
+        "ImageFilter",
+        __config__=ConfigDict(extra="forbid"),
+        **{f.name: (hints[f.name], f.default) for f in fields(ImageQuery)},  # type: ignore[call-overload]
+    )
+
+
+def _as_text(wanted: dict[str, Any]) -> dict[str, Any]:
+    """The filter with the numbers and lists of the text fields written as text (what a query string carries).
+
+    Args:
+        wanted: query parameters of the image list.
+
+    Returns:
+        A copy with those values as text.
+    """
+    hints = get_type_hints(ImageQuery)
+    out = dict(wanted)
+    for name, value in wanted.items():
+        if (
+            hints.get(name) is str
+            and isinstance(value, (int, float, list, tuple))
+            and not isinstance(value, bool)
+        ):
+            out[name] = ",".join(map(str, value)) if isinstance(value, (list, tuple)) else str(value)
+    return out
+
+
 def filtered_ids(state: AppState, project_id: int, wanted: dict[str, Any]) -> list[str]:
     """The ids of the images an image-list filter keeps (all pages, active images unless ``status`` says).
 
@@ -346,7 +384,8 @@ def filtered_ids(state: AppState, project_id: int, wanted: dict[str, Any]) -> li
         The ids, in the order of the list.
 
     Raises:
-        ApiError: 400 ``filter_invalid`` for an unknown parameter (plus the errors of the list).
+        ApiError: 400 ``filter_invalid`` for an unknown parameter or a value the list would refuse (plus the
+            errors of the list).
     """
     known = {
         f.name: f.default.default if isinstance(f.default, QueryInfo) else f.default
@@ -355,5 +394,11 @@ def filtered_ids(state: AppState, project_id: int, wanted: dict[str, Any]) -> li
     unknown = sorted(set(wanted) - set(known))
     if unknown:
         raise ApiError(400, "filter_invalid", f"Unknown filter: {', '.join(unknown)}.", filters=unknown)
+    wanted = _as_text(wanted)
+    try:
+        _filter_model().model_validate(wanted)
+    except ValidationError as err:
+        bad = sorted({str(e["loc"][0]) for e in err.errors() if e["loc"]})
+        raise ApiError(400, "filter_invalid", f"Invalid filter: {', '.join(bad)}.", filters=bad) from err
     query = ImageQuery(**{**known, **wanted, "ids_only": True, "facets": False})
     return list_page(state, project_id, query)["ids"]

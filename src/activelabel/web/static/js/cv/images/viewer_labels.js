@@ -12,8 +12,15 @@ import { readItem, writeItem } from '../../shell/storage.js';
 
 const PREF_KEY = 'al-lightbox-annotations';
 
-/** Where an image of `imgW` x `imgH` is drawn inside a box of `boxW` x `boxH` with `object-fit: contain`
- *  (centered, scaled to fit): the rectangle, in the box's pixels, the annotation layer must cover. */
+/**
+ * Where an image of `imgW` x `imgH` is drawn inside a box of `boxW` x `boxH` with `object-fit: contain`
+ * (centered, scaled to fit): the rectangle, in the box's pixels, the annotation layer must cover.
+ * @param {number} boxW Width of the box.
+ * @param {number} boxH Height of the box.
+ * @param {number} imgW Natural width of the image.
+ * @param {number} imgH Natural height of the image.
+ * @returns {{x: number, y: number, w: number, h: number}} The rectangle (the whole box when a size is missing).
+ */
 export function containedRect(boxW, boxH, imgW, imgH) {
   if (!(boxW > 0 && boxH > 0 && imgW > 0 && imgH > 0)) return { x: 0, y: 0, w: boxW || 0, h: boxH || 0 };
   const scale = Math.min(boxW / imgW, boxH / imgH);
@@ -41,15 +48,23 @@ function boxOf(bbox) {
   return { x, y, w: Math.min(100 - x, pct(bbox[2])), h: Math.min(100 - y, pct(bbox[3])) };
 }
 
-/** The shapes to draw for the labels of one image (the API's `labels`), in percent of the image: `kind` is
- *  `box`, `polygon`, `keypoints` or `class` (a class of the whole image); regression values are not drawn.
- *  A label with a `score` is a pre-annotation (`pre`). `bbox` is `{x, y, w, h}`, `rings` lists of `[x, y]`, `points`
- *  `{x, y, v, name?}` (v: 1 hidden, 2 visible; points not labeled, v 0, are left out; `name` when the project names
- *  its points) and `lines` of a keypoints shape `{from: {x, y}, to: {x, y}}`: the project's skeleton lines whose two
- *  points are both labeled (#315). `schema` is the project's `{names, skeleton}` (the API's `keypoints`). Each shape
- *  has the `values` of the project's label attributes for its class (#702, see `labelValues`; empty without any) and the
- *  color of its class (#1503, see `classColour`): `colour` for the photo (the dark variant), `swatch` for the legend.
- *  `colors` is the project's `class_colors`. */
+/**
+ * The shapes to draw for the labels of one image (the API's `labels`), in percent of the image: `kind` is
+ * `box`, `polygon`, `keypoints` or `class` (a class of the whole image); regression values are not drawn.
+ * A label with a `score` is a pre-annotation (`pre`). `bbox` is `{x, y, w, h}`, `rings` lists of `[x, y]`, `points`
+ * `{x, y, v, name?}` (v: 1 hidden, 2 visible; points not labeled, v 0, are left out; `name` when the project names
+ * its points) and `lines` of a keypoints shape `{from: {x, y}, to: {x, y}}`: the project's skeleton lines whose two
+ * points are both labeled (#315). `schema` is the project's `{names, skeleton}` (the API's `keypoints`). Each shape
+ * has the `values` of the project's label attributes for its class (#702, see `labelValues`; empty without any) and the
+ * color of its class (#1503, see `classColour`): `colour` for the photo (the dark variant), `swatch` for the legend.
+ * `colors` is the project's `class_colors`.
+ * @param {any[]|undefined} labels The labels of the image.
+ * @param {string[]} classes The classes of the project.
+ * @param {{names?: string[], skeleton?: number[][]}|null|undefined} schema The keypoints of the project.
+ * @param {any} attributes The label attributes of the project.
+ * @param {Record<string, string>} [colors] The `class_colors` of the project.
+ * @returns {any[]} The shapes to draw.
+ */
 export function shapesOf(labels, classes, schema, attributes, colors = {}) {
   const names = (schema && schema.names) || [];
   const skeleton = (schema && schema.skeleton) || [];
@@ -74,8 +89,12 @@ export function shapesOf(labels, classes, schema, attributes, colors = {}) {
   return shapes;
 }
 
-/** Where the name chip of a shape goes (percent of the image): the top-left of the box, of the polygon's
- *  bounds, or of the keypoints. Null for a class of the whole image (those stack in a corner). */
+/**
+ * Where the name chip of a shape goes (percent of the image): the top-left of the box, of the polygon's
+ * bounds, or of the keypoints. Null for a class of the whole image (those stack in a corner).
+ * @param {any} shape A shape of `shapesOf`.
+ * @returns {{x: number, y: number}|null} The corner, in percent of the image.
+ */
 export function anchorOf(shape) {
   if (shape.kind === 'box') return { x: shape.bbox.x, y: shape.bbox.y };
   if (shape.kind === 'polygon') {
@@ -89,7 +108,11 @@ export function anchorOf(shape) {
   return null;
 }
 
-/** One entry per class present: `{name, color, swatch, count, pre}` (pre: how many are pre-annotations), most frequent first. */
+/**
+ * One entry per class present: `{name, color, swatch, count, pre}` (pre: how many are pre-annotations), most frequent first.
+ * @param {any[]} shapes The shapes of `shapesOf`.
+ * @returns {{name: string, colour: string, swatch: string, count: number, pre: number}[]} The entries.
+ */
 export function legendOf(shapes) {
   const byName = new Map();
   for (const s of shapes) {
@@ -101,7 +124,11 @@ export function legendOf(shapes) {
   return [...byName.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }
 
-/** A shape's text on the image: the class, with the confidence of a pre-annotation ("cat 87%"). */
+/**
+ * A shape's text on the image: the class, with the confidence of a pre-annotation ("cat 87%").
+ * @param {any} shape A shape of `shapesOf`.
+ * @returns {string} The text of its chip.
+ */
 export const chipText = (shape) => (shape.pre ? `${shape.label} ${Math.round(shape.score * 100)}%` : shape.label);
 
 /**
@@ -111,9 +138,13 @@ export const chipText = (shape) => (shape.pre ? `${shape.label} ${Math.round(sha
  */
 const ringPoints = (ring) => ring.map((p) => `${p[0]},${p[1]}`).join(' ');
 
-/** The layer over the image: an SVG of boxes and polygons in a 0..100 box (strokes keep their width when it
- *  scales), HTML dots for keypoints and name chips. It fills its parent, so the caller sizes the parent to the
- *  drawn image (see containedRect). */
+/**
+ * The layer over the image: an SVG of boxes and polygons in a 0..100 box (strokes keep their width when it
+ * scales), HTML dots for keypoints and name chips. It fills its parent, so the caller sizes the parent to the
+ * drawn image (see containedRect).
+ * @param {any[]} shapes The shapes of `shapesOf`.
+ * @returns {HTMLElement} The layer.
+ */
 export function annotationLayer(shapes) {
   const drawing = svgEl('svg', { viewBox: '0 0 100 100', preserveAspectRatio: 'none', class: 'lb-svg', 'aria-hidden': 'true' });
   const layer = el('div', { class: 'lb-layer', 'aria-hidden': 'true' }, drawing);
@@ -175,8 +206,12 @@ export function legendList(shapes, host = null) {
   }));
 }
 
-/** The attribute values of each object (#702): "cat 1" then `name: value` pairs, a default value muted. Null when no
- *  object has an attribute. */
+/**
+ * The attribute values of each object (#702): "cat 1" then `name: value` pairs, a default value muted. Null when no
+ * object has an attribute.
+ * @param {any[]} shapes The shapes of `shapesOf`.
+ * @returns {HTMLElement|null} The list, or null.
+ */
 export function attributeList(shapes) {
   const seen = new Map();
   const rows = shapes.map((s) => {
@@ -211,14 +246,24 @@ export function rememberShow(projectId, on) {
   writeItem(`${PREF_KEY}.${projectId}`, on ? 'on' : 'off');
 }
 
-/** Puts the layer exactly over the drawn image: `object-fit: contain` leaves bars when the box and the image have
- *  other proportions, and the shapes are relative to the image, not to the box. */
+/**
+ * Puts the layer exactly over the drawn image: `object-fit: contain` leaves bars when the box and the image have
+ * other proportions, and the shapes are relative to the image, not to the box.
+ * @param {HTMLImageElement} photo The image shown.
+ * @param {HTMLElement} host The layer over it.
+ * @param {{w: number, h: number}} size The size of the image when the browser does not know it yet.
+ */
 export function placeLayer(photo, host, size) {
   const r = containedRect(photo.clientWidth, photo.clientHeight, photo.naturalWidth || size.w, photo.naturalHeight || size.h);
   Object.assign(host.style, { left: `${photo.offsetLeft + r.x}px`, top: `${photo.offsetTop + r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
 }
 
-/** Keeps `host` over the image while it loads and whenever the window or the lightbox is resized. */
+/**
+ * Keeps `host` over the image while it loads and whenever the window or the lightbox is resized.
+ * @param {HTMLImageElement} photo The image shown.
+ * @param {HTMLElement} host The layer over it.
+ * @param {{w: number, h: number}} size The size of the image when the browser does not know it yet.
+ */
 export function followImage(photo, host, size) {
   const place = () => placeLayer(photo, host, size);
   photo.addEventListener('load', place);
@@ -242,9 +287,17 @@ export const toggleButton = (host, projectId) => {
   return button;
 };
 
-/** Reads the labels of the image (one request) and draws them: the layer goes into `host` (over the image), the
- *  toggle, the legend and the key of pre-annotations into `panel`. Returns the AbortController of the request, so
- *  moving to another image cancels it. `onListed` is called once the panel lists the annotations. A failure is said in the panel; the image stays as it was. */
+/**
+ * Reads the labels of the image (one request) and draws them: the layer goes into `host` (over the image), the
+ * toggle, the legend and the key of pre-annotations into `panel`. Returns the AbortController of the request, so
+ * moving to another image cancels it. `onListed` is called once the panel lists the annotations. A failure is said in the panel; the image stays as it was.
+ * @param {any} projectId The project.
+ * @param {any} imageId The image.
+ * @param {HTMLElement} host Where the layer goes (over the image).
+ * @param {HTMLElement} panel Where the toggle, the legend and the key go.
+ * @param {(() => void)|null} [onListed] Called once the panel lists the annotations.
+ * @returns {AbortController} The controller of the request.
+ */
 export function mountAnnotations(projectId, imageId, host, panel, onListed = null) {
   const controller = new AbortController();
   api('GET', `/projects/${projectId}/images/${imageId}/labels`, { signal: controller.signal }).then((data) => {

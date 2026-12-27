@@ -159,7 +159,7 @@ async function start(block, button) {
 }
 /**
  * @param {UniquenessBlock} block The block.
- * @returns {Promise<void>} Settles when the job was cancelled and the state read again.
+ * @returns {Promise<void>} Settles when the job was canceled and the state read again.
  */
 async function cancel(block) {
   try {

@@ -27,3 +27,13 @@ def test_filtered_ids_refuse_an_unknown_filter_and_a_missing_task(tmp_path):
     with pytest.raises(ApiError) as task:
         filtered_ids(state, 1, {"task": 9})
     assert (task.value.status_code, task.value.code) == (404, "task_not_found")
+
+
+def test_filtered_ids_refuse_a_value_the_list_would_refuse(tmp_path):
+    client, state = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "P", "task": "detection"})
+    for wanted in ({"status": "bogus"}, {"sort": "x"}, {"objects_min": -1}, {"limit": 0}, {"task": "abc"}):
+        with pytest.raises(ApiError) as bad:
+            filtered_ids(state, 1, wanted)
+        assert bad.value.code == "filter_invalid"
+    assert filtered_ids(state, 1, {"ids": ["nope"], "status": "all", "classes": ["a", "b"]}) == []

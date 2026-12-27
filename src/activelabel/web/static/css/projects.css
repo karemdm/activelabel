@@ -63,7 +63,7 @@
 .pc-next:hover { text-decoration: underline; }
 /* badge: 20 px, radius 4, neutral; the type badge is the round chip of a task type */
 .badge { display: inline-flex; align-items: center; gap: 5px; min-height: 20px; padding: 0 7px; border-radius: var(--radius-xs); background: var(--bg-sunken); color: var(--text-secondary); border: 1px solid var(--border-subtle); font-size: var(--text-xs); font-weight: var(--weight-semibold); white-space: nowrap; }
-/* the type badge: the icon in the task colour and the name in the text colour, on a soft tint of the task
+/* the type badge: the icon in the task color and the name in the text color, on a soft tint of the task
    colour (never the colour alone; a type colour is not text, so the name keeps AA contrast) */
 .task-badge { min-height: 22px; padding: 0 8px; border-radius: var(--radius-full); font-weight: var(--weight-medium); background: var(--task-soft, var(--accent-soft)); color: var(--text-primary); border-color: color-mix(in srgb, var(--task, var(--accent)) 35%, var(--bg-surface)); }
 .task-badge .icon { color: var(--task, var(--accent)); }

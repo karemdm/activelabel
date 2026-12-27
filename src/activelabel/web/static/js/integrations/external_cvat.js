@@ -87,7 +87,7 @@ function scopePickers(block) {
 }
 
 /**
- * Draws the choice of what to synchronise: the whole project, one task or one job of it.
+ * Draws the choice of what to synchronize: the whole project, one task or one job of it.
  * @param {ExternalState} block The step's state.
  */
 export function drawCvatScope(block) {

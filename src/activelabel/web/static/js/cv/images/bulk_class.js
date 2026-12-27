@@ -135,14 +135,20 @@ export function bulkClassBar(o) {
   return { node, notice: bar.notice, update: () => update(bar) };
 }
 
-/** Draws the preview and the refusal again after the language changed: both join numbers, names and words, which the
- *  swap of the page cannot match. */
+/**
+ * Draws the preview and the refusal again after the language changed: both join numbers, names and words, which the
+ * swap of the page cannot match.
+ * @param {any} bar The state of the bar.
+ */
 function redrawText(bar) {
   update(bar);
   if (bar.conflict && !bar.notice.hidden) fill(bar.notice, conflictNotice(bar.conflict, (id) => bar.names.get(id) || id, () => hideNotice(bar)));
 }
 
-/** Remembers what the grid shows now: the preview and the names in a refusal are worked out from it. */
+/**
+ * Remembers what the grid shows now: the preview and the names in a refusal are worked out from it.
+ * @param {any} bar The state of the bar.
+ */
 function remember(bar) {
   for (const img of bar.o.grid.items()) {
     bar.known.set(img.id, img);
@@ -150,7 +156,10 @@ function remember(bar) {
   }
 }
 
-/** Redraws the preview and the Apply button for the selection now. */
+/**
+ * Redraws the preview and the Apply button for the selection now.
+ * @param {any} bar The state of the bar.
+ */
 function update(bar) {
   const project = bar.o.project();
   if (!project) return;
@@ -168,6 +177,9 @@ function update(bar) {
 /**
  * Replaces "up to N images" with the exact number, which the server counts without writing (#2032): the sentence
  * before applying and the toast after it then say the same number.
+ * @param {any} bar The state of the bar.
+ * @param {string[]} ids The images selected.
+ * @param {string} name The class.
  */
 async function exactPreview(bar, ids, name) {
   const asked = {};
@@ -190,7 +202,11 @@ function hideNotice(bar) {
   fill(bar.notice);
 }
 
-/** Lists the images a refusal names, above the bar. */
+/**
+ * Lists the images a refusal names, above the bar.
+ * @param {any} bar The state of the bar.
+ * @param {any} err The refusal of the server.
+ */
 function showConflicts(bar, err) {
   const nameOf = (id) => bar.names.get(id) || id;
   bar.conflict = err;
@@ -199,7 +215,10 @@ function showConflicts(bar, err) {
   if (bar.notice.scrollIntoView) bar.notice.scrollIntoView({ block: 'nearest' });
 }
 
-/** Gives the class to the images selected, and offers the way back. */
+/**
+ * Gives the class to the images selected, and offers the way back.
+ * @param {any} bar The state of the bar.
+ */
 async function applyClass(bar) {
   const ids = [...bar.o.grid.selected];
   const name = bar.pick.value();
@@ -223,7 +242,12 @@ async function applyClass(bar) {
   }
 }
 
-/** The toast after a change: what changed, and the button that takes it back. */
+/**
+ * The toast after a change: what changed, and the button that takes it back.
+ * @param {any} bar The state of the bar.
+ * @param {{changed?: number, undo?: string}} result The answer of the change.
+ * @returns {string|HTMLElement} The text, with the Undo button when the change can be taken back.
+ */
 function undoToast(bar, result) {
   const text = result.changed ? tn('bulk.done', result.changed) : t('bulk.nothing');
   if (!result.undo) return text;
@@ -231,7 +255,12 @@ function undoToast(bar, result) {
   return el('span', { class: 'bulk-toast' }, text, ' ', button);
 }
 
-/** Takes the last change back in one step; a refusal lists the images edited since. */
+/**
+ * Takes the last change back in one step; a refusal lists the images edited since.
+ * @param {any} bar The state of the bar.
+ * @param {string} token The token of the change.
+ * @param {HTMLButtonElement} button The Undo button.
+ */
 async function undo(bar, token, button) {
   button.disabled = true;
   try {

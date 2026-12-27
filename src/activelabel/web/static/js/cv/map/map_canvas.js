@@ -191,7 +191,7 @@ export function convexHull(points) {
 }
 
 /**
- * The dots of the map by group and by colour: `{group, token, dots}` each, the color token being the group's own
+ * The dots of the map by group and by color: `{group, token, dots}` each, the color token being the group's own
  * unless the points carry one.
  * @param {number[][]} xy The dots, `[x, y]` each.
  * @param {number[]} groups The group of each dot.

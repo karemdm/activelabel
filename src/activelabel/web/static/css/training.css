@@ -4,7 +4,7 @@
 .tr-meta, .tr-facts, .tr-msg { margin: 0; overflow-wrap: anywhere; }
 .tr-noweights { display: flex; gap: 0.4rem; align-items: flex-start; }
 .tr-fail { display: flex; gap: 0.4rem; align-items: flex-start; margin: 0; color: var(--danger-text); overflow-wrap: anywhere; }
-/* warnings of a run (#560): one per line, with the warning colour of the icon, the text in the normal colour */
+/* warnings of a run (#560): one per line, with the warning color of the icon, the text in the normal color */
 .tr-warnings { list-style: none; margin: 0.25rem 0 0; padding: 0; display: grid; gap: 0.2rem; font-size: var(--text-sm); }
 .tr-warnings li { display: flex; gap: 0.4rem; align-items: flex-start; overflow-wrap: anywhere; }
 .tr-warnings .icon { color: var(--warning-text); flex: none; margin-top: 0.1rem; }
@@ -48,7 +48,7 @@ button.tr-badge:hover { filter: brightness(0.96); }
 .rt-metric { font-size: var(--text-xs); }
 .rt-cmp { display: inline-flex; align-items: center; gap: var(--space-1); }
 .rt-cmp .tr-swatch { margin-right: 0; }
-.rt-cmp .tr-swatch.off { visibility: hidden; }   /* the place of the colour of a run not chosen (#2246) */
+.rt-cmp .tr-swatch.off { visibility: hidden; }   /* the place of the color of a run not chosen (#2246) */
 .rt-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: var(--space-3); margin: var(--space-3) 0; }
 .rt-stats[hidden] { display: none; }
 .rt-stat { display: grid; gap: 2px; padding: var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-surface); min-width: 0; }
@@ -79,7 +79,7 @@ table.dt td.dt-menu { width: 44px; padding: 0; text-align: center; overflow: vis
 .dt-sort[data-dir="ascending"] .icon { transform: rotate(180deg); }
 .dt-best { margin-left: 4px; color: var(--warning-text); }
 table.dt tr.dt-detail:hover { background: transparent; }
-table.dt tr.dt-detail > td { height: auto; max-width: 0; padding: var(--space-2) 12px var(--space-3); white-space: normal; background: var(--bg-surface-2); --scroll-cover: var(--bg-surface-2); }   /* the scroll shadow of a table in it (app.css) covers its ends in the colour of the panel, not in white (#2361) */   /* max-width 0: the details wrap in the width of the rows, they do not widen the table */
+table.dt tr.dt-detail > td { height: auto; max-width: 0; padding: var(--space-2) 12px var(--space-3); white-space: normal; background: var(--bg-surface-2); --scroll-cover: var(--bg-surface-2); }   /* the scroll shadow of a table in it (app.css) covers its ends in the color of the panel, not in white (#2361) */   /* max-width 0: the details wrap in the width of the rows, they do not widen the table */
 @media (max-width: 767px) { .dt .dt-secondary { display: none; } }
 .md-phone-only { display: none; }   /* a value the table's own column shows, kept in the detail for the phone (#2087) */
 @media (max-width: 767px) { .md-phone-only { display: inline; } }
@@ -334,7 +334,7 @@ circle.tr-dot { fill: var(--accent); fill-opacity: 0.55; stroke: var(--bg-surfac
 .tr-confused h5 { margin: 0 0 var(--space-1); font-size: var(--text-sm); }
 .tr-confused-list { margin: 0; padding-left: 1.5rem; columns: 2 24ch; }
 .tr-confused-pair { font-weight: 600; }
-/* errors in the danger colour, hits in the success one: a full cell off the diagonal reads as a problem (#2360) */
+/* errors in the danger color, hits in the success one: a full cell off the diagonal reads as a problem (#2360) */
 .tr-cell { background: color-mix(in srgb, var(--danger) var(--share, 0%), var(--bg-surface)); color: light-dark(var(--text-primary), var(--gray-0)); }   /* white in the dark theme: the light text fell to 4.4:1 on the green at 55% */
 .tr-cell.diag { font-weight: 700; background: color-mix(in srgb, var(--success) var(--share, 0%), var(--bg-surface)); }
 .tr-cell.zero { color: var(--text-secondary); }
@@ -352,7 +352,7 @@ circle.tr-dot { fill: var(--accent); fill-opacity: 0.55; stroke: var(--bg-surfac
 .md-current svg { color: var(--success-text); }
 /* the evaluation of a model (#611): a card with a result takes the whole row; the class table and the matrix side by side */
 .md-detail { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
-.md-compare { --scroll-cover: var(--bg-canvas); }   /* the comparison lies on the page, not in a card: its scroll shadow covers in the page colour (#2361) */
+.md-compare { --scroll-cover: var(--bg-canvas); }   /* the comparison lies on the page, not in a card: its scroll shadow covers in the page color (#2361) */
 .md-name { display: flex; align-items: center; gap: var(--space-1); }
 .tr-badge.small.md-maps { padding: 0 var(--space-2); font-size: var(--text-xs); white-space: nowrap; }   /* the heat maps' job, on the row (#2362) */
 .md-arch-cell { display: block; overflow-wrap: anywhere; white-space: normal; }   /* the architecture wraps first when the box is short: the table fits at 1024 px and the row menu is never cut (#2922) */
@@ -515,7 +515,7 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 .step-tab:focus-visible { outline: 3px solid var(--border-focus); outline-offset: -3px; border-radius: 6px; }
 .step-tab-count { font-size: var(--text-2xs); font-weight: var(--weight-medium); padding: 3px 5px; line-height: 1; border-radius: var(--radius-xs); border: 1px solid transparent; background: var(--bg-sunken); color: var(--text-secondary); }
 .step-tab-pane > .annot-section { border-top: 0; margin-top: 0; padding-top: 0; }
-/* tabs in labelled groups (#867): the groups wrap instead of scrolling, so the open tab is always in view */
+/* tabs in labeled groups (#867): the groups wrap instead of scrolling, so the open tab is always in view */
 .step-tabs.is-grouped { flex-wrap: wrap; align-items: flex-end; gap: 0 var(--space-5); overflow: visible; background: none; }
 .step-tab-group { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
 .step-tab-group + .step-tab-group { padding-left: var(--space-5); border-left: 1px solid var(--border-default); }
@@ -571,7 +571,7 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 .al-score { font-size: var(--text-xs); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .al-delta.up { color: var(--success-text); }
 .al-delta.down { color: var(--danger-text); }
-/* a button inside a drop zone keeps its own icon colour (it was blue on blue) */
+/* a button inside a drop zone keeps its own icon color (it was blue on blue) */
 .dropzone .btn .icon { color: inherit; }
 .md-always { display: flex; align-items: center; gap: 0.4rem; margin: 0; }
 .md-always .icon { color: var(--success-text); }
@@ -670,7 +670,7 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 .gc-figure:has(.gc-pair > :nth-child(2)) { grid-column: 1 / -1; }   /* ...a wrong one: its two maps take the row, each as big as a lone map (#2957) */
 .gc-shot { margin: 0; display: flex; flex-direction: column; gap: 2px; font-size: var(--text-sm, 0.85rem); }
 .gc-shot img { width: 100%; max-width: 100%; height: auto; aspect-ratio: 1; object-fit: contain; background: var(--bg-surface-2); border-radius: var(--radius-sm, 4px); }
-/* the colours of the maps, cold to hot, as the server paints them (#2362) */
+/* the colors of the maps, cold to hot, as the server paints them (#2362) */
 .gc-legend { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); font-size: var(--text-sm, 0.85rem); }
 .gc-scale { flex: 0 1 12rem; height: 0.6rem; border-radius: 999px; background: linear-gradient(90deg, var(--heat-0), var(--heat-1) 12.5%, var(--heat-2) 37.5%, var(--heat-3) 62.5%, var(--heat-4) 87.5%, var(--heat-5)); }
 .gc-figure figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }

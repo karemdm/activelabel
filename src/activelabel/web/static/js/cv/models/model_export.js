@@ -137,7 +137,7 @@ export function onnxNote(e) {
 }
 
 /**
- * The export of a format that is being cancelled: it says so, with no button, until its process stops.
+ * The export of a format that is being canceled: it says so, with no button, until its process stops.
  * @param {object} m The model.
  * @param {string} fmt The format.
  * @returns {HTMLElement} The block.

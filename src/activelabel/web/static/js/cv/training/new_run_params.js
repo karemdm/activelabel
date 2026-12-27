@@ -287,7 +287,7 @@ function toggleAug(state, tq, on) {
  * @param {NewRunState} state The state of the dialog.
  * @param {any} tq The technique.
  * @param {any} spec The setting of the technique.
- * @returns {HTMLElement} The labelled input.
+ * @returns {HTMLElement} The labeled input.
  */
 function augParam(state, tq, spec) {
   const id = `tr-aug-${tq.name}-${spec.name}`;

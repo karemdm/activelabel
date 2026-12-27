@@ -6,7 +6,7 @@ import { toastError } from '../shell/toast.js';
 import { syncBlock } from './sync_block.js';
 
 /**
- * What the project page gives the synchronisation: the fields this module reads, of the object it passes to every step.
+ * What the project page gives the synchronization: the fields this module reads, of the object it passes to every step.
  *
  * @typedef {object} SyncPage
  * @property {import('./sync_block.js').SyncHost['ctx']} ctx The project page's shared state.
@@ -65,7 +65,7 @@ export function createSync(page) {
 /**
  * Reads the links of the project to the tools (a 404 means it has none).
  *
- * @param {SyncState} sync The synchronisation's state.
+ * @param {SyncState} sync The synchronization's state.
  * @returns {Promise<void>} Resolves once the links are in the page's state.
  */
 async function loadLinks(sync) {

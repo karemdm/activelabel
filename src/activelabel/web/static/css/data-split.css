@@ -29,7 +29,7 @@
 .ds-meta { margin: 0; }
 .ds-bar { display: flex; height: 10px; border-radius: var(--radius-full); overflow: hidden; background: var(--bg-sunken); gap: 2px; }
 .ds-seg { flex-basis: 0; min-width: 0; }
-/* data series are not states (#335, #867): each part has a series colour, the same in the bar, the legend and the
+/* data series are not states (#335, #867): each part has a series color, the same in the bar, the legend and the
    class balance (warn/ok are kept for warnings and status); every segment also has its written label */
 .ds-train, .ds-fold-0 { background: var(--series-1); }
 .ds-val, .ds-fold-1 { background: var(--series-3); }

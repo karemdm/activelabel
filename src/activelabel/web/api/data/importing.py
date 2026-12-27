@@ -6,7 +6,7 @@ from functools import partial
 from types import ModuleType
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter
 
 from activelabel.annotate import credentials
 from activelabel.importing import cvat_import
@@ -15,12 +15,11 @@ from activelabel.labels.tasks import CVAT_NO_VALUES_MESSAGE, Task
 from activelabel.sync import remote_import
 from activelabel.sync.contract import ToolError, ToolSettings
 from activelabel.sync.registry import get_remote
-from activelabel.web.core.api_common import Body
+from activelabel.web.core.api_common import STATE, Body
 from activelabel.web.core.errors import ApiError, need_fiftyone, tool_failure
-from activelabel.web.core.state import AppState, get_state
+from activelabel.web.core.state import AppState
 
 router = APIRouter(prefix="/api")
-STATE = Depends(get_state)
 IMPORTERS: dict[str, ModuleType] = {"cvat": cvat_import}
 KINDS = {"cvat": ("project", "task")}
 

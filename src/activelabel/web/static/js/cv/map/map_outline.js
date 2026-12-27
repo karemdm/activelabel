@@ -60,7 +60,7 @@ export const viewOfTool = (dw) => (dw.o.view ? dw.o.view() : HOME);
 export const pathOf = (pts, view = HOME) => pts.map((p) => onView(p, view).map((v) => v.toFixed(1)).join(',')).join(' ');
 
 /**
- * Where the name of a group is centred: over its outline, but never past the edge of the map.
+ * Where the name of a group is centered: over its outline, but never past the edge of the map.
  * @param {number} x The center wanted.
  * @param {string} name The name.
  * @returns {number} The center, so that the whole name stays inside the overlay.
