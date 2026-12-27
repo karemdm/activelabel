@@ -20,6 +20,8 @@ T95 = (
 )  # fmt: skip
 #: the parts of a training's results that are summarized
 SPLITS = ("val", "test")
+#: numbers of the results that are counts, not metrics: the images of the test part (#3103)
+COUNTS = frozenset({"images"})
 
 
 def t95(df: int) -> float:
@@ -85,9 +87,12 @@ def _fold_means(parts: list[Any]) -> dict[str, float]:
         parts: the ``val`` (or ``test``) results of the seed's folds.
 
     Returns:
-        Metric -> mean; a metric that is not a finite number in each fold is left out.
+        Metric -> mean; a metric that is not a finite number in each fold is left out, and so is a count
+        (:data:`COUNTS`).
     """
-    found = [{k: v for k, v in p.items() if _number(v)} for p in parts if isinstance(p, dict)]
+    found = [
+        {k: v for k, v in p.items() if k not in COUNTS and _number(v)} for p in parts if isinstance(p, dict)
+    ]
     if not found or len(found) != len(parts):
         return {}
     shared = set.intersection(*(set(f) for f in found))
