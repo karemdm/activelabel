@@ -71,10 +71,21 @@ def test_best_needs_one_metric_and_a_finished_run():
     assert best_run(RUNS, lambda r: "accuracy" if r["number"] != 3 else "f1") is None
 
 
-def test_lead_is_the_newest_finished_run_not_saved_with_its_weights():
-    assert lead_run(RUNS) == 1
-    assert lead_run([*RUNS, run(6, has_weights=False)]) == 1
-    assert lead_run([run(7, model_number=2)]) is None
+def accuracy(_run):
+    return "accuracy"
+
+
+def test_lead_is_the_best_finished_run_not_saved_with_its_weights():
+    """#3051: the best value leads, the newest on a tie; a run that did not learn never leads."""
+    assert lead_run(RUNS, accuracy) == 1
+    assert lead_run([*RUNS, run(6, has_weights=False, best={"value": 0.95})], accuracy) == 1
+    assert lead_run([run(7, model_number=2, best={"value": 0.5})], accuracy) is None
+    ranked = [run(4, best={"value": 0.0}), run(3, best={"value": 0.54}), run(2, best={"value": 0.54}), run(1)]
+    assert lead_run(ranked, accuracy) == 3  # 0.0 and no value never lead; the tie goes to the newest
+    assert lead_run([run(2, best={"value": 0.0}), run(1, best={"value": float("nan")})], accuracy) is None
+    errors = [run(2, best={"value": 0.4}), run(1, best={"value": 0.2})]
+    assert lead_run(errors, lambda r: "rmse") == 1  # an error ranks the lowest first
+    assert lead_run(errors, lambda r: "rmse" if r["number"] == 1 else "mae") == 2  # no rank: the newest
 
 
 def test_summary_of_every_run():

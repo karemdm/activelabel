@@ -10,6 +10,7 @@ import { countRuns } from '../project/step_counts.js';
 import { compareCurves } from './run_curves.js';
 import { modelFullName } from '../models/model_picker.js';
 import { metricName } from '../common/names.js';
+import { LOWER_IS_BETTER } from '../common/model_quality.js';
 import { staleCount } from '../datasets/split_math.js';
 import { openNewRun } from './new_run.js';
 import { openRunDetail } from './run_detail.js';
@@ -32,17 +33,25 @@ import { createTrainingState } from './training_state.js';
 /** @typedef {import('./training_state.js').TrainingState} TrainingState */
 /** @typedef {import('./training_state.js').TrainingPage} TrainingPage */
 /**
- * The number of the run whose "Save as model" is the training screen's one primary action (#336): the newest
- * finished run that is not saved yet and still has its weights (`weightless` holds the runs whose weights are known
- * to be gone). Null when there is none: then "New run" is the primary.
+ * The number of the run whose "Save as model" is the training screen's one primary action (#336, #3051), the rule
+ * of `listing.lead_run`: of the finished runs not saved yet that still have their weights (`weightless` holds the
+ * runs whose weights are known to be gone), the one with the best value of its metric (an error metric ranks the
+ * lowest first), the newest on a tie. A run whose metric is zero or missing did not learn and never leads; runs
+ * selected by different metrics do not rank, and the newest leads. Null when there is none: then "New run" is the
+ * primary.
  *
  * @param {any[]} runs The runs of the page.
  * @param {Set<number>} [weightless] The numbers of the runs whose weights are gone.
  * @returns {number|null} The run's number, or null.
  */
 export function leadRun(runs, weightless = new Set()) {
-  const ready = runs.filter((r) => r.status === 'done' && !r.model_number && r.has_weights !== false && !weightless.has(r.number));
-  return ready.length ? Math.max(...ready.map((r) => r.number)) : null;
+  const ready = runs.filter((r) => r.status === 'done' && !r.model_number && r.has_weights !== false && !weightless.has(r.number)
+    && r.best && Number.isFinite(r.best.value) && r.best.value !== 0);
+  const metrics = new Set(ready.map((r) => r.metric || ''));
+  const sign = metrics.size === 1 ? (LOWER_IS_BETTER.includes([...metrics][0]) ? -1 : 1) : 0;
+  const score = (r) => sign * r.best.value;
+  const lead = ready.reduce((a, r) => (!a || score(r) > score(a) || (score(r) === score(a) && r.number > a.number) ? r : a), null);
+  return lead ? lead.number : null;
 }
 
 /**
