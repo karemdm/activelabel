@@ -65,7 +65,11 @@ export function projectCell(row) {
  */
 export const statusDot = (status, text) => el('span', { class: `act-status st-${status}` }, el('span', { class: 'act-dot', 'aria-hidden': 'true' }), text);
 
-/** The word of a finished event's status. */
+/**
+ * The word of a finished event's status.
+ * @param {string} status `done`, `failed` or `cancelled`.
+ * @returns {string} The word.
+ */
 export const statusWord = (status) => t(`activity.status_${status}`);
 
 /** The tab of the project page where the work of each kind of job shows (the address after `#`). */
