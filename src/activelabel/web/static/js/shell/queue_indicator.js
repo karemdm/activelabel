@@ -28,9 +28,13 @@ export const QUEUE_ROWS = 'queue:rows';
  */
 const isActive = (status) => status === 'queued' || status === 'running';
 
-/** The rows of the panel from the scheduler's snapshot (`{items}`): every job that runs or waits, running first, then waiting
+/**
+ * The rows of the panel from the scheduler's snapshot (`{items}`): every job that runs or waits, running first, then waiting
  *  in the order of its place. Returns `[{ id, project_id, project_name, kind, status, position, done, total,
- *  message, number, version, cancel }]`, `cancel` being the route to POST to. */
+ *  message, number, version, cancel }]`, `cancel` being the route to POST to.
+ * @param {{items?: any[]}|null|undefined} snapshot The answer of `GET /queue`.
+ * @returns {Array<Record<string, any>>} The rows.
+ */
 export function rowsFromQueue(snapshot) {
   const items = ((snapshot && snapshot.items) || []).filter((i) => isActive(i.status));
   return items
@@ -92,7 +96,10 @@ export function followQueue(node, onRows) {
   return stop;
 }
 
-/** Reads the queue now (after a move or a cancel); nothing without the top bar. */
+/**
+ * Reads the queue now (after a move or a cancel); nothing without the top bar.
+ * @returns {Promise<void>} Resolves when the read is done.
+ */
 export function refreshQueue() {
   return shared.refresh ? shared.refresh() : Promise.resolve();
 }
@@ -105,7 +112,10 @@ export function refreshQueue() {
  */
 export const endedTotal = (ended) => Object.values(ended || {}).reduce((sum, n) => sum + (Number(n) || 0), 0);
 
-/** Reads the heavy work of every project from the global queue, and how many jobs ended per project id. */
+/**
+ * Reads the heavy work of every project from the global queue, and how many jobs ended per project id.
+ * @returns {Promise<{rows: Array<Record<string, any>>, ended: Record<string, number>}>} The rows and the jobs ended per project id.
+ */
 export async function loadQueue() {
   const snapshot = await api('GET', '/queue');
   return { rows: rowsFromQueue(snapshot), ended: (snapshot && snapshot.ended) || {} };

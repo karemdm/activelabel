@@ -86,7 +86,8 @@ export function othersOf(group, kept) {
 /** The block. Returns {node, set(ready), reload(), show()}: `set` tells whether the map is ready (null: not read yet,
  *  the block shows that it is loading) and reads the groups when it is; `reload` reads them again (images were
  *  excluded); `show` draws the cards of a deferred block, when its tab opens.
- * @param {SimilarBandPage} page What the step gives the block. */
+ * @param {SimilarBandPage} page What the step gives the block.
+ *  @returns {{node: HTMLElement, set: function(*): void, reload: function(): void, show: function(): void}} The block. */
 export function similarBandBlock(page) {
   /** @type {SimilarBandState} */
   const state = { page, node: el('section', { class: 'sim cur-similar', 'aria-labelledby': 'h-similar' }), data: null, ready: null, distance: null, offset: 0, turn: 0, timer: 0, images: new Map(), keep: new Map(), shown: !page.deferred };

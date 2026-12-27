@@ -16,7 +16,9 @@ export const packageUrl = (projectId, jobId) => `/api/projects/${projectId}/pack
 const waiting = new Map();
 
 /** Downloads the zip of each project export started on this page that is done (called after every read of the jobs);
- *  a failed or canceled one is only forgotten (the activity panel says why). */
+ *  a failed or canceled one is only forgotten (the activity panel says why).
+ *  @param {number} projectId The project.
+ *  @param {{id: number, status: string}[]} jobs The jobs the server lists. */
 export function downloadPackages(projectId, jobs) {
   for (const job of jobs) {
     if (!waiting.has(job.id) || job.status === 'queued' || job.status === 'running') continue;

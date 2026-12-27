@@ -30,7 +30,11 @@ export const fmtMetric = (value) => nf3fixed.format(value);
 /** A number exactly as it is (no rounding, no thousands separator): a learning rate of 0.0001 stays 0.0001 (0,0001 in pt). */
 export let nfExact = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 20, useGrouping: false });
 
-/** Sets the texts (as the server writes them in `window.I18N`) and the locale of the formats. */
+/**
+ * Sets the texts (as the server writes them in `window.I18N`) and the locale of the formats.
+ * @param {Record<string, string>} [messages] The texts by key.
+ * @param {string} [locale] The language code, "en" by default.
+ */
 export function setMessages(messages, locale) {
   I18N = messages || {};
   LOCALE = locale || 'en';

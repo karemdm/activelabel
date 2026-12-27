@@ -27,7 +27,10 @@ function paint() {
   button.setAttribute('aria-pressed', shown() === 'dark' ? 'true' : 'false');
 }
 
-/** The saved choice: 'light', 'dark', or 'system' when none is saved. */
+/**
+ * The saved choice: 'light', 'dark', or 'system' when none is saved.
+ * @returns {string} "light", "dark" or "system".
+ */
 export function themeChoice() {
   const saved = document.documentElement.dataset.theme;
   return saved === 'light' || saved === 'dark' ? saved : 'system';

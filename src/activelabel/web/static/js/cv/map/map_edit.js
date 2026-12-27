@@ -165,7 +165,9 @@ async function saveOutline(dw) {
   dw.o.onChanged(group.id);
 }
 
-/** Says a refusal in the counter of the bar (read out by screen readers). */
+/** Says a refusal in the counter of the bar (read out by screen readers).
+ *  @param {*} dw The state of the drawing tool.
+ *  @param {string} text What to say. */
 export function say(dw, text) {
   const count = dw.status.querySelector('.sim-mode-count');
   if (count) count.textContent = text;

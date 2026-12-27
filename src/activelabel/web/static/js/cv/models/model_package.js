@@ -16,13 +16,17 @@ import { toast } from '../../shell/toast.js';
  */
 export const isImported = (m) => m.source === 'imported';
 
-/** Where an imported model came from, as one phrase (the run and the data version it was trained with there). */
+/** Where an imported model came from, as one phrase (the run and the data version it was trained with there).
+ *  @param {{origin?: {run?: number|null, dataset?: number|null}}} m The imported model.
+ *  @returns {string} The phrase. */
 export function originText(m) {
   const o = m.origin || {};
   return o.run == null ? t('md.imported') : t('md.imported_from', { run: o.run, dataset: o.dataset == null ? '-' : o.dataset });
 }
 
-/** The dialog that sends a package zip; calls `onAdded` after the model was added. */
+/** The dialog that sends a package zip; calls `onAdded` after the model was added.
+ *  @param {{projectId: number, trigger?: HTMLElement|null, onAdded?: function(object): *}} options The project, the button that opened the dialog and what to call once the model is added.
+ *  @returns {HTMLElement} The dialog (already open). */
 export function importPackageDialog({ projectId, trigger, onAdded }) {
   const picker = filePicker({ id: 'md-pkg-file', accept: '.zip' });
   const file = picker.input;

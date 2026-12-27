@@ -16,7 +16,11 @@ let current = null;   // the last answer of GET /features (null until it came)
 let pending = null;
 const buttons = new Set();   // the FiftyOne buttons of the page (#675), marked when the answer comes
 
-/** Reads what is installed (once; `force` reads again). Resolves with the answer, or null when it failed. */
+/**
+ * Reads what is installed (once; `force` reads again). Resolves with the answer, or null when it failed.
+ * @param {boolean} [force] Read again even if an answer is already known.
+ * @returns {Promise<any|null>} The answer of `GET /features`, or null when it failed.
+ */
 export function loadFeatures(force = false) {
   if (!pending || force) pending = api('GET', '/features').then((f) => { current = f; markAll(); return f; }).catch(() => null);
   return pending;
@@ -34,7 +38,11 @@ export const fiftyoneMissing = () => !!current && !!current.fiftyone && current.
 /** The command that installs FiftyOne. */
 export const fiftyoneInstall = () => (current && current.fiftyone && current.fiftyone.install) || 'pip install "activelabel[fiftyone] @ <URL of the wheel of the release>"';
 
-/** Copies a text to the clipboard (with the old fallback where the clipboard API is refused). Resolves true/false. */
+/**
+ * Copies a text to the clipboard (with the old fallback where the clipboard API is refused). Resolves true/false.
+ * @param {string} text The text to copy.
+ * @returns {Promise<boolean>} Whether it was copied.
+ */
 export async function copyText(text) {
   try { await navigator.clipboard.writeText(text); return true; } catch (e) { /* falls back below */ }
   const area = el('textarea', { class: 'sr-only', 'aria-hidden': 'true', tabindex: '-1' }, text);
@@ -64,8 +72,11 @@ export const fiftyoneMissingNote = () => el('div', { class: 'fo-missing', id: 'f
   commandBox(fiftyoneInstall()),
   el('a', { class: 'btn small link-btn', href: SETTINGS_PARTS }, t('features.see')));
 
-/** The toast a FiftyOne button gives when pressed without FiftyOne: it stays until closed, so the command can be
- *  read and copied (#675). Returns true when FiftyOne was missing. */
+/**
+ * The toast a FiftyOne button gives when pressed without FiftyOne: it stays until closed, so the command can be
+ *  read and copied (#675). Returns true when FiftyOne was missing.
+ * @returns {boolean} True when FiftyOne is missing (the toast was shown).
+ */
 export function sayFiftyoneMissing() {
   if (!fiftyoneMissing()) return false;
   toast(t('features.fo_missing_short', { install: fiftyoneInstall() }), 'info', 0);
@@ -95,8 +106,13 @@ function markAll() {
   }
 }
 
-/** Registers a button that needs FiftyOne (#675): it is marked now and whenever what is installed is known again.
- *  Returns the button. */
+/**
+ * Registers a button that needs FiftyOne (#675): it is marked now and whenever what is installed is known again.
+ *  Returns the button.
+ * @template {HTMLElement} T
+ * @param {T} button The button.
+ * @returns {T} The same button.
+ */
 export function fiftyoneButton(button) {
   buttons.add(button);
   mark(button);
@@ -113,8 +129,12 @@ export function breakablePath(path) {
   return pieces.flatMap((piece, k) => (k < pieces.length - 1 ? [piece, el('wbr')] : [piece]));
 }
 
-/** A 501 fiftyone_not_installed from the server (the page did not know yet): remember it, mark the buttons and say
- *  how to install, in a toast that stays. Returns true when it was that error. */
+/**
+ * A 501 fiftyone_not_installed from the server (the page did not know yet): remember it, mark the buttons and say
+ *  how to install, in a toast that stays. Returns true when it was that error.
+ * @param {any} err The error of the request.
+ * @returns {boolean} Whether it was that error.
+ */
 export function fiftyoneError(err) {
   if (!err || err.code !== 'fiftyone_not_installed') return false;
   const install = (err.params && err.params.install) || fiftyoneInstall();
@@ -202,7 +222,10 @@ export function diagnosticsCard({ wide = false } = {}) {
       el('a', { class: 'btn', id: 'feat-diag-download', href: '/api/diagnostics', download: '' }, icon('download', 16), t('features.diag_download'))));
 }
 
-/** Draws the installed parts (FiftyOne and the training environment) in `body`, after reading them again. */
+/**
+ * Draws the installed parts (FiftyOne and the training environment) in `body`, after reading them again.
+ * @param {HTMLElement} body Where to draw the cards.
+ */
 export async function drawFeatures(body) {
   fill(body, el('p', { class: 'muted' }, t('common.loading')));
   const draw = (f) => {

@@ -28,7 +28,12 @@ import { num, t } from '../shell/i18n.js';
 import { toastError } from '../shell/toast.js';
 import { emptyState, problemRow } from '../shell/widgets.js';
 
-/** What changed when annotations came back: counts, per class, unknown classes, problems, examples. */
+/**
+ * What changed when annotations came back: counts, per class, unknown classes, problems, examples.
+ * @param {number} projectId The project the annotations came back to.
+ * @param {any} diff What changed, as the server counts it.
+ * @returns {HTMLElement} The summary of the change.
+ */
 export function diffView(projectId, diff) {
   const d = diff || {};
   const sign = (n, ch) => `${ch}${num(n)}`;

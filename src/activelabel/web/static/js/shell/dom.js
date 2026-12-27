@@ -54,8 +54,14 @@ export function externalLink(url, props, ...kids) {
   return el('a', { ...props, href, target: href ? '_blank' : null, rel: href ? 'noopener' : null, 'aria-disabled': href ? null : 'true' }, ...kids);
 }
 
-/** Builds a DOM element. Strings become text nodes, so server text is never parsed as HTML. `style` goes through
- *  the CSSOM (the Content-Security-Policy refuses a style attribute, #2102). */
+/**
+ * Builds a DOM element. Strings become text nodes, so server text is never parsed as HTML. `style` goes through
+ *  the CSSOM (the Content-Security-Policy refuses a style attribute, #2102).
+ * @param {string} tag The tag name.
+ * @param {object|null} [props] The attributes (`class`, `html`, `style`, `on...` listeners); null or false ones are skipped.
+ * @param {...*} kids The children: nodes, text or arrays of them.
+ * @returns {any} The element (its type is that of the tag: input, button...).
+ */
 export function el(tag, props, ...kids) {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(props || {})) {
@@ -182,8 +188,12 @@ export const icon = (name, size = 18) =>
     html: `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ''}</svg>`,
   });
 
-/** Redraws a box whose controls carry `data-act` keys and keeps keyboard focus on the same control
- *  (or on the first one when it is gone), so a refresh does not send the person back to the page top. */
+/**
+ * Redraws a box whose controls carry `data-act` keys and keeps keyboard focus on the same control
+ *  (or on the first one when it is gone), so a refresh does not send the person back to the page top.
+ * @param {any} box The box to redraw (an element).
+ * @param {...*} nodes What goes in it now.
+ */
 export function redraw(box, ...nodes) {
   const key = box.contains(document.activeElement) ? /** @type {HTMLElement} */ (document.activeElement).dataset.act : null;
   fill(box, ...nodes);

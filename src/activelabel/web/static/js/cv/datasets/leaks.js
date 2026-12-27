@@ -6,13 +6,17 @@ import { openModal } from '../../shell/dialogs.js';
 import { el, icon } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
 
-/** The name of a part of the report: train, val, test, or `fold<N>` (0-based) for a fold. */
+/** The name of a part of the report: train, val, test, or `fold<N>` (0-based) for a fold.
+ *  @param {string} key The part: `train`, `val`, `test` or `fold<N>`.
+ *  @returns {string} The name in the interface language. */
 export function leakPartName(key) {
   const fold = /^fold(\d+)$/.exec(String(key || ''));
   return fold ? t('ds.fold', { n: Number(fold[1]) + 1 }) : partName(key);
 }
 
-/** How a pair was found, in words; with its distance when that says something (bits of the hash, cosine on the map). */
+/** How a pair was found, in words; with its distance when that says something (bits of the hash, cosine on the map).
+ *  @param {{kind: string, distance?: number}} pair The pair of the report.
+ *  @returns {string} The text. */
 export function kindText(pair) {
   const kind = t(`leaks.kind_${pair.kind}`);
   if (pair.kind === 'phash') return `${kind} · ${tn('leaks.bits', pair.distance, { n: num(pair.distance) })}`;
@@ -23,7 +27,9 @@ export function kindText(pair) {
 /** The ways of comparing that ran, joined for a sentence ("same content, perceptual hash"). */
 export const checkedText = (report) => (report.checked || []).map((k) => t(`leaks.kind_${k}`)).join(', ');
 
-/** What could not be compared and how to fix it, one sentence per way (none when everything was compared). */
+/** What could not be compared and how to fix it, one sentence per way (none when everything was compared).
+ *  @param {{checked?: string[], unchecked?: {phash?: number, map?: number}}} report The leak report.
+ *  @returns {string[]} The sentences. */
 export function uncheckedNotes(report) {
   const out = [];
   const missing = report.unchecked || {};
@@ -35,7 +41,9 @@ export function uncheckedNotes(report) {
   return out;
 }
 
-/** The groups of the chosen grouping that sit in more than one part (#976), as one line, or null when there are none. */
+/** The groups of the chosen grouping that sit in more than one part (#976), as one line, or null when there are none.
+ *  @param {{groups?: {count?: number, examples?: {group: string, parts: string[]}[]}}|null|undefined} report The leak report.
+ *  @returns {HTMLElement|null} The line. */
 export function groupLeakLine(report) {
   const g = (report && report.groups) || {};
   if (!(g.count > 0)) return null;
@@ -51,7 +59,10 @@ export function groupLeakLine(report) {
  */
 const thumb = (projectId, id) => el('img', { src: `/api/projects/${projectId}/images/${id}/thumb`, alt: '', loading: 'lazy', width: '160', height: '160' });
 
-/** The dialog with the pairs of the report: each pair side by side, with its parts and how it was found. */
+/** The dialog with the pairs of the report: each pair side by side, with its parts and how it was found.
+ *  @param {{examples?: object[], pairs: number, images: number}} report The leak report.
+ *  @param {number} projectId The project.
+ *  @returns {HTMLElement} The dialog (already open). */
 export function openLeakPairs(report, projectId) {
   const examples = report.examples || [];
   const row = (pair) => el('li', { class: 'leak-pair' },
@@ -77,7 +88,11 @@ export function openLeakPairs(report, projectId) {
 /** The leak report of a split: an alert with the pairs per part and a button to see them, a line saying none were
  *  found (with what was compared), or null for a version made before the check existed. `compact` leaves out the
  *  "none found" line (the cards of the versions only say when there is a leak). A saved version's report checked
- *  again after the curation (`rechecked`) says so, with what to do. */
+ *  again after the curation (`rechecked`) says so, with what to do.
+ *  @param {object|null|undefined} report The leak report of the split.
+ *  @param {number} projectId The project.
+ *  @param {boolean} [compact] Leave out the "none found" line.
+ *  @returns {HTMLElement|null} The panel. */
 export function leakPanel(report, projectId, compact = false) {
   if (!report || typeof report !== 'object') return null;
   const groups = groupLeakLine(report);

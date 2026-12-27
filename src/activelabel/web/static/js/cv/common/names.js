@@ -82,7 +82,10 @@ export function breakableName(name) {
 }
 
 /** Large selectable cards for the task. Returns {node, get, set, setMode}; `setMode` tells the Segmentation card
- *  which mode the project has (`semantic` describes regions by class instead of the outline of each object). */
+ *  which mode the project has (`semantic` describes regions by class instead of the outline of each object).
+ *  @param {string} name The name of the radio group (the ids of the cards start with it).
+ *  @param {string|null} [value] The task chosen at first (`detection` when none).
+ *  @returns {{node: HTMLElement, get: function(): string, set: function(string): void, setMode: function(string): void}} The picker. */
 export function taskPicker(name, value) {
   let current = value || 'detection';
   let segMode = 'instance';
@@ -126,7 +129,9 @@ export function taskPicker(name, value) {
 export const taskBadge = (task, mode = null) => el('span', { class: `badge task-badge task-${task}` }, icon(task, 14), taskName(task),
   mode ? ` · ${t(`segmode.${mode}.badge`)}` : null);
 
-/** How far the annotation of a project is (its counts, as the API gives them), in a few words. */
+/** How far the annotation of a project is (its counts, as the API gives them), in a few words.
+ *  @param {{annotated?: number, empty?: number}} c The counts of the project (images annotated and images marked empty).
+ *  @returns {string} The text. */
 export function annotationStatus(c) {
   if (c.annotated > 0) return tn('status.annotated', c.annotated);
   return c.empty > 0 ? tn('status.empty', c.empty) : t('status.annotations_none');

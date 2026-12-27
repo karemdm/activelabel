@@ -25,17 +25,24 @@ const TASK_REASONS = {
    decides what to do with what was deleted there (#684); the others (not set up, CVAT down) cannot */
 export const CVAT_FIXABLE = new Set(['not_linked', 'not_synchronised', 'removed_remote', 'remote_gone']);
 
-/** Whether the last comparison with CVAT found the linked CVAT project deleted (`page.isRemoteGone` tells a job). */
+/**
+ * Whether the last comparison with CVAT found the linked CVAT project deleted (`page.isRemoteGone` tells a job).
+ * @param {any} page The project page (`ctx.jobs` and `isRemoteGone`).
+ * @returns {boolean} True when the last comparison failed because the CVAT project is gone.
+ */
 export function cvatProjectGone(page) {
   const plans = (page.ctx.jobs || []).filter((j) => j.kind === 'sync_plan' && (j.status === 'done' || j.status === 'failed'));
   const last = plans.sort((a, b) => String(b.created).localeCompare(String(a.created)))[0];
   return !!last && last.status === 'failed' && !!page.isRemoteGone && page.isRemoteGone(last);
 }
 
-/** What "Open in CVAT" opens: the linked project, or one of its tasks or jobs.
+/**
+ * What "Open in CVAT" opens: the linked project, or one of its tasks or jobs.
  *  `link` is the project's CVAT link (or null), `configured` whether the CVAT connection is set up, `task` a
  *  task of the task list (with its `cvat` state and `remote` tasks and jobs) and `job` the number of one of its
- *  jobs. Returns `{ url, label }`, or `{ reason }` (the key of the text that says why it cannot be opened). */
+ *  jobs. Returns `{ url, label }`, or `{ reason }` (the key of the text that says why it cannot be opened).
+ * @returns {{url?: string, label?: string, reason?: string}} `url` and `label` (the key of its text) when it can be opened, `reason` when not.
+ */
 export function cvatTarget({ link = null, configured = false, task = null, job = null } = {}) {
   if (!link) return { reason: configured ? 'open.cvat_not_synced' : 'open.cvat_not_configured' };
   if (!task) {
@@ -74,11 +81,14 @@ export const sentence = (text) => (/[.!?…]$/.test(text) ? text : `${text}.`);
 const openLink = (id, url, tool, text) => externalLink(url, { class: 'btn', id },
   icon(tool, 18), text, ' ', icon('external', 14));
 
-/** The open row of the CVAT tab, the one place (with the menu of each task) that opens CVAT (#602): the project,
+/**
+ * The open row of the CVAT tab, the one place (with the menu of each task) that opens CVAT (#602): the project,
  *  task or job chosen below opens in CVAT, or a clear line says why not; then one line on how the edits come back.
  *  Arguments as in cvatTarget; `gone` when the last comparison found the linked CVAT project deleted (#684): the
  *  project has nothing to open and says nothing here, the project line and the card of the failed comparison already
- *  say it once (with Unlink), so the row is null. */
+ *  say it once (with Unlink), so the row is null.
+ * @returns {HTMLElement|null} The row, or null when there is nothing to say.
+ */
 export function cvatOpenRow({ link, configured, task, job, gone = false }) {
   if (gone && !task) return null;
   const target = cvatTarget({ link, configured, task, job });
@@ -89,13 +99,16 @@ export function cvatOpenRow({ link, configured, task, job, gone = false }) {
     el('p', { class: 'muted small' }, t('open.cvat_back')));
 }
 
-/** The one button of the FiftyOne tab (#699): "Edit in FiftyOne" sends the images chosen (all, by default) and opens
+/**
+ * The one button of the FiftyOne tab (#699): "Edit in FiftyOne" sends the images chosen (all, by default) and opens
  *  the App; a keypoints project, which the App cannot edit (or a regression project, whose values are edited in ActiveLabel), gets "Open in FiftyOne" to look, with the reason on one
  *  line; without images or without FiftyOne the button says why not.
  *  A detection project's button reads "Edit boxes in FiftyOne" and is never the primary: the editor of the app is the default (#1428).
  *  `page` is the project page; `edit` sends the images and opens the App (it brings its own new tab), `count` is
  *  how many images it sends and `primary` is false while an edit session waits for its next step, whose button is
- *  then the tab's one primary (#336). */
+ *  then the tab's one primary (#336).
+ * @returns {HTMLElement} The row.
+ */
 export function fiftyoneOpenRow(page, { edit = () => openInFiftyOne(page), count = 0, primary = true } = {}) {
   const reason = fiftyoneReason(page.ctx.project);
   const project = page.ctx.project;

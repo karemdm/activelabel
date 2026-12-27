@@ -16,7 +16,9 @@ import { toast, toastError } from '../../shell/toast.js';
 import { cancelById } from '../../shell/job_cancel.js';
 import { queuedText } from '../../shell/queued.js';
 
-/** The line that says where the check is. */
+/** The line that says where the check is.
+ *  @param {object} state The state of the check, as the server gives it (`status`, `phase`, `error`).
+ *  @returns {string} The text (empty when the check is not waiting, running or stopped). */
 export function statusText(state) {
   if (state.status === 'queued') return queuedText(state);
   if (state.status === 'running') return tr(`lc.phase.${state.phase || 'predicting'}`, t('lc.phase.predicting'));
@@ -226,7 +228,9 @@ function draw(lc) {
  *  check finishes, so the counts of the step are read again; `mapReady()` says whether the similarity map has its
  *  embeddings (the estimate without a model needs them), `mapStatus()` says where the map is while it is computed
  *  (empty otherwise) and `compute(button)` starts it. Returns {node, load, refresh, checkScope}: `refresh()` draws the block again when the map changes; `checkScope(scope, name, task)` checks
- *  only the images of a cluster or drawn group of the map (of the task, when one is given). */
+ *  only the images of a cluster or drawn group of the map (of the task, when one is given).
+ *  @param {object} page What the step gives the block (described above).
+ *  @returns {{node: HTMLElement, load: function(): *, refresh: function(): void, checkScope: function(string, string, number=): *}} The block. */
 export function labelCheckBlock(page) {
   /** @type {CheckBlock} */
   const lc = {

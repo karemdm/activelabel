@@ -7,7 +7,9 @@ import { t } from '../../shell/i18n.js';
 
 export const TYPES = ['text', 'number', 'bool', 'choice'];
 
-/** The options of a choice typed in one field, separated by commas: trimmed, empty and repeated ones dropped. */
+/** The options of a choice typed in one field, separated by commas: trimmed, empty and repeated ones dropped.
+ *  @param {string} text The text typed, such as "red, green".
+ *  @returns {string[]} The options, in the order written. */
 export function parseOptions(text) {
   const seen = new Map();
   for (const part of String(text || '').split(',')) {
@@ -17,13 +19,18 @@ export function parseOptions(text) {
   return [...seen.values()];
 }
 
-/** Whether an attribute applies to labels of a class (no classes: every class), ignoring case. */
+/** Whether an attribute applies to labels of a class (no classes: every class), ignoring case.
+ *  @param {{classes?: string[]}} spec The attribute.
+ *  @param {string} className The class of the label.
+ *  @returns {boolean} True when the attribute is for this class. */
 export function appliesTo(spec, className) {
   const classes = spec.classes || [];
   return !classes.length || classes.some((c) => c.toLowerCase() === String(className).toLowerCase());
 }
 
 /** The values a label of a class has, in the order of the attributes: its own or the default.
+ *  @param {{name: string, default?: *, classes?: string[]}[]|null|undefined} specs The attributes of the project.
+ *  @param {{label?: string, attributes?: Object<string, *>}} label The label (its class and the values it keeps).
  *  @returns {{name: string, value: *, isDefault: boolean}[]} */
 export function labelValues(specs, label) {
   const own = label.attributes || {};
@@ -33,7 +40,9 @@ export function labelValues(specs, label) {
   });
 }
 
-/** A value as the interface writes it (yes/no for a bool). */
+/** A value as the interface writes it (yes/no for a bool).
+ *  @param {*} value The value of an attribute.
+ *  @returns {string} The text to show (`—` when there is none). */
 export function valueText(value) {
   if (value === true) return t('attr.yes');
   if (value === false) return t('attr.no');
@@ -53,7 +62,9 @@ const rowOf = (spec) => ({
   mutable: spec.mutable !== false,
 });
 
-/** The attribute the API takes from one row (the server checks and completes it). */
+/** The attribute the API takes from one row (the server checks and completes it).
+ *  @param {{name: string, type: string, options: string, default: *, classes: string[], mutable: boolean}} row The row of the editor.
+ *  @returns {object} The attribute, as the API takes it. */
 export function specOf(row) {
   const out = { name: row.name.trim(), type: row.type, classes: row.classes, mutable: row.mutable };
   if (row.type === 'choice') out.options = parseOptions(row.options);
