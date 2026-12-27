@@ -15,12 +15,21 @@ export const MAX_CELLS = 400;   // cells of a timeline strip: longer videos are 
 const FRAMES_VIEW = 'video - frames';
 export const OBJECTS_VIEW = 'video - clips with objects';
 
-/** The saved FiftyOne view of the clips with objects of one class. */
+/**
+ * The saved FiftyOne view of the clips with objects of one class.
+ * @param {string} label The class name.
+ * @returns {string} The name of the view.
+ */
 export const classView = (label) => `video - clips - ${label}`;
 
-/** Splits the frames of a timeline into at most `max` buckets of consecutive frames, one per cell of the strip.
- *  A bucket keeps its clip, how many frames are excluded, the mean uniqueness of the scored ones, whether any frame
- *  has an issue, and the first and last frame number. */
+/**
+ * Splits the frames of a timeline into at most `max` buckets of consecutive frames, one per cell of the strip.
+ * A bucket keeps its clip, how many frames are excluded, the mean uniqueness of the scored ones, whether any frame
+ * has an issue, and the first and last frame number.
+ * @param {Record<string, any>[]} frames The frames of the video, in order.
+ * @param {number} [max] The most buckets (cells) to make.
+ * @returns {{clip: number, count: number, excluded: number, uniqueness: number|null, issues: boolean, first: number, last: number, image: string}[]} The buckets.
+ */
 export function buckets(frames, max = MAX_CELLS) {
   const size = Math.max(1, Math.ceil(frames.length / max));
   const out = [];
@@ -41,7 +50,11 @@ export function buckets(frames, max = MAX_CELLS) {
   return out;
 }
 
-/** The strip is cut where the clip changes: groups the buckets of each clip together. */
+/**
+ * The strip is cut where the clip changes: groups the buckets of each clip together.
+ * @param {{clip: number, [key: string]: any}[]} cells The buckets, in order.
+ * @returns {{clip: number, cells: Record<string, any>[]}[]} One group per run of buckets of the same clip.
+ */
 export function byClip(cells) {
   const groups = [];
   for (const cell of cells) {
@@ -51,7 +64,11 @@ export function byClip(cells) {
   return groups;
 }
 
-/** Seconds as m:ss (or h:mm:ss); an unknown time is an empty text. */
+/**
+ * Seconds as m:ss (or h:mm:ss); an unknown time is an empty text.
+ * @param {number|null|undefined} seconds The time.
+ * @returns {string} The text.
+ */
 export function clock(seconds) {
   if (seconds == null || !Number.isFinite(seconds)) return '';
   const s = Math.round(seconds);
@@ -61,13 +78,21 @@ export function clock(seconds) {
   return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
 }
 
-/** The frames of a clip as "120 – 480" (one number for a single frame). */
+/**
+ * The frames of a clip as "120 â€“ 480" (one number for a single frame).
+ * @param {{first?: number|null, last?: number|null}} clip The clip (or bucket): its first and last frame number.
+ * @returns {string} The text, empty when the first frame is unknown.
+ */
 export function frameRange(clip) {
   if (clip.first == null) return '';
   return clip.first === clip.last || clip.last == null ? String(clip.first) : `${clip.first} – ${clip.last}`;
 }
 
-/** The text of a cell's tooltip. */
+/**
+ * The text of a cell's tooltip.
+ * @param {Record<string, any>} cell The bucket of the strip (`first`, `last`, `count`, `uniqueness`, `excluded`, `issues`).
+ * @returns {string} The tooltip.
+ */
 export function cellTitle(cell) {
   const parts = [t('vclip.cell_frames', { range: frameRange({ first: cell.first, last: cell.last }), n: num(cell.count) })];
   parts.push(cell.uniqueness == null ? t('vclip.no_score') : t('uniq.value', { value: nf2.format(cell.uniqueness) }));
@@ -76,12 +101,21 @@ export function cellTitle(cell) {
   return parts.join(' · ');
 }
 
-/** The text that names a clip with objects in the gallery's filter chip. */
+/**
+ * The text that names a clip with objects in the gallery's filter chip.
+ * @param {Record<string, any>} video The video (`name`).
+ * @param {Record<string, any>} clip The clip with objects (`label`, `count`, `first`, `last`).
+ * @returns {string} The text.
+ */
 export function objectChip(video, clip) {
   return tn('vclip.chip', clip.count, { label: clip.label, video: video.name, range: frameRange(clip) });
 }
 
-/** A number from 0 to 1 typed in the distance field, `null` for an empty field, NaN for anything else. */
+/**
+ * A number from 0 to 1 typed in the distance field, `null` for an empty field, NaN for anything else.
+ * @param {string} text What is typed in the field.
+ * @returns {number|null} The distance, null for an empty text, NaN for an invalid one.
+ */
 export function parseDistance(text) {
   if (!String(text).trim()) return null;
   const value = parseNumber(text);
@@ -120,8 +154,12 @@ export function parseDistance(text) {
  * @property {() => Promise<void>} loadFn Reads the videos and draws the block.
  */
 
-/** The video block. `page` gives {projectId, ctx, jobStarted, onChange, openImages}; `onChange()` is called after frames
- *  were excluded or restored, `openImages(ids, text)` shows those frames in the gallery. Returns {node, load}. */
+/**
+ * The video block. `page` gives {projectId, ctx, jobStarted, onChange, openImages}; `onChange()` is called after frames
+ * were excluded or restored, `openImages(ids, text)` shows those frames in the gallery. Returns {node, load}.
+ * @param {VideoClipsPage} page What the Curation step gives the block.
+ * @returns {{node: HTMLElement, load: () => Promise<void>}} The block's section and the function that reads the videos.
+ */
 export function videoClipsBlock(page) {
   const block = /** @type {VideoClipsBlock} */ ({
     page, projectId: page.projectId, ctx: page.ctx, jobStarted: page.jobStarted, onChange: page.onChange, openImages: page.openImages,
@@ -140,11 +178,17 @@ export function videoClipsBlock(page) {
   return { node: block.node, load: block.loadFn };
 }
 
-/** @param {VideoClipsBlock} block The block. */
+/**
+ * @param {VideoClipsBlock} block The block.
+ * @returns {string} The query string of the distance (empty for the default).
+ */
 function query(block) {
   return (block.distance == null ? '' : `?distance=${encodeURIComponent(block.distance)}`);
 }
-/** @param {VideoClipsBlock} block The block. */
+/**
+ * @param {VideoClipsBlock} block The block.
+ * @returns {Promise<void>} Settles when the videos were read and the block drawn.
+ */
 async function load(block) {
   let data;
   try {
@@ -157,7 +201,13 @@ async function load(block) {
   block.timelines.clear();
   draw(block);
 }
-/** Brings back the frames an earlier version excluded by thinning, after a count and a confirmation. @param {VideoClipsBlock} block The block. */
+/**
+ * Brings back the frames an earlier version excluded by thinning, after a count and a confirmation.
+ * @param {VideoClipsBlock} block The block.
+ * @param {Record<string, any>} video The video (`id`).
+ * @param {number|null} clip The index of the clip to restore, or null for every clip of the video.
+ * @returns {Promise<void>} Settles when the restore ended or was refused.
+ */
 async function restore(block, video, clip) {
   const body = { clip, distance: block.distance };
   try {
@@ -175,7 +225,13 @@ async function restore(block, video, clip) {
     await load(block);
   } catch (err) { toastError(err); }
 }
-/** @param {VideoClipsBlock} block The block. */
+/**
+ * Draws the timeline strip of a video (reading it first if needed).
+ * @param {VideoClipsBlock} block The block.
+ * @param {Record<string, any>} video The video (`id`, `name`).
+ * @param {HTMLElement} box Where the strip is drawn.
+ * @returns {Promise<void>} Settles when the strip is drawn.
+ */
 async function showTimeline(block, video, box) {
   if (!block.timelines.has(video.id)) {
     try {
@@ -192,13 +248,22 @@ async function showTimeline(block, video, box) {
       }))))),
   el('p', { class: 'hint' }, t('vclip.strip_help')));
 }
-/** @param {VideoClipsBlock} block The block. */
+/**
+ * @param {VideoClipsBlock} block The block.
+ * @param {Record<string, any>} video The video (`excluded`).
+ * @returns {HTMLElement|null} The controls, or null when the video has no excluded frame.
+ */
 function controls(block, video) {
   if (!video.excluded) return null;
   return el('div', { class: 'vclip-controls' },
     el('button', { type: 'button', class: 'btn', onclick: once(() => restore(block, video, null)) }, t('vclip.restore_all')));
 }
-/** @param {VideoClipsBlock} block The block. */
+/**
+ * @param {VideoClipsBlock} block The block.
+ * @param {Record<string, any>} video The video.
+ * @param {Record<string, any>} clip The clip of the video.
+ * @returns {HTMLElement} The row of the clips table.
+ */
 function clipRow(block, video, clip) {
   return el('tr', null,
     el('td', null, el('img', { class: 'vclip-thumb', src: `/api/projects/${block.projectId}/images/${clip.image}/thumb`, alt: '', loading: 'lazy', width: '64', height: '64' })),
@@ -210,7 +275,11 @@ function clipRow(block, video, clip) {
     el('td', null, el('div', { class: 'vclip-actions' },
       clip.excluded ? el('button', { type: 'button', class: 'btn small', onclick: once(() => restore(block, video, clip.index)) }, t('vclip.restore_clip')) : null)));
 }
-/** @param {VideoClipsBlock} block The block. */
+/**
+ * @param {VideoClipsBlock} block The block.
+ * @param {string} view The saved FiftyOne view to open.
+ * @returns {Promise<void>} Settles when the job was asked for.
+ */
 async function openVideos(block, view) {
   if (sayFiftyoneMissing()) return;
   const tab = block.ctx ? reserveTab(t('cur.fo_waiting')) : null;
@@ -221,7 +290,12 @@ async function openVideos(block, view) {
     if (block.jobStarted) await block.jobStarted(job);
   } catch (err) { dropTab(tab); if (!fiftyoneError(err)) toastError(err); }
 }
-/** @param {VideoClipsBlock} block The block. */
+/**
+ * @param {VideoClipsBlock} block The block.
+ * @param {Record<string, any>} video The video.
+ * @param {Record<string, any>} clip The clip with objects of one class.
+ * @returns {HTMLElement} The row of the objects table.
+ */
 function objectRow(block, video, clip) {
   return el('tr', null,
     el('td', null, el('img', { class: 'vclip-thumb', src: `/api/projects/${block.projectId}/images/${clip.image}/thumb`, alt: '', loading: 'lazy', width: '64', height: '64' })),
@@ -235,7 +309,11 @@ function objectRow(block, video, clip) {
         type: 'button', class: 'btn small', title: t('vclip.fo_class_title', { label: clip.label }), onclick: once(() => openVideos(block, classView(clip.label))),
       }, t('vclip.fo_class'))))));
 }
-/** @param {VideoClipsBlock} block The block. */
+/**
+ * @param {VideoClipsBlock} block The block.
+ * @param {Record<string, any>} video The video (`id`, `objects`).
+ * @returns {HTMLElement} The details with the clips with objects.
+ */
 function objectsPart(block, video) {
   const objects = video.objects || [];
   return el('details', {
@@ -252,7 +330,11 @@ function objectsPart(block, video) {
           el('th', null, t('vclip.col_objects')), el('th', null, ''))),
         el('tbody', null, ...objects.map((c) => objectRow(block, video, c))))) : null);
 }
-/** @param {VideoClipsBlock} block The block. */
+/**
+ * @param {VideoClipsBlock} block The block.
+ * @param {Record<string, any>} video The video.
+ * @returns {HTMLElement} The card of the video.
+ */
 function card(block, video) {
   const box = el('div', { class: 'vclip-timeline' });
   const details = el('details', {
@@ -282,7 +364,10 @@ function card(block, video) {
         el('tbody', null, ...video.clips.map((c) => clipRow(block, video, c))))),
     objectsPart(block, video));
 }
-/** @param {VideoClipsBlock} block The block. */
+/**
+ * @param {VideoClipsBlock} block The block.
+ * @param {string} text What goes in the distance field ('' for the default).
+ */
 function applyDistance(block, text) {
   block.distanceText = text;
   const value = parseDistance(text);
