@@ -90,9 +90,6 @@ def _tell_tool(state: AppState, project_id: int, session: dict[str, Any], applie
     )
 
 
-_needs_review = flow.needs_review
-
-
 # -- sessions -----------------------------------------------------------------
 @router.get("/projects/{project_id}/annotate")
 def list_sessions(project_id: int, state: AppState = STATE) -> dict[str, Any]:

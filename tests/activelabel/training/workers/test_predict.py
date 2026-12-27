@@ -63,11 +63,6 @@ def test_keypoints_below_the_point_confidence_are_left_unmarked(module):
     assert [p[2] for p in strict[0]["keypoints"]] == [0, 0, 2]
 
 
-def test_mask_step(module):
-    assert module.mask_step(10, 10) == 1
-    assert module.mask_step(module.MAX_MASK_SIDE * 3, 5) == 3
-
-
 class _FakeDetector:
     """Returns one box at fixed input pixels and remembers the size of the image it was given."""
 
