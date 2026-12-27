@@ -13,6 +13,7 @@ test('staleCount adds the images changed, added and removed since the version wa
   assert.equal(staleCount({}), 0);
   assert.equal(staleCount({ stale: { changed_images: 2, added: 1, removed: 3 } }), 6);
   assert.equal(staleCount({ stale: { changed_images: 0, added: 0, removed: 0, excluded: 2, restored: 1 } }), 3);   // #636
+  assert.equal(staleCount({ stale: { changed_images: 1, outside: 2 } }), 3);   // #2944: annotated images the version does not have
 });
 
 test('the shares of the parts are whole percentages that add up to 100 (#636)', () => {

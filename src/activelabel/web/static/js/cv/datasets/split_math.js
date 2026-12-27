@@ -76,4 +76,4 @@ export const driftReason = (cause) => (cause === 'video' ? '' : ['duplicates', '
  * @param {{stale?: Record<string, number>}} v The version.
  * @returns {number} The images that differ now.
  */
-export const staleCount = (v) => { const s = v.stale || {}; return ['changed_images', 'added', 'removed', 'excluded', 'restored'].reduce((n, k) => n + (s[k] || 0), 0); };
+export const staleCount = (v) => { const s = v.stale || {}; return ['changed_images', 'added', 'removed', 'excluded', 'restored', 'outside'].reduce((n, k) => n + (s[k] || 0), 0); };
