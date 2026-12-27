@@ -2413,6 +2413,7 @@
   "bp.files": "Images or .zip archives",
   "bp.confidence": "Minimum confidence",
   "bp.confidence_auto": "the model's suggestion",
+  "bp.confidence_suggested": "the model's suggestion: {value}",
   "bp.waiting_one": "{n} image waiting to start.",
   "bp.waiting_other": "{n} images waiting to start.",
   "bp.running": "Predicting: {done} of {total}…",

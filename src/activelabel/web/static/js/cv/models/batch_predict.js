@@ -50,7 +50,7 @@ export function chunks(files, size = CHUNK) {
  * Open the dialog of a model.
  * @param {object} args What the dialog needs.
  * @param {number} args.projectId The project.
- * @param {object} args.model The saved model.
+ * @param {object} args.model The saved model (its `suggested_threshold`, when it has one, is what an empty confidence uses).
  * @param {HTMLElement} [args.trigger] The button that opened the dialog (focused again when it closes).
  * @returns {object} The state of the dialog (for the tests).
  */
@@ -59,7 +59,9 @@ export function openBatchPredict({ projectId, model, trigger }) {
   bx.path = `/projects/${projectId}/batch-predict`;
   bx.picker = filePicker({ id: 'bp-files', multiple: true, accept: 'image/*,.zip' });
   bx.file = bx.picker.input;
-  bx.confidence = el('input', { type: 'number', id: 'bp-confidence', min: '0.01', max: '1', step: '0.01', placeholder: t('bp.confidence_auto') });
+  const suggested = Number(model.suggested_threshold);   // what the field leaves empty uses: the field says which value that is
+  bx.confidence = el('input', { type: 'number', id: 'bp-confidence', min: '0.01', max: '1', step: '0.01',
+    placeholder: Number.isFinite(suggested) && model.suggested_threshold != null ? t('bp.confidence_suggested', { value: num(Math.round(suggested * 1000) / 1000) }) : t('bp.confidence_auto') });
   bx.status = el('p', { class: 'hint', role: 'status', 'data-testid': 'bp-status' });
   bx.actions = el('div', { class: 'form-actions' });
   bx.dlg = el('dialog', { class: 'dialog', 'aria-labelledby': 'bp-t', 'data-testid': 'bp-dialog' },
