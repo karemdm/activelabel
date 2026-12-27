@@ -1,6 +1,6 @@
 // @ts-check
 /* The search of the top bar (#860): Ctrl K (Cmd K on a Mac) or the Buscar button opens a window that finds a
- * project by its name, and a step, a task or a training run of the project on screen by its name. The arrows move through the results,
+ * project by its name, #id or type, and a step, a task or a training run of the project on screen by its name. The arrows move through the results,
  * Enter opens one, Esc closes the window and gives the keyboard back. */
 import { api } from './api.js';
 import { el, fill, icon } from './dom.js';
@@ -37,9 +37,13 @@ export function searchItems(projects, query, { projectId = '', steps = [], taskL
   const all = [...stepItems, ...projects.map((p) => /** @type {const} */ ({ kind: 'project', label: p.name, hint: taskLabel(p.task), href: `/projects/${p.id}` }))];
   const q = fold(query);
   if (!q) return all.slice(0, SEARCH_LIMIT);
+  /* like the search of the list: a project is also found by its #id and by its type (a step or any other result only by its name) */
   const rank = (item) => {
     const name = fold(item.label);
-    return name.startsWith(q) ? 0 : name.includes(q) ? 1 : 2;
+    if (name.startsWith(q)) return 0;
+    if (name.includes(q)) return 1;
+    const also = item.kind === 'project' ? [`#${item.href.split('/').pop()}`, fold(item.hint)] : [];
+    return also.some((text) => text.startsWith(q) || (q.length > 1 && text.includes(q))) ? 1 : 2;
   };
   return all
     .map((item) => /** @type {[number, typeof item]} */ ([rank(item), item]))
