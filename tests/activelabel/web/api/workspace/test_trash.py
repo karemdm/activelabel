@@ -124,3 +124,32 @@ def test_deleting_for_good_touches_fiftyone_only_when_it_is_installed_and_used(t
     monkeypatch.setattr(trash_api, "FIFTYONE", False)
     client.request("DELETE", f"/api/trash/{used}", json={"confirm": True})
     assert dropped == [] and state.jobs.list(used_pid) == []
+
+
+def _rename_in_use(path, target):
+    raise PermissionError(f"in use: {path}")
+
+
+def test_a_file_in_use_keeps_the_project_where_it_is_and_says_so(tmp_path, monkeypatch):
+    client, state = make_client(tmp_path)
+    pid = _project(tmp_path, client)
+    before = _files(state.store.dir(pid))
+    monkeypatch.setattr("activelabel.core.storage.time.sleep", lambda seconds: None)
+    monkeypatch.setattr("pathlib.Path.rename", _rename_in_use)
+    answer = client.request("DELETE", f"/api/projects/{pid}", json={"confirm_name": "Cats"})
+    monkeypatch.undo()
+    assert (answer.status_code, answer.json()["code"]) == (409, "project_file_in_use")
+    assert _files(state.store.dir(pid)) == before
+    assert client.get("/api/trash").json() == {"projects": [], "bytes": 0}
+    copy = _delete(client, pid)  # once the file is free the same request works
+
+    monkeypatch.setattr("activelabel.core.storage.time.sleep", lambda seconds: None)
+    monkeypatch.setattr("pathlib.Path.rename", _rename_in_use)
+    restored = client.post(f"/api/trash/{copy}/restore")
+    forever = client.request("DELETE", f"/api/trash/{copy}", json={"confirm": True})
+    emptied = client.request("DELETE", "/api/trash", json={"confirm": True})
+    monkeypatch.undo()
+    assert [a.json()["code"] for a in (restored, forever, emptied)] == ["project_file_in_use"] * 3
+    assert [p["id"] for p in client.get("/api/trash").json()["projects"]] == [copy]  # still there, whole
+    assert client.post(f"/api/trash/{copy}/restore").json() == {"id": pid, "name": "Cats"}
+    assert _files(state.store.dir(pid)) == before

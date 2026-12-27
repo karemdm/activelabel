@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Annotated
 
 from fastapi import Depends, File, Request, UploadFile
@@ -10,7 +12,7 @@ from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ConfigDict
 
 from activelabel.core.errors import CodedError
-from activelabel.web.core.errors import coded_error
+from activelabel.web.core.errors import ApiError, coded_error
 from activelabel.web.core.state import AppState, get_state
 from activelabel.workspace import task_images
 
@@ -27,6 +29,26 @@ class Body(BaseModel):
     """
 
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+
+@contextmanager
+def project_files_free() -> Iterator[None]:
+    """Answer 409 ``project_file_in_use`` when another program keeps a project file open as its folder moves.
+
+    On Windows a folder cannot be renamed while any file inside is open (an antivirus, a viewer, the FiftyOne
+    App). The folder is left where it was, whole, so the same request works once the file is released.
+
+    Raises:
+        ApiError: 409 ``project_file_in_use``.
+    """
+    try:
+        yield
+    except PermissionError:
+        raise ApiError(
+            409,
+            "project_file_in_use",
+            "A file of this project is in use by another program: close it and try again.",
+        ) from None
 
 
 def _query_names(dependant: Dependant) -> set[str]:

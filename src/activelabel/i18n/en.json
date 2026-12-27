@@ -3093,6 +3093,7 @@
   "error.project_name_too_long": "The name is too long (at most {max} characters).",
   "error.project_not_found": "This project does not exist (it may have been deleted).",
   "error.project_in_list": "A project with this id is already in the list.",
+  "error.project_file_in_use": "A file of this project is in use by another program: close it and try again.",
   "error.description_too_long": "The description is too long (at most {max} characters).",
   "error.control_characters": "The name and description cannot contain control characters.",
   "error.class_name_has_comma": "A class name cannot contain a comma: one class per name.",
