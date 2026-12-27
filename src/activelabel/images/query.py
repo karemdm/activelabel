@@ -153,18 +153,23 @@ def page_items(
         task_of: the task of each image of the page (``{id, name}``), for the image window (#339).
 
     Returns:
-        One item per image of the page.
+        One item per image of the page; an image kept as it is in Curation lists only the issues that still
+        count in ``issues`` and the kept ones in ``kept``.
     """
     every = annotations.images if annotations else {}
     named = annotations is not None and annotations.task != Task.REGRESSION  # classes of the labels, any type
     measured = annotations is not None and annotations.task == Task.REGRESSION
     duplicate_of = curation_record.load_duplicate_of(project_dir)
     names = {r.id: r.name for r in manifest.all_readonly()} if duplicate_of else {}
+    reviewed = curation_record.load_reviewed(project_dir)
     items = []
     for record in page:
         mine = every.get(record.id, [])
         pending = sum(1 for lb in mine if is_preannotation(lb))
         item = image_item(record, len(mine) - pending, pending, record.id in every and not mine)
+        if record.id in reviewed:  # a problem a person kept is no longer a tag of the card (#2939)
+            item["issues"] = curation_record.open_issues(record, reviewed)
+            item["kept"] = [i for i in record.issues if i not in item["issues"]]
         if named and annotations:
             confirmed = (lb for lb in annotations.images.get(record.id, []) if not is_preannotation(lb))
             item["classes"] = sorted(

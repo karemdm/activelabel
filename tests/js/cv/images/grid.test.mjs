@@ -682,3 +682,17 @@ test('an image confirmed without objects says "No object" on its card, as the An
     assert.equal(fresh.querySelector('.thumb-info').textContent, 'Not annotated');
   } finally { globalThis.fetch = real; }
 });
+
+test('#2939: a card kept as it is in Curation says "Kept" instead of the problems it was kept with', async () => {
+  setMessages({ 'grid.range': '{from}–{to} of {total}', 'tag.blurry': 'Blurry', 'tag.dark': 'Dark', 'tag.kept': 'Kept', 'tag.kept.help': 'Kept as it is: {problems}' }, 'en');
+  const real = globalThis.fetch;
+  const items = [{ id: 'a', name: 'a.png', issues: [], kept: ['blurry'] }, { id: 'b', name: 'b.png', issues: ['dark'], kept: ['blurry'] }, { id: 'c', name: 'c.png', issues: [] }];
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ total: 3, items }) });
+  try {
+    const grid = imageGrid({ projectId: 1, query: () => ({}) });
+    await grid.reload();
+    const cards = [...grid.node.querySelectorAll('.thumb')];
+    assert.deepEqual(cards.map((li) => (li.querySelector('.thumb-tags') || {}).textContent || null), ['Kept', 'DarkKept', null]);
+    assert.equal(cards[0].querySelector('.tag-kept').title, 'Kept as it is: Blurry');
+  } finally { globalThis.fetch = real; }
+});

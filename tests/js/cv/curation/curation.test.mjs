@@ -139,11 +139,12 @@ test('#340: limits sit under their histogram, the buttons say what they select, 
   document.body.appendChild(panel.node);
   let measured = 0;
   let flagged = 2;
+  let kept = 0;
   const real = globalThis.fetch;
   globalThis.fetch = async (url) => {
     const path = url.split('?')[0];
     const summary = {
-      totals: { measured, active: 4 }, issues: { dark: 2 }, flagged, thresholds: { dark: 40, bright: 215, min_side: 224 },
+      totals: { measured, active: 4 }, issues: { dark: 2 }, flagged, kept, thresholds: { dark: 40, bright: 215, min_side: 224 },
       histograms: { brightness: { counts: [1, 2, 1], edges: [0, 100, 200, 300] } },
     };
     const body = path.endsWith('/images') ? { total: 4, items: [] } : path.endsWith('/suggested') ? { total: 2 } : path.endsWith('/curation') ? summary : {};
@@ -189,6 +190,10 @@ test('#340: limits sit under their histogram, the buttons say what they select, 
     await panel.refresh();
     await wait();
     assert.equal(panel.node.querySelector('[data-testid="cur-clean"]').textContent, 'cur.clean', 'a clean result says that no problem is good news');
+    kept = 2;   // #2939: every flagged image kept as it is: there were problems, so not "none found"
+    await panel.refresh();
+    await wait();
+    assert.equal(panel.node.querySelector('[data-testid="cur-clean"]').textContent, 'cur.clean_kept_other');
   } finally {
     globalThis.fetch = real;
     panel.node.remove();

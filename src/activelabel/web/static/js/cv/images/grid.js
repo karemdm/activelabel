@@ -546,17 +546,19 @@ function card(grid, img, index) {
   return li;
 }
 /**
- * The tags of a card: its findings, but not the informative ones every image has (#2292).
+ * The tags of a card: its findings, but not the informative ones every image has (#2292), and "Kept" for the
+ * problems a person kept as they are in Curation (#2939).
  * @param {ImageGrid} grid The grid.
- * @param {*} img The image.
+ * @param {*} img The image (`kept`: the problems kept, when it has some).
  * @returns {HTMLElement|null} The tags, or null when none is left.
  */
 function tagsOf(grid, img) {
   const quiet = grid.quiet ? grid.quiet() : [];
   const issues = (img.issues || []).filter((i) => !quiet.includes(i));
-  return !grid.classes && issues.length
-    ? el('span', { class: 'thumb-tags' }, ...issues.map((i) => el('span', { class: `tag tag-${i}`, title: tr(`issue.${i}.help`, '') }, issueTag(i))))
-    : null;
+  const kept = /** @type {string[]} */ (img.kept || []);
+  if (grid.classes || (!issues.length && !kept.length)) return null;
+  return el('span', { class: 'thumb-tags' }, ...issues.map((i) => el('span', { class: `tag tag-${i}`, title: tr(`issue.${i}.help`, '') }, issueTag(i))),
+    kept.length ? el('span', { class: 'tag tag-kept', title: t('tag.kept.help', { problems: kept.map(issueTag).join(', ') }) }, t('tag.kept')) : null);
 }
 /**
  * The tags the person put on an image (Apply tag…, #2520): the first few as chips, the rest said in a "+n" chip.

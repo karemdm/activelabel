@@ -409,7 +409,10 @@ function measuredLine(measured, active) {
 function drawNotice(state) {
   if (analyzed(state)) {
     const totals = state.summary.totals || {};
-    const clean = flaggedCount(state) === 0 ? el('p', { class: 'muted', 'data-testid': 'cur-clean' }, t('cur.clean')) : null;   /* no problem is good news: say so */
+    const kept = state.summary.kept || 0;   // every flagged image kept as it is: there were problems, none is left (#2939)
+    const clean = flaggedCount(state) === 0
+      ? el('p', { class: 'muted', 'data-testid': 'cur-clean' }, kept ? tn('cur.clean_kept', kept, { n: num(kept) }) : t('cur.clean'))
+      : null;   /* no problem is good news: say so */
     fill(state.noticeBox, measuredLine(totals.measured || 0, totals.active || 0), clean);
   } else {
     /* one line, only in the Problems tab (#1399) */
