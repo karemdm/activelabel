@@ -81,7 +81,8 @@ function taskTitle(task, env, cid, filtered, src) {
           await env.reload();
         } catch (err) {
           busy(false);
-          if (err.status === 404 || err.status === 409) { toastTaskChanged(err); await env.changed(err); } else { error.show(err.message); }
+          /* a name another task has is the person's to fix, in the form (#3022); the rest means the task changed elsewhere */
+          if (err.code !== 'task_name_taken' && (err.status === 404 || err.status === 409)) { toastTaskChanged(err); await env.changed(err); } else { error.show(err.message); }
         }
       } },
     input, save, cancelBtn, limit);
