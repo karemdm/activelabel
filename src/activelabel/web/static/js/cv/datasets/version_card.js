@@ -24,7 +24,7 @@ const WARN_GROUP = {
   classes_unused: 'classes', few_images_folds: 'size', no_curation: 'curation', target_constant: 'labels',
   split_leaks: 'leaks', map_incomplete: 'curation', split_group_leaks: 'leaks', video_parts_shared: 'leaks',
   group_folder_missing: 'groups', group_csv_missing: 'groups', group_csv_unknown: 'groups', inherit_removed: 'size', inherit_left_out: 'size',
-  target_out_of_range: 'balance', background_heavy: 'balance', unlabelled_left_out: 'labels', background_left_out: 'labels', unreviewed_left_out: 'labels', inherit_identical: 'size',
+  target_out_of_range: 'balance', background_heavy: 'balance', unlabelled_left_out: 'labels', unlabelled_or_empty_left_out: 'labels', background_left_out: 'labels', unreviewed_left_out: 'labels', inherit_identical: 'size',
 };
 
 /**
@@ -430,7 +430,7 @@ export function warnText(w, items, short = false, reasonsApart = false) {
     const vars = { n: num(w.count || 0), expected: num(w.expected || 0) };
     return short ? tn(`ds.b_${code}`, w.count || 0, vars) : tn(`ds.w_${code}`, w.count || 0, vars);
   }
-  if (code === 'group_folder_missing' || code === 'group_csv_missing' || code === 'unlabelled_left_out' || code === 'background_left_out' || code === 'unreviewed_left_out') return tn(`ds.${short ? 'b' : 'w'}_${code}`, w.images || 0, { n: num(w.images || 0) });
+  if (code === 'group_folder_missing' || code === 'group_csv_missing' || code === 'unlabelled_left_out' || code === 'unlabelled_or_empty_left_out' || code === 'background_left_out' || code === 'unreviewed_left_out') return tn(`ds.${short ? 'b' : 'w'}_${code}`, w.images || 0, { n: num(w.images || 0) });
   if (code === 'inherit_identical') return t(`ds.${short ? 'b' : 'w'}_${code}`, { version: num(w.version) });
   if (code === 'group_csv_unknown') {
     const list = (w.examples || []).slice(0, 6).join(', ') + ((w.count || 0) > 6 ? ` (+${w.count - 6})` : '');
@@ -499,6 +499,9 @@ const OWN_ALERTS = ['video_parts_shared', 'split_leaks', 'split_group_leaks'];
 
 /**
  * The warnings of a version, without the ones that have their own panel (a video shared between parts, leaks).
+ * A version made before the background images had their own warning says `unlabelled_left_out` for the images
+ * without annotation and the ones without objects together: with no `background_left_out` beside it, it is worded
+ * for both (#2784).
  * @param {{warnings?: any[], options?: any, [field: string]: any}} v The version.
  * @param {boolean} [analysed] Whether the curation measured the project's images.
  * @returns {any[]} The warnings.
@@ -506,7 +509,10 @@ const OWN_ALERTS = ['video_parts_shared', 'split_leaks', 'split_group_leaks'];
 export function shownWarnings(v, analysed = false) {
   const items = partItems(normSizes(v), v.options);
   /* "duplicates not checked" was true when the version was made: once the curation ran, the leaks panel is the check */
-  return cleanWarnings(v.warnings, items).filter((w) => !OWN_ALERTS.includes(w.code) && !(analysed && w.code === 'no_curation'));
+  const oldLeftOut = !(v.warnings || []).some((w) => w.code === 'background_left_out');
+  return cleanWarnings(v.warnings, items)
+    .filter((w) => !OWN_ALERTS.includes(w.code) && !(analysed && w.code === 'no_curation'))
+    .map((w) => (oldLeftOut && w.code === 'unlabelled_left_out' ? { ...w, code: 'unlabelled_or_empty_left_out' } : w));
 }
 
 /**
