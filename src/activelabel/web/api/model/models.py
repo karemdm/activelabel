@@ -199,17 +199,23 @@ def _config_view(folder: Path, card: dict[str, Any]) -> dict[str, Any]:
     return {"params": {**resize, **config.params}, "augmentations": config.augmentations}
 
 
+#: What a part of the results has that only the evaluation or the training detail draws: not in the list.
+_DETAIL_ONLY = ("confusion_matrix", "curves")
+
+
 def _list_results(results: dict[str, Any]) -> dict[str, Any]:
-    """The results of a model as the list gives them: without the confusion matrices (#1765).
+    """The results of a model as the list gives them: without the confusion matrices (#1765) and the curves.
+
+    The curves are about 18 KB per detection model and only the detail of a training draws them (#3132).
 
     Args:
         results: The model's results.
 
     Returns:
-        The results; each part (``val``, ``test``) without ``confusion_matrix``.
+        The results; each part (``val``, ``test``) without ``confusion_matrix`` and ``curves``.
     """
     return {
-        key: {k: v for k, v in part.items() if k != "confusion_matrix"} if isinstance(part, dict) else part
+        key: {k: v for k, v in part.items() if k not in _DETAIL_ONLY} if isinstance(part, dict) else part
         for key, part in results.items()
     }
 
