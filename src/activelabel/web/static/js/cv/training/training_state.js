@@ -116,6 +116,21 @@ export function alertText(a, task = '') {
 }
 
 /**
+ * The alerts of a run as the panel lists them: the classes never found (`class_zero`) said in one alert, at the place of
+ * the first, rather than one near-identical line per class (`tr.alert.class_zero_many`).
+ *
+ * @param {{code: string, params?: object}[]} list The alerts the server saved.
+ * @returns {{code: string, params?: object}[]} The alerts to show.
+ */
+export function groupAlerts(list) {
+  const zero = list.filter((a) => a.code === 'class_zero');
+  if (zero.length < 2) return list;
+  const names = zero.map((a) => String((a.params || {}).class));
+  const merged = { code: 'class_zero_many', params: { classes: names.join(', '), n: names.length } };
+  return list.flatMap((a) => (a.code !== 'class_zero' ? [a] : a === zero[0] ? [merged] : []));
+}
+
+/**
  * Makes the state of a training panel: its nodes, what it knows of the runs and the small functions that say a run.
  *
  * @param {TrainingPage} page What the project page gives the step.
@@ -160,7 +175,7 @@ export function createTrainingState(page, redraw) {
   };
   /* quality alerts of a finished run (#148): never block saving */
   state.alertText = (a) => alertText(a, state.ctx.project.task);
-  state.alertsOf = (r) => (r.status === 'done' ? r.alerts || [] : []);
+  state.alertsOf = (r) => (r.status === 'done' ? groupAlerts(r.alerts || []) : []);
   /* a failed or canceled single run with a checkpoint goes on from it (same number); grids and all-folds runs later */
   /* the same rule as `check_resume` (`training/runs/spec.py`), which the server applies again on the resume */
   state.resumable = (r) => (r.status === 'failed' || r.status === 'cancelled') && !!r.checkpoint_epoch && r.has_checkpoint !== false && !isComposite(r);
