@@ -286,6 +286,7 @@ async function showGroup(state, ids) {
  *  goes back to every image (a cluster with a toast); the sidebar shows whether a map exists.
  * @param {ExploreState} state The step.
  * @param {object} info What the map says of itself.
+ * @param {boolean} [info.loaded] Whether the map was read once (before, the sidebar keeps what the project page read).
  * @param {boolean} info.ready Whether a map exists.
  * @param {number} info.noise How many images no cluster holds.
  * @param {string|null} info.model The model that made the map.
@@ -295,7 +296,7 @@ async function showGroup(state, ids) {
  * @param {*} info.drawn The groups drawn by the person.
  * @returns {void}
  */
-function takeMap(state, { ready, noise, model, version, total, clusters, drawn }) {
+function takeMap(state, { loaded = true, ready, noise, model, version, total, clusters, drawn }) {
   if (state.uniq) state.uniq.setMap(ready);
   if (`${ready}|${model || ''}` !== state.mapKey) {
     state.mapKey = `${ready}|${model || ''}`;
@@ -312,7 +313,7 @@ function takeMap(state, { ready, noise, model, version, total, clusters, drawn }
     if (state.grid) state.grid.reload();   // the block reports its first map while the step is built, before the grid
   }
   const shown = { ready: !!ready, clusters: (clusters || []).length };
-  if (state.ctx.map?.ready !== shown.ready || state.ctx.map?.clusters !== shown.clusters) { state.ctx.map = shown; state.page.renderStepper(); }
+  if (loaded && (state.ctx.map?.ready !== shown.ready || state.ctx.map?.clusters !== shown.clusters)) { state.ctx.map = shown; state.page.renderStepper(); }   // not before the first read: "No map" would replace the map the page read (#3071)
   queueMicrotask(() => { drawScopes(state); drawBand(state); tell(state); });   // the block calls this while it is built, before `sim` exists
 }
 /** Draws the scope in both of its places: the line above the grid and the bar of the map. @param {ExploreState} state The step. */
