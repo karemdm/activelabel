@@ -82,6 +82,14 @@ def test_controls_share_one_height_and_a_legible_disabled_state():
     assert re.search(r"cursor: not-allowed", CSS)
 
 
+def test_the_placeholder_of_the_chip_field_lines_up_with_the_other_fields():
+    """The text of the Classes field starts where the text of a plain field starts (10 px in): the
+    box takes that padding, the input none of its own, and the empty list of chips leaves no gap before it."""
+    assert re.search(r"^\.chips-box \{[^}]*padding: 2px 6px 2px 10px", CSS, re.M)
+    assert re.search(r"^\.chips-box input \{[^}]*padding: 0;", CSS, re.M)
+    assert re.search(r"^\.chips:empty \{ display: none; \}", CSS, re.M)
+
+
 def test_danger_buttons_keep_their_colour_on_hover():
     """#875: a danger button stays red when hovered (it used to turn into a neutral button)."""
     assert re.search(r"^\.btn\.danger \{ color: var\(--danger-text\); \}", CSS, re.M)
