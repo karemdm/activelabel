@@ -380,11 +380,12 @@ function setFilter(a, filter) {
  * the curation checks flagged some image, Problems, each with its count.
  */
 function drawChips(a) {
-  const { done, empty, issues } = queueCounts(a.items);
+  const { done, empty, issues, suggested } = queueCounts(a.items);
   const total = a.total ?? a.items.length;
   const chip = (/** @type {string} */ id, /** @type {number} */ count) => ({ id, text: t(`annotator.filter_${id}`), count, pressed: a.filter === id });
   a.chips.update([
-    [chip('todo', total - done), { id: 'review', text: t('annotator.chip_review'), count: a.pending, href: a.pending ? withMode(location.href, true) : null }, chip('done', done)],
+    [chip('todo', Math.max(0, total - done - (a.pending ?? suggested))),   // the images that wait for review are in "Review" (#2921)
+      { id: 'review', text: t('annotator.chip_review'), count: a.pending, href: a.pending ? withMode(location.href, true) : null }, chip('done', done)],
     [chip('all', total)],
     ...(a.shapes ? [[chip('empty', empty)]] : []),   // a classification image always takes a class: no "no objects"
     ...(issues || a.filter === 'issues' ? [[chip('issues', issues)]] : []),   // 0 until the checks ran: no chip that says "no problem" before
