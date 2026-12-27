@@ -505,8 +505,8 @@ async function loadGt(view) {
   data = data || {};
   const classes = Object.entries(data.labels_per_class || {}).map(([name, count]) => ({ name, count }));
   const labels = data.labels_total || 0;
-  const images = data.images_annotated || 0;
-  const emptyImages = data.images_empty || 0;   // reviewed with no objects
+  const images = data.images_annotated || 0;   // with objects
+  const emptyImages = data.images_empty || 0;   // reviewed with no objects: annotated too
   const waitingReview = data.images_preannotated || 0;   // pre-annotations are counted apart until reviewed
   /* pre-annotations waiting for review are the step's next action (#336): the one primary button, and the tile opens it too */
   const review = () => view.annTabs.select('preannotate', true, true);
@@ -526,8 +526,9 @@ async function loadGt(view) {
   fill(view.gtBox,
     el('h3', null, t('ann.current')),
     el('dl', { class: 'stat-tiles' },
-      tile(t('ann.tile_images'), images), tile(t('ann.tile_labels'), labels), tile(t('ann.tile_classes'), classes.length),
+      tile(t('ann.tile_images'), images + emptyImages), tile(t('ann.tile_labels'), labels), tile(t('ann.tile_classes'), classes.length),
       waitingReview ? tile(t('ann.tile_review'), waitingReview, ' is-attention', review) : null),
+    emptyImages ? el('p', { class: 'muted', id: 'ann-no-objects' }, tn('ann.images_no_objects', emptyImages)) : null,   /* the annotated images count as the header and the Overview do (#3015) */
     waitingNote,
     classes.length ? classBars(classes, t('ann.classes_title'), (name) => classColour(view.ctx.project, name).color) : el('span'),
     attributeBars(view, data.attribute_counts || {}),
