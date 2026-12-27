@@ -472,6 +472,12 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 .ov-bars { margin: 0; }
 .ov-bars figcaption { font-size: var(--text-sm); }
 .ov-more { margin: 0; font-size: var(--text-xs); }
+.ov-target { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px var(--space-3); padding: var(--space-2) 0; }   /* the target's name and numbers on the left, its histogram on the right */
+.ov-target + .ov-target { border-top: 1px solid var(--border-subtle); }
+.ov-target-name { grid-column: 1; font-weight: var(--weight-semibold); font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ov-target-figures { grid-column: 1; font-size: var(--text-xs); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.ov-target .tg-hist { grid-column: 2; grid-row: 1 / span 2; min-width: 6rem; height: 2.2rem; }
+.ov-target-gap { grid-column: 1 / -1; font-size: var(--text-xs); }
 .ov-list { list-style: none; margin: 0; padding: 0; }
 .ov-list li { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; font-size: var(--text-sm); }
 .ov-list li + li { border-top: 1px solid var(--border-subtle); }

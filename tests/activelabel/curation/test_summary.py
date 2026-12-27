@@ -9,6 +9,7 @@ from activelabel.curation.summary import (
     project_summary,
     suggest_exclusions,
     summary,
+    target_summary,
 )
 from activelabel.images.curation_record import BLURRY, DARK, EXACT_DUPLICATE, NEAR_DUPLICATE, has_problem
 from activelabel.images.manifest import ImageRecord
@@ -85,3 +86,42 @@ def test_the_project_summary_has_classes_coverage_and_issues(tmp_path):
     ]
     empty = project_summary(None, type(manifest)(tmp_path / "none"), [], Task.CLASSIFICATION)
     assert empty["coverage"] == 0.0 and empty["classes"] == []
+
+
+def test_the_target_summary_has_range_mean_histogram_and_the_images_without_a_value(tmp_path):
+    manifest = build(tmp_path)  # 7 active images and one excluded
+    ids = [r.id for r in manifest.active()]
+    labels = {
+        ids[0]: [Label("age", value=2.0), Label("size", value=10.0)],
+        ids[1]: [Label("age", value=4.0)],
+        ids[2]: [Label("age", value=6.0), Label("size", value=30.0)],
+        ids[3]: [
+            Label("age", value=99.0, score=0.9, model="m")
+        ],  # a model's value waits for review: not counted
+    }
+    found = target_summary(
+        AnnotationSet(Task.REGRESSION, ["age", "size", "weight"], labels, {}),
+        manifest,
+        ["age", "size", "weight"],
+    )
+    age, size, weight = found
+    assert (age["count"], age["min"], age["max"], age["mean"]) == (3, 2.0, 6.0, 4.0)
+    assert age["without"] == 3 and sum(age["hist"]) == 3 and len(age["edges"]) == len(age["hist"]) + 1
+    assert (size["count"], size["mean"], size["without"]) == (2, 20.0, 4)
+    assert weight == {
+        "name": "weight",
+        "count": 0,
+        "without": 6,
+        "min": None,
+        "max": None,
+        "mean": None,
+        "edges": [],
+        "hist": [],
+    }
+    nothing = target_summary(None, manifest, ["age"])
+    assert nothing[0]["count"] == 0 and nothing[0]["without"] == 7
+    summary_of = project_summary(
+        AnnotationSet(Task.REGRESSION, ["age"], labels, {}), manifest, ["age"], Task.REGRESSION
+    )
+    assert summary_of["targets"][0]["name"] == "age"
+    assert "targets" not in project_summary(None, manifest, [], Task.DETECTION)

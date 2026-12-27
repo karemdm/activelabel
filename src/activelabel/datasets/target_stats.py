@@ -90,7 +90,7 @@ def histogram(values: list[float], edges: list[float]) -> list[int]:
     return counts
 
 
-def _round(x: float | None) -> float | None:
+def significant(x: float | None) -> float | None:
     """A number with 4 significant digits for the JSON.
 
     Args:
@@ -124,12 +124,12 @@ def _part(values: list[float], train: list[float], edges: list[float], is_train:
         outside = sum(v < min(train) or v > max(train) for v in values)
     return {
         "count": len(values),
-        "mean": _round(fmean(values)) if values else None,
-        "std": _round(pstdev(values)) if len(values) > 1 else None,
-        "min": _round(min(values)) if values else None,
-        "max": _round(max(values)) if values else None,
+        "mean": significant(fmean(values)) if values else None,
+        "std": significant(pstdev(values)) if len(values) > 1 else None,
+        "min": significant(min(values)) if values else None,
+        "max": significant(max(values)) if values else None,
         "hist": histogram(values, edges),
-        "shift": _round(shift),
+        "shift": significant(shift),
         "outside": outside,
     }
 
@@ -152,7 +152,7 @@ def _outliers(per_id: dict[str, float], train_ids: list[str], slot_of: dict[str,
     low, high = q1 - TUKEY_K * (q3 - q1), q3 + TUKEY_K * (q3 - q1)
     found = sorted((i for i, v in per_id.items() if v < low or v > high), key=lambda i: (per_id[i], i))
     examples = [{"id": i, "value": per_id[i], "part": slot_of.get(i)} for i in found[:MAX_OUTLIERS]]
-    return {"low": _round(low), "high": _round(high), "count": len(found), "examples": examples}
+    return {"low": significant(low), "high": significant(high), "count": len(found), "examples": examples}
 
 
 def correlations(per_target: dict[str, dict[str, float]], order: list[str]) -> list[dict[str, Any]]:
@@ -175,7 +175,7 @@ def correlations(per_target: dict[str, dict[str, float]], order: list[str]) -> l
                 mx, my = fmean(xs), fmean(ys)
                 cov = fmean([(x - mx) * (y - my) for x, y in zip(xs, ys, strict=True)])
                 r = cov / (pstdev(xs) * pstdev(ys))
-            out.append({"a": a, "b": b, "r": _round(r), "n": len(both)})
+            out.append({"a": a, "b": b, "r": significant(r), "n": len(both)})
     return out
 
 
@@ -212,7 +212,7 @@ def target_stats(
         out.append(
             {
                 "target": name,
-                "edges": [_round(e) for e in edges],
+                "edges": [significant(e) for e in edges],
                 "parts": parts,
                 "outliers": _outliers(per_id, all_train, slot_of),
             }

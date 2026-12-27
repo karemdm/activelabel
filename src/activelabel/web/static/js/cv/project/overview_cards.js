@@ -6,6 +6,7 @@
  * ctx.jobs: the training going on (or the last one) with a mini curve of its validation metric, and the newest
  * jobs of the project. Each card leads to its step; the overview draws only the cards that have data. */
 import { barList, SHOWN } from '../datasets/distributions.js';
+import { histBars } from '../datasets/target_stats.js';
 import { FOLD_COLOURS, INFORMATIVE, issueName, ISSUES, partName } from '../common/names.js';
 import { LOWER_IS_BETTER } from '../common/model_quality.js';
 import { isOwn } from '../models/own_model.js';
@@ -66,7 +67,7 @@ function stat(label, value, note) {
 /**
  * The numbers of the health card: the coverage (what is left to annotate and the suggestions to review under it),
  * objects (classes in a classification project) and the rarest class; a regression project, without classes, has
- * only the coverage. How many images are annotated is in the summary beside the title, so it is not repeated here.
+ * only the coverage (its targets are drawn by :func:`targetValues`). How many images are annotated is in the summary beside the title, so it is not repeated here.
  * Images marked as having no objects count as annotated (`counts.annotated` of the project includes them) and are
  * named apart (`counts.empty`).
  * When several classes share the lowest count, the first is named with "+N" and the title lists them all.
@@ -138,6 +139,27 @@ export function classBars(s, project, showTab = null) {
 }
 
 /**
+ * The values of each target of a regression project, where the other types show the counts per class (#2964): the
+ * minimum, maximum and mean, a small histogram and, when there are any, the images without a value.
+ * @param {object} s The answer of /summary.
+ * @param {object} project The project.
+ * @returns {HTMLElement|null} The figure, or null when the project has no numeric targets or the summary has none.
+ */
+export function targetValues(s, project) {
+  const targets = s.targets || [];
+  if (!can(project, 'numeric_targets') || !targets.length) return null;
+  return el('figure', { class: 'ov-bars ov-targets' },
+    el('figcaption', null, el('strong', null, t('ovc.by_target'))),
+    ...targets.map((x) => el('div', { class: 'ov-target' },
+      el('span', { class: 'ov-target-name', translate: 'no' }, x.name),
+      x.count
+        ? el('span', { class: 'ov-target-figures' }, t('ovc.target_values', { min: num(x.min), max: num(x.max), mean: num(x.mean) }))
+        : null,
+      x.count ? histBars(x.hist, 'train', x.edges) : null,
+      x.without ? el('span', { class: 'muted ov-target-gap' }, tn('ovc.target_without', x.without)) : null)));
+}
+
+/**
  * The health card of the data.
  * @param {object|null} s The answer of /summary, or null while it is not read.
  * @param {object} project The project.
@@ -152,7 +174,8 @@ export function healthCard(s, project, showTab) {
   if (!active) return el('section', { class: 'card ov-card ov-health' }, head, emptyState('images', { text: t('ovc.health_none'), compact: true }));
   return el('section', { class: 'card ov-card ov-health' }, head,
     el('div', { class: 'ov-stats' }, ...healthStats(s, project)),
-    classBars(s, project, showTab));
+    classBars(s, project, showTab),
+    targetValues(s, project));
 }
 
 /**

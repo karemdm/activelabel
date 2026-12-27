@@ -8,7 +8,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { CARD_ROWS, activityCard, classBars, curationCard, curvePoints, healthCard, healthStats, modelsCard, shownRun, sparkline, trainingCard, versionParts, versionsCard } = await import('../../../../src/activelabel/web/static/js/cv/project/overview_cards.js');
+const { CARD_ROWS, activityCard, classBars, curationCard, curvePoints, healthCard, healthStats, modelsCard, shownRun, sparkline, targetValues, trainingCard, versionParts, versionsCard } = await import('../../../../src/activelabel/web/static/js/cv/project/overview_cards.js');
 
 setMessages({
   'ovc.health': 'Data health', 'ovc.open_images': 'Open images', 'ovc.health_none': 'No active images yet.',
@@ -33,6 +33,7 @@ setMessages({
   'job.status.running': 'Running',
   'ovc.unused_objects_one': '{n} class without objects', 'ovc.unused_objects_other': '{n} classes without objects', 'ovc.informative': 'Informative (not problems)',
   'issue.grayscale': 'Grayscale',
+  'ovc.by_target': 'Values per target', 'ovc.target_values': 'Min {min} · Max {max} · Mean {mean}', 'ovc.target_without_one': '{n} image without a value', 'ovc.target_without_other': '{n} images without a value',
 }, 'en');
 
 const summary = (over = {}) => ({
@@ -266,4 +267,26 @@ test('#2159: an informative check is not a problem on the card either: it is lis
   const mixed = curationCard(summary({ issues: { blurry: 2, grayscale: 1 } }), { active: 8, analyzed: 8, with_issues: 2 }, () => {});
   assert.deepEqual(texts(mixed.querySelectorAll('.ov-list li')), ['Blurry2']);
   assert.match(mixed.querySelector('.ov-info').textContent, /Grayscale 1/);
+});
+
+test('#2964: a regression project shows min, max, mean, a histogram and the images without a value per target', () => {
+  const regression = { task: 'regression', capabilities: CAPABILITIES.regression, classes: ['age', 'size'], counts: { active: 8, annotated: 8 } };
+  const targets = [
+    { name: 'age', count: 8, without: 0, min: 1, max: 9, mean: 4.5, edges: [1, 5, 9], hist: [5, 3] },
+    { name: 'size', count: 6, without: 2, min: 0.5, max: 2, mean: 1.25, edges: [0.5, 1.25, 2], hist: [4, 2] },
+    { name: 'none', count: 0, without: 8, min: null, max: null, mean: null, edges: [], hist: [] },
+  ];
+  const figure = targetValues(summary({ classes: [], targets }), regression);
+  const rows = [...figure.querySelectorAll('.ov-target')];
+  assert.equal(rows.length, 3);
+  assert.equal(rows[0].querySelector('.ov-target-figures').textContent, 'Min 1 · Max 9 · Mean 4.5');
+  assert.equal(rows[0].querySelectorAll('.tg-bar').length, 2);
+  assert.equal(rows[0].querySelector('.ov-target-gap'), null);
+  assert.equal(rows[1].querySelector('.ov-target-gap').textContent, '2 images without a value');
+  assert.equal(rows[2].querySelector('.ov-target-figures'), null);   // no value at all: only the count of the images without
+  assert.equal(rows[2].querySelector('.tg-hist'), null);
+  const card = healthCard(summary({ classes: [], targets }), regression, () => {});
+  assert.ok(card.querySelector('.ov-targets'));
+  assert.equal(targetValues(summary({ classes: [] }), regression), null);   // a summary without targets
+  assert.equal(targetValues(summary({ targets }), detection), null);   // a type with classes counts per class
 });
