@@ -19,7 +19,7 @@ import { analyzed, excludedCount, flaggedCount } from './curation_summary.js';
 import { curationFromSearch, curationToUrl } from './curation_address.js';
 import { scopeBar, withTask } from './curation_scope.js';
 import { tagFilter } from './curation_tag.js';
-import { exclude, excludeSuggested, openFiftyOne, pullExclusions, remove, restore } from './curation_actions.js';
+import { exclude, excludeSuggested, keep, openFiftyOne, pullExclusions, remove, restore } from './curation_actions.js';
 import { api } from '../../shell/api.js';
 import { poll } from '../../shell/poll.js';
 import { confirmDialog, once } from '../../shell/dialogs.js';
@@ -580,6 +580,7 @@ function drawToolbar(state) {
       analyzed(state) ? el('button', { type: 'button', class: 'btn', 'data-act': 'suggested', disabled: state.suggestedCount === 0, title: t('cur.select_suggested'), onclick: () => selectSuggested(state.projectId, state.grid, state.selLine) }, state.suggestedCount == null ? t('cur.select_suggested') : t('cur.select_suggested_n', { n: num(state.suggestedCount) })) : null);
     buttons.push(
       el('button', { type: 'button', class: 'btn', 'data-act': 'clear', disabled: !n, onclick: () => state.grid.setSelected([]) }, t('cur.clear')),
+      analyzed(state) ? el('button', { type: 'button', class: 'btn', 'data-act': 'keep', disabled: !n, title: t('cur.keep_hint'), onclick: once(() => keep(state)) }, t('cur.keep')) : null,
       el('button', { type: 'button', class: n ? 'btn primary' : 'btn', 'data-act': 'exclude', disabled: !n, onclick: once(() => exclude(state)) }, t('cur.exclude')));
   } else {
     buttons.push(el('button', { type: 'button', class: 'btn', 'data-act': 'all', disabled: !state.filterTotal, onclick: () => selectAll(state.grid, state.selLine) }, t('cur.select_all_n', { n: num(state.filterTotal) })));

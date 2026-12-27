@@ -230,7 +230,8 @@ def _restricted(state: AppState, project_id: int, query: ImageQuery) -> list[Ima
         records = images_query.among(records, members, reorder=query.task is None)
     exact = query.issue == curation_record.EXACT_DUPLICATE  # near duplicates that are exact copies (#1735)
     issue = curation_record.NEAR_DUPLICATE if exact else query.issue
-    records = images_query.flagged(records, query.status, issue, query.ids)
+    reviewed = curation_record.load_reviewed(project_dir)
+    records = images_query.flagged(records, query.status, issue, query.ids, reviewed)
     if exact:
         copies = curation_record.exact_copies(
             curation_record.load_duplicate_of(project_dir), state.manifest(project_id).active_readonly()
@@ -291,7 +292,10 @@ def _ranked(
     counted = None
     if query.facets:
         counted = filters.facets(wanted, facts, (r.id for r in records), state.project(project_id).classes)
-        flagged = (r for r in records if curation_record.has_problem(r.issues))
+        reviewed = curation_record.load_reviewed(project_dir)
+        flagged = (
+            r for r in records if curation_record.has_problem(curation_record.open_issues(r, reviewed))
+        )
         counted["issue"] = {"any": sum(1 for r in flagged if filters.keeps(wanted, facts[r.id]))}  # #2516
         counted["scope"] = scope.scope_sizes(
             project_dir, (r.id for r in unscoped if filters.keeps(wanted, facts[r.id]))

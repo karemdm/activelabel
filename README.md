@@ -197,7 +197,7 @@ project is its *type*.)
 3. **Curation**: *Analyze images* measures brightness, contrast, sharpness, size and a
    perceptual hash of each image. Filters per issue (blurry, dark, bright, low contrast, small, odd
    aspect ratio, grayscale, near duplicate) show the flagged images; *Select suggested (N)* picks the
-   ones that are probably worth excluding (*Select all (N)* picks the filter); select and *Exclude selected* (reversible, *Excluded*
+   ones that are probably worth excluding (*Select all (N)* picks the filter); select and *Keep selected* (the problem stops counting; reversible) or *Exclude selected* (reversible, *Excluded*
    tab, *Restore selected*) or *Delete permanently* (asks first). The limits of brightness, contrast and
    sharpness sit under their histogram (a dashed line marks them on the chart), the others after them, all in the
    folded *Thresholds* panel beside the problems, next to a compact similarity map that marks the images of the

@@ -1,8 +1,9 @@
 """The project's ``curation.json``: issue names, thresholds, the near-duplicate map and the kept images.
 
 ``<project>/curation.json`` holds ``{"thresholds": {...overrides...}, "duplicate_of": {id: id},
-"kept_by_hand": [id, ...]}``. :mod:`activelabel.curation.checks.issues` writes it when it flags the images;
-the data split, the active learning and the FiftyOne views read it from here, below the curation.
+"kept_by_hand": [id, ...],
+"reviewed": {id: [issue, ...]}}``. :mod:`activelabel.curation.checks.issues` writes it when it flags the
+images; the data split, the active learning and the FiftyOne views read it from here, below the curation.
 ``ImageRecord`` has no field for the image a duplicate repeats, so that map lives in this file. It holds
 every image of a near-duplicate group, chained ones included, because a data split keeps the whole group in
 one part; the images suggested for exclusion are those of the map flagged ``near_duplicate``
@@ -287,6 +288,50 @@ def load_kept_by_hand(project_dir: Path) -> list[str]:
     """
     saved = read_json(curation_path(project_dir), {}).get("kept_by_hand", [])
     return [str(i) for i in saved] if isinstance(saved, list) else []
+
+
+def load_reviewed(project_dir: Path) -> dict[str, list[str]]:
+    """The flagged images a person decided to keep, with the problems they had then (#2939).
+
+    Args:
+        project_dir: folder of the project.
+
+    Returns:
+        image id -> the problems it was flagged with when kept (empty when nobody kept one).
+    """
+    saved = read_json(curation_path(project_dir), {}).get("reviewed", {})
+    if not isinstance(saved, dict):
+        return {}
+    return {str(i): [str(x) for x in found] for i, found in saved.items() if isinstance(found, list)}
+
+
+def save_reviewed(project_dir: Path, reviewed: dict[str, list[str]]) -> None:
+    """Save the kept images in ``curation.json`` (keeps the rest of the file).
+
+    Args:
+        project_dir: folder of the project.
+        reviewed: image id -> its problems when kept; an empty map removes the key.
+    """
+    data = read_json(curation_path(project_dir), {})
+    if reviewed:
+        data["reviewed"] = reviewed
+    else:
+        data.pop("reviewed", None)
+    write_json(curation_path(project_dir), data)
+
+
+def open_issues(record: ImageRecord, reviewed: Mapping[str, list[str]]) -> list[str]:
+    """The issues of an image that still count: a problem kept by a person does not, a new one does.
+
+    Args:
+        record: the image.
+        reviewed: the kept images (:func:`load_reviewed`).
+
+    Returns:
+        Its issues without the problems it was kept with; informative checks always stay.
+    """
+    kept = reviewed.get(record.id)
+    return [i for i in record.issues if not kept or i in INFORMATIVE or i not in kept]
 
 
 def duplicate_group_of(duplicate_of: Mapping[str, str], image_id: str) -> set[str]:

@@ -7,7 +7,7 @@ it here; the filters of the labels are in :mod:`activelabel.images.filters`. Err
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -38,7 +38,13 @@ def among(records: list[ImageRecord], members: Iterable[str], reorder: bool = Tr
     return [r for r in records if r.id in keep]
 
 
-def flagged(records: list[ImageRecord], status: str, issue: str, ids: str) -> list[ImageRecord]:
+def flagged(
+    records: list[ImageRecord],
+    status: str,
+    issue: str,
+    ids: str,
+    reviewed: Mapping[str, list[str]] | None = None,
+) -> list[ImageRecord]:
     """The images of a status, with an issue flag, or among the given ids (in their order).
 
     Args:
@@ -47,17 +53,20 @@ def flagged(records: list[ImageRecord], status: str, issue: str, ids: str) -> li
         issue: a flag, several separated by commas (any of them), ``any`` (any problem, see
             :func:`~activelabel.images.curation_record.has_problem`) or empty.
         ids: comma-separated image ids, or empty.
+        reviewed: the flagged images a person kept (``load_reviewed`` of ``curation_record``):
+            their kept problems no longer match ``any`` or a flag (#2939).
 
     Returns:
         The images kept.
     """
+    left = reviewed or {}
     if status != "all":
         records = [r for r in records if r.status == status]
     if issue == "any":  # a problem: the informative checks alone do not count (#1735)
-        records = [r for r in records if curation_record.has_problem(r.issues)]
+        records = [r for r in records if curation_record.has_problem(curation_record.open_issues(r, left))]
     elif issue:  # one flag, or several separated by commas: any of them (the dark-or-bright tile, #865)
         wanted_issues = set(issue.split(","))
-        records = [r for r in records if wanted_issues.intersection(r.issues)]
+        records = [r for r in records if wanted_issues.intersection(curation_record.open_issues(r, left))]
     if ids:  # in the order given (the worst images of an evaluation, the next images to annotate)
         given = {image_id: k for k, image_id in enumerate(ids.split(","))}
         records = sorted((r for r in records if r.id in given), key=lambda r: given[r.id])

@@ -19,6 +19,8 @@ from activelabel.images.curation_record import (
     exact_copies,
     has_problem,
     load_duplicate_of,
+    load_reviewed,
+    open_issues,
 )
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.labels.model import AnnotationSet
@@ -56,15 +58,21 @@ def summary(manifest: Manifest, members: Collection[str] | None = None) -> dict[
 
     Returns:
         ``{"totals": {images, active, excluded, measured}, "issues": {name: count}, "flagged": count,
-        "histograms": {metric: {"edges", "counts"}}}``: ``flagged`` counts the images with a problem (an
-        informative check alone is not one, see :func:`has_problem`); the ids of an issue are read from the
-        image list (``issue`` with ``ids_only``), not sent here (#1743).
+        "kept": count, "histograms": {metric: {"edges", "counts"}}}``: ``flagged`` counts the images with a
+        problem (an informative check alone is not one, see :func:`has_problem`) that nobody decided to keep;
+        ``kept`` counts the ones kept (see :func:`~activelabel.images.curation_record.open_issues`), and
+        ``issues`` leaves their problems out; the ids of an issue are read from the image list (``issue`` with
+        ``ids_only``), not sent here (#1743).
     """
     records = [r for r in manifest.all_readonly() if members is None or r.id in members]  # only read (#1959)
     active = [r for r in records if r.status == "active"]
+    reviewed = load_reviewed(manifest.project_dir)
     counts: dict[str, int] = dict.fromkeys(ISSUES, 0)
+    flagged = 0
     for record in active:
-        for issue in record.issues:
+        left = open_issues(record, reviewed)  # a problem kept by a person is no longer counted (#2939)
+        flagged += has_problem(left)
+        for issue in left:
             counts[issue] = counts.get(issue, 0) + 1
     return {
         "totals": {
@@ -74,7 +82,8 @@ def summary(manifest: Manifest, members: Collection[str] | None = None) -> dict[
             "measured": sum(1 for r in active if r.metrics),
         },
         "issues": counts,
-        "flagged": sum(1 for r in active if has_problem(r.issues)),
+        "flagged": flagged,
+        "kept": sum(1 for r in active if r.id in reviewed and len(open_issues(r, reviewed)) < len(r.issues)),
         "histograms": {
             metric: _histogram([r.metrics[metric] for r in active if metric in r.metrics])
             for metric in HISTOGRAM_METRICS
@@ -120,17 +129,18 @@ def project_summary(
 SUGGESTION_KINDS = (EXACT_DUPLICATE, NEAR_DUPLICATE, BLURRY)
 
 
-def _suggestion_kind(record: ImageRecord, exact: set[str]) -> str | None:
+def _suggestion_kind(record: ImageRecord, exact: set[str], reviewed: dict[str, list[str]]) -> str | None:
     """The kind of suggestion of an image: an exact copy, a near duplicate, or blurry and badly exposed.
 
     Args:
         record: the image.
         exact: the ids of the exact copies (:func:`~activelabel.images.curation_record.exact_copies`).
+        reviewed: the images a person kept (their problems are not suggested for exclusion, #2939).
 
     Returns:
         One of :data:`SUGGESTION_KINDS`, or None when the image is not worth excluding.
     """
-    issues = set(record.issues)
+    issues = set(open_issues(record, reviewed))
     if NEAR_DUPLICATE in issues:
         return EXACT_DUPLICATE if record.id in exact else NEAR_DUPLICATE
     if BLURRY in issues and issues & {DARK, BRIGHT, LOW_CONTRAST}:
@@ -153,9 +163,10 @@ def suggest_exclusions(manifest: Manifest, members: Collection[str] | None = Non
     """
     active = [r for r in manifest.active() if members is None or r.id in members]
     exact = exact_copies(load_duplicate_of(manifest.project_dir), active)
+    reviewed = load_reviewed(manifest.project_dir)
     kinds: dict[str, list[str]] = {kind: [] for kind in SUGGESTION_KINDS}
     for record in active:
-        kind = _suggestion_kind(record, exact)
+        kind = _suggestion_kind(record, exact, reviewed)
         if kind:
             kinds[kind].append(record.id)
     return kinds

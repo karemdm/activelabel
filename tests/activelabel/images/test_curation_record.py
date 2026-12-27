@@ -1,7 +1,8 @@
 import pytest
 
 from activelabel.core.errors import CodedError
-from activelabel.core.storage import write_json
+from activelabel.core.storage import read_json, write_json
+from activelabel.images import curation_record
 from activelabel.images.curation_record import (
     Thresholds,
     curation_path,
@@ -13,6 +14,7 @@ from activelabel.images.curation_record import (
     save_duplicate_of,
     save_thresholds,
 )
+from activelabel.images.manifest import ImageRecord
 
 
 def test_thresholds_roundtrip(tmp_path):
@@ -75,3 +77,21 @@ def test_the_duplicate_map_roundtrip_and_its_flagged_part(tmp_path):
     assert flagged_duplicates(load_duplicate_of(tmp_path), {"b": ["near_duplicate"], "c": []}) == {"b": "a"}
     assert duplicate_group_of(load_duplicate_of(tmp_path), "c") == {"a", "b", "c"}
     assert duplicate_group_of(load_duplicate_of(tmp_path), "z") == set()
+
+
+def test_a_problem_kept_by_a_person_stops_counting_but_a_new_one_does(tmp_path):
+    """open_issues drops the problems an image was kept with; new ones and informative checks stay (#2939)."""
+    image = ImageRecord("a", "a.png", "images/a.png", 8, 8, 1, "t", issues=["dark", "small", "blurry"])
+    assert curation_record.load_reviewed(tmp_path) == {}
+    curation_record.save_reviewed(tmp_path, {"a": ["dark"]})
+    reviewed = curation_record.load_reviewed(tmp_path)
+    assert curation_record.open_issues(image, reviewed) == ["small", "blurry"]
+    assert curation_record.open_issues(image, {}) == ["dark", "small", "blurry"]
+    curation_record.save_reviewed(tmp_path, {"a": ["dark", "blurry"]})
+    assert curation_record.open_issues(image, curation_record.load_reviewed(tmp_path)) == ["small"]
+    left = curation_record.open_issues(image, curation_record.load_reviewed(tmp_path))
+    assert not curation_record.has_problem(left)
+    curation_record.save_reviewed(tmp_path, {})
+    assert curation_record.load_reviewed(tmp_path) == {} and "reviewed" not in read_json(
+        curation_record.curation_path(tmp_path), {}
+    )
