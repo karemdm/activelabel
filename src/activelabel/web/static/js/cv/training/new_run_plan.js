@@ -21,6 +21,7 @@ import { sizeHintNodes, sizeHints } from './new_run_size.js';
  * Shows the review of the run (#957): the server's plan of the same body, in place of the form.
  *
  * @param {NewRunState} state The dialog's state.
+ * @returns {Promise<void>} Resolves when the review is shown (or its failure is written in the form).
  */
 export async function showReview(state) {
   try {
@@ -110,6 +111,9 @@ export function dropPlan(state) {
  * A value drawn by a random search, as the notes of the form show it.
  *
  * @param {NewRunState} state The dialog's state.
+ * @param {string} name The setting.
+ * @param {any} v The value drawn.
+ * @returns {string} The text of the value.
  */
 function drawnValue(state, name, v) {
   const spec = state.active.find((p) => p.name === name);
@@ -146,6 +150,7 @@ export function askPlan(state) {
  * The body of the request that queues the run, from what the form holds.
  *
  * @param {NewRunState} state The dialog's state.
+ * @returns {any} The body.
  */
 export function requestBody(state) {
   const params = {};
@@ -177,6 +182,7 @@ export function requestBody(state) {
  * Warns of the networks without batch normalization that the chosen optimizer and learning rate tend to make predict one class.
  *
  * @param {NewRunState} state The dialog's state.
+ * @param {number|boolean} bad How many values of the form are invalid, or whether any is (nothing is said then).
  */
 export function drawLrNote(state, bad) {
   const risky = bad ? [] : singleClassRisk(requestBody(state), state.models);
@@ -216,6 +222,8 @@ export function drawSizeNote(state) {
  * The line on the settings bar, such as "epochs 20 · batch size 8": only what is not the default; the grid lists show as they are.
  *
  * @param {NewRunState} state The dialog's state.
+ * @param {boolean} [withErrors] Whether a value is invalid (the line then says the settings changed).
+ * @returns {string} The line.
  */
 export function changedLine(state, withErrors = false) {
   const diffs = state.active.filter((spec) => state.reads[spec.name] && state.reads[spec.name].join() !== String([spec.default]))

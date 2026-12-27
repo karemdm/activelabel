@@ -11,8 +11,12 @@ import { num, t, tn } from '../../shell/i18n.js';
 /** Most trainings a random search draws, and the largest seed of the draw (the same limits as the server). */
 export const SEARCH_LIMITS = { trials: 50, seed: 2 ** 32 - 1 };
 
-/** one whole-number field of the search: the trials or the seed
- *  @param {NewRunState} state */
+/**
+ * One whole-number field of the search: the trials or the seed.
+ * @param {NewRunState} state The state of the dialog.
+ * @param {'trials'|'seed'} key The field.
+ * @returns {HTMLElement} The field.
+ */
 function searchInput(state, key) {
   const id = `tr-search-${key}`;
   const input = el('input', { id, type: 'number', inputmode: 'numeric', autocomplete: 'off', min: key === 'trials' ? '1' : '0', max: String(SEARCH_LIMITS[key]), step: '1', value: state.st.search[key], 'aria-describedby': 'tr-search-err' });

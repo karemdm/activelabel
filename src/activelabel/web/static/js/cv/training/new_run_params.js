@@ -52,8 +52,12 @@ export function readParam(state, spec) {
   return { list };
 }
 
-/** the scale of a number field of a random search read as a range ('linear' or 'log'), or null for a list
- *  @param {NewRunState} state */
+/**
+ * The scale of a number field of a random search read as a range ('linear' or 'log'), or null for a list.
+ * @param {NewRunState} state The state of the dialog.
+ * @param {any} spec The setting.
+ * @returns {'linear'|'log'|null} The scale, or null.
+ */
 function rangeOf(state, spec) {
   const scale = state.st.mode === 'random' && (spec.kind === 'int' || spec.kind === 'float') ? (state.st.scale || {})[spec.name] : null;
   return scale === 'linear' || scale === 'log' ? scale : null;
@@ -72,8 +76,13 @@ function readRange(list, range) {
   return { list, range };
 }
 
-/** the list or range choice of a number field of a random search
- *  @param {NewRunState} state */
+/**
+ * The list or range choice of a number field of a random search.
+ * @param {NewRunState} state The state of the dialog.
+ * @param {any} spec The setting.
+ * @param {string} id The id of the field the select belongs to.
+ * @returns {HTMLSelectElement} The select.
+ */
 function scaleField(state, spec, id) {
   return el('select', { id: `${id}-scale`, class: 'tr-select tr-scale', 'aria-label': t('tr.search_scale', { p: paramName(spec.name) }),
     onchange: (e) => {
@@ -164,7 +173,12 @@ function augHelpText(state, tq) {
   return tq.name === 'rotation' && BOX_TASKS.includes(state.env.ctx.project.task) ? `${base} ${t('tr.augh.rotation_boxes')}` : base;
 }
 
-/** @param {NewRunState} state */
+/**
+ * The field of one setting: a switch, a list of choices or a select, or a number or text input, with its hint and its error line.
+ * @param {NewRunState} state The state of the dialog.
+ * @param {any} spec The setting.
+ * @returns {HTMLElement} The field.
+ */
 function paramField(state, spec) {
   const grid = state.st.mode === 'grid' || state.st.mode === 'random';
   const name = spec.name;
@@ -207,7 +221,11 @@ function paramField(state, spec) {
   return el('div', { class: 'field tr-param' }, el('label', { for: id }, paramName(name)), box, hint, err);
 }
 
-/** @param {NewRunState} state */
+/**
+ * Fills the augmentation list with the preset of a level.
+ * @param {NewRunState} state The state of the dialog.
+ * @param {string} level The level (a key of the presets of the kind).
+ */
 function loadPreset(state, level) {
   state.st.aug = {};
   state.st.augBad.clear();
@@ -223,7 +241,10 @@ export function augEntries(state) {
   return state.augKind().techniques.filter((tq) => state.st.aug[tq.name]).map((tq) => ({ name: tq.name, params: { ...state.st.aug[tq.name] } }));
 }
 
-/** @param {NewRunState} state */
+/**
+ * Forgets the invalid values of techniques that are no longer chosen.
+ * @param {NewRunState} state The state of the dialog.
+ */
 function dropStaleErrors(state) {
   for (const key of [...state.st.augBad]) if (!state.st.aug[key.split('.')[0]]) state.st.augBad.delete(key);
 }
@@ -239,7 +260,12 @@ function toCustom(state) {
   if (select && select.tagName === 'SELECT') select.value = 'custom';
 }
 
-/** @param {NewRunState} state */
+/**
+ * Turns a technique on (with its defaults and without the ones it conflicts with) or off, then draws the list again.
+ * @param {NewRunState} state The state of the dialog.
+ * @param {any} tq The technique.
+ * @param {boolean} on Whether it is now on.
+ */
 function toggleAug(state, tq, on) {
   if (on) {
     state.st.aug[tq.name] = Object.fromEntries(tq.params.map((p) => [p.name, p.default]));
@@ -256,8 +282,13 @@ function toggleAug(state, tq, on) {
   if (box) box.focus();   // the list was drawn again: keep the keyboard where it was
 }
 
-/** a number setting of a chosen technique; an invalid value blocks "Start" until fixed
- *  @param {NewRunState} state */
+/**
+ * A number setting of a chosen technique; an invalid value blocks "Start" until fixed.
+ * @param {NewRunState} state The state of the dialog.
+ * @param {any} tq The technique.
+ * @param {any} spec The setting of the technique.
+ * @returns {HTMLElement} The labelled input.
+ */
 function augParam(state, tq, spec) {
   const id = `tr-aug-${tq.name}-${spec.name}`;
   const key = `${tq.name}.${spec.name}`;
@@ -280,7 +311,12 @@ function augParam(state, tq, spec) {
 /* keypoints: the left/right pairs a horizontal flip swaps, written "0-1, 2-3" (points numbered from 0); they
    start as the project's pairs and can be changed for this training */
 
-/** @param {NewRunState} state */
+/**
+ * The flip pairs of a technique that swaps left and right points: a text field that blocks "Start" while it is invalid.
+ * @param {NewRunState} state The state of the dialog.
+ * @param {any} tq The technique.
+ * @returns {HTMLElement} The field.
+ */
 function augPairs(state, tq) {
   const id = `tr-aug-${tq.name}-pairs`;
   const key = `${tq.name}.flip_pairs`;
@@ -297,7 +333,12 @@ function augPairs(state, tq) {
   return el('div', { class: 'tr-aug-set-item wide' }, el('label', { for: id }, t('tr.aug_pairs')), input, el('p', { class: 'hint', id: `${id}-hint` }, t(state.projectPairs() === null ? 'tr.aug_pairs_help' : 'tr.aug_pairs_from_project')));
 }
 
-/** @param {NewRunState} state */
+/**
+ * One technique of the augmentation list: its checkbox, help and, when chosen, its settings.
+ * @param {NewRunState} state The state of the dialog.
+ * @param {any} tq The technique.
+ * @returns {HTMLElement} The item.
+ */
 function augItem(state, tq) {
   const on = !!state.st.aug[tq.name];
   const id = `tr-aug-${tq.name}`;
@@ -313,7 +354,10 @@ function augItem(state, tq) {
     settings.length ? el('div', { class: 'tr-aug-set' }, ...settings) : null);
 }
 
-/** @param {NewRunState} state */
+/**
+ * Draws the augmentation box: its techniques and the preview (hidden when the kind has none or several levels are chosen).
+ * @param {NewRunState} state The state of the dialog.
+ */
 function drawAug(state) {
   const kind = state.augKind();
   state.augBox.hidden = !kind.techniques.length || state.augLevels().length !== 1;
@@ -326,8 +370,10 @@ function drawAug(state) {
     drawPreview(state, () => augEntries(state)));
 }
 
-/** a preset level (re)fills the list for the model now shown; a custom list keeps what this model offers
- *  @param {NewRunState} state */
+/**
+ * A preset level (re)fills the list for the model now shown; a custom list keeps what this model offers.
+ * @param {NewRunState} state The state of the dialog.
+ */
 export function syncAug(state) {
   const level = state.augLevels().length === 1 ? state.augLevels()[0] : null;
   if (level && level !== 'custom') loadPreset(state, level);
@@ -340,14 +386,22 @@ export function syncAug(state) {
   drawAug(state);
 }
 
-/** @param {NewRunState} state */
+/**
+ * Puts the default of a setting in the state.
+ * @param {NewRunState} state The state of the dialog.
+ * @param {any} spec The setting.
+ */
 function setDefault(state, spec) {
   if (spec.kind === 'choice') state.st.sel[spec.name] = [spec.default];
   else state.st.vals[spec.name] = spec.kind === 'bool' ? !!spec.default : String(spec.default);
 }
 
-/** a valid value that is not the default of `spec`: the person chose it
- *  @param {NewRunState} state */
+/**
+ * A valid value that is not the default of `spec`: the person chose it.
+ * @param {NewRunState} state The state of the dialog.
+ * @param {any} spec The setting.
+ * @returns {boolean} True when the person edited it.
+ */
 function edited(state, spec) {
   const r = readParam(state, spec);
   return !r.error && r.list.join() !== String([spec.default]);
@@ -356,7 +410,13 @@ function edited(state, spec) {
    kept when the new model has the parameter and accepts it; the rest takes the new model's default.
    Returns the lines that say what changed. */
 
-/** @param {NewRunState} state */
+/**
+ * Values for the model now shown, coming from `prev` (null on opening): a value the person chose is
+ * kept when the new model has the parameter and accepts it; the rest takes the new model's default.
+ * @param {NewRunState} state The state of the dialog.
+ * @param {any} prev The model shown before, or null on opening.
+ * @returns {string[] & {resets?: number}} The lines that say what changed; `resets` counts the chosen values the new model does not take.
+ */
 export function carryValues(state, prev) {
   const m = state.modelNow();
   /** @type {string[] & {resets?: number}} */
