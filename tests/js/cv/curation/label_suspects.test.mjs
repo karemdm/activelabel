@@ -240,7 +240,8 @@ test('Keep shows Undo; "Kept (N)" lists the kept labels, each with Back to the l
   assert.equal(toggle.textContent, 'Kept (1)');
   toggle.click();
   await wait();
-  assert.ok(calls.at(-1)[1].includes('kept=true'));
+  assert.ok(calls.at(-1)[1].includes('kept=true') && calls.at(-1)[1].includes('min_score=0'), 'every kept label, no level');
+  assert.equal(list.node.querySelector('#lcs-level'), null);
   assert.equal(list.node.querySelector('#lcs-kept').getAttribute('aria-pressed'), 'true');
   assert.match(list.node.querySelector('#h-lcs').textContent, /1 kept label/);
   assert.equal(list.node.querySelector('[data-act="keep"]'), null);

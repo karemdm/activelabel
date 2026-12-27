@@ -236,7 +236,7 @@ async function unkeep(s, row) {
 function switchView(s, on) {
   s.showKept = on;
   s.page = 0;
-  s.minScore = null;
+  s.minScore = on ? 0 : null;   // every kept label, without a level to pick
   load(s);
 }
 
@@ -303,7 +303,7 @@ function draw(s) {
   fill(s.node,
     el('div', { class: 'lcs-head' },
       el('h4', { id: 'h-lcs' }, kept ? tn('lcs.kept_title', d.all, { n: num(d.all) }) : tn('lcs.title', d.all, { n: num(d.all) })),
-      el('span', { class: 'lcs-filters' }, d.all ? levelPicker(s) : null, d.all ? s.picker.node : null, kept ? null : acceptAllButton(s), keptToggle(s))),
+      el('span', { class: 'lcs-filters' }, d.all && !kept ? levelPicker(s) : null, d.all ? s.picker.node : null, kept ? null : acceptAllButton(s), keptToggle(s))),
     el('p', { class: 'hint' }, t(kept ? 'lcs.kept_help' : 'lcs.help')),
     d.items.length
       ? dataTable({ columns: columns(s), rows: d.items, rowKey: (row) => row.id, caption: t(kept ? 'lcs.kept_caption' : 'lcs.caption'), className: 'lcs-table', presorted: true })
@@ -329,7 +329,7 @@ export function suspectsList(page) {
   s.picker = classPicker({
     id: 'lcs-class', label: t('lcs.class'), classes: () => Object.keys((s.data && s.data.classes) || {}).sort(),
     counts: async () => ((s.data && s.data.classes) || {}), allText: t('lcs.all_classes'),
-    onPick: (name) => { s.label = name; s.page = 0; s.minScore = null; load(s); },   // a class starts from its own level
+    onPick: (name) => { s.label = name; s.page = 0; s.minScore = s.showKept ? 0 : null; load(s); },   // a class starts from its own level
   });
   return { node: s.node, load: () => load(s) };
 }
