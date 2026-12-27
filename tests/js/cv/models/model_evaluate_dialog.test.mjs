@@ -91,6 +91,8 @@ test('without a version the dialog says so and cannot start', async () => {
   const dlg = document.querySelector('[data-testid="md-eval-dialog"]');
   assert.match(dlg.textContent, /No version/);
   assert.equal(dlg.querySelector('[data-act="eval-go"]').disabled, true);
+  assert.equal(dlg.querySelector('.md-eval-parts').hidden, true); // no "this version has no part" next to it
+  assert.equal(dlg.querySelector('.md-eval-tta').hidden, true);
   dlg.close();
 });
 
