@@ -478,7 +478,7 @@ def test_a_disabled_button_of_the_explore_toolbar_is_outlined_not_a_grey_block()
 def test_the_label_check_name_wraps_inside_its_cell():
     """At 1024 px the nowrap table cell let the file name run over the label column."""
     rule = re.search(r"^\.lcs-name \{[^}]*\}", CSS, re.M).group(0)
-    assert "white-space: normal" in rule and "overflow-wrap: anywhere" in rule
+    assert "white-space: normal" in rule and "overflow-wrap: break-word" in rule
 
 
 def test_the_runs_table_columns_shrink_on_a_laptop():
