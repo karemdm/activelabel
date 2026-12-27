@@ -18,14 +18,14 @@ const ALL = Array.from({ length: 120 }, (_, i) => ({ id: i + 1, name: `Task lote
 const JOBS = Array.from({ length: 60 }, (_, i) => ({ n: i + 1, first: i + 1, last: i + 1, images: 1, active: 1, annotated: 0 }));
 
 /** A server of 120 tasks (the first with 60 jobs) that pages, searches and records the addresses asked. */
-function serve({ linked = false } = {}) {
+function serve({ linked = false, cvat = { id: 9 } } = {}) {
   const asked = [];
   globalThis.fetch = async (url) => {
     asked.push(url);
     const u = new URL(url, 'http://localhost');
     const p = u.searchParams;
     let body;
-    if (u.pathname.endsWith('/remote')) body = { tasks: { 1: { cvat: { id: 9 } } }, linked };
+    if (u.pathname.endsWith('/remote')) body = { tasks: { 1: { cvat } }, linked };
     else if (u.pathname.endsWith('/jobs')) {
       const found = JOBS.filter((j) => String(j.n).includes(p.get('q') || ''));
       body = { jobs: found.slice(Number(p.get('offset')), Number(p.get('offset')) + 50), total: found.length, count: JOBS.length };
@@ -84,6 +84,7 @@ test('the pager reads another page and writes it in the address; a search goes b
   assert.equal(new URL(asked.at(-2), 'http://localhost').searchParams.get('offset'), '100');
   assert.equal(rows(step).length, 20);
   assert.match(window.location.search, /tpage=3/);
+  assert.equal(document.activeElement, step.tasksBox.querySelector('#tasks-pager .current'), 'the keyboard goes on from the new page (#3057)');
   const search = step.tasksBox.querySelector('#tasks-search');
   search.value = 'lote 11';
   search.dispatchEvent(new Event('input'));
@@ -176,6 +177,20 @@ test('a filter on a task not in the page is read by id; one that is gone is drop
   step.filter.task = 500;
   await loadTasks(step);
   assert.equal(step.filter.task, null);
+});
+
+test('Update warns, instead of saying the states were read, when CVAT does not answer (#3048)', async () => {
+  try {
+    serve({ linked: true, cvat: 'unreachable' });
+    const step = makeStep();
+    document.body.insertAdjacentHTML('beforeend', '<div id="toasts"></div>');
+    step.taskQuery.q = '';
+    await loadTasks(step);
+    await settle();
+    step.tasksBox.querySelector('#tasks-refresh').click();
+    await until(() => document.querySelector('#toasts .toast'), { message: 'the answer to the click' });
+    assert.equal(document.querySelector('#toasts .toast').dataset.text, en['tasks.refresh_down']);
+  } finally { document.getElementById('toasts')?.remove(); }
 });
 
 test('Update reads CVAT again (refresh=true) and answers with a toast; a project not linked to CVAT has no such button (#423, #461)', async () => {
