@@ -145,6 +145,24 @@ test('#863: the Filters button opens the panel on a narrow screen and counts the
   assert.equal(side.active(), false);
 });
 
+test('the drawer has a title and a dim layer that closes it, both gone when it is closed', () => {
+  const side = galleryFilters({ project: () => projectOf('detection'), classes: () => ['car'], onChange: () => {} });
+  const layout = document.createElement('div');
+  layout.append(side.panel, side.bar);
+  document.body.append(layout);
+  const toggle = side.bar.querySelector('#gallery-filters-toggle');
+  assert.equal(side.panel.querySelector('.gf-head .gf-title').textContent, 'Filters');
+  toggle.click();
+  assert.equal(layout.querySelectorAll('.gf-backdrop').length, 1);
+  toggle.click();
+  assert.equal(layout.querySelector('.gf-backdrop'), null);
+  toggle.click();
+  layout.querySelector('.gf-backdrop').click();
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+  assert.equal(layout.querySelector('.gf-backdrop'), null);
+  layout.remove();
+});
+
 test('#1288: the Cluster group lists the clusters of the map with their sizes, one at a time, and filters by group', () => {
   let changes = 0;
   const side = galleryFilters({ project: () => projectOf('classification'), classes: () => ['car'], onChange: () => { changes += 1; } });
