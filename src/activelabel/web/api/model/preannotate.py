@@ -363,7 +363,7 @@ def selection(project_id: int, body: SelectionBody, state: AppState = STATE) -> 
         raise bad_request(error) from None
 
 
-def _refuse_seen(project_dir: Path, images: list[str], sig: str) -> None:
+def _refuse_seen(project_dir: Path, images: list[str], sig: str) -> int:
     """Refuse a run whose model already looked at every image of the choice with the same settings.
 
     Args:
@@ -371,16 +371,21 @@ def _refuse_seen(project_dir: Path, images: list[str], sig: str) -> None:
         images: the images the choice picked.
         sig: the signature of the run (``marks.signature``).
 
+    Returns:
+        How many images the run will really look at (the others were already analyzed, #3141).
+
     Raises:
         ApiError: 400 ``preannotation_already_done`` (the run would skip every image and fail).
     """
     annotations = load_annotations_readonly(project_dir)
-    if not marks.remaining(project_dir, images, sig, annotations.images if annotations else {}):
+    left = marks.remaining(project_dir, images, sig, annotations.images if annotations else {})
+    if not left:
         raise ApiError(
             400,
             "preannotation_already_done",
             "This model already looked at every image of this choice with these settings.",
         )
+    return len(left)
 
 
 class _Choice(NamedTuple):
@@ -393,6 +398,7 @@ class _Choice(NamedTuple):
     classes: list[str] | None
     prompts: dict[str, Any] | None
     images: list[str]
+    left: int = 0
 
 
 def _choice(state: AppState, project_id: int, body: StartBody) -> _Choice:
@@ -419,12 +425,12 @@ def _choice(state: AppState, project_id: int, body: StartBody) -> _Choice:
         raise bad_request(error) from None
     if not images:
         raise ApiError(400, "no_images_for_choice", "No image of this task matches this choice.")
-    _refuse_seen(project_dir, images, marks.signature(body.model, options, classes, prompts))
-    return _Choice(project_dir, card, info, options, classes, prompts, images)
+    left = _refuse_seen(project_dir, images, marks.signature(body.model, options, classes, prompts))
+    return _Choice(project_dir, card, info, options, classes, prompts, images, left)
 
 
 @router.post("/projects/{project_id}/preannotations/check")
-def check(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str, bool]:
+def check(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str, Any]:
     """Say whether a run would be accepted, before the person clicks Start (#2770).
 
     Args:
@@ -433,20 +439,21 @@ def check(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str
         state: The shared state of the application.
 
     Returns:
-        ``{already_done}``: true when the model already looked at every image of the
-        choice with these settings.
+        ``{already_done, left}``: ``already_done`` is true when the model already looked at every image
+        of the choice with these settings; ``left`` is how many images a run would really look at
+        (0 when already done), the number the Start button shows (#3141).
 
     Raises:
         ApiError: The other 400 of :func:`start` that depend on the choice (no images, unusable model
             or settings).
     """
     try:
-        _choice(state, project_id, body)
+        choice = _choice(state, project_id, body)
     except ApiError as error:
         if error.code == "preannotation_already_done":
-            return {"already_done": True}
+            return {"already_done": True, "left": 0}
         raise
-    return {"already_done": False}
+    return {"already_done": False, "left": choice.left}
 
 
 @router.post("/projects/{project_id}/preannotations")
@@ -472,7 +479,7 @@ def start(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str
         device = devices.check_here(body.device, state.settings.workspace)
     except devices.DeviceError as error:
         raise bad_request(error) from None
-    project_dir, card, info, options, classes, prompts, images = _choice(state, project_id, body)
+    project_dir, card, info, options, classes, prompts, images, _left = _choice(state, project_id, body)
     with state.starting(project_id):  # a delete or restore waits; nothing is stored on a deleted project
         runs = preannotate.PreannotationStore(project_dir)
         if any(_overlaps(project_dir, r, body) for r in runs.list()):

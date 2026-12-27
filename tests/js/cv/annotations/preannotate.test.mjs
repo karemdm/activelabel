@@ -678,11 +678,11 @@ test('#1987: the language switch draws the tab again, so a hint that joins two t
 window.HTMLElement.prototype.scrollIntoView = window.HTMLElement.prototype.scrollIntoView || function scrollIntoView() {};   // jsdom has none
 
 /** A tab for `models` (and `runs`) whose API records the POSTs; returns the tab, the bodies sent and a `done` that restores everything. */
-async function openTab({ models, runs = [], devices = ['auto', 'cpu'], seen = false }) {
+async function openTab({ models, runs = [], devices = ['auto', 'cpu'], seen = false, left = null }) {
   const sent = [];
   const real = globalThis.fetch;
   globalThis.fetch = async (url, init = {}) => {
-    if (url.endsWith('/check')) return { ok: true, status: 200, text: async () => JSON.stringify({ already_done: seen }) };   // asked before Start, never a run
+    if (url.endsWith('/check')) return { ok: true, status: 200, text: async () => JSON.stringify({ already_done: seen, left: seen ? 0 : left }) };   // asked before Start, never a run
     if (init.method === 'POST') sent.push(JSON.parse(init.body));
     return { ok: true, status: 200, text: async () => JSON.stringify({ models, tasks: [{ id: 1, name: 'T1', unlabeled: 3, unreviewed: 0 }], runs, devices }) };
   };
@@ -712,6 +712,20 @@ test('#2770: a choice the model already looked at has Start off, with the reason
     assert.equal(fresh.pre.node.querySelector('#pre-start').disabled, false);
     assert.equal(fresh.pre.node.querySelector('#pre-start-hint'), null);
   } finally { fresh.done(); }
+});
+
+test('#3141: the button counts the images a run will look at, and the hint says the others are skipped', async () => {
+  setMessages({ 'pre.start_one': 'Pre-annotate {n} image', 'pre.start_other': 'Pre-annotate {n} images', 'pre.start_skipped_one': '{n} skipped', 'pre.start_skipped_other': '{n} skipped' }, 'en');
+  const { pre, done } = await openTab({ models: [MODEL()], left: 2 });
+  try {
+    assert.match(pre.node.querySelector('#pre-start').textContent, /Pre-annotate 2 images/);
+    assert.match(pre.node.querySelector('#pre-skipped-hint').textContent, /1 skipped/);
+  } finally { done(); }
+  const all = await openTab({ models: [MODEL()], left: 3 });
+  try {
+    assert.match(all.pre.node.querySelector('#pre-start').textContent, /Pre-annotate 3 images/);
+    assert.equal(all.pre.node.querySelector('#pre-skipped-hint'), null);
+  } finally { all.done(); }
 });
 
 test('#553: the tab offers the devices of the training dialog and sends the one chosen as the device of the run', async () => {

@@ -50,7 +50,8 @@ export function modelOptionText(m) {
  *   query: string, scopeSeen: boolean, syncedRun: number}} form The choices of the form. `task` is `'all'` for every task and
  *   `'selection'` for the images selected in the gallery, and `job` a job of the task (#1809); `scopeSeen`: the scope was
  *   picked for the task (it is not changed again by itself); `syncedRun`: the last run whose choices the form took.
- * @property {{key: string, done: boolean}} seen The form last checked with the server and whether the model already looked at all its images (#2770).
+ * @property {{key: string, done: boolean, left: number|null}} seen The form last checked with the server, whether the model already looked at all its images (#2770)
+ *   and how many images a run would really look at (#3141; null before the answer).
  * @property {{sig: string, counts: *}} selection The gallery selection last counted (its ids as text) and the answer of the server
  *   for it (null before the answer or with nothing selected).
  * @property {boolean} pressing Whether a button is being pressed in the tab (the form is not drawn again until it is let go).
@@ -91,7 +92,7 @@ export function preannotateBlock(page, hooks) {
     live: el('p', { class: 'sr-only', 'aria-live': 'polite' }),
     form: { model: null, task: null, job: null, scope: 'unlabeled', device: 'auto', open: false, more: false, query: '', scopeSeen: false, syncedRun: 0 },
     selection: { sig: '', counts: null },
-    seen: { key: '', done: false },
+    seen: { key: '', done: false, left: null },
     pressing: false,
     pending: false,
     queued: false,
@@ -251,8 +252,9 @@ function alreadyDone(block, ready) {
   if (key !== block.seen.key) {
     block.seen.key = key;
     block.seen.done = false;
+    block.seen.left = null;
     api('POST', `/projects/${block.projectId}/preannotations/check`, { json: body })
-      .then((r) => { if (block.seen.key === key && r.already_done) { block.seen.done = true; block.redraw(); } })
+      .then((r) => { if (block.seen.key === key && (r.already_done || Number.isInteger(r.left))) { block.seen.done = !!r.already_done; block.seen.left = r.left; block.redraw(); } })
       .catch(() => {});   // the click shows the server's reason
   }
   return block.seen.done;
@@ -361,7 +363,10 @@ function formBlock(block) {
   };
   const blocked = model ? settingsProblem(block, model) : null;
   const seen = alreadyDone(block, !!n && !running && !blocked && !!model);
-  const go = el('button', { type: 'button', class: 'btn primary', id: 'pre-start', disabled: !n || !!running || !!blocked || seen, 'aria-describedby': (!n || seen) && !running ? 'pre-start-hint' : blocked ? 'pre-set-problem' : null, onclick: (e) => start(block, e.currentTarget) }, icon('wand', 16), tn('pre.start', n));
+  /* the images a run would skip (already analyzed with these settings) are not counted on the button (#3141) */
+  const skipped = !seen && Number.isInteger(block.seen.left) && block.seen.left > 0 && block.seen.left < n ? n - block.seen.left : 0;
+  const count = n - skipped;
+  const go = el('button', { type: 'button', class: 'btn primary', id: 'pre-start', disabled: !n || !!running || !!blocked || seen, 'aria-describedby': (!n || seen) && !running ? 'pre-start-hint' : blocked ? 'pre-set-problem' : null, onclick: (e) => start(block, e.currentTarget) }, icon('wand', 16), tn('pre.start', count));
   return el('section', { class: 'pre-section', 'aria-labelledby': 'pre-h-form' },
     el('h3', { id: 'pre-h-form' }, t('pre.form_title')),
     el('p', { class: 'muted' }, t(tk(block, 'pre.form_intro'))),
@@ -383,7 +388,7 @@ function formBlock(block) {
           ...(block.devices || ['auto', 'cpu']).map((d) => el('option', { value: d, selected: d === block.form.device }, deviceName(d)))),
         hasGpu(block.devices) ? el('p', { class: 'hint', id: 'pre-device-hint' }, t('pre.device_help')) : null)),
     model ? settingsBlock(block, model) : null,
-    el('div', { class: 'pre-actions' }, go, ...(running ? [liveLine(block, running)] : [lastOutcome(block), n && !seen ? null : el('p', { class: 'hint', id: 'pre-start-hint' }, t(n ? 'error.preannotation_already_done' : 'pre.start_none'))])));
+    el('div', { class: 'pre-actions' }, go, ...(running ? [liveLine(block, running)] : [lastOutcome(block), skipped ? el('p', { class: 'hint', id: 'pre-skipped-hint' }, tn('pre.start_skipped', skipped)) : null, n && !seen ? null : el('p', { class: 'hint', id: 'pre-start-hint' }, t(n ? 'error.preannotation_already_done' : 'pre.start_none'))])));
 }
 /** the settings a run used, in one line, and a way to fill the form with them
  *  @param {PreannotateState} block

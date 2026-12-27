@@ -164,16 +164,17 @@ def test_check_says_before_the_click_whether_the_model_already_looked_at_the_cho
     """#2770: the check answers what Start would refuse, without queueing anything."""
     client, pid = ready
     url = f"/api/projects/{pid}/preannotations/check"
-    assert client.post(url, json={"task": 1, "model": 1}).json() == {"already_done": False}
+    fresh = client.post(url, json={"task": 1, "model": 1}).json()
+    assert fresh["already_done"] is False and fresh["left"] > 0
     first = _start(client, pid).json()
     folder = client.app.state.activelabel.store.dir(pid)
     PreannotationStore(folder).update(first["number"], status="done")
     preannotate_api.marks.record(
         folder, preannotate_api.marks.signature(1, first["options"], first["classes"], None), {"x": []}
     )
-    assert client.post(url, json={"task": 1, "model": 1}).json() == {"already_done": True}
+    assert client.post(url, json={"task": 1, "model": 1}).json() == {"already_done": True, "left": 0}
     other = client.post(url, json={"task": 1, "model": 1, "options": {"confidence": 0.05}})
-    assert other.json() == {"already_done": False}
+    assert other.json() == {"already_done": False, "left": fresh["left"]}
     assert len(client.get(f"/api/projects/{pid}/preannotations").json()["runs"]) == 1
 
 
@@ -425,3 +426,21 @@ def test_the_pre_annotation_overview_of_a_new_regression_project_is_empty(regres
     answer = client.get("/api/projects/1/preannotations").json()
     assert answer["models"] == [] and answer["runs"] == []
     assert answer["tasks"][0]["unlabeled"] == 1  # the image without values
+
+
+def test_check_counts_only_the_images_a_run_would_really_look_at(
+    ready: tuple[TestClient, int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#3141: with some images already analyzed, ``left`` is what the run will do, not the whole choice."""
+    client, pid = ready
+    two = lambda project_dir, task, scope, job=None, images=None: ["x", "y"]  # noqa: E731
+    monkeypatch.setattr(preannotate_api.preannotate, "targets", two)
+    url = f"/api/projects/{pid}/preannotations/check"
+    whole = client.post(url, json={"task": 1, "model": 1}).json()["left"]
+    first = _start(client, pid).json()
+    folder = client.app.state.activelabel.store.dir(pid)
+    PreannotationStore(folder).update(first["number"], status="done")
+    sig = preannotate_api.marks.signature(1, first["options"], first["classes"], None)
+    preannotate_api.marks.record(folder, sig, {"x": []})
+    assert whole == 2
+    assert client.post(url, json={"task": 1, "model": 1}).json() == {"already_done": False, "left": 1}
