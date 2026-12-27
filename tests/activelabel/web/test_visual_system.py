@@ -90,6 +90,12 @@ def test_the_placeholder_of_the_chip_field_lines_up_with_the_other_fields():
     assert re.search(r"^\.chips:empty \{ display: none; \}", CSS, re.M)
 
 
+def test_the_steps_bar_of_a_project_card_sits_at_the_bottom_with_its_foot():
+    """A card without a description keeps its steps bar and foot at the bottom, in line with the others."""
+    assert re.search(r"^\.pc-steps \{[^}]*margin-top: auto;", CSS, re.M)
+    assert not re.search(r"^\.pc-foot \{[^}]*margin-top", CSS, re.M)
+
+
 def test_danger_buttons_keep_their_colour_on_hover():
     """#875: a danger button stays red when hovered (it used to turn into a neutral button)."""
     assert re.search(r"^\.btn\.danger \{ color: var\(--danger-text\); \}", CSS, re.M)
