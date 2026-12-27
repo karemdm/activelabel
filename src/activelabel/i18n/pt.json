@@ -3537,6 +3537,7 @@
   "error.train_env_no_space": "Não há espaço livre em disco para instalar os pacotes de treino: são necessários cerca de {need} MB e há {free} MB livres. Libere espaço ou mova o workspace para outro disco. Ajuda: https://github.com/karemdm/activelabel/blob/main/docs/TROUBLESHOOTING.md",
   "error.train_package_missing": "Falta um pacote no ambiente de treino: {package}. Treine de novo: os pacotes que faltam são instalados antes do treino começar. Se o erro voltar, remova o ambiente em Configurações › Componentes e treine de novo.",
   "tr.build_mismatch": "Foi encontrada uma GPU NVIDIA, mas o PyTorch está instalado para CPU: o próximo treino o troca pela versão com GPU (um download de vários GB).",
+  "error.model_download_failed": "Não foi possível baixar os pesos do modelo (sem conexão com a internet, ou o servidor recusou): confira a conexão e tente de novo.",
   "error.weights_download_failed": "Não foi possível baixar os pesos pré-treinados (sem conexão com a internet, ou o servidor recusou): verifique a conexão e tente de novo, ou comece do zero. Ajuda: https://github.com/karemdm/activelabel/blob/main/docs/TROUBLESHOOTING.md",
   "error.run_not_resumable": "Só um treino que falhou ou foi cancelado pode ser retomado.",
   "error.run_not_active": "Este treino não está na fila nem em andamento: não há o que cancelar.",

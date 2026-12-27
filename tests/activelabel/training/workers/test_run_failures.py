@@ -130,6 +130,8 @@ def test_a_download_without_network_has_its_own_code():
     except RuntimeError as outer:
         assert run_failures.coded(outer) == download
     assert run_failures.coded(FileNotFoundError("data")) == {}
+    model = run_failures.coded(urllib.error.URLError("no route"), run_failures.MODEL_DOWNLOAD_FAILED)
+    assert model == {"code": "model_download_failed", "params": {}}  # a worker that does not train
 
 
 def test_batch_norm_on_one_image_fails_with_a_code(torch):

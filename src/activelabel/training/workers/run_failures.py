@@ -107,6 +107,8 @@ def host_memory_failure(exc: BaseException) -> bool:
 #: Code of a failure to download the pretrained weights (no internet, the server refused): the same in every
 #: training of a grid, which then stops (#732).
 DOWNLOAD_FAILED = "weights_download_failed"
+#: The same failure in a worker that does not train (the map, the text search): no "train from scratch".
+MODEL_DOWNLOAD_FAILED = "model_download_failed"
 #: Class names of the network errors of the download libraries (requests, huggingface_hub), which this module
 #: does not import.
 NETWORK_ERROR_NAMES = ("ConnectionError", "ConnectTimeout", "ReadTimeout", "LocalEntryNotFoundError")
@@ -197,16 +199,17 @@ def missing_package(exc: BaseException) -> str:
     return ""
 
 
-def coded(exc: BaseException) -> dict[str, Any]:
+def coded(exc: BaseException, download: str = DOWNLOAD_FAILED) -> dict[str, Any]:
     """The ``code`` and ``params`` fields of an ``error`` event for a failure.
 
     Args:
         exc: the error that stopped the process.
+        download: the code of a network failure (``MODEL_DOWNLOAD_FAILED`` in a worker that does not train).
 
     Returns:
         ``{"code", "params"}`` for a :class:`CodedFailure`, ``single_image_batch`` for batch norm given a
         batch of one image (#998), ``path_too_long`` for a path Windows refuses as too long
-        (:func:`long_path_failure`), ``{"code": "weights_download_failed"}`` for a network failure
+        (:func:`long_path_failure`), ``{"code": download}`` for a network failure
         (:func:`network_failure`), ``host_out_of_memory`` for the computer's memory running out
         (:func:`host_memory_failure`), ``train_package_missing`` with the ``package`` for a package missing
         from the environment (:func:`missing_package`), else an empty dict (the message alone).
@@ -218,7 +221,7 @@ def coded(exc: BaseException) -> dict[str, Any]:
     if long_path_failure(exc):
         return {"code": PATH_TOO_LONG, "params": {}}
     if network_failure(exc):
-        return {"code": DOWNLOAD_FAILED, "params": {}}
+        return {"code": download, "params": {}}
     if host_memory_failure(exc):
         return {"code": HOST_OUT_OF_MEMORY, "params": {}}
     package = missing_package(exc)

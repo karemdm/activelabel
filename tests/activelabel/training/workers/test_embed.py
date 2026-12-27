@@ -1,4 +1,5 @@
 import json
+import urllib.error
 from functools import partial
 
 import numpy as np
@@ -134,3 +135,20 @@ def test_an_image_text_model_embeds_with_its_own_processor(module, tmp_path, mon
     assert totals == {"images": 1, "dims": 8, "backbone": "clip_vit_b32", "unreadable": 0}  # the projection
     assert asked == [module.image_text.CHECKPOINTS["clip_vit_b32"]]
     assert np.isclose(np.linalg.norm(np.load(tmp_path / "out" / "vectors.npy")[0]), 1)
+
+
+def _offline(name):
+    raise urllib.error.URLError("[Errno 11001] getaddrinfo failed")
+
+
+def test_main_gives_the_code_of_the_error_for_the_interface(module, tmp_path, monkeypatch, capsys):
+    spec = tmp_path / "spec.json"
+    spec.write_text(json.dumps({"items": [{"id": "a", "path": "x.jpg"}], "backbone": "nope", "output": "o"}))
+    assert module.main(["embed.py", str(spec)]) == 1
+    last = json.loads(capsys.readouterr().out.splitlines()[-1])
+    assert (last["code"], last["params"]) == ("embed_backbone_unknown", {"name": "nope"})
+    monkeypatch.setattr(module, "build_backbone", _offline)  # no internet for the weights
+    spec.write_text(json.dumps({"items": [{"id": "a", "path": "x.jpg"}], "backbone": "mobilenet_v3_small"}))
+    assert module.main(["embed.py", str(spec)]) == 1
+    last = json.loads(capsys.readouterr().out.splitlines()[-1])
+    assert last["code"] == "model_download_failed" and "getaddrinfo" in last["message"]

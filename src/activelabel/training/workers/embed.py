@@ -253,7 +253,9 @@ def main(argv: list[str]) -> int:
         spec = json.loads(Path(argv[1]).read_text(encoding="utf-8"))
         totals = embed(spec)
     except Exception as exc:  # noqa: BLE001 - reported to ActiveLabel as an event
-        emit("error", message=str(exc) or type(exc).__name__)
+        # the code lets the interface say it in its language (a coded error, a download without internet)
+        failure = run_failures.coded(exc, run_failures.MODEL_DOWNLOAD_FAILED)
+        emit("error", message=str(exc) or type(exc).__name__, **failure)
         print(traceback.format_exc(), file=sys.stderr, flush=True)
         return 1
     emit("done", results=totals)
