@@ -88,6 +88,8 @@ def test_deleting_a_project_removes_the_zips_of_its_exports_and_storage_counts_t
     assert body["categories"]["downloads"] == 4 and body["categories"]["exports"] == 0, answer.text
     assert body["export_zips"] == {"files": 2, "bytes": 4}
     assert body["total"] == sum(body["categories"].values())
+    impact = client.get(f"/api/projects/{mine}/delete-impact").json()  # the zips are not kept in the trash
+    assert impact["exports"] == 2 and impact["bytes"] == body["total"] - body["categories"]["downloads"]
     deleted = client.request("DELETE", f"/api/projects/{mine}", json={"confirm_name": "P"})
     assert deleted.status_code == 200, deleted.text
     assert [path.exists() for path in zips] == [False, False, True]

@@ -10,7 +10,7 @@ from activelabel.images.video import VideoStore
 from activelabel.training import storage
 from activelabel.training.models.store import ModelStore
 from activelabel.training.runs.store import RunStore
-from activelabel.web.core.export_jobs import project_zips, zips_size
+from activelabel.web.core.export_jobs import project_zips
 from activelabel.web.core.project_overview import project_overview_cached
 from activelabel.web.core.state import AppState
 from activelabel.workspace.projects import Project
@@ -46,9 +46,10 @@ def delete_impact(state: AppState, project: Project) -> dict[str, Any]:
     Returns:
         ``{images, annotated, labels, tasks, videos, versions, runs, models, exports, fiftyone, bytes,
         busy}``:
-        ``exports`` are the zips still downloadable, ``fiftyone`` whether a FiftyOne dataset is recorded for
-        the project, ``bytes`` the disk the project takes (with its exports), ``busy`` the activity that
-        refuses the deletion (:func:`busy_activity`) or None.
+        ``exports`` are the zips still downloadable (removed with the project, not kept in the trash),
+        ``fiftyone`` whether a FiftyOne dataset is recorded for the project, ``bytes`` the disk of the project
+        folder, which is what the trash keeps (without the export zips), ``busy`` the activity that refuses
+        the deletion (:func:`busy_activity`) or None.
     """
     folder = state.store.dir(project.id)
     counts = project_overview_cached(state, project)["counts"]
@@ -63,6 +64,6 @@ def delete_impact(state: AppState, project: Project) -> dict[str, Any]:
         "models": len(ModelStore(folder).list()),
         "exports": len(project_zips(state, project.id)),
         "fiftyone": bool(recorded_name(folder)),
-        "bytes": sum(storage.usage(folder).values()) + zips_size(state, project.id),
+        "bytes": sum(storage.usage(folder).values()),
         "busy": busy_activity(state, project.id),
     }
