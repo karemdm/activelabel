@@ -510,11 +510,14 @@ class _Ingester:
                 self.reject(clean, "corrupt")
                 return 0
         if ext in ANNOTATION_EXTENSIONS:
-            with archive.open(info) as entry:
-                if _is_annotation_file(clean, entry):
-                    self.report.other_files.append(clean)
-                else:
-                    self.reject(clean, "not_image_or_annotation")
+            try:
+                with archive.open(info) as entry:
+                    if _is_annotation_file(clean, entry):
+                        self.report.other_files.append(clean)
+                    else:
+                        self.reject(clean, "not_image_or_annotation")
+            except (zipfile.BadZipFile, RuntimeError, NotImplementedError, zlib.error, EOFError):
+                self.reject(clean, "corrupt")
         elif ext == ".zip":
             self.reject(clean, "nested_archive")
         elif ext in VIDEO_EXTENSIONS:

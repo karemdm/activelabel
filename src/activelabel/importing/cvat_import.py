@@ -222,7 +222,7 @@ def check_remote(settings: ToolSettings, kind: str, remote_id: str) -> dict[str,
     """
     if kind not in KINDS:
         raise ToolError("kind must be 'project' or 'task'.")
-    if not str(remote_id).isdigit():
+    if not (str(remote_id).isascii() and str(remote_id).isdigit()):
         raise RemoteNotFound(
             f"CVAT has no {kind} '{remote_id}'.", "cvat_item_not_found", what=kind, id=str(remote_id)
         )

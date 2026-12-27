@@ -519,3 +519,17 @@ def test_every_rejection_reason_is_a_code(manifest, tmp_path):
         [("../x.png", io.BytesIO(b"x")), ("a.txt", io.BytesIO(b"hello")), ("v.mp4", io.BytesIO(b"v"))],
     )
     assert report.rejected and all(re.fullmatch(r"[a-z]+(_[a-z]+)*", r["reason"]) for r in report.rejected)
+
+
+def test_a_corrupt_annotation_entry_is_rejected_not_fatal(manifest, tmp_path):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("set/a.jpg", _bytes(tmp_path, "a.jpg", seed=1))
+        z.writestr("set/labels.json", b'{"images": []}' * 200)
+    raw = bytearray(buf.getvalue())
+    name = raw.find(b"labels.json")
+    raw[raw.rfind(b"PK\x03\x04", 0, name) + 6] |= 1  # local header: encrypted, so reading it needs a password
+    raw[raw.rfind(b"PK\x01\x02", 0, len(raw)) + 8] |= 1  # central directory: the same, for the last entry
+    report = ingest_files(manifest, [("s.zip", io.BytesIO(bytes(raw)))])
+    assert report.added == 1
+    assert report.rejected == [{"name": "set/labels.json", "reason": "corrupt"}]
