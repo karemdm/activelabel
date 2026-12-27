@@ -4,7 +4,8 @@ A row of the check is suspicious when its mistakenness reaches :data:`SUSPICIOUS
 flagged by confident learning (``issue``), or when an object looks missing or without a counterpart. The list
 shows each one with its labels now, the class the check suggests and its score, the highest score first. A row
 leaves the list when its labels already hold the suggestion (it was accepted) or when its labels were kept
-(``kept`` in ``mistakenness.json``, emptied by the next check).
+(``kept`` in ``mistakenness.json``, emptied by the next check); the kept rows can be listed apart, to put them
+back on the list.
 """
 
 from __future__ import annotations
@@ -84,14 +85,15 @@ def acceptable(row: Mapping[str, Any]) -> bool:
 
 
 def open_rows(
-    scores: Mapping[str, Any], labels: Mapping[str, list[str]], kept: Iterable[str]
+    scores: Mapping[str, Any], labels: Mapping[str, list[str]], kept: Iterable[str], only_kept: bool = False
 ) -> list[dict[str, Any]]:
-    """The suspicious rows still to review, the highest score first.
+    """The suspicious rows still to review (or the ones whose labels were kept), the highest score first.
 
     Args:
         scores: Image id to its row of the check.
         labels: Image id to its classes now (an image left out is no longer in the project).
         kept: The images whose labels were kept.
+        only_kept: Give the kept rows instead of the ones to review.
 
     Returns:
         ``{id, labels, suggested, confidence, score, missing, spurious, reasons}`` per row (:func:`reasons`),
@@ -102,7 +104,7 @@ def open_rows(
     done = set(kept)
     rows: list[dict[str, Any]] = []
     for image_id, row in scores.items():
-        if image_id in done or image_id not in labels or not is_suspect(row):
+        if (image_id in done) != only_kept or image_id not in labels or not is_suspect(row):
             continue
         suggested = row.get("suggested")
         if suggested and suggested in labels[image_id]:
@@ -127,14 +129,15 @@ def open_rows(
 
 
 def pending(
-    project_dir: Path, manifest: Manifest, members: Collection[str] | None = None
+    project_dir: Path, manifest: Manifest, members: Collection[str] | None = None, only_kept: bool = False
 ) -> list[dict[str, Any]] | None:
-    """The suspicious rows of the last check still to review, among the active images.
+    """The suspicious rows of the last check still to review (or kept), among the active images.
 
     Args:
         project_dir: Folder of the project.
         manifest: Images of the project.
         members: Only these images (a task's, #2422); every active image when None.
+        only_kept: Give the rows whose labels were kept instead of the ones to review.
 
     Returns:
         The rows (:func:`open_rows`), or None when no check was ever run.
@@ -150,7 +153,7 @@ def pending(
         for r in manifest.active()
         if members is None or r.id in members
     }
-    return open_rows(scores, labels, data["kept"])
+    return open_rows(scores, labels, data["kept"], only_kept)
 
 
 def first_level(counts: Mapping[float, int]) -> float:

@@ -33,9 +33,15 @@ KEEP_MAX = 10_000  # images whose labels one request keeps
 
 
 class KeepBody(Body):
-    """Body of POST /projects/{id}/curation/mistakenness/keep: the images whose labels are right."""
+    """Body of POST /projects/{id}/curation/mistakenness/keep: the images whose labels are right.
+
+    Attributes:
+        ids: The images.
+        kept: False puts them back on the list (the undo of a Keep).
+    """
 
     ids: list[str] = Field(min_length=1, max_length=KEEP_MAX)
+    kept: bool = True
 
 
 class AcceptBody(Body):
@@ -91,15 +97,16 @@ def label_check_state(project_id: int, state: AppState = STATE) -> dict[str, Any
 
     Returns:
         The saved state (``{}`` when it was never run), polled while the check runs, so without the row of
-        each image or the ids of its scope (#1743): ``suspects`` counts the images it put under suspicion (the
-        list is ``/suspects``), and ``source`` says whether the numbers came from a model (``model``) or from
-        the initial estimate without one (``estimate``).
+        each image or the ids of its scope (#1743): ``suspects`` counts the images under suspicion still to
+        review, as the list ``/suspects`` does (a kept or accepted label leaves both), and ``source`` says
+        whether the numbers came from a model (``model``) or from the initial estimate without one
+        (``estimate``).
     """
     state.project(project_id)  # 404 for an unknown project
     data = label_job.state_of(state.runner, state.store.dir(project_id))
-    scores = data.pop("scores", None)
-    if scores is not None:
-        data["suspects"] = sum(1 for row in scores.values() if suspects.is_suspect(row))
+    if data.pop("scores", None) is not None:
+        rows = suspects.pending(state.store.dir(project_id), state.manifest(project_id))
+        data["suspects"] = len(rows or [])
     if isinstance(data.get("scope"), dict):
         data["scope"] = {k: v for k, v in data["scope"].items() if k != "ids"}
     return data
@@ -184,6 +191,7 @@ def label_check_suspects(
     offset: int = Query(0, ge=0),
     limit: int = Query(suspects.PAGE_SIZE, ge=1, le=suspects.MAX_PAGE),
     min_score: float | None = Query(None, ge=0, le=1),
+    kept: bool = False,
     state: AppState = STATE,
 ) -> dict[str, Any]:
     """One page of the images the last check put under suspicion and are still to review (#1742).
@@ -194,26 +202,31 @@ def label_check_suspects(
         offset: The first row of the page.
         limit: How many rows.
         min_score: Only the rows whose score reaches it; when not given, the lowest level that fits one page.
+        kept: List the images whose labels were kept instead (to put them back on the list).
         state: The shared state of the application.
 
     Returns:
-        ``{items, total, all, classes, levels, min_score}`` (see :func:`suspects.page_of`), the highest score
-        first; every number is 0 before the first check.
+        ``{items, total, all, classes, levels, min_score, kept}`` (see :func:`suspects.page_of`), the highest
+        score first, with ``kept`` the number of kept images; every number is 0 before the first check.
     """
     state.project(project_id)
     manifest = state.manifest(project_id)
-    rows = suspects.pending(state.store.dir(project_id), manifest) or []
+    project_dir = state.store.dir(project_id)
+    held = suspects.pending(project_dir, manifest, only_kept=True) or []
+    rows = held if kept else suspects.pending(project_dir, manifest) or []
     names = {r.id: r.name for r in manifest.active()}
-    return suspects.page_of(rows, names, label or None, offset, limit, min_score)
+    return {**suspects.page_of(rows, names, label or None, offset, limit, min_score), "kept": len(held)}
 
 
 @router.post("/projects/{project_id}/curation/mistakenness/keep")
 def keep_labels(project_id: int, body: KeepBody, state: AppState = STATE) -> dict[str, Any]:
     """Keep the labels of images under suspicion: they leave the list until the next check (#1742).
 
+    With ``kept`` false the images come back to the list (the undo of a Keep).
+
     Args:
         project_id: Id of the project.
-        body: The images.
+        body: The images, and whether they are kept or put back.
         state: The shared state of the application.
 
     Returns:
@@ -228,7 +241,8 @@ def keep_labels(project_id: int, body: KeepBody, state: AppState = STATE) -> dic
         data = store.read()
         if data.get("status") in UNFINISHED:
             raise ApiError(409, "mistakenness_running", "The labels are being checked.")
-        kept = sorted({*(data.get("kept") or []), *body.ids})
+        held = set(data.get("kept") or [])
+        kept = sorted(held | set(body.ids) if body.kept else held - set(body.ids))
         store.update(kept=kept)
     return {"kept": len(kept)}
 

@@ -1,12 +1,14 @@
 // @ts-check
 /* The images the label check put under suspicion (#1742), a page at a time and the highest score first: each with its
  * thumbnail, its labels now, the class the check suggests and its score. A row is fixed in place: "Accept" gives the
- * image the suggested class, "Keep" says its label is right (both take it out of the list), and "Open" shows it in
- * the annotator. The list can keep the images of one class only (the class picker) and starts from a lowest score
+ * image the suggested class, "Keep" says its label is right (both take it out of the list, with Undo in the toast),
+ * and "Open" shows it in the annotator. "Kept (N)" lists the kept labels, each with "Back to the list", the way back
+ * once the toast is gone (as "Kept" in Curation, #2939). The list can keep the images of one class only (the class picker) and starts from a lowest score
  * that keeps about one page (#2305): a large project does not open on dozens of pages. "Accept all" takes at once
  * the suggestions of the list shown the model is sure enough of (`accept_confidence`, 50%), and one Undo takes them
  * back; the weaker ones are accepted one by one. Each row says what besides its suspicion put it on the list (its `reasons`). */
 import { ANNOTATOR_TYPES, annotatorPath } from '../annotator/annotator_queue.js';
+import { breakableName } from '../common/names.js';
 import { api } from '../../shell/api.js';
 import { classPicker } from '../../shell/class_picker.js';
 import { dataTable } from '../../shell/data_table.js';
@@ -37,12 +39,14 @@ const UNDO_MS = 10000;
 
 /**
  * The query of one page of the list.
- * @param {{page: number, label: string|null, minScore?: number|null}} view The page, the class chosen and the lowest
- *   score (null lets the server start from the level that keeps one page).
+ * @param {{page: number, label: string|null, minScore?: number|null, showKept?: boolean}} view The page, the class
+ *   chosen, the lowest score (null lets the server start from the level that keeps one page) and whether the kept
+ *   labels are listed.
  * @returns {string} The query string.
  */
 export function pageQuery(view) {
   const q = new URLSearchParams({ offset: String(view.page * PAGE_SIZE), limit: String(PAGE_SIZE) });
+  if (view.showKept) q.set('kept', 'true');
   if (view.label) q.set('label', view.label);
   if (view.minScore != null) q.set('min_score', String(view.minScore));
   return q.toString();
@@ -58,8 +62,8 @@ export function levelText([score, count]) {
 }
 
 /** @typedef {object} SuspectsList What the list keeps: the page's `projectId`, `task()`, `classification()` and `onChange()`,
- *  its `node`, the class picker, the `page`, the class (`label`) and the lowest score (`minScore`) shown, and the
- *  server's answer (`data`). */
+ *  its `node`, the class picker, the `page`, the class (`label`) and the lowest score (`minScore`) shown, whether
+ *  the kept labels are listed (`showKept`) and the server's answer (`data`). */
 
 /** Reads the page shown, and the page before it when a decision emptied the last one. @param {SuspectsList} s The list. */
 async function load(s) {
@@ -68,6 +72,7 @@ async function load(s) {
   } catch (err) { toastError(err); return; }
   if (!(s.data.items || []).length && s.page > 0) { s.page -= 1; await load(s); return; }
   if (s.data.min_score != null) s.minScore = s.data.min_score;
+  if (s.showKept && !s.data.kept) { switchView(s, false); return; }   // the last kept label went back: the list again
   draw(s);
 }
 
@@ -168,17 +173,81 @@ function levelPicker(s) {
 }
 
 /**
- * "Keep": the label is right; the image leaves the list until the next check.
+ * "Keep": the label is right; the image leaves the list until the next check, and the toast can undo it.
  * @param {SuspectsList} s The list.
  * @param {*} row The row (id, name).
  * @returns {Promise<void>}
  */
 async function keep(s, row) {
   try {
-    await api('POST', `/projects/${s.projectId}/curation/mistakenness/keep`, { json: { ids: [row.id] } });
-    toast(t('lcs.kept', { name: row.name }), 'success', 4000);
+    await setKept(s, row, true);
+    const button = el('button', { type: 'button', class: 'btn small', 'data-act': 'undo-keep', onclick: () => undoKeep(s, row, button) }, t('bulk.undo'));
+    toast(el('span', { class: 'bulk-toast' }, t('lcs.kept', { name: row.name }), ' ', button), 'success', UNDO_MS);
     changed(s);
   } catch (err) { toastError(err); }
+}
+
+/**
+ * Keeps the label of a row, or puts the row back on the list.
+ * @param {SuspectsList} s The list.
+ * @param {{id: string}} row The row.
+ * @param {boolean} kept Whether the label is kept.
+ * @returns {Promise<any>} The answer of the server.
+ */
+function setKept(s, row, kept) {
+  return api('POST', `/projects/${s.projectId}/curation/mistakenness/keep`, { json: { ids: [row.id], kept } });
+}
+
+/**
+ * The Undo of a Keep, from its toast.
+ * @param {SuspectsList} s The list.
+ * @param {{id: string, name: string}} row The row kept.
+ * @param {HTMLButtonElement} button The Undo button, disabled while it works.
+ * @returns {Promise<void>}
+ */
+async function undoKeep(s, row, button) {
+  button.disabled = true;
+  try {
+    await setKept(s, row, false);
+    closeToast(button);
+    changed(s);
+  } catch (err) { button.disabled = false; toastError(err); }
+}
+
+/**
+ * "Back to the list": a kept label is under suspicion again (the way back once the toast is gone).
+ * @param {SuspectsList} s The list.
+ * @param {{id: string, name: string}} row The row.
+ * @returns {Promise<void>}
+ */
+async function unkeep(s, row) {
+  try {
+    await setKept(s, row, false);
+    toast(t('lcs.unkept', { name: row.name }), 'success', 4000);
+    changed(s);
+  } catch (err) { toastError(err); }
+}
+
+/**
+ * Lists the kept labels, or the ones to review again.
+ * @param {SuspectsList} s The list.
+ * @param {boolean} on Whether the kept labels are listed.
+ */
+function switchView(s, on) {
+  s.showKept = on;
+  s.page = 0;
+  s.minScore = null;
+  load(s);
+}
+
+/** The toggle of the kept labels, with their number (none: no toggle). @param {SuspectsList} s The list. */
+function keptToggle(s) {
+  const n = (s.data && s.data.kept) || 0;
+  if (!n) return null;
+  return el('button', {
+    type: 'button', class: 'btn small', id: 'lcs-kept', 'aria-pressed': String(s.showKept),
+    title: t('lcs.kept_help'), onclick: () => switchView(s, !s.showKept),
+  }, tn('lcs.kept_toggle', n, { n: num(n) }));
 }
 
 /**
@@ -189,11 +258,14 @@ async function keep(s, row) {
  */
 function actions(s, row) {
   const task = s.task();
-  const canAccept = !!row.suggested && s.classification();   // the suggestion replaces the class of the image
+  const canAccept = !s.showKept && !!row.suggested && s.classification();   // the suggestion replaces the class of the image
+  const name = row.name;
+  const button = (act, text, label, onclick) => el('button', { type: 'button', class: 'btn small', 'data-act': act, 'aria-label': label, onclick }, text);
   return el('span', { class: 'lcs-actions' },
-    canAccept ? el('button', { type: 'button', class: 'btn small primary', 'data-act': 'accept', onclick: () => accept(s, row) }, t('lcs.accept')) : null,
-    el('button', { type: 'button', class: 'btn small', 'data-act': 'keep', onclick: () => keep(s, row) }, t('lcs.keep')),
-    ANNOTATOR_TYPES.includes(task) ? el('a', { class: 'btn small', 'data-act': 'open', href: annotatorPath(s.projectId, { image: row.id }) }, t('lcs.open')) : null);
+    canAccept ? button('accept', t('lcs.accept'), t('lcs.accept_name', { name, label: row.suggested }), () => accept(s, row)) : null,
+    s.showKept ? button('unkeep', t('lcs.unkeep'), t('lcs.unkeep_name', { name }), () => unkeep(s, row))
+      : button('keep', t('lcs.keep'), t('lcs.keep_name', { name }), () => keep(s, row)),
+    ANNOTATOR_TYPES.includes(task) ? el('a', { class: 'btn small', 'data-act': 'open', 'aria-label': t('lcs.open_name', { name }), href: annotatorPath(s.projectId, { image: row.id }) }, t('lcs.open')) : null);
 }
 
 /**
@@ -212,7 +284,7 @@ function columns(s) {
   return [
     { key: 'image', label: t('lcs.image'), cell: (row) => el('span', { class: 'lcs-image' },
       el('img', { src: `/api/projects/${s.projectId}/images/${row.id}/thumb`, alt: '', loading: 'lazy', width: '64', height: '64' }),
-      el('span', { class: 'lcs-name', title: row.name }, row.name)) },
+      el('span', { class: 'lcs-name', title: row.name }, ...breakableName(row.name))) },
     { key: 'labels', label: t('lcs.label'), cell: (row) => labelsText(row.labels) },
     { key: 'suggested', label: t('lcs.suggested'), cell: suggestionCell },
     { key: 'score', label: t('lcs.score'), numeric: true, cell: scoreCell },
@@ -223,17 +295,19 @@ function columns(s) {
 /** Draws the list. @param {SuspectsList} s The list. */
 function draw(s) {
   const d = s.data;
-  if (!d || !d.all || !d.items) { fill(s.node); s.node.hidden = true; return; }
+  if (!d || !d.items || (!d.all && !d.kept)) { fill(s.node); s.node.hidden = true; return; }
   s.node.hidden = false;
   const go = (page) => { s.page = page; load(s); };
+  const kept = s.showKept;
+  const empty = kept ? 'lcs.kept_none' : d.all ? 'lcs.none_of_class' : 'lcs.none';
   fill(s.node,
     el('div', { class: 'lcs-head' },
-      el('h4', { id: 'h-lcs' }, tn('lcs.title', d.all, { n: num(d.all) })),
-      el('span', { class: 'lcs-filters' }, levelPicker(s), s.picker.node, acceptAllButton(s))),
-    el('p', { class: 'hint' }, t('lcs.help')),
+      el('h4', { id: 'h-lcs' }, kept ? tn('lcs.kept_title', d.all, { n: num(d.all) }) : tn('lcs.title', d.all, { n: num(d.all) })),
+      el('span', { class: 'lcs-filters' }, d.all ? levelPicker(s) : null, d.all ? s.picker.node : null, kept ? null : acceptAllButton(s), keptToggle(s))),
+    el('p', { class: 'hint' }, t(kept ? 'lcs.kept_help' : 'lcs.help')),
     d.items.length
-      ? dataTable({ columns: columns(s), rows: d.items, rowKey: (row) => row.id, caption: t('lcs.caption'), className: 'lcs-table', presorted: true })
-      : el('p', { class: 'muted', id: 'lcs-empty' }, t('lcs.none_of_class')),
+      ? dataTable({ columns: columns(s), rows: d.items, rowKey: (row) => row.id, caption: t(kept ? 'lcs.kept_caption' : 'lcs.caption'), className: 'lcs-table', presorted: true })
+      : el('p', { class: 'muted', id: 'lcs-empty' }, t(empty)),
     pager({ page: s.page, size: PAGE_SIZE, total: d.total, onGo: go, id: 'lcs-pager' }));
 }
 
@@ -249,7 +323,7 @@ export function suspectsList(page) {
   /** @type {SuspectsList} */
   const s = {
     projectId: page.projectId, task: page.task, classification: page.classification, onChange: page.onChange, page: 0, label: null,
-    minScore: null, data: null,
+    minScore: null, showKept: false, data: null,
     node: el('section', { class: 'lcs', 'aria-labelledby': 'h-lcs', hidden: true }), picker: null,
   };
   s.picker = classPicker({

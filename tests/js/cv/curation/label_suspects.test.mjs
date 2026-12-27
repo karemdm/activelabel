@@ -19,6 +19,9 @@ setMessages({
   'bulk.undone_one': '{n} restored', 'bulk.undone_other': '{n} restored', 'lcs.accept_all_one': 'Accept {n}',
   'lcs.accept_all_other': 'Accept the {n} ≥ {bar}', 'lcs.accept_none': 'None reaches {bar}',
   'lcs.reason_issue': 'Confident learning', 'lcs.reason_issue_help': 'Another class is more likely', 'lcs.reason_missing': 'Missing: {n}', 'lcs.reason_spurious': 'Extra: {n}', 'lcs.accepted_all_one': '{n} replaced', 'lcs.accepted_all_other': '{n} replaced',
+  'lcs.kept_toggle_one': 'Kept ({n})', 'lcs.kept_toggle_other': 'Kept ({n})', 'lcs.kept_title_one': '{n} kept label', 'lcs.kept_title_other': '{n} kept labels',
+  'lcs.unkeep': 'Back to the list', 'lcs.unkeep_name': 'Put {name} back', 'lcs.unkept': '{name}: back', 'lcs.none': 'Nothing left',
+  'lcs.accept_name': 'Accept {label} for {name}', 'lcs.keep_name': 'Keep the label of {name}', 'lcs.open_name': 'Open {name}',
 }, 'en');
 
 
@@ -79,7 +82,7 @@ test('Accept relabels the image, Keep keeps it, and both read the list and the c
   await wait();
   const keep = calls.filter((c) => c[0] === 'POST')[1];
   assert.ok(keep[1].endsWith('/projects/3/curation/mistakenness/keep'));
-  assert.deepEqual(keep[2], { ids: ['b'] });
+  assert.deepEqual(keep[2], { ids: ['b'], kept: true });
   assert.equal(changes, 2);
   assert.ok(calls.filter((c) => c[1].includes('/suspects')).length >= 3);
 });
@@ -188,4 +191,65 @@ test('#2305: Accept all takes the suggestions of the list shown (its level and c
   const other = suspectsList({ projectId: 3, task: () => 'detection', classification: () => false });
   await other.load();
   assert.equal(other.node.querySelector('#lcs-accept-all'), null);   // a suggestion replaces the class of one image only
+});
+
+test('#2998 part 1: the row buttons say which image they act on, and none of them is primary', async () => {
+  serve(() => page(rows));
+  const list = suspectsList({ projectId: 3, task: () => 'classification', classification: () => true });
+  await list.load();
+  const first = list.node.querySelectorAll('tbody tr')[0];
+  assert.equal(first.querySelector('[data-act="accept"]').getAttribute('aria-label'), 'Accept tulip for a.jpg');
+  assert.equal(first.querySelector('[data-act="keep"]').getAttribute('aria-label'), 'Keep the label of a.jpg');
+  assert.equal(first.querySelector('[data-act="open"]').getAttribute('aria-label'), 'Open a.jpg');
+  assert.equal(list.node.querySelector('.lcs-actions .primary'), null);
+});
+
+test('a long name breaks after its separators, not inside the number that tells it apart', async () => {
+  serve(() => page([{ ...rows[1], name: 'petunia/train_00651.jpg' }]));
+  const list = suspectsList({ projectId: 3, task: () => 'classification', classification: () => true });
+  await list.load();
+  const name = list.node.querySelector('.lcs-name');
+  assert.equal(name.textContent, 'petunia/train_00651.jpg');
+  assert.equal(name.querySelectorAll('wbr').length, 3);
+});
+
+test('Keep shows Undo; "Kept (N)" lists the kept labels, each with Back to the list, and the last one goes back to the suspects', async () => {
+  document.body.append(Object.assign(document.createElement('div'), { id: 'toasts' }));
+  const calls = [];
+  let held = 0;
+  globalThis.fetch = async (url, init = {}) => {
+    const body = init.body ? JSON.parse(init.body) : null;
+    calls.push([init.method || 'GET', url, body]);
+    if (body && 'kept' in body) held += body.kept ? 1 : -1;
+    const kept = url.includes('kept=true');
+    const answer = url.includes('/suspects') ? { ...page(kept ? [rows[0]] : rows, kept ? held : 120), kept: held } : { kept: held };
+    return { ok: true, status: 200, text: async () => JSON.stringify(answer) };
+  };
+  const list = suspectsList({ projectId: 3, task: () => 'classification', classification: () => true });
+  await list.load();
+  assert.equal(list.node.querySelector('#lcs-kept'), null, 'no toggle while nothing is kept');
+  list.node.querySelector('[data-act="keep"]').click();
+  await wait();
+  document.querySelector('#toasts [data-act="undo-keep"]').click();
+  await wait();
+  assert.deepEqual(calls.filter((c) => c[0] === 'POST').map((c) => c[2]), [{ ids: ['a'], kept: true }, { ids: ['a'], kept: false }]);
+  assert.equal(document.querySelector('#toasts [data-act="undo-keep"]'), null);
+  list.node.querySelector('[data-act="keep"]').click();
+  await wait();
+  const toggle = list.node.querySelector('#lcs-kept');
+  assert.equal(toggle.textContent, 'Kept (1)');
+  toggle.click();
+  await wait();
+  assert.ok(calls.at(-1)[1].includes('kept=true'));
+  assert.equal(list.node.querySelector('#lcs-kept').getAttribute('aria-pressed'), 'true');
+  assert.match(list.node.querySelector('#h-lcs').textContent, /1 kept label/);
+  assert.equal(list.node.querySelector('[data-act="keep"]'), null);
+  assert.equal(list.node.querySelector('[data-act="accept"]'), null);
+  list.node.querySelector('[data-act="unkeep"]').click();
+  await wait();
+  await wait();
+  assert.deepEqual(calls.filter((c) => c[0] === 'POST').at(-1)[2], { ids: ['a'], kept: false });
+  assert.match(list.node.querySelector('#h-lcs').textContent, /120 suspicious labels/, 'nothing kept: the suspects again');
+  assert.equal(list.node.querySelector('#lcs-kept'), null);
+  document.getElementById('toasts').remove();
 });
