@@ -87,6 +87,25 @@ def _find(videos: VideoStore, video_id: str) -> VideoInfo:
         raise ApiError(404, "video_not_found", "This video does not exist.") from None
 
 
+def _refuse_both_steps(body: Selection) -> None:
+    """Refuse a request that gives ``step`` and ``every_seconds`` together: they say the same thing twice.
+
+    Only the routes call this: a request saved in the queue holds both (``step`` is dumped with its default).
+
+    Args:
+        body: The selection of the request.
+
+    Raises:
+        ApiError: 422 ``video_step_and_seconds`` when the request sets both.
+    """
+    if "step" in body.model_fields_set and body.every_seconds is not None:
+        raise ApiError(
+            422,
+            "video_step_and_seconds",
+            "Give the frames between shots or the seconds between shots, not both.",
+        )
+
+
 def _select(info: VideoInfo, body: Selection) -> tuple[int, int, int]:
     """The frame range a selection means, or HTTP 400 when it is wrong.
 
@@ -238,7 +257,11 @@ def video_plan(project_id: int, video_id: str, body: Selection, state: AppState 
 
     Returns:
         ``{frames}``: how many frames the selection gives.
+
+    Raises:
+        ApiError: 422 ``video_step_and_seconds`` for ``step`` and ``every_seconds`` together.
     """
+    _refuse_both_steps(body)
     info = _find(_videos(state, project_id), video_id)
     return plan(*_select(info, body))
 
@@ -322,7 +345,11 @@ def task_from_video(project_id: int, body: VideoTask, state: AppState = STATE) -
 
     Returns:
         The queued job (id and state); its result is read from the job when it finishes.
+
+    Raises:
+        ApiError: 422 ``video_step_and_seconds`` for ``step`` and ``every_seconds`` together.
     """
+    _refuse_both_steps(body)
     return _queue_video_task(state, project_id, body).as_dict()
 
 
