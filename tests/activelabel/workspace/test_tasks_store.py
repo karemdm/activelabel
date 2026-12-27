@@ -73,6 +73,20 @@ def test_remove_images_drops_empty_tasks(tmp_path):
     assert [(t.id, t.images) for t in store.load()] == [(1, ["b"])]
 
 
+def test_remove_images_keeps_each_job_its_images(tmp_path):
+    store = TaskStore(tmp_path)
+    ids = [f"i{k}" for k in range(16)]
+    store.create("A", 8, ids)
+    store.remove_images(ids[:3])
+    task = store.load()[0]
+    assert [(j.n, j.first, j.last, j.image_ids) for j in jobs(task)] == [
+        (1, 1, 5, ids[3:8]),
+        (2, 6, 13, ids[8:]),
+    ]
+    store.remove_images(ids[3:8])  # a job left empty disappears, the other keeps its number
+    assert [(j.n, j.image_ids) for j in jobs(store.load()[0])] == [(2, ids[8:])]
+
+
 def test_migration_creates_task_one(tmp_path):
     manifest = Manifest(tmp_path)
     manifest.add([ImageRecord(f"id{k}", f"{k}.jpg", f"images/id{k}.jpg", 8, 8, 1, "t") for k in (3, 1, 2)])

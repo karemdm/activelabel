@@ -79,6 +79,8 @@ class ImageTask:
             was closed by the app, not by the browser, so it may lack images.
         touched: ISO time (UTC) of the last chunk of an open task; empty once it is closed.
         source: for a task made from a video, ``{"video", "start", "stop", "step", "fps"}``.
+        job_sizes: images each job still holds, set once images are deleted so that a job keeps the images
+            it had (a deleted one only leaves it); None while the jobs are the plain chunks (#2987).
     """
 
     id: int
@@ -90,6 +92,7 @@ class ImageTask:
     source: dict[str, Any] | None = None
     incomplete: bool = False
     touched: str = ""
+    job_sizes: list[int] | None = None
 
     def as_dict(self) -> dict[str, Any]:
         """JSON-ready form.
@@ -168,6 +171,8 @@ def _task(item: dict[str, Any]) -> ImageTask:
     found["images"] = list(found.get("images") or [])
     if isinstance(found.get("source"), dict):
         found["source"] = dict(found["source"])
+    if isinstance(found.get("job_sizes"), list):
+        found["job_sizes"] = list(found["job_sizes"])
     return ImageTask(**found)
 
 
@@ -194,8 +199,27 @@ def check_job_size(job_size: Any) -> int | None:
     return job_size
 
 
+def _job_sizes(task: ImageTask) -> list[int]:
+    """How many images each job holds, an emptied job counted as 0 (it keeps its number).
+
+    Args:
+        task: the task.
+
+    Returns:
+        ``job_sizes`` when it still matches the images, else the plain chunks of ``job_size``.
+    """
+    total = len(task.images)
+    if task.job_sizes and sum(task.job_sizes) == total:
+        return list(task.job_sizes)
+    size = task.job_size or total
+    return [min(size, total - start) for start in range(0, total, size)] if total else []
+
+
 def jobs(task: ImageTask) -> list[TaskJob]:
     """Jobs of a task: chunks of ``job_size`` images (one job with everything when it is None).
+
+    Once images were deleted (``job_sizes``) each job keeps its own images and a job left empty disappears,
+    the others keeping their numbers (#2987).
 
     Args:
         task: the task.
@@ -203,14 +227,13 @@ def jobs(task: ImageTask) -> list[TaskJob]:
     Returns:
         Its jobs in order; none when the task has no images.
     """
-    total = len(task.images)
-    if not total:
-        return []
-    size = task.job_size or total
-    return [
-        TaskJob(k + 1, start + 1, min(start + size, total), task.images[start : start + size])
-        for k, start in enumerate(range(0, total, size))
-    ]
+    found: list[TaskJob] = []
+    start = 0
+    for k, size in enumerate(_job_sizes(task)):
+        if size:
+            found.append(TaskJob(k + 1, start + 1, start + size, task.images[start : start + size]))
+        start += size
+    return found
 
 
 def default_name(tasks: Iterable[ImageTask]) -> str:
@@ -613,6 +636,8 @@ class TaskStore:
     def remove_images(self, image_ids: list[str]) -> int:
         """Take images out of their tasks; a task left empty is removed.
 
+        The jobs are not cut again: each keeps its images minus the deleted ones (#2987).
+
         Args:
             image_ids: the images to take out.
 
@@ -626,6 +651,12 @@ class TaskStore:
             kept: list[ImageTask] = []
             for task in tasks:
                 before = len(task.images)
+                if any(i in gone for i in task.images):
+                    sizes, start = [], 0
+                    for size in _job_sizes(task):
+                        sizes.append(sum(i not in gone for i in task.images[start : start + size]))
+                        start += size
+                    task.job_sizes = sizes
                 task.images = [i for i in task.images if i not in gone]
                 removed += before - len(task.images)
                 if task.images or before == 0:
