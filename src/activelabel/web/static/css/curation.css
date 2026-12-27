@@ -14,6 +14,11 @@
 .sim-stage > * { min-width: 0; }
 .sim-stage .sim-mapcol { max-width: calc(100vh - 14rem); width: 100%; }
 .sim-stage .sim-mapbox { max-height: calc(100vh - 14rem); width: 100%; }
+@media (min-width: 1600px) {   /* a wide screen: the summary gets a wider column and the list of clusters runs down beside the map instead of
+                                 stopping at a third of it */
+  .sim-stage { grid-template-columns: minmax(300px, 1.5fr) minmax(340px, 1fr) minmax(300px, 0.9fr); }
+  .sim-clusters .sim-rows { max-height: max(22rem, calc(100vh - 30rem)); }
+}
 .sim-map { border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-media); aspect-ratio: 1; }
 .sim-map canvas { display: block; width: 100%; height: 100%; }
 .sim-mapbox { position: relative; }
