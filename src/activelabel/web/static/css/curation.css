@@ -78,7 +78,7 @@
 .sim-sum { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); padding: var(--space-3); } /* never wider than its column */
 .sim-sum-head { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .sim-sum-head h2 { margin: 0; font-size: var(--text-lg); min-width: 0; overflow-wrap: anywhere; }
-/* the groups drawn on the map (#1290): a square outlined in the colour of the group, a state on the row */
+/* the groups drawn on the map (#1290): a square outlined in the color of the group, a state on the row */
 .sim-lists { display: grid; gap: var(--space-3); min-width: 0; }
 .sim-swatch.is-square { border-radius: 2px; background: color-mix(in srgb, var(--c) 22%, transparent); border: 2px solid var(--c); }
 .sim-filter { width: 100%; margin-bottom: var(--space-2); }
@@ -107,7 +107,7 @@
 .sim-outline polygon { fill: color-mix(in srgb, var(--c) 8%, transparent); stroke: var(--c); stroke-width: 1.5; }
 .sim-outline.is-picked polygon { fill: color-mix(in srgb, var(--c) 14%, transparent); stroke-width: 3; }
 .sim-outline text, .sim-draft text { fill: var(--text-primary); font-size: 12px; font-weight: 600; paint-order: stroke; stroke: var(--bg-surface); stroke-width: 3px; }
-.sim-draft { --c: var(--accent); } /* the colour of the group (map_draw.js) */
+.sim-draft { --c: var(--accent); } /* the color of the group (map_draw.js) */
 .sim-draft polygon, .sim-draft polyline { fill: color-mix(in srgb, var(--c) 10%, transparent); stroke: var(--c); stroke-width: 2; stroke-dasharray: 6 4; }
 .sim-draft circle { fill: var(--bg-surface); stroke: var(--c); stroke-width: 2; }
 .sim-draft circle.is-first { fill: var(--c); }
@@ -233,8 +233,8 @@
 /* the scope and selection line above the grid of the step (#1293) */
 .sel-line { margin: var(--space-2) 0; font-size: var(--text-sm); }
 .cur-main .toolbar .sel-line { align-self: center; margin: 0 0 0 var(--space-2); }   /* ends the row of the selection buttons (#2636) */
-/* an action that waits for a selection is drawn outlined and faint, not as a grey block (#2636) */
-:is(.cur-main, .exp-browse) .toolbar .btn:not(.primary):disabled, .cur-actions .btn:not(.primary):disabled { background: transparent; }   /* the Explore toolbar and the uniqueness action too: no grey block */
+/* an action that waits for a selection is drawn outlined and faint, not as a gray block (#2636) */
+:is(.cur-main, .exp-browse) .toolbar .btn:not(.primary):disabled, .cur-actions .btn:not(.primary):disabled { background: transparent; }   /* the Explore toolbar and the uniqueness action too: no gray block */
 .step-tabs-actions .cur-scope { margin: 0; }
 .sim-scope { display: inline-flex; align-items: center; gap: var(--space-2); font-weight: var(--weight-semibold); font-size: var(--text-sm); }
 .sim-scope select { min-width: 12rem; }
@@ -344,7 +344,7 @@ dialog.map-compute { max-width: min(480px, calc(100vw - 2rem)); }
 .sim-advanced { margin: var(--space-3) 0 0; }
 .sim-advanced > summary { cursor: pointer; font-weight: var(--weight-medium); min-height: var(--control-h); display: flex; align-items: center; }
 .sim-advanced[open] > summary { margin-bottom: var(--space-2); }
-/* ---- Colour by, the outline switch and the legend of the map (#1403) ---- */
+/* ---- Color by, the outline switch and the legend of the map (#1403) ---- */
 .map-colour { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
 .map-colour-field, .map-colour-switch { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); }
 .map-colour-select { min-height: var(--control-h); }

@@ -13,7 +13,7 @@ dialog::backdrop { background: var(--bg-overlay); }
 .dialog-body > .dlg-head, .dialog-body > .tr-detail-head { position: sticky; top: -1.25rem; z-index: 3; margin: -1.25rem -1.25rem var(--space-4); padding: var(--space-3) 1.25rem; background: var(--bg-surface); border-bottom: 1px solid var(--border-default); }
 .dlg-head h2, .tr-detail-head h2 { min-width: 0; overflow-wrap: anywhere; }
 .dlg-head .icon-btn { flex: none; }
-/* the image window takes almost the whole screen (#864): the image on the media colour, the arrows on its edges, and
+/* the image window takes almost the whole screen (#864): the image on the media color, the arrows on its edges, and
    a side panel of 320 px that scrolls by itself */
 .lightbox { width: calc(100vw - 2rem); max-width: calc(100vw - 2rem); height: calc(100vh - 2rem); max-height: calc(100vh - 2rem); }
 .lightbox-body { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 0; padding: 0; height: 100%; overflow: hidden; }

@@ -10,7 +10,7 @@ from functools import partial
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
+from fastapi import APIRouter, File, HTTPException, Query, Response, UploadFile
 from pydantic import ValidationError
 
 from activelabel.core.errors import CodedError
@@ -28,15 +28,14 @@ from activelabel.images.video import (
 )
 from activelabel.jobs.jobs import Job, Progress
 from activelabel.jobs.scheduler import CPU
-from activelabel.web.core.api_common import Body
+from activelabel.web.core.api_common import STATE, Body
 from activelabel.web.core.errors import ApiError, bad_request
-from activelabel.web.core.state import AppState, get_state
+from activelabel.web.core.state import AppState
 from activelabel.web.core.task_view import task_for_ui
 from activelabel.workspace.tasks_store import TaskStore, check_job_size, clean_name
 
 LOG = logging.getLogger(__name__)
 router = APIRouter(prefix="/api")
-STATE = Depends(get_state)
 CHUNK = 1024 * 1024
 
 

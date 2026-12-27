@@ -8,10 +8,17 @@ import { filePicker } from '../shell/file_picker.js';
 import { t } from '../shell/i18n.js';
 import { toastError } from '../shell/toast.js';
 
-/** Where the person goes when the import is done: the new project. */
+/**
+ * Where the person goes when the import is done: the new project.
+ * @param {{id: number|string}} project The project made.
+ * @returns {string} Its address.
+ */
 export const projectUrl = (project) => `/projects/${project.id}`;
 
-/** Sends the chosen zip; the new project opens when it is made, a refusal is said in the dialog. */
+/**
+ * Sends the chosen zip; the new project opens when it is made, a refusal is said in the dialog.
+ * @param {any} box The dialog: its picker, status, button, dialog and `go`.
+ */
 async function send(box) {
   const file = box.picker.file();
   if (!file) { box.status.textContent = t('package.import_choose'); box.picker.button.focus(); return; }

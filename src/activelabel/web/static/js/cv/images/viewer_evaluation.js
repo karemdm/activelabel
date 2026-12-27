@@ -39,7 +39,7 @@ export function statusCounts(boxes) {
 }
 
 /**
- * The key to the colours: one line per status that has objects, with a swatch, its name and its count.
+ * The key to the colors: one line per status that has objects, with a swatch, its name and its count.
  * @param {Record<string, number>} counts The count of each status.
  * @returns {HTMLElement} The list.
  */

@@ -1,6 +1,6 @@
-/* The synchronisation with CVAT.
+/* The synchronization with CVAT.
    The rules sit in the order of the cascade: this file loads after the ones before it in base.html. */
-/* ---- synchronisation ---- */
+/* ---- synchronization ---- */
 .sync-section { margin-bottom: var(--space-6); scroll-margin-top: 4.5rem; }
 .sync-section:focus { outline: none; }
 .sync-box { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.9rem; }   /* its cards never grow past the column (#1703) */
