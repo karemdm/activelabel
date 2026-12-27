@@ -141,8 +141,8 @@ test('#1422: Delete rejects a prediction (it is removed), and at the end of the 
   assert.deepEqual(server.labels.b.labels, []);
   assert.equal(root.querySelector('.review-end').hidden, false);
   assert.match(root.querySelector('.review-end').textContent, /Nothing more to review/);
-  // #2770: with no label left the image is back in "Not annotated": not counted as reviewed, and the end says so
-  assert.match(place(root), /0 reviewed/);
+  // #2770, #3088: with no label left the image is back in "Not annotated" but it counts as reviewed, and the end says so
+  assert.match(place(root), /1 reviewed/);
   assert.match(root.querySelector('.review-end').textContent, /1 back in Not annotated/);
   screen.keys.destroy();
 });

@@ -257,14 +257,14 @@ function drawChips(a, waiting) {
 
 /**
  * Redraws the queue list and the progress (images reviewed of the images the screen opened with, read or not yet).
- * An image whose suggestions were all rejected is back in "Not annotated" (#1808): it no longer waits, but it is not
- * counted as reviewed, and the end of the queue says how many went back (#2770).
+ * An image whose suggestions were all rejected is back in "Not annotated" (#1808): it no longer waits and counts as
+ * reviewed (#3088), and the end of the queue says how many went back (#2770).
  * @param {any} a The state of the screen.
  */
 function drawQueue(a) {
   const { reviewed, cleared } = reviewCounts(a.items);
   a.queue.render(a.items, rowsOf(a.items, a.filter), a.at, a.failed);
-  drawChips(a, a.total - reviewed - cleared);
+  drawChips(a, a.total - reviewed);
   a.top.setProgress(a.at, a.total, reviewed);
   a.endCleared.textContent = cleared ? tn('review.end_cleared', cleared) : '';
   a.endCleared.hidden = !cleared;
