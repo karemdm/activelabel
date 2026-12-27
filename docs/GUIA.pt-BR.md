@@ -109,9 +109,9 @@ host padrão `127.0.0.1`, a não ser numa rede confiável.
 ### Criar o projeto
 
 Na lista de projetos, *Novo projeto*: nome, descrição e **tipo** (classificação, detecção,
-segmentação, pontos-chave ou regressão). O número do projeto é automático. As classes são opcionais, mas um projeto de pontos-chave pede os nomes dos pontos (um por linha) e um de regressão pede ao menos um alvo;
+segmentação, keypoints ou regressão). O número do projeto é automático. As classes são opcionais, mas um projeto de keypoints pede os nomes dos pontos (um por linha) e um de regressão pede ao menos um alvo;
 podem vir dos arquivos de anotação, ser digitadas (Enter ou vírgula adiciona uma classe) ou coladas como lista. Num
-projeto de pontos-chave, *Editar* tem a seção *Pontos-chave*: os nomes dos pontos (um por linha, na ordem dos pontos),
+projeto de keypoints, *Editar* tem a seção *Keypoints*: os nomes dos pontos (um por linha, na ordem dos pontos),
 os *pares esquerda/direita* (pontos que trocam de lugar quando a imagem é espelhada; *Sugerir pelos nomes* usa nomes
 como `left_eye` e `right_eye`, e *Nenhum ponto tem par esquerda/direita* marca que não há pares) e as linhas do
 *Esqueleto*. Eles vêm também dos arquivos que você importa (COCO, YOLO com `flip_idx` e o esqueleto de um projeto do
@@ -162,9 +162,9 @@ interface chama de *Tipo*.
   todas*, *Editar no FiftyOne* e *Excluir selecionadas*. *Adicionar imagens* abre o mesmo diálogo de
   *Nova task* da aba *Tasks e jobs*.
 - *Galeria*, visualizador: ao clicar numa imagem, a janela desenha as anotações sobre ela (só leitura; a edição
-  continua no CVAT e no FiftyOne): caixas, polígonos, pontos-chave e, em classificação, a classe no canto, cada uma
+  continua no CVAT e no FiftyOne): caixas, polígonos, keypoints e, em classificação, a classe no canto, cada uma
   com a cor da sua classe. O painel lista as classes com a quantidade, e *Mostrar anotações* liga e desliga o desenho
-  (fica lembrado). Num projeto de pontos-chave com esqueleto definido, as linhas entre os pontos também são desenhadas
+  (fica lembrado). Num projeto de keypoints com esqueleto definido, as linhas entre os pontos também são desenhadas
   e o nome de cada ponto aparece ao passar o mouse. Pré-anotações ainda não revisadas aparecem tracejadas, com a confiança (por exemplo "cat 87%").
   Cada classe do painel tem uma caixa que mostra ou esconde os seus objetos. O zoom vai até 8 vezes (roda do mouse,
   pinça no celular ou os botões −, + e *Ajustar*) e a imagem ampliada é arrastada para mudar de lugar. Teclas: ← e →
@@ -180,7 +180,7 @@ interface chama de *Tipo*.
   (ficam de fora, e o split do dataset continua sendo feito no passo 4). Cada task e cada job
   tem um menu para abrir: *Editar no FiftyOne* e *Abrir no CVAT*; o item que ainda não pode ser usado
   fica desativado, com o motivo escrito embaixo (por exemplo, projeto não vinculado ao CVAT). O FiftyOne
-  não edita pontos-chave: num projeto de pontos-chave o menu oferece *Ver no FiftyOne*, e os pontos são
+  não edita keypoints: num projeto de keypoints o menu oferece *Ver no FiftyOne*, e os pontos são
   editados na janela da imagem (*Editar pontos*; no FiftyOne, *Editar no ActiveLabel*) ou no CVAT. Se um envio for interrompido no meio, a task fica fechada e marcada como incompleta; as imagens
   que faltam vão numa task nova. Detalhes: [TASKS.md](TASKS.md) e [VIDEO.md](VIDEO.md).
 - *Integridade*: confere, sem alterar nada, se cada imagem ainda tem o seu arquivo, se as versões da divisão
@@ -367,18 +367,18 @@ não tem exportação. Detalhes: [DATASETS.md](DATASETS.md).
 (transferência de aprendizado, fine-tuning ou do zero), em execução única, busca em grid (valores
 separados por ponto e vírgula, com vírgula decimal: `0,01; 0,001`) ou todos os folds. Há curvas ao vivo (perda, métricas e taxa de aprendizado) e avaliação na parte de teste. O diálogo escolhe o modelo em três campos: a família, a arquitetura (ou a geração, no YOLO: YOLO26, YOLO11, YOLOv8) e o tamanho ou a variante (n, s, m, l, x; ResNet 18 a 152...); o que o modelo aprende vem do tipo do projeto. Num projeto de segmentação por regiões por classe, só aparecem as redes semânticas; num projeto de objetos separados, o campo *Tipo* começa em *Instância* e as redes semânticas aparecem ao trocar para *Semântica* (a máscara de cada classe é gerada a partir dos objetos). Trocar só o tamanho mantém os valores que você mudou. Estão disponíveis
 classificação, detecção, segmentação semântica, segmentação por instância (Mask R-CNN) e
-pontos-chave (torchvision); os modelos YOLO/Ultralytics (licença AGPL-3.0) aparecem quando você lê e aceita a
+keypoints (torchvision); os modelos YOLO/Ultralytics (licença AGPL-3.0) aparecem quando você lê e aceita a
 licença no próprio diálogo (*Ler e aceitar a licença…*; veja *Licences* em TRAINING.md, em inglês). No diálogo do treino você escolhe também o *Dispositivo* (*Automático*, *CPU*,
 *GPU n* ou *GPU da Apple (MPS)*), como a foto vira a entrada quadrada (*Esticar*, *Letterbox* ou *Corte
 central*, o mesmo na avaliação, na pré-anotação e no ONNX), o agendamento da taxa de aprendizado
 (*Cosseno*, *Em degraus*, *Ciclo único*, *Platô*) com epochs de aquecimento (nunca mais que as epochs do treino; a
 paciência da parada antecipada também fica abaixo delas), a precisão mista (numa GPU
 CUDA) e as *Técnicas de aumento de dados* do nível escolhido; mudar uma técnica passa o nível para
-*Personalizado*. Nos pontos-chave, o espelhamento horizontal troca os pares esquerda/direita do projeto (você pode
+*Personalizado*. Nos keypoints, o espelhamento horizontal troca os pares esquerda/direita do projeto (você pode
 trocá-los neste treinamento); se o projeto ainda não os definiu, o diálogo avisa antes de ligar a técnica, e os níveis
 prontos só espelham quando há pares definidos. Trocar de modelo mantém os valores que você mudou, quando o novo modelo os aceita, e
 diz o que mudou. Se a GPU ficar sem memória, o batch é reduzido à metade até caber. Com pouca memória, a *Acumulação de gradiente* soma os gradientes de vários batches antes de cada passo do otimizador: o batch efetivo (batch × acumulação) aparece em *O que o treino usou*; no YOLO, 1 mantém o batch nominal do Ultralytics (64). *EMA dos pesos* guarda uma média móvel dos pesos, que é a usada na avaliação e no modelo salvo, e o *Corte de gradiente* limita a norma dos gradientes (0 = desligado); o YOLO já faz os dois sozinho e não os oferece. Contra classes raras, além dos pesos na perda, a *Amostragem do treino* (nas opções do modelo) pode ser *Balanceada por classe* ou por *Fator de repetição*: só as imagens de treino são sorteadas assim. Para imagens grandes com objetos pequenos (fotos aéreas, de inspeção), os modelos de detecção e de segmentação por instância de todas as famílias têm, nas opções do modelo, *Tamanho do tile (px)*, *Sobreposição dos tiles* e *Menor fração visível no tile*: com um tamanho acima de 0 (o padrão é 0, imagens inteiras), a versão do dataset é recortada em tiles (ladrilhos) sobrepostos antes do treino, as caixas e os polígonos são cortados em cada tile e os pedaços menores que a fração visível ficam de fora. O treino fica com os tiles que têm objetos e com o mesmo número de tiles vazios; a validação e o teste, com todos. *O que o treino usou* mostra os tiles, e o modelo salvo guarda essa escolha. Os pacotes
-necessários são instalados sob demanda, em versões fixas e testadas, num ambiente separado. Nos resultados de detecção, instâncias e pontos-chave, *Curvas por limiar de confiança* mostra precision × recall e F1 × confiança de cada classe (ou a média das classes), também como tabela (*Ver como tabela*), e o
+necessários são instalados sob demanda, em versões fixas e testadas, num ambiente separado. Nos resultados de detecção, instâncias e keypoints, *Curvas por limiar de confiança* mostra precision × recall e F1 × confiança de cada classe (ou a média das classes), também como tabela (*Ver como tabela*), e o
 *limiar de confiança sugerido* (o de melhor F1 na validação), que vira a confiança inicial da pré-anotação com o
 modelo salvo, e a matriz de confusão dos objetos nesse limiar (a linha e a coluna *(nenhum)* são os objetos
 inventados e os perdidos; fora da diagonal, as classes que o modelo troca). Os treinos aparecem numa tabela que se ordena por qualquer coluna (clique no cabeçalho) e se filtra por texto e por tags; *Exportar CSV* baixa a tabela, e os cartões ficam a um clique. Nos detalhes de um treino, *Editar* dá a ele um nome, tags (separadas por vírgula) e uma nota, para achá-lo depois, e as curvas também se exportam em CSV, uma linha por epoch. Passe o ponteiro sobre um gráfico (ou dê foco a ele e use as setas) para ler os valores de cada epoch. Acima da tabela, uma faixa resume o melhor resultado, o número de treinos e o tempo total de treino; marcando treinos para comparar, os três primeiros escolhidos ganham as curvas lado a lado, cada um com sua cor (a mesma ao lado da caixa de seleção), e *Exportar CSV* salva as séries mostradas. *Repetir* abre o diálogo de novo treino preenchido com a configuração de um treino (inclusive a seed), para iniciar como está ou mudar algo antes; o *Modo determinístico* faz a mesma configuração dar os mesmos resultados no mesmo computador, e os detalhes do treino mostram em *Reprodutibilidade* a seed, a versão da divisão e o software usados; um treino que falhou ou foi cancelado pode ser continuado do último checkpoint com *Retomar*. Os avisos e as falhas de um treino aparecem na interface, no idioma escolhido, e o cartão do treino mostra *O que o treino usou* (dispositivo, batch, precisão). Detalhes: Nos resultados de regressão, *Resultados por alvo* traz uma tabela com RMSE, MAE, R², o número de imagens e a faixa dos valores reais de cada alvo, e um gráfico *Previsto × real* por alvo (a linha tracejada é a previsão perfeita); treinos antigos sem os pontos mostram só a tabela. Nos gráficos por epoch, valores muito acima dos demais (como o RMSE da primeira epoch de um treino do zero) ficam fora da escala, e uma nota diz quais. *Reproduzir* repete um treino com a mesma configuração; um treino que falhou ou foi cancelado pode ser continuado do último checkpoint com *Retomar*. Os avisos e as falhas de um treino aparecem na interface, no idioma escolhido, e o cartão do treino mostra *O que o treino usou* (dispositivo, batch, precisão). Detalhes:
@@ -388,13 +388,13 @@ inventados e os perdidos; fora da diagonal, as classes que o modelo troca). Os t
 *Selecionar todos*; os treinos concluídos se comparam do mesmo jeito em Treinamento; se os modelos vêm de
 versões diferentes do dataset, um aviso diz que os valores não são diretamente comparáveis), escolha o
 modelo atual (*Tornar atual*), baixe os pesos e exporte para ONNX ou TorchScript (*Exportar ONNX*,
-*Exportar TorchScript*: classificação, segmentação semântica, detecção, instâncias e pontos-chave, de todas as
+*Exportar TorchScript*: classificação, segmentação semântica, detecção, instâncias e keypoints, de todas as
 famílias; regressão virá depois). O arquivo exportado recebe a foto já redimensionada para o tamanho do
 treinamento (a política de redimensionamento fica nos metadados); os detectores recebem uma imagem com
 valores de 0 a 1 e devolvem `boxes`, `labels`, `scores` (e `masks` ou `keypoints`), com zero detecções
 quando não há objetos. Os modelos YOLO são exportados pelo próprio Ultralytics, no formato dele. Detalhes de
 entrada, saídas, opset e da conferência com o PyTorch: [TRAINING.md](TRAINING.md) (Export). *Adicionar modelo público* inclui um modelo já treinado por outros, sem treinar nada (no COCO para
-detecção, pontos-chave e segmentação, no ImageNet para classificação; em regressão o botão não aparece); *Enviar modelo próprio* inclui um modelo
+detecção, keypoints e segmentação, no ImageNet para classificação; em regressão o botão não aparece); *Enviar modelo próprio* inclui um modelo
 treinado em outro lugar (veja *Pré-anotar*).
 
 *Avaliar* no cartão de um modelo roda o modelo nas imagens de **teste** da versão dos dados em que ele foi
@@ -406,22 +406,22 @@ lá, abra o painel *Model Evaluation* (o **+** ao lado das abas da amostra) e es
 `eval_m1`) para ver a matriz e comparar dois modelos. Marcando *TTA (espelhar)* ao lado de *Avaliar*, o modelo
 também prevê na imagem espelhada e as respostas são juntadas (aumento de dados na previsão, desligado por padrão;
 leva cerca do dobro do tempo), e o resultado diz *com TTA*. Um modelo treinado em tiles é avaliado nos mesmos
-tiles, e o resultado diz *em tiles de N px*. Não vale para projetos de pontos-chave nem de regressão;
+tiles, e o resultado diz *em tiles de N px*. Não vale para projetos de keypoints nem de regressão;
 avaliar polígonos precisa do pacote `shapely`, que vem com `activelabel[fiftyone]`.
 
 ### Pré-anotar imagens novas com um modelo
 
 1. Em *Imagens*, aba *Tasks e jobs*, crie uma *Nova task* com as imagens novas.
 2. Em *Anotações*, aba *Pré-anotar*: escolha o modelo (o atual, por padrão), a task, quais
-   imagens (sem anotação, ou pré-anotadas e ainda não revisadas) e o dispositivo. Em *Ajustes da
+   imagens (não anotadas, ou pré-anotadas e ainda não revisadas) e o dispositivo. Em *Ajustes da
    pré-anotação* (recolhido, com um resumo do que mudou) dá para escolher só algumas classes do modelo
    e ajustar os parâmetros do tipo de modelo: confiança mínima (padrão 0,5 em classificação e 0,25 nos
-   demais; num modelo de detecção, instâncias ou pontos-chave treinado aqui, o limiar sugerido pela validação do
+   demais; num modelo de detecção, instâncias ou keypoints treinado aqui, o limiar sugerido pela validação do
    treino, indicado no formulário), IoU do NMS, máximo de objetos, tamanho mínimo, limiar da máscara e outros, cada um com seu
    padrão e "Restaurar". *Aumento de dados na previsão (TTA)*, desligado por padrão, roda o modelo também na
    imagem espelhada e junta as respostas: médias das probabilidades (classificação) ou dos logits de cada pixel
    (segmentação semântica), caixas e máscaras desespelhadas e fundidas (weighted boxes fusion) em detecção e
-   instâncias. Em pontos-chave os pontos trocam de lado com os pares esquerda/direita do projeto, sem os quais o
+   instâncias. Em keypoints os pontos trocam de lado com os pares esquerda/direita do projeto, sem os quais o
    TTA é recusado. Um YOLO de detecção enviado como modelo próprio usa o `augment=True` do Ultralytics
    (espelhamento e escalas). Leva cerca do dobro do tempo. Em detecção e instâncias, *Tiles (px)* (0 = desligado,
    o padrão) roda o modelo em tiles sobrepostos da imagem (*Sobreposição dos tiles*) e, com *Também a imagem
@@ -430,7 +430,7 @@ avaliar polígonos precisa do pacote `shapely`, que vem com `activelabel[fiftyon
    Leva cerca de tantas vezes mais quanto o número de tiles. Inicie. No *Histórico*, *Repetir com estes ajustes* preenche o formulário com os
    ajustes de uma execução.
    Imagens ilegíveis são contadas e puladas. Funciona para classificação, detecção,
-   pontos-chave, segmentação (as máscaras viram polígonos) e regressão (veja abaixo). No cartão de um modelo em *Modelos*,
+   keypoints, segmentação (as máscaras viram polígonos) e regressão (veja abaixo). No cartão de um modelo em *Modelos*,
    *Pré-anotar com este* abre esta aba com o modelo escolhido.
 3. Em *Para revisar*, use *Revisar no CVAT* ou *Revisar no FiftyOne*, corrija o que for
    preciso e traga de volta (sincronização com o CVAT, ou sessão de edição do FiftyOne). Ou
@@ -480,7 +480,7 @@ Em *Anotações*, aba *Próximas imagens*, fica o ciclo de aprendizado ativo:
 1. **Próximas imagens para anotar.** Escolha a pré-anotação cuja incerteza ordena as imagens (ou *Nenhuma: só
    diversidade*, na primeira rodada, antes de existir um modelo), a estratégia, a diversidade e quantas imagens.
    Estratégias: em classificação, *Entropia* (padrão), *Diferença entre as duas primeiras* (as duas classes mais prováveis estão próximas) e
-   *Menor confiança*; em detecção, pontos-chave e instâncias, *Confiança média das caixas* (padrão), *Confiança
+   *Menor confiança*; em detecção, keypoints e instâncias, *Confiança média das caixas* (padrão), *Confiança
    mínima das caixas* e *Desacordo na contagem* (quantos objetos existem depende do limiar); em segmentação
    semântica, *Confiança média dos pixels*. Regressão não tem confiança: só a diversidade escolhe.
    A diversidade usa os embeddings do mapa de semelhança (Curadoria): *k-center* pega a cada vez a imagem mais
@@ -509,7 +509,7 @@ estão* aceita todos os valores sugeridos da task e *Rejeitar* remove todos (os 
 Uma imagem com algum valor sugerido conta como *a revisar* e só os valores dados ou aceitos entram num treino.
 
 Sem nenhum treino ainda, dá para começar com um **modelo público**: em *Modelos*, *Adicionar
-modelo público*, escolha um modelo treinado no COCO (detecção ou pontos-chave) e diga qual
+modelo público*, escolha um modelo treinado no COCO (detecção ou keypoints) e diga qual
 categoria dele vira cada classe do projeto (a tela sugere quando os nomes batem, também em português:
 `gato` para `cat`, `cachorro` para `dog`). Ele aparece
 como mais um modelo e pode ser usado em *Pré-anotar* (o modelo salvo ou o modelo público).
@@ -551,7 +551,7 @@ caixas* (SAM 2.1).
 Um modelo treinado em **outro lugar** (por exemplo no projeto de pesquisa separado, num notebook ou por um
 colega) também pode pré-anotar: em *Modelos*, *Enviar modelo próprio*. É a ponte para os modelos treinados fora
 do ActiveLabel. Aceita um checkpoint ou `state_dict` PyTorch de uma arquitetura do catálogo (`.pt`, `.pth`,
-`.ckpt`, `.safetensors`), um YOLO `.pt` do Ultralytics (detecção, pontos-chave, classificação, segmentação ou
+`.ckpt`, `.safetensors`), um YOLO `.pt` do Ultralytics (detecção, keypoints, classificação, segmentação ou
 caixas orientadas, OBB), um `.onnx` (exportado pelo Ultralytics ou pelo ActiveLabel, a saída crua de um YOLO, um
 detector no estilo torchvision ou uma rede de uma saída só, reconhecidos pelo formato das saídas) ou um modelo do
 Hugging Face (um `.zip` da pasta, com `config.json` e pesos `.safetensors`, ou o id no Hub), de até 2 GB. As caixas
