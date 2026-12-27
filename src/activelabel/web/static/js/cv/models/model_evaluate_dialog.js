@@ -112,6 +112,7 @@ function drawParts(dx, imported) {
     return el('label', { class: 'ds-check' }, el('input', { type: 'radio', name: 'md-eval-part', value, checked: i === 0 }),
       tn('md.eval_part_images', c.images, { part: name }));
   }), choices.length ? null : el('p', { class: 'muted' }, t('md.eval_no_part')));
+  dx.parts.hidden = !version; // without a version the dialog only says to create one
   dx.go.disabled = !choices.length;
   dx.note.textContent = legacy(dx.model) ? t('error.evaluation_version_deleted', { version: dx.model.dataset })
     : version ? versionNote(dx.model, version.version, imported) : '';
@@ -153,8 +154,8 @@ export async function openEvaluate({ projectId, model, imported, trigger, onStar
         ? el('div', { class: 'field' }, el('label', { for: 'md-eval-version' }, t('md.eval_version')), dx.version)
         : el('p', { class: 'muted' }, t('error.no_dataset_version')),
       dx.note, dx.parts,
-      /* an option of how to predict, not a part: its own group (#2360) */
-      el('fieldset', { class: 'md-eval-tta' }, el('legend', null, t('md.eval_tta_title')),
+      /* an option of how to predict, not a part: its own group (#2360); without a version there is nothing to choose */
+      el('fieldset', { class: 'md-eval-tta', hidden: !versions.length }, el('legend', null, t('md.eval_tta_title')),
         el('label', { class: 'ds-check', for: 'md-eval-tta' }, dx.tta, t('md.eval_tta')), el('p', { class: 'hint' }, t('md.eval_tta_help'))),
       el('div', { class: 'form-actions' }, dialogCancelButton(), dx.go)));
   dx.version.addEventListener('change', () => drawParts(dx, imported));
