@@ -3982,6 +3982,7 @@
   "sim.sum.images": "Imagens",
   "sim.sum.mix": "Mistura de classes",
   "sim.sum.no_labels": "não anotada",
+  "sim.sum.no_objects": "sem objetos",
   "sim.sum.open_typical": "Abrir a imagem típica {name}",
   "sim.sum.other": "outras ({n})",
   "sim.sum.range": "{min} a {max} · média {mean}",

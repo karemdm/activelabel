@@ -296,7 +296,7 @@ def confusable_classes(project_id: int, state: AppState = STATE) -> dict[str, An
         ``{"ready": False}`` without the embeddings of a map (the interface offers to compute it), else
         ``{"ready": True, "images", "classes", "pairs"}`` (see
         :func:`activelabel.curation.similarity.class_pairs.confusable_pairs`), over the active images on the
-        map and their reviewed labels (pre-annotations left out).
+        map and the labels of the annotated ones (pre-annotations left out).
 
     Raises:
         ApiError: 400 ``class_pairs_classification_only`` in a project of another type.
@@ -313,8 +313,9 @@ def confusable_classes(project_id: int, state: AppState = STATE) -> dict[str, An
     rows = [k for k, image_id in enumerate(ids) if image_id in active]
     annotations = load_annotations_readonly(project_dir)
     images = annotations.images if annotations else {}
-    reviewed = cluster_summary.reviewed  # a pre-annotation waiting for review is not a label yet (#1744)
-    label_sets = {ids[k]: [lb.label for lb in reviewed(images.get(ids[k], []))] for k in rows}
+    # the labels of the annotated images: a pre-annotation waiting for review is not a label yet (#1744)
+    labelled = cluster_summary.annotated_labels(images, [ids[k] for k in rows])
+    label_sets = {ids[k]: [lb.label for lb in labelled.get(ids[k], [])] for k in rows}
     found = class_pairs.confusable_pairs([ids[k] for k in rows], vectors[rows], label_sets)
     return {"ready": True, **found}
 

@@ -81,13 +81,19 @@ def test_objects_count_in_detection_and_the_classes_past_five_add_up_to_others()
 def test_a_regression_cluster_gives_the_range_of_each_target():
     images = {
         "i5": [Label("age", value=10.0)],
-        "i6": [Label("age", value=30.0), Label("h", value=2.0, model="m")],
+        "i6": [Label("age", value=30.0)],
     }
     out = summary.cluster_summary(
         DATA, 1, ACTIVE, annotations(Task.REGRESSION, images, ("age", "h")), Task.REGRESSION
     )
     assert "mix" not in out and out["annotated"] == 1.0
     assert out["values"] == [{"name": "age", "count": 2, "min": 10.0, "mean": 20.0, "max": 30.0}]
+    images["i6"].append(Label("h", value=2.0, model="m"))  # a predicted value waits for review (#1806)
+    out = summary.cluster_summary(
+        DATA, 1, ACTIVE, annotations(Task.REGRESSION, images, ("age", "h")), Task.REGRESSION
+    )
+    assert out["annotated"] == 0.5
+    assert out["values"] == [{"name": "age", "count": 1, "min": 10.0, "mean": 10.0, "max": 10.0}]
 
 
 def test_the_summary_is_kept_until_the_points_the_images_or_the_annotations_change(monkeypatch):
@@ -133,11 +139,12 @@ def test_marks_tell_the_annotated_images_and_the_class_each_has_most_often():
             Label("cat", bbox=(0, 0, 1, 1)),
         ],  # a tie: the first class wins
         "i3": [Label("cat", score=0.9)],  # a pre-annotation is not annotated
-        "i4": [],
+        "i4": [],  # reviewed and found empty: annotated, with no class (#2720)
         "i5": [Label("dog")],  # excluded
+        "i6": [Label("dog", bbox=(0, 0, 1, 1)), Label("cat", score=0.8)],  # partly reviewed
     }
     out = summary.image_marks(annotations(Task.DETECTION, images), ACTIVE - {"i5"}, ["cat", "dog"])
-    assert out == {"annotated": ["i0", "i1", "i2"], "classes": {"cat": ["i0", "i1", "i2"]}}
+    assert out == {"annotated": ["i0", "i1", "i2", "i4"], "classes": {"cat": ["i0", "i1", "i2"]}}
     assert summary.image_marks(None, ACTIVE, ["cat"]) == {"annotated": [], "classes": {}}
 
 
@@ -215,3 +222,22 @@ def test_a_regression_project_has_no_bits_and_the_summary_of_a_cluster_carries_t
     )["mix"]
     assert mix["bits"] == pytest.approx(1.0)
     assert summary.cluster_summary(DATA, 0, ACTIVE, None, Task.CLASSIFICATION)["mix"]["bits"] is None
+
+
+def test_an_image_found_empty_is_annotated_and_a_partly_reviewed_one_is_not():
+    box = (0, 0, 1, 1)
+    images = {
+        "i0": [],  # reviewed, no objects (#2720)
+        "i1": [],
+        "i2": [Label("cat", bbox=box)],
+        "i3": [Label("cat", bbox=box), Label("dog", bbox=box, score=0.7)],  # a suggestion still waits (#1806)
+    }
+    labels = annotations(Task.DETECTION, images)
+    stats = summary.cluster_stats(DATA, ACTIVE, labels, Task.DETECTION)[0]
+    assert (stats["size"], stats["labelled"], stats["annotated"]) == (5, 3, 3 / 5)
+    assert stats["top"] == {"name": "cat", "share": 1.0}
+    out = summary.cluster_summary(DATA, 0, ACTIVE, labels, Task.DETECTION)
+    assert out["annotated"] == 3 / 5
+    mix = out["mix"]
+    assert mix["classes"] == [{"name": "cat", "share": 1.0}]
+    assert (mix["empty"], mix["unlabelled"]) == (2 / 5, 2 / 5)  # i0, i1 found empty; i3, i4 not annotated
