@@ -8,6 +8,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 }
 const { setMessages } = await import('../../../../../src/activelabel/web/static/js/shell/i18n.js');
 const tools = await import('../../../../../src/activelabel/web/static/js/cv/annotator/shapes/tools.js');
+const { createHotkeys } = await import('../../../../../src/activelabel/web/static/js/shell/hotkeys.js');
 
 setMessages({ 'shapes.tool_select': 'Select', 'shapes.tools': 'Tools' }, 'en');
 
@@ -56,6 +57,15 @@ test('#2059: Ctrl + the arrows resize a box by 1 pixel (Shift: 10), only for an 
   for (const b of resizes) b.handler();
   assert.deepEqual(seen.slice(0, 4), [[-1, 0], [-10, 0], [1, 0], [10, 0]]);
   assert.equal(tools.shapeBindings({ nudge() {}, remove() {}, select() {} }).some((b) => b.id.startsWith('shapes.resize.')), false);
+});
+
+test('#3104: the help lists the arrows that move a shape in one line, as it does Ctrl + the arrows', () => {
+  const keys = createHotkeys({ storage: null });
+  keys.register(tools.SHAPES_SCOPE, tools.shapeBindings({ nudge() {}, resize() {}, remove() {}, select() {} }));
+  keys.activate(tools.SHAPES_SCOPE);
+  const labels = keys.list().map((b) => b.label);
+  assert.deepEqual(labels.filter((l) => /[←↑→↓]/.test(l)), [tools.NUDGE_LIST, tools.RESIZE_LIST]);
+  keys.destroy();
 });
 
 test('#1423: the shapes scope is active only while a shape is selected', () => {
