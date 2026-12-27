@@ -67,3 +67,12 @@ def test_summarize_drops_a_seed_part_missing_in_one_fold_and_handles_no_result()
     out = summarize(entries, {"c1": {"val": {"accuracy": 0.8}}, "c2": {"test": {"accuracy": 0.6}}})
     assert out["val"] == {} and out["test"] == {}
     assert summarize(entries, {"c1": None, "c2": None}) == {"seeds": [], "val": {}, "test": {}}
+
+
+def test_summarize_leaves_out_the_count_of_test_images():
+    entries = [_entry(1, 1), _entry(2, 2)]
+    results = {
+        "c1": {"test": {"accuracy": 0.8, "images": 8}},
+        "c2": {"test": {"accuracy": 0.6, "images": 8}},
+    }
+    assert list(summarize(entries, results)["test"]) == ["accuracy"]
