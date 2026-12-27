@@ -67,6 +67,26 @@ test('#1571: Rename saves through PATCH and gives the new name to the page witho
   } finally { globalThis.fetch = real; }
 });
 
+test('#2759: Rename with an empty name ties the error to the field and focuses it', async () => {
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error('nothing may be sent'); };
+  try {
+    const done = renameProject(P, () => {});
+    const field = document.getElementById('pa-field');
+    field.value = '   ';
+    field.form.dispatchEvent(new window.Event('submit', { cancelable: true }));
+    const note = document.getElementById('pa-field-error');
+    assert.equal(note.hidden, false);
+    assert.equal(note.getAttribute('role'), 'alert');
+    assert.equal(field.getAttribute('aria-invalid'), 'true');
+    assert.equal(field.getAttribute('aria-describedby'), 'pa-field-error');
+    field.dispatchEvent(new window.Event('input'));
+    assert.equal(field.hasAttribute('aria-invalid'), false);
+    document.querySelector('dialog').close();
+    assert.equal(await done, false);
+  } finally { globalThis.fetch = real; }
+});
+
 /** Runs `exportProject` against a fake server whose job reads follow `states`; returns what happened. */
 async function runExport(states, project) {
   const real = globalThis.fetch;

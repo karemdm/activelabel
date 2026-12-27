@@ -127,6 +127,7 @@ test('tasksTable: renaming with no name says so under the field, and a save in p
   assert.equal(error.hidden, false);
   assert.equal(error.textContent, en['error.task_name_empty']);
   assert.equal(input.getAttribute('aria-invalid'), 'true');
+  assert.equal(input.getAttribute('aria-describedby'), error.id);   // #2759
   input.value = 'x';
   input.dispatchEvent(new window.Event('input'));
   assert.equal(error.hidden, true);
