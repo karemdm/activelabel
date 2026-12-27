@@ -7,6 +7,15 @@ const { window } = new JSDOM('<!doctype html><html><body><div id="toasts"></div>
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
+const proto = window.HTMLDialogElement.prototype;   // jsdom may lack the modal methods of <dialog>: the smallest stand-ins
+if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
+if (!proto.close) {
+  proto.close = function close(value) {
+    if (value !== undefined) this.returnValue = value;
+    this.removeAttribute('open');
+    this.dispatchEvent(new window.Event('close'));
+  };
+}
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 const { storageSection, usageRows, usageTable } = await import('../../../../src/activelabel/web/static/js/cv/project/storage.js');
 
@@ -17,7 +26,7 @@ setMessages({
   'storage.cat.backups': 'Backups', 'storage.cat.analyses': 'Analyses', 'storage.cat.other': 'Other',
   'storage.checkpoints_hint_other': '{n} runs hold {size}', 'storage.checkpoints_hint_one': '{n} run holds {size}', 'storage.checkpoints_none': 'None',
   'storage.checkpoints_done_other': '{n} runs freed {size}', 'storage.old_none': 'None older than {days}', 'storage.days_invalid': 'Invalid days',
-  'storage.trash': 'Trash {size}', 'storage.old_done_one': '{n} run deleted ({size})',
+  'storage.trash': 'Trash {size}', 'storage.old_text_one': '{n} run, {days} days, {size}', 'storage.old_title': 'Delete?', 'storage.old_done_one': '{n} run deleted ({size})',
 }, 'en');
 
 const usage = { total: 2048, categories: { images: 1024, checkpoints: 1024, runs: 0 }, checkpoints: { runs: 2, bytes: 1024 }, trash: 0 };
@@ -125,5 +134,29 @@ test('the export zips are their own row, not "Model exports", and the button rem
     await settle();
     assert.equal(section.querySelector('[data-act="remove-export-zips"]').disabled, true);
     assert.equal(section.querySelector('#st-zips-hint').textContent, 'No zip');
+  });
+});
+
+test('#3112: deleting old runs tells the page, so the Training count of the menu follows; no run deleted, no call', async () => {
+  let told = 0;
+  await withApi({
+    'GET /api/projects/4/storage': usage,
+    'GET /api/projects/4/storage/old-runs?days=30': { runs: [{ number: 6, bytes: 2048 }], bytes: 2048 },
+    'POST /api/projects/4/storage/delete-old-runs': { deleted: [6], bytes: 2048 },
+  }, async (calls) => {
+    const { node: section } = storageSection(4, 'settings/storage', () => { told += 1; });
+    await settle();
+    section.querySelector('[data-act="delete-old-runs"]').click();
+    await settle();
+    document.querySelector('dialog[open]').close('cancel');   // asked first: Cancel deletes nothing and tells nobody
+    await settle();
+    assert.equal(told, 0);
+    assert.ok(!calls.some(([method]) => method === 'POST'));
+    section.querySelector('[data-act="delete-old-runs"]').click();
+    await settle();
+    document.querySelector('dialog[open]').close('ok');
+    await settle();
+    assert.equal(told, 1);
+    assert.equal(calls.at(-1).join(' '), 'GET /api/projects/4/storage');   // and the numbers were read again
   });
 });

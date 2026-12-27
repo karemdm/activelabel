@@ -99,6 +99,7 @@ async function deleteOldRuns(ctx) {
     if (!ok) return;
     const done = await api('POST', `/projects/${ctx.projectId}/storage/delete-old-runs`, { json: { days: n, confirm: true } });
     toast(tn('storage.old_done', done.deleted.length, { size: fmtBytes(done.bytes) }), 'success', 5000);
+    ctx.onRunsDeleted();   // the Training count of the menu and its list follow, as after deleting a run there
     await load(ctx);
   } catch (err) {
     toastError(err);
@@ -111,11 +112,13 @@ async function deleteOldRuns(ctx) {
  * The Storage section of the project settings.
  * @param {number} projectId Id of the project.
  * @param {string} id The id of the section (the anchor of the subnavigation).
+ * @param {() => void} [onRunsDeleted] Called when old runs were deleted (the page reads the runs again for the menu count and the list).
  * @returns {{node: HTMLElement, refresh: () => void}} The section, which loads the numbers when it is made, and `refresh`, which reads them again (the page calls it when a job ends or the page is shown again).
  */
-export function storageSection(projectId, id) {
+export function storageSection(projectId, id, onRunsDeleted = () => {}) {
   const ctx = {
     projectId,
+    onRunsDeleted,
     table: el('div', { class: 'storage-box' }),
     trash: el('p', { class: 'hint', hidden: true }),
     checkpointsHint: el('p', { class: 'hint', id: 'st-checkpoints-hint' }),
