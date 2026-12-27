@@ -267,6 +267,19 @@ test('the summary counts the annotated images, the objects and the classes with 
   });
 });
 
+test('#3015: the annotated images of the summary include those marked with no objects, and a line says how many', async () => {
+  setMessages({ 'ann.tile_images': 'Annotated images', 'ann.images_no_objects_other': '{n} annotated images have no objects.', 'ann.images_no_objects_one': '{n} annotated image has no objects.' }, 'en');
+  for (const [empty, note] of [[3, '3 annotated images have no objects.'], [1, '1 annotated image has no objects.'], [0, null]]) {
+    await withFetch((url) => (url.endsWith('/annotations') ? { ...summaryOf({}), images_empty: empty } : {}), async () => {
+      const panel = await mountPanel();
+      const tile = [...panel.node.querySelectorAll('.stat-tile')].find((x) => x.querySelector('dt').textContent === 'Annotated images');
+      assert.equal(tile.querySelector('dd').textContent, String(2 + empty), 'with objects and without objects, as the header counts them');
+      assert.equal(panel.node.querySelector('#ann-no-objects')?.textContent ?? null, note);
+      panel.node.remove();
+    });
+  }
+});
+
 test('the summary shows no attribute block without attribute values (#702)', async () => {
   for (const counts of [{}, undefined, { color: {} }]) {
     await withFetch((url) => (url.endsWith('/annotations') ? summaryOf(counts) : {}), async () => {
