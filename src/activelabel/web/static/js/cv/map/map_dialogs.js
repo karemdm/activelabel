@@ -7,20 +7,33 @@ import { num, t } from '../../shell/i18n.js';
 import { groupingForm } from './grouping_form.js';
 import { deviceName } from '../common/names.js';
 
-/** The weights of a model as the list of the dialog says it: their license and download size, on one line, and
- *  whether the model reads text too (text search and zero-shot, #1741). */
+/**
+ * The weights of a model as the list of the dialog says it: their license and download size, on one line, and
+ * whether the model reads text too (text search and zero-shot, #1741).
+ * @param {{licence?: string, size_mb: number, text?: string}} model The network.
+ * @returns {string} The line.
+ */
 export function modelFacts(model) {
   const facts = t('sim.model_facts', { licence: model.licence, size: num(model.size_mb) });
   return model.text ? `${facts} · ${t('sim.model_text')}` : facts;
 }
 
-/** What the note under the list says of a model: where its weights come from and what it is best for (#1741). */
+/**
+ * What the note under the list says of a model: where its weights come from and what it is best for (#1741).
+ * @param {{source: string, text?: string, size_mb: number, checkpoint: string}} model The network.
+ * @returns {string} The note.
+ */
 export function modelNote(model) {
   const key = `sim.model_source.${model.source}${model.text ? '_text' : ''}`;
   return t(key, { size: num(model.size_mb), checkpoint: model.checkpoint });
 }
 
-/** The model of a map as the person reads it (its name, or the key of a model this version no longer offers). */
+/**
+ * The model of a map as the person reads it (its name, or the key of a model this version no longer offers).
+ * @param {{key: string, label: string}[]|null|undefined} models The networks offered.
+ * @param {string} key The key of the model of the map.
+ * @returns {string} The name, or the key when the model is not offered.
+ */
 export function modelLabel(models, key) {
   const found = (models || []).find((m) => m.key === key);
   return found ? found.label : key;
@@ -56,8 +69,10 @@ function formDialog(o) {
 
 /**
  * The dialog that asks how to group the map again, starting from the grouping in use (#1739).
- * @param {{images: number, current?: {method?: string, groups?: number, min_size?: number}, clusters?: number}} o
- *   How many images the map has, the grouping in use and how many clusters it made.
+ * @param {object} options What the dialog starts from.
+ * @param {number} options.images How many images the map has.
+ * @param {{method?: string, groups?: number, min_size?: number}} [options.current] The grouping in use.
+ * @param {number} [options.clusters] How many clusters it made.
  * @returns {Promise<object|null>} {method, groups, min_size}, or null when canceled.
  */
 export function regroupDialog({ images, current = {}, clusters = 0 }) {

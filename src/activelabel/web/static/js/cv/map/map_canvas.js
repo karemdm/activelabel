@@ -11,7 +11,11 @@ export const CLUSTER_COLOURS = 12;   // --group-1..12: the clusters of the map; 
 export const NO_GROUP = -1;       // the images HDBSCAN leaves without a group (noise)
 export const MAP_DRAWN = 20000;   // most dots the map draws; a bigger map draws an even sample of its images (#902)
 
-/** The color token of a group (numbered from 0); the images without a group have a neutral one. */
+/**
+ * The color token of a group (numbered from 0); the images without a group have a neutral one.
+ * @param {number} group The group.
+ * @returns {string} The CSS color (a `var(--group-n)`).
+ */
 export function groupColour(group) {
   if (group === NO_GROUP) return 'var(--group-none)';
   return `var(--group-${(group % CLUSTER_COLOURS) + 1})`;
@@ -21,7 +25,11 @@ const MAP_SIZE = 400;   // the map is laid out on a square of this side (CSS pix
 const MAP_PAD = 8;
 const MAP_PAD_BOTTOM = 34;   // more room at the foot: the zoom buttons float there and must not cover a dot (#2251)
 
-/** The radius of a dot (CSS pixels at MAP_SIZE): large for a few images, small when they are many. */
+/**
+ * The radius of a dot (CSS pixels at MAP_SIZE): large for a few images, small when they are many.
+ * @param {number} count The images of the map.
+ * @returns {number} The radius.
+ */
 export function dotRadius(count) {
   if (count <= 2000) return 4;
   if (count <= 20000) return 2;
@@ -56,7 +64,12 @@ export function mapPoint([px, py], size, view = HOME) {
   return [(sx - pad) / (size - 2 * pad), (size - foot - sy) / (size - pad - foot)];
 }
 
-/** The color a group token has now, in the theme shown (a canvas does not understand `var(--x)`). */
+/**
+ * The color a group token has now, in the theme shown (a canvas does not understand `var(--x)`).
+ * @param {string} token The CSS color or `var(--x)`.
+ * @param {HTMLCanvasElement} canvas The canvas (its page gives the color).
+ * @returns {string} The color as the browser computes it.
+ */
 function resolvedColour(token, canvas) {
   const probe = canvas.ownerDocument.createElement('span');
   probe.style.color = token;
@@ -117,7 +130,12 @@ export function markedByColour(points, marked) {
   return [...buckets].map(([token, dots]) => ({ token, dots }));
 }
 
-/** Whether two sets of marked ids hold the same ids (a missing set is an empty one). */
+/**
+ * Whether two sets of marked ids hold the same ids (a missing set is an empty one).
+ * @param {Set<string>|null|undefined} a The first set.
+ * @param {Set<string>|null|undefined} b The second set.
+ * @returns {boolean} Whether they hold the same ids.
+ */
 const sameMarks = (a, b) => (a ? a.size : 0) === (b ? b.size : 0) && (!a || [...a].every((id) => b.has(id)));
 
 /**
@@ -136,12 +154,22 @@ export function groupAlpha(group, look) {
   return 0.85;
 }
 
-/** The turn from o to a to b: positive when it turns left. */
+/**
+ * The turn from o to a to b: positive when it turns left.
+ * @param {number[]} o The first point, `[x, y]`.
+ * @param {number[]} a The second point.
+ * @param {number[]} b The third point.
+ * @returns {number} The cross product.
+ */
 function cross(o, a, b) {
   return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
 }
 
-/** One half of a convex hull: the points that keep turning left, in the order given. */
+/**
+ * One half of a convex hull: the points that keep turning left, in the order given.
+ * @param {number[][]} points The points, `[x, y]`, in order.
+ * @returns {number[][]} The points of the half hull.
+ */
 function halfHull(points) {
   const hull = [];
   for (const p of points) {
@@ -162,8 +190,14 @@ export function convexHull(points) {
   return hull.length >= 3 ? hull : [];
 }
 
-/** The dots of the map by group and by colour: `{group, token, dots}` each, the color token being the group's own
- *  unless the points carry one. */
+/**
+ * The dots of the map by group and by colour: `{group, token, dots}` each, the color token being the group's own
+ * unless the points carry one.
+ * @param {number[][]} xy The dots, `[x, y]` each.
+ * @param {number[]} groups The group of each dot.
+ * @param {string[]|undefined} colours The color token of each dot, when it is not the one of its group.
+ * @returns {{group: number, token: string, dots: number[][]}[]} The buckets.
+ */
 function bucketed(xy, groups, colours) {
   const buckets = new Map();
   xy.forEach((point, i) => {
@@ -176,7 +210,15 @@ function bucketed(xy, groups, colours) {
   return [...buckets.values()];
 }
 
-/** Draws the dashed outline of the dots of the scope (a cluster with fewer than 3 dots has none). */
+/**
+ * Draws the dashed outline of the dots of the scope (a cluster with fewer than 3 dots has none).
+ * @param {CanvasRenderingContext2D} ctx The context of the canvas.
+ * @param {HTMLCanvasElement} canvas The canvas.
+ * @param {number[][]} dots The dots of the cluster, in map units.
+ * @param {number} group The group of the cluster.
+ * @param {number} side The canvas side in pixels.
+ * @param {import('./map_view.js').MapView} view The zoom and the pan.
+ */
 function drawHull(ctx, canvas, dots, group, side, view) {
   const hull = convexHull(dots);
   if (!hull.length) return;
@@ -191,7 +233,11 @@ function drawHull(ctx, canvas, dots, group, side, view) {
   ctx.setLineDash([]);
 }
 
-/** The dots of each cluster of the map (not the images without one), the largest cluster first. */
+/**
+ * The dots of each cluster of the map (not the images without one), the largest cluster first.
+ * @param {{group: number, dots: number[][]}[]} buckets The buckets of the map.
+ * @returns {[number, number[][]][]} The group and its dots, for each cluster.
+ */
 function clusterDots(buckets) {
   /** @type {Map<number, number[][]>} */
   const byGroup = new Map();
@@ -202,8 +248,15 @@ function clusterDots(buckets) {
   return [...byGroup].sort((a, b) => b[1].length - a[1].length || a[0] - b[0]);
 }
 
-/** Draws a thin outline, lightly filled, around each cluster of 3 dots or more, under the dots (#2251: the shape and
- *  the size of each cluster read on the map, as in Continuous Learning); with a scope, the other outlines fade. */
+/**
+ * Draws a thin outline, lightly filled, around each cluster of 3 dots or more, under the dots (#2251: the shape and
+ * the size of each cluster read on the map, as in Continuous Learning); with a scope, the other outlines fade.
+ * @param {CanvasRenderingContext2D} ctx The context of the canvas.
+ * @param {HTMLCanvasElement} canvas The canvas.
+ * @param {[number, number[][]][]} clusters The group and the dots of each cluster.
+ * @param {number} side The canvas side in pixels.
+ * @param {{scope?: number|null, view?: import('./map_view.js').MapView}} look What stands out and the zoom (see drawMap).
+ */
 function drawOutlines(ctx, canvas, clusters, side, look) {
   ctx.lineWidth = Math.max(1, side / MAP_SIZE);
   for (const [group, dots] of clusters) {
@@ -237,8 +290,15 @@ export function numberSpot(dots, side, half, view = HOME) {
   return [Math.min(side - half, Math.max(half, x)), Math.min(side - half, Math.max(half, y))];
 }
 
-/** Draws the number of each cluster ("3" for Cluster 3) on a plate above the dots, the largest clusters first; a
- *  number that would cover one already drawn is left out, so a map of many small clusters stays readable. */
+/**
+ * Draws the number of each cluster ("3" for Cluster 3) on a plate above the dots, the largest clusters first; a
+ * number that would cover one already drawn is left out, so a map of many small clusters stays readable.
+ * @param {CanvasRenderingContext2D} ctx The context of the canvas.
+ * @param {HTMLCanvasElement} canvas The canvas.
+ * @param {[number, number[][]][]} clusters The group and the dots of each cluster.
+ * @param {number} side The canvas side in pixels.
+ * @param {import('./map_view.js').MapView} view The zoom and the pan.
+ */
 function drawNumbers(ctx, canvas, clusters, side, view) {
   const unit = side / MAP_SIZE;
   const line = 14 * unit;
@@ -268,14 +328,20 @@ function drawNumbers(ctx, canvas, clusters, side, view) {
   }
 }
 
-/** Draws the map on `canvas`: one dot per image (a sample above MAP_DRAWN, see mapSample), colored by group, drawn
- *  group by group (one color change each, the group that stands out last), the dashed outline of the cluster of the
- *  scope, then the `marked` images on top, larger, in their own color with a dark ring, and a ring in the color of a warning
- *  around the images of `look.ring` (a drawn group whose outline is of an older map, #1290). `look` says what stands
- *  out (see groupAlpha), whether the outline of the cluster of the scope is drawn (`hull`, on unless false), whether
- *  every cluster has its outline and its number (`outlines`, #2251) and the color token of the dots that fade into
- *  the background (`quiet`, #1403), and the zoom and the pan (`view`, #2251). The canvas takes the size of its box, so
- *  it stays sharp on dense screens; nothing is drawn without a 2-D context. */
+/**
+ * Draws the map on `canvas`: one dot per image (a sample above MAP_DRAWN, see mapSample), colored by group, drawn
+ * group by group (one color change each, the group that stands out last), the dashed outline of the cluster of the
+ * scope, then the `marked` images on top, larger, in their own color with a dark ring, and a ring in the color of a warning
+ * around the images of `look.ring` (a drawn group whose outline is of an older map, #1290). `look` says what stands
+ * out (see groupAlpha), whether the outline of the cluster of the scope is drawn (`hull`, on unless false), whether
+ * every cluster has its outline and its number (`outlines`, #2251) and the color token of the dots that fade into
+ * the background (`quiet`, #1403), and the zoom and the pan (`view`, #2251). The canvas takes the size of its box, so
+ * it stays sharp on dense screens; nothing is drawn without a 2-D context.
+ * @param {HTMLCanvasElement} canvas The canvas.
+ * @param {{ids?: string[], xy?: number[][], group?: number[], colour?: string[]}|null} points The points of the map.
+ * @param {Set<string>|null} [marked] The ids to mark.
+ * @param {{scope?: number|null, hover?: number|null, dim?: boolean, ring?: Set<string>|null, hull?: boolean, outlines?: boolean, quiet?: string|null, view?: import('./map_view.js').MapView}} [look] What stands out and the zoom.
+ */
 export function drawMap(canvas, points, marked = null, look = {}) {
   const { xy, group: groups, colour: colours } = mapSample(points);
   const ratio = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
@@ -328,7 +394,12 @@ export function drawMap(canvas, points, marked = null, look = {}) {
   ctx.stroke();
 }
 
-/** Whether two looks of the map are the same (see groupAlpha). */
+/**
+ * Whether two looks of the map are the same (see groupAlpha).
+ * @param {{scope?: number|null, hover?: number|null, dim?: boolean, ring?: Set<string>|null, hull?: boolean, outlines?: boolean, quiet?: string|null, view?: import('./map_view.js').MapView}} a The first look.
+ * @param {{scope?: number|null, hover?: number|null, dim?: boolean, ring?: Set<string>|null, hull?: boolean, outlines?: boolean, quiet?: string|null, view?: import('./map_view.js').MapView}} b The second look.
+ * @returns {boolean} Whether they are the same.
+ */
 const sameLook = (a, b) => (a.scope ?? null) === (b.scope ?? null) && (a.hover ?? null) === (b.hover ?? null) && !a.dim === !b.dim
   && (a.hull !== false) === (b.hull !== false) && !a.outlines === !b.outlines && (a.quiet ?? null) === (b.quiet ?? null) && sameMarks(a.ring || null, b.ring || null)
   && sameView(a.view || HOME, b.view || HOME);
@@ -354,9 +425,12 @@ function hookTheme() {
   if (typeof window !== 'undefined' && window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', redrawThemed);
 }
 
-/** The canvas of the map. `canvas.show(points, marked, look)` draws a map, with the `marked` ids on top and `look`
- *  saying what stands out (see groupAlpha); the canvas
- *  redraws itself when its box changes size or the theme changes. Built once per block. */
+/**
+ * The canvas of the map. `canvas.show(points, marked, look)` draws a map, with the `marked` ids on top and `look`
+ * saying what stands out (see groupAlpha); the canvas
+ * redraws itself when its box changes size or the theme changes. Built once per block.
+ * @returns {HTMLCanvasElement & {show: (points: *, marked?: Set<string>|null, look?: object) => void}} The canvas, with its `show` method.
+ */
 export function mapCanvas() {
   const canvas = el('canvas', { class: 'sim-canvas', role: 'application' });
   let shown = null;
