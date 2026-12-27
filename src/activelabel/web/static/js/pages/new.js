@@ -7,6 +7,7 @@ import { api } from '../shell/api.js';
 import { can } from '../shell/capabilities.js';
 import { el, fill } from '../shell/dom.js';
 import { t } from '../shell/i18n.js';
+import { lengthCounter } from '../shell/length_counter.js';
 import { readJson, removeItem, writeJson } from '../shell/storage.js';
 import { toastError } from '../shell/toast.js';
 import { chipsInput, fieldError } from '../shell/widgets.js';
@@ -111,6 +112,7 @@ export async function initNew() {
   });
   /* a name that is empty or taken stays marked on its field (not only in a toast that fades) until it changes (#637) */
   const nameField = form.elements.name;
+  nameField.insertAdjacentElement('afterend', lengthCounter(nameField, 'f-name-count'));   // the field stops at 100 characters (#2966)
   const nameError = fieldError(nameField, 'f-name-error');
   const targetsInput = chips.node.querySelector('input');
   const targetsError = fieldError(targetsInput, 'f-targets-error', chips.node.firstElementChild);

@@ -8,6 +8,7 @@ import { api } from '../../shell/api.js';
 import { el, fill } from '../../shell/dom.js';
 import { t, tr } from '../../shell/i18n.js';
 import { toast } from '../../shell/toast.js';
+import { lengthCounter } from '../../shell/length_counter.js';
 import { fieldError } from '../../shell/widgets.js';
 import { can } from '../../shell/capabilities.js';
 
@@ -49,15 +50,16 @@ export function generalSection(page, id) {
   const { ctx } = page;
   const p0 = ctx.project;
   const name = /** @type {HTMLInputElement} */ (el('input', { id: 'ps-name', type: 'text', maxlength: '100', required: true, value: p0.name }));
-  const nameError = fieldError(name, 'ps-name-error');
   const linked = (ctx.links || []).some((l) => l.tool === 'cvat');   // the new name reaches CVAT on the next comparison (#587)
   if (linked) name.setAttribute('aria-describedby', 'ps-name-hint');
+  const nameCount = lengthCounter(name, 'ps-name-count');   // the field stops at 100 characters (#2966); before the error, which keeps what the field is described by
+  const nameError = fieldError(name, 'ps-name-error');
   const desc = /** @type {HTMLTextAreaElement} */ (el('textarea', { id: 'ps-desc', rows: '3', maxlength: '2000' }, p0.description || ''));
   const failure = el('p', { class: 'field-error', role: 'alert', hidden: true });
   const typeBox = el('div', { class: 'ps-type', 'aria-labelledby': 'ps-type-label' }, taskBadge(p0.task, segModeOf(p0)));
   const mode = can(p0, 'segmentation_mode') ? modeField(p0, () => sync()) : null;
   const form = el('form', { class: 'ps-general', novalidate: true },
-    el('div', { class: 'field' }, el('label', { for: 'ps-name' }, t('field.name')), name, linked ? el('p', { class: 'hint', id: 'ps-name-hint' }, t('project.rename_cvat')) : null),
+    el('div', { class: 'field' }, el('label', { for: 'ps-name' }, t('field.name')), name, nameCount, linked ? el('p', { class: 'hint', id: 'ps-name-hint' }, t('project.rename_cvat')) : null),
     el('div', { class: 'field' }, el('span', { class: 'label', id: 'ps-type-label' }, t('field.task')),
       typeBox),
     el('div', { class: 'field ps-wide' }, el('label', { for: 'ps-desc' }, t('field.description')), desc),

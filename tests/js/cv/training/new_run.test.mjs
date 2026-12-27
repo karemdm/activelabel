@@ -12,7 +12,7 @@ const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
 if (!proto.close) proto.close = function close() { this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { openNewRun } = await import('../../../../src/activelabel/web/static/js/cv/training/new_run.js');
+const { closeRunDetails, openNewRun } = await import('../../../../src/activelabel/web/static/js/cv/training/new_run.js');
 setMessages(JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8')), 'en');
 
 const EPOCHS = { name: 'epochs', kind: 'int', default: 10, min: 1, max: 500, help: 'Epochs' };
@@ -205,4 +205,15 @@ test('#2350: the new-run form is clean when it opens and asks before closing onc
   epochs.value = '3';
   assert.equal(isDirty(dialog), true);
   dialog.close();
+});
+
+test('#2966: starting a repeated run closes the details of the run it repeats', () => {
+  const dlg = document.createElement('dialog');
+  dlg.className = 'dialog tr-run-detail';
+  dlg.setAttribute('open', '');
+  dlg.close = () => dlg.removeAttribute('open');
+  document.body.appendChild(dlg);
+  closeRunDetails();
+  assert.equal(dlg.hasAttribute('open'), false);
+  dlg.remove();
 });

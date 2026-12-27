@@ -170,6 +170,7 @@ test('without a model and without the map embeddings the block says it is not co
     document.body.append(block.node);
     await block.load();
     assert.match(block.node.querySelector('#lc-not-computed').textContent, /Not computed yet/);
+    assert.equal(block.node.querySelector('#lc-no-models'), null, 'the note of the map already says what the check uses: no second text (#2966)');
     assert.equal(block.node.querySelector('#lc-start'), null);
     block.node.querySelector('#lc-compute').click();
     assert.equal(computed, 1);

@@ -99,11 +99,12 @@ function leadVersion(state) {
 }
 
 /** The way on after a version: the line stays while no run has trained on a version (the toast of "Version created" is gone in seconds).
+ *  Not while "Train with this version" leads the table: two ways to the same place (#2966).
  *  @param {DatasetsState} state The step.
- *  @returns {HTMLElement|null} The line, or null once the project has a run or the newest version cannot train yet. */
+ *  @returns {HTMLElement|null} The line, or null once the project has a run, the table has its lead button or the newest version cannot train yet. */
 function nextTraining(state) {
   const v = state.versions[0];
-  if (!v || state.ctx.runCount || v.incomplete) return null;
+  if (!v || state.ctx.runCount || v.incomplete || leadVersion(state) != null) return null;
   return nextStep(t('step.training'), () => state.showTab('training', true));
 }
 

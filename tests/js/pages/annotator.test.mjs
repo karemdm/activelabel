@@ -192,7 +192,7 @@ test('#1668: a conflict asks what stays: Use mine sends this screen over the sav
   await settle();
   let dlg = document.querySelector('dialog.annot-conflict');
   assert.ok(dlg, 'the dialog is open');
-  assert.deepEqual([...dlg.querySelectorAll('.annot-conflict-sides li')].map((li) => li.textContent), ['annotator.conflict_saved_one', 'annotator.conflict_mine_one']);
+  assert.deepEqual([...dlg.querySelectorAll('.annot-conflict-sides li')].map((li) => li.textContent), ['annotator.conflict_saved_class', 'annotator.conflict_mine_class']);
   assert.equal(document.activeElement, dlg.querySelector('[data-act="saved"]'), 'Enter keeps the saved one');
   dlg.querySelector('[data-act="mine"]').click();
   await settle();

@@ -383,7 +383,7 @@ test('#2015: the version list is drawn again when the language changes (the labe
   setMessages(en, 'en');
 });
 
-test('#2490: the newest version keeps a line that leads on to training until the project has a run', async () => {
+test('#2490: until the project has a run, the newest version leads on to training with one button, not two (#2966)', async () => {
   const en = JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
   setMessages(en, 'en');
   const opened = [];
@@ -397,9 +397,11 @@ test('#2490: the newest version keeps a line that leads on to training until the
   } finally {
     globalThis.fetch = real;
   }
-  panel.node.querySelector('.next-step [data-act="next-step"]').click();
-  assert.deepEqual(opened, [['training', true]]);
+  assert.equal(panel.node.querySelector('.next-step'), null, 'the primary "Train with this version" is the way on');
+  assert.ok(panel.node.querySelector('.ds-train-with.primary'));
+  assert.deepEqual(opened, []);
   ctx.runCount = 1;
   panel.show();
   assert.equal(panel.node.querySelector('.next-step'), null);
+  assert.equal(panel.node.querySelector('.ds-train-with.primary'), null);
 });

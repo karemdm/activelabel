@@ -32,7 +32,7 @@ export const OBJECT_KEYS = OBJECT_BUCKETS.map((b) => b.key);
 
 
 /** The label of a status value. */
-const STATUS_LABEL = { yes: 'gal.annotated', no: 'gal.not_annotated', pre: 'gal.preannotated' };
+const STATUS_LABEL = { yes: 'gal.annotated', no: 'gal.status_no', pre: 'gal.preannotated' };
 
 /** The label of an object size. */
 const SIZE_LABEL = { tiny: 'dist.area.tiny', small: 'dist.area.small', medium: 'dist.area.medium', large: 'dist.area.large' };
