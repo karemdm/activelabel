@@ -238,7 +238,12 @@ function gridFilterText(state) {
   return state.similar ? '' : filterText(state.textFilter);
 }
 
-/** Reads the map once (another step may ask first: Curation shows its preview), or again with `force`. @param {ExploreState} state The step. */
+/**
+ * Reads the map once (another step may ask first: Curation shows its preview), or again with `force`.
+ * @param {ExploreState} state The step.
+ * @param {boolean} [force] Read it again even when it was read.
+ * @returns {Promise<void>} Settles when the map was read.
+ */
 function loadMap(state, force = false) {
   if (state.mapPromise && !force) return state.mapPromise;
   state.mapPromise = state.sim.load().finally(() => { state.mapDone = true; drawBand(state); tell(state); });
@@ -278,6 +283,15 @@ async function showGroup(state, ids) {
 /** A new state of the map: the uniqueness, the text search and the class pairs follow it; a scope it no longer has
  *  goes back to every image (a cluster with a toast); the sidebar shows whether a map exists.
  * @param {ExploreState} state The step.
+ * @param {object} info What the map says of itself.
+ * @param {boolean} info.ready Whether a map exists.
+ * @param {number} info.noise How many images no cluster holds.
+ * @param {string|null} info.model The model that made the map.
+ * @param {*} info.version What identifies the map (changes when it is computed again).
+ * @param {number} info.total How many images the map has.
+ * @param {*[]} info.clusters The clusters of the map.
+ * @param {*} info.drawn The groups drawn by the person.
+ * @returns {void}
  */
 function takeMap(state, { ready, noise, model, version, total, clusters, drawn }) {
   if (state.uniq) state.uniq.setMap(ready);
@@ -305,14 +319,24 @@ function drawScopes(state) {
   state.mapScope.draw(state.mapInfo, state.scope);
   state.sim.refresh();
 }
-/** Shows the images of one scope of the map (#1288). @param {ExploreState} state The step. */
+/**
+ * Shows the images of one scope of the map (#1288).
+ * @param {ExploreState} state The step.
+ * @param {string} scope The cluster or drawn group, or every image.
+ * @returns {void}
+ */
 function setScope(state, scope) {
   state.scope = scope;
   exploreScopeToUrl(scope);
   drawScopes(state);
   state.grid.reload();
 }
-/** The gallery over the map (#1408): the images of a scope, all marked; `[` and `]` go to the previous and next cluster. @param {ExploreState} state The step. */
+/**
+ * The gallery over the map (#1408): the images of a scope, all marked; `[` and `]` go to the previous and next cluster.
+ * @param {ExploreState} state The step.
+ * @param {string} scope The cluster or drawn group.
+ * @returns {Promise<void>}
+ */
 async function openGallery(state, scope) {
   try {
     const ids = await scopeImageIds(state.projectId, scope, state.task);
@@ -324,11 +348,20 @@ async function openGallery(state, scope) {
 /** "View images" of the selection on the map (#1529): the same gallery over the map, with the images picked all marked;
  *  Esc closes it and the map keeps the selection.
  * @param {ExploreState} state The step.
+ * @param {string[]} ids The images picked.
+ * @returns {void}
  */
 function openSelection(state, ids) {
   showGallery(state, ids, t('sel.gallery_title'), {});
 }
-/** Opens the gallery of the step on `ids`; `extra` adds what only a cluster has (the arrows to the next one). @param {ExploreState} state The step. */
+/**
+ * Opens the gallery of the step on `ids`; `extra` adds what only a cluster has (the arrows to the next one).
+ * @param {ExploreState} state The step.
+ * @param {string[]} ids The images to show.
+ * @param {string} title The title of the gallery.
+ * @param {object} extra More options for the gallery (the `step` function of a cluster).
+ * @returns {void}
+ */
 function showGallery(state, ids, title, extra) {
   openMapGallery({
     projectId: state.projectId, ids, title,
@@ -338,14 +371,25 @@ function showGallery(state, ids, title, extra) {
     ...extra,
   });
 }
-/** "Annotate N" (#1410): the images become a round and the annotator opens on it (the rounds, when the type has none). @param {ExploreState} state The step. */
+/**
+ * "Annotate N" (#1410): the images become a round and the annotator opens on it (the rounds, when the type has none).
+ * @param {ExploreState} state The step.
+ * @param {string[]} ids The images to annotate.
+ * @returns {Promise<number|null>} The number of the round; null when it could not be created.
+ */
 function annotateSelection(state, ids) {
   return annotateImages({
     projectId: state.projectId, ids, task: state.ctx.project && state.ctx.project.task,
     openRounds: () => { if (state.ctx.subtabs.annotations) state.ctx.subtabs.annotations.select('rounds'); state.page.showTab('annotations', true); },
   });
 }
-/** The images of the cluster after (+1) or before (-1) the one shown, round again; null when the scope is not a cluster. @param {ExploreState} state The step. */
+/**
+ * The images of the cluster after (+1) or before (-1) the one shown, round again; null when the scope is not a cluster.
+ * @param {ExploreState} state The step.
+ * @param {string} scope The scope now shown.
+ * @param {number} direction 1 for the next cluster, -1 for the previous one.
+ * @returns {Promise<{scope: string, title: string, ids: string[]}|null>} The cluster, or null.
+ */
 async function nextCluster(state, scope, direction) {
   const list = state.mapInfo.clusters.map((c) => clusterScope(c.group));
   const at = scopeCluster(scope) == null ? -1 : list.indexOf(scope);
@@ -357,6 +401,9 @@ async function nextCluster(state, scope, direction) {
  *  the border images of a pair of classes, the most similar first (#969), over every image: the scope picked before
  *  is cleared, or it would hide them (#1740). `tab` is the tab to show.
  * @param {ExploreState} state The step.
+ * @param {{id?: string, name?: string, pair?: *}} img The image to look like, or `{pair}` for the border of a pair.
+ * @param {string} tab The tab to show.
+ * @returns {void}
  */
 function showSimilar(state, img, tab) {
   state.similar = img.pair ? { pair: img.pair } : { id: img.id, name: img.name };
@@ -371,6 +418,8 @@ function showSimilar(state, img, tab) {
 /** "View on the map" of a round (#1409): the Map tab opens with the images of the round as the selection (the bar counts
  *  them); the ones the map does not have are left out.
  * @param {ExploreState} state The step.
+ * @param {string[]} ids The images of the round.
+ * @returns {Promise<void>}
  */
 async function showPicks(state, ids) {
   state.sections.select('map', false, true);
@@ -406,7 +455,13 @@ function drawSimilar(state) {
     : []);
 }
 /* "Check labels" on a scope (#1291): the check is a part of Curation, which opens on it */
-/** @param {ExploreState} state The step. */
+/**
+ * Opens the label check of Curation on the images of a scope.
+ * @param {ExploreState} state The step.
+ * @param {string} scope The scope to check.
+ * @param {string} name The name of the scope.
+ * @returns {void}
+ */
 function checkLabels(state, scope, name) {
   const curation = state.ctx.panels && state.ctx.panels.curation;
   if (!curation) return;

@@ -9,13 +9,21 @@ import { el, fill, icon } from '../../shell/dom.js';
 import { nf1, num, t } from '../../shell/i18n.js';
 import { toastError } from '../../shell/toast.js';
 
-/** A share (0..1) as a percentage with at most one decimal. */
+/**
+ * A share (0..1) as a percentage with at most one decimal.
+ * @param {number|string|null|undefined} share The share, from 0 to 1.
+ * @returns {string} The text, such as "12.5%".
+ */
 export function pctText(share) {
   return `${nf1.format((Number(share) || 0) * 100)}%`;
 }
 
 /** The line of one direction of a pair: "12% of A (3 of 25) have their nearest image in B"; `short` gives the cell
- *  of the table, "A → B: 12% (3 of 25)". */
+ *  of the table, "A → B: 12% (3 of 25)".
+ *  @param {*} pair The pair of classes (a, b, shares, counts and sizes of each direction).
+ *  @param {'a'|'b'} from The class the direction starts from.
+ *  @param {boolean} [short] The text of the table cell.
+ *  @returns {string} The text. */
 export function shareText(pair, from, short = false) {
   const ab = from === 'a';
   return t(short ? 'cpair.share_short' : 'cpair.share', {
@@ -27,7 +35,11 @@ export function shareText(pair, from, short = false) {
   });
 }
 
-/** The text of the line above the grid while it shows the border of a pair. */
+/**
+ * The text of the line above the grid while it shows the border of a pair.
+ * @param {{a: string, b: string, border: string[]}} pair The pair.
+ * @returns {string} The text.
+ */
 export function borderText(pair) {
   return t('cpair.border_of', { a: pair.a, b: pair.b, n: num(pair.border.length) });
 }
@@ -87,12 +99,22 @@ async function load(state) {
   draw(state);
 }
 
-/** One direction of a pair in the table: the short text, the whole sentence in its tooltip. */
+/**
+ * One direction of a pair in the table: the short text, the whole sentence in its tooltip.
+ * @param {*} pair The pair of classes.
+ * @param {'a'|'b'} from The class the direction starts from.
+ * @returns {HTMLElement} The cell content.
+ */
 function shareCell(pair, from) {
   return el('div', { title: shareText(pair, from) }, shareText(pair, from, true));
 }
 
-/** @param {ClassPairsPage} page */
+/**
+ * One row of the table of pairs.
+ * @param {ClassPairsPage} page
+ * @param {*} pair The pair of classes.
+ * @returns {HTMLElement} The row.
+ */
 function pairRow(page, pair) {
   return el('tr', null,
     el('th', { scope: 'row' }, t('cpair.pair', { a: pair.a, b: pair.b })),
@@ -102,7 +124,12 @@ function pairRow(page, pair) {
     el('td', null, el('button', { type: 'button', class: 'btn small', disabled: !pair.border.length, onclick: () => page.onPair(pair) }, t('cpair.show'))));
 }
 
-/** @param {ClassPairsPage} page */
+/**
+ * The table of the pairs of classes.
+ * @param {ClassPairsPage} page
+ * @param {*[]} pairs The pairs, as the server lists them.
+ * @returns {HTMLElement} The table.
+ */
 function pairsTable(page, pairs) {
   return el('div', { class: 'cpair-wrap' }, el('table', { class: 'tr-table cpair-table' },
     el('caption', { class: 'sr-only' }, t('cpair.title')),
