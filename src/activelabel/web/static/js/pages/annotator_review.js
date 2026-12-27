@@ -263,11 +263,12 @@ function drawChips(a, waiting) {
  */
 function drawQueue(a) {
   const { reviewed, cleared } = reviewCounts(a.items);
+  const back = cleared || a.sentBack || 0;   // after a whole-queue rejection the queue is empty: the server's count says how many went back
   a.queue.render(a.items, rowsOf(a.items, a.filter), a.at, a.failed);
   drawChips(a, a.total - reviewed);
   a.top.setProgress(a.at, a.total, reviewed);
-  a.endCleared.textContent = cleared ? tn('review.end_cleared', cleared) : '';
-  a.endCleared.hidden = !cleared;
+  a.endCleared.textContent = back ? tn('review.end_cleared', back) : '';
+  a.endCleared.hidden = !back;
   a.float.setPosition(a.at, a.total);
   showCounts(a);
 }
@@ -512,7 +513,9 @@ async function batch(a, kind) {
     if (!ok) return;
     const done = await api('POST', path, { json: body });
     if (done.skipped.length) toastError(new Error(tn('review.skipped', done.skipped.length)));
+    toast(tn(accept ? 'review.batch_accepted' : 'review.batch_rejected', plan.labels, { images: tn('review.n_images', plan.images) }), 'success');   // what was done, #3144
     await reloadQueue(a, a.scope);
+    if (!a.items.length && !accept) { a.sentBack = plan.images; drawQueue(a); }   // nothing waits: say how many went back to Not annotated
   } catch (err) {
     toastError(err);
   }
@@ -526,6 +529,7 @@ async function batch(a, kind) {
  */
 async function reloadQueue(a, scope) {
   const review = await loadReview(a.project.id, scope);
+  a.sentBack = 0;
   a.session = makeSession(a);
   a.float.setUndo(false, false);
   a.scope = scope;
@@ -540,7 +544,7 @@ async function reloadQueue(a, scope) {
   a.top.setScope(scope);
   refreshUnsent(a);
   refreshFacets(a);
-  if (!a.items.length) { a.loads += 1; a.bar.setLoaded(0, 0); a.labels = []; a.canvas.clear(); draw(a); drawQueue(a); a.end.hidden = false; return; }
+  if (!a.items.length) { a.loads += 1; a.bar.setLoaded(0, 0); a.labels = []; a.canvas.clear(); a.meta.replaceChildren(); draw(a); drawQueue(a); a.end.hidden = false; return; }   // no image left: its name goes too (#3144)
   loadRest(a);
   await go(a, 0);
 }
