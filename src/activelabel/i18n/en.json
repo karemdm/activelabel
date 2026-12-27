@@ -5059,7 +5059,7 @@
   "shapes.key_nudge_big": "Move the selected shape by 10 pixels",
   "shapes.key_resize": "Resize the selected box by 1 pixel from its bottom right corner (Shift: 10)",
   "shapes.key_aim": "Move the crosshair of keyboard drawing (Shift: 20 screen pixels)",
-  "shapes.key_click": "Show the crosshair, then click where it is (start or end a box, place a point, add a vertex)",
+  "shapes.key_click": "Show the crosshair (the arrows move it, Shift: faster), then click where it is: start or end a box, place a point, add a vertex",
   "shapes.key_close": "Close the polygon drawn from the keyboard",
   "shapes.key_draw_on": "Crosshair shown: the arrows move it, Enter clicks",
   "shapes.key_delete": "Delete the selected shape",

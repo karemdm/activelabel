@@ -165,14 +165,15 @@ export function drawBindings(s, raise) {
 export const AIM_LIST = '← ↑ → ↓';
 
 /**
- * The lines of the help for keyboard drawing, for the page's own scope: the keys work only with a drawing tool, but
- * the help lists them before one is picked (a scope above lists each of them once).
- * @returns {import('../../../shell/hotkeys.js').Binding[]} Bindings with no key, only listed.
+ * The line of the help for keyboard drawing, for the page's own scope: Enter works only with a drawing tool, but the
+ * help lists it before one is picked (the scope above lists it once). Its text names the arrows that move the
+ * crosshair; their own line shows only while a drawing tool is in use, since without one the arrows move the selected
+ * shape or go through the queue (#2792).
+ * @returns {import('../../../shell/hotkeys.js').Binding[]} A binding with no key, only listed.
  */
 export const drawHelp = () => [
-  { id: 'shapes.help_click', codes: [], label: 'Enter', description: () => t('shapes.key_click') },
-  { id: 'shapes.help_aim', codes: [], label: AIM_LIST, description: () => t('shapes.key_aim') },
-].map((b) => ({ ...b, handler: () => {} }));
+  { id: 'shapes.help_click', codes: [], label: 'Enter', description: () => t('shapes.key_click'), handler: () => {} },
+];
 
 /**
  * Makes the keyboard drawing of a canvas; its scope is active while a drawing tool is in use.

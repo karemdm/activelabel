@@ -138,6 +138,17 @@ test('#1423: Delete takes the selected label away and the class can be changed',
   assert.equal(editor.selected(), null);
 });
 
+test('Delete on a focused box: nothing is selected after it and the focus goes to the canvas, not to the box that takes the place', () => {
+  const { canvas, editor, selections } = make();
+  canvas.element.tabIndex = -1;
+  canvas.layers.labels.querySelector('[data-place="0"]').focus();
+  assert.equal(editor.remove(), true);
+  assert.equal(editor.selected(), null);
+  assert.equal(document.activeElement, canvas.element);
+  assert.equal(canvas.layers.labels.querySelector('[aria-pressed="true"]'), null, 'no box looks selected');
+  assert.equal(selections.at(-1), null);
+});
+
 test('#1423: read only, the boxes are drawn without focus or handles and the notice shows', () => {
   const { canvas, editor } = make();
   editor.select(0);

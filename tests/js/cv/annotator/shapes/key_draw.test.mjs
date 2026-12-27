@@ -85,9 +85,9 @@ test('#2059: the crosshair stays inside the image and goes away when the Select 
   keys.destroy();
 });
 
-test('#2059: the help lists Enter and the arrows of keyboard drawing before a tool is picked', () => {
+test('#2059 #2792: before a tool is picked the help lists Enter only; the arrows of keyboard drawing show with a drawing tool', () => {
   const lines = kd.drawHelp();
-  assert.deepEqual(lines.map((b) => b.label), ['Enter', kd.AIM_LIST]);
+  assert.deepEqual(lines.map((b) => b.label), ['Enter']);
   assert.ok(lines.every((b) => b.codes.length === 0));
 });
 

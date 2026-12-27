@@ -53,7 +53,7 @@ test('#2059: Ctrl + the arrows resize a box by 1 pixel (Shift: 10), only for an 
   const editor = { nudge() {}, resize: (x, y) => seen.push([x, y]), remove() {}, select() {} };
   const resizes = tools.shapeBindings(editor).filter((b) => b.id.startsWith('shapes.resize.'));
   assert.equal(resizes.length, 8);
-  assert.ok(resizes.every((b) => b.mod && b.label.startsWith('Ctrl + ')));
+  assert.ok(resizes.every((b) => b.mod && b.label.startsWith('Ctrl / ⌘ + ')));
   for (const b of resizes) b.handler();
   assert.deepEqual(seen.slice(0, 4), [[-1, 0], [-10, 0], [1, 0], [10, 0]]);
   assert.equal(tools.shapeBindings({ nudge() {}, remove() {}, select() {} }).some((b) => b.id.startsWith('shapes.resize.')), false);

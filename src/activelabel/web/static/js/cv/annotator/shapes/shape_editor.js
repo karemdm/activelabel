@@ -199,18 +199,33 @@ function reshape(s, how) {
 }
 
 /**
- * Takes the selected label away.
+ * Takes the selected label away; nothing is selected after it, as in Continuous Learning. A focus on the box goes to
+ * the canvas: kept on the layer, it would land on the box that takes the place and select it while the page is told
+ * that nothing is selected, so the keys of a selected shape would not follow it.
  * @param {object} s The state.
  * @returns {boolean} Whether a label was taken away.
  */
 function remove(s) {
   if (!s.editable || s.selected === null) return false;
   const place = s.selected;
+  leaveLayer(s);
   s.selected = null;
   change(s, withoutLabel(s.labels, place));
   render(s);
   s.onSelect(null);
   return true;
+}
+
+/**
+ * Moves a focus that is on a box of the layer to the canvas (or lets it go when the canvas takes none).
+ * @param {object} s The state.
+ */
+function leaveLayer(s) {
+  const layer = s.canvas.layer('labels');
+  const active = /** @type {HTMLElement|null} */ (layer?.ownerDocument.activeElement ?? null);
+  if (!layer || !active || !layer.contains(active)) return;
+  s.canvas.element.focus?.({ preventScroll: true });
+  if (layer.contains(layer.ownerDocument.activeElement)) active.blur();
 }
 
 /**
