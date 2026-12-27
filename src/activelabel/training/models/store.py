@@ -36,13 +36,11 @@ from activelabel.datasets.store import DatasetNotFound, DatasetStore
 from activelabel.training.catalog.public_models import get_public
 from activelabel.training.catalog.registry import get_model
 from activelabel.training.catalog.types import EXPORT_FORMATS
-from activelabel.training.models.own_files import FILES as OWN_FILE_NAMES
 from activelabel.training.runs.store import ENVIRONMENT_FILE, RunStore
 
 FORMATS = EXPORT_FORMATS
 EXPORT_FILES = {"onnx": "model.onnx", "torchscript": "model.torchscript"}
 WEIGHTS = "best.pt"
-OWN_FILES = frozenset(OWN_FILE_NAMES.values())  # what an own model's weights may be called in its folder
 
 _lock_for = folder_lock_registry()
 

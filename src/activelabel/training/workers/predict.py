@@ -40,7 +40,7 @@ gives one label per target with its ``value`` and ``model`` and no ``score``, #7
 then
 ``done`` (``{"images", "objects"}``), or ``error``. Instance and semantic segmentation models give
 every label a ``mask`` (``size`` and run-length ``counts`` of a binary mask of at most
-``MAX_MASK_SIDE`` pixels on its longer side, relative to the whole image): this process has no
+``tiles.MAX_MASK_SIDE`` pixels on its longer side, relative to the whole image): this process has no
 OpenCV, ActiveLabel turns the masks into polygons. Preprocessing is the one used to evaluate the
 model in training: the resize policy saved with the weights (``options.py``) brings the photo to the model's
 input size, with ImageNet normalization for classification and segmentation and values 0..1 for detection;
@@ -144,9 +144,6 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
     )
 
 KINDS = ("classification", "detection", "keypoints", "instance", "obb", "semantic", "regression")
-MAX_MASK_SIDE = tiles.MAX_MASK_SIDE
-#: Subsampling step that brings the longer side of a mask to at most ``MAX_MASK_SIDE`` (``tiles.mask_step``).
-mask_step = tiles.mask_step
 TILE_OVERLAP = 0.2  # overlap of the tiles when the run does not say (the option's default)
 
 
@@ -175,7 +172,7 @@ def tune_detector(model: Any, threshold: float, opts: dict[str, Any] | None = No
 
 
 def instance_masks(probabilities: Any, width: int, height: int, cut: float = MASK_THRESHOLD) -> list[Any]:
-    """Boolean masks (reduced to at most ``MAX_MASK_SIDE`` pixels) of the ``(N, 1, H, W)`` mask output.
+    """Boolean masks (reduced to at most ``tiles.MAX_MASK_SIDE`` pixels) of the ``(N, 1, H, W)`` mask output.
 
     Args:
         probabilities: Tensor of mask probabilities, shape ``(N, 1, H, W)``.
@@ -186,7 +183,7 @@ def instance_masks(probabilities: Any, width: int, height: int, cut: float = MAS
     Returns:
         One 2-D boolean array per detection.
     """
-    step = mask_step(width, height)
+    step = tiles.mask_step(width, height)
     return [m[::step, ::step] for m in (probabilities[:, 0] > cut).cpu().numpy()]
 
 
@@ -199,7 +196,7 @@ def semantic_logits(
     device: str,
     policy: str = fitting.LEGACY_RESIZE,
 ) -> Any:
-    """Per-pixel logits of an image, at most ``MAX_MASK_SIDE`` pixels wide.
+    """Per-pixel logits of an image, at most ``tiles.MAX_MASK_SIDE`` pixels wide.
 
     The image is resized to the training size by the resize policy, like in evaluation, and the logits are
     taken back to the (reduced) size of the photo, where the argmax is made (``own_decode.semantic_maps``;
@@ -218,7 +215,7 @@ def semantic_logits(
         The ``(1, classes, height, width)`` logits tensor on the (reduced) photo.
     """
     width, height = image.size
-    step = mask_step(width, height)
+    step = tiles.mask_step(width, height)
     small = fitting.fit_image(image, size, policy)
     array = (np.asarray(small, dtype="float32") / 255.0 - np.array(mean, dtype="float32")) / np.array(
         std, dtype="float32"
@@ -251,7 +248,7 @@ def detect(
     Returns:
         ``boxes`` (``[x1, y1, x2, y2]``), ``labels`` and ``scores`` lists, ``keypoints`` (per detection, its
         ``[x, y, confidence]`` points, or ``None``) and ``masks`` (boolean arrays of at most
-        ``MAX_MASK_SIDE`` pixels, or ``None``).
+        ``tiles.MAX_MASK_SIDE`` pixels, or ``None``).
     """
     width, height = image.size
     shown = fitting.fit_image(image, size, policy) if size else image
@@ -266,7 +263,7 @@ def detect(
         points = None if points is None else fitting.unfit_points(points, width, height, size, policy)
     if task == "instance":
         if size:
-            step = mask_step(width, height)
+            step = tiles.mask_step(width, height)
             grid = (-(-width // step), -(-height // step))
             back = fitting.unfit_map(out["masks"], width, height, size, policy, grid)
             masks = list((back[:, 0] > mask_threshold).cpu().numpy())

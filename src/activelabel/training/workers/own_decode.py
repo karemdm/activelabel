@@ -19,7 +19,6 @@ try:
     from activelabel.training.workers import tiles
 except ImportError:  # run as a script in the training environment: the sibling file
     import tiles  # type: ignore[no-redef]
-MASK_SIDE = 512  # longer side of a semantic map sent back (predict.MAX_MASK_SIDE)
 MASK_THRESHOLD = 0.5  # instance mask probability that counts as inside the object (predict.MASK_THRESHOLD)
 MAX_MASKED = 300  # a YOLO segmentation model keeps its best candidates (Ultralytics' max_det) for the masks
 CANDIDATE_IOU = 0.7  # Ultralytics' default NMS IoU: the raw candidates are merged with it before that cut
@@ -267,8 +266,8 @@ def yolo_masks(
         cut: probability from which a pixel is inside the object.
 
     Returns:
-        One 2-D boolean array per detection, the photo reduced to at most ``MASK_SIDE`` pixels on its
-        longer side (``tiles.mask_step``).
+        One 2-D boolean array per detection, the photo reduced to at most ``tiles.MAX_MASK_SIDE`` pixels
+        on its longer side (``tiles.mask_step``).
     """
     width, height = image_size
     size, policy = fit
@@ -341,14 +340,14 @@ def semantic_of(logits: Any, width: int, height: int, size: int, policy: str) ->
 
     Returns:
         ``classes_map`` (category position plus one; 0 where the input did not show the photo) and
-        ``confidence``, at most ``MASK_SIDE`` pixels on the longer side, with the ``logits`` on the photo and
-        the ``shown`` pixels they come from (see :func:`semantic_maps`).
+        ``confidence``, at most ``tiles.MAX_MASK_SIDE`` pixels on the longer side, with the ``logits`` on the
+        photo and the ``shown`` pixels they come from (see :func:`semantic_maps`).
     """
     if tuple(logits.shape[-2:]) != (size, size):
         logits = torch.nn.functional.interpolate(
             logits, size=(size, size), mode="bilinear", align_corners=False
         )
-    step = max(1, -(-max(width, height) // MASK_SIDE))
+    step = tiles.mask_step(width, height)
     grid = (-(-width // step), -(-height // step))
     back = fitting.unfit_map(logits.float(), width, height, size, policy, grid)
     shown = (

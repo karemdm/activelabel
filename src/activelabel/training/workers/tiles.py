@@ -31,7 +31,7 @@ import numpy as np
 TILE_KINDS = ("detection", "instance")
 #: Pixels from a side of its tile within which a box counts as cut by that side.
 EDGE = 2.0
-#: Longest side, in pixels, of the masks the workers send (``predict.MAX_MASK_SIDE``).
+#: Longest side, in pixels, of the masks the workers send.
 MAX_MASK_SIDE = 512
 
 Tile = tuple[int, int, int, int]
@@ -71,7 +71,7 @@ def tile_grid(width: int, height: int, size: int, overlap: float) -> list[Tile]:
 
 
 def mask_step(width: int, height: int) -> int:
-    """Subsampling step of a mask of an image of this size (as ``predict.mask_step``).
+    """Subsampling step that brings the longer side of a mask to :data:`MAX_MASK_SIDE`.
 
     Args:
         width: image width in pixels.

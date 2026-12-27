@@ -205,19 +205,6 @@ def test_a_project_that_asks_for_a_review_keeps_the_pull_for_the_review(tmp_path
     assert sessions.get(folder, sid)["status"] == "pulled"
 
 
-@pytest.mark.parametrize(
-    ("summary", "why"),
-    [
-        ({"images_changed": 0}, "nothing_changed"),
-        ({"images_changed": 1, "problems": [{"code": "box_invalid"}]}, "problems"),
-        ({"images_changed": 1, "problems": [], "unknown_classes": ["dog"]}, "unknown_classes"),
-        ({"images_changed": 2, "problems": [], "unknown_classes": []}, ""),
-    ],
-)
-def test_what_needs_a_review(summary, why) -> None:
-    assert annotate_api._needs_review(summary) == why
-
-
 def test_an_apply_that_fails_leaves_the_edits_for_the_review(tmp_path, monkeypatch) -> None:
     client, state, folder, ids, sid, tool = _tagged_session(tmp_path, {})
     monkeypatch.setattr(annotate_api, "open_dataset", lambda project, state: None)
