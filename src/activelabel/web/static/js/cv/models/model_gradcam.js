@@ -191,10 +191,14 @@ export function figure(projectId, image, stamp, show = null) {
 
 /**
  * Open the dialog of a model.
- * @param {{projectId: number, model: object, trigger?: HTMLElement, showImages?: (ids: string[]) => void, sizes?: {val?: number, test?: number}|null, onChange?: ((s: object|null) => void)|null}} args
- *   The project, the saved model, the button that opened the dialog (focused again when it closes), what
- *   opens images in the gallery, the images of each part of the model's version, when known, and what is told
- *   the state of the maps each time it changes (the model's row shows it after the dialog closes).
+ * @param {object} args What the dialog needs.
+ * @param {number} args.projectId The project.
+ * @param {object} args.model The saved model.
+ * @param {HTMLElement} [args.trigger] The button that opened the dialog (focused again when it closes).
+ * @param {(ids: string[]) => void} [args.showImages] What opens images in the gallery.
+ * @param {{val?: number, test?: number}|null} [args.sizes] The images of each part of the model's version, when known.
+ * @param {((s: object|null) => void)|null} [args.onChange] What is told the state of the maps each time it changes (the
+ *   model's row shows it after the dialog closes).
  * @returns {object} The state of the dialog (for the tests).
  */
 export function openGradcam({ projectId, model, trigger, showImages, sizes = null, onChange = null }) {

@@ -13,31 +13,61 @@ const MAX_RADIOS = 8;
 /** Longest variant name a radio group shows ("Ti/14 336" fits; longer names go in a select). */
 const MAX_RADIO_TEXT = 9;
 
-/** The architectures of a family, in catalog order. `models` are the catalogue's; returns their names. */
+/**
+ * The architectures of a family, in catalog order. `models` are the catalogue's; returns their names.
+ * @param {Record<string, any>[]} models The catalogue's models.
+ * @param {string} family The family.
+ * @returns {string[]} The names of the architectures.
+ */
 export const archsOf = (models, family) => [...new Set(models.filter((m) => m.family === family).map((m) => m.arch || m.label))];
 
-/** The models of one architecture of a family, in catalog order (smallest first in the catalog). */
+/**
+ * The models of one architecture of a family, in catalog order (smallest first in the catalog).
+ * @param {Record<string, any>[]} models The catalogue's models.
+ * @param {string} family The family.
+ * @param {string} arch The architecture.
+ * @returns {Record<string, any>[]} The models.
+ */
 export const variantsOf = (models, family, arch) => models.filter((m) => m.family === family && (m.arch || m.label) === arch);
 
-/** The name of a model inside its architecture: its variant, or nothing when the architecture has only it. */
+/**
+ * The name of a model inside its architecture: its variant, or nothing when the architecture has only it.
+ * @param {Record<string, any>} m The catalog model.
+ * @returns {string} The variant, or ''.
+ */
 const variantName = (m) => m.variant || '';
 
-/** Whether the variants of an architecture fit a radio group (few, with short names). */
+/**
+ * Whether the variants of an architecture fit a radio group (few, with short names).
+ * @param {Record<string, any>[]} list The models of one architecture.
+ * @returns {boolean} Whether to show them as radios.
+ */
 export const asRadios = (list) => list.length > 1 && list.length <= MAX_RADIOS && list.every((m) => m.variant && m.variant.length <= MAX_RADIO_TEXT);
 
 /** The sizes of Ultralytics and of the other families that name them so, smallest first. */
 export const SIZES = ['n', 's', 'm', 'l', 'x'];
 
-/** Whether a list of variants goes from the smallest network to the largest (then "faster ... more accurate" is
- *  true of it): at least three, named n/s/m/l/x in that order, or every one with a known size never smaller than
- *  the one before. */
+/**
+ * Whether a list of variants goes from the smallest network to the largest (then "faster ... more accurate" is
+ * true of it): at least three, named n/s/m/l/x in that order, or every one with a known size never smaller than
+ * the one before.
+ * @param {Record<string, any>[]} list The models of one architecture.
+ * @returns {boolean} Whether the list is ordered by size.
+ */
 export const ordered = (list) => list.length >= 3 && (
   list.every((m, i) => i === 0 || SIZES.indexOf(m.variant) > SIZES.indexOf(list[i - 1].variant)) && SIZES.includes(list[0].variant)
   || list.every((m, i) => m.params_m != null && (i === 0 || m.params_m >= list[i - 1].params_m)));
 
-/** The model a family proposes first: its default architecture (`defaultArch`, from the catalog) or its first
- *  one, in the size this computer suits (`size`, from /training/environment) when the architecture has it,
- *  else its first variant. Returns the model, or null when the family has none. */
+/**
+ * The model a family proposes first: its default architecture (`defaultArch`, from the catalog) or its first
+ * one, in the size this computer suits (`size`, from /training/environment) when the architecture has it,
+ * else its first variant. Returns the model, or null when the family has none.
+ * @param {Record<string, any>[]} models The catalogue's models.
+ * @param {string} family The family.
+ * @param {Record<string, string>} [defaultArch] The default architecture of each family.
+ * @param {string|number|null} [size] The size this computer suits.
+ * @returns {Record<string, any>|null} The model, or null.
+ */
 export function defaultModel(models, family, defaultArch = {}, size = null) {
   const archs = archsOf(models, family);
   if (!archs.length) return null;
@@ -46,15 +76,23 @@ export function defaultModel(models, family, defaultArch = {}, size = null) {
   return list.find((m) => size && m.variant === size) || list[0];
 }
 
-/** "25.9 M parameters · ~99 MB" (in the interface language), or '' when the catalog does not know the size. */
+/**
+ * "25.9 M parameters Â· ~99 MB" (in the interface language), or '' when the catalog does not know the size.
+ * @param {Record<string, any>} m The catalog model (`params_m`, `file_mb`).
+ * @returns {string} The facts.
+ */
 export function sizeFacts(m) {
   if (m.params_m == null) return '';
   return t('tr.size_facts', { params: nf1.format(m.params_m), mb: num(Math.round(m.file_mb)) });
 }
 
-/** The name of a catalog model on every screen, in one style whatever its family (#668): its architecture and
- *  its variant with a space ("ResNet 18", "EfficientNet B5", "YOLO26 m"); the catalog label only when the model
- *  has no architecture. torchvision and timm name the same networks differently ("ResNet-18", "ResNet 18"). */
+/**
+ * The name of a catalog model on every screen, in one style whatever its family (#668): its architecture and
+ * its variant with a space ("ResNet 18", "EfficientNet B5", "YOLO26 m"); the catalog label only when the model
+ * has no architecture. torchvision and timm name the same networks differently ("ResNet-18", "ResNet 18").
+ * @param {Record<string, any>} m The catalog model.
+ * @returns {string} The name.
+ */
 export const modelName = (m) => (m.arch ? [m.arch, m.variant].filter(Boolean).join(' ') : m.label || m.id);
 
 /** The name of a catalog model with its family, where runs and models of several families sit together: the
@@ -67,10 +105,18 @@ export const modelFullName = (m) => (m.family ? `${modelName(m)} (${tr(`tr.famil
  *  largest RegNets and EfficientNets. */
 const LARGE_ON_CPU_M = 100;
 
-/** Whether `m` is very large for training on the CPU. */
+/**
+ * Whether `m` is very large for training on the CPU.
+ * @param {Record<string, any>} m The catalog model (`params_m`).
+ * @returns {boolean} Whether it is.
+ */
 export const largeForCpu = (m) => m.params_m != null && m.params_m >= LARGE_ON_CPU_M;
 
-/** One line that names the chosen model: "Ultralytics YOLO26 m · Instance". */
+/**
+ * One line that names the chosen model: "Ultralytics YOLO26 m Â· Instance".
+ * @param {Record<string, any>} m The catalog model.
+ * @returns {string} The line.
+ */
 export function modelSummary(m) {
   const name = [tr(`tr.family.${m.family}`, m.family), m.arch || m.label, variantName(m)].filter(Boolean).join(' ');
   return `${name} · ${tr(`tr.kind.${m.task_kind}`, m.task_kind)}`;
@@ -95,10 +141,19 @@ export function modelSummary(m) {
  * @property {(() => any)|null} nowFn The model chosen (set once the picker exists).
  */
 
-/** The architecture and variant fields of the new-run dialog. `models` are the catalogue's for this project,
- *  `family` and `model` the starting choice; `onChange(model, sizeOnly)` is called when the person picks another
- *  model (`sizeOnly` when only the variant changed, inside the same architecture). Returns
- *  `{archField, variantField, summary, setFamily(family, model), setSuggested(size), get()}`. */
+/**
+ * The architecture and variant fields of the new-run dialog. `models` are the catalogue's for this project,
+ * `family` and `model` the starting choice; `onChange(model, sizeOnly)` is called when the person picks another
+ * model (`sizeOnly` when only the variant changed, inside the same architecture). Returns
+ * `{archField, variantField, summary, setFamily(family, model), setSuggested(size), get()}`.
+ * @param {object} options What the picker starts from.
+ * @param {any[]} options.models The catalogue's models for this project.
+ * @param {string} options.family The family it starts with.
+ * @param {string} options.model The id of the model it starts with.
+ * @param {(model: any, sizeOnly: boolean) => void} options.onChange Called when the person picks another model.
+ * @returns {{archField: HTMLElement, variantField: HTMLElement, summary: HTMLElement, setFamily: (f: string, m: Record<string, any>) => void, setSuggested: (size: *, untouched?: boolean) => void, get: () => any}}
+ *   The fields to put in the dialog and how to change or read the choice.
+ */
 export function modelPicker({ models, family, model, onChange }) {
   const archSel = el('select', { id: 'tr-arch', class: 'tr-select', 'aria-describedby': 'tr-model-summary' });
   const archLabel = el('label', { for: 'tr-arch' });
@@ -117,9 +172,17 @@ export function modelPicker({ models, family, model, onChange }) {
     archField: picker.archField,
     variantField: picker.variantField,
     summary: picker.summary,
-    /** Shows another family, at `model` (its default). */
+    /**
+     * Shows another family, at `model` (its default).
+     * @param {string} f The family.
+     * @param {Record<string, any>} m The model to show.
+     */
     setFamily(f, m) { picker.st.family = f; picker.st.model = m.id; drawArchs(picker); draw(picker); },
-    /** The size this computer suits (n, s or m); proposes it when the person has not changed the model yet. */
+    /**
+     * The size this computer suits (n, s or m); proposes it when the person has not changed the model yet.
+     * @param {*} size The size suggested (n, s, m...), or null.
+     * @param {boolean} [untouched] Whether the person has not changed the model yet.
+     */
     setSuggested(size, untouched) {
       picker.st.suggested = size;
       const m = now(picker);
@@ -147,6 +210,7 @@ function archChosen(picker) {
  * The model chosen.
  *
  * @param {PickerState} picker The picker's state.
+ * @returns {Record<string, any>|undefined} The model.
  */
 function now(picker) {
   return picker.models.find((m) => m.id === picker.st.model);
@@ -155,6 +219,7 @@ function now(picker) {
  * Chooses a model of the same family: draws the picker and tells `onChange` (`sizeOnly` when the architecture is the same).
  *
  * @param {PickerState} picker The picker's state.
+ * @param {string} id The id of the model.
  */
 function pick(picker, id) {
   const before = now(picker);
