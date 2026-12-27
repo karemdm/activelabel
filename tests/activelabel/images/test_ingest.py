@@ -3,7 +3,7 @@ import os
 import re
 import threading
 import zipfile
-from functools import partial
+from functools import partial, partialmethod
 from pathlib import Path
 
 import numpy as np
@@ -533,3 +533,37 @@ def test_a_corrupt_annotation_entry_is_rejected_not_fatal(manifest, tmp_path):
     report = ingest_files(manifest, [("s.zip", io.BytesIO(bytes(raw)))])
     assert report.added == 1
     assert report.rejected == [{"name": "set/labels.json", "reason": "corrupt"}]
+
+
+def _counting_open(path, opened, real, *args, **kwargs):
+    opened.append(path.name)
+    return real(path, *args, **kwargs)
+
+
+def test_a_small_image_is_checked_in_memory_and_written_once(manifest, tmp_path, monkeypatch):
+    """#3140: a file opened costs milliseconds on Windows: a small one is opened to read and write only."""
+    root = tmp_path / "root"
+    make_image(root / "set" / "a.jpg", seed=1)
+    opened = []
+    monkeypatch.setattr(Path, "open", partialmethod(_counting_open, opened, Path.open))
+    report = ingest_folder(manifest, root / "set", root)
+    record = manifest.all()[0]
+    assert report.added == 1 and opened.count("a.jpg") == 1 and opened.count(Path(record.file).name) == 1
+    assert not [n for n in opened if n.endswith(".part")]  # no temporary file
+
+
+def test_a_larger_image_still_goes_through_a_temporary_file(manifest, tmp_path, monkeypatch):
+    monkeypatch.setattr("activelabel.images.ingest.IN_MEMORY_BYTES", 100)
+    monkeypatch.setattr("activelabel.images.ingest.CHUNK", 64)
+    data = _bytes(tmp_path, "big.png", seed=3, fmt="PNG")
+    corrupt = data[:200]  # also larger than the allowance, and unreadable
+    report = ingest_files(manifest, [("big.png", io.BytesIO(data)), ("bad.png", io.BytesIO(corrupt))])
+    assert report.added == 1 and report.rejected == [{"name": "bad.png", "reason": "corrupt"}]
+    assert manifest.file_path(manifest.all()[0]).read_bytes() == data
+    assert not list((manifest.project_dir / "images").glob(".*"))
+
+
+def test_a_small_unreadable_image_leaves_no_file(manifest, tmp_path):
+    report = ingest_files(manifest, [("bad.jpg", io.BytesIO(b"\xff\xd8 not really a jpeg"))])
+    assert report.rejected == [{"name": "bad.jpg", "reason": "corrupt"}]
+    assert not list((manifest.project_dir / "images").iterdir())

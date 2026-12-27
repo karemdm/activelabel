@@ -2,13 +2,15 @@
 
 Every image is read fully with Pillow before it is stored; unreadable files are rejected.
 Images are stored by content (id = first 16 hex digits of the SHA-256), without re-encoding.
-Files are streamed to disk, so memory stays low whatever the size of the upload.
+A small file (up to ``IN_MEMORY_BYTES``, every photo of a usual dataset) is checked in memory and written once
+under its final name; a larger one is streamed to a temporary file, so memory stays low whatever its size.
 """
 
 from __future__ import annotations
 
 import contextlib
 import hashlib
+import io
 import os
 import re
 import shutil
@@ -46,6 +48,10 @@ MAX_ZIP_BYTES = 20 * 1024**3
 MAX_ZIP_ENTRIES = 100_000
 MAX_EXAMPLES = 200
 CHUNK = 1024 * 1024
+#: Files up to this size are read into memory, checked there and written once: on Windows each file opened
+#: costs milliseconds (the antivirus scans it), and a temporary file opened, renamed and Pillow opening it
+#: twice made four opens per image instead of two (#3140: 12 images/s on a busy machine, 75% of it opening).
+IN_MEMORY_BYTES = 16 * 1024 * 1024
 ORIENTATION_TAG = 0x0112
 # Pillow format -> extension the file is stored with (the content decides, not the name)
 FORMAT_EXTENSIONS = {
@@ -213,13 +219,13 @@ def _is_hidden(name: str) -> bool:
     return any(p.startswith(".") or p == "__MACOSX" for p in parts) or parts[-1].lower() in IGNORED_NAMES
 
 
-def read_image(path: Path) -> tuple[int, int, str]:
+def read_image(path: Path | IO[bytes]) -> tuple[int, int, str]:
     """Check a file with Pillow and return its displayed (EXIF-oriented) width and height and its extension.
 
     The extension comes from the content (a PNG sent as ``photo.jpg`` is stored as ``.png``).
 
     Args:
-        path: the file to check.
+        path: the file to check, or its content in a seekable binary stream (read from the start).
 
     Returns:
         The width, the height and the extension (with the dot) of the real format.
@@ -229,8 +235,10 @@ def read_image(path: Path) -> tuple[int, int, str]:
             reason: ``corrupt``, ``too_large``, ``unsupported``, ``high_bit_depth``, ``too_small``).
     """
     try:
+        _rewind(path)
         with Image.open(path) as probe:
             probe.verify()
+        _rewind(path)
         with Image.open(path) as image:
             image.load()
             width, height = image.size
@@ -250,6 +258,31 @@ def read_image(path: Path) -> tuple[int, int, str]:
     if min(width, height) < MIN_SIDE:
         raise ValueError("too_small")
     return width, height, extension
+
+
+def _rewind(source: Path | IO[bytes]) -> None:
+    """Go back to the start of a stream (a path is left as it is).
+
+    Args:
+        source: a path or a seekable stream.
+    """
+    if not isinstance(source, Path):
+        source.seek(0)
+
+
+def _write_new(path: Path, data: bytes) -> None:
+    """Write an image under its final name; a failed write leaves no part of it.
+
+    Args:
+        path: the file (not in the manifest yet, so nobody reads it meanwhile).
+        data: its content.
+    """
+    try:
+        with path.open("wb") as out:
+            out.write(data)
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
 
 
 class _Ingester:
@@ -379,16 +412,8 @@ class _Ingester:
             _ZipTooLarge: more than ``limit`` bytes.
         """
         tmp = self.images_dir / f".{uuid.uuid4().hex}.part"
-        size = 0
         try:
-            digest = hashlib.sha256()
-            with tmp.open("wb") as out:
-                while chunk := stream.read(CHUNK):
-                    size += len(chunk)
-                    if limit is not None and size > limit:
-                        raise _ZipTooLarge
-                    digest.update(chunk)
-                    out.write(chunk)
+            data, size, digest = self._receive(stream, limit, tmp)
             if size == 0:
                 self.reject(name, "empty")
                 return 0
@@ -401,13 +426,16 @@ class _Ingester:
                 self.aliases.setdefault(image_id, []).append(name)
                 return size
             try:
-                width, height, ext = read_image(tmp)
+                width, height, ext = read_image(tmp if data is None else io.BytesIO(data))
             except ValueError as exc:
                 self.last_id = None
                 self.reject(name, str(exc))
                 return size
             relative = f"images/{image_id}{ext}"
-            os.replace(tmp, self.manifest.project_dir / relative)
+            if data is None:
+                os.replace(tmp, self.manifest.project_dir / relative)
+            else:
+                _write_new(self.manifest.project_dir / relative, data)
             self.known.add(image_id)
             self.names[image_id] = name
             self.pending.append(
@@ -420,6 +448,44 @@ class _Ingester:
             return size
         finally:
             tmp.unlink(missing_ok=True)
+
+    @staticmethod
+    def _receive(stream: IO[bytes], limit: int | None, tmp: Path) -> tuple[bytes | None, int, Any]:
+        """Read a file and hash it: in memory up to ``IN_MEMORY_BYTES``, streamed to ``tmp`` beyond that.
+
+        Args:
+            stream: its content.
+            limit: most bytes to read; None for no limit.
+            tmp: where a large file goes (not created for a small one).
+
+        Returns:
+            ``(content, size, sha256)``: the content is None when it went to ``tmp``.
+
+        Raises:
+            _ZipTooLarge: more than ``limit`` bytes.
+        """
+        digest = hashlib.sha256()
+        held = bytearray()
+        size = 0
+        out: IO[bytes] | None = None
+        try:
+            while chunk := stream.read(CHUNK):
+                size += len(chunk)
+                if limit is not None and size > limit:
+                    raise _ZipTooLarge
+                digest.update(chunk)
+                if out is None and size <= IN_MEMORY_BYTES:
+                    held += chunk
+                    continue
+                if out is None:  # too large to hold: what was read so far goes to the file first
+                    out = tmp.open("wb")
+                    out.write(held)
+                    held = bytearray()
+                out.write(chunk)
+        finally:
+            if out is not None:
+                out.close()
+        return (None if out is not None else bytes(held)), size, digest
 
     def _expand_zip(self, archive_name: str, stream: BinaryIO) -> None:
         """Store the images of an uploaded archive.
