@@ -81,7 +81,10 @@ function leaveOnFreeEscape(root, button, event, doc) {
 /**
  * Wires the button: a click toggles, the browser leaving its full screen (its own Esc or F11) shows the bar again,
  * and a free Esc leaves.
- * @param {{root: HTMLElement, button: HTMLElement, doc?: Document}} o The annotator root, the button and the document.
+ * @param {object} o The annotator root, the button and the document.
+ * @param {HTMLElement} o.root The annotator root, the element that goes full screen.
+ * @param {HTMLElement} o.button The button that toggles it.
+ * @param {Document} [o.doc] The document (default: the page's).
  * @returns {() => void} What the key F does: enter or leave.
  */
 export function mountFullscreen({ root, button, doc = document }) {

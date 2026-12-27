@@ -375,7 +375,10 @@ export function conflictNotice(onReload) {
 /**
  * Asks what stays when a save was refused because the image changed somewhere else (#1668): the labels saved now or
  * the ones of this screen. Closing it any other way (Esc, its X) keeps the saved ones, as nothing is overwritten.
- * @param {{name: string, saved: number, mine: number}} o The image and how many labels each side has.
+ * @param {object} o The image and how many labels each side has.
+ * @param {string} o.name The name of the image.
+ * @param {number} o.saved How many labels were saved by the other change.
+ * @param {number} o.mine How many labels this screen has.
  * @returns {Promise<'saved'|'mine'>} The choice.
  */
 export function conflictDialog({ name, saved, mine }) {
