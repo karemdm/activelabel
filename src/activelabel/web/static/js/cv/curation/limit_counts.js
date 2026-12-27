@@ -19,7 +19,7 @@ export function limitField(k, v) {
 }
 
 /**
- * Put a count line under every limit field of the form and keep it up to date.
+ * Put a count line under every limit field, inside it of the form and keep it up to date.
  * @param {HTMLFormElement} form The thresholds form (its inputs are named after the limits).
  * @param {number} projectId The project.
  * @param {number|null} [task] Count only the images of this task (#2422).
@@ -34,7 +34,7 @@ export function mountLimitCounts(form, projectId, task = null) {
     const field = input && input.closest('.field');
     if (!field) continue;
     const line = el('p', { class: 'muted th-count', 'data-limit-count': name, 'aria-live': 'polite' });
-    field.after(line);
+    field.append(line); /* inside the field: in the grid of the other limits a line of its own would take a cell (#2949) */
     lines.set(name, line);
   }
   if (!lines.size) return;
