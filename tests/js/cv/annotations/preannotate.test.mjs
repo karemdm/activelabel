@@ -118,14 +118,14 @@ test('the model list is short and the result of the chosen model is said under i
   pre.node.remove();
 });
 
-test('#2489: a model with a poor test result says the warning, with its result, in place of the plain result', async () => {
-  setMessages({ 'md.current': 'Current', 'pre.model_result': 'Result of this model: {metric} {value}', 'tr.metric.map50_95': 'mAP50-95', 'quality.weak': 'Low test result ({metric} {value})' }, 'en');
+test('#2489: a model with a poor validation result says the warning, with its result, in place of the plain result', async () => {
+  setMessages({ 'md.current': 'Current', 'pre.model_result': 'Result of this model: {metric} {value}', 'tr.metric.map50_95': 'mAP50-95', 'quality.weak': 'Low validation result ({metric} {value})' }, 'en');
   const model = { number: 1, supported: true, current: true, label: 'YOLO26n', kind: 'detection', metric: 'map50_95', value: 0.12, options: [], classes: [] };
   const pre = preannotateBlock({ projectId: 5 }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {} });
   document.body.appendChild(pre.node);
   await withApi({ models: [model], runs: [] }, () => pre.load());
   assert.equal(pre.node.querySelector('#pre-model-detail'), null, 'the result is said once');
-  assert.equal(pre.node.querySelector('#pre-model-quality').textContent, 'Low test result (mAP50-95 0.120)');
+  assert.equal(pre.node.querySelector('#pre-model-quality').textContent, 'Low validation result (mAP50-95 0.120)');
   assert.match(pre.node.querySelector('#pre-model').getAttribute('aria-describedby'), /pre-model-quality/);
   pre.node.remove();
 });

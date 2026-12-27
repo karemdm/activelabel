@@ -1,5 +1,5 @@
 // @ts-check
-/* Whether the test result of a model is too poor to trust its pre-annotations (#2489). */
+/* Whether the validation result of a model is too poor to trust its pre-annotations (#2489). */
 import { fmtMetric, t } from '../../shell/i18n.js';
 import { metricName } from './names.js';
 
@@ -10,9 +10,9 @@ export const LOWER_IS_BETTER = ['loss', 'mae', 'rmse', 'mae_norm', 'rmse_norm'];
 export const WEAK_BELOW = 0.3;
 
 /**
- * Says whether a model's test result is poor or missing.
- * @param {{metric?: string|null, value?: number|null}|null|undefined} model The model card (`metric`: its selection metric, `value`: the result on the test images).
- * @returns {'weak'|'unknown'|null} `weak` under the limit, `unknown` when the model has no test result, null when it is fine (or an error metric, which has no fixed limit).
+ * Says whether a model's validation result is poor or missing.
+ * @param {{metric?: string|null, value?: number|null}|null|undefined} model The model card (`metric`: its selection metric, `value`: its result on the validation images, as the Validation column of Models).
+ * @returns {'weak'|'unknown'|null} `weak` under the limit, `unknown` when the model has no validation result, null when it is fine (or an error metric, which has no fixed limit).
  */
 export function modelQuality(model) {
   if (!model) return null;
@@ -22,7 +22,7 @@ export function modelQuality(model) {
 }
 
 /**
- * The one-line warning for a model whose test result is poor or missing, with the result shown.
+ * The one-line warning for a model whose validation result is poor or missing, with the result shown.
  * @param {{metric?: string|null, value?: number|null}|null|undefined} model The model card.
  * @param {string} [name] The name of the model (`Model 2`), said when several are warned about.
  * @returns {string} The sentence, or '' when there is nothing to warn about.

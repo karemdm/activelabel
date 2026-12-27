@@ -67,7 +67,7 @@ def _origins(state: AppState, project_id: int, models: list[str]) -> dict[str, d
     Returns:
         ``{model: {number, arch, version, metric, value}}`` for the saved models of the queue (``arch``:
         the name of its network as the model lists show it; ``version``: the dataset version it was trained
-        on, None when the card does not say; ``metric`` and ``value``: the test result of the card, None
+        on, None when the card does not say; ``metric`` and ``value``: the validation result of the card, None
         when it has none); a model that was deleted is left out.
     """
     out: dict[str, dict[str, Any]] = {}
