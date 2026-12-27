@@ -1,7 +1,7 @@
 import pytest
 
 from activelabel.core.errors import CodedError
-from activelabel.images import query
+from activelabel.images import curation_record, query
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.labels.model import AnnotationSet, Label
 from activelabel.labels.tasks import Task
@@ -65,3 +65,11 @@ def test_sort_by_date_added_goes_both_ways():
     old.added, new.added = "2026-01-01", "2026-02-01"
     assert [r.id for r in query.sort_records([new, old], "added", {}, {})] == ["old", "new"]
     assert [r.id for r in query.sort_records([old, new], "added_desc", {}, {})] == ["new", "old"]
+
+
+def test_a_card_kept_in_curation_lists_its_kept_problems_apart(tmp_path):
+    """#2939: an image kept as it is still showed "Blurry" on its card, as if it were still a problem."""
+    curation_record.save_reviewed(tmp_path, {"kept": ["blurry"]})
+    page = [_record("kept", issues=["blurry", "dark"]), _record("other", issues=["blurry"])]
+    items = query.page_items(tmp_path, Manifest(tmp_path), page, None, query.Ranks({}, {}), {})
+    assert [(i["issues"], i.get("kept")) for i in items] == [(["dark"], ["blurry"]), (["blurry"], None)]
