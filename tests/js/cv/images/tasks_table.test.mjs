@@ -61,6 +61,16 @@ test('tasksTable: a row has the name, the numbers and the progress; the name fil
   assert.ok(env.expanded.has('t1'));
 });
 
+test('tasksTable: a task CVAT no longer has wears a "Deleted in CVAT" badge, one whose project is gone too', () => {
+  const { env } = envOf();
+  const badge = (cvat) => rowOf(tasksTable([task({ cvat })], env)).querySelector('.state-removed');
+  assert.equal(badge('removed_remote').textContent, en['tasks.removed_badge']);
+  assert.equal(badge('removed_remote').title, en['tasks.cvat_removed_remote']);
+  assert.equal(badge('remote_gone').title, en['tasks.cvat_remote_gone']);
+  assert.equal(badge('ready'), null);
+  assert.equal(badge(undefined), null);
+});
+
 test('tasksTable: the menu of the row has the tools, Rename and Delete, and they call the step', () => {
   const { env, calls } = envOf({ openItems: () => [{ label: 'Open in X', onclick: () => calls.push(['tool']) }] });
   const table = tasksTable([task()], env);

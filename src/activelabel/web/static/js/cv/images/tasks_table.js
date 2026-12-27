@@ -141,6 +141,17 @@ function stateBadge(rj) {
 }
 
 /**
+ * The badge of a task CVAT no longer has (deleted there, or its whole project deleted): the row says it at a glance,
+ * the menu says what to do.
+ * @param {Record<string, any>} task The task (`cvat`).
+ * @returns {HTMLElement|null} The badge, or null for any other task.
+ */
+function removedBadge(task) {
+  return task.cvat === 'removed_remote' || task.cvat === 'remote_gone'
+    ? el('span', { class: 'job-state state-removed', title: t(task.cvat === 'remote_gone' ? 'tasks.cvat_remote_gone' : 'tasks.cvat_removed_remote') }, t('tasks.removed_badge')) : null;
+}
+
+/**
  * Who works on a job and at which stage, as text ('' when CVAT says nothing).
  * @param {Record<string, any>|null|undefined} rj The job as CVAT reports it (`stage`, `assignee`).
  * @returns {string} The text.
@@ -267,6 +278,7 @@ function nameCell(task, env, cid, filtered, open, room) {
     jobCount(task) > 1 && !renaming ? toggleButton(task, env, cid, open) : room ? el('span', { class: 'task-toggle-spacer', 'aria-hidden': 'true' }) : null,   // the room of the arrow, so every name starts at the same place
     taskTitle(task, env, cid, filtered, src),
     singleJobState(task),
+    removedBadge(task),
     task.incomplete ? el('span', { class: 'task-incomplete', title: t('tasks.incomplete_help'), role: 'img', 'aria-label': t('tasks.incomplete') }, icon('error', 14)) : null);
 }
 

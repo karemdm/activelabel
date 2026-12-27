@@ -242,7 +242,7 @@ table.dt tr.dt-sub td:first-child { max-width: 28rem; }
 .job-state { flex: none; padding: 0.1rem var(--space-2); border-radius: var(--radius-full); font-size: var(--text-xs); font-weight: 600; white-space: nowrap; background: var(--bg-sunken); color: var(--text-secondary); border: 1px solid var(--border-default); }
 .job-state.state-in_progress { color: var(--text-primary); border-color: var(--text-secondary); }
 .job-state.state-completed { color: var(--success-text); border-color: var(--success-text); }
-.job-state.state-rejected { color: var(--danger-text); border-color: var(--danger-text); }
+.job-state.state-rejected, .job-state.state-removed { color: var(--danger-text); border-color: var(--danger-text); }
 
 /* new task dialog: video tab */
 .nt-modes { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; width: fit-content; margin-bottom: var(--space-4); }

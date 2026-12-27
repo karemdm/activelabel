@@ -294,8 +294,14 @@ function missingPrerequisite(block) {
  *  @param {NextImagesState} block */
 function prerequisiteNode(block) {
   return el('div', { class: 'al-missing', id: 'al-missing' },
-    el('p', null, t(needsTraining(block) ? 'al.missing_train' : 'al.missing')),
+    el('p', null, missingText(block)),
     el('div', { class: 'pre-actions' }, ...prerequisiteButtons(block)));
+}
+/** What is missing, as a sentence: the way to rank the images; "to begin, annotate some yourself" only while none is annotated (#3041).
+ *  @param {NextImagesState} block */
+function missingText(block) {
+  if (needsTraining(block)) return t('al.missing_train');
+  return t(block.data.annotated > 0 ? 'al.missing_annotated' : 'al.missing');
 }
 /** A regression project that has no trained model yet: there is no public model to pre-annotate with, so the way
  *  to rank by uncertainty is to train one first (#2358).
@@ -464,7 +470,7 @@ function draw(block) {
   if (!block.data) { fill(block.node, el('p', { class: 'muted' }, t('common.loading'))); return; }
   if (missingPrerequisite(block) && !block.data.review && !(block.data.rounds || []).length) {
     /* the one empty state of the tab: what is missing and the way there, the primary button in view (#2084) */
-    fill(block.node, emptyState('target', { title: t('al.title'), text: t(needsTraining(block) ? 'al.missing_train' : 'al.missing'), level: 3 }, ...prerequisiteButtons(block), annotateYourself(block)), block.live);
+    fill(block.node, emptyState('target', { title: t('al.title'), text: missingText(block), level: 3 }, ...prerequisiteButtons(block), annotateYourself(block)), block.live);
     return;
   }
   /* each part of the tab is a card, as the steps' other blocks: the texts and buttons do not float on the page (#2636) */
