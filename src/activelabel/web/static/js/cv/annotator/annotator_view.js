@@ -338,8 +338,9 @@ function editButtons(edit) {
  * @param {{picker: HTMLElement, advance?: boolean, onAdvance?: (on: boolean) => void,
  *   shapes?: {element: HTMLElement, count: () => number}}} o The picker element, the choice (no choice without
  *   `onAdvance`) and the shape list.
- * @returns {{element: HTMLElement, setInfo: (rows: Array<[string, string]>) => void, refresh: () => void}} The panel,
- *   its Info update and `refresh` (the count of the Shapes tab).
+ * @returns {{element: HTMLElement, setInfo: (rows: Array<[string, string]>) => void, refresh: () => void,
+ *   showClasses: () => void}} The panel, its Info update, `refresh` (the count of the Shapes tab) and `showClasses`
+ *   (opens the Classes tab for the screen, as / does before it puts the focus on the search).
  */
 export function sidePanel(o) {
   const box = el('input', { type: 'checkbox', id: 'annot-advance', checked: Boolean(o.advance), onchange: () => { o.onAdvance?.(box.checked); box.blur(); } });
@@ -358,6 +359,7 @@ export function sidePanel(o) {
     element,
     setInfo(rows) { fill(info, ...rows.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)])); },
     refresh: () => tabs.refresh(),
+    showClasses: () => tabs.select('classes'),
   };
 }
 
