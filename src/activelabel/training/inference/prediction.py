@@ -20,7 +20,7 @@ from typing import Any
 from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING, UNFINISHED
 from activelabel.core.storage import RUN_CONFIG_FILE, RUN_SPEC_FILE, now
 from activelabel.images.manifest import Manifest
-from activelabel.jobs.jobs import Cancelled, Progress
+from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure
 from activelabel.labels.model import Label, load_annotations_readonly
 from activelabel.preannotate import marks, signals
 from activelabel.preannotate import options as preannotate_options
@@ -318,7 +318,7 @@ class Predictions(ProcessRunner):
         The labels are written in chunks while the model goes (:class:`ChunkWriter`, #1810); a cancel or a
         failure writes the waiting chunk first. Nothing more is written once the project's type or classes
         changed. The outcome (done with counts, canceled or failed with a readable error, with the counts of
-        what was written) is written on the pre-annotation run.
+        what was written) is written on the run; a cancel or a failure ends the job the same way.
 
         Args:
             project_id: id of the project.
@@ -393,7 +393,8 @@ class Predictions(ProcessRunner):
                 weights_cache.remember_model(weights_cache.workspace_of(tmp), key)
         except Cancelled:
             _keep_written(runs, number, events, CANCELLED)
-        except ModelNotFound:
+            raise  # the job ends canceled too, so Activity does not list it as done (#3098)
+        except ModelNotFound as exc:
             runs.update(
                 number,
                 status=FAILED,
@@ -402,7 +403,8 @@ class Predictions(ProcessRunner):
                 finished=now(),
                 phase="",
             )
-        except FileNotFoundError:
+            raise RecordedFailure from exc
+        except FileNotFoundError as exc:
             message = "A file of this model is missing (best.pt): save the training run as a model again."
             runs.update(
                 number,
@@ -412,11 +414,13 @@ class Predictions(ProcessRunner):
                 finished=now(),
                 phase="",
             )
+            raise RecordedFailure from exc
         except Exception as exc:  # noqa: BLE001 - shown to the person
             error = str(exc) or type(exc).__name__
             _keep_written(
                 runs, number, events, FAILED, error, getattr(exc, "code", ""), getattr(exc, "params", {})
             )
+            raise RecordedFailure from exc
         finally:
             with self._lock:
                 self._pre_jobs.pop((project_id, number), None)
