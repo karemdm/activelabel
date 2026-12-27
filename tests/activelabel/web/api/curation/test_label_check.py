@@ -256,6 +256,22 @@ def test_a_kept_or_accepted_label_leaves_the_list_and_the_count(client):
     )
 
 
+def test_a_kept_label_is_listed_apart_and_comes_back_to_the_list_and_the_count(client):
+    """The way back from Keep once its toast is gone, and the count of the check follows the list."""
+    test_client, state = client
+    ids = state.manifest(1).ids()
+    checked(state, {i: {"mistakenness": 0.8} for i in ids[:3]}, checked=8)
+    assert test_client.get(URL).json()["suspects"] == 3
+    assert test_client.post(f"{URL}/keep", json={"ids": [ids[0]]}).json() == {"kept": 1}
+    assert test_client.get(URL).json()["suspects"] == 2 == test_client.get(f"{URL}/suspects").json()["all"]
+    held = test_client.get(f"{URL}/suspects", params={"kept": True}).json()
+    assert [r["id"] for r in held["items"]] == [ids[0]] and held["all"] == held["kept"] == 1
+    assert test_client.get(f"{URL}/suspects").json()["kept"] == 1
+    assert test_client.post(f"{URL}/keep", json={"ids": [ids[0]], "kept": False}).json() == {"kept": 0}
+    assert test_client.get(URL).json()["suspects"] == 3
+    assert test_client.get(f"{URL}/suspects", params={"kept": True}).json()["items"] == []
+
+
 def test_every_suggestion_of_the_list_shown_is_accepted_at_once_and_undone_at_once(client):
     """#2305: 1,524 suspects could only be accepted one by one."""
     test_client, state = client
