@@ -53,7 +53,11 @@ test('a classifier has no confidence field; a detector has one', async () => {
   cls.dlg.close();
   const det = mod.openBatchPredict({ projectId: 1, model: { number: 3, task_kind: 'detection' } });
   assert.ok(det.dlg.querySelector('#bp-confidence'));
+  assert.equal(det.confidence.placeholder, "the model's suggestion", 'a model without a suggestion says only that');
   det.dlg.close();
+  const tuned = mod.openBatchPredict({ projectId: 1, model: { number: 4, task_kind: 'detection', suggested_threshold: 0.1234 } });
+  assert.equal(tuned.confidence.placeholder, "the model's suggestion: 0.123", 'the value an empty field uses is shown');
+  tuned.dlg.close();
   await settle();
   assert.equal(document.querySelector('dialog'), null);
 });
