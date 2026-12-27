@@ -18,10 +18,18 @@ import { closeToast, toast, toastError } from '../../shell/toast.js';
 /** Rows per page. */
 export const PAGE_SIZE = 50;
 
-/** The score of a row as a percentage ("87.5%"). */
+/**
+ * The score of a row as a percentage ("87.5%").
+ * @param {number|string} score The score, from 0 to 1.
+ * @returns {string} The text.
+ */
 export const scoreText = (score) => `${nf1.format((Number(score) || 0) * 100)}%`;
 
-/** The labels of a row now, joined; a dash for an image without one. */
+/**
+ * The labels of a row now, joined; a dash for an image without one.
+ * @param {string[]|null|undefined} labels The labels of the image.
+ * @returns {string} The text.
+ */
 export const labelsText = (labels) => (labels && labels.length ? [...new Set(labels)].join(', ') : '—');
 
 /** How long the toast with "Undo" stays (ms). */
@@ -40,7 +48,11 @@ export function pageQuery(view) {
   return q.toString();
 }
 
-/** The text of one level of the lowest-score picker: "All (1,524)" or "≥ 90% (37)". @param {[number, number]} level */
+/**
+ * The text of one level of the lowest-score picker: "All (1,524)" or "≥ 90% (37)".
+ * @param {[number, number]} level The lowest score of the level and how many rows it keeps.
+ * @returns {string} The text of the option.
+ */
 export function levelText([score, count]) {
   return score > 0 ? t('lcs.level', { score: scoreText(score), n: num(count) }) : t('lcs.level_all', { n: num(count) });
 }
@@ -65,7 +77,12 @@ function changed(s) {
   if (s.onChange) s.onChange();
 }
 
-/** "Accept": the image gets the suggested class in place of its labels. @param {SuspectsList} s The list. */
+/**
+ * "Accept": the image gets the suggested class in place of its labels.
+ * @param {SuspectsList} s The list.
+ * @param {*} row The row (id, name, suggested).
+ * @returns {Promise<void>}
+ */
 async function accept(s, row) {
   try {
     const r = await api('POST', `/projects/${s.projectId}/labels/bulk`, { json: { ids: [row.id], label: row.suggested, mode: 'replace' } });
@@ -74,14 +91,26 @@ async function accept(s, row) {
   } catch (err) { toastError(err); }
 }
 
-/** The toast after a label was changed, with "Undo" when the server gave a token (#2305). @param {SuspectsList} s The list. */
+/**
+ * The toast after a label was changed, with "Undo" when the server gave a token (#2305).
+ * @param {SuspectsList} s The list.
+ * @param {string} text What the toast says.
+ * @param {string|null|undefined} token The token of the undo, if the server gave one.
+ * @returns {string|HTMLElement} The text alone, or the text with the Undo button.
+ */
 function undoToast(s, text, token) {
   if (!token) return text;
   const button = el('button', { type: 'button', class: 'btn small', 'data-act': 'undo', onclick: () => undo(s, token, button) }, t('bulk.undo'));
   return el('span', { class: 'bulk-toast' }, text, ' ', button);
 }
 
-/** Puts the labels back; the image comes back to the list. @param {SuspectsList} s The list. */
+/**
+ * Puts the labels back; the image comes back to the list.
+ * @param {SuspectsList} s The list.
+ * @param {string} token The token of the undo.
+ * @param {HTMLButtonElement} button The Undo button, disabled while it works.
+ * @returns {Promise<void>}
+ */
 async function undo(s, token, button) {
   button.disabled = true;
   try {
@@ -93,7 +122,9 @@ async function undo(s, token, button) {
 }
 
 /** "Accept all": every row of the list shown (its level and class, all pages) takes its suggestion, with one Undo.
- *  @param {SuspectsList} s The list. */
+ *  @param {SuspectsList} s The list.
+ *  @param {HTMLButtonElement} button The button, disabled while it works.
+ *  @returns {Promise<void>} */
 async function acceptAll(s, button) {
   button.disabled = true;
   try {
@@ -136,7 +167,12 @@ function levelPicker(s) {
   return el('label', { class: 'lcs-level' }, el('span', null, t('lcs.level_label')), select);
 }
 
-/** "Keep": the label is right; the image leaves the list until the next check. @param {SuspectsList} s The list. */
+/**
+ * "Keep": the label is right; the image leaves the list until the next check.
+ * @param {SuspectsList} s The list.
+ * @param {*} row The row (id, name).
+ * @returns {Promise<void>}
+ */
 async function keep(s, row) {
   try {
     await api('POST', `/projects/${s.projectId}/curation/mistakenness/keep`, { json: { ids: [row.id] } });
@@ -145,7 +181,12 @@ async function keep(s, row) {
   } catch (err) { toastError(err); }
 }
 
-/** The buttons of a row. @param {SuspectsList} s The list. */
+/**
+ * The buttons of a row.
+ * @param {SuspectsList} s The list.
+ * @param {*} row The row (id, suggested).
+ * @returns {HTMLElement} The buttons.
+ */
 function actions(s, row) {
   const task = s.task();
   const canAccept = !!row.suggested && s.classification();   // the suggestion replaces the class of the image
@@ -155,7 +196,11 @@ function actions(s, row) {
     ANNOTATOR_TYPES.includes(task) ? el('a', { class: 'btn small', 'data-act': 'open', href: annotatorPath(s.projectId, { image: row.id }) }, t('lcs.open')) : null);
 }
 
-/** The suggested class with the probability the check gives it (#1936), or '—'. */
+/**
+ * The suggested class with the probability the check gives it (#1936), or '—'.
+ * @param {{suggested?: string|null, confidence?: number|null}} row The row.
+ * @returns {string|HTMLElement} The cell.
+ */
 export function suggestionCell(row) {
   if (!row.suggested) return '—';
   return row.confidence == null ? row.suggested

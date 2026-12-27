@@ -291,12 +291,22 @@ async function showOnMap(state) {
     await map.showPicks((answer && answer.ids) || []);
   } catch (e) { toastError(e); }
 }
-/** @param {CurationState} state The step. */
+/**
+ * The button that starts the analysis (or the new one, when there is a result already).
+ * @param {CurationState} state The step.
+ * @param {boolean} [recompute] Whether it analyzes again what was analyzed.
+ * @returns {HTMLElement} The button.
+ */
 function analyzeBtn(state, recompute) {
   return el('button', { type: 'button', class: `btn${recompute ? '' : ' primary'}`, disabled: state.kindActive('analyze'), onclick: once(() => analyze(state, recompute), () => state.kindActive('analyze')) },
     recompute ? t('cur.reanalyze') : t('cur.analyze'));
 }
-/** @param {CurationState} state The step. */
+/**
+ * Starts the analysis of the images and follows its job.
+ * @param {CurationState} state The step.
+ * @param {boolean} [recompute] Whether it analyzes again what was analyzed.
+ * @returns {Promise<void>}
+ */
 async function analyze(state, recompute) {
   try {
     const job = await api('POST', `/projects/${state.projectId}/curation/analyze`, { json: { recompute: !!recompute } });
@@ -475,7 +485,12 @@ function drawChips(state) {
   state.sections.setCount('problems', flaggedCount(state) || null);
   state.sections.setCount('labelcheck', counts.suspicious_annotations || null);   // the label check has its own tab
 }
-/** @param {CurationState} state The step. */
+/**
+ * Shows the images of one issue (or the low-quality ones) and updates chips, groups and toolbar.
+ * @param {CurationState} state The step.
+ * @param {string} key The issue, or the key of the low-quality filter.
+ * @returns {void}
+ */
 function choose(state, key) {
   if (state.view !== 'active') { state.view = 'active'; draw(state); }
   state.lowOn = key === LOW;
@@ -494,7 +509,12 @@ function drawLimits(state) {
     saved: async (summary) => { state.summary = summary; await load(state); },
   }));
 }
-/** Opens the Active or the Excluded tab (the other filters of the step are left). @param {CurationState} state The step. */
+/**
+ * Opens the Active or the Excluded tab (the other filters of the step are left).
+ * @param {CurationState} state The step.
+ * @param {string} v The tab: 'active' or 'excluded'.
+ * @returns {void}
+ */
 function openView(state, v) {
   state.view = v;
   state.selLine.draw();   // its scope names the view: the images excluded, or every image

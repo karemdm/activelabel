@@ -9,13 +9,21 @@ const SIDE_FIRST = new RegExp(`^(${SIDE_WORDS})[ _.-]+(.+)$`);
 const SIDE_LAST = new RegExp(`^(.+)[ _.-]+(${SIDE_WORDS})$`);
 const LEFT_SIDES = new Set(['left', 'l', 'esquerdo', 'esquerda']);
 
-/** The point names typed one per line: spaces around are cut and empty lines dropped. */
+/**
+ * The point names typed one per line: spaces around are cut and empty lines dropped.
+ * @param {string|null|undefined} text What was typed.
+ * @returns {string[]} The names.
+ */
 export function parseNames(text) {
   return String(text || '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
 }
 
-/** The left/right pairs the names suggest (`left_eye`/`right_eye`, `eye_L`/`eye_R`, `L-wrist`, `olho_esquerdo`/`olho_direito`...), as
- *  `[left, right]` indexes by left index; the same rule as `infer_pairs` in keypoints.py. */
+/**
+ * The left/right pairs the names suggest (`left_eye`/`right_eye`, `eye_L`/`eye_R`, `L-wrist`, `olho_esquerdo`/`olho_direito`...), as
+ * `[left, right]` indexes by left index; the same rule as `infer_pairs` in keypoints.py.
+ * @param {string[]} names The point names.
+ * @returns {number[][]} The pairs, sorted by the left index.
+ */
 export function suggestPairs(names) {
   const sides = new Map();
   names.forEach((name, index) => {
@@ -33,17 +41,36 @@ export function suggestPairs(names) {
   return [...sides.values()].filter((e) => 'left' in e && 'right' in e).map((e) => [e.left, e.right]).sort((a, b) => a[0] - b[0]);
 }
 
-/** A row `[a, b]` that names two different points of a list of `count` points. */
+/**
+ * A row `[a, b]` that names two different points of a list of `count` points.
+ * @param {(number|null)[]} row The two indexes.
+ * @param {number} count How many points the list has.
+ * @returns {boolean} True when the row is complete.
+ */
 const complete = (row, count) => row.every((i) => Number.isInteger(i) && i >= 0 && i < count) && row[0] !== row[1];
 
-/** The rows to keep from a list the person edited: the complete ones. */
+/**
+ * The rows to keep from a list the person edited: the complete ones.
+ * @param {(number|null)[][]} rows The rows as edited.
+ * @param {number} count How many points the list has.
+ * @returns {number[][]} Copies of the complete rows.
+ */
 export const usableRows = (rows, count) => rows.filter((row) => complete(row, count)).map((row) => [...row]);
 
-/** A list of point pairs: a row of two selects (the points) and a remove button for each, and an "add" button.
- *  @param {object} o `{ id, title, hint, addLabel, rows, getNames, between, onchange, extra }`: `rows` (`[a, b]`
- *  indexes, null while not chosen) is edited in place, `getNames()` gives the names to choose from, `between` is the
- *  sign shown between the two selects, `onchange` is called after each edit and `extra` is one more node for the
- *  buttons. Returns `{node, draw}` (`draw` shows the rows again, after the names changed). */
+/**
+ * A list of point pairs: a row of two selects (the points) and a remove button for each, and an "add" button.
+ * @param {object} o The options of the list.
+ * @param {string} o.id The id prefix of the list.
+ * @param {string} o.title The title of the list.
+ * @param {string} o.hint The help under the title.
+ * @param {string} o.addLabel The text of the "add" button.
+ * @param {(number|null)[][]} o.rows The rows (`[a, b]` indexes, null while not chosen), edited in place.
+ * @param {() => string[]} o.getNames Gives the names to choose from.
+ * @param {string} o.between The sign shown between the two selects.
+ * @param {() => void} o.onchange Called after each edit.
+ * @param {Node} [o.extra] One more node for the buttons.
+ * @returns {{node: HTMLElement, draw: () => void}} The block; `draw` shows the rows again, after the names changed.
+ */
 function pairList({ id, title, hint, addLabel, rows, getNames, between, onchange, extra }) {
   const list = el('ul', { class: 'kp-rows' });
   const select = (row, side, label) => {

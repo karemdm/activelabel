@@ -33,7 +33,12 @@ export function drawGroups(state) {
   loadGroupNames(state, shown);
 }
 /* reads the names the groups shown do not have yet, then draws the groups again with them */
-/** @param {CurationState} state The step. */
+/**
+ * Reads the names of the images of the groups shown, once each, and draws the groups again.
+ * @param {CurationState} state The step.
+ * @param {{images: string[]}[]} shown The groups shown.
+ * @returns {Promise<void>}
+ */
 async function loadGroupNames(state, shown) {
   const missing = [...new Set(shown.flatMap((g) => g.images))].filter((id) => !state.groupNames.has(id));
   if (!missing.length) return;
@@ -44,7 +49,14 @@ async function loadGroupNames(state, shown) {
     drawGroups(state);
   } catch { /* the groups stay without names */ }
 }
-/** @param {CurationState} state The step. */
+/**
+ * One image of a group of near duplicates, with the button that keeps it.
+ * @param {CurationState} state The step.
+ * @param {{kept: string}} group The group.
+ * @param {string} id The image.
+ * @param {number} i Its position in the group.
+ * @returns {HTMLElement} The figure.
+ */
 function groupImage(state, group, id, i) {
   const kept = id === group.kept;
   const name = state.groupNames.get(id) || '';
@@ -56,7 +68,12 @@ function groupImage(state, group, id, i) {
       ? el('figcaption', { class: 'cur-kept-badge' }, t('cur.kept'))
       : el('button', { type: 'button', class: 'btn small', 'aria-label': name ? `${t('cur.keep_this')}: ${name}` : t('cur.keep_this_label', { n: i + 1 }), onclick: once(() => keepImage(state, id)) }, t('cur.keep_this')));
 }
-/** @param {CurationState} state The step. */
+/**
+ * Keeps one image of its group (the others of the group are excluded).
+ * @param {CurationState} state The step.
+ * @param {string} id The image to keep.
+ * @returns {Promise<void>}
+ */
 async function keepImage(state, id) {
   try {
     state.summary = await api('POST', `/projects/${state.projectId}/curation/keep${state.task != null ? `?task=${state.task}` : ''}`, { json: { image: id } });
