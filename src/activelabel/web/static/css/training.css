@@ -540,8 +540,9 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 .pre-form select, .pre-form input[type="number"] { width: 100%; }
 .pre-form .field > .muted, .pre-form .field > .hint { min-height: 2.6em; }   /* notes under the fields take the same room (#2281) */
 .pre-scope { border: 0; padding: 0; min-width: 0; }
-.pre-scope .seg { max-width: 100%; display: grid; grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); }
-.pre-scope .seg-opt { white-space: nowrap; }
+.pre-scope .seg { display: flex; flex-wrap: wrap; width: fit-content; max-width: 100%; }   /* the two scopes sit in one row when they fit and stack, as wide as the longest, when not */
+.pre-scope .seg-opt { flex: 1 1 auto; white-space: nowrap; }
+.pre-scope .seg-opt.is-disabled:not(:has(input:checked)) { cursor: not-allowed; opacity: 0.6; }   /* nothing to pre-annotate in this scope */
 .pre-scope .seg-opt .count { margin-left: 0.35rem; }
 .pre-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); margin-top: 0.9rem; }
 .pre-live { display: inline-flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; color: var(--text-secondary); }
