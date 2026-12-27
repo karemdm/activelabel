@@ -3,6 +3,7 @@
 import json
 import tempfile
 import threading
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -706,17 +707,19 @@ def test_rename_refuses_a_taken_unknown_or_empty_name(tmp_path):
     assert case.status_code == 200 and case.json()["classes"] == ["Cat", "dog"]
 
 
+def _paused_rename(renaming, go_on, real, *args):
+    PausesHere(renaming, go_on)()
+    real(*args)
+
+
 def test_two_renames_at_once_cannot_give_two_classes_one_name(tmp_path, monkeypatch):
     """Both renames found the name free before either renamed: cat and dog became one class silently."""
     client, _, _ = _project(tmp_path)
     renaming, go_on, errors, answers = threading.Event(), threading.Event(), [], []
     real = projects_api.rename_project_classes
-
-    def paused(*args):
-        PausesHere(renaming, go_on)()
-        real(*args)
-
-    monkeypatch.setattr(projects_api, "rename_project_classes", paused)
+    monkeypatch.setattr(
+        projects_api, "rename_project_classes", partial(_paused_rename, renaming, go_on, real)
+    )
     first = start(
         lambda: client.post("/api/projects/1/classes/rename", json={"old": "cat", "new": "owl"}), errors
     )
