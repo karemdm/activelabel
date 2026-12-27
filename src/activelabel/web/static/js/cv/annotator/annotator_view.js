@@ -466,6 +466,15 @@ export function helpGroups(rows) {
 }
 
 /**
+ * The keys of a shortcut, one cap per alternative ("Ctrl+Z, Ctrl+Y"), so a long one wraps between them (#2961).
+ * @param {string} label The keys, as the shortcuts list them.
+ * @returns {Array<HTMLElement|string>} The caps, with the comma between them.
+ */
+function keyCaps(label) {
+  return label.split(', ').flatMap((keys, i) => (i ? [', ', el('kbd', {}, keys)] : [el('kbd', {}, keys)]));
+}
+
+/**
  * The help: every shortcut that works now and what it does, in groups.
  * @param {Array<{id?: string, label: string, description: string}>} rows The shortcuts (hotkeys `list()`).
  * @param {{isEnabled: () => boolean, setEnabled: (on: boolean) => void}} keys The shortcuts of the page: the switch of the
@@ -474,7 +483,7 @@ export function helpGroups(rows) {
  */
 export function helpDialog(rows, keys) {
   const groups = helpGroups(rows).map((g) => el('section', { class: 'annot-keys-group' }, el('h3', {}, g.title),
-    el('dl', { class: 'annot-keys' }, ...g.rows.flatMap((r) => [el('dt', {}, el('kbd', {}, r.label)), el('dd', {}, r.description)]))));
+    el('dl', { class: 'annot-keys' }, ...g.rows.flatMap((r) => [el('dt', {}, ...keyCaps(r.label)), el('dd', {}, r.description)]))));
   const dialog = /** @type {HTMLDialogElement} */ (el('dialog', { class: 'dialog annot-help', 'aria-label': t('annotator.help') },
     el('div', { class: 'dialog-body' }, el('h2', {}, t('annotator.help')),
       oneKeySwitch({ id: 'help-one-key', isOn: () => keys.isEnabled(), setOn: (on) => keys.setEnabled(on) }),

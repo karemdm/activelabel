@@ -171,6 +171,8 @@ dialog.annot-help { max-width: min(880px, calc(100vw - 2rem)); }
 .annot-keys-groups { columns: 2 300px; column-gap: var(--space-6); margin-top: var(--space-3); }   /* two columns when there is room: the list fits a 768 px high screen */
 .annot-keys-group { break-inside: avoid; margin-bottom: var(--space-4); }
 .annot-keys-group h3 { margin: 0 0 var(--space-2); font-size: var(--text-sm); font-weight: 600; color: var(--text-secondary); }
+.annot-help .annot-keys { grid-template-columns: 10rem minmax(0, 1fr); }   /* one key column for every group: the descriptions line up and a long key wraps in its column (#2961) */
+.annot-help .annot-keys kbd { display: inline-block; max-width: 100%; white-space: normal; }   /* one cap per alternative: it wraps between them */
 
 .annot-bottom { display: none; }
 

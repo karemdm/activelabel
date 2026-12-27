@@ -324,6 +324,13 @@ test('the help lists the shortcuts in groups, in the order of the work, each gro
   assert.deepEqual([...dialog.querySelectorAll('.annot-keys-group h3')].map((h) => h.textContent), ['Images', 'View']);
 });
 
+test('#2961: a shortcut with alternatives gets one key cap each, the comma between them', () => {
+  const dialog = v.helpDialog([{ label: 'Ctrl+Shift+Z, Ctrl+Y', description: 'Redo' }], { isEnabled: () => true, setEnabled() {} });
+  const dt = dialog.querySelector('.annot-keys dt');
+  assert.deepEqual([...dt.querySelectorAll('kbd')].map((k) => k.textContent), ['Ctrl+Shift+Z', 'Ctrl+Y']);
+  assert.equal(dt.textContent, 'Ctrl+Shift+Z, Ctrl+Y');
+});
+
 test('#2061: the save state is not a live region; only a failure or a conflict is said, in an alert', () => {
   setMessages({ 'annotator.save_failed': 'Not saved' }, 'en');
   const bar = v.topBar({ compare: '/', project: 'Cats', projectId: 1, scope: { task: null, job: null }, scopeName: () => 'All', onScope() {}, onQueue() {}, onHelp() {}, onRetry() {} });
