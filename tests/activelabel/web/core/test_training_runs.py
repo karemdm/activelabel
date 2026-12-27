@@ -4,6 +4,7 @@ import pytest
 from api_client import make_client
 from dataset_cases import balanced, build, plan
 
+from activelabel.datasets.leak_recheck import wait_for_checks
 from activelabel.datasets.store import DatasetStore
 from activelabel.images.manifest import Manifest
 from activelabel.training.runs.store import RunStore
@@ -35,5 +36,7 @@ def test_a_run_learns_that_its_version_has_near_duplicates_in_the_test_part(tmp_
     sizes = store.get(1)["sizes"]
     with_test = sizes["test"] * (sizes["train"] + sizes["val"])
     alert = {"code": "test_leaks", "params": {"pairs": with_test, "version": 1}}
+    assert version_leak_alerts(runs, 1) == []  # the last saved report, while the check runs in the background
+    assert wait_for_checks(30)
     assert version_leak_alerts(runs, 1) == [alert]
     assert version_leak_alerts(runs, 9) == []  # a version that does not exist

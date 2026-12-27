@@ -1661,6 +1661,7 @@
   "leaks.distance": "distance {d}",
   "leaks.same_video": "frames of the same video",
   "leaks.fix": "To remove them: run Curation again (near duplicates stay in one part), keep videos whole, or keep groups together.",
+  "leaks.checking": "Checking for leaks…",
   "leaks.rechecked": "Found after this version was made, with the current curation. Models trained on it have an optimistic test score: make a new version, which keeps near duplicates in the same part.",
   "ds.see_part": "See images of v{n}, {part}",
   "ds.delete": "Delete",

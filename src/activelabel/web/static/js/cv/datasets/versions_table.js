@@ -28,13 +28,13 @@ function splitCell(v) {
   return el('span', { class: 'ds-split-cell' }, asked, o.base_version ? el('span', { class: 'muted' }, t('ds.from_base', { n: num(o.base_version) })) : '');
 }
 
-/** What the checks found: an incomplete version, the number of warnings with the leak alerts (the groups as the tooltip) or a dash. */
+/** What the checks found: an incomplete version, the number of warnings with the leak alerts (the groups as the tooltip), an ellipsis while the leaks are checked again, or a dash. */
 function checksCell(v, analysed) {
   if (v.incomplete) return el('span', { class: 'ds-badge bad', title: t('ds.incomplete_help') }, icon('error', 14), t('ds.incomplete'));
   const warnings = checkWarnings(v, analysed);
-  return warnings.length
-    ? el('span', { class: 'ds-badge warn', title: warnSummary(warnings) }, icon('warning', 14), num(warnings.length))
-    : el('span', { class: 'muted', title: t('ds.checks_ok') }, '—');
+  if (warnings.length) return el('span', { class: 'ds-badge warn', title: warnSummary(warnings) }, icon('warning', 14), num(warnings.length));
+  /* no "checks ok" while the leaks are checked again in the background (#3124) */
+  return v.leaks_checking ? el('span', { class: 'muted', title: t('leaks.checking') }, '…') : el('span', { class: 'muted', title: t('ds.checks_ok') }, '—');
 }
 
 /**
