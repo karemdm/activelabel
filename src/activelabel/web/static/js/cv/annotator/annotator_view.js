@@ -464,7 +464,7 @@ const HELP_GROUPS = [
   ['annotator.keys_review', /^review\./],
   ['annotator.keys_tools', /^(shapes\.tool\.|shapes\.(help|key)_|shapes\.skip$|annotator\.tool_back$)/],
   ['annotator.keys_classes', /^(shift\.)?digit\.|^annotator\.search$/],
-  ['annotator.keys_edit', /^(annotator\.(undo|redo|redo_y|delete|complete)$|shapes\.)/],
+  ['annotator.keys_edit', /^(annotator\.(nudge|resize|duplicate|undo|redo|redo_y|delete|complete)$|shapes\.)/],
   ['annotator.keys_images', /^annotator\.(next|prev|first|last)$/],
   ['annotator.keys_view', /^annotator\./],
   ['annotator.keys_other', /(?:)/],

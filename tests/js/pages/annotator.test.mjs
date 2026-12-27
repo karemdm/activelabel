@@ -319,6 +319,9 @@ test('#1630: in detection the shortcut list names Delete before any box is selec
   const screen = await initAnnotator();
   await settle();
   assert.ok(screen.keys.list().some((k) => k.label === 'Del'), 'Delete is in the list with nothing selected');
+  const listed = screen.keys.list().map((k) => k.id);
+  for (const id of ['annotator.nudge', 'annotator.resize', 'annotator.duplicate']) assert.ok(listed.includes(id), `${id} is listed with nothing selected (#2792)`);
+  assert.equal(screen.keys.list().filter((k) => k.label === '← ↑ → ↓').length, 1, 'the arrows are one line: moving the selected shape');
   const redo = root.querySelector('.annot-redo');
   assert.equal(redo.disabled, true);
   root.querySelector('.shape-box[data-place="0"]').focus();

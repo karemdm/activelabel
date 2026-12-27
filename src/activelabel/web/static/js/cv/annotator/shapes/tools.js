@@ -15,9 +15,11 @@ export const SHAPES_SCOPE = 'shapes';
 /** Pixels an arrow key moves a shape with Shift held. */
 export const BIG_STEP = 10;
 /** How the help lists Ctrl + the arrows (one line for the four, Shift included in its text). */
-export const RESIZE_LIST = 'Ctrl + ← ↑ → ↓';
+export const RESIZE_LIST = 'Ctrl / ⌘ + ← ↑ → ↓';
 /** How the help lists the arrows that move a shape: one line for the four, Shift included in its text (#3104). */
 export const NUDGE_LIST = '← ↑ → ↓';
+/** How the help lists Ctrl+D, as the other Ctrl or Command shortcuts (hotkeys.js `labelOf`). */
+export const DUPLICATE_LIST = 'Ctrl / ⌘ + D';
 
 /**
  * A tool of the shape layer: its id, key, the letter of the key (none for Pan), the key of its name, its icon and the
@@ -96,12 +98,12 @@ export function shapeBindings(editor, { remove = true } = {}) {
   const resizes = editor.resize ? arrows.flatMap(([code, x, y, arrow]) => [false, true].map((shift) => {
     const step = shift ? BIG_STEP : 1;
     return {
-      id: `shapes.resize.${code}${shift ? '.big' : ''}`, codes: [String(code)], mod: true, shift, repeat: true, label: `Ctrl + ${shift ? '⇧' : ''}${arrow}`,
+      id: `shapes.resize.${code}${shift ? '.big' : ''}`, codes: [String(code)], mod: true, shift, repeat: true, label: `Ctrl / ⌘ + ${shift ? '⇧' : ''}${arrow}`,
       listLabel: shift ? '' : RESIZE_LIST, description: () => t('shapes.key_resize'), handler: () => { editor.resize?.(Number(x) * step, Number(y) * step); },
     };
   })) : [];
   const out = [...nudges, ...resizes,
-    { id: 'shapes.duplicate', codes: ['KeyD'], mod: true, label: 'Ctrl + D', description: () => t('shapes.key_duplicate'), handler: () => { editor.duplicate?.(); } }, { id: 'shapes.deselect', codes: ['Escape'], label: 'Esc', description: () => t('shapes.key_deselect'), handler: () => editor.select(null) }];
+    { id: 'shapes.duplicate', codes: ['KeyD'], mod: true, description: () => t('shapes.key_duplicate'), handler: () => { editor.duplicate?.(); } }, { id: 'shapes.deselect', codes: ['Escape'], label: 'Esc', description: () => t('shapes.key_deselect'), handler: () => editor.select(null) }];
   // Shift + H: H alone hides every shape, as in the Continuous Learning (#1662)
   if (editor.toggleVisible) out.push({ id: 'shapes.visibility', codes: ['KeyH'], shift: true, label: '⇧H', description: () => t('shapes.key_visibility'), handler: () => { editor.toggleVisible?.(); } });
   if (editor.skip) out.push({ id: 'shapes.skip', codes: ['KeyN'], label: 'N', description: () => t('shapes.key_skip'), handler: () => { editor.skip?.(); } });
@@ -110,6 +112,19 @@ export function shapeBindings(editor, { remove = true } = {}) {
   if (remove) out.push({ id: 'shapes.delete', codes: ['Delete', 'Backspace'], label: 'Del', description: () => t('shapes.key_delete'), handler: () => { editor.remove(); } });
   return out;
 }
+
+/**
+ * The lines of the help for the keys of a selected shape, for the page's own scope: they work only once a shape is
+ * selected, but the help lists them before (#2792), as Continuous Learning does; the `shapes` scope above lists each of
+ * them once while a shape is selected.
+ * @param {boolean} boxes Whether the shapes are boxes (Ctrl + the arrows resize them).
+ * @returns {import('../../../shell/hotkeys.js').Binding[]} Bindings with no key, only listed.
+ */
+export const shapeHelp = (boxes) => [
+  { id: 'annotator.nudge', label: NUDGE_LIST, text: 'shapes.key_nudge' },
+  ...(boxes ? [{ id: 'annotator.resize', label: RESIZE_LIST, text: 'shapes.key_resize' }] : []),
+  { id: 'annotator.duplicate', label: DUPLICATE_LIST, text: 'shapes.key_duplicate' },
+].map(({ id, label, text }) => ({ id, codes: [], label, description: () => t(text), handler: () => {} }));
 
 /**
  * Makes the `shapes` scope follow the selection: active while a shape is selected, off otherwise.

@@ -5059,7 +5059,7 @@
   "shapes.key_nudge_big": "Mover a forma selecionada 10 pixels",
   "shapes.key_resize": "Redimensionar a caixa selecionada 1 pixel pelo canto inferior direito (Shift: 10)",
   "shapes.key_aim": "Mover a mira do desenho pelo teclado (Shift: 20 pixels de tela)",
-  "shapes.key_click": "Mostrar a mira e depois clicar onde ela está (iniciar ou terminar uma caixa, marcar um ponto, adicionar um vértice)",
+  "shapes.key_click": "Mostrar a mira (as setas a movem, Shift: mais rápido) e depois clicar onde ela está: iniciar ou terminar uma caixa, marcar um ponto, adicionar um vértice",
   "shapes.key_close": "Fechar o polígono desenhado pelo teclado",
   "shapes.key_draw_on": "Mira visível: as setas a movem, Enter clica",
   "shapes.key_delete": "Excluir a forma selecionada",

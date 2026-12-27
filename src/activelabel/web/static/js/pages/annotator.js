@@ -52,7 +52,7 @@ import { createShapeEditor } from '../cv/annotator/shapes/shape_editor.js';
 import { samApi } from '../cv/annotator/shapes/sam_api.js';
 import { createSamTool } from '../cv/annotator/shapes/sam_tool.js';
 import { createBrushTool } from '../cv/annotator/shapes/brush_tool.js';
-import { RESIZE_LIST, followSelection, toolBar, toolBindings, toolsFor } from '../cv/annotator/shapes/tools.js';
+import { followSelection, shapeHelp, toolBar, toolBindings, toolsFor } from '../cv/annotator/shapes/tools.js';
 import { createImageTune } from '../cv/annotator/image_tune.js';
 
 /** The project types the screen labels: a class per image, boxes, polygons, or poses. */
@@ -653,6 +653,7 @@ function annotatorKeys(a) {
   const keys = createHotkeys();
   a.view = createViewKeys({ canvas: a.canvas, task: a.project.task, shapes: a.shapes ?? undefined, tool: () => a.shapes?.tool?.() ?? a.tool ?? 'select', pickTool: (id) => pickTool(a, id), announce: (text) => { a.announce.textContent = text; }, enabled: () => keys.isEnabled(), visible: (place) => !a.hide?.isHidden(place), onHidden: () => drawShapes(a) });
   keys.register('annotator', [
+    ...(a.shapes ? shapeHelp(a.project.task === 'detection') : []),   // listed before a shape is selected (#2792)
     ...digitBindings((n) => a.picker.pickByNumber(n), () => t('annotator.key_class'), false, () => a.picker.keyedCount()),
     ...digitBindings((n) => a.picker.pickRecent(n), () => t('annotator.key_recent'), true, () => a.picker.recentCount()),
     ...stepBindings((where) => goBy(a, where)),
@@ -668,7 +669,6 @@ function annotatorKeys(a) {
     { id: 'annotator.help', codes: [], byKey: true, label: '?', description: () => t('annotator.help'), handler: () => openHelp(a) },
     ...(a.shapes ? toolBindings((id) => pickTool(a, id), toolsFor(a.project.task)) : []),
     ...(a.shapes ? drawHelp() : []),
-    ...(a.project.task === 'detection' && a.shapes ? [{ id: 'annotator.resize', codes: [], label: RESIZE_LIST, description: () => t('shapes.key_resize'), handler: () => {} }] : []),   // listed before a box is selected
   ]);
   keys.activate('annotator');
   if (a.shapes) a.follow = followSelection(keys, a.shapes);

@@ -315,10 +315,11 @@ test('the help lists the shortcuts in groups, in the order of the work, each gro
     { id: 'annotator.undo', label: 'Ctrl+Z', description: 'Undo' }, { id: 'shapes.delete', label: 'Del', description: 'Delete' },
     { id: 'digit.1', label: '1–3', description: 'Class' }, { id: 'shapes.tool.box', label: 'B', description: 'Box' },
     { id: 'shapes.key_click', label: 'Enter', description: 'Click' }, { id: 'review.accept', label: 'A', description: 'Accept' },
-    { id: 'x', label: 'X', description: 'Else' },
+    { id: 'x', label: 'X', description: 'Else' }, { id: 'annotator.nudge', label: '←', description: 'Move' },
+    { id: 'annotator.resize', label: 'Ctrl+←', description: 'Resize' }, { id: 'annotator.duplicate', label: 'Ctrl+D', description: 'Copy' },
   ];
   assert.deepEqual(v.helpGroups(rows).map((g) => [g.title, g.rows.map((r) => r.label)]), [
-    ['Review', ['A']], ['Tools', ['B', 'Enter']], ['Classes', ['1–3']], ['Edit', ['Ctrl+Z', 'Del']], ['Images', ['D']], ['View', ['F']], ['Other', ['X']],
+    ['Review', ['A']], ['Tools', ['B', 'Enter']], ['Classes', ['1–3']], ['Edit', ['Ctrl+Z', 'Del', '←', 'Ctrl+←', 'Ctrl+D']], ['Images', ['D']], ['View', ['F']], ['Other', ['X']],
   ]);
   const dialog = v.helpDialog(rows.slice(0, 2), { isEnabled: () => true, setEnabled() {} });
   assert.deepEqual([...dialog.querySelectorAll('.annot-keys-group h3')].map((h) => h.textContent), ['Images', 'View']);
