@@ -58,7 +58,11 @@ export function buildVideoForm(dialog) {
   for (const i of fields) i.addEventListener('input', () => { fields.forEach((f) => f.removeAttribute('aria-invalid')); schedulePlan(dialog); });
   dialog.poller = poll(() => readJob(dialog), { every: 1500, tries: Infinity, onError: () => pollLost(dialog) });
 }
-/** @param {NewTaskDialog} dialog */
+/**
+ * Switches the unit of the Start, End and Every fields between frames and seconds, converting what is typed.
+ * @param {NewTaskDialog} dialog
+ * @param {string} u The unit: `frames` or `seconds`.
+ */
 function setUnit(dialog, u) {
   dialog.vid.unit = u;
   for (const k of Object.keys(dialog.unitBtns)) {
@@ -72,8 +76,11 @@ function setUnit(dialog, u) {
   }
   schedulePlan(dialog);
 }
-/** The last frame of the video as the person reads it: its number and its time (`119 (00:05.9)`).
- *  @param {{frames: number, fps: number}} v The video. */
+/**
+ * The last frame of the video as the person reads it: its number and its time (`119 (00:05.9)`).
+ * @param {{frames: number, fps: number}} v The video.
+ * @returns {string} The text.
+ */
 function lastFrameText(v) {
   const sec = (v.frames - 1) / v.fps;
   return `${num(v.frames - 1)} (${fmtClock(Math.floor(sec))}.${Math.floor((sec % 1) * 10)})`;
@@ -98,8 +105,12 @@ export function formProblems(dialog) {
   }
   return { bad, why };
 }
-/** Reads the form; returns the request body for the plan/create calls, or null when invalid.
- *  @param {NewTaskDialog} dialog */
+/**
+ * Reads the form; returns the request body for the plan/create calls, or null when invalid.
+ * @param {NewTaskDialog} dialog
+ * @param {boolean} mark Whether to mark the invalid fields (`aria-invalid`).
+ * @returns {Record<string, number|null>|null} The request body (`start`, `stop` and `step` or `every_seconds`), or null.
+ */
 function selection(dialog, mark) {
   const v = dialog.vid.video;
   if (!v) return null;
@@ -152,7 +163,11 @@ async function runPlan(dialog) {
     fill(dialog.vStrip);
   }
 }
-/** @param {NewTaskDialog} dialog */
+/**
+ * Draws a preview of the frames the plan takes.
+ * @param {NewTaskDialog} dialog
+ * @param {{first: number, step: number, frames: number}} p The plan the server answered.
+ */
 function drawStrip(dialog, p) {
   const v = dialog.vid.video;
   const k = Math.min(8, p.frames);
@@ -165,7 +180,11 @@ function drawStrip(dialog, p) {
   }
   fill(dialog.vStrip, ...items);
 }
-/** @param {NewTaskDialog} dialog */
+/**
+ * Shows the form of a video that was uploaded.
+ * @param {NewTaskDialog} dialog
+ * @param {Record<string, any>} v The video the server answered (`id`, `duration`, `fps`, `width`, `height`, `frames`).
+ */
 function showVideo(dialog, v) {
   dialog.vid.video = v;
   dialog.vid.taskMade = false;
@@ -181,7 +200,11 @@ function showVideo(dialog, v) {
   updateAlt(dialog);
   runPlan(dialog);
 }
-/** @param {NewTaskDialog} dialog */
+/**
+ * Uploads the video file chosen and shows its form.
+ * @param {NewTaskDialog} dialog
+ * @param {File|null|undefined} file The file chosen.
+ */
 function pickVideo(dialog, file) {
   if (!file || dialog.vid.busy) return;
   if (!VIDEO_EXT.test(file.name)) { toast(t('video.bad_type'), 'error'); return; }
@@ -217,8 +240,12 @@ function pickVideo(dialog, file) {
   xhr.setRequestHeader('Accept', 'application/json');
   xhr.send(form);
 }
-/** Drops the uploaded video that no task uses (best effort; 409 = a task uses it).
- *  @param {NewTaskDialog} dialog */
+/**
+ * Drops the uploaded video that no task uses (best effort; 409 = a task uses it).
+ * @param {NewTaskDialog} dialog
+ * @param {boolean} [quiet] True to leave the drop zone hidden (the dialog is closing).
+ * @returns {Promise<void>} Settles when the request ended.
+ */
 export async function discardVideo(dialog, quiet) {
   const v = dialog.vid.video;
   clearTimeout(dialog.vid.timer);
@@ -281,7 +308,11 @@ export async function createFromVideo(dialog) {
     showRunEnd(dialog, false, err.message);
   }
 }
-/** @param {NewTaskDialog} dialog */
+/**
+ * Draws the progress of the task being made.
+ * @param {NewTaskDialog} dialog
+ * @param {Record<string, any>} job The job the server answered (`id`, `done`, `total`, `message`).
+ */
 function drawRun(dialog, job) {
   fill(dialog.vRun,
     el('div', { class: 'upload-line' },
@@ -301,7 +332,10 @@ function pollLost(dialog) {
     dialog.closeX.hidden = false;
   }
 }
-/** @param {NewTaskDialog} dialog */
+/**
+ * @param {NewTaskDialog} dialog
+ * @returns {Promise<boolean>} True while the job is still running (the poller goes on).
+ */
 async function readJob(dialog) {
   const id = dialog.vid.jobId;
   const job = await api('GET', `/jobs/${id}`);
@@ -325,7 +359,12 @@ async function readJob(dialog) {
   await dialog.onTasksChanged();
   return false;
 }
-/** @param {NewTaskDialog} dialog */
+/**
+ * Says how the creation of the task ended.
+ * @param {NewTaskDialog} dialog
+ * @param {boolean} ok Whether the task was made.
+ * @param {string} text What to say.
+ */
 function showRunEnd(dialog, ok, text) {
   dialog.vid.busy = false;
   fill(dialog.vRun,
