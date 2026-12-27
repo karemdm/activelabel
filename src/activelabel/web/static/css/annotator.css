@@ -222,7 +222,7 @@ a.annot-mode-opt:hover { background: var(--bg-hover); color: var(--text-primary)
 .annot-tune { position: absolute; z-index: 4; top: var(--space-2); left: var(--space-2); width: min(19rem, calc(100% - var(--space-4))); max-height: calc(100% - var(--space-4)); overflow: auto; display: grid; gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface); color: var(--text-primary); box-shadow: var(--shadow-md); }
 .annot-tune[hidden], .annot-tune-badge[hidden] { display: none; }
 .annot-tune .tune-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
-.annot-tune .tune-title { margin: 0; font-size: var(--text-base); }
+.annot-tune .tune-title { margin: 0; font-size: var(--text-md); }
 .annot-tune .tune-note { margin: 0; font-size: var(--text-sm); }
 .annot-tune .tune-row { display: grid; gap: var(--space-1); }
 .annot-tune .tune-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); font-size: var(--text-sm); font-weight: 500; }
