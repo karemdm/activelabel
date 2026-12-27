@@ -205,31 +205,68 @@ def check_new_project_needs(task: Task | str, classes: Sequence[str], keypoint_n
         raise CodedError("regression_targets_required", "A regression project needs at least one target.")
 
 
-def check_classes(classes: list[str] | tuple[str, ...]) -> None:
+def label_word(task: Task | str | None) -> str:
+    """The word for the labels of a task in the English messages: targets for regression, classes otherwise.
+
+    Args:
+        task: The task of the project, or ``None`` when it is not known (classes).
+
+    Returns:
+        ``"target"`` or ``"class"``.
+    """
+    return "target" if task is not None and Task(task) is Task.REGRESSION else "class"
+
+
+def label_code(code: str, task: Task | str | None) -> str:
+    """The code of an error about the names of the labels, in the wording of the task.
+
+    Args:
+        code: The code for a class (``class_name_has_comma``, ``too_many_classes``, ...).
+        task: The task of the project, or ``None`` when it is not known.
+
+    Returns:
+        The same code with ``target`` in place of ``class`` for a regression project (each has its own text).
+    """
+    return (
+        code.replace("classes", "targets").replace("class", "target")
+        if label_word(task) == "target"
+        else code
+    )
+
+
+def check_classes(classes: list[str] | tuple[str, ...], task: Task | str | None = None) -> None:
     """Refuse class lists that are too long or have a name that is too long (or has control characters).
 
     Args:
         classes: the class names as typed (they are cleaned before the check).
+        task: the task of the project, so that a regression project's errors say target, not class.
 
     Raises:
-        CodedError: ``class_name_too_long``, ``class_name_invalid`` or ``too_many_classes``.
+        CodedError: ``class_name_too_long``, ``class_name_invalid`` or ``too_many_classes``
+            (``target_name_too_long``, ``target_name_invalid`` or ``too_many_targets`` for regression).
     """
     names = clean_classes(classes)
+    word = label_word(task)
     if len(names) > MAX_CLASSES:
         raise CodedError(
-            "too_many_classes", f"Too many classes (max {MAX_CLASSES}).", max=MAX_CLASSES, count=len(names)
+            label_code("too_many_classes", task),
+            f"Too many {word}s (max {MAX_CLASSES}).",
+            max=MAX_CLASSES,
+            count=len(names),
         )
     for name in names:
         if len(name) > MAX_CLASS_NAME:
             raise CodedError(
-                "class_name_too_long",
-                f"The class name '{name[:30]}...' is too long (max {MAX_CLASS_NAME} characters).",
+                label_code("class_name_too_long", task),
+                f"The {word} name '{name[:30]}...' is too long (max {MAX_CLASS_NAME} characters).",
                 max=MAX_CLASS_NAME,
                 name=name[:30],
             )
         if has_control_characters(name):
             raise CodedError(
-                "class_name_invalid", "Class names cannot contain control characters.", name=name[:30]
+                label_code("class_name_invalid", task),
+                f"{word.capitalize()} names cannot contain control characters.",
+                name=name[:30],
             )
 
 
@@ -260,32 +297,37 @@ def clean_class_colors(colors: dict[str, str], classes: list[str] | tuple[str, .
 
 
 def check_class_spelling(
-    classes: list[str] | tuple[str, ...], existing: list[str] | tuple[str, ...] = ()
+    classes: list[str] | tuple[str, ...],
+    existing: list[str] | tuple[str, ...] = (),
+    task: Task | str | None = None,
 ) -> None:
     """Refuse a class name with a comma, or one the models keep for "no object".
 
     The list is separated by commas in the interface, so ``"a,b"`` sent to the API would be one class that the
     interface can never show again as one. Names that ``existing`` already has are left alone (a project made
-    before this rule keeps its classes).
+    before this rule keeps its classes). A regression target has no background, so its name is never reserved.
 
     Args:
         classes: the class names as sent.
         existing: the names the project already has.
+        task: the task of the project, so that a regression project's errors say target, not class.
 
     Raises:
-        CodedError: ``class_name_has_comma`` or ``class_name_reserved``.
+        CodedError: ``class_name_has_comma`` or ``class_name_reserved``
+            (``target_name_has_comma`` for a regression project).
     """
     kept = {name.strip().lower() for name in existing}
+    word = label_word(task)
     for name in clean_classes(classes):
         if name.lower() in kept:
             continue
         if "," in name:
             raise CodedError(
-                "class_name_has_comma",
-                "A class name cannot contain a comma (one class per name).",
+                label_code("class_name_has_comma", task),
+                f"A {word} name cannot contain a comma (one {word} per name).",
                 name=name[:30],
             )
-        if name.lower() in RESERVED_CLASS_NAMES:
+        if word == "class" and name.lower() in RESERVED_CLASS_NAMES:
             raise CodedError(
                 "class_name_reserved",
                 f"'{name[:30]}' is kept for the models' own background class.",
@@ -483,7 +525,7 @@ class ProjectStore:
         """
         with self._lock:
             name, description = self._check(name, description)
-            check_classes(classes)
+            check_classes(classes, task)
             names, pairs, skeleton = check_schema(
                 list(keypoint_names),
                 None if keypoint_flip_pairs is None else list(keypoint_flip_pairs),
@@ -557,7 +599,7 @@ class ProjectStore:
             if "task" in changes:
                 project.task = Task(changes["task"])
             if "classes" in changes:
-                check_classes(changes["classes"])
+                check_classes(changes["classes"], project.task)
                 project.classes = clean_classes(changes["classes"])
             if "classes" in changes or "class_colors" in changes:
                 project.class_colors = clean_class_colors(

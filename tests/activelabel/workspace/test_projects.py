@@ -12,6 +12,8 @@ from activelabel.workspace.projects import (
     check_new_project_needs,
     check_segmentation_mode,
     clean_classes,
+    label_code,
+    label_word,
 )
 
 
@@ -80,6 +82,21 @@ def test_class_spelling_refuses_a_comma_and_the_background_names():
             check_class_spelling(names)
         assert err.value.code == code
     check_class_spelling(["background", "cat"], existing=["Background"])  # already in the project: left alone
+
+
+def test_a_regression_project_calls_its_labels_targets_in_the_errors():
+    assert (label_word("regression"), label_word("detection"), label_word(None)) == (
+        "target",
+        "class",
+        "class",
+    )
+    assert label_code("too_many_classes", "regression") == "too_many_targets"
+    assert label_code("class_name_has_comma", Task.REGRESSION) == "target_name_has_comma"
+    assert label_code("class_name_has_comma", "detection") == "class_name_has_comma"
+    check_class_spelling(["background"], task="regression")  # a target has no background class to protect
+    with pytest.raises(CodedError) as err:
+        check_class_spelling(["a,b"], task="regression")
+    assert err.value.code == "target_name_has_comma" and "target" in str(err.value)
 
 
 def test_clean_classes():

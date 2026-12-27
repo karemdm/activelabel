@@ -639,6 +639,32 @@ def test_class_names_are_limited(tmp_path):
     assert created.status_code == 400 and created.json()["code"] == "class_name_too_long"
 
 
+def test_a_regression_project_errors_about_names_say_target(tmp_path):
+    """A regression project's errors about names have target codes; background is a fine target."""
+    client, _ = make_projects(tmp_path, 1)
+    made = {"name": "R", "task": "regression"}
+    comma = client.post("/api/projects", json={**made, "classes": ["a,b"]})
+    assert comma.status_code == 400 and comma.json()["code"] == "target_name_has_comma"
+    assert "target" in comma.json()["detail"] and "class" not in comma.json()["detail"]
+    long_name = client.post("/api/projects", json={**made, "classes": ["x" * 101]})
+    assert long_name.json()["code"] == "target_name_too_long"
+    invalid = client.post("/api/projects", json={**made, "classes": ["b\x00"]})
+    assert invalid.json()["code"] == "target_name_invalid"
+    many = client.post("/api/projects", json={**made, "classes": [f"t{i}" for i in range(1001)]})
+    assert many.json()["code"] == "too_many_targets"
+    ok = client.post("/api/projects", json={**made, "classes": ["background", "age"]})
+    assert ok.status_code == 200
+    project_id = ok.json()["id"]
+    assert (
+        client.patch(f"/api/projects/{project_id}", json={"classes": ["a,b"]}).json()["code"]
+        == "target_name_has_comma"
+    )
+    rename = f"/api/projects/{project_id}/classes/rename"
+    assert client.post(rename, json={"old": "age", "new": "BACKGROUND"}).json()["code"] == "target_exists"
+    assert client.post(rename, json={"old": "size", "new": "x"}).json()["code"] == "target_not_found"
+    assert client.post(rename, json={"old": "age", "new": " "}).json()["code"] == "target_name_empty"
+
+
 def test_class_names_with_a_comma_or_the_background_name_are_refused(tmp_path):
     client, state = make_projects(tmp_path, 1)
     comma = client.post("/api/projects", json={"name": "N", "task": "detection", "classes": ["a,b"]})

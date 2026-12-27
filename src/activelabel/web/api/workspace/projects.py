@@ -31,6 +31,8 @@ from activelabel.workspace.projects import (
     check_classes,
     check_new_project_needs,
     clean_classes,
+    label_code,
+    label_word,
 )
 from activelabel.workspace.renames import rename_project_classes
 
@@ -277,7 +279,7 @@ def create_project(body: NewProject, state: AppState = STATE) -> dict[str, Any]:
         The project (see :func:`project_overview`).
     """
     try:
-        check_class_spelling(body.classes)
+        check_class_spelling(body.classes, task=body.task)
         check_new_project_needs(body.task, body.classes, body.keypoint_names)
         project = state.store.create(
             body.name,
@@ -356,9 +358,10 @@ def update_project(project_id: int, body: ProjectChanges, state: AppState = STAT
     project = state.project(project_id)
     if body.classes is not None:
         try:
-            check_class_spelling(body.classes, project.classes)
+            task = body.task if body.task is not None else project.task
+            check_class_spelling(body.classes, project.classes, task)
             check_classes(
-                body.classes
+                body.classes, task
             )  # the names are valid before the annotations that use them are asked about
         except ValueError as exc:
             raise bad_request(exc) from exc
@@ -506,19 +509,28 @@ def _check_rename(project: Project, old: str, new: str) -> None:
     Raises:
         ApiError: 404 ``class_not_found``; 409 ``class_exists``; 400 ``class_name_empty`` or a bad name.
     """
+    word = label_word(project.task)
     if old not in project.classes:
-        raise ApiError(404, "class_not_found", f"The class '{old[:30]}' does not exist.", name=old[:30])
+        raise ApiError(
+            404,
+            label_code("class_not_found", project.task),
+            f"The {word} '{old[:30]}' does not exist.",
+            name=old[:30],
+        )
     try:
-        check_classes([new])
-        check_class_spelling([new], project.classes)
+        check_classes([new], project.task)
+        check_class_spelling([new], project.classes, project.task)
     except ValueError as exc:
         raise bad_request(exc) from exc
     if not new:
-        raise ApiError(400, "class_name_empty", "Give the class a name.")
+        raise ApiError(400, label_code("class_name_empty", project.task), f"Give the {word} a name.")
     taken = [c for c in project.classes if c != old and c.lower() == new.lower()]
     if taken:
         raise ApiError(
-            409, "class_exists", f"A class named '{taken[0][:30]}' already exists.", name=taken[0][:30]
+            409,
+            label_code("class_exists", project.task),
+            f"A {word} named '{taken[0][:30]}' already exists.",
+            name=taken[0][:30],
         )
 
 
