@@ -314,6 +314,8 @@ function editedCell(task) {
  * @returns {boolean} True while it is being deleted.
  */
 const isBusy = (env, task) => !!env.view.busy && env.view.busy.has(task.id);
+/** The status of a row being deleted. @returns {HTMLElement} The line. */
+const busyStatus = () => el('span', { class: 'muted small', role: 'status' }, t('tasks.deleting'));
 
 /**
  * The columns of the table.
@@ -335,8 +337,8 @@ function columns(env, tasks) {
     ...(tasks.some((x) => x.source && x.source.video)   // a project of images only has no Video column
       ? [{ key: 'video', label: t('tasks.col_video'), secondary: true, cell: (x) => everyText(x.source && x.source.video ? x.source : null) || '—' }] : []),
     { key: 'edited', label: t('tasks.col_edited'), secondary: true, value: (x) => (x.last_session ? String(x.last_session.at) : ''), cell: editedCell },
-    { key: 'annotate', label: el('span', { class: 'sr-only' }, t('annot_tab.here')), cell: (x) => (x.active && env.canAnnotate?.() ? annotateHere(env.projectId, x, null, 'images/tasks') : null) },
-    { key: 'menu', menu: true, label: el('span', { class: 'sr-only' }, t('tasks.col_actions')), cell: (x) => (env.view.renaming === x.id ? null : isBusy(env, x) ? el('span', { class: 'muted small', role: 'status' }, t('tasks.deleting')) : rowMenu(x, env)) },
+    { key: 'annotate', label: el('span', { class: 'sr-only' }, t('annot_tab.here')), cell: (x) => (isBusy(env, x) ? busyStatus() : x.active && env.canAnnotate?.() ? annotateHere(env.projectId, x, null, 'images/tasks') : null) },   // "Deleting…" has the room of the Annotate button; the narrow menu cell made the table scroll sideways
+    { key: 'menu', menu: true, label: el('span', { class: 'sr-only' }, t('tasks.col_actions')), cell: (x) => (env.view.renaming === x.id || isBusy(env, x) ? null : rowMenu(x, env)) },
   ];
 }
 

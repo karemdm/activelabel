@@ -87,7 +87,8 @@ export async function loadTasks(step, refresh = false) {
   await checkFilter(step);
   drawFilter(step);
   step.imageTabs.setCount('tasks', step.taskCount);
-  loadRemote(step, gen, refresh);
+  const remote = loadRemote(step, gen, refresh);
+  if (refresh) await remote;   // Update answers after CVAT did, not before
 }
 
 /** The task the gallery is filtered by may be gone (deleted here or in another tab): the filter then goes.
@@ -194,6 +195,7 @@ async function moreJobs(step, task) {
 function redrawKeepingFocus(step) {
   const active = /** @type {HTMLElement|null} */ (document.activeElement);
   const row = active && step.tasksBody.contains(active) ? active.closest('tr[data-key]') : null;
+  if (active && active.closest('#tasks-pager') && !step.view.focusAfter) step.view.focusAfter = '#tasks-pager .current';   // CVAT answered after the page was drawn
   if (row && !step.view.focusAfter && active.classList.length) step.view.focusAfter = `tr[data-key="${row.getAttribute('data-key')}"] .${active.classList[active.classList.length - 1]}`;
   drawTasks(step);
 }
@@ -203,7 +205,9 @@ function redrawKeepingFocus(step) {
 async function refreshTasks(step) {
   step.view.focusAfter = '#tasks-refresh';
   await loadTasks(step, true);
-  toast(t('tasks.refreshed'), 'success', 2500);   // a visible answer even when nothing changed
+  const down = step.tasks.some((x) => x.cvat === 'unreachable');   // CVAT did not answer: the states shown are not new
+  if (down) toast(t('tasks.refresh_down'), 'warning', 8000);
+  else toast(t('tasks.refreshed'), 'success', 2500);   // a visible answer even when nothing changed
 }
 
 /**
@@ -259,6 +263,7 @@ export function drawTasks(step) {
  * @returns {Promise<void>} Settles when the page was read.
  */
 async function goTo(step, page) {
+  step.view.focusAfter = '#tasks-pager .current';   // the pager is drawn again: the keys go on from the new page
   await changeQuery(step, { page });
   step.tasksBox.scrollIntoView?.({ block: 'start' });
 }
