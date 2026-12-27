@@ -10,7 +10,7 @@ from dataset_cases import balanced, build, build_with, plan, video_case
 from activelabel.core.storage import write_json
 from activelabel.datasets import store as store_module
 from activelabel.datasets.store import DatasetNotFound, DatasetStore
-from activelabel.images.manifest import Manifest
+from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.labels.model import Label, load_annotations, save_annotations
 from activelabel.workspace.projects import ProjectStore
 
@@ -52,7 +52,7 @@ def test_stale_counts_labels_changed_after_the_version(tmp_path):
     pdir, project = build(tmp_path, {**balanced(30), "bg": []}, tasks=None)
     store = DatasetStore(pdir)
     store.create(plan(pdir, project, background=True))
-    fresh = {"changed_images": 0, "added": 0, "removed": 0, "excluded": 0, "restored": 0}
+    fresh = {"changed_images": 0, "added": 0, "removed": 0, "excluded": 0, "restored": 0, "outside": 0}
     assert store.get(1)["stale"] == fresh and store.versions()[0]["stale"] == fresh
     annotations = load_annotations(pdir)
     annotations.images["i000"] = [Label("rare", bbox=[0, 0, 1, 1])]  # changed
@@ -60,7 +60,7 @@ def test_stale_counts_labels_changed_after_the_version(tmp_path):
     annotations.images["bg"] = [Label("b", bbox=[0, 0, 1, 1])]  # added
     del annotations.images["i002"]  # removed
     save_annotations(pdir, annotations)
-    expected = {"changed_images": 1, "added": 1, "removed": 1, "excluded": 0, "restored": 0}
+    expected = {"changed_images": 1, "added": 1, "removed": 1, "excluded": 0, "restored": 0, "outside": 0}
     assert store.versions()[0]["stale"] == expected and store.get(1)["stale"] == expected
     assert store.create(plan(pdir, project, background=True))["stale"] == fresh
     assert store.get(2)["stale"] == fresh and store.get(1)["stale"] == expected
@@ -79,6 +79,7 @@ def test_excluding_or_restoring_images_makes_a_version_stale(tmp_path):
         "removed": 0,
         "excluded": 0,
         "restored": 0,
+        "outside": 0,
     }
     manifest.set_status(["i000", "i001"], "excluded")
     manifest.set_status(["i029"], "active")
@@ -88,6 +89,31 @@ def test_excluding_or_restoring_images_makes_a_version_stale(tmp_path):
     assert store.get(1)["incomplete"] is True
     manifest.set_status(["i000", "i001"], "active")
     assert store.get(1)["stale"]["excluded"] == 0
+
+
+def test_images_outside_the_version_make_it_stale(tmp_path):
+    """Images left out unannotated and annotated later, or imported later, count as outside (#2944)."""
+    pdir, project = build(tmp_path, {**balanced(30), "late": None}, tasks=None)
+    store = DatasetStore(pdir)
+    store.create(plan(pdir, project))
+    assert store.get(1)["stale"]["outside"] == 0
+    annotations = load_annotations(pdir)
+    annotations.images["late"] = [Label("b", bbox=[0, 0, 1, 1])]
+    annotations.images["i000"].append(Label("a", bbox=[0, 0, 0.5, 0.5], score=0.9))  # on a member
+    save_annotations(pdir, annotations)
+    assert store.get(1)["stale"]["outside"] == 1 and store.versions()[0]["stale"]["outside"] == 1
+    Manifest(pdir).add([ImageRecord("new", "new.png", "images/new.png", 8, 8, 1, "t")])
+    annotations = load_annotations(pdir)
+    annotations.images["new"] = [Label("a", bbox=[0, 0, 1, 1], score=0.9)]  # only a prediction: not counted
+    save_annotations(pdir, annotations)
+    assert store.get(1)["stale"]["outside"] == 1
+    annotations.images["new"] = [Label("a", bbox=[0, 0, 1, 1])]
+    save_annotations(pdir, annotations)
+    assert store.get(1)["stale"]["outside"] == 2
+    Manifest(pdir).set_status(["late"], "excluded")
+    stale = store.get(1)["stale"]
+    assert (stale["outside"], stale["excluded"]) == (1, 0)
+    assert store.create(plan(pdir, project))["stale"]["outside"] == 0
 
 
 def test_image_ids_parts_and_folds(tmp_path):

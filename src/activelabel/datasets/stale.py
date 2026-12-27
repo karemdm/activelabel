@@ -25,10 +25,16 @@ from activelabel.core.constants import ACTIVE
 from activelabel.core.storage import RACY_NANOSECONDS, cached_read, file_stamp, read_json
 from activelabel.datasets.plan import common_count, usable_items
 from activelabel.images.manifest import Manifest
-from activelabel.labels.model import Label, annotations_path, is_preannotation, load_annotations_readonly
+from activelabel.labels.model import (
+    Label,
+    annotations_path,
+    has_pending,
+    is_preannotation,
+    load_annotations_readonly,
+)
 from activelabel.labels.tasks import Task
 
-FRESH = {"changed_images": 0, "added": 0, "removed": 0, "excluded": 0, "restored": 0}
+FRESH = {"changed_images": 0, "added": 0, "removed": 0, "excluded": 0, "restored": 0, "outside": 0}
 MAX_PROJECTS = 8  # projects whose current label hashes are kept (the least recently used leaves first)
 
 Stamp = tuple[int, int] | None
@@ -225,7 +231,35 @@ def _count(frozen: Frozen, state: _Current, labels: dict[str, list[Label]]) -> d
         if before == after:
             continue
         counts["added" if not before else "removed" if not after else "changed_images"] += 1
+    counts["outside"] = _outside(frozen, state, labels)
     return counts
+
+
+def _outside(frozen: Frozen, state: _Current, labels: dict[str, list[Label]]) -> int:
+    """The active images with usable labels now that the version does not have (#2944).
+
+    These are images imported after the version, or left out of it for having no labels and annotated since.
+    An image excluded when the version was made counts as ``restored`` instead.
+
+    Args:
+        frozen: what the version froze.
+        state: the project now.
+        labels: image id -> labels now.
+
+    Returns:
+        How many such images there are.
+    """
+    task = Task(frozen.type)
+    points = _expected_points(frozen, labels, {i for i in frozen.ids if state.status.get(i) == ACTIVE})
+    skipped = frozen.ids.union(frozen.excluded_at_creation)
+    return sum(
+        1
+        for image_id in labels
+        if state.status.get(image_id) == ACTIVE
+        and image_id not in skipped
+        and not has_pending(labels[image_id])  # a suggestion waiting for review is not ground truth yet
+        and usable_items(task, _people(labels, image_id), points)
+    )
 
 
 def versions_stale(project_dir: Path, files: dict[int, Path]) -> dict[int, dict[str, int]]:
@@ -240,10 +274,12 @@ def versions_stale(project_dir: Path, files: dict[int, Path]) -> dict[int, dict[
         files: version number -> its stored file.
 
     Returns:
-        Version number -> ``{changed_images, added, removed, excluded, restored}``: images whose labels
-        changed, that had no labels in the version and have some now, that had labels and have none now;
-        images of the version that are excluded now, and images that were excluded when the version was made
-        and are active now. A version whose file is gone is left out.
+        Version number -> ``{changed_images, added, removed, excluded, restored, outside}``:
+        images whose labels changed, that had no labels in the version and have some now, that had labels
+        and have none now;
+        images of the version that are excluded now, images that were excluded when the version was made
+        and are active now, and active images with labels that the version does not have. A version whose
+        file is gone is left out.
     """
     state, labels = _current(project_dir)
     out: dict[int, dict[str, int]] = {}
