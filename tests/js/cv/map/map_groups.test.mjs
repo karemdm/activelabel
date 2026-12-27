@@ -11,7 +11,7 @@ const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
 if (!proto.close) proto.close = function close(v) { this.returnValue = v || ''; this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { CLUSTER_PAGE, FILTER_FROM, GROUP_LIMIT, clusterList, clusterPageOf, drawnList, focusRow, loadDrawn, markRows, noClusterNote } = await import('../../../../src/activelabel/web/static/js/cv/map/map_groups.js');
+const { CLUSTER_PAGE, FILTER_FROM, GROUP_LIMIT, clusterList, clusterPageOf, drawnList, focusAfterDelete, focusRow, loadDrawn, markRows, noClusterNote } = await import('../../../../src/activelabel/web/static/js/cv/map/map_groups.js');
 
 setMessages({
   'scope.cluster': 'Cluster {n}', 'scope.none': 'No group', 'scope.all': 'All', 'scope.clusters': 'Clusters',
@@ -272,4 +272,17 @@ test('"Clusters of any size" that leaves every image without a cluster says what
   const list = clusterList(o);
   assert.ok(list.querySelector('.sim-rows-note'), 'the list shows it above the row of the images without a cluster');
   assert.equal(list.querySelector('.count').textContent, '0', 'the row of the images without a cluster is not a cluster');
+});
+
+test('after a group is deleted the focus goes to the next drawn group, else to the first cluster, never to the page', () => {
+  const panel = window.document.createElement('div');
+  panel.innerHTML = '<section class="sim-clusters"><li class="sim-row"><button class="sim-row-main" id="c0"></button></li></section>'
+    + '<section class="sim-drawn"><li class="sim-row"><button class="sim-row-main" id="g1"></button></li></section>';
+  window.document.body.append(panel);
+  assert.equal(focusAfterDelete(panel).id, 'g1');
+  assert.equal(window.document.activeElement.id, 'g1');
+  panel.querySelector('.sim-drawn').remove();
+  assert.equal(focusAfterDelete(panel).id, 'c0', 'no group left: the first cluster');
+  assert.equal(focusAfterDelete(null), null);
+  panel.remove();
 });
