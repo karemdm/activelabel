@@ -34,6 +34,7 @@
   --gray-300: #c2c8d4;
   --gray-400: #949bad;
   --gray-500: #6a7185;
+  --gray-550: #616880;
   --gray-600: #4f5668;
   --gray-700: #373d4c;
   --gray-800: #252a35;
@@ -158,7 +159,7 @@
 
   --text-primary: light-dark(var(--gray-900), #eceef3);
   --text-secondary: light-dark(var(--gray-600), #a8aebd);
-  --text-tertiary: light-dark(var(--gray-500), #80879a);
+  --text-tertiary: light-dark(var(--gray-550), #8a91a4);          /* >= 4.5:1 on canvas, surface, sunken and the selected tint */
   --text-disabled: light-dark(#7d8497, #6f768a);                  /* >= 3:1 on --bg-sunken */
   --text-on-accent: var(--gray-0);
 

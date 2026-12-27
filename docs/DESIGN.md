@@ -268,7 +268,7 @@ Every role, resolved for each theme (`light-dark()` and `var()` unfolded to thei
 | --- | --- | --- | --- |
 | `--text-primary` | `#14171e` | `#eceef3` | body text, titles, numbers |
 | `--text-secondary` | `#4f5668` | `#a8aebd` | labels, meta, inactive tabs |
-| `--text-tertiary` | `#6a7185` | `#80879a` | units, hints, axis values |
+| `--text-tertiary` | `#616880` | `#8a91a4` | units, hints, axis values |
 | `--text-disabled` | `#7d8497` | `#6f768a` | text of a disabled control (3:1 on bg-sunken) |
 | `--text-on-accent` | `#ffffff` | `#ffffff` | text on a primary button or an accent fill |
 
@@ -398,7 +398,7 @@ Every role, resolved for each theme (`light-dark()` and `var()` unfolded to thei
 
 Raw scales the roles are built from; a screen never uses them directly.
 
-- **gray** (cool "graphite" greys, the neutrals of every role): `--gray-0` #ffffff, `--gray-25` #fafbfc, `--gray-50` #f4f5f8, `--gray-100` #eceef3, `--gray-150` #e4e7ee, `--gray-200` #d9dde6, `--gray-300` #c2c8d4, `--gray-400` #949bad, `--gray-500` #6a7185, `--gray-600` #4f5668, `--gray-700` #373d4c, `--gray-800` #252a35, `--gray-850` #1b1f28, `--gray-900` #14171e, `--gray-925` #101218, `--gray-950` #0b0c11.
+- **gray** (cool "graphite" greys, the neutrals of every role): `--gray-0` #ffffff, `--gray-25` #fafbfc, `--gray-50` #f4f5f8, `--gray-100` #eceef3, `--gray-150` #e4e7ee, `--gray-200` #d9dde6, `--gray-300` #c2c8d4, `--gray-400` #949bad, `--gray-500` #6a7185, `--gray-550` #616880, `--gray-600` #4f5668, `--gray-700` #373d4c, `--gray-800` #252a35, `--gray-850` #1b1f28, `--gray-900` #14171e, `--gray-925` #101218, `--gray-950` #0b0c11.
 - **iris** (the one accent, Iris): `--iris-50` #eef0ff, `--iris-100` #dfe2ff, `--iris-200` #c3c8ff, `--iris-300` #9ea4ff, `--iris-400` #7c80fb, `--iris-500` #5b5ef0, `--iris-600` #4744d9, `--iris-700` #3a35b5, `--iris-800` #2d2a87, `--iris-900` #1d1b55.
 - **lime** (signal: "running" in the shell only): `--lime-400` #b6f24a, `--lime-500` #8fd61c.
 - **green** (success hues): `--green-500` #12a150, `--green-400` #3ccf7a, `--green-50` #e7f7ee, `--green-950` #0d2a1b.

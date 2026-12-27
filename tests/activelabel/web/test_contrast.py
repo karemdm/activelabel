@@ -158,7 +158,8 @@ def _pairs() -> list[tuple[str, str, float]]:
     """
     pages = ("bg-canvas", "bg-surface", "bg-surface-2", "bg-sunken")
     pairs = [(fg, bg, 4.5) for fg in ("text-primary", "text-secondary") for bg in pages]
-    pairs += [("text-tertiary", "bg-surface", 4.5)]
+    # units, hints and axis values sit on every ground (#2759)
+    pairs += [("text-tertiary", bg, 4.5) for bg in (*pages, "accent-soft")]
     pairs += [
         ("text-on-accent", "accent", 4.5),  # primary button, current step number, active chip
         ("text-on-accent", "accent-hover", 4.5),
