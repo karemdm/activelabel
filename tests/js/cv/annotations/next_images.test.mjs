@@ -240,7 +240,7 @@ test('a suggestion refused for the missing map says so and reloads', async () =>
 test('without a map and a pre-annotation one panel says what is missing and offers the fixes, with no form', async () => {
   const opened = [];
   const made = block(opened);
-  await withApi({ '/active-learning': { ...OVERVIEW, runs: [], embeddings: false } }, () => made.load());
+  await withApi({ '/active-learning': { ...OVERVIEW, runs: [], embeddings: false, annotated: 0 } }, () => made.load());
   assert.equal(made.node.querySelector('#al-missing p').textContent, EN['al.missing']);
   assert.equal(made.node.querySelector('#al-run'), null);
   assert.equal(made.node.querySelector('#al-diversity'), null);
@@ -250,6 +250,18 @@ test('without a map and a pre-annotation one panel says what is missing and offe
   assert.deepEqual(opened, [['map', 'al-compute-map'], ['preannotate']]);
   assert.ok(made.node.querySelector('#al-compute-map').classList.contains('primary'));
   made.node.remove();
+});
+
+test('#3041: the empty state asks to annotate "to begin" only while nothing is annotated', async () => {
+  const none = block([]);
+  await withApi({ '/active-learning': { ...OVERVIEW, runs: [], embeddings: false, annotated: 0 } }, () => none.load());
+  assert.equal(none.node.querySelector('#al-missing p, .ds-empty p').textContent, EN['al.missing']);
+  none.node.remove();
+  const some = block([]);
+  await withApi({ '/active-learning': { ...OVERVIEW, runs: [], embeddings: false, annotated: 12 } }, () => some.load());
+  assert.equal(some.node.querySelector('#al-missing p, .ds-empty p').textContent, EN['al.missing_annotated']);
+  assert.ok(!EN['al.missing_annotated'].includes('annotate a few'));
+  some.node.remove();
 });
 
 test('#2358: a regression project without a model is led to Train, not to a Pre-annotate that has no model to use', async () => {

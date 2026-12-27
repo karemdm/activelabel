@@ -76,9 +76,12 @@ const openLink = (id, url, tool, text) => externalLink(url, { class: 'btn', id }
 
 /** The open row of the CVAT tab, the one place (with the menu of each task) that opens CVAT (#602): the project,
  *  task or job chosen below opens in CVAT, or a clear line says why not; then one line on how the edits come back.
- *  Arguments as in cvatTarget; `gone` when the last comparison found the linked CVAT project deleted (#684). */
+ *  Arguments as in cvatTarget; `gone` when the last comparison found the linked CVAT project deleted (#684): the
+ *  project has nothing to open and says nothing here, the project line and the card of the failed comparison already
+ *  say it once (with Unlink), so the row is null. */
 export function cvatOpenRow({ link, configured, task, job, gone = false }) {
-  const target = gone && !task ? { reason: 'open.cvat_remote_gone' } : cvatTarget({ link, configured, task, job });
+  if (gone && !task) return null;
+  const target = cvatTarget({ link, configured, task, job });
   /* the way back is said only when there is something to open; a reason stands alone, as a sentence (#602) */
   if (!target.url) return el('div', { class: 'open-row' }, el('p', { class: 'open-reason', id: 'cvat-open-reason' }, icon('info', 16), sentence(t(target.reason))));
   return el('div', { class: 'open-row' },

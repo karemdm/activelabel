@@ -18,7 +18,7 @@ setMessages({
   'open.cvat_back': 'Edits come back through the comparison.', 'open.cvat_not_configured': 'CVAT is not set up.',
   'open.cvat_not_synced': 'Not in CVAT yet.',
   'open.fo_edit': 'Edit in {tool}', 'open.fo_edit_boxes': 'Edit boxes in {tool}', 'open.fo_default_editor': 'The default editor is the ActiveLabel one.', 'open.fo_open_annotator': 'Open the annotator', 'open.fo_view': 'Open in {tool} (view only)', 'open.fo_keypoints': 'Keypoints can only be viewed here.', 'open.fo_regression': 'Edit values in ActiveLabel; FiftyOne is for looking.', 'annotate.will_send_one': '{n} image opens in {tool}.', 'annotate.will_send_other': '{n} images open in {tool}.', 'annotate.nothing_to_send': 'No images.', 'open.fo_no_images': 'Add images first.',
-  'tasks.cvat_not_synced': 'Synchronise to create this task there', 'open.cvat_remote_gone': 'The CVAT project was deleted.', 'tasks.fo_no_keypoints': 'FiftyOne does not edit keypoints',
+  'tasks.cvat_not_synced': 'Synchronise to create this task there', 'tasks.fo_no_keypoints': 'FiftyOne does not edit keypoints',
 }, 'en');
 
 const LINK = { tool: 'cvat', url: 'https://cvat.example/projects/7', remote_name: 'p' };
@@ -121,10 +121,8 @@ test('cvatProjectGone is true only when the last finished comparison failed beca
   assert.equal(cvatProjectGone({ ctx: { jobs: [failed] } }), false);  // the page cannot tell
 });
 
-test('the CVAT tab of a deleted CVAT project says why instead of a dead link (#602, #684)', () => {
-  const row = cvatOpenRow({ link: LINK, configured: true, gone: true });
-  assert.equal(row.querySelector('a'), null);
-  assert.match(row.querySelector('#cvat-open-reason').textContent, /The CVAT project was deleted\./);
+test('the CVAT tab of a deleted CVAT project has no dead link and no second message (#602, #684)', () => {
+  assert.equal(cvatOpenRow({ link: LINK, configured: true, gone: true }), null);
   const task = { id: 1, name: 'T1', cvat: 'ready', remote: { url: 'http://cvat.test/tasks/9', jobs: [] } };
   assert.equal(cvatOpenRow({ link: LINK, configured: true, task, gone: true }).querySelector('a#cvat-open').getAttribute('href'), 'http://cvat.test/tasks/9');
 });

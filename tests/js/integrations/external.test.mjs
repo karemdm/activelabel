@@ -108,8 +108,8 @@ test('an open FiftyOne session says how to edit with the mouse, a pulled one doe
   }
 });
 
-test('the CVAT card shows no link to a project deleted in CVAT, and the open row says what to do here (#695)', async () => {
-  setMessages({ 'annotate.tool.cvat': 'CVAT', 'sync.remote_deleted': '{name} (deleted in CVAT)', 'sync.remote_project': 'Project in {tool}', 'open.cvat_remote_gone': 'Use Unlink, or compare again.' }, 'en');
+test('the CVAT card shows no link to a project deleted in CVAT, and the open row stays empty: the card of the failed comparison says what to do (#695)', async () => {
+  setMessages({ 'annotate.tool.cvat': 'CVAT', 'sync.remote_deleted': '{name} (deleted in CVAT)', 'sync.remote_project': 'Project in {tool}' }, 'en');
   const link = { tool: 'cvat', url: 'http://cvat.test/projects/7', remote_id: '7', remote_name: 'Pets', images: 3 };
   const failed = { id: 'j1', kind: 'sync_plan', status: 'failed', created: '2026-11-27T10:00:00', error_code: 'remote_gone' };
   const ctx = { project: { id: 2, task: 'detection', classes: ['cat'], counts: { active: 3 } }, jobs: [failed], links: [link], panels: {}, watchers: [], syncDismissed: new Set(), syncTool: {} };
@@ -128,7 +128,8 @@ test('the CVAT card shows no link to a project deleted in CVAT, and the open row
     const facts = block.cvatSection.querySelector('.link-facts');
     assert.equal(facts.querySelector('a'), null);
     assert.match(facts.textContent, /Pets \(deleted in CVAT\)/);
-    assert.match(block.cvatSection.querySelector('#cvat-open-reason').textContent, /Use Unlink, or compare again\./);
+    assert.equal(block.cvatSection.querySelector('#cvat-open-reason'), null);
+    assert.equal(block.cvatSection.querySelector('#cvat-open'), null);
   } finally {
     globalThis.fetch = real;
     document.body.replaceChildren();
