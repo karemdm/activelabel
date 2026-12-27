@@ -341,6 +341,29 @@ test('#1810: rejecting a prediction above the threshold lowers "accept all above
   screen.keys.destroy();
 });
 
+test('a decision made with the mouse never leaves the focus on the page: on the ✓ of the next suggestion, on the Accept button, or on the image', async () => {
+  localStorage.setItem('al-review-threshold:5', '0.1');
+  serve('detection', { a: { labels: [guess('cat', 0.9), guess('dog', 0.95), guess('dog', 0.2)], revision: 'r0' }, b: { labels: [guess('cat', 0.85)], revision: 'r0' } });
+  const root = mount();
+  const screen = await initReview();
+  await settle();
+  const act = (i) => root.querySelectorAll('.review-row-act')[i];
+  act(0).querySelectorAll('button')[1].focus();
+  act(0).querySelectorAll('button')[1].click();   // ✓ of the cat at 0.9
+  await settle();
+  assert.equal(document.activeElement.closest('li')?.dataset.place, '1', 'the ✓ of the next suggestion that waits');
+  const accept = root.querySelector('.review-decide .review-accept');
+  accept.focus();
+  accept.click();   // the two dogs left: the image is done and the next one opens
+  await settle();
+  assert.match(location.search, /image=b/);
+  assert.match(document.title, / · Pets · /, 'the tab names the image and the project, as on the annotate screen');
+  assert.notEqual(document.activeElement, document.body);
+  assert.ok(root.contains(document.activeElement), 'the focus stays in the screen');
+  screen.keys.destroy();
+  localStorage.removeItem('al-review-threshold:5');
+});
+
 test('#1810: the queue comes a page at a time, says "N of M" while it reads, and holds every image at the end', async () => {
   const start = {};
   for (let i = 0; i < 502; i += 1) start[`i${i}`] = { labels: [guess('cat', 0.9)], revision: 'r0' };
