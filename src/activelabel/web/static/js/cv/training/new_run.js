@@ -243,7 +243,7 @@ function drawFooter(state, problems, blocked) {
   state.countFoot.hidden = state.summary.hidden || !state.summary.textContent;
   state.countFoot.className = `${state.summary.className} tr-count-foot`;
   state.countFoot.textContent = state.summary.textContent;
-  if (state.needMessage) state.summary.hidden = true;   // the footer says it, in view next to Start
+  if (!state.countFoot.hidden) state.summary.hidden = true;   // the count is said once, in the footer next to Start (#3176)
   state.blockedWhy.hidden = !wrong.length;
   state.blockedWhy.textContent = wrong.length ? t('tr.blocked_fields', { fields: wrong.join(', ') }) : '';
   state.formError.hidden = true;

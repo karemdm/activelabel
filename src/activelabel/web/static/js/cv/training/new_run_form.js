@@ -104,7 +104,7 @@ function buildModelFields(state) {
   state.summary = el('p', { class: 'tr-combos', role: 'status', 'data-testid': 'tr-count' });
   /* what the server's dry run adds to the count: time, download and the problem of a model (#730) */
   /* the same count beside "Start", in view whichever setting the person is editing (not announced twice) */
-  state.countFoot = el('p', { class: 'tr-combos tr-count-foot', 'aria-hidden': 'true', hidden: true });
+  state.countFoot = el('p', { class: 'tr-combos tr-count-foot', role: 'status', hidden: true });
   state.estimate = el('p', { class: 'hint tr-estimate', role: 'status', hidden: true, 'data-testid': 'tr-estimate' });
   state.planError = el('p', { class: 'tr-form-error', role: 'status', hidden: true });
   state.planNote = el('p', { class: 'hint warn', id: 'tr-double-compensation', role: 'status', hidden: true });

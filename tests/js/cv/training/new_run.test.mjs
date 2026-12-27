@@ -169,6 +169,21 @@ test('a grid on a hold-out version counts one run per combination, on a k-fold v
   assert.match(await count(2), /^20 runs = 4 .* × 5 folds$/);
 });
 
+test('the count of the runs is shown once: in the footer, not also under the field (#3176)', async () => {
+  await open(ANSWERS, 1);
+  const dialog = document.querySelector('dialog[open]');
+  const grid = /** @type {HTMLInputElement} */ (document.getElementById('tr-mode-grid'));
+  grid.checked = true;
+  grid.dispatchEvent(new window.Event('change', { bubbles: true }));
+  const epochs = /** @type {HTMLInputElement} */ (document.getElementById('tr-p-epochs'));
+  epochs.value = '5, 10';
+  epochs.dispatchEvent(new window.Event('input', { bubbles: true }));
+  assert.equal(dialog.querySelector('.tr-count-foot').textContent, '2 runs');
+  assert.equal(dialog.querySelector('.tr-count-foot').hidden, false);
+  assert.equal(dialog.querySelector('[data-testid="tr-count"]').hidden, true);
+  dialog.close();
+});
+
 test('a patience that cannot be reached in the epochs is said at its field and holds Start back, also in a grid (#546)', async () => {
   const PATIENCE = { name: 'patience', kind: 'int', default: 5, min: 0, max: 100, help: 'Patience' };
   const saved = catalog.models;
