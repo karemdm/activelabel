@@ -15,7 +15,7 @@ const {
 setMessages({
   'scope.chip_group': 'Group {name}', 'scope.group_unknown': 'Drawn group', 'groups.title': 'Drawn groups',
   'scope.label': 'Cluster', 'scope.all': 'All', 'scope.cluster': 'Cluster {n}', 'scope.none': 'No group', 'scope.no_cluster': 'No cluster', 'scope.clusters': 'Clusters',
-  'scope.total': '{n} of {total} images', 'gal.remove': 'Remove the filter {name}', 'scopeact.button_group': 'Group actions',
+  'scope.total': '{n} of {total} images', 'gal.remove': 'Remove the filter {name}',
 }, 'en');
 
 const INFO = { total: 10, clusters: [{ group: 0, size: 6 }, { group: 2, size: 0 }], noise: 4 };
@@ -157,16 +157,11 @@ test('#1290: the drawn groups come last in the choices and in an option group of
   assert.match(scopeChip('group:g1', () => {}, DRAWN).textContent, /Group Night/);
 });
 
-test('#1291: the line offers the actions of the scope in use, not of every image nor in the bar of the map', () => {
-  const asked = [];
-  const actions = (o) => { asked.push(o); return document.createElement('button'); };
-  const row = scopeRow({ id: 'cur-scope', onChange: () => {}, actions });
-  row.draw(DRAWN, ALL);
-  assert.equal(asked.length, 0);
+test('#2998: the scope line has no menu of actions of its own (they are in the bar of the selection)', () => {
+  const row = scopeRow({ id: 'cur-scope', onChange: () => {} });
   row.draw(DRAWN, 'group:g1');
-  assert.deepEqual(asked, [{ scope: 'group:g1', n: 3, name: 'Night', label: 'Group actions' }]);
-  scopeRow({ id: 'sim-scope', bar: true, onChange: () => {}, actions }).draw(DRAWN, 'group:g1');
-  assert.equal(asked.length, 1);
+  assert.equal(row.node.querySelector('.scope-actions, [aria-haspopup="menu"]'), null);
+  assert.match(row.node.textContent, /Night/);
 });
 
 test('#1739: the grouping of the map is the one kept with it, else a finished regrouping, else the automatic one', () => {

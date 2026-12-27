@@ -141,7 +141,7 @@ export function explorePanel(page) {
 function buildBlocks(state) {
   state.selLine = selectionLine({ scope: () => scopeLabel(state.taskPicker.name(), state.scope, state.mapInfo, gridFilterText(state)) });
   state.scopeActions = scopeActions({ projectId: state.projectId, task: () => state.task, onDone: () => after(state), onCheck: (scope, name) => checkLabels(state, scope, name) });
-  state.scopeRow = scopeRow({ id: 'cur-scope', onChange: (scope) => setScope(state, scope), actions: state.scopeActions });
+  state.scopeRow = scopeRow({ id: 'cur-scope', onChange: (scope) => setScope(state, scope) });
   state.mapScope = scopeRow({ id: 'sim-scope', bar: true, onChange: (scope) => setScope(state, scope) }); // the same scope, in the bar of the map
   state.taskPicker = taskPicker({ projectId: state.projectId, task: () => state.task, onChange: (task) => changeTask({ projectId: state.projectId, grid: state.grid, setTask: (k) => { state.task = k; state.taskPicker.draw(); }, reload: () => { state.sim.load(); return state.grid.reload(); }, onKept: (n) => state.selLine.from('task', n) }, task) });
   state.uniq = uniquenessBlock({ projectId: state.projectId, onChange: () => { state.grid.reload(); state.videoClips.load(); } });

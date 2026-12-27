@@ -242,8 +242,7 @@ export function scopeChip(scope, onRemove, info = null) {
 
 /**
  * What the scope line is given.
- * @typedef {{id: string, onChange: (scope: string) => void, bar?: boolean,
- *   actions?: (o: import('./map_actions.js').ActionsOf) => HTMLElement}} ScopeRowOptions
+ * @typedef {{id: string, onChange: (scope: string) => void, bar?: boolean}} ScopeRowOptions
  */
 
 /**
@@ -261,9 +260,9 @@ export function scopeChip(scope, onRemove, info = null) {
 /**
  * The scope line of the Curation step: the select, the chip of the scope in use and how many images the grid shows;
  * as the `bar` of the map, the select only. Hidden without a map.
- * @param {ScopeRowOptions} o The id of the select, what runs when the
- *   scope changes (the step keeps the scope and draws the line again), whether it is the bar of the map and the
- *   "Group actions" menu of the scope in use (#1291).
+ * @param {ScopeRowOptions} o The id of the select, what runs when the scope changes (the step keeps the scope and
+ *   draws the line again) and whether it is the bar of the map. The actions on the scope are in the bar of the
+ *   selection under the map (#2998).
  * @returns {{node: HTMLElement, draw: (info: ScopeInfo, scope: string) => void, shown: (n: number|null) => void,
  *   picker: (on: boolean) => void}} The line: `draw` with the sizes on the map and the scope in use, `shown` with the
  *   images the grid has now, `picker` shows or hides its select (without it, the line shows only a scope in use).
@@ -292,9 +291,7 @@ function drawRow(state) {
   fill(state.node,
     select ? el('label', { class: 'sim-scope', for: state.o.id }, t('scope.label'), select) : null,
     state.scope === ALL || state.o.bar ? null : scopeChip(state.scope, () => { state.o.onChange(ALL); focusSelect(state); }, state.info),
-    state.o.bar ? null : state.status,
-    state.scope === ALL || state.o.bar || !state.o.actions ? null
-      : state.o.actions({ scope: state.scope, n: scopeSize(state.scope, state.info), name: scopeName(state.scope, state.info), label: t('scopeact.button_group') }));
+    state.o.bar ? null : state.status);
   drawTotal(state);
   if (had) focusSelect(state);
 }

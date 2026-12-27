@@ -1,9 +1,10 @@
 // @ts-check
 /* The summary beside the similarity map (#1289): the cluster picked (its size, share of the dataset, annotated
- * share, class mix or range of values, typical image and a few images) with the way to its images; without a pick,
- * the whole map. A drawn group (#1290) says the same and the clusters its images come from. Each cluster is read
- * from the server once per version of the points of the map; a group, once per version of it. Images picked on the
- * map with the Box or the Lasso are summed up the same way (#1739). */
+ * share, class mix or range of values, typical image and a few images); its images open from the bar of the
+ * selection under the map, with its actions (#2998). Without a pick, the whole map. A drawn group (#1290) says the
+ * same and the clusters its images come from. Each cluster is read from the server once per version of the points
+ * of the map; a group, once per version of it. Images picked on the map with the Box or the Lasso are summed up the
+ * same way (#1739). */
 import { taskParam } from './map_task.js';
 import { ALL, NONE, clusterScope, drawnOf, scopeGroup, scopeName, scopeSwatch } from './cluster_scope.js';
 import { groupColour } from './map_canvas.js';
@@ -15,11 +16,9 @@ import { onLanguage } from '../../shell/language.js';
 import { toastError } from '../../shell/toast.js';
 
 /**
- * @typedef {{projectId: number, onView: (scope: string) => void, onViewIds?: (ids: string[]) => void,
- *   onOpen: (image: object) => void, task?: () => number|null, actions?: (o: import('./map_actions.js').ActionsOf) => HTMLElement,
- *   onCheck?: (scope: string, name: string) => void}} SummaryOptions The project, what "View the N images" does (with
- *   the scope, or with the images picked on the map), what a click on the typical image does (with its image), the
- *   task whose map is shown (#1293), the "Actions" menu of a scope and what "Check labels" does on the note of a mixed
+ * @typedef {{projectId: number, onOpen: (image: object) => void, task?: () => number|null,
+ *   onCheck?: (scope: string, name: string) => void}} SummaryOptions The project, what a click on the typical image
+ *   does (with its image), the task whose map is shown (#1293) and what "Check labels" does on the note of a mixed
  *   cluster (#1412).
  */
 
@@ -103,8 +102,7 @@ export function wholeMap(info) {
 /**
  * The summary of a drawn group: its images and their share of the map; once read from the server, also the share
  * annotated, the clusters its images come from, the class mix or the values, its typical image and a few images.
- * @param {{onView: (scope: string) => void, onOpen?: (image: object) => void, projectId?: number,
- *   actions?: (o: import('./map_actions.js').ActionsOf) => HTMLElement}} o What the buttons do.
+ * @param {SummaryOptions} o What the panel needs.
  * @param {string} scope The scope of the group.
  * @param {import('./cluster_scope.js').ScopeInfo} info The sizes on the map, with the group.
  * @param {any} [data] The summary the server worked out (none yet: the numbers the list has).
@@ -118,15 +116,12 @@ export function drawnSummary(o, scope, info, data = null) {
   return el('div', { class: 'sim-sum' },
     el('div', { class: 'sim-sum-head' }, scopeSwatch(scope, info), el('h2', { id: 'sim-sum-title' }, scopeName(scope, info))),
     stats(numbers),
-    ...(data ? [origin(data.origin || [], info), ...details(o, data, groupColour(group?.color_index ?? 0), t('sim.sum.typical_help_group'), mixOf(o, scope, info, data))] : []),
-    el('div', { class: 'sim-sum-actions' },
-      el('button', { type: 'button', class: 'btn primary', disabled: !size, onclick: () => o.onView(scope) }, tn('sim.sum.view', size)),
-      actionsOf(o, scope, size, scopeName(scope, info))));
+    ...(data ? [origin(data.origin || [], info), ...details(o, data, groupColour(group?.color_index ?? 0), t('sim.sum.typical_help_group'), mixOf(o, scope, info, data))] : []));
 }
 
 /**
  * The summary of the images picked on the map with the Box or the Lasso (#1739), as the one of a drawn group.
- * @param {SummaryOptions} o What the buttons do.
+ * @param {SummaryOptions} o What the panel needs.
  * @param {string[]} ids The images picked.
  * @param {import('./cluster_scope.js').ScopeInfo} info The sizes on the map.
  * @param {any} [data] The summary the server worked out (none yet: their number).
@@ -139,9 +134,7 @@ export function pickedSummary(o, ids, info, data = null) {
   return el('div', { class: 'sim-sum' },
     el('div', { class: 'sim-sum-head' }, el('h2', { id: 'sim-sum-title' }, t('sim.sum.picked'))),
     stats(numbers),
-    ...(data ? [origin(data.origin || [], info), ...details(o, data, 'var(--accent)', t('sim.sum.typical_help_picked'), null)] : []),
-    el('div', { class: 'sim-sum-actions' },
-      el('button', { type: 'button', class: 'btn primary', disabled: !size, onclick: () => o.onViewIds?.(ids) }, tn('sim.sum.view', size))));
+    ...(data ? [origin(data.origin || [], info), ...details(o, data, 'var(--accent)', t('sim.sum.typical_help_picked'), null)] : []));
 }
 
 /** The clusters the images of a group come from, the largest first. */
@@ -156,8 +149,7 @@ function origin(from, info) {
 
 /**
  * The summary of one cluster.
- * @param {{onView: (scope: string) => void, onOpen: (image: object) => void, projectId: number,
- *   actions?: (o: import('./map_actions.js').ActionsOf) => HTMLElement}} o What the buttons do.
+ * @param {SummaryOptions} o What the panel needs.
  * @param {string} scope The scope shown.
  * @param {any} data The answer of the server.
  * @returns {HTMLElement} The content of the panel.
@@ -167,15 +159,7 @@ export function clusterSummary(o, scope, data) {
   return el('div', { class: 'sim-sum' },
     el('div', { class: 'sim-sum-head' }, scopeSwatch(scope), el('h2', { id: 'sim-sum-title' }, scopeName(scope))),
     stats([[t('sim.sum.images'), num(data.size)], [t('sim.sum.share'), pct(data.share)], [t('sim.sum.annotated'), pct(data.annotated)]]),
-    ...details(o, data, colour, t('sim.sum.typical_help'), mixOf(o, scope, null, data)),
-    el('div', { class: 'sim-sum-actions' },
-      el('button', { type: 'button', class: 'btn primary', disabled: !data.size, onclick: () => o.onView(scope) }, tn('sim.sum.view', data.size)),
-      actionsOf(o, scope, data.size, scopeName(scope))));
-}
-
-/** The "Actions" menu of a scope (#1291), when the step gives one. */
-function actionsOf(o, scope, n, name) {
-  return o.actions ? o.actions({ scope, n, name, label: t('scopeact.button') }) : null;
+    ...details(o, data, colour, t('sim.sum.typical_help'), mixOf(o, scope, null, data)));
 }
 
 /** The note of a mixed cluster or group, with "Check labels" on its images (#1412). */

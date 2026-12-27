@@ -581,7 +581,7 @@ test('#1404: each cluster shows how much is annotated, and "Lowest coverage" put
   const rows = () => [...block.node.querySelectorAll('.sim-rows')[0].querySelectorAll('.sim-row')];
   assert.deepEqual(rows().map((r) => r.dataset.scope), ['cluster:1', 'cluster:0']);   // by size: the largest first
   assert.equal(rows()[0].querySelector('.sim-row-none').textContent, 'no annotation');
-  assert.equal(rows()[0].querySelector('.sim-cov-pct').textContent, '0%');
+  assert.equal(rows()[0].querySelector('.sim-cov-pct'), null, 'a badge instead of an empty meter (#2995)');
   assert.equal(rows()[1].querySelector('.sim-row-none'), null);
   assert.equal(rows()[1].querySelector('.sim-cov-pct').textContent, '100%');
   const select = block.node.querySelector('#sim-order');

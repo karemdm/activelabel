@@ -4,7 +4,7 @@
 import { fill } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
 import { toast } from '../../shell/toast.js';
-import { ALL, NONE, drawnOf, scopeCluster, scopeGroup, scopeInfo } from './cluster_scope.js';
+import { ALL, NONE, drawnOf, scopeCluster, scopeGroup, scopeInfo, scopeName } from './cluster_scope.js';
 import { drawnInTask } from './map_task.js';
 import { markRows } from './map_groups.js';
 import { idsInScope, idsOfCluster, selectionBar } from './map_select.js';
@@ -88,25 +88,43 @@ export function showMap(block) {
   block.summary.show(scopeOf(block), infoOf(block), String(block.state.points_version || ''), picked && picked.scope == null ? picked.ids : null);
 }
 /**
- * A pick of a scope (a click on a cluster of the map or on a row of the list): the step shows it, and a cluster
- * becomes the selection (#1407), the same one a box or a lasso make; any other scope drops the selection.
+ * A pick of a scope (a click on a cluster of the map or on a row of the list): the step shows it, and its images
+ * become the selection (#1407, #2998), the same one a box or a lasso make; every image drops the selection.
  * @param {SimilarityBlock} block The block.
  * @param {string} scope The scope picked.
  */
 export function pick(block, scope) {
-  const group = scopeCluster(scope) != null || scope === NONE ? scopeGroup(scope) : null;
-  const ids = group == null ? [] : idsOfCluster(mapPoints(block), group);
-  block.sel = ids.length ? { ids: new Set(ids), polygon: null, scope } : null;
+  block.sel = null;
   if (block.page.onScope) block.page.onScope(scope);
   showMap(block);
 }
 /**
- * The selection while it holds: one made by a cluster click ends when the scope is another.
+ * The images of the map in a scope: a cluster, the images without one or a drawn group (none for every image).
+ * @param {SimilarityBlock} block The block.
+ * @param {string} scope The scope.
+ * @returns {string[]} Their ids.
+ */
+export function scopeIds(block, scope) {
+  const points = mapPoints(block);
+  if (scopeCluster(scope) != null || scope === NONE) return idsOfCluster(points, /** @type {number} */ (scopeGroup(scope)));
+  const drawn = drawnOf(scope, infoOf(block));
+  if (!drawn) return [];
+  const onMap = new Set(points.ids);
+  return (drawn.ids || []).filter((id) => onMap.has(id));
+}
+/**
+ * The selection while it holds: one made by a scope ends when the scope is another; with nothing picked by a box or
+ * a lasso, the images of the scope in use are the selection (#2998), so its bar is the one place of their actions.
  * @param {SimilarityBlock} block The block.
  * @returns {{ids: Set<string>, polygon: *, scope: string|null}|null} The selection, or null when there is none.
  */
 export function liveSelection(block) {
-  if (block.sel && block.sel.scope != null && scopeOf(block) !== block.sel.scope) block.sel = null;
+  const scope = scopeOf(block);
+  if (block.sel && block.sel.scope != null && scope !== block.sel.scope) block.sel = null;
+  if (!block.sel && scope !== ALL) {
+    const ids = scopeIds(block, scope);
+    block.sel = ids.length ? { ids: new Set(ids), polygon: null, scope } : null;
+  }
   return block.sel;
 }
 /**
@@ -152,10 +170,15 @@ export function drawSelection(block, picked) {
   block.page.onMapSelection?.(picked ? picked.ids.size : 0);
   if (!picked) { fill(block.selHost); return; }
   const ids = [...picked.ids];
-  const actions = block.page.actions ? block.page.actions({ scope: ALL, n: ids.length, name: t('sel.name'), label: t('sel.more'), icon: true, ids, after: () => clearSelection(block) }) : null;
+  const scope = picked.scope;
+  const actions = block.page.actions ? block.page.actions(scope == null
+    ? { scope: ALL, n: ids.length, name: t('sel.name'), label: t('scopeact.button'), ids, after: () => clearSelection(block) }
+    : { scope, n: ids.length, name: scopeName(scope, infoOf(block)), label: t('scopeact.button') }) : null;
   const polygon = picked.polygon;
   fill(block.selHost, selectionBar(ids.length, {
-    clear: () => clearSelection(block), view: () => block.page.onSelection?.(ids), save: polygon ? () => block.drawTool.saveAs(polygon, ids) : null,
+    clear: () => clearSelection(block),
+    view: () => (scope == null ? block.page.onSelection?.(ids) : block.page.onView?.(scope)),
+    save: polygon ? () => block.drawTool.saveAs(polygon, ids) : null,
     annotate: block.page.onAnnotate ? () => block.page.onAnnotate(ids) : undefined,
   }, actions));
 }

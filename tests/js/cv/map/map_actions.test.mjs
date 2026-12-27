@@ -21,7 +21,7 @@ const { actionItems, scopeActions, scopeBody, tagDialog } = await import('../../
 setMessages({
   'common.cancel': 'Cancel', 'common.close': 'Close', 'scopeact.head_one': 'On the {n} image of {name}', 'scopeact.head_other': 'On the {n} images of {name}',
   'scopeact.tag': 'Apply tag…', 'scopeact.untag': 'Remove tag…', 'scopeact.untag_title': 'Remove a tag from the images of {name}', 'scopeact.untag_text_other': 'The tag is taken off the {n} images.', 'scopeact.untag_apply': 'Remove tag', 'scopeact.exclude': 'Exclude from the dataset version…',
-  'scopeact.check': 'Check labels', 'scopeact.empty': 'No image in this scope.',
+  'scopeact.check': 'Check labels', 'scopeact.check_save': 'Save the selection as a group to check its labels.', 'scopeact.empty': 'No image in this scope.',
   'scopeact.tag_title': 'Apply a tag to the images of {name}', 'scopeact.tag_text_other': 'The tag goes to the {n} images.', 'scopeact.tag_title_sel': 'Apply a tag to the selected images', 'scopeact.tag_text_sel_other': 'The tag goes to the {n} selected images.', 'scopeact.tag_label': 'Tag', 'scopeact.tag_apply': 'Apply tag', 'scopeact.tag_where': 'Shows in FiftyOne.',
 }, 'en');
 
@@ -32,7 +32,7 @@ test('the menu is headed by the size of the scope, has a separator and opens wit
   const wrap = scopeActions({ ...ENV, onCheck: (s, name) => checked.push([s, name]) })({ scope: 'cluster:2', n: 175, name: 'Cluster 3', label: 'Actions' });
   document.body.appendChild(wrap);
   const trigger = wrap.querySelector('button');
-  assert.equal(trigger.textContent, 'Actions');
+  assert.equal(trigger.textContent, 'Actions ▾', 'a button with its name, the arrow hidden from screen readers');
   trigger.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
   const menu = wrap.querySelector('[role="menu"]');
   assert.equal(menu.getAttribute('aria-label'), 'On the 175 images of Cluster 3');
@@ -83,11 +83,18 @@ test('the tag dialog says where the tag shows (Images, Curation and FiftyOne)', 
   assert.equal(await typed, '');
 });
 
-test('#1406: the actions on a selection of the map leave out "Check labels"', () => {
-  const env = { projectId: 1, onDone() {}, onCheck() {} };
-  const labels = (o) => actionItems(env, o).filter((i) => !i.separator).map((i) => i.label);
-  assert.equal(labels({ scope: 'cluster:1', n: 2, name: 'C', label: 'x' }).length, 4);
-  assert.equal(labels({ scope: 'all', n: 2, name: 'S', label: 'x', ids: ['a', 'b'] }).length, 3);
+test('#2998: a selection of the map has the same list; "Check labels" says to save it as a group first', () => {
+  const checked = [];
+  const env = { projectId: 1, onDone() {}, onCheck: (scope, name) => checked.push([scope, name]) };
+  const items = (o) => actionItems(env, o).filter((i) => !i.separator);
+  const ofCluster = items({ scope: 'cluster:1', n: 2, name: 'C', label: 'x' });
+  const ofPicked = items({ scope: 'all', n: 2, name: 'S', label: 'x', ids: ['a', 'b'] });
+  assert.deepEqual(ofPicked.map((i) => i.label), ofCluster.map((i) => i.label));
+  const check = ofPicked.at(-1);
+  assert.equal(check.disabled, true);
+  assert.equal(check.reason, 'Save the selection as a group to check its labels.');
+  ofCluster.at(-1).onclick();
+  assert.deepEqual(checked, [['cluster:1', 'C']]);
 });
 
 test('#1534: the tag dialog of a selection speaks of the selected images, not of a scope', async () => {

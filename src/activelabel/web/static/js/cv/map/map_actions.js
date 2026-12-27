@@ -1,7 +1,8 @@
 // @ts-check
-/* The actions on a scope of the similarity map (#1291): "Actions" in the summary of a cluster or drawn group and
- * "Group actions" on the scope line of the Curation step open the same menu. Each action is one the gallery runs on
- * a selection, but on every image of the scope (the server reads their ids), not only the ones on the page. */
+/* The actions on a scope of the similarity map (#1291): "Actions" in the bar of the selection under the map, the one
+ * menu of a cluster, a drawn group or the images picked with the Box or the Lasso (#2998). Each action is one the
+ * gallery runs on a selection, but on every image of the scope (the server reads their ids), not only the ones on
+ * the page. */
 import { scopeQuery } from './cluster_scope.js';
 import { PREVIEW, askExclusion, excludeIds, excludeWithUndo } from '../images/bulk_exclude.js';
 import { api } from '../../shell/api.js';
@@ -19,10 +20,10 @@ const TAG_MAX = 50;
  *   The project, what runs after images were excluded (the step reads its counts again), what "Check labels"
  *   does with the scope and its name (it checks only the images of the scope, #1339) and the task whose map is
  *   shown (the actions then act only on its images, #1293).
- * @typedef {{scope: string, n: number, name: string, label: string, ids?: string[], after?: () => void, icon?: boolean}} ActionsOf
+ * @typedef {{scope: string, n: number, name: string, label: string, ids?: string[], after?: () => void}} ActionsOf
  *   The scope (a cluster, the images without one or a drawn group), its images, its name and the text of the button;
- *   for a selection made on the map (#1406) `ids` are its images (the actions then act on them, "Check labels" is not
- *   offered) and `after` runs once they are excluded; with `icon` the button is the ⋯ icon (`label` is its name).
+ *   for a selection made on the map (#1406) `ids` are its images (the actions then act on them; "Check labels" says
+ *   to save them as a group first) and `after` runs once they are excluded.
  */
 
 /**
@@ -32,7 +33,7 @@ const TAG_MAX = 50;
  */
 export function scopeActions(env) {
   return (o) => menuButton('more', o.label, () => actionItems(env, o), 'scope-actions',
-    { text: o.icon ? '' : o.label, head: () => tn('scopeact.head', o.n, { name: o.name }) });
+    { text: `${o.label} ▾`, head: () => tn('scopeact.head', o.n, { name: o.name }) });
 }
 
 /**
@@ -48,7 +49,9 @@ export function actionItems(env, o) {
     item(t('scopeact.tag'), () => askTag(env, o)),
     item(t('scopeact.untag'), () => askTag(env, o, true)),
     item(t('scopeact.exclude'), () => askExclude(env, o)),
-    ...(o.ids ? [] : [{ separator: true }, item(t('scopeact.check'), () => env.onCheck(o.scope, o.name))]),
+    { separator: true },
+    o.ids ? { label: t('scopeact.check'), onclick: () => {}, disabled: true, reason: empty || t('scopeact.check_save') }
+      : item(t('scopeact.check'), () => env.onCheck(o.scope, o.name)),
   ];
 }
 
