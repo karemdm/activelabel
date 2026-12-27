@@ -188,6 +188,7 @@ test('#862/#1384: the toolbar filters by type and search, keeps the order for th
   await until(() => names().length === 0, { message: 'the search reaches the server after the pause' });
   assert.deepEqual(names(), []);
   assert.equal(root.querySelector('.pl-none').hidden, false);
+  assert.equal(root.querySelector('.pt-panel').hidden && root.querySelector('.project-grid').hidden, true, '#3117: no match leaves no empty table head or grid under the message');
   root.querySelector('.pl-none button').click();
   await settle();
   assert.equal(search.value, '');

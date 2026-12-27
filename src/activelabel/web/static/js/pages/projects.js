@@ -117,8 +117,9 @@ function projectList(host, state, first, trashChanged = () => {}) {
     run.answer = answer;
     run.stop();
     const asList = state.view === 'list' || isPhone();
-    grid.hidden = asList;
-    tableBox.hidden = !asList;
+    const nothing = answer.total === 0;   // no match: the message and Clear filters alone, no empty table head or grid (#3117)
+    grid.hidden = asList || nothing;
+    tableBox.hidden = !asList || nothing;
     if (asList) {
       const onSort = ({ key, dir }) => { Object.assign(state, { sort: key, desc: dir === 'descending', page: 0 }); remember(SORT_KEY, key); remember(DIR_KEY, state.desc ? 'desc' : 'asc'); toolbar.sync(); load(); };
       fill(tableBox, projectsTable({ projects: answer.items, sort: tableSort(state), onSort, detailsOf, actions }));
