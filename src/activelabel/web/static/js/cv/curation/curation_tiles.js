@@ -58,6 +58,8 @@ export function nextChip(keys, current, key) {
 
 /** The filter of the low-uniqueness chip: not a flag of the image but the "below" filter of the uniqueness (#865). */
 export const LOW = 'low';
+/** The filter of the images kept as they are (#2939): reviewed, no longer problems, and the way back. */
+export const KEPT = 'kept';
 
 /** The checks every analysis runs: their chips stay, at 0 disabled, so the row says what was checked (#2275). */
 const CORE = ['exact_duplicate', 'near_duplicate', 'blurry', 'dark', 'bright', 'low_contrast'];
@@ -65,8 +67,9 @@ const CORE = ['exact_duplicate', 'near_duplicate', 'blurry', 'dark', 'bright', '
 /**
  * The chips of the problems of an analysis, after "All" and "Only with issues" (#2275): the one way to filter the
  * grid by problem. The core checks always show (0 is disabled); a rarer flag, an informative one and the low
- * uniqueness show when an image has it (#1735), or when it is the filter chosen.
- * @param {object|null} summary The curation summary (`issues`, `counts`).
+ * uniqueness show when an image has it (#1735), or when it is the filter chosen; "Kept" comes last while an image
+ * is kept as it is.
+ * @param {object|null} summary The curation summary (`issues`, `counts`, `kept`).
  * @param {string} current The filter chosen now (a flag, `LOW`, or keys joined by commas from an old address).
  * @returns {{key: string, count: number, info: boolean}[]} One per chip, in order; `info` for an informative check.
  */
@@ -78,7 +81,9 @@ export function problemChips(summary, current) {
   const keys = [...CORE, ...others.filter((k) => !INFORMATIVE.includes(k)), ...others.filter((k) => INFORMATIVE.includes(k)), LOW]
     .filter((k) => CORE.includes(k) || k === current || (k === LOW ? countOf(k) != null : countOf(k) > 0));
   const chips = keys.map((k) => ({ key: k, count: countOf(k) || 0, info: INFORMATIVE.includes(k) }));
-  if (current && current !== '*' && !keys.includes(current)) chips.push({ key: current, count: 0, info: false });   // an old address
+  const kept = (summary && summary.kept) || 0;
+  if (kept || current === KEPT) chips.push({ key: KEPT, count: kept, info: false });
+  else if (current && current !== '*' && !keys.includes(current)) chips.push({ key: current, count: 0, info: false });   // an old address
   return chips;
 }
 

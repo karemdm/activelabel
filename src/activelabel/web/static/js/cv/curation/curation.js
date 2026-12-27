@@ -2,7 +2,7 @@
 /* Step 3, Curation: the quality of the images and their labels. Measure the images, flag the ones that may hurt
  * the dataset, exclude or restore them, the thresholds of the checks, the label check and the distribution. The map
  * and what is made from it (search, similar images, uniqueness) are in step 2, Explore (#1397). */
-import { LOW, chipEnabled, nextChip, problemChips } from './curation_tiles.js';
+import { KEPT, LOW, chipEnabled, nextChip, problemChips } from './curation_tiles.js';
 import { limitsForm, limitsSig } from './curation_limits.js';
 import { distributionPanel } from './dist_empty.js';
 import { imageGrid } from '../images/grid.js';
@@ -19,7 +19,7 @@ import { analyzed, excludedCount, flaggedCount } from './curation_summary.js';
 import { curationFromSearch, curationToUrl } from './curation_address.js';
 import { scopeBar, withTask } from './curation_scope.js';
 import { tagFilter } from './curation_tag.js';
-import { exclude, excludeSuggested, keep, openFiftyOne, pullExclusions, remove, restore } from './curation_actions.js';
+import { exclude, excludeSuggested, keep, openFiftyOne, pullExclusions, remove, restore, unkeep } from './curation_actions.js';
 import { api } from '../../shell/api.js';
 import { poll } from '../../shell/poll.js';
 import { confirmDialog, once } from '../../shell/dialogs.js';
@@ -470,6 +470,7 @@ const chosenChip = (state) => (state.lowOn ? LOW : state.issue);
 function chipName(key, info) {
   if (key === 'exact_duplicate') return t('cur.tile.exact_duplicates');
   if (key === LOW) return t('cur.tile.low_uniqueness');
+  if (key === KEPT) return t('cur.chip_kept');
   const name = key.split(',').map(issueName).join(' / ');
   return info ? t('cur.chip_info', { name }) : name;
 }
@@ -481,6 +482,7 @@ function chipName(key, info) {
 function chipHelp(key) {
   if (key === 'exact_duplicate') return tr('cur.tile.exact_duplicates.help', '') || null;
   if (key === LOW) return t('uniq.value_help');
+  if (key === KEPT) return t('cur.chip_kept.help');
   return tr(`issue.${key}.help`, '') || null;
 }
 /* the one filter of the grid by problem (#2275): "All", "Only with issues", then a chip per check with its count. One
@@ -583,7 +585,10 @@ function drawToolbar(state) {
       analyzed(state) ? el('button', { type: 'button', class: 'btn', 'data-act': 'suggested', disabled: state.suggestedCount === 0, title: t('cur.select_suggested'), onclick: () => selectSuggested(state.projectId, state.grid, state.selLine) }, state.suggestedCount == null ? t('cur.select_suggested') : t('cur.select_suggested_n', { n: num(state.suggestedCount) })) : null);
     buttons.push(
       el('button', { type: 'button', class: 'btn', 'data-act': 'clear', disabled: !n, onclick: () => state.grid.setSelected([]) }, t('cur.clear')),
-      analyzed(state) ? el('button', { type: 'button', class: 'btn', 'data-act': 'keep', disabled: !n, title: t('cur.keep_hint'), onclick: once(() => keep(state)) }, t('cur.keep')) : null,
+      !analyzed(state) ? null
+        : state.issue === KEPT   // the images kept: the way back, so they count as problems again (#2939)
+          ? el('button', { type: 'button', class: 'btn', 'data-act': 'unkeep', disabled: !n, title: t('cur.unkeep_hint'), onclick: once(() => unkeep(state)) }, t('cur.unkeep'))
+          : el('button', { type: 'button', class: 'btn', 'data-act': 'keep', disabled: !n, title: t('cur.keep_hint'), onclick: once(() => keep(state)) }, t('cur.keep')),
       el('button', { type: 'button', class: n ? 'btn primary' : 'btn', 'data-act': 'exclude', disabled: !n, onclick: once(() => exclude(state)) }, t('cur.exclude')));
   } else {
     buttons.push(el('button', { type: 'button', class: 'btn', 'data-act': 'all', disabled: !state.filterTotal, onclick: () => selectAll(state.grid, state.selLine) }, t('cur.select_all_n', { n: num(state.filterTotal) })));

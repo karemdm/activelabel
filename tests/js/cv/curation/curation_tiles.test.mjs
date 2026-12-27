@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LOW, chipEnabled, contradictoryLimits, keepReason, limitMarkers, nextChip, problemChips, HIST_LIMITS } from '../../../../src/activelabel/web/static/js/cv/curation/curation_tiles.js';
+import { KEPT, LOW, chipEnabled, contradictoryLimits, keepReason, limitMarkers, nextChip, problemChips, HIST_LIMITS } from '../../../../src/activelabel/web/static/js/cv/curation/curation_tiles.js';
 
 test('#340: limits that contradict each other are found', () => {
   assert.deepEqual(contradictoryLimits({ dark: 200, bright: 10, blur_floor: 1, blur_ceiling: 5 }), ['dark', 'bright']);
@@ -60,4 +60,11 @@ test('#2249: a chip without images is disabled, unless it is the one chosen', ()
   assert.equal(chipEnabled({ count: 0 }, false), false);
   assert.equal(chipEnabled({ count: 0 }, true), true);
   assert.equal(chipEnabled({ count: 3 }, false), true);
+});
+
+test('#2939: "Kept" is the last chip while an image is kept, and stays while it is the filter chosen', () => {
+  const summary = { issues: { blurry: 1 }, counts: {}, kept: 3 };
+  assert.deepEqual(problemChips(summary, '').at(-1), { key: KEPT, count: 3, info: false });
+  assert.equal(problemChips({ ...summary, kept: 0 }, '').some((c) => c.key === KEPT), false);
+  assert.deepEqual(problemChips({ ...summary, kept: 0 }, KEPT).at(-1), { key: KEPT, count: 0, info: false });
 });

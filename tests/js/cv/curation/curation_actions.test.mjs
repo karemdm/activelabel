@@ -14,7 +14,7 @@ proto.close = function close(value) { this.returnValue = value ?? ''; this.remov
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 setMessages(JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8')), 'en');
 
-const { deleteText, exclude, keep, remove, restore, suggestionKinds } = await import('../../../../src/activelabel/web/static/js/cv/curation/curation_actions.js');
+const { deleteText, exclude, keep, remove, restore, suggestionKinds, unkeep } = await import('../../../../src/activelabel/web/static/js/cv/curation/curation_actions.js');
 
 /** Runs `fn` with fetch answering `answer`, and returns the calls it made as `[url, body]`. */
 async function withFetch(answer, fn) {
@@ -135,4 +135,16 @@ test('keep says so when no selected image had a problem', async () => {
   const state = { projectId: 4, task: null, grid: { selected: new Set(['a']), setSelected() {} }, after: async () => { throw new Error('not read'); } };
   await withFetch({ changed: 0 }, () => keep(state));
   assert.match(document.querySelector('#toasts').textContent, /None of the selected images has a problem/);
+});
+
+test('"Count as problems again" sends the kept images back to the review endpoint and says how many (#2939)', async () => {
+  let after = 0;
+  let cleared = null;
+  const state = { projectId: 4, task: 2, grid: { selected: new Set(['a', 'b']), setSelected(ids) { cleared = ids; } }, after: async () => { after += 1; } };
+  const calls = await withFetch({ changed: 2 }, () => unkeep(state));
+  assert.equal(calls[0][0].split('/api')[1], '/projects/4/curation/review?task=2');
+  assert.deepEqual(calls[0][1], { ids: ['a', 'b'], kept: false });
+  assert.deepEqual(cleared, []);
+  assert.equal(after, 1);
+  assert.match(document.querySelector('#toasts').textContent, /2 images count as problems again/);
 });

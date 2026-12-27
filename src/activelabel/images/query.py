@@ -19,6 +19,9 @@ from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.labels.model import AnnotationSet, image_values, is_preannotation, revision
 from activelabel.labels.tasks import Task
 
+#: The filter of the images kept as they are in Curation (#2939).
+KEPT = "kept"
+
 
 def among(records: list[ImageRecord], members: Iterable[str], reorder: bool = True) -> list[ImageRecord]:
     """The images that are among some ids (a round, a dataset version).
@@ -51,7 +54,8 @@ def flagged(
         records: the images kept so far.
         status: ``active``, ``excluded`` or ``all``.
         issue: a flag, several separated by commas (any of them), ``any`` (any problem, see
-            :func:`~activelabel.images.curation_record.has_problem`) or empty.
+            :func:`~activelabel.images.curation_record.has_problem`), ``kept`` (the images kept as they
+            are, :data:`KEPT`) or empty.
         ids: comma-separated image ids, or empty.
         reviewed: the flagged images a person kept (``load_reviewed`` of ``curation_record``):
             their kept problems no longer match ``any`` or a flag (#2939).
@@ -62,7 +66,9 @@ def flagged(
     left = reviewed or {}
     if status != "all":
         records = [r for r in records if r.status == status]
-    if issue == "any":  # a problem: the informative checks alone do not count (#1735)
+    if issue == KEPT:  # the images a person kept as they are, with the problems they were kept with (#2939)
+        records = [r for r in records if len(curation_record.open_issues(r, left)) < len(r.issues)]
+    elif issue == "any":  # a problem: the informative checks alone do not count (#1735)
         records = [r for r in records if curation_record.has_problem(curation_record.open_issues(r, left))]
     elif issue:  # one flag, or several separated by commas: any of them (the dark-or-bright tile, #865)
         wanted_issues = set(issue.split(","))

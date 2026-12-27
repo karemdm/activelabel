@@ -70,6 +70,23 @@ export async function keep(state) {
     await state.after();
   } catch (err) { toastError(err); }
 }
+
+/**
+ * Counts the kept images selected in the grid as problems again (#2939): the way back from "Keep selected" once
+ * its toast is gone.
+ * @param {CurationState} state The step.
+ */
+export async function unkeep(state) {
+  const ids = [...state.grid.selected];
+  const url = withTask(`/projects/${state.projectId}/curation/review`, state.task);
+  try {
+    const r = await api('POST', url, { json: { ids, kept: false } });
+    const n = (r && r.changed) || 0;
+    toast(tn('cur.unkept_n', n, { n: num(n) }), 'success', 5000);
+    state.grid.setSelected([]);
+    await state.after();
+  } catch (err) { toastError(err); }
+}
 /**
  * Restores the images selected in the Excluded tab.
  * @param {CurationState} state The step.
