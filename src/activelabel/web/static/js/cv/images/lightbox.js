@@ -7,6 +7,7 @@ import { annotatorPath, placeOf } from '../annotator/annotator_queue.js';
 import { imageFileUrl } from '../common/image_urls.js';
 import { breakableName, issueTag } from '../common/names.js';
 import { exclusionReason } from './exclusion_reason.js';
+import { fmtClock } from './video_time.js';
 import { imageInSearch, leaveImageAddress, showImageInAddress } from './lightbox_address.js';
 import { followImage, mountAnnotations } from './viewer_labels.js';
 import { mountEvaluation } from './viewer_evaluation.js';
@@ -340,7 +341,8 @@ function draw(state, focus = null) {
           el('button', { type: 'button', class: 'icon-btn', 'aria-label': t('common.close'), onclick: () => lightbox.close() }, icon('close'))),
         el('p', { class: 'muted lb-where' },
           el('span', { class: 'lb-position' }, t('lightbox.position', lightboxPositionText(state.start, state.i, state.items.length, state.count))),
-          img.task && img.task.name ? el('span', { class: 'lb-task' }, ' · ', el('span', { class: 'sr-only' }, `${t('lightbox.task')}: `), img.task.name) : null),
+          img.task && img.task.name ? el('span', { class: 'lb-task' }, ' · ', el('span', { class: 'sr-only' }, `${t('lightbox.task')}: `), img.task.name) : null,
+          img.video && typeof img.time === 'number' ? el('span', { class: 'lb-time' }, ' · ', fmtClock(img.time), ' · ', t('video.frame_alt', { n: img.frame })) : null),
         actionsOf(state, img),
         typeof img.distance === 'number' && img.distance > 0
           ? el('p', { class: 'muted small' }, t('lightbox.distance', { d: nf1.format(img.distance * 100) }))
