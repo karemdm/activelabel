@@ -223,6 +223,18 @@ test('#339: the lightbox says the position among all the images and the Task of 
   box.close();
 });
 
+test('the lightbox says the time and the frame of an image that comes from a video, and nothing for the others', () => {
+  setMessages({ 'lightbox.position': '{n} of {total}', 'video.frame_alt': 'Frame {n}' }, 'en');
+  const frames = [{ id: 'f0', name: 'v/frame_000075.jpg', issues: [], video: 'abc', frame: 75, time: 125 }, ...images(1)];
+  openLightbox(3, frames, 0);
+  const box = document.querySelector('dialog.lightbox');
+  assert.equal(box.querySelector('.lb-time').textContent, ' · 02:05 · Frame 75');
+  box.close();
+  openLightbox(3, frames, 1);
+  assert.equal(box.querySelector('.lb-time'), null);
+  box.close();
+});
+
 test('#339: Exclude and Include in the lightbox use the exclude and restore calls, then tell the panel', async () => {
   setMessages({ 'lightbox.exclude': 'Exclude', 'lightbox.include': 'Include again' }, 'en');
   const calls = [];
