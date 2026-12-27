@@ -38,10 +38,21 @@ export function rankClasses(classes, counts, query) {
  * @returns {Promise<Record<string, number>>} The counts (empty when no annotations are loaded or they cannot be read).
  */
 export async function readClassCounts(projectId, images) {
+  const found = await readClassTotals(projectId);
+  return images ? found.images : found.objects;
+}
+
+/**
+ * Both counts of each class of a project, read from the server in one call.
+ * @param {number|string} projectId The project.
+ * @returns {Promise<{images: Record<string, number>, objects: Record<string, number>}>} The images and the objects of
+ *   each class (both empty when no annotations are loaded or they cannot be read).
+ */
+export async function readClassTotals(projectId) {
   try {
     const d = await api('GET', `/projects/${projectId}/annotations`);
-    return (images ? d.images_per_class : d.labels_per_class) || {};
-  } catch { return {}; }
+    return { images: d.images_per_class || {}, objects: d.labels_per_class || {} };
+  } catch { return { images: {}, objects: {} }; }
 }
 
 /**
@@ -55,6 +66,9 @@ export async function readClassCounts(projectId, images) {
  * @param {boolean} [o.images] Count images (classification) instead of objects.
  * @param {() => Promise<Record<string, number>>} [o.counts] Reads the counts instead of the project (a screen that
  *   knows them better, for instance the ones of a model).
+ * @param {() => Promise<Record<string, number>>} [o.also] Reads a second count of each class (read right after
+ *   `counts`), shown beside the first one through `metaText` (images first, objects as secondary information).
+ * @param {(count: number, also: number) => string} [o.metaText] The text beside a class when `also` is given.
  * @param {string|null} [o.allText] The choice of no class in particular ("All classes"), first in the list.
  * @param {string} [o.emptyText] What the button says while no class is picked.
  * @param {(name: string|null) => void} o.onPick Called with the class picked (null: the choice of every class).
@@ -63,6 +77,7 @@ export async function readClassCounts(projectId, images) {
  */
 export function classPicker(o) {
   let counts = /** @type {Record<string, number>} */ ({});
+  let alsoCounts = /** @type {Record<string, number>} */ ({});
   let value = /** @type {string|null} */ (null);
   let reading = /** @type {Promise<void>} */ (Promise.resolve());
   const read = o.counts || (() => readClassCounts(/** @type {number|string} */ (o.projectId), Boolean(o.images)));
@@ -71,14 +86,14 @@ export function classPicker(o) {
     id: o.id, label: o.label || t('classes.picker_label'), allText: o.allText, emptyText: o.emptyText, hover: true,
     placeholder: t('classes.picker_search'),
     load: async (query, offset) => {
-      if (!offset && !query) { reading = read().then((c) => { counts = c; }); }   // the list was just opened: the counts may have changed
+      if (!offset && !query) { reading = Promise.all([read(), o.also ? o.also() : {}]).then(([c, a]) => { counts = c; alsoCounts = a; }); }   // the list was just opened: the counts may have changed
       await reading;
       const found = rankClasses(o.classes(), counts, query);
       return { items: found.slice(offset, offset + CLASS_PAGE), total: found.length };
     },
     text: (item) => item.name,
     key: (item) => item.name,
-    meta: (item) => (item.count == null ? '' : num(item.count)),
+    meta: (item) => (item.count == null ? '' : o.also && o.metaText ? o.metaText(item.count, alsoCounts[item.name] || 0) : num(item.count)),
     recentKey: o.projectId == null ? undefined : `classes.${o.projectId}`,
     fresh: async (names) => { await reading; const now = new Set(o.classes()); return names.filter((n) => now.has(n)).map(asItem); },
     onPick: (item) => { value = item ? item.name : null; o.onPick(value); },

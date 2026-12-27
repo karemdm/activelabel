@@ -112,3 +112,15 @@ test('#1722: setValue and value follow the class shown; an every-class choice gi
   assert.deepEqual(picked, [null]);
   assert.equal(picker.value(), null);
 });
+
+test('#2988: with a second count the list shows the images first and the objects beside them', async () => {
+  const { node } = make({
+    also: async () => ({ 'Class 250': 360 }),
+    metaText: (images, objects) => `${images} images · ${objects} objects`,
+  });
+  node.querySelector('#cp-btn').click();
+  await settle();
+  const options = [...node.querySelectorAll('[role=option]')].filter((x) => x.querySelector('.ipk-meta'));
+  assert.equal(options[0].querySelector('.ipk-meta').textContent, '90 images · 360 objects');
+  assert.equal(options[1].querySelector('.ipk-meta').textContent, '40 images · 0 objects');
+});
