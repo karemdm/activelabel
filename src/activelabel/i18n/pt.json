@@ -4355,7 +4355,6 @@
   "al.round_open_images": "Abrir as imagens",
   "al.round_open_aria": "Abrir as imagens da rodada {n}",
   "al.on_map": "Ver no mapa",
-  "al.on_map_aria": "Ver no mapa as imagens da rodada {n}",
   "sel.round_none": "Nenhuma imagem da rodada está no mapa.",
   "error.al_strategy_invalid": "Esta estratégia não serve para este modelo.",
   "error.al_diversity_invalid": "Esta diversidade não existe. Escolha uma das opções da lista.",
