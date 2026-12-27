@@ -8,7 +8,8 @@ is labeled with when it is another. Only the convolutional families with a targe
 (:mod:`activelabel.training.catalog.gradcam_layers`) are offered; the others are refused with a reason.
 
 One set of maps per project (the last asked for); its state is ``gradcam.json`` and its pictures are in
-``gradcam/``. Deleting the model the maps belong to deletes them (:func:`forget`).
+``gradcam/``. Deleting the model the maps belong to deletes them (:func:`forget`); deleting an image takes
+its pictures out of them (:func:`forget_images`).
 """
 
 from __future__ import annotations
@@ -355,6 +356,33 @@ def forget(project_dir: Path, model: int) -> bool:
         state.path.unlink(missing_ok=True)
         (project_dir / "gradcam.log").unlink(missing_ok=True)
     return True
+
+
+def forget_images(project_dir: Path, image_ids: list[str]) -> int:
+    """Take the maps of deleted images out of the last maps: their entries and their pictures.
+
+    Args:
+        project_dir: Folder of the project.
+        image_ids: The images that were deleted for good.
+
+    Returns:
+        How many images lost their maps.
+    """
+    state = store(project_dir)
+    gone = set(image_ids)
+    with state.lock:
+        images = state.read().get("images") or []
+        dropped = [i for i in images if i.get("id") in gone]
+        if not dropped:
+            return 0
+        state.update(images=[i for i in images if i.get("id") not in gone])
+        for item in dropped:
+            for name in set((item.get("files") or {}).values()):
+                if FILE_NAME.match(
+                    str(name)
+                ):  # the name comes from our own file, but never leaves the folder
+                    (pictures(project_dir) / name).unlink(missing_ok=True)
+    return len(dropped)
 
 
 def _tell(state: StateStore, event: dict[str, Any]) -> None:
