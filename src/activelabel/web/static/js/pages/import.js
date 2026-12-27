@@ -47,12 +47,21 @@ export function initImport() {
   loadTools(page).then(() => { page.state.tool = 'cvat'; return loadItems(page); });
 }
 
-/** @param {ImportPage} page */
+/**
+ * Whether a tool has its login saved.
+ * @param {ImportPage} page The page.
+ * @param {string} tool The tool.
+ * @returns {boolean} True when configured.
+ */
 function ready(page, tool) {
   return !!(page.state.tools[tool] && page.state.tools[tool].configured);
 }
-/** "Ready" only once the server answered: saved settings alone may point to a server that is down (#634)
- *  @param {ImportPage} page */
+/**
+ * "Ready" only once the server answered: saved settings alone may point to a server that is down (#634).
+ * @param {ImportPage} page The page.
+ * @param {string} tool The tool.
+ * @returns {[string, string, string]} The state, the icon and the text of the badge.
+ */
 function badge(page, tool) {
   if (!page.state.tools[tool]) return ['todo', 'info', t('annotate.checking')];   // the list of tools has not answered: not "Set up needed" yet
   if (!ready(page, tool)) return ['todo', 'info', t('annotate.not_ready')];
@@ -118,7 +127,11 @@ async function loadItems(page) {
   drawMain(page);
 }
 // ---- list + side panel
-/** @param {ImportPage} page */
+/**
+ * The items of the list that match the search.
+ * @param {ImportPage} page The page.
+ * @returns {any[]} The items.
+ */
 function visible(page) {
   const q = page.state.search.trim().toLowerCase();
   return (page.state.items || []).filter((i) => !q || String(i.name).toLowerCase().includes(q));
@@ -204,7 +217,11 @@ function drawMain(page) {
   fill(page.listBox, el('div', { class: 'import-grid' }, listCard, side));
   drawSide(page, side);
 }
-/** @param {ImportPage} page */
+/**
+ * Selects an item of the list and draws its side panel.
+ * @param {ImportPage} page The page.
+ * @param {any} item The item.
+ */
 function select(page, item) {
   page.state.selected = item;
   page.listBox.querySelectorAll('.import-table tbody tr').forEach((r) => {
@@ -215,7 +232,11 @@ function select(page, item) {
   drawSide(page, side);
   if (window.matchMedia(DRAWER_QUERY).matches && side) scrollToNode(side, 'nearest');
 }
-/** @param {ImportPage} page */
+/**
+ * Draws the side panel: the form that imports the item selected, or the hint to select one.
+ * @param {ImportPage} page The page.
+ * @param {any} side The panel (an element).
+ */
 function drawSide(page, side) {
   const item = page.state.selected;
   if (!item) {
@@ -265,33 +286,55 @@ function drawSide(page, side) {
 }
 // ---- job
 
-/** @param {ImportPage} page */
+/**
+ * Shows the progress of the job, or the list again.
+ * @param {ImportPage} page The page.
+ * @param {boolean} on True for the job's view.
+ */
 function showJobView(page, on) {
   page.sourceBox.hidden = on;
   page.listBox.hidden = on;
   page.jobBox.hidden = !on;
 }
-/** @param {ImportPage} page */
+/**
+ * Shows a job just started and follows it.
+ * @param {ImportPage} page The page.
+ * @param {any} job The job.
+ * @param {string} name The name of what is imported.
+ */
 function startJob(page, job, name) {
   page.state.job = { id: job.id, name };
   showJobView(page, true);
   drawJob(page, job);
   page.poller.start(2000);
 }
-/** @param {ImportPage} page */
+/**
+ * Reads the job once and draws it.
+ * @param {ImportPage} page The page.
+ * @returns {Promise<boolean>} True while the job is queued or running.
+ */
 async function readJob(page) {
   const job = await api('GET', `/jobs/${encodeURIComponent(page.state.job.id)}`);
   drawJob(page, job);
   return job.status === 'queued' || job.status === 'running';
 }
-/** a 404 means the job is gone; any other failure is shown and tried again after 4 s
- *  @param {ImportPage} page */
+/**
+ * A 404 means the job is gone; any other failure is shown and tried again after 4 s.
+ * @param {ImportPage} page The page.
+ * @param {any} err The error of the read.
+ * @returns {boolean|undefined} False to stop reading (the job is gone), undefined to try again.
+ */
 function readFailed(page, err) {
   if (err.status === 404) { drawFailed(page, err.message); return false; }
   toastError(err);
   return undefined;
 }
-/** @param {ImportPage} page */
+/**
+ * Asks to stop the job.
+ * @param {ImportPage} page The page.
+ * @param {HTMLButtonElement} button The Stop button (disabled while it asks).
+ * @returns {Promise<void>} Resolves when asked (or failed).
+ */
 async function cancel(page, button) {
   button.disabled = true;
   button.textContent = t('import.cancelling');
@@ -310,13 +353,21 @@ function backToList(page) {
   showJobView(page, false);
   loadItems(page);
 }
-/** @param {ImportPage} page */
+/**
+ * Draws the failure of the import.
+ * @param {ImportPage} page The page.
+ * @param {string} message Why it failed.
+ */
 function drawFailed(page, message) {
   fill(page.jobBox,
     errorState({ title: t('import.failed_title'), text: message || '', card: true },
       el('button', { type: 'button', class: 'btn primary', onclick: () => backToList(page) }, t('import.back'))));
 }
-/** @param {ImportPage} page */
+/**
+ * Draws the job: its progress, its result, or why it stopped.
+ * @param {ImportPage} page The page.
+ * @param {any} job The job.
+ */
 function drawJob(page, job) {
   const name = page.state.job ? page.state.job.name : '';
   if (job.status === 'queued' || job.status === 'running') {
@@ -339,7 +390,11 @@ function drawJob(page, job) {
   }
   drawFailed(page, jobFailure(job) || statusText('failed'));
 }
-/** @param {ImportPage} page */
+/**
+ * Draws what the import made: the project, its counts and its problems.
+ * @param {ImportPage} page The page.
+ * @param {any} r The result of the job.
+ */
 function drawResult(page, r) {
   const classes = Array.isArray(r.classes) ? r.classes.length : Number(r.classes) || 0;
   const fact = (label, value) => el('div', null, el('dt', null, label), el('dd', null, value));

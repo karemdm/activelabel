@@ -156,6 +156,8 @@ function addSam(a) {
 /**
  * Turns Segment by click on or off; the canvas stops taking the presses of the shapes while it is on, and the
  * decision bar steps aside, so only the tool's own Keep (Enter) shows (#2770).
+ * @param {any} a The state of the screen.
+ * @param {boolean} on Whether the tool is on.
  */
 function toggleSam(a, on) {
   if (!a.sam || on === a.sam.state.on) return;
@@ -163,7 +165,13 @@ function toggleSam(a, on) {
   a.decide.element.hidden = on;
 }
 
-/** The mask of Segment by click kept: saved as one change; with nothing left to review the next image follows. */
+/**
+ * The mask of Segment by click kept: saved as one change; with nothing left to review the next image follows.
+ * @param {any} a The state of the screen.
+ * @param {any[]} labels The labels the tool made.
+ * @param {number} [place] The place of the label to select afterwards.
+ * @returns {Promise<void>} Resolves when saved and, if due, on the next image.
+ */
 async function refined(a, labels, place) {
   a.shapes.add(labels);
   toggleSam(a, false);
@@ -195,18 +203,32 @@ async function loadRest(a) {
   a.bar.setLoaded(a.items.length, a.items.length);
 }
 
-/** Makes the saving of the project, told what to show. */
+/**
+ * Makes the saving of the project, told what to show.
+ * @param {any} a The state of the screen.
+ * @returns {ReturnType<typeof createSession>} The saving session.
+ */
 function makeSession(a) {
   return createSession({ projectId: a.project.id, onState: (state, id) => onState(a, state, id), onSaved: (id, data) => onSaved(a, id, data) });
 }
 
-/** The predictions the model and class choices keep, for the counts. */
+/**
+ * The predictions the model and class choices keep, for the counts.
+ * @param {any} a The state of the screen.
+ * @returns {{model: any, label: any}} The model and the class chosen in the bar.
+ */
 const choiceOf = (a) => ({ model: a.model, label: a.label });
 
-/** Tells the bar how many predictions are at or above the threshold and how many are under it. */
+/**
+ * Tells the bar how many predictions are at or above the threshold and how many are under it.
+ * @param {any} a The state of the screen.
+ */
 const showCounts = (a) => a.bar.setCounts(aboveCount(a.scores, choiceOf(a), a.threshold), belowCount(a.scores, choiceOf(a), a.threshold));
 
-/** Redraws the counts of the bar, the queue and the progress. */
+/**
+ * Redraws the counts of the bar, the queue and the progress.
+ * @param {any} a The state of the screen.
+ */
 function refresh(a) {
   showCounts(a);
   drawQueue(a);
@@ -237,6 +259,7 @@ function drawChips(a, waiting) {
  * Redraws the queue list and the progress (images reviewed of the images the screen opened with, read or not yet).
  * An image whose suggestions were all rejected is back in "Not annotated" (#1808): it no longer waits, but it is not
  * counted as reviewed, and the end of the queue says how many went back (#2770).
+ * @param {any} a The state of the screen.
  */
 function drawQueue(a) {
   const { reviewed, cleared } = reviewCounts(a.items);
@@ -264,7 +287,10 @@ function track(a, item, labels) {
   item.cleared = labels.length === 0;
 }
 
-/** Draws the labels of the image now: the boxes, the list of predictions and what the decision bar can do. */
+/**
+ * Draws the labels of the image now: the boxes, the list of predictions and what the decision bar can do.
+ * @param {any} a The state of the screen.
+ */
 function draw(a) {
   const classes = a.project.classes;
   a.panel.render(a.labels, classes, a.threshold, a.selected, a.project.class_colors, a.origins);
@@ -275,7 +301,11 @@ function draw(a) {
   a.bar.setImage(pending);
 }
 
-/** A box selected on the canvas (a click, or the focus): the panel follows, and the keys of the shape. */
+/**
+ * A box selected on the canvas (a click, or the focus): the panel follows, and the keys of the shape.
+ * @param {any} a The state of the screen.
+ * @param {number|null} place The place of the label selected, or null.
+ */
 function selectFromCanvas(a, place) {
   a.follow?.(place);
   if (place === a.selected) return;
@@ -283,7 +313,12 @@ function selectFromCanvas(a, place) {
   a.panel.render(a.labels, a.project.classes, a.threshold, a.selected, a.project.class_colors, a.origins);
 }
 
-/** A box moved or resized on the canvas: the labels of its image are saved (it stays a prediction until accepted). */
+/**
+ * A box moved or resized on the canvas: the labels of its image are saved (it stays a prediction until accepted).
+ * @param {any} a The state of the screen.
+ * @param {any[]} labels The labels of the image now.
+ * @param {string|null} id The image.
+ */
 function edit(a, labels, id) {
   const item = a.items.find((i) => i.id === id);
   if (item) track(a, item, labels);
@@ -299,7 +334,11 @@ function poorModels(a) {
   return qualityWarnings(names.map((m) => [m, a.origins[m]]));
 }
 
-/** Picks the model of the bar; while the person has not chosen a threshold it follows what that model's validation suggested. */
+/**
+ * Picks the model of the bar; while the person has not chosen a threshold it follows what that model's validation suggested.
+ * @param {any} a The state of the screen.
+ * @param {string} model The model ('' for every model).
+ */
 function chooseModel(a, model) {
   a.model = model;
   a.bar.setWarning(poorModels(a));
@@ -310,14 +349,22 @@ function chooseModel(a, model) {
   refresh(a);
 }
 
-/** Hides the predictions under the threshold on the canvas and in the list (or shows them), kept for this project. */
+/**
+ * Hides the predictions under the threshold on the canvas and in the list (or shows them), kept for this project.
+ * @param {any} a The state of the screen.
+ * @param {boolean} on Whether to hide them.
+ */
 function setHideLow(a, on) {
   a.hideLow = on;
   writeItem(`${HIDE_LOW_KEY}:${a.project.id}`, on ? 'on' : 'off');
   document.getElementById('annotator-root')?.classList.toggle('hide-low', on);
 }
 
-/** Sets the threshold, keeps it in the browser for this project and redraws. */
+/**
+ * Sets the threshold, keeps it in the browser for this project and redraws.
+ * @param {any} a The state of the screen.
+ * @param {number} value The threshold.
+ */
 function setThreshold(a, value) {
   a.threshold = value;
   a.kept = true;
@@ -327,14 +374,23 @@ function setThreshold(a, value) {
   refresh(a);
 }
 
-/** Shows or hides the class picker of "Change class". */
+/**
+ * Shows or hides the class picker of "Change class".
+ * @param {any} a The state of the screen.
+ * @param {boolean} on Whether to show it.
+ */
 function setChanging(a, on) {
   a.changing = on && pendingIndexes(a.labels).length > 0;
   a.panel.setChanging(a.changing);
   if (a.changing) a.picker.focusSearch();
 }
 
-/** Shows the image at a place of the queue and reads its labels. */
+/**
+ * Shows the image at a place of the queue and reads its labels.
+ * @param {any} a The state of the screen.
+ * @param {number} at The place in the queue.
+ * @returns {Promise<void>} Resolves when the labels were read and drawn.
+ */
 async function go(a, at) {
   a.at = stepTo(at, 0, a.items.length);
   a.end.hidden = true;
@@ -361,13 +417,21 @@ async function go(a, at) {
   }
 }
 
-/** Goes to a place of the queue typed in the floating bar (the pages read so far). */
+/**
+ * Goes to a place of the queue typed in the floating bar (the pages read so far).
+ * @param {any} a The state of the screen.
+ * @param {number} at The place typed.
+ */
 function goTo(a, at) {
   const to = placeFor(at, a.at, a.items.length);
   if (to >= 0) go(a, to);
 }
 
-/** Goes to the first, previous, next or last image. */
+/**
+ * Goes to the first, previous, next or last image.
+ * @param {any} a The state of the screen.
+ * @param {'first'|'prev'|'next'|'last'} where The move.
+ */
 function goBy(a, where) {
   const to = placeFor(where, a.at, a.items.length);   // "last": the last read yet
   if (to >= 0) go(a, to);
@@ -405,14 +469,22 @@ async function decide(a, kind, { places, label = null } = {}) {
   await ok;
 }
 
-/** Goes to the next image that waits, or says the queue is done. */
+/**
+ * Goes to the next image that waits, or says the queue is done.
+ * @param {any} a The state of the screen.
+ * @returns {Promise<void>} Resolves when the next image is shown.
+ */
 async function advance(a) {
   const at = nextPending(a.items, a.at);
   if (at >= 0) await go(a, at);
   else { drawQueue(a); a.end.hidden = false; }
 }
 
-/** The class picked while "Change class" is on: the predictions in question are accepted with that class. */
+/**
+ * The class picked while "Change class" is on: the predictions in question are accepted with that class.
+ * @param {any} a The state of the screen.
+ * @param {string} name The class.
+ */
 function changeTo(a, name) {
   if (pendingIndexes(a.labels).length) decide(a, 'accept', { label: name });   // a class picked in the Classes tab is a change of class, with C or without
 }
@@ -446,7 +518,12 @@ async function batch(a, kind) {
   }
 }
 
-/** Reads the queue again (after a step done on the server), with a new saving so the revisions are read afresh. */
+/**
+ * Reads the queue again (after a step done on the server), with a new saving so the revisions are read afresh.
+ * @param {any} a The state of the screen.
+ * @param {any} scope The scope of the queue (task, job, round or images).
+ * @returns {Promise<void>} Resolves when the first image is shown.
+ */
 async function reloadQueue(a, scope) {
   const review = await loadReview(a.project.id, scope);
   a.session = makeSession(a);
@@ -468,7 +545,12 @@ async function reloadQueue(a, scope) {
   await go(a, 0);
 }
 
-/** Reads the queue of another task or job and shows it in place. */
+/**
+ * Reads the queue of another task or job and shows it in place.
+ * @param {any} a The state of the screen.
+ * @param {any} scope The scope of the queue.
+ * @returns {Promise<void>} Resolves when shown (or the failure was told).
+ */
 async function switchScope(a, scope) {
   try {
     const review = await loadReview(a.project.id, scope);
@@ -485,7 +567,12 @@ async function switchScope(a, scope) {
   }
 }
 
-/** Keeps what the server saved: the image's predictions and the progress follow it. */
+/**
+ * Keeps what the server saved: the image's predictions and the progress follow it.
+ * @param {any} a The state of the screen.
+ * @param {string} id The image.
+ * @param {{labels: any[]}} data What the server saved.
+ */
 function onSaved(a, id, data) {
   const item = a.items.find((i) => i.id === id);
   if (item) track(a, item, data.labels);
@@ -497,7 +584,12 @@ function onSaved(a, id, data) {
   drawQueue(a);
 }
 
-/** Shows the save state; a conflict shows the notice, a failure marks the image in the queue. */
+/**
+ * Shows the save state; a conflict shows the notice, a failure marks the image in the queue.
+ * @param {any} a The state of the screen.
+ * @param {string} state The state of the saving.
+ * @param {string|null} id The image the state is about.
+ */
 function onState(a, state, id) {
   a.top.setSave(state);
   a.notice.hidden = state !== 'conflict';
@@ -505,7 +597,11 @@ function onState(a, state, id) {
   if (state === 'failed' && id) { a.failed.add(id); drawQueue(a); }
 }
 
-/** Reads again the image of a conflict and shows its labels as they are now. */
+/**
+ * Reads again the image of a conflict and shows its labels as they are now.
+ * @param {any} a The state of the screen.
+ * @returns {Promise<void>} Resolves when read.
+ */
 async function reload(a) {
   const id = a.conflictId;
   if (!id) return;

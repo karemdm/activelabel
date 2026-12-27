@@ -28,7 +28,11 @@ export function jobHref(href, jobId) {
   return `${url.pathname}${url.search}${url.hash}`;
 }
 
-/** The job the address names ('' for none). */
+/**
+ * The job the address names ('' for none).
+ * @param {string} href The address.
+ * @returns {string} The job id, or ''.
+ */
 export const jobInAddress = (href) => new URL(href, 'http://x').searchParams.get(JOB_PARAM) || '';
 
 /**
@@ -65,7 +69,10 @@ export function openDetails({ title, fields, jobId = '', describe = undefined })
   return { close: () => dlg.close() };
 }
 
-/** Takes the job out of the address when its drawer closes (Back when the drawer put it there). */
+/**
+ * Takes the job out of the address when its drawer closes (Back when the drawer put it there).
+ * @param {string} jobId The job whose drawer closed.
+ */
 function leaveAddress(jobId) {
   if (!jobId || jobInAddress(location.href) !== jobId) return;
   if (history.state && history.state.actJob === jobId) history.back();
