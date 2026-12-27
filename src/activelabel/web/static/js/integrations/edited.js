@@ -10,12 +10,18 @@ import { t, tn } from '../shell/i18n.js';
 /** Fewest milliseconds between two reads caused by coming back to the window. */
 export const REFRESH_GAP = 3000;
 
-/** How many images are edited in FiftyOne and not in the project yet, in what the server answered with. */
+/**
+ * How many images are edited in FiftyOne and not in the project yet, in what the server answered with.
+ * @param {any} data The answer of GET /annotate.
+ * @returns {number} The count (0 when none).
+ */
 export const editedCount = (data) => Math.max(0, Number(data && data.edited_count) || 0);
 
-/** The session to look at for the edits: the one that holds most of them (the newest of equals).
- *  `data` is the answer of GET /annotate (sessions newest first, `edited` the count by session id).
- *  Returns the session or null. */
+/**
+ * The session to look at for the edits: the one that holds most of them (the newest of equals).
+ * @param {any} data The answer of GET /annotate (sessions newest first, `edited` the count by session id).
+ * @returns {any} The session, or null.
+ */
 export function editedSession(data) {
   const by = (data && data.edited) || {};
   let best = null;
@@ -25,7 +31,12 @@ export function editedSession(data) {
   return best;
 }
 
-/** How many images of one session are edited in FiftyOne and not in the project yet (0 when none). */
+/**
+ * How many images of one session are edited in FiftyOne and not in the project yet (0 when none).
+ * @param {any} data The answer of GET /annotate.
+ * @param {string} sessionId The session.
+ * @returns {number} The count.
+ */
 export const sessionEdited = (data, sessionId) => Number(((data && data.edited) || {})[sessionId]) || 0;
 
 /**
@@ -44,8 +55,12 @@ export function editedNotice(data, { id, onReview = null } = {}) {
     onReview ? el('button', { type: 'button', class: 'btn small', onclick: onReview }, t('annotate.edited_review')) : null);
 }
 
-/** Reads the sessions and the count, keeps them in `ctx.fiftyoneEdited` and tells whoever draws them
- *  (`ctx.editedWatchers`). `page` is the project page. Returns the data, or null when it could not be read. */
+/**
+ * Reads the sessions and the count, keeps them in `ctx.fiftyoneEdited` and tells whoever draws them
+ * (`ctx.editedWatchers`).
+ * @param {any} page The project page.
+ * @returns {Promise<any>} The data, or null when it could not be read.
+ */
 export async function refreshEdited(page) {
   const { ctx, projectId } = page;
   let data;
@@ -60,7 +75,12 @@ export async function refreshEdited(page) {
   return ctx.fiftyoneEdited;
 }
 
-/** Reads the count now and again each time the person comes back to this window. Returns the stop function. */
+/**
+ * Reads the count now and again each time the person comes back to this window.
+ * @param {any} page The project page.
+ * @param {{now?: () => number, target?: Window}} [options] The clock and the window to watch.
+ * @returns {() => void} The stop function.
+ */
 export function watchEdited(page, { now = () => Date.now(), target = window } = {}) {
   let last = 0;
   const again = () => {

@@ -17,9 +17,14 @@ import { cvatDraw, drawCvatDirection, drawCvatScope, drawCvatSend, readCvatTask 
 import { defaultScope, isReady, issueEntries, rememberScope, scopeAvailable, scopeCount, selectedIds, counts, unlabeledCount } from './external_scope.js';
 import { sessionCard } from './external_sessions.js';
 
-/** The id of the edit session whose next step is the FiftyOne tab's one primary button (#336): the first one to bring
- *  back (open), to apply (brought back with changes) or edited again after its apply (`edited` is the count of edited
- *  images, see edited.js). Null when none waits: then "Edit in FiftyOne" is the primary. */
+/**
+ * The id of the edit session whose next step is the FiftyOne tab's one primary button (#336): the first one to bring
+ * back (open), to apply (brought back with changes) or edited again after its apply (`edited` is the count of edited
+ * images, see edited.js). Null when none waits: then "Edit in FiftyOne" is the primary.
+ * @param {any[]} sessions The edit sessions, newest first.
+ * @param {any} edited The answer of GET /annotate (the count of edited images by session).
+ * @returns {string|null} The id of the session, or null.
+ */
 export function leadSession(sessions, edited) {
   const waiting = (s) => SESSION_TOOLS.includes(s.tool) && (s.status === 'open'
     || (s.status === 'pulled' && !!s.diff && (s.diff.images_changed || 0) > 0)
@@ -318,6 +323,8 @@ async function loadPrefs(block) {
 /**
  * Saves whether the project reviews before applying; the box goes back if it fails.
  * @param {ExternalState} block The step's state.
+ * @param {HTMLInputElement} box The checkbox.
+ * @returns {Promise<void>} Resolves when saved (or put back).
  */
 async function saveReviewFirst(block, box) {
   try {
@@ -346,6 +353,7 @@ async function loadSessions(block) {
 /**
  * Draws the sessions when the count of edited images came and something changed.
  * @param {ExternalState} block The step's state.
+ * @param {any} data The answer of GET /annotate.
  */
 function onEdited(block, data) {
   block.state.sessions = (data && data.sessions) || [];
@@ -390,6 +398,7 @@ async function loadIssues(block) {
 /**
  * Brings a session card, the sync block or the list of sessions into view.
  * @param {ExternalState} block The step's state.
+ * @param {string} [sessionId] The session to show, `sync` for the sync block, or none for the list.
  */
 function reveal(block, sessionId) {
   const card = sessionId ? document.getElementById(`session-${sessionId}`) : null;

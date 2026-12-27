@@ -183,6 +183,8 @@ export function saveModel(state, r, onSaved = null) {
  * Asks, then deletes a run.
  *
  * @param {TrainingState} state The panel's state.
+ * @param {any} r The run.
+ * @returns {Promise<void>} Resolves when the run was deleted or the person declined.
  */
 export async function removeRun(state, r) {
   let ok = false;   // true: deleted; false: canceled; null: failed
