@@ -54,6 +54,7 @@ class DeleteTask(Body):
 
     confirm: bool = False
     delete_versions: bool = False
+    delete_video: bool = False
 
 
 def _store(state: AppState, project_id: int) -> TaskStore:
@@ -456,6 +457,31 @@ def _labelled(prefix: str, numbers: list[int]) -> str:
     return ", ".join(f"{prefix}{n}" for n in numbers)
 
 
+def _own_video(
+    state: AppState, project_id: int, task: ImageTask, tasks: list[ImageTask]
+) -> dict[str, Any] | None:
+    """The source video of a task that no other task uses: deleting the task may delete it too (#3114).
+
+    Args:
+        state: The shared state of the application.
+        project_id: Id of the project.
+        task: The task (its ``source.video`` names the video it was made from).
+        tasks: Every task of the project.
+
+    Returns:
+        ``{id, name, bytes}`` of the video, or None when the task is not from a video, the file is gone or
+        another task still uses it.
+    """
+    video_id = (task.source or {}).get("video")
+    if not video_id or any((t.source or {}).get("video") == video_id for t in tasks if t.id != task.id):
+        return None
+    try:
+        info = VideoStore(state.store.dir(project_id)).get(str(video_id))
+    except KeyError:
+        return None
+    return {"id": info.id, "name": info.name, "bytes": info.size_bytes}
+
+
 @router.get("/projects/{project_id}/tasks/{task_id}/delete-impact")
 def task_delete_impact(project_id: int, task_id: int, state: AppState = STATE) -> dict[str, Any]:
     """What deleting a task does to the split versions, asked before the confirmation.
@@ -466,13 +492,17 @@ def task_delete_impact(project_id: int, task_id: int, state: AppState = STATE) -
         state: The shared state of the application.
 
     Returns:
-        ``{versions, details, images, runs, models}`` as in :func:`versions_using_images`: the versions that
-        hold images of the task (deleting the task deletes them), the finished runs that used them (they
-        cannot be repeated) and the saved models trained on them (they keep working).
+        ``{versions, details, images, runs, models, video}`` as in :func:`versions_using_images`: the versions
+        that hold images of the task (deleting the task deletes them), the finished runs that used them (they
+        cannot be repeated) and the saved models trained on them (they keep working); ``video`` is
+        ``{id, name, bytes}`` of the source video when only this task uses it (it stays unless the deletion
+        asks for it, #3114), else None.
     """
-    task = _find(_store(state, project_id), task_id)
+    store = _store(state, project_id)
+    task = _find(store, task_id)
     used = versions_using_images(state, project_id, set(task.images))
-    return {key: used[key] for key in ("versions", "details", "images", "runs", "models")}
+    impact = {key: used[key] for key in ("versions", "details", "images", "runs", "models")}
+    return {**impact, "video": _own_video(state, project_id, task, store.load())}
 
 
 @router.delete("/projects/{project_id}/tasks/{task_id}")
@@ -482,12 +512,14 @@ def delete_task(project_id: int, task_id: int, body: DeleteTask, state: AppState
     Refused with 409 ``task_used_by_versions`` while a dataset version holds images of the task (the
     version could not be used or exported afterwards): ``delete_versions: true`` deletes those versions
     too. Runs and models trained on them are kept (they cannot be repeated); a version used by a queued or
-    running run is refused with 409 ``dataset_in_use``.
+    running run is refused with 409 ``dataset_in_use``. The video a task was made from stays in the project,
+    to extract other frames, unless ``delete_video: true`` and no other task uses it (#3114).
 
     Args:
         project_id: Id of the project.
         task_id: Id of the task.
-        body: The confirmation, and ``delete_versions`` to delete the versions that use the task.
+        body: The confirmation, ``delete_versions`` to delete the versions that use the task and
+            ``delete_video`` to delete its source video too (when no other task uses it).
         state: The shared state of the application.
 
     Returns:
@@ -536,6 +568,6 @@ def delete_task(project_id: int, task_id: int, body: DeleteTask, state: AppState
         with contextlib.suppress(TaskNotFound):
             store.delete(task_id)  # a task that had no images
         video = (task.source or {}).get("video")
-        if video:
+        if video and body.delete_video:
             VideoStore(state.store.dir(project_id)).drop_if_unused(str(video), store.load())
         return {"deleted": deleted}

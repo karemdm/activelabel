@@ -1314,6 +1314,8 @@
   "tasks.delete_text_one": "A task e a sua {n} imagem serão excluídas, com os arquivos e as anotações. Não é possível desfazer.",
   "tasks.delete_text_other": "A task e as suas {n} imagens serão excluídas, com os arquivos e as anotações. Não é possível desfazer.",
   "tasks.delete_text_cvat": "No CVAT a task continua: na próxima comparação com o CVAT você pode escolher excluí-la lá também.",
+  "tasks.delete_video_kept": "O vídeo de origem continua no projeto, para extrair outros quadros.",
+  "tasks.delete_video_option": "Também excluir o vídeo de origem ({name}, {size})",
   "tasks.delete_confirm": "Excluir task",
   "tasks.deleted_one": "Task excluída: {n} imagem removida.",
   "tasks.deleted_other": "Task excluída: {n} imagens removidas.",

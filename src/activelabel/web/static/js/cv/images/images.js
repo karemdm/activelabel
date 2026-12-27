@@ -23,7 +23,7 @@ import { api, errorParams } from '../../shell/api.js';
 import { confirmDialog } from '../../shell/dialogs.js';
 import { add, el, fill, icon } from '../../shell/dom.js';
 import { refuseTaskWhileBusy } from '../../shell/project_delete.js';
-import { num, t, tn } from '../../shell/i18n.js';
+import { fmtBytes, num, t, tn } from '../../shell/i18n.js';
 import { onLanguage } from '../../shell/language.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { can, targetsOf } from '../../shell/capabilities.js';
@@ -511,15 +511,19 @@ function versionLines(p) {
 }
 /** The one question of a task: what goes with it, and, when split versions hold its images, which versions go too
  *  and which runs and models that touches, a line each (read before asking, so the person confirms once, #1826).
+ *  A task made from a video that no other task uses offers a box, unticked, to delete the video too (#3114).
  *  @param {any} task The task.
  *  @param {any} impact The answer of `.../delete-impact`.
- *  @returns {{title: string, text: string, lines: string[], confirmLabel: string, versions: boolean}} The question.
+ *  @returns {{title: string, text: string, lines: string[], confirmLabel: string, versions: boolean, option: {label: string, checked: boolean}|null}} The question; `option.checked` says, once it is answered, whether the video goes too.
  */
 function taskQuestion(task, impact) {
   const versions = !!(impact && impact.versions && impact.versions.length);
   const cvat = task.remote || task.cvat === 'ready' ? t('tasks.delete_text_cvat') : null;   // it stays in CVAT unless the comparison deletes it too (#684)
-  if (versions) return { title: t('tasks.delete_versions_title', { name: task.name }), text: tn('tasks.delete_text', task.images), lines: [...versionLines(impact), cvat].filter(Boolean), confirmLabel: t('tasks.delete_versions_confirm'), versions };
-  return { title: t('tasks.delete_title', { name: task.name }), text: [tn('tasks.delete_text', task.images), cvat].filter(Boolean).join(' '), lines: [], confirmLabel: t('tasks.delete_confirm'), versions };
+  const video = impact && impact.video;
+  const keptVideo = video ? t('tasks.delete_video_kept') : null;   // it stays in the project unless the box is ticked
+  const option = video ? { label: t('tasks.delete_video_option', { name: video.name, size: fmtBytes(video.bytes) }), checked: false } : null;
+  if (versions) return { title: t('tasks.delete_versions_title', { name: task.name }), text: tn('tasks.delete_text', task.images), lines: [...versionLines(impact), cvat, keptVideo].filter(Boolean), confirmLabel: t('tasks.delete_versions_confirm'), versions, option };
+  return { title: t('tasks.delete_title', { name: task.name }), text: [tn('tasks.delete_text', task.images), cvat].filter(Boolean).join(' '), lines: keptVideo ? [keptVideo] : [], confirmLabel: t('tasks.delete_confirm'), versions, option };
 }
 /**
  * Asks for confirmation and deletes a task (and the versions that hold its images, when the person agrees), then reads the step again.
@@ -528,7 +532,9 @@ function taskQuestion(task, impact) {
  * @returns {Promise<void>} Settles when the task is gone and the lists were read again, or the person gave up.
  */
 async function deleteTask(step, task) {
-  const send = (extra) => api('DELETE', `/projects/${step.projectId}/tasks/${task.id}`, { json: { confirm: true, ...extra } });
+  /** @type {{checked: boolean}|null} */
+  let video = null;   // the box of the question that deletes the source video too (#3114)
+  const send = (extra) => api('DELETE', `/projects/${step.projectId}/tasks/${task.id}`, { json: { confirm: true, ...(video && video.checked ? { delete_video: true } : {}), ...extra } });
   if (await refuseTaskWhileBusy(step.projectId)) return;   // before the question, naming the activity
   /** @type {any} */
   let r = null;
@@ -536,6 +542,7 @@ async function deleteTask(step, task) {
   try {
     const impact = await api('GET', `/projects/${step.projectId}/tasks/${task.id}/delete-impact`).catch(() => null);   // unread: the plain question, and the refusal names the versions if there are any
     const question = taskQuestion(task, impact);
+    video = question.option;
     withVersions = question.versions;
     const ok = await confirmDialog({
       ...question,
@@ -544,8 +551,10 @@ async function deleteTask(step, task) {
       /* versions were frozen on this task meanwhile (another tab): ask again with the versions named (#875) */
       if (err.code !== 'task_used_by_versions') throw err;
       withVersions = true;
+      const retry = taskQuestion(task, { ...err.params, video: impact && impact.video });
+      video = retry.option;
       const again = await confirmDialog({
-        ...taskQuestion(task, err.params || {}),
+        ...retry,
         work: async () => { r = await send({ delete_versions: true }); },
       });
       return again;
