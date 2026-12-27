@@ -136,7 +136,9 @@ test('"Back" to the gallery keeps its filters, order and page, without what open
 test('#1806: an image with a suggestion still to review is not labelled, even with an accepted class', () => {
   const half = { id: 'h', name: 'h.png', classes: ['cat'], labels: 1, suggestions: 97 };
   assert.equal(q.isLabelled(half), false);
-  assert.deepEqual(q.visibleRows([half, items[0]], 'todo'), [0]);
+  assert.deepEqual(q.visibleRows([half, items[0]], 'todo'), [], 'it waits in Review, not in Not annotated (#2921)');
+  assert.equal(q.isUnannotated(half), false);
+  assert.equal(q.isUnannotated({ id: 'n', name: 'n.png', classes: [], labels: 0 }), true);
 });
 
 test('#1678: the images chosen in the gallery are a queue of their own, in the address, the list path and the scope change', () => {
@@ -170,6 +172,6 @@ test('the filters No objects and Problems, and the counts of the chips', () => {
   assert.deepEqual(q.visibleRows(all, 'empty'), [0], 'an image with a suggestion still waiting is not annotated empty');
   assert.deepEqual(q.visibleRows(all, 'issues'), [1]);
   assert.deepEqual(q.visibleRows(all, 'nonsense'), [0, 1, 2]);
-  assert.deepEqual(q.queueCounts(all), { done: 2, empty: 1, issues: 1 });
+  assert.deepEqual(q.queueCounts(all), { done: 2, empty: 1, issues: 1, suggested: 1 });
   assert.deepEqual(q.FILTERS, ['all', 'todo', 'done', 'empty', 'issues']);
 });

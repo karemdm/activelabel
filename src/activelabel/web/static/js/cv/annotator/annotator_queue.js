@@ -123,6 +123,14 @@ export const facetsPath = (projectId, scope) => `${listPath(projectId, scope, 0,
 export const isLabelled = (item) => Boolean((item.reviewed || (item.classes && item.classes.length)) && !item.suggestions);
 
 /**
+ * Whether an image is not annotated at all: no confirmed label, not reviewed as empty and no suggestion waiting
+ * (#2921). An image with a suggestion waits for review and is counted in "Review", never here.
+ * @param {QueueItem} item The image.
+ * @returns {boolean} True when nothing was annotated or suggested.
+ */
+export const isUnannotated = (item) => !isLabelled(item) && !item.suggestions;
+
+/**
  * Whether an image is annotated with no objects: marked complete with nothing on it (#2720).
  * @param {QueueItem} item The image.
  * @returns {boolean} True when it is annotated and has no confirmed class.
@@ -137,15 +145,16 @@ export const isEmptyDone = (item) => isLabelled(item) && !(item.classes && item.
 export const hasIssues = (item) => Boolean(item.issues && item.issues.length);
 
 /** What each filter keeps. @type {Record<string, (item: QueueItem) => boolean>} */
-const KEEP = { todo: (item) => !isLabelled(item), done: isLabelled, empty: isEmptyDone, issues: hasIssues };
+const KEEP = { todo: isUnannotated, done: isLabelled, empty: isEmptyDone, issues: hasIssues };
 
 /**
  * How many images of the queue each filter keeps, for the counts of the status chips.
  * @param {QueueItem[]} items The queue (the images read so far).
- * @returns {{done: number, empty: number, issues: number}} Annotated, annotated with no objects, with a problem.
+ * @returns {{done: number, empty: number, issues: number, suggested: number}} Annotated, annotated with no objects,
+ *   with a problem, and waiting for review (with a suggestion).
  */
 export function queueCounts(items) {
-  return { done: items.filter(isLabelled).length, empty: items.filter(isEmptyDone).length, issues: items.filter(hasIssues).length };
+  return { suggested: items.filter((item) => !isLabelled(item) && item.suggestions).length, done: items.filter(isLabelled).length, empty: items.filter(isEmptyDone).length, issues: items.filter(hasIssues).length };
 }
 
 /**
@@ -160,7 +169,7 @@ export function progressOf(items) {
 /**
  * The places of the queue the filter keeps.
  * @param {QueueItem[]} items The queue.
- * @param {string} filter `all`, `todo` (without labels), `done` (with labels), `empty` (annotated with no objects) or
+ * @param {string} filter `all`, `todo` (no labels and no suggestions), `done` (with labels), `empty` (annotated with no objects) or
  *   `issues` (flagged by the curation checks).
  * @returns {number[]} The places, in queue order.
  */

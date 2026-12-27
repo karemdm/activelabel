@@ -547,7 +547,7 @@ test('the chips of the review keep their counts, read from the facets of the que
   const screen = await initReview();
   await settle();
   const chip = (id) => root.querySelector(`[data-chip="${id}"]`);
-  assert.deepEqual(['label-todo', 'review', 'label-done', 'label-empty', 'label-issues'].map((id) => chip(id).textContent), ['Not annotated4', 'Review2', 'Annotated5', 'No objects1', 'Problems3']);
+  assert.deepEqual(['label-todo', 'review', 'label-done', 'label-empty', 'label-issues'].map((id) => chip(id).textContent), ['Not annotated2', 'Review2', 'Annotated5', 'No objects1', 'Problems3']);
   assert.match(chip('label-empty').getAttribute('href'), /filter=empty/);
   const strip = root.querySelector('.review-strip');
   assert.match(strip.textContent, /^This image:1 suggestion to review/);

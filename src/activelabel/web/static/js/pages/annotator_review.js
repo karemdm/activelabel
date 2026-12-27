@@ -248,7 +248,7 @@ function drawChips(a, waiting) {
   const link = (/** @type {string} */ filter, /** @type {number|undefined} */ count) => ({ id: `label-${filter}`, text: t(`annotator.filter_${filter}`), count, href: withFilter(location.href, filter) });
   const issues = f?.issue?.any ?? 0;
   a.chips.update([
-    [link('todo', f ? (f.annotated?.no ?? 0) + (f.annotated?.pre ?? 0) : undefined), { id: 'review', text: t('annotator.chip_review'), count: waiting, current: true }, link('done', f?.annotated?.yes)],   // an image that waits for review is not annotated yet (#1806)
+    [link('todo', f ? f.annotated?.no ?? 0 : undefined), { id: 'review', text: t('annotator.chip_review'), count: waiting, current: true }, link('done', f?.annotated?.yes)],   // an image that waits for review is counted in Review, not here (#1806, #2921)
     REVIEW_FILTERS.map((id) => ({ id, text: t(id === 'todo' ? 'review.filter_todo' : 'review.filter_all'), count: id === 'todo' ? waiting : a.total, pressed: a.filter === id })),
     ...(a.project.task === 'classification' ? [] : [[link('empty', f?.objects?.['0'])]]),   // a classification image always takes a class
     ...(issues ? [[link('issues', issues)]] : []),
