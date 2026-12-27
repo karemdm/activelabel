@@ -38,8 +38,9 @@ export function widthForKey(key, width) {
 
 /**
  * Makes the divider.
- * @param {{layout: HTMLElement, storage?: import('../../shell/storage.js').Store}} o The element whose custom property `--side-w` is the width of
- *   the panel (its right edge is the panel's), and where the width is kept (default: localStorage).
+ * @param {object} o The element that carries the width and where the width is kept.
+ * @param {HTMLElement} o.layout The element whose custom property `--side-w` is the width of the panel (its right edge is the panel's).
+ * @param {import('../../shell/storage.js').Store} [o.storage] Where the width is kept (default: localStorage).
  * @returns {{element: HTMLElement, width: () => number, setWidth: (next: number) => void}} The divider and its width.
  */
 export function createSplitter({ layout, storage = undefined }) {

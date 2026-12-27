@@ -182,10 +182,13 @@ function paintEyeAll(s) {
 
 /**
  * Makes the list.
- * @param {{colorOf: (name: string) => string, onSelect: (place: number) => void, onDelete: (place: number) => void,
- *   onEye?: (place: number, alone: boolean) => void, onEyeAll?: () => void}} o The color of a class, what selecting
- *   and deleting a row do (with the place of its label), the eye of a row pressed (with Shift: `alone`) and the eye of
- *   the header pressed.
+ * @param {object} o The color of a class, what selecting and deleting a row do (with the place of its label), the
+ *   eye of a row pressed (with Shift: `alone`) and the eye of the header pressed.
+ * @param {(name: string) => string} o.colorOf The color of a class.
+ * @param {(place: number) => void} o.onSelect Runs when a row is selected (with the place of its label).
+ * @param {(place: number) => void} o.onDelete Runs when a row is deleted (with the place of its label).
+ * @param {(place: number, alone: boolean) => void} [o.onEye] Runs when the eye of a row is pressed (`alone`: with Shift).
+ * @param {() => void} [o.onEyeAll] Runs when the eye of the header is pressed.
  * @returns {{element: HTMLElement, update: (rows: ShapeRow[], selected: number|null, view?: ShapeView) => void, count: () => number, setDetails: (node: HTMLElement|null) => void}}
  *   The list, its redraw (the rows of the image, the place selected and what is hidden), how many rows it has, and the
  *   place under the list for what belongs to the selected shape (its attributes, #1667; a control that had the focus keeps it).

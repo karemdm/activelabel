@@ -38,7 +38,9 @@ const pointCount = (s) => s.names.length || s.labels.find(isPose)?.keypoints.len
 /**
  * A line of the skeleton.
  * @param {number} place The place of the pose.
- * @param {{ends: number[], points: import('./point_geometry.js').Point[]}} bone The line (see {@link skeletonLines}).
+ * @param {object} bone The line (see {@link skeletonLines}).
+ * @param {number[]} bone.ends The places of the two points it joins.
+ * @param {import('./point_geometry.js').Point[]} bone.points Those two points.
  * @param {string} cls The classes of the line.
  * @param {string} color The color of the class.
  * @returns {SVGElement} The element.
