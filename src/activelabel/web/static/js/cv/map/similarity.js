@@ -37,7 +37,7 @@ import { queuedText } from '../../shell/queued.js';
  * @property {number} projectId The project.
  * @property {Record<string, any>} [ctx] The context the steps share.
  * @property {(job: {id?: string}) => Promise<void>|void} [jobStarted] Tells the step a job started.
- * @property {(info: Record<string, any>) => void} [onMap] Tells the step whether a map exists and what it holds.
+ * @property {(info: {ready: *, noise: *, model: *, version: *, total: *, clusters: *, drawn: *}) => void} [onMap] Tells the step whether a map exists and what it holds.
  * @property {HTMLElement} [tools] A bar the step puts above the map.
  * @property {() => number|null} [task] The task whose map is shown (null: every image).
  * @property {() => string} [scope] The scope in use.
@@ -110,7 +110,11 @@ export function secondsLeft(state) {
   return (elapsed * (state.total - state.done)) / state.done;
 }
 
-/** The line that says where a computation is. */
+/**
+ * The line that says where a computation is.
+ * @param {Record<string, any>} state The state of the computation (`status`, `phase`, `done`, `total`, `started`, `error`).
+ * @returns {string} The line, empty when there is nothing to say.
+ */
 export function statusText(state) {
   if (state.status === 'queued') return queuedText(state);
   if (state.status === 'running') {
@@ -126,12 +130,20 @@ export function statusText(state) {
   return '';
 }
 
-/** Why a computation failed, in the language of the interface (by the error code, else the text the server wrote). */
+/**
+ * Why a computation failed, in the language of the interface (by the error code, else the text the server wrote).
+ * @param {Record<string, any>} state The state of the computation (`error`).
+ * @returns {string} The text.
+ */
 function failureText(state) {
   return state.error === 'interrupted' ? t('sim.interrupted') : jobFailure(state) || '';
 }
 
-/** The line that says where a regrouping is. */
+/**
+ * The line that says where a regrouping is.
+ * @param {Record<string, any>} state The state of the regrouping (`status`, `error`).
+ * @returns {string} The line, empty when there is nothing to say.
+ */
 export function clusterStatusText(state) {
   if (state.status === 'queued') return queuedText(state);
   if (state.status === 'running') return t('sim.cluster.running');
@@ -140,28 +152,43 @@ export function clusterStatusText(state) {
   return '';
 }
 
-/** The model to use: the one picked, else the one of the map (to compute it again), else the default of the server. */
+/**
+ * The model to use: the one picked, else the one of the map (to compute it again), else the default of the server.
+ * @param {{key: string}[]|null|undefined} models The networks offered.
+ * @param {string|null|undefined} picked The key the person picked.
+ * @param {Record<string, any>|null|undefined} state The state of the map (`backbone`: the model it was made with).
+ * @param {string|undefined} fallback The default model of the server.
+ * @returns {string|undefined} The key of the model.
+ */
 export function chosenModel(models, picked, state, fallback) {
   const known = (key) => !!key && (models || []).some((m) => m.key === key);
   if (known(picked)) return picked;
   return known(state && state.backbone) ? state.backbone : fallback;
 }
 
-/** The images of a map that have no group. */
+/**
+ * The images of a map that have no group.
+ * @param {{group?: number[]}|null|undefined} points The points of the map.
+ * @returns {number} How many images have no group.
+ */
 export function noiseCount(points) {
   return ((points && points.group) || []).filter((g) => g === NO_GROUP).length;
 }
 
-/** The similarity block. `page` gives {projectId, ctx, jobStarted, onMap, tools, scope, onScope, onView, onOpen,
- *  actions}:
- *  `tools` is a bar the step puts above the map (the scope of the map, #1288), `scope()` the scope in use,
- *  `onScope(scope)` what a pick on the map does (#1289), `onView(scope)` what "View the N images" of the summary does
- *  and `onOpen(image)` what a click on its typical image does, `actions` the "Actions" menu of the summary (#1291);
- *  `onMap({ready, noise, model, version, total, clusters})` (`version`: when the map was made)
- *  tells the step whether a map exists, how many images have no group, which model made it, how many images the map
- *  has and its clusters (`{group, size}`). Returns {node, load, ready,
- *  points, compute}: `points()` gives the points of the map (`{ids, xy, group}`), for the compact map of the step
- *  (#865); `compute(button)` starts a map as its own button does (the class pairs offer it, #969), with the model `wanted` preselected when given (#1741). */
+/**
+ * The similarity block. `page` gives {projectId, ctx, jobStarted, onMap, tools, scope, onScope, onView, onOpen,
+ * actions}:
+ * `tools` is a bar the step puts above the map (the scope of the map, #1288), `scope()` the scope in use,
+ * `onScope(scope)` what a pick on the map does (#1289), `onView(scope)` what "View the N images" of the summary does
+ * and `onOpen(image)` what a click on its typical image does, `actions` the "Actions" menu of the summary (#1291);
+ * `onMap({ready, noise, model, version, total, clusters})` (`version`: when the map was made)
+ * tells the step whether a map exists, how many images have no group, which model made it, how many images the map
+ * has and its clusters (`{group, size}`). Returns {node, load, ready,
+ * points, compute}: `points()` gives the points of the map (`{ids, xy, group}`), for the compact map of the step
+ * (#865); `compute(button)` starts a map as its own button does (the class pairs offer it, #969), with the model `wanted` preselected when given (#1741).
+ * @param {SimilarityPage} page What the Curation step gives the block.
+ * @returns {{node: HTMLElement, load: () => *, ready: () => boolean, points: () => {ids: string[], xy: number[][], group: number[]}, compute: (button: HTMLElement, wanted?: string) => Promise<void>, refresh: () => void, drawing: () => boolean, cancelDraw: () => void, selected: () => boolean, clearSelection: () => void, selectIds: (ids: string[]) => number}} The block's section and its operations.
+ */
 export function similarityBlock(page) {
   const project = (page.ctx && page.ctx.project) || {};
   const block = /** @type {SimilarityBlock} */ ({
@@ -229,11 +256,18 @@ function mountBlock(block) {
   onLanguage(block.node, () => draw(block));   // the bar joins the model, the date and the grouping: drawn again in the new language
 }
 
-/** @param {SimilarityBlock} block The block. */
+/**
+ * @param {SimilarityBlock} block The block.
+ * @returns {string|undefined} The key of the model to use.
+ */
 function model(block) {
   return chosenModel(block.reqs && block.reqs.models, block.picked, block.state, block.reqs && block.reqs.default_model);
 }
-/** @param {SimilarityBlock} block The block. */
+/**
+ * Reads what the map needs (the packages to install, the devices, the images), once.
+ * @param {SimilarityBlock} block The block.
+ * @returns {Promise<Record<string, any>|null>} What the map needs, or null when it could not be read.
+ */
 async function requirements(block) {
   try {
     const query = block.reqs ? `?model=${encodeURIComponent(model(block))}` : '';   // the packages to install depend on the model
@@ -243,20 +277,37 @@ async function requirements(block) {
   }
   return block.reqs;
 }
-/** The query that tells the server which model is chosen (a map of another model is outdated), once one is picked. */
+/**
+ * The query that tells the server which model is chosen (a map of another model is outdated), once one is picked.
+ * @param {SimilarityBlock} block The block.
+ * @param {string} joiner `?` or `&`, to join it to the rest of the address.
+ * @returns {string} The query (empty without a model picked).
+ */
 const pickedQuery = (block, joiner) => (block.picked ? `${joiner}model=${encodeURIComponent(block.picked)}` : '');
-/** Reads the points when the map has some this page does not have yet (a new map or a regrouping), else keeps them. @param {SimilarityBlock} block The block. */
+/**
+ * Reads the points when the map has some this page does not have yet (a new map or a regrouping), else keeps them.
+ * @param {SimilarityBlock} block The block.
+ * @returns {Promise<void>} Settles when the points are in `block.map`.
+ */
 async function loadPoints(block) {
   if (!(block.state.points_count > 0) || (block.map && block.map.version === block.state.points_version)) return;
   const full = (await api('GET', `/projects/${block.projectId}/curation/similarity${pickedQuery(block, '?')}${taskParam(taskOf(block), block.picked ? '&' : '?')}`)) || {};
   block.map = { version: full.points_version, points: full.points || { ids: [], xy: [], group: [] } };
 }
-/** The state a POST answers with, without its points (they are read by `loadPoints`). @param {SimilarityBlock} block The block. */
+/**
+ * The state a POST answers with, without its points (they are read by `loadPoints`).
+ * @param {SimilarityBlock} block The block.
+ * @param {Record<string, any>|null|undefined} answer The answer of the server.
+ */
 function takeState(block, answer) {
   const { points, ...rest } = answer || {};
   block.state = rest;
 }
-/** Reads which images are annotated and their classes, when the map is colored by them (#1403), a number per point (#1743). @param {SimilarityBlock} block The block. */
+/**
+ * Reads which images are annotated and their classes, when the map is colored by them (#1403), a number per point (#1743).
+ * @param {SimilarityBlock} block The block.
+ * @returns {Promise<void>} Settles when the marks were read.
+ */
 async function loadMarks(block) {
   if (block.mode === 'cluster') return;
   try {
@@ -267,20 +318,33 @@ async function loadMarks(block) {
     if (err.status !== 404) toastError(err);
   }
 }
-/** Colors the map in another way (#1403): kept for the project, with the marks read when they are needed. @param {SimilarityBlock} block The block. */
+/**
+ * Colors the map in another way (#1403): kept for the project, with the marks read when they are needed.
+ * @param {SimilarityBlock} block The block.
+ * @param {string} mode What colors the dots: `cluster`, `annotated` or `class`.
+ * @returns {Promise<void>} Settles when the map is drawn.
+ */
 async function colourBy(block, mode) {
   block.mode = mode;
   rememberMode(block.projectId, mode);
   await loadMarks(block);
   showMap(block);
 }
-/** Reads the drawn groups. @param {SimilarityBlock} block The block. */
+/**
+ * Reads the drawn groups.
+ * @param {SimilarityBlock} block The block.
+ * @returns {Promise<void>} Settles when `block.drawn` is up to date.
+ */
 async function readDrawn(block) {
   const answer = await loadDrawn(block.projectId);
   block.drawn = answer.groups;
   block.limit = answer.limit;
 }
-/** A read that failed: the block shows what it has (no map) instead of waiting, and does not poll. @param {SimilarityBlock} block The block. */
+/**
+ * A read that failed: the block shows what it has (no map) instead of waiting, and does not poll.
+ * @param {SimilarityBlock} block The block.
+ * @returns {false} Always false: the poller stops.
+ */
 function unread(block) {
   block.loaded = true;
   draw(block);
@@ -290,6 +354,7 @@ function unread(block) {
  * Reads the grouping and the state of the map. The first read asks for both at once (nothing is running yet that one
  * could finish between them); a poll reads the grouping first, so the groups it made are in the map read next.
  * @param {SimilarityBlock} block The block.
+ * @returns {Promise<void>} Settles when `block.cluster` and `block.state` are up to date.
  */
 async function readStates(block) {
   const clustering = () => api('GET', `/projects/${block.projectId}/curation/similarity/clustering`);
@@ -309,6 +374,7 @@ async function readStates(block) {
  * @param {SimilarityBlock} block The block.
  * @param {boolean} changed Whether the points are new.
  * @param {boolean} polling Whether a job is running.
+ * @returns {Promise<void>} Settles when everything was read.
  */
 async function readAround(block, changed, polling) {
   const reads = [];
@@ -318,7 +384,11 @@ async function readAround(block, changed, polling) {
   if (hasMap(block) && (!polling || changed || !block.drawn)) reads.push(readDrawn(block));
   await Promise.all(reads);
 }
-/** @param {SimilarityBlock} block The block. */
+/**
+ * Reads the state of the map and what hangs on it, and draws the block.
+ * @param {SimilarityBlock} block The block.
+ * @returns {Promise<boolean>} True while a job is queued or running (the poller goes on).
+ */
 async function read(block) {
   const asking = block.reqs ? null : requirements(block);   // the packages to install do not wait for the map
   try {
@@ -343,7 +413,11 @@ async function read(block) {
   draw(block);
   return isActiveJob(block.state) || isActiveJob(block.cluster);
 }
-/** @param {SimilarityBlock} block The block. */
+/**
+ * Starts reading the state of the map.
+ * @param {SimilarityBlock} block The block.
+ * @returns {Promise<void>} Settles when the first read ends.
+ */
 function load(block) {
   return block.poller.start();
 }
@@ -360,13 +434,22 @@ function alreadyRunning(block, button) {
   returnFocus(button);
   return true;
 }
-/** Tells that a 409 of the server says a computation is already going (the state shown was old). @param {*} err The failure. */
+/**
+ * Tells that a 409 of the server says a computation is already going (the state shown was old).
+ * @param {*} err The failure.
+ * @returns {boolean} Whether the failure was that.
+ */
 function runningError(err) {
   if (err.status !== 409 || !['similarity_running', 'clustering_running'].includes(err.code)) return false;
   toast(t(err.code === 'clustering_running' ? 'sim.busy_regroup' : 'sim.busy_map'), 'info', 5000);
   return true;
 }
-/** @param {SimilarityBlock} block The block. */
+/**
+ * Asks how to group the map again, then starts the regrouping.
+ * @param {SimilarityBlock} block The block.
+ * @param {HTMLElement} button The button pressed, which gets the focus back.
+ * @returns {Promise<void>} Settles when the regrouping was asked for, or the person gave up.
+ */
 async function regroup(block, button) {
   if (alreadyRunning(block, button)) return;
   const body = await regroupDialog({ images: mapPoints(block).ids.length, current: activeGrouping(block.state), clusters: infoOf(block).clusters.length });
@@ -389,7 +472,11 @@ async function cancelRegroup(block) {
   } catch (err) { toastError(err); }
 }
 /* the first map installs PyTorch in the training environment: confirm it like the training dialog does (#664) */
-/** @param {SimilarityBlock} block The block. */
+/**
+ * Makes sure the packages the map needs are there, asking before installing them (#664).
+ * @param {SimilarityBlock} block The block.
+ * @returns {Promise<boolean>} Whether to go on with the computation.
+ */
 async function ready(block) {
   const need = await requirements(block);
   if (!need) return true;
@@ -401,9 +488,12 @@ async function ready(block) {
     danger: false,
   });
 }
-/** Asks what to compute with (the dialog), then computes. The grouping chosen under "Advanced" goes in the request:
- *  the job applies it and saves it with the map (#1505).
+/**
+ * Asks what to compute with (the dialog), then computes. The grouping chosen under "Advanced" goes in the request:
+ * the job applies it and saves it with the map (#1505).
  * @param {SimilarityBlock} block The block.
+ * @param {HTMLElement & {disabled?: boolean}} button The button pressed (disabled meanwhile, and given the focus back).
+ * @returns {Promise<void>} Settles when the computation was asked for, or the person gave up.
  */
 async function start(block, button) {
   if (alreadyRunning(block, button)) return;
@@ -451,7 +541,11 @@ async function openApp(block) {
     if (block.jobStarted) await block.jobStarted(job);
   } catch (err) { dropTab(tab); if (!fiftyoneError(err)) toastError(err); }
 }
-/** The lists of the clusters and of the drawn groups, drawn again with the map; showMap marks the scope on them. @param {SimilarityBlock} block The block. */
+/**
+ * The lists of the clusters and of the drawn groups, drawn again with the map; showMap marks the scope on them.
+ * @param {SimilarityBlock} block The block.
+ * @returns {HTMLElement} The lists.
+ */
 function groupList(block) {
   const typical = new Map((block.state.groups || []).map((g) => [g.group, g.typical]));
   const onPick = (scope) => pick(block, scope);
@@ -462,16 +556,28 @@ function groupList(block) {
     }));
   return block.list;
 }
-/** What the list of clusters orders by. @param {SimilarityBlock} block The block. */
+/**
+ * What the list of clusters orders by.
+ * @param {SimilarityBlock} block The block.
+ * @returns {import('./map_groups.js').ClusterListOptions} The options of the list (without the page and what the list does).
+ */
 const listOf = (block) => ({ projectId: block.projectId, info: infoOf(block), typical: new Map(), stats: block.stats, order: block.order, onOrder: () => {}, onPick: () => {} });
-/** Turns the list of clusters to the page of a cluster picked on the map (#1740). @param {SimilarityBlock} block The block. */
+/**
+ * Turns the list of clusters to the page of a cluster picked on the map (#1740).
+ * @param {SimilarityBlock} block The block.
+ * @param {string} scope The scope picked.
+ */
 function followRow(block, scope) {
   const page = clusterPageOf(listOf(block), scope);
   if (page == null || page === block.clusterPage) return;
   block.clusterPage = page;
   draw(block);
 }
-/** Orders the clusters in another way (#1404): kept for the project; the select keeps the focus. @param {SimilarityBlock} block The block. */
+/**
+ * Orders the clusters in another way (#1404): kept for the project; the select keeps the focus.
+ * @param {SimilarityBlock} block The block.
+ * @param {string} order The order: by size, lowest coverage or most mixed.
+ */
 function orderBy(block, order) {
   block.order = order;
   block.clusterPage = 0;
@@ -479,7 +585,12 @@ function orderBy(block, order) {
   draw(block);
   /** @type {HTMLElement|null} */ (block.list && block.list.querySelector('#sim-order'))?.focus();
 }
-/** Saves a group drawn on the map and picks it. @param {SimilarityBlock} block The block. */
+/**
+ * Saves a group drawn on the map and picks it.
+ * @param {SimilarityBlock} block The block.
+ * @param {Record<string, any>} body The group to save (name, polygon...).
+ * @returns {Promise<Record<string, any>>} The group the server made.
+ */
 async function saveGroup(block, body) {
   const group = await api('POST', `/projects/${block.projectId}/curation/groups`, { json: body });
   await readDrawn(block);
@@ -488,29 +599,47 @@ async function saveGroup(block, body) {
   toast(t('groups.saved', { name: group.name }), 'success', 4000);
   return group;
 }
-/** Reads the groups again after one changed, and puts the focus back on its row. @param {SimilarityBlock} block The block. */
+/**
+ * Reads the groups again after one changed, and puts the focus back on its row.
+ * @param {SimilarityBlock} block The block.
+ * @param {string} focus The scope of the group whose row takes the focus.
+ * @returns {Promise<void>} Settles when the groups are drawn again.
+ */
 async function groupsChanged(block, focus) {
   await readDrawn(block);
   draw(block);
   focusRow(block.list, focus);
 }
-/** After a group is deleted: every image again when it was the scope, and the focus on "New group". @param {SimilarityBlock} block The block. */
+/**
+ * After a group is deleted: every image again when it was the scope, and the focus on "New group".
+ * @param {SimilarityBlock} block The block.
+ * @param {Record<string, any>} group The group deleted (`id`).
+ * @returns {Promise<void>} Settles when the groups are drawn again.
+ */
 async function groupDeleted(block, group) {
   if (scopeOf(block) === drawnScope(group.id)) pick(block, ALL);
   await readDrawn(block);
   draw(block);
   /** @type {HTMLElement|null} */ (block.list && block.list.querySelector('.sim-new'))?.focus();
 }
-/** The line under the bar while a map or a regrouping is being computed: where it is, and how to cancel it. @param {SimilarityBlock} block The block. */
+/**
+ * The line under the bar while a map or a regrouping is being computed: where it is, and how to cancel it.
+ * @param {SimilarityBlock} block The block.
+ * @param {string} status Where the computation is.
+ * @returns {HTMLElement} The line.
+ */
 function progressLine(block, status) {
   const regrouping = isActiveJob(block.cluster);
   return el('div', { class: 'sim-progress', id: 'sim-progress' },
     el('span', { class: 'muted' }, status),
     el('button', { type: 'button', class: 'btn small', onclick: regrouping ? block.cancelRegroupFn : block.cancelFn }, regrouping ? t('sim.regroup.cancel') : t('sim.cancel')));
 }
-/** What the panel shows without a map (#1398): a sentence and the one primary button, the progress of a computation,
- *  or why the last one failed; nothing but "Loading" before the first read.
+/**
+ * What the panel shows without a map (#1398): a sentence and the one primary button, the progress of a computation,
+ * or why the last one failed; nothing but "Loading" before the first read.
  * @param {SimilarityBlock} block The block.
+ * @param {string} status Where the last computation is, or why it ended.
+ * @returns {HTMLElement} The panel.
  */
 function emptyPanel(block, status) {
   if (!block.loaded) return el('p', { class: 'muted sim-loading' }, t('common.loading'));
@@ -526,7 +655,11 @@ function emptyPanel(block, status) {
   return el('div', { class: 'sim-empty' }, empty,
     few ? el('p', { class: 'hint' }, t('sim.too_few', { min: num(block.reqs.min_images), n: num(block.reqs.images) })) : null);
 }
-/** The bar of a finished map, with the model it was made with and the license of its weights in the menu. @param {SimilarityBlock} block The block. */
+/**
+ * The bar of a finished map, with the model it was made with and the license of its weights in the menu.
+ * @param {SimilarityBlock} block The block.
+ * @returns {HTMLElement} The bar.
+ */
 function barOf(block) {
   const models = (block.reqs && block.reqs.models) || [];
   const made = models.find((m) => m.key === block.state.backbone);
