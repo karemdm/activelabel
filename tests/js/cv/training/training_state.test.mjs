@@ -16,7 +16,7 @@ setMessages(JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en
 const JS = '../../../../src/activelabel/web/static/js/';
 
 
-const { alertText, createTrainingState } = await import(JS + 'cv/training/training_state.js');
+const { alertText, createTrainingState, groupAlerts } = await import(JS + 'cv/training/training_state.js');
 
 const page = () => ({ ctx: { project: { task: 'detection' }, weightless: new Set() }, projectId: 5, renderStepper: () => {} });
 
@@ -75,4 +75,16 @@ test('#2304: a quality alert says it in the words of the type of annotation, and
   assert.match(alertText({ code: 'class_far_below', params: { class: 'pug', value: 0.25, mean: 0.75 } }), /\(score 0\.25,/);
   const state = createTrainingState({ ...page(), ctx: { project: { task: 'classification' }, weightless: new Set() } }, () => {});
   assert.match(state.alertText(zero), /never got the class pug right/);
+});
+
+test('groupAlerts says the classes never found in one alert, at the place of the first', () => {
+  const few = { code: 'few_val_images', params: { n: 6 } };
+  const zero = (c) => ({ code: 'class_zero', params: { class: c } });
+  const one = [zero('dog'), few];
+  assert.equal(groupAlerts(one), one);
+  const shown = groupAlerts([few, zero('dog'), zero('orange'), zero('vase')]);
+  assert.deepEqual(shown.map((a) => a.code), ['few_val_images', 'class_zero_many']);
+  assert.deepEqual(shown[1].params, { classes: 'dog, orange, vase', n: 3 });
+  assert.match(alertText(shown[1], 'segmentation'), /^The classes dog, orange, vase were never found correctly/);
+  assert.match(alertText(shown[1], 'classification'), /^The model never got the classes dog, orange, vase right/);
 });
