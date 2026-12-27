@@ -86,6 +86,17 @@ test('cleanWarnings keeps the grouping warnings apart from a drift (#976)', () =
   assert.deepEqual(cleanWarnings(list, items).map((w) => w.code), ['group_csv_missing', 'drift']);
 });
 
+test('cleanWarnings says "few images" of several folds once, before the first fold, not between two folds', () => {
+  const items = partItems({ folds: [4, 4], test: 3 }, {});
+  const list = [
+    { code: 'class_missing', part: 'test', class: 'a' }, { code: 'few_images', part: 'test' },
+    { code: 'class_missing', fold: 0, class: 'a' }, { code: 'few_images', fold: 0 },
+    { code: 'class_missing', fold: 1, class: 'b' }, { code: 'few_images', fold: 1 },
+  ];
+  assert.deepEqual(cleanWarnings(list, items).map((w) => [w.code, w.fold ?? w.part]),
+    [['class_missing', 'test'], ['few_images', 'test'], ['few_images_folds', undefined], ['class_missing', 0], ['class_missing', 1]]);
+});
+
 test('warnText says which images of the previous version left and which new ones stay out (#975)', () => {
   const items = [{ key: 'train', label: 'Training', n: 5 }];
   const removed = { code: 'inherit_removed', version: 2, excluded: 1, unlabelled: 2, other: 0 };

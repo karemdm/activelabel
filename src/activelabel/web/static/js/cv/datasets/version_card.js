@@ -134,7 +134,7 @@ function cardBalance(items, stats) {
   };
   const ranked = names.map(rank).sort((a, b) => (Number(b.zero) - Number(a.zero)) || (a.sum - b.sum) || a.c.localeCompare(b.c));
   const chart = partBalance(items, per, ranked.slice(0, CARD_CLASSES).map((r) => r.c));
-  return chart ? el('details', { class: 'ds-card-balance' }, el('summary', null, t('dist.balance_title')), el('p', { class: 'muted ds-help' }, t('dist.balance_help')), chart) : null;
+  return chart ? el('details', { class: 'ds-card-balance' }, el('summary', null, t('dist.balance_title')), el('p', { class: 'muted ds-help' }, t('dist.balance_help_card')), chart) : null;
 }
 
 /**
@@ -267,8 +267,8 @@ export function cleanWarnings(warnings, items) {
     group.groups.push(w.groups);
   }
   const fewFolds = grouped.filter((w) => w.code === 'few_images' && w.fold != null);
-  if (fewFolds.length > 1) {
-    const at = grouped.indexOf(fewFolds[0]);
+  if (fewFolds.length > 1) {   // said once, before the first warning about a fold (not between two folds)
+    const at = grouped.findIndex((w) => w.fold != null);
     const rest = grouped.filter((w) => !fewFolds.includes(w));
     rest.splice(at, 0, { code: 'few_images_folds', folds: fewFolds.map((w) => w.fold) });
     grouped.splice(0, grouped.length, ...rest);
