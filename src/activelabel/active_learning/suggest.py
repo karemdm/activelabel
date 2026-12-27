@@ -26,6 +26,7 @@ import numpy as np
 from activelabel.active_learning import diversity, uncertainty
 from activelabel.core.constants import DONE
 from activelabel.core.errors import CodedError, ConflictError, NotFoundError
+from activelabel.images import similarity_index
 from activelabel.images.curation_record import load_duplicate_of
 from activelabel.images.manifest import Manifest
 from activelabel.images.similarity_index import NOISE, SimilarityStore
@@ -142,11 +143,7 @@ def map_groups(project_dir: Path) -> dict[str, int] | None:
     Returns:
         Cluster per image id (``-1``: noise of HDBSCAN), or None when there is no map.
     """
-    points = SimilarityStore(project_dir).read().get("points") or {}
-    ids, group = points.get("ids"), points.get("group")
-    if not ids or not group or len(ids) != len(group):
-        return None
-    return {i: int(g) for i, g in zip(ids, group, strict=True)}
+    return similarity_index.map_groups(project_dir) or None
 
 
 def default_method(project_dir: Path, run: int | None) -> str:

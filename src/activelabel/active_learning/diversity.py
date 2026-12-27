@@ -22,7 +22,12 @@ from __future__ import annotations
 
 import numpy as np
 
-from activelabel.images.similarity_index import NOISE, PCA, KMeans
+from activelabel.core.lazy import LazyName
+from activelabel.images.similarity_index import NOISE
+
+# scikit-learn takes seconds to import: it loads on the first suggestion, not when the server starts
+KMeans = LazyName("sklearn.cluster", "KMeans")
+PCA = LazyName("sklearn.decomposition", "PCA")
 
 METHODS = ("typical", "kcenter", "clusters", "none")
 REDUCED_DIMS = 50

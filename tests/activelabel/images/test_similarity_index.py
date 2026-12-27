@@ -1,3 +1,4 @@
+import json
 import os
 import threading
 from functools import partial, partialmethod
@@ -407,3 +408,16 @@ def test_the_saved_vectors_are_read_once_while_the_file_stays_and_cannot_be_writ
         first[1][0, 0] = 5.0
     store.save_vectors(["a"], np.eye(2)[:1], "resnet18")
     assert store.load_vectors()[0] == ["a"]
+
+
+def test_map_groups_read_the_group_of_each_image(tmp_path):
+    state = {"points": {"ids": ["a", "b", "c"], "group": [0, 1, -1]}}
+    (tmp_path / similarity.STATE_FILE).write_text(json.dumps(state), encoding="utf-8")
+    assert similarity.map_groups(tmp_path) == {"a": 0, "b": 1, "c": -1}
+
+
+def test_map_groups_are_empty_without_a_map_or_with_lists_that_do_not_match(tmp_path):
+    assert similarity.map_groups(tmp_path) == {}
+    state = {"points": {"ids": ["a", "b"], "group": [0]}}
+    (tmp_path / similarity.STATE_FILE).write_text(json.dumps(state), encoding="utf-8")
+    assert similarity.map_groups(tmp_path) == {}
