@@ -17,10 +17,18 @@
 .sim-stage > * { min-width: 0; }
 .sim-stage .sim-mapcol { max-width: calc(100vh - 14rem); width: 100%; }
 .sim-stage .sim-mapbox { max-height: calc(100vh - 14rem); width: 100%; }
-@media (min-width: 1680px) {   /* a wide screen: the summary gets a wider column and the list of clusters runs down beside the map instead of
-                                 stopping at a third of it */
+/* three columns: the lists column is as tall as the map (contain: size keeps its content out of the row height), the clusters take what
+   the drawn groups leave and scroll inside, so nothing ends short of or below the map (#2970); the two-column layout below 1440 px undoes it */
+.sim-stage > .sim-fold { align-self: stretch; contain: size; display: flex; flex-direction: column; }
+.sim-fold::details-content { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }   /* a <details> keeps its children in this box */
+.sim-fold > .sim-lists { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: var(--space-3); }
+.sim-lists > .sim-clusters { flex: 1 1 0; min-height: 10rem; display: flex; flex-direction: column; }
+.sim-clusters > .sim-panel-body { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.sim-clusters .sim-rows { flex: 1 1 0; min-height: 0; max-height: none; }
+.sim-lists > .sim-drawn { flex: 0 1 auto; min-height: 6rem; overflow: auto; }
+.sim-drawn .sim-empty { min-height: 0; }
+@media (min-width: 1680px) {   /* a wide screen: the summary gets a wider column */
   .sim-stage { grid-template-columns: minmax(300px, 1.5fr) minmax(340px, 1fr) minmax(300px, 0.9fr); }
-  .sim-clusters .sim-rows { max-height: max(22rem, calc(100vh - 30rem)); }
 }
 .sim-map { border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-media); aspect-ratio: 1; }
 .sim-map canvas { display: block; width: 100%; height: 100%; }
@@ -237,6 +245,13 @@
   .sim-stage { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .sim-stage .sim-mapcol { grid-column: 1 / -1; max-width: 640px; margin-inline: auto; }
   .sim-stage .sim-mapbox { max-height: none; }
+  .sim-stage > .sim-fold { align-self: start; contain: none; }
+  .sim-fold::details-content { flex: none; }
+  .sim-fold > .sim-lists { flex: none; }
+  .sim-lists > .sim-clusters { flex: none; }
+  .sim-clusters > .sim-panel-body { flex: none; }
+  .sim-clusters .sim-rows { flex: none; max-height: 22rem; }
+  .sim-lists > .sim-drawn { overflow: visible; }
 }
 @media (max-width: 767px) {
   .sim-stage { grid-template-columns: minmax(0, 1fr); }
@@ -244,7 +259,7 @@
   .sim-stage > .sim-fold { order: 2; }
   .sim-fold > summary { display: flex; align-items: center; min-height: 44px; padding: 0 var(--space-3); font-weight: var(--weight-semibold); cursor: pointer; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-surface); }
   .sim-fold[open] > summary { margin-bottom: var(--space-2); }
-  .sim-rows { max-height: none; }
+  .sim-rows, .sim-clusters .sim-rows { max-height: none; }
   .mix li { grid-template-columns: minmax(4rem, 6rem) minmax(0, 1fr) 3rem; }
 }
 .cur-notice { margin: var(--space-2) 0; }
