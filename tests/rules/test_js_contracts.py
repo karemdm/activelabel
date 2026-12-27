@@ -73,7 +73,10 @@ def test_every_error_param_the_page_names_is_a_param_the_server_sends():
     assert {"runs", "file", "task", "tool", "status"} <= named
     sent: set[str] = set()
     for path in SRC.rglob("*.py"):
-        sent |= set(re.findall(r"\b(\w+)=", path.read_text("utf-8")))
+        text = path.read_text("utf-8")
+        sent |= set(re.findall(r"\b(\w+)=", text))  # params=dict(name=...) and keyword arguments
+        for params in re.findall(r"params=\{([^}]*)\}", text):  # params={"name": ...}
+            sent |= set(re.findall(r"[\"'](\w+)[\"']\s*:", params))
     assert named <= sent, named - sent
 
 
