@@ -90,7 +90,7 @@ export function itemPicker(o) {
   p.foot = el('p', { class: 'ipk-foot muted small', 'aria-live': 'polite' });
   p.pop = el('div', { class: 'ipk-pop', hidden: true }, p.input, p.list, el('div', { class: 'ipk-footer' }, p.foot, p.more));
   p.node = el('div', { class: 'ipk', id: o.id }, p.button, p.pop);
-  p.input.addEventListener('input', () => { clearTimeout(p.timer); p.timer = setTimeout(() => search(p, p.input.value), TYPE_DELAY); });
+  p.input.addEventListener('input', () => { clearTimeout(p.timer); p.pending = true; p.pickNext = false; p.timer = setTimeout(() => search(p, p.input.value), TYPE_DELAY); });
   p.input.addEventListener('keydown', (e) => onKey(p, e));
   p.list.addEventListener('scroll', () => { if (p.list.scrollTop + p.list.clientHeight >= p.list.scrollHeight - 40) loadMore(p); });
   p.outside = (e) => { if (!p.node.contains(e.target)) close(p, false); };
@@ -136,6 +136,8 @@ function close(p, focus) {
 async function search(p, query) {
   p.query = query;
   const gen = ++p.gen;
+  p.pending = false;
+  p.searching = true;
   p.loading = true;
   p.foot.textContent = t('item_picker.loading');
   try {
@@ -150,12 +152,20 @@ async function search(p, query) {
     p.total = 0;
     p.active = -1;
     p.loading = false;
+    p.searching = false;
+    p.pickNext = false;
     draw(p);   // the list of the search before no longer stands: Enter must not choose from it
     p.foot.textContent = t('item_picker.failed');
     return;
   }
   p.loading = false;
+  p.searching = false;
   draw(p);
+  if (p.pickNext) {   // Enter came before the answer: it picks the first match of what was typed (#3060)
+    p.pickNext = false;
+    const first = (p.rows || []).find((c) => c.group === 'found');
+    if (first) pick(p, first.item);
+  }
 }
 
 /** Reads the next page of the search and adds it under the list. */
@@ -220,6 +230,14 @@ function pick(p, item) {
 function onKey(p, e) {
   const last = (p.rows || []).length - 1;
   const moves = { ArrowDown: Math.min(last, p.active + 1), ArrowUp: Math.max(0, p.active - 1), PageDown: Math.min(last, p.active + 10), PageUp: Math.max(0, p.active - 10) };
+  if ((p.pending || p.searching) && (e.key === 'Enter' || e.key in moves)) {   // the list is of the words before: wait for the one of what was typed (#3060)
+    e.preventDefault();
+    if (e.key === 'Enter') {
+      p.pickNext = true;
+      if (p.pending) { clearTimeout(p.timer); search(p, p.input.value); }
+    }
+    return;
+  }
   if (e.key in moves) {
     e.preventDefault();
     p.active = moves[e.key];
