@@ -16,7 +16,7 @@ import { confirmDialog } from '../shell/dialogs.js';
 import { el, fill } from '../shell/dom.js';
 import { createHotkeys } from '../shell/hotkeys.js';
 import { scoreNum, t, tn } from '../shell/i18n.js';
-import { onLanguage } from '../shell/language.js';
+import { onLanguage, setPageTitle } from '../shell/language.js';
 import { toast, toastError } from '../shell/toast.js';
 import { createClassPicker, readRecent, rememberClass } from '../cv/annotator/class_picker.js';
 import { createLabelCanvas } from '../cv/annotator/label_canvas.js';
@@ -404,6 +404,7 @@ async function go(a, at) {
   if (next) a.canvas.preload(imageFileUrl(a.project.id, next.id));
   showImageName(a.meta, item);
   a.panel.setInfo([[t('annotator.info_name'), item.name], [t('annotator.info_size'), item.width ? `${item.width} × ${item.height}` : '—']]);
+  setPageTitle(() => `${item.name} · ${a.project.name} · ${t('app.name')}`);   // as on the annotate screen: the tab names the image, not "Annotator"
   history.replaceState(null, '', withImage(location.href, item.id));
   a.labels = [];
   a.panel.clear();   // the predictions of the image before must not show while this one's are read (#1540)
@@ -467,6 +468,8 @@ async function decide(a, kind, { places, label = null } = {}) {
   track(a, item, labels);
   if (item.pending === 0) await advance(a);
   else drawQueue(a);
+  const now = document.activeElement;
+  if (!now || now === document.body || !now.isConnected) a.canvas.element.focus({ preventScroll: true });   // a decision never leaves the focus on the page: the keys of the canvas go on
   await ok;
 }
 

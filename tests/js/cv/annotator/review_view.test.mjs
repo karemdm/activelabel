@@ -145,8 +145,10 @@ test('#1674: each suggestion says where it comes from (model, network, dataset v
   assert.equal(v.originText(origins, 'm9'), 'm9', 'a deleted model keeps its name');
   assert.equal(v.originText(origins, null), '');
   const panel = v.predictionsPanel({ picker: document.createElement('div'), onSelect: () => {}, onAccept: () => {}, onReject: () => {} });
-  panel.render([{ label: 'cat', score: 0.9, model: 'm1' }, { label: 'dog' }], ['cat', 'dog'], 0.5, null, {}, origins);
+  panel.render([{ label: 'cat', score: 0.9, model: 'm1' }, { label: 'dog' }, { label: 'cat', score: 0.7, model: 'm2' }], ['cat', 'dog'], 0.5, null, {}, origins);
   const rows = panel.element.querySelectorAll('.review-row');
+  assert.equal(panel.element.querySelector('.review-source').hidden, true, 'two models: each row says its own');
+  assert.equal(rows[2].querySelector('.review-row-origin').textContent, 'm2');
   assert.equal(rows[0].querySelector('.review-row-origin').textContent, 'm1 · yolo26n · version 2');
   assert.deepEqual([...rows[0].querySelectorAll('.review-origin-part')].map((p) => p.textContent), ['m1', 'yolo26n', 'version 2'], 'it wraps between parts, never inside "version 2"');
   assert.equal(rows[1].querySelector('.review-row-origin'), null, 'a label of a person has no origin');
@@ -203,5 +205,33 @@ test('the second tab of a classification review is named after its suggestions, 
   const classes = v.predictionsPanel({ picker: document.createElement('div'), onSelect: () => {}, onAccept: () => {}, onReject: () => {}, classification: true });
   assert.deepEqual(tabNames(classes), ['Classes', 'Suggestions', 'Info']);
   classes.render([{ label: 'cat', score: 0.9, model: 'm1' }], ['cat'], 0.5, null, {}, { m1: { number: 1, arch: 'mobilenet', version: 1 } });
-  assert.equal(classes.element.querySelector('.review-row-origin').title, 'm1 · mobilenet · version 1');
+  assert.equal(classes.element.querySelector('.review-source span').title, 'm1 · mobilenet · version 1');
+});
+
+test('one model: its origin is said once over the list, not on every row; a click on ✓ or ✕ leaves the focus on the next suggestion that waits', () => {
+  setMessages({ 'review.origin_all': 'Suggestions from', 'review.origin_version': 'version {version}', 'review.accepted': 'accepted', 'review.accept': 'Accept', 'review.reject': 'Reject' }, 'en');
+  const origins = { m1: { arch: 'YOLO26 n', version: 1 } };
+  assert.equal(v.sharedModel([{ label: 'a', score: 0.9, model: 'm1' }, { label: 'b' }, { label: 'c', score: 0.4, model: 'm1' }]), 'm1');
+  assert.equal(v.sharedModel([{ label: 'a', score: 0.9, model: 'm1' }, { label: 'c', score: 0.4, model: 'm2' }]), null);
+  assert.equal(v.sharedModel([{ label: 'a', score: 0.9 }]), null, 'a suggestion without a model: nothing to say once');
+  assert.equal(v.sharedModel([{ label: 'b' }]), null);
+  let labels = [{ label: 'cat', score: 0.9, model: 'm1' }, { label: 'dog', score: 0.8, model: 'm1' }, { label: 'cat', score: 0.7, model: 'm1' }];
+  const seen = [];
+  const panel = v.predictionsPanel({ picker: document.createElement('div'), onSelect: () => {}, onAccept: (i) => { seen.push(['accept', i]); labels = labels.map((lb, j) => (j === i ? { label: lb.label } : lb)); panel.render(labels, ['cat', 'dog'], 0.5, null, {}, origins); }, onReject: (i) => { seen.push(['reject', i]); labels = labels.filter((_, j) => j !== i); panel.render(labels, ['cat', 'dog'], 0.5, null, {}, origins); } });
+  document.body.append(panel.element);
+  panel.render(labels, ['cat', 'dog'], 0.5, null, {}, origins);
+  const source = panel.element.querySelector('.review-source');
+  assert.equal(source.hidden, false);
+  assert.equal(source.textContent, 'Suggestions from m1 · YOLO26 n · version 1');
+  assert.equal(panel.element.querySelectorAll('.review-row-origin').length, 0, 'not repeated on each row');
+  const accepts = () => [...panel.element.querySelectorAll('.review-row-accept')];
+  accepts()[1].focus();
+  accepts()[1].click();
+  assert.deepEqual(seen, [['accept', 1]]);
+  assert.equal(document.activeElement, accepts()[1], 'the ✓ of the row after it (now the second one that waits)');
+  assert.equal(document.activeElement.closest('li').dataset.place, '2');
+  document.activeElement.closest('li').querySelector('.review-row-act button').click();   // ✕ of the last row
+  assert.deepEqual(seen.at(-1), ['reject', 2]);
+  assert.equal(document.activeElement.closest('li').dataset.place, '0', 'nothing waits after it: the first that waits');
+  panel.element.remove();
 });

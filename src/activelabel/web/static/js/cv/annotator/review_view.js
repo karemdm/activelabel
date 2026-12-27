@@ -39,8 +39,24 @@ export function originText(origins, model) {
  * @returns {HTMLElement} The line, with the whole origin as its tooltip.
  */
 function originLine(text) {
-  const parts = text.split(' · ').flatMap((part, i) => [i ? ' · ' : '', el('span', { class: 'review-origin-part' }, part)]).filter(Boolean);
-  return el('span', { class: 'review-row-origin muted', title: text }, ...parts);
+  return el('span', { class: 'review-row-origin muted', title: text }, ...originParts(text));
+}
+
+/** The parts of an origin, each kept on one line.
+ *  @param {string} text The origin, parts joined by " · ".
+ *  @returns {Array<string|HTMLElement>} The parts and their separators. */
+const originParts = (text) => text.split(' · ').flatMap((part, i) => [i ? ' · ' : '', el('span', { class: 'review-origin-part' }, part)]).filter(Boolean);
+
+/**
+ * The one model of the suggestions that wait, when they all come from it: its origin is then said once over the list,
+ * not on every row, where it took a second line at 1280 px.
+ * @param {import('./review_queue.js').ReviewLabel[]} labels The labels of the image.
+ * @returns {string|null} The name of the model, or null (none waits, one has no model, or two models).
+ */
+export function sharedModel(labels) {
+  const models = new Set(labels.filter((lb) => lb.score != null || lb.model != null).map((lb) => lb.model ?? ''));
+  const [only] = models;
+  return models.size === 1 && only ? only : null;
 }
 
 /** The options of a select: an "all" option first, then one per name (`text` names each).
@@ -154,7 +170,8 @@ export function reviewBar(o) {
  *   nothing waiting).
  */
 export function decisionBar(o) {
-  const button = (cls, text, key, onclick) => el('button', { type: 'button', class: cls, onclick: (e) => { e.currentTarget.blur(); onclick(); } }, text, ' ', el('kbd', { 'aria-hidden': 'true' }, key));
+  // the button keeps the focus after a click (it went to the page): Enter on it presses it, not the shortcut too (#1807)
+  const button = (cls, text, key, onclick) => el('button', { type: 'button', class: cls, onclick }, text, ' ', el('kbd', { 'aria-hidden': 'true' }, key));
   const buttons = [
     button('btn review-reject', t('review.reject'), 'Del', o.onReject),
     button('btn review-change', t('review.change'), 'C', o.onChange),
@@ -179,14 +196,29 @@ export function decisionBar(o) {
  *   threshold: number, selected: number|null, colors?: Record<string, string>, origins?: Record<string, {arch?: string, version?: number|null}>) => void, clear: () => void, setChanging: (on: boolean) => void,
  *   setInfo: (rows: Array<[string, string]>) => void}} The panel and its updates (`clear` shows "Loading…" until the next `render`).
  */
+/**
+ * The button of the list that has the focus, by its row and its kind, to give the focus back after the list is redrawn.
+ * @param {HTMLElement} list The list.
+ * @returns {{place: number, kind: string}|null} Its row and class, or null when the focus is elsewhere.
+ */
+function heldIn(list) {
+  const active = list.ownerDocument.activeElement;
+  if (!(active instanceof HTMLElement) || !list.contains(active)) return null;
+  const kind = ['review-row-accept', 'review-row-reject', 'review-row-main'].find((k) => active.classList.contains(k));
+  return kind ? { place: Number(active.closest('li')?.dataset.place), kind } : null;
+}
+
 export function predictionsPanel(o) {
   const list = el('ul', { class: 'review-list' });
   const empty = el('p', { class: 'muted review-empty', hidden: true }, t('review.none'));
+  const source = el('p', { class: 'muted review-source', hidden: true });
   const loading = el('p', { class: 'muted review-loading', role: 'status', hidden: true }, t('common.loading'));
   const info = el('dl', { class: 'annot-info' });
   const picker = el('div', { class: 'review-picker' }, el('p', { class: 'review-picker-title' }, t('review.change_title')), o.picker);
   const classes = el('div', { class: 'annot-tabpanel' }, picker);
-  const shapes = el('div', { class: 'annot-tabpanel review-shapes' }, el('h2', { class: 'sr-only' }, t('review.predictions')), loading, list, empty);
+  const shapes = el('div', { class: 'annot-tabpanel review-shapes' }, el('h2', { class: 'sr-only' }, t('review.predictions')), loading, source, list, empty);
+  /** @type {number|null} */
+  let refocus = null;   // the row whose ✓ or ✕ was clicked: the render that follows puts the focus on the next one that waits
   const facts = el('div', { class: 'annot-tabpanel' }, info);
   let count = 0;
   const tabs = createPanelTabs({ start: 'shapes', tabs: [
@@ -202,23 +234,38 @@ export function predictionsPanel(o) {
       tabs.refresh();
       empty.hidden = labels.length > 0;
       loading.hidden = true;
+      const shared = sharedModel(labels);
+      const origin = shared ? originText(origins, shared) : '';
+      source.hidden = !origin;
+      fill(source, ...(origin ? [t('review.origin_all'), ' ', el('span', { title: origin }, ...originParts(origin))] : []));
+      const held = heldIn(list);
       fill(list, ...labels.map((lb, i) => {
         const waiting = lb.score != null || lb.model != null;
         const { color } = classColour({ classes, class_colors: colors }, lb.label, true);
         const low = waiting && !isAbove({ score: lb.score ?? null }, threshold);
         const named = { label: lb.label, score: scoreText(lb.score), n: num(i + 1), total: num(labels.length) };   // what a screen reader says about the button
-        return el('li', { class: `review-row${i === selected ? ' is-selected' : ''}${low ? ' is-low' : ''}${waiting ? '' : ' is-accepted'}` },
+        return el('li', { 'data-place': String(i), class: `review-row${i === selected ? ' is-selected' : ''}${low ? ' is-low' : ''}${waiting ? '' : ' is-accepted'}` },
           el('button', { type: 'button', class: 'review-row-main', 'aria-pressed': String(i === selected), onclick: () => o.onSelect(i === selected ? null : i) },
             el('span', { class: 'picker-chip', style: `--c: ${color}`, 'aria-hidden': 'true' }), el('span', { class: 'review-row-name' }, lb.label),
             el('span', { class: 'review-row-score' }, waiting ? scoreText(lb.score) : t('review.accepted')),
-            waiting && lb.model ? originLine(originText(origins, lb.model)) : null),
+            waiting && lb.model && !shared ? originLine(originText(origins, lb.model)) : null),
           waiting ? el('span', { class: 'review-row-act' },
-            el('button', { type: 'button', class: 'icon-btn small', 'aria-label': t('review.reject_row', named), title: t('review.reject'), onclick: () => o.onReject(i) }, '✕'),
-            el('button', { type: 'button', class: 'icon-btn small', 'aria-label': t('review.accept_row', named), title: t('review.accept'), onclick: () => o.onAccept(i) }, '✓')) : null);
+            el('button', { type: 'button', class: 'icon-btn small review-row-reject', 'aria-label': t('review.reject_row', named), title: t('review.reject'), onclick: () => { refocus = i; o.onReject(i); } }, '✕'),
+            el('button', { type: 'button', class: 'icon-btn small review-row-accept', 'aria-label': t('review.accept_row', named), title: t('review.accept'), onclick: () => { refocus = i; o.onAccept(i); } }, '✓')) : null);
       }));
+      // a click on ✓ or ✕, or a save, redraws the list and the focused button goes away: the focus goes to the same
+      // button of the row, else to the next suggestion that waits, never to the page
+      const at = refocus ?? held?.place;
+      if (at != null && !list.contains(document.activeElement)) {
+        const same = refocus === null && held ? list.querySelector(`li[data-place="${held.place}"] .${held.kind}`) : null;
+        const accepts = [...list.querySelectorAll('.review-row-accept')];
+        const next = same ?? accepts.find((b) => Number(b.closest('li')?.dataset.place) >= at) ?? accepts[0];
+        if (next) { /** @type {HTMLElement} */ (next).focus({ preventScroll: true }); refocus = null; }
+        else if (refocus !== null) refocus = 0;   // nothing waits here any more: the first suggestion of the next image gets it
+      }
     },
     /** Empties the list while the labels of another image are read: "Loading…", not "none" (they are not known yet). */
-    clear() { empty.hidden = true; loading.hidden = false; fill(list); },
+    clear() { empty.hidden = true; source.hidden = true; loading.hidden = false; fill(list); },
     setChanging(on) { picker.classList.toggle('is-changing', on); if (on) tabs.select('classes'); },
     setInfo(rows) { fill(info, ...rows.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)])); },
   };
