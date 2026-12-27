@@ -171,6 +171,8 @@ def test_check_remote(cvat):
         ci.check_remote(SETTINGS, "project", "99")
     with pytest.raises(RemoteNotFound):
         ci.check_remote(SETTINGS, "project", "x")
+    with pytest.raises(RemoteNotFound):
+        ci.check_remote(SETTINGS, "project", "\u00b2")  # str.isdigit() accepts it, int() does not
     with pytest.raises(ToolError):
         ci.check_remote(SETTINGS, "folder", "1")
 
