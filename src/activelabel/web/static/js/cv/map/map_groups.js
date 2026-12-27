@@ -9,7 +9,7 @@ import { coverageCells, coverageVaries, orderControl, ordersOf, rankChoices, top
 import { api } from '../../shell/api.js';
 import { confirmDialog, menuButton } from '../../shell/dialogs.js';
 import { pager } from '../../shell/pager.js';
-import { el } from '../../shell/dom.js';
+import { el, icon } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
 
@@ -76,9 +76,21 @@ export function clusterList(o) {
       el('span', { class: 'sim-row-count' }, num(c.count))))));
   const pages = choices.length > CLUSTER_PAGE && o.onPage ? pager({ page, size: CLUSTER_PAGE, total: choices.length, onGo: o.onPage, id: 'sim-cluster-pager' }) : null;
   return el('section', { class: 'sim-panel sim-clusters' },
-    el('div', { class: 'sim-panel-head' }, el('h2', null, t('scope.clusters')), el('span', { class: 'count' }, num(choices.length)),
+    el('div', { class: 'sim-panel-head' }, el('h2', null, t('scope.clusters')),
+      el('span', { class: 'count' }, num(choices.filter((c) => c.kind === 'cluster').length)),   // the clusters, as the summary counts them
       o.stats.size ? orderControl({ order: o.order, orders: ordersOf(o.stats), onOrder: o.onOrder }) : null),
-    el('div', { class: 'sim-panel-body' }, list, pages));
+    el('div', { class: 'sim-panel-body' }, noClusterNote(o.info), list, pages));
+}
+
+/**
+ * What to do when "Clusters of any size" left every image without a cluster: a smaller size or a number of clusters.
+ * @param {import('./cluster_scope.js').ScopeInfo|null|undefined} info The sizes on the map.
+ * @returns {HTMLElement|null} The note, or null while some cluster has images or another grouping is in use.
+ */
+export function noClusterNote(info) {
+  if (!info || info.clusters.length || !info.noise || !info.grouping || info.grouping.method !== 'hdbscan') return null;
+  return el('p', { class: 'sim-note sim-rows-note', role: 'status' }, icon('info', 14),
+    el('span', null, t('sim.regroup.none_found', { min: num(Number(info.grouping.min_size) || 0) })));
 }
 
 /** How much of a cluster is annotated and how mixed it is (the images without a cluster have the number -1). */

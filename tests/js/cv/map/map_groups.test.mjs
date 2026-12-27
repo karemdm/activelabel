@@ -11,13 +11,13 @@ const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
 if (!proto.close) proto.close = function close(v) { this.returnValue = v || ''; this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { CLUSTER_PAGE, FILTER_FROM, GROUP_LIMIT, clusterList, clusterPageOf, drawnList, focusRow, loadDrawn, markRows } = await import('../../../../src/activelabel/web/static/js/cv/map/map_groups.js');
+const { CLUSTER_PAGE, FILTER_FROM, GROUP_LIMIT, clusterList, clusterPageOf, drawnList, focusRow, loadDrawn, markRows, noClusterNote } = await import('../../../../src/activelabel/web/static/js/cv/map/map_groups.js');
 
 setMessages({
   'scope.cluster': 'Cluster {n}', 'scope.none': 'No group', 'scope.all': 'All', 'scope.clusters': 'Clusters',
   'groups.title': 'Drawn groups', 'groups.filter': 'Filter groups by name',
   'groups.empty_hint': 'Draw around images with the Lasso.', 'groups.actions': 'Actions of {name}', 'groups.rename': 'Rename', 'groups.rename_label': 'New name of {name}', 'groups.change_colour': 'Change colour', 'groups.colour_n': 'Colour {n}', 'groups.delete_more': 'Delete group…', 'groups.delete': 'Delete group', 'groups.delete_title': 'Delete the group "{name}"?', 'groups.delete_text_one': 'The group has {n} image.', 'groups.delete_text_other': 'The group has {n} images.', 'groups.deleted': 'Group "{name}" deleted.', 'common.cancel': 'Cancel', 'error.group_name_taken': 'A group with this name already exists.', 'error.group_name_empty': 'Give the group a name.', 'groups.empty': 'No drawn groups.', 'error.group_limit': 'Limit of {max} groups per project.', 'groups.ids_only_help': 'no outline', 'sim.images_n_one': '{n} image', 'sim.images_n_other': '{n} images',
-  'groups.edit_outline': 'Edit outline',
+  'groups.edit_outline': 'Edit outline', 'sim.regroup.none_found': 'No cluster has at least {min} images.',
   'grid.range': '{from}–{to} of {total}', 'grid.prev': 'Previous page', 'grid.next': 'Next page', 'grid.pages': 'Pages',
   'sim.top_of': 'Dominant class: {name} ({share} of the classes annotated).', 'sim.cov_none': 'no annotation', 'sim.cov_of_one': '{done} of {n} image annotated', 'sim.cov_of_other': '{done} of {n} images annotated',
 }, 'en');
@@ -257,4 +257,19 @@ test('#1740: a row shows the dominant class; the coverage only while the cluster
   const differ = clusterList({ ...o, stats: new Map([stat(0, 3, { name: 'rose', share: 1 }), stat(-1, 0, null)]) });
   assert.equal(differ.querySelectorAll('.sim-cov').length, 1, 'the cluster without annotation shows its badge, not a 0% bar');
   assert.equal(differ.querySelectorAll('.sim-row-none').length, 1);
+});
+
+test('"Clusters of any size" that leaves every image without a cluster says what to change; any cluster or other grouping: no note', () => {
+  const hdbscan = { method: 'hdbscan', min_size: 5 };
+  const note = noClusterNote({ total: 40, clusters: [], noise: 40, grouping: hdbscan });
+  assert.equal(note.textContent, 'No cluster has at least 5 images.');
+  assert.equal(note.getAttribute('role'), 'status');
+  assert.equal(noClusterNote({ total: 40, clusters: [{ group: 0, size: 6 }], noise: 34, grouping: hdbscan }), null);
+  assert.equal(noClusterNote({ total: 40, clusters: [], noise: 40, grouping: { method: 'auto' } }), null);
+  assert.equal(noClusterNote({ total: 0, clusters: [], noise: 0, grouping: hdbscan }), null);
+  assert.equal(noClusterNote(null), null);
+  const o = { projectId: 3, info: { total: 40, clusters: [], noise: 40, grouping: hdbscan }, typical: new Map(), stats: new Map(), order: 'size', onOrder: () => {}, onPick: () => {} };
+  const list = clusterList(o);
+  assert.ok(list.querySelector('.sim-rows-note'), 'the list shows it above the row of the images without a cluster');
+  assert.equal(list.querySelector('.count').textContent, '0', 'the row of the images without a cluster is not a cluster');
 });
