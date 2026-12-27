@@ -1,5 +1,7 @@
 """Tests of the keypoints evaluation (#960), on synthetic poses."""
 
+import math
+
 import pytest
 
 from activelabel.curation.evaluation import keypoints as kp
@@ -49,3 +51,17 @@ def test_evaluate_poses_scores_images_and_counts_the_found_poses():
 def test_worst_lists_the_lowest_mean_oks_first_and_leaves_found_images_out():
     assert kp.worst({"a": 1.0, "b": 0.2, "c": 0.7, "d": 0.2}, 2) == ["b", "d"]
     assert kp.worst({"a": 0.77, "b": 0.5, "c": 0.49, "d": 0.1}, 5) == ["d", "c"]  # OKS 0.5 or more: found
+
+
+def test_the_oks_is_measured_in_pixels_when_the_size_is_known():
+    """COCO measures in pixels: on a wide image the same relative shift is longer along x than along y."""
+    along_x = [pose([[x + 0.02, y, v] for x, y, v in POSE], 0.9)]
+    along_y = [pose([[x, y + 0.02, v] for x, y, v in POSE], 0.9)]
+    wide = (800, 400)
+    assert kp.pose_oks(along_x, [pose(POSE)]) == pytest.approx(kp.pose_oks(along_y, [pose(POSE)]))
+    x_oks, y_oks = kp.pose_oks(along_x, [pose(POSE)], wide)[0], kp.pose_oks(along_y, [pose(POSE)], wide)[0]
+    assert x_oks < y_oks  # 16 px against 8 px
+    scale = 0.53 * (0.4 * 800) * (0.4 * 400)  # KEYPOINT_AREA_FACTOR x the box area in pixels
+    assert x_oks == pytest.approx(math.exp(-(16**2) / (2 * (2 * 0.07) ** 2 * scale)))
+    scores, _ = kp.evaluate_poses({"a": [pose(POSE)]}, {"a": along_x}, {"a": wide})
+    assert scores["a"] == pytest.approx(round(x_oks, 6))

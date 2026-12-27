@@ -30,11 +30,22 @@ class FakeEvaluate:
         self.recorded = []
         self.truth = []
         self.thresholds = []
+        self.sizes = []
 
     def __call__(
-        self, dataset, task, model, predictions, truth=None, threshold=None, pixels=None, spreads=None
+        self,
+        dataset,
+        task,
+        model,
+        predictions,
+        truth=None,
+        threshold=None,
+        pixels=None,
+        spreads=None,
+        sizes=None,
     ):
         self.calls.append((dataset, task, model, predictions))
+        self.sizes.append(sizes)
         self.truth.append(truth)
         self.thresholds.append(threshold)
         return {
@@ -313,9 +324,11 @@ def test_a_keypoints_evaluation_gets_the_poses_a_person_drew(setup):
     assert done["status"] == "done", done.get("error")
     assert evaluate.calls[0][1] is Task.KEYPOINTS
     assert set(evaluate.truth[0]) >= set(evaluate.calls[0][3])
+    records = {r.id: (r.width, r.height) for r in Manifest(state.store.dir(1)).all_readonly()}
+    assert evaluate.sizes[0] == records  # the OKS is measured in pixels, as in COCO
     start(state, runner)
     wait_for(lambda: len(evaluate.truth) == 2 and finished(state)())
-    assert evaluate.truth[1] is None  # the other tasks read the dataset
+    assert evaluate.truth[1] is None and evaluate.sizes[1] is None  # the other tasks read the dataset
 
 
 def test_an_unknown_model_does_not_start(setup):

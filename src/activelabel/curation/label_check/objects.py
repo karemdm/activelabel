@@ -99,13 +99,20 @@ def _points(labels: list[Label], count: int) -> Any:
     return out
 
 
-def overlaps(task: Task, predicted: list[Label], truth: list[Label]) -> Any:
+def overlaps(
+    task: Task, predicted: list[Label], truth: list[Label], size: tuple[int, int] | None = None
+) -> Any:
     """How much each detection overlaps each label, in the measure of the task.
+
+    IoU does not change when the width and height are scaled apart, OKS does: the distances and the area of a
+    pose are measured in pixels when ``size`` is given, as in COCO (relative coordinates would weigh an
+    error along the longer side of the image less).
 
     Args:
         task: The task of the project: boxes (IoU), segmentation (mask IoU) or keypoints (OKS).
         predicted: The detections.
         truth: The labels.
+        size: ``(width, height)`` of the image, for the OKS (None: relative coordinates).
 
     Returns:
         The ``(detections, labels)`` matrix.
@@ -120,12 +127,15 @@ def overlaps(task: Task, predicted: list[Label], truth: list[Label]) -> Any:
     if task is not Task.KEYPOINTS:
         return coco_metrics.box_iou(*boxes)
     count = max(len(lb.keypoints or []) for lb in [*predicted, *truth])
+    width, height = size or (1, 1)
+    gt_boxes = boxes[1] * np.array([width, height, width, height], dtype=float)
+    points = [_points(group, count) * np.array([width, height, 1.0]) for group in (predicted, truth)]
     areas = (
         coco_metrics.KEYPOINT_AREA_FACTOR
-        * (boxes[1][:, 2] - boxes[1][:, 0])
-        * (boxes[1][:, 3] - boxes[1][:, 1])
+        * (gt_boxes[:, 2] - gt_boxes[:, 0])
+        * (gt_boxes[:, 3] - gt_boxes[:, 1])
     )
-    return coco_metrics.oks_matrix(_points(predicted, count), _points(truth, count), areas, boxes[1])
+    return coco_metrics.oks_matrix(points[0], points[1], areas, gt_boxes)
 
 
 def _class_ids(predicted: list[Label], truth: list[Label]) -> tuple[Any, Any]:

@@ -7,6 +7,8 @@ the label check and of the keypoint mAP of the trainings
 :func:`activelabel.training.workers.coco_metrics.oks_matrix`, and
 :func:`activelabel.training.workers.curves.match_image` pairs the most confident pose first). A pose with no
 pair scores 0. The score of an image is the mean OKS of its poses; the worst images have the lowest.
+As in COCO, the OKS is measured in pixels and every predicted point counts with its position, also the ones
+the model is not sure it sees (the evaluation asks the model for all of them).
 """
 
 from __future__ import annotations
@@ -36,12 +38,13 @@ def poses(labels: list[Label]) -> list[Label]:
     return [lb for lb in labels if any(len(k) > 2 and k[2] > 0 for k in lb.keypoints or [])]
 
 
-def pose_oks(predicted: list[Label], truth: list[Label]) -> list[float]:
+def pose_oks(predicted: list[Label], truth: list[Label], size: tuple[int, int] | None = None) -> list[float]:
     """The OKS of each pose a person drew in one image, with the model's pose paired to it.
 
     Args:
         predicted: The model's poses of the image (each with its ``score``; none counts as sure).
         truth: The poses a person drew (:func:`poses`).
+        size: ``(width, height)`` of the image: the OKS is measured in pixels (None: relative coordinates).
 
     Returns:
         One OKS per pose of ``truth``, in its order; 0 for a pose with no pair.
@@ -50,7 +53,7 @@ def pose_oks(predicted: list[Label], truth: list[Label]) -> list[float]:
         return []
     if not predicted:
         return [0.0] * len(truth)
-    similarity = np.asarray(overlaps(Task.KEYPOINTS, predicted, truth), dtype=float)
+    similarity = np.asarray(overlaps(Task.KEYPOINTS, predicted, truth, size), dtype=float)
     scores = np.array([1.0 if lb.score is None else lb.score for lb in predicted], dtype=float)
     names: dict[str, int] = {}
     kinds = np.array([names.setdefault(lb.label, len(names)) for lb in predicted], dtype=int)
@@ -63,13 +66,16 @@ def pose_oks(predicted: list[Label], truth: list[Label]) -> list[float]:
 
 
 def evaluate_poses(
-    truth: dict[str, list[Label]], predictions: dict[str, list[Label]]
+    truth: dict[str, list[Label]],
+    predictions: dict[str, list[Label]],
+    sizes: dict[str, tuple[int, int]] | None = None,
 ) -> tuple[dict[str, float], dict[str, Any]]:
     """The score of each image and the metrics of the evaluation.
 
     Args:
         truth: Image id to the objects a person drew (images without a pose are left out).
         predictions: Image id to the model's poses.
+        sizes: Image id to its ``(width, height)`` (an image without one is measured in relative coordinates).
 
     Returns:
         ``(scores, metrics)``: image id to its mean OKS, and ``{"oks", "found", "poses"}``: the mean OKS
@@ -78,7 +84,7 @@ def evaluate_poses(
     scores: dict[str, float] = {}
     every: list[float] = []
     for image_id, labels in truth.items():
-        found = pose_oks(poses(predictions.get(image_id, [])), poses(labels))
+        found = pose_oks(poses(predictions.get(image_id, [])), poses(labels), (sizes or {}).get(image_id))
         if found:
             scores[image_id] = round(sum(found) / len(found), 6)
             every += found

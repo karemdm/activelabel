@@ -298,6 +298,7 @@ def evaluate(
     threshold: float = object_metrics.DEFAULT_THRESHOLD,
     pixels: semantic.PixelScores | None = None,
     spreads: dict[str, float] | None = None,
+    sizes: dict[str, tuple[int, int]] | None = None,
 ) -> dict[str, Any]:
     """Write the predictions to the dataset, evaluate them in FiftyOne and read the results back.
 
@@ -319,6 +320,7 @@ def evaluate(
             (:func:`_semantic`), not by FiftyOne's evaluation of objects.
         spreads: The standard deviation of each target in the model's training part, a regression's errors
             are divided by (:func:`regression.training_spreads`, #2598).
+        sizes: Image id to its ``(width, height)``: the OKS of a keypoints evaluation is measured in pixels.
 
     Returns:
         ``{"kind", "view", "images", "metrics", "classes", "confusion", "worst", "worst_notes", "fields"}``;
@@ -344,7 +346,7 @@ def evaluate(
         return _semantic(dataset, model, values, pixels)
     if task is Task.KEYPOINTS:
         return _keypoints(
-            dataset, model, predictions, {i: lbs for i, lbs in (truth or {}).items() if i in present}
+            dataset, model, predictions, {i: lbs for i, lbs in (truth or {}).items() if i in present}, sizes
         )
     if not values:
         raise ConflictError("no_images_in_part", "None of the images of this part could be evaluated.")
@@ -465,7 +467,11 @@ def _regression(
 
 
 def _keypoints(
-    dataset: Any, model: int, predictions: dict[str, list[Label]], truth: dict[str, list[Label]]
+    dataset: Any,
+    model: int,
+    predictions: dict[str, list[Label]],
+    truth: dict[str, list[Label]],
+    sizes: dict[str, tuple[int, int]] | None = None,
 ) -> dict[str, Any]:
     """Measure a keypoints model's poses against the ones a person drew and write the scores (#960).
 
@@ -476,6 +482,7 @@ def _keypoints(
         model: Number of the saved model.
         predictions: Image id to the poses the model predicted.
         truth: Image id to the objects a person drew, only the evaluated images that are in the dataset.
+        sizes: Image id to its ``(width, height)``: the OKS is measured in pixels, as in COCO.
 
     Returns:
         ``{"kind": "keypoints", "view", "images", "metrics", "worst", "worst_notes", "fields"}``;
@@ -486,7 +493,9 @@ def _keypoints(
         CodedError: ``no_images_in_part`` when no evaluated image has a pose.
     """
     key = key_of(model)
-    scores, metrics = keypoints.evaluate_poses({i: truth[i] for i in predictions if i in truth}, predictions)
+    scores, metrics = keypoints.evaluate_poses(
+        {i: truth[i] for i in predictions if i in truth}, predictions, sizes
+    )
     if not scores:
         raise ConflictError("no_images_in_part", "None of the images of this part could be evaluated.")
     _clean(dataset, key, key)
