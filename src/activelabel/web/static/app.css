@@ -1,9 +1,9 @@
 /* activelabel interface: the last rules, which adjust earlier areas (small parts that did not fit a phone, long names, the cards of
    runs and versions, the settings of a pre-annotation, the bars of a distribution, the integrity check). The rules sit in
-   cascade order after every file of css/. Rules use the semantic roles only, never a raw colour. */
+   cascade order after every file of css/. Rules use the semantic roles only, never a raw color. */
 
 /* #337: parts that did not fit a phone */
-/* sideways scrollers (wide tables) show a shadow on the side that has more: the surface-coloured
+/* sideways scrollers (wide tables) show a shadow on the side that has more: the surface-colored
    covers scroll with the content and hide the fixed shadows at the ends */
 .tr-table-wrap, .ds-table-wrap, .table-wrap, .dist-balance {
   background:
@@ -125,7 +125,7 @@
 .dist-chart .bars li { grid-column: 1 / -1; grid-template-columns: subgrid; }
 .dist-chart .bar-label { white-space: normal; overflow-wrap: anywhere; }
 .dist-chart .bar-value { white-space: nowrap; }
-.dist-chart .bar-fill { background: var(--text-tertiary); }   /* colour means a class: the other charts are neutral */
+.dist-chart .bar-fill { background: var(--text-tertiary); }   /* color means a class: the other charts are neutral */
 .dist-note { margin: 0.3rem 0 0; font-size: var(--text-sm); }
 .ds-balance { display: grid; gap: var(--space-1); }
 .ds-balance h4 { margin: var(--space-2) 0 0; }

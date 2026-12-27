@@ -5,6 +5,7 @@
  * holes, so a ring number past the last outer ring is a hole. A hole must lie inside one outer ring of its label and
  * apart from its other holes. */
 import { insertVertex, isRing, paintOrder, removeVertex, ringsBox } from './polygon_geometry.js';
+import { insidePolygon } from '../../../shell/geometry.js';
 import { unit } from '../../../shell/numbers.js';
 import { segmentsMeet } from './polygon_crossing.js';
 
@@ -53,15 +54,7 @@ export function withAllRings(labels, place, rings, outer) {
  * @param {number[]} point The point `[x, y]`.
  * @returns {boolean} True inside.
  */
-export function insideRing(ring, [x, y]) {
-  let inside = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
-    const [xi, yi] = ring[i];
-    const [xj, yj] = ring[j];
-    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
-  }
-  return inside;
-}
+export const insideRing = (ring, [x, y]) => insidePolygon(ring, x, y);
 
 /**
  * Whether two rings have edges that meet.

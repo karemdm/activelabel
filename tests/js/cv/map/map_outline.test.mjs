@@ -6,17 +6,15 @@ const { window } = new JSDOM('<!doctype html><html><body></body></html>');
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
-const { groupOutlines, idsInside, labelX, insidePolygon, pointerOn } = await import('../../../../src/activelabel/web/static/js/cv/map/map_outline.js');
+const { groupOutlines, idsInside, labelX, pointerOn } = await import('../../../../src/activelabel/web/static/js/cv/map/map_outline.js');
 
 const SQUARE = [[0.2, 0.2], [0.6, 0.2], [0.6, 0.6], [0.2, 0.6]];
 const POINTS = { ids: ['a', 'b', 'c', 'd'], xy: [[0.3, 0.3], [0.5, 0.5], [0.9, 0.9], [0.1, 0.5]], group: [0, 0, 1, -1] };
 
 test('#1290: the images inside an outline follow the even-odd rule, as the server counts them', () => {
-  assert.ok(insidePolygon(SQUARE, 0.4, 0.4));
-  assert.ok(!insidePolygon(SQUARE, 0.7, 0.4));
   const bow = [[0, 0], [1, 1], [1, 0], [0, 1]];   // crosses itself in the middle
-  assert.ok(insidePolygon(bow, 0.9, 0.5));
-  assert.ok(!insidePolygon(bow, 0.5, 0.9));
+  const dots = { ids: ['in', 'twice'], xy: [[0.9, 0.5], [0.5, 0.9]] };
+  assert.deepEqual(idsInside(dots, bow), ['in']);
   assert.deepEqual(idsInside(POINTS, SQUARE), ['a', 'b']);
   assert.deepEqual(idsInside(POINTS, SQUARE.slice(0, 2)), []);   // fewer than 3 points: no outline yet
 });

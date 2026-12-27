@@ -53,7 +53,7 @@ input[type="text"]:hover, input[type="number"]:hover, input[type="password"]:hov
 input[type="text"]:focus, input[type="number"]:focus, input[type="password"]:focus, input[type="url"]:focus, input[type="search"]:focus, textarea:focus, select:focus { border-color: var(--accent); }
 input:disabled, select:disabled, textarea:disabled { background-color: var(--bg-sunken); color: var(--text-disabled); border-color: var(--border-subtle); cursor: not-allowed; }
 /* checkbox and radio: drawn with the tokens, at one size, so the empty box keeps the surface and a 3:1 border in both
-   themes instead of the grey fill of the native control in the dark theme; the mark is the text on the accent, centred
+   themes instead of the gray fill of the native control in the dark theme; the mark is the text on the accent, centered
    by the grid and not by position, so a .sr-only box stays hidden (#2942) */
 input[type="checkbox"], input[type="radio"] { appearance: none; width: 16px; height: 16px; flex: none; display: inline-grid; grid-template: 100% / 100%; vertical-align: middle; border: 1.5px solid var(--border-control); border-radius: var(--radius-xs); background: var(--bg-surface); cursor: pointer; transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out); }
 input[type="radio"] { border-radius: 50%; }

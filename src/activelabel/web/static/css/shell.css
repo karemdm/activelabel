@@ -1,11 +1,11 @@
 /* activelabel interface: the base rules (reset, type, focus) and the app shell (sidebar, top bar, page column).
-   The tokens (colours, type, space, radius, control heights, motion) are in tokens.css, loaded before this file;
-   rules here use the semantic roles only, never a raw colour (tests/js/tokens.test.mjs).
+   The tokens (colors, type, space, radius, control heights, motion) are in tokens.css, loaded before this file;
+   rules here use the semantic roles only, never a raw color (tests/js/tokens.test.mjs).
    Breakpoints: the list is in tokens.css.
 
    One accent (Iris) for actions, selection and focus. A task type is the identity of a project: its badge, its
-   picker card and its project card take --task (the --type-* colour), always with the icon and the name.
-   Status colours (success, warning, danger) only mean state and always come with an icon or a word. */
+   picker card and its project card take --task (the --type-* color), always with the icon and the name.
+   Status colors (success, warning, danger) only mean state and always come with an icon or a word. */
 /* a task type sets --task (and a soft tint of it) on its badge, picker card and project card */
 .task-classification { --task: var(--type-classification); }
 .task-detection { --task: var(--type-detection); }

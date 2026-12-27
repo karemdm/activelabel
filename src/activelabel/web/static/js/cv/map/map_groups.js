@@ -225,7 +225,7 @@ async function saveName(o, g, value, { state, fail, stop }) {
   }
 }
 
-/** The eight colors under the row of a group: a click recolours it, Esc closes them. */
+/** The eight colors under the row of a group: a click recolors it, Esc closes them. */
 function showColours(o, g, li) {
   li.querySelector('.sim-row-colours')?.remove();
   const close = () => { box.remove(); /** @type {HTMLElement} */ (li.querySelector('.sim-row-menu')).focus(); };

@@ -89,7 +89,7 @@ async function read(lc) {
   return isActiveJob(lc.state);
 }
 
-/** Reads the catalogue's names of the architectures once, so the models are named as in the other screens (#2770).
+/** Reads the catalog's names of the architectures once, so the models are named as in the other screens (#2770).
  *  @param {*} lc The block's state. */
 async function readNames(lc) {
   const task = lc.page.task ? lc.page.task() : '';

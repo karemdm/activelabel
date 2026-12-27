@@ -33,7 +33,7 @@
 .switch-all { display: block; margin-top: var(--space-1); padding: var(--space-2); border-top: 1px solid var(--border-subtle); font-size: var(--text-sm); }
 
 /* project: the steps live in the sidebar (#860), in two groups (data | model). Markers keep the state in the
-   shape, never only in the colour (and in hidden text for screen readers): to do = number in an outline;
+   shape, never only in the color (and in hidden text for screen readers): to do = number in an outline;
    done = check in the accent; needs attention = amber "!"; busy = a pulsing dot; the current step is the
    highlighted row of the sidebar. */
 .project-body { margin-top: var(--space-4); }

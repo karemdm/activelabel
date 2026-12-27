@@ -2,6 +2,7 @@
 /* The outlines of the groups drawn on the similarity map (#1290), on an SVG laid over its canvas: the geometry (which
  * images are inside an outline, by the even-odd rule the server uses too) and the drawing of the outlines. */
 import { svgEl } from '../../shell/dom.js';
+import { insidePolygon } from '../../shell/geometry.js';
 import { groupColour, mapPoint, mapPosition } from './map_canvas.js';
 import { HOME } from './map_view.js';
 
@@ -10,24 +11,6 @@ const LABELS_UP_TO = 3;   // more groups than this: only the picked one has its 
 const LABEL_CHAR = 3.6;  // half the width of a character of a name on the map, in overlay units
 export const VIEW = 400;         // the side of the overlay, as the square the map is laid out on
 /** @typedef {import('./cluster_scope.js').DrawnInfo} DrawnGroup */
-
-/**
- * Whether a point is inside an outline, by the even-odd rule (where the outline crosses itself, the area crossed
- * twice is outside), as the server works it out.
- * @param {number[][]} polygon The corners of the outline.
- * @param {number} x The point.
- * @param {number} y The point.
- * @returns {boolean} True inside.
- */
-export function insidePolygon(polygon, x, y) {
-  let found = false;
-  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i, i += 1) {
-    const [xi, yi] = polygon[i];
-    const [xj, yj] = polygon[j];
-    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) found = !found;
-  }
-  return found;
-}
 
 /**
  * The images of the map inside an outline (every point, not the sample drawn).

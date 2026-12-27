@@ -14,7 +14,7 @@ const MAX_RADIOS = 8;
 const MAX_RADIO_TEXT = 9;
 
 /**
- * The architectures of a family, in catalog order. `models` are the catalogue's; returns their names.
+ * The architectures of a family, in catalog order. `models` are the catalog's; returns their names.
  * @param {Record<string, any>[]} models The catalogue's models.
  * @param {string} family The family.
  * @returns {string[]} The names of the architectures.
@@ -142,7 +142,7 @@ export function modelSummary(m) {
  */
 
 /**
- * The architecture and variant fields of the new-run dialog. `models` are the catalogue's for this project,
+ * The architecture and variant fields of the new-run dialog. `models` are the catalog's for this project,
  * `family` and `model` the starting choice; `onChange(model, sizeOnly)` is called when the person picks another
  * model (`sizeOnly` when only the variant changed, inside the same architecture). Returns
  * `{archField, variantField, summary, setFamily(family, model), setSuggested(size), get()}`.
