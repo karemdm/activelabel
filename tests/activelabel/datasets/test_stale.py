@@ -5,6 +5,7 @@ from dataset_cases import balanced, build, plan
 
 from activelabel.core import storage
 from activelabel.datasets import stale
+from activelabel.datasets import store as store_module
 from activelabel.datasets.store import DatasetStore
 from activelabel.images.manifest import Manifest
 from activelabel.labels.model import Label, load_annotations, save_annotations
@@ -88,3 +89,15 @@ def test_a_deleted_version_leaves_the_list(tmp_path, counted):
     store.versions()
     store.delete(2)
     assert [v["version"] for v in store.versions()] == [1]
+
+
+def test_the_list_without_counts_does_not_check_the_leaks_again(tmp_path, counted, monkeypatch):
+    pdir, project = build(tmp_path, balanced(10), tasks=None)
+    store = DatasetStore(pdir)
+    store.create(plan(pdir, project))
+    rechecked = []
+    monkeypatch.setattr(store_module, "with_current_leaks", lambda item, *args: rechecked.append(1) or item)
+    store.versions(stale=False)
+    assert rechecked == []
+    store.versions()
+    assert rechecked == [1]

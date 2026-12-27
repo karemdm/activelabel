@@ -353,12 +353,15 @@ class DatasetStore:
 
         A version file is read once while it does not change, and the ``stale`` counts are kept until the
         labels, the images or the version change (see :func:`versions_stale`). The leak report is the one the
-        version shows now (checked again once the curation or the map compares more, #2818).
+        version shows now (checked again once the curation or the map compares more, #2818): that check
+        compares the embeddings of every image and takes a minute per version on 20 thousand images, so a
+        list asked with ``stale=False`` leaves it out and keeps the report the version was saved with (#3119).
 
         Args:
             offset: how many of the newest versions to skip.
             limit: the most versions to return (None: all of them).
-            stale: False leaves the ``stale`` counts out (None), for callers that only list the versions.
+            stale: False leaves the ``stale`` counts out (None) and does not check the leaks again, for
+                callers that only list the versions (number, date, parts).
 
         Returns:
             One summary per readable version file of the page.
@@ -376,7 +379,7 @@ class DatasetStore:
             if found is not None:
                 summary, ids = found
                 item = {**copy.deepcopy(summary), "incomplete": bool(ids - known), "stale": counts.get(n)}
-                out.append(with_current_leaks(item, self.project_dir, self._file(n)))
+                out.append(with_current_leaks(item, self.project_dir, self._file(n)) if stale else item)
         return out
 
     def _stale(self, number: int) -> dict[str, int]:
