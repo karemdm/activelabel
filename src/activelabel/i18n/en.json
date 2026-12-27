@@ -5038,7 +5038,7 @@
   "shapes.tools": "Tools",
   "shapes.tool_select": "Select",
   "shapes.tool_box": "Box",
-  "shapes.key_nudge": "Move the selected shape by 1 pixel",
+  "shapes.key_nudge": "Move the selected shape by 1 pixel (Shift: 10)",
   "shapes.key_nudge_big": "Move the selected shape by 10 pixels",
   "shapes.key_resize": "Resize the selected box by 1 pixel from its bottom right corner (Shift: 10)",
   "shapes.key_aim": "Move the crosshair of keyboard drawing (Shift: 20 screen pixels)",

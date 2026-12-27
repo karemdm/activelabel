@@ -5038,7 +5038,7 @@
   "shapes.tools": "Ferramentas",
   "shapes.tool_select": "Selecionar",
   "shapes.tool_box": "Caixa",
-  "shapes.key_nudge": "Mover a forma selecionada 1 pixel",
+  "shapes.key_nudge": "Mover a forma selecionada 1 pixel (Shift: 10)",
   "shapes.key_nudge_big": "Mover a forma selecionada 10 pixels",
   "shapes.key_resize": "Redimensionar a caixa selecionada 1 pixel pelo canto inferior direito (Shift: 10)",
   "shapes.key_aim": "Mover a mira do desenho pelo teclado (Shift: 20 pixels de tela)",

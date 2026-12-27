@@ -16,6 +16,8 @@ export const SHAPES_SCOPE = 'shapes';
 export const BIG_STEP = 10;
 /** How the help lists Ctrl + the arrows (one line for the four, Shift included in its text). */
 export const RESIZE_LIST = 'Ctrl + ← ↑ → ↓';
+/** How the help lists the arrows that move a shape: one line for the four, Shift included in its text (#3104). */
+export const NUDGE_LIST = '← ↑ → ↓';
 
 /**
  * A tool of the shape layer: its id, key, the letter of the key (none for Pan), the key of its name, its icon and the
@@ -88,7 +90,7 @@ export function shapeBindings(editor, { remove = true } = {}) {
     const step = shift ? BIG_STEP : 1;
     return {
       id: `shapes.nudge.${code}${shift ? '.big' : ''}`, codes: [String(code)], shift, repeat: true, label: `${shift ? '⇧' : ''}${arrow}`,
-      description: () => t(shift ? 'shapes.key_nudge_big' : 'shapes.key_nudge'), handler: () => { editor.nudge(Number(x) * step, Number(y) * step); },
+      listLabel: shift ? '' : NUDGE_LIST, description: () => t(shift ? 'shapes.key_nudge_big' : 'shapes.key_nudge'), handler: () => { editor.nudge(Number(x) * step, Number(y) * step); },
     };
   }));
   const resizes = editor.resize ? arrows.flatMap(([code, x, y, arrow]) => [false, true].map((shift) => {
