@@ -26,6 +26,16 @@ def box(name, side):
     return Label(name, bbox=[0.0, 0.0, side, side])
 
 
+def boxed(*pairs, objects=None):
+    """The facts of an image with these ``(class, size)`` boxes."""
+    return Facts(
+        len(pairs) if objects is None else objects,
+        frozenset(c for c, _ in pairs),
+        frozenset(s for _, s in pairs),
+        boxes=frozenset(pairs),
+    )
+
+
 @pytest.mark.parametrize(
     ("args", "code"),
     [
@@ -54,7 +64,7 @@ def test_sizes_follow_the_area_buckets_of_the_distributions():
 
 def test_facts_of_each_task():
     labels = [box("cat", 0.05), box("dog", 0.6), box("cat", 0.6)]
-    expected = Facts(3, frozenset({"cat", "dog"}), frozenset({"tiny", "large"}))
+    expected = boxed(("cat", "tiny"), ("dog", "large"), ("cat", "large"))
     assert facts_of(labels, Task.DETECTION) == expected
     assert facts_of([Label("cat"), Label("dog")], Task.CLASSIFICATION) == Facts(1, frozenset({"cat"}))
     assert facts_of([Label("t", value=1.0)], Task.REGRESSION) == Facts(1)
@@ -62,8 +72,8 @@ def test_facts_of_each_task():
 
 
 def test_groups_are_and_values_inside_a_group_are_or():
-    cat = Facts(1, frozenset({"cat"}), frozenset({"tiny"}))
-    both = Facts(4, frozenset({"cat", "dog"}), frozenset({"large"}))
+    cat = boxed(("cat", "tiny"))
+    both = boxed(("cat", "large"), ("dog", "large"), objects=4)
     empty = Facts()
     flt = ImageFilter(classes=frozenset({"dog", "bird"}))
     assert [keeps(flt, f) for f in (cat, both, empty)] == [False, True, False]
@@ -84,9 +94,9 @@ def test_count_buckets():
 
 def test_each_facet_counts_the_images_the_other_groups_keep():
     facts = {
-        "a": Facts(1, frozenset({"cat"}), frozenset({"tiny"})),
-        "b": Facts(2, frozenset({"cat", "dog"}), frozenset({"large"})),
-        "c": Facts(1, frozenset({"dog"}), frozenset({"large"})),
+        "a": boxed(("cat", "tiny")),
+        "b": boxed(("cat", "large"), ("dog", "large")),
+        "c": boxed(("dog", "large")),
         "d": Facts(),
     }
     flt = ImageFilter(classes=frozenset({"cat"}), size=frozenset({"large"}))
@@ -110,7 +120,7 @@ def test_facts_are_worked_out_once_per_version_of_the_labels(monkeypatch):
     real = filters.facts_of
     monkeypatch.setattr(filters, "facts_of", lambda found, task: calls.append(1) or real(found, task))
     first = facts_for(current, ["a", "b", "c"])
-    assert first["a"] == Facts(1, frozenset({"cat"}), frozenset({"large"})) and first["c"] == Facts()
+    assert first["a"] == boxed(("cat", "large")) and first["c"] == Facts()
     assert facts_for(current, ["a", "b"]) == {"a": first["a"], "b": first["b"]}
     assert len(calls) == 3  # the second page reads the memo
     edited = AnnotationSet(Task.DETECTION, ["cat"], {"a": []}, {})  # the file changed: a new shared set
@@ -121,7 +131,7 @@ def test_facts_are_worked_out_once_per_version_of_the_labels(monkeypatch):
 
 def test_facets_skip_an_image_that_two_groups_leave_out():
     facts = {
-        "a": Facts(1, frozenset({"dog"}), frozenset({"tiny"})),
+        "a": boxed(("dog", "tiny")),
         "b": Facts(1, frozenset({"cat"}), frozenset()),
     }
     flt = ImageFilter(classes=frozenset({"cat"}), size=frozenset({"large"}))
@@ -179,3 +189,27 @@ def test_the_tags_filter_keeps_an_image_with_any_of_the_tags_and_counts_them_as_
     assert found["tags"] == {"check": 1, "night": 1}
     assert facets(ImageFilter(), facts, ["a", "b", "c"])["tags"] == {"night": 2, "check": 1}
     assert facets(ImageFilter(), {}, [])["tags"] == {}
+
+
+def test_a_class_and_a_size_must_be_on_the_same_box():
+    """#3133: car + small keeps the images with a small car, not a car and a small person."""
+    facts = {
+        "small_person": boxed(("car", "tiny"), ("person", "small")),
+        "small_car": boxed(("car", "small"), ("person", "large")),
+        "medium_car": boxed(("car", "medium")),
+        "person": boxed(("person", "small")),
+    }
+    car_small = ImageFilter(classes=frozenset({"car"}), size=frozenset({"small"}))
+    assert [i for i, f in facts.items() if keeps(car_small, f)] == ["small_car"]
+    assert keeps(car_small, facts["small_person"], skip="size")  # the size facet still counts it
+    assert keeps(car_small, facts["small_person"], skip="classes")
+    found = facets(car_small, facts, facts, ["car", "person"])
+    # size: the sizes of the cars among the images with a car; classes: the classes of the small boxes
+    assert found["size"] == {"tiny": 1, "small": 1, "medium": 1, "large": 0}
+    assert found["classes"] == {"car": 1, "person": 2}
+    assert found["annotated"] == {"yes": 1, "no": 0, "pre": 0}  # small_car only
+    car = facets(ImageFilter(classes=frozenset({"car"})), facts, facts, ["car", "person"])
+    assert car["size"] == {"tiny": 1, "small": 1, "medium": 1, "large": 0}
+    anything = facets(ImageFilter(size=frozenset({"small"})), facts, facts, ["car", "person"])
+    assert anything["size"] == {"tiny": 1, "small": 3, "medium": 1, "large": 1}  # no class: every box
+    assert keeps(ImageFilter(size=frozenset({"small"})), facts["small_person"])

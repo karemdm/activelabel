@@ -278,3 +278,18 @@ test('#2520: the tags of the images are a group of the panel with the counts of 
   side.panel.remove();
   side.bar.remove();
 });
+
+test('#3133: with a class picked, the size group says it counts the objects of that class', () => {
+  setMessages({ 'gal.size_of_classes': 'Objects of the selected classes' }, 'en');
+  const side = galleryFilters({ project: () => projectOf('detection'), classes: () => ['car', 'bus'], onChange: () => {} });
+  document.body.append(side.panel, side.bar);
+  side.setFacets({ classes: { car: 4, bus: 1 }, size: { tiny: 3, small: 0, medium: 1, large: 0 } }, 40);
+  assert.equal(side.panel.querySelector('#gf-size-scope'), null);   // no class: the sizes of every object
+  const box = side.panel.querySelector('#gf-class-0');
+  box.checked = true;
+  box.dispatchEvent(new window.Event('change'));
+  const note = side.panel.querySelector('#gf-size-scope');
+  assert.equal(note.textContent, 'Objects of the selected classes');
+  assert.equal(note.nextElementSibling.querySelector('#gf-size-tiny') !== null, true);   // above the first size
+  side.panel.remove(); side.bar.remove();
+});

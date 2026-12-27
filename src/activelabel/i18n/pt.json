@@ -2554,6 +2554,7 @@
   "gal.issue": "Com problema de curadoria",
   "gal.classes": "Classes",
   "gal.size": "Tamanho do objeto",
+  "gal.size_of_classes": "Objetos das classes marcadas",
   "gal.objects": "Objetos por imagem",
   "gal.objects_any": "Qualquer número",
   "gal.objects_0": "Nenhum objeto",
