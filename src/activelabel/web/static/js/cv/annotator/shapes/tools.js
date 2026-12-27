@@ -46,8 +46,11 @@ export const toolsFor = (task) => TOOLS.filter((tool) => !tool.tasks || tool.tas
 /**
  * The tool column: each tool is its icon with the letter of its key in the corner (#2081); the name and the key are
  * its tooltip and its accessible name.
- * @param {{current: string, onPick: (id: string) => void, tools?: Tool[], end?: HTMLElement[]}} o The tool in use, what
- *   a click does, the tools (default: {@link TOOLS}) and what ends the column (the view adjustments).
+ * @param {object} o The tool in use, what a click does, the tools and what ends the column.
+ * @param {string} o.current The id of the tool in use.
+ * @param {(id: string) => void} o.onPick Runs with the id of the tool a click picks.
+ * @param {Tool[]} [o.tools] The tools (default: {@link TOOLS}).
+ * @param {HTMLElement[]} [o.end] What ends the column (the view adjustments).
  * @returns {{element: HTMLElement, setCurrent: (id: string) => void}} The column and its update.
  */
 export function toolBar({ current, onPick, tools = TOOLS, end = [] }) {
