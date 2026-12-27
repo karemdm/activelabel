@@ -216,3 +216,14 @@ test('#2294: each class missing from a part says why, one line per class', () =>
   assert.deepEqual(classReasons({ code: 'classes_missing', classes: ['cat'], available: [3], avoidable: [null] }), [], 'a version made before the reasons');
   assert.equal(classReasonList({ code: 'class_missing', class: 'cat' }), null);
 });
+
+test('#2784: an old version that only has unlabelled_left_out says "without annotation or without objects"', async () => {
+  const { shownWarnings, warnText } = await import('../../../../src/activelabel/web/static/js/cv/datasets/version_card.js');
+  const base = { sizes: { train: 7, val: 2, test: 1 }, options: { split: { train: 70, val: 20, test: 10 } } };
+  const old = shownWarnings({ ...base, warnings: [{ code: 'unlabelled_left_out', images: 3 }] });
+  assert.deepEqual(old.map((w) => w.code), ['unlabelled_or_empty_left_out']);
+  assert.equal(warnText(old[0], [], false), '3 images without annotation or without objects stay out.');
+  assert.equal(warnText(old[0], [], true), '3 images without annotation or objects left out');
+  const now = shownWarnings({ ...base, warnings: [{ code: 'unlabelled_left_out', images: 3 }, { code: 'background_left_out', images: 2 }] });
+  assert.deepEqual(now.map((w) => w.code), ['unlabelled_left_out', 'background_left_out']);   // both are said apart: nothing is mixed
+});
