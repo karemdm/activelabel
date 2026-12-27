@@ -217,6 +217,19 @@ test('#1423: a box picked on the canvas is nudged with the arrows (saved as a pr
   screen.keys.destroy();
 });
 
+test('#3095: a suggestion reached with Tab (its box focused) is accepted with Enter pressed on it', async () => {
+  const server = serve();
+  const root = mount();
+  const screen = await initReview();
+  await settle();
+  const box = root.querySelector('.shape-box');
+  box.focus();
+  box.dispatchEvent(new window.KeyboardEvent('keydown', { code: 'Enter', key: 'Enter', bubbles: true, cancelable: true }));
+  await settle();
+  assert.deepEqual(server.labels.a.labels, [{ label: 'cat', bbox: BOX, score: null, model: null }]);
+  screen.keys.destroy();
+});
+
 test('#1426: a predicted polygon is dashed, a vertex moved with the arrows is saved as a prediction, and Enter accepts it', async () => {
   const server = serve('segmentation');
   const ring = [[0.1, 0.1], [0.5, 0.1], [0.3, 0.5]];

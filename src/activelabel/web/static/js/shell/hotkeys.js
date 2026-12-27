@@ -81,12 +81,14 @@ export function isTypingTarget(target) {
 /**
  * Whether the key is one that presses a focused control (Enter and Space) and the focus is on such a control: a
  * button, a link, a checkbox or a summary. Its own press wins over a shortcut of the same key (#1807: Enter on "Reject
- * under" opened nothing and accepted the image instead).
+ * under" opened nothing and accepted the image instead). A shape on the canvas is focusable but is no control: Enter on a
+ * suggestion reached with Tab accepts it in review (#3095).
  * @param {KeyboardEvent} e The event.
  * @returns {boolean} True when the key belongs to the focused control.
  */
 export function pressesControl(e) {
   if (!['Enter', 'NumpadEnter', 'Space'].includes(e.code) || !(e.target instanceof HTMLElement)) return false;
+  if (e.target.closest('.canvas-layer [data-place]')) return false;
   return e.target.closest('button, a[href], summary, [role="button"], input[type="checkbox"], input[type="radio"]') !== null;
 }
 
