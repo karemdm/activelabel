@@ -379,6 +379,9 @@ const openQuestions = new Map();
  * @param {string} [options.warning] A warning said under the explanation, in the warning color (none when empty); with one,
  *   Cancel has the focus, as for a destructive question.
  * @param {string[]} [options.lines] What else goes with it, one short line each, as a list under the text.
+ * @param {{label: string, checked?: boolean, required?: boolean}|null} [options.option] A box the person may tick before confirming
+ *   (unticked by default: an extra, harder step that the plain confirmation does not take). The dialog keeps `option.checked` up to date, so
+ *   the caller reads it once the question resolves true; with `required` the confirming button stays off until the box is ticked.
  * @param {string} options.confirmLabel The text of the confirming button.
  * @param {boolean} [options.danger] Whether the confirming button is the red one (default true).
  * @param {string|null} [options.requireText] A text the person must type before confirming (for a deletion).
@@ -392,7 +395,7 @@ const openQuestions = new Map();
  *   with that error.
  * @returns {Promise<boolean>} True when confirmed (and `work` finished), false when canceled or closed.
  */
-export function confirmDialog({ title, text, lines = [], warning = '', confirmLabel, danger = true, requireText = null, typing = null, cancelLabel = null, work = null }) {
+export function confirmDialog({ title, text, lines = [], warning = '', confirmLabel, danger = true, requireText = null, typing = null, cancelLabel = null, work = null, option = null }) {
   const key = `${title}\n${text}\n${lines.join('\n')}`;
   const existing = openQuestions.get(key);
   if (existing && existing.isConnected) return Promise.resolve(false);   // a dialog taken out of the page without closing is not open any more
@@ -410,12 +413,22 @@ export function confirmDialog({ title, text, lines = [], warning = '', confirmLa
         if (mismatch.hidden) input.removeAttribute('aria-invalid'); else input.setAttribute('aria-invalid', 'true');
       });
     }
+    const box = option ? el('input', { type: 'checkbox', checked: !!option.checked }) : null;
+    if (option && box) {
+      option.checked = box.checked;
+      if (option.required) okBtn.disabled = !box.checked;
+      box.addEventListener('change', () => {
+        option.checked = box.checked;
+        if (option.required) okBtn.disabled = !box.checked;
+      });
+    }
     const cancelBtn = el('button', { type: 'button', class: 'btn', onclick: () => dlg.close('cancel') }, cancelLabel || t('common.cancel'));   // a different word when the action is itself a cancel (#603)
     const form = el('form', { method: 'dialog', class: 'dialog-body' },
       el('h2', null, title),
       el('p', null, text),
       lines.length ? el('ul', { class: 'confirm-lines' }, ...lines.map((line) => el('li', null, line))) : null,
       warning ? el('p', { class: 'model-warning' }, warning) : null,
+      option ? el('label', { class: 'check confirm-option' }, box, el('span', null, option.label)) : null,
       input,
       input ? mismatch : null,
       el('div', { class: 'form-actions' },

@@ -37,15 +37,24 @@ export function usageTable(usage) {
   });
 }
 
+/** What the checkpoint line says: the finished runs that lose theirs, and the resume points of the failed and canceled ones that stay (#3113).
+ *  @param {{runs: number, bytes: number, resume_runs: number, resume_bytes: number}} cp What GET /storage gives under `checkpoints`.
+ *  @returns {string} The line. */
+function checkpointsText(cp) {
+  const parts = [];
+  if (cp.runs) parts.push(tn('storage.checkpoints_hint', cp.runs, { size: fmtBytes(cp.bytes) }));
+  if (cp.resume_runs) parts.push(tn('storage.checkpoints_resume_hint', cp.resume_runs, { size: fmtBytes(cp.resume_bytes) }));
+  return parts.length ? parts.join(' ') : t('storage.checkpoints_none');
+}
+
 /** Reads the usage and draws it: the table, the checkpoint line and button, the trash line. */
 async function load(ctx) {
   try {
     const usage = await api('GET', `/projects/${ctx.projectId}/storage`);
     fill(ctx.table, usageTable(usage));
-    ctx.checkpointsHint.textContent = usage.checkpoints.runs
-      ? tn('storage.checkpoints_hint', usage.checkpoints.runs, { size: fmtBytes(usage.checkpoints.bytes) })
-      : t('storage.checkpoints_none');
-    ctx.checkpointsBtn.disabled = !usage.checkpoints.runs;
+    ctx.checkpoints = { runs: 0, bytes: 0, resume_runs: 0, resume_bytes: 0, ...usage.checkpoints };
+    ctx.checkpointsHint.textContent = checkpointsText(ctx.checkpoints);
+    ctx.checkpointsBtn.disabled = !(ctx.checkpoints.runs || ctx.checkpoints.resume_runs);
     const zips = usage.export_zips || { files: 0, bytes: 0 };
     ctx.zipsHint.textContent = zips.files ? tn('storage.zips_hint', zips.files, { size: fmtBytes(zips.bytes) }) : t('storage.zips_none');
     ctx.zipsBtn.disabled = !zips.files;
@@ -73,12 +82,23 @@ async function keepingFocus(button, note, action) {
   if (had && lost) (button.disabled ? note : button).focus({ preventScroll: true });
 }
 
-/** Removes the checkpoints of the finished runs that were not saved, then reads the usage again. */
+/** Asks, then removes the checkpoints of the completed runs that were not saved (and the resume points of the failed and
+ *  canceled ones when the person ticks the box, #3113), then reads the usage again. */
 async function removeCheckpoints(ctx) {
   await keepingFocus(ctx.checkpointsBtn, ctx.checkpointsHint, async () => {
+    const cp = ctx.checkpoints;
+    const option = cp.resume_runs ? { label: t('storage.cp_resume_option'), checked: false, required: !cp.runs } : null;   // with nothing else to remove, the box is what confirms
+    const ok = await confirmDialog({
+      title: t('storage.cp_title'),
+      text: cp.runs ? tn('storage.cp_text', cp.runs, { size: fmtBytes(cp.bytes) }) : t('storage.checkpoints_none'),
+      lines: cp.resume_runs ? [tn('storage.cp_resume_line', cp.resume_runs, { size: fmtBytes(cp.resume_bytes) })] : [],
+      confirmLabel: t('storage.cp_confirm'),
+      option,
+    });
+    if (!ok) return;
     ctx.checkpointsBtn.disabled = true;
     try {
-      const done = await api('POST', `/projects/${ctx.projectId}/storage/remove-checkpoints`);
+      const done = await api('POST', `/projects/${ctx.projectId}/storage/remove-checkpoints`, { json: { confirm: true, resume_points: !!(option && option.checked) } });
       toast(tn('storage.checkpoints_done', done.runs, { size: fmtBytes(done.bytes) }), 'success', 5000);
     } catch (err) {
       toastError(err);

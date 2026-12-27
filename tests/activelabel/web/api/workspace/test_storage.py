@@ -22,15 +22,31 @@ def _project(tmp_path):
 def test_usage_by_category_with_what_the_checkpoints_free(tmp_path):
     client, _state, store, _number = _project(tmp_path)
     body = client.get("/api/projects/1/storage").json()
-    assert body["categories"]["checkpoints"] == 100 and body["checkpoints"] == {"runs": 1, "bytes": 100}
+    assert body["categories"]["checkpoints"] == 100 and body["checkpoints"] == {
+        "runs": 0,
+        "bytes": 0,
+        "resume_runs": 1,
+        "resume_bytes": 100,
+    }
     assert body["total"] == sum(body["categories"].values()) and body["trash"] == 0
     assert client.get("/api/projects/9/storage").status_code == 404
 
 
-def test_remove_checkpoints_hides_resume_and_keeps_the_best_weights(tmp_path):
+def test_remove_checkpoints_needs_confirmation_and_keeps_the_resume_point_of_a_failed_run(tmp_path):
     client, _state, store, number = _project(tmp_path)
+    url = "/api/projects/1/storage/remove-checkpoints"
+    refused = client.post(url, json={})
+    assert refused.status_code == 400 and refused.json()["code"] == "confirm_required"
+    assert client.post(url).status_code == 422
     assert client.get(f"/api/projects/1/runs/{number}").json()["has_checkpoint"] is True
-    assert client.post("/api/projects/1/storage/remove-checkpoints").json() == {"runs": 1, "bytes": 100}
+    assert client.post(url, json={"confirm": True}).json() == {"runs": 0, "bytes": 0}  # the failed run stays
+    assert client.get(f"/api/projects/1/runs/{number}").json()["has_checkpoint"] is True
+
+
+def test_remove_checkpoints_with_the_resume_points_hides_resume_and_keeps_the_best_weights(tmp_path):
+    client, _state, store, number = _project(tmp_path)
+    url = "/api/projects/1/storage/remove-checkpoints"
+    assert client.post(url, json={"confirm": True, "resume_points": True}).json() == {"runs": 1, "bytes": 100}
     assert client.get(f"/api/projects/1/runs/{number}").json()["has_checkpoint"] is False
     assert (store.path(number) / "best.pt").exists()
     assert client.post(f"/api/projects/1/runs/{number}/resume").status_code in (400, 409)

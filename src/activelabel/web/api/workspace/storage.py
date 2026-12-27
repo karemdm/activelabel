@@ -17,6 +17,13 @@ STATE = Depends(get_state)
 MAX_DAYS = 3650
 
 
+class RemoveCheckpoints(Body):
+    """Body of POST /projects/{id}/storage/remove-checkpoints."""
+
+    confirm: bool = False
+    resume_points: bool = False
+
+
 class DeleteOldRuns(Body):
     """Body of POST /projects/{id}/storage/delete-old-runs."""
 
@@ -36,7 +43,9 @@ def project_storage(project_id: int, state: AppState = STATE) -> dict[str, Any]:
         ``{total, categories, checkpoints, export_zips: {files, bytes}, trash}``: ``categories``
         has images, datasets, runs (without the checkpoints), checkpoints, models (without their exports),
         exports (of the models), downloads (the zips of the project's own exports still downloadable, #1828,
-        #2193), backups, analyses and other; ``checkpoints`` is what "remove the checkpoints" frees;
+        #2193), backups, analyses and other; ``checkpoints`` is ``{runs, bytes}`` of what "remove the
+        checkpoints" frees (the finished runs) and ``{resume_runs, resume_bytes}`` of the resume points of the
+        failed and canceled runs, which stay unless asked;
         ``export_zips`` is what "remove the export zips" frees; ``trash`` is the disk of the deleted projects
         in the workspace's trash (it belongs to no project, and is not in ``total``; ``GET /api/trash``).
     """
@@ -74,18 +83,29 @@ def old_runs(
 
 
 @router.post("/projects/{project_id}/storage/remove-checkpoints")
-def remove_checkpoints(project_id: int, state: AppState = STATE) -> dict[str, int]:
-    """Delete the checkpoint of every ended run that was not saved (the run keeps its ``best.pt``).
+def remove_checkpoints(project_id: int, body: RemoveCheckpoints, state: AppState = STATE) -> dict[str, int]:
+    """Delete the checkpoint of the ended runs that were not saved (they keep their ``best.pt``).
+
+    Needs ``confirm``.
+
+    The checkpoint of a run that failed or was canceled is the only way to resume it, so it stays unless
+    ``resume_points`` is true (#3113).
 
     Args:
         project_id: Id of the project.
+        body: ``{"confirm": true, "resume_points": false}``.
         state: The shared state of the application.
 
     Returns:
         ``{runs, bytes}``: how many runs lost it and the disk freed.
+
+    Raises:
+        ApiError: 400 ``confirm_required`` without the confirmation.
     """
     state.project(project_id)
-    return storage.remove_checkpoints(state.store.dir(project_id))
+    if not body.confirm:
+        raise ApiError(400, "confirm_required", "Confirm the removal of these checkpoints.")
+    return storage.remove_checkpoints(state.store.dir(project_id), body.resume_points)
 
 
 @router.post("/projects/{project_id}/storage/remove-export-zips")

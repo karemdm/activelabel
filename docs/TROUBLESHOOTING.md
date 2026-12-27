@@ -260,8 +260,10 @@ time (or the [offline mode](#offline-mode)).
 ### Free disk space
 
 - **In a project:** the *Edit* button, section *Storage*, shows what the project takes (images, dataset versions, runs,
-  checkpoints, models, exports, backups, analyses). *Remove checkpoints of finished runs* deletes the `last.pt` of runs
-  that were not saved as a model (they keep `best.pt`, and lose only *Resume*); *Delete runs not saved older than N days*
+  checkpoints, models, exports, backups, analyses). *Remove checkpoints of completed runs* asks first and deletes the `last.pt` of
+  completed runs that were not saved as a model (they keep `best.pt`, and lose only *Resume*); the `last.pt` of a run that
+  failed or was canceled is its resume point and stays, unless *Also the resume points* is ticked in the question
+  (`confirm_required` through the API without `confirm`; `resume_points` includes those runs); *Delete runs not saved older than N days*
   (1 to 3650; `invalid_days` outside this) deletes the ended runs not saved as a model, after a confirmation that
   cannot be undone (`confirm_required` through the API). Runs that are queued, running or saved as a model are never
   touched. The API is `GET /api/projects/{id}/storage`, `GET …/storage/old-runs?days=N`,
