@@ -12,7 +12,7 @@ const { classMix, clusterSummary, drawnSummary, pickedSummary, summaryPanel, who
 setMessages({
   'scope.all': 'All', 'scope.cluster': 'Cluster {n}', 'scope.none': 'No group', 'scope.clusters': 'Clusters',
   'sim.sum.images': 'Images', 'sim.sum.share': 'Of the dataset', 'sim.sum.annotated': 'Annotated',
-  'sim.sum.mix': 'Class mix', 'sim.mixed': 'Mixed classes.', 'sim.top_of': 'Dominant class: {name} ({share} of the classes annotated).', 'scopeact.check': 'Check labels', 'sim.sum.other': 'others ({n})', 'sim.sum.no_labels': 'no annotation',
+  'sim.sum.mix': 'Class mix', 'sim.mixed': 'Mixed classes.', 'sim.top_of': 'Dominant class: {name} ({share} of the classes annotated).', 'scopeact.check': 'Check labels', 'sim.sum.other': 'others ({n})', 'sim.sum.no_labels': 'no annotation', 'sim.sum.no_objects': 'no objects',
   'sim.sum.typical': 'Typical image', 'sim.sum.typical_help': 'The closest to the centre of the cluster.',
   'sim.sum.open_typical': 'Open the typical image {name}', 'sim.sum.sample': 'Some images',
   'sim.sum.view_one': 'View the {n} image', 'sim.sum.view_other': 'View the {n} images',
@@ -69,6 +69,13 @@ test('#1289: the mix adds up the classes past five and ends with the images with
   assert.ok(rows[2].classList.contains('mix-none'));
   const none = classMix({ classes: [], others: { count: 0, share: 0 }, unlabelled: 1 }, 'red');
   assert.equal(none.querySelector('.mix-pct').textContent, '100%');   // a project without annotations
+});
+
+test('#2720: the images found with no objects have their own row, apart from the ones not annotated', () => {
+  const mix = classMix({ classes: [{ name: 'a', share: 1 }], others: { count: 0, share: 0 }, unlabelled: 0.25, empty: 0.5 }, 'red');
+  const rows = [...mix.querySelectorAll('li')];
+  assert.deepEqual(rows.map((r) => r.querySelector('.mix-name').textContent), ['a', 'no objects', 'no annotation']);
+  assert.deepEqual(rows.map((r) => r.querySelector('.mix-pct').textContent), ['100%', '50%', '25%']);
 });
 
 test('#1289: a regression cluster shows the range of each target instead of a mix', () => {

@@ -212,8 +212,9 @@ function mixRow(name, share, colour, extra = '') {
 }
 
 /**
- * The class mix: the classes by share (the dominant first), the others added up, then the images without a label.
- * @param {{classes: {name: string, share: number}[], others: {count: number, share: number}, unlabelled: number}} mix
+ * The class mix: the classes by share (the dominant first), the others added up, then the images annotated with no
+ * objects and the images not annotated.
+ * @param {{classes: {name: string, share: number}[], others: {count: number, share: number}, unlabelled: number, empty?: number}} mix
  *   The mix the server worked out.
  * @param {string} colour The color of the cluster.
  * @param {HTMLElement|null} [note] The note of a mixed cluster, after the bars.
@@ -224,6 +225,7 @@ export function classMix(mix, colour, note = null) {
     el('ul', { class: 'mix', 'aria-label': t('sim.sum.mix') },
       ...mix.classes.map((c) => mixRow(c.name, c.share, colour)),
       mix.others.count ? mixRow(t('sim.sum.other', { n: num(mix.others.count) }), mix.others.share, colour) : null,
+      mix.empty ? mixRow(t('sim.sum.no_objects'), mix.empty, '', 'mix-none') : null,   // reviewed and found empty: annotated (#2720)
       mix.unlabelled ? mixRow(t('sim.sum.no_labels'), mix.unlabelled, '', 'mix-none') : null),
     note);
 }
