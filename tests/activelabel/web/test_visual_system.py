@@ -96,6 +96,13 @@ def test_the_steps_bar_of_a_project_card_sits_at_the_bottom_with_its_foot():
     assert not re.search(r"^\.pc-foot \{[^}]*margin-top", CSS, re.M)
 
 
+def test_the_maps_state_of_a_model_row_stacks_under_the_name():
+    """The state of the heat maps sits under the model name, in a column with room for it, so the other
+    columns of the table stay put while it changes."""
+    assert re.search(r"^\.md-name-cell \{[^}]*flex-direction: column", CSS, re.M)
+    assert re.search(r"\.models-table \[data-col=\"number\"\] \{ min-width: 9rem; \}", CSS)
+
+
 def test_danger_buttons_keep_their_colour_on_hover():
     """#875: a danger button stays red when hovered (it used to turn into a neutral button)."""
     assert re.search(r"^\.btn\.danger \{ color: var\(--danger-text\); \}", CSS, re.M)

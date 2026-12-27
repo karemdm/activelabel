@@ -148,6 +148,7 @@ test('modelsTable: the row of a model shows its heat maps job after the dialog c
   assert.equal(badges[0].textContent, 'Maps 3/8');
   assert.ok(badges[0].classList.contains('running'));
   assert.ok(badges[0].closest('tr').querySelector('[data-col="number"]').contains(badges[0]), 'in the model cell');
+  assert.ok(badges[0].parentElement.classList.contains('md-name-cell') && !badges[0].closest('.md-name'), 'under the name, so the column does not widen while it changes');
 });
 
 test('modelsTable: the unfold button names its row in aria-controls only while the row is shown (#2614)', () => {
