@@ -183,3 +183,16 @@ test('#2277: the mark follows a scroll at once, without waiting for the next fra
   destroy();
   globalThis.requestAnimationFrame = frame;
 });
+
+test('at the very top of the page the first section is marked, even in a tall window where the next title is already in the upper half', () => {
+  Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
+  Object.defineProperty(window, 'innerHeight', { value: 1080, configurable: true });
+  place({ a: 100, b: 370, c: 900 });   // b's title is above 45% of the window (486 px), but nothing was scrolled
+  const { nav, update, destroy } = subnav(ITEMS, { label: 'S' });
+  assert.deepEqual(current(nav), ['a']);
+  Object.defineProperty(window, 'scrollY', { value: 40, configurable: true });
+  place({ a: 60, b: 330, c: 860 });
+  update();
+  assert.deepEqual(current(nav), ['b'], 'once the page is scrolled the title in the upper half marks its section');
+  destroy();
+});
