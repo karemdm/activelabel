@@ -226,7 +226,7 @@ function failedCard(block, job) {
     actions = [again];
   } else if (block.sync.isRemoteGone(job)) {
     actions = [el('button', { type: 'button', class: 'btn danger-outline', onclick: once(async () => {
-      if (await unlinkFrom(block, tool, { ask: false })) block.sync.ctx.syncDismissed.add(job.id);
+      if (await unlinkFrom(block, tool, { ask: false })) { block.sync.ctx.syncDismissed.add(job.id); draw(block, true); }   /* the link is gone, so is the failure (#3028) */
     }) }, t('sync.unlink')), closeBtn];
   } else if (job.kind === 'sync_apply' && wroteBefore(job)) {
     actions = [again, closeBtn];
