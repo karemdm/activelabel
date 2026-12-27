@@ -47,8 +47,17 @@ export function statusText(state, kind) {
  */
 export function unavailableText(available) {
   if (!available || available.ready) return '';
-  if (available.reason === 'text_model_needed') return t('ts.needs_text_model', { model: available.label || available.model || '' });
+  if (madeByImageModel(available)) return t('ts.needs_text_model', { model: available.label || available.model });
   return t('ts.needs_map');
+}
+
+/**
+ * Whether the map was made by a model that reads no text; a provisional map has no model and asks for one (#2955).
+ * @param {Record<string, any>} available What the server says: `reason`, `label`, `model`.
+ * @returns {boolean} True when the map has a model and that model cannot read text.
+ */
+function madeByImageModel(available) {
+  return available.reason === 'text_model_needed' && !!(available.label || available.model);
 }
 
 /**
@@ -394,8 +403,8 @@ function unavailableNote(block, why) {
     return el('div', { class: 'sim-note', 'data-act': 'ts-unavailable', 'aria-live': 'polite' }, icon('info'), el('span', null, text),
       el('a', { class: 'btn small', href: '/activity' }, t('sim.details')));
   }
-  const noMap = block.data.available.reason !== 'text_model_needed';   // no map yet: "Compute", not "Recompute"
-  return el('div', { class: 'sim-note', 'data-act': 'ts-unavailable' }, icon('info'), el('span', null, why),
+  const noMap = !madeByImageModel(block.data.available);   // no map yet, or a provisional one: "Compute", not "Recompute" (#2955)
+  return el('div', { class: 'sim-note', 'data-act': 'ts-unavailable' }, icon('info'), el('span', { class: 'ts-why' }, why),
     block.page.recompute ? el('button', { type: 'button', class: 'btn small', 'data-act': 'ts-recompute', onclick: (e) => recompute(block, e.currentTarget) }, noMap ? t('ts.compute') : t('ts.recompute')) : null);
 }
 /**

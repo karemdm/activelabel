@@ -104,6 +104,7 @@ test('without a map of an image-text model the block says what to do', async () 
   assert.equal(unavailableText(READY), '');
   assert.match(unavailableText({ ready: false, reason: 'similarity_map_needed' }), /OpenCLIP or SigLIP first/);
   assert.match(unavailableText({ ready: false, reason: 'text_model_needed', label: 'DINOv2 small' }), /made with DINOv2 small/);
+  assert.match(unavailableText({ ready: false, reason: 'text_model_needed', label: '', model: '' }), /OpenCLIP or SigLIP first/, 'a provisional map has no model to name (#2955)');
   const block = textSearchBlock({ projectId: 3 });
   await withApi(() => ({ available: { ready: false, reason: 'text_model_needed', label: 'MobileNetV3 small', classes: [] }, search: {}, zero_shot: {} }), () => block.load());
   assert.match(block.node.textContent, /made with MobileNetV3 small, which does not read text/);
