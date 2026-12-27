@@ -13,6 +13,7 @@
 /* the project switcher of the breadcrumb (#1381) */
 .crumbs ol > li.crumb-switch { overflow: visible; max-width: none; flex: 0 1 auto; min-width: 0; }   /* it shrinks with the bar: the buttons at its right stay whole (#1688) */
 .proj-switch { position: relative; display: inline-flex; max-width: 100%; min-width: 0; }
+.crumbs ol > li.crumb-switch > .proj-switch { max-width: 280px; }   /* as the button: the percentage of the crumb rule does not count for the width the item asks, so a long name left a gap of 140 px after the select */
 .crumb-switch-btn { display: inline-flex; align-items: center; gap: var(--space-1); max-width: min(280px, 100%); min-width: 0; height: 30px; padding: 0 var(--space-2); border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text-primary); font: inherit; font-size: var(--text-sm); font-weight: var(--weight-medium); cursor: pointer; }
 .crumb-switch-btn:hover { background: var(--bg-hover); }
 .crumb-switch-btn .icon { flex: none; }
