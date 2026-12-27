@@ -9,6 +9,7 @@ import { el } from '../shell/dom.js';
 import { t } from '../shell/i18n.js';
 import { isActiveJob, poll } from '../shell/poll.js';
 import { toast, toastError } from '../shell/toast.js';
+import { fieldError } from '../shell/widgets.js';
 import { packageUrl } from '../cv/project/package_export.js';
 import { filtersHref } from './activity_filters.js';
 
@@ -36,29 +37,28 @@ function fieldDialog({ title, label, value, multiline = false, required = false,
     const field = /** @type {HTMLInputElement|HTMLTextAreaElement} */ (multiline
       ? el('textarea', { id: 'pa-field', rows: '4', maxlength: String(maxlength) }, value)
       : el('input', { id: 'pa-field', type: 'text', maxlength: String(maxlength), value }));
-    const error = el('p', { class: 'field-error', role: 'alert', hidden: true });
+    const error = fieldError(field, 'pa-field-error');
     const okBtn = el('button', { type: 'submit', class: 'btn primary' }, t('common.save'));
     const cancelBtn = el('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, t('common.cancel'));
     const form = el('form', { class: 'dialog-body' },
       el('h2', null, title),
-      el('div', { class: 'field' }, el('label', { for: 'pa-field' }, label), field, error),
+      el('div', { class: 'field' }, el('label', { for: 'pa-field' }, label), field),
       el('div', { class: 'form-actions' }, cancelBtn, okBtn));
     const dlg = el('dialog', { class: 'dialog', 'aria-label': title }, form);
     let saved = false;
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       const text = field.value.trim();
-      error.hidden = true;
-      if (required && !text) { error.textContent = t('error.project_name_empty'); error.hidden = false; return; }
+      error.clear();
+      if (required && !text) { error.show(t('error.project_name_empty')); return; }
       okBtn.disabled = true;
       try {
         await save(text);
         saved = true;
         dlg.close();
       } catch (err) {
-        error.textContent = (err && err.message) || '';
-        error.hidden = false;
         okBtn.disabled = false;
+        error.show((err && err.message) || '');
       }
     });
     dlg.addEventListener('close', () => { dlg.remove(); resolve(saved); });

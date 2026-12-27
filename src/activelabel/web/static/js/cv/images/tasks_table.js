@@ -13,7 +13,7 @@ import { fmtDateTime, nf1, num, rangeText, t, tn, tr } from '../../shell/i18n.js
 import { nameLimitNote } from '../../shell/name_limit.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { jobCount } from '../../shell/task_picker.js';
-import { progressBar } from '../../shell/widgets.js';
+import { fieldError, progressBar } from '../../shell/widgets.js';
 
 /**
  * Says why a task could not be renamed or deleted when it changed elsewhere (a 404 or a 409): the table reads itself
@@ -59,18 +59,17 @@ function taskTitle(task, env, cid, filtered, src) {
   if (view.renaming === task.id) {
     const input = el('input', { type: 'text', id: `${cid}-name`, value: view.renameDraft == null ? task.name : view.renameDraft, 'aria-label': t('tasks.rename_label', { name: task.name }), autocomplete: 'off' });
     const limit = nameLimitNote(input);
-    const error = el('p', { class: 'field-error', role: 'alert', hidden: true });
+    const error = fieldError(input, `${cid}-name-error`, limit);
     const save = el('button', { type: 'submit', class: 'btn small primary' }, t('common.save'));
     const cancelBtn = el('button', { type: 'button', class: 'btn small', onclick: () => cancel() }, t('common.cancel'));
-    const say = (message) => { error.textContent = message; error.hidden = !message; if (message) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid'); };
     const busy = (on) => { for (const x of [input, save, cancelBtn]) x.disabled = on; save.setAttribute('aria-busy', on ? 'true' : 'false'); };
-    input.addEventListener('input', () => { view.renameDraft = input.value; say(''); });
+    input.addEventListener('input', () => { view.renameDraft = input.value; });
     const cancel = () => { view.renaming = null; view.renameDraft = null; view.focusAfter = `tr[data-key="${task.id}"] .task-menu`; env.redraw(); };
     const form = el('form', { class: 'task-rename', novalidate: true,
       onsubmit: async (e) => {
         e.preventDefault();
         const name = input.value.trim();
-        if (!name) { say(t('error.task_name_empty')); input.focus(); return; }
+        if (!name) { error.show(t('error.task_name_empty')); return; }
         if (name === task.name) { cancel(); return; }
         busy(true);
         try {
@@ -82,10 +81,10 @@ function taskTitle(task, env, cid, filtered, src) {
           await env.reload();
         } catch (err) {
           busy(false);
-          if (err.status === 404 || err.status === 409) { toastTaskChanged(err); await env.changed(err); } else { say(err.message); input.focus(); }
+          if (err.status === 404 || err.status === 409) { toastTaskChanged(err); await env.changed(err); } else { error.show(err.message); }
         }
       } },
-    input, save, cancelBtn, limit, error);
+    input, save, cancelBtn, limit);
     input.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); cancel(); } });
     title = form;
     view.focusAfter = `#${cid}-name`;
