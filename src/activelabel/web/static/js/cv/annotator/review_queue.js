@@ -255,8 +255,9 @@ export function reviewDot(item) {
  * classification image has one label, so the accepted one replaces what it had.
  * @param {ReviewLabel[]} labels The labels of the image.
  * @param {number[]} places The places of the predictions accepted.
- * @param {{label?: string|null, single?: boolean}} [how] `label`: the class they get (they keep theirs without it);
- *   `single`: the image keeps only the first accepted label (classification).
+ * @param {object} [how] How they are accepted.
+ * @param {string|null} [how.label] The class they get (they keep theirs without it).
+ * @param {boolean} [how.single] The image keeps only the first accepted label (classification).
  * @returns {ReviewLabel[]} The new labels.
  */
 export function acceptLabels(labels, places, { label = null, single = false } = {}) {
@@ -289,7 +290,9 @@ export const predictionsOf = (labels) => pendingIndexes(labels).map((index) => (
  * The address of one page of the review queue.
  * @param {number|string} projectId The project.
  * @param {{task: number|null, job: number|null, round?: number|null, ids?: string[]}} scope The queue.
- * @param {{offset?: number, limit?: number}} [page] The images to skip and the most to return (default: the first page).
+ * @param {object} [page] Which images to ask for (default: the first page).
+ * @param {number} [page.offset] The images to skip.
+ * @param {number} [page.limit] The most to return.
  * @returns {string} The API path.
  */
 export function reviewPath(projectId, scope, { offset = 0, limit = REVIEW_PAGE } = {}) {

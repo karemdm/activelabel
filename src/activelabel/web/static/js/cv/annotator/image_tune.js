@@ -127,10 +127,12 @@ function tuneRow(s, name) {
 
 /**
  * Makes the panel and the badge of a project.
- * @param {{projectId: string|number, target: HTMLElement, onToggle?: (open: boolean) => void,
- *   onAdjusted?: (on: boolean) => void}} o The project whose values are kept, the element whose image takes the
- *   filter (the canvas box: its `.canvas-img` reads `--tune-filter`), what opening or closing does and what a change
- *   between the original and an adjusted view does.
+ * @param {object} o The project whose values are kept, the element whose image takes the filter, what opening or
+ *   closing does and what a change between the original and an adjusted view does.
+ * @param {string|number} o.projectId The project whose values are kept.
+ * @param {HTMLElement} o.target The element whose image takes the filter (the canvas box: its `.canvas-img` reads `--tune-filter`).
+ * @param {(open: boolean) => void} [o.onToggle] Runs when the panel opens or closes.
+ * @param {(on: boolean) => void} [o.onAdjusted] Runs when the view changes between the original and an adjusted one.
  * @returns {{element: HTMLElement, badge: HTMLElement, toggle: () => void, close: () => void, isOpen: () => boolean,
  *   reset: () => void}} The panel (hidden until opened), the badge (on the image while adjusted; a click shows the
  *   original) and the commands.

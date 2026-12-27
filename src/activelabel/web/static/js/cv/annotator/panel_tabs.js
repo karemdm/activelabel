@@ -49,9 +49,10 @@ function paint(s) {
 
 /**
  * Makes the tabs.
- * @param {{tabs: PanelTab[], start?: string, storage?: import('../../shell/storage.js').Store}} o The tabs, in order (`text`: the key of the
- *   name; `count`: the number after it, none for 0), the tab shown before the person picks one (default: the first), and
- *   where the choice is kept (default: localStorage).
+ * @param {object} o The tabs, the one shown first and where the choice is kept.
+ * @param {PanelTab[]} o.tabs The tabs, in order (`text`: the key of the name; `count`: the number after it, none for 0).
+ * @param {string} [o.start] The tab shown before the person picks one (default: the first).
+ * @param {import('../../shell/storage.js').Store} [o.storage] Where the choice is kept (default: localStorage).
  * @returns {{element: HTMLElement, refresh: () => void, select: (id: string) => void}} The tab list, `refresh` (draws
  *   the counts again) and `select` (shows a tab for the screen, without keeping it as the person's choice).
  */

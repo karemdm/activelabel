@@ -98,8 +98,11 @@ function control(spec, value, editable, onChange) {
 
 /**
  * The attributes of a shape, or null when its class has none.
- * @param {{specs: AttributeSpec[]|undefined, label: Record<string, any>, editable: boolean, onChange: (spec: AttributeSpec, value: string|number|boolean) => void}} o
- *   The attributes of the project, the shape, whether it can change and what a change does.
+ * @param {object} o The attributes of the project, the shape, whether it can change and what a change does.
+ * @param {AttributeSpec[]|undefined} o.specs The attributes of the project.
+ * @param {Record<string, any>} o.label The shape.
+ * @param {boolean} o.editable Whether the values can change.
+ * @param {(spec: AttributeSpec, value: string|number|boolean) => void} o.onChange Runs with the attribute and its new value.
  * @returns {HTMLElement|null} The group of controls; its `data-key` names the class and the attributes.
  */
 export function attributeForm({ specs, label, editable, onChange }) {
