@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const { axisTop, niceTicks } = await import('../../../../src/activelabel/web/static/js/cv/training/chart_scale.js');
+const { axisTop, niceStep, niceTicks } = await import('../../../../src/activelabel/web/static/js/cv/training/chart_scale.js');
 
 test('a first epoch far above the rest is left out of the scale', () => {
   const rmse = [900, 40, 22, 15, 12, 11, 10.5, 10.2];
@@ -34,4 +34,11 @@ test('round ticks use 1, 2 or 5 times a power of ten inside the range', () => {
   assert.deepEqual(niceTicks(0.12, 0.38), [0.2, 0.3]);
   assert.deepEqual(niceTicks(5, 5), []);
   assert.deepEqual(niceTicks(Number.NaN, 5), []);
+});
+
+test('the step between ticks is 1, 2 or 5 times a power of ten, even with one tick inside the range', () => {
+  assert.equal(niceStep(0.00009, 0.00098, 4), 0.0005);
+  assert.deepEqual(niceTicks(0.00009, 0.00098, 4), [0.0005]);
+  assert.equal(niceStep(0, 100, 4), 50);
+  assert.ok(Number.isNaN(niceStep(5, 5)));
 });

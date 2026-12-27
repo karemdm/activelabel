@@ -2,7 +2,7 @@
 /* A chart of values by epoch (#866): round ticks on both axes, a crosshair and a tooltip with every series at the
    epoch under the pointer (or chosen with the arrow keys), a legend, an optional label at the end of each line, and
    a first value far above the rest left out of the scale (#713). */
-import { axisTop, niceTicks } from './chart_scale.js';
+import { axisTop, niceStep, niceTicks } from './chart_scale.js';
 import { el, fill, svgEl } from '../../shell/dom.js';
 import { nf3, t } from '../../shell/i18n.js';
 
@@ -45,8 +45,7 @@ export function chartScale(series) {
     if (clipped.length && top > lo) { hi = top; cut = top; }
   }
   if (lo === hi) { const half = Math.abs(lo) * 0.5 || 0.5; lo -= half; hi += half; }   // a flat curve: a band around it
-  const raw = niceTicks(lo, hi, 4);
-  const step = raw.length > 1 ? raw[1] - raw[0] : (hi - lo) / 4;
+  const step = niceStep(lo, hi, 4);   // round even when a single tick falls inside the values (0, 0.0005, 0.001)
   let y0 = Math.floor(lo / step + 1e-9) * step;
   if (ys.every((y) => y >= 0)) y0 = Math.max(0, y0);   // metrics and losses are never negative
   const y1 = Math.ceil(hi / step - 1e-9) * step;

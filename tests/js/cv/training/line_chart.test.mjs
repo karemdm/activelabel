@@ -21,6 +21,8 @@ test('#866: the value axis has round ticks around the values, never below zero f
   assert.deepEqual(sc.xTicks, [1, 2, 3, 4]);
   assert.deepEqual(chartScale([{ name: 'x', points: [[1, 0.01], [2, 0.03]] }]).yTicks, [0.01, 0.015, 0.02, 0.025, 0.03]);
   assert.deepEqual(chartScale([{ name: 'lr', points: [[1, 1e-4], [2, 5e-5], [3, 0]] }]).yTicks, [0, 5e-5, 1e-4]);
+  // a learning rate decaying from 0.00098 to 0.00009: a single round tick falls between them, the step stays round
+  assert.deepEqual(chartScale([{ name: 'lr', points: [[1, 0.00098], [6, 0.0006], [12, 0.00009]] }]).yTicks, [0, 0.0005, 0.001]);
   assert.equal(chartScale([{ name: 'x', points: [] }]), null);
   const flat = chartScale([{ name: 'x', points: [[1, 0.5], [2, 0.5]] }]);
   assert.ok(flat.y0 < 0.5 && flat.y1 > 0.5);

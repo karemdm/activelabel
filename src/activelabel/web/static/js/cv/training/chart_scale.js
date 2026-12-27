@@ -25,13 +25,27 @@ export function axisTop(values) {
   return { top, clipped: known.filter(([v]) => v > top).map(([, i]) => i) };
 }
 
-/** Round tick values inside [lo, hi]: about `count` of them, spaced 1, 2 or 5 times a power of ten.
- *  @returns {number[]} Ascending; empty when the range is empty or not finite. */
-export function niceTicks(lo, hi, count = 4) {
-  if (!Number.isFinite(lo) || !Number.isFinite(hi) || hi <= lo) return [];
+/** The round step between the ticks of [lo, hi]: the smallest of 1, 2 or 5 times a power of ten that gives at most
+ *  `count` intervals.
+ *  @param {number} lo The bottom of the range.
+ *  @param {number} hi The top of the range.
+ *  @param {number} [count] About how many intervals.
+ *  @returns {number} The step; NaN when the range is empty or not finite. */
+export function niceStep(lo, hi, count = 4) {
+  if (!Number.isFinite(lo) || !Number.isFinite(hi) || hi <= lo) return Number.NaN;
   const raw = (hi - lo) / count;
   const power = 10 ** Math.floor(Math.log10(raw));
-  const step = [1, 2, 5, 10].map((m) => m * power).find((s) => s >= raw);
+  return /** @type {number} */ ([1, 2, 5, 10].map((m) => m * power).find((s) => s >= raw));
+}
+
+/** Round tick values inside [lo, hi]: about `count` of them, spaced 1, 2 or 5 times a power of ten.
+ *  @param {number} lo The bottom of the range.
+ *  @param {number} hi The top of the range.
+ *  @param {number} [count] About how many intervals.
+ *  @returns {number[]} Ascending; empty when the range is empty or not finite. */
+export function niceTicks(lo, hi, count = 4) {
+  const step = niceStep(lo, hi, count);
+  if (Number.isNaN(step)) return [];
   const ticks = [];
   for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-9; v += step) ticks.push(Number(v.toPrecision(12)));
   return ticks;
