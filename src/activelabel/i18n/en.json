@@ -3423,7 +3423,6 @@
   "error.preannotation_own_mapping": "No category of this own model is mapped to a class of the project: map them first.",
   "error.preannotation_own_licence": "This own model has no license declared: declare it first.",
   "error.preannotation_running": "These images are already being pre-annotated.",
-  "error.threshold_range": "The minimum confidence must be between 0.001 and 0.999.",
   "error.option_unknown": "This model does not have these settings: {options}.",
   "error.option_range": "The setting {option} must be between {min} and {max}.",
   "error.tta_needs_flip_pairs": "Test-time augmentation of a keypoint model needs the left/right pairs: define them in the project (Edit).",

@@ -3423,7 +3423,6 @@
   "error.preannotation_own_mapping": "Nenhuma categoria deste modelo próprio está ligada a uma classe do projeto: ligue-as antes.",
   "error.preannotation_own_licence": "Este modelo próprio não tem licença declarada: declare-a antes.",
   "error.preannotation_running": "Estas imagens já estão sendo pré-anotadas.",
-  "error.threshold_range": "A confiança mínima deve ficar entre 0,001 e 0,999.",
   "error.option_unknown": "Este modelo não tem estes ajustes: {options}.",
   "error.option_range": "O ajuste {option} deve ficar entre {min} e {max}.",
   "error.tta_needs_flip_pairs": "O TTA de um modelo de keypoints precisa dos pares esquerda/direita: defina-os no projeto (Editar).",
