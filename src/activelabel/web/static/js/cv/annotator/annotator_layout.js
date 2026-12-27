@@ -28,7 +28,9 @@ export function queueOpenAtStart(medium, storage = undefined) {
  * @param {{element: HTMLElement}} queue The queue list.
  * @param {{setQueueOpen: (open: boolean) => void}} float The toolbar under the canvas, whose button shows the state.
  * @param {boolean} open Whether to open it.
- * @param {{remember?: boolean, storage?: import('../../shell/storage.js').Store}} [o] `remember`: keep the choice (a wide screen, by the person).
+ * @param {object} [o] Options of the call.
+ * @param {boolean} [o.remember] Keep the choice (a wide screen, by the person).
+ * @param {import('../../shell/storage.js').Store} [o.storage] Where the choice is kept (default: localStorage).
  */
 export function setQueueOpen(queue, float, open, { remember = false, storage = undefined } = {}) {
   queue.element.hidden = !open;
@@ -52,7 +54,9 @@ export function followWidth(queue, float, media, storage = undefined) {
 
 /**
  * The keys of the view: 0 fits the image, F enters or leaves full screen.
- * @param {{fit: () => void, full: () => void}} o What they do.
+ * @param {object} o What they do.
+ * @param {() => void} o.fit Fits the image to the canvas.
+ * @param {() => void} o.full Enters or leaves full screen.
  * @returns {import('../../shell/hotkeys.js').Binding[]} The bindings.
  */
 export function viewBindings({ fit, full }) {

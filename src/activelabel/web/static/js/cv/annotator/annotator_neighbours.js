@@ -14,7 +14,9 @@ const NEIGHBOUR_TYPES = ['classification'];
 
 /**
  * Asks the server for the suggestions of a queue and says what came of it.
- * @param {{projectId: number, scope: {task: number|null, job: number|null, round?: number|null}}} o The project and the queue.
+ * @param {object} o The project and the queue.
+ * @param {number} o.projectId The project.
+ * @param {{task: number|null, job: number|null, round?: number|null}} o.scope The task, job or round of the queue.
  * @returns {Promise<{images: number}|null>} The answer, or null when the server refused or failed (the person was told).
  */
 export async function suggestByNeighbours({ projectId, scope }) {
@@ -34,8 +36,11 @@ export async function suggestByNeighbours({ projectId, scope }) {
 
 /**
  * The item of the annotator's menu that suggests classes from the neighbors (classification only).
- * @param {{projectId: number, task: string, scope: () => {task: number|null, job: number|null, round?: number|null, ids?: string[]}, onDone: () => void}} o
- *   The project, its type, the queue now and what to do when suggestions were written.
+ * @param {object} o The project, its type, the queue now and what to do when suggestions were written.
+ * @param {number} o.projectId The project.
+ * @param {string} o.task The type of the project.
+ * @param {() => {task: number|null, job: number|null, round?: number|null, ids?: string[]}} o.scope Gives the queue now.
+ * @param {() => void} o.onDone Runs when suggestions were written.
  * @returns {{label: string, reason: string, onclick: () => void}[]} The item (none for another type).
  */
 export function neighbourItems({ projectId, task, scope, onDone }) {

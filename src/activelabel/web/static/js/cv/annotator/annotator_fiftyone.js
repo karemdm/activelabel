@@ -43,7 +43,10 @@ async function waitJob(id, wait = POLL_MS) {
 /**
  * Sends one image to a FiftyOne edit session and opens the App in a new tab when it is ready. Call it from the click
  * itself (the tab is reserved before any await). Without FiftyOne it says how to install it instead.
- * @param {{projectId: number, imageId: string, wait?: number}} o The project and the image.
+ * @param {object} o The project and the image.
+ * @param {number} o.projectId The project.
+ * @param {string} o.imageId The image to edit.
+ * @param {number} [o.wait] The milliseconds between two reads of the job (default 1500).
  * @returns {Promise<boolean>} Whether the App was opened.
  */
 export async function editInFiftyOne({ projectId, imageId, wait = POLL_MS }) {
@@ -67,7 +70,10 @@ export async function editInFiftyOne({ projectId, imageId, wait = POLL_MS }) {
 /**
  * The item of the annotator's menu that edits the image now in FiftyOne: dimmed, with how to install it, while FiftyOne
  * is missing (#658, #675).
- * @param {{projectId: number, task: string, imageId: () => string|null}} o The project, its type and the image now.
+ * @param {object} o The project, its type and the image now.
+ * @param {number} o.projectId The project.
+ * @param {string} o.task The type of the project.
+ * @param {() => string|null} o.imageId Gives the id of the image now shown, or null.
  * @returns {{label: string, disabled?: boolean, reason?: string, onclick: () => void}[]} The item (none for a type the App does not edit).
  */
 export function fiftyoneItems({ projectId, task, imageId }) {
