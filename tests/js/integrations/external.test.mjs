@@ -136,6 +136,33 @@ test('the CVAT card shows no link to a project deleted in CVAT, and the open row
   }
 });
 
+test('the CVAT card flags a project deleted in CVAT before any comparison, from what CVAT answered for the task list', async () => {
+  setMessages({ 'annotate.tool.cvat': 'CVAT', 'sync.remote_deleted': '{name} (deleted in CVAT)', 'sync.remote_project': 'Project in {tool}' }, 'en');
+  const link = { tool: 'cvat', url: 'http://cvat.test/projects/7', remote_id: '7', remote_name: 'Pets', images: 3 };
+  const ctx = { project: { id: 2, task: 'detection', classes: ['cat'], counts: { active: 3 } }, jobs: [], links: [link], panels: {}, watchers: [], syncDismissed: new Set(), syncTool: {} };
+  const page = {
+    ctx, projectId: 2, isActive: () => false, isRemoteGone: () => false, jobStarted: async () => {}, refreshProject: async () => true,
+    startSync: async () => {}, syncBlock: () => ({ node: document.createElement('div'), draw: () => {}, reveal: () => {}, plan: () => null }),
+    diffView: () => null, issueName: (x) => x,
+  };
+  const task = { id: 5, name: 'Task 1', jobs: [], cvat: 'remote_gone' };
+  const answers = { ...ANSWERS, '/api/annotation-tools': [{ tool: 'cvat', configured: true, url: 'http://cvat.test', username: 'u' }, { tool: 'fiftyone', configured: true }],
+    '/api/projects/2/tasks?jobs=false&remote_state=false&limit=1': { tasks: [{ id: 5 }], total: 1 }, '/api/projects/2/tasks?ids=5': { tasks: [task] } };
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => ({ ok: answers[url] !== undefined, status: answers[url] !== undefined ? 200 : 404, text: async () => JSON.stringify(answers[url] ?? {}) });
+  try {
+    const block = annotateBlock(page);
+    document.body.append(block.cvatSection);
+    await block.mount();
+    const facts = block.cvatSection.querySelector('.link-facts');
+    assert.equal(facts.querySelector('a'), null, 'no link to a project that is gone');
+    assert.match(facts.textContent, /Pets \(deleted in CVAT\)/);
+  } finally {
+    globalThis.fetch = real;
+    document.body.replaceChildren();
+  }
+});
+
 test('#706: "Review before applying" shows the saved choice and saves a change', async () => {
   setMessages({ 'annotate.review_first': 'Review before applying' }, 'en');
   const ctx = { project: { id: 2, task: 'detection', classes: ['cat'], counts: { active: 3 } }, jobs: [], links: [], panels: {}, watchers: [], syncDismissed: new Set(), syncTool: {} };
