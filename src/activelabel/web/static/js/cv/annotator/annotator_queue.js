@@ -179,6 +179,20 @@ export function visibleRows(items, filter) {
 }
 
 /**
+ * The place a move goes to inside the rows a status chip keeps (#3089): the image now may be outside them (it was
+ * just annotated, or the chip was pressed on another image), so "next" is the first row after it and "previous" the
+ * last row before it.
+ * @param {number[]} rows The places kept, in queue order (`visibleRows`).
+ * @param {number} at The place now.
+ * @param {'first'|'prev'|'next'|'last'} where The move.
+ * @returns {number} The place, or -1 when there is none or it is the one now.
+ */
+export function rowFor(rows, at, where) {
+  const to = { first: rows[0], last: rows[rows.length - 1], next: rows.find((r) => r > at), prev: rows.findLast((r) => r < at) }[where];
+  return to === undefined || to === at ? -1 : to;
+}
+
+/**
  * The place one step away, kept inside the queue.
  * @param {number} at The place now.
  * @param {number} delta +1 for next, -1 for previous.
