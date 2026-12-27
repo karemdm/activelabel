@@ -8,12 +8,14 @@ with AND; the values inside a group are combined with OR:
 * ``objects_min`` / ``objects_max``: the number of labels of the image, both ends included;
 * ``size``: keys of :data:`AREA_BUCKETS` (``tiny``, ``small``, ``medium``,
   ``large``); the image has at least one box of one of these sizes (relative area, as the distributions
-  count it);
+  count it). With classes picked too, the same box must have one of the classes and one of the sizes, as
+  FiftyOne filters the objects (#3133);
 * ``tags``: tags of the image itself (``Apply tag…``, kept in ``tags.json``); at least one of them.
 
 :func:`facets` counts, for each group, the images per value among the images the *other* groups keep (as
 FiftyOne ``count_values`` next to its filters): picking a value of one group never hides the other values of
-that group. A classification image counts its first label only, as the distributions do.
+that group; with classes and sizes picked, the classes count the boxes of the picked sizes and the sizes the
+boxes of the picked classes. A classification image counts its first label only, as the distributions do.
 """
 
 from __future__ import annotations
@@ -68,6 +70,7 @@ class Facts:
             classes nor sizes (a suggestion is not ground truth, #1806).
         tags: Tags of the image itself. Not set by :func:`facts_of` (the memo follows the labels and the tags
             change on their own): :func:`with_tags` adds them.
+        boxes: ``(class, size key)`` of each box, so classes and sizes can be matched on the same box (#3133).
     """
 
     objects: int = 0
@@ -76,6 +79,7 @@ class Facts:
     reviewed: bool = False
     pending: int = 0
     tags: frozenset[str] = frozenset()
+    boxes: frozenset[tuple[str, str]] = frozenset()
 
     @property
     def status(self) -> str:
@@ -219,8 +223,9 @@ def facts_of(labels: Sequence[Label] | None, task: Task | None) -> Facts:
         found = found[:1]
     if task is Task.REGRESSION:
         return Facts(objects=len(found), reviewed=reviewed)
-    sizes = {size_of(lb) for lb in found}
-    return Facts(len(found), frozenset(lb.label for lb in found), frozenset(s for s in sizes if s), reviewed)
+    boxes = frozenset((lb.label, size) for lb in found if (size := size_of(lb)))
+    classes = frozenset(lb.label for lb in found)
+    return Facts(len(found), classes, frozenset(size for _, size in boxes), reviewed, boxes=boxes)
 
 
 _MEMO_SIZE = 6  # projects whose facts are kept
@@ -308,6 +313,36 @@ def _objects_keep(flt: ImageFilter, facts: Facts) -> bool:
     return (low is None or facts.objects >= low) and (high is None or facts.objects <= high)
 
 
+def sizes_looked_at(flt: ImageFilter, facts: Facts) -> frozenset[str]:
+    """The sizes the size group looks at in an image (#3133).
+
+    Args:
+        flt: The filter.
+        facts: The facts of the image.
+
+    Returns:
+        The sizes of the boxes of the picked classes, or of every box when no class is picked.
+    """
+    if not flt.classes:
+        return facts.sizes
+    return frozenset(size for name, size in facts.boxes if name in flt.classes)
+
+
+def classes_looked_at(flt: ImageFilter, facts: Facts) -> frozenset[str]:
+    """The classes the classes group looks at in an image (#3133).
+
+    Args:
+        flt: The filter.
+        facts: The facts of the image.
+
+    Returns:
+        The classes of the boxes of the picked sizes, or every class of the image when no size is picked.
+    """
+    if not flt.size:
+        return facts.classes
+    return frozenset(name for name, size in facts.boxes if size in flt.size)
+
+
 def _rejected_by(flt: ImageFilter, facts: Facts) -> list[str]:
     """The groups of :data:`GROUPS` that leave an image out.
 
@@ -316,7 +351,8 @@ def _rejected_by(flt: ImageFilter, facts: Facts) -> list[str]:
         facts: The facts of the image.
 
     Returns:
-        The names of the groups whose values the image does not match.
+        The names of the groups whose values the image does not match, each group on its own (a picked class
+        and a picked size found on different boxes is left to :func:`counted_groups`).
     """
     out = []
     if flt.annotated and facts.status != flt.annotated:
@@ -341,16 +377,21 @@ def keeps(flt: ImageFilter, facts: Facts, skip: str = "") -> bool:
         skip: A group of :data:`GROUPS` to leave out (for its facet).
 
     Returns:
-        True when every group (but ``skip``) keeps it.
+        True when every group (but ``skip``) keeps it. With classes and sizes picked, one box must match both
+        (#3133); skipping one of the two groups, the other one looks at every box again.
     """
     if skip != "annotated" and flt.annotated and facts.status != flt.annotated:
         return False
-    if skip != "classes" and flt.classes and not flt.classes & facts.classes:
-        return False
+    if skip != "classes" and flt.classes:
+        names = facts.classes if skip == "size" else classes_looked_at(flt, facts)
+        if not flt.classes & names:
+            return False
     if skip != "objects" and not _objects_keep(flt, facts):
         return False
-    if skip != "size" and flt.size and not flt.size & facts.sizes:
-        return False
+    if skip != "size" and flt.size:
+        sizes = facts.sizes if skip == "classes" else sizes_looked_at(flt, facts)
+        if not flt.size & sizes:
+            return False
     return skip == "tags" or not flt.tags or bool(flt.tags & facts.tags)
 
 
@@ -369,6 +410,28 @@ def count_bucket(objects: int) -> str:
     return COUNT_BUCKETS[-1][0]  # unreachable: the last bucket has no limit
 
 
+def counted_groups(flt: ImageFilter, facts: Facts) -> tuple[str, ...]:
+    """The groups of :data:`GROUPS` whose facets count an image.
+
+    Args:
+        flt: The filter.
+        facts: The facts of the image.
+
+    Returns:
+        Every group when the filter keeps the image; the one group that leaves it out; ``classes`` and
+        ``size`` when a picked class and a picked size are only on different boxes (#3133); none when two
+        groups leave it out.
+    """
+    if not flt.active:
+        return GROUPS
+    rejected = _rejected_by(flt, facts)
+    if not rejected and flt.classes and flt.size and not flt.classes & classes_looked_at(flt, facts):
+        return ("classes", "size")
+    if len(rejected) > 1:
+        return ()
+    return tuple(rejected) or GROUPS
+
+
 def facets(
     flt: ImageFilter, facts: Mapping[str, Facts], ids: Iterable[str], classes: Sequence[str] = ()
 ) -> dict[str, dict[str, int]]:
@@ -382,7 +445,9 @@ def facets(
 
     Returns:
         ``{"annotated": {"yes", "no", "pre"}, "classes": {name: images}, "objects": {bucket: images},
-        "size": {key: images}, "tags": {tag: images}}`` (``tags`` lists only the tags some image has).
+        "size": {key: images}, "tags": {tag: images}}`` (``tags`` lists only the tags some image has). With
+        classes picked, ``size`` counts the boxes of those classes; with sizes picked, ``classes`` counts the
+        boxes of those sizes (#3133).
     """
     out: dict[str, Counter[str]] = {
         "annotated": Counter(dict.fromkeys(ANNOTATED, 0)),
@@ -396,22 +461,19 @@ def facets(
     by_tag = out["tags"]
     for image_id in ids:
         fact = facts.get(image_id, empty)
-        rejected = _rejected_by(flt, fact) if flt.active else []
-        if len(rejected) > 1:  # left out by two groups: no facet counts it
-            continue
-        skip = rejected[0] if rejected else ""  # left out by one group: only that group's facet counts it
-        if skip in ("", "annotated"):
+        counted = counted_groups(flt, fact)  # left out by one group: only that group's facet counts it
+        if "annotated" in counted:
             annotated[fact.status] += 1
-        if skip in ("", "classes"):
-            for name in fact.classes:
+        if "classes" in counted:
+            for name in classes_looked_at(flt, fact):
                 by_class[name] += 1
-        if skip in ("", "objects"):
+        if "objects" in counted:
             if fact.objects or fact.reviewed:  # an image not annotated yet is in no bucket (#1680)
                 by_count[count_bucket(fact.objects)] += 1
-        if skip in ("", "size"):
-            for key in fact.sizes:
+        if "size" in counted:
+            for key in sizes_looked_at(flt, fact):
                 by_size[key] += 1
-        if skip in ("", "tags"):
+        if "tags" in counted:
             for tag in fact.tags:
                 by_tag[tag] += 1
     return {group: dict(counts) for group, counts in out.items()}

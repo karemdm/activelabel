@@ -2554,6 +2554,7 @@
   "gal.issue": "With a curation issue",
   "gal.classes": "Classes",
   "gal.size": "Object size",
+  "gal.size_of_classes": "Objects of the selected classes",
   "gal.objects": "Objects per image",
   "gal.objects_any": "Any number",
   "gal.objects_0": "No object",

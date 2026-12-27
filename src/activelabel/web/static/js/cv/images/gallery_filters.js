@@ -218,7 +218,7 @@ function tagGroup(filters) {
  * @param {string} title The title.
  * @param {boolean} inUse Whether a value of the group is in use (shows Clear).
  * @param {() => void} clear Clears the group.
- * @param {HTMLElement[]} options The options.
+ * @param {(HTMLElement|null)[]} options The options (a null one is left out).
  * @returns {HTMLElement} The group.
  */
 function group(id, title, inUse, clear, options) {
@@ -376,7 +376,8 @@ function draw(filters) {
     tagGroup(filters),
     boxes
       ? group('gf-h-size', t('gal.size'), filters.f.size.length > 0, () => change(filters, { ...filters.f, size: [] }),
-        SIZES.map((v) => option({ type: 'checkbox', name: 'gf-size', id: `gf-size-${v}`, checked: filters.f.size.includes(v), label: t(SIZE_LABEL[v]), count: counted(filters, 'size', v), onchange: (on) => change(filters, toggled(filters.f, 'size', v, on)) })))
+        [filters.f.classes.length ? el('p', { class: 'gf-note muted', id: 'gf-size-scope' }, t('gal.size_of_classes')) : null,   // the same object has the class and the size (#3133)
+          ...SIZES.map((v) => option({ type: 'checkbox', name: 'gf-size', id: `gf-size-${v}`, checked: filters.f.size.includes(v), label: t(SIZE_LABEL[v]), count: counted(filters, 'size', v), onchange: (on) => change(filters, toggled(filters.f, 'size', v, on)) }))])
       : null,
     boxes
       ? group('gf-h-objects', t('gal.objects'), filters.f.objects != null, () => change(filters, { ...filters.f, objects: null }), [
