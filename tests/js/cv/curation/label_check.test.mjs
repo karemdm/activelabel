@@ -259,3 +259,29 @@ test('a model that cannot predict here is listed disabled with the reason and do
     block.node.remove();
   });
 });
+
+test('a label kept in the list is counted at once in the summary of the check and in the counts of the step', async () => {
+  setMessages({ 'lc.summary_one': '{n} image checked, {found} suspicious', 'lc.summary_other': '{n} images checked, {found} suspicious', 'lcs.keep': 'Keep', 'lcs.kept': '{name}: kept', 'bulk.undo': 'Undo' }, 'en');
+  let suspects = 2;
+  let changes = 0;
+  const routes = {
+    [`GET ${BASE}/models`]: { models: [{ number: 1 }] },
+    [`GET ${BASE}/curation/mistakenness`]: () => ({ status: 'done', model: 1, checked: 3, suspects }),
+    [`GET ${BASE}/curation/mistakenness/out-of-fold`]: { available: false, folds: 0, models: {} },
+    [`GET ${BASE}/curation/mistakenness/suspects`]: () => ({ items: [{ id: 'a', name: 'a.jpg', labels: ['rose'], score: 0.9 }], total: suspects, all: suspects, classes: {}, kept: 2 - suspects }),
+    [`POST ${BASE}/curation/mistakenness/keep`]: () => { suspects -= 1; return { kept: 1 }; },
+  };
+  await withServer(routes, async () => {
+    const block = labelCheckBlock({ projectId: 4, task: () => 'classification', classification: () => true, onChange: () => { changes += 1; } });
+    document.body.append(block.node);
+    await block.load();
+    await wait();
+    assert.match(block.node.textContent, /3 images checked, 2 suspicious/);
+    block.node.querySelector('[data-act="keep"]').click();
+    await wait();
+    await wait();
+    assert.match(block.node.textContent, /3 images checked, 1 suspicious/);
+    assert.ok(changes >= 1);
+    block.node.remove();
+  });
+});
