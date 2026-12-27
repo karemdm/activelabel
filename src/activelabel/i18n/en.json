@@ -3859,7 +3859,7 @@
   "uniq.below_label": "Only images with uniqueness below",
   "uniq.below_apply": "Filter",
   "uniq.below_clear": "Show all",
-  "uniq.below_help": "A value from 0 to 1, relative to the project: the closer to 0, the more the image is surrounded by similar images.",
+  "uniq.below_help": "Shows only the images whose score is below this value (from 0 to 1).",
   "uniq.below_invalid": "Type a number from 0 to 1.",
   "uniq.value": "Uniqueness {value}",
   "uniq.value_help": "From 0 to 1, relative to the project: low when its 3 most similar images are close; 1 is the most isolated image.",

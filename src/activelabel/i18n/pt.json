@@ -3859,7 +3859,7 @@
   "uniq.below_label": "Só imagens com unicidade abaixo de",
   "uniq.below_apply": "Filtrar",
   "uniq.below_clear": "Mostrar todas",
-  "uniq.below_help": "Um valor de 0 a 1, relativo ao projeto: quanto mais perto de 0, mais a imagem está cercada de imagens parecidas.",
+  "uniq.below_help": "Mostra só as imagens com nota abaixo deste valor (de 0 a 1).",
   "uniq.below_invalid": "Digite um número de 0 a 1.",
   "uniq.value": "Unicidade {value}",
   "uniq.value_help": "De 0 a 1, relativo ao projeto: baixa quando as 3 imagens mais parecidas estão perto; 1 é a imagem mais isolada.",
