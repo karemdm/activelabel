@@ -79,3 +79,26 @@ test('a page opened on the address of a section marks that section in the subnav
     assert.equal(panel.node.querySelector('.subnav-link[aria-current]').getAttribute('href'), '#settings/storage');
   } finally { globalThis.fetch = real; window.history.replaceState(null, '', '#'); }
 });
+
+test('the address moving to another section while the settings are shown scrolls to it and marks it (follow)', async () => {
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ loaded: false }) });
+  const scrolled = [];
+  try {
+    window.history.replaceState(null, '', '#settings/general');
+    window.Element.prototype.scrollIntoView = function scroll() { scrolled.push(this.id); };
+    const ctx = { project: { id: 1, name: 'P', description: '', task: 'detection', capabilities: CAPABILITIES.detection, classes: ['a'], class_colors: {} }, panels: {}, links: [], watchers: [], openSettings: () => {} };
+    const panel = settingsPanel({ ctx, projectId: 1, kindActive: () => false, jobStarted: async () => {}, refreshProject: async () => true });
+    panel.node.hidden = false;
+    document.body.replaceChildren(panel.node);
+    await panel.mount();
+    scrolled.length = 0;
+    window.history.replaceState(null, '', '#settings/attributes');
+    panel.follow();
+    assert.deepEqual(scrolled, ['settings/attributes']);
+    assert.equal(panel.node.querySelector('.subnav-link[aria-current]').getAttribute('href'), '#settings/attributes');
+    window.history.replaceState(null, '', '#settings/nowhere');
+    panel.follow();
+    assert.equal(scrolled.length, 1, 'an address that names no section moves nothing');
+  } finally { globalThis.fetch = real; window.history.replaceState(null, '', '#'); }
+});

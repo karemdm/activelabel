@@ -112,7 +112,7 @@ test('#1890: a project with many classes shows the first page, says how many, an
 
 test('#2530 targets: a regression project edits its targets like classes, with no colour and no Merge, and a removal in use asks first', async () => {
   setMessages({ 'ps.targets_heading_one': '{n} target', 'ps.targets_heading_other': '{n} targets', 'ps.new_target': 'New target', 'ps.targets_title': 'Targets', 'ps.target_name_of': 'Target {name}',
-    'targets.in_use_title_one': 'Delete the target?', 'targets.in_use_text_one': 'Values: {list}', 'targets.in_use_remove_one': 'Delete the target and its values', 'classes.in_use_item_one': '{name} ({n} image; {labels})', 'classes.in_use_item_other': '{name} ({n} images; {labels})', 'ps.merge': 'Merge', 'ps.delete': 'Delete', 'common.cancel': 'Cancel' }, 'en');
+    'targets.in_use_title_one': 'Delete the target?', 'targets.in_use_text_one': 'Values: {list}', 'targets.in_use_remove_one': 'Delete the target and its values', 'classes.in_use_item_one': '{name} ({n} image; {labels})', 'classes.in_use_item_other': '{name} ({n} images; {labels})', 'ps.merge': 'Merge', 'ps.delete': 'Delete', 'ps.delete_named': 'Delete {name}', 'ps.target_exists': 'Target {name} exists', 'common.cancel': 'Cancel' }, 'en');
   const sent = [];
   const real = globalThis.fetch;
   globalThis.fetch = async (url, init = {}) => {
@@ -133,8 +133,14 @@ test('#2530 targets: a regression project edits its targets like classes, with n
     assert.equal(section.node.querySelector('#ps-new-class').placeholder, 'New target');
     assert.equal(section.node.querySelector('.ps-col-color .ps-color, .ps-col-color button, .ps-col-color input'), null, 'no colour for a target');
     assert.equal(section.node.querySelector('.ps-name-input').getAttribute('aria-label'), 'Target age');
-    section.node.querySelector('.ps-col-menu button').click();
-    assert.equal([...document.querySelectorAll('.menu [role="menuitem"], .menu button')].some((b) => b.textContent === 'Merge'), false);
+    const del = section.node.querySelector('.ps-col-menu button');
+    assert.equal(del.getAttribute('aria-label'), 'Delete age', 'a target has one action: its own delete button, not a menu with one entry');
+    assert.equal(del.getAttribute('aria-haspopup'), null);
+    assert.equal(document.querySelectorAll('.menu').length, 0);
+    section.node.querySelector('#ps-new-class').value = 'AGE';
+    section.node.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+    await settle();
+    assert.equal(section.node.querySelector('.field-error').textContent, 'Target age exists', 'a target says target, not class');
     section.node.querySelector('#ps-new-class').value = 'weight';
     section.node.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
     await settle();
@@ -143,7 +149,7 @@ test('#2530 targets: a regression project edits its targets like classes, with n
 });
 
 test('after a target is removed the keyboard goes to the row that took its place, not to the page', async () => {
-  setMessages({ 'ps.targets_heading_one': '{n} target', 'ps.targets_heading_other': '{n} targets', 'ps.new_target': 'New target', 'ps.targets_title': 'Targets', 'ps.target_name_of': 'Target {name}', 'ps.delete': 'Delete' }, 'en');
+  setMessages({ 'ps.targets_heading_one': '{n} target', 'ps.targets_heading_other': '{n} targets', 'ps.new_target': 'New target', 'ps.targets_title': 'Targets', 'ps.target_name_of': 'Target {name}', 'ps.delete': 'Delete', 'ps.delete_named': 'Delete {name}' }, 'en');
   const real = globalThis.fetch;
   globalThis.fetch = async (url, init = {}) => {
     const body = (init.method || 'GET') === 'PATCH' ? JSON.parse(init.body) : null;
@@ -155,7 +161,6 @@ test('after a target is removed the keyboard goes to the row that took its place
     document.body.replaceChildren(section.node);
     await section.load();
     section.node.querySelector('tr[data-class="height"] .ps-col-menu button').click();
-    [...document.querySelectorAll('.menu button, .menu [role="menuitem"]')].find((b) => b.textContent === 'Delete').click();
     await settle();
     assert.deepEqual(ctx.project.classes, ['age', 'weight']);
     assert.equal(document.activeElement.closest('tr').dataset.class, 'weight');

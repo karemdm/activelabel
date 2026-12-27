@@ -232,6 +232,18 @@ test('fieldError marks the field and keeps its own description until the field c
   box.remove();
 });
 
+test('fieldError scrolls its message into view, so a bar stuck to the bottom of the page does not hide it', () => {
+  const box = document.createElement('div');
+  box.innerHTML = '<input id="fs">';
+  document.body.appendChild(box);
+  const seen = [];
+  window.HTMLElement.prototype.scrollIntoView = function scroll(options) { seen.push([this.id, options.block]); };
+  try {
+    fieldError(box.querySelector('#fs'), 'fs-error').show('Bad value');
+    assert.deepEqual(seen, [['fs-error', 'nearest']]);
+  } finally { delete window.HTMLElement.prototype.scrollIntoView; box.remove(); }
+});
+
 test('#2201: the class names in the chips and in the list of classes are marked as the person\'s', () => {
   setMessages({ 'field.classes': 'Classes', 'common.remove': 'Remove {name}' }, 'en');
   const chips = chipsInput('c-mark', ['Save', 'Images']);

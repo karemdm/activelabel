@@ -48,7 +48,7 @@ const MAKERS = {
 /**
  * The settings panel. `page` gives ctx and refreshProject; it mounts and redraws like a step.
  * @param {any} page The page object.
- * @returns {{node: HTMLElement, mounted: boolean, pending: () => boolean, mount: () => Promise<void>, show: () => void, refresh: () => void}} The panel; `pending` says whether something is typed and not saved (leaving the page asks first).
+ * @returns {{node: HTMLElement, mounted: boolean, pending: () => boolean, mount: () => Promise<void>, follow: () => void, show: () => void, refresh: () => void}} The panel; `pending` says whether something is typed and not saved (leaving the page asks first); `follow` goes to the section the address names.
  */
 export function settingsPanel(page) {
   const node = el('div', { class: 'ps-page settings-layout', hidden: true });
@@ -72,6 +72,11 @@ export function settingsPanel(page) {
     }
     syncBar();
   });
+  /** The section the address names (`#settings/storage`), or null. */
+  const addressSection = () => {
+    const target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    return target && target.classList.contains('ps-section') ? target : null;
+  };
   let shown = '';   // the sections drawn: a change of type (regression has no classes) draws the page again
   const build = () => {
     const names = sectionsOf(page.ctx.project);
@@ -91,11 +96,17 @@ export function settingsPanel(page) {
       const loading = Object.values(parts).filter((part) => part.load).map((part) => part.load());
       if (location.hash === `#${sectionId('integrity')}`) parts.integrity.run();   // the old address of the check (#images/integrity) lands here and checks
       await Promise.all(loading);
-      const target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
-      const opened = target && target.classList.contains('ps-section') ? target : null;
+      const opened = addressSection();
       if (opened) opened.scrollIntoView({ block: 'start' });
       if (opened && spy) { holdSection(document.body, opened, spy); spy.pick(opened.id); }   // the section of the address keeps the mark while the page below fills in
       else if (spy) spy.update();   // the panel is shown only now: its sections had no place before
+    },
+    /** The address moved to another section while the settings are shown (a link, Back, Forward): go to it and mark it. */
+    follow() {
+      const opened = addressSection();
+      if (!opened || !spy) return;
+      opened.scrollIntoView({ block: 'start' });
+      spy.pick(opened.id);   // as a click on its link: a short section keeps the mark while the next title is already above the line (#2105)
     },
     show() {
       if (!Object.keys(parts).length) return;

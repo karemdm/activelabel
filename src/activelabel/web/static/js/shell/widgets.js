@@ -33,6 +33,7 @@ export function fieldError(field, id, anchor = field) {
       note.textContent = message;
       note.hidden = false;
       field.focus();
+      if (note.scrollIntoView) note.scrollIntoView({ block: 'nearest' });   // the message sits under the field: a bar stuck to the bottom of the page must not cover it
     },
     clear,
   };

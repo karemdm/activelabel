@@ -74,3 +74,14 @@ test('another step shows that step', async () => {
   await followHash(view);
   assert.deepEqual(view.moves, ['tab:rounds', 'step:annotations:address']);
 });
+
+test('the address moving to another section of the settings (a link, Back) goes to that section', async () => {
+  document.body.innerHTML = '';
+  const view = page('settings');
+  const followed = [];
+  /** @type {any} */ (view.ctx).panels = { settings: { follow: () => followed.push(location.hash) } };
+  location.hash = '#settings/attributes';
+  await followHash(view);
+  assert.deepEqual(followed, ['#settings/attributes']);
+  assert.deepEqual(view.moves, [], 'the step stays: only the section changes');
+});
