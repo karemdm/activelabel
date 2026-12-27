@@ -42,9 +42,9 @@ import { queuedText } from '../../shell/queued.js';
  * @property {() => number|null} [task] The task whose map is shown (null: every image).
  * @property {() => string} [scope] The scope in use.
  * @property {(scope: string) => void} [onScope] What a pick on the map does.
- * @property {(scope: string) => void} [onView] What "View the N images" of the summary does.
+ * @property {(scope: string) => void} [onView] What "View images (N)" of the selection bar does for a scope.
  * @property {(image: Record<string, any>) => void} [onOpen] What a click on the typical image does.
- * @property {(opts: Record<string, any>) => HTMLElement} [actions] The "Actions" menu of the summary.
+ * @property {(opts: Record<string, any>) => HTMLElement} [actions] The "Actions" menu of the selection bar (#2998).
  * @property {(scope: string, name: string) => void} [onCheck] Checks the labels of a scope.
  * @property {(ids: string[]) => void} [onSelection] Shows the selected images.
  * @property {(n: number) => void} [onMapSelection] Says how many images are picked on the map (#1739).
@@ -179,8 +179,9 @@ export function noiseCount(points) {
  * The similarity block. `page` gives {projectId, ctx, jobStarted, onMap, tools, scope, onScope, onView, onOpen,
  * actions}:
  * `tools` is a bar the step puts above the map (the scope of the map, #1288), `scope()` the scope in use,
- * `onScope(scope)` what a pick on the map does (#1289), `onView(scope)` what "View the N images" of the summary does
- * and `onOpen(image)` what a click on its typical image does, `actions` the "Actions" menu of the summary (#1291);
+ * `onScope(scope)` what a pick on the map does (#1289), `onView(scope)` what "View images (N)" of the selection bar
+ * does for a scope and `onOpen(image)` what a click on the typical image of the summary does, `actions` the "Actions"
+ * menu of the selection bar (#1291, #2998);
  * `onMap({ready, noise, model, version, total, clusters})` (`version`: when the map was made)
  * tells the step whether a map exists, how many images have no group, which model made it, how many images the map
  * has and its clusters (`{group, size}`). Returns {node, load, ready,
@@ -231,7 +232,7 @@ export function similarityBlock(page) {
  * @param {SimilarityBlock} block The block.
  */
 function mountBlock(block) {
-  block.summary = summaryPanel({ projectId: block.projectId, task: () => taskOf(block), onView: (scope) => block.page.onView?.(scope), onViewIds: (ids) => block.page.onSelection?.(ids), onOpen: (image) => block.page.onOpen?.(image), actions: block.page.actions, onCheck: block.page.onCheck });
+  block.summary = summaryPanel({ projectId: block.projectId, task: () => taskOf(block), onOpen: (image) => block.page.onOpen?.(image), onCheck: block.page.onCheck });
   block.picker = mapPicker({
     canvas: block.canvas, points: block.mapPointsFn, info: () => infoOf(block), scope: () => scopeOf(block),
     onPick: (scope) => { followRow(block, scope); pick(block, scope); }, draw: () => showMap(block),

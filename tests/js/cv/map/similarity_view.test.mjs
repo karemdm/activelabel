@@ -7,7 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { ALL } = await import('../../../../src/activelabel/web/static/js/cv/map/cluster_scope.js');
-const { clearSelection, hasMap, liveSelection, mapPoints, pick, scopeOf, selectIds } = await import('../../../../src/activelabel/web/static/js/cv/map/similarity_view.js');
+const { clearSelection, hasMap, liveSelection, mapPoints, pick, scopeIds, scopeOf, selectIds } = await import('../../../../src/activelabel/web/static/js/cv/map/similarity_view.js');
 
 /** A block with only what the view functions read; the map is not drawn (no points), so nothing needs a canvas. */
 function blockWith(over = {}) {
@@ -31,6 +31,21 @@ test('liveSelection drops a selection made by a cluster when the scope is anothe
   assert.equal(liveSelection(block), null);
   const kept = blockWith({ sel: { ids: new Set(['a']), polygon: null, scope: null } });
   assert.equal(liveSelection(kept).ids.size, 1);
+});
+
+test('#2998: with nothing picked by a box or a lasso, the images of the scope in use are the selection', () => {
+  const points = { ids: ['a', 'b', 'c', 'd'], xy: [[0, 0], [1, 1], [2, 2], [3, 3]], group: [0, 1, 1, -1] };
+  const drawn = [{ id: 'g1', name: 'Night', size: 3, ids: ['a', 'd', 'gone'] }];
+  const block = (scope) => blockWith({ map: { points }, drawn, page: { scope: () => scope } });
+  assert.deepEqual(scopeIds(block('cluster:1'), 'cluster:1'), ['b', 'c']);
+  assert.deepEqual(scopeIds(block('none'), 'none'), ['d']);
+  assert.deepEqual(scopeIds(block('group:g1'), 'group:g1'), ['a', 'd'], 'only the images on the map');
+  const ofGroup = block('group:g1');
+  const sel = liveSelection(ofGroup);
+  assert.deepEqual([...sel.ids], ['a', 'd']);
+  assert.equal(sel.scope, 'group:g1');
+  assert.equal(liveSelection(ofGroup), sel, 'the same selection while the scope holds: the bar is not built again');
+  assert.equal(liveSelection(block(ALL)), null);
 });
 
 test('selectIds keeps only the images the map has and says how many', () => {

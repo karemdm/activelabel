@@ -12,7 +12,7 @@ const { boxPolygon, idsInBox, idsInScope, idsOfCluster, keysHint, selectionBar, 
 setMessages({
   'sel.box_hint': 'Drag a box over the points', 'groups.draw_keys': 'Click to add a corner; Enter finishes',
   'groups.select': 'Select', 'sel.pan': 'Pan', 'sel.box': 'Box', 'groups.draw': 'Lasso', 'groups.mode': 'Map mode', 'sel.bar': 'Selection', 'sel.clear': 'Clear',
-  'sel.clear_key': 'Clear (Esc)', 'sel.count_one': '{n} selected', 'sel.count_other': '{n} selected', 'sel.view': 'View images', 'sel.save': 'Save as group', 'sel.annotate_one': 'Annotate {n}', 'sel.annotate_other': 'Annotate {n}',
+  'sel.clear_key': 'Clear (Esc)', 'sel.count_one': '{n} selected', 'sel.count_other': '{n} selected', 'sel.view_one': 'View images ({n})', 'sel.view_other': 'View images ({n})', 'sel.save': 'Save as group', 'sel.annotate_one': 'Annotate {n}', 'sel.annotate_other': 'Annotate {n}',
 }, 'en');
 
 const POINTS = { ids: ['a', 'b', 'c', 'd'], xy: [[0.3, 0.3], [0.5, 0.5], [0.9, 0.9], [0.1, 0.5]], group: [0, 0, 1, -1] };
@@ -58,6 +58,7 @@ test('#1406: the bar counts the images and offers clear, view and save (no save 
   const on = { clear: () => calls.push('clear'), view: () => calls.push('view'), save: () => calls.push('save') };
   const bar = selectionBar(12, on, null);
   assert.equal(bar.querySelector('#sim-sel-count').textContent, '12 selected');
+  assert.equal(bar.querySelector('#sim-sel-view').textContent, 'View images (12)', 'one name, with the count (#2998)');
   for (const id of ['clear', 'view', 'save']) bar.querySelector(`#sim-sel-${id}`).click();
   assert.deepEqual(calls, ['clear', 'view', 'save']);
   assert.equal(selectionBar(3, { ...on, save: null }, null).querySelector('#sim-sel-save'), null);
