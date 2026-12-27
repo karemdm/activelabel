@@ -230,6 +230,12 @@ def test_api_validation_and_cancel(pre):
     )
 
 
+def _job_of(state, number):
+    """The job record of a pre-annotation run."""
+    jobs = [j for j in state.job_records() if j["kind"] == "preannotate"]
+    return next(j for j in jobs if j["params"].get("number") == number)
+
+
 def test_a_cancelled_run_keeps_the_predictions_it_made(pre):
     """#1810: the labels are written in chunks, and a cancel writes the chunk that was waiting."""
     client, state, runner, empty = pre
@@ -242,6 +248,8 @@ def test_a_cancelled_run_keeps_the_predictions_it_made(pre):
     run = store.get(n)
     assert run["status"] == "cancelled" and run["counts"]["empty"] == 1  # the first image: nothing found
     assert run["counts"]["images"] == 0 and run["counts"]["max_detections"] is None
+    # #3098: the job ends canceled too, so Activity does not list the run as done
+    assert wait_for(lambda: _job_of(state, n)["status"] == "cancelled")
 
 
 def test_review_fixes(pre):
@@ -395,6 +403,9 @@ def test_nothing_is_written_when_the_project_changed_during_the_run(pre, monkeyp
     assert run["status"] == "failed" and "nothing was written" in run["error"]
     assert run["error_code"] == "preannotation_project_changed"
     assert not [i for i in load_annotations(state.store.dir(1)).images if i in empty]
+    # #3098: the job fails too, with the text of the run
+    job = wait_for(lambda: (j := _job_of(state, run["number"]))["status"] == "failed" and j)
+    assert "nothing was written" in job["error"]
 
 
 def _finished(client, number):
