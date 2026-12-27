@@ -47,11 +47,11 @@ test('without coverage the order of coverage is the one of size and the list is 
   assert.deepEqual(CHOICES, copy);
 });
 
-test('a row shows the badge only for a cluster with no annotation, and the bar with the percentage', () => {
+test('a row shows the badge for a cluster with no annotation, else the bar with the percentage', () => {
   const [badge, meter] = coverageCells(STATS.get(1));
   assert.equal(badge.textContent, 'no annotation');
-  assert.equal(meter.querySelector('.sim-cov-pct').textContent, '0%');
-  assert.equal(meter.querySelector('.sim-cov-fill').style.width, '0%');
+  assert.equal(badge.title, '0 of 30 images annotated');
+  assert.equal(meter, null);   // "0%" would repeat the badge and widen the row past a narrow column
   const [none, half] = coverageCells(STATS.get(0));
   assert.equal(none, null);
   assert.equal(half.querySelector('.sim-cov-pct').textContent, '50%');

@@ -255,6 +255,6 @@ test('#1740: a row shows the dominant class; the coverage only while the cluster
   assert.equal(same.querySelector('.sim-row-top').textContent, 'rose100%');
   assert.equal(same.querySelector('.sim-cov'), null, 'every cluster is 100% annotated: not repeated on each row');
   const differ = clusterList({ ...o, stats: new Map([stat(0, 3, { name: 'rose', share: 1 }), stat(-1, 0, null)]) });
-  assert.equal(differ.querySelectorAll('.sim-cov').length, 2);
+  assert.equal(differ.querySelectorAll('.sim-cov').length, 1, 'the cluster without annotation shows its badge, not a 0% bar');
   assert.equal(differ.querySelectorAll('.sim-row-none').length, 1);
 });
