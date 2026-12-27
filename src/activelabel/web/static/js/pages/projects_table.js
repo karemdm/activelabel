@@ -36,14 +36,16 @@ function classSquare(p, name) {
 
 /**
  * The classes of a row: up to DOTS_SHOWN color dots (each with its name as the tooltip) and the total in a pill whose
- * tooltip lists every name. A regression project has targets, not classes, so its cell is a dash.
+ * tooltip lists every name. A regression project has targets, not classes: its cell says how many ("2 targets", the
+ * names as the tooltip, like the card), and a project with neither has a dash.
  * @param {{task: string, classes?: string[], class_count?: number, class_colors?: Record<string, string>}} p The project.
  * @returns {HTMLElement|string} The cell.
  */
 export function classesCell(p) {
   const names = p.classes || [];
   const total = p.class_count ?? names.length;   // the list gives the first classes and how many there are
-  if (can(p, 'numeric_targets') || !total) return '—';
+  if (!total) return '—';
+  if (can(p, 'numeric_targets')) return el('span', { class: 'pt-targets', title: names.join(', ') }, tn('ps.targets_heading', total));
   const dots = names.slice(0, DOTS_SHOWN).map((name) => {
     const dot = classSquare(p, name);
     dot.setAttribute('title', name);
