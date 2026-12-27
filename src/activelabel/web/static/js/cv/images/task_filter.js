@@ -36,8 +36,12 @@ export function filterFromUrl(search) {
   return task == null ? null : { task, job: whole(params.get('job')) };
 }
 
-/** The task of this id among the ones the step has read (the chosen one, or one of the table's page).
- *  @param {ImagesStep} step */
+/**
+ * The task of this id among the ones the step has read (the chosen one, or one of the table's page).
+ * @param {ImagesStep} step
+ * @param {number|null|undefined} id The task id.
+ * @returns {Record<string, any>|undefined} The task, or undefined when the step has not read it.
+ */
 export function taskById(step, id) {
   if (id == null) return undefined;
   if (step.chosenTask && step.chosenTask.id === id) return step.chosenTask;
@@ -49,10 +53,20 @@ function focusTasks(step) {
   const button = document.getElementById('filter-task-btn');
   if (button && !step.taskTabs.hidden) button.focus(); else step.gridTitle.focus();
 }
-/** Filters the gallery by a task or job (and a dataset part); `reveal` shows the gallery and goes to it. `task` and
- *  `job` are ids; `taskItem` and `jobItem` the ones a picker gave, when it gave them; `load` false leaves the grid to
- *  the caller (the page opening reads it once, on the page its address names).
- *  @param {ImagesStep} step */
+/**
+ * Filters the gallery by a task or job (and a dataset part); `reveal` shows the gallery and goes to it. `task` and
+ * `job` are ids; `taskItem` and `jobItem` the ones a picker gave, when it gave them; `load` false leaves the grid to
+ * the caller (the page opening reads it once, on the page its address names).
+ * @param {ImagesStep} step
+ * @param {number|null} task The task id, or null for every task.
+ * @param {number|null} job The job number inside the task, or null for every job.
+ * @param {object} [options] What else to do.
+ * @param {boolean} [options.reveal] Whether to show the gallery and move the focus to it.
+ * @param {{n: number, fold?: number|null, part?: string}|null} [options.dataset] The dataset version and part (or fold) to filter by.
+ * @param {Record<string, any>|null} [options.taskItem] The task a picker gave.
+ * @param {Record<string, any>|null} [options.jobItem] The job a picker gave.
+ * @param {boolean} [options.load] Whether to read the grid again.
+ */
 export function setFilter(step, task, job, { reveal = false, dataset = null, taskItem = null, jobItem = null, load = true } = {}) {
   step.filter = { task, job, dataset };
   filterToUrl(task, job);
@@ -67,8 +81,12 @@ export function setFilter(step, task, job, { reveal = false, dataset = null, tas
     step.gridTitle.focus({ preventScroll: true });
   }
 }
-/** Reads the chosen task when the step did not have it (another page of the table, a link): its name and jobs.
- *  @param {ImagesStep} step */
+/**
+ * Reads the chosen task when the step did not have it (another page of the table, a link): its name and jobs.
+ * @param {ImagesStep} step
+ * @param {number} id The task id.
+ * @returns {Promise<void>} Settles when the task was read and the filter drawn.
+ */
 async function resolveTask(step, id) {
   try {
     const [found] = await tasksById(step.projectId, [id]);
@@ -77,8 +95,11 @@ async function resolveTask(step, id) {
     drawFilter(step);
   } catch { /* the picker shows the task by its id until the list is read again */ }
 }
-/** The two pickers of the step, made once.
- *  @param {ImagesStep} step */
+/**
+ * The two pickers of the step, made once.
+ * @param {ImagesStep} step
+ * @returns {{tasks: *, jobs: *}} The task picker and the job picker.
+ */
 function pickers(step) {
   if (!step.taskPicker) {
     step.taskPicker = taskPicker({ projectId: step.projectId, id: 'filter-task', allText: t('tasks.filter_all_tasks'),
@@ -89,7 +110,15 @@ function pickers(step) {
   return { tasks: step.taskPicker, jobs: step.jobPicker };
 }
 
-/** A chip that clears part of the filter. */
+/**
+ * A chip that clears part of the filter.
+ * @param {string} id The id of the chip.
+ * @param {string} text The text of the chip.
+ * @param {string} clearId The id of its button.
+ * @param {string} clearLabel The label of its button.
+ * @param {() => void} onClear Called when the button is pressed.
+ * @returns {HTMLElement} The chip.
+ */
 function chip(id, text, clearId, clearLabel, onClear) {
   return el('span', { class: 'chip filter-chip', role: 'status', id },
     text, el('button', { type: 'button', class: 'chip-x', id: clearId, 'aria-label': clearLabel, title: clearLabel, onclick: onClear }, icon('close', 14)));

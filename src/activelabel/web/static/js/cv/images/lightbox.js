@@ -42,8 +42,15 @@ let lightbox = null;  // one lightbox dialog, reused
  * @property {*} zoom The zoom of the image shown (zoom.js); null until it is drawn.
  */
 
-/** The position the lightbox says ("9 of 105"): `items` is one page of the grid, which starts at `offset` among
- *  `total` images (all of them when `total` is not given). */
+/**
+ * The position the lightbox says ("9 of 105"): `items` is one page of the grid, which starts at `offset` among
+ * `total` images (all of them when `total` is not given).
+ * @param {number} offset Images before this page.
+ * @param {number} index The index in the page.
+ * @param {number} count Images in the page.
+ * @param {number|null} [total] Images in all.
+ * @returns {{n: number, total: number}} The number of the image (from 1) and the total.
+ */
 export const lightboxPosition = (offset, index, count, total = null) => ({ n: (offset || 0) + index + 1, total: total ?? count });
 /**
  * The position of the image in the lightbox, as the text of its two numbers.
@@ -149,22 +156,36 @@ function bindDialog(state) {
   };
 }
 
-/** @param {LightboxState} state */
+/**
+ * @param {LightboxState} state
+ * @returns {boolean} Whether the image shown is the first one of the filter.
+ */
 function atStart(state) {
   return state.i === 0 && (!state.fetchPage || state.start === 0);
 }
-/** @param {LightboxState} state */
+/**
+ * @param {LightboxState} state
+ * @returns {boolean} Whether the image shown is the last one of the filter.
+ */
 function atEnd(state) {
   return state.i >= state.items.length - 1 && (!state.fetchPage || state.start + state.items.length >= state.count);
 }
-/** Moves one image; past the end of the page it reads the neighbor page of the same filter (#851).
- *  @param {LightboxState} state */
+/**
+ * Moves one image; past the end of the page it reads the neighbor page of the same filter (#851).
+ * @param {LightboxState} state
+ * @param {number} step 1 for the next image, -1 for the previous one.
+ * @returns {Promise<void>} Settles when the move is done.
+ */
 function go(state, step) {
   const next = state.i + step;
   if (next >= 0 && next < state.items.length) { state.i = next; draw(state, step < 0 ? 'prev' : 'next'); return Promise.resolve(); }
   return state.fetchPage && !state.turning ? turn(state, step) : Promise.resolve();
 }
-/** @param {LightboxState} state */
+/**
+ * Reads the neighbor page of the filter and shows its first (or last) image.
+ * @param {LightboxState} state
+ * @param {number} step 1 for the next page, -1 for the previous one.
+ */
 async function turn(state, step) {
   const pageSize = state.size || state.items.length;
   const from = step > 0 ? state.start + state.items.length : Math.max(0, state.start - pageSize);
@@ -180,8 +201,11 @@ async function turn(state, step) {
     draw(state, step < 0 ? 'prev' : 'next');
   } catch (err) { toastError(err); } finally { state.turning = false; }
 }
-/** Leaves the image out of the project, or brings it back (the same calls as the Curation toolbar).
- *  @param {LightboxState} state */
+/**
+ * Leaves the image out of the project, or brings it back (the same calls as the Curation toolbar).
+ * @param {LightboxState} state
+ * @param {*} img The image shown.
+ */
 async function toggleExclusion(state, img) {
   const out = img.status !== 'excluded';
   try {
@@ -192,11 +216,12 @@ async function toggleExclusion(state, img) {
     state.changed();
   } catch (err) { toastError(err); }
 }
-/** The actions the step that opened the window offers on the image shown (none: no line).
- *  @param {LightboxState} state The state of the window.
- *  @param {*} img The image shown.
- *  @returns {HTMLElement|null} The line of buttons, or null. */
-/** @param {LightboxState} state */
+/**
+ * The actions the step that opened the window offers on the image shown (none: no line).
+ * @param {LightboxState} state The state of the window.
+ * @param {*} img The image shown.
+ * @returns {HTMLElement|null} The line of buttons, or null.
+ */
 function actionsOf(state, img) {
   const canAnnotate = state.annotate && img.status !== 'excluded';
   return (state.edit && img.status !== 'excluded') || canAnnotate || state.similar
@@ -271,9 +296,12 @@ function factsOf(img, metrics, gallery) {
       : null,
   ];
 }
-/** `focus` names the button that was used: the body is rebuilt, so focus is put back on it (or on the other
-   one at the ends) and the arrow keys, which listen on the dialog, keep working
- *  @param {LightboxState} state */
+/**
+ * Draws the image shown. `focus` names the button that was used: the body is rebuilt, so focus is put back on it (or on the
+ * other one at the ends) and the arrow keys, which listen on the dialog, keep working.
+ * @param {LightboxState} state
+ * @param {string|null} [focus] The button that was used (`prev`, `next`, `exclusion`...), or null.
+ */
 function draw(state, focus = null) {
   const img = state.items[state.i];
   if (state.gallery) state.added = showImageInAddress(img.id) || state.added;

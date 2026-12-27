@@ -80,8 +80,9 @@ const NAME_ERRORS = new Set(['task_name_empty', 'task_name_taken', 'task_name_to
 /**
  * Builds the dialog and the inputs that feed it.
  * @param {object} page The project page (`ctx`, `projectId`, `showTab`).
- * @param {{onTasksChanged: function(): Promise<void>, onClassesApplied: function(): Promise<void>}} hooks What the
- *   page redraws after a task was made, and after the folder names were taken as classes.
+ * @param {object} hooks What the page redraws after a task was made, and after the folder names were taken as classes.
+ * @param {() => Promise<void>} hooks.onTasksChanged Redraws the page after a task was made.
+ * @param {() => Promise<void>} hooks.onClassesApplied Redraws the page after the folder names were taken as classes.
  * @returns {{nodes: HTMLElement[], open: function(Array<{file: File, name: string}>=): void, setNamePlaceholder: function(string): void}}
  *   The nodes to put in the page, how to open the dialog (with files already chosen, or without) and how to set
  *   the hint of the name field.
@@ -200,15 +201,23 @@ function guardClose(dialog) {
 function usable(entries) {
   return entries.filter((e) => !SKIP_FILES.has(e.name.split('/').pop().toLowerCase()));
 }
-/** chosen files wait for Create, the dialog's one primary, so the name can still be typed after them (#868)
- *  @param {NewTaskDialog} dialog */
+/**
+ * Chosen files wait for Create, the dialog's one primary, so the name can still be typed after them (#868).
+ * @param {NewTaskDialog} dialog
+ * @param {Array<{file: File, name: string}>} entries The files chosen.
+ */
 function stageFiles(dialog, entries) {
   const files = usable(entries);
   dialog.staged = files.length ? files : null;
   drawStaged(dialog);
   if (!dialog.newDlg.open) dialog.newDlg.showModal();
 }
-/** @param {NewTaskDialog} dialog */
+/**
+ * Sends the files to the project (making a task of them) and shows the report.
+ * @param {NewTaskDialog} dialog
+ * @param {Array<{file: File, name: string}>} entries The files to send.
+ * @returns {Promise<void>} Settles when the upload ended.
+ */
 async function startUpload(dialog, entries) {
   const files = usable(entries);
   if (!files.length || dialog.uploading) return;
@@ -366,15 +375,21 @@ function showReport(dialog, r, incomplete, failure = null, task = null) {
     if (dialog.ctx.panels.annotations) dialog.ctx.panels.annotations.openFiles();
   }));
 }
-/** @param {NewTaskDialog} dialog */
+/**
+ * @param {NewTaskDialog} dialog
+ * @param {string} [message] The message of the field, empty to clear it.
+ */
 function showJobSizeError(dialog, message) {
   dialog.jobSizeError.textContent = message || '';
   dialog.jobSizeError.hidden = !message;
   if (message) dialog.jobSizeInput.setAttribute('aria-invalid', 'true'); else dialog.jobSizeInput.removeAttribute('aria-invalid');
   dialog.jobSizeInput.setAttribute('aria-describedby', message ? 'task-job-size-hint task-job-size-error' : 'task-job-size-hint');
 }
-/** The images per job typed in the form: '' for none, the text when it is valid, null (with the message and the focus) when not.
- *  @param {NewTaskDialog} dialog */
+/**
+ * The images per job typed in the form: '' for none, the text when it is valid, null (with the message and the focus) when not.
+ * @param {NewTaskDialog} dialog
+ * @returns {string|null} The text, or null when it is invalid.
+ */
 function readJobSize(dialog) {
   const raw = dialog.jobSizeInput.value.trim();
   if (!jobSizeProblem(raw, !!(dialog.jobSizeInput.validity && dialog.jobSizeInput.validity.badInput))) { showJobSizeError(dialog, ''); return raw; }
@@ -382,13 +397,20 @@ function readJobSize(dialog) {
   dialog.jobSizeInput.focus();
   return null;
 }
-/** @param {NewTaskDialog} dialog */
+/**
+ * @param {NewTaskDialog} dialog
+ * @param {string} [message] The message of the field, empty to clear it.
+ */
 function showNameError(dialog, message) {
   dialog.nameError.textContent = message || '';
   dialog.nameError.hidden = !message;
   if (message) { dialog.nameInput.setAttribute('aria-invalid', 'true'); dialog.nameInput.setAttribute('aria-describedby', dialog.nameError.id); } else { dialog.nameInput.removeAttribute('aria-invalid'); dialog.nameInput.removeAttribute('aria-describedby'); }
 }
-/** @param {NewTaskDialog} dialog */
+/**
+ * Shows the Images or the Video tab of the form.
+ * @param {NewTaskDialog} dialog
+ * @param {*} m The tab to show: `images` or `video`.
+ */
 function setMode(dialog, m) {
   if (dialog.uploading || dialog.vid.busy) return;
   dialog.mode = m;
@@ -408,7 +430,11 @@ function syncCreate(dialog) {
     ? dialog.vid.busy || !(dialog.vid.video && dialog.vid.plan && dialog.vid.plan.frames > 0)
     : dialog.uploading || !dialog.staged;
 }
-/** @param {NewTaskDialog} dialog */
+/**
+ * Shows the form, the progress of the upload or its report.
+ * @param {NewTaskDialog} dialog
+ * @param {string} stage `form`, `uploading` or `done`.
+ */
 function setStage(dialog, stage) {
   /* the dialog keeps the height of its form while the upload and its report follow, so it does not jump (#2291) */
   if (stage === 'uploading' && dialog.stageNow === 'form' && dialog.newDlg.offsetHeight > 0) dialog.newDlg.style.minHeight = `${dialog.newDlg.offsetHeight}px`;
@@ -441,7 +467,12 @@ function drawStaged(dialog) {
     el('div', { class: 'drop-actions' },
       el('button', { type: 'button', class: 'btn', onclick: () => { dialog.staged = null; drawStaged(dialog); } }, t('images.change_files'))));
 }
-/** @param {NewTaskDialog} dialog */
+/**
+ * Opens the dialog, with the files already chosen or without.
+ * @param {NewTaskDialog} dialog
+ * @param {Array<{file: File, name: string}>|undefined} entries The files already chosen.
+ * @param {string} title The key of the title, named as the button that opened it.
+ */
 function openNewTask(dialog, entries, title) {
   dialog.heading.textContent = t(title);   // named as the button that opened it: "Add images" or "New task" (#1686)
   dialog.newDlg.setAttribute('aria-label', t(title));

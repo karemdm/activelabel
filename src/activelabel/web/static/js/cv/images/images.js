@@ -164,8 +164,11 @@ function createParts(step) {
   step.taskTabs = el('div', { class: 'task-pickers', role: 'group', 'aria-label': t('tasks.filter_task'), hidden: true }); // the task and job pickers (#1701)
 }
 
-/** One class per image (classification): the count of objects says nothing, so the card and the order leave it out (#1685).
- *  @param {ImagesStep} step */
+/**
+ * One class per image (classification): the count of objects says nothing, so the card and the order leave it out (#1685).
+ * @param {ImagesStep} step
+ * @returns {boolean} Whether the project has one class per image.
+ */
 const isSingleClass = (step) => can(step.ctx.project, 'single_class');
 /** Takes "Most objects" out of the order of a classification project, and back to the default when it was chosen.
  *  @param {ImagesStep} step */
@@ -364,13 +367,19 @@ function countsKey(step) {
   return JSON.stringify((step.ctx.project || {}).counts || {});
 }
 
-/** the gallery shows how many images are excluded (#1628) and sends the person to the Excluded tab of Curation to restore them;
- *  when every image is excluded the note also says there is nothing active to show
- *  @param {ImagesStep} step */
+/**
+ * The gallery shows how many images are excluded (#1628) and sends the person to the Excluded tab of Curation to restore them;
+ * when every image is excluded the note also says there is nothing active to show.
+ * @param {ImagesStep} step
+ * @returns {number} The excluded images of the project.
+ */
 function excludedCount(step) {
   return ((step.ctx.project || {}).counts || {}).excluded || 0;
 }
-/** @param {ImagesStep} step */
+/**
+ * @param {ImagesStep} step
+ * @returns {boolean} Whether the project has images and every one is excluded.
+ */
 function allExcluded(step) {
   return excludedCount(step) > 0 && !((step.ctx.project || {}).counts || {}).active;
 }
@@ -418,12 +427,21 @@ async function loadMap(step) {
   }
   drawExcludedNote(step);
 }
-/** @param {ImagesStep} step */
+/**
+ * Filters the gallery by the task (and job) a picker chose, and shows the gallery.
+ * @param {ImagesStep} step
+ * @param {number|null} task The task id, or null for every task.
+ * @param {number|null} job The job number inside the task, or null for every job.
+ */
 function taskSelectSync(step, task, job) {
   return setFilter(step, task, job, { reveal: true, taskItem: step.tasks.find((x) => x.id === task) || null });
 }
-/** What the lightbox of this step offers: the link to the annotator, and the edit in FiftyOne.
- *  @param {ImagesStep} step */
+/**
+ * What the lightbox of this step offers: the link to the annotator, and the edit in FiftyOne.
+ * @param {ImagesStep} step
+ * @param {Record<string, any>} where Where the lightbox opens and what to do when it closes (see openingAt of the grid).
+ * @returns {Record<string, any>} The options of the lightbox.
+ */
 function lightboxOptions(step, where) {
   const ids = step.filter.ids;
   return { ...where, gallery: true, evaluation: ids && ids.evaluation ? ids.model : null, edit: step.canEditInApp() ? step.editImage : null, annotate: step.canAnnotate(),
@@ -450,8 +468,12 @@ async function openFromLink(step) {
     else { toast(t('error.image_not_found'), 'error', 8000); window.history.replaceState(window.history.state, '', withImageParam(window.location.href, '')); }
   } catch (err) { toastError(err); }
 }
-/** A 404/409 means the task changed elsewhere (another tab): show the real state instead of a dead card.
- *  @param {ImagesStep} step */
+/**
+ * A 404/409 means the task changed elsewhere (another tab): show the real state instead of a dead card.
+ * @param {ImagesStep} step
+ * @param {{status?: number}} err The error of the request.
+ * @returns {Promise<boolean>} True when the task had changed and the step was read again.
+ */
 async function reloadIfChanged(step, err) {
   if (err.status !== 404 && err.status !== 409) return false;
   step.view.renaming = null;
@@ -491,7 +513,12 @@ function taskQuestion(task, impact) {
   if (versions) return { title: t('tasks.delete_versions_title', { name: task.name }), text: tn('tasks.delete_text', task.images), lines: [...versionLines(impact), cvat].filter(Boolean), confirmLabel: t('tasks.delete_versions_confirm'), versions };
   return { title: t('tasks.delete_title', { name: task.name }), text: [tn('tasks.delete_text', task.images), cvat].filter(Boolean).join(' '), lines: [], confirmLabel: t('tasks.delete_confirm'), versions };
 }
-/** @param {ImagesStep} step */
+/**
+ * Asks for confirmation and deletes a task (and the versions that hold its images, when the person agrees), then reads the step again.
+ * @param {ImagesStep} step
+ * @param {Record<string, any>} task The task (`id`, `name`, `images`).
+ * @returns {Promise<void>} Settles when the task is gone and the lists were read again, or the person gave up.
+ */
 async function deleteTask(step, task) {
   const send = (extra) => api('DELETE', `/projects/${step.projectId}/tasks/${task.id}`, { json: { confirm: true, ...extra } });
   if (await refuseTaskWhileBusy(step.projectId)) return;   // before the question, naming the activity
