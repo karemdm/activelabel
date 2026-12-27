@@ -3883,6 +3883,7 @@
   "sim.regroup": "Regroup",
   "sim.regroup.title": "Regroup the map",
   "sim.regroup.intro": "The points of the map stay where they are; only the clusters change.",
+  "sim.regroup.legend": "How to group",
   "sim.regroup.auto": "Automatic",
   "sim.regroup.auto.help": "the map chooses the clusters",
   "sim.regroup.kmeans": "Number of clusters",

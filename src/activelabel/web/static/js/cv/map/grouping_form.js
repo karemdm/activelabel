@@ -17,7 +17,7 @@ const METHODS = ['auto', 'kmeans', 'hdbscan'];
  * @property {HTMLInputElement} groupsInput The number of groups (k-means).
  * @property {HTMLInputElement} sizeInput The smallest group (HDBSCAN).
  * @property {HTMLElement} error The line of the error.
- * @property {HTMLElement} options The radios and the field of the method chosen.
+ * @property {HTMLElement} options The radios and the field of the method chosen, under the legend of the group.
  */
 
 /**
@@ -37,7 +37,8 @@ export function groupingForm({ images = 0, current = {}, clusters = 0 }) {
   state.error = el('p', { class: 'tr-form-error', id: 'rg-error', role: 'alert', hidden: true });
   state.options = el('div', { class: 'rg-options' });
   drawOptions(state);
-  return { node: el('div', { class: 'rg-form' }, state.options, state.error), read: () => read(state) };
+  const group = el('fieldset', { class: 'rg-group' }, el('legend', null, t('sim.regroup.legend')), state.options);
+  return { node: el('div', { class: 'rg-form' }, group, state.error), read: () => read(state) };
 }
 
 /**

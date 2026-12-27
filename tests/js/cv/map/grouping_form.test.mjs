@@ -15,7 +15,7 @@ const { groupingForm, startGroups } = await import('../../../../src/activelabel/
 setMessages({
   'sim.regroup.auto': 'Automatic', 'sim.regroup.auto.help': 'the map chooses', 'sim.regroup.kmeans': 'Number of groups', 'sim.regroup.kmeans.help': 'you say how many',
   'sim.regroup.hdbscan': 'Free size', 'sim.regroup.hdbscan.help': 'some stay out', 'sim.regroup.groups': 'Groups', 'sim.regroup.min_size': 'Smallest group',
-  'sim.regroup.noise_hint': 'No group.', 'sim.regroup.groups_invalid': 'Groups: 2 to {max}', 'sim.regroup.min_size_invalid': 'Smallest: at least {min}', 'sim.regroup.groups_range': 'From 2 to {max}.',
+  'sim.regroup.legend': 'How to group', 'sim.regroup.noise_hint': 'No group.', 'sim.regroup.groups_invalid': 'Groups: 2 to {max}', 'sim.regroup.min_size_invalid': 'Smallest: at least {min}', 'sim.regroup.groups_range': 'From 2 to {max}.',
 }, 'en');
 
 const choose = (form, method) => {
@@ -61,4 +61,13 @@ test('#1739: k-means starts from the clusters of the map and the range shows bef
   assert.equal(form.node.querySelector('#rg-groups').value, '5');
   assert.equal(form.node.querySelector('#rg-range').textContent, 'From 2 to 30.');
   assert.equal(form.node.querySelector('#rg-error').hidden, true);
+});
+
+test('the radios of the methods have a name: a fieldset with its legend, the error after it', () => {
+  const form = groupingForm({});
+  const group = form.node.querySelector('fieldset.rg-group');
+  assert.ok(group, 'the methods are one group');
+  assert.equal(group.querySelector(':scope > legend').textContent, 'How to group');
+  assert.equal(group.querySelectorAll('input[type=radio][name=rg-method]').length, 3);
+  assert.equal(group.nextElementSibling.id, 'rg-error');
 });
