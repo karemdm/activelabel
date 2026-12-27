@@ -29,3 +29,14 @@ test('qualityWarning shows the metric and value; qualityWarnings names the model
   assert.equal(qualityWarnings([['m1', ok]]), '');
   assert.equal(qualityWarnings([['m1', ok], ['m2', {}]]), 'm2: No result');
 });
+
+test('the warning names the validation result: `value` of a model card is its best validation score, as the Validation column of Models', async () => {
+  const fs = await import('node:fs');
+  for (const lang of ['en', 'pt']) {
+    const texts = JSON.parse(fs.readFileSync(new URL(`../../../../src/activelabel/i18n/${lang}.json`, import.meta.url), 'utf8'));
+    setMessages(texts, lang);
+    assert.match(qualityWarning({ metric: 'map50_95', value: 0.1 }), lang === 'en' ? /validation/ : /validação/);
+    assert.match(qualityWarning({ metric: 'map50_95' }), lang === 'en' ? /validation/ : /validação/);
+  }
+  setMessages({ 'quality.weak': 'Low {metric} {value}', 'quality.unknown': 'No result', 'tr.metric.map50_95': 'mAP' }, 'en');
+});

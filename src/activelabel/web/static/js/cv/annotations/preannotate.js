@@ -367,7 +367,7 @@ function formBlock(block) {
     el('p', { class: 'muted' }, t(tk(block, 'pre.form_intro'))),
     el('div', { class: 'pre-form' },
       el('div', { class: 'field' }, el('label', { for: 'pre-model' }, t('pre.model')), modelSel,
-        /* a model with a poor or missing test result: the warning, which says the result, in place of the plain result (#2489) */
+        /* a model with a poor or missing validation result: the warning, which says the result, in place of the plain result (#2489) */
         warning ? el('p', { class: 'hint model-warning', id: 'pre-model-quality', role: 'status' }, warning)
           : model && model.value != null ? el('p', { class: 'hint', id: 'pre-model-detail' }, t('pre.model_result', { metric: metricName(model.metric), value: fmtMetric(model.value) })) : null,
         /* an open-vocabulary model (#625) looks for the chosen classes by their names */

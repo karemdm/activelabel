@@ -9,7 +9,7 @@
  * drawn and edited the same way (a point selected, moved, nudged, hidden: cv/annotator/shapes/point_editor.js, #1425); the
  * polygons of a segmentation project too (a polygon or a vertex moved, vertices added or deleted: cv/annotator/shapes/polygon_editor.js, #1426), and Segment by click refines a
  * selected suggestion (#1674). The bar filters by model and class, hides the predictions under the threshold and warns
- * about a model with a poor test result. main.js starts it when the address has `mode=review`. */
+ * about a model with a poor validation result. main.js starts it when the address has `mode=review`. */
 import { MEDIUM_QUERY } from '../shell/breakpoints.js';
 import { api } from '../shell/api.js';
 import { confirmDialog } from '../shell/dialogs.js';
@@ -326,7 +326,7 @@ function edit(a, labels, id) {
   if (id) a.session.save(id, labels);
 }
 
-/** The warning about the model chosen in the bar (or every model of the queue now) when its test result is poor or missing (#2489).
+/** The warning about the model chosen in the bar (or every model of the queue now) when its validation result is poor or missing (#2489).
  *  @param {any} a The state.
  *  @returns {string} The sentence, '' when nothing is wrong. */
 function poorModels(a) {

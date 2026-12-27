@@ -84,7 +84,7 @@ export function reviewBar(o) {
   const below = el('button', { type: 'button', class: 'btn danger-outline review-below', onclick: () => o.onRejectBelow?.() });
   const hide = el('input', { type: 'checkbox', id: 'review-hide-low', checked: !!o.hideLow, onchange: () => o.onHideLow?.(hide.checked) });
   const loaded = el('span', { class: 'review-loaded muted', role: 'status', hidden: true });
-  const warning = el('span', { class: 'review-warning', role: 'status', hidden: true });   // a model with a poor or missing test result (#2489)
+  const warning = el('span', { class: 'review-warning', role: 'status', hidden: true });   // a model with a poor or missing validation result (#2489)
   let origins = o.origins;
   const modelText = (/** @type {string} */ m) => originText(origins, m);
   const models = choice(t('review.model'), t('review.model_all'), o.models, o.onModel, modelText);
