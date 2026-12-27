@@ -8,6 +8,7 @@ from typing import Any
 import numpy as np
 
 from activelabel.curation.checks.distributions import distributions
+from activelabel.datasets.target_stats import bin_edges, histogram, significant, values_of
 from activelabel.images.curation_record import (
     BLURRY,
     BRIGHT,
@@ -23,7 +24,7 @@ from activelabel.images.curation_record import (
     open_issues,
 )
 from activelabel.images.manifest import ImageRecord, Manifest
-from activelabel.labels.model import AnnotationSet
+from activelabel.labels.model import AnnotationSet, reviewed_images
 from activelabel.labels.tasks import Task
 
 BINS = 20
@@ -91,6 +92,47 @@ def summary(manifest: Manifest, members: Collection[str] | None = None) -> dict[
     }
 
 
+def target_summary(
+    annotations: AnnotationSet | None, manifest: Manifest, targets: list[str]
+) -> list[dict[str, Any]]:
+    """The values of each target of a regression project: range, mean, a small histogram and the gaps (#2964).
+
+    Only the active images count, and an image with a pre-annotation to review is left out as in the rest of
+    the summary (its values are a model's, not ground truth).
+
+    Args:
+        annotations: the ground truth of the project, or None when there is none yet.
+        manifest: images of the project.
+        targets: the targets of the project, in order.
+
+    Returns:
+        ``[{"name", "count" (images with a value), "without" (active images with none, not counting those
+        waiting for review), "min", "max", "mean", "edges", "hist"}]``, one per target (the figures are None
+        and the histogram empty for a target without values).
+    """
+    active = {r.id for r in manifest.all_readonly() if r.status == "active"}
+    images = reviewed_images(annotations.images) if annotations else {}
+    waiting = sum(1 for i in active if i in annotations.images and i not in images) if annotations else 0
+    values = values_of({i: found for i, found in images.items() if i in active})
+    rows = []
+    for name in targets:
+        found = list(values.get(name, {}).values())
+        edges = bin_edges(found) if found else []
+        rows.append(
+            {
+                "name": name,
+                "count": len(found),
+                "without": len(active) - waiting - len(found),
+                "min": significant(min(found)) if found else None,
+                "max": significant(max(found)) if found else None,
+                "mean": significant(sum(found) / len(found)) if found else None,
+                "edges": [significant(e) for e in edges],
+                "hist": histogram(found, edges) if found else [],
+            }
+        )
+    return rows
+
+
 def project_summary(
     annotations: AnnotationSet | None, manifest: Manifest, classes: list[str], task: Task
 ) -> dict[str, Any]:
@@ -108,7 +150,8 @@ def project_summary(
         ``{"totals": {images, active, excluded, measured}, "issues": {name: images}, "annotated",
         "preannotated" (images with a pre-annotation to review, left out of the rest), "without_annotations",
         "coverage" (annotated / active, 0 without images), "boxes",
-        "classes": [{"name", "images", "objects"}] (most objects first)}``.
+        "classes": [{"name", "images", "objects"}] (most objects first), "targets" (a regression project
+        only: see :func:`target_summary`)}``.
     """
     quality = summary(manifest)
     counts = distributions(annotations, manifest, classes, task)
@@ -122,6 +165,11 @@ def project_summary(
         "coverage": counts["annotated"] / active if active else 0.0,
         "boxes": counts["boxes"],
         "classes": counts["classes"],
+        **(
+            {"targets": target_summary(annotations, manifest, classes)}
+            if task.capabilities.numeric_targets
+            else {}
+        ),
     }
 
 
