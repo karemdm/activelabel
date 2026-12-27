@@ -202,8 +202,12 @@ function settle(s, mine, src, ok) {
 /**
  * Shows an image: the thumbnail first, then the original.
  * @param {object} s The state.
- * @param {{thumb: string, src: string, alt: string, width?: number, height?: number}} image The image; the pixel size
- *   fits the layer frame to it.
+ * @param {object} image The image; the pixel size fits the layer frame to it.
+ * @param {string} image.thumb The address of the thumbnail, shown first.
+ * @param {string} image.src The address of the original.
+ * @param {string} image.alt The text that describes the image.
+ * @param {number} [image.width] The width in pixels (0 when unknown).
+ * @param {number} [image.height] The height in pixels (0 when unknown).
  */
 function show(s, { thumb, src, alt, width = 0, height = 0 }) {
   s.token += 1;
