@@ -139,10 +139,10 @@ function watchPress(block) {
     window.addEventListener('pointercancel', release, true);
   }, true);
 }
-/** The text under the device choice: "automatic uses the GPU" only when the computer lists one (#1811).
+/** Whether the computer lists a GPU: the device hint, "automatic uses the GPU", is shown only then (#1811).
  *  @param {string[]|null} devices The device choices.
- *  @returns {string} The text key. */
-const deviceHelpKey = (devices) => ((devices || []).some((d) => d !== 'auto' && d !== 'cpu') ? 'pre.device_help' : 'pre.device_help_cpu');
+ *  @returns {boolean} True when a device other than automatic and CPU is listed. */
+const hasGpu = (devices) => (devices || []).some((d) => d !== 'auto' && d !== 'cpu');
 /** @param {PreannotateState} block */
 function loadDevices(block) {
   if (block.devices) return;
@@ -379,9 +379,9 @@ function formBlock(block) {
       el('fieldset', { class: 'field pre-scope' }, el('legend', null, t('pre.images')),
         el('div', { class: 'seg' }, scopeOpt('unlabeled', t(tk(block, 'pre.scope_unlabeled')), focus ? focus.unlabeled : 0), scopeOpt('unreviewed', t('pre.scope_unreviewed_short'), focus ? focus.unreviewed : 0))),
       el('div', { class: 'field' }, el('label', { for: 'pre-device' }, t('tr.device_label')),
-        el('select', { id: 'pre-device', class: 'tr-select', 'aria-describedby': 'pre-device-hint', onchange: (e) => { block.form.device = e.target.value; } },
+        el('select', { id: 'pre-device', class: 'tr-select', ...(hasGpu(block.devices) ? { 'aria-describedby': 'pre-device-hint' } : {}), onchange: (e) => { block.form.device = e.target.value; } },
           ...(block.devices || ['auto', 'cpu']).map((d) => el('option', { value: d, selected: d === block.form.device }, deviceName(d)))),
-        el('p', { class: 'hint', id: 'pre-device-hint' }, t(deviceHelpKey(block.devices))))),
+        hasGpu(block.devices) ? el('p', { class: 'hint', id: 'pre-device-hint' }, t('pre.device_help')) : null)),
     model ? settingsBlock(block, model) : null,
     el('div', { class: 'pre-actions' }, go, ...(running ? [liveLine(block, running)] : [lastOutcome(block), n && !seen ? null : el('p', { class: 'hint', id: 'pre-start-hint' }, t(n ? 'error.preannotation_already_done' : 'pre.start_none'))])));
 }
