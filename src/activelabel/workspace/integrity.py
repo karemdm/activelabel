@@ -11,8 +11,9 @@
 - thumbnails of image ids the project does not have (left in the thumbnail cache).
 
 The report is a plain dict (:meth:`IntegrityReport.as_dict`), so the API and a diagnostic package can carry it
-as it is. :func:`rebuild_thumbnails` is the one repair made here (the thumbnails are only a cache); the
-web layer removes the images without file, as it also handles the dataset versions that use them.
+as it is. :func:`rebuild_thumbnails` and :func:`remove_orphan_files` are the repairs made here (the
+thumbnails are only a cache, and a file no record points to is not used by anything); the web layer removes
+the images without file, as it also handles the dataset versions that use them.
 """
 
 from __future__ import annotations
@@ -373,4 +374,38 @@ def rebuild_thumbnails(project_dir: Path, progress: Progress) -> dict[str, int]:
     return {"removed": removed, "made": made, "failed": failed}
 
 
-__all__ = ["IntegrityReport", "VersionProblem", "check_project", "missing_file_ids", "rebuild_thumbnails"]
+def remove_orphan_files(project_dir: Path) -> dict[str, int]:
+    """Delete the files of ``images/`` that no image record points to (what a blocked delete left behind).
+
+    Args:
+        project_dir: folder of the project.
+
+    Returns:
+        ``{removed, bytes, left}``: files deleted, the disk they took, and files that are still held open.
+    """
+    records = Manifest(project_dir).all_readonly()
+    orphans = _orphan_files(_plain_files(records), stored_files(project_dir))
+    removed = freed = left = 0
+    for relative in orphans:
+        path = project_dir / relative
+        try:
+            size = path.stat().st_size
+            path.unlink()
+        except FileNotFoundError:
+            continue
+        except OSError:  # still open in another program (Windows): the next check lists it again
+            left += 1
+            continue
+        removed += 1
+        freed += size
+    return {"removed": removed, "bytes": freed, "left": left}
+
+
+__all__ = [
+    "IntegrityReport",
+    "VersionProblem",
+    "check_project",
+    "missing_file_ids",
+    "rebuild_thumbnails",
+    "remove_orphan_files",
+]

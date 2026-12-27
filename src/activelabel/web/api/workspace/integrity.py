@@ -1,4 +1,4 @@
-"""HTTP API of the integrity check of a project (#847): the read-only report and its two repairs."""
+"""HTTP API of the integrity check of a project (#847): the read-only report and its three repairs."""
 
 from __future__ import annotations
 
@@ -13,9 +13,20 @@ from activelabel.web.core.dataset_usage import versions_using_images
 from activelabel.web.core.errors import ApiError
 from activelabel.web.core.image_ops import delete_image_files
 from activelabel.web.core.state import AppState
-from activelabel.workspace.integrity import check_project, missing_file_ids, rebuild_thumbnails
+from activelabel.workspace.integrity import (
+    check_project,
+    missing_file_ids,
+    rebuild_thumbnails,
+    remove_orphan_files,
+)
 
 router = APIRouter(prefix="/api")
+
+
+class ConfirmBody(Body):
+    """Body of POST /projects/{id}/integrity/remove-orphan-files."""
+
+    confirm: bool = False
 
 
 class RemoveMissing(Body):
@@ -90,6 +101,28 @@ def remove_missing(project_id: int, body: RemoveMissing, state: AppState = STATE
         for number in used["versions"]:
             datasets.delete(number)
         return {"deleted": delete_image_files(state, project_id, ids), "versions": used["versions"]}
+
+
+@router.post("/projects/{project_id}/integrity/remove-orphan-files")
+def remove_stray_files(project_id: int, body: ConfirmBody, state: AppState = STATE) -> dict[str, int]:
+    """Delete the files of ``images/`` that no image of the project points to. Needs ``confirm: true``.
+
+    Args:
+        project_id: Id of the project.
+        body: The confirmation.
+        state: The shared state of the application.
+
+    Returns:
+        ``{removed, bytes, left}``: files deleted, the disk freed, and files another program still holds open.
+
+    Raises:
+        ApiError: 400 ``confirm_required``; 409 ``busy`` while a job or a training of the project runs.
+    """
+    state.manifest(project_id)  # 404 for an unknown project
+    if not body.confirm:
+        raise ApiError(400, "confirm_required", "Removing files cannot be undone: confirm it first.")
+    with state.idle(project_id, training=True):
+        return remove_orphan_files(state.store.dir(project_id))
 
 
 @router.post("/projects/{project_id}/integrity/thumbnails")

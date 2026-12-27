@@ -2,13 +2,13 @@
 /* The integrity check of a project (#847), the Integrity section of its settings (#1392): images whose file is
  * gone, dataset versions with images that left the project or lost their file, and annotations of ids the project
  * does not have, files of images without a record and tasks that list images the project lacks. The check only reads (the report is the one GET /api/projects/<id>/integrity returns, so a
- * diagnostic package can carry the same data); two repairs, each after a confirmation, remove the images without
- * file and rebuild the thumbnails. */
+ * diagnostic package can carry the same data); three repairs, each after a confirmation, remove the images without
+ * file, remove the files no image points to and rebuild the thumbnails. */
 import { api, errorParams } from '../../shell/api.js';
 import { confirmDialog } from '../../shell/dialogs.js';
 import { can } from '../../shell/capabilities.js';
 import { el, fill, icon } from '../../shell/dom.js';
-import { fmtDateTime, t, tn } from '../../shell/i18n.js';
+import { fmtBytes, fmtDateTime, t, tn } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
 
 /** Most rows a list of the report shows (the count in its title is always the full one). */
@@ -161,6 +161,15 @@ function removeButton(check, count) {
   return el('button', { type: 'button', class: 'btn danger', onclick: () => removeMissing(check, count) }, icon('trash', 16), t('integrity.remove'));
 }
 /**
+ * "Remove the stray files", shown only when the report has files no image points to.
+ * @param {IntegrityCheck} check The state of the card.
+ * @param {number} count How many files have no record.
+ * @returns {HTMLButtonElement} The button.
+ */
+function strayButton(check, count) {
+  return el('button', { type: 'button', class: 'btn danger', onclick: () => removeStray(check, count) }, icon('trash', 16), t('integrity.stray'));
+}
+/**
  * Checks the project and draws the report under the date of the check.
  * @param {IntegrityCheck} check The state of the card.
  * @returns {Promise<void>} Resolves when the report is drawn.
@@ -173,7 +182,8 @@ async function run(check) {
     const report = await api('GET', check.base);
     check.last.textContent = t('integrity.last', { date: fmtDateTime(new Date().toISOString()) });
     fill(check.result, ...reportNodes(report),
-      report.missing_files.length ? el('p', null, removeButton(check, report.missing_files.length)) : null);
+      report.missing_files.length ? el('p', null, removeButton(check, report.missing_files.length)) : null,
+      (report.orphan_files || []).length ? el('p', null, strayButton(check, report.orphan_files.length)) : null);
   } catch (err) {
     fill(check.result);
     toastError(err);
@@ -207,6 +217,29 @@ async function removeMissing(check, count) {
     check.onRemoved(r);
     await run(check);
     toast(tn('integrity.removed', Number(r && r.deleted) || 0), 'success', 5000);
+  } catch (err) {
+    toastError(err);
+    await run(check);
+  }
+}
+/**
+ * Removes the files no image points to after a confirmation, then checks again.
+ * @param {IntegrityCheck} check The state of the card.
+ * @param {number} count How many files have no record.
+ * @returns {Promise<void>} Resolves when done.
+ */
+async function removeStray(check, count) {
+  /** @type {any} */
+  let r = null;
+  try {
+    const ok = await confirmDialog({
+      title: t('integrity.stray_title'), text: tn('integrity.stray_text', count), confirmLabel: t('integrity.stray'),
+      work: async () => { r = await api('POST', `${check.base}/remove-orphan-files`, { json: { confirm: true } }); },
+    });
+    if (!ok) return;
+    await run(check);
+    toast(tn('integrity.stray_removed', Number(r && r.removed) || 0, { size: fmtBytes(Number(r && r.bytes) || 0) }), 'success', 5000);
+    if (r && r.left) toast(tn('integrity.stray_left', r.left), 'warning', 8000);
   } catch (err) {
     toastError(err);
     await run(check);

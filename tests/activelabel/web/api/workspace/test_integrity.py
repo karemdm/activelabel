@@ -97,6 +97,36 @@ def test_rebuild_thumbnails_removes_stray_ones_and_makes_the_missing(tmp_path):
     assert sorted(p.stem for p in thumbs.glob("*.jpg")) == sorted(ids[1:])
 
 
+def test_stray_files_are_removed_after_a_confirmation_and_the_files_of_images_stay(tmp_path, monkeypatch):
+    client, state, manifest, ids = _project(tmp_path, n=2)
+    stray = state.store.dir(1) / "images" / "stray.png"
+    stray.write_bytes(b"x" * 10)
+    assert client.get("/api/projects/1/integrity").json()["orphan_files"] == ["images/stray.png"]
+    assert client.post("/api/projects/1/integrity/remove-orphan-files", json={}).status_code == 400
+    assert stray.exists()
+    held = state.store.dir(1) / "images" / "held.png"
+    held.write_bytes(b"y")
+    real_unlink = type(held).unlink
+    monkeypatch.setattr(type(held), "unlink", lambda p, *a, **k: _held(p, real_unlink, held, *a, **k))
+    done = client.post("/api/projects/1/integrity/remove-orphan-files", json={"confirm": True})
+    monkeypatch.undo()
+    assert done.json() == {"removed": 1, "bytes": 10, "left": 1}
+    assert not stray.exists() and held.exists()
+    assert all(manifest.file_path(manifest.get(i)).exists() for i in ids)
+    assert client.get("/api/projects/1/integrity").json()["orphan_files"] == ["images/held.png"]
+    assert (
+        client.post("/api/projects/1/integrity/remove-orphan-files", json={"confirm": True}).json()["removed"]
+        == 1
+    )
+    assert client.get("/api/projects/1/integrity").json()["ok"] is True
+
+
+def _held(path, real_unlink, held, *args, **kwargs):
+    if path == held:
+        raise PermissionError("in use")
+    return real_unlink(path, *args, **kwargs)
+
+
 def test_asking_twice_for_the_thumbnails_queues_one_job(tmp_path, monkeypatch):
     client, _, _, _ = _project(tmp_path, n=1)
     gate = threading.Event()
@@ -118,3 +148,7 @@ def test_the_repairs_of_an_unknown_project_are_404(tmp_path):
     client, _ = make_client(tmp_path)
     assert client.post("/api/projects/9/integrity/remove-missing", json={"confirm": True}).status_code == 404
     assert client.post("/api/projects/9/integrity/thumbnails").status_code == 404
+    assert (
+        client.post("/api/projects/9/integrity/remove-orphan-files", json={"confirm": True}).status_code
+        == 404
+    )
