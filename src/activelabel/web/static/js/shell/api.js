@@ -16,12 +16,19 @@ const ERROR_PARAMS = {
   technique: (name) => tr(`tr.aug.${name}`, name),   // an augmentation, by its label on the training form
 };
 
-/** Adds the ways to name error params that need names the API layer does not know (tasks, tools...). */
+/**
+ * Adds the ways to name error params that need names the API layer does not know (tasks, tools...).
+ * @param {Record<string, (value: any) => string>} namers One function per param key, which writes the value as text.
+ */
 export function nameErrorParams(namers) {
   Object.assign(ERROR_PARAMS, namers);
 }
 
-/** An error's params as texts: numbers formatted, lists joined, known ids named in the interface language. */
+/**
+ * An error's params as texts: numbers formatted, lists joined, known ids named in the interface language.
+ * @param {any} params The params of the error (raw ids, names and numbers).
+ * @returns {any} The params as texts (an object of strings).
+ */
 export function errorParams(params) {
   const out = {};
   for (const [key, value] of Object.entries(params || {})) {
@@ -34,7 +41,11 @@ export function errorParams(params) {
   return out;
 }
 
-/** One validation problem (HTTP 422): "field: problem", the problem written in the interface language. */
+/**
+ * One validation problem (HTTP 422): "field: problem", the problem written in the interface language.
+ * @param {any} entry One entry of the validation errors (`loc`, `msg`, `type`, `ctx`).
+ * @returns {string} The text.
+ */
 export function validationText(entry) {
   if (!entry || !entry.msg) return JSON.stringify(entry);
   const field = (Array.isArray(entry.loc) ? entry.loc : []).filter((x) => !['body', 'query', 'path'].includes(x) && typeof x === 'string').join(' › ');
@@ -42,8 +53,13 @@ export function validationText(entry) {
   return field ? `${field}: ${problem}` : problem;
 }
 
-/** The text of an error answer: translated by its code (with the params filled in), or, for a code this
- *  interface does not know, the server's own text. */
+/**
+ * The text of an error answer: translated by its code (with the params filled in), or, for a code this
+ * interface does not know, the server's own text.
+ * @param {any} data The answer's JSON (`detail`, `code`, `params`), or null.
+ * @param {number} [status] The HTTP status.
+ * @returns {string} The text.
+ */
 export function errorMessage(data, status) {
   const detail = data && data.detail;
   if (Array.isArray(detail)) return detail.map(validationText).join('; ');  // a plain FastAPI 422
@@ -57,7 +73,11 @@ export function errorMessage(data, status) {
   return detail ? String(detail) : t('error.http_status', { status: String(status) });  // never a bare "HTTP 500"
 }
 
-/** Why a job failed, in the interface language: by its error code (with the params filled in), else the server's own text. */
+/**
+ * Why a job failed, in the interface language: by its error code (with the params filled in), else the server's own text.
+ * @param {any} job The job (`error_code`, `error_params`, `error`).
+ * @returns {string} The text.
+ */
 export function jobFailure(job) {
   const key = `error.${job.error_code}`;
   return job.error_code && key in I18N ? t(key, errorParams(job.error_params)) : job.error;

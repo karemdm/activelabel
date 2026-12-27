@@ -141,7 +141,11 @@ function watch(switcher) {
   document.addEventListener(PANEL_OPEN, onOtherPanel);
 }
 
-/** @param {SwitcherState} switcher */
+/**
+ * Moves through the projects with the arrow keys and opens the active one with Enter.
+ * @param {SwitcherState} switcher The switcher.
+ * @param {KeyboardEvent} e The key.
+ */
 function keys(switcher, e) {
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     e.preventDefault();
@@ -172,7 +176,11 @@ function draw(switcher) {
   switcher.empty.hidden = switcher.items.length > 0;
   mark(switcher);
 }
-/** @param {SwitcherState} switcher */
+/**
+ * Goes to the project at a place of the list (nothing when it is the open one).
+ * @param {SwitcherState} switcher The switcher.
+ * @param {number} i The place in the list.
+ */
 function choose(switcher, i) {
   const p = switcher.items[i];
   if (!p) return;
@@ -194,7 +202,11 @@ async function open(switcher) {
   }
   if (!switcher.panel.hidden) draw(switcher);
 }
-/** @param {SwitcherState} switcher */
+/**
+ * Closes the panel.
+ * @param {SwitcherState} switcher The switcher.
+ * @param {boolean} [focusButton] Whether the button gets the keyboard back.
+ */
 function close(switcher, focusButton) {
   if (switcher.panel.hidden) return;
   switcher.panel.hidden = true;
