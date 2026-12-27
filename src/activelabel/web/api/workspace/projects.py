@@ -15,7 +15,7 @@ from activelabel.core.textcheck import message_of
 from activelabel.labels.tasks import Task
 from activelabel.training.models.store import ModelStore
 from activelabel.web.api.workspace.history import forget_runs
-from activelabel.web.core.api_common import STATE, Body
+from activelabel.web.core.api_common import STATE, Body, project_files_free
 from activelabel.web.core.delete_impact import busy_activity, delete_impact
 from activelabel.web.core.errors import ApiError, bad_request, coded_error
 from activelabel.web.core.export_jobs import drop_project_zips
@@ -612,7 +612,8 @@ def delete_project(project_id: int, body: DeleteProject, state: AppState = STATE
 
     Raises:
         ApiError: 400 ``name_mismatch``; 404 ``project_not_found``, also when another request deleted the
-            project meanwhile (a double click, two tabs: #989); 409 ``busy``.
+            project meanwhile (a double click, two tabs: #989); 409 ``busy``;
+            409 ``project_file_in_use`` (another program keeps a file open: nothing moved).
     """
     project = state.project(project_id)
     if body.confirm_name.strip() != project.name:
@@ -620,7 +621,8 @@ def delete_project(project_id: int, body: DeleteProject, state: AppState = STATE
     project_dir = state.store.dir(project_id)
     with state.idle(project_id, training=True):
         try:
-            copy = state.store.move_to_deleted(project_id)
+            with project_files_free():
+                copy = state.store.move_to_deleted(project_id)
         except ProjectNotFound:  # another request deleted it after the check above
             state.project(project_id)  # raises the same 404 as an unknown project
             raise

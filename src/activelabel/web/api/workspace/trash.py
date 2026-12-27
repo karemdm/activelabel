@@ -19,7 +19,7 @@ from activelabel.fiftyone_bridge import datasets as bridge_datasets
 from activelabel.jobs.jobs import Progress
 from activelabel.training.inference import sam_click
 from activelabel.web.core import project_trash
-from activelabel.web.core.api_common import STATE, Body
+from activelabel.web.core.api_common import STATE, Body, project_files_free
 from activelabel.web.core.errors import ApiError
 from activelabel.web.core.state import AppState
 
@@ -72,10 +72,11 @@ def restore_project(
 
     Raises:
         ApiError: 404 ``trash_copy_not_found``; 409 ``project_name_taken`` (another project has the name: send
-            a new one) and the other name checks; 409 ``project_in_list``.
+            a new one) and the other name checks; 409 ``project_in_list``;
+            409 ``project_file_in_use`` (another program keeps a file open: the copy stays in the trash).
     """
     item = project_trash.find_copy(state.store, copy_id)
-    with state.idle(item.project_id):
+    with state.idle(item.project_id), project_files_free():
         project = project_trash.restore(state.store, copy_id, body.name if body else None)
     return {"id": project.id, "name": project.name}
 
@@ -95,7 +96,8 @@ def delete_for_good(
         ``{deleted: project id}``.
 
     Raises:
-        ApiError: 400 ``confirm_required``; 404 ``trash_copy_not_found``.
+        ApiError: 400 ``confirm_required``; 404 ``trash_copy_not_found``; 409 ``project_file_in_use`` (another
+            program keeps a file open: the copy stays in the trash).
     """
     if not (body and body.confirm):
         raise ApiError(400, "confirm_required", "Confirm that the project is deleted for good.")
@@ -114,7 +116,8 @@ def empty_trash(body: ConfirmDelete | None = None, state: AppState = STATE) -> d
         ``{deleted: [project ids]}``.
 
     Raises:
-        ApiError: 400 ``confirm_required``.
+        ApiError: 400 ``confirm_required``; 409 ``project_file_in_use`` at the first copy that another program
+            keeps open (the ones before it are deleted, it and the rest stay in the trash).
     """
     if not (body and body.confirm):
         raise ApiError(400, "confirm_required", "Confirm that the trash is emptied.")
@@ -138,7 +141,7 @@ def _delete_copy(state: AppState, copy_id: str) -> int:
         The id the project had.
     """
     item = project_trash.find_copy(state.store, copy_id)
-    with state.idle(item.project_id):  # one step against a restore of the same copy
+    with state.idle(item.project_id), project_files_free():  # one step against a restore of the same copy
         project_id, recorded = project_trash.delete_copy(state.store, copy_id)
     sam_click.forget_cache(state.settings.workspace, project_id)  # its click-to-segment embeddings
     if recorded and FIFTYONE:  # a project that never used FiftyOne has nothing there: do not start it

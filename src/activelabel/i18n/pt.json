@@ -3093,6 +3093,7 @@
   "error.project_name_too_long": "O nome é longo demais (no máximo {max} caracteres).",
   "error.project_not_found": "Este projeto não existe (talvez tenha sido excluído).",
   "error.project_in_list": "Já existe um projeto com este id na lista.",
+  "error.project_file_in_use": "Um arquivo deste projeto está em uso por outro programa: feche-o e tente de novo.",
   "error.description_too_long": "A descrição é longa demais (no máximo {max} caracteres).",
   "error.control_characters": "O nome e a descrição não podem ter caracteres de controle.",
   "error.class_name_has_comma": "O nome de uma classe não pode ter vírgula: uma classe por nome.",
