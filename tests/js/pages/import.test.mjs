@@ -180,11 +180,10 @@ test('#1630: an empty name is marked on the field and the mark goes away when th
   }
 });
 
-test('#1056: a pending setup is a neutral notice, not an error', async () => {
+test('#1056, #2965: a pending setup is no error and no second notice: the card above has the one warning and the button', async () => {
   const { root } = await render({ '/api/annotation-tools': [{ tool: 'cvat', configured: false }] });
   assert.equal(root.querySelector('.error-state'), null);
-  const notice = root.querySelector('.callout[role="status"]');
-  assert.ok(notice && notice.textContent.includes('import.not_configured'));
+  assert.equal(root.querySelector('.callout[role="status"]'), null);
 });
 
 test('the result of an import says whether the link to CVAT allows Open in CVAT, Compare and sync right away (#567)', async () => {
