@@ -241,6 +241,7 @@ function group(id, title, inUse, clear, options) {
  * @property {import('../map/cluster_scope.js').ScopeInfo|null} map The sizes on the similarity map (#1288); null without one.
  * @property {*} search The name search (its bar and its place in the panel).
  * @property {HTMLElement} panel The side panel.
+ * @property {HTMLElement|null} [backdrop] The dim layer behind the open drawer (null while it is closed).
  * @property {HTMLElement} toggle The Filters button.
  * @property {HTMLElement} chips The chips of the filters in use.
  * @property {HTMLElement} count The number of results.
@@ -309,6 +310,13 @@ function buildFilters(filters) {
 function setOpen(filters, open) {
   filters.toggle.setAttribute('aria-expanded', String(open));
   filters.panel.classList.toggle('is-open', open);
+  if (open && !filters.backdrop && filters.panel.parentNode) {   // the dim layer of the drawer: a click on it closes it (the style shows it only on a medium screen)
+    filters.backdrop = el('div', { class: 'gf-backdrop', onclick: () => { setOpen(filters, false); filters.toggle.focus(); } });
+    filters.panel.before(filters.backdrop);
+  } else if (!open && filters.backdrop) {
+    filters.backdrop.remove();
+    filters.backdrop = null;
+  }
 }
 /**
  * @param {GalleryFilters} filters
@@ -380,7 +388,11 @@ function draw(filters) {
   ];
   if (filters.map) groups.splice(2, 0, scopeGroupBox(filters.f, filters.map, (scope) => change(filters, { ...filters.f, scope }), (scope) => counted(filters, 'scope', scope)));   // after the classes
   const focused = document.activeElement && filters.panel.contains(document.activeElement) ? document.activeElement.id : null;
-  fill(filters.panel, el('button', { type: 'button', class: 'icon-btn small gf-close', id: 'gallery-filters-close', 'aria-label': t('common.close'), title: t('common.close'), onclick: () => { setOpen(filters, false); filters.toggle.focus(); } }, icon('close', 16)), filters.search.panel, ...groups);
+  fill(filters.panel,
+    el('div', { class: 'gf-head' },
+      el('h2', { class: 'gf-title' }, t('gal.filters')),   // the title of the drawer (hidden while the panel is a column)
+      el('button', { type: 'button', class: 'icon-btn small gf-close', id: 'gallery-filters-close', 'aria-label': t('common.close'), title: t('common.close'), onclick: () => { setOpen(filters, false); filters.toggle.focus(); } }, icon('close', 16))),
+    filters.search.panel, ...groups);
   filters.search.sync();
   if (focused) { const again = document.getElementById(focused); if (again) again.focus(); }
   const inUse = activeChips(filters.f, filters.map);

@@ -132,6 +132,7 @@ table.dt tr.dt-sub td:first-child { max-width: 28rem; }
 .gf-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-3); }
 .gf-toggle { display: none; }
 .gf-close { display: none; }
+.gf-head, .gf-backdrop { display: none; }   /* the title and the dim layer belong to the drawer of a medium screen */
 .gf-chips { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
 .gf-results { font-size: var(--text-sm); }
 .gf-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-left: auto; }
@@ -205,7 +206,10 @@ table.dt tr.dt-sub td:first-child { max-width: 28rem; }
   .gf-size { display: none; }
   .gf-panel { display: none; }
   .gf-panel.is-open { display: block; position: fixed; z-index: 60; top: 0; bottom: 0; left: 0; width: 300px; max-height: none; border-radius: 0; box-shadow: var(--shadow-lg); }
-  .gf-close { display: inline-flex; float: right; margin: var(--space-2); }
+  .gf-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4); border-bottom: 1px solid var(--border-subtle); }
+  .gf-title { margin: 0; font-size: var(--text-lg); }
+  .gf-close { display: inline-flex; }
+  .gf-backdrop { display: block; position: fixed; inset: 0; z-index: 59; background: var(--bg-overlay); }
 }
 @media (max-width: 767px) {
   .gf-layout { grid-template-columns: minmax(0, 1fr); gap: 0; }
