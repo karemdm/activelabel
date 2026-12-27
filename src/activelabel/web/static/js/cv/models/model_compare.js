@@ -63,6 +63,7 @@ export function modelCompare({ models, onChange }) {
  * The ids of the models compared: the chosen one first, then the ones ticked.
  *
  * @param {CompareState} state The comparison's state.
+ * @returns {string[]} The ids.
  */
 function ids(state) {
   return (state.primary ? [state.primary.id, ...[...state.extra]] : []);
@@ -71,6 +72,7 @@ function ids(state) {
  * The models of the chosen model's family and kind of task.
  *
  * @param {CompareState} state The comparison's state.
+ * @returns {CompareState['models']} The models.
  */
 function sameFamily(state) {
   return state.models.filter((m) => state.primary && m.family === state.primary.family && m.task_kind === state.primary.task_kind);
@@ -79,6 +81,9 @@ function sameFamily(state) {
  * The check box of one model (the chosen one is ticked and cannot be unticked).
  *
  * @param {CompareState} state The comparison's state.
+ * @param {{id: string, family: string, variant?: string}} m The model.
+ * @param {string} label What the box says (its variant, or its architecture).
+ * @returns {HTMLElement} The box.
  */
 function box(state, m, label) {
   const isPrimary = state.primary && m.id === state.primary.id;

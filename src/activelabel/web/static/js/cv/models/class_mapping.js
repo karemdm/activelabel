@@ -12,11 +12,21 @@ export const MANY = 40;
 /** At most this many matching categories are listed at once (the search narrows the rest). */
 export const SHOWN = 50;
 
-/** A name without accents, in lower case, for searching. */
+/**
+ * A name without accents, in lower case, for searching.
+ * @param {string} text The name.
+ * @returns {string} The folded name.
+ */
 const fold = (text) => String(text).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
-/** The categories that contain `query` (ignoring case and accents), but those in `exclude`: first those with a word
- *  that starts with it (`tiger cat` for `cat`), then the others (`oystercatcher`), each in the model's order. */
+/**
+ * The categories that contain `query` (ignoring case and accents), but those in `exclude`: first those with a word
+ * that starts with it (`tiger cat` for `cat`), then the others (`oystercatcher`), each in the model's order.
+ * @param {string[]} categories The model's categories.
+ * @param {string} query What was typed.
+ * @param {string[]} [exclude] The categories to leave out.
+ * @returns {string[]} The matching categories.
+ */
 export function matchCategories(categories, query, exclude = []) {
   const q = fold(query.trim());
   const found = categories.filter((c) => !exclude.includes(c) && (!q || fold(c).includes(q)));
@@ -24,7 +34,11 @@ export function matchCategories(categories, query, exclude = []) {
   return q ? [...found.filter(wordStart), ...found.filter((c) => !wordStart(c))] : found;
 }
 
-/** Turn {category: class} into {class: [categories]}. */
+/**
+ * Turn {category: class} into {class: [categories]}.
+ * @param {Record<string, string>|null|undefined} mapping The category to class mapping.
+ * @returns {Record<string, string[]>} The categories of each class.
+ */
 export function byClass(mapping) {
   /** @type {Record<string, string[]>} */
   const out = {};
@@ -32,7 +46,11 @@ export function byClass(mapping) {
   return out;
 }
 
-/** The first category chosen for two project classes ({category, classes}), or null. */
+/**
+ * The first category chosen for two project classes ({category, classes}), or null.
+ * @param {Record<string, string[]>} map The categories of each class.
+ * @returns {{category: string, classes: string[]}|null} The clash, or null when there is none.
+ */
 export function findClash(map) {
   const by = {};
   for (const [cls, froms] of Object.entries(map)) for (const from of froms) (by[from] = by[from] || []).push(cls);
@@ -61,6 +79,15 @@ export function findClash(map) {
  * The editor. `categories`: the model's categories; `projectClasses`: the project's; `initial`: {category: class};
  * `onChange()` runs after every change; `idPrefix` names its lists (`md-map` by default).
  * Returns {node, mapping(), clash(), reset(categories, initial)}.
+ *
+ * @param {object} options What the editor starts from.
+ * @param {string[]} options.categories The model's categories.
+ * @param {string[]} options.projectClasses The project's classes.
+ * @param {Record<string, string>} options.initial The category to class mapping it starts with.
+ * @param {() => void} [options.onChange] Runs after every change.
+ * @param {string} [options.idPrefix] Names the lists of the rows (`md-map` by default).
+ * @returns {{node: HTMLElement, mapping: () => Record<string, any>, clash: () => ({category: string, classes: string[]}|null), reset: (newCategories?: string[], newInitial?: Record<string, string>) => void}}
+ *   The editor's node, its mapping, the first clash between two classes and how to show other categories.
  */
 export function mappingEditor({ categories, projectClasses, initial, onChange = () => {}, idPrefix = 'md-map' }) {
   /** @type {MappingState} */
@@ -90,6 +117,7 @@ export function mappingEditor({ categories, projectClasses, initial, onChange = 
  * How many project classes have at least one category.
  *
  * @param {MappingState} state The editor's state.
+ * @returns {number} The classes with a category.
  */
 function linked(state) {
   return state.projectClasses.filter((cls) => (state.st.map[cls] || []).length).length;
@@ -98,6 +126,7 @@ function linked(state) {
  * The summary line: how many of the project's classes are linked.
  *
  * @param {MappingState} state The editor's state.
+ * @returns {string} The line.
  */
 function summary(state) {
   return t('md.mapping_summary', { n: num(linked(state)), total: num(state.projectClasses.length) });
@@ -106,6 +135,8 @@ function summary(state) {
  * The class that has a category, or null.
  *
  * @param {MappingState} state The editor's state.
+ * @param {string} category The category.
+ * @returns {string|null} The class, or null when no class has it.
  */
 function owner(state, category) {
   return Object.keys(state.st.map).find((cls) => state.st.map[cls].includes(category)) || null;
@@ -114,6 +145,9 @@ function owner(state, category) {
  * Sets the categories of a class, draws its rows and gives the focus back to `focusId`.
  *
  * @param {MappingState} state The editor's state.
+ * @param {string} cls The project class.
+ * @param {string[]} list Its categories.
+ * @param {string} focusId The id of the element that gets the focus back.
  */
 function setCategories(state, cls, list, focusId) {
   state.st.map[cls] = list;
@@ -126,15 +160,20 @@ function setCategories(state, cls, list, focusId) {
  * The option of a category in a list: disabled, with its class, when another class has it.
  *
  * @param {MappingState} state The editor's state.
+ * @param {string} c The category.
+ * @returns {HTMLElement} The option.
  */
 function option(state, c) {
   const other = owner(state, c);
   return el('option', { value: c, disabled: !!other }, other ? t('md.mapping_used', { category: c, cls: other }) : c);
 }
 /**
- * the list of a row with many categories: the matches of the search, the first free one chosen
+ * The list of a row with many categories: the matches of the search, the first free one chosen.
  *
  * @param {MappingState} state The editor's state.
+ * @param {HTMLSelectElement} adder The list of the row.
+ * @param {string} query What was typed in the search.
+ * @param {string[]} mine The categories the row has already.
  */
 function fillMatches(state, adder, query, mine) {
   const found = matchCategories(state.st.categories, query, mine);
@@ -149,6 +188,12 @@ function fillMatches(state, adder, query, mine) {
  * The search field of a row with many categories: it filters the list, Enter adds the one chosen.
  *
  * @param {MappingState} state The editor's state.
+ * @param {HTMLSelectElement} adder The list of the row.
+ * @param {string} id The id of the row.
+ * @param {string} cls The project class of the row.
+ * @param {string[]} mine The categories the row has already.
+ * @param {() => void} add Adds the category chosen.
+ * @returns {HTMLElement} The field.
  */
 function searchField(state, adder, id, cls, mine, add) {
   return el('input', { type: 'search', id: `${id}-q`, class: 'md-map-search', placeholder: t('md.mapping_search'),
@@ -160,6 +205,9 @@ function searchField(state, adder, id, cls, mine, add) {
  * The row of a class: its chips, the search, the list of categories and the buttons.
  *
  * @param {MappingState} state The editor's state.
+ * @param {string} cls The project class.
+ * @param {number} k The place of the class (for the ids).
+ * @returns {HTMLElement} The row.
  */
 function mapRow(state, cls, k) {
   const id = `${state.idPrefix}-${k}`;

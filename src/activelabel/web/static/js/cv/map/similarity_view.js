@@ -12,27 +12,55 @@ import { legendBox, legendOf, paintOf } from './map_colour.js';
 
 /** @typedef {import('./similarity.js').SimilarityBlock} SimilarityBlock */
 
-/** The project of the page (empty while it is not read). */
+/**
+ * The project of the page (empty while it is not read).
+ * @param {SimilarityBlock} block The block.
+ * @returns {Record<string, any>} The project, or an empty object.
+ */
 export const projectOf = (/** @type {SimilarityBlock} */ block) => (block.ctx && block.ctx.project) || {};
-/** The task whose map is shown (#1293; null: every image). */
+/**
+ * The task whose map is shown (#1293; null: every image).
+ * @param {SimilarityBlock} block The block.
+ * @returns {number|null} The task, or null for every image.
+ */
 export const taskOf = (/** @type {SimilarityBlock} */ block) => (block.page.task ? block.page.task() : null);
-/** The points of the map the block has read (none before the first read). @param {SimilarityBlock} block The block. */
+/**
+ * The points of the map the block has read (none before the first read).
+ * @param {SimilarityBlock} block The block.
+ * @returns {{ids: string[], xy: number[][], group: number[]}} The points.
+ */
 export function mapPoints(block) {
   return (block.map && block.map.points) || { ids: [], xy: [], group: [] };
 }
-/** Whether the block has a map with points to draw. @param {SimilarityBlock} block The block. */
+/**
+ * Whether the block has a map with points to draw.
+ * @param {SimilarityBlock} block The block.
+ * @returns {boolean} Whether it has.
+ */
 export function hasMap(block) {
   return mapPoints(block).ids.length > 0;
 }
-/** The scope the step shows (every image when the step gives none). @param {SimilarityBlock} block The block. */
+/**
+ * The scope the step shows (every image when the step gives none).
+ * @param {SimilarityBlock} block The block.
+ * @returns {string} The scope.
+ */
 export function scopeOf(block) {
   return block.page.scope ? block.page.scope() : ALL;
 }
-/** The sizes on the map, with the groups drawn on it. @param {SimilarityBlock} block The block. */
+/**
+ * The sizes on the map, with the groups drawn on it.
+ * @param {SimilarityBlock} block The block.
+ * @returns {import('./cluster_scope.js').ScopeInfo} The sizes and the drawn groups.
+ */
 export function infoOf(block) {
   return { ...scopeInfo(block.state), drawn: drawnInTask(block.drawn, taskOf(block), mapPoints(block).ids) };
 }
-/** The points the canvas draws: the map's own, with the color of each dot when it is colored by annotation or class. @param {SimilarityBlock} block The block. */
+/**
+ * The points the canvas draws: the map's own, with the color of each dot when it is colored by annotation or class.
+ * @param {SimilarityBlock} block The block.
+ * @returns {*} The points to draw (with `colour` when the dots are colored).
+ */
 function paintedPoints(block) {
   const points = mapPoints(block);
   const project = projectOf(block);
@@ -59,9 +87,11 @@ export function showMap(block) {
   if (block.list) markRows(block.list, scopeOf(block), block.picker.hover());
   block.summary.show(scopeOf(block), infoOf(block), String(block.state.points_version || ''), picked && picked.scope == null ? picked.ids : null);
 }
-/** A pick of a scope (a click on a cluster of the map or on a row of the list): the step shows it, and a cluster
- *  becomes the selection (#1407), the same one a box or a lasso make; any other scope drops the selection.
+/**
+ * A pick of a scope (a click on a cluster of the map or on a row of the list): the step shows it, and a cluster
+ * becomes the selection (#1407), the same one a box or a lasso make; any other scope drops the selection.
  * @param {SimilarityBlock} block The block.
+ * @param {string} scope The scope picked.
  */
 export function pick(block, scope) {
   const group = scopeCluster(scope) != null || scope === NONE ? scopeGroup(scope) : null;
@@ -70,12 +100,21 @@ export function pick(block, scope) {
   if (block.page.onScope) block.page.onScope(scope);
   showMap(block);
 }
-/** The selection while it holds: one made by a click on a cluster ends when the scope is another. @param {SimilarityBlock} block The block. */
+/**
+ * The selection while it holds: one made by a cluster click ends when the scope is another.
+ * @param {SimilarityBlock} block The block.
+ * @returns {{ids: Set<string>, polygon: *, scope: string|null}|null} The selection, or null when there is none.
+ */
 export function liveSelection(block) {
   if (block.sel && block.sel.scope != null && scopeOf(block) !== block.sel.scope) block.sel = null;
   return block.sel;
 }
-/** Keeps the images a box or a lasso picked that are in the scope (none: nothing is selected). @param {SimilarityBlock} block The block. */
+/**
+ * Keeps the images a box or a lasso picked that are in the scope (none: nothing is selected).
+ * @param {SimilarityBlock} block The block.
+ * @param {string[]} all The ids the box or the lasso picked.
+ * @param {*} polygon The outline that picked them.
+ */
 export function select(block, all, polygon) {
   const drawn = drawnOf(scopeOf(block), infoOf(block));
   const ids = idsInScope(all, mapPoints(block), { group: scopeGroup(scopeOf(block)), drawn: drawn ? new Set(drawn.ids || []) : null });
@@ -83,7 +122,12 @@ export function select(block, all, polygon) {
   if (!ids.length) toast(t('sel.empty'), 'info', 3000);
   showMap(block);
 }
-/** Makes the images of a round (or any list) the selection, the ones the map has; the bar then counts them. Returns how many are on the map. @param {SimilarityBlock} block The block. */
+/**
+ * Makes the images of a round (or any list) the selection, the ones the map has; the bar then counts them.
+ * @param {SimilarityBlock} block The block.
+ * @param {string[]} ids The ids to select.
+ * @returns {number} How many are on the map.
+ */
 export function selectIds(block, ids) {
   const onMap = new Set(mapPoints(block).ids);
   const kept = ids.filter((id) => onMap.has(id));
@@ -97,7 +141,11 @@ export function clearSelection(block) {
   block.sel = null;
   showMap(block);
 }
-/** The bar of the selection under the map, built again only when the selection changes. @param {SimilarityBlock} block The block. */
+/**
+ * The bar of the selection under the map, built again only when the selection changes.
+ * @param {SimilarityBlock} block The block.
+ * @param {{ids: Set<string>, polygon: *, scope: string|null}|null} picked The selection, or null for none.
+ */
 export function drawSelection(block, picked) {
   if (block.selShown === picked) return;
   block.selShown = picked;

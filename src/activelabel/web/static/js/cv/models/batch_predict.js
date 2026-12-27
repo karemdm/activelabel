@@ -48,8 +48,10 @@ export function chunks(files, size = CHUNK) {
 
 /**
  * Open the dialog of a model.
- * @param {{projectId: number, model: object, trigger?: HTMLElement}} args The project, the saved model and the button that
- *   opened the dialog (focused again when it closes).
+ * @param {object} args What the dialog needs.
+ * @param {number} args.projectId The project.
+ * @param {object} args.model The saved model.
+ * @param {HTMLElement} [args.trigger] The button that opened the dialog (focused again when it closes).
  * @returns {object} The state of the dialog (for the tests).
  */
 export function openBatchPredict({ projectId, model, trigger }) {
