@@ -666,7 +666,7 @@ export async function initReview() {
     showShell(project, back);   // the breadcrumb and the steps also frame a message (empty queue, regression)
     if (!TYPES.includes(project.task)) {
       const values = project.task === 'regression';   // suggested values are reviewed on the Images screen (#1811)
-      message(root, t(values ? 'review.only_regression' : 'review.only_types'), values ? `/projects/${projectId}#images` : back);
+      message(root, t(values ? 'review.only_regression' : 'review.only_types'), values ? `/projects/${projectId}#images` : back, values ? t('annotator.open_images') : undefined);   // the button says where it goes
       return null;
     }
     const review = await loadReview(projectId, scope);
