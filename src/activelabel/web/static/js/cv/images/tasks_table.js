@@ -197,7 +197,7 @@ function jobRows(task, env, filtered) {
         el('span', { class: 'job-range muted' }, rangeText(j.first, j.last))),
         stateBadge(rj),
         j.images > j.active ? el('span', { class: 'job-excluded muted' }, tn('tasks.job_excluded', j.images - j.active)) : null,
-        who ? el('span', { class: 'job-who muted small' }, who) : null),
+        who ? el('span', { class: 'job-who muted small', title: who }, who) : null),
       images: num(j.active),
       progress: el('span', { class: 'task-progress' }, thinBar(j.annotated, j.active, progress), el('span', { class: 'task-progress-text' }, progress)),
       annotate: j.active && env.canAnnotate?.() ? annotateHere(env.projectId, task, j.n, 'images/tasks') : null,
