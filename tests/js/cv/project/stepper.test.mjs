@@ -426,3 +426,21 @@ test('#2565: a step the address already names is completed in place, with its ow
   assert.equal(history.length, before + 1, 'a step the person opens is still an entry');
   history.replaceState(null, '', '/projects/1');
 });
+
+test('#2940: a tab chosen right after its step opened on the bare address completes that entry instead of adding one', () => {
+  const tabs = [{ id: 'tasks', label: 'T', nodes: [] }, { id: 'gallery', label: 'G', nodes: [] }];
+  history.replaceState(null, '', '/projects/1#datasets');
+  const { ctx, parts } = makeStepper({ active: 3 });
+  ctx.tab = 'datasets';
+  ctx.shown = true;
+  const before = history.length;
+  parts.showTab('images');   // the module of Images has not arrived: the address is the bare step
+  assert.equal(location.hash, '#images');
+  const view = parts.tabsView('images', 'Images', tabs, 'tasks');
+  view.select('gallery', false, true);   // the command another step sent, once the module arrived
+  assert.equal(location.hash, '#images/gallery');
+  assert.equal(history.length, before + 1, 'one Back returns to the step that sent the person here');
+  view.select('tasks', false, true);
+  assert.equal(history.length, before + 2, 'a tab the person picks is still an entry');
+  history.replaceState(null, '', '/projects/1');
+});

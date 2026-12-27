@@ -341,7 +341,8 @@ function tabsView(steps, key, label, tabs, initial, groups = null) {
 function select(bar, id, focus = false, address = false) {
   if (!bar.parts.has(id)) return;
   bar.current = id;
-  if (address && bar.steps.ctx.tab === bar.key && location.hash !== `#${bar.key}/${id}`) history.pushState(null, '', `#${bar.key}/${id}`);
+  /* the bare address of the step ("#images", written before its module arrived) is completed in place: one entry, one Back (#2940) */
+  if (address && bar.steps.ctx.tab === bar.key && location.hash !== `#${bar.key}/${id}`) history[location.hash === `#${bar.key}` ? 'replaceState' : 'pushState'](null, '', `#${bar.key}/${id}`);
   for (const [tid, part] of bar.parts) {
     const on = tid === id;
     part.button.setAttribute('aria-selected', String(on));
