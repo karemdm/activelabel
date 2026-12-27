@@ -9,6 +9,7 @@ import { readItem, writeItem } from '../shell/storage.js';
 /**
  * The counts of the project's images.
  * @param {ExternalState} block The step's state.
+ * @returns {Record<string, number>} The counts (empty before the project is read).
  */
 export function counts(block) {
   return (block.ctx.project && block.ctx.project.counts) || {};
@@ -17,6 +18,8 @@ export function counts(block) {
 /**
  * Whether a tool can be used: FiftyOne always, CVAT once its login is saved.
  * @param {ExternalState} block The step's state.
+ * @param {string} tool The tool (`fiftyone` or `cvat`).
+ * @returns {boolean} True when it can be used.
  */
 export function isReady(block, tool) {
   return tool === 'fiftyone' || !!(block.state.tools[tool] && block.state.tools[tool].configured);
@@ -25,6 +28,7 @@ export function isReady(block, tool) {
 /**
  * The ids of the images selected in the curation step.
  * @param {ExternalState} block The step's state.
+ * @returns {string[]} The ids.
  */
 export function selectedIds(block) {
   return (block.ctx.curationSelected ? block.ctx.curationSelected() : []);
@@ -33,6 +37,7 @@ export function selectedIds(block) {
 /**
  * How many images have no annotation yet.
  * @param {ExternalState} block The step's state.
+ * @returns {number} The count.
  */
 export function unlabeledCount(block) {
   return Math.max(0, (counts(block).active || 0) - (counts(block).annotated || 0) - (counts(block).empty || 0) - (counts(block).preannotated || 0));
@@ -41,6 +46,7 @@ export function unlabeledCount(block) {
 /**
  * The kinds of issue that have images, with their counts.
  * @param {ExternalState} block The step's state.
+ * @returns {Array<[string, number]>} The `[kind, count]` pairs.
  */
 export function issueEntries(block) {
   return Object.entries(block.state.issues).filter(([, n]) => n > 0);
@@ -49,6 +55,8 @@ export function issueEntries(block) {
 /**
  * How many images a scope of FiftyOne has.
  * @param {ExternalState} block The step's state.
+ * @param {string} scope The scope (`all`, `unlabeled`, `selected`, `preannotated` or `issue`).
+ * @returns {number} The count.
  */
 export function scopeCount(block, scope) {
   if (scope === 'all') return counts(block).active || 0;
@@ -61,6 +69,8 @@ export function scopeCount(block, scope) {
 /**
  * Whether a scope of FiftyOne has any image to send.
  * @param {ExternalState} block The step's state.
+ * @param {string} scope The scope.
+ * @returns {boolean} True when it has some.
  */
 export function scopeAvailable(block, scope) {
   return (scope === 'issue' ? issueEntries(block).length > 0 : scopeCount(block, scope) > 0);
@@ -69,12 +79,14 @@ export function scopeAvailable(block, scope) {
 /**
  * Remembers the scope chosen, for the next visit.
  * @param {ExternalState} block The step's state.
+ * @param {string} scope The scope.
  */
 export function rememberScope(block, scope) { writeItem(block.scopeKey, scope); }
 
 /**
  * The scope to start with: the one chosen last when it still has images, else all the images.
  * @param {ExternalState} block The step's state.
+ * @returns {string} The scope.
  */
 export function defaultScope(block) {
   const last = readItem(block.scopeKey);

@@ -70,6 +70,7 @@ export function syncBlock(sync) {
  * The newest finished comparison that was not dismissed or applied, or null. A comparison is old news once another
  * one started (running, failed or stopped) and while CVAT is not set up (forgotten); an unlink dismisses it.
  * @param {SyncBlockState} block The sync block's state.
+ * @returns {any} The job, or null.
  */
 function planJob(block) {
   const ctx = block.sync.ctx;
@@ -98,6 +99,7 @@ function wroteBefore(job) {
 /**
  * The tools a comparison is running for now.
  * @param {SyncBlockState} block The sync block's state.
+ * @returns {string[]} The tools.
  */
 function planningTools(block) {
   return block.sync.ctx.jobs.filter((j) => j.kind === 'sync_plan' && block.sync.isActive(j)).map(block.sync.syncJobTool);
@@ -105,6 +107,8 @@ function planningTools(block) {
 /**
  * The card of a link to a tool: its project, its images, its last synchronization, and the buttons to compare and to unlink.
  * @param {SyncBlockState} block The sync block's state.
+ * @param {any} link The link to the tool.
+ * @returns {HTMLElement} The card.
  */
 function linkCard(block, link) {
   const tool = link.tool;
@@ -146,6 +150,7 @@ function unlinkFrom(block, tool, how = {}) {
 /**
  * The last apply that finished and was not dismissed, or null (a comparison that failed afterwards makes it old news).
  * @param {SyncBlockState} block The sync block's state.
+ * @returns {any} The job, or null.
  */
 function resultJob(block) {
   const last = [...block.sync.ctx.jobs].sort((a, b) => String(b.created).localeCompare(String(a.created))).find((j) => j.kind === 'sync_apply');
@@ -156,6 +161,8 @@ function resultJob(block) {
 /**
  * The card of the result of an apply: what changed in each direction.
  * @param {SyncBlockState} block The sync block's state.
+ * @param {any} job The apply job.
+ * @returns {HTMLElement} The card.
  */
 function resultCard(block, job) {
   const r = job.result || {};
@@ -202,6 +209,8 @@ function againBody(block, job, tool) {
 /**
  * The card of a failed comparison or apply: why, in the interface language, and what to do next.
  * @param {SyncBlockState} block The sync block's state.
+ * @param {any} job The failed job.
+ * @returns {HTMLElement} The card.
  */
 function failedCard(block, job) {
   const tool = block.sync.syncJobTool(job) || (block.sync.ctx.links[0] && block.sync.ctx.links[0].tool) || 'cvat';
@@ -246,6 +255,7 @@ function runningCard(job) {
 /**
  * Draws the block (only when what it shows changed, unless `force`): the links, the progress, the failure, the result or the comparison.
  * @param {SyncBlockState} block The sync block's state.
+ * @param {boolean} [force] Draw even when nothing changed.
  */
 function draw(block, force) {
   const job = planJob(block);

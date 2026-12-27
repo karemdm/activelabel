@@ -288,6 +288,10 @@ function buildCard(view) {
 /**
  * The detailed comparison of one direction, or null when it has nothing.
  * @param {PlanHost} block The sync block.
+ * @param {string} title The heading of the direction.
+ * @param {number} n How many images that direction changes.
+ * @param {any} diff The comparison of that direction.
+ * @returns {HTMLElement|null} The details, or null.
  */
 function diffBlock(block, title, n, diff) {
   if (!n || !diff) return null;
@@ -304,8 +308,10 @@ function perClassText(side) {
   return e.length ? e.map(([k, n]) => `${k} ${num(n)}`).join(' · ') : t('sync.no_labels');
 }
 /**
- * "Whole project", "Task Batch A" or "Task Batch A · Job 2"
+ * "Whole project", "Task Batch A" or "Task Batch A · Job 2".
  * @param {PlanHost} block The sync block.
+ * @param {any} sc The scope of the comparison (`scope`, `task`, `job`).
+ * @returns {string} The text.
  */
 function scopeText(block, sc) {
   if (!sc || sc.scope === 'project' || sc.task == null) return t('sync.scope_project');
@@ -378,6 +384,7 @@ function dir(title, lines) {
 /**
  * How many conflicts have no choice yet.
  * @param {PlanView} view The card's state.
+ * @returns {number} The count.
  */
 function missing(view) {
   return view.conflicts.filter((c) => !view.st.res[c.image_id] && !view.st.def).length;
@@ -410,6 +417,7 @@ function update(view) {
 /**
  * Chooses the same side for every conflict.
  * @param {PlanView} view The card's state.
+ * @param {'local'|'remote'} v The side.
  */
 function setAll(view, v) { view.st.def = v; for (const c of view.conflicts) view.st.res[c.image_id] = v; update(view); }
 /**
