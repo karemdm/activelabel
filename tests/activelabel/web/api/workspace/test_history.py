@@ -10,7 +10,7 @@ from raisers import Raises
 from activelabel.jobs.jobs import Job
 
 
-def _job(state, job_id, project_id, kind, status, finished, error=""):
+def _job(state, job_id, project_id, kind, status, finished, error="", error_code="", error_params=None):
     state.jobs._jobs[job_id] = Job(
         id=job_id,
         project_id=project_id,
@@ -19,6 +19,8 @@ def _job(state, job_id, project_id, kind, status, finished, error=""):
         finished=finished,
         created=finished,
         error=error,
+        error_code=error_code,
+        error_params=error_params or {},
     )
 
 
@@ -31,7 +33,17 @@ def _setup(tmp_path):
     for name in ("A", "B"):
         client.post("/api/projects", json={"name": name, "task": "classification"})
     _job(state, "j1", 1, "analyze", "done", _ago(0))
-    _job(state, "j2", 2, "sync_apply", "failed", _ago(3), error="boom\ntrace")
+    _job(
+        state,
+        "j2",
+        2,
+        "sync_apply",
+        "failed",
+        _ago(3),
+        error="boom\ntrace",
+        error_code="process_stopped",
+        error_params={"code": 1},
+    )
     _job(state, "j3", 2, "import_folder", "done", _ago(40))
     _job(state, "j4", 1, "training", "done", _ago(0))
     _job(state, "j5", 1, "analyze", "running", "")
@@ -56,6 +68,7 @@ def test_filters_by_project_type_period_and_status(tmp_path):
     assert _ids(client.get("/api/activity/history?period=today")) == ["j1"]
     failed = client.get("/api/activity/history?status=failed").json()["items"]
     assert [e["id"] for e in failed] == ["j2"] and failed[0]["error"] == "boom"
+    assert (failed[0]["error_code"], failed[0]["error_params"]) == ("process_stopped", {"code": 1})  # #2963
     assert client.get("/api/activity/history?type=nope").status_code == 422
 
 

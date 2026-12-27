@@ -166,8 +166,9 @@ def _event(
         event_type: One of ``EventType``.
         when: When it ended (ISO 8601, UTC).
         status: ``done``, ``failed`` or ``cancelled``.
-        **extra: ``result`` (a short, structured outcome), ``params`` (what the job started with), ``error``,
-            ``id`` and ``started`` (when it began).
+        **extra: ``result`` (a short, structured outcome), ``params`` (what the job started with), ``error``
+            (and ``error_code`` / ``error_params``, which the interface translates), ``id`` and ``started``
+            (when it began).
 
     Returns:
         The event; ``project_deleted`` is true when the project no longer exists. ``started`` and
@@ -187,6 +188,8 @@ def _event(
         "result": extra.get("result", {}),
         "params": extra.get("params", {}),
         "error": str(extra.get("error", "")).strip().splitlines()[0] if extra.get("error") else "",
+        "error_code": str(extra.get("error_code") or ""),
+        "error_params": extra.get("error_params") or {},
         "id": extra.get("id", ""),
     }
 
@@ -240,6 +243,8 @@ def _project_events(
                     RUN_STATUS[run["status"]],
                     result={"number": number},
                     error=run.get("error", ""),
+                    error_code=run.get("error_code", ""),
+                    error_params=run.get("error_params", {}),
                     started=run["created"],
                     id=f"run-{project.id}-{number}",
                 )
@@ -283,6 +288,8 @@ def _job_events(state: AppState, projects: dict[int, Project]) -> list[dict[str,
             result=job.get("result") if isinstance(job.get("result"), dict) else {},
             params=job.get("params") if isinstance(job.get("params"), dict) else {},
             error=job.get("error", ""),
+            error_code=job.get("error_code", ""),
+            error_params=job.get("error_params", {}),
             id=job["id"],
             started=job.get("started", ""),
         )

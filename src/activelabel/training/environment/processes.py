@@ -105,7 +105,9 @@ def stopped_error(what: str, code: int, detail: str = "") -> RunnerError:
     """The error of a process that stopped with a non-zero code and no error event of its own.
 
     A native crash (the process killed by the system: memory, a library of the training environment) gets the
-    translated ``process_crashed`` message instead of a bare number such as 3221225477.
+    translated ``process_crashed`` message instead of a bare number such as 3221225477. Any other code gets
+    the translated ``process_stopped`` message; the English text, with the last lines of output, stays as
+    the technical detail of the run or activity.
 
     Args:
         what: what the process does (``training``, ``export``...), for the English message.
@@ -117,7 +119,9 @@ def stopped_error(what: str, code: int, detail: str = "") -> RunnerError:
     """
     crash = native_crash(code)
     if crash is None:
-        return RunnerError(f"The {what} process stopped with code {code}.{detail}")
+        return RunnerError(
+            f"The {what} process stopped with code {code}.{detail}", "process_stopped", {"code": code}
+        )
     return RunnerError(
         f"The {what} process crashed ({crash}): often too little memory or a fault in a native library."
         f"{detail}",

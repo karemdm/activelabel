@@ -3,6 +3,7 @@
  * the language of the interface (the one control that opens its details) and the date and time, to the second so two
  * jobs of one kind differ; then the project, what the job gave and how long it took (a finished one); on the right
  * the status, with the progress of a running job, and the menu of the row. */
+import { jobFailure } from '../shell/api.js';
 import { clockText } from '../shell/duration.js';
 import { menuButton } from '../shell/dialogs.js';
 import { el, fill } from '../shell/dom.js';
@@ -47,7 +48,7 @@ const tookOf = (item) => (item.status === 'running' || item.status === 'queued' 
 /** The status of a line: the dot and its word, and for a running job the bar and the percentage. */
 function stateCell(item) {
   if (item.status === 'queued') return statusDot('queued', t('queue.position', { n: num(item.position || 0) }));
-  if (item.status !== 'running') return el('span', { title: item.error || null }, statusDot(item.status, statusWord(item.status)));
+  if (item.status !== 'running') return el('span', { title: jobFailure(item) || null }, statusDot(item.status, statusWord(item.status)));
   const pct = percent(item.done, item.total);
   return el('span', { class: 'act-running' }, statusDot('running', t('queue.running')),
     el('span', { class: `act-progress${item.total ? '' : ' indeterminate'}` }, progressBar(item.done, item.total, item.name), item.total ? el('span', null, `${num(pct)}%`) : null));
@@ -58,7 +59,7 @@ function stateCell(item) {
  * @param {object} item A line (fromQueue or fromEvent).
  * @returns {string} A text that is equal for equal rows.
  */
-export const rowSig = (item) => JSON.stringify([item.status, item.position, item.done, item.total, item.name, item.when, item.error, item.duration]);
+export const rowSig = (item) => JSON.stringify([item.status, item.position, item.done, item.total, item.name, item.when, item.error, item.error_code, item.duration]);
 
 /**
  * What decides the entries of the menu of a line: a job that waits can move and be canceled, one that runs only be
