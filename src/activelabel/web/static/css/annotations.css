@@ -114,7 +114,7 @@
   .session-actions .btn { flex: 1 1 100%; }
 }
 /* ---- Annotations, Import and sync (#1401): files, CVAT and FiftyOne side by side, stacked on small screens ---- */
-.sync-panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); gap: var(--space-4); align-items: start; }
+.sync-panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); gap: var(--space-4); align-items: start; grid-template-rows: auto 1fr; }   /* the extra height of the tall CVAT card goes to the second row, under the FiftyOne card, not between Files and FiftyOne (#3014) */
 .sync-panels > .sync-panel:nth-child(2) { grid-row: span 2; }   /* the tall CVAT card: the panel after it fills the room under the first, not under CVAT (#2515) */
 .sync-panel { min-width: 0; padding: var(--space-4); border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface); }
 .sync-panel:has(.ann-report .report-card) { grid-column: 1 / -1; }   /* the import report (about 70 class chips) gets the whole row, not one column (#1630) */
