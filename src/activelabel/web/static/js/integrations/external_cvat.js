@@ -20,6 +20,7 @@ const DIRECTIONS = ['both', 'pull', 'push'];
 /**
  * The task chosen for the synchronization with CVAT (read with its jobs and its state in CVAT), or null.
  * @param {ExternalState} block The step's state.
+ * @returns {any} The task, or null.
  */
 function cvatTask(block) {
   const task = block.ctx.cvatTask;
@@ -62,6 +63,7 @@ export async function readCvatTask(block) {
 /**
  * The pickers of the task and the job to synchronize (a search and a page at a time), made once.
  * @param {ExternalState} block The step's state.
+ * @returns {any} The pickers (`task` and `job`).
  */
 function scopePickers(block) {
   const c = block.state.cvat;
@@ -129,6 +131,7 @@ function drawOpen(block) {
 /**
  * The link of the project to CVAT, or null.
  * @param {ExternalState} block The step's state.
+ * @returns {{tool: string, url?: string, remote_name?: string, images?: number, last_sync?: string}|null} The link, or null.
  */
 function cvatLink(block) {
   return block.ctx.links.find((l) => l.tool === 'cvat') || null;
@@ -148,6 +151,7 @@ function plannedLink(block) {
 /**
  * Whether a comparison or an apply with CVAT is running: a new comparison waits for it (the server refuses it too).
  * @param {ExternalState} block The step's state.
+ * @returns {boolean} True while one runs.
  */
 function cvatBusy(block) {
   return block.ctx.jobs.some((j) => /^sync_(plan|apply)$/.test(j.kind) && block.isActive(j));
@@ -236,6 +240,7 @@ export function drawCvatSend(block) {
 /**
  * Draws the CVAT card again, only when what it shows changed (or `force`), to keep the focus.
  * @param {ExternalState} block The step's state.
+ * @param {boolean} [force] Draw even when nothing changed.
  */
 export function cvatDraw(block, force) {
   if (!block.state.loaded) return;
@@ -252,6 +257,8 @@ export function cvatDraw(block, force) {
 /**
  * Compares the project with CVAT in the scope and direction chosen, creating the link when there is none.
  * @param {ExternalState} block The step's state.
+ * @param {HTMLButtonElement} button The button that started it (disabled until the request ends).
+ * @returns {Promise<void>} Resolves when the comparison was started or failed.
  */
 async function syncCvat(block, button) {
   if (!isReady(block, 'cvat')) { openToolSetup('cvat', block.state.tools.cvat, () => block.loadTools()); return; }

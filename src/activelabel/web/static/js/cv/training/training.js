@@ -31,9 +31,15 @@ import { createTrainingState } from './training_state.js';
 
 /** @typedef {import('./training_state.js').TrainingState} TrainingState */
 /** @typedef {import('./training_state.js').TrainingPage} TrainingPage */
-/** The number of the run whose "Save as model" is the training screen's one primary action (#336): the newest
- *  finished run that is not saved yet and still has its weights (`weightless` holds the runs whose weights are known
- *  to be gone). Null when there is none: then "New run" is the primary. */
+/**
+ * The number of the run whose "Save as model" is the training screen's one primary action (#336): the newest
+ * finished run that is not saved yet and still has its weights (`weightless` holds the runs whose weights are known
+ * to be gone). Null when there is none: then "New run" is the primary.
+ *
+ * @param {any[]} runs The runs of the page.
+ * @param {Set<number>} [weightless] The numbers of the runs whose weights are gone.
+ * @returns {number|null} The run's number, or null.
+ */
 export function leadRun(runs, weightless = new Set()) {
   const ready = runs.filter((r) => r.status === 'done' && !r.model_number && r.has_weights !== false && !weightless.has(r.number));
   return ready.length ? Math.max(...ready.map((r) => r.number)) : null;
@@ -148,6 +154,7 @@ function followRunAddress(state) {
  * Reads the training catalog of the project's task once and returns it.
  *
  * @param {TrainingState} state The panel's state.
+ * @returns {Promise<any>} The catalog.
  */
 async function ensureCatalog(state) {
   if (!state.catalog) state.catalog = await api('GET', `/training/catalog?type=${encodeURIComponent(state.ctx.project.task)}`);
@@ -157,6 +164,8 @@ async function ensureCatalog(state) {
  * The status badge of a run: a glyph and the phase.
  *
  * @param {TrainingState} state The panel's state.
+ * @param {any} r The run.
+ * @returns {HTMLElement} The badge.
  */
 function badge(state, r) {
   const partial = r.status === 'done' && failedChildren(r) > 0;   // some folds or trainings failed (#1947)
@@ -164,9 +173,11 @@ function badge(state, r) {
   return el('span', { class: `tr-badge ${partial ? 'alert' : r.status}` }, glyph, phaseText(r));
 }
 /**
- * keeps the keyboard focus on the same button when a card or the detail is redrawn
+ * Keeps the keyboard focus on the same button when a card or the detail is redrawn.
  *
  * @param {TrainingState} state The panel's state.
+ * @param {any} container The card or the detail (an element).
+ * @param {() => void} redraw Draws the container again.
  */
 function keepFocus(state, container, redraw) {
   const a = /** @type {HTMLElement|null} */ (document.activeElement);
@@ -182,6 +193,7 @@ function keepFocus(state, container, redraw) {
  * next one is told, not each of the hundreds behind it.
  *
  * @param {TrainingState} state The panel's state.
+ * @param {any} r The run.
  */
 function announce(state, r) {
   if (r.status === 'queued' && (r.queue_position || 1) > 1) return;   // only the next one in the queue is told (#1958)
@@ -195,6 +207,8 @@ function announce(state, r) {
  * The list of a run's warnings, or null when it has none.
  *
  * @param {TrainingState} state The panel's state.
+ * @param {any} r The run.
+ * @returns {HTMLElement|null} The list, or null.
  */
 function warningsBlock(state, r) {
   const list = (r.warnings || []).map(state.warningText).filter(Boolean);
@@ -206,6 +220,8 @@ function warningsBlock(state, r) {
  * The button of the alerts column: the warning icon with the count of a run's quality alerts (the texts are its tooltip), which opens the details at them; null when it has none.
  *
  * @param {TrainingState} state The panel's state.
+ * @param {any} r The run.
+ * @returns {HTMLElement|null} The button, or null.
  */
 function alertsBadge(state, r) {
   const list = state.alertsOf(r);
@@ -220,6 +236,8 @@ function alertsBadge(state, r) {
  * The section with a run's quality alerts, or null when it has none.
  *
  * @param {TrainingState} state The panel's state.
+ * @param {any} r The run.
+ * @returns {HTMLElement|null} The section, or null.
  */
 function alertsBlock(state, r) {
   const list = state.alertsOf(r);
@@ -235,12 +253,16 @@ function alertsBlock(state, r) {
  * Whether a finished run that was not saved has lost its weights (the save button is then off).
  *
  * @param {TrainingState} state The panel's state.
+ * @param {any} r The run.
+ * @returns {boolean} True when the weights are gone.
  */
 const noWeights = (state, r) => savable(r) && !r.model_number && (r.has_weights === false || state.ctx.weightless.has(r.number));
 /**
  * The notes under a run's row: what it says while it runs, why it failed, its warnings (null when it has none).
  *
  * @param {TrainingState} state The panel's state.
+ * @param {any} r The run.
+ * @returns {HTMLElement|null} The notes, or null.
  */
 function runNotes(state, r) {
   const parts = [
@@ -256,6 +278,9 @@ function runNotes(state, r) {
  * The model column: the button that saves a finished run (the screen's one primary when `lead`) or the link to its model.
  *
  * @param {TrainingState} state The panel's state.
+ * @param {any} r The run.
+ * @param {boolean} lead Whether this is the run whose save is the screen's primary action.
+ * @returns {HTMLElement|null} The button or the link, or null when the run cannot be saved.
  */
 function savedCell(state, r, lead) {
   if (!savable(r)) return null;
@@ -266,6 +291,8 @@ function savedCell(state, r, lead) {
  * The menu of a run's row: Details, Save as model (the button of the model column is hidden on a phone), Cancel, Resume, Repeat (and with seeds) and Delete.
  *
  * @param {TrainingState} state The panel's state.
+ * @param {any} r The run.
+ * @returns {HTMLElement} The menu button.
  */
 function runMenu(state, r) {
   return menuButton('more', t('rt.menu_of', { n: runName(r.number) }), () => {
@@ -423,6 +450,8 @@ function draw(state) {
  * Chooses or unchooses runs for the comparison and draws again.
  *
  * @param {TrainingState} state The panel's state.
+ * @param {number[]} numbers The numbers of the runs.
+ * @param {boolean} on True to choose them, false to unchoose them.
  */
 function choose(state, numbers, on) {
   numbers.forEach((n) => (on ? state.chosen.add(n) : state.chosen.delete(n)));
@@ -431,9 +460,11 @@ function choose(state, numbers, on) {
 }
 /* the results of the chosen runs are read from each run's detail, once per state of the run */
 /**
- * the details of the chosen runs, and how many images of each dataset version changed after it was made (#958)
+ * The details of the chosen runs, and how many images of each dataset version changed after it was made (#958).
  *
  * @param {TrainingState} state The panel's state.
+ * @param {any[]} cols The chosen runs.
+ * @returns {Promise<void>} Resolves when the details are in the state.
  */
 async function chosenDetails(state, cols) {
   const versions = api('GET', `/projects/${state.projectId}/datasets`)
@@ -485,12 +516,17 @@ async function drawCompare(state) {
  * The configuration of a run as read for the comparison, empty when it was not read.
  *
  * @param {TrainingState} state The panel's state.
+ * @param {any} r The run.
+ * @returns {any} The configuration.
  */
 const configOf = (state, r) => ((state.details.get(r.number) || {}).data || {}).config || {};
 /**
- * the curves of the first three chosen runs, each in its color (#866): the selection metric, the other validation metrics every run has (one more at most) and the validation loss
+ * The curves of the first three chosen runs, each in its color (#866): the selection metric, the other validation metrics every run has (one more at most) and the validation loss.
  *
  * @param {TrainingState} state The panel's state.
+ * @param {any[]} cols The chosen runs.
+ * @param {Map<number, string>} slots The color class of each run drawn.
+ * @returns {HTMLElement|null} The section, or null when fewer than two runs have curves.
  */
 function curvesOf(state, cols, slots) {
   const entries = [...slots].map(([n, cls]) => {
@@ -510,6 +546,7 @@ function curvesOf(state, cols, slots) {
  * Reads the runs once; returns whether to keep reading (a run is still active).
  *
  * @param {TrainingState} state The panel's state.
+ * @returns {Promise<boolean>} True while a run is active.
  */
 async function read(state) {
   try {
