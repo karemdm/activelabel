@@ -49,7 +49,7 @@ test('a classifier has no confidence field; a detector has one', async () => {
   fakeFetch([[200, { waiting: 0 }]], calls);
   const cls = mod.openBatchPredict({ projectId: 1, model: { number: 2, task_kind: 'classification' } });
   assert.equal(cls.dlg.querySelector('#bp-confidence'), null);
-  assert.match(cls.dlg.querySelector('h2').textContent, /model 2/);
+  assert.match(cls.dlg.querySelector('h2').textContent, /model m2/);
   cls.dlg.close();
   const det = mod.openBatchPredict({ projectId: 1, model: { number: 3, task_kind: 'detection' } });
   assert.ok(det.dlg.querySelector('#bp-confidence'));
@@ -96,7 +96,7 @@ test('a finished batch offers the CSV and the delete; another model running is n
   assert.equal(bx.actions.querySelector('[data-act="csv"]'), null);
   bx.state = { status: 'running', model: 5, done: 0, total: 3, job: 'j5' };
   mod.draw(bx);
-  assert.match(bx.actions.textContent, /Model 5 is predicting a batch/);
+  assert.match(bx.actions.textContent, /Model m5 is predicting a batch/);
   fakeFetch([[200, { status: 'cancelled', model: 5 }]], calls);
   bx.actions.querySelector('[data-act="cancel"]').click();
   await settle();
