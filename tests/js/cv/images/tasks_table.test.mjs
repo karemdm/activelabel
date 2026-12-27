@@ -197,7 +197,7 @@ test('a job row says how many of its images are excluded, and who works on it in
   assert.equal(second.querySelector('.job-excluded'), null, 'a job with every image active says nothing');
   assert.equal(first.querySelector('.job-who').textContent, `${en['tasks.job_stage.annotation']} · ${en['tasks.job_assignee'].replace('{name}', 'ana')}`);
   assert.equal(second.querySelector('.job-who'), null);
-  assert.ok(![...first.querySelectorAll('[title]')].some((node) => /ana/.test(node.title)), 'the assignee is not only in a tooltip');
+  assert.equal(first.querySelector('.job-who').title, first.querySelector('.job-who').textContent, 'a narrow row cuts the text: the tooltip has all of it');
 });
 
 test('the open icon of a job opens its own menu: the step is asked for the items of that task and that job (#1701)', () => {
