@@ -83,6 +83,19 @@ def test_plan(tmp_path):
     assert client.post("/api/projects/1/videos/nope/plan", json={}).status_code == 404
 
 
+def test_step_and_every_seconds_together_are_refused(tmp_path):
+    client, _, path = _setup(tmp_path)
+    vid = _upload(client, path).json()["id"]
+    both = {"step": 7, "every_seconds": 0.5}
+    got = client.post(f"/api/projects/1/videos/{vid}/plan", json=both)
+    assert got.status_code == 422 and got.json()["code"] == "video_step_and_seconds"
+    got = client.post("/api/projects/1/tasks/from-video", json={"video": vid, **both})
+    assert got.status_code == 422 and got.json()["code"] == "video_step_and_seconds"
+    plan = f"/api/projects/1/videos/{vid}/plan"
+    assert client.post(plan, json={"step": 1, "every_seconds": 1}).status_code == 422
+    assert client.post(plan, json={"every_seconds": 1}).status_code == 200
+
+
 def test_task_from_video(tmp_path):
     client, state, path = _setup(tmp_path)
     vid = _upload(client, path).json()["id"]

@@ -44,6 +44,21 @@ test('modelsTable: the result of an imported model says it was measured where it
   assert.equal(cells(2)[0].title, 'Accuracy');
 });
 
+test('modelsTable: the Test column shows the score of an evaluation on the test part when training gave none (#2925)', () => {
+  const { env, chosen } = envOf();
+  const measured = (version) => ({ test: { version, metrics: { accuracy: 0.625 } } });
+  const models = [trained(1, { results: { val: { accuracy: 0.9 } }, dataset: 1, evaluation: measured(1) }),
+    trained(2, { results: { val: { accuracy: 0.9 } }, dataset: 1, evaluation: measured(2) }),
+    { number: 3, source: 'public', model: 'm', metric: 'accuracy', evaluation: measured(4) },
+    trained(4, { evaluation: measured(1) })];
+  const box = modelsTable(chosen, models, env);
+  const test = (n) => box.querySelector(`tr[data-key="${n}"] td[data-col="test"]`).textContent;
+  assert.equal(test(1), '0.625');
+  assert.equal(test(2), '—', 'another version\'s test is not this model\'s test');
+  assert.equal(test(3), '0.625', 'a model not trained here has no version of its own');
+  assert.equal(test(4), '0.800', 'the score of the training wins');
+});
+
 test('modelsTable: a row has the name, kind, architecture, result and size; only a trained model has the compare box', () => {
   const { env, chosen, calls } = envOf();
   const box = modelsTable(chosen, [trained(1, { current: true }), trained(2), { number: 3, source: 'public', model: 'm' }], env);

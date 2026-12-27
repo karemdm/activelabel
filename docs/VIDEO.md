@@ -91,7 +91,7 @@ record more videos and use *Always keep whole*.
 | POST | `/api/projects/{id}/tasks/from-video` | `{video, name?, job_size?, start, stop, step, every_seconds}` | job `video_task`; result `{task, frames, planned, stopped_early, step}`; 400 when the selection has more than 20,000 frames or does not fit on the disk |
 
 `start`, `stop` and `step` are **frame numbers** (`stop` empty: the last frame; `step` default 1);
-`every_seconds`, when given, replaces `step` (rounded to whole frames with the video's FPS). The task is
+`every_seconds` is the other way to say `step`, in seconds (rounded to whole frames with the video's FPS); a request with both is refused with 422 `video_step_and_seconds`. The task is
 created closed.
 
 ## CVAT

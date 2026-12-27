@@ -141,13 +141,14 @@ def list_models(project_id: int, numbers: str | None = None, state: AppState = S
         state: The shared state of the application.
 
     Returns:
-        ``{models, current, evaluating}``: each model has its ``results`` (without the confusion matrices,
-        which only the evaluation shows), ``evaluation`` (``{status, evaluated}`` of its last evaluation,
-        ``{}`` when it has none), ``can_explain`` (its heat maps can be drawn) and ``pending_images`` (images
-        with its pre-annotations still to review, #1808), ``run_deleted`` (the run it was saved from is gone,
-        #1826), ``dataset_deleted`` and ``dataset_kept`` (see :func:`_dataset_view`, #1827), and a trained
-        model's ``params`` and ``augmentations`` (:func:`_config_view`, for the comparison); ``evaluating`` is
-        the model being evaluated now, or None.
+        ``{models, current, evaluating}``: each model has its ``results`` (without the confusion
+        matrices, which only the evaluation shows), ``evaluation`` (``{status, evaluated}`` and ``test``
+        of its last evaluation, ``{}`` when it has none), ``can_explain`` (its heat maps can be drawn)
+        and ``pending_images`` (images with its pre-annotations still to review, #1808), ``run_deleted``
+        (the run it was saved from is gone, #1826), ``dataset_deleted`` and ``dataset_kept`` (see
+        :func:`_dataset_view`, #1827), and a trained model's ``params`` and ``augmentations``
+        (:func:`_config_view`, for the comparison); ``evaluating`` is the model being evaluated now, or
+        None.
     """
     store = _store(state, project_id)
     classes = list(state.project(project_id).classes)
@@ -220,11 +221,17 @@ def _evaluation_summary(entry: Any) -> dict[str, Any]:
         entry: The model's entry in the evaluations file (None when it was never evaluated).
 
     Returns:
-        ``{status, evaluated}`` (``evaluated``: it has a result); ``{}`` for a model never evaluated.
+        ``{status, evaluated}`` (``evaluated``: it has a result); ``{}`` for a model never evaluated. A
+        result measured on the test part also gives ``test`` (``{version, metrics}``): the table shows it
+        in its Test column when the model has no test score from its training.
     """
     if not isinstance(entry, dict) or not entry:
         return {}
-    return {"status": str(entry.get("status") or ""), "evaluated": bool(entry.get("result"))}
+    result = entry.get("result")
+    summary: dict[str, Any] = {"status": str(entry.get("status") or ""), "evaluated": bool(result)}
+    if isinstance(result, dict) and result.get("part") == "test" and isinstance(result.get("metrics"), dict):
+        summary["test"] = {"version": result.get("version"), "metrics": result["metrics"]}
+    return summary
 
 
 def _exports_view(state: AppState, card: dict[str, Any]) -> dict[str, Any]:

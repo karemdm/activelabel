@@ -28,7 +28,10 @@ const valueOf = (m) => {
  * @returns {number|null} The value.
  */
 const testOf = (m) => {
-  const v = ((m.results || {}).test || {})[m.metric];
+  const own = ((m.results || {}).test || {})[m.metric];
+  if (typeof own === 'number') return own;
+  const measured = m.evaluation?.test;   // an evaluation on a test part fills the column when training gave no test score (#2925)
+  const v = measured && (m.dataset == null || measured.version === m.dataset) ? (measured.metrics || {})[m.metric] : null;
   return typeof v === 'number' ? v : null;
 };
 
