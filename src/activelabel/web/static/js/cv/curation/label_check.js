@@ -65,6 +65,13 @@ async function readOffer(lc) {
   if (!lc.offer.available) lc.outOfFold = false;
 }
 
+/** A label was accepted, kept or put back: the summary of the check counts again, and so do the step's counts.
+ *  @param {CheckBlock} lc The block. */
+function listChanged(lc) {
+  read(lc);
+  if (lc.onChange) lc.onChange();
+}
+
 /** Reads the state of the check once; returns whether to keep polling. */
 async function read(lc) {
   const was = lc.state.status;
@@ -227,7 +234,7 @@ export function labelCheckBlock(page) {
     node: el('section', { class: 'lc', 'aria-labelledby': 'h-lc' }), live: el('p', { class: 'sr-only', 'aria-live': 'polite' }), poller: null, list: null,
   };
   lc.poller = poll(() => read(lc), { every: 2000, node: lc.node });
-  lc.list = suspectsList({ projectId: page.projectId, task: page.task, classification: page.classification, onChange: page.onChange });
+  lc.list = suspectsList({ projectId: page.projectId, task: page.task, classification: page.classification, onChange: () => listChanged(lc) });
   draw(lc);
   return { node: lc.node, load: () => load(lc), refresh: () => draw(lc), checkScope: (scope, name, task = null) => start(lc, null, { scope, name, task }) };
 }
