@@ -77,6 +77,21 @@ test('#1397: the map is read once for every step that asks, and a map that appea
 });
 
 
+test('before its first read the map does not tell the sidebar "No map" over the map the project page read', async () => {
+  let stepper = 0;
+  const ctx = { project: { id: 6, counts: { active: 3 } }, jobs: [], panels: {}, watchers: [], map: { ready: true, clusters: 6 } };
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => new Promise(() => {});   // no answer yet: the step is built and drawn while loading
+  try {
+    explorePanel({ ctx, projectId: 6, renderStepper: () => { stepper += 1; }, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
+    await settle();
+    assert.deepEqual(ctx.map, { ready: true, clusters: 6 });
+    assert.equal(stepper, 0);
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
 const BODIES = {
   '/api/projects/6/curation': { totals: { measured: 0 }, thresholds: {} },
   '/api/projects/6/curation/uniqueness': { status: 'done', scored: 2, missing: 0, outdated: false },

@@ -37,7 +37,7 @@ import { queuedText } from '../../shell/queued.js';
  * @property {number} projectId The project.
  * @property {Record<string, any>} [ctx] The context the steps share.
  * @property {(job: {id?: string}) => Promise<void>|void} [jobStarted] Tells the step a job started.
- * @property {(info: {ready: *, noise: *, model: *, version: *, total: *, clusters: *, drawn: *}) => void} [onMap] Tells the step whether a map exists and what it holds.
+ * @property {(info: {loaded: boolean, ready: *, noise: *, model: *, version: *, total: *, clusters: *, drawn: *}) => void} [onMap] Tells the step whether a map exists and what it holds (`loaded`: the map was read once).
  * @property {HTMLElement} [tools] A bar the step puts above the map.
  * @property {() => number|null} [task] The task whose map is shown (null: every image).
  * @property {() => string} [scope] The scope in use.
@@ -681,7 +681,7 @@ function draw(block) {
   const active = isActiveJob(block.state);
   const regrouping = isActiveJob(block.cluster);
   const done = hasMap(block);
-  if (block.onMap) block.onMap({ ready: done, noise: done && !block.state.provisional ? noiseCount(mapPoints(block)) : 0, model: block.state.backbone || '', version: block.state.finished || '', total: mapPoints(block).ids.length, clusters: done ? infoOf(block).clusters : [], drawn: done ? infoOf(block).drawn : [] });   // sized in the task of the map, as the list is
+  if (block.onMap) block.onMap({ loaded: block.loaded, ready: done, noise: done && !block.state.provisional ? noiseCount(mapPoints(block)) : 0, model: block.state.backbone || '', version: block.state.finished || '', total: mapPoints(block).ids.length, clusters: done ? infoOf(block).clusters : [], drawn: done ? infoOf(block).drawn : [] });   // sized in the task of the map, as the list is
   block.drawTool.allow(!active && !regrouping && !block.state.provisional, block.state.provisional ? 'sim-draw-reason' : '');   // no drawing while the map is computed or provisional
   const status = statusText(block.state) || clusterStatusText(block.cluster);
   block.live.textContent = status;
