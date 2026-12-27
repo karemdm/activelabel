@@ -87,11 +87,12 @@ test('#1740: a row shows its dominant class and share, marked when mixed; the no
   assert.equal(topCell(undefined), null);
   assert.equal(topCell({ ...stat(0, 10, 0)[1], top: null }), null);   // no class yet
   const pure = topCell({ ...stat(0, 10, 10, 0)[1], top: { name: 'carnation', share: 1 } });
-  assert.equal(pure.textContent, 'carnation100%');
+  assert.equal(pure.textContent, 'carnation', 'a pure cluster shows the name alone (#3153)');
   assert.equal(pure.title, 'Dominant class: carnation (100% of the classes annotated).');
   assert.ok(!pure.classList.contains('is-mixed'));
   assert.ok(topCell({ ...stat(0, 10, 10, 1)[1], top: { name: 'cat', share: 0.5 } }).classList.contains('is-mixed'));
   assert.equal(topCell({ ...stat(0, 10, 10, MIXED_FROM - 0.01)[1], top: { name: 'cat', share: 0.9 } }).classList.contains('is-mixed'), false);
+  assert.equal(topCell({ ...stat(0, 10, 10, 1)[1], top: { name: 'cat', share: 0.5 } }).textContent, 'cat50%', 'a mixed cluster shows its share');
   assert.equal(mixNote(0.1, () => {}), null);
   assert.equal(mixNote(null, () => {}), null);
   let checked = 0;
