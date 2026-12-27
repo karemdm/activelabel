@@ -3883,6 +3883,7 @@
   "sim.regroup": "Reagrupar",
   "sim.regroup.title": "Reagrupar o mapa",
   "sim.regroup.intro": "Os pontos do mapa ficam onde estão; só os clusters mudam.",
+  "sim.regroup.legend": "Como agrupar",
   "sim.regroup.auto": "Automático",
   "sim.regroup.auto.help": "o mapa escolhe os clusters",
   "sim.regroup.kmeans": "Número de clusters",

@@ -189,7 +189,9 @@
 .cpair-table thead th:first-child { width: 22%; }
 .tr-table.cpair-table th[scope="row"] { max-width: none; overflow: visible; text-overflow: clip; white-space: normal; }   /* the pair names the row: it wraps, it is never cut (the generic row header keeps 16 characters) */
 .cpair-table td .btn { white-space: normal; max-width: 100%; }
-.rg-options { display: grid; gap: var(--space-2); margin: var(--space-3) 0; }
+.rg-group { margin: var(--space-3) 0; padding: 0; border: 0; min-width: 0; }   /* the radios have a name, as the models above them (.sim-models) */
+.rg-group legend { padding: 0; margin-bottom: var(--space-1); font-weight: var(--weight-medium); }
+.rg-options { display: grid; gap: var(--space-2); }
 .rg-choice { padding: var(--space-2) var(--space-3); border: 1px solid var(--border-default); border-radius: var(--radius-sm); }
 .rg-field { margin: var(--space-2) 0 0 1.6rem; display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
 .rg-field input { width: 6rem; }
