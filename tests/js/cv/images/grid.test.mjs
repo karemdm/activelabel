@@ -354,6 +354,27 @@ test('#712: a suggested value shows its model and is accepted, rejected or edite
   }
 });
 
+test('#3137: the facets are read again without drawing the page, and only when the query asks for them', async () => {
+  const urls = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    urls.push(String(url));
+    return { ok: true, status: 200, text: async () => JSON.stringify({ total: 5, items: images(1), facets: { annotated: { yes: 3, no: 2 } } }) };
+  };
+  try {
+    const plain = imageGrid({ projectId: 7, query: () => ({}) });
+    assert.equal(await plain.facets(), null);
+    assert.deepEqual(urls, [], 'no request without facets in the query');
+    const grid = imageGrid({ projectId: 7, query: () => ({ facets: true }) });
+    assert.deepEqual(await grid.facets(), { annotated: { yes: 3, no: 2 } });
+    const q = new URLSearchParams(urls[0].split('?')[1]);
+    assert.deepEqual([q.get('offset'), q.get('limit'), q.get('facets')], ['0', '1', 'true']);
+    assert.equal(grid.node.querySelectorAll('li').length, 0, 'the cards are not drawn');
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
 test('an image of a project without targets has no value cells', async () => {
   await withImages(1, async () => {
     const grid = imageGrid({ projectId: 1, query: () => ({}) });

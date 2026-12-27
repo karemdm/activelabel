@@ -361,13 +361,13 @@ function infoLine(img, project) {
  * @param {(() => {classes: string[], class_colors: Record<string, string>, single?: boolean})|null} [options.cardInfo] The project
  *   of a grid that shows the class dots without the rest of the gallery's cards.
  * @returns {*} The grid: its `node`, `selected`, `reload(page)` (the first page, or the one an address names; a page past the end
- *   shows the last), `page()` and the other handles.
+ *   shows the last), `facets()` (the facets read again without drawing the page), `page()` and the other handles.
  */
 export function imageGrid({ projectId, query, selectable = false, onSelect, onOpen, targets = null, onValue, onLoad, decorate, classes = null, colors = null, single = null, quiet = null, cardInfo = null }) {
   /** @type {ImageGrid} */
   const grid = /** @type {*} */ ({ projectId, query, selectable, onSelect, onOpen, targets, onValue, onLoad, decorate, classes, colors, single, quiet, cardInfo });
   buildGrid(grid);
-  return { node: grid.node, reload: (page = 0) => load(grid, true, page), page: () => grid.page, selected: grid.selected, allIds: () => allIds(grid), setSelected: (ids) => setSelected(grid, ids), items: () => grid.items, open: (index) => grid.onOpen && grid.onOpen(grid.items, index, openingAt(grid)) };
+  return { node: grid.node, reload: (page = 0) => load(grid, true, page), facets: () => readFacets(grid), page: () => grid.page, selected: grid.selected, allIds: () => allIds(grid), setSelected: (ids) => setSelected(grid, ids), items: () => grid.items, open: (index) => grid.onOpen && grid.onOpen(grid.items, index, openingAt(grid)) };
 }
 
 /** the list, its line of facts and its pager, the page size remembered, and the keys of the cards
@@ -615,6 +615,24 @@ function renderPager(grid) {
       btn('‹', grid.page - 1, { disabled: grid.page === 0, aria: t('grid.prev') }), ...numbers,
       btn('›', grid.page + 1, { disabled: grid.page >= pages - 1, aria: t('grid.next') })) : el('span'),
     grid.total > SIZES[0] ? el('label', { class: 'pager-size' }, t('grid.per_page'), sizeSelect) : el('span'));
+}
+/**
+ * Reads the facets of the filter again, without drawing the page: what a card changed (a value accepted or rejected)
+ * moves the counts of the side filter, but the cards on the screen stay where they are (#3137).
+ * @param {ImageGrid} grid
+ * @returns {Promise<*>} The facets (images per value of each side filter), or null when the query asks for none or the
+ *   filter changed meanwhile.
+ */
+async function readFacets(grid) {
+  const q = grid.query();
+  if (!q.facets) return null;
+  const mine = grid.token;
+  try {
+    const data = await api('GET', `/projects/${grid.projectId}/images?${filterParams(q, 0, 1)}`);
+    return mine === grid.token ? data.facets || null : null;
+  } catch {
+    return null;   // the counts stay as they were; the next page read draws them again
+  }
 }
 /**
  * Reads a page of the filter and draws its cards.

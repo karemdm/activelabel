@@ -208,7 +208,7 @@ function buildGallery(step) {
     }),
     onOpen: (items, i, where) => openLightbox(step.projectId, items, i, lightboxOptions(step, where)),
     targets: () => targetsOf(step.ctx.project),
-    onValue: () => step.refreshCounts(),
+    onValue: () => { step.refreshCounts(); step.grid.facets().then((facets) => { if (facets) step.side.setFacets(facets, step.galleryTotal); }); },   // the side filter counts follow the value (#3137)
     onLoad: (total, facets) => { galleryToUrl({ filters: step.side.state(), sort: step.sort, page: step.grid.page() }); syncSort(step); step.loadedCounts = countsKey(step); drawExcludedNote(step); step.side.setFacets(facets, total); step.galleryTotal = total; step.columns.refresh(); drawSelection(step); },
     decorate: step.thumbs.decorate,
     classes: () => (step.ctx.project ? step.ctx.project.classes : []),
