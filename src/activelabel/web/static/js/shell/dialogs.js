@@ -38,16 +38,26 @@ export function fieldsChanged(dlg, extra = () => null) {
   return changed;
 }
 
-/** Whether a dialog guarded by `openModal(dlg, { dirty })` has changes that closing would lose. */
+/**
+ * Whether a dialog guarded by `openModal(dlg, { dirty })` has changes that closing would lose.
+ * @param {HTMLDialogElement} dlg The dialog.
+ * @returns {boolean} True when it is open and has changes.
+ */
 export function isDirty(dlg) {
   const guard = guards.get(dlg);
   return !!guard && dlg.open && !!guard.dirty();
 }
 
-/** Whether an open form dialog has changes (leaving the page then asks first, #852). */
+/**
+ * Whether an open form dialog has changes (leaving the page then asks first, #852).
+ * @returns {boolean} True when one has.
+ */
 export const dirtyDialogOpen = () => [...document.querySelectorAll('dialog[open]')].some(isDirty);
 
-/** Takes the current values of a guarded dialog as its starting point (after the dialog filled its own fields). */
+/**
+ * Takes the current values of a guarded dialog as its starting point (after the dialog filled its own fields).
+ * @param {HTMLDialogElement} dlg The dialog.
+ */
 export function markClean(dlg) {
   const guard = guards.get(dlg);
   if (guard && guard.dirty.reset) guard.dirty.reset();
@@ -104,9 +114,13 @@ export async function closeOpenDialogs(keep = '') {
   return true;
 }
 
-/** Click handler for a button that starts something: the button stays disabled until the request settles,
- *  so a double click cannot start it twice. `stillBusy` says when it must stay disabled after that
- *  (a job of its kind is running). */
+/**
+ * Click handler for a button that starts something: the button stays disabled until the request settles,
+ * so a double click cannot start it twice.
+ * @param {(button: HTMLButtonElement) => any} fn What the click starts; it gets the button.
+ * @param {() => boolean} [stillBusy] Says when the button must stay disabled after that (a job of its kind is running).
+ * @returns {(e: any) => Promise<void>} The click handler.
+ */
 export const once = (fn, stillBusy = () => false) => async (e) => {
   const button = e.currentTarget;
   if (button.disabled) return;
@@ -137,14 +151,22 @@ let closeOpenMenu = null;  // the menu that is open, closed when another one ope
  * @property {(e: KeyboardEvent) => void} onKeyFn Moves through the items by keyboard.
  */
 
-/** An icon button that opens a small menu. `getItems()` is read each time it opens and gives
- *  `{label, reason?, title?, disabled?, danger?, href?, onclick?}` (`danger` writes the label in red) (an href that is not http(s) makes it disabled, #903) or
- *  `{separator: true}`: a disabled item stays in the list (and in the keyboard
- *  order) with its `reason` written under it. Enter, Space or ArrowDown open it on the first item; the arrows,
- *  Home and End move; Escape closes it and gives the focus back to the button; Tab or a click outside close it.
- *  `opts.text` makes it a button with that text instead of the icon (a trailing "▾" is drawn hidden from screen readers), with the
- *  icon before the text when `opts.icon` is true (as the buttons beside it that have one); `opts.head()`, read when it opens, is a line
- *  written above the items. */
+/**
+ * An icon button that opens a small menu. `getItems()` is read each time it opens and gives
+ * `{label, reason?, title?, disabled?, danger?, href?, onclick?}` (`danger` writes the label in red) (an href that is not http(s)
+ * makes it disabled, #903) or `{separator: true}`: a disabled item stays in the list (and in the keyboard
+ * order) with its `reason` written under it. Enter, Space or ArrowDown open it on the first item; the arrows,
+ * Home and End move; Escape closes it and gives the focus back to the button; Tab or a click outside close it.
+ * `opts.text` makes it a button with that text instead of the icon (a trailing "▾" is drawn hidden from screen readers), with the
+ * icon before the text when `opts.icon` is true (as the buttons beside it that have one); `opts.head()`, read when it opens, is a line
+ * written above the items.
+ * @param {string} iconName The icon of the button.
+ * @param {string} label The accessible name of the button.
+ * @param {() => Array<Record<string, *>>} getItems Gives the items each time the menu opens.
+ * @param {string} [extraClass] A class added to the button.
+ * @param {{text?: string, icon?: boolean, head?: () => string}} [opts] The text of the button, whether the icon goes before it, and the line above the items.
+ * @returns {HTMLElement} The span around the button and its menu.
+ */
 export function menuButton(iconName, label, getItems, extraClass = '', opts = {}) {
   const text = opts.text || '';
   const trigger = buildTrigger({ iconName, label, extraClass, text, withIcon: !!opts.icon });
@@ -236,8 +258,11 @@ function open(state) {
 
 /* Every dialog has the same head, its title and an X, and the same foot (the main action and Cancel, kept
    in view while the body scrolls). The X is added here so no dialog forgets it. */
-/** Give the keyboard back when a dialog closes: to the first of `candidates` still shown (the button that opened
-    it, what had the focus then, the button that replaced it...), so it never falls on the page body. */
+/**
+ * Give the keyboard back when a dialog closes: to the first of `candidates` still shown (the button that opened
+ * it, what had the focus then, the button that replaced it...), so it never falls on the page body.
+ * @param {...any} candidates The places the focus may go back to, in order of preference.
+ */
 export function returnFocus(...candidates) {
   const shown = (node) => !!node && node.isConnected && !node.closest('[hidden]') && typeof node.focus === 'function';
   const target = candidates.find(shown);
@@ -314,7 +339,14 @@ export function guardDialog(dlg, dirty) {
   });
 }
 
-/** A question with several answers; resolves with the chosen value, or null when canceled. */
+/**
+ * A question with several answers; resolves with the chosen value, or null when canceled.
+ * @param {object} options The question.
+ * @param {string} options.title The heading.
+ * @param {string} options.text The explanation.
+ * @param {Array<{value: *, label: string, help?: string, danger?: boolean, primary?: boolean}>} options.choices The answers.
+ * @returns {Promise<*>} The `value` of the answer chosen, or null.
+ */
 export function choiceDialog({ title, text, choices }) {
   return new Promise((resolve) => {
     const dlg = el('dialog', { class: 'dialog wide', 'aria-label': title });
