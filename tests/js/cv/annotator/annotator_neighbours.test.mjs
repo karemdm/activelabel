@@ -43,4 +43,5 @@ test('#1427: without embeddings the message offers the map, and nothing is refre
   assert.equal(done, null);
   const link = document.querySelector('.toast a');
   assert.equal(link.getAttribute('href'), '/projects/3#explore/map');
+  assert.equal(link.closest('.toast').dataset.kind, 'info');   // a step to do, not an error that stays (#2936)
 });
