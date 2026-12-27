@@ -493,14 +493,25 @@ function changed(state) {
   state.timer = setTimeout(() => runPreview(state), 400);
 }
 /* without a similarity map its groups cannot be used: the options say so instead of failing */
-/** @param {NewVersionState} state The dialog. */
+/**
+ * Says whether the project has no similarity map, which turns off the grouping by cluster.
+ * @param {NewVersionState} state The dialog.
+ * @param {boolean} missing True when there is no map.
+ * @returns {void}
+ */
 function noMap(state, missing) {
   state.st.noMap = missing;
   /** @type {HTMLOptionElement} */ (state.groupSel.querySelector('option[value="cluster"]')).disabled = missing;
   state.mapNote.hidden = !missing;
   syncGroup(state);
 }
-/** @param {NewVersionState} state The dialog. */
+/**
+ * One option of the way to split the images (a radio button in a segmented control).
+ * @param {NewVersionState} state The dialog.
+ * @param {'split'|'kfold'} mode The way to split: one split or k folds.
+ * @param {string} label The text of the option.
+ * @returns {HTMLElement} The option.
+ */
 function modeOpt(state, mode, label) {
   const input = el('input', { type: 'radio', name: 'ds-mode', id: `ds-mode-${mode}`, value: mode, class: 'sr-only', checked: state.st.mode === mode, onchange: () => { state.st.mode = mode; drawMode(state); changed(state); } });
   if (mode === 'kfold') state.kfoldRadio = input;

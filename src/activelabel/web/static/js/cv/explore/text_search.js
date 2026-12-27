@@ -18,10 +18,19 @@ const MAX_TEXT = 200;                       // characters of a description or a 
 const SEARCH_VIEW = 'curation - text search';
 const ZERO_SHOT_VIEW = 'curation - zero-shot';
 
-/** A confidence (0 to 1) as a whole percentage. */
+/**
+ * A confidence (0 to 1) as a whole percentage.
+ * @param {number|null|undefined} value The confidence, from 0 to 1.
+ * @returns {string} The text, such as "87%".
+ */
 export const percent = (value) => `${num(Math.round((value || 0) * 100))}%`;
 
-/** The line that says where a search (`kind` 'search') or a classification (`kind` 'zs') is. */
+/**
+ * The line that says where a search (`kind` 'search') or a classification (`kind` 'zs') is.
+ * @param {Record<string, any>|null|undefined} state The job as the server reports it (status, phase, error).
+ * @param {string} kind `'search'` or `'zs'`.
+ * @returns {string} The sentence ('' when there is nothing to say).
+ */
 export function statusText(state, kind) {
   if (!state || !state.status) return '';
   if (state.status === 'queued') return queuedText(state);
@@ -31,7 +40,11 @@ export function statusText(state, kind) {
   return '';
 }
 
-/** Why the map cannot be searched by text, in the interface language ('' when it can). */
+/**
+ * Why the map cannot be searched by text, in the interface language ('' when it can).
+ * @param {Record<string, any>|null|undefined} available What the server says: `ready`, `reason`, `label`, `model`.
+ * @returns {string} The reason.
+ */
 export function unavailableText(available) {
   if (!available || available.ready) return '';
   if (available.reason === 'text_model_needed') return t('ts.needs_text_model', { model: available.label || available.model || '' });
@@ -63,7 +76,11 @@ function searchDoneText(search, shown) {
   return tn('ts.search_grid', shown, { query: search.query, total: num(total) });
 }
 
-/** The grid filter of a finished search or of one class of the classification (null: no filter). */
+/**
+ * The grid filter of a finished search or of one class of the classification (null: no filter).
+ * @param {Record<string, any>|null} filter What the block shows now (`textQuery`, `zeroShot` or `zeroShotDiverges`).
+ * @returns {Record<string, any>|null} The query of the grid, or null without a filter.
+ */
 export function gridQuery(filter) {
   if (!filter) return null;
   if (filter.zeroShot) return { status: 'active', zeroShot: filter.zeroShot };
@@ -107,9 +124,14 @@ export function gridQuery(filter) {
  * @property {() => *} loadFn Starts reading the state.
  */
 
-/** The text and zero-shot block. `page` gives {projectId, ctx, jobStarted, onFilter}; `onFilter(filter)` asks the grid
- *  to show a search ({textQuery, textCount}), the images of one suggested class ({zeroShot}) or everything (null).
- *  Returns {node, filterLine, load, clear, filter, shown}. */
+/**
+ * The text and zero-shot block. `onFilter(filter)` of the page asks the grid to show a search ({textQuery, textCount}),
+ * the images of one suggested class ({zeroShot}) or everything (null).
+ * @param {TextSearchPage} page What the step gives the block (projectId, ctx, jobStarted, onFilter, ...).
+ * @returns {{node: HTMLElement, filterLine: HTMLElement, load: () => *, clear: () => void, filter: () => (Record<string, any>|null), shown: (n: number) => void}}
+ *   The section, the line that says what the grid shows, the function that reads the state, `clear` (drops the filter
+ *   without asking the grid), `filter` (the grid query now) and `shown` (the grid was read with `n` images).
+ */
 export function textSearchBlock(page) {
   const block = /** @type {TextSearchBlock} */ ({
     page, projectId: page.projectId, ctx: page.ctx, jobStarted: page.jobStarted, onFilter: page.onFilter,
@@ -146,7 +168,12 @@ function mountBlock(block) {
   draw(block);
 }
 
-/** @param {TextSearchBlock} block The block. */
+/**
+ * Sets what the grid shows and tells the step.
+ * @param {TextSearchBlock} block The block.
+ * @param {Record<string, any>|null} next The new filter, or null for every image.
+ * @returns {void}
+ */
 function setFilter(block, next) {
   block.filter = next;
   block.shown = null;   // the grid reads the new filter and says how many images it shows
@@ -176,7 +203,12 @@ async function read(block) {
 function load(block) {
   return block.poller.start();
 }
-/** @param {TextSearchBlock} block The block. */
+/**
+ * Starts a text search with the description typed.
+ * @param {TextSearchBlock} block The block.
+ * @param {Event} e The submit event.
+ * @returns {Promise<void>}
+ */
 async function startSearch(block, e) {
   e.preventDefault();
   if (!block.query.trim()) { toast(t('error.text_query_empty'), 'error', 4000); return; }
@@ -190,7 +222,12 @@ async function startSearch(block, e) {
     load(block);
   }
 }
-/** @param {TextSearchBlock} block The block. */
+/**
+ * Starts the zero-shot classification with the prompt typed.
+ * @param {TextSearchBlock} block The block.
+ * @param {Event} e The submit event.
+ * @returns {Promise<void>}
+ */
 async function startZeroShot(block, e) {
   e.preventDefault();
   try {
@@ -212,18 +249,33 @@ async function preannotate(block) {
     load(block);
   } catch (err) { toastError(err); }
 }
-/** @param {TextSearchBlock} block The block. */
+/**
+ * Computes the map again, with the dialog of the map to choose the image-text model.
+ * @param {TextSearchBlock} block The block.
+ * @param {HTMLButtonElement} button The button that was pressed.
+ * @returns {Promise<void>}
+ */
 async function recompute(block, button) {
   if (block.page.recompute) await block.page.recompute(button);   // the dialog of the map, the image-text model chosen
 }
-/** @param {TextSearchBlock} block The block. */
+/**
+ * Stops the search or the classification that is going.
+ * @param {TextSearchBlock} block The block.
+ * @param {string} kind `'zero-shot'` for the classification, anything else for the search.
+ * @returns {Promise<void>}
+ */
 async function cancel(block, kind) {
   try {
     await cancelById((kind === 'zero-shot' ? block.data.zero_shot : block.data.search).job);
     load(block);
   } catch (err) { toastError(err); }
 }
-/** @param {TextSearchBlock} block The block. */
+/**
+ * Opens the result in the FiftyOne App, in a new tab.
+ * @param {TextSearchBlock} block The block.
+ * @param {string} view The name of the view to open.
+ * @returns {Promise<void>}
+ */
 async function openApp(block, view) {
   if (sayFiftyoneMissing()) return;
   const tab = block.ctx ? reserveTab(t('cur.fo_waiting')) : null;

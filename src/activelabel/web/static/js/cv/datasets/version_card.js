@@ -399,6 +399,7 @@ export function classReasonList(w) {
  * @param {any} w The warning.
  * @param {any[]} items The parts.
  * @param {boolean} [short] The short text of a badge.
+ * @param {boolean} [reasonsApart] The reason of each missing class is listed apart, so the line does not sum them up.
  * @returns {string} The text.
  */
 export function warnText(w, items, short = false, reasonsApart = false) {
@@ -496,7 +497,12 @@ export function trainButton(step, v, lead = false) {
 /** The warnings that have their own alert on a version (a video shared between parts, leaks) instead of a badge. */
 const OWN_ALERTS = ['video_parts_shared', 'split_leaks', 'split_group_leaks'];
 
-/** The warnings of a version, without the ones that have their own panel (a video shared between parts, leaks). */
+/**
+ * The warnings of a version, without the ones that have their own panel (a video shared between parts, leaks).
+ * @param {{warnings?: any[], options?: any, [field: string]: any}} v The version.
+ * @param {boolean} [analysed] Whether the curation measured the project's images.
+ * @returns {any[]} The warnings.
+ */
 export function shownWarnings(v, analysed = false) {
   const items = partItems(normSizes(v), v.options);
   /* "duplicates not checked" was true when the version was made: once the curation ran, the leaks panel is the check */
