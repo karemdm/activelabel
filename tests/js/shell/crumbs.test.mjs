@@ -50,3 +50,10 @@ test('#1669: the annotator names the project, whose crumb goes back where it was
   ]);
   assert.equal(crumbsFor('annotate', { projectId: '7' })[1].href, '/projects/7', 'before the project is read: its page');
 });
+
+test('#2948: a link crumb keeps its text in a span that can be cut, and the whole name is its title', () => {
+  setCrumbs(crumbsFor('annotate', { projectId: '7', project: { name: 'A very long project name' } }));
+  const link = document.querySelectorAll('#crumbs li')[1].querySelector('a');
+  assert.equal(link.title, 'A very long project name');
+  assert.equal(link.querySelector('span.crumb-text').textContent, 'A very long project name');
+});
