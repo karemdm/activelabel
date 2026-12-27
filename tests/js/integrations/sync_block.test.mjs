@@ -323,3 +323,26 @@ test('the result card has a row, with its text in both languages, for each count
   }
   setMessages({}, 'en');
 });
+
+test('#3028: unlinking from the card of a project deleted in CVAT also removes that card', async () => {
+  setMessages({ 'annotate.tool.cvat': 'CVAT', 'sync.unlink': 'Unlink', 'common.close': 'Close', 'sync.unlinked': 'Unlinked from {tool}.', 'ds.empty': 'x' }, 'en');
+  const { page, ctx } = makePage();
+  page.isRemoteGone = () => true;
+  page.jobError = () => 'The CVAT project was deleted.';
+  const sync = createSync(page);
+  ctx.links = [{ tool: 'cvat' }];
+  ctx.jobs = [{ id: 'f1', kind: 'sync_plan', status: 'failed', created: '2026-12-27T10:00:00', params: {} }];
+  page.refreshProject = async () => { ctx.links = []; return true; };
+  const block = sync.syncBlock();
+  document.body.append(block.node);
+  block.draw(true);
+  const unlink = [...block.node.querySelectorAll('button')].find((b) => b.textContent === 'Unlink');
+  assert.ok(unlink, 'the failed comparison offers to unlink');
+  await withApi({}, async () => {
+    unlink.click();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+  assert.equal(block.node.querySelector('.error-state, .report-line.error, [role=alert]'), null, 'the error card is gone');
+  assert.equal([...block.node.querySelectorAll('button')].some((b) => b.textContent === 'Unlink'), false);
+  block.node.remove();
+});
