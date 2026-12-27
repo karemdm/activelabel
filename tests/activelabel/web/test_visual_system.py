@@ -511,9 +511,10 @@ def test_the_scroll_shadow_of_a_table_in_a_grey_panel_is_covered_in_the_grey_of_
 
 
 def test_card_grids_have_no_card_alone_on_a_row():
-    """The storage actions and the charts use explicit columns and an odd last card takes the row: an
-    ``auto-fit`` minimum width left one card alone (3 + 1) at some widths. The overview stacks its cards in
-    two columns, each as tall as its own cards, so no short card is stretched beside the tall one (#2636)."""
+    """The charts use explicit columns and an odd last card takes the row: an ``auto-fit`` minimum width
+    left one card alone (3 + 1) at some widths. The storage actions are one column in the width of the
+    table (#2965). The overview stacks its cards in two columns, each as tall as its own cards, so no
+    short card is stretched beside the tall one (#2636)."""
     overview = CSS[CSS.index(".ov-cards { display: grid;") :]
     assert "align-items: start" in overview.split("\n", 1)[0]
     columns = (
@@ -522,8 +523,8 @@ def test_card_grids_have_no_card_alone_on_a_row():
     assert columns in overview
     storage = CSS[CSS.index(".storage-actions {") :]
     assert "auto-fit" not in storage.split("\n", 1)[0]
-    assert ".storage-actions > :last-child:nth-child(odd) { grid-column: 1 / -1; }" in storage
-    assert "repeat(3, minmax(0, 1fr))" in storage.split("min-width: 1280px", 1)[1].split("\n", 1)[0]
+    assert "grid-template-columns: minmax(0, 1fr)" in storage.split("\n", 1)[0]
+    assert "max-width: 32rem" in storage.split("\n", 1)[0]  # the width of .storage-box, the table above it
     charts = CSS[CSS.index(".tr-charts { display: grid;") :]
     assert "auto-fit" not in charts.split("\n", 1)[0]
     assert ".tr-charts > :last-child:nth-child(odd) { grid-column: 1 / -1; }" in charts

@@ -83,6 +83,8 @@
 .ann-attrs { margin-top: var(--space-4); display: grid; gap: var(--space-3); }
 @media (min-width: 961px) { .ann-attrs { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); } .ann-attrs > h4 { grid-column: 1 / -1; } }
 .ann-attrs > h4 { margin: 0; font-size: 1rem; }
+.gt-box .stat-tiles { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); max-width: 1120px; }   /* the summary uses the width up to the table limit of the project settings (#2965) */
+.gt-box .bars { max-width: 1120px; }
 .bars { list-style: none; padding: 0; margin: var(--space-2) 0; display: grid; gap: 0.4rem; max-width: 44rem; }   /* the number stays near its name on a wide screen (#2080) */
 .bars li { display: grid; grid-template-columns: minmax(70px, 160px) 1fr 4rem; gap: 0.6rem; align-items: center; }
 .bar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
