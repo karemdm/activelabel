@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from activelabel.images.similarity_index import SimilarityStore
+from activelabel.images import similarity_index
 
 
 @dataclass
@@ -124,9 +124,7 @@ def map_groups(project_dir: Path) -> dict[str, int]:
     Returns:
         Image id -> its group number (empty without a map).
     """
-    points = SimilarityStore(project_dir).read().get("points") or {}
-    ids, groups = points.get("ids") or [], points.get("group") or []
-    return {str(i): int(g) for i, g in zip(ids, groups, strict=False) if int(g) >= 0}
+    return {i: g for i, g in similarity_index.map_groups(project_dir).items() if g != similarity_index.NOISE}
 
 
 def group_bonds(

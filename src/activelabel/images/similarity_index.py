@@ -31,7 +31,7 @@ import numpy as np
 from activelabel.core.errors import CodedError
 from activelabel.core.lazy import LazyName
 from activelabel.core.locks import folder_lock_registry
-from activelabel.core.storage import cached_read, read_json_object, write_json
+from activelabel.core.storage import cached_read, read_json, read_json_object, write_json
 
 # scikit-learn takes seconds to import: it loads on the first map or grouping, not when the server starts
 HDBSCAN = LazyName("sklearn.cluster", "HDBSCAN")
@@ -706,6 +706,39 @@ class SimilarityStore:
         """Delete the map and the embeddings."""
         self.state_path.unlink(missing_ok=True)
         self.vectors_path.unlink(missing_ok=True)
+
+
+def _groups_in(path: Path) -> dict[str, int]:
+    """The group of each image in a similarity state file.
+
+    Args:
+        path: The file.
+
+    Returns:
+        Image id to group, empty when the points are missing or their lists do not match (shared by
+        :func:`cached_read`: read-only).
+    """
+    data: Any = read_json(path, {})
+    points = data.get("points") if isinstance(data, dict) else None
+    if not isinstance(points, dict):
+        return {}
+    ids, groups = points.get("ids") or [], points.get("group") or []
+    if len(ids) != len(groups):
+        return {}
+    return {str(i): int(g) for i, g in zip(ids, groups, strict=True)}
+
+
+def map_groups(project_dir: Path) -> dict[str, int]:
+    """The group of each image on the similarity map, read again only when the map changes.
+
+    Args:
+        project_dir: Folder of the project.
+
+    Returns:
+        Image id to group (:data:`NOISE` for an image of no cluster); empty without a map. The dict is
+        shared between callers: read it, never change it.
+    """
+    return cached_read(SimilarityStore(project_dir).state_path, _groups_in)
 
 
 def is_outdated(state: dict[str, Any], active_ids: set[str], backbone: str | None = None) -> bool:
