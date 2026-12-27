@@ -27,6 +27,7 @@ test('#1333: a count line sits under each limit and follows the value half a sec
     mountLimitCounts(form, 6);
     const line = (k) => form.querySelector(`[data-limit-count="${k}"]`);
     await until(() => line('embedding_distance').textContent !== '', { message: 'the counts are read' });
+    assert.equal(line('embedding_distance').parentElement, form.querySelector('#th-embedding_distance').closest('.field'), 'the line sits inside its field (#2949)');
     assert.equal(line('dark').textContent, 'Finds 1 image');
     assert.equal(line('low_contrast').textContent, 'Finds 2 images');
     assert.equal(line('embedding_distance').textContent, 'Finds 3 images', 'the near-duplicate distance of the map is counted too (#1738)');
