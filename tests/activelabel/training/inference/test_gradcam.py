@@ -195,3 +195,21 @@ def test_maps_whose_images_are_gone_fail_with_a_reason_instead_of_an_empty_done(
     with pytest.raises(CodedError) as gone:
         gradcam.start(runner, state.project(1), project_dir, 1, "val", 2)
     assert gone.value.code == "gradcam_version_deleted"
+
+
+def test_deleting_an_image_takes_its_maps_out_of_the_last_maps(project):
+    client, state, runner, project_dir = project
+    gradcam.start(runner, state.project(1), project_dir, 1, "val", 2)
+    wait_for(finished(project_dir))
+    images = gradcam.store(project_dir).read()["images"]
+    assert len(images) == 2
+    gone, kept = images[0], images[1]
+    files = {gone["files"]["predicted"], gone["files"].get("truth", "")} - {""}
+    assert all((gradcam.pictures(project_dir) / name).is_file() for name in files)
+    assert gradcam.forget_images(project_dir, [gone["id"], "not-an-image"]) == 1
+    assert [i["id"] for i in gradcam.store(project_dir).read()["images"]] == [kept["id"]]
+    assert not any(
+        (gradcam.pictures(project_dir) / name).exists() for name in files - set(kept["files"].values())
+    )
+    assert (gradcam.pictures(project_dir) / kept["files"]["predicted"]).is_file()
+    assert gradcam.forget_images(project_dir, [gone["id"]]) == 0
