@@ -113,7 +113,7 @@ def test_the_list_gives_a_short_evaluation_and_results_without_matrices() -> Non
     }, "#2925: the score on the test part reaches the table"
     on_val = {"status": "done", "result": {"part": "val", "version": 2, "metrics": {"accuracy": 0.5}}}
     assert "test" not in models_api._evaluation_summary(on_val)
-    results = {"val": {"accuracy": 0.9, "confusion_matrix": [[1]]}, "epochs": 3}
+    results = {"val": {"accuracy": 0.9, "confusion_matrix": [[1]], "curves": {"all": []}}, "epochs": 3}
     assert models_api._list_results(results) == {"val": {"accuracy": 0.9}, "epochs": 3}
 
 
