@@ -355,7 +355,7 @@ circle.tr-dot { fill: var(--accent); fill-opacity: 0.55; stroke: var(--bg-surfac
 .md-compare { --scroll-cover: var(--bg-canvas); }   /* the comparison lies on the page, not in a card: its scroll shadow covers in the page colour (#2361) */
 .md-name { display: flex; align-items: center; gap: var(--space-1); }
 .tr-badge.small.md-maps { padding: 0 var(--space-2); font-size: var(--text-xs); white-space: nowrap; }   /* the heat maps' job, on the row (#2362) */
-.md-arch-cell { display: block; overflow-wrap: anywhere; }
+.md-arch-cell { display: block; overflow-wrap: anywhere; white-space: normal; }   /* the architecture wraps first when the box is short: the table fits at 1024 px and the row menu is never cut (#2922) */
 table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent); }
 .models-table td.dt-menu .menu-wrap { vertical-align: middle; }
 /* the search of a long list of models and what it found (#1765) */

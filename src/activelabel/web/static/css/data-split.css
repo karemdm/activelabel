@@ -19,6 +19,7 @@
 @media (min-width: 1280px) { .ds-detail-cols { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); } }
 .ds-view .btn { min-width: 6.5rem; justify-content: center; }
 @media (max-width: 1439px) { .versions-table .dt-secondary { display: none; } }   /* a laptop with the side menu open: the table needs no sideways scroll (#1902) */
+@media (max-width: 1279px) { .versions-table [data-col="note"] { display: none; } }   /* a laptop at 1024 px: the note is in the details of the version; the table, the Train button and the row menu fit with no sideways scroll (#2922) */
 @media (max-width: 767px) {   /* a phone: version, images, checks, a button with its icon only and the menu fit */
   .versions-table th, .versions-table td { padding: 0 8px; }
   .versions-table th:nth-child(2), .versions-table td:nth-child(2) { display: none; }
