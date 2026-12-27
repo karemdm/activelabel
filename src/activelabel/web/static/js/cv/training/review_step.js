@@ -7,7 +7,7 @@ import { listSeparator, num, t, tr } from '../../shell/i18n.js';
 import { modelFullName } from '../models/model_picker.js';
 import { choiceName, paramName, paramValueText } from './run_format.js';
 
-/** The settings shown for every training, in the order of the server's review. */
+/** The settings shown for every training, in the order of the server's review (the ones the trainings differ in come first, see variedParams). */
 export const REVIEW_PARAMS = ['lr', 'batch_size', 'optimizer', 'image_size', 'augmentation', 'epochs'];
 
 /**
@@ -52,8 +52,18 @@ export function setupFacts(env, downloadMb, time = '') {
   return /** @type {Array<[string, string]>} */ (facts);
 }
 
+/**
+ * The settings the trainings of a run differ in beyond REVIEW_PARAMS (the seed of replicas, a grid or random search over
+ * another hyperparameter): without their column the rows of the table would look the same.
+ *
+ * @param {Array<{values?: object}>} children The trainings of the review.
+ * @returns {string[]} The names of those settings, in the order they first appear.
+ */
+export const variedParams = (children) => [...new Set(children.flatMap((c) => Object.keys(c.values || {})))].filter((name) => !REVIEW_PARAMS.includes(name));
+
 /** One cell of a training: its value, "(default)" when the model's own default is used. */
 function cell(child, name) {
+  if (!(name in child.params) && child.values && name in child.values) return el('td', null, paramValueText(name, child.values[name]));
   if (!(name in child.params)) return el('td', null, '–');
   const custom = name === 'augmentation' && child.augmentations.length ? `: ${child.augmentations.map(choiceName).join(listSeparator())}` : '';
   const text = `${paramValueText(name, child.params[name])}${custom}`;
@@ -66,15 +76,16 @@ function cell(child, name) {
  * @param {*} child One training of the review.
  * @param {boolean} named Whether the table has the column of the training ids (a run of one training has none).
  * @param {(child: *) => string} nameOf The name of the model of a training.
+ * @param {string[]} columns The settings shown, one column each.
  * @returns {HTMLElement} The row.
  */
-function childRow(child, named, nameOf) {
+function childRow(child, named, nameOf, columns) {
   const fold = child.fold == null ? '' : ` · ${t('ds.fold', { n: Number(child.fold) + 1 })}`;
   const model = `${nameOf(child)}${fold}`;
   return el('tr', null,
     named ? el('th', { scope: 'row' }, child.id) : null,
     named ? el('td', { class: 'tr-review-model' }, model) : el('th', { scope: 'row', class: 'tr-review-model' }, model),
-    ...REVIEW_PARAMS.map((name) => cell(child, name)));
+    ...columns.map((name) => cell(child, name)));
 }
 
 /**
@@ -103,6 +114,7 @@ export function reviewNodes(review, nameOf = (child) => child.label, facts = [],
   const warnings = [...notes, ...(review.warnings || []).map(reviewWarning)];
   const children = review.children || [];
   const named = children.length > 1;
+  const columns = [...variedParams(children), ...REVIEW_PARAMS];
   const defaults = children.some((c) => REVIEW_PARAMS.some((name) => name in c.params && c.defaults.includes(name)));
   return [
     el('h3', { class: 'section-title', id: 'tr-review-title' }, t('tr.review_title')),
@@ -112,8 +124,8 @@ export function reviewNodes(review, nameOf = (child) => child.label, facts = [],
       el('thead', null, el('tr', null,
         named ? el('th', { scope: 'col' }, t('tr.review_training')) : null,
         el('th', { scope: 'col', class: 'tr-review-model' }, t('tr.model')),
-        ...REVIEW_PARAMS.map((name) => el('th', { scope: 'col' }, paramName(name))))),
-      el('tbody', null, ...children.map((c) => childRow(c, named, nameOf))))),
+        ...columns.map((name) => el('th', { scope: 'col' }, paramName(name))))),
+      el('tbody', null, ...children.map((c) => childRow(c, named, nameOf, columns))))),
     warnings.length
       ? el('ul', { class: 'tr-warnings', 'data-testid': 'tr-review-warnings' }, ...warnings.map((text) => el('li', null, icon('warning', 14), el('span', null, text))))
       : el('p', { class: 'hint ok' }, t('tr.review_no_warnings')),
