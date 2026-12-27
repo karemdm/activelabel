@@ -209,7 +209,7 @@ test('deleting a task that is in CVAT says that it stays there (#684)', async ()
 const submitDialog = (dlg) => dlg.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
 
 /** Runs "Delete" on the one task of a panel with `fetch` answering the impact and the deletion, and returns what was sent. */
-async function deleteTheTask({ impact, refuse = null }) {
+async function deleteTheTask({ impact, refuse = null, tick = false }) {
   window.HTMLDialogElement.prototype.close = function close(value) {
     this.returnValue = value || '';
     this.removeAttribute('open');
@@ -224,6 +224,8 @@ async function deleteTheTask({ impact, refuse = null }) {
     'tasks.delete_versions_runs_one': 'Run {runs} stays.',
     'tasks.delete_versions_models_one': 'Model {models} stays.',
     'tasks.delete_versions_confirm': 'Delete both',
+    'tasks.delete_video_kept': 'The video stays.',
+    'tasks.delete_video_option': 'Also delete the video ({name}, {size})',
   }, 'en');
   const panel = await panelWithTask({ ...TASK, cvat: 'not_linked' }, [CVAT_LINK], []);
   const calls = [];
@@ -251,7 +253,9 @@ async function deleteTheTask({ impact, refuse = null }) {
     for (let step = 0; step < 2; step += 1) {
       const dlg = document.querySelector('dialog[open]');
       if (!dlg) break;
-      dialogs.push([dlg.getAttribute('aria-label'), [dlg.querySelector('p').textContent, ...[...dlg.querySelectorAll('li')].map((li) => li.textContent)].join(' | '), dlg.querySelector('button[type="submit"]').textContent]);
+      dialogs.push([dlg.getAttribute('aria-label'), [dlg.querySelector('p').textContent, ...[...dlg.querySelectorAll('li')].map((li) => li.textContent), ...[...dlg.querySelectorAll('label.confirm-option')].map((l) => `[ ] ${l.textContent}`)].join(' | '), dlg.querySelector('button[type="submit"]').textContent]);
+      const box = dlg.querySelector('input[type="checkbox"]');
+      if (tick && box) box.click();
       submitDialog(dlg);
       await settle();
     }
@@ -272,6 +276,20 @@ test('#1826: a task no version holds is asked with its plain question and delete
   const { calls, dialogs } = await deleteTheTask({ impact: { versions: [], images: 0, runs: [], models: [] } });
   assert.deepEqual(dialogs, [['Delete task?', 'The task and its 2 images go.', 'Delete task']]);
   assert.deepEqual(calls, [['IMPACT'], ['DELETE', { confirm: true }]]);
+});
+
+test('#3114: a task made from a video that no other task uses offers an unticked box to delete the video too', async () => {
+  const impact = { versions: [], images: 0, runs: [], models: [], video: { id: 'v1', name: 'clip.mp4', bytes: 2048 } };
+  const plain = await deleteTheTask({ impact });
+  assert.deepEqual(plain.dialogs, [['Delete task?', 'The task and its 2 images go. | The video stays. | [ ] Also delete the video (clip.mp4, 2.0 KB)', 'Delete task']]);
+  assert.deepEqual(plain.calls, [['IMPACT'], ['DELETE', { confirm: true }]]);   // the video stays unless the box is ticked
+  const ticked = await deleteTheTask({ impact, tick: true });
+  assert.deepEqual(ticked.calls, [['IMPACT'], ['DELETE', { confirm: true, delete_video: true }]]);
+  const shared = await deleteTheTask({ impact: { ...impact, video: null }, tick: true });   // another task uses it: no box
+  assert.deepEqual(shared.dialogs, [['Delete task?', 'The task and its 2 images go.', 'Delete task']]);
+  const withVersions = await deleteTheTask({ impact: { ...impact, versions: [1], images: 5 }, tick: true });
+  assert.match(withVersions.dialogs[0][1], /The video stays\. \| \[ \] Also delete the video/);
+  assert.deepEqual(withVersions.calls, [['IMPACT'], ['DELETE', { confirm: true, delete_video: true, delete_versions: true }]]);
 });
 
 test('deleting a task that versions took meanwhile is refused, then asked again naming them (#875)', async () => {

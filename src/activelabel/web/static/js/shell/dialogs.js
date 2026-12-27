@@ -444,7 +444,7 @@ export function confirmDialog({ title, text, lines = [], warning = '', confirmLa
         if (busy || okBtn.disabled) return;
         busy = true;
         okBtn.textContent = t('common.working');
-        for (const b of [okBtn, cancelBtn, input]) if (b) b.disabled = true;
+        for (const b of [okBtn, cancelBtn, input, box]) if (b) b.disabled = true;
         dlg.setAttribute('aria-busy', 'true');
         try { await work((text) => { okBtn.textContent = text; }); } catch (err) { failure = err; }
         dlg.close(failure ? 'error' : 'ok');

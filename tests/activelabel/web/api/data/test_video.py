@@ -43,8 +43,8 @@ def _make_task(client, **body):
     return _wait(client, response.json())
 
 
-def _delete_task(client, task_id):
-    return client.request("DELETE", f"/api/projects/1/tasks/{task_id}", json={"confirm": True})
+def _delete_task(client, task_id, **body):
+    return client.request("DELETE", f"/api/projects/1/tasks/{task_id}", json={"confirm": True, **body})
 
 
 def test_upload_probe_and_same_video_twice(tmp_path):
@@ -216,9 +216,33 @@ def test_delete_rules(tmp_path):
     assert client.delete(f"/api/projects/1/videos/{vid}").status_code == 409
     assert _delete_task(client, task_a["id"]).status_code == 200
     assert video_file.exists()  # task b still uses it
-    assert _delete_task(client, task_b["id"]).status_code == 200
+    assert _delete_task(client, task_b["id"], delete_video=True).status_code == 200
     assert not video_file.exists()
     assert client.get("/api/projects/1/videos").json() == {"videos": []}
+
+
+def test_deleting_a_task_keeps_its_source_video_unless_asked(tmp_path):
+    """#3114: the uploaded video is never deleted silently with its task."""
+    client, state, path = _setup(tmp_path)
+    vid = _upload(client, path).json()["id"]
+    video_file = next((state.store.dir(1) / "videos").glob(f"{vid}.*"))
+    task_a = _make_task(client, video=vid, step=20)["result"]["task"]
+    task_b = _make_task(client, video=vid, step=30)["result"]["task"]
+    # another task uses the video: the question has no video to offer, and asking for it deletes nothing
+    shared = client.get(f"/api/projects/1/tasks/{task_a['id']}/delete-impact").json()
+    assert shared["video"] is None
+    assert _delete_task(client, task_a["id"], delete_video=True).status_code == 200
+    assert video_file.exists()
+    alone = client.get(f"/api/projects/1/tasks/{task_b['id']}/delete-impact").json()["video"]
+    assert alone["id"] == vid and alone["name"] == "clip.mp4" and alone["bytes"] == video_file.stat().st_size
+    assert _delete_task(client, task_b["id"]).status_code == 200
+    assert video_file.exists() and [
+        v["id"] for v in client.get("/api/projects/1/videos").json()["videos"]
+    ] == [vid]
+    task_c = _make_task(client, video=vid, step=25)["result"]["task"]  # the kept video makes another task
+    assert client.get(f"/api/projects/1/tasks/{task_c['id']}/delete-impact").json()["video"]["id"] == vid
+    assert _delete_task(client, task_c["id"], delete_video=True).status_code == 200
+    assert not video_file.exists()
 
 
 def test_delete_unused_video(tmp_path):

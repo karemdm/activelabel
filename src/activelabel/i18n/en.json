@@ -1314,6 +1314,8 @@
   "tasks.delete_text_one": "The task and its {n} image will be deleted, with the files and annotations. This cannot be undone.",
   "tasks.delete_text_other": "The task and its {n} images will be deleted, with the files and annotations. This cannot be undone.",
   "tasks.delete_text_cvat": "In CVAT the task stays: at the next comparison with CVAT you can choose to delete it there too.",
+  "tasks.delete_video_kept": "The source video stays in the project, to extract other frames.",
+  "tasks.delete_video_option": "Also delete the source video ({name}, {size})",
   "tasks.delete_confirm": "Delete task",
   "tasks.deleted_one": "Task deleted: {n} image removed.",
   "tasks.deleted_other": "Task deleted: {n} images removed.",
