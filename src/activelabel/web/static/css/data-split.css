@@ -17,7 +17,7 @@
 .ds-detail-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
 .ds-detail-main, .ds-detail-side { display: flex; flex-direction: column; gap: 0.6rem; min-width: 0; }
 @media (min-width: 1280px) { .ds-detail-cols { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); } }
-.ds-view .btn { min-width: 6.5rem; justify-content: center; }
+.ds-view .btn { min-width: 5.5rem; justify-content: center; }   /* the three parts share one row beside "View images" at 1280 px (6.5rem sent Test to a second row) */
 @media (max-width: 1439px) { .versions-table .dt-secondary { display: none; } }   /* a laptop with the side menu open: the table needs no sideways scroll (#1902) */
 @media (max-width: 1279px) { .versions-table [data-col="note"] { display: none; } }   /* a laptop at 1024 px: the note is in the details of the version; the table, the Train button and the row menu fit with no sideways scroll (#2922) */
 @media (max-width: 767px) {   /* a phone: version, images, checks, a button with its icon only and the menu fit */
