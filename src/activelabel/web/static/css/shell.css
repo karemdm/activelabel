@@ -80,6 +80,7 @@ code { font-family: var(--font-sans); font-size: 0.9em; word-break: break-all; }
 .crumbs ol { display: flex; align-items: center; gap: 6px; min-width: 0; margin: 0; padding: 0; list-style: none; font-size: var(--text-sm); color: var(--text-secondary); }
 .crumbs ol > li { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .crumbs ol > li:not(:last-child) { flex: none; max-width: 40%; }
+.crumbs ol > li.crumb-switch ~ li:last-child { flex: none; max-width: 45%; }   /* the page after the project select keeps its words: the select gives way (a long project name left "Confi…") */
 .crumbs ol > li + li::before { content: "›"; margin-right: 6px; color: var(--text-tertiary); }
 .crumbs a { display: inline-flex; align-items: center; min-height: 24px; color: inherit; text-decoration: none; }   /* a 24px target (WCAG 2.5.8) */
 .crumbs ol > li:not(.crumb-switch) { display: flex; align-items: center; }   /* the separator and the text share the width: an inline link wider than it made the ellipsis replace all of it (#2948) */
@@ -140,6 +141,10 @@ dialog.search-dialog { align-self: start; margin-top: 12vh; max-width: min(560px
 .search-opt-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); font-weight: var(--weight-medium); }
 .search-opt-hint { flex: none; color: var(--text-secondary); font-size: var(--text-xs); }
 .search-empty { margin: 0; padding: var(--space-4); }
+@media (max-width: 1100px) {   /* a narrow window: the search is a button with the icon, so the breadcrumb of a project with a long name keeps room */
+  .search-btn { width: var(--control-h); justify-content: center; padding: 0; }
+  .search-btn-label, .search-kbd { display: none; }
+}
 @media (max-width: 767px) {
   .search-btn { width: 44px; min-height: 44px; justify-content: center; padding: 0; }
   .search-btn-label, .search-kbd { display: none; }
