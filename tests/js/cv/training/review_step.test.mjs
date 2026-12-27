@@ -7,7 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { REVIEW_PARAMS, downloadYaml, reviewModelName, reviewNodes, reviewWarning, setupFacts } = await import('../../../../src/activelabel/web/static/js/cv/training/review_step.js');
+const { REVIEW_PARAMS, downloadYaml, reviewModelName, reviewNodes, reviewWarning, setupFacts, variedParams } = await import('../../../../src/activelabel/web/static/js/cv/training/review_step.js');
 
 setMessages({
   'tr.review_title': 'Review', 'tr.review_default': '(default)', 'tr.review_no_warnings': 'Nothing to check.',
@@ -102,4 +102,13 @@ test('the review says what a missing training environment installs, the time and
   assert.deepEqual(setupFacts({ exists: false }, 0), [['Environment', 'Not installed yet.']], 'from scratch: no weights');
   assert.deepEqual(setupFacts({ exists: false }, 44.7), [['Environment', 'Not installed yet.'], ['Weights download', 'about 44.7 MB']]);
   assert.equal(setupFacts({ exists: false }, null)[1][1], 'size not known');
+});
+
+test('the review shows the settings the trainings differ in: the seed of replicas, a grid over another setting', () => {
+  const box = document.createElement('div');
+  box.append(...reviewNodes({ children: [child('c1', { values: { seed: 42 } }), child('c2', { values: { seed: 43 } })], warnings: [], config_yaml: '' }));
+  assert.equal(box.querySelectorAll('thead th')[2].textContent, 'seed', 'its column comes first');
+  assert.deepEqual([...box.querySelectorAll('tbody tr')].map((r) => r.children[2].textContent), ['42', '43']);
+  assert.deepEqual(variedParams([{ values: { lr: 0.1, weight_decay: 0.01 } }, { values: { lr: 0.2, weight_decay: 0 } }]), ['weight_decay'], 'lr has its own column already');
+  assert.deepEqual(variedParams([{ values: {} }, {}]), []);
 });
