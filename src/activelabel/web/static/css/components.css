@@ -53,17 +53,17 @@ input[type="text"]:hover, input[type="number"]:hover, input[type="password"]:hov
 input[type="text"]:focus, input[type="number"]:focus, input[type="password"]:focus, input[type="url"]:focus, input[type="search"]:focus, textarea:focus, select:focus { border-color: var(--accent); }
 input:disabled, select:disabled, textarea:disabled { background-color: var(--bg-sunken); color: var(--text-disabled); border-color: var(--border-subtle); cursor: not-allowed; }
 /* checkbox and radio: drawn with the tokens, at one size, so the empty box keeps the surface and a 3:1 border in both
-   themes instead of the grey fill of the native control in the dark theme; the mark is the text on the accent */
-input[type="checkbox"], input[type="radio"] { appearance: none; width: 16px; height: 16px; flex: none; position: relative; vertical-align: middle; border: 1.5px solid var(--border-control); border-radius: var(--radius-xs); background: var(--bg-surface); cursor: pointer; transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out); }
+   themes instead of the grey fill of the native control in the dark theme; the mark is the text on the accent, centred
+   by the grid and not by position, so a .sr-only box stays hidden (#2942) */
+input[type="checkbox"], input[type="radio"] { appearance: none; width: 16px; height: 16px; flex: none; display: inline-grid; grid-template: 100% / 100%; vertical-align: middle; border: 1.5px solid var(--border-control); border-radius: var(--radius-xs); background: var(--bg-surface); cursor: pointer; transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out); }
 input[type="radio"] { border-radius: 50%; }
 input[type="checkbox"]:hover, input[type="radio"]:hover { border-color: var(--border-control-hover); }
 input[type="checkbox"]:checked, input[type="checkbox"]:indeterminate, input[type="radio"]:checked { background: var(--accent); border-color: var(--accent); }
-input[type="checkbox"]::before, input[type="radio"]::before { content: ""; position: absolute; inset: 16%; background: var(--text-on-accent); transform: scale(0); transition: transform var(--dur-fast) var(--ease-out); }
+input[type="checkbox"]::before, input[type="radio"]::before { content: ""; width: 68%; height: 68%; place-self: center; background: var(--text-on-accent); transform: scale(0); transition: transform var(--dur-fast) var(--ease-out); }
 input[type="checkbox"]::before { clip-path: polygon(14% 44%, 0 62%, 42% 100%, 100% 18%, 84% 4%, 40% 70%); }
 input[type="checkbox"]:indeterminate::before { clip-path: inset(40% 0); }
-input[type="radio"]::before { inset: 26%; border-radius: 50%; }
+input[type="radio"]::before { width: 44%; height: 44%; border-radius: 50%; }
 input[type="checkbox"]:checked::before, input[type="checkbox"]:indeterminate::before, input[type="radio"]:checked::before { transform: scale(1); }
-input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 2px; }
 input[type="checkbox"]:disabled, input[type="radio"]:disabled { background: var(--bg-sunken); border-color: var(--border-subtle); cursor: not-allowed; }
 input[type="checkbox"]:disabled:checked, input[type="radio"]:disabled:checked { background: var(--text-disabled); border-color: var(--text-disabled); }
 /* a file field: its button looks like a secondary button */
