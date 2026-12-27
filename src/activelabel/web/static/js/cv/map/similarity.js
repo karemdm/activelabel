@@ -16,7 +16,7 @@ import { toast, toastError } from '../../shell/toast.js';
 import { ALL, activeGrouping, drawnScope } from './cluster_scope.js';
 import { taskParam } from './map_task.js';
 import { NO_GROUP, mapCanvas } from './map_canvas.js';
-import { GROUP_LIMIT, changeGroup, clusterList, clusterPageOf, drawnList, focusRow, loadDrawn } from './map_groups.js';
+import { GROUP_LIMIT, changeGroup, clusterList, clusterPageOf, drawnList, focusAfterDelete, focusRow, loadDrawn } from './map_groups.js';
 import { drawTool } from './map_draw.js';
 import { foldList } from './map_fold.js';
 import { summaryPanel } from './map_summary.js';
@@ -612,7 +612,7 @@ async function groupsChanged(block, focus) {
   focusRow(block.list, focus);
 }
 /**
- * After a group is deleted: every image again when it was the scope, and the focus on "New group".
+ * After a group is deleted: every image again when it was the scope, and the focus on the next row of the lists.
  * @param {SimilarityBlock} block The block.
  * @param {Record<string, any>} group The group deleted (`id`).
  * @returns {Promise<void>} Settles when the groups are drawn again.
@@ -621,7 +621,7 @@ async function groupDeleted(block, group) {
   if (scopeOf(block) === drawnScope(group.id)) pick(block, ALL);
   await readDrawn(block);
   draw(block);
-  /** @type {HTMLElement|null} */ (block.list && block.list.querySelector('.sim-new'))?.focus();
+  focusAfterDelete(block.list);
 }
 /**
  * The line under the bar while a map or a regrouping is being computed: where it is, and how to cancel it.

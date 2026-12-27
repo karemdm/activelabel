@@ -279,6 +279,17 @@ export function focusRow(panel, scope) {
   if (row) /** @type {HTMLElement} */ (row.querySelector('.sim-row-main')).focus();
 }
 
+/**
+ * Puts the focus on a row after a group is deleted: the first drawn group left, else the first cluster.
+ * @param {HTMLElement|null} panel The panel of the lists, drawn again.
+ * @returns {HTMLElement|null} The row button that took the focus, if any.
+ */
+export function focusAfterDelete(panel) {
+  const next = panel && /** @type {HTMLElement|null} */ (panel.querySelector('.sim-drawn .sim-row-main') || panel.querySelector('.sim-row-main'));
+  if (next) next.focus();
+  return next;
+}
+
 /** Hides the rows whose name does not have the text typed (case is not looked at). */
 function filterRows(list, text) {
   const wanted = text.trim().toLocaleLowerCase();

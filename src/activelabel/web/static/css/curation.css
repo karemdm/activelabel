@@ -96,7 +96,6 @@
 .sim-from li { display: flex; align-items: center; gap: var(--space-2); }
 .sim-from .muted { margin-left: auto; }
 .sim-lists[inert] { opacity: 0.55; }
-.sim-panel-head .sim-new { margin-left: auto; }
 .sim-drawn .sim-row { flex-wrap: wrap; }
 .sim-drawn .sim-row-main { flex-basis: 0; } /* a long name and the badge shrink: the menu stays on the row (#1354) */
 .sim-drawn .sim-panel-body > .sim-rows:only-child { overflow: visible; max-height: none; } /* few groups: the menus are not cut */
