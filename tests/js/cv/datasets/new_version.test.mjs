@@ -25,7 +25,7 @@ async function open(tasks, versions = []) {
   const calls = [];
   const fm = {
     projectId: 3, ctx: { project: { id: 3, task: 'detection', classes: ['a'] }, jobs: [], panels: {}, watchers: [] }, versions,
-    reload: async () => calls.push('reload'), showTab: () => {}, page: {}, node: document.body,
+    reload: async () => calls.push('reload'), showTab: () => {}, page: {}, node: document.body, open: new Set(),
   };
   try {
     await openNewVersion(fm, document.body, null);
@@ -68,7 +68,7 @@ async function openWithVersions(versions, pick) {
   };
   const fm = {
     projectId: 3, ctx: { project: { id: 3, task: 'detection', classes: ['a'] }, jobs: [], panels: {}, watchers: [] }, versions,
-    reload: async () => {}, showTab: () => {}, page: {}, node: document.body,
+    reload: async () => {}, showTab: () => {}, page: {}, node: document.body, open: new Set(),
   };
   try {
     await openNewVersion(fm, document.body, null);
@@ -108,7 +108,7 @@ test('#1775: a version made from one with a CSV of groups names that version, no
   };
   const fm = {
     projectId: 3, ctx: { project: { id: 3, task: 'detection', classes: ['a'] }, jobs: [], panels: {}, watchers: [] }, versions: [],
-    reload: async () => {}, showTab: () => {}, page: {}, node: document.body,
+    reload: async () => {}, showTab: () => {}, page: {}, node: document.body, open: new Set(),
   };
   try {
     await openNewVersion(fm, document.body, { version: 4, options: { group_by: 'csv', group_csv_images: 3, split: { train: 70, val: 20, test: 10 } } });
@@ -136,7 +136,7 @@ test('#1775: a new choice stops the preview under way', async () => {
   };
   const fm = {
     projectId: 3, ctx: { project: { id: 3, task: 'detection', classes: ['a'] }, jobs: [], panels: {}, watchers: [] }, versions: [],
-    reload: async () => {}, showTab: () => {}, page: {}, node: document.body,
+    reload: async () => {}, showTab: () => {}, page: {}, node: document.body, open: new Set(),
   };
   try {
     await openNewVersion(fm, document.body, null);
@@ -171,7 +171,7 @@ test('#1987: the language switch draws the warnings of the preview again, so no 
   };
   const fm = {
     projectId: 3, ctx: { project: { id: 3, task: 'classification', classes: ['a', 'b'] }, jobs: [], panels: {}, watchers: [] }, versions: [],
-    reload: async () => {}, showTab: () => {}, page: {}, node: document.body,
+    reload: async () => {}, showTab: () => {}, page: {}, node: document.body, open: new Set(),
   };
   try {
     await openNewVersion(fm, document.body, null);
@@ -199,7 +199,7 @@ const ANSWER = { sizes: { train: 5, val: 2, test: 1 }, options: {}, warnings: []
  * `{status, body}` for an error), and records the previews asked and the versions created.
  * @param {object|null} from The version the new one starts from, or null.
  * @param {(body: any) => any} [answer] The answer to a preview.
- * @returns {Promise<{dialog: any, previews: any[], created: any[], close: () => void}>} The dialog and what it asked.
+ * @returns {Promise<{dialog: any, previews: any[], created: any[], open: Set<number>, close: () => void}>} The dialog, what it asked and the versions unfolded.
  */
 async function session(from, answer = () => ANSWER) {
   document.querySelectorAll('dialog').forEach((d) => d.remove());
@@ -221,11 +221,11 @@ async function session(from, answer = () => ANSWER) {
   };
   const fm = {
     projectId: 3, ctx: { project: { id: 3, task: 'detection', classes: ['a'] }, jobs: [], panels: {}, watchers: [] }, versions: [],
-    reload: async () => {}, showTab: () => {}, page: {}, node: document.body,
+    reload: async () => {}, showTab: () => {}, page: {}, node: document.body, open: new Set(),
   };
   await openNewVersion(fm, document.body, from);
   await until(() => previews.length > 0, { message: 'the first preview is asked' });
-  return { dialog: document.querySelector('dialog'), previews, created, close: () => { globalThis.fetch = real; document.querySelectorAll('dialog').forEach((d) => d.close()); } };
+  return { dialog: document.querySelector('dialog'), previews, created, open: fm.open, close: () => { globalThis.fetch = real; document.querySelectorAll('dialog').forEach((d) => d.close()); } };
 }
 
 test('the safety gap is a switch, on with 0.5 s by default; off sends 0 and warns, and a version made from one without a gap starts with it off (#2093)', async () => {
@@ -286,6 +286,7 @@ test('a version with an empty training or validation part is created only after 
     fine.dialog.querySelector('.ds-form button[type="submit"]').click();
     await until(() => fine.created.length > 0, { message: 'the version is created' });
     assert.equal('allow_empty' in fine.created[0], false);
+    await until(() => fine.open.has(9), { message: 'the version just created is unfolded' });
   } finally { fine.close(); }
 });
 

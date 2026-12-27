@@ -26,6 +26,7 @@ const TASKS_TOOLS_FROM = 8;
  * @property {HTMLElement} node The step's section.
  * @property {{version: number, options?: Record<string, any>}[]} versions The versions the project has, newest first.
  * @property {() => Promise<void>} reload Reads the list of versions again.
+ * @property {Set<number>} open The versions unfolded: the one just created joins them.
  */
 
 /**
@@ -354,6 +355,7 @@ function buildDialog(state) {
       state.dlg.close();
       if (v.existing) toast(t('ds.same_as_existing', { n: v.version }), 'info', 5000);   // nothing new to save (#2033)
       else toast(t('ds.created', { n: v.version }), 'success', 4000);
+      state.step.open.add(v.version);   // the version just made shows its parts and checks at once
       await state.step.reload();
     } catch (err) {
       state.create.disabled = false;
