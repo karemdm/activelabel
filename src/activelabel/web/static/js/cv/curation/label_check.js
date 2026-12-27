@@ -197,6 +197,7 @@ function draw(lc) {
   }
   const status = statusText(lc.state);
   const waiting = needsEmbeddings(models, mapReady, classification) && !active;
+  const building = waiting && lc.page.mapStatus ? lc.page.mapStatus() : '';   // the map it waits for is being computed: say where it is, no second Compute
   lc.live.textContent = status;   // the one line that says where the check is, also the live region (#1742: it was said twice)
   lc.live.className = !status ? 'sr-only' : active ? 'muted' : 'sim-note';
   fill(lc.node,
@@ -204,19 +205,20 @@ function draw(lc) {
     el('p', { class: 'muted' }, t('lc.intro')),
     el('div', { class: 'uniq-controls' }, ...controls(lc, active)),
     models.length ? null : el('p', { class: 'hint', id: 'lc-no-models' }, noModel ? t(lc.models.length ? 'lc.cannot_predict' : 'lc.needs_model') : t('lc.no_models')),
-    waiting ? el('p', { class: 'hint', id: 'lc-not-computed' }, el('strong', null, t('sim.not_computed')), ' ', t('lc.needs_embeddings')) : null,
-    el('div', { class: 'cur-actions' }, waiting ? el('button', { type: 'button', class: 'btn', id: 'lc-compute', onclick: (e) => lc.page.compute(e.currentTarget) }, t('sim.compute')) : startBtn, active ? el('button', { type: 'button', class: 'btn', onclick: () => cancel(lc) }, t('lc.cancel')) : null),
+    building ? el('p', { class: 'hint', id: 'lc-map-building', role: 'status' }, building) : null,
+    waiting && !building ? el('p', { class: 'hint', id: 'lc-not-computed' }, el('strong', null, t('sim.not_computed')), ' ', t('lc.needs_embeddings')) : null,
+    el('div', { class: 'cur-actions' }, building ? null : waiting ? el('button', { type: 'button', class: 'btn', id: 'lc-compute', onclick: (e) => lc.page.compute(e.currentTarget) }, t('sim.compute')) : startBtn, active ? el('button', { type: 'button', class: 'btn', onclick: () => cancel(lc) }, t('lc.cancel')) : null),
     lc.live,
     ...summary(lc),
     lc.list.node);
 }
 
-/** The label check block. `page` gives {projectId, onChange, mapReady(), compute(button), classification(), task()} (
+/** The label check block. `page` gives {projectId, onChange, mapReady(), mapStatus(), compute(button), classification(), task()} (
  *  `classification()` says whether the project is a classification, the only task the estimate without a model covers;
  *  `task()` is the type of the project, for the actions of the list of suspects); `onChange()` is called when a
  *  check finishes, so the counts of the step are read again; `mapReady()` says whether the similarity map has its
- *  embeddings and `compute(button)` starts it (the estimate without a model needs them). Returns {node, load, refresh,
- *  checkScope}: `refresh()` draws the block again when the map changes; `checkScope(scope, name, task)` checks
+ *  embeddings (the estimate without a model needs them), `mapStatus()` says where the map is while it is computed
+ *  (empty otherwise) and `compute(button)` starts it. Returns {node, load, refresh, checkScope}: `refresh()` draws the block again when the map changes; `checkScope(scope, name, task)` checks
  *  only the images of a cluster or drawn group of the map (of the task, when one is given). */
 export function labelCheckBlock(page) {
   /** @type {CheckBlock} */

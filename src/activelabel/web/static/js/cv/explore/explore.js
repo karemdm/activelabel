@@ -107,7 +107,7 @@ export function exploreQuery(o) {
  * The Explore step.
  * @param {ExplorePage} page What the project page gives the step.
  * @returns {object} The panel: its `node`, `mounted`, `mount`, `refresh`, and what the other steps use of the map:
- *   `loadMap(force)`, `mapRead()`, `mapReady()`, `points()`, `mapInfo()`, `compute(button)`, `onMap(fn)` and
+ *   `loadMap(force)`, `mapRead()`, `mapReady()`, `mapBusy()`, `mapStatus()`, `points()`, `mapInfo()`, `compute(button)`, `onMap(fn)` and
  *   `showSimilar(image)`.
  */
 export function explorePanel(page) {
@@ -218,6 +218,8 @@ function buildPanel(state) {
     loadMap: (force = false) => loadMap(state, force),
     mapRead: () => state.mapDone,
     mapReady: () => state.sim.ready(),
+    mapBusy: () => state.sim.busy(),
+    mapStatus: () => state.sim.status(),
     points: () => state.sim.points(),
     mapInfo: () => state.mapInfo,
     compute: (button) => state.sim.compute(button),

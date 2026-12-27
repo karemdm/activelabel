@@ -181,6 +181,24 @@ test('without a model and without the map embeddings the block says it is not co
   });
 });
 
+test('while the map it waits for is computed, the block says where the map is and offers no second Compute', async () => {
+  let status = 'Reading the images…';
+  const routes = { [`GET ${BASE}/models`]: { models: [] }, [`GET ${BASE}/curation/mistakenness`]: {} };
+  await withServer(routes, async () => {
+    const block = labelCheckBlock({ projectId: 4, mapReady: () => false, mapStatus: () => status, compute: () => {} });
+    document.body.append(block.node);
+    await block.load();
+    assert.equal(block.node.querySelector('#lc-map-building').textContent, 'Reading the images…');
+    assert.equal(block.node.querySelector('#lc-not-computed'), null);
+    assert.equal(block.node.querySelector('#lc-compute'), null);
+    status = '';   // the computation ended without a map (failed or cancelled): Compute comes back
+    block.refresh();
+    assert.equal(block.node.querySelector('#lc-map-building'), null);
+    assert.ok(block.node.querySelector('#lc-compute'));
+    block.node.remove();
+  });
+});
+
 test('the check of a scope of the map sends its cluster or drawn group and its name (#1339)', () => {
   assert.deepEqual(startBody({ model: null, outOfFold: false }), {});
   assert.deepEqual(startBody({ model: 2, outOfFold: true }), { model: 2, device: 'auto', out_of_fold: true });
