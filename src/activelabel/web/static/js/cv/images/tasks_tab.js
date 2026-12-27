@@ -43,8 +43,12 @@ export function initTasksTab(step) {
   });
 }
 
-/** Changes the query, writes it in the address and reads the tasks again.
- *  @param {ImagesStep} step */
+/**
+ * Changes the query, writes it in the address and reads the tasks again.
+ * @param {ImagesStep} step
+ * @param {Record<string, any>} change The parts of the query that change (`q`, `progress`, `sort`, `desc`, `page`).
+ * @returns {Promise<void>} Settles when the tasks were read.
+ */
 function changeQuery(step, change) {
   step.taskQuery = { ...step.taskQuery, ...change };
   window.history.replaceState(window.history.state, '', withTaskQuery(step.taskQuery));
@@ -106,8 +110,13 @@ async function checkFilter(step) {
   if (step.filter.job != null && step.filter.job > (found.job_count || 0)) { step.filter.job = null; step.chosenJob = null; }
 }
 
-/** Reads what CVAT says about the tasks of the page and draws them again; the table works without it.
- *  @param {ImagesStep} step */
+/**
+ * Reads what CVAT says about the tasks of the page and draws them again; the table works without it.
+ * @param {ImagesStep} step
+ * @param {number} gen The generation of the read of tasks it belongs to: an answer of an older one is dropped.
+ * @param {boolean} refresh Ask CVAT again instead of reusing a read of the last minute.
+ * @returns {Promise<void>} Settles when the rows were drawn again.
+ */
 async function loadRemote(step, gen, refresh) {
   try {
     const linked = await addRemote(step.projectId, step.tasks, refresh);
@@ -117,15 +126,24 @@ async function loadRemote(step, gen, refresh) {
   } catch { /* no state of CVAT: the rows say nothing about it */ }
 }
 
-/** The job number and progress filter typed under a task.
- *  @param {ImagesStep} step */
+/**
+ * The job number and progress filter typed under a task.
+ * @param {ImagesStep} step
+ * @param {Record<string, any>} task The task (`id`).
+ * @returns {{q: string, progress: string}} The search typed (empty when none).
+ */
 function jobQueryOf(step, task) {
   return step.jobQuery.get(task.id) || { q: '', progress: '' };
 }
 
-/** Changes the search of the jobs of a task and reads them again; the box keeps the focus. The old rows stay until the
- *  answer comes, and an answer to words typed over since is kept without drawing (the next read draws).
- *  @param {ImagesStep} step */
+/**
+ * Changes the search of the jobs of a task and reads them again; the box keeps the focus. The old rows stay until the
+ * answer comes, and an answer to words typed over since is kept without drawing (the next read draws).
+ * @param {ImagesStep} step
+ * @param {Record<string, any>} task The task (`id`).
+ * @param {{q?: string, progress?: string}} change The part of the search that changed.
+ * @returns {Promise<void>} Settles when the jobs were read.
+ */
 async function changeJobQuery(step, task, change) {
   const query = { ...jobQueryOf(step, task), ...change };
   step.jobQuery.set(task.id, query);
@@ -140,8 +158,12 @@ async function changeJobQuery(step, task, change) {
   redrawKeepingFocus(step);
 }
 
-/** The jobs read so far of an unfolded task; the first page is read the first time (null until it comes).
- *  @param {ImagesStep} step */
+/**
+ * The jobs read so far of an unfolded task; the first page is read the first time (null until it comes).
+ * @param {ImagesStep} step
+ * @param {Record<string, any>} task The task (`id`).
+ * @returns {{jobs: object[], total: number, count: number}|null|undefined} The jobs read so far, or null while the first page is on its way.
+ */
 function jobsOf(step, task) {
   if (step.jobsOf.has(task.id)) return step.jobsOf.get(task.id);
   step.jobsOf.set(task.id, null);
@@ -151,8 +173,12 @@ function jobsOf(step, task) {
   return null;
 }
 
-/** Reads the next page of the jobs of a task, under the ones listed.
- *  @param {ImagesStep} step */
+/**
+ * Reads the next page of the jobs of a task, under the ones listed.
+ * @param {ImagesStep} step
+ * @param {Record<string, any>} task The task (`id`).
+ * @returns {Promise<void>} Settles when the page was added.
+ */
 async function moreJobs(step, task) {
   const now = step.jobsOf.get(task.id);
   if (!now) return;
@@ -180,7 +206,11 @@ async function refreshTasks(step) {
   toast(t('tasks.refreshed'), 'success', 2500);   // a visible answer even when nothing changed
 }
 
-/** The New task button of the empty state (the tab row has the one of a list). */
+/**
+ * The New task button of the empty state (the tab row has the one of a list).
+ * @param {ImagesStep} step
+ * @returns {HTMLElement} The button.
+ */
 const newTaskButton = (step) => el('button', { type: 'button', class: 'btn primary', id: 'new-task-btn', onclick: () => step.openNewTask() }, icon('plus', 16), t('tasks.new_title'));
 
 /**
@@ -222,8 +252,12 @@ export function drawTasks(step) {
   }
 }
 
-/** Goes to a page of the table and brings its top into view.
- *  @param {ImagesStep} step */
+/**
+ * Goes to a page of the table and brings its top into view.
+ * @param {ImagesStep} step
+ * @param {number} page The page (from 0).
+ * @returns {Promise<void>} Settles when the page was read.
+ */
 async function goTo(step, page) {
   await changeQuery(step, { page });
   step.tasksBox.scrollIntoView?.({ block: 'start' });

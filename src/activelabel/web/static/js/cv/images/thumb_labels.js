@@ -149,7 +149,11 @@ function pump(labels) {
     drawAll(labels, cards).finally(() => { labels.running -= 1; pump(labels); });
   }
 }
-/** @param {ThumbLabels} labels */
+/**
+ * A card came into view: its labels are asked for (with the ones that come into view together), or kept waiting while the labels are off.
+ * @param {ThumbLabels} labels
+ * @param {HTMLElement} li The card.
+ */
 function inView(labels, li) {
   if (!labels.on) { labels.waiting.add(li); return; }
   labels.queue.push(li);

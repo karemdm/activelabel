@@ -40,8 +40,13 @@ export function taskOpening(page) {
   };
 }
 
-/** What a task (or one of its jobs) can be opened in. A disabled item says why.
- *  @param {TaskOpening} opening */
+/**
+ * What a task (or one of its jobs) can be opened in. A disabled item says why.
+ * @param {TaskOpening} opening
+ * @param {Record<string, any>} task The task.
+ * @param {number|null|undefined} job The job number inside the task, or none for the whole task.
+ * @returns {Array<{label: string, disabled?: boolean, reason?: string, href?: string, onclick?: function(): *}>} The items of the menu.
+ */
 function openItems(opening, task, job) {
   const project = opening.ctx.project;
   const noCvat = !!project && !can(project, 'cvat');   // numbers per image: FiftyOne to look at them, no CVAT (#619)
@@ -63,17 +68,25 @@ function openItems(opening, task, job) {
   } else items.push({ label: t('tasks.menu_cvat'), disabled: true, reason: t(target.reason) });
   return items;
 }
-/** Annotations → CVAT with this task chosen: the comparison there creates it in CVAT, or decides what to do
- *  with what was deleted there.
- *  @param {TaskOpening} opening */
+/**
+ * Annotations â†’ CVAT with this task chosen: the comparison there creates it in CVAT, or decides what to do
+ * with what was deleted there.
+ * @param {TaskOpening} opening
+ * @param {Record<string, any>} task The task (`id`).
+ */
 function goToCvat(opening, task) {
   opening.showTab('annotations', true);
   const panel = opening.ctx.panels && opening.ctx.panels.annotations;
   if (panel && panel.focusCvatTask) panel.focusCvatTask(task.id);
   if (panel && panel.reveal) panel.reveal('sync');
 }
-/** The FiftyOne view of a task or job, to look at (a video task shows each video as an ordered sequence).
- *  @param {TaskOpening} opening */
+/**
+ * The FiftyOne view of a task or job, to look at (a video task shows each video as an ordered sequence).
+ * @param {TaskOpening} opening
+ * @param {Record<string, any>} task The task (`id`).
+ * @param {number|null|undefined} job The job number inside the task, or none for the whole task.
+ * @returns {Promise<void>} Settles when the job was asked for.
+ */
 async function openTaskInFiftyOne(opening, task, job) {
   if (sayFiftyoneMissing()) return;   // #675
   const tab = reserveTab(t('cur.fo_waiting'));
@@ -84,22 +97,32 @@ async function openTaskInFiftyOne(opening, task, job) {
     await opening.jobStarted(started);
   } catch (err) { dropTab(tab); if (!fiftyoneError(err)) toastError(err); }
 }
-/** The App can edit this project's labels (not keypoints, not the values of a regression project: the server
- *  refuses both, #1915) and FiftyOne is installed.
- *  @param {TaskOpening} opening */
+/**
+ * The App can edit this project's labels (not keypoints, not the values of a regression project: the server
+ * refuses both, #1915) and FiftyOne is installed.
+ * @param {TaskOpening} opening
+ * @returns {boolean} Whether the edit in FiftyOne is offered.
+ */
 function canEditInApp(opening) {
   return !fiftyoneMissing() && can(opening.ctx.project, 'fiftyone_edit');
 }
-/** The annotator of the app labels the type of the project (a class per image, boxes, polygons or points: #1678).
- *  @param {TaskOpening} opening */
+/**
+ * The annotator of the app labels the type of the project (a class per image, boxes, polygons or points: #1678).
+ * @param {TaskOpening} opening
+ * @returns {boolean} Whether the project has the annotator.
+ */
 function canAnnotate(opening) {
   const project = opening.ctx.project;
   return !!project && ANNOTATOR_TYPES.includes(project.task);
 }
-/** "Edit in FiftyOne" from the lightbox (#706) or from the gallery selection (#863): an edit session on these
- *  images; the App opens on them. Coming back to this window with them edited applies the edits, with Undo (#807,
- *  integrations/quick_apply.js).
- *  @param {TaskOpening} opening */
+/**
+ * "Edit in FiftyOne" from the lightbox (#706) or from the gallery selection (#863): an edit session on these
+ * images; the App opens on them. Coming back to this window with them edited applies the edits, with Undo (#807,
+ * integrations/quick_apply.js).
+ * @param {TaskOpening} opening
+ * @param {string[]} ids The images to edit.
+ * @returns {Promise<void>} Settles when the job was asked for.
+ */
 async function editImages(opening, ids) {
   if (sayFiftyoneMissing()) return;
   const tab = reserveTab(t('cur.fo_waiting'));
@@ -113,13 +136,22 @@ async function editImages(opening, ids) {
     await opening.jobStarted(started);
   } catch (err) { dropTab(tab); if (!fiftyoneError(err)) toastError(err); }
 }
-/** "Edit in FiftyOne" from the lightbox: the one image shown.
- *  @param {TaskOpening} opening */
+/**
+ * "Edit in FiftyOne" from the lightbox: the one image shown.
+ * @param {TaskOpening} opening
+ * @param {{id: string}} img The image shown.
+ * @returns {Promise<void>} Settles when the job was asked for.
+ */
 function editImage(opening, img) {
   return editImages(opening, [img.id]);
 }
-/** An edit session on exactly the active images of the task or job (its card is in Annotations).
- *  @param {TaskOpening} opening */
+/**
+ * An edit session on exactly the active images of the task or job (its card is in Annotations).
+ * @param {TaskOpening} opening
+ * @param {Record<string, any>} task The task (`id`).
+ * @param {number|null|undefined} job The job number inside the task, or none for the whole task.
+ * @returns {Promise<void>} Settles when the job was asked for.
+ */
 async function editInFiftyOne(opening, task, job) {
   if (sayFiftyoneMissing()) return;   // #675
   const tab = reserveTab(t('cur.fo_waiting'));

@@ -24,10 +24,22 @@ export function toastTaskChanged(err) {
   toastError(err.code === 'task_not_found' ? new Error(t('tasks.gone')) : err);
 }
 
-/** A progress bar of the thin kind (jobs and tasks). */
+/**
+ * A progress bar of the thin kind (jobs and tasks).
+ * @param {number} done The units done.
+ * @param {number} total The units in all.
+ * @param {string} label The label for a screen reader.
+ * @returns {HTMLElement} The bar.
+ */
 const thinBar = (done, total, label) => { const b = progressBar(done, total, label); b.classList.add('thin'); return b; };
 
-/** The open icon of a task or of one of its jobs: a menu with the tools it can be opened in. */
+/**
+ * The open icon of a task or of one of its jobs: a menu with the tools it can be opened in.
+ * @param {Record<string, any>} task The task.
+ * @param {Record<string, any>} env What `tasksTable` receives.
+ * @param {number|null} [job] The job number, or none for the whole task.
+ * @returns {HTMLElement} The menu button.
+ */
 const openMenu = (task, env, job) => menuButton('external',
   job ? t('tasks.open_menu_job', { n: job, name: task.name }) : t('tasks.open_menu', { name: task.name }),
   () => env.openItems(task, job));
@@ -118,19 +130,31 @@ export function taskMeta(task) {
 }
 
 
-/** The state of a job in the linked CVAT project (new, in progress, completed, rejected) as a badge, or null. */
+/**
+ * The state of a job in the linked CVAT project (new, in progress, completed, rejected) as a badge, or null.
+ * @param {Record<string, any>|null|undefined} rj The job as CVAT reports it (`state`).
+ * @returns {HTMLElement|null} The badge, or null without a state.
+ */
 function stateBadge(rj) {
   const state = rj && rj.state ? String(rj.state).replace(/\s+/g, '_') : '';
   return state ? el('span', { class: `job-state state-${state}` }, tr(`tasks.job_state.${state}`, rj.state)) : null;
 }
 
-/** Who works on a job and at which stage, as text ('' when CVAT says nothing). */
+/**
+ * Who works on a job and at which stage, as text ('' when CVAT says nothing).
+ * @param {Record<string, any>|null|undefined} rj The job as CVAT reports it (`stage`, `assignee`).
+ * @returns {string} The text.
+ */
 function whoText(rj) {
   return [rj && rj.stage ? tr(`tasks.job_stage.${rj.stage}`, rj.stage) : null,
     rj && rj.assignee ? t('tasks.job_assignee', { name: rj.assignee }) : null].filter(Boolean).join(' · ');
 }
 
-/** The CVAT state of a task with a single job (it has no job row): the badge, with who works on it as its tooltip. */
+/**
+ * The CVAT state of a task with a single job (it has no job row): the badge, with who works on it as its tooltip.
+ * @param {Record<string, any>} task The task.
+ * @returns {HTMLElement|null} The badge, or null for a task with several jobs or without a state.
+ */
 function singleJobState(task) {
   if (jobCount(task) > 1) return null;
   const badge = stateBadge(task.remote && (task.remote.jobs || [])[0]);
@@ -189,7 +213,12 @@ function jobRows(task, env, filtered) {
   return rows;
 }
 
-/** The menu of a row: where to open the task, rename it and delete it (after a separator). */
+/**
+ * The menu of a row: where to open the task, rename it and delete it (after a separator).
+ * @param {Record<string, any>} task The task.
+ * @param {Record<string, any>} env What `tasksTable` receives.
+ * @returns {HTMLElement} The menu button.
+ */
 function rowMenu(task, env) {
   const { view } = env;
   return menuButton('more', t('tasks.actions', { name: task.name }), () => [
@@ -201,7 +230,14 @@ function rowMenu(task, env) {
   ], 'task-menu');
 }
 
-/** The button that unfolds the jobs of a task (a task with one job has none). */
+/**
+ * The button that unfolds the jobs of a task (a task with one job has none).
+ * @param {Record<string, any>} task The task.
+ * @param {Record<string, any>} env What `tasksTable` receives.
+ * @param {string} cid The id of the card.
+ * @param {boolean} open Whether the jobs are unfolded.
+ * @returns {HTMLElement} The button.
+ */
 function toggleButton(task, env, cid, open) {
   const { view } = env;
   return el('button', { type: 'button', class: 'icon-btn small task-toggle', 'aria-expanded': open ? 'true' : 'false',
@@ -213,9 +249,17 @@ function toggleButton(task, env, cid, open) {
     } }, icon('chevron', 16));
 }
 
-/** The name cell: the unfold button (or its room, only when another task has one), the name (or the rename form) and a warning
- *  for a task cut off midway (#434).
- *  @param {boolean} room Whether some task of the table has an unfold button (else a name starts at the edge, #2636). */
+/**
+ * The name cell: the unfold button (or its room, only when another task has one), the name (or the rename form) and a warning
+ * for a task cut off midway (#434).
+ * @param {Record<string, any>} task The task.
+ * @param {Record<string, any>} env What `tasksTable` receives.
+ * @param {string} cid The id of the card.
+ * @param {boolean} filtered Whether the gallery is filtered by this task.
+ * @param {boolean} open Whether the jobs of the task are unfolded.
+ * @param {boolean} room Whether some task of the table has an unfold button (else a name starts at the edge, #2636).
+ * @returns {HTMLElement} The cell.
+ */
 function nameCell(task, env, cid, filtered, open, room) {
   const src = task.source && task.source.video ? task.source : null;
   const renaming = env.view.renaming === task.id;
@@ -226,13 +270,21 @@ function nameCell(task, env, cid, filtered, open, room) {
     task.incomplete ? el('span', { class: 'task-incomplete', title: t('tasks.incomplete_help'), role: 'img', 'aria-label': t('tasks.incomplete') }, icon('error', 14)) : null);
 }
 
-/** The progress cell: the thin bar and "annotated/active". */
+/**
+ * The progress cell: the thin bar and "annotated/active".
+ * @param {Record<string, any>} task The task.
+ * @returns {HTMLElement} The cell.
+ */
 function progressCell(task) {
   const text = t('tasks.progress', { done: num(task.annotated), total: num(task.active) });
   return el('span', { class: 'task-progress' }, thinBar(task.annotated, task.active, text), el('span', { class: 'task-progress-text' }, text));
 }
 
-/** The last edit of a task: when, with the tool and how it ended as the tooltip (a save in the annotator of the application has no session). */
+/**
+ * The last edit of a task: when, with the tool and how it ended as the tooltip (a save in the annotator of the application has no session).
+ * @param {Record<string, any>} task The task (`last_session`).
+ * @returns {HTMLElement|string} The cell, or a dash for a task never edited.
+ */
 function editedCell(task) {
   const s = task.last_session;
   if (!s) return '—';
@@ -243,7 +295,12 @@ function editedCell(task) {
   return cell;
 }
 
-/** Whether a task is being deleted. */
+/**
+ * Whether a task is being deleted.
+ * @param {Record<string, any>} env What `tasksTable` receives (`view.busy`).
+ * @param {Record<string, any>} task The task.
+ * @returns {boolean} True while it is being deleted.
+ */
 const isBusy = (env, task) => !!env.view.busy && env.view.busy.has(task.id);
 
 /**
