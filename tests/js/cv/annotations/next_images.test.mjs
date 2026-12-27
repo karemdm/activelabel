@@ -289,6 +289,7 @@ test('"View on map" sends the suggested images, or those of a round, to the map;
     made.node.querySelector('#al-suggest').click();
     await tick(); await tick();
     made.node.querySelector('#al-on-map').click();
+    made.node.querySelector('.al-table .menu-wrap button').click();   // the menu of the round: Open the images, View on map
     byText(made.node.querySelector('.al-table'), EN['al.on_map']).click();
     await tick(); await tick();
   });

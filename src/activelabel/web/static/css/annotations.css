@@ -131,6 +131,12 @@
 .annot-more-jobs { margin: var(--space-1) 0 var(--space-2) var(--space-4); }
 .annot-jobs-loading { margin: var(--space-1) 0 var(--space-2) var(--space-4); }
 table.dt.annot-table td.dt-menu { width: auto; padding: 0 12px; text-align: right; white-space: nowrap; }   /* not the 44px, padding-less cell of a menu column (training.css): this one holds the Annotate button, which touched the edge of the table */
+table.dt.al-table td.dt-menu { width: auto; padding: 0 12px; text-align: right; white-space: nowrap; }   /* the actions of a round: the main button and its menu on one line of the row, not three buttons stacked (#3013) */
+.al-table .row-actions { flex-wrap: nowrap; justify-content: flex-end; align-items: center; }
+.al-table td.dt-menu, .al-table th.dt-menu { position: sticky; right: 0; background: var(--bg-surface); }   /* the table may scroll sideways on a narrow screen: the actions stay in view */
+.al-table th.dt-menu { z-index: 3; background: var(--bg-surface-2); }
+.al-table tr:hover td.dt-menu { background: var(--bg-hover); }
+@media (max-width: 1279px) { .al-table th:nth-child(3), .al-table td:nth-child(3) { display: none; } }   /* the strategy text (the long one) gives way before the actions of the round do */
 .annot-job-actions { display: inline-flex; gap: var(--space-2); justify-content: flex-end; flex-wrap: wrap; }
 .annot-jobs { margin: 0; padding: var(--space-1) 0 var(--space-2) var(--space-4); display: grid; gap: var(--space-1); }
 .annot-job { display: grid; grid-template-columns: 4rem 6rem minmax(8rem, 20rem) auto; align-items: center; gap: var(--space-3); font-size: var(--text-sm); }

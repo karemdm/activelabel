@@ -10,6 +10,7 @@ import { dataTable, dateCell } from '../../shell/data_table.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { fiftyoneError, fiftyoneMissing, sayFiftyoneMissing } from '../../shell/features.js';
 import { fmtMetric, nf2, num, t, tn, tr } from '../../shell/i18n.js';
+import { menuButton } from '../../shell/dialogs.js';
 import { dropTab, reserveTab } from '../../shell/newtab.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { emptyState } from '../../shell/widgets.js';
@@ -414,6 +415,23 @@ function afterCell(r) {
   return el('span', null, `m${r.after.number} · ${metricText(r.after.metric, r.after.value)}`,
     delta != null ? el('span', { class: `al-delta ${delta > 0 ? 'up' : delta < 0 ? 'down' : ''}` }, ` (${delta > 0 ? '+' : delta < 0 ? '−' : '±'}${fmtMetric(Math.abs(delta))})`) : null);
 }
+/**
+ * The actions of a round row: Annotate in the app (the main one) and, when there is another way to see its images, a
+ * menu with them (Images and the map); with only Images, a plain button, as a menu of one item says nothing.
+ * @param {NextImagesState} block
+ * @param {{number: number}} r The round, as the server lists it.
+ * @returns {HTMLElement} The cell content.
+ */
+function roundActions(block, r) {
+  const annotate = el('button', { type: 'button', class: 'btn small primary', 'aria-label': t('al.annotate_round_aria', { n: r.number }), onclick: () => annotateAt(block, r.number) }, t('al.annotate_app'));
+  const others = block.data.embeddings
+    ? menuButton('more', t('al.round_actions', { n: r.number }), () => [
+      { label: t('al.round_open_images'), onclick: () => openRound(block, r) },
+      { label: t('al.on_map'), onclick: () => openRoundOnMap(block, r) },
+    ])
+    : el('button', { type: 'button', class: 'btn small', 'aria-label': t('al.round_open_aria', { n: r.number }), onclick: () => openRound(block, r) }, t('al.round_open'));
+  return el('span', { class: 'row-actions' }, annotate, others);
+}
 /** The rounds as the table of the collections (#1433): sorted by a head, the images of a round open from its row.
  *  @param {NextImagesState} block
  *  @param {object[]} list The rounds, as the server lists them.
@@ -427,11 +445,7 @@ function roundsTable(block, list) {
     { key: 'model', label: t('al.col_model'), secondary: true, cell: (r) => (r.model != null ? `m${r.model} · ${metricText(r.metric, r.value)}` : '—') },
     { key: 'annotated', label: t('al.col_annotated'), numeric: true, value: (r) => r.annotated, cell: (r) => `${num(r.annotated)} / ${num(r.size)}` },
     { key: 'after', label: t('al.col_after'), secondary: true, cell: afterCell },
-    { key: 'open', menu: true, label: el('span', { class: 'sr-only' }, t('al.round_open')),
-      cell: (r) => el('span', { class: 'row-actions' },
-        el('button', { type: 'button', class: 'btn small primary', 'aria-label': t('al.annotate_round_aria', { n: r.number }), onclick: () => annotateAt(block, r.number) }, t('al.annotate_app')),
-        el('button', { type: 'button', class: 'btn small', 'aria-label': t('al.round_open_aria', { n: r.number }), onclick: () => openRound(block, r) }, t('al.round_open')),
-        block.data.embeddings ? el('button', { type: 'button', class: 'btn small', 'aria-label': t('al.on_map_aria', { n: r.number }), onclick: () => openRoundOnMap(block, r) }, t('al.on_map')) : null) },
+    { key: 'open', menu: true, label: el('span', { class: 'sr-only' }, t('al.round_open')), cell: (r) => roundActions(block, r) },
   ];
   return dataTable({ columns, rows: list, sort: block.roundSort, onSort: (sort) => { block.roundSort = sort; draw(block); },
     rowKey: (r) => String(r.number), caption: t('al.rounds_title'), className: 'al-table' });
