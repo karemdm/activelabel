@@ -310,6 +310,21 @@ test('the "next image" choice is offered for every type: turned off, Mark as com
   screen.keys.destroy();
 });
 
+test('/ puts the focus on the class search also with the Shapes or Info tab open: it opens the Classes tab first', async () => {
+  serve({ id: 5, name: 'Boxes', task: 'detection', classes: ['cat', 'dog'] }).labels.a = { labels: [{ label: 'cat', bbox: [0.1, 0.1, 0.3, 0.3] }], revision: 'r0' };
+  const root = mount();
+  const screen = await initAnnotator();
+  await settle();
+  for (const tab of ['shapes', 'info']) {
+    root.querySelector(`#annot-tabbtn-${tab}`).click();
+    document.body.focus();
+    press('Slash', { key: '/' });
+    assert.equal(root.querySelector('#annot-tabbtn-classes').getAttribute('aria-selected'), 'true', `from ${tab}`);
+    assert.equal(document.activeElement, root.querySelector('.annot-panel input[type="search"], .annot-panel .picker-search input, .annot-panel input'), `from ${tab}`);
+  }
+  screen.keys.destroy();
+});
+
 test('#1630: in detection the shortcut list names Delete before any box is selected, and the Redo button puts back what Undo took', async () => {
   const server = serve({ id: 5, name: 'Boxes', task: 'detection', classes: ['cat', 'dog'] });
   server.labels.a = { labels: [{ label: 'cat', bbox: [0.1, 0.1, 0.3, 0.3] }, { label: 'dog', bbox: [0.5, 0.5, 0.2, 0.2] }], revision: 'r0' };
