@@ -281,6 +281,8 @@ export function openToolSetup(tool, entry, onChange) {
   /* a problem of the dialog stays in the dialog: under the address when it is about the address */
   const showError = (err) => {
     if (isUrlError(err)) {
+      message.className = 'test-result';
+      message.textContent = '';   // the "Testing…" of a test the address stopped is gone
       urlError.textContent = err.message;
       urlError.hidden = false;
       urlInput.setAttribute('aria-invalid', 'true');
