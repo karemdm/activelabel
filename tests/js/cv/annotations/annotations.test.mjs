@@ -35,7 +35,7 @@ test('the Annotations step is a hidden panel with its tabs, and it can open pre-
   assert.equal(panel.node.hidden, true);
   assert.ok(tabs.includes('preannotate') && tabs.includes('rounds') && tabs.includes('sync') && tabs.includes('summary'));
   assert.ok(!tabs.includes('next') && !tabs.includes('cvat') && !tabs.includes('files'), 'the old tabs are merged (#1401)');
-  assert.equal(tabs.indexOf('rounds'), 0, 'Rounds comes first');
+  assert.deepEqual(tabs.filter((x) => !x.includes(':')).slice(0, 5), ['summary', 'annotate', 'preannotate', 'rounds', 'sync'], 'the order of the work, the summary first (#3341)');
   panel.preannotateWith(3);
   assert.ok(tabs.includes('selected:preannotate'));
   assert.equal(location.hash, '#annotations/preannotate', 'the address names the tab, not the one left before');
@@ -537,7 +537,7 @@ test('#1401: the tabs are simple, and the import report counts in stat tiles', a
   await withFetch(() => ({ report }), async () => {
     const panel = await mountPanel(page);
     assert.equal(seen.groups, undefined, 'no groups');
-    assert.deepEqual(seen.list.map((x) => x.id), ['rounds', 'annotate', 'summary', 'preannotate', 'sync']);
+    assert.deepEqual(seen.list.map((x) => x.id), ['summary', 'annotate', 'preannotate', 'rounds', 'sync']);
     assert.deepEqual([...panel.node.querySelectorAll('.sync-panel')].map((d) => d.dataset.panel), ['files', 'cvat', 'fiftyone']);
     const tiles = [...panel.node.querySelectorAll('.ann-report .stat-tile')].map((d) => `${d.querySelector('dt').textContent}=${d.querySelector('dd').textContent}`);
     assert.deepEqual(tiles, ['Matched=2', 'Without labels=1', 'Labels=3']);
