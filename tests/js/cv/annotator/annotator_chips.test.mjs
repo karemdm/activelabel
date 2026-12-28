@@ -41,3 +41,11 @@ test('#1669: the filter travels in the address: the review links open the annota
   assert.equal(c.startFilter('?filter=nope'), 'all');
   assert.equal(c.startFilter(''), 'all');
 });
+
+test('#3426: a count still being read keeps its room, hidden from screen readers, so the row does not move when it comes', () => {
+  const unknown = c.chipElement({ id: 'todo', text: 'Not annotated', count: undefined }, () => {});
+  const n = unknown.querySelector('.annot-chip-n');
+  assert.ok(n.classList.contains('is-pending'));
+  assert.equal(n.getAttribute('aria-hidden'), 'true');
+  assert.equal(c.chipElement({ id: 'todo', text: 'Not annotated', count: 3 }, () => {}).querySelector('.annot-chip-n').classList.contains('is-pending'), false);
+});

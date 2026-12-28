@@ -123,7 +123,7 @@ test('#1422: Enter accepts: model and score are cleared through PUT with the rev
   await settle();
   assert.deepEqual(server.labels.a, { labels: [{ label: 'cat', bbox: BOX, score: null, model: null }], revision: 'r0+' });
   assert.ok(server.calls.includes('PUT /api/projects/5/images/a/labels'));
-  assert.match(place(root), /2\/ 2.*1 reviewed/);
+  assert.match(place(root), /1\/ 1.*1 reviewed/, 'the place counts the chip pressed, Not reviewed, as on the annotate screen (#3426)');
   assert.match(location.search, /image=b/);
   assert.equal(server.calls.filter((c) => c.includes('cvat') && !c.startsWith('GET ')).length, 0, 'nothing is sent to CVAT');
   screen.keys.destroy();
