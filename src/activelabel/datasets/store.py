@@ -25,6 +25,7 @@ from activelabel.datasets.options import PARTS, summary_options
 from activelabel.datasets.plan import Plan
 from activelabel.datasets.size_stats import size_stats
 from activelabel.datasets.stale import FRESH, version_ids, versions_stale
+from activelabel.datasets.version_digest import forget_digest, read_digest
 from activelabel.images.manifest import Manifest
 from activelabel.labels.tasks import Task
 
@@ -112,9 +113,10 @@ def _summary_in(path: Path) -> tuple[dict[str, Any], frozenset[str]] | None:
         Its summary without ``incomplete`` and ``stale`` (shared: copy it before changing it) and its image
         ids; None when the file is gone or empty.
     """
-    data = read_json(path)
-    if not data:
+    found = read_digest(path)  # not the 16 MB file of a large version at each start (#3140)
+    if found is None:
         return None
+    data = found.data
     summary = _summary(data, set(), dict(FRESH))
     for key in ("incomplete", "stale"):
         summary.pop(key)
@@ -130,7 +132,8 @@ def _identity_in(path: Path) -> tuple[str, dict[str, Any]] | None:
     Returns:
         ``(fingerprint, options)``, or None when the file is gone, empty or older than the fingerprint.
     """
-    data = read_json(path)
+    found = read_digest(path)
+    data = found.data if found else None
     if not data or not data.get("fingerprint"):
         return None
     return str(data["fingerprint"]), dict(data.get("options") or {})
@@ -485,6 +488,7 @@ class DatasetStore:
             write_json(self.dir / KEPT_DIR / f"v{number}.json", {**kept, "deleted": now()})
             self._file(number).unlink()
             forget_saved(self._file(number))
+            forget_digest(self._file(number))
 
     def prune_kept(self, used: set[int]) -> list[int]:
         """Remove the kept parts of deleted versions that no model was trained on any more.
