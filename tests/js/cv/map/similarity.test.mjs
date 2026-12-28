@@ -716,3 +716,19 @@ test('#3229: "Starting…" shows beside the button from the confirmation until t
   });
   block.node.remove();
 });
+
+test('#3343: a model tried in the dialog and canceled leaves the map as it was, not outdated and provisional', async () => {
+  const block = similarityBlock({ projectId: 3 });
+  document.body.appendChild(block.node);
+  await withApi(MAP, () => block.load(), WITH_MODELS);
+  const opened = withApi(MAP, () => block.compute(block.node.querySelector('#sim-recompute'), 'dinov2_small'), WITH_MODELS);   // as "Recompute the map with OpenCLIP" of the text search
+  await until(() => document.querySelector('dialog'));
+  const dialog = document.querySelector('dialog');
+  assert.equal(dialog.querySelector('input[name="sim-model"]:checked').value, 'dinov2_small');   // the dialog opens on the model asked for
+  button(dialog, 'Cancel').click();
+  await opened;
+  const asked = await withApi(MAP, () => block.load(), WITH_MODELS);
+  assert.ok(asked.length > 0);
+  assert.ok(asked.every((a) => !a[1].includes('model=dinov2_small')), 'the next reads do not ask for the canceled model');
+  block.node.remove();
+});

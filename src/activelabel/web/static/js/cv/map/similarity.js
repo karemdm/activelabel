@@ -230,7 +230,7 @@ export function similarityBlock(page) {
     loadFn: () => load(block), hasMapFn: () => hasMap(block), mapPointsFn: () => mapPoints(block),
   });
   mountBlock(block);
-  return { node: block.node, load: block.loadFn, ready: block.hasMapFn, points: block.mapPointsFn, compute: (button, wanted) => { if (wanted) block.picked = wanted; return start(block, button); }, refresh: () => showMap(block), busy: () => isActiveJob(block.state) || isActiveJob(block.cluster), status: () => statusText(block.state) || clusterStatusText(block.cluster), drawing: () => block.drawTool.active(), cancelDraw: () => block.drawTool.cancel(), selected: () => !!liveSelection(block), clearSelection: () => clearSelection(block), selectIds: (ids) => selectIds(block, ids) };
+  return { node: block.node, load: block.loadFn, ready: block.hasMapFn, points: block.mapPointsFn, compute: (button, wanted) => start(block, button, wanted), refresh: () => showMap(block), busy: () => isActiveJob(block.state) || isActiveJob(block.cluster), status: () => statusText(block.state) || clusterStatusText(block.cluster), drawing: () => block.drawTool.active(), cancelDraw: () => block.drawTool.cancel(), selected: () => !!liveSelection(block), clearSelection: () => clearSelection(block), selectIds: (ids) => selectIds(block, ids) };
 }
 
 /**
@@ -502,10 +502,16 @@ async function ready(block) {
  * the job applies it and saves it with the map (#1505).
  * @param {SimilarityBlock} block The block.
  * @param {HTMLElement & {disabled?: boolean}} button The button pressed (disabled meanwhile, and given the focus back).
+ * @param {string|null} [wanted] The model the dialog opens on (the text search asks for an image-text one).
  * @returns {Promise<void>} Settles when the computation was asked for, or the person gave up.
  */
-async function start(block, button) {
+async function start(block, button, wanted = null) {
   if (alreadyRunning(block, button)) return;
+  /* a model tried in the dialog stays chosen only when a map is asked of it: kept after Cancel, a map of another model
+     reads as outdated and only its provisional layout shows, with no clusters and no drawing (#3343) */
+  const before = block.picked;
+  let asked = false;
+  if (wanted) block.picked = wanted;
   button.disabled = true;
   let note = saying(button);
   try {
@@ -525,12 +531,14 @@ async function start(block, button) {
     block.device = choice.device;
     if (!(await ready(block))) return;
     takeState(block, await api('POST', `/projects/${block.projectId}/curation/similarity`, { json: { device: block.device, model: model(block), grouping: choice.grouping } }));
+    asked = true;
     showQueued(block);
     draw(block);
     block.poller.start(1000);
   } catch (err) {
-    if (runningError(err)) load(block); else toastError(err);
+    if (runningError(err)) { block.picked = before; load(block); } else toastError(err);
   } finally {
+    if (!asked) block.picked = before;
     note.remove();
     button.disabled = false;
     returnFocus(button, block.node.querySelector('#sim-recompute'), block.node.querySelector('#sim-compute'));
