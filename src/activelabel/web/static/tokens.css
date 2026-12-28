@@ -257,6 +257,11 @@
   --cls-none: light-dark(var(--gray-600), var(--gray-300));
   --mark-edge: var(--gray-0);   /* the edge of marks on a photo, in both themes */
   --mark-ink: var(--gray-950);
+  /* the points of a pose by side of the body (cv/annotator/shapes/point_editor.js, #3325): left blue, right orange,
+     middle white, on a photo in both themes */
+  --kp-left: #2f7de1;
+  --kp-right: #f07f1e;
+  --kp-middle: var(--gray-0);
   /* the shadow at the side of a sideways scroller that has more to show */
   --scroll-edge: light-dark(rgba(20, 30, 50, 0.22), rgba(0, 0, 0, 0.7));
 }
