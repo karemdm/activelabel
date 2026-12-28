@@ -43,7 +43,7 @@ def limit_counts(
     Returns:
         The number of images per limit in :data:`COUNTED`.
     """
-    scoped = [r for r in manifest.active() if members is None or r.id in members]
+    scoped = [r for r in manifest.active_readonly() if members is None or r.id in members]  # only read
     measured = [r.metrics for r in scoped if r.metrics]
     sharpness = [m["sharpness"] for m in measured if "sharpness" in m]
     typical = typical_sharpness(manifest)
