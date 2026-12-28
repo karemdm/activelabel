@@ -32,7 +32,7 @@ test('#1662: the field shows the place, a number and Enter go to that image, a w
   const input = field.element.querySelector('input');
   assert.equal(input.value, '4');
   assert.equal(input.getAttribute('aria-label'), 'Position: type a number and Enter');
-  assert.match(field.element.textContent, /\/1,300$/);
+  assert.match(field.element.textContent, /\/ 1,300$/);
   input.focus();
   input.value = '12';
   const enter = key(input, 'Enter');
