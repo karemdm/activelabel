@@ -149,12 +149,12 @@ async function load(state) {
   watchLeakChecks(state);
 }
 
-/** While a version's leaks are checked again in the background (#3124), reads the list again every few seconds
- *  until every check is done; one wait at a time, and none once the step is no longer on the page.
+/** While a version's leaks are checked again, or its stale counts counted again, in the background (#3124,
+ *  #3245), reads the list again every few seconds until every check is done; one wait at a time, and none once the step is no longer on the page.
  *  @param {DatasetsState} state The step. */
 function watchLeakChecks(state) {
   clearTimeout(state.leakTimer);
-  if (!state.versions.some((v) => v.leaks_checking)) return;
+  if (!state.versions.some((v) => v.leaks_checking || v.stale_checking)) return;
   state.leakTimer = setTimeout(() => { if (state.node.isConnected) load(state); }, LEAK_POLL_MS);
 }
 
