@@ -4,6 +4,7 @@ import pytest
 
 from activelabel.core.errors import CodedError
 from activelabel.labels.tasks import Task
+from activelabel.workspace import projects as projects_module
 from activelabel.workspace.projects import (
     Project,
     ProjectNotFound,
@@ -344,3 +345,24 @@ def test_clean_classes_keeps_first_spelling_and_order():
     assert clean_classes([" Cat", "cat", "", "Dog", "DOG", "bird"]) == ["Cat", "Dog", "bird"]
     many = [f"c{i}" for i in range(20000)]
     assert clean_classes(many + many) == many
+
+
+def test_one_scan_reads_each_project_file_once_and_tells_the_damaged_ones(tmp_path, monkeypatch):
+    """#3140: the project list read every project.json twice (readable ones, then damaged ones)."""
+    store = ProjectStore(tmp_path)
+    store.create("Cats", "", "detection")
+    store.create("Dogs", "", "detection")
+    (store.dir(2) / "project.json").write_text("{not json", encoding="utf-8")
+    (store.dir(1).parent / "notes.txt").write_text("not a project", encoding="utf-8")
+    reads = []
+    real = projects_module.read_json
+    monkeypatch.setattr(projects_module, "read_json", lambda path: reads.append(path) or real(path))
+    readable, damaged = store.scan()
+    assert [p.name for p in readable] == ["Cats"] and list(damaged) == [2]
+    assert len(reads) == 2
+    assert [p.id for p in store.list()] == [1] and list(store.damaged()) == [2]
+
+
+def test_a_workspace_without_projects_folder_lists_nothing(tmp_path):
+    store = ProjectStore(tmp_path / "missing")
+    assert store.scan() == ([], {})

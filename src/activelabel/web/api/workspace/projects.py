@@ -130,8 +130,8 @@ def list_projects(  # noqa: PLR0913 - the filters of the list are query paramete
     Returns:
         The list, the page or the brief list, as described.
     """
-    projects = {p.id: p for p in state.store.list()}
-    damaged = state.store.damaged()
+    readable, damaged = state.store.scan()  # one read of each project.json for both
+    projects = {p.id: p for p in readable}
     if brief or limit is not None:
         bases = [p.as_dict() for p in projects.values()] + [
             _stand_in(i) for i in damaged if i not in projects
