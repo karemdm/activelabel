@@ -2016,6 +2016,7 @@
   "tr.reg_targets": "Scores per target",
   "tr.reg_target": "Target",
   "tr.reg_range": "Actual values (min – max)",
+  "tr.curve_before_norm": "The curve is the {curve} in the unit of the targets: this training was made before the normalized error, so its history has no {metric} per epoch. The list and the results use the {metric}.",
   "tr.reg_selection_norm": "With several targets, the best epoch and the ranking use the {metric} of each target divided by its standard deviation in the training part, averaged, so every target weighs alike. The table keeps the real units.",
   "tr.reg_help": "Errors are in the unit of each target. R² is 1 for a perfect model and 0 when it is no better than the mean. The range comes from the sample of images drawn in the charts.",
   "tr.reg_scatter": "Predicted × actual",

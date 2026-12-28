@@ -394,7 +394,22 @@ function chartsBlock(d, r) {
   return el('section', { class: 'tr-section', 'aria-labelledby': 'trd-curves' },
     el('div', { class: 'rl-head' }, el('h3', { id: 'trd-curves', class: 'section-title' }, t('tr.curves')),
       el('a', { class: 'btn small', id: 'trd-metrics-csv', href: csv, download: '' }, icon('download', 16), t('rt.csv'))),
+    curveBeforeNorm(r, rows, keyOf),
     el('div', { class: 'tr-charts' }, loss, score, lr));
+}
+
+/**
+ * The note of a regression run made before the normalized error (#3389): its results and the list are in the normalized
+ * error, but its history only has the error in the unit of the targets, so the curve says so.
+ * @param {any} r The run.
+ * @param {any[]} rows The metrics of each epoch.
+ * @param {string|undefined} keyOf The key of the curve drawn.
+ * @returns {HTMLElement|null} The note, or null when the curve is of the value the results are in.
+ */
+function curveBeforeNorm(r, rows, keyOf) {
+  const selection = (r.results && r.results.selection) || '';
+  if (!keyOf || !/_norm$/.test(selection) || rows.some((x) => `val_${selection}` in x)) return null;
+  return el('p', { class: 'muted tr-note', id: 'trd-curve-before-norm' }, t('tr.curve_before_norm', { curve: metricName(keyOf.slice(4)), metric: metricName(selection) }));
 }
 
 /**

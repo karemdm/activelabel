@@ -137,6 +137,17 @@ test('#1987: the language switch draws the run again: chart titles that join wor
   dialog.close();
 });
 
+test('#3389: a regression run made before the normalized error says its curve is in the unit of the targets', async () => {
+  const old = { ...RUN, config: { ...RUN.config, metric: 'rmse' }, results: { val: { images: 5, rmse: 10, rmse_norm: 1.1 }, metric: 'rmse', selection: 'rmse_norm' }, metrics: [{ epoch: 1, train_loss: 1, val_loss: 1.2, val_rmse: 12 }, { epoch: 2, train_loss: 0.8, val_loss: 1, val_rmse: 10 }] };
+  const { dialog } = await open(old);
+  assert.match(dialog.querySelector('#trd-curve-before-norm').textContent, /in the unit of the targets/);
+  dialog.close();
+  const fresh = { ...old, metrics: old.metrics.map((x) => ({ ...x, val_rmse_norm: 1 })) };
+  const again = await open(fresh);
+  assert.equal(again.dialog.querySelector('#trd-curve-before-norm'), null);
+  again.dialog.close();
+});
+
 test('#529: the setup shows the batch the training used against the one asked, the resize, and the learning rate curve in plain decimals (#2273)', async () => {
   const asked = { ...RUN, config: { ...RUN.config, params: { epochs: 10, batch_size: 16 } }, resize: 'letterbox', setup: { device: 'cpu', batch_size: 8 } };
   const first = await open(asked);
