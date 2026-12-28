@@ -73,10 +73,16 @@ export function settingsPanel(page) {
     }
     syncBar();
   });
-  /** The section the address names (`#settings/storage`), or null. */
+  /** The section the address names (`#settings/storage`), or null when it names none of the page. A section that does not exist
+   *  (`#settings/nope`, a malformed address) is General, and the address says so (#3276). */
   const addressSection = () => {
-    const target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
-    return target && target.classList.contains('ps-section') ? target : null;
+    let id = '';
+    try { id = decodeURIComponent(location.hash.slice(1)); } catch { /* a malformed address names no section */ }
+    const target = document.getElementById(id);
+    if (target && target.classList.contains('ps-section')) return target;
+    if (!location.hash.startsWith('#settings/')) return null;
+    history.replaceState(null, '', `#${sectionId('general')}`);
+    return document.getElementById(sectionId('general'));
   };
   let shown = '';   // the sections drawn: a change of type (regression has no classes) draws the page again
   const build = () => {
