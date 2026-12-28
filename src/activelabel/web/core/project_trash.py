@@ -4,12 +4,16 @@ Deleting a project moves its folder, whole, to ``projects/.deleted/<id>-<stamp>`
 (:meth:`~activelabel.workspace.projects.ProjectStore.move_to_deleted`): images, annotations, versions, runs,
 models and the record of its FiftyOne dataset go with it, and the dataset itself stays in FiftyOne, so a
 restore under the same id gives the project back as it was. Deleting a copy for good removes the folder
-(through a ``.trash-*`` folder, like before) and returns the FiftyOne dataset name for the caller to drop.
+(through a ``.trash-*`` folder, like before) and returns the FiftyOne dataset name for the caller to drop: the
+rename is the step the request waits for, the files are removed afterwards, one folder at a time (#3140).
 """
 
 from __future__ import annotations
 
+import queue
 import shutil
+import threading
+import time
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -21,6 +25,80 @@ from activelabel.core.storage import PROJECT_FILE, DamagedFile, read_json, retry
 from activelabel.fiftyone_bridge.names import recorded_name
 from activelabel.training.storage import folder_size
 from activelabel.workspace.projects import DELETED_NAME, STAMP_FORMAT, TRASH_PREFIX, Project, ProjectStore
+
+
+class _Remover:
+    """Removes the ``.trash-*`` folders of the copies deleted for good, one at a time, after the request.
+
+    Removing the files of a large project takes tens of seconds on Windows; the copy is already out of the
+    trash once its folder is renamed. A folder left half removed (the server stopped meanwhile) is removed
+    by :meth:`~activelabel.workspace.projects.ProjectStore.purge_trash` at the next start.
+    """
+
+    def __init__(self) -> None:
+        """Nothing to remove and no thread yet."""
+        self._folders: queue.Queue[Path] = queue.Queue()
+        self._lock = threading.Lock()
+        self._thread: threading.Thread | None = None
+
+    def ask(self, folder: Path) -> None:
+        """Remove a folder soon.
+
+        Args:
+            folder: The renamed folder of the copy.
+        """
+        self._folders.put(folder)
+        with self._lock:
+            if self._thread is None or not self._thread.is_alive():
+                self._thread = threading.Thread(
+                    target=self._run, name="activelabel-trash-removal", daemon=True
+                )
+                self._thread.start()
+
+    def _run(self) -> None:
+        """Remove the folders asked for, in order, until none is left."""
+        while True:
+            try:
+                folder = self._folders.get(timeout=1)
+            except queue.Empty:
+                with self._lock:
+                    if self._folders.empty():
+                        self._thread = None
+                        return
+                continue
+            try:
+                shutil.rmtree(folder, ignore_errors=True)
+            finally:
+                self._folders.task_done()
+
+    def wait(self, timeout: float) -> bool:
+        """Wait until every folder asked for is removed (tests, and the end of the server).
+
+        Args:
+            timeout: Seconds to wait at most.
+
+        Returns:
+            Whether nothing is left to remove.
+        """
+        deadline = time.monotonic() + timeout
+        while self._folders.unfinished_tasks and time.monotonic() < deadline:
+            time.sleep(0.02)
+        return not self._folders.unfinished_tasks
+
+
+_REMOVER = _Remover()
+
+
+def wait_for_removals(timeout: float = 30.0) -> bool:
+    """Wait until the folders of the copies deleted for good are removed.
+
+    Args:
+        timeout: Seconds to wait at most.
+
+    Returns:
+        Whether nothing is left to remove.
+    """
+    return _REMOVER.wait(timeout)
 
 
 class TrashCopyNotFound(RecordNotFound):
@@ -158,9 +236,9 @@ def restore(store: ProjectStore, copy_id: str, name: str | None = None) -> Proje
 def delete_copy(store: ProjectStore, copy_id: str) -> tuple[int, str | None]:
     """Delete one copy for good.
 
-    The folder is renamed to ``.trash-<id>-<random>`` first (the copy is then out of the trash in one step)
-    and removed; files that Windows keeps open stay there until
-    :meth:`~activelabel.workspace.projects.ProjectStore.purge_trash` runs at the next start.
+    The folder is renamed to ``.trash-<id>-<random>`` (the copy is then out of the trash in one step) and
+    removed after the call, one folder at a time (:func:`wait_for_removals`); files that Windows keeps open
+    stay there until :meth:`~activelabel.workspace.projects.ProjectStore.purge_trash` runs at the next start.
 
     Args:
         store: the projects of the workspace.
@@ -179,5 +257,5 @@ def delete_copy(store: ProjectStore, copy_id: str) -> tuple[int, str | None]:
     recorded = recorded_name(folder)
     doomed = store.root / f"{TRASH_PREFIX}{item.project_id}-{uuid.uuid4().hex}"
     retry(lambda: folder.rename(doomed))
-    shutil.rmtree(doomed, ignore_errors=True)
+    _REMOVER.ask(doomed)
     return item.project_id, recorded
