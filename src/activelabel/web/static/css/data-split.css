@@ -79,7 +79,8 @@
 
 dialog.ds-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 .ds-form-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
-@media (min-width: 961px) { .ds-form-grid { grid-template-columns: minmax(320px, 440px) minmax(0, 1fr); } .ds-side { border-left: 1px solid var(--border-default); padding-left: 1.25rem; } }
+@media (min-width: 961px) { .ds-form-grid { grid-template-columns: minmax(320px, 440px) minmax(0, 1fr); } .ds-side { border-left: 1px solid var(--border-default); padding-left: 1.25rem; align-self: start; position: sticky; top: 4.25rem; max-height: calc(92vh - 12rem); overflow: auto; }   /* under the title bar of the dialog */ }
+/* the preview (the hint and the error that explain a Create button that is off) stays in sight while the form scrolls (#3225) */
 .ds-form h2 { margin-top: 0; }
 .ds-tasks { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.3rem; }
 .field .ds-check, .ds-check { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-weight: 400; cursor: pointer; min-height: 32px; }
