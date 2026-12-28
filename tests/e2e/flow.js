@@ -88,7 +88,7 @@ async function addDarkImage(request, id, name = 'dark.png') {
 /** Expects the annotator's position field to show image `at` of `total` (the number is a field, the total next to it). */
 async function expectPosition(page, at, total) {
   await expect(page.locator('.annot-pos-input')).toHaveValue(String(at));
-  await expect(page.locator('.annot-pos-total')).toHaveText(`/${total}`);
+  await expect(page.locator('.annot-pos-total')).toHaveText(`/ ${total}`);
 }
 
 /** Gives each image the class `classes[k % classes.length]` (a classification project). */
