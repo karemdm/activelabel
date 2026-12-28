@@ -276,18 +276,34 @@ function drawOutlines(ctx, canvas, clusters, side, look) {
   }
 }
 
+/** The space between a small cluster and the plate of its number, in map units (#3197). */
+const PLATE_GAP = 6;
+
 /**
- * Where the number of a cluster goes: the middle of its dots, kept inside the canvas.
+ * Where the number of a cluster goes, kept inside the canvas: the middle of its dots when the cluster is much larger
+ * than the plate; else beside its dots (right, or left at the edge), so the opaque plate never hides a small
+ * cluster, as Continuous Learning places it (#3197).
  * @param {number[][]} dots The dots of the cluster (map units).
  * @param {number} side The canvas side in pixels.
  * @param {number} half Half the width of the plate, in pixels.
  * @param {import('./map_view.js').MapView} [view] The zoom and the pan.
+ * @param {number} [line] The height of the plate, in pixels.
  * @returns {number[]} The pixel position `[x, y]` of the middle of the plate.
  */
-export function numberSpot(dots, side, half, view = HOME) {
-  const [mx, my] = dots.reduce(([x, y], [dx, dy]) => [x + dx / dots.length, y + dy / dots.length], [0, 0]);
-  const [x, y] = mapPosition([mx, my], side, view);
-  return [Math.min(side - half, Math.max(half, x)), Math.min(side - half, Math.max(half, y))];
+export function numberSpot(dots, side, half, view = HOME, line = 0) {
+  const box = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity, x: 0, y: 0 };
+  for (const dot of dots) {
+    const [px, py] = mapPosition(dot, side, view);
+    box.left = Math.min(box.left, px); box.right = Math.max(box.right, px);
+    box.top = Math.min(box.top, py); box.bottom = Math.max(box.bottom, py);
+    box.x += px / dots.length; box.y += py / dots.length;
+  }
+  let x = box.x;
+  if (box.right - box.left < 4 * half || box.bottom - box.top < 2 * line) {
+    const gap = PLATE_GAP * side / MAP_SIZE;
+    x = box.right + gap + 2 * half <= side ? box.right + gap + half : box.left - gap - half;
+  }
+  return [Math.min(side - half, Math.max(half, x)), Math.min(side - half, Math.max(half, box.y))];
 }
 
 /**
@@ -314,7 +330,7 @@ function drawNumbers(ctx, canvas, clusters, side, view) {
     const label = String(group + 1);
     const measured = ctx.measureText(label);
     const half = ((measured && measured.width) || label.length * 7 * unit) / 2 + 4 * unit;
-    const [x, y] = numberSpot(dots, side, half, view);
+    const [x, y] = numberSpot(dots, side, half, view, line);
     if (placed.some((p) => Math.abs(p.x - x) < p.half + half && Math.abs(p.y - y) < line)) continue;
     placed.push({ x, y, half });
     ctx.fillStyle = surface;
