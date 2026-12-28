@@ -808,6 +808,10 @@ test('#1110: in a grid the number fields say how to separate the values, and "tw
       assert.equal(document.getElementById('tr-p-epochs-err').textContent, '', 'said once, in the footer (#2521)');
       assert.equal(document.querySelector('dialog[open] .tr-count-foot').textContent, 'Give two values.');
       assert.equal(document.querySelector('dialog[open] .tr-combos:not(.tr-count-foot)').hidden, true);
+      assert.equal(document.getElementById('tr-p-epochs').getAttribute('aria-invalid'), null, 'no red before the person acts (#3177)');
+      assert.equal(document.querySelector('dialog[open] .tr-count-foot').classList.contains('bad'), false);
+      document.getElementById('tr-p-lr').dispatchEvent(new window.Event('focusout', { bubbles: true }));   // leaves a field
+      assert.equal(document.querySelector('dialog[open] .tr-count-foot').classList.contains('bad'), true, 'red once a field was left');
       assert.equal(document.getElementById('tr-p-epochs').getAttribute('aria-invalid'), 'true');
       document.querySelector('dialog[open]').close();
     });
