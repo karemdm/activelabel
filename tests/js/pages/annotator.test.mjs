@@ -97,6 +97,7 @@ test('#1419: a number key saves the class through PUT with the revision, the pro
   await settle();
   assert.ok(server.calls.includes('GET /api/projects/5/images?status=active&limit=100&offset=0&task=2&job=1'));
   assert.match(place(root), /1\/ 3.*0 labeled/);
+  assert.match(root.querySelector('.annot-info').textContent, /40 × 30 px/, 'the size in Info says its unit, as the header');
   press('Digit2');
   await settle();
   assert.deepEqual(server.labels.a, { labels: [{ label: 'dog' }], revision: 'r0+' });
