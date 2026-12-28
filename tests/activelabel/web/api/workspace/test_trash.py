@@ -9,6 +9,7 @@ from activelabel.fiftyone_bridge.names import record_name
 from activelabel.training.inference import sam_click
 from activelabel.web.api.workspace import storage as storage_api
 from activelabel.web.api.workspace import trash as trash_api
+from activelabel.web.core import project_trash
 
 
 def _files(folder):
@@ -103,6 +104,7 @@ def test_deleting_for_good_removes_the_folder_and_drops_the_fiftyone_dataset(tmp
     [job] = _finished(state, pid)
     assert (job.kind, job.status, job.result) == (trash_api.DROP_DATASET, "done", {"dataset_deleted": True})
     assert dropped == [(state.store.dir(pid), pid, "activelabel-1-abc12345")]
+    assert project_trash.wait_for_removals()  # the files go after the answer (#3140)
     assert [p.name for p in state.store.root.iterdir() if p.name != "next_id.json"] == [".deleted"]
     assert not any(state.store.deleted_dir.iterdir())
     assert not embedding.parent.exists()
