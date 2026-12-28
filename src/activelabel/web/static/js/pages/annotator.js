@@ -189,9 +189,47 @@ function build(root, project, queue, scope, back) {
   const first = scope.image ? items.findIndex((i) => i.id === scope.image) : -1;
   history.replaceState(history.state, '', validAddress(location.href));   // an unknown filter or mode leaves the address (#3173)
   if (scope.image && first < 0) toast(t('annotator.image_missing'), 'info');
+  const todo = opensOnTodo(location.search);
+  if (todo && visibleRows(items, 'todo').length) setStartFilter(a, 'todo');
   go(a, first >= 0 ? first : (rows(a)[0] ?? 0));   // no image named: the first one the chip of the address keeps
   loadRest(a);
+  if (todo && a.filter === 'all') todoLater(a);
   return a;
+}
+
+/**
+ * Whether the screen opens on "Not annotated" (#3419, as Continuous Learning opens on "To label"): when the address
+ * names no filter and no image. Without any image to annotate it stays on "All".
+ * @param {string} search The query of the address.
+ * @returns {boolean} True when no filter and no image are asked.
+ */
+export function opensOnTodo(search) {
+  const q = new URLSearchParams(search);
+  return !q.has('filter') && !q.has('image');
+}
+
+/**
+ * The chip the screen opens on, kept in the address (a reload shows the same images).
+ * @param {any} a The state of the screen.
+ * @param {string} filter The filter.
+ */
+function setStartFilter(a, filter) {
+  a.filter = filter;
+  history.replaceState(history.state, '', keepFilter(location.href, filter));
+}
+
+/**
+ * The first page had no image to annotate: once the rest of the queue is read, an image to annotate on a later page
+ * opens with "Not annotated" pressed, unless the person already moved or pressed a chip.
+ * @param {any} a The state of the screen.
+ */
+function todoLater(a) {
+  const at = a.at;
+  a.rest.then(() => {
+    if (a.filter !== 'all' || a.at !== at || !visibleRows(a.items, 'todo').length) return;
+    setStartFilter(a, 'todo');
+    go(a, rows(a)[0]);
+  });
 }
 
 /** The shape layer of a detection project: the boxes on the canvas and the tool column. */

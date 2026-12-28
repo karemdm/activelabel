@@ -140,7 +140,7 @@ test.describe('keyboard', () => {
 
   test('the annotator labels a task of five images with the number keys only, zooms with the wheel and shows a revision conflict', async ({ page, request }) => {
     const { id, task } = await makeTask(request, 'Keys annotator', 5);
-    await page.goto(`/projects/${id}/annotate?task=${task}`);
+    await page.goto(`/projects/${id}/annotate?task=${task}&filter=all`);
     const progress = page.locator('.annot-progress');
     await expect(page.locator('.annot-pos-input')).toHaveValue('1');   // the place of the image is in the floating bar (#2081)
     await expect(page.locator('.annot-pos-total')).toHaveText('/ 5');

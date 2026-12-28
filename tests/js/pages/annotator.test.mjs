@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { settle } from '../helpers/wait.mjs';
 
-const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/projects/5/annotate?task=2&job=1' });
+const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/projects/5/annotate?task=2&job=1&filter=all' });
 class FakeImage { addEventListener() {} }
 window.HTMLDialogElement.prototype.showModal = function showModal() { this.setAttribute('open', ''); };
 window.HTMLDialogElement.prototype.close = function close() { this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
@@ -288,7 +288,7 @@ test('#1669: the strip over the image says its state; Ctrl+Enter and the last bu
   const items = ITEMS.map((i) => ({ ...i }));
   const server = serve({ id: 5, name: 'Boxes', task: 'detection', classes: ['cat', 'dog'] }, items);
   server.labels.c = { labels: [{ label: 'cat', bbox: [0.1, 0.1, 0.3, 0.3], score: 0.4, model: 'm1' }], revision: 'r0' };
-  history.replaceState(null, '', '/projects/5/annotate?task=2&job=1');   // the test before left another image in the address
+  history.replaceState(null, '', '/projects/5/annotate?task=2&job=1&filter=all');   // the test before left another image in the address
   const root = mount();
   const screen = await initAnnotator();
   await settle();
@@ -323,7 +323,7 @@ test('#1669: the strip over the image says its state; Ctrl+Enter and the last bu
 test('the "next image" choice is offered for every type: turned off, Mark as complete stays on the image', async () => {
   const items = ITEMS.map((i) => ({ ...i }));
   const server = serve({ id: 5, name: 'Boxes', task: 'detection', classes: ['cat', 'dog'] }, items);
-  history.replaceState(null, '', '/projects/5/annotate?task=2&job=1');
+  history.replaceState(null, '', '/projects/5/annotate?task=2&job=1&filter=all');
   const root = mount();
   const screen = await initAnnotator();
   await settle();
@@ -573,7 +573,7 @@ test('#1420, #1669: the status chips have "Review N" with the images of the queu
   assert.equal(new URL(location.href).searchParams.get('filter'), 'todo', 'the address keeps the filter');
   root.querySelector('[data-chip="todo"]').click();
   assert.equal(root.querySelector('[data-chip="all"]').getAttribute('aria-pressed'), 'true', 'pressed again: all images');
-  assert.equal(new URL(location.href).searchParams.get('filter'), null);
+  assert.equal(new URL(location.href).searchParams.get('filter'), 'all', 'All is kept (#3419)');
   screen.keys.destroy();
 });
 
@@ -584,7 +584,7 @@ test('the chips No objects and Problems count and filter the images annotated em
     { id: 'c', name: 'c.png', width: 40, height: 30, classes: [], labels: 0 },
   ];
   serve({ id: 5, name: 'Boxes', task: 'detection', classes: ['cat'] }, items);
-  history.replaceState(null, '', '/projects/5/annotate?task=2&job=1');
+  history.replaceState(null, '', '/projects/5/annotate?task=2&job=1&filter=all');
   const root = mount();
   const screen = await initAnnotator();
   await settle();
@@ -608,7 +608,7 @@ test('#3089: a chip pressed is the part of the queue the screen goes through: th
     { id: 'd', name: 'd.png', width: 40, height: 30, classes: [], labels: 0 },
   ];
   serve(undefined, items);
-  history.replaceState(null, '', '/projects/5/annotate?task=2&job=1');
+  history.replaceState(null, '', '/projects/5/annotate?task=2&job=1&filter=all');
   const root = mount();
   const screen = await initAnnotator();
   await settle();
@@ -686,7 +686,7 @@ test('#2108: with "go to the next" on, a refused save names its own image, not t
 
 test('#2104: the screen opens with the first page and the rest of the queue is read after it; the count is the whole queue from the start', async () => {
   localStorage.removeItem(ADVANCE_KEY);
-  history.replaceState(null, '', '/projects/5/annotate?task=2&job=1');   // earlier tests leave an image in the address
+  history.replaceState(null, '', '/projects/5/annotate?task=2&job=1&filter=all');   // earlier tests leave an image in the address
   const many = Array.from({ length: 1300 }, (_, k) => ({ id: `i${k}`, name: `i${k}.png`, width: 40, height: 30, classes: [], labels: 0 }));
   const server = serve({ id: 5, name: 'Pets', task: 'classification', classes: ['cat', 'dog'] }, many);
   const root = mount();
@@ -718,6 +718,52 @@ test('#2104: the screen opens with the first page and the rest of the queue is r
   screen.keys.destroy();
 });
 
+test('#3419: with no filter and no image in the address the screen opens on Not annotated, at its first image; All when every image is annotated', async () => {
+  localStorage.removeItem(ADVANCE_KEY);
+  const labelled = (i) => ({ ...i, classes: ['cat'], labels: 1 });
+  serve(undefined, ITEMS.map((i) => (i.id === 'c' ? i : labelled(i))));
+  history.replaceState(null, '', '/projects/5/annotate?task=2&job=1');
+  let root = mount();
+  let screen = await initAnnotator();
+  await settle();
+  assert.equal(screen.filter, 'todo');
+  assert.match(location.search, /filter=todo/, 'a reload keeps it');
+  assert.match(location.search, /image=c/, 'the first image to annotate');
+  assert.equal(root.querySelector('[data-chip="todo"]').getAttribute('aria-pressed'), 'true');
+  screen.keys.destroy();
+  serve(undefined, ITEMS.map(labelled));
+  history.replaceState(null, '', '/projects/5/annotate?task=2&job=1');
+  root = mount();
+  screen = await initAnnotator();
+  await settle();
+  assert.equal(screen.filter, 'all', 'nothing to annotate: All');
+  assert.match(location.search, /image=a/);
+  screen.keys.destroy();
+  serve(undefined, ITEMS.map((i) => (i.id === 'c' ? i : labelled(i))));
+  history.replaceState(null, '', '/projects/5/annotate?task=2&job=1&filter=all');
+  root = mount();
+  screen = await initAnnotator();
+  await settle();
+  assert.equal(screen.filter, 'all', 'a filter in the address wins');
+  assert.match(location.search, /image=a/);
+  screen.keys.destroy();
+});
+
+test('#3419: an image to annotate only on a later page opens once the queue is read, unless the person moved', async () => {
+  localStorage.removeItem(ADVANCE_KEY);
+  history.replaceState(null, '', '/projects/5/annotate?task=2&job=1');
+  const many = Array.from({ length: 150 }, (_, k) => ({ id: `i${k}`, name: `i${k}.png`, width: 40, height: 30, classes: k === 120 ? [] : ['cat'], labels: k === 120 ? 0 : 1 }));
+  serve({ id: 5, name: 'Pets', task: 'classification', classes: ['cat', 'dog'] }, many);
+  mount();
+  const screen = await initAnnotator();
+  await screen.rest;
+  await settle();
+  assert.equal(screen.filter, 'todo');
+  assert.match(location.search, /image=i120/);
+  screen.keys.destroy();
+  history.replaceState(null, '', '/projects/5/annotate?task=2&job=1&filter=all');
+});
+
 test('#2104: "last" waits for the pages still being read, and an image named in the address beyond the first page opens', async () => {
   const many = Array.from({ length: 700 }, (_, k) => ({ id: `j${k}`, name: `j${k}.png`, width: 40, height: 30, classes: [], labels: 0 }));
   const server = serve({ id: 5, name: 'Pets', task: 'classification', classes: ['cat', 'dog'] }, many);
@@ -728,7 +774,7 @@ test('#2104: "last" waits for the pages still being read, and an image named in 
   assert.ok(server.calls.some((c) => c.includes('offset=100')));
   await screen.rest;
   assert.equal(screen.items.length, 700);
-  history.replaceState(null, '', '/projects/5/annotate?task=2&job=1');
+  history.replaceState(null, '', '/projects/5/annotate?task=2&job=1&filter=all');
   screen.keys.destroy();
 });
 
