@@ -1,8 +1,9 @@
 // @ts-check
 /* What the Explore step keeps in the address, so a reload (F5), Back and Forward, or a link reopen the map with the
- * same cluster picked: the scope of the map as `cluster=3` (numbered from 0, as the map names it), `cluster=none` (the
- * images without a cluster) or `group=<id>` (a group drawn on the map). Every image is the absence of both. What is not
- * ours (`lang`, the gallery's own parameters) is kept as it is; a value the step does not know is ignored. */
+ * same cluster picked: the scope of the map as `cluster=3` (numbered from 1, as the screen names it: "Cluster 3"),
+ * `cluster=none` (the images without a cluster) or `group=<id>` (a group drawn on the map). Every image is the
+ * absence of both. What is not ours (`lang`, the gallery's own parameters) is kept as it is; a value the step does not
+ * know is ignored. */
 import { ALL, NONE, drawnScope, scopeCluster, scopeDrawn, clusterScope } from '../map/cluster_scope.js';
 
 /** The parameters of the step. */
@@ -19,7 +20,7 @@ export function withExploreScope(search, scope) {
   KEYS.forEach((key) => params.delete(key));
   const cluster = scopeCluster(scope);
   const drawn = scopeDrawn(scope);
-  if (cluster != null) params.set('cluster', String(cluster));
+  if (cluster != null) params.set('cluster', String(cluster + 1));
   else if (scope === NONE) params.set('cluster', 'none');
   else if (drawn) params.set('group', drawn);
   const text = params.toString();
@@ -44,7 +45,7 @@ export function exploreScopeFromSearch(search) {
   const params = new URLSearchParams(search);
   const cluster = params.get('cluster');
   if (cluster === 'none') return NONE;
-  if (cluster && /^\d+$/.test(cluster)) return clusterScope(Number(cluster));
+  if (cluster && /^[1-9]\d*$/.test(cluster)) return clusterScope(Number(cluster) - 1);
   const group = params.get('group');
   return group ? drawnScope(group) : ALL;
 }
