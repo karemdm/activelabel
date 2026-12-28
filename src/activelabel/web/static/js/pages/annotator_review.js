@@ -28,7 +28,7 @@ import { createViewKeys } from '../cv/annotator/view_keys.js';
 import { bottomBar, conflictNotice, floatBar, queueList, showImageName, stageSection, topBar } from '../cv/annotator/annotator_view.js';
 import { showShell } from '../cv/annotator/annotator_shell.js';
 import { chipRow, withFilter } from '../cv/annotator/annotator_chips.js';
-import { aboveCount, acceptLabels, acceptPlaces, belowCount, HIDE_LOW_KEY, moveScores, nextPending, pendingIndexes, predictionsOf, rejectLabels, REVIEW_FILTERS, reviewCounts, reviewDot, reviewPath, rowsOf, savedThreshold, scoreTable, suggestedThreshold, thresholdKey } from '../cv/annotator/review_queue.js';
+import { aboveCount, acceptLabels, acceptPlaces, belowCount, HIDE_LOW_KEY, moveScores, nextPending, pendingIndexes, predictionsOf, rejectLabels, REVIEW_FILTERS, reviewCounts, reviewDot, reviewPath, rowsOf, savedThreshold, scoreTable, startThreshold, thresholdKey } from '../cv/annotator/review_queue.js';
 import { decisionBar, predictionsPanel, reviewBar, reviewLook } from '../cv/annotator/review_view.js';
 import { qualityWarnings } from '../cv/common/model_quality.js';
 import { createPointEditor } from '../cv/annotator/shapes/point_editor.js';
@@ -78,7 +78,8 @@ export const loadReview = (projectId, scope, offset = 0) => api('GET', reviewPat
  */
 function build(root, project, review, scope, back) {
   const kept = savedThreshold(project.id);
-  const a = /** @type {any} */ ({ project, items: review.items, total: review.total, scores: scoreTable(review.scores), loads: 0, scope: { task: scope.task, job: scope.job, round: scope.round, ids: scope.ids }, at: 0, filter: 'todo', model: '', label: '', threshold: kept ?? suggestedThreshold(review.suggested, ''), kept: kept !== null, suggested: review.suggested ?? {}, origins: review.origins ?? {}, models: review.models, hideLow: readItem(`${HIDE_LOW_KEY}:${project.id}`) === 'on', selected: null, labels: [], failed: new Set(), changing: false });
+  const scores = scoreTable(review.scores);
+  const a = /** @type {any} */ ({ project, items: review.items, total: review.total, scores, loads: 0, scope: { task: scope.task, job: scope.job, round: scope.round, ids: scope.ids }, at: 0, filter: 'todo', model: '', label: '', threshold: kept ?? startThreshold(review.suggested, '', review.models, scores), kept: kept !== null, suggested: review.suggested ?? {}, origins: review.origins ?? {}, models: review.models, hideLow: readItem(`${HIDE_LOW_KEY}:${project.id}`) === 'on', selected: null, labels: [], failed: new Set(), changing: false });
   a.session = makeSession(a);
   a.canvas = createLabelCanvas({ onZoom: (zoom) => { a.float.setZoom(zoom); a.shapes?.setZoom(zoom); } });
   const editor = { canvas: a.canvas, classes: project.classes, colors: () => project.class_colors, onChange: (/** @type {any[]} */ labels, /** @type {string|null} */ id) => edit(a, labels, id), onSelect: (/** @type {number|null} */ place) => selectFromCanvas(a, place), look: (/** @type {any} */ lb) => reviewLook(lb, a.threshold) };
@@ -344,7 +345,7 @@ function poorModels(a) {
 }
 
 /**
- * Picks the model of the bar; while the person has not chosen a threshold it follows what that model's validation suggested.
+ * Picks the model of the bar; while the person has not chosen a threshold it follows where that model's pre-annotation started (#3202).
  * @param {any} a The state of the screen.
  * @param {string} model The model ('' for every model).
  */
@@ -352,7 +353,7 @@ function chooseModel(a, model) {
   a.model = model;
   a.bar.setWarning(poorModels(a));
   if (!a.kept) {
-    a.threshold = suggestedThreshold(a.suggested, model);
+    a.threshold = startThreshold(a.suggested, model, a.models, a.scores);
     a.bar.setThreshold(a.threshold);
   }
   refresh(a);

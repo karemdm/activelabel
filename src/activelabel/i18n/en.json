@@ -5056,7 +5056,7 @@
   "review.end_cleared_other": "{n} images had every suggestion rejected and are back in Not annotated.",
   "review.confirm_title": "Accept from the minimum confidence?",
   "review.confirm": "Accept",
-  "review.threshold_suggested": "suggested by the model",
+  "review.threshold_suggested": "as in the pre-annotation",
   "review.hide_low": "Hide under the minimum confidence",
   "review.image_clear": "Nothing left to review on this image",
   "review.reject_below": "Reject under {score} ({n})",

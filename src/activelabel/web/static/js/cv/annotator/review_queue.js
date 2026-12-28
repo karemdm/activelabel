@@ -158,6 +158,47 @@ export function scoreTable(rows) {
 }
 
 /**
+ * The highest score of the predictions in the queue, to the hundredth (#3202).
+ * @param {ScoreTable} table The score table of the queue.
+ * @param {string} model The model ('' for every model).
+ * @returns {number|null} The bucket of the best prediction as a threshold, null when none has a score.
+ */
+export function topScore(table, model) {
+  let top = -1;
+  for (const [key, counts] of table) {
+    if (model && !key.startsWith(keyOf(model, ''))) continue;
+    for (let bucket = counts.length - 1; bucket > top; bucket -= 1) {
+      if (counts[bucket] > 0) { top = bucket; break; }
+    }
+  }
+  return top >= 0 ? top / 100 : null;
+}
+
+/**
+ * Where the threshold of the screen starts when the person has not chosen one (#3202): for each model the confidence
+ * its pre-annotation used (else its validation's, else the default), never above the best score of that model in the
+ * queue, so "Reject under" never starts by taking a whole model's suggestions.
+ * @param {Record<string, number>|undefined} suggested The start of each model (`GET /review`).
+ * @param {string} model The model chosen ('' for all of them).
+ * @param {string[]} models The models of the queue.
+ * @param {ScoreTable} table The score table of the queue.
+ * @returns {number} For one model its own start; for all of them the lowest of the models' starts.
+ */
+export function startThreshold(suggested, model, models, table) {
+  const names = model ? [model] : models;
+  const starts = names.map((name) => capped(suggestedThreshold(suggested, name), topScore(table, name)));
+  return starts.length ? Math.min(...starts) : capped(DEFAULT_THRESHOLD, topScore(table, ''));
+}
+
+/**
+ * A start kept at or under the best score.
+ * @param {number} start The threshold wanted.
+ * @param {number|null} top The best score, or null.
+ * @returns {number} The lower of the two.
+ */
+const capped = (start, top) => (top === null ? start : Math.min(start, top));
+
+/**
  * Moves the predictions of an image in the table when they change: the ones before leave, the ones after come.
  * @param {ScoreTable} table The table (changed in place).
  * @param {ReviewPrediction[]} before The predictions the image had.
