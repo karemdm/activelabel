@@ -6,7 +6,7 @@ const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url:
 for (const [name, value] of Object.entries({ window, document: window.document, location: window.location, history: window.history })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
-const { runAddress, runFromHash, enterRun, leaveRun, compareAddress, compareFromHash, keepCompareAddress } = await import('../../../../src/activelabel/web/static/js/cv/training/run_address.js');
+const { runAddress, runFromHash, enterRun, leaveRun, compareAddress, compareFromHash, keepCompareAddress, isBadRunAddress, compareHasMissing } = await import('../../../../src/activelabel/web/static/js/cv/training/run_address.js');
 
 test('an address names a run, and only a run', () => {
   assert.equal(runAddress(3), '#training/run/3');
@@ -48,4 +48,15 @@ test('#2365: the comparison has an address with its runs in order; choosing repl
   window.location.hash = '#training/run/3';
   keepCompareAddress(new Set([1, 2]));
   assert.equal(location.hash, '#training/run/3', 'the detail of a run keeps its own address');
+});
+
+test('#3260: an address of a run that cannot exist, or a comparison naming a missing run, is told apart', () => {
+  assert.equal(isBadRunAddress('#training/run/abc'), true);
+  assert.equal(isBadRunAddress('#training/run/0'), true);
+  assert.equal(isBadRunAddress('#training/run/3'), false);
+  assert.equal(isBadRunAddress('#training'), false);
+  assert.equal(compareHasMissing('#training/compare/1,999', [1, 2]), true);
+  assert.equal(compareHasMissing('#training/compare/1,x', [1, 2]), true);
+  assert.equal(compareHasMissing('#training/compare/1,2', [1, 2]), false);
+  assert.equal(compareHasMissing('#training', [1, 2]), false);
 });
