@@ -39,6 +39,18 @@ export function progressText(item) {
 }
 
 /**
+ * What a click on a line does (#3329): a line that did not fail goes to the place that made it (the address of "View in
+ * project"); a failed or canceled one, or one with no place, opens the drawer with the log.
+ * @param {object} item A line of the list (activity_rows.js).
+ * @param {(href: string) => void} [go] Goes to an address (the page does by default).
+ * @returns {void}
+ */
+export function openLine(item, go = (href) => window.location.assign(href)) {
+  const href = item.status === 'failed' || item.status === 'cancelled' ? '' : kindHref(item.kind, item);
+  if (href) go(href); else showDetails(item);
+}
+
+/**
  * The drawer with the details of a line.
  * @param {object} item A line of the list (activity_rows.js).
  * @returns {void}
@@ -89,18 +101,20 @@ export async function showJobById(jobId, projects) {
 }
 
 /**
- * The entries of the menu of a line: for a job that runs or waits to move it and cancel it (the details open from the
- * name of the row, so a finished line has no menu).
+ * The entries of the menu of a line: its details and log (#3329) and, for a job that runs or waits, moving and canceling it.
  * @param {object} item A line of the list.
  * @param {{move: (row: object, to: number) => void, cancel: (row: object) => void}} act What the entries do.
  * @param {object[]} rows The lines of the queue (to know the places).
  * @returns {{label?: string, onclick?: () => void, disabled?: boolean, separator?: boolean}[]} The entries.
  */
 export function menuItems(item, act, rows) {
-  if (item.status !== 'running' && item.status !== 'queued') return [];
+  const details = { label: t('activity.details_log'), onclick: () => showDetails(item) };
+  if (item.status !== 'running' && item.status !== 'queued') return [details];
   const up = stepPosition(item, -1, rows);
   const down = stepPosition(item, 1, rows);
   return [
+    details,
+    { separator: true },
     ...(item.position ? [
       { label: t('activity.move_up'), disabled: !up, onclick: () => act.move(item, /** @type {number} */ (up)) },
       { label: t('activity.move_down'), disabled: !down, onclick: () => act.move(item, /** @type {number} */ (down)) },

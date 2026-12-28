@@ -10,9 +10,9 @@ const proto = window.HTMLDialogElement.prototype;   // jsdom has no modal dialog
 proto.showModal ||= function showModal() { this.setAttribute('open', ''); };
 proto.close = function close() { if (!this.hasAttribute('open')) return; this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { menuItems, progressText, stepPosition } = await import('../../../src/activelabel/web/static/js/pages/activity_running.js');
+const { menuItems, openLine, progressText, stepPosition } = await import('../../../src/activelabel/web/static/js/pages/activity_running.js');
 
-setMessages({ 'activity.move_up': 'Move up', 'activity.move_down': 'Move down', 'queue.cancel': 'Cancel', 'queue.running': 'Running', 'activity.col_open': 'Open', 'activity.open_result': 'View in project' }, 'en');
+setMessages({ 'activity.move_up': 'Move up', 'activity.move_down': 'Move down', 'queue.cancel': 'Cancel', 'queue.running': 'Running', 'activity.col_open': 'Open', 'activity.open_result': 'View in project', 'activity.details_log': 'Details and log' }, 'en');
 
 const rows = [
   { id: 'a', status: 'running', position: null, device: 'cpu' },
@@ -39,12 +39,12 @@ test('the rows of the queue keep the lane of each job, running first', async () 
   assert.deepEqual(got.map((r) => [r.id, r.device]), [['r', 'cpu'], ['l', 'cpu'], ['w', 'gpu']]);
 });
 
-test('a finished row has no menu (its name opens the details); a waiting one can move and cancel', () => {
+test('#3329: every row has "Details and log" in its menu; a waiting one can also move and cancel', () => {
   const act = { move: () => {}, cancel: () => {} };
-  assert.deepEqual(menuItems({ status: 'done' }, act, []), []);
+  assert.deepEqual(menuItems({ status: 'done' }, act, []).map((i) => i.label), ['Details and log']);
   const items = menuItems(rows[1], act, rows);
-  assert.deepEqual(items.filter((i) => i.label).map((i) => [i.label, !!i.disabled]), [['Move up', true], ['Move down', false], ['Cancel', false]]);
-  assert.deepEqual(menuItems(rows[0], act, rows).map((i) => i.label), ['Cancel']);
+  assert.deepEqual(items.filter((i) => i.label).map((i) => [i.label, !!i.disabled]), [['Details and log', false], ['Move up', true], ['Move down', false], ['Cancel', false]]);
+  assert.deepEqual(menuItems(rows[0], act, rows).map((i) => i.label).filter(Boolean), ['Details and log', 'Cancel']);
 });
 
 test('progressText gives the steps and the percentage of a running job', () => {
@@ -60,4 +60,16 @@ test('the drawer of a line with a screen links to it, and one without says nothi
   showDetails({ id: 'j2', kind: 'training', status: 'done', when: '2026-12-01T10:00:00Z', project_id: 3, project_name: '', project_deleted: true, name: 'Training', result: {} });
   assert.equal(document.querySelector('.act-drawer a[data-act="open-result"]'), null);
   document.querySelector('.act-drawer').close();
+});
+
+test('#3329: a click on a line goes to its place; a failed or canceled one, or one with no place, opens the log', () => {
+  const went = [];
+  const go = (href) => went.push(href);
+  openLine({ id: 'x', kind: 'training', status: 'done', project_id: 4 }, go);
+  assert.equal(went.length, 1, 'a finished line goes to the screen that made it');
+  assert.match(went[0], /^\/projects\/4#/);
+  openLine({ id: 'y', kind: 'training', status: 'failed', project_id: 4, when: '2026-01-01T00:00:00Z' }, go);
+  openLine({ id: 'z', kind: 'training', status: 'cancelled', project_id: 4, when: '2026-01-01T00:00:00Z' }, go);
+  assert.equal(went.length, 1, 'a failure or a cancel does not leave the page');
+  assert.ok(document.querySelector('dialog'), 'the drawer with the log opens');
 });

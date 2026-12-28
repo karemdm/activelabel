@@ -219,7 +219,7 @@ test('#1958: Cancel waiting shows only where two or more jobs wait, counts the o
 });
 
 test('#1987: the language switch draws the names of the lines and the drawer that is open again', async () => {
-  await withApi([RUNNING], async () => {
+  await withApi([{ ...RUNNING, project_name: '' }], async () => {
     open('/activity');
     await settle();
     setMessages({ 'activity.col_status': 'Status', 'activity.type_map': 'Map', 'job.kind.training': 'Training', 'activity.chip_all': 'All', 'activity.chip_running': 'Running' }, 'en');
