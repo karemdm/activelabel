@@ -38,6 +38,16 @@ def test_launch_app_returns_url(tmp_path, project):
         app._session = None
 
 
+def test_the_app_server_gets_time_to_start_once(monkeypatch):
+    """FiftyOne's server takes 30-50 s to import on a slow machine, more than its fixed 60 s wait (#3282)."""
+    server = type("Server", (), {"_wait_for_child_port": lambda self, port=None, timeout=60: timeout})
+    monkeypatch.setattr(app, "fo_service", SimpleNamespace(ServerService=server))
+    app.allow_slow_server_start()
+    app.allow_slow_server_start()  # the second call does not wrap the wait again
+    assert server()._wait_for_child_port(port=5161) == app.SERVER_LISTEN_TIMEOUT
+    assert app.SERVER_LISTEN_TIMEOUT > 60 and app.SERVER_LISTEN_TIMEOUT < app.LAUNCH_TIMEOUT
+
+
 def test_within_returns_raises_and_times_out():
     assert app.within(1, lambda: 3, "x") == 3
     with pytest.raises(ValueError, match="boom"):
@@ -288,8 +298,13 @@ def test_no_free_port_fails_at_once_and_says_what_to_do(tmp_path, project, monke
     monkeypatch.setattr(app, "port_answers", lambda port: False)
     monkeypatch.setattr(app, "port_free", lambda port: False)
     monkeypatch.setattr(app.fo, "launch_app", _boom)
-    with pytest.raises(OSError, match=r"No free port.*not available.*ACTIVELABEL_FIFTYONE_PORT"):
+    with pytest.raises(OSError, match=r"No free port.*not available.*ACTIVELABEL_FIFTYONE_PORT") as caught:
         app.launch_app(dataset, None, port=5161)
+    assert (caught.value.code, caught.value.params["first"], caught.value.params["last"]) == (
+        "fiftyone_no_free_port",
+        5161,
+        5171,
+    )
 
 
 def test_the_ports_share_one_time_limit(tmp_path, project, monkeypatch):
@@ -333,6 +348,10 @@ def test_a_server_that_never_listens_is_not_tried_on_every_port(tmp_path, projec
     monkeypatch.setattr(app, "port_answers", lambda port: False)
     monkeypatch.setattr(app, "port_free", lambda port: True)
     monkeypatch.setattr(app.fo, "launch_app", never_listens)
-    with pytest.raises(OSError, match=r"did not start on port 5161.*ACTIVELABEL_FIFTYONE_PORT"):
+    with pytest.raises(OSError, match=r"did not start on port 5161.*ACTIVELABEL_FIFTYONE_PORT") as caught:
         app.launch_app(dataset, None, port=5161)
+    assert (caught.value.code, caught.value.params["port"]) == (
+        "fiftyone_server_not_started",
+        5161,
+    )  # the interface translates it (#3282)
     assert tried == [5161]
