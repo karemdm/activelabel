@@ -52,7 +52,7 @@
 .shape-point.is-prediction { border-style: dashed; }
 .shape-point.is-selected { width: 16px; height: 16px; box-shadow: 0 0 0 2px var(--mark-edge), 0 0 0 3px var(--mark-ink); outline: 2px solid transparent; }
 .shape-point:focus-visible { box-shadow: 0 0 0 3px var(--border-focus); outline: 2px solid transparent; outline-offset: 2px; }
-.shape-status { position: absolute; left: var(--space-3); top: var(--space-2); margin: 0; padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); background: var(--bg-overlay); color: var(--gray-0); font-size: var(--text-sm); pointer-events: none; }
+.shape-status { margin: 0; padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); background: var(--bg-sunken); color: var(--text-primary); font-size: var(--text-sm); line-height: 1.4; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }   /* under the image, in .annot-hint: it never covers what is being drawn (#3334) */
 .is-placing-point { cursor: crosshair; }
 .is-placing-point .shape-point { cursor: crosshair; }
 /* polygons (#1426): outline and light fill in the class color (a prediction dashed), the selected one thicker with

@@ -395,6 +395,15 @@ test('the stage is laid out as in Continuous Learning: name line, rail and canva
   assert.equal(canvas.closest('.annot-toolbar'), null);
 });
 
+test('#3334: the hint of the drawing tool is a line between the image and the toolbar, never over the image', () => {
+  const canvas = document.createElement('div');
+  const hint = document.createElement('p');
+  const stage = v.stageSection({ head: [], canvas: [canvas], hint, bar: [] });
+  assert.deepEqual([...stage.children].map((c) => c.className), ['annot-stage-head', 'annot-work', 'annot-hint', 'annot-toolbar']);
+  assert.equal(hint.closest('.annot-canvas'), null);
+  assert.equal(v.stageSection({ head: [], canvas: [canvas], bar: [] }).querySelector('.annot-hint'), null, 'detection has no hint line');
+});
+
 test('the name line of the stage shows the file name and the size in pixels', () => {
   const node = document.createElement('div');
   v.showImageName(node, { name: 'a.jpg', width: 640, height: 480 });
