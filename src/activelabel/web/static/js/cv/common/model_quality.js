@@ -36,10 +36,14 @@ export function qualityWarning(model, name = '') {
 }
 
 /**
- * The warnings of several models (those of the review queue), one per line.
+ * The warnings of several models (those of the review queue): the models with no validation result are named in one
+ * sentence (#3203), each of the weak ones has its own line since the results differ.
  * @param {Array<[string, {metric?: string|null, value?: number|null}|undefined]>} models `[name, card]` pairs.
  * @returns {string} The sentences joined by a space, '' when every model is fine.
  */
 export function qualityWarnings(models) {
-  return models.map(([name, card]) => qualityWarning(card, models.length > 1 ? name : '')).filter(Boolean).join(' ');
+  if (models.length < 2) return models.map(([, card]) => qualityWarning(card)).filter(Boolean).join(' ');
+  const unknown = models.filter(([, card]) => modelQuality(card) === 'unknown').map(([name]) => name);
+  const weak = models.filter(([, card]) => modelQuality(card) === 'weak').map(([name, card]) => qualityWarning(card, name));
+  return [unknown.length ? t('quality.unknown_named', { names: unknown.join(', ') }) : '', ...weak].filter(Boolean).join(' ');
 }

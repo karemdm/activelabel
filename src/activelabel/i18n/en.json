@@ -2752,6 +2752,7 @@
   "pre.result_at_limit": "{n} of {total} images reached the maximum of {max} detections, so some objects may be missing. Raise \"Most objects per image\" in the settings and run again.",
   "quality.weak": "Low validation result ({metric} {value}): many of its labels may be wrong. Check them before accepting.",
   "quality.unknown": "No validation result: the quality of this model is unknown. Check its labels before accepting.",
+  "quality.unknown_named": "No validation result for {names}: the quality of these models is unknown. Check their labels before accepting.",
   "pre.model_result": "Result of this model: {metric} {value}",
   "pre.model_open_vocab": "Open vocabulary: the model looks for each chosen class by a text, its name by default (English texts work best).",
   "pre.weights_download": "The weights of this model (about {size} MB) are downloaded on the first run and kept for the next ones.",
