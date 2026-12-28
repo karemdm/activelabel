@@ -91,10 +91,10 @@ function choice(label, allText, names, onchange, text = (/** @type {string} */ n
  *   The models (named by their origin) and classes to choose from, the threshold now, whether the predictions under it are hidden, and what each
  *   control does.
  * @returns {{element: HTMLElement, strip: HTMLElement, setImage: (pending: number) => void, setCounts: (above: number, below?: number) => void, setThreshold: (value: number) => void,
- *   setSuggested: (on: boolean) => void, setWarning: (text: string) => void, setModels: (names: string[], origins?: Record<string, {arch?: string, version?: number|null}>) => string,
+ *   setBusy: (kind: 'accept'|'reject') => void, setSuggested: (on: boolean) => void, setWarning: (text: string) => void, setModels: (names: string[], origins?: Record<string, {arch?: string, version?: number|null}>) => string,
  *   setLoaded: (loaded: number, total: number) => void}} The filters (`element`), the strip over the image and their
  *   updates (`setImage`: the suggestions still waiting on the image now);
- *   (`setCounts`: predictions at or above the threshold and under it, for the texts and the buttons; `setSuggested`: says
+ *   (`setCounts`: predictions at or above the threshold and under it, for the texts and the buttons, which also ends `setBusy`: the batch button that was pressed says "Working…" while the server counts and writes; `setSuggested`: says
  *   the threshold is the one the model's validation suggested, and once said keeps its room when turned off; `setWarning`: the warning about a poor model, '' for none;
  *   `setModels`: the models of a new queue and their origins, keeping the one chosen when it is still there and returning the choice now; `setLoaded`: images of the queue read of all, said until
  *   they are all read).
@@ -148,7 +148,17 @@ export function reviewBar(o) {
       models.hidden = names.length < 2;
       return keep;
     },
+    /* the server counts and then writes: the button that asked says it is working and both stay off, until the counts are set again (#3174) */
+    setBusy(kind) {
+      const busy = kind === 'accept' ? all : below;
+      busy.textContent = t('common.working');
+      busy.setAttribute('aria-busy', 'true');
+      all.disabled = true;
+      below.disabled = true;
+    },
     setCounts(count, under = 0) {
+      all.removeAttribute('aria-busy');
+      below.removeAttribute('aria-busy');
       above.textContent = tn('review.above', count);
       all.textContent = t('review.accept_all', { score: scoreNum(now), n: num(count) });
       all.disabled = count === 0;

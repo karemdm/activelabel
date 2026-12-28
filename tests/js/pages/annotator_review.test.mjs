@@ -17,7 +17,7 @@ const { initReview, loadReview } = await import('../../../src/activelabel/web/st
 setMessages({
   'review.done_one': '{n} reviewed', 'review.done_other': '{n} reviewed', 'review.above_one': '{n} above', 'review.above_other': '{n} above', 'review.empty': 'Nothing waits.',
   'review.only_types': 'Classification, detection, polygon and keypoints only.', 'review.only_regression': 'Review the suggested values in Images.', 'review.end': 'Nothing more to review in this queue.', 'review.accepted': 'accepted',
-  'review.accept_all': 'Accept all above {score} ({n})', 'annotator.save_saved': 'Saved', 'annotator.open_images': 'Open Images', 'review.confirm_title': 'Accept?', 'review.confirm_text_one': '{n} at {score} in {images}', 'review.confirm_text_other': '{n} at {score} in {images}', 'review.n_images_one': '{n} image', 'review.n_images_other': '{n} images', 'review.reject_text_one': 'Remove {n} under {score} in {images}', 'review.reject_text_other': 'Remove {n} under {score} in {images}', 'review.batch_rejected_one': '{n} rejected in {images}', 'review.batch_rejected_other': '{n} rejected in {images}', 'review.batch_accepted_one': '{n} accepted in {images}', 'review.batch_accepted_other': '{n} accepted in {images}', 'review.reject_title': 'Reject?', 'review.reject_confirm': 'Reject', 'review.reject_below': 'Reject under {score} ({n})', 'review.hide_low': 'Hide', 'annotator.state_review_one': '{n} suggestion to review', 'annotator.state_review_other': '{n} suggestions to review', 'review.image_clear': 'Nothing left',
+  'review.accept_all': 'Accept all above {score} ({n})', 'annotator.save_saved': 'Saved', 'annotator.open_images': 'Open Images', 'review.confirm_title': 'Accept?', 'review.confirm_cvat': 'Nothing is sent to CVAT.', 'review.confirm_text_one': '{n} at {score} in {images}', 'review.confirm_text_other': '{n} at {score} in {images}', 'review.n_images_one': '{n} image', 'review.n_images_other': '{n} images', 'review.reject_text_one': 'Remove {n} under {score} in {images}', 'review.reject_text_other': 'Remove {n} under {score} in {images}', 'review.batch_rejected_one': '{n} rejected in {images}', 'review.batch_rejected_other': '{n} rejected in {images}', 'review.batch_accepted_one': '{n} accepted in {images}', 'review.batch_accepted_other': '{n} accepted in {images}', 'review.reject_title': 'Reject?', 'review.reject_confirm': 'Reject', 'review.reject_below': 'Reject under {score} ({n})', 'review.hide_low': 'Hide', 'annotator.state_review_one': '{n} suggestion to review', 'annotator.state_review_other': '{n} suggestions to review', 'review.image_clear': 'Nothing left',
   'picker.count': '{n} img', 'review.scope_image': 'This image:', 'review.scope_queue': 'Whole queue:', 'annotator.filter_todo': 'Not annotated', 'annotator.filter_done': 'Annotated', 'annotator.filter_empty': 'No objects', 'annotator.filter_issues': 'Problems', 'annotator.chip_review': 'Review', 'review.confirm': 'Accept', 'common.cancel': 'Cancel', 'review.end_cleared_one': '{n} back in Not annotated', 'review.end_cleared_other': '{n} back in Not annotated', 'review.loaded': 'Queue: {n} of {total} images loaded',
 }, 'en');
 const proto = window.HTMLDialogElement.prototype;
@@ -27,7 +27,7 @@ const BOX = [0.1, 0.1, 0.3, 0.3];
 const guess = (label, score) => ({ label, bbox: BOX, score, model: 'm1' });
 
 /** A stand-in server: the project, the review queue, the labels of each image (PUT checks the revision) and the batch accept. */
-function serve(task = 'detection', start = null) {
+function serve(task = 'detection', start = null, { linked = false } = {}) {
   const calls = [];
   const gate = {};   // gate[id] = a promise the GET of the labels of that image waits for
   const labels = start ?? { a: { labels: [guess('cat', 0.9)], revision: 'r0' }, b: { labels: [guess('dog', 0.4)], revision: 'r0' } };
@@ -69,7 +69,7 @@ function serve(task = 'detection', start = null) {
     else if (url === '/api/projects/5/sam/outline') body = { objects: [{ polygons: [[[0.2, 0.2], [0.6, 0.2], [0.4, 0.6]]] }] };
     else if (url === '/api/projects/5/tasks?remote_state=false') body = { tasks: [] };
     else if (url === '/api/projects/5') body = { id: 5, name: 'Pets', task, classes: ['cat', 'dog'] };
-    else if (url === '/api/projects/5/sync/cvat/unsent') body = { linked: false, count: 0 };
+    else if (url === '/api/projects/5/sync/cvat/unsent') body = { linked, count: 0 };
     else if (url.split('?')[0].endsWith('/labels')) {
       const id = url.split('/')[5];
       if (method === 'PUT') {
@@ -455,6 +455,24 @@ test('#1807: "Reject under" counts the predictions under the threshold, asks wit
   assert.deepEqual(server.labels.a.labels, [guess('cat', 0.9)], 'the one above stays a prediction');
   assert.equal(server.labels.b.labels.length, 0);
   screen.keys.destroy();
+});
+
+test('#3194: the accept-all question says "Nothing is sent to CVAT" only in a project linked to CVAT', async () => {
+  for (const linked of [false, true]) {
+    const server = serve('detection', { a: { labels: [guess('cat', 0.9)], revision: 'r0' } }, { linked });
+    const root = mount();
+    const screen = await initReview();
+    await settle();
+    root.querySelector('.review-all').click();
+    await settle();
+    const dialog = document.querySelector('dialog[open]');
+    assert.equal(/Nothing is sent to CVAT/.test(dialog.textContent), linked, `linked: ${linked}`);
+    assert.equal(root.querySelector('.review-all').disabled, false, 'free again while the question is open');
+    dialog.close('cancel');
+    await settle();
+    screen.keys.destroy();
+    assert.ok(server);
+  }
 });
 
 test('#3144: rejecting the whole queue in one step says what was done, empties the name and tells how many went back to Not annotated', async () => {
