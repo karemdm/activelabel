@@ -3,7 +3,8 @@
 A version froze the labels of its images. The counts compare them with the project's current labels by a
 hash per image. The work is kept between requests (#1953):
 
-- what a version froze (its ids and one hash per image) is read once per version file (:func:`cached_read`);
+- what a version froze (its ids and one hash per image) is read once per version file (:func:`cached_read`),
+  from its digest (:mod:`~activelabel.datasets.version_digest`);
 - the hash of the current labels of an image is computed once while ``annotations.json`` and ``images.json``
   keep their stamp, and shared by every version of the project;
 - the counts of a version are kept under the stamps of the three files, so any write of the labels, of the
@@ -12,8 +13,6 @@ hash per image. The work is kept between requests (#1953):
 
 from __future__ import annotations
 
-import hashlib
-import json
 import threading
 import time
 from collections import OrderedDict
@@ -22,8 +21,9 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.core.constants import ACTIVE
-from activelabel.core.storage import RACY_NANOSECONDS, cached_read, file_stamp, read_json
+from activelabel.core.storage import RACY_NANOSECONDS, cached_read, file_stamp
 from activelabel.datasets.plan import common_count, usable_items
+from activelabel.datasets.version_digest import label_hash, read_digest
 from activelabel.images.manifest import Manifest
 from activelabel.labels.model import (
     Label,
@@ -82,20 +82,6 @@ _GUARD = threading.Lock()
 _PROJECTS: OrderedDict[Path, _Current] = OrderedDict()
 
 
-def label_hash(items: list[dict[str, Any]] | None) -> bytes:
-    """Hash of the labels of one image.
-
-    Args:
-        items: The labels of the image as dicts, or None.
-
-    Returns:
-        The SHA-256 of the labels, or empty bytes for an image without labels.
-    """
-    if not items:
-        return b""
-    return hashlib.sha256(json.dumps(items, sort_keys=True, separators=(",", ":")).encode("utf-8")).digest()
-
-
 def version_ids(data: dict[str, Any]) -> set[str]:
     """Every image of a version: its parts and its folds.
 
@@ -117,15 +103,15 @@ def _frozen_in(path: Path) -> Frozen | None:
     Returns:
         The frozen facts, or None when the file is gone or empty.
     """
-    data = read_json(path)
-    if not data:
+    found = read_digest(path)  # not the 16 MB file of a large version at each start (#3140)
+    if found is None:
         return None
-    labels = data.get("labels") or {}
+    data = found.data
     return Frozen(
         type=data["type"],
         points=len((data.get("keypoints") or {}).get("names") or []) or None,  # the split's rule (#992)
         ids=frozenset(version_ids(data)),
-        hashes={i: h for i, items in labels.items() if (h := label_hash(items))},
+        hashes=found.hashes,
         excluded_at_creation=tuple(data.get("excluded_at_creation") or []),
     )
 

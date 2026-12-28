@@ -24,6 +24,7 @@ from typing import Any, TypeGuard
 from activelabel.core.storage import cached_read, file_stamp, read_json, write_json
 from activelabel.datasets.leaks import find_leaks
 from activelabel.datasets.options import PARTS
+from activelabel.datasets.version_digest import read_digest
 from activelabel.images.curation_record import curation_path
 from activelabel.images.manifest import Manifest
 from activelabel.images.similarity_index import SimilarityStore
@@ -89,8 +90,9 @@ def _recheck(project_dir: Path, path: Path) -> dict[str, Any] | None:
         The frozen report when nothing more can be compared (None for a version made before the check, #609);
         otherwise the new report with the frozen ``groups`` and ``rechecked: true``.
     """
-    data = read_json(path)
-    frozen = data.get("leaks") if data else None
+    found = read_digest(path)  # the parts, without the copy of the labels
+    data = found.data if found else {}
+    frozen = data.get("leaks")
     if not can_recheck(frozen):
         return frozen
     part_of, order = _part_of(data)
