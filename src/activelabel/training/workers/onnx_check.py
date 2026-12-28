@@ -1,11 +1,12 @@
-"""Check an exported ONNX file against PyTorch and time it (run by ``export_onnx.py`` after an ONNX export).
+"""Check an exported ONNX or TorchScript file against PyTorch and time it (run by ``export_onnx.py``).
 
 The same input, made from one validation image of the model's dataset version (a fixed random image when
-there is none), goes through the PyTorch module that was exported and through ONNX Runtime on the CPU. Each
+there is none), goes through the PyTorch module that was exported and through ONNX Runtime on the CPU (or,
+for a TorchScript file, through the file loaded again, #3179). Each
 output is compared in order (logits; boxes, labels, scores, masks and keypoints of the detections, matched
 by their order) against a tolerance of its own (``TOLERANCES``). The mean time of ``RUNS``
-ONNX Runtime runs is measured too. A difference above the tolerance does not remove the file: the check
-says so, and the model card shows a warning.
+runs is measured too. A difference above the tolerance does not remove the file: the check says so, and the
+model card shows a warning.
 """
 
 from __future__ import annotations
@@ -229,3 +230,62 @@ def verify(
     """
     mean, std = list(checkpoint.get("mean") or ()), list(checkpoint.get("std") or ())
     return safe_check(module, path, task, names, model_input(task, picture(image, size), mean, std))
+
+
+def check_torchscript(
+    module: Any, path: Path, task: str, names: list[str], data: np.ndarray
+) -> dict[str, Any]:
+    """Load the TorchScript file again, compare it with the module on one input and time it (#3179).
+
+    Args:
+        module: The PyTorch module that was exported.
+        path: The TorchScript file.
+        task: Kind of task (for the message).
+        names: Names of the outputs, in order.
+        data: The input.
+
+    Returns:
+        ``{"torchscript_check": {"passed", ...same as the ONNX check}, "torchscript_ms": ms}``.
+    """
+    loaded = torch.jit.load(str(path), map_location="cpu").eval()
+    tensor = torch.from_numpy(data)
+    with torch.no_grad():
+        out = loaded(tensor)  # the first run (warm-up) is not timed
+        start = time.perf_counter()
+        for _ in range(RUNS):
+            out = loaded(tensor)
+    ms = (time.perf_counter() - start) * 1000.0 / RUNS
+    got = [o.detach().cpu().numpy() for o in (out if isinstance(out, (tuple, list)) else (out,))]
+    found = compare(names, torch_outputs(module, data), got)
+    return {"torchscript_check": {**found, "task": task}, "torchscript_ms": round(ms, 2)}
+
+
+def verify_torchscript(
+    module: Any,
+    path: Path,
+    task: str,
+    names: list[str],
+    image: str | None,
+    size: int,
+    checkpoint: dict[str, Any],
+) -> dict[str, Any]:
+    """Check a new TorchScript file on the validation image, a failure of the check itself kept as its result.
+
+    Args:
+        module: The PyTorch module that was exported.
+        path: The TorchScript file.
+        task: Kind of task.
+        names: Names of the outputs, in order.
+        image: Path of a validation image (None: a fixed random picture).
+        size: Side of the square input.
+        checkpoint: The saved weights and their meta (``mean`` and ``std``).
+
+    Returns:
+        What :func:`check_torchscript` returns, or ``{"torchscript_check": {"passed": None, "error": ...}}``.
+    """
+    mean, std = list(checkpoint.get("mean") or ()), list(checkpoint.get("std") or ())
+    data = model_input(task, picture(image, size), mean, std)
+    try:
+        return check_torchscript(module, path, task, names, data)
+    except Exception as exc:  # noqa: BLE001 - the file is good; the check could not run
+        return {"torchscript_check": {"passed": None, "error": str(exc) or type(exc).__name__}}
