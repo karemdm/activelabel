@@ -93,6 +93,17 @@ function local(s, event) {
 }
 
 /**
+ * A press on the image takes the keyboard focus from outside the canvas (the tools stop the press, so the browser
+ * leaves it where it was): Space then pans instead of pressing again the tool button clicked last, which let the
+ * polygon being drawn go (#3336). A shape inside the canvas keeps its focus.
+ * @param {object} s The state.
+ */
+function claimFocus(s) {
+  const active = s.element.ownerDocument.activeElement;
+  if (active && active !== s.element && !s.element.contains(active)) s.element.focus({ preventScroll: true });
+}
+
+/**
  * Counts a finger (capture phase, so a tool above that keeps the event still sees two fingers): the second one
  * starts a pinch.
  * @param {object} s The state.
@@ -253,6 +264,7 @@ export function createLabelCanvas({ onZoom = () => {}, onFail = () => {} } = {})
     event.preventDefault();
     zoomAt(s, wheelFactor(event.deltaY, event.deltaMode), local(s, event));
   }, { passive: false });
+  element.addEventListener('pointerdown', () => claimFocus(s), true);
   element.addEventListener('pointerdown', (event) => onFingerDown(s, event), true);
   element.addEventListener('pointerdown', (event) => onPanDown(s, event), true);
   element.addEventListener('pointerdown', (event) => onPointerDown(s, event));
