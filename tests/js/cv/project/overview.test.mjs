@@ -8,7 +8,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { cardColumns, dataCards, nextOf, overviewAction, overviewPanel } = await import('../../../../src/activelabel/web/static/js/cv/project/overview.js');
+const { balanceColumns, cardColumns, dataCards, nextOf, overviewAction, overviewPanel } = await import('../../../../src/activelabel/web/static/js/cv/project/overview.js');
 
 /* the answer of GET /projects/{id}/summary the panel reads; each test may change it, `reads` counts the calls */
 const SUMMARY = {
@@ -156,6 +156,58 @@ test('#2636: the data cards go in the wide column, the lists of the steps in the
   assert.deepEqual([...cols[1].children].map((c) => c.classList[2]), ['ov-versions', 'ov-models']);
   assert.deepEqual(cardColumns([card('ov-training')]).map((c) => c.className), ['ov-col'], 'only lists: one column, not the wide one');
   assert.deepEqual(cardColumns([]), []);
+});
+
+/**
+ * Columns of cards with the heights given, laid out as the page does: a card's height is its own, a column's the sum
+ * of its cards with a gap of 16 between them.
+ * @param {number[][]} heights The heights of the cards of the wide and of the narrow column.
+ * @param {string} template The grid columns of the box (one value: the narrow window).
+ * @returns {HTMLElement} The box.
+ */
+function laidOut(heights, template = '600px 400px') {
+  const kinds = ['ov-health', 'ov-versions', 'ov-models', 'ov-training', 'ov-activity'];
+  const cards = heights.flat().map((h, i) => {
+    const c = document.createElement('section');
+    c.className = `card ov-card ${kinds[i]}`;
+    c.getBoundingClientRect = () => ({ height: h });
+    return c;
+  });
+  const box = document.createElement('div');
+  box.style.gridTemplateColumns = template;
+  box.append(...cardColumns(cards));
+  for (const col of box.children) {
+    col.style.rowGap = '16px';
+    col.getBoundingClientRect = () => {
+      const own = [...col.children].map((c) => c.getBoundingClientRect().height);
+      return { height: own.reduce((a, b) => a + b, 0) + 16 * Math.max(0, own.length - 1) };
+    };
+  }
+  document.body.append(box);
+  return box;
+}
+
+test('#3317: a card of the narrow column goes under a short Data health when the columns end closer, the lower one on a tie', () => {
+  const box = laidOut([[300], [160, 200, 200]]);
+  balanceColumns(box);
+  const [main, side] = box.children;
+  assert.deepEqual([...main.children].map((c) => c.classList[2]), ['ov-health', 'ov-training']);
+  assert.deepEqual([...side.children].map((c) => c.classList[2]), ['ov-versions', 'ov-models']);
+  box.remove();
+  const tall = laidOut([[325], [120, 169, 228]]);   // the Overview of #3317: Training would leave the band on the right, Models evens them
+  balanceColumns(tall);
+  assert.deepEqual([...tall.children].map((col) => [...col.children].map((c) => c.classList[2])), [['ov-health', 'ov-models'], ['ov-versions', 'ov-training']]);
+  tall.remove();
+});
+
+test('#3317: columns already even, a narrow window or one card on the right stay as they are', () => {
+  for (const [heights, template] of [[[[500], [160, 200]], '600px 400px'], [[[300], [160, 200, 200]], '1000px'], [[[100], [600]], '600px 400px']]) {
+    const box = laidOut(heights, template);
+    const before = [...box.children].map((col) => col.children.length);
+    balanceColumns(box);
+    assert.deepEqual([...box.children].map((col) => col.children.length), before, JSON.stringify(heights) + template);
+    box.remove();
+  }
 });
 
 test('#2144: the training card names its model from the brief catalog, not the 1.2 MB full one', async () => {
