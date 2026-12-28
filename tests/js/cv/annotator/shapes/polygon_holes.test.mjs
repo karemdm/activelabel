@@ -60,3 +60,14 @@ test('#3335: the vertices of a hole that no polygon takes are the ones outside e
   assert.deepEqual(h.strayPoints(labels, [[0.3, 0.3], [0.95, 0.3], [0.7, 0.7]]), [1, 2]);
   assert.deepEqual(h.strayPoints([], HOLE), [0, 1, 2, 3]);
 });
+
+test('#3326: Fill holes takes the holes of one polygon away and keeps its outline, box and fields', () => {
+  const sq = (x, y, w) => [[x, y], [x + w, y], [x + w, y + w], [x, y + w]];
+  const ringed = { label: 'a', polygons: [sq(0.1, 0.1, 0.4)], holes: [sq(0.2, 0.2, 0.1)], bbox: [0.1, 0.1, 0.4, 0.4], attributes: { x: 1 } };
+  const other = { label: 'b', polygons: [sq(0.6, 0.6, 0.2)], bbox: [0.6, 0.6, 0.2, 0.2] };
+  const out = h.withoutHoles([ringed, other], 0);
+  assert.deepEqual(out[0], { label: 'a', polygons: ringed.polygons, bbox: [0.1, 0.1, 0.4, 0.4], attributes: { x: 1 } });
+  assert.equal(out[1], other);
+  const labels = [other];
+  assert.equal(h.withoutHoles(labels, 0), labels, 'no hole: the same list, nothing to undo');
+});
