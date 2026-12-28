@@ -17,7 +17,7 @@ import { el, fill } from '../shell/dom.js';
 import { createHotkeys } from '../shell/hotkeys.js';
 import { scoreNum, t, tn } from '../shell/i18n.js';
 import { onLanguage, setPageTitle } from '../shell/language.js';
-import { toast, toastError } from '../shell/toast.js';
+import { anchorToasts, toast, toastError } from '../shell/toast.js';
 import { createClassPicker, readRecent, rememberClass } from '../cv/annotator/class_picker.js';
 import { createLabelCanvas } from '../cv/annotator/label_canvas.js';
 import { backPath, facetsPath, placeFor, queueScope, stepTo, withImage, withScope } from '../cv/annotator/annotator_queue.js';
@@ -109,6 +109,7 @@ function build(root, project, review, scope, back) {
   root.classList.toggle('hide-low', a.hideLow);
   fill(root, a.top.element, a.notice, el('div', { class: 'annot-body' }, a.queue.element, stage, a.panel.element), bottomBar((where) => goBy(a, where)));
   a.toggleFull = mountFullscreen({ root, button: a.float.full });
+  anchorToasts(/** @type {HTMLElement} */ (stage.querySelector('.annot-toolbar')), a.panel.element);   // the messages never cover Mark as complete or Accept (#3164)
   a.float.setUndo(false, false);
   refreshUnsent(a);
   setQueueOpen(a.queue, a.float, queueOpenAtStart(Boolean(window.matchMedia?.(MEDIUM_QUERY).matches)));

@@ -22,7 +22,7 @@ import { createHotkeys, digitBindings } from '../shell/hotkeys.js';
 import { num, t, tn } from '../shell/i18n.js';
 import { loadFeatures } from '../shell/features.js';
 import { readItem, writeItem } from '../shell/storage.js';
-import { toastError } from '../shell/toast.js';
+import { anchorToasts, toastError } from '../shell/toast.js';
 import { createClassPicker, readRecent, rememberClass } from '../cv/annotator/class_picker.js';
 import { createLabelCanvas } from '../cv/annotator/label_canvas.js';
 import { endBindings, followWidth, historyBindings, queueOpenAtStart, setQueueOpen, stepBindings, viewBindings, zoomBindings } from '../cv/annotator/annotator_layout.js';
@@ -177,6 +177,7 @@ function build(root, project, queue, scope, back) {
   root.removeAttribute('aria-busy');
   fill(root, a.top.element, a.notice, body, bottomBar((where) => goBy(a, where)));
   a.toggleFull = mountFullscreen({ root, button: a.float.full });
+  anchorToasts(/** @type {HTMLElement} */ (stage.querySelector('.annot-toolbar')), a.panel.element);   // the messages never cover Mark as complete or Accept (#3164)
   a.float.setUndo(false, false);
   refreshUnsent(a);
   refreshPending(a);

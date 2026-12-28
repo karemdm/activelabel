@@ -12,7 +12,7 @@ window.document.querySelectorAll = (selector) => {
   try { return query(selector); } catch (err) { return []; }
 };
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { closeToast, closeToastsWith, toast, toastError } = await import('../../../src/activelabel/web/static/js/shell/toast.js');
+const { anchorToasts, closeToast, closeToastsWith, toast, toastError } = await import('../../../src/activelabel/web/static/js/shell/toast.js');
 const { setConnected } = await import('../../../src/activelabel/web/static/js/shell/online.js');
 
 setMessages({ 'common.close': 'Close' }, 'en');
@@ -122,4 +122,31 @@ test('closeToast closes the toast an element is in; closeToastsWith closes the o
   assert.equal(box().children.length, 1);
   closeToast(null);   // nothing to close: no error
   clear();
+});
+
+test('#3164: anchored toasts stay above the bar, over the panel beside it, and go back to the corner when the bar is hidden', () => {
+  const rect = (left, top, width, height) => () => ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top });
+  window.ResizeObserver ??= class { observe() {} disconnect() {} };
+  globalThis.ResizeObserver = window.ResizeObserver;
+  globalThis.MutationObserver = window.MutationObserver;
+  Object.defineProperty(window, 'innerWidth', { value: 1280, configurable: true });
+  Object.defineProperty(window, 'innerHeight', { value: 800, configurable: true });
+  const bar = document.createElement('div');
+  const panel = document.createElement('aside');
+  bar.getBoundingClientRect = rect(260, 750, 730, 36);
+  panel.getBoundingClientRect = rect(1000, 190, 272, 600);
+  anchorToasts(bar, panel);
+  const region = box();
+  assert.ok(region.classList.contains('toasts-anchored'));
+  assert.ok(region.classList.contains('toasts-beside'));
+  assert.equal(region.style.getPropertyValue('--toast-bottom'), '58px');   // 800 - 750 + 8: above the bar's line
+  assert.equal(region.style.getPropertyValue('--toast-right'), '8px');
+  assert.equal(region.style.getPropertyValue('--toast-width'), '272px');
+  panel.getBoundingClientRect = rect(0, 0, 0, 0);   // no panel beside: left aligned with the bar
+  window.dispatchEvent(new window.Event('resize'));
+  assert.ok(!region.classList.contains('toasts-beside'));
+  assert.equal(region.style.getPropertyValue('--toast-left'), '260px');
+  bar.getBoundingClientRect = rect(0, 0, 0, 0);   // a phone hides the bar: the corner again
+  window.dispatchEvent(new window.Event('resize'));
+  assert.ok(!region.classList.contains('toasts-anchored'));
 });
