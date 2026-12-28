@@ -102,7 +102,7 @@ def download_mb(config: RunConfig) -> float | None:
         config: the validated configuration.
 
     Returns:
-        The sum of the models' file sizes in MiB; 0 when every training starts from scratch; ``None`` when a
+        The sum of the models' file sizes in MB; 0 when every training starts from scratch; ``None`` when a
         model's size is unknown.
     """
     if all(c.start == "scratch" for c in config.expand()):

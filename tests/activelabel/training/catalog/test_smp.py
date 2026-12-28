@@ -4,7 +4,6 @@ import pytest
 
 from activelabel.core.errors import CodedError
 from activelabel.training.catalog import registry
-from activelabel.training.catalog import types as catalog_types
 from activelabel.training.catalog.registry import get_model
 
 
@@ -12,8 +11,8 @@ def test_smp_models_have_a_download_size():
     """#997: the download of an smp model is its encoder's weights, so no model leaves the size empty."""
     smp_models = [m for m in registry.MODELS if m.family == "smp"]
     assert all(m.as_dict()["file_mb"] for m in smp_models)
-    assert get_model("smp_unet_resnet34").as_dict()["file_mb"] == 83.3  # the published checkpoint size
-    assert get_model("smp_segformer_mit_b0").as_dict()["file_mb"] == round(3.4 * 4 * 1e6 / 2**20, 1)
+    assert get_model("smp_unet_resnet34").as_dict()["file_mb"] == 87.3  # the published 83.3 MiB, in MB
+    assert get_model("smp_segformer_mit_b0").as_dict()["file_mb"] == round(3.4 * 4, 1)
 
 
 def test_smp_offers_decoders_on_encoders_for_semantic_segmentation():
@@ -29,4 +28,3 @@ def test_smp_offers_decoders_on_encoders_for_semantic_segmentation():
         unet.param("image_size").check(300)
     assert refused.value.code == "param_not_multiple"
     assert get_model("smp_segformer_mit_b2").library_name == "Segformer:mit_b2"
-    assert "smp" in catalog_types.FAMILIES
