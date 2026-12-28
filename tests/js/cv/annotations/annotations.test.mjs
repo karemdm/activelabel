@@ -786,3 +786,40 @@ test('with one video task the files still go to the project images by default: Y
     panel.node.remove();
   });
 });
+
+test('#3224: the summary says how many classes are under the goal of 10 images, with a link to their images', async () => {
+  setMessages({ 'ann.goal_under_one': '{n} class is under the goal of {goal} images.', 'ann.goal_under_other': '{n} classes are under the goal of {goal} images.', 'ann.goal_show': 'Show their images' }, 'en');
+  const shown = [];
+  const summary = { ...summaryOf({}), images_per_class: { car: 12, dog: 4 } };
+  await withFetch((url) => (url.endsWith('/annotations') ? summary : {}), async () => {
+    const page = reportPage();
+    page.ctx.project.classes = ['car', 'dog', 'bus'];   // bus has no image: it counts 0
+    page.ctx.panels = { images: { showClasses: (names) => shown.push(names) } };
+    page.showTab = (step) => shown.push(`step:${step}`);
+    const panel = await mountPanel(page);
+    const line = panel.node.querySelector('#ann-goal-line');
+    assert.match(line.textContent, /2 classes are under the goal of 10 images\./);
+    line.querySelector('[data-act="goal-show"]').click();
+    assert.deepEqual(shown, [['dog', 'bus'], 'step:images']);
+    panel.node.remove();
+  });
+});
+
+test('#3224: no goal line when every class reached the goal, and none in a regression project', async () => {
+  setMessages({ 'ann.goal_under_other': '{n} classes are under the goal of {goal} images.' }, 'en');
+  const full = { ...summaryOf({}), images_per_class: { car: 10, dog: 30 } };
+  await withFetch((url) => (url.endsWith('/annotations') ? full : {}), async () => {
+    const page = reportPage();
+    page.ctx.project.classes = ['car', 'dog'];
+    const panel = await mountPanel(page);
+    assert.equal(panel.node.querySelector('#ann-goal-line'), null);
+    panel.node.remove();
+  });
+  await withFetch((url) => (url.endsWith('/annotations') ? { ...summaryOf({}), images_per_class: {} } : {}), async () => {
+    const page = reportPage();
+    page.ctx.project = { ...page.ctx.project, task: 'regression', capabilities: CAPABILITIES.regression, classes: ['brightness'] };
+    const panel = await mountPanel(page);
+    assert.equal(panel.node.querySelector('#ann-goal-line'), null);
+    panel.node.remove();
+  });
+});

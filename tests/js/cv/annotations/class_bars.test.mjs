@@ -51,3 +51,12 @@ test('the search appears from 13 classes and filters the bars by name', () => {
   search.dispatchEvent(new window.Event('input'));
   assert.equal(node.querySelector('.bars li.muted').textContent, 'No class');
 });
+
+const { classesUnderGoal, CLASS_GOAL } = await import('../../../../src/activelabel/web/static/js/cv/annotations/class_bars.js');
+
+test('#3224: the classes under the goal keep the order of the project, and a class without images counts 0', () => {
+  assert.equal(CLASS_GOAL, 10);
+  assert.deepEqual(classesUnderGoal(['a', 'b', 'c', 'd'], { a: 10, b: 9, d: 0 }), ['b', 'c', 'd']);
+  assert.deepEqual(classesUnderGoal(['a'], { a: 3 }, 3), []);
+  assert.deepEqual(classesUnderGoal([], {}), []);
+});

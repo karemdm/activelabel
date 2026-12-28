@@ -6,7 +6,7 @@ import { scopeInfo } from '../map/cluster_scope.js';
 import { loadDrawn } from '../map/map_groups.js';
 import { bulkClassBar } from './bulk_class.js';
 import { exploreCard } from './explore_card.js';
-import { galleryFilters } from './gallery_filters.js';
+import { galleryFilters, noFilters } from './gallery_filters.js';
 import { columnsControl } from './grid_columns.js';
 import { imageGrid } from './grid.js';
 import { lightboxIsOpen, openLightbox } from './lightbox.js';
@@ -36,6 +36,7 @@ import { can, targetsOf } from '../../shell/capabilities.js';
  * @property {() => boolean} hasImages Whether the project has images.
  * @property {(job: object) => Promise<void>} jobStarted Follows a job that was started.
  * @property {number} projectId The project.
+ * @property {string[]|null} [askedClasses] The classes another step asked the gallery to show, until the step mounts (#3224).
  * @property {() => Promise<void>} refreshCounts Reads the counts of the project again.
  * @property {() => Promise<void>} refreshProject Reads the project again.
  * @property {(step: string, focus?: boolean) => void} showTab Shows a step of the page.
@@ -306,7 +307,8 @@ function wirePanel(step) {  /* a project without images opens on its tasks, wher
     const asked = filterFromUrl(window.location.search);   // a reload or a link keeps the gallery filtered by a task and job
     if (asked) setFilter(step, asked.task, asked.job, { load: false });
     const shown = galleryFromSearch(window.location.search);   // ... and by the side filters, the order and the page (#1870)
-    step.side.restore(shown.filters);
+    step.side.restore(step.askedClasses ? { ...shown.filters, classes: step.askedClasses } : shown.filters);
+    step.askedClasses = null;
     step.sort = shown.sort;
     step.sortSelect.value = shown.sort;
     loadMap(step);
@@ -336,6 +338,18 @@ function wirePanel(step) {  /* a project without images opens on its tasks, wher
     step.chosenTask = null;
     step.chosenJob = null;
     step.side.clear();   // the list another step sends is shown whole
+    step.imageTabs.select('gallery', false, true);
+    drawFilter(step);
+    step.grid.reload();
+  };
+  /** The summary of the annotations sends the person here to see the images of the classes under the goal (#3224). */
+  step.panel.showClasses = (classes) => {
+    step.filter = { task: null, job: null, dataset: null };
+    step.chosenTask = null;
+    step.chosenJob = null;
+    step.side.clear();
+    step.side.restore({ ...noFilters(), classes });
+    if (!step.panel.mounted) step.askedClasses = classes;   // the first mount of the step reads the address, which does not have them yet
     step.imageTabs.select('gallery', false, true);
     drawFilter(step);
     step.grid.reload();
