@@ -114,6 +114,11 @@ def test_prepare_encodes_once_then_each_click_decodes(setup):
     answer = sam_click.decode(runner, ws, 1, ids[0], TINY, "cpu", {"points": [[0.5, 0.5, 1]]}, fake=True)
     areas = [c["area"] for c in answer["candidates"]]
     assert areas == sorted(areas) and answer["best"] == 2 and answer["candidates"][2]["score"] == 0.9
+    three = {"points": [[0.5, 0.5, 1], [0.4, 0.4, 1]], "box": [0.1, 0.1, 0.9, 0.9]}
+    single = sam_click.decode(runner, ws, 1, ids[0], TINY, "cpu", three, fake=True)
+    assert len(single["candidates"]) == 1 and single["best"] == 0, "#3386: three prompts, one mask"
+    asked = sam_click.decode(runner, ws, 1, ids[0], TINY, "cpu", {**three, "multimask": True}, fake=True)
+    assert len(asked["candidates"]) == 3, "an explicit multimask wins"
     with pytest.raises(CodedError) as caught:
         sam_click.decode(runner, ws, 1, ids[0], TINY, "cpu", {"points": []}, fake=True)
     assert caught.value.code == "sam_bad_prompt"
@@ -148,6 +153,13 @@ def test_a_click_goes_to_the_encoder_only_while_the_decoder_loads(setup, monkeyp
     assert sam_click.clicker(runner, ws, TINY, "cpu", True) is loading
     encoder.is_ready, loading.is_ready = False, False
     assert sam_click.clicker(runner, ws, TINY, "cpu", True) is loading, "no worker loaded: the decoder loads"
+
+
+def test_three_candidates_only_while_the_prompt_is_ambiguous():
+    assert sam_click.multimask_for({"points": [[0.5, 0.5, 1]], "box": None})
+    assert sam_click.multimask_for({"points": [[0.5, 0.5, 1]], "box": [0, 0, 1, 1]})
+    assert not sam_click.multimask_for({"points": [[0.5, 0.5, 1], [0.2, 0.2, 0]], "box": [0, 0, 1, 1]})
+    assert not sam_click.multimask_for({"points": [[0.1, 0.1, 1]] * 3})
 
 
 def test_the_share_of_a_mask():

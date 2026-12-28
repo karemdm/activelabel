@@ -1,9 +1,9 @@
 // @ts-check
 /* Segment by click (#1666), the S tool of a segmentation project, on SAM (#1665). A click puts a point inside the
  * object, a right click or Alt + click a point outside it, a drag of more than 4 px a box around it; a click on a point
- * takes it away and Backspace the last one. Each change asks the server for up to three candidates (part, piece,
- * whole; the best one is chosen), shown at half opacity over the image and as thumbnails in the panel; `,` and `.`
- * switch between them. Enter turns the chosen mask into one label of the current class (its separate parts are the
+ * takes it away and Backspace the last one. Each change asks the server for three candidates (part, piece, whole; the
+ * best one is chosen) while the prompt has one or two marks, and for a single mask from three on (#3386), shown at
+ * half opacity over the image and as thumbnails in the panel; `,` and `.` switch between them. Enter turns the chosen mask into one label of the current class (its separate parts are the
  * polygons of that label, with their holes, simplified as the panel's slider says), selected, in one change, so one
  * Ctrl+Z takes it back; Esc lets the prompt go.
  * The image on screen and the next ones of the queue are prepared ahead (the encoder runs in a job of the queue); the
