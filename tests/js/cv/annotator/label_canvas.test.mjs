@@ -182,3 +182,22 @@ test('the Pan tool keeps the hand when Space is let go, and Space held keeps it 
   canvas.setPan(false);
   assert.equal(canvas.element.classList.contains('is-panning'), false);
 });
+
+test('#3336: a press on the image takes the focus from the tool button clicked last, and leaves a shape focused', () => {
+  const canvas = make();
+  const tool = document.createElement('button');
+  document.body.append(tool);
+  tool.focus();
+  canvas.element.addEventListener('pointerdown', (e) => e.preventDefault());   // a drawing tool keeps the press
+  pointer(canvas, 'pointerdown', 1, 300, 300);
+  pointer(canvas, 'pointerup', 1, 300, 300);
+  assert.equal(document.activeElement, canvas.element, 'Space now pans instead of pressing the tool button again');
+  const shape = document.createElement('div');
+  shape.tabIndex = 0;
+  canvas.element.append(shape);
+  shape.focus();
+  pointer(canvas, 'pointerdown', 1, 300, 300);
+  pointer(canvas, 'pointerup', 1, 300, 300);
+  assert.equal(document.activeElement, shape);
+  tool.remove();
+});
