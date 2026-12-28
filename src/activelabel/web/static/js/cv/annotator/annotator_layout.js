@@ -12,15 +12,21 @@ export const REDO_LIST = 'Ctrl / ⌘ + Shift + Z, Ctrl / ⌘ + Y';
 /** Where the choice "queue open" of a wide screen is kept. */
 const QUEUE_KEY = 'al-annotator-queue';
 
+/** From this width the queue is open the first time, as in Continuous Learning (a narrower window keeps the room for the image). */
+export const QUEUE_OPEN_FROM = '(min-width: 1600px)';
+
 /**
  * Whether the queue is open when the screen starts.
  * @param {boolean} medium Whether the screen is narrower than a wide one (the queue then covers the canvas).
  * @param {import('../../shell/storage.js').Store} [storage] Where the choice is kept (default: localStorage).
- * @returns {boolean} True on a wide screen where the person opened it; closed otherwise, as in Continuous Learning
- *   (the image gets the width; the queue opens from the toolbar as a card beside it).
+ * @param {boolean} [roomy] Whether the window is at least `QUEUE_OPEN_FROM` wide (read from the window by default).
+ * @returns {boolean} On a wide screen, the person's choice; with none, open from 1600 px (#3420), as in Continuous
+ *   Learning; closed on a narrower screen (the queue opens from the toolbar as a card over the image).
  */
-export function queueOpenAtStart(medium, storage = undefined) {
-  return !medium && readItem(QUEUE_KEY, null, storage) === 'on';
+export function queueOpenAtStart(medium, storage = undefined, roomy = Boolean(globalThis.matchMedia?.(QUEUE_OPEN_FROM).matches)) {
+  if (medium) return false;
+  const kept = readItem(QUEUE_KEY, null, storage);
+  return kept === null ? roomy : kept === 'on';
 }
 
 /**
