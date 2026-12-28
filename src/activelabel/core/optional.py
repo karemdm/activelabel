@@ -28,6 +28,7 @@ FIFTYONE = find_spec("fiftyone") is not None
 if TYPE_CHECKING:  # the type checker sees the real names
     import fiftyone as fo
     import fiftyone.brain as fob
+    import fiftyone.core.service as fo_service
     from fiftyone import ViewField as F
     from fiftyone.core.odm.dataset import ActiveFields, SidebarGroupDocument
     from fiftyone.core.utils import to_slug
@@ -37,13 +38,16 @@ elif FIFTYONE:
     fo = LazyModule("fiftyone")
     fob = LazyModule("fiftyone.brain")
     fouc = LazyModule("fiftyone.utils.cvat")
+    fo_service = LazyModule("fiftyone.core.service")
     F = LazyName("fiftyone", "ViewField")
     ActiveFields = LazyName("fiftyone.core.odm.dataset", "ActiveFields")
     SidebarGroupDocument = LazyName("fiftyone.core.odm.dataset", "SidebarGroupDocument")
     to_slug = LazyName("fiftyone.core.utils", "to_slug")
     BaseClassificationResults = LazyName("fiftyone.utils.eval.base", "BaseClassificationResults")
 else:  # the light install: FiftyOne is an extra
-    fo = fob = fouc = F = ActiveFields = SidebarGroupDocument = to_slug = BaseClassificationResults = None
+    fo = fob = fouc = fo_service = F = ActiveFields = SidebarGroupDocument = to_slug = (
+        BaseClassificationResults
+    ) = None
 
 #: The wheel that each GitHub release carries (ActiveLabel is not on PyPI).
 RELEASE_WHEEL_URL = "https://github.com/karemdm/activelabel/releases/download/v{version}/activelabel-{version}-py3-none-any.whl"

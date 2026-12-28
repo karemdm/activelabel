@@ -9,10 +9,10 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from functools import partial
+from functools import partial, partialmethod
 from typing import Any
 
-from activelabel.core.optional import ActiveFields, SidebarGroupDocument, fo
+from activelabel.core.optional import ActiveFields, SidebarGroupDocument, fo, fo_service
 from activelabel.fiftyone_bridge import plugin as fiftyone_plugin
 from activelabel.fiftyone_bridge.datasets import log
 from activelabel.fiftyone_bridge.fields import (
@@ -32,9 +32,14 @@ from activelabel.workspace.projects import Project
 #: or the one in ``ACTIVELABEL_FIFTYONE_PORT``.
 APP_PORT = int(os.environ.get("ACTIVELABEL_FIFTYONE_PORT") or 5161)
 PORT_TRIES = 11  # APP_PORT and the next 10 ports
-#: Seconds to wait for the App to start (its server answers within FiftyOne's own 60 s, plus the first event),
+#: Seconds to wait for the App to start (its server listens within ``SERVER_LISTEN_TIMEOUT``, plus the first
+#: event),
 #: counted over every port tried together (#3223): ports that fail slowly never add up to minutes.
-LAUNCH_TIMEOUT = 120.0
+LAUNCH_TIMEOUT = 150.0
+#: Seconds FiftyOne waits for its server process to listen. FiftyOne fixes 60 s, but the server imports
+#: scikit-learn, plotly and the like, which takes 30-50 s on a slow disk or a busy machine (#3282): the wait
+#: is raised to just under ``LAUNCH_TIMEOUT``, so a server that never listens still fails with its reason.
+SERVER_LISTEN_TIMEOUT = LAUNCH_TIMEOUT - 10.0
 #: Who is told which port is being tried (set by the job that starts the App, see :func:`port_notice`).
 _port_notice: contextvars.ContextVar[Callable[[int], None] | None] = contextvars.ContextVar(
     "fiftyone_port_notice", default=None
@@ -178,7 +183,28 @@ def show_sample(sample_id: str) -> bool:
     return True
 
 
-class AppTimeout(OSError):
+class AppError(OSError):
+    """A failure to start the FiftyOne App, with a code and values the interface translates.
+
+    Attributes:
+        code: stable identifier of the failure.
+        params: values the translated text needs.
+    """
+
+    def __init__(self, code: str, message: str, /, **params: Any) -> None:
+        """Build the error.
+
+        Args:
+            code: stable identifier, e.g. ``fiftyone_no_free_port``.
+            message: English text for the API and the logs.
+            **params: values the translated text needs.
+        """
+        super().__init__(message)
+        self.code = code
+        self.params = params
+
+
+class AppTimeout(AppError):
     """The FiftyOne App did not answer in time (its server is stuck or belongs to another program)."""
 
 
@@ -227,7 +253,11 @@ def within(seconds: float, action: Callable[[], Any], what: str) -> Any:
     thread.start()
     thread.join(seconds)
     if thread.is_alive():
-        raise AppTimeout(f"The FiftyOne App did not answer within {seconds:.0f} s ({what}). Try again.")
+        raise AppTimeout(
+            "fiftyone_app_timeout",
+            f"The FiftyOne App did not answer within {seconds:.0f} s ({what}). Try again.",
+            seconds=round(seconds),
+        )
     if call.error is not None:
         raise call.error
     return call.result
@@ -387,6 +417,19 @@ def _launch_app(dataset: fo.Dataset, view: str | None, port: int, task: int | No
     return _start_on_free_port(dataset, target, view, port)
 
 
+def allow_slow_server_start() -> None:
+    """Make FiftyOne wait ``SERVER_LISTEN_TIMEOUT`` (not its fixed 60 s) for the App server to listen (#3282).
+
+    Done once: FiftyOne's ``ServerService`` calls ``_wait_for_child_port`` with its default timeout, so that
+    method is wrapped to pass ours. Nothing changes for a server that starts quickly.
+    """
+    server = fo_service.ServerService
+    if getattr(server, "_activelabel_patient", False):
+        return
+    server._wait_for_child_port = partialmethod(server._wait_for_child_port, timeout=SERVER_LISTEN_TIMEOUT)
+    server._activelabel_patient = True
+
+
 def _start_on_free_port(dataset: fo.Dataset, target: Any, view: str | None, port: int) -> str:
     """Start the App on the first free port from ``port`` on, within ``LAUNCH_TIMEOUT`` in all.
 
@@ -404,6 +447,7 @@ def _start_on_free_port(dataset: fo.Dataset, target: Any, view: str | None, port
         AppTimeout: the App did not answer in time.
     """
     global _session
+    allow_slow_server_start()
     deadline = time.monotonic() + LAUNCH_TIMEOUT
     notice = _port_notice.get()
     last: Exception | None = None
@@ -427,19 +471,26 @@ def _start_on_free_port(dataset: fo.Dataset, target: Any, view: str | None, port
         except Exception as exc:  # noqa: BLE001 - port busy: try the next one
             log.warning("The FiftyOne App could not start on port %s: %s", candidate, exc, exc_info=True)
             if type(exc).__name__ == "ServiceListenTimeout":
-                # FiftyOne waited a minute for its server to listen: with busy ports skipped above, the next
-                # port would wait the same minute and fail the same way (#3223)
-                raise OSError(
+                # FiftyOne waited (SERVER_LISTEN_TIMEOUT) for its server to listen: with busy ports skipped
+                # above, the next port would wait as long and fail the same way (#3223)
+                raise AppError(
+                    "fiftyone_server_not_started",
                     f"The FiftyOne App server did not start on port {candidate}: {exc}. "
-                    "Close the other FiftyOne programs, or set ACTIVELABEL_FIFTYONE_PORT to a free port."
+                    "Close the other FiftyOne programs, or set ACTIVELABEL_FIFTYONE_PORT to a free port.",
+                    port=candidate,
+                    reason=str(exc),
                 ) from exc
             last = exc
             continue
         _launched.add(candidate)
         return app_url(dataset, view, candidate)
-    raise OSError(
+    raise AppError(
+        "fiftyone_no_free_port",
         f"No free port for the FiftyOne App ({port}-{port + PORT_TRIES - 1}): {last}. "
-        "Close the other FiftyOne programs, or set ACTIVELABEL_FIFTYONE_PORT to a free port."
+        "Close the other FiftyOne programs, or set ACTIVELABEL_FIFTYONE_PORT to a free port.",
+        first=port,
+        last=port + PORT_TRIES - 1,
+        reason=str(last),
     )
 
 
