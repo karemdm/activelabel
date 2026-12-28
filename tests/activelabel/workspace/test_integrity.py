@@ -10,6 +10,7 @@ from sample_images import make_image
 from activelabel.datasets.options import parse_options
 from activelabel.datasets.splitter import plan_split
 from activelabel.datasets.store import DatasetStore
+from activelabel.datasets.version_digest import DIGEST_DIR
 from activelabel.images.ingest import ingest_files, thumbnail
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Job, Progress
@@ -22,8 +23,16 @@ from activelabel.workspace.tasks_store import TaskStore
 
 
 def _snapshot(folder):
-    """Every file under ``folder`` with its size and modification time."""
-    return {p: (p.stat().st_size, p.stat().st_mtime_ns) for p in folder.rglob("*") if p.is_file()}
+    """Every file under ``folder`` with its size and modification time.
+
+    The digests of the versions are left out: reading a version saves one beside it, made again from
+    the version whenever it is missing or stale, so it is not data of the project.
+    """
+    return {
+        p: (p.stat().st_size, p.stat().st_mtime_ns)
+        for p in folder.rglob("*")
+        if p.is_file() and DIGEST_DIR not in p.relative_to(folder).parts
+    }
 
 
 @pytest.fixture
