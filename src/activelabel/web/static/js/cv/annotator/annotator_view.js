@@ -249,15 +249,16 @@ const labelDot = (item) => (isLabelled(item) ? ['is-done', 'annotator.row_done']
  * It stays in full screen, so the queue and the way out are always at hand.
  * @param {{go: (where: 'first'|'prev'|'next'|'last') => void, zoom: (direction: number) => void, fit: () => void,
  *   undo: () => void, redo: () => void, onQueue?: () => void, goTo?: (at: number) => void, rail?: HTMLElement|null,
- *   edit?: {duplicate: () => void, remove: () => void, whole?: boolean, merge?: () => void}}} o What the buttons do (`onQueue`: show or hide the queue, no
+ *   edit?: {duplicate: () => void, remove: () => void, whole?: boolean, merge?: () => void}, clear?: () => void}} o What the buttons do (`onQueue`: show or hide the queue, no
  *   queue button without it; `goTo`: the image of a position typed in the bar; `rail`: the tool column, where the
  *   queue button goes on top as in Continuous Learning, leaving the row its room; `edit`: copy and delete the
  *   selected shape, no such buttons without it; `whole`: delete takes the whole pose, not one point; `merge`: merge
- *   the polygons selected, #3337).
+ *   the polygons selected, #3337; `clear`: in classification, the trash that takes the class off the image, #3418).
  * @returns {{element: HTMLElement, full: HTMLElement, setPosition: (at: number, total: number) => void, setZoom: (zoom: number) => void,
  *   setUndo: (canUndo: boolean, canRedo: boolean) => void, setQueueOpen: (open: boolean) => void,
  *   setSelection: (on: boolean) => void, setMerge: (on: boolean) => void}} The bar, its full screen button (wired by
- *   fullscreen.js) and its updates (`setSelection`: whether a shape is selected and can change, for copy and delete;
+ *   fullscreen.js) and its updates (`setSelection`: whether a shape is selected and can change, for copy and delete, or
+ *   in classification whether the image has a class to remove;
  *   `setMerge`: whether two polygons or more are selected).
  */
 export function floatBar(o) {
@@ -265,7 +266,7 @@ export function floatBar(o) {
   const queue = o.onQueue ? el('button', { type: 'button', class: o.rail ? 'rail-btn annot-queue-btn' : 'icon-btn small annot-queue-btn', 'aria-pressed': 'true', 'aria-controls': 'annot-queue', 'aria-label': t('annotator.queue_toggle'), title: t('annotator.queue_toggle'), onclick: o.onQueue }, icon('queue', o.rail ? 20 : 16)) : null;
   if (queue && o.rail) o.rail.prepend(queue, el('span', { class: 'shape-tools-sep', 'aria-hidden': 'true' }));
   const inBar = o.rail ? null : queue;
-  const edit = editButtons(o.edit);
+  const edit = o.clear ? clearButton(o.clear) : editButtons(o.edit);
   const full = el('button', { type: 'button', class: 'icon-btn small annot-full' });
   const zoom = el('span', { class: 'annot-float-zoom', title: t('annotator.zoom_level') });
   const zoomOut = tool('icon-btn small annot-zoom-out', t('annotator.zoom_out'), () => o.zoom(-1), '−');
@@ -314,6 +315,22 @@ export function floatBar(o) {
     setSelection: edit.set,
     setMerge: edit.setMerge,
   };
+}
+
+/**
+ * The trash of a classification image (#3418), after undo and redo as in Continuous Learning: it takes the class off
+ * the image (Delete does the same); off while the image has no class.
+ * @param {() => void} clear What it does.
+ * @returns {{parts: HTMLElement[], set: (on: boolean) => void, setMerge: (on: boolean) => void}} The separator and
+ *   the button, and its switch (`setMerge` does nothing: there is no merge).
+ */
+function clearButton(clear) {
+  const remove = tool('icon-btn small annot-clear', t('annotator.clear_class'), clear, icon('trash'));
+  remove.title = t('annotator.clear_class_named');
+  remove.setAttribute('aria-keyshortcuts', 'Delete');
+  const set = (/** @type {boolean} */ on) => { remove.disabled = !on; };
+  set(false);
+  return { parts: [el('span', { class: 'annot-float-sep', 'aria-hidden': 'true' }), remove], set, setMerge: () => {} };
 }
 
 /**
@@ -476,7 +493,7 @@ const HELP_GROUPS = [
   ['annotator.keys_review', /^review\./],
   ['annotator.keys_tools', /^(shapes\.tool\.|shapes\.(help|key)_|shapes\.skip$|annotator\.tool_back$)/],
   ['annotator.keys_classes', /^(shift\.)?digit\.|^annotator\.search$/],
-  ['annotator.keys_edit', /^(annotator\.(nudge|resize|duplicate|undo|redo|redo_y|delete|complete)$|shapes\.)/],
+  ['annotator.keys_edit', /^(annotator\.(nudge|resize|duplicate|undo|redo|redo_y|delete|clear_class|complete)$|shapes\.)/],
   ['annotator.keys_images', /^annotator\.(next|prev|first|last)$/],
   ['annotator.keys_view', /^annotator\./],
   ['annotator.keys_other', /(?:)/],
@@ -487,7 +504,7 @@ const HELP_GROUPS = [
  * undo, redo and complete. A shortcut that is not listed keeps its place after these.
  * @type {RegExp[]}
  */
-const EDIT_ORDER = [/^annotator\.nudge$/, /^annotator\.resize$/, /^annotator\.duplicate$/, /^(annotator|shapes)\.delete$/, /^annotator\.undo$/, /^annotator\.redo/, /^annotator\.complete$/];
+const EDIT_ORDER = [/^annotator\.nudge$/, /^annotator\.resize$/, /^annotator\.duplicate$/, /^(annotator|shapes)\.delete$/, /^annotator\.clear_class$/, /^annotator\.undo$/, /^annotator\.redo/, /^annotator\.complete$/];
 
 /**
  * The place of a shortcut in the "Edit" group.
