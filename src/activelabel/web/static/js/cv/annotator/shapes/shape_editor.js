@@ -16,6 +16,7 @@ import { isPrediction } from '../../common/labels.js';
 import { growBox, handlePoints, hasBox, minSide, nudgeBox, paintOrder, withBox, withClass, withDuplicate, withNewBox, withoutLabel } from './box_geometry.js';
 import { createDrawer } from './shape_draw.js';
 import { dragTo, startDrag } from './shape_drag.js';
+import { fitTags, fitTagsOnResize } from './shape_tags.js';
 import { listenWhileConnected } from './window_listeners.js';
 
 /** How long after the last arrow key the nudged box is handed over as one change, in ms. */
@@ -94,6 +95,20 @@ function render(s) {
   fill(layer, ...paintOrder(s.labels).map((place) => boxElement(s, place)));
   if (focused?.dataset.place) /** @type {HTMLElement|null} */ (layer.querySelector(`[data-place="${focused.dataset.place}"]`))?.focus({ preventScroll: true });
   drawHandles(s);
+  fitTags(layer, s.canvas.element);   // the names stay inside the image and do not cover each other (#3360)
+}
+
+/**
+ * Sets the zoom the lines, handles and names are divided by; the names are laid out again when it changed (they keep their size on screen, so a zoom changes which ones cover each other). Panning calls it with the same zoom and costs nothing.
+ * @param {object} s The state.
+ * @param {number} zoom The zoom of the canvas.
+ */
+function setZoom(s, zoom) {
+  const value = String(zoom || 1);
+  if (s.canvas.element.style.getPropertyValue('--shape-zoom') === value) return;
+  s.canvas.element.style.setProperty('--shape-zoom', value);
+  const layer = s.canvas.layer('labels');
+  if (layer) fitTags(layer, s.canvas.element);
 }
 
 /**
@@ -111,6 +126,8 @@ export function select(s, place) {
     if (s.editable) node.setAttribute('aria-pressed', String(mine));
   }
   drawHandles(s);
+  const layer = s.canvas.layer('labels');
+  if (layer) fitTags(layer, s.canvas.element);   // the name of the selected box never folds
   s.onSelect(next);
 }
 
@@ -410,6 +427,8 @@ export function createShapeEditor({ canvas, classes, colors = () => ({}), onChan
   };
   s.drawer = createDrawer({ canvas, size: () => s.size, done: (box) => addBox(s, box) });
   listen(s);
+  const names = canvas.layer('labels');
+  if (names) fitTagsOnResize(names, canvas.element);
   s.notice.hidden = s.editable;
   return {
     notice: s.notice,
@@ -422,7 +441,7 @@ export function createShapeEditor({ canvas, classes, colors = () => ({}), onChan
     setClass: (name) => setClass(s, name),
     setEditable: (on) => setEditable(s, on),
     editable: () => s.editable,
-    setZoom: (zoom) => { canvas.element.style.setProperty('--shape-zoom', String(zoom || 1)); },
+    setZoom: (zoom) => setZoom(s, zoom),
     flush: () => flush(s),
     labels: () => s.labels,
     replace: (labels) => { if (!s.editable) return false; flush(s); change(s, labels); render(s); return true; },

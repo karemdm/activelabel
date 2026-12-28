@@ -1,0 +1,91 @@
+// @ts-check
+/* The names over the boxes, kept legible as in Continuous Learning (#3360): a name never runs out of the image (one near
+ * the right edge is anchored to the right edge of its box instead: `is-flip`), and on a crowded image the names that would
+ * cover another name fold into a small colour tick (`is-tick`). The name of the box under the pointer is shown whole by the
+ * stylesheet, and the one of the selected box never folds. */
+
+/** The class of a name that is anchored to the right edge of its box. */
+export const FLIP = 'is-flip';
+/** The class of a name folded into a tick. */
+export const TICK = 'is-tick';
+
+/**
+ * Tells whether two rectangles on screen cover each other.
+ * @param {DOMRect} a One rectangle.
+ * @param {DOMRect} b The other one.
+ * @returns {boolean} True when they share some area.
+ */
+const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+
+/**
+ * The part of the screen where a name is visible: the image, cut by the panel when it is zoomed.
+ * @param {HTMLElement} layer The layer the boxes are drawn in (it covers the image).
+ * @param {HTMLElement} panel The canvas, which cuts what is outside it.
+ * @returns {{left: number, right: number}} The two edges.
+ */
+function visibleEdges(layer, panel) {
+  const image = layer.getBoundingClientRect();
+  const cut = panel.getBoundingClientRect();
+  return { left: Math.max(image.left, cut.left), right: Math.min(image.right, cut.right) };
+}
+
+/**
+ * Anchors to the right edge of its box the name that would end past the right edge of the image, and takes the others
+ * back to the left edge. The edges are all read before any class is written, so the page lays out once.
+ * @param {HTMLElement[]} tags The names (the tags of the boxes).
+ * @param {number} right The right edge of the visible part of the image.
+ */
+function keepInside(tags, right) {
+  for (const tag of tags) tag.classList.remove(FLIP);
+  const past = tags.filter((tag) => tag.getBoundingClientRect().right > right + 0.5);
+  for (const tag of past) tag.classList.add(FLIP);
+}
+
+/**
+ * Folds into a tick every name that would cover a name already shown. The name of the selected box is placed first and
+ * never folds when it is the only one selected; the others keep the order they are drawn in (the largest box first).
+ * @param {HTMLElement[]} tags The names, in the order they are drawn.
+ */
+function foldCrowded(tags) {
+  for (const tag of tags) tag.classList.remove(TICK);
+  const rects = tags.map((tag) => tag.getBoundingClientRect());
+  const selected = tags.map((tag) => tag.closest('.is-selected') !== null);
+  const order = [...tags.keys()].sort((a, b) => Number(selected[b]) - Number(selected[a]));
+  const shown = /** @type {DOMRect[]} */ ([]);
+  for (const at of order) {
+    if (!selected[at] && shown.some((rect) => overlaps(rect, rects[at]))) tags[at].classList.add(TICK);
+    else shown.push(rects[at]);
+  }
+}
+
+/**
+ * Lays the names of a layer out: inside the image, then folded where they cover each other. Call it after the boxes are
+ * drawn, when the zoom or the size of the panel changed, and when the selection changed.
+ * @param {HTMLElement} layer The layer the boxes are drawn in.
+ * @param {HTMLElement} panel The canvas that holds the layer.
+ */
+export function fitTags(layer, panel) {
+  const tags = /** @type {HTMLElement[]} */ ([...layer.querySelectorAll('.shape-tag')]);
+  for (const tag of tags) tag.classList.remove(TICK);   // a folded name measures as a tick: unfold first, then measure
+  const shown = tags.filter((tag) => tag.offsetParent !== null);   // names hidden with L take no room
+  const { right } = visibleEdges(layer, panel);
+  if (shown.length === 0 || right <= 0) return;
+  keepInside(shown, right);
+  foldCrowded(shown);
+}
+
+/**
+ * Lays the names out again whenever the layer changes size (the window, the side panel, the image loading).
+ * @param {HTMLElement} layer The layer the boxes are drawn in.
+ * @param {HTMLElement} panel The canvas that holds the layer.
+ * @returns {void}
+ */
+export function fitTagsOnResize(layer, panel) {
+  if (typeof ResizeObserver !== 'function') return;
+  let waiting = false;
+  new ResizeObserver(() => {
+    if (waiting) return;
+    waiting = true;
+    requestAnimationFrame(() => { waiting = false; if (layer.isConnected) fitTags(layer, panel); });
+  }).observe(layer);
+}
