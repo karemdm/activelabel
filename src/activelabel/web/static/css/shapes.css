@@ -5,7 +5,7 @@
    canvas. On a phone the shapes are read only, with a notice, and the tool column is hidden. */
 .annot-stage .canvas-layer { pointer-events: none; }
 .shape-box { position: absolute; box-sizing: border-box; border: calc(2px / var(--shape-zoom, 1)) solid var(--c); pointer-events: auto; cursor: move; outline: 0; }
-.shape-box.is-prediction { border-style: dashed; box-shadow: 0 0 0 calc(1px / var(--shape-zoom, 1)) rgb(0 0 0 / 0.75), inset 0 0 0 calc(1px / var(--shape-zoom, 1)) rgb(255 255 255 / 0.75); }   /* a dark line outside and a light one inside: the dashes read on a bright or a dark photo (#3193) */
+.shape-box.is-prediction { border-style: dashed; box-shadow: 0 0 0 calc(1px / var(--shape-zoom, 1)) color-mix(in srgb, var(--mark-ink) 75%, transparent), inset 0 0 0 calc(1px / var(--shape-zoom, 1)) color-mix(in srgb, var(--mark-edge) 75%, transparent); }   /* a dark line outside and a light one inside: the dashes read on a bright or a dark photo (#3193) */
 .shape-box.is-dim { opacity: 0.75; }   /* dimmed, still seen on a busy photo (#3193) */
 .shape-box.is-selected { border-width: calc(3px / var(--shape-zoom, 1)); box-shadow: 0 0 0 calc(1.5px / var(--shape-zoom, 1)) var(--mark-edge); }
 .shape-box:focus-visible { box-shadow: 0 0 0 calc(3px / var(--shape-zoom, 1)) var(--border-focus); outline: 2px solid transparent; outline-offset: 2px; }
@@ -13,6 +13,11 @@
 .shape-tag { position: absolute; left: -2px; bottom: 100%; padding: 0 var(--space-1); background: var(--c); color: var(--mark-ink); font-size: var(--text-xs); white-space: nowrap; transform: scale(calc(1 / var(--shape-zoom, 1))); transform-origin: 0 100%; pointer-events: none; }
 .names-off .shape-tag { display: none; }   /* names hidden with L (many boxes, #1957): the selected or pointed box keeps its name */
 .names-off .shape-box.is-selected > .shape-tag, .names-off .shape-box:hover > .shape-tag { display: block; }
+/* a name near the right edge is anchored to the right edge of its box; on a crowded image the names that would cover another fold into a tick, and the pointed one is shown whole above the rest (#3360, as in Continuous Learning) */
+.shape-tag.is-flip { left: auto; right: -2px; transform-origin: 100% 100%; }
+.shape-tag.is-tick { width: 6px; height: 6px; padding: 0; overflow: hidden; color: transparent; font-size: 0; outline: 1px solid var(--mark-edge); }
+.shape-box:hover > .shape-tag { z-index: 2; }
+.shape-box:hover > .shape-tag.is-tick { width: auto; height: auto; padding: 0 var(--space-1); overflow: visible; color: var(--mark-ink); font-size: var(--text-xs); outline: 0; }
 .shape-handle { position: absolute; width: 10px; height: 10px; box-sizing: border-box; background: var(--mark-edge); border: 1px solid var(--mark-ink); pointer-events: auto; transform: translate(-50%, -50%) scale(calc(1 / var(--shape-zoom, 1))); touch-action: none; }
 .shape-handle::before { content: ''; position: absolute; inset: -7px; }  /* a hit area of 24 px around the 10 px square (#2059) */
 .shape-handle.is-nw, .shape-handle.is-se { cursor: nwse-resize; }
