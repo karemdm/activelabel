@@ -100,3 +100,17 @@ test('fewer than two classes, and a failed read, say so', async () => {
   await tick();
   assert.match(block.node.textContent, /Could not read/);
 });
+
+test('#3226: a read that fails while the map is computed is not reported, and the block stays hidden', async () => {
+  let busy = true;
+  const block = classPairsBlock({ projectId: 3, onPair: () => {}, busy: () => busy });
+  await withAnswer({ code: 'x', detail: 'boom' }, () => block.load(), 500);
+  await tick();
+  assert.equal(block.node.hidden, true);
+  assert.doesNotMatch(block.node.textContent, /Could not read/);
+  busy = false;   // the same failure with no computation is a real one
+  await withAnswer({ code: 'x', detail: 'boom' }, () => block.load(), 500);
+  await tick();
+  assert.equal(block.node.hidden, false);
+  assert.match(block.node.textContent, /Could not read/);
+});

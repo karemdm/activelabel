@@ -178,7 +178,7 @@ function buildBlocks(state) {
     onOpen: (image) => openLightbox(state.projectId, [image], 0),
     onMap: (info) => takeMap(state, info),
   });
-  state.pairs = classPairsBlock({ projectId: state.projectId, onPair: (pair) => showSimilar(state, { pair }, 'map') });
+  state.pairs = classPairsBlock({ projectId: state.projectId, busy: () => state.sim.busy(), onPair: (pair) => showSimilar(state, { pair }, 'map') });
 }
 
 /**

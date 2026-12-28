@@ -64,6 +64,7 @@ export function borderChip(pair, onClear) {
  * @typedef {object} ClassPairsPage
  * @property {number} projectId The project.
  * @property {(pair: any) => void} onPair Shows the border images of a pair in the grid.
+ * @property {() => boolean} [busy] Whether the map is being computed: a read that fails then is not a failure to report (#3226).
  */
 
 /**
@@ -95,7 +96,7 @@ async function load(state) {
   } catch (err) {
     state.answer = null;
     state.failed = true;
-    if (err.status !== 404) toastError(err);
+    if (err.status !== 404 && failedNow(state)) toastError(err);
   }
   draw(state);
 }
@@ -143,10 +144,20 @@ function pairsTable(page, pairs) {
     el('tbody', null, ...pairs.map((p) => pairRow(page, p)))));
 }
 
+/**
+ * Whether the failure of the last read is to be shown: not while the map is being computed, when the files of the
+ * map are being written and the pairs cannot be read yet (#3226).
+ * @param {ClassPairsState} state
+ * @returns {boolean} True for a failure outside a computation.
+ */
+function failedNow(state) {
+  return state.failed && !(state.page.busy && state.page.busy());
+}
+
 /** @param {ClassPairsState} state */
 function body(state) {
   const answer = state.answer;
-  if (!answer) return state.failed ? [el('p', { class: 'muted' }, t('cpair.failed'))] : [];
+  if (!answer) return failedNow(state) ? [el('p', { class: 'muted' }, t('cpair.failed'))] : [];
   if (!answer.ready) return [];   // the block is hidden
   if (answer.classes < 2) return [el('p', { class: 'hint' }, t('cpair.none', { images: num(answer.images) }))];
   if (!answer.pairs.length) return [el('p', { class: 'hint' }, t('cpair.no_confusion'))];
@@ -155,7 +166,7 @@ function body(state) {
 
 /** @param {ClassPairsState} state */
 function draw(state) {
-  state.node.hidden = !state.failed && !(state.answer && state.answer.ready);   // no map yet: nothing to explain
+  state.node.hidden = !failedNow(state) && !(state.answer && state.answer.ready);   // no map yet: nothing to explain
   fill(state.node,
     el('h2', { id: 'h-cpair' }, t('cpair.title')),
     el('p', { class: 'muted' }, t('cpair.intro')),
