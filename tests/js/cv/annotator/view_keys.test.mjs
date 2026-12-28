@@ -11,7 +11,7 @@ const { createHotkeys } = await import('../../../../src/activelabel/web/static/j
 const v = await import('../../../../src/activelabel/web/static/js/cv/annotator/view_keys.js');
 
 setMessages({
-  'annotator.key_space': 'Space (hold)', 'annotator.key_pan': 'Drag the image', 'annotator.key_hide': 'Hide the shapes', 'annotator.key_fill': 'Fill',
+  'annotator.key_space': 'Space (hold)', 'annotator.key_pan': 'Drag the image, with any tool', 'annotator.key_pan_image': 'Drag the image', 'annotator.key_hide': 'Hide the shapes', 'annotator.key_fill': 'Fill',
   'annotator.key_tab': 'Next shape', 'annotator.key_tool_back': 'Back to Select', 'annotator.shapes_hidden': 'Shapes hidden', 'annotator.shapes_shown': 'Shapes shown',
   'annotator.fill_on': 'Fill on', 'annotator.fill_off': 'Fill off',
 }, 'en');
@@ -147,6 +147,7 @@ test('#1662: without shapes (classification) only Space is offered, and the help
   const canvas = canvasWithShapes();
   const { keys, stop } = mount({ canvas, task: 'classification' });
   assert.deepEqual(keys.list().map((k) => [k.id, k.label]), [['annotator.pan', 'Space (hold)']]);
+  assert.equal(keys.list()[0].description, 'Drag the image', 'no tool to name in classification');
   assert.equal(send('keydown', { code: 'KeyH', key: 'h' }).defaultPrevented, false);
   stop();
 });

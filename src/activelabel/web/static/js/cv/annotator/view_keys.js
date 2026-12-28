@@ -176,7 +176,7 @@ export function createViewKeys(o) {
   doc.addEventListener('keyup', up);
   doc.defaultView?.addEventListener('blur', blur);
   const bindings = [
-    { id: 'annotator.pan', codes: ['Space'], label: 'Space', listLabel: () => t('annotator.key_space'), description: () => t('annotator.key_pan'), handler: () => setPan(s, true) },
+    { id: 'annotator.pan', codes: ['Space'], label: 'Space', listLabel: () => t('annotator.key_space'), description: () => t(s.shapes ? 'annotator.key_pan' : 'annotator.key_pan_image'), handler: () => setPan(s, true) },   // no tool to name in classification
     ...shapeKeys(s),
   ];
   return {

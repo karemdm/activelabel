@@ -19,6 +19,7 @@ const { initAnnotator, scopeName, suggestionAt, ADVANCE_KEY, NAMES_KEY } = await
 setMessages({
   'annotator.state_class_is': 'Annotated as', 'annotator.state_class_none': 'No class yet. Pick one.', 'annotator.state_class_pick': 'Pick the class to confirm',
   'tasks.job_name': 'Job {n}',
+  'annotator.end_todo_one': 'End of this list. {n} image is still not annotated.', 'annotator.end_todo_other': 'End of this list. {n} images are still not annotated.', 'annotator.end_done': 'Every image is annotated. Good work.', 'annotator.end_show_todo': 'Show the not annotated images', 'review.end_back': 'Back',
   'annotator.scope_all': 'All images', 'annotator.scope_ids_one': '{n} selected image', 'annotator.scope_ids_other': '{n} selected images', 'annotator.scope_task': 'Task {n}', 'annotator.scope_job': 'Job {n}', 'annotator.done_one': '{n} labeled', 'annotator.done_other': '{n} labeled',
   'annotator.save_saved': 'Saved', 'annotator.only_types': 'Classification, detection, polygon and keypoints only.', 'annotator.only_regression': 'Set the values in Images.', 'annotator.open_images': 'Open Images', 'annotator.empty': 'This queue has no images.', 'annotator.conflict': 'Changed elsewhere.', 'annotator.conflict_named': '{name} changed elsewhere and was not saved.',
   'shapes.point_next': 'Place {name} ({n} of {total})', 'kpedit.point_n': 'Point {n}', 'shapes.poly_vertex': 'Vertex {n} of {total}', 'shapes.poly_start': 'Start a {label}',
@@ -593,16 +594,30 @@ test('#3089: a chip pressed is the part of the queue the screen goes through: th
   press('ArrowRight');
   await settle();
   assert.match(location.search, /image=d/, 'the end of the chip is the end');
+  const end = root.querySelector('.annot-end');
+  assert.equal(end.hidden, false, '#3410: and the screen says so');
+  assert.match(end.textContent, /End of this list\. 2 images are still not annotated\./);
   press('Home', { key: 'Home' });
   await settle();
   assert.match(location.search, /image=b/);
+  assert.equal(end.hidden, true, 'another image hides the end');
   press('Digit1');
   await settle();
   assert.match(location.search, /image=d/, 'the next image after a class is the next one still to annotate');
   assert.equal(pos(root), '1/ 1');
+  assert.equal(end.hidden, true);
+  press('Digit1');
+  await settle();
+  assert.equal(end.hidden, false, '#3410: the last image of the chip annotated ends the list');
+  assert.match(end.textContent, /Every image is annotated\. Good work\.Back/);
   root.querySelector('[data-chip="todo"]').click();   // pressed again: every image
   await settle();
   assert.equal(pos(root), '4/ 4');
+  assert.equal(end.hidden, true);
+  root.querySelector('[data-chip="todo"]').click();   // a chip with no image left
+  await settle();
+  assert.equal(end.hidden, false, '#3410: an empty chip says so over the image');
+  assert.match(end.textContent, /Every image is annotated\./);
   screen.keys.destroy();
   screen.view.destroy();
 });

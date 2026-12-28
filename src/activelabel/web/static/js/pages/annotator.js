@@ -44,6 +44,7 @@ import { createPointEditor } from '../cv/annotator/shapes/point_editor.js';
 import { reviewPath, withMode } from '../cv/annotator/review_queue.js';
 import { classState, completeButton, imageState, stateStrip } from '../cv/annotator/annotator_complete.js';
 import { chipRow, keepFilter, startFilter } from '../cv/annotator/annotator_chips.js';
+import { endNote } from '../cv/annotator/annotator_end.js';
 import { createPolygonEditor } from '../cv/annotator/shapes/polygon_editor.js';
 import { imageFileUrl, imageThumbUrl } from '../cv/common/image_urls.js';
 import { isPrediction } from '../cv/common/labels.js';
@@ -171,7 +172,8 @@ function build(root, project, queue, scope, back) {
   a.announce = el('p', { class: 'sr-only', role: 'status', 'aria-live': 'polite' });
   a.state = stateStrip({ classification: !a.shapes });   // not live: the announcement of the image says its class (#2061); a class picked is the label, so no Mark as complete
   a.complete = a.shapes ? completeButton(() => complete(a)) : null;
-  const stage = stageSection({ head: [a.meta, a.tune?.badge ?? null], strip: a.state.element, rail: a.tools?.element, canvas: [a.canvas.element, a.tune?.element ?? null, a.announce, a.shapes?.notice ?? null], hint: a.shapes?.status ?? null, bar: [a.float.element, a.complete?.element ?? null] });
+  a.end = endNote({ back, onTodo: () => showTodo(a) });   // the end of the list says what is left, as Continuous Learning
+  const stage = stageSection({ head: [a.meta, a.tune?.badge ?? null], strip: a.state.element, rail: a.tools?.element, canvas: [a.canvas.element, a.tune?.element ?? null, a.announce, a.shapes?.notice ?? null, a.end.element], hint: a.shapes?.status ?? null, bar: [a.float.element, a.complete?.element ?? null] });
   const body = el('div', { class: 'annot-body' });   // the <main> is the page of the shell
   a.splitter = createSplitter({ layout: body });
   fill(body, a.queue.element, stage, a.splitter.element, a.panel.element);
@@ -288,6 +290,7 @@ function complete(a) {
   if (next >= 0) { go(a, next); return; }
   drawShapes(a);
   drawQueue(a);
+  if (a.advance) showEnd(a);
 }
 
 /** A row of the Shapes tab chosen: a shape hidden from the tab comes back, since a selected shape is always on screen. */
@@ -396,9 +399,11 @@ async function refreshPending(a) {
 function setFilter(a, filter) {
   a.filter = filter === a.filter && filter !== 'all' ? 'all' : filter;
   history.replaceState(null, '', keepFilter(location.href, a.filter));
+  a.end.hide();   // another list: the end of the last one no longer holds
   const kept = rows(a);
   if (kept.length && !kept.includes(a.at)) go(a, kept[0]);   // the chip is the part of the queue the screen goes through (#3089)
   else drawQueue(a);
+  if (!kept.length) showEnd(a);   // an empty chip: say so over the image, with the next step (#3410)
 }
 
 /**
@@ -483,6 +488,7 @@ function drawQueue(a) {
 async function go(a, at) {
   a.at = stepTo(at, 0, a.items.length);
   const item = a.items[a.at];
+  a.end.hide();
   a.canvas.show({ thumb: imageThumbUrl(a.project.id, item.id), src: imageFileUrl(a.project.id, item.id), alt: item.name, width: item.width, height: item.height });
   const next = a.items[a.at + 1];
   if (next) a.canvas.preload(imageFileUrl(a.project.id, next.id));
@@ -508,7 +514,8 @@ async function go(a, at) {
 async function goBy(a, where) {
   if (where === 'last') await a.rest;   // the last image of the queue is known once every page is read
   const to = a.filter === 'all' ? placeFor(where, a.at, a.items.length) : rowFor(rows(a), a.at, where);
-  if (to >= 0) go(a, to);
+  if (to >= 0 && to !== a.at) go(a, to);
+  else if (where === 'next') showEnd(a);   // → on the last image of the list says it ended
 }
 
 /** Goes to a place of the queue typed in the floating bar; a place past the pages read so far waits for them. */
@@ -545,6 +552,34 @@ function pick(a, name) {
   if (next >= 0) { go(a, next); return; }   // the next image says itself
   a.announce.textContent = t('annotator.announce_class', { name });
   drawQueue(a);
+  if (a.advance) showEnd(a);
+}
+
+/**
+ * What is left in the whole queue: the images not annotated, and the images whose suggestions wait (as the chips count them).
+ * @param {any} a The state of the screen.
+ * @returns {{todo: number, review: number}} The counts.
+ */
+function leftNow(a) {
+  const { done, suggested } = queueCounts(a.items);
+  const review = a.pending ?? suggested;
+  return { todo: Math.max(0, (a.total ?? a.items.length) - done - review), review };
+}
+
+/** Says that the list ended, over the image, with the next step (#3410); not while pages of the queue are still being read. */
+function showEnd(a) {
+  if (a.items.length < (a.total ?? a.items.length)) return;
+  a.end.show(leftNow(a), withMode(location.href, true));
+}
+
+/** The images still not annotated, from the end of the list: the chip "Not annotated" pressed, on its first image. */
+async function showTodo(a) {
+  await a.rest;   // a not annotated image may be on a page still being read
+  a.filter = 'todo';
+  history.replaceState(null, '', keepFilter(location.href, a.filter));
+  const kept = rows(a);
+  if (kept.length) go(a, kept[0]);
+  else { a.end.hide(); drawQueue(a); }
 }
 
 /** Keeps what the server saved in the queue (the progress follows it). */
