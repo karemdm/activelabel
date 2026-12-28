@@ -8,6 +8,7 @@ import { CLASS_GOAL, classBars, classesUnderGoal } from './class_bars.js';
 import { taskName } from '../common/names.js';
 import { nextImagesBlock } from './next_images.js';
 import { preannotateBlock } from './preannotate.js';
+import { SUMMARY_TASKS, labelsPanel, taskImages, tasksSummary } from './summary_tasks.js';
 import { importCount, modeChooser, modeSummary, replaceImpact } from './import_modes.js';
 import { targetMapBlock } from './target_map.js';
 import { classMapBlock, foundChips } from './class_map.js';
@@ -495,6 +496,7 @@ async function loadGt(view) {
   loadBackups(view);
   /** @type {any} */
   let data;
+  const reading = readTasks(view);
   try {
     data = await api('GET', `/projects/${view.projectId}/annotations`);
   } catch (err) {
@@ -520,6 +522,7 @@ async function loadGt(view) {
       way('files', 'files', !waitingNote), withoutCvat(view) ? null : way('cvat', 'cvat'), way('fiftyone', 'fiftyone'), way('preannotate', 'model')));
     return;
   }
+  const tasks = await reading;
   const tile = (label, value, extra = '', open = null) => el('div', { class: `stat-tile${extra}${open ? ' is-link' : ''}` },
     el('dd', null, open ? el('button', { type: 'button', class: 'stat-link', 'aria-label': t('ann.tile_review_open', { n: num(value) }), onclick: open }, num(value)) : num(value)),
     el('dt', null, label));
@@ -531,9 +534,41 @@ async function loadGt(view) {
     goalLine(view, data),
     emptyImages ? el('p', { class: 'muted', id: 'ann-no-objects' }, tn('ann.images_no_objects', emptyImages)) : null,   /* the annotated images count as the header and the Overview do (#3015) */
     waitingNote,
-    classes.length ? classBars(classes, t('ann.classes_title'), (name) => classColour(view.ctx.project, name).color) : el('span'),
+    tasksBlock(view, tasks),
+    el('div', { class: 'sum-split' },
+      classes.length ? classBars(classes, t('ann.classes_title'), (name) => classColour(view.ctx.project, name).color) : el('span'),
+      labelsPanel({ person: images + emptyImages, review: waitingReview, total: tasks ? taskImages(tasks) : null }, waitingReview ? review : null)),
     attributeBars(view, data.attribute_counts || {}),
     waitingReview ? null : nextStep(t('step.datasets'), () => view.page.showTab('datasets', true)));
+}
+/**
+ * Reads the first page of the tasks for the summary (#3318); a failure only leaves the table out.
+ * @param {AnnotationsView} view
+ * @returns {Promise<{tasks: object[], total: number}|null>} The tasks, or null when they could not be read.
+ */
+async function readTasks(view) {
+  try {
+    const page = await api('GET', `/projects/${view.projectId}/tasks?limit=${SUMMARY_TASKS}&remote_state=false&jobs=false`);
+    return page && Array.isArray(page.tasks) ? { tasks: page.tasks, total: page.total || page.tasks.length } : null;
+  } catch {
+    return null;
+  }
+}
+/**
+ * The table of the tasks of the summary, with the links to their images and to the list of every task.
+ * @param {AnnotationsView} view
+ * @param {{tasks: object[], total: number}|null} page The tasks read, or null when they could not be read.
+ * @returns {HTMLElement|null} The block, or null without tasks.
+ */
+function tasksBlock(view, page) {
+  if (!page) return null;
+  const project = view.ctx.project;
+  return tasksSummary(page, {
+    projectId: view.projectId,
+    canAnnotate: Boolean(project && ANNOTATOR_TYPES.includes(project.task)),
+    showTask: (taskId) => { view.ctx.panels.images.showTask(taskId); view.page.showTab('images', true); },
+    showAll: () => { view.ctx.subtabs?.images?.select?.('tasks'); view.page.showTab('images', true); },
+  });
 }
 /**
  * The line of the classes with fewer images than the goal, with the link that shows their images (#3224).

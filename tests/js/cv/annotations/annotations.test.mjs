@@ -823,3 +823,33 @@ test('#3224: no goal line when every class reached the goal, and none in a regre
     panel.node.remove();
   });
 });
+
+test('#3318: the summary reads the tasks: their table, then the classes beside the Labels panel', async () => {
+  const urls = [];
+  const tasks = { tasks: [{ id: 1, name: 'Task 1', active: 3, annotated: 2, waiting: 1, job_count: 1 }], total: 1 };
+  await withFetch((url) => {
+    urls.push(url);
+    if (url.endsWith('/annotations')) return { ...summaryOf({}), images_preannotated: 1 };
+    return url.includes('/tasks?') ? tasks : {};
+  }, async () => {
+    const panel = await mountPanel();
+    assert.ok(urls.some((u) => /\/projects\/1\/tasks\?limit=50&remote_state=false&jobs=false$/.test(u)), 'a cheap read: no CVAT state, no jobs');
+    const box = panel.node.querySelector('.gt-box');
+    assert.equal(box.querySelectorAll('#ann-sum-tasks tbody tr').length, 1);
+    const split = box.querySelector('.sum-split');
+    assert.ok(split.querySelector('.class-bars') && split.querySelector('#ann-sum-labels'), 'classes and labels side by side');
+    const rows = Object.fromEntries([...split.querySelectorAll('.labels-row')].map((r) => [r.dataset.kind, r.querySelector('dd').textContent]));
+    assert.deepEqual(rows, { person: '2', review: '1', todo: '0' });
+    panel.node.remove();
+  });
+});
+
+test('#3318: tasks that cannot be read only leave the table out', async () => {
+  await withFetch((url) => (url.endsWith('/annotations') ? summaryOf({}) : {}), async () => {
+    const panel = await mountPanel();
+    assert.equal(panel.node.querySelector('#ann-sum-tasks'), null);
+    assert.ok(panel.node.querySelector('#ann-sum-labels'));
+    assert.equal(panel.node.querySelector('#ann-sum-labels [data-kind=todo]'), null, 'no "To annotate" from an unknown total');
+    panel.node.remove();
+  });
+});
