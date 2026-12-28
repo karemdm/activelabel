@@ -362,7 +362,8 @@ def test_the_weights_are_downloaded_once_per_model_and_the_phase_says_so(setup, 
     assert weights_cache.has_model(tmp_path / "ws", embedding_models.DEFAULT)
     started = [p for p in phases if p[0] in ("weights", "embedding")]
     assert started[0] == ("weights", 0)  # the first map downloads, and counts no image yet
-    assert ("weights", 0) not in started[1:] and ("embedding", 0) in started[1:]  # the second only reads
+    assert ("weights", 0) not in started[1:]  # the second only reads, knowing its 9 images (#3403)
+    assert ("embedding", 9) in started[1:]
     queued = similarity_job.start(runner, state.project(1), state.store.dir(1))
     assert (queued["done"], queued["total"]) == (0, 0)  # the queue shows no count of the previous map
     wait_for(finished(state))

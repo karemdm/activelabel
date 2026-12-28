@@ -263,8 +263,13 @@ def run(
         tmp = Path(tempfile.mkdtemp(prefix=weights_cache.SIMILARITY_PREFIX, dir=runner.tmp_root))
         workspace = weights_cache.workspace_of(tmp)
         cached = weights_cache.has_model(workspace, model)
-        # the count comes with the worker's first progress: until then it loads the network (and its weights)
-        store.update(phase="embedding" if cached else "weights", message="", total=0, done=0)
+        # The worker loads the network (and its weights) before its first progress. With the weights cached,
+        # the count of images is known now and shows at once ("0 of 12"), not a line with no number for half a
+        # minute (#3403). Weights to download: ``done`` and ``total`` are the bytes of the download.
+        phase = "embedding" if cached else "weights"
+        store.update(phase=phase, message="", total=len(items) if cached else 0, done=0)
+        if cached:
+            progress.update(done=0, total=len(items))
         events = _Events(store, progress)
         spec = {"items": items, "backbone": model, "device": device, "output": str(tmp / "out")}
         watch = _watch_download(store, workspace, model, cached)
