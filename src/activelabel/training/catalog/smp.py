@@ -21,8 +21,8 @@ SMP_DECODERS = (
 SMP_ENCODERS = (("resnet34", "ResNet-34"), ("resnet50", "ResNet-50"), ("mobilenet_v2", "MobileNetV2"))
 SMP_SEGFORMER_ENCODERS = (("mit_b0", "MiT-B0"), ("mit_b1", "MiT-B1"), ("mit_b2", "MiT-B2"))
 #: What a run downloads for an smp model is its encoder's ImageNet weights (the decoder starts from random
-#: weights), so the file size is the encoder's, in MiB. ``params_m`` stays empty: it would be the parameters
-#: of the whole network, which smp does not publish.
+#: weights), so the file size is the encoder's, in MiB (the catalog turns them into MB). ``params_m`` stays
+#: empty: it would be the parameters of the whole network, which smp does not publish.
 #: ResNet-34, ResNet-50 and MobileNetV2: the file sizes the torchvision model tables give for the ImageNet
 #: checkpoints smp loads (https://pytorch.org/vision/stable/models.html).
 #: MiT-B0/B1/B2: no file size is published; four bytes per parameter on the encoder parameters of Table 6 of

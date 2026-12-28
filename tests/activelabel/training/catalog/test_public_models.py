@@ -159,7 +159,7 @@ def test_public_model_has_no_export_or_download_and_can_leave_the_catalogue(det,
     start = client.post(
         "/api/projects/2/preannotations", json={"model": 1, "task": task, "options": {"confidence": 0.3}}
     )
-    assert start.status_code == 400 and "catalogue" in start.json()["detail"]
+    assert start.status_code == 400 and "catalog" in start.json()["detail"]
 
 
 def test_confidence_is_checked_as_stored_and_model_delete_waits(det):
@@ -337,7 +337,7 @@ def test_yolo_world_left_the_catalogue_and_its_old_pre_annotations_still_open(de
     labels = next(iter(load_annotations(folder).images.values()))
     assert [(lb.label, lb.model) for lb in labels] == [("car", "m1")]
     start = client.post("/api/projects/2/preannotations", json={"model": 1, "task": task})
-    assert start.status_code == 400 and "catalogue" in start.json()["detail"]
+    assert start.status_code == 400 and "catalog" in start.json()["detail"]
 
 
 FAKE_CLS_PREDICT = textwrap.dedent(

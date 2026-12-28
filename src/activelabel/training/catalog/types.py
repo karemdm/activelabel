@@ -197,8 +197,9 @@ class ModelSpec:
         variant: size or variant inside the architecture (``50``, ``n``...); empty when it has only one.
         experimental: offered, but not as reliable as the others (the dialog says so).
         params_m: parameters of the network, in millions (``None`` when not known).
-        file_mb: size of the pretrained weights file in MiB, when published (``None``: estimated from the
-            parameters, four bytes each).
+        file_mb: size of the pretrained weights file as the publisher states it, in MiB (``None``: estimated
+            from the parameters, four bytes each); ``as_dict`` turns it into MB (10^6 bytes, as the screen
+            says it).
         builder: the name the library builds it by, when it differs from ``id`` (two families have a
             network of the same name: torchvision's EfficientNet-B0 is ``tv_efficientnet_b0`` here).
         multiples: what a common parameter must be a multiple of for this model (``{"image_size": 32}``).
@@ -329,11 +330,12 @@ class ModelSpec:
         """The size of the weights file: the published one, else float32 weights (four bytes per parameter).
 
         Returns:
-            Size in MiB, or ``None`` when neither the file size nor the parameters are known.
+            Size in MB (10^6 bytes, as every size on the screen), or ``None`` when neither the file size nor
+            the parameters are known.
         """
         if self.file_mb is not None:
-            return round(self.file_mb, 1)
-        return None if self.params_m is None else round(self.params_m * 4 * 1e6 / 2**20, 1)
+            return round(self.file_mb * 2**20 / 1e6, 1)
+        return None if self.params_m is None else round(self.params_m * 4, 1)
 
 
 COMMON_PARAMS: tuple[ParamSpec, ...] = (

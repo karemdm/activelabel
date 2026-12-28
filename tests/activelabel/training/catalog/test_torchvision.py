@@ -67,7 +67,7 @@ def test_the_catalogue_describes_architecture_variant_and_size_of_each_model():
         assert data["arch"] and isinstance(data["variant"], str) and data["experimental"] is False
     resnet = get_model("resnet50").as_dict()
     assert (resnet["arch"], resnet["variant"], resnet["params_m"]) == ("ResNet", "50", 25.6)
-    assert resnet["file_mb"] == pytest.approx(25.6 * 4e6 / 2**20, abs=0.1)
+    assert resnet["file_mb"] == pytest.approx(25.6 * 4, abs=0.1)
     assert get_model("maskrcnn_resnet50_fpn").as_dict()["arch"] == "Mask R-CNN"
 
 
