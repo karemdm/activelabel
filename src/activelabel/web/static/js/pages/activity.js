@@ -168,10 +168,11 @@ function projectPicker(s) {
   });
 }
 
-/** The project of the address, named on the picker (a project that is gone leaves the filter as it was typed). */
+/** The project of the address, named on the picker; a project that is gone keeps the filter and shows its number. */
 async function nameProject(s) {
   if (!s.filters.project) return;
-  try { s.picked = await api('GET', `/projects/${s.filters.project}`); s.picker.setValue(s.picked); } catch { /* the address keeps the id */ }
+  try { s.picked = await api('GET', `/projects/${s.filters.project}`); } catch { s.picked = { id: Number(s.filters.project), name: `#${s.filters.project}` }; }
+  s.picker.setValue(s.picked);
 }
 
 /**
