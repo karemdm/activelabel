@@ -331,6 +331,62 @@ def _declare_attributes(dataset: fo.Dataset, task: Task, attributes: list[Attrib
     dataset.info = {**(dataset.info or {}), ATTRIBUTES_INFO: wanted}
 
 
+#: A ring with more vertices than this is thinned before it is sent to the App (#3328).
+DENSE_RING = 40
+#: How far (of the image side) a thinned ring may leave the drawn outline: about 1 px on a 640 px image.
+RING_TOLERANCE = 0.0015
+
+
+def _distance(point: Any, start: Any, end: Any) -> float:
+    """Distance of ``point`` to the segment ``start``-``end`` (the points are ``(x, y)``).
+
+    Args:
+        point: the point.
+        start: first end of the segment.
+        end: second end of the segment.
+
+    Returns:
+        The distance, in the units of the points.
+    """
+    (px, py), (ax, ay), (bx, by) = point, start, end
+    dx, dy = bx - ax, by - ay
+    length = dx * dx + dy * dy
+    along = 0.0 if length == 0 else max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / length))
+    return float(((px - (ax + along * dx)) ** 2 + (py - (ay + along * dy)) ** 2) ** 0.5)
+
+
+def thin_ring(ring: list[Any], tolerance: float = RING_TOLERANCE) -> list[Any]:
+    """The ring without the vertices that lie within ``tolerance`` of the outline of the others.
+
+    The App's polygon editor takes a click near two vertices that sit a pixel apart for a new point instead of
+    a drag of one of them (#3328), and a traced outline has dozens of them per person. Douglas-Peucker; a ring
+    of up to ``DENSE_RING`` vertices is left as it is, and the result has at least 3 vertices.
+
+    Args:
+        ring: the vertices ``(x, y)`` in 0-1.
+        tolerance: how far the thinned outline may be from the drawn one.
+
+    Returns:
+        The vertices kept, in order.
+    """
+    if len(ring) <= DENSE_RING:
+        return ring
+    keep = {0, len(ring) - 1}
+    pending = [(0, len(ring) - 1)]
+    while pending:
+        first, last = pending.pop()
+        far, at = 0.0, -1
+        for i in range(first + 1, last):
+            d = _distance(ring[i], ring[first], ring[last])
+            if d > far:
+                far, at = d, i
+        if at >= 0 and far > tolerance:
+            keep.add(at)
+            pending += [(first, at), (at, last)]
+    thinned = [ring[i] for i in sorted(keep)]
+    return thinned if len(thinned) >= 3 else ring
+
+
 def _visibility(point: list[float]) -> int:
     """Visibility of a keypoint: its third value, or 2 (visible) for a point written as ``[x, y]``.
 
@@ -411,7 +467,7 @@ def _ground_truth(task: Task, labels: list[Label]) -> Any:
         polylines = [
             fo.Polyline(
                 label=lb.label,
-                points=[[tuple(p) for p in ring] for ring in [*lb.polygons, *(lb.holes or [])]],
+                points=[thin_ring([tuple(p) for p in ring]) for ring in [*lb.polygons, *(lb.holes or [])]],
                 closed=True,
                 filled=True,
                 index=lb.track,

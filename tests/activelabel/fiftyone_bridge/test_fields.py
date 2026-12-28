@@ -1,5 +1,7 @@
 """fields"""
 
+import math
+
 import fiftyone as fo
 import pytest
 from fiftyone_cases import _sample, attribute_project, build, values
@@ -389,3 +391,21 @@ def test_an_attribute_whose_type_changed_is_declared_again_and_a_removed_one_goe
     dataset = push.sync_dataset(project, manifest, None)
     assert dataset.info[fields.ATTRIBUTES_INFO] == {}
     assert not dataset.has_field("ground_truth.detections.note")
+
+
+def test_a_dense_ring_is_thinned_before_the_app_gets_it(tmp_path, project):
+    """#3328: vertices a pixel apart make a click on a vertex add a point instead of moving it."""
+    circle = [
+        (0.5 + 0.3 * math.cos(2 * math.pi * k / 400), 0.5 + 0.3 * math.sin(2 * math.pi * k / 400))
+        for k in range(400)
+    ]
+    thin = fields.thin_ring(circle)
+    assert 3 <= len(thin) < 100
+    assert (
+        max(min(fields._distance(p, a, b) for a, b in zip(thin, thin[1:], strict=False)) for p in circle)
+        <= fields.RING_TOLERANCE * 1.01
+    )
+    square = [(0.1, 0.1), (0.9, 0.1), (0.9, 0.9), (0.1, 0.9)]
+    assert fields.thin_ring(square) == square  # a hand-drawn ring is left as it is
+    line = [(k / 100, 0.5) for k in range(100)]
+    assert len(fields.thin_ring(line)) >= 3  # never fewer than a polygon needs
