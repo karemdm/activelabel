@@ -419,7 +419,21 @@ function resultsBlock(d, r) {
   return el('section', { class: 'tr-section', 'aria-labelledby': 'trd-results' },
     el('h3', { id: 'trd-results', class: 'section-title' }, t('tr.results')),
     res.best_epoch != null ? el('p', { class: 'muted' }, t('tr.best_summary', { best: res.best_epoch, n: res.epochs_run != null ? res.epochs_run : res.best_epoch }), res.stopped_early ? ` ${t('tr.stopped_early')}` : '') : null,
+    d.part === 'val' ? curveNote(res) : null,
     pick, partResults(res[d.part], res.selection));
+}
+
+/**
+ * The note that says why the mAP of the Results is not the one of the curve at the best epoch (#3266): the Results are
+ * scored by the evaluation every family shares (COCO), the curve by the validation of the training.
+ *
+ * @param {any} res The results of the run.
+ * @returns {HTMLElement|null} The note, or null when the results carry no second set of numbers.
+ */
+function curveNote(res) {
+  const own = res.map_source === 'coco' && res.val && res.val.ultralytics;
+  if (!own || typeof own.map50_95 !== 'number') return null;
+  return el('p', { class: 'muted', 'data-testid': 'trd-curve-note' }, t('tr.curve_note', { map50: fmtMetric(own.map50), map5095: fmtMetric(own.map50_95) }));
 }
 
 /**

@@ -1999,6 +1999,7 @@
   "tr.best_epoch_n": "melhor epoch {n}",
   "tr.results": "Resultados",
   "tr.best_summary": "Melhor epoch: {best}. Epochs executados: {n}.",
+  "tr.curve_note": "Os Resultados usam a avaliação que todas as famílias de modelo compartilham (COCO). A curva mostra a validação feita durante o treino, por isso a melhor epoch marca mAP50 {map50} e mAP50-95 {map5095}: os mesmos pesos, outra forma de pontuar.",
   "tr.stopped_early": "Parou antes do fim.",
   "tr.confusion": "Matriz de confusão",
   "tr.confusion_help": "As linhas são a classe real; as colunas, a prevista.",
