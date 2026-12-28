@@ -4849,6 +4849,7 @@
   "activity.col_status": "Status",
   "activity.col_project": "Project",
   "activity.col_open": "Open",
+  "activity.details_log": "Details and log",
   "activity.open_result": "View in project",
   "activity.col_duration": "Duration",
   "activity.col_when": "When",
