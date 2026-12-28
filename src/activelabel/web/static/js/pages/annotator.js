@@ -156,8 +156,9 @@ function build(root, project, queue, scope, back) {
   else if (project.task === 'segmentation') addPolygons(a);
   else addTools(a, []);   // classification: no drawing tool, the column keeps the queue and the view adjustments, as in Continuous Learning
   a.picker = createClassPicker({ classes: project.classes, counts: classCounts(items), colors: project.class_colors, recent: readRecent(String(project.id)), dark: true, onPick: (name) => pick(a, name) });
-  a.top = topBar({ project: project.name, projectId: project.id, scope, scopeName, onScope: (next) => switchScope(a, next), compare: `/projects/${project.id}#annotations`, onHelp: () => openHelp(a), onRetry: () => a.session.retry(), menu: () => [...neighbourItems({ projectId: project.id, task: project.task, scope: () => a.scope, onDone: () => suggested(a) }), ...fiftyoneItems({ projectId: project.id, task: project.task, imageId: () => a.items[a.at]?.id ?? null })] });
+  a.top = topBar({ project: project.name, projectId: project.id, scope, scopeName, onScope: (next) => switchScope(a, next), compare: `/projects/${project.id}#annotations`, onHelp: () => openHelp(a), onRetry: () => a.session.retry(), menu: () => [...neighbourItems({ projectId: project.id, task: project.task, scope: () => a.scope, onDone: () => suggested(a), waiting: () => (a.items ? todoCount(a) : null), mapped: () => a.mapped ?? null }), ...fiftyoneItems({ projectId: project.id, task: project.task, imageId: () => a.items[a.at]?.id ?? null })] });
   showShell(project, back);
+  if (project.task === 'classification') void readMapped(a, project.id);
   a.chips = chipRow({ label: t('annotator.status'), onFilter: (f) => setFilter(a, f) });
   a.top.element.append(a.chips.element);
   a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at) });
@@ -477,20 +478,44 @@ function placeNow(a) {
 }
 
 /**
+ * The images of the queue with no annotation and no suggestion waiting for review: the count of "Not annotated".
+ * @param {any} a The annotator state.
+ * @returns {number} The count.
+ */
+function todoCount(a) {
+  const { done, suggested } = queueCounts(a.items);
+  return Math.max(0, (a.total ?? a.items.length) - done - (a.pending ?? suggested));   // the images that wait for review are in "Review" (#2921)
+}
+
+/**
+ * Reads once whether the project has a similarity map, for "Suggest by neighbors" (#3422); a failure leaves it unknown.
+ * @param {any} a The annotator state.
+ * @param {number} projectId The project.
+ */
+async function readMapped(a, projectId) {
+  try {
+    const state = await api('GET', `/projects/${projectId}/curation/similarity?points=0`);
+    a.mapped = Boolean(state?.points_count);
+  } catch { a.mapped = null; }
+  a.top?.refreshMore();
+}
+
+/**
  * Draws the status chips, as Continuous Learning: Not annotated · Review · Annotated, then All, No objects and, once
  * the curation checks flagged some image, Problems, each with its count.
  */
 function drawChips(a) {
-  const { done, empty, issues, suggested } = queueCounts(a.items);
+  const { done, empty, issues } = queueCounts(a.items);
   const total = a.total ?? a.items.length;
   const chip = (/** @type {string} */ id, /** @type {number} */ count) => ({ id, text: t(`annotator.filter_${id}`), count, pressed: a.filter === id });
   a.chips.update([
-    [chip('todo', Math.max(0, total - done - (a.pending ?? suggested))),   // the images that wait for review are in "Review" (#2921)
+    [chip('todo', todoCount(a)),
       { id: 'review', text: t('annotator.chip_review'), count: a.pending, href: a.pending ? withMode(location.href, true) : null }, chip('done', done)],
     [chip('all', total)],
     ...(a.shapes ? [[chip('empty', empty)]] : []),   // a classification image always takes a class: no "no objects"
     ...(issues || a.filter === 'issues' ? [[chip('issues', issues)]] : []),   // 0 until the checks ran: no chip that says "no problem" before
   ]);
+  a.top.refreshMore();   // "Suggest by neighbors" is off once nothing is left to annotate (#3422)
 }
 
 /** Reads the queue of another task or job and shows it in place (nothing else of the screen is rebuilt). */

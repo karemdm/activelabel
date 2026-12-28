@@ -12,6 +12,7 @@ const n = await import('../../../../src/activelabel/web/static/js/cv/annotator/a
 setMessages({
   'annotator.nb_suggest': 'Suggest by neighbours', 'annotator.nb_hint': 'Hint', 'annotator.nb_done_one': '{n} suggestion', 'annotator.nb_done_other': '{n} suggestions',
   'annotator.nb_none': 'None', 'annotator.nb_go_map': 'Open the map', 'error.neighbours_no_embeddings': 'No embeddings.',
+  'annotator.nb_no_todo': 'Nothing left', 'annotator.nb_no_map': 'No map',
 }, 'en');
 
 function serve(status, body) {
@@ -44,4 +45,13 @@ test('#1427: without embeddings the message offers the map, and nothing is refre
   const link = document.querySelector('.toast a');
   assert.equal(link.getAttribute('href'), '/projects/3#explore/map');
   assert.equal(link.closest('.toast').dataset.kind, 'info');   // a step to do, not an error that stays (#2936)
+});
+
+test('#3422: the item is off, with the reason as its hint, when nothing is left to annotate or there is no map', () => {
+  const item = (waiting, mapped) => n.neighbourItems({ projectId: 3, task: 'classification', scope: () => ({ task: null, job: null }), onDone: () => {}, waiting: () => waiting, mapped: () => mapped })[0];
+  assert.deepEqual([item(4, true).disabled, item(4, true).reason], [false, 'Hint']);
+  assert.deepEqual([item(0, true).disabled, item(0, true).reason], [true, 'Nothing left']);
+  assert.deepEqual([item(4, false).disabled, item(4, false).reason], [true, 'No map']);
+  assert.equal(item(null, null).disabled, false, 'unknown while it is read: the server says what is missing');
+  assert.equal(n.neighbourItems({ projectId: 3, task: 'classification', scope: () => ({ task: null, job: null }), onDone: () => {} })[0].disabled, false);
 });

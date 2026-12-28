@@ -5228,6 +5228,8 @@
   "annotator.nb_done_other": "{n} suggestions made. Review them in Review.",
   "annotator.nb_none": "No unannotated image with an embedding to suggest for.",
   "annotator.nb_go_map": "Open the map",
+  "annotator.nb_no_todo": "No image of this queue is unannotated: there is nothing to suggest.",
+  "annotator.nb_no_map": "Compute the similarity map in Explore to suggest by neighbors.",
   "error.neighbours_not_classification": "Suggest by neighbors is for classification projects only.",
   "error.neighbours_no_embeddings": "The images have no embeddings yet. Compute the similarity map in Explore › Map and try again.",
   "error.neighbours_few_examples": "Each class needs {needed} annotated images, and at least two classes must have them (now: {counts}). Nothing was suggested.",

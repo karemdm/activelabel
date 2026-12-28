@@ -43,8 +43,22 @@ function moreControl(menu) {
   const items = menu?.() ?? [];
   if (items.length === 0) return null;
   if (items.length > 1) return menuButton('more', t('annotator.more'), menu, 'annot-more');
-  const [only] = items;
-  return el('button', { type: 'button', class: 'btn small annot-more', disabled: Boolean(only.disabled), title: only.reason || null, onclick: () => only.onclick() }, only.label);
+  return el('button', { type: 'button', class: 'btn small annot-more', onclick: () => menu?.()[0]?.onclick() });
+}
+
+/**
+ * Shows the one action of the "⋯" control as it is now: its label, whether it is on and why not (#3422). A menu reads
+ * its items when it opens and needs nothing.
+ * @param {HTMLElement|null} more The control.
+ * @param {(() => {label: string, reason?: string, disabled?: boolean, onclick: () => void}[])|undefined} menu The items.
+ */
+function drawMore(more, menu) {
+  const only = menu?.()[0];
+  if (more?.tagName !== 'BUTTON' || !only) return;   // a menu is a wrapper that reads its items when it opens
+  const button = /** @type {HTMLButtonElement} */ (more);
+  button.textContent = only.label;
+  button.disabled = Boolean(only.disabled);
+  button.title = only.reason || '';
 }
 
 /**
@@ -61,8 +75,8 @@ function moreControl(menu) {
  * @returns {{element: HTMLElement, setProgress: (at: number, total: number, done: number) => void,
  *   setSave: (state: import('./annotator_session.js').SaveState) => void,
  *   setUnsent: (count: number|null) => void, setScope: (scope: {task: number|null, job: number|null, round?: number|null}) => void,
- *   setPending: (count: number) => void}} The bar and its updates (`setUnsent`: images changed here and not sent
- *   to CVAT; null when the project is not linked). The place of the image is said once, in the toolbar (#2081).
+ *   setPending: (count: number) => void, refreshMore: () => void}} The bar and its updates (`setUnsent`: images changed here and not sent
+ *   to CVAT; null when the project is not linked; `refreshMore`: shows the one action of "⋯" as it is now). The place of the image is said once, in the toolbar (#2081).
  */
 export function topBar(o) {
   const scope = scopeControl({ projectId: o.projectId, scope: o.scope, scopeName: o.scopeName, onScope: o.onScope });
@@ -87,17 +101,20 @@ export function topBar(o) {
   };
   drawMode(o.pending ?? 0);
   mode.hidden = !o.modeHref;
+  const more = moreControl(o.menu);
+  drawMore(more, o.menu);
   const element = el('header', { class: 'annot-top' },
     el('h1', { class: 'annot-title' }, t('step.annotations')),   // as Continuous Learning: the step is the title, the project is in the breadcrumb and the sidebar
     el('span', { class: 'annot-crumb' }, scope.node),
     mode,
     el('div', { class: 'annot-progress' }, bar, done),
-    el('div', { class: 'annot-top-end' }, save, saveAlert, unsent, retry, tool('icon-btn small annot-help-btn', t('annotator.help'), o.onHelp, '?'), moreControl(o.menu)));
+    el('div', { class: 'annot-top-end' }, save, saveAlert, unsent, retry, tool('icon-btn small annot-help-btn', t('annotator.help'), o.onHelp, '?'), more));
   let pendingNow = o.pending ?? 0;
   return {
     element,
     setScope: (/** @type {{task: number|null, job: number|null, round?: number|null}} */ now) => { scope.setScope(now); drawMode(pendingNow); },
     setPending(count) { pendingNow = count; drawMode(count); },
+    refreshMore: () => drawMore(more, o.menu),
     setProgress(at, total, count) {
       drawMode(pendingNow); // the address carries the image now
       fill(bar, progressBar(count, total, t(o.progress ?? 'annotator.progress')));

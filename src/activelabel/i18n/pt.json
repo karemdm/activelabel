@@ -5228,6 +5228,8 @@
   "annotator.nb_done_other": "{n} sugestões criadas. Revise em Revisar.",
   "annotator.nb_none": "Nenhuma imagem sem anotação e com embedding para sugerir.",
   "annotator.nb_go_map": "Abrir o mapa",
+  "annotator.nb_no_todo": "Nenhuma imagem desta fila está sem anotação: não há o que sugerir.",
+  "annotator.nb_no_map": "Calcule o mapa de similaridade em Explorar para sugerir por vizinhos.",
   "error.neighbours_not_classification": "Sugerir por vizinhos só vale para projetos de classificação.",
   "error.neighbours_no_embeddings": "Ainda não há embeddings das imagens. Calcule o mapa de semelhança em Explorar › Mapa e tente de novo.",
   "error.neighbours_few_examples": "Cada classe precisa de {needed} imagens anotadas, e ao menos duas classes devem ter isso (agora: {counts}). Nada foi sugerido.",
