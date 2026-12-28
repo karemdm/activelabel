@@ -7,7 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { createPointEditor } = await import('../../../../../src/activelabel/web/static/js/cv/annotator/shapes/point_editor.js');
+const { createPointEditor, SIDE_COLORS } = await import('../../../../../src/activelabel/web/static/js/cv/annotator/shapes/point_editor.js');
 const { NUDGE_WAIT } = await import('../../../../../src/activelabel/web/static/js/cv/annotator/shapes/shape_editor.js');
 
 setMessages({
@@ -203,4 +203,13 @@ test('#1425: the same image shown again keeps the selected point; a pose that we
   editor.show([], { key: 'a' });
   assert.equal(editor.selected(), null);
   assert.equal(selections.at(-1), null);
+});
+
+test('#3325: left and right points have colors of their own, a point of the middle the class color, and each shows its name', () => {
+  const { canvas } = make({ names: ['nose', 'left_eye', 'right_eye'] });
+  const [nose, left, right] = dots(canvas).slice(2);
+  assert.equal(left.style.getPropertyValue('--c'), SIDE_COLORS.left);
+  assert.equal(right.style.getPropertyValue('--c'), SIDE_COLORS.right);
+  assert.notEqual(nose.style.getPropertyValue('--c'), SIDE_COLORS.left);
+  assert.deepEqual([nose, left, right].map((d) => d.title), ['nose', 'left_eye', 'right_eye']);
 });

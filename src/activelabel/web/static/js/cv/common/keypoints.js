@@ -19,6 +19,19 @@ export function parseNames(text) {
 }
 
 /**
+ * The side of the body a point name says (`left_wrist`, `eye_R`, `olho_esquerdo`...), by the same rule as the pairs.
+ * @param {string|null|undefined} name The point name.
+ * @returns {'left'|'right'|null} The side, or null for a point of the middle (or a name with no side).
+ */
+export function pointSide(name) {
+  const low = String(name ?? '').trim().toLowerCase();
+  const match = SIDE_FIRST.exec(low);
+  const side = match ? match[1] : SIDE_LAST.exec(low)?.[2];
+  if (!side) return null;
+  return LEFT_SIDES.has(side) ? 'left' : 'right';
+}
+
+/**
  * The left/right pairs the names suggest (`left_eye`/`right_eye`, `eye_L`/`eye_R`, `L-wrist`, `olho_esquerdo`/`olho_direito`...), as
  * `[left, right]` indexes by left index; the same rule as `infer_pairs` in keypoints.py.
  * @param {string[]} names The point names.
