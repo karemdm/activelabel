@@ -5044,6 +5044,8 @@
   "review.decide": "Decision for this image",
   "review.panel": "Suggestions of this image",
   "review.predictions": "Suggestions",
+  "review.hidden_low_one": "1 suggestion under the minimum confidence is hidden.",
+  "review.hidden_low_other": "{n} suggestions under the minimum confidence are hidden.",
   "review.none": "This image has no labels.",
   "review.accepted": "accepted",
   "review.change_title": "Pick the new class",

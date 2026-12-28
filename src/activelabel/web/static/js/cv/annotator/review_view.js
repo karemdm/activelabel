@@ -223,10 +223,11 @@ export function predictionsPanel(o) {
   const empty = el('p', { class: 'muted review-empty', hidden: true }, t('review.none'));
   const source = el('p', { class: 'muted review-source', hidden: true });
   const loading = el('p', { class: 'muted review-loading', role: 'status', hidden: true }, t('common.loading'));
+  const hiddenLow = el('p', { class: 'muted review-hidden-note', hidden: true });   // shown only while the weak ones are hidden (#3339)
   const info = el('dl', { class: 'annot-info' });
   const picker = el('div', { class: 'review-picker' }, el('p', { class: 'review-picker-title' }, t('review.change_title')), o.picker);
   const classes = el('div', { class: 'annot-tabpanel' }, picker);
-  const shapes = el('div', { class: 'annot-tabpanel review-shapes' }, el('h2', { class: 'sr-only' }, t('review.predictions')), loading, source, list, empty);
+  const shapes = el('div', { class: 'annot-tabpanel review-shapes' }, el('h2', { class: 'sr-only' }, t('review.predictions')), loading, source, list, hiddenLow, empty);
   /** @type {number|null} */
   let refocus = null;   // the row whose ✓ or ✕ was clicked: the render that follows puts the focus on the next one that waits
   const facts = el('div', { class: 'annot-tabpanel' }, info);
@@ -248,6 +249,9 @@ export function predictionsPanel(o) {
       const origin = shared ? originText(origins, shared) : '';
       source.hidden = !origin;
       fill(source, ...(origin ? [t('review.origin_all'), ' ', el('span', { title: origin }, ...originParts(origin))] : []));
+      const lows = labels.filter((lb) => (lb.score != null || lb.model != null) && !isAbove({ score: lb.score ?? null }, threshold)).length;
+      hiddenLow.hidden = lows === 0;
+      hiddenLow.textContent = lows ? tn('review.hidden_low', lows) : '';
       const held = heldIn(list);
       fill(list, ...labels.map((lb, i) => {
         const waiting = lb.score != null || lb.model != null;
@@ -275,7 +279,7 @@ export function predictionsPanel(o) {
       }
     },
     /** Empties the list while the labels of another image are read: "Loading…", not "none" (they are not known yet). */
-    clear() { empty.hidden = true; source.hidden = true; loading.hidden = false; fill(list); },
+    clear() { empty.hidden = true; source.hidden = true; hiddenLow.hidden = true; loading.hidden = false; fill(list); },
     setChanging(on) { picker.classList.toggle('is-changing', on); if (on) tabs.select('classes'); },
     setInfo(rows) { fill(info, ...rows.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)])); },
   };

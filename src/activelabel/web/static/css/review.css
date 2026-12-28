@@ -46,6 +46,8 @@
 .review-row-score { font-variant-numeric: tabular-nums; color: var(--text-secondary); }
 .review-row-origin { grid-column: 2 / -1; font-size: var(--text-xs); overflow-wrap: anywhere; }   /* a narrow panel wraps the origin, never cuts the version */
 .review-origin-part { white-space: nowrap; }   /* it wraps between the parts, not inside "version 1" */
+.review-hidden-note { display: none; margin: var(--space-2) 0 0; font-size: var(--text-sm); }
+.annot-review.hide-low .review-hidden-note:not([hidden]) { display: block; }   /* says why the list or the image looks empty (#3339) */
 .review-source { margin: 0 0 var(--space-1); font-size: var(--text-xs); overflow-wrap: anywhere; }   /* one model: its origin once over the list, not on each row */
 .review-row.is-accepted .review-row-score { color: var(--success-text); }
 .review-row-act { display: flex; gap: var(--space-1); }
