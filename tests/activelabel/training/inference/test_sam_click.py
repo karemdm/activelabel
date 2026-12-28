@@ -8,7 +8,7 @@ from training_fakes import FakeEnv, wait_for
 
 from activelabel.core.errors import CodedError
 from activelabel.training.inference import sam_click
-from activelabel.training.inference.sam_helper import HELPERS
+from activelabel.training.inference.sam_helper import DECODER, ENCODER, HELPERS
 from activelabel.training.runs.runner import TrainingRunner
 
 TINY = sam_click.get_model(sam_click.DEFAULT)
@@ -117,6 +117,37 @@ def test_prepare_encodes_once_then_each_click_decodes(setup):
     with pytest.raises(CodedError) as caught:
         sam_click.decode(runner, ws, 1, ids[0], TINY, "cpu", {"points": []}, fake=True)
     assert caught.value.code == "sam_bad_prompt"
+    roles = sorted(key[-1] for key in HELPERS.helpers)
+    assert roles == [DECODER, ENCODER], "#3321: a click never waits behind the encoder of the next images"
+    decoder = sam_click.helper(runner, ws, TINY, "cpu", True)
+    assert decoder is not sam_click.helper(runner, ws, TINY, "cpu", True, ENCODER) and decoder.threads >= 1
+
+
+class Warm:
+    def __init__(self, ready):
+        self.is_ready, self.warmed = ready, False
+
+    def ready(self):
+        return self.is_ready
+
+    def warm(self):
+        self.warmed = True
+
+    def stop(self):
+        return False
+
+
+def test_a_click_goes_to_the_encoder_only_while_the_decoder_loads(setup, monkeypatch):
+    _, runner, ws, _ = setup
+    key = (TINY.key, str(sam_click.weights_path(ws, TINY)), "cpu")
+    loading, encoder = Warm(False), Warm(True)
+    monkeypatch.setitem(HELPERS.helpers, (*key, DECODER), loading)
+    monkeypatch.setitem(HELPERS.helpers, (*key, ENCODER), encoder)
+    assert sam_click.clicker(runner, ws, TINY, "cpu", True) is encoder and loading.warmed
+    loading.is_ready = True
+    assert sam_click.clicker(runner, ws, TINY, "cpu", True) is loading
+    encoder.is_ready, loading.is_ready = False, False
+    assert sam_click.clicker(runner, ws, TINY, "cpu", True) is loading, "no worker loaded: the decoder loads"
 
 
 def test_the_share_of_a_mask():

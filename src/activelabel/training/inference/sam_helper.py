@@ -3,10 +3,15 @@
 Loading SAM takes seconds; each click must answer at once. :class:`SamHelper` starts
 ``training/workers/sam_click.py`` in the training environment, waits for its ``ready`` line and then sends
 one JSON request per line and reads the matching ``reply``. Requests are answered one at a time (a lock), so
-the clicks of two tabs never mix. :class:`Helpers` keeps one helper per model, weights and device, and stops
-a helper that had no request for :data:`IDLE_SECONDS` (the annotator was left) or when the annotator closes
-(``POST /api/sam/close``). The worker also ends by itself when the server is gone
-(``workers/parent_watch.py``).
+the clicks of two tabs never mix. As in the Continuous Learning, the clicks have a worker of their own
+(:data:`DECODER`) next to the one that encodes the images (:data:`ENCODER`): a click never waits behind the
+encoding of the next images (#3321), and on the processor the two share the threads
+(:func:`helper_threads`). The decoder is loaded in the background as soon as images are prepared
+(:meth:`SamHelper.warm`), next to the encoder; a click that comes while it still loads goes to the encoder
+(``sam_click.clicker``), so it never waits for a network to load. :class:`Helpers` keeps
+one helper per model, weights, device and role, and stops a helper that had no request for
+:data:`IDLE_SECONDS` (the annotator was left) or when the annotator closes (``POST /api/sam/close``). The
+worker also ends by itself when the server is gone (``workers/parent_watch.py``).
 """
 
 from __future__ import annotations
@@ -24,6 +29,7 @@ from typing import Any
 
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import RUN_SPEC_FILE
+from activelabel.core.threads import cpu_threads
 from activelabel.training.environment import orphans
 from activelabel.training.environment.processes import PARENT_VAR, download_env, pump_lines, thread_env
 from activelabel.training.environment.shell import remove_tree
@@ -35,6 +41,29 @@ IDLE_SECONDS = 600.0
 LOAD_SECONDS = 300.0
 #: Longest wait for one answer (an encode on a slow CPU included).
 ANSWER_SECONDS = 300.0
+#: The worker of the clicks (the prompt encoder and the mask decoder on a cached embedding).
+DECODER = "decoder"
+#: The worker of the images (the image encoder).
+ENCODER = "encoder"
+#: Threads of the decoder on the processor; the encoder of the next images keeps the rest.
+DECODER_THREADS = 2
+
+
+def helper_threads(role: str, cores: int | None = None) -> int:
+    """Share the threads of the processor between the decoder and the encoder, which run side by side.
+
+    Args:
+        role: :data:`DECODER` or :data:`ENCODER`.
+        cores: the threads of the machine; None asks the system.
+
+    Returns:
+        :data:`DECODER_THREADS` for the decoder and the rest of the worker threads for the encoder (at least
+        1 each).
+    """
+    total = cpu_threads(cores)
+    if role == DECODER:
+        return min(DECODER_THREADS, total)
+    return max(1, total - DECODER_THREADS)
 
 
 class SamHelper:
@@ -46,19 +75,28 @@ class SamHelper:
         spec: what the worker reads (``model``, ``weights``, ``device``, ``fake``).
         tmp_root: where its temporary folder is made.
         log_file: file that receives the worker's other output.
+        threads: the threads it may use on the processor; None takes every core but one.
     """
 
     def __init__(
-        self, python: Path, script: Path, spec: dict[str, Any], tmp_root: Path, log_file: Path
+        self,
+        python: Path,
+        script: Path,
+        spec: dict[str, Any],
+        tmp_root: Path,
+        log_file: Path,
+        threads: int | None = None,
     ) -> None:
         self.python, self.script, self.spec = python, script, spec
-        self.tmp_root, self.log_file = tmp_root, log_file
+        self.tmp_root, self.log_file, self.threads = tmp_root, log_file, threads
         self.lock = threading.Lock()
         self.proc: subprocess.Popen[str] | None = None
         self.lines: queue.Queue[str | None] = queue.Queue()
         self.tmp: Path | None = None
         self.used = time.monotonic()
         self.count = 0
+        self.stops = 0  # how many times the worker was stopped (a load in the background checks it)
+        self.loaded = False  # the network is loaded and the worker answers
 
     def alive(self) -> bool:
         """Whether the worker process runs.
@@ -79,7 +117,8 @@ class SamHelper:
         spec_file = self.tmp / RUN_SPEC_FILE
         spec_file.write_text(json.dumps(self.spec), encoding="utf-8")
         self.log_file.parent.mkdir(parents=True, exist_ok=True)
-        env = {**os.environ, **download_env(self.tmp), **thread_env(), PARENT_VAR: str(os.getpid())}
+        env = {**os.environ, **download_env(self.tmp), **thread_env(self.threads)}
+        env[PARENT_VAR] = str(os.getpid())
         env["HF_HUB_OFFLINE"] = env["TRANSFORMERS_OFFLINE"] = "1"  # the weights are local files
         creation = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
         with self.log_file.open("a", encoding="utf-8", errors="replace") as log:
@@ -102,6 +141,36 @@ class SamHelper:
         if event.get("event") != "ready":
             self.stop()
             raise CodedError("sam_unavailable", str(event.get("message") or "SAM did not start."))
+        self.loaded = True
+
+    def ready(self) -> bool:
+        """Whether the worker runs with its network loaded (a request is answered without a load).
+
+        Returns:
+            True when it is loaded and running.
+        """
+        return self.loaded and self.alive()
+
+    def warm(self) -> None:
+        """Start loading the worker in the background, unless it runs already.
+
+        A load that fails is only logged: the next request starts the worker again and reports why.
+        """
+        if not self.alive():
+            threading.Thread(target=self._load, daemon=True).start()
+
+    def _load(self) -> None:
+        """Start the worker if it is not running (the thread of :meth:`warm`); a stop asked meanwhile wins."""
+        stops = self.stops
+        with self.lock:
+            if self.alive():
+                return
+            try:
+                self.start()
+            except CodedError as exc:
+                LOG.info("sam_click: the decoder did not load in advance: %s", exc)
+            if self.stops != stops:  # the annotator closed while it loaded: no worker is left behind
+                self.stop()
 
     def _next_event(self, seconds: float) -> dict[str, Any]:
         """The next JSON line of the worker (other output goes to the log).
@@ -169,6 +238,8 @@ class SamHelper:
         Returns:
             True when it was running.
         """
+        self.stops += 1
+        self.loaded = False
         proc, self.proc = self.proc, None
         running = proc is not None and proc.poll() is None
         if proc is not None:
@@ -186,18 +257,18 @@ class SamHelper:
 
 
 class Helpers:
-    """The warm workers of the server, by model, weights and device, with the stop on inactivity."""
+    """The warm workers of the server, by model, weights, device and role, with the stop on inactivity."""
 
     def __init__(self) -> None:
         self.lock = threading.Lock()
-        self.helpers: dict[tuple[str, str, str], SamHelper] = {}
+        self.helpers: dict[tuple[str, ...], SamHelper] = {}
         self.watcher: threading.Timer | None = None
 
-    def get(self, key: tuple[str, str, str], make: Any) -> SamHelper:
+    def get(self, key: tuple[str, ...], make: Any) -> SamHelper:
         """The helper of a key, made with ``make()`` the first time.
 
         Args:
-            key: ``(model, weights, device)``.
+            key: ``(model, weights, device, role)``.
             make: builds the :class:`SamHelper`.
 
         Returns:
@@ -209,6 +280,18 @@ class Helpers:
                 helper = self.helpers[key] = make()
             self._watch()
             return helper
+
+    def find(self, key: tuple[str, ...]) -> SamHelper | None:
+        """The helper of a key, if one was made.
+
+        Args:
+            key: ``(model, weights, device, role)``.
+
+        Returns:
+            The helper, or None.
+        """
+        with self.lock:
+            return self.helpers.get(key)
 
     def _watch(self) -> None:
         """Check again for idle helpers in a while (the caller holds the lock)."""
