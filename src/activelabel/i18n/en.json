@@ -1999,6 +1999,7 @@
   "tr.best_epoch_n": "best epoch {n}",
   "tr.results": "Results",
   "tr.best_summary": "Best epoch: {best}. Epochs run: {n}.",
+  "tr.curve_note": "The Results are scored by the evaluation every model family shares (COCO). The curve shows the validation made while training, so its best epoch reads mAP50 {map50} and mAP50-95 {map5095}: the same weights, another way of scoring.",
   "tr.stopped_early": "Stopped early.",
   "tr.confusion": "Confusion matrix",
   "tr.confusion_help": "Rows are the actual class, columns the predicted one.",
