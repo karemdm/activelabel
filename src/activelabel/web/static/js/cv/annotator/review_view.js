@@ -125,7 +125,7 @@ export function reviewBar(o) {
   const waiting = el('strong', { class: 'review-waiting' });
   /* the count is of this image, the batch buttons of the whole queue: each side says its scope */
   const strip = el('div', { class: 'annot-state review-strip' }, el('span', { class: 'review-scope' }, t('review.scope_image')), waiting,
-    el('label', { class: 'review-hide', for: 'review-hide-low' }, hide, t('review.hide_low')),
+    el('label', { class: 'review-hide', for: 'review-hide-low', title: t('review.hide_low_title') }, hide, t('review.hide_low')),
     el('span', { class: 'review-actions', role: 'group', 'aria-label': t('review.scope_queue') }, el('span', { class: 'review-scope' }, t('review.scope_queue')), below, all));
   const setThreshold = (/** @type {number} */ next) => { now = next; slider.value = String(next); value.textContent = scoreNum(next); };
   setThreshold(o.threshold);
