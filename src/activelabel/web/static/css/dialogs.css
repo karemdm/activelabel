@@ -18,9 +18,9 @@ dialog::backdrop { background: var(--bg-overlay); }
 .lightbox { width: calc(100vw - 2rem); max-width: calc(100vw - 2rem); height: calc(100vh - 2rem); max-height: calc(100vh - 2rem); }
 .lightbox-body { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 0; padding: 0; height: 100%; overflow: hidden; }
 .lightbox-stage { position: relative; display: flex; align-items: center; justify-content: center; gap: var(--space-2); min-width: 0; min-height: 0; background: var(--bg-media); padding: var(--space-4) 3.75rem;
-.lightbox-stage img, .lightbox-stage canvas { user-select: none; -webkit-user-drag: none; }   /* a double click on the image must not select it: the browser paints a selection over it, a blue film (#3332) */
   /* the zoom bar floats at the foot of the stage: the image ends above it, so the bar never covers the photo */
   padding-bottom: calc(var(--control-h) + 2 * var(--space-1) + 2 * var(--space-3)); }
+.lightbox-stage img, .lightbox-stage canvas { user-select: none; -webkit-user-drag: none; }   /* a double click on the image must not select it: the browser paints a selection over it, a blue film (#3332) */
 .lightbox-side { min-height: 0; overflow: auto; padding: var(--space-4); border-left: 1px solid var(--border-default); }
 /* the image fills the stage (#1164): frame, view and zoom box take all of it, the image is drawn inside with
    object-fit: contain, and the annotation layer follows the drawn rectangle (placeLayer) */
