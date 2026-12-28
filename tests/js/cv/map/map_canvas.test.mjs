@@ -220,6 +220,15 @@ test('#2251: a number that would cover another is left out, the largest cluster 
   drawMap(canvas, points, null, { outlines: true });
   canvas.remove();
   assert.deepEqual(calls.filter((c) => c[0] === 'fillText').map((c) => c[1]), ['1']);
-  assert.deepEqual(numberSpot([[0, 0]], 400, 10), [10, 366]);   // a corner cluster: the plate is not cut (the foot of the map is kept for the zoom buttons)
-  assert.deepEqual(numberSpot([[0.5, 0.5]], 400, 10), [200, 187]);
+  assert.deepEqual(numberSpot([[0, 1]], 400, 10), [24, 10]);   // a corner cluster: beside its dot, the plate not cut
+});
+
+test('#3197: the plate of a small cluster goes beside its dots, not over them; a large one keeps the middle', () => {
+  const [x, y] = numberSpot([[0.5, 0.5]], 400, 10, undefined, 14);
+  const [px, py] = mapPosition([0.5, 0.5], 400);
+  assert.ok(x - 10 > px && y === py);                                  // the one dot stays visible, left of the plate
+  const [ex] = numberSpot([[1, 0.5]], 400, 10, undefined, 14);
+  assert.ok(ex + 10 < mapPosition([1, 0.5], 400)[0]);                  // at the right edge: on the left of the dot
+  const wide = [[0.2, 0.2], [0.8, 0.2], [0.2, 0.8], [0.8, 0.8]];
+  numberSpot(wide, 400, 10, undefined, 14).forEach((v, i) => assert.ok(Math.abs(v - mapPosition([0.5, 0.5], 400)[i]) < 1e-6));
 });
