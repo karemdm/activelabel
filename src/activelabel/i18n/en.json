@@ -2904,7 +2904,7 @@
   "pre.set_classes_values": "{n} of {total} targets",
   "pre.pending_values_one": "{n} image with values suggested by {models}",
   "pre.pending_values_other": "{n} images with values suggested by {models}",
-  "pre.review_images": "Review in Images",
+  "pre.review_images": "Review suggestions",
   "pre.review_help_values": "The suggested values appear on the Images screen with the model's name: accept, reject or edit each one there. \"Accept as they are\" keeps every suggested value of the task; 'Reject' removes them (the values people gave stay).",
   "pre.accept_text_values_one": "The suggested values of {n} image stay as the model made them and count as reviewed (they can go into a training).",
   "pre.accept_text_values_other": "The suggested values of {n} images stay as the model made them and count as reviewed (they can go into a training).",

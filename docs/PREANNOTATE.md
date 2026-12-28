@@ -175,8 +175,8 @@ into the target's units (`output × std + mean`). A value that is not a finite n
 - **Review.** On the Images screen every card shows each suggested value apart (dashed, in the accent colour,
   with the model's name) and two small buttons: accept (the value is kept as it is) and reject (the suggestion
   goes). Clicking the value edits it, starting from the suggestion; Enter saves the person's value. The image
-  window lists the suggested values apart from the values. Under *To review* each task has *Review in Images*
-  (*Revisar em Imagens*, the gallery filtered by that task), *Accept as they are* (every suggested value of the
+  window lists the suggested values apart from the values. Under *To review* each task has *Review suggestions*
+  (*Revisar sugestões*, the gallery filtered by that task), *Accept as they are* (every suggested value of the
   task) and *Reject* (*Rejeitar*: every suggestion of the task; the values people gave stay). An image left with
   no value after a rejection is again an image without values.
 - A regression image is **waiting for review while any of its values is a prediction**: it is counted *a
