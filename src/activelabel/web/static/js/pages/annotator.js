@@ -22,7 +22,7 @@ import { createHotkeys, digitBindings } from '../shell/hotkeys.js';
 import { num, t, tn } from '../shell/i18n.js';
 import { loadFeatures } from '../shell/features.js';
 import { readItem, writeItem } from '../shell/storage.js';
-import { anchorToasts, toastError } from '../shell/toast.js';
+import { anchorToasts, toast, toastError } from '../shell/toast.js';
 import { createClassPicker, readRecent, rememberClass } from '../cv/annotator/class_picker.js';
 import { createLabelCanvas } from '../cv/annotator/label_canvas.js';
 import { endBindings, followWidth, historyBindings, queueOpenAtStart, setQueueOpen, stepBindings, viewBindings, zoomBindings } from '../cv/annotator/annotator_layout.js';
@@ -34,7 +34,7 @@ import { createSplitter } from '../cv/annotator/side_splitter.js';
 import { createViewKeys } from '../cv/annotator/view_keys.js';
 import { createKeyDraw, drawHelp } from '../cv/annotator/shapes/key_draw.js';
 import { classColour } from '../cv/common/class_colors.js';
-import { ANNOTATOR_TYPES, backPath, classCounts, classLabels, classOf, confirmedClasses, FIRST_PAGE, listPath, placeFor, progressOf, queueCounts, queueScope, rowFor, stepTo, visibleRows, withImage, withScope } from '../cv/annotator/annotator_queue.js';
+import { ANNOTATOR_TYPES, backPath, classCounts, classLabels, classOf, confirmedClasses, FIRST_PAGE, listPath, placeFor, progressOf, queueCounts, queueScope, rowFor, stepTo, validAddress, visibleRows, withImage, withScope } from '../cv/annotator/annotator_queue.js';
 import { fiftyoneItems } from '../cv/annotator/annotator_fiftyone.js';
 import { neighbourItems } from '../cv/annotator/annotator_neighbours.js';
 import { createSession } from '../cv/annotator/annotator_session.js';
@@ -184,6 +184,8 @@ function build(root, project, queue, scope, back) {
   setQueueOpen(a.queue, a.float, queueOpenAtStart(Boolean(window.matchMedia?.(MEDIUM_QUERY).matches)));   // on a narrower screen it opens over the canvas
   followWidth(a.queue, a.float, window.matchMedia?.(MEDIUM_QUERY));
   const first = scope.image ? items.findIndex((i) => i.id === scope.image) : -1;
+  history.replaceState(history.state, '', validAddress(location.href));   // an unknown filter or mode leaves the address (#3173)
+  if (scope.image && first < 0) toast(t('annotator.image_missing'), 'info');
   go(a, first >= 0 ? first : (rows(a)[0] ?? 0));   // no image named: the first one the chip of the address keeps
   loadRest(a);
   return a;

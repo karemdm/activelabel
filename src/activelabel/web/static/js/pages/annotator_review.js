@@ -20,7 +20,7 @@ import { onLanguage, setPageTitle } from '../shell/language.js';
 import { anchorToasts, toast, toastError } from '../shell/toast.js';
 import { createClassPicker, readRecent, rememberClass } from '../cv/annotator/class_picker.js';
 import { createLabelCanvas } from '../cv/annotator/label_canvas.js';
-import { backPath, facetsPath, placeFor, queueScope, stepTo, withImage, withScope } from '../cv/annotator/annotator_queue.js';
+import { backPath, facetsPath, placeFor, queueScope, stepTo, validAddress, withImage, withScope } from '../cv/annotator/annotator_queue.js';
 import { createSession } from '../cv/annotator/annotator_session.js';
 import { endBindings, followWidth, historyBindings, queueOpenAtStart, setQueueOpen, stepBindings, viewBindings, zoomBindings } from '../cv/annotator/annotator_layout.js';
 import { mountFullscreen } from '../cv/annotator/fullscreen.js';
@@ -115,6 +115,8 @@ function build(root, project, review, scope, back) {
   setQueueOpen(a.queue, a.float, queueOpenAtStart(Boolean(window.matchMedia?.(MEDIUM_QUERY).matches)));
   followWidth(a.queue, a.float, window.matchMedia?.(MEDIUM_QUERY));
   const first = scope.image ? a.items.findIndex((i) => i.id === scope.image) : -1;
+  history.replaceState(history.state, '', validAddress(location.href));   // an unknown filter or mode leaves the address (#3173)
+  if (scope.image && first < 0) toast(t('annotator.image_missing'), 'info');
   go(a, first >= 0 ? first : 0);
   loadRest(a);
   refreshFacets(a);

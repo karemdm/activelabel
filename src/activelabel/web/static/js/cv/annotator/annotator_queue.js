@@ -270,6 +270,20 @@ export function withScope(href, scope) {
 }
 
 /**
+ * The address without a filter or a mode the annotator does not know, so a typed or stale link is cleaned (#3173).
+ * @param {string} href The address now.
+ * @returns {string} The address, path, query and hash, with only valid `filter` and `mode` values.
+ */
+export function validAddress(href) {
+  const url = new URL(href);
+  const filter = url.searchParams.get('filter');
+  if (filter !== null && !FILTERS.includes(filter)) url.searchParams.delete('filter');
+  const mode = url.searchParams.get('mode');
+  if (mode !== null && mode !== 'review') url.searchParams.delete('mode');
+  return `${url.pathname}${url.search}${url.hash}`;
+}
+
+/**
  * The address with the image now in it, so a reload opens the same image.
  * @param {string} href The address now.
  * @param {string} imageId The image shown.

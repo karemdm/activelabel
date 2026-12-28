@@ -5006,6 +5006,7 @@
   "annotator.key_class": "Apply the class",
   "annotator.key_recent": "Apply a recent class",
   "annotator.key_search": "Search a class",
+  "annotator.image_missing": "The image asked for is not in this queue; the first one is open.",
   "annotator.empty": "This queue has no images.",
   "review.progress": "Images reviewed",
   "review.done_one": "{n} of {total} reviewed",
