@@ -222,12 +222,12 @@ async function sendToFiftyone(block) {
     await block.jobStarted(started);
   } catch (err) { dropTab(tab); if (!fiftyoneError(err)) toastError(err); }
 }
-/** Opens the annotator on the queue of one round (only its images, in the order they were chosen).
+/** Opens the annotator on the queue of one round (only its images, in the order they were chosen); its Back returns to Rounds.
  *  @param {NextImagesState} block
  *  @param {number} number The number of the round.
  *  @returns {void} */
 function annotateAt(block, number) {
-  window.location.assign(annotatorPath(block.projectId, { round: number }));
+  window.location.assign(annotatorPath(block.projectId, { round: number }, false, 'annotations/rounds'));
 }
 /** @param {NextImagesState} block */
 async function annotateInApp(block) {
@@ -391,7 +391,7 @@ function reviewNode(block) {
     /* the same way and the same name as the review of Pre-annotate (#3269) */
     el('div', { class: 'cur-actions' },
       el('span', null, tn('al.review_text', block.data.review)),
-      el('a', { class: 'btn', id: 'al-review', href: annotatorPath(block.projectId, {}, true) }, t('pre.review_app'))));
+      el('a', { class: 'btn', id: 'al-review', href: annotatorPath(block.projectId, {}, true, 'annotations/rounds') }, t('pre.review_app'))));   // Back returns to Rounds (#3390)
 }
 /**
  * A metric as its name and value, a dash when it has no value.

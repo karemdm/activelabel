@@ -30,7 +30,7 @@ function positive(text) {
 }
 
 /** The screens of the project page the annotator may be opened from, and so "Back" may return to (`#<step>/<tab>`). */
-export const BACK_PLACES = ['images/gallery', 'images/tasks', 'annotations/annotate', 'annotations/preannotate'];
+export const BACK_PLACES = ['images/gallery', 'images/tasks', 'annotations/annotate', 'annotations/preannotate', 'annotations/rounds'];
 
 /** The parameters of the project page that "Back" must not bring back: they open an image or an editor once. */
 const ONE_SHOT = ['image', 'edit'];
