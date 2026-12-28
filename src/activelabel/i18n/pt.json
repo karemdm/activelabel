@@ -54,6 +54,7 @@
   "projects.new_example": "Projeto de exemplo",
   "projects.new_example_hint": "Um projeto de classificação pequeno, com fotos reais e parte já anotada, para conhecer as etapas.",
   "projects.example_name": "Projeto de exemplo",
+  "projects.example_making": "Criando o projeto de exemplo…",
   "projects.example_description": "Quarenta fotos de quatro raças (Oxford-IIIT Pet), 24 já anotadas, para testar as etapas.",
   "projects.open_example": "Abrir o projeto de exemplo",
   "projects.new": "Novo projeto",
