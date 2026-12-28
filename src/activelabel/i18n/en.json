@@ -3148,7 +3148,7 @@
   "error.name_mismatch": "The name does not match; nothing was deleted.",
   "error.busy": "An activity of this project is still running: wait for it or cancel it, then try again.",
   "error.busy_training": "Wait for \"{job}\" in {project} to finish, or cancel it.",
-  "error.activity_not_found": "This activity no longer exists. Open Activity to see the current ones.",
+  "error.activity_not_found": "This activity no longer exists: it is not in the list of activities.",
   "error.activity_not_waiting": "This activity is not waiting in the queue any more.",
   "error.job_not_found": "This job does not exist. It may have been deleted: go back to the task and pick another job.",
   "error.job_required": "Choose the job.",
