@@ -111,3 +111,14 @@ test('#2059: drawing a polygon from the keyboard, Enter adds a vertex and Shift 
   assert.equal(changes[0][0].polygons[0].length, 3);
   keys.destroy();
 });
+
+test('#3315: the help names what Enter does with the drawing tool of the project type, and with the tool in use', () => {
+  const text = (task) => kd.drawHelp(task)[0].description();
+  setMessages({ 'shapes.key_click': 'box', 'shapes.key_click_point': 'point', 'shapes.key_click_vertex': 'vertex' }, 'en');
+  assert.equal(text(), 'box');
+  assert.equal(text('keypoints'), 'point');
+  assert.equal(text('segmentation'), 'vertex');
+  assert.deepEqual(kd.drawHelp('segmentation').map((b) => b.label), ['Enter', 'Backspace', 'Alt + click', 'Drag', '. / ,', '[ / ]', '⇧ + click'], 'segmentation lists the keys of its drawing tools');
+  assert.equal(kd.drawHelp('keypoints').length, 1);
+  assert.deepEqual(['box', 'point', 'polygon', 'hole', 'select'].map(kd.clickText), ['shapes.key_click', 'shapes.key_click_point', 'shapes.key_click_vertex', 'shapes.key_click_vertex', 'shapes.key_click']);
+});

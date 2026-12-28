@@ -20,6 +20,8 @@ export const RESIZE_LIST = 'Ctrl / ⌘ + ← ↑ → ↓';
 export const NUDGE_LIST = '← ↑ → ↓';
 /** How the help lists Ctrl+D, as the other Ctrl or Command shortcuts (hotkeys.js `labelOf`). */
 export const DUPLICATE_LIST = 'Ctrl / ⌘ + D';
+/** How the help lists Shift + Delete (the whole pose or polygon), written as the other Shift keys (⇧H, ⇧Enter). */
+export const DELETE_WHOLE_LIST = '⇧Del';
 
 /**
  * A tool of the shape layer: its id, key, the letter of the key (none for Pan), the key of the caption under the icon of a tool with no letter (Pan: Space, #3172), the key of its name, its icon and the
@@ -108,8 +110,9 @@ export function shapeBindings(editor, { remove = true } = {}) {
   if (editor.toggleVisible) out.push({ id: 'shapes.visibility', codes: ['KeyH'], shift: true, label: '⇧H', description: () => t('shapes.key_visibility'), handler: () => { editor.toggleVisible?.(); } });
   if (editor.skip) out.push({ id: 'shapes.skip', codes: ['KeyN'], label: 'N', description: () => t('shapes.key_skip'), handler: () => { editor.skip?.(); } });
   if (editor.insertVertex) out.push({ id: 'shapes.insert_vertex', codes: ['KeyI'], label: 'I', description: () => t('shapes.key_insert'), handler: () => { editor.insertVertex?.(); } });
-  if (editor.removePose && remove) out.push({ id: 'shapes.delete_pose', codes: ['Delete', 'Backspace'], shift: true, label: '⇧ Del', description: () => t('shapes.key_delete_pose'), handler: () => { editor.removePose?.(); } });
-  if (remove) out.push({ id: 'shapes.delete', codes: ['Delete', 'Backspace'], label: 'Del', description: () => t('shapes.key_delete'), handler: () => { editor.remove(); } });
+  const parts = editor.insertVertex ? 'polygon' : 'pose';   // the polygon editor adds vertices, the keypoint one has none
+  if (editor.removePose && remove) out.push({ id: 'shapes.delete_pose', codes: ['Delete', 'Backspace'], shift: true, label: DELETE_WHOLE_LIST, description: () => t(`shapes.key_delete_whole_${parts}`), handler: () => { editor.removePose?.(); } });
+  if (remove) out.push({ id: 'shapes.delete', codes: ['Delete', 'Backspace'], label: 'Del', description: () => t(editor.removePose ? `shapes.key_delete_part_${parts}` : 'shapes.key_delete'), handler: () => { editor.remove(); } });
   return out;
 }
 
@@ -117,14 +120,33 @@ export function shapeBindings(editor, { remove = true } = {}) {
  * The lines of the help for the keys of a selected shape, for the page's own scope: they work only once a shape is
  * selected, but the help lists them before (#2792), as Continuous Learning does; the `shapes` scope above lists each of
  * them once while a shape is selected.
- * @param {boolean} boxes Whether the shapes are boxes (Ctrl + the arrows resize them).
+ * @param {string} task The project type (detection: Ctrl + the arrows resize the box; segmentation and keypoints have
+ *   keys of their own, {@link TASK_HELP}).
  * @returns {import('../../../shell/hotkeys.js').Binding[]} Bindings with no key, only listed.
  */
-export const shapeHelp = (boxes) => [
+export const shapeHelp = (task) => [
   { id: 'annotator.nudge', label: NUDGE_LIST, text: 'shapes.key_nudge' },
-  ...(boxes ? [{ id: 'annotator.resize', label: RESIZE_LIST, text: 'shapes.key_resize' }] : []),
+  ...(task === 'detection' ? [{ id: 'annotator.resize', label: RESIZE_LIST, text: 'shapes.key_resize' }] : []),
   { id: 'annotator.duplicate', label: DUPLICATE_LIST, text: 'shapes.key_duplicate' },
+  ...(TASK_HELP[task] ?? []),
 ].map(({ id, label, text }) => ({ id, codes: [], label, description: () => t(text), handler: () => {} }));
+
+/**
+ * The lines of the help that only one project type has: the keys of a selected polygon or pose, listed before one is
+ * selected, as the others. The labels are those of the `shapes` scope, so a selected shape lists each key once.
+ * @type {Record<string, Array<{id: string, label: string, text: string}>>}
+ */
+const TASK_HELP = {
+  segmentation: [
+    { id: 'shapes.insert_vertex', label: 'I', text: 'shapes.key_insert' },
+    { id: 'shapes.delete_pose', label: DELETE_WHOLE_LIST, text: 'shapes.key_delete_whole_polygon' },
+  ],
+  keypoints: [
+    { id: 'shapes.help_skip', label: 'N', text: 'shapes.key_skip' },
+    { id: 'shapes.visibility', label: '⇧H', text: 'shapes.key_visibility' },
+    { id: 'shapes.delete_pose', label: DELETE_WHOLE_LIST, text: 'shapes.key_delete_whole_pose' },
+  ],
+};
 
 /**
  * Makes the `shapes` scope follow the selection: active while a shape is selected, off otherwise.

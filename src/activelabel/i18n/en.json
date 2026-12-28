@@ -5448,5 +5448,17 @@
   "annotator.tune_badge": "View adjusted. Show the original",
   "annotator.state_class_is": "Annotated as",
   "annotator.state_class_none": "No class yet. Pick one.",
-  "annotator.state_class_pick": "Pick the class to confirm"
+  "annotator.state_class_pick": "Pick the class to confirm",
+  "shapes.key_click_point": "Show the crosshair (the arrows move it, Shift: faster), then click where it is: place a point",
+  "shapes.key_click_vertex": "Show the crosshair (the arrows move it, Shift: faster), then click where it is: add a vertex",
+  "shapes.key_delete_whole_polygon": "Delete the whole selected polygon",
+  "shapes.key_delete_whole_pose": "Delete the whole selected pose",
+  "shapes.key_delete_part_polygon": "Delete the selected vertex (none selected: the whole polygon)",
+  "shapes.key_delete_part_pose": "Delete the selected point (none selected: the whole pose)",
+  "shapes.key_back": "Take back the last vertex of the polygon being drawn, or the last click of Segment by click",
+  "shapes.key_sam_negative": "Segment by click: mark what is outside the object (or right click)",
+  "shapes.key_sam_box": "Segment by click: draw a box around the object",
+  "shapes.key_sam_candidates": "Segment by click: the next or the previous candidate mask",
+  "shapes.key_brush_size": "Brush and Eraser: smaller or larger (right button: erase)",
+  "shapes.key_brush_line": "Brush and Eraser: a straight line from the last point"
 }
