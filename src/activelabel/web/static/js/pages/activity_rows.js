@@ -75,7 +75,7 @@ const actionsSig = (item) => `${item.status}|${item.position ? 'lane' : ''}`;
  * that ended must not keep its Cancel button), not at every step of a running job.
  * @param {HTMLElement} li The row made by jobRow.
  * @param {object} item The line it shows now.
- * @param {() => {label?: string, onclick?: () => void, disabled?: boolean, separator?: boolean}[]} items The entries of its menu.
+ * @param {() => {label?: string, onclick?: () => void, disabled?: boolean, separator?: boolean, menu?: boolean}[]} items The entries of its menu.
  * @returns {void}
  */
 export function patchRow(li, item, items) {
@@ -101,12 +101,12 @@ export function patchRow(li, item, items) {
 /**
  * What closes a row: the menu of its entries, or just the button when it has only one (#1635).
  * @param {string} name The name of the line (for the label of the menu).
- * @param {() => {label?: string, onclick?: () => void, disabled?: boolean, separator?: boolean}[]} items The entries of its menu.
+ * @param {() => {label?: string, onclick?: () => void, disabled?: boolean, separator?: boolean, menu?: boolean}[]} items The entries of its menu.
  * @returns {HTMLElement} The button of the only entry, or the button that opens the menu.
  */
 function actions(name, items) {
   const only = items();
-  if (only.length !== 1 || !only[0].onclick) return menuButton('more', t('activity.actions', { what: name }), items);
+  if (only.length !== 1 || !only[0].onclick || only[0].menu) return menuButton('more', t('activity.actions', { what: name }), items);
   return el('button', { type: 'button', class: 'btn small', 'aria-label': `${only[0].label}: ${name}`, onclick: only[0].onclick }, only[0].label);
 }
 
@@ -114,7 +114,7 @@ function actions(name, items) {
  * One line of the list. Its name is the one control that opens the details (a second "See details" button said the
  * same, #2085); the menu only holds what the name does not do: moving and canceling a job that runs or waits.
  * @param {object} item A line (fromQueue or fromEvent).
- * @param {() => {label?: string, onclick?: () => void, disabled?: boolean, separator?: boolean}[]} items The entries of its menu.
+ * @param {() => {label?: string, onclick?: () => void, disabled?: boolean, separator?: boolean, menu?: boolean}[]} items The entries of its menu.
  * @param {() => void} open Opens the details of the line.
  * @returns {HTMLElement} The list item.
  */

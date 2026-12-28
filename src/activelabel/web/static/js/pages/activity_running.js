@@ -105,10 +105,10 @@ export async function showJobById(jobId, projects) {
  * @param {object} item A line of the list.
  * @param {{move: (row: object, to: number) => void, cancel: (row: object) => void}} act What the entries do.
  * @param {object[]} rows The lines of the queue (to know the places).
- * @returns {{label?: string, onclick?: () => void, disabled?: boolean, separator?: boolean}[]} The entries.
+ * @returns {{label?: string, onclick?: () => void, disabled?: boolean, separator?: boolean, menu?: boolean}[]} The entries.
  */
 export function menuItems(item, act, rows) {
-  const details = { label: t('activity.details_log'), onclick: () => showDetails(item) };
+  const details = { label: t('activity.details_log'), onclick: () => showDetails(item), menu: true };   // always in the menu, never as a button of its own
   if (item.status !== 'running' && item.status !== 'queued') return [details];
   const up = stepPosition(item, -1, rows);
   const down = stepPosition(item, 1, rows);
