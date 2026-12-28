@@ -55,6 +55,16 @@ function chart(title, rows, note) {
  */
 
 /**
+ * The active images not annotated yet: an image confirmed with no objects is annotated (#2720), so it is not counted
+ * here (the objects-per-image chart counts it in "0"), nor is a pre-annotation waiting for review (#3191).
+ * @param {Record<string, any>} data The answer of the distributions endpoint (`images`, `annotated`, `preannotated`).
+ * @returns {number} How many images are not annotated.
+ */
+export function notAnnotated(data) {
+  return Math.max(0, data.images - data.annotated - (data.preannotated || 0));
+}
+
+/**
  * The Curation block "Distribution of the annotations".
  * @param {object|null} data The answer of the distributions endpoint.
  * @param {(name: string) => string} [colourOf] The color of a class (the one it has on every screen); the accent when not given.
@@ -66,7 +76,7 @@ export function distributionsBlock(data, colourOf) {
   fillBars(block);
   return el('section', { class: 'dist', 'aria-labelledby': 'h-dist' },
     el('h3', { id: 'h-dist' }, t('dist.title')),
-    el('p', { class: 'muted' }, tn('dist.summary', block.data.images, { annotated: num(block.data.annotated), without: num(block.data.without_annotations) }),
+    el('p', { class: 'muted' }, tn('dist.summary', block.data.images, { annotated: num(block.data.annotated), without: num(notAnnotated(block.data)) }),
       block.data.preannotated ? ` ${tn('dist.waiting', block.data.preannotated)}` : ''),   // not ground truth yet: said, so the numbers add up
     el('div', { class: 'dist-grid' },
       el('div', null, block.classBox, block.more),

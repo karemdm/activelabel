@@ -7,7 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { SHOWN, barList, distributionsBlock, partBalance } = await import('../../../../src/activelabel/web/static/js/cv/datasets/distributions.js');
+const { SHOWN, barList, distributionsBlock, notAnnotated, partBalance } = await import('../../../../src/activelabel/web/static/js/cv/datasets/distributions.js');
 
 setMessages({
   'dist.title': 'Distribution', 'dist.summary_one': '{annotated} of {n} image; {without} none', 'dist.summary_other': '{annotated} of {n} images; {without} none', 'dist.none': 'Nothing', 'dist.waiting_one': '{n} waiting', 'dist.waiting_other': '{n} waiting',
@@ -90,4 +90,14 @@ test('#2080: a class bar takes the colour of its class when the caller gives it'
   const fills = [...distributionsBlock(data, (name) => (name === 'cat' ? 'red' : 'blue')).querySelectorAll('.bar-fill')];
   assert.deepEqual(fills.map((f) => f.style.background), ['red', 'blue']);
   assert.equal(distributionsBlock(data).querySelector('.bar-fill').style.background, '', 'without colours the accent paints it');
+});
+
+test('#3191: an image confirmed with no objects is annotated, not counted as "not annotated"', () => {
+  const block = distributionsBlock({
+    task: 'detection', images: 40, annotated: 40, preannotated: 0, without_annotations: 19, boxes: 94,
+    classes: [{ name: 'person', objects: 64, images: 16 }],
+    objects_per_image: [{ key: '0', images: 19 }, { key: '1', images: 21 }], box_area: [{ key: 'tiny', objects: 94 }],
+  });
+  assert.ok(block.querySelector('p.muted').textContent.includes('40 of 40 images; 0 none'));
+  assert.equal(notAnnotated({ images: 92, annotated: 81, preannotated: 10 }), 1);
 });
