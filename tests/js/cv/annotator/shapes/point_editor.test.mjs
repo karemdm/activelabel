@@ -205,11 +205,11 @@ test('#1425: the same image shown again keeps the selected point; a pose that we
   assert.equal(selections.at(-1), null);
 });
 
-test('#3325: left and right points have colors of their own, a point of the middle the class color, and each shows its name', () => {
+test('#3325: left and right points have colors of their own, a point of the middle white, and each shows its name', () => {
   const { canvas } = make({ names: ['nose', 'left_eye', 'right_eye'] });
   const [nose, left, right] = dots(canvas).slice(2);
   assert.equal(left.style.getPropertyValue('--c'), SIDE_COLORS.left);
   assert.equal(right.style.getPropertyValue('--c'), SIDE_COLORS.right);
-  assert.notEqual(nose.style.getPropertyValue('--c'), SIDE_COLORS.left);
+  assert.equal(nose.style.getPropertyValue('--c'), SIDE_COLORS.middle, 'white: the first class colors are a blue and an orange');
   assert.deepEqual([nose, left, right].map((d) => d.title), ['nose', 'left_eye', 'right_eye']);
 });

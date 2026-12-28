@@ -1,8 +1,10 @@
 // @ts-check
 /* The keypoint layer of the annotator (#1425): the poses of an image on the `labels` layer of the canvas
  * (cv/annotator/label_canvas.js), as the dots of their points joined by the project's skeleton, in the color of the class (a
- * prediction dashed, a hidden point hollow); a point of the left side of the body is blue and one of the right side
- * orange, so a left and a right point swapped show at a glance, and the mouse over a point shows its name (#3325). The Select tool picks a point (a click, or Tab: each dot is focusable),
+ * prediction a dashed diamond, #3324, a hidden point hollow); a point of the left side of the body is blue, one of the right side
+ * orange and one of the middle white, so a left and a right point swapped show at a glance (the class keeps its color
+ * on the lines and the box: the first two class colors are a blue and an orange too), and the mouse over a point shows
+ * its name (#3325). The Select tool picks a point (a click, or Tab: each dot is focusable),
  * moves it by dragging or with the arrow keys, and Shift+H makes it hidden or visible again; Delete takes the point off the
  * image (not labeled: its place in the pose is kept) and Shift+Delete the whole pose. The Point tool places the points
  * of a pose in the order of the schema, one click each (N leaves the next one out): a click with no pose selected, or
@@ -30,20 +32,16 @@ import { pointOnImage } from './shape_draw.js';
  */
 const pointName = (names, index) => names[index] || t('kpedit.point_n', { n: index + 1 });
 
-/** The color of the points of each side of the body (#3325); the points of the middle keep the color of the class. */
-export const SIDE_COLORS = { left: '#2f7de1', right: '#f07f1e' };
+/** The color of the points of each side of the body and of the middle (#3325). */
+export const SIDE_COLORS = { left: '#2f7de1', right: '#f07f1e', middle: '#ffffff' };
 
 /**
- * The color of a point: its side's, or the class's for a point of the middle.
+ * The color of a point: its side's, or white for a point of the middle.
  * @param {string[]} names The project's point names.
  * @param {number} index The place of the point.
- * @param {string} color The color of the class.
  * @returns {string} The color.
  */
-const pointColor = (names, index, color) => {
-  const side = pointSide(names[index]);
-  return side ? SIDE_COLORS[side] : color;
-};
+const pointColor = (names, index) => SIDE_COLORS[pointSide(names[index]) ?? 'middle'];
 
 /**
  * How many points a new pose has: the schema's, or that of a pose already on the image.
@@ -102,7 +100,7 @@ function render(s) {
     drawing.append(...skeletonLines(lb, s.skeleton).map((bone) => lineElement(place, bone, `shape-bone${state}`, color)));
     lb.keypoints.forEach((p, index) => {
       if (p[2] <= 0) return;
-      const props = { class: `shape-point${p[2] === HIDDEN ? ' is-hidden' : ''}${state}`, style: `--c:${pointColor(s.names, index, color)};left:${p[0] * 100}%;top:${p[1] * 100}%`, title: pointName(s.names, index), 'data-place': String(place), 'data-point': String(index) };
+      const props = { class: `shape-point${p[2] === HIDDEN ? ' is-hidden' : ''}${state}`, style: `--c:${pointColor(s.names, index)};left:${p[0] * 100}%;top:${p[1] * 100}%`, title: pointName(s.names, index), 'data-place': String(place), 'data-point': String(index) };
       if (s.editable) Object.assign(props, { tabindex: '0', role: 'button', 'aria-label': t('shapes.point', { label: lb.label, name: pointName(s.names, index) }) });
       dots.push(el('div', props));
     });
