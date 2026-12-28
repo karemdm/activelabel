@@ -570,6 +570,7 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 .pre-table td:last-child { white-space: nowrap; text-align: right; }
 .pre-wrap { display: block; min-width: 10rem; max-width: 28rem; white-space: normal; padding: var(--space-1) 0; }
 @media (max-width: 1279px) { .pre-table .dt-secondary { display: none; } }
+@media (max-width: 1439px) { .pre-table [data-col="device"] { display: none; } }   /* at 1280 px the history fits the card without its device column (#3255) */
 /* Next images (active learning, #149): the form takes the width of its fields, the scores sit under the names */
 .al-form { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
 .al-form input[type="number"] { max-width: 12rem; }   /* a count of images, not a box as wide as the column of a select */
@@ -681,7 +682,6 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 .gc-scale { flex: 0 1 12rem; height: 0.6rem; border-radius: 999px; background: linear-gradient(90deg, var(--heat-0), var(--heat-1) 12.5%, var(--heat-2) 37.5%, var(--heat-3) 62.5%, var(--heat-4) 87.5%, var(--heat-5)); }
 .gc-figure figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
 .gc-figure figcaption .link-btn { margin-top: 0; min-height: 0; padding: 0; }   /* the image's name opens it in the grid (#1763) */
-.pre-row-buttons { display: inline-flex; gap: var(--space-2); }
 .pre-log { max-height: 60vh; overflow: auto; margin: 0; padding: var(--space-3); background: var(--bg-sunken); border-radius: var(--radius-sm); font-size: var(--text-xs); white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* the model column: the save button and the link to the model take one width, so the column reads as one (#2272) */

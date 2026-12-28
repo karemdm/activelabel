@@ -2881,6 +2881,7 @@
   "pre.opt_hint.tile_overlap": "Fração de um tile que o próximo cobre de novo; um objeto na borda fica inteiro em um deles.",
   "pre.opt_hint.tile_full_image": "Com tiles, também roda o modelo na imagem inteira, que encontra os objetos grandes que os tiles cortam.",
   "pre.repeat": "Repetir com estes ajustes",
+  "pre.run_actions": "Ações da pré-anotação {n}",
   "pre.repeat_aria": "Preencher o formulário com os ajustes da execução {n}",
   "pre.result_partial": "{empty} de {total} imagens ficaram sem rótulo: o modelo não chegou a {v} de confiança nelas.",
   "pre.repeat_lower": "Repetir com confiança {v}",

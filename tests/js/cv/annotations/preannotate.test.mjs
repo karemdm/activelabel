@@ -817,6 +817,18 @@ test('#86: Repeat on a run of the list fills the form with its model, scope, par
   } finally { done(); }
 });
 
+test('#3255: a run with a log and Repeat puts both in one menu, so the last column of the history stays narrow', async () => {
+  setMessages({ 'pre.repeat': 'Repeat', 'pre.log': 'Log', 'pre.run_actions': 'Actions of run {n}' }, 'en');
+  const run = { number: 4, model: 1, model_label: 'M', task: null, scope: 'unlabeled', status: 'done', started: '2026-01-01T00:00:00Z', threshold: 0.4, options: { confidence: 0.4 }, classes: ['a'], counts: { images: 2, objects: 4 } };
+  const { pre, done } = await openTab({ models: [MODEL()], runs: [run] });
+  try {
+    const cell = pre.node.querySelector('.pre-history td[data-col="menu"]');
+    assert.equal(cell.querySelectorAll('button').length, 1);
+    assert.equal(cell.querySelector('button').getAttribute('aria-label'), 'Actions of run 4');
+    assert.equal(cell.querySelector('.pre-repeat'), null);
+  } finally { done(); }
+});
+
 test('#2307: a run that left images without a label says how many and offers a lower confidence; Review in CVAT is off without CVAT', async () => {
   setMessages({ 'pre.result_partial': '{empty} of {total} got no label at {v}', 'pre.repeat_lower': 'Repeat at {v}', 'pre.review_cvat': 'Review in CVAT', 'open.cvat_not_configured': 'CVAT is not set up', 'pre.task_unlabeled_one': '{n}', 'pre.task_unlabeled_other': '{n}', 'pre.result_done': 'Done', 'pre.start_one': 'Go {n}', 'pre.start_other': 'Go {n}' }, 'en');
   const model = { number: 1, supported: true, current: true, label: 'M', task_kind: 'detection', options: [{ name: 'confidence', default: 0.25, min: 0, max: 1, type: 'float' }], classes: [{ name: 'cat', in_project: true }] };
