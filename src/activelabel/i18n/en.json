@@ -4177,6 +4177,7 @@
   "md.eval_worst_truth": "Actual",
   "md.eval_worst_pred": "Predicted",
   "md.eval_worst_score": "Confidence",
+  "md.mixed_units": "Trained before the runs of several targets were compared by a normalized error: this score is the mean of the errors of the targets, each in its own unit, and a target with large values weighs more.",
   "md.val_label": "validation",
   "md.eval_no_images_class": "Classes with no images in this part show — and stay out of the macro F1.",
   "md.eval_few_images_other": "Only {n} images: one image more or less changes the result a lot. Evaluate on a larger part to trust it.",

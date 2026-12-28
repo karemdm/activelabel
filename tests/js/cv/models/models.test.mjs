@@ -259,6 +259,32 @@ test('a model card says which classes were renamed since training (#521)', async
   }
 });
 
+test('a regression model whose score mixes the units of its targets says so (#3180)', async () => {
+  setMessages({ 'md.mixed_units': 'Mixed units.', 'tr.dataset_short': 'v{n}', 'md.from_run': 'run {n}' }, 'en');
+  const ctx = { project: { id: 6, task: 'regression' }, jobs: [], panels: {}, watchers: [], weightless: new Set() };
+  const panel = modelsPanel({ ctx, projectId: 6, renderStepper: () => {}, showTab: () => {} });
+  const trained = { number: 1, model: 'reg', source: 'run', run: 1, dataset: 1, start: 'transfer', metric: 'rmse', value: 10.8, size: 10, classes: ['a', 'b'] };
+  const models = [{ ...trained, mixed_units: true }, { ...trained, number: 2, metric: 'rmse_norm', value: 1.1 }];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const body = String(url).endsWith('/models') ? { models, current: 1 } : { models: [] };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  try {
+    document.body.appendChild(panel.node);
+    panel.mount();
+    await settle();
+    unfoldAll(panel);
+    await settle();
+    assert.match(panel.node.querySelector('#model-1 .md-mixed-units').textContent, /Mixed units\./);
+    assert.equal(panel.node.querySelector('#model-2 .md-mixed-units'), null);
+  } finally {
+    panel.node.hidden = true;
+    globalThis.fetch = real;
+    panel.node.remove();
+  }
+});
+
 test('a model card offers each export format it has and downloads the finished ones (#326)', async () => {
   setMessages({
     'md.export_as': 'Export {format}', 'md.retry_export': 'Export {format} again', 'md.export_queued': '{format} export queued',

@@ -29,7 +29,13 @@ from activelabel.training.catalog.public_models import (
 from activelabel.training.environment.processes import RunnerError
 from activelabel.training.inference import batch_predict, gradcam
 from activelabel.training.models import own_checks, own_files, own_models, package, package_import
-from activelabel.training.models.store import EXPORT_FILES, WEIGHTS, ModelError, ModelStore
+from activelabel.training.models.store import (
+    EXPORT_FILES,
+    WEIGHTS,
+    ModelError,
+    ModelStore,
+    normalised_regression,
+)
 from activelabel.training.runs.config import ConfigError, RunConfig
 from activelabel.training.runs.store import RunStore
 from activelabel.web.core.api_common import Body
@@ -163,6 +169,7 @@ def list_models(project_id: int, numbers: str | None = None, state: AppState = S
     models = [
         {
             **card,
+            **normalised_regression(card, store.results(card["number"])),
             "exports": _exports_view(state, card),
             "results": _list_results(store.results(card["number"])),
             "evaluation": _evaluation_summary(evaluations.get(str(card["number"]))),
@@ -545,10 +552,11 @@ def get_model_card(project_id: int, number: int, state: AppState = STATE) -> dic
         state: The shared state of the application.
 
     Returns:
-        The model with its results.
+        The model with its results (a regression of two targets or more by its normalised error, #3180).
     """
     store = _store(state, project_id)
-    return {**store.get(number), "results": store.results(number)}
+    card, results = store.get(number), store.results(number)
+    return {**card, **normalised_regression(card, results), "results": results}
 
 
 @router.patch("/projects/{project_id}/models/{number}")
