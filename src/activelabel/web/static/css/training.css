@@ -569,6 +569,8 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 .pre-fail { color: var(--danger-text); }
 .pre-table td:last-child { white-space: nowrap; text-align: right; }
 .pre-wrap { display: block; min-width: 10rem; max-width: 28rem; white-space: normal; padding: var(--space-1) 0; }
+.pre-table td[data-col="model"], .pre-table td[data-col="task"] { white-space: normal; min-width: 6rem; }   /* the model and the task fold into two lines before the table scrolls sideways (#3387) */
+@media (max-width: 1439px) { .pre-wrap { min-width: 8rem; } }
 @media (max-width: 1279px) { .pre-table .dt-secondary { display: none; } }
 @media (max-width: 1439px) { .pre-table [data-col="device"] { display: none; } }   /* at 1280 px the history fits the card without its device column (#3255) */
 /* Next images (active learning, #149): the form takes the width of its fields, the scores sit under the names */
