@@ -1,5 +1,6 @@
 """Tests of the activity (jobs) endpoints (``activelabel.web.api.workspace.jobs``)."""
 
+import json
 import threading
 import time
 
@@ -76,3 +77,25 @@ def test_a_job_of_the_runner_and_one_from_before_a_restart_have_details(tmp_path
     after = restarted.get(f"/api/jobs/{job_id}")
     assert after.status_code == 200 and after.json()["status"] == "done"
     assert restarted.get("/api/jobs/nope").status_code == 404
+
+
+def test_a_finished_training_has_details_like_a_job(tmp_path):
+    """The address of a finished training of the list (``?job=run-1-1``) opens its details (#3271)."""
+    client, state = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "P", "task": "classification"})
+    run_dir = state.store.dir(1) / "runs" / "r1"
+    run_dir.mkdir(parents=True)
+    run = {"number": 1, "status": "done", "created": "2020-01-01T00:00:00+00:00"}
+    run.update(started="2020-01-01T00:00:10+00:00", finished="2020-01-01T00:01:10+00:00")
+    (run_dir / "run.json").write_text(json.dumps(run), encoding="utf-8")
+    found = client.get("/api/jobs/run-1-1")
+    assert found.status_code == 200
+    assert {k: found.json()[k] for k in ("kind", "status", "project_id", "started", "finished")} == {
+        "kind": "training",
+        "status": "done",
+        "project_id": 1,
+        "started": "2020-01-01T00:00:10+00:00",
+        "finished": "2020-01-01T00:01:10+00:00",
+    }
+    assert client.get("/api/jobs/run-1-9").status_code == 404  # no such training
+    assert client.get("/api/jobs/run-7-1").status_code == 404  # no such project

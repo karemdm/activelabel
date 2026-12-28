@@ -7,6 +7,7 @@ from typing import Any
 from fastapi import APIRouter
 
 from activelabel.jobs.jobs import Job
+from activelabel.web.api.workspace.history import event_of
 from activelabel.web.core.api_common import STATE
 from activelabel.web.core.errors import ApiError
 from activelabel.web.core.export_jobs import download_url
@@ -52,7 +53,8 @@ def get_job(job_id: str, state: AppState = STATE) -> dict[str, Any]:
     """One job, of any project (including imports, which belong to project 0) and of any kind.
 
     Runs, maps and other heavy work of the training runner count, and so do the jobs that ended before a
-    restart (kept in the history of the workspace).
+    restart (kept in the history of the workspace) and the finished trainings and data versions
+    of the projects.
 
     Args:
         job_id: Id of the job.
@@ -67,7 +69,11 @@ def get_job(job_id: str, state: AppState = STATE) -> dict[str, Any]:
     """
     job = state.find_job(job_id)
     if job is None:
-        raise ApiError(404, "activity_not_found", JOB_GONE)
+        # a finished training or version is in the list of activities, not in the queue (#3271)
+        saved = event_of(state, job_id)
+        if saved is None:
+            raise ApiError(404, "activity_not_found", JOB_GONE)
+        return {**saved, "finished": saved["when"], "created": saved["started"], "download": ""}
     return {**job, "download": download_url(state.settings.workspace, job)}
 
 

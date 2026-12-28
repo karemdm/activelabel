@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import threading
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -16,7 +17,7 @@ from activelabel.datasets.store import DatasetStore
 from activelabel.training.runs.store import RunStore
 from activelabel.web.core.api_common import STATE
 from activelabel.web.core.state import AppState
-from activelabel.workspace.projects import Project
+from activelabel.workspace.projects import Project, ProjectNotFound
 
 router = APIRouter(prefix="/api")
 
@@ -51,6 +52,7 @@ EventType = Literal[
 PERIOD_DAYS = {"today": 1, "7d": 7, "30d": 30}
 RUN_STATUS = {"done": DONE, "failed": FAILED, "cancelled": "cancelled"}
 StatusFilter = Literal["all", "failed", "done", "stopped"]
+_SAVED_ID = re.compile(r"(run|version)-(\d+)-\d+")  # the id of a training or a data version of a project
 
 #: The runs of each project already read, by runs folder, with the signature of their ``run.json`` (#2583).
 _RUNS_KEPT: dict[Path, tuple[tuple[tuple[str, int, int], ...], list[dict[str, Any]]]] = {}
@@ -312,6 +314,26 @@ def _since(period: str) -> str:
     """
     days = PERIOD_DAYS.get(period)
     return (datetime.now(UTC) - timedelta(days=days)).isoformat(timespec="seconds") if days else ""
+
+
+def event_of(state: AppState, event_id: str) -> dict[str, Any] | None:
+    """The finished training or data version an id of the history names (``run-<project>-<number>``).
+
+    Args:
+        state: The shared state of the application.
+        event_id: The id of an event.
+
+    Returns:
+        The event, or None when the id is not a training's or a version's or nothing has it.
+    """
+    match = _SAVED_ID.fullmatch(event_id)
+    if match is None:
+        return None
+    try:
+        owner = state.store.get(int(match.group(2)))
+    except ProjectNotFound:
+        return None
+    return next((e for e in _project_events(state, owner) if e["id"] == event_id), None)
 
 
 @router.get("/activity/history")

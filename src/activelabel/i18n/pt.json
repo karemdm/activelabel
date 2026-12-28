@@ -3148,7 +3148,7 @@
   "error.name_mismatch": "O nome não confere; nada foi excluído.",
   "error.busy": "Uma atividade deste projeto ainda está em andamento: espere terminar ou cancele, e tente de novo.",
   "error.busy_training": "Espere \"{job}\" em {project} terminar, ou cancele.",
-  "error.activity_not_found": "Esta atividade não existe mais. Abra Atividade para ver as atuais.",
+  "error.activity_not_found": "Esta atividade não existe mais: ela não está na lista de atividades.",
   "error.activity_not_waiting": "Esta atividade não está mais esperando na fila.",
   "error.job_not_found": "Este job não existe. Ele pode ter sido excluído: volte à task e escolha outro job.",
   "error.job_required": "Escolha o job.",

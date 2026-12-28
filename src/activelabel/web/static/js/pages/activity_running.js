@@ -63,7 +63,7 @@ export function showDetails(item) {
 
 /**
  * A job read from the server (GET /api/jobs/<id>) as a line of the list, for the drawer an address opens.
- * @param {{id: string, kind: string, status: string, project_id?: number, started?: string, finished?: string, created?: string, done?: number, total?: number}} job The job.
+ * @param {{id: string, kind: string, type?: string, status: string, project_id?: number, started?: string, finished?: string, created?: string, done?: number, total?: number}} job The job.
  * @param {{id: number, name: string}[]} projects The projects (to name the job's one).
  * @returns {object} The line.
  */
@@ -71,7 +71,7 @@ function lineOfJob(job, projects) {
   const project = projects.find((p) => p.id === job.project_id);
   const seconds = job.started && job.finished ? (Date.parse(job.finished) - Date.parse(job.started)) / 1000 : NaN;
   return {
-    ...fromEvent({ ...job, project_id: job.project_id || 0, type: 'other', when: job.finished || job.started || job.created || '', project_name: project ? project.name : '', project_deleted: !!job.project_id && !project }),
+    ...fromEvent({ ...job, project_id: job.project_id || 0, type: job.type || 'other', when: job.finished || job.started || job.created || '', project_name: project ? project.name : '', project_deleted: !!job.project_id && !project }),
     done: job.done || 0, total: job.total || 0, duration: Number.isFinite(seconds) && seconds >= 0 ? seconds : null,
   };
 }
