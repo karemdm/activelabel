@@ -5153,6 +5153,7 @@
   "shapes.sam_queued": "Waiting in the queue: Segment by click starts once the activity running now ends.",
   "shapes.sam_installing": "Downloading SAM and installing what it needs in the training environment…",
   "shapes.sam_decoding": "Finding the object…",
+  "shapes.sam_loading": "Loading SAM…",
   "shapes.sam_needs_consent": "Segment by click needs SAM. Confirm the download to use it.",
   "shapes.sam_consent_title": "Download SAM for Segment by click?",
   "shapes.sam_consent_weights": "The {model} weights take {mb} MB (license {licence}).",

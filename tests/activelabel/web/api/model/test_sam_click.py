@@ -52,6 +52,13 @@ def test_prepare_asks_for_consent_before_any_download(client):
     assert test_client.post(f"{URL}/prepare", json={"images": []}).status_code == 422
 
 
+def test_warm_loads_nothing_without_the_weights(client):
+    test_client, _, calls = client
+    answer = test_client.post(f"{URL}/warm", json={"device": "cpu"})
+    assert answer.status_code == 200 and answer.json() == {"loaded": False, "loading": False} and calls == []
+    assert test_client.post(f"{URL}/warm", json={"model": "sam9"}).status_code == 400
+
+
 class _FailInTurn:
     """A callable that fails, each time, with the next code of the list."""
 

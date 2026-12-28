@@ -253,6 +253,7 @@ function addPolygons(a) {
     canvas: a.canvas, api: samApi(a.project.id), image: () => a.items[a.at]?.id ?? null, upcoming: () => a.items.slice(a.at + 1).map((i) => i.id),
     currentClass: () => a.cls ?? a.project.classes[0] ?? null, labels: () => a.shapes.labels(), commit: (labels, place) => { a.shapes.add(labels); if (place !== undefined) a.shapes.select(place); },
     target: () => suggestionAt(a.shapes),
+    loading: (on) => samLoading(a, on),
   });
   a.brush = createBrushTool({
     canvas: a.canvas, api: samApi(a.project.id), image: () => a.items[a.at]?.id ?? null, size: () => (a.items[a.at]?.width ? a.items[a.at] : null),
@@ -284,6 +285,15 @@ function addTools(a, tools = toolsFor(a.project.task)) {
   const adjust = el('button', { type: 'button', class: 'shape-tool annot-tune-btn', 'aria-pressed': 'false', 'aria-label': t('annotator.tune_open'), title: t('annotator.tune_open'), onclick: () => a.tune.toggle() }, icon('sliders', 20));
   a.tune = createImageTune({ projectId: a.project.id, target: a.canvas.element, onToggle: (open) => adjust.setAttribute('aria-pressed', String(open)), onAdjusted: (on) => adjust.classList.toggle('is-adjusted', on) });
   a.tools = toolBar({ current: 'select', tools, onPick: (id) => pickTool(a, id), end: [adjust] });
+}
+
+/** The S button while the decoder of Segment by click loads (#3411): busy, with the reason in its title. */
+function samLoading(a, on) {
+  const button = a.tools?.element.querySelector('[data-tool="sam"]');
+  if (!button) return;
+  button.classList.toggle('is-loading', on);
+  button.setAttribute('aria-busy', String(on));
+  button.title = on ? t('shapes.sam_loading') : `${t('shapes.tool_sam')} (S)`;
 }
 
 /** A tool picked (by a click or its key): the column and the shape layer follow; the Hole tool picked again goes back to Polygon. */

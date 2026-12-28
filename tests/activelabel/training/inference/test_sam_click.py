@@ -155,6 +155,21 @@ def test_a_click_goes_to_the_encoder_only_while_the_decoder_loads(setup, monkeyp
     assert sam_click.clicker(runner, ws, TINY, "cpu", True) is loading, "no worker loaded: the decoder loads"
 
 
+def test_the_decoder_loads_when_the_annotator_opens_only_with_its_weights_on_disk(setup, monkeypatch):
+    _, runner, ws, _ = setup
+    idle = {"loaded": False, "loading": False}
+    assert sam_click.preload(runner, ws, TINY, "cpu") == idle, "#3411: no weights, nothing loads"
+    assert HELPERS.helpers == {}, "no worker is made before the weights are downloaded"
+    first = sam_click.preload(runner, ws, TINY, "cpu", fake=True)
+    assert first == {"loaded": False, "loading": True}, "the load runs in the background"
+    assert wait_for(lambda: sam_click.loaded(ws, TINY, "cpu")), "#3411: the first click finds it loaded"
+    assert sam_click.preload(runner, ws, TINY, "cpu", fake=True) == {"loaded": True, "loading": False}
+    key = (TINY.key, str(sam_click.weights_path(ws, TINY)), "cpu")
+    monkeypatch.setitem(HELPERS.helpers, (*key, DECODER), Warm(False))
+    monkeypatch.setitem(HELPERS.helpers, (*key, ENCODER), Warm(True))
+    assert sam_click.loaded(ws, TINY, "cpu"), "a loaded encoder answers the click too"
+
+
 def test_three_candidates_only_while_the_prompt_is_ambiguous():
     assert sam_click.multimask_for({"points": [[0.5, 0.5, 1]], "box": None})
     assert sam_click.multimask_for({"points": [[0.5, 0.5, 1]], "box": [0, 0, 1, 1]})
