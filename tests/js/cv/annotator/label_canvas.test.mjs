@@ -140,6 +140,9 @@ test('#1418: clear takes the image away and goes back to fit', () => {
   canvas.clear();
   assert.equal(canvas.zoom(), 1);
   assert.equal(canvas.element.querySelector('img').hasAttribute('src'), false);
+  assert.equal(canvas.element.querySelector('img').classList.contains('is-empty'), true);   // no broken-picture icon (#3192)
+  canvas.show(IMAGE);
+  assert.equal(canvas.element.querySelector('img').classList.contains('is-empty'), false);
 });
 
 test('#1662: in pan mode a press drags the zoomed image before a tool above sees it, with a hand cursor', () => {

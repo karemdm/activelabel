@@ -215,6 +215,7 @@ function show(s, { thumb, src, alt, width = 0, height = 0 }) {
   s.size = width > 0 && height > 0 ? { width, height } : null;
   fit(s);
   s.picture.alt = alt;
+  s.picture.classList.remove('is-empty');
   s.picture.classList.add('is-loading');
   s.picture.src = thumb;
   const original = new Image();
@@ -233,6 +234,7 @@ function clear(s) {
   fit(s);
   s.picture.removeAttribute('src');
   s.picture.alt = '';
+  s.picture.classList.add('is-empty');   // an <img> without a source draws the broken-picture icon
 }
 
 /**
