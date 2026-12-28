@@ -17,6 +17,30 @@ from activelabel.labels.tasks import Task
 pytestmark = pytest.mark.integration
 
 
+@pytest.fixture(autouse=True)
+def _no_listen_check(monkeypatch):
+    """The fake sessions listen nowhere: the check that the App answers is tested on its own."""
+    monkeypatch.setattr(app, "LISTEN_CHECK", 0)
+
+
+def test_an_app_that_does_not_answer_on_its_port_fails_instead_of_returning_a_dead_link(
+    tmp_path, project, monkeypatch
+):
+    """#3333: the job said Done and the tab showed connection refused."""
+    manifest = build(tmp_path, 1)
+    dataset = push.sync_dataset(project, manifest, None)
+    session = FakeSession(5161)
+    monkeypatch.setattr(app, "_session", None)
+    monkeypatch.setattr(app, "_launched", set())
+    monkeypatch.setattr(app, "LISTEN_CHECK", 0.6)
+    monkeypatch.setattr(app, "port_answers", lambda port: False)
+    monkeypatch.setattr(app, "port_free", lambda port: True)
+    monkeypatch.setattr(app.fo, "launch_app", lambda target, port, remote: session)
+    with pytest.raises(OSError, match="nothing answers there") as caught:
+        app.launch_app(dataset, None, port=5161)
+    assert caught.value.code == "fiftyone_server_not_started" and session.closed and app._session is None
+
+
 def test_launch_app_returns_url(tmp_path, project):
     """A free port of its own (#525): a fixed one may hold the App of another test run or a leftover one."""
     manifest = build(tmp_path, 1)

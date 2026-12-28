@@ -40,6 +40,9 @@ LAUNCH_TIMEOUT = 150.0
 #: scikit-learn, plotly and the like, which takes 30-50 s on a slow disk or a busy machine (#3282): the wait
 #: is raised to just under ``LAUNCH_TIMEOUT``, so a server that never listens still fails with its reason.
 SERVER_LISTEN_TIMEOUT = LAUNCH_TIMEOUT - 10.0
+#: Seconds the App gets to answer on its port once FiftyOne returned the session (0: not checked): a link to a
+#: port that nobody listens on shows "connection refused" while the job says Done (#3333).
+LISTEN_CHECK = 15.0
 #: Who is told which port is being tried (set by the job that starts the App, see :func:`port_notice`).
 _port_notice: contextvars.ContextVar[Callable[[int], None] | None] = contextvars.ContextVar(
     "fiftyone_port_notice", default=None
@@ -430,6 +433,34 @@ def allow_slow_server_start() -> None:
     server._activelabel_patient = True
 
 
+def _confirm_listening(port: int) -> None:
+    """Make sure the App just started answers on ``port``, else drop it and say so (#3333).
+
+    Args:
+        port: the port the session was started on.
+
+    Raises:
+        AppError: nothing listened within ``LISTEN_CHECK`` seconds.
+    """
+    global _session
+    if LISTEN_CHECK <= 0:
+        return
+    deadline = time.monotonic() + LISTEN_CHECK
+    while not port_answers(port):
+        if time.monotonic() >= deadline:
+            if _session is not None:
+                _drop_session(_session)
+            _session = None
+            raise AppError(
+                "fiftyone_server_not_started",
+                f"The FiftyOne App server did not start on port {port}: nothing answers there. "
+                "Close the other FiftyOne programs, or set ACTIVELABEL_FIFTYONE_PORT to a free port.",
+                port=port,
+                reason="nothing answers on the port",
+            )
+        time.sleep(0.5)
+
+
 def _start_on_free_port(dataset: fo.Dataset, target: Any, view: str | None, port: int) -> str:
     """Start the App on the first free port from ``port`` on, within ``LAUNCH_TIMEOUT`` in all.
 
@@ -482,6 +513,7 @@ def _start_on_free_port(dataset: fo.Dataset, target: Any, view: str | None, port
                 ) from exc
             last = exc
             continue
+        _confirm_listening(candidate)
         _launched.add(candidate)
         return app_url(dataset, view, candidate)
     raise AppError(
