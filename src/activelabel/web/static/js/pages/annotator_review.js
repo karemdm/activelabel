@@ -279,8 +279,21 @@ function drawQueue(a) {
   a.endGo.textContent = back ? tn('review.end_annotate', back) : '';
   a.endGo.hidden = !back;
   a.endBack.classList.toggle('primary', !back);   // one main button: the next step when there is one
-  a.float.setPosition(a.at, a.total);
+  const place = placeNow(a, a.total - reviewed);
+  a.float.setPosition(place.at, place.total);
   showCounts(a);
+}
+
+/**
+ * The place of the image in the floating bar, as on the annotate screen (#3426): inside the chip pressed ("Not
+ * reviewed": among the images that wait), or in the whole queue with "All" or once the image no longer waits.
+ * @param {any} a The state of the screen.
+ * @param {number} waiting The images still waiting for review (the count of the chip).
+ * @returns {{at: number, total: number}} The place and the count it is out of.
+ */
+function placeNow(a, waiting) {
+  const at = a.filter === 'all' ? -1 : rowsOf(a.items, a.filter).indexOf(a.at);
+  return at >= 0 ? { at, total: waiting } : { at: a.at, total: a.total };
 }
 
 /**
@@ -447,7 +460,8 @@ async function go(a, at) {
  * @param {number} at The place typed.
  */
 function goTo(a, at) {
-  const to = placeFor(at, a.at, a.items.length);
+  const shown = a.filter === 'all' ? null : rowsOf(a.items, a.filter);   // a place inside the chip pressed, as on the annotate screen
+  const to = shown ? shown[at] ?? -1 : placeFor(at, a.at, a.items.length);
   if (to >= 0) go(a, to);
 }
 

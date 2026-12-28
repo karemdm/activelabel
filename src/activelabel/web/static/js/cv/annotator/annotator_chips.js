@@ -21,7 +21,9 @@ import { FILTERS } from './annotator_queue.js';
  */
 export function chipElement(chip, onFilter) {
   const parts = [el('span', { class: 'annot-chip-text' }, chip.text),
-    chip.count === undefined || chip.count === null ? null : el('span', { class: 'annot-chip-n' }, num(chip.count))];
+    chip.count === undefined || chip.count === null
+      ? el('span', { class: 'annot-chip-n is-pending', 'aria-hidden': 'true' }, '00')   // the room of a count still being read: the row keeps its width when it comes (#3426)
+      : el('span', { class: 'annot-chip-n' }, num(chip.count))];
   const data = { 'data-chip': chip.id };
   if (chip.current) return el('span', { class: 'annot-chip is-on', 'aria-current': 'page', ...data }, ...parts);
   if (chip.href !== undefined) {

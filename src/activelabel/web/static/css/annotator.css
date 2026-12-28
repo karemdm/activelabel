@@ -39,6 +39,7 @@ body:has(.annot[data-full]) .app { padding-left: 0; }
 .annot-chip.is-on { position: relative; background: var(--accent-soft); border-color: var(--accent); color: var(--accent-text); }
 .annot-chip[aria-disabled="true"] { color: var(--text-disabled); cursor: default; background: var(--bg-surface); }
 .annot-chip-n { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.annot-chip-n.is-pending { visibility: hidden; }
 .annot-chip.is-on .annot-chip-n { color: inherit; }
 .annot-chip[aria-disabled="true"] .annot-chip-n { color: inherit; }
 .annot-crumb { flex: 0 1 auto; display: flex; align-items: center; gap: var(--space-1); min-width: min-content; white-space: nowrap; font-size: var(--text-sm); color: var(--text-secondary); }
