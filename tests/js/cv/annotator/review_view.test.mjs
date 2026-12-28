@@ -13,6 +13,7 @@ const v = await import('../../../../src/activelabel/web/static/js/cv/annotator/r
 setMessages({
   'review.above_one': '{n} above', 'review.above_other': '{n} above', 'review.accept_all': 'Accept all above {score} ({n})', 'review.accepted': 'accepted',
   'review.reject': 'Reject', 'review.reject_row': 'Reject suggestion {n} of {total}: {label}, confidence {score}', 'review.accept_row': 'Accept suggestion {n} of {total}: {label}, confidence {score}', 'common.loading': 'Loading…', 'review.accept': 'Accept', 'review.change': 'Change class', 'review.none': 'No labels', 'review.threshold': 'Threshold', 'review.class': 'Class', 'review.class_all': 'All classes', 'review.origin_version': 'version {version}',
+  'review.hidden_low_one': '{n} hidden', 'review.hidden_low_other': '{n} hidden',
 }, 'en');
 
 test('#1422: the review bar shows the count and the batch button, which is off with nothing above', () => {
@@ -64,6 +65,9 @@ test('#1422: the list marks a prediction under the threshold, the accepted one a
   const rows = panel.element.querySelectorAll('.review-row');
   assert.deepEqual([...rows].map((r) => r.className.replace('review-row', '').trim()), ['', 'is-selected is-low', 'is-accepted']);
   assert.match(rows[0].textContent, /0\.91/);
+  const note = panel.element.querySelector('.review-hidden-note');
+  assert.equal(note.hidden, false, 'the panel counts the suggestions under the threshold (#3339)');
+  assert.equal(note.textContent, '1 hidden');
   assert.equal(rows[0].querySelector('.icon-btn').getAttribute('aria-label'), 'Reject suggestion 1 of 3: cat, confidence 0.91', 'the buttons say which suggestion they decide');
   assert.match(rows[2].textContent, /accepted/);
   assert.equal(rows[2].querySelectorAll('.icon-btn').length, 0);
@@ -76,6 +80,7 @@ test('#1422: the list marks a prediction under the threshold, the accepted one a
   assert.equal(panel.element.querySelector('.review-picker').hidden, false);
   panel.render([], [], 0.8, null);
   assert.equal(panel.element.querySelector('.review-empty').hidden, false);
+  assert.equal(note.hidden, true, 'nothing under the threshold, no count');
 });
 
 test('#1422, #1423: on the canvas a prediction shows its class and score, dimmed under the threshold; a confirmed label shows its class', () => {

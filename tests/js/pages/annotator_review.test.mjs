@@ -550,23 +550,24 @@ test('#1807: the threshold starts from the confidence the model suggested until 
   localStorage.clear();
 });
 
-test('#1807: hiding the predictions under the threshold is a class of the screen, kept for the project', async () => {
+test('#1807, #3339: the predictions under the threshold start hidden, and the choice is kept for the project', async () => {
   localStorage.clear();
   serve();
   const root = mount();
   const screen = await initReview();
   await settle();
-  assert.equal(root.classList.contains('hide-low'), false);
+  assert.equal(root.classList.contains('hide-low'), true, 'hidden on the first visit');
   const box = root.querySelector('#review-hide-low');
-  box.checked = true;
+  assert.equal(box.checked, true);
+  box.checked = false;
   box.dispatchEvent(new window.Event('change'));
-  assert.equal(root.classList.contains('hide-low'), true);
-  assert.equal(localStorage.getItem('al-review-hide-low:5'), 'on');
+  assert.equal(root.classList.contains('hide-low'), false);
+  assert.equal(localStorage.getItem('al-review-hide-low:5'), 'off');
   screen.keys.destroy();
   const again = mount();
   const second = await initReview();
   await settle();
-  assert.equal(again.classList.contains('hide-low'), true, 'back on the screen it stays hidden');
+  assert.equal(again.classList.contains('hide-low'), false, 'back on the screen they stay shown');
   second.keys.destroy();
   localStorage.clear();
 });

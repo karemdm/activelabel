@@ -5044,6 +5044,8 @@
   "review.decide": "Decisão para esta imagem",
   "review.panel": "Sugestões desta imagem",
   "review.predictions": "Sugestões",
+  "review.hidden_low_one": "1 sugestão abaixo da confiança mínima está escondida.",
+  "review.hidden_low_other": "{n} sugestões abaixo da confiança mínima estão escondidas.",
   "review.none": "Esta imagem não tem rótulos.",
   "review.accepted": "aceita",
   "review.change_title": "Escolha a nova classe",
