@@ -129,7 +129,7 @@ test('#340, #1735, #2275: after the analysis a rare check with no image is left 
   }
 });
 
-test('#340: limits sit under their histogram, the buttons say what they select, and before the analysis only Analyze and FiftyOne are offered', async () => {
+test('#340: limits sit under their histogram, the buttons say what they select, and before the analysis only Analyze is offered', async () => {
   setMessages({
     'cur.select_all_n': 'Select all ({n})', 'cur.select_suggested_n': 'Select suggested ({n})', 'cur.select_suggested': 'Select suggested',
     'cur.pull_fo': 'Pull', 'cur.open_fo': 'Open', 'cur.limits': 'Thresholds', 'threshold.dark': 'Dark', 'threshold.min_side': 'Small',
@@ -154,9 +154,13 @@ test('#340: limits sit under their histogram, the buttons say what they select, 
     await panel.mount();
     await wait();
     const buttons = () => [...panel.node.querySelector('.cur-actions').querySelectorAll('button')].map((b) => b.textContent);
-    assert.deepEqual(buttons(), [], 'not analyzed yet: no Pull, and FiftyOne sits in the notice');
+    assert.deepEqual(buttons(), [], 'not analyzed yet: no Pull');
     const notice = [...panel.node.querySelectorAll('.cur-callout-actions button')].map((b) => b.textContent);
-    assert.deepEqual(notice.slice(0, 1), ['Open'], '#2636: FiftyOne beside Analyze, not alone on a line');
+    assert.ok(!notice.includes('Open'), '#3319: FiftyOne opens after the analysis, not from the notice');
+    const pending = [...panel.node.querySelectorAll('.issue-chips .cur-check.is-pending')];
+    assert.deepEqual(pending.map((b) => b.dataset.issue), ['exact_duplicate', 'near_duplicate', 'blurry', 'dark', 'bright', 'low_contrast'], '#3319: every check shows before the analysis');
+    assert.ok(pending.every((b) => b.disabled && b.querySelector('.count').textContent === 'cur.not_run'), '#3319: each one "Not run", not pressable');
+    assert.equal(panel.node.querySelector('.issue-chips').hidden, false);
     assert.equal(panel.node.querySelector('[data-act="suggested"]'), null, '#2636: no Select suggested before the analysis');
     assert.ok(panel.node.querySelector('.toolbar .sel-line'), '#2636: the scope line ends the row of the selection buttons');
     for (const tab of SECTIONS.tabs) assert.ok(tab.primary && tab.primary[0].classList.contains('cur-scope'), `#2636: the task picker sits at the right of the tabs on ${tab.id}`);
@@ -182,6 +186,11 @@ test('#340: limits sit under their histogram, the buttons say what they select, 
     assert.equal(panel.node.querySelector('[data-act="suggested"]').textContent, 'Select suggested (2)');
     const group = panel.node.querySelector('.issue-chips');
     assert.equal(group.getAttribute('role'), 'radiogroup');
+    const dark = group.querySelector('[data-issue="dark"]');   // #3319: a card per check: count, name, what it looks for and its share
+    assert.equal(dark.querySelector('.count').textContent, '2');
+    assert.match(dark.querySelector('.cur-check-bar > span').getAttribute('style'), /inline-size: ?50%/);
+    assert.equal(group.querySelectorAll('.is-pending').length, 0, 'no "Not run" once analyzed');
+    assert.ok(group.querySelector('[data-issue="blurry"]').classList.contains('is-empty'));
     assert.deepEqual([...group.querySelectorAll('button')].filter((b) => b.tabIndex === 0).map((b) => b.dataset.issue), ['*']);   // one Tab stop: the chosen chip
     group.querySelector('[data-issue="*"]').focus();
     group.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
@@ -688,14 +697,14 @@ test('#2298: the FiftyOne buttons follow the language switch, also the one left 
     await panel.mount();
     await settle();
     panel.mounted = true;
-    assert.deepEqual(texts(), ['Open in FiftyOne (view only)']);
+    assert.deepEqual(texts(), [], '#3319: no FiftyOne before the analysis');
     setMessages({ 'cur.open_fo': 'Abrir no FiftyOne (só olhar)', 'cur.pull_fo': 'Trazer exclusões do FiftyOne' }, 'pt-BR');
     document.dispatchEvent(new window.CustomEvent('al-language', { detail: { language: 'pt' } }));
-    assert.deepEqual(texts(), ['Abrir no FiftyOne (só olhar)']);
     measured = 2;
     panel.refresh();
     await settle();
     assert.ok(texts().includes('Trazer exclusões do FiftyOne'), texts().join(' | '));
+    assert.ok(texts().includes('Abrir no FiftyOne (só olhar)'), 'the button left out before the analysis comes in the new language');
   } finally {
     globalThis.fetch = real;
     panel.node.remove();

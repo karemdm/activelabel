@@ -753,6 +753,7 @@
   "cur.filter": "Filtrar por problema",
   "cur.view": "Quais imagens mostrar",
   "cur.all": "Todas",
+  "cur.not_run": "Não executada",
   "cur.all.help": "Todas as imagens ativas do projeto.",
   "issue.blurry": "Borradas",
   "issue.blurry.help": "Fora de foco ou com borrão de movimento; poucas bordas nítidas.",

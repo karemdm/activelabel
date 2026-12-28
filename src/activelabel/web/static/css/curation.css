@@ -296,6 +296,22 @@
 .hist-axis { display: flex; justify-content: space-between; font-size: var(--text-xs); color: var(--text-secondary); border-top: 1px solid var(--border-default); margin-top: 2px; padding-top: 2px; }
 .hist-legend { grid-column: 1 / -1; margin: 0; font-size: var(--text-sm); }
 .issue-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; min-height: var(--control-h-sm); margin: var(--space-2) 0; }   /* its row is there while the summary loads (#2318) */
+/* the checks as cards, as in the Continuous Learning (#3319): the count, the name and its share of the images; before the analysis each says "Not run" */
+.issue-chips:has(.cur-check) { display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); gap: var(--space-3); margin: var(--space-3) 0; }
+.issue-chips .cur-check { display: grid; grid-template-areas: "count" "name" "find" "bar"; justify-items: start; align-content: start; gap: var(--space-1); min-height: 0; padding: var(--space-3); border-radius: var(--radius-md); font-size: var(--text-sm); text-align: start; color: var(--text-primary); }
+.issue-chips .cur-check .count { grid-area: count; padding: 0; border: 0; background: none; font-size: var(--text-xl); font-weight: var(--weight-semibold); line-height: 1.1; font-variant-numeric: tabular-nums; color: inherit; }
+.issue-chips .cur-check.is-pending .count { font-size: var(--text-sm); font-weight: var(--weight-medium); line-height: 1.6; color: var(--text-secondary); }
+.issue-chips .cur-check-name { grid-area: name; font-weight: var(--weight-medium); }
+.issue-chips .cur-check.is-empty:not(.active) { color: var(--text-secondary); }
+.issue-chips .cur-check-find { grid-area: find; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; font-size: var(--text-xs); color: var(--text-secondary); }
+.issue-chips .cur-check.active .cur-check-find { color: inherit; opacity: 0.85; }
+.cur-check-bar { grid-area: bar; justify-self: stretch; display: block; block-size: 4px; border-radius: var(--radius-full); background: var(--bg-sunken); overflow: hidden; }
+.cur-check-bar > span { display: block; block-size: 100%; background: var(--accent); }
+.cur-check-bar.is-unknown { visibility: hidden; }
+.issue-chips .cur-check.active .cur-check-name { color: inherit; }
+.issue-chips .cur-check.active .cur-check-bar { background: color-mix(in srgb, var(--bg-surface) 30%, transparent); }
+.issue-chips .cur-check.active .cur-check-bar > span { background: var(--bg-surface); }
+.issue-chips .cur-check.is-pending:disabled { color: var(--text-primary); background: var(--bg-surface); border-style: dashed; cursor: default; }
 .cur-groups { margin: var(--space-3) 0; padding: var(--space-3) var(--space-4); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-surface); }
 .cur-groups-head { display: flex; align-items: baseline; gap: var(--space-3); flex-wrap: wrap; margin-bottom: var(--space-2); }
 .cur-groups-head h3 { margin: 0; font-size: var(--text-md); }

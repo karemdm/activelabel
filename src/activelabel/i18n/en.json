@@ -753,6 +753,7 @@
   "cur.filter": "Filter by issue",
   "cur.view": "Which images to show",
   "cur.all": "All",
+  "cur.not_run": "Not run",
   "cur.all.help": "Every active image of the project.",
   "issue.blurry": "Blurry",
   "issue.blurry.help": "Out of focus or motion blur; few sharp edges.",
