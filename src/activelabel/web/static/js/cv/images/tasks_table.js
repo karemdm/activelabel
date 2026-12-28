@@ -288,7 +288,8 @@ function nameCell(task, env, cid, filtered, open, room) {
  * @returns {HTMLElement} The cell.
  */
 function progressCell(task) {
-  const text = t('tasks.progress', { done: num(task.annotated), total: num(task.active) });
+  const base = t('tasks.progress', { done: num(task.annotated), total: num(task.active) });
+  const text = task.waiting ? `${base} · ${t('tasks.progress_waiting', { n: num(task.waiting) })}` : base;   // the images that wait for review (#3273)
   return el('span', { class: 'task-progress' }, thinBar(task.annotated, task.active, text), el('span', { class: 'task-progress-text' }, text));
 }
 
@@ -302,6 +303,7 @@ function editedCell(task) {
   if (!s) return '—';
   const cell = /** @type {HTMLElement|string} */ (dateCell(s.at));
   if (typeof cell === 'string') return cell;
+  if (s.tool === 'project') { cell.title = t('tasks.last_project', { when: fmtDateTime(s.at) }); return cell; }
   if (s.tool === 'annotator') { cell.title = t('tasks.last_annotator', { when: fmtDateTime(s.at) }); return cell; }
   cell.title = t('tasks.last_session', { tool: toolName(s.tool), when: fmtDateTime(s.at), status: tr(`annotate.status.${s.status}`, s.status).toLowerCase() });
   return cell;

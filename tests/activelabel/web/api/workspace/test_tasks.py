@@ -13,11 +13,12 @@ from activelabel.annotations import links
 from activelabel.fiftyone_bridge import sessions
 from activelabel.images.ingest import ingest_files
 from activelabel.images.manifest import Manifest
-from activelabel.labels.model import AnnotationSet, Label, save_annotations
+from activelabel.labels.model import AnnotationSet, Label, annotations_path, save_annotations
 from activelabel.labels.tasks import Task
 from activelabel.sync import registry
 from activelabel.sync.contract import ToolError
 from activelabel.sync.cvat.http import RemoteNotFound
+from activelabel.web.api.workspace import tasks as tasks_api
 from activelabel.web.core import remote_status
 from activelabel.workspace.tasks_store import TaskStore
 
@@ -730,3 +731,17 @@ def test_task_and_classes_wait_for_a_run_or_pre_annotation_but_a_rename_does_not
     assert client.patch("/api/projects/1", json={"name": "Renamed"}).status_code == 200
     state.runner.has_active = lambda project_id: False
     assert client.patch("/api/projects/1", json={"classes": ["cat"]}).status_code == 200
+
+
+def test_the_last_save_of_the_labels_stands_for_a_task_with_labels_and_no_session(tmp_path):
+    assert tasks_api._annotations_saved(tmp_path) == ""
+    annotations_path(tmp_path).write_text("{}", encoding="utf-8")
+    assert tasks_api._annotations_saved(tmp_path).endswith("+00:00")
+    views = [
+        {"id": 1, "annotated": 3, "waiting": 0},
+        {"id": 2, "annotated": 0, "waiting": 2},
+        {"id": 3, "annotated": 0, "waiting": 0},
+    ]
+    tasks_api._add_sessions(tmp_path, views)
+    assert [views[0]["last_session"]["tool"], views[1]["last_session"]["tool"]] == ["project", "project"]
+    assert "last_session" not in views[2], "a task with no label has no last edit"

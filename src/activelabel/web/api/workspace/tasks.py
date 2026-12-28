@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -14,6 +15,7 @@ from activelabel.core.errors import CodedError
 from activelabel.datasets.store import DatasetStore
 from activelabel.fiftyone_bridge import sessions
 from activelabel.images.video import VideoStore
+from activelabel.labels.model import annotations_path
 from activelabel.web.core.annotation_check import keep_uploaded_annotations
 from activelabel.web.core.api_common import QUERY_ONLY_KNOWN, Body
 from activelabel.web.core.dataset_usage import prune_kept_versions, versions_using_images
@@ -238,9 +240,13 @@ def _add_sessions(project_dir: Path, views: list[dict[str, Any]]) -> None:
         views: The tasks (changed in place).
     """
     last = _last_sessions(project_dir)
+    saved = _annotations_saved(project_dir)
     for view in views:
         if view["id"] in last:
             view["last_session"] = last[view["id"]]
+        elif saved and (view["annotated"] or view["waiting"]):
+            # labels that came without a session: the last save of the labels of the project (#3273)
+            view["last_session"] = {"tool": "project", "at": saved, "status": "saved"}
 
 
 def _add_remote(state: AppState, project_id: int, views: list[dict[str, Any]], refresh: bool) -> None:
@@ -263,6 +269,22 @@ def _add_remote(state: AppState, project_id: int, views: list[dict[str, Any]], r
         if found:
             view["remote"] = found
         view["cvat"] = "ready" if "remote" in view else cvat_reason(view["id"], configured, link)
+
+
+def _annotations_saved(project_dir: Path) -> str:
+    """When the labels of the project were last written (for a task with labels and no session).
+
+    Args:
+        project_dir: Folder of the project.
+
+    Returns:
+        The ISO time (UTC) of the last write of the annotations file, or an empty text when there is none.
+    """
+    try:
+        stamp = annotations_path(project_dir).stat().st_mtime
+    except OSError:
+        return ""
+    return datetime.fromtimestamp(stamp, UTC).isoformat(timespec="seconds")
 
 
 def _last_sessions(project_dir: Path) -> dict[int, dict[str, str]]:
