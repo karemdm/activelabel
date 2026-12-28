@@ -56,7 +56,7 @@
 .shape-point::before { content: ''; position: absolute; inset: -8px; border-radius: 50%; }
 .shape-point:not([tabindex]) { pointer-events: none; cursor: default; }
 .shape-point.is-hidden { background: transparent; border-color: var(--c); box-shadow: 0 0 0 1px var(--mark-edge); }
-.shape-point.is-prediction { border-style: dashed; }
+.shape-point.is-prediction { border-style: dashed; border-radius: 2px; transform: translate(-50%, -50%) scale(calc(1 / var(--shape-zoom, 1))) rotate(45deg); }   /* a suggested point is a diamond, an accepted one a disc (#3324) */
 .shape-point.is-selected { width: 16px; height: 16px; box-shadow: 0 0 0 2px var(--mark-edge), 0 0 0 3px var(--mark-ink); outline: 2px solid transparent; }
 .shape-point:focus-visible { box-shadow: 0 0 0 3px var(--border-focus); outline: 2px solid transparent; outline-offset: 2px; }
 .shape-status { margin: 0; padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); background: var(--bg-sunken); color: var(--text-primary); font-size: var(--text-sm); line-height: 1.4; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }   /* under the image, in .annot-hint: it never covers what is being drawn (#3334) */
