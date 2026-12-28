@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 
@@ -32,15 +33,16 @@ def _signature(project_dir: Path) -> tuple[tuple[int, int] | None, ...]:
     Returns:
         One entry per file of ``_SOURCES``.
     """
-    found: list[tuple[int, int] | None] = []
-    for name in _SOURCES:
-        try:
-            stat = (project_dir / name).stat()
-        except OSError:
-            found.append(None)
-        else:
-            found.append((stat.st_mtime_ns, stat.st_size))
-    return tuple(found)
+    listed: dict[str, tuple[int, int]] = {}
+    try:  # one listing of the folder, not one stat per file: the files are replaced whole (write_json)
+        with os.scandir(project_dir) as entries:
+            for entry in entries:
+                if entry.name in _SOURCES and entry.is_file():
+                    stat = entry.stat()
+                    listed[entry.name] = (stat.st_mtime_ns, stat.st_size)
+    except OSError:
+        return (None,) * len(_SOURCES)
+    return tuple(listed.get(name) for name in _SOURCES)
 
 
 def project_overview_cached(state: AppState, project: Project) -> dict[str, Any]:

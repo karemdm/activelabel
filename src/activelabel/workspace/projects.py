@@ -7,6 +7,7 @@ never reused, even after a project is deleted.
 from __future__ import annotations
 
 import builtins
+import os
 import re
 import shutil
 import threading
@@ -400,9 +401,29 @@ class ProjectStore:
         Returns:
             Folder per id; empty when there is no projects folder yet.
         """
-        if not self.root.exists():
+        try:
+            with os.scandir(self.root) as entries:  # the listing says what is a folder: no stat per entry
+                return {int(e.name): Path(e.path) for e in entries if e.name.isdigit() and e.is_dir()}
+        except FileNotFoundError:
             return {}
-        return {int(f.name): f for f in self.root.iterdir() if f.is_dir() and f.name.isdigit()}
+
+    def scan(self) -> tuple[list[Project], dict[int, str]]:
+        """Every project read once: the readable ones and the damaged ones (the project list needs both).
+
+        Returns:
+            What :meth:`list` and :meth:`damaged` return, from one read of each ``project.json``.
+        """
+        projects: list[Project] = []
+        damaged: dict[int, str] = {}
+        for project_id, folder in self._folders().items():
+            try:
+                data = read_json(folder / PROJECT_FILE)
+            except DamagedFile as exc:
+                damaged[project_id] = str(exc)
+                continue
+            if data:
+                projects.append(Project.from_dict(data))
+        return sorted(projects, key=lambda p: p.id, reverse=True), damaged
 
     def list(self) -> list[Project]:
         """Every readable project, newest first (see :meth:`damaged` for the others).
@@ -410,15 +431,7 @@ class ProjectStore:
         Returns:
             The projects, highest id first.
         """
-        projects = []
-        for folder in self._folders().values():
-            try:
-                data = read_json(folder / PROJECT_FILE)
-            except DamagedFile:
-                continue
-            if data:
-                projects.append(Project.from_dict(data))
-        return sorted(projects, key=lambda p: p.id, reverse=True)
+        return self.scan()[0]
 
     def damaged(self) -> dict[int, str]:
         """Projects whose ``project.json`` cannot be read: ``{id: readable message}``.
@@ -426,13 +439,7 @@ class ProjectStore:
         Returns:
             Message per project id.
         """
-        out: dict[int, str] = {}
-        for project_id, folder in self._folders().items():
-            try:
-                read_json(folder / PROJECT_FILE)
-            except DamagedFile as exc:
-                out[project_id] = str(exc)
-        return out
+        return self.scan()[1]
 
     def get(self, project_id: int) -> Project:
         """One project.
