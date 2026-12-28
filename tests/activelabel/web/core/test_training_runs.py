@@ -9,7 +9,7 @@ from activelabel.datasets.store import DatasetStore
 from activelabel.images.manifest import Manifest
 from activelabel.training.runs.store import RunStore
 from activelabel.web.core.errors import status_of
-from activelabel.web.core.training_runs import check_device, run_store, version_leak_alerts
+from activelabel.web.core.training_runs import _selected_by_norm, check_device, run_store, version_leak_alerts
 from activelabel.workspace.projects import ProjectNotFound
 
 
@@ -40,3 +40,30 @@ def test_a_run_learns_that_its_version_has_near_duplicates_in_the_test_part(tmp_
     assert wait_for_checks(30)
     assert version_leak_alerts(runs, 1) == [alert]
     assert version_leak_alerts(runs, 9) == []  # a version that does not exist
+
+
+class _Results:
+    """The run store as far as the list of runs reads it: the results of each run."""
+
+    def __init__(self, results):
+        self._results = results
+
+    def results(self, number):
+        return self._results
+
+
+def test_an_old_regression_run_is_shown_by_its_normalized_error(tmp_path):
+    """A mean RMSE over targets of different units is not the run's number: the normalized one is (#3262)."""
+    results = {"selection": "rmse_norm", "val": {"rmse": 10.84, "rmse_norm": 1.114}}
+    run = {"number": 1, "status": "done", "best": {"epoch": 1, "value": 10.84}}
+    shown = _selected_by_norm(_Results(results), run, "rmse")
+    assert (shown["selection"], shown["best"]) == ("rmse_norm", {"epoch": 1, "value": 1.114})
+    assert _selected_by_norm(_Results(results), {**run, "selection": "rmse_norm"}, "rmse") == {
+        **run,
+        "selection": "rmse_norm",
+    }
+    assert _selected_by_norm(_Results(results), run, "r2") == run  # only a regression run is read for it
+    assert _selected_by_norm(_Results({}), run, "rmse") == run
+    assert (
+        _selected_by_norm(_Results(results), {**run, "status": "running"}, "rmse")["best"]["value"] == 10.84
+    )
