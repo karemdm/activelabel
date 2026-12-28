@@ -120,7 +120,9 @@ export function strokeTargets(labels, selected, erase, box) {
  * @param {Array<{place: number|null, objects: Array<{polygons: number[][][], holes?: number[][][]}>}>} results For each
  *   shape changed (`place`; null for a new one) the objects its mask became.
  * @param {string} name The class of a new shape.
- * @returns {{labels: object[], last: number|null}} The new list and the place of the last object of the stroke.
+ * @returns {{labels: object[], last: number|null, parts: number}} The new list, the place of the last object of the
+ *   stroke and how many objects the shapes cut apart became (0 when none was cut: an eraser that cuts a shape in
+ *   two leaves two objects of its class, and the page says so, #3322).
  */
 export function withStroke(labels, results, name) {
   const changed = new Map(results.filter((r) => r.place !== null).map((r) => [r.place, r.objects]));
@@ -137,7 +139,8 @@ export function withStroke(labels, results, name) {
   for (const r of results.filter((x) => x.place === null)) {
     for (const o of r.objects) { out.push(objectLabel({ label: name }, o)); last = out.length - 1; }
   }
-  return { labels: out, last };
+  const parts = results.reduce((sum, r) => sum + (r.place !== null && r.objects.length > 1 ? r.objects.length : 0), 0);
+  return { labels: out, last, parts };
 }
 
 /**

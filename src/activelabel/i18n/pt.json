@@ -5122,6 +5122,7 @@
   "shapes.tool_eraser": "Borracha",
   "shapes.brush_hint": "Pinta no polígono selecionado, ou num novo da classe atual. O botão direito apaga; Shift + clique traça uma linha reta.",
   "shapes.eraser_hint": "Apaga do polígono selecionado, ou de todos os polígonos sob o traço.",
+  "shapes.eraser_split": "Objeto dividido em {n}; Ctrl+Z junta de novo",
   "shapes.brush_size": "Tamanho (teclas [ e ])",
   "shapes.sam_part": "Parte",
   "shapes.sam_piece": "Pedaço",
