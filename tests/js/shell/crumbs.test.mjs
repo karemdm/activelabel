@@ -38,7 +38,7 @@ test('setCrumbs draws links and marks the last crumb as the current page', () =>
   assert.equal(items.length, 3);
   assert.equal(items[0].querySelector('a').getAttribute('href'), '/');
   assert.equal(items[1].className, 'crumb-switch', 'the project crumb is the switcher');
-  assert.equal(items[1].querySelector('button .crumb-switch-name').textContent, 'Cats');
+  assert.equal(items[1].querySelector('a.crumb-switch-link').textContent, 'Cats');
   assert.equal(items[2].querySelector('[aria-current="page"]').textContent, 'Training');
   assert.equal(items[2].querySelector('a'), null);
   setCrumbs(crumbsFor('projects'), null);  // no breadcrumb on the page: nothing to draw, no error

@@ -18,6 +18,10 @@
 .crumb-switch-btn { display: inline-flex; align-items: center; gap: var(--space-1); max-width: min(280px, 100%); min-width: 0; height: 30px; padding: 0 var(--space-2); border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text-primary); font: inherit; font-size: var(--text-sm); font-weight: var(--weight-medium); cursor: pointer; }
 .crumb-switch-btn:hover { background: var(--bg-hover); }
 .crumb-switch-btn .icon { flex: none; }
+.proj-switch.linked { align-items: center; height: 30px; border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-surface); overflow: hidden; }
+.proj-switch.linked .crumb-switch-btn { border: 0; border-radius: 0; height: 100%; flex: none; border-left: 1px solid var(--border-default); }
+.crumb-switch-link { min-width: 0; padding: 0 var(--space-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); font-size: var(--text-sm); font-weight: var(--weight-medium); text-decoration: none; line-height: 30px; }
+.crumb-switch-link:hover { background: var(--bg-hover); text-decoration: underline; }
 .crumb-switch-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .crumb-skeleton { display: block; width: 120px; height: 12px; border-radius: var(--radius-xs); background: var(--bg-surface-2); }
 .switch-panel { position: absolute; top: calc(100% + var(--space-1)); left: 0; z-index: var(--z-dialog); width: min(320px, calc(100vw - 2rem)); padding: var(--space-2); box-shadow: var(--shadow-lg); }
