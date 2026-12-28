@@ -384,7 +384,7 @@ function chartsBlock(d, r) {
   const best = (r.results && r.results.best_epoch) || (r.best && r.best.epoch) || (bestRow && bestRow.epoch) || null;
   const pts = (k) => rows.filter((x) => x[k] != null).map((x) => [x.epoch, x[k]]);
   const loss = lineChart({ title: t('tr.chart_loss'), series: [{ name: t('tr.train'), points: pts('train_loss') }, { name: t('tr.val'), points: pts('val_loss') }], best });
-  const score = keyOf ? lineChart({ title: `${metricName(metric || keyOf.slice(4))} (${t('tr.val').toLowerCase()})`, series: [{ name: metricName(keyOf.slice(4)), points: pts(keyOf) }], best }) : null;
+  const score = keyOf ? lineChart({ title: `${metricName(keyOf.slice(4))} (${t('tr.val').toLowerCase()})`, series: [{ name: metricName(keyOf.slice(4)), points: pts(keyOf) }], best }) : null;
   /* the learning rate at the end of each epoch, as the schedule and the warmup set it (#529): a run of one epoch with a cosine
      schedule ends near zero, so the title says when it is read (#2521) */
   /* learning rates are small numbers: plain decimals (0,0005) read the same in every language; scientific notation lost its minus sign (#2273) */
