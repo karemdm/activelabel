@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
 from activelabel.core.constants import ACTIVE
+from activelabel.core.stamped_file import StampedFile
 from activelabel.core.storage import PROJECT_FILE
 from activelabel.images.curation_record import INFORMATIVE, has_open_problem, load_reviewed
 from activelabel.images.manifest import ImageRecord, Manifest
@@ -19,6 +21,12 @@ from activelabel.workspace.tasks_store import TaskStore
 
 #: The files the overview is made from: when none of them changed, the summary kept is still right.
 _SOURCES = (PROJECT_FILE, "images.json", "annotations.json", "tasks.json", "origin.json", "curation.json")
+
+#: File of the projects folder with the overview of each project and the stamps it was made from.
+OVERVIEWS_FILE = "overviews.json"
+
+#: The saved overviews of each projects folder (see :func:`_saved_overviews`).
+_SAVED: dict[Path, StampedFile] = {}
 
 #: The overviews already made, by project folder, with the signature of the files they came from.
 _KEPT: dict[Path, tuple[tuple[tuple[int, int] | None, ...], dict[str, Any]]] = {}
@@ -59,9 +67,39 @@ def project_overview_cached(state: AppState, project: Project) -> dict[str, Any]
     signature = _signature(project_dir)
     kept = _KEPT.get(project_dir)
     if kept is None or kept[0] != signature:
-        kept = (signature, project_overview(state, project))
+        saved = _saved_overviews(state.store.root)
+        overview = saved.get(project_dir.name, signature)  # after a start: not every file of every project
+        if overview is None:
+            overview = project_overview(state, project)
+            saved.put(project_dir.name, signature, overview, max((s[0] for s in signature if s), default=0))
+        kept = (signature, overview)
         _KEPT[project_dir] = kept
     return dict(kept[1])
+
+
+def _saved_overviews(root: Path) -> StampedFile:
+    """The overviews saved in the projects folder, for the first list after a start (#3242).
+
+    Args:
+        root: The projects folder.
+
+    Returns:
+        The store of ``overviews.json`` (one per folder, read once).
+    """
+    found = _SAVED.get(root)
+    if found is None:
+        found = _SAVED[root] = StampedFile(root / OVERVIEWS_FILE)
+    return found
+
+
+def save_overviews(state: AppState, project_ids: Iterable[int]) -> None:
+    """Write the overviews made since the last time, leaving out the projects that no longer exist.
+
+    Args:
+        state: The shared state of the application.
+        project_ids: Every project of the workspace (readable or not).
+    """
+    _saved_overviews(state.store.root).save([str(i) for i in project_ids])
 
 
 def forget_overview(project_dir: Path) -> None:
