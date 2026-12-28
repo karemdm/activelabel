@@ -12,6 +12,7 @@ import { openLightbox } from '../images/lightbox.js';
 import { exploreScopeFromSearch, exploreScopeToUrl } from './explore_address.js';
 import { scopeActions } from '../map/map_actions.js';
 import { annotateImages } from '../annotations/annotate_selection.js';
+import { placeOf } from '../annotator/annotator_queue.js';
 import { openMapGallery, scopeImageIds } from '../map/map_gallery.js';
 import { changeTask, gridScope, taskPicker } from '../map/map_task.js';
 import { scopeLabel, selectAll, selectionLine } from './selection_line.js';
@@ -383,7 +384,7 @@ function showGallery(state, ids, title, extra) {
  */
 function annotateSelection(state, ids) {
   return annotateImages({
-    projectId: state.projectId, ids, task: state.ctx.project && state.ctx.project.task,
+    projectId: state.projectId, ids, task: state.ctx.project && state.ctx.project.task, from: placeOf(window.location.hash), back: window.location.search,   // Back returns here (#3425)
     openRounds: () => { if (state.ctx.subtabs.annotations) state.ctx.subtabs.annotations.select('rounds'); state.page.showTab('annotations', true); },
   });
 }

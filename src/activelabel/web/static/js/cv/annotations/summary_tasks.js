@@ -41,7 +41,7 @@ function progressCell(task) {
 function actionsCell(task, env) {
   const show = el('button', { type: 'button', class: 'link-btn', 'data-act': 'show-task', 'data-task': String(task.id),
     'aria-label': t('ann.sum_show_task', { name: task.name }), onclick: () => env.showTask(task.id) }, t('ann.sum_show'));
-  const annotate = task.active && env.canAnnotate ? annotateHere(env.projectId, task) : null;
+  const annotate = task.active && env.canAnnotate ? annotateHere(env.projectId, task, null, 'annotations/summary') : null;   // Back returns to the Summary (#3400)
   return el('span', { class: 'sum-task-actions' }, show, annotate);
 }
 
