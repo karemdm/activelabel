@@ -473,13 +473,34 @@ const HELP_GROUPS = [
 ];
 
 /**
- * The shortcuts split into the groups of the help, each keeping the order of the list; empty groups are left out.
+ * The order of the "Edit" group of the help (#3172): the actions on the shape together (move, resize, copy, delete), then
+ * undo, redo and complete. A shortcut that is not listed keeps its place after these.
+ * @type {RegExp[]}
+ */
+const EDIT_ORDER = [/^annotator\.nudge$/, /^annotator\.resize$/, /^annotator\.duplicate$/, /^(annotator|shapes)\.delete$/, /^annotator\.undo$/, /^annotator\.redo/, /^annotator\.complete$/];
+
+/**
+ * The place of a shortcut in the "Edit" group.
+ * @param {{id?: string}} row The shortcut.
+ * @returns {number} Its index in {@link EDIT_ORDER}, or the length of it when it is not there.
+ */
+const editRank = (row) => {
+  const at = EDIT_ORDER.findIndex((re) => re.test(row.id ?? ''));
+  return at < 0 ? EDIT_ORDER.length : at;
+};
+
+/**
+ * The shortcuts split into the groups of the help, each keeping the order of the list (the "Edit" group has its own
+ * order, see {@link EDIT_ORDER}); empty groups are left out.
  * @param {Array<{id?: string, label: string, description: string}>} rows The shortcuts.
  * @returns {Array<{title: string, rows: Array<{label: string, description: string}>}>} The groups, titles translated.
  */
 export function helpGroups(rows) {
   const at = (r) => HELP_GROUPS.findIndex(([, re]) => re.test(r.id ?? ''));
-  return HELP_GROUPS.map(([key], i) => ({ title: t(key), rows: rows.filter((r) => at(r) === i) })).filter((g) => g.rows.length);
+  return HELP_GROUPS.map(([key], i) => {
+    const group = rows.filter((r) => at(r) === i);
+    return { title: t(key), rows: key === 'annotator.keys_edit' ? group.toSorted((a, b) => editRank(a) - editRank(b)) : group };
+  }).filter((g) => g.rows.length);
 }
 
 /**

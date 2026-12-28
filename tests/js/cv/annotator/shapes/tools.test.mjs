@@ -124,11 +124,12 @@ test('#1426, #1662: the Polygon tool is for segmentation projects (P), and a pol
   assert.equal(tools.shapeBindings({ nudge() {}, remove() {}, select() {} }).some((b) => b.id === 'shapes.insert_vertex'), false);
 });
 
-test('Pan is a tool of every type with no letter, as in Continuous Learning: its name says to hold Space, no key picks it, and the column ends with what it is given', () => {
+test('Pan is a tool of every type with no letter: its name says to hold Space, the caption under the icon says Space (#3172), no key picks it, and the column ends with what it is given', () => {
+  setMessages({ 'shapes.tool_pan_key': 'Space' }, 'en');
   const end = document.createElement('button');
   const bar = tools.toolBar({ current: 'select', onPick: () => {}, tools: tools.toolsFor('detection'), end: [end] });
   const pan = bar.element.querySelector('[data-tool="pan"]');
-  assert.equal(pan.querySelector('.shape-tool-key'), null);
+  assert.equal(pan.querySelector('.shape-tool-key').textContent, 'Space');
   assert.equal(pan.hasAttribute('aria-keyshortcuts'), false);
   assert.equal(pan.title, pan.getAttribute('aria-label'));
   assert.equal(bar.element.lastElementChild, end);
