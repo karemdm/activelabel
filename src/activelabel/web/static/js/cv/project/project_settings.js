@@ -2,7 +2,7 @@
 /* The settings of a project (#1391, #1392): one page with anchors, not tabs. A subnavigation on the left (a strip on a
  * small screen) marks the section in view: General, Classes (Targets for a regression project), the editors that apply to the type (Keypoints, Attributes),
  * CVAT, Integrity, Storage, Export and, last, Delete. The sections that hold fields (General, Keypoints, Attributes) have one
- * Save for the whole page, in a bar at the bottom: it is active when any of them has a change and sends the ones that do. */
+ * Save for the whole page, in a bar at the bottom: it shows when any of them has a change and sends the ones that do. */
 import { classesSection } from './settings_classes.js';
 import { cvatSection } from './settings_cvat.js';
 import { deleteSection } from './settings_delete.js';
@@ -63,6 +63,7 @@ export function settingsPanel(page) {
   const syncBar = () => {
     saveAll.disabled = !pending();
     unsaved.hidden = !pending();
+    bar.hidden = !pending();   // the bar shows only while there is something to save: it did not cover the buttons of the sections that have nothing to save (#3270)
   };
   node.addEventListener('ps-dirty', syncBar);
   saveAll.addEventListener('click', async () => {

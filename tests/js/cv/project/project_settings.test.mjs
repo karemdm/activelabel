@@ -42,11 +42,13 @@ test('the panel draws the subnavigation and the sections, and saves the name wit
     const save = panel.node.querySelector('.ps-savebar button');
     assert.equal(panel.node.querySelectorAll('.ps-general button, .ps-editor ~ .ps-actions button, .ps-savebar button').length, 1, 'one Save in the whole page');
     assert.equal(save.disabled, true);
+    assert.equal(panel.node.querySelector('.ps-savebar').hidden, true, '#3270: nothing to save, no bar over the buttons of the sections');
     assert.equal(panel.pending(), false, 'nothing typed: leaving the page does not ask');
     const name = panel.node.querySelector('#ps-name');
     name.value = 'New name';
     name.dispatchEvent(new window.Event('input'));
     assert.equal(save.disabled, false);
+    assert.equal(panel.node.querySelector('.ps-savebar').hidden, false, 'a change shows the bar');
     assert.equal(panel.pending(), true, 'typed and not saved: leaving the page asks (beforeunload)');
     save.click();
     await settle();
