@@ -43,7 +43,11 @@ HEAD_BYTES = 8192  # how much of a text file is read to tell YOLO lines from pro
 YOLO_MIN_FIELDS = 5  # class, x, y, w, h
 
 MIN_SIDE = 8
+#: Images stored before they are written to ``images.json`` in one go, at least: the whole list is written
+#: each time, so in a large project a batch also waits for a tenth of the images the project has (#3247: 100
+#: writes of a list growing to 20,000 images became about 30).
 BATCH_SIZE = 200
+BATCH_SHARE = 10
 MAX_ZIP_BYTES = 20 * 1024**3
 MAX_ZIP_ENTRIES = 100_000
 MAX_EXAMPLES = 200
@@ -443,7 +447,7 @@ class _Ingester:
             )
             self.report.added += 1
             self.report.ids.append(image_id)
-            if len(self.pending) >= BATCH_SIZE:
+            if len(self.pending) >= max(BATCH_SIZE, len(self.known) // BATCH_SHARE):
                 self.flush()
             return size
         finally:
