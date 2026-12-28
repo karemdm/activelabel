@@ -19,6 +19,7 @@ label for a whole image).
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import time
@@ -32,6 +33,7 @@ from activelabel.annotations.context import norm_name
 from activelabel.annotations.staging import IMAGE_SUFFIXES
 from activelabel.core.errors import CodedError
 from activelabel.core.progress import ignore_progress
+from activelabel.core.safe_paths import normalise_relative
 from activelabel.datasets.options import PARTS
 from activelabel.datasets.store import DatasetStore
 from activelabel.exporting.coco import coco_document
@@ -198,6 +200,61 @@ def _refuse(task: Task, fmt: str) -> None:
     )
 
 
+def _files_in(folder: Path) -> set[str]:
+    """The names of the files of a folder, as the file system compares them (case left aside on Windows).
+
+    Args:
+        folder: The folder.
+
+    Returns:
+        The names; empty when the folder cannot be listed.
+    """
+    try:
+        with os.scandir(folder) as entries:
+            return {os.path.normcase(e.name) for e in entries if e.is_file()}
+    except OSError:
+        return set()
+
+
+def _missing(
+    manifest: Manifest, records: dict[str, ImageRecord], ids: list[str], with_images: bool
+) -> list[str]:
+    """The images of a version that are gone from the project (or whose file is gone, with the images).
+
+    Each folder of image files is listed once: a check per file took about 10 s for 20,000 images on
+    Windows, and the check runs before the export, when it starts and again in its job (#3140).
+
+    Args:
+        manifest: The images of the project.
+        records: Its records by id.
+        ids: The images of the version.
+        with_images: Whether the image files go into the zip (they must then exist).
+
+    Returns:
+        The ids missing.
+    """
+    listed: dict[str, set[str]] = {}
+    missing = []
+    for image_id in ids:
+        record = records.get(image_id)
+        if record is None:
+            missing.append(image_id)
+            continue
+        if not with_images:
+            continue
+        plain = normalise_relative(record.file)
+        if plain is None:
+            manifest.file_path(record)  # raises image_path_unsafe, as reading the file would
+            continue
+        parent, _, name = plain.rpartition("/")
+        names = listed.get(parent)
+        if names is None:
+            names = listed[parent] = _files_in(manifest.project_dir / parent)
+        if os.path.normcase(name) not in names:
+            missing.append(image_id)
+    return missing
+
+
 def _items(project_dir: Path, data: dict[str, Any], task: Task, with_images: bool) -> list[ExportItem]:
     """The images of a version with their names in the zip.
 
@@ -219,12 +276,7 @@ def _items(project_dir: Path, data: dict[str, Any], task: Task, with_images: boo
         raise CodedError("export_empty", "This version has no images to export.")
     manifest = Manifest(project_dir)
     records = manifest.load()
-    missing = [
-        i
-        for ids in groups.values()
-        for i in ids
-        if i not in records or (with_images and not manifest.file_path(records[i]).is_file())
-    ]
+    missing = _missing(manifest, records, [i for ids in groups.values() for i in ids], with_images)
     if missing:
         raise CodedError(
             "export_images_missing",
