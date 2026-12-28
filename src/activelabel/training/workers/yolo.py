@@ -566,6 +566,21 @@ def _setup(spec: dict[str, Any]) -> tuple[str, bool]:
     return device, use_amp
 
 
+def frozen_layers(layers: int) -> int:
+    """The layers kept frozen when only the head trains: :data:`FROZEN_LAYERS`, short of the head.
+
+    The head is the last layer. A YOLOv8 classifier has ten layers, so freezing ten would leave nothing to
+    train (Ultralytics then refuses to start).
+
+    Args:
+        layers: The number of layers of the network (``len(model.model.model)``).
+
+    Returns:
+        How many of the first layers to freeze.
+    """
+    return max(0, min(FROZEN_LAYERS, layers - 1))
+
+
 def _fit(spec: dict[str, Any], out: Path, recorder: EpochRecorder, args: dict[str, Any], data: Path) -> None:
     """Train the model (or resume it) with Ultralytics' trainer, its epochs reported by ``recorder``.
 
@@ -588,6 +603,8 @@ def _fit(spec: dict[str, Any], out: Path, recorder: EpochRecorder, args: dict[st
         emit("log", message=f"Resumed after epoch {recorder.ran} of {int(p['epochs'])}.")
     else:
         model = YOLO(weights_name(spec["model"], spec["start"]))
+        if "freeze" in args:
+            args = {**args, "freeze": frozen_layers(len(model.model.model))}
     for name in ("on_train_epoch_start", "on_train_batch_end", "on_fit_epoch_end", "on_model_save"):
         model.add_callback(name, getattr(recorder, name))
     try:

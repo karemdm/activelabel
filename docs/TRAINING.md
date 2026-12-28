@@ -903,7 +903,8 @@ and *Save as model* work as they do for them. The pinned `ultralytics` version i
   so it is one instance, as in the torchvision and transformers workers and the COCO export.
 - **Resize.** `letterbox` is what Ultralytics does itself; `stretch` and `center_crop` fit the photos and their
   labels to the square input first, as the other workers do.
-- **Start.** `transfer` loads the COCO weights and freezes the backbone (10 layers), `finetune` trains all,
+- **Start.** `transfer` loads the COCO weights and freezes the backbone (10 layers; 9 for a YOLOv8 classifier,
+  whose tenth layer is its head), `finetune` trains all,
   `scratch` builds the network from its `.yaml`. Ultralytics downloads the pretrained weights to the run's
   temporary folder, and its own telemetry (`sync`) is turned off.
 - **Device and precision.** The device the run asked for (`cuda:N` becomes the GPU index); mixed precision on
