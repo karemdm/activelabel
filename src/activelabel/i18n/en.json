@@ -2634,6 +2634,8 @@
   "gal.more_classes": "+{n}",
   "gal.labels_n_one": "{n} annotation",
   "gal.labels_n_other": "{n} annotations",
+  "gal.values_n_one": "{n} value",
+  "gal.values_n_other": "{n} values",
   "gal.suggestions_n_one": "{n} suggestion",
   "gal.suggestions_n_other": "{n} suggestions",
   "gal.empty": "No image matches these filters.",
