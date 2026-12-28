@@ -282,3 +282,11 @@ test('#2636: with no task that unfolds, the names start at the edge, with no roo
   assert.equal(table.querySelector('.task-toggle-spacer'), null);
   assert.equal(table.querySelector('.task-toggle'), null);
 });
+
+test('#3273: the progress says how many images wait for review, and a project save is the last edit', () => {
+  const { env } = envOf({ canAnnotate: () => true });
+  const table = tasksTable([task({ id: 't1', name: 'Task 1', annotated: 1, active: 12, waiting: 10, last_session: { tool: 'project', at: '2026-12-23T08:02:00+00:00', status: 'saved' } })], env);
+  const row = rowOf(table, 't1');
+  assert.equal(row.querySelector('[data-col="progress"] .task-progress-text').textContent, `${en['tasks.progress'].replace('{done}', '1').replace('{total}', '12')} · ${en['tasks.progress_waiting'].replace('{n}', '10')}`);
+  assert.notEqual(row.querySelector('[data-col="edited"]').textContent.trim(), '—');
+});

@@ -1285,6 +1285,8 @@
   "tasks.last_annotator": "Last edited in the annotator on {when}",
   "tasks.job_name": "Job {n}",
   "tasks.job_option": "Job {n} · {range}",
+  "tasks.last_project": "Labels of the project last saved on {when}",
+  "tasks.progress_waiting": "{n} to review",
   "tasks.progress": "{done}/{total} annotated",
   "images.staged_one": "{n} file ready",
   "images.staged_other": "{n} files ready",

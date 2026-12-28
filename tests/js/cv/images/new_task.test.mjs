@@ -375,7 +375,7 @@ test('a file that is not a video is refused before anything is uploaded', async 
 test('#2291: the upload says its bytes, and the time left once it has gone a while', async () => {
   const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
   setMessages({ 'images.upload_bytes': '{done} of {total}', 'images.upload_left': 'about {time} left', 'tr.est_min': '{m} min' }, 'en');
-  const mb = 1024 * 1024;
+  const mb = 1000 * 1000;
   assert.equal(uploadText(0, 100 * mb, 0), '0 B of 100.0 MB');
   assert.equal(uploadText(10 * mb, 100 * mb, 1000), '10.0 MB of 100.0 MB', 'no estimate in the first seconds');
   assert.equal(uploadText(50 * mb, 100 * mb, 5 * 60 * 1000), '50.0 MB of 100.0 MB · about 5 min left');
