@@ -22,9 +22,9 @@ export const NUDGE_LIST = '← ↑ → ↓';
 export const DUPLICATE_LIST = 'Ctrl / ⌘ + D';
 
 /**
- * A tool of the shape layer: its id, key, the letter of the key (none for Pan), the key of its name, its icon and the
+ * A tool of the shape layer: its id, key, the letter of the key (none for Pan), the key of the caption under the icon of a tool with no letter (Pan: Space, #3172), the key of its name, its icon and the
  * types it is for.
- * @typedef {{id: string, code?: string, label?: string, text: string, icon: string, tasks?: string[]}} Tool
+ * @typedef {{id: string, code?: string, label?: string, hint?: string, text: string, icon: string, tasks?: string[]}} Tool
  */
 
 /** @type {Tool[]} The tools, in the order of the column. */
@@ -37,7 +37,7 @@ export const TOOLS = [
   { id: 'sam', code: 'KeyS', label: 'S', text: 'shapes.tool_sam', icon: 'wand', tasks: ['segmentation'] },
   { id: 'brush', code: 'KeyR', label: 'R', text: 'shapes.tool_brush', icon: 'brush', tasks: ['segmentation'] },
   { id: 'eraser', code: 'KeyE', label: 'E', text: 'shapes.tool_eraser', icon: 'eraser', tasks: ['segmentation'] },
-  { id: 'pan', text: 'shapes.tool_pan', icon: 'hand' },
+  { id: 'pan', text: 'shapes.tool_pan', hint: 'shapes.tool_pan_key', icon: 'hand' },
 ];
 
 /**
@@ -61,7 +61,7 @@ export function toolBar({ current, onPick, tools = TOOLS, end = [] }) {
   const buttons = tools.map((tool) => el('button', {
     type: 'button', class: 'shape-tool', 'data-tool': tool.id, 'aria-label': tool.label ? `${tool.label} ${t(tool.text)}` : t(tool.text), 'aria-keyshortcuts': tool.label ?? null, 'aria-pressed': String(tool.id === current), title: tool.label ? `${t(tool.text)} (${tool.label})` : t(tool.text),
     onclick: () => onPick(tool.id),
-  }, icon(tool.icon, 20), tool.label ? el('span', { class: 'shape-tool-key', 'aria-hidden': 'true' }, tool.label) : null));
+  }, icon(tool.icon, 20), tool.label || tool.hint ? el('span', { class: 'shape-tool-key', 'aria-hidden': 'true' }, tool.label ?? t(String(tool.hint))) : null));
   return {
     element: el('nav', { class: 'shape-tools', 'aria-label': t('shapes.tools') }, ...buttons, ...(end.length && buttons.length ? [el('span', { class: 'shape-tools-sep', 'aria-hidden': 'true' })] : []), ...end),
     setCurrent(id) { for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.tool === id)); },

@@ -133,7 +133,7 @@ test('#1419: the floating bar shows the place and the zoom, and Undo is off with
   bar.setZoom(1.4);
   bar.setUndo(false, false);
   assert.equal(bar.element.querySelector('.annot-pos-input').value, '1');
-  assert.match(bar.element.textContent, /\/5/);
+  assert.match(bar.element.textContent, /\/ 5/);
   assert.match(bar.element.textContent, /1\.4×/, 'times the fitted size, not a percent of the pixels');
   assert.equal(bar.element.querySelector('.annot-undo').disabled, true);
   assert.equal(bar.element.querySelector('.annot-undo').title, 'Undo (Ctrl+Z)');
@@ -317,9 +317,9 @@ test('the help lists the shortcuts in groups, in the order of the work, each gro
     { id: 'shapes.key_click', label: 'Enter', description: 'Click' }, { id: 'review.accept', label: 'A', description: 'Accept' },
     { id: 'x', label: 'X', description: 'Else' }, { id: 'annotator.nudge', label: '←', description: 'Move' },
     { id: 'annotator.resize', label: 'Ctrl+←', description: 'Resize' }, { id: 'annotator.duplicate', label: 'Ctrl+D', description: 'Copy' },
-  ];
+  ];  // Edit has its own order (#3172): move, resize, copy, delete, then undo
   assert.deepEqual(v.helpGroups(rows).map((g) => [g.title, g.rows.map((r) => r.label)]), [
-    ['Review', ['A']], ['Tools', ['B', 'Enter']], ['Classes', ['1–3']], ['Edit', ['Ctrl+Z', 'Del', '←', 'Ctrl+←', 'Ctrl+D']], ['Images', ['D']], ['View', ['F']], ['Other', ['X']],
+    ['Review', ['A']], ['Tools', ['B', 'Enter']], ['Classes', ['1–3']], ['Edit', ['←', 'Ctrl+←', 'Ctrl+D', 'Del', 'Ctrl+Z']], ['Images', ['D']], ['View', ['F']], ['Other', ['X']],
   ]);
   const dialog = v.helpDialog(rows.slice(0, 2), { isEnabled: () => true, setEnabled() {} });
   assert.deepEqual([...dialog.querySelectorAll('.annot-keys-group h3')].map((h) => h.textContent), ['Images', 'View']);

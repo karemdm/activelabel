@@ -117,13 +117,13 @@ test('#1422: Enter accepts: model and score are cleared through PUT with the rev
   const root = mount();
   const screen = await initReview();
   await settle();
-  assert.match(place(root), /1\/2.*0 reviewed/);
+  assert.match(place(root), /1\/ 2.*0 reviewed/);
   assert.equal(root.querySelectorAll('.shape-box.is-prediction').length, 1);
   press('Enter');
   await settle();
   assert.deepEqual(server.labels.a, { labels: [{ label: 'cat', bbox: BOX, score: null, model: null }], revision: 'r0+' });
   assert.ok(server.calls.includes('PUT /api/projects/5/images/a/labels'));
-  assert.match(place(root), /2\/2.*1 reviewed/);
+  assert.match(place(root), /2\/ 2.*1 reviewed/);
   assert.match(location.search, /image=b/);
   assert.equal(server.calls.filter((c) => c.includes('cvat') && !c.startsWith('GET ')).length, 0, 'nothing is sent to CVAT');
   screen.keys.destroy();
@@ -190,7 +190,7 @@ test('#1422: the threshold moves the count, and "accept all above" asks the serv
   document.querySelector('dialog').close('ok');
   await settle();
   assert.ok(server.calls.includes('BODY {"min_score":0.8,"task":null,"job":null,"round":null,"images":null,"model":null,"classes":null}'));
-  assert.match(place(root), /1\/1.*0 reviewed/);
+  assert.match(place(root), /1\/ 1.*0 reviewed/);
   assert.deepEqual(server.labels.a.labels, [{ label: 'cat', bbox: BOX }]);
   screen.keys.destroy();
 });
@@ -383,7 +383,7 @@ test('#1810: the queue comes a page at a time, says "N of M" while it reads, and
   assert.equal(loaded.hidden, false);
   assert.match(loaded.textContent, /500 of 502/);
   assert.match(root.querySelector('.review-all').textContent, /\(502\)/);   // counted over the whole queue
-  assert.match(place(root), /1\/502/);
+  assert.match(place(root), /1\/ 502/);
   release();
   await settle();
   assert.equal(loaded.hidden, true);

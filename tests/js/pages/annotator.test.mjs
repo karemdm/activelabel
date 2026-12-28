@@ -95,12 +95,12 @@ test('#1419: a number key saves the class through PUT with the revision, the pro
   const screen = await initAnnotator();
   await settle();
   assert.ok(server.calls.includes('GET /api/projects/5/images?status=active&limit=100&offset=0&task=2&job=1'));
-  assert.match(place(root), /1\/3.*0 labeled/);
+  assert.match(place(root), /1\/ 3.*0 labeled/);
   press('Digit2');
   await settle();
   assert.deepEqual(server.labels.a, { labels: [{ label: 'dog' }], revision: 'r0+' });
   assert.ok(server.calls.some((c) => c.startsWith('PUT /api/projects/5/images/a/labels')));
-  assert.match(place(root), /2\/3.*1 labeled/);
+  assert.match(place(root), /2\/ 3.*1 labeled/);
   assert.equal(root.querySelector('.annot-save').textContent, 'Saved');
   assert.match(location.search, /image=b/);
   assert.equal(server.calls.filter((c) => c.includes('cvat') && !c.startsWith('GET ')).length, 0, 'nothing is sent to CVAT');
@@ -122,16 +122,16 @@ test('#1662: End and Home go to the last and first image, the position field jum
   await settle();
   press('End', { key: 'End' });
   await settle();
-  assert.match(place(root), /^3\/3/);
+  assert.match(place(root), /^3\/ 3/);
   press('Home', { key: 'Home' });
   await settle();
-  assert.match(place(root), /^1\/3/);
+  assert.match(place(root), /^1\/ 3/);
   const input = root.querySelector('.annot-pos-input');
   input.focus();
   input.value = '2';
   input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
   await settle();
-  assert.match(place(root), /^2\/3/);
+  assert.match(place(root), /^2\/ 3/);
   assert.match(location.search, /image=b/);
   const ids = screen.keys.list().map((k) => k.id);
   assert.ok(ids.includes('annotator.pan') && ids.includes('annotator.first'));
@@ -505,7 +505,7 @@ test('#1463: the progress ignores a model guess, and the scope selector changes 
   const root = mount();
   const screen = await initAnnotator();
   await settle();
-  assert.match(place(root), /\/3.*1 labeled/, 'the guess is not counted');
+  assert.match(place(root), /\/ 3.*1 labeled/, 'the guess is not counted');
   assert.ok(!server.calls.some((c) => c.includes('/tasks?remote_state=false')), 'no list of every task and job (#1701)');
   assert.ok(server.calls.some((c) => c.startsWith('GET /api/projects/5/tasks?ids=2&')), 'the task of the address is read by its id');
   assert.equal(root.querySelector('#annot-task .ipk-value').textContent, 'B');
@@ -515,7 +515,7 @@ test('#1463: the progress ignores a model guess, and the scope selector changes 
   const jobOption = [...root.querySelectorAll('#annot-job .ipk-option')].find((o) => o.querySelector('.ipk-name').textContent === 'Job 2');
   jobOption.click();
   await settle();
-  assert.match(place(root), /1\/2.*0 labeled/);
+  assert.match(place(root), /1\/ 2.*0 labeled/);
   assert.match(location.search, /task=2&job=2/);
   assert.doesNotMatch(location.search, /image=a|image=p/);
   assert.equal(root.querySelectorAll('.annot-row').length, 2);
@@ -583,11 +583,11 @@ test('#3089: a chip pressed is the part of the queue the screen goes through: th
   root.querySelector('[data-chip="todo"]').click();
   await settle();
   assert.match(location.search, /image=b/, 'the first image the chip keeps opens');
-  assert.equal(pos(root), '1/2');
+  assert.equal(pos(root), '1/ 2');
   press('ArrowRight');
   await settle();
   assert.match(location.search, /image=d/, 'the arrow skips the annotated image');
-  assert.equal(pos(root), '2/2');
+  assert.equal(pos(root), '2/ 2');
   press('ArrowRight');
   await settle();
   assert.match(location.search, /image=d/, 'the end of the chip is the end');
@@ -597,10 +597,10 @@ test('#3089: a chip pressed is the part of the queue the screen goes through: th
   press('Digit1');
   await settle();
   assert.match(location.search, /image=d/, 'the next image after a class is the next one still to annotate');
-  assert.equal(pos(root), '1/1');
+  assert.equal(pos(root), '1/ 1');
   root.querySelector('[data-chip="todo"]').click();   // pressed again: every image
   await settle();
-  assert.equal(pos(root), '4/4');
+  assert.equal(pos(root), '4/ 4');
   screen.keys.destroy();
   screen.view.destroy();
 });
@@ -655,8 +655,8 @@ test('#2104: the screen opens with the first page and the rest of the queue is r
   const asked = () => server.calls.filter((c) => c.includes('/images?')).map((c) => new URL(c.split(' ')[1], 'http://x').searchParams.get('offset'));
   assert.deepEqual(asked(), ['0'], 'one request before the first image');
   assert.equal(screen.items.length, 100);
-  assert.match(place(root), /^1\/1,300/);
-  assert.match(pos(root), /^1\/1,300$/);
+  assert.match(place(root), /^1\/ 1,300/);
+  assert.match(pos(root), /^1\/ 1,300$/);
   open();
   await screen.rest;
   assert.deepEqual(asked(), ['0', '100', '600', '1100']);
@@ -665,10 +665,10 @@ test('#2104: the screen opens with the first page and the rest of the queue is r
   assert.equal(root.querySelector('.annot-rows li[aria-posinset]').getAttribute('aria-setsize'), '1300');
   press('ArrowRight');
   await settle();
-  assert.match(place(root), /^2\/1,300/);
+  assert.match(place(root), /^2\/ 1,300/);
   [...root.querySelectorAll('.annot-float button')].find((b) => b.textContent === '›|').click();
   await settle();
-  assert.match(place(root), /^1300\/1,300/);
+  assert.match(place(root), /^1300\/ 1,300/);
   screen.keys.destroy();
 });
 
@@ -678,7 +678,7 @@ test('#2104: "last" waits for the pages still being read, and an image named in 
   const root = mount();
   history.replaceState(null, '', '/projects/5/annotate?task=2&job=1&image=j650');
   const screen = await initAnnotator();
-  assert.match(place(root), /651\/700/, 'the pages were read until the image was in');
+  assert.match(place(root), /651\/ 700/, 'the pages were read until the image was in');
   assert.ok(server.calls.some((c) => c.includes('offset=100')));
   await screen.rest;
   assert.equal(screen.items.length, 700);
