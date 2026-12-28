@@ -135,7 +135,7 @@ def test_items_polygon_points_and_tags(cvat: FakeCvat) -> None:
     assert labels[0].polygons == [[[0.1, 0.1], [0.6, 0.1], [0.35, 0.6]]]
     assert labels[0].bbox == pytest.approx([0.1, 0.1, 0.5, 0.5])
     assert labels[1].keypoints == [[0.5, 0.5, 2.0], [0.0, 0.0, 0.0], [0.25, 0.25, 2.0]]
-    assert labels[1].bbox == pytest.approx([0.25, 0.25, 0.25, 0.25])
+    assert labels[1].bbox == pytest.approx([0.225, 0.225, 0.3, 0.3])  # #3385: the box of the points + 10%
     assert len(labels) == 2  # polyline skipped, tag ignored outside classification
     cls = CvatRemote().items(SETTINGS, str(p["id"]), Task.CLASSIFICATION)[0].labels
     assert cls == [Label("cat")]

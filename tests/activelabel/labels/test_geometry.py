@@ -1,6 +1,6 @@
 import pytest
 
-from activelabel.labels.geometry import box_iou, label_box, points_box, rings_box
+from activelabel.labels.geometry import box_iou, label_box, points_box, pose_box, rings_box
 from activelabel.labels.model import Label
 
 
@@ -24,3 +24,10 @@ def test_the_box_of_points_and_of_rings_encloses_all_of_them():
     assert points_box([[0.2, 0.5], [0.6, 0.1, 2], [0.4, 0.3]]) == pytest.approx([0.2, 0.1, 0.4, 0.4])
     rings = [[[0.1, 0.1], [0.2, 0.3]], [[0.5, 0.6]]]
     assert rings_box(rings) == pytest.approx([0.1, 0.1, 0.4, 0.5])
+
+
+def test_the_box_of_a_pose_is_the_box_of_its_points_with_the_annotators_margin():
+    assert pose_box([[0.2, 0.3, 2], [0.4, 0.6, 1], [0.9, 0.9, 0]]) == pytest.approx([0.18, 0.27, 0.24, 0.36])
+    assert pose_box([[0.5, 0.5, 2]]) == pytest.approx([0.49, 0.49, 0.02, 0.02])  # one point: the least margin
+    assert pose_box([[0.0, 0.0, 2], [1.0, 1.0, 2]]) == [0.0, 0.0, 1.0, 1.0]  # kept on the image
+    assert pose_box([[0, 0, 0]]) is None

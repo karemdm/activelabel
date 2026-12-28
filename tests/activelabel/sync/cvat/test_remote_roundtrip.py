@@ -589,6 +589,25 @@ def test_defect_keypoint_bbox_of_the_project_is_replaced_by_the_points_box(
     assert flat(local(env, 0)[0].bbox) == pytest.approx(px(10, 10, 190, 90), abs=TOL)
 
 
+def test_a_pose_without_a_box_comes_back_without_one_and_counts_as_unchanged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#3385: a pose saved with no box (a model's suggestion) is not a pull on the next sync."""
+    label = Label("cat", keypoints=[[0.2, 0.3, 2.0], [0.4, 0.6, 2.0], [0.0, 0.0, 0.0]])
+    env = make_env(tmp_path, monkeypatch, Task.KEYPOINTS, labels={0: [label]})
+    first_push(env)
+    p, _ = sync(env)
+    assert (p["pull"], p["push"]) == (0, 0)
+    assert local(env, 0)[0].bbox is None
+    (shape,) = shapes(env, 0)
+    env.server.edit_shape(env.tid, shape["id"], points=[40, 30, 100, 60, 0, 0])  # the second point moved
+    p, _ = sync(env)
+    assert p["pull"] == 1
+    assert local(env, 0)[0].bbox == pytest.approx(
+        [0.17, 0.27, 0.36, 0.36]
+    )  # the points' box + 10%, as poseBox
+
+
 def test_push_local_edits_classification(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     env = make_env(tmp_path, monkeypatch, Task.CLASSIFICATION, labels={0: [Label("cat")], 1: [Label("dog")]})
     first_push(env)
