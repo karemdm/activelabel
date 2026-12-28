@@ -122,3 +122,9 @@ test('#3315: the help names what Enter does with the drawing tool of the project
   assert.equal(kd.drawHelp('keypoints').length, 1);
   assert.deepEqual(['box', 'point', 'polygon', 'hole', 'select'].map(kd.clickText), ['shapes.key_click', 'shapes.key_click_point', 'shapes.key_click_vertex', 'shapes.key_click_vertex', 'shapes.key_click']);
 });
+
+test('the help names the mouse gestures of segmentation in the language of the page', () => {
+  setMessages({ 'shapes.label_alt_click': 'Alt + clique', 'shapes.label_drag': 'Arrastar', 'shapes.label_shift_click': '⇧ + clique' }, 'pt');
+  const listed = kd.drawHelp('segmentation').map((b) => (b.listLabel ? b.listLabel() : b.label));
+  assert.deepEqual(listed, ['Enter', 'Backspace', 'Alt + clique', 'Arrastar', '. / ,', '[ / ]', '⇧ + clique']);
+});

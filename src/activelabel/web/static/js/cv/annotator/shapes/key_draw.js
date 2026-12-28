@@ -188,20 +188,21 @@ export const clickText = (tool) => CLICK_TEXTS[/** @type {keyof typeof CLICK_TEX
  */
 export const drawHelp = (task = 'detection') => [
   { id: 'shapes.help_click', codes: [], label: 'Enter', description: () => t(clickText(TASK_TOOLS[/** @type {keyof typeof TASK_TOOLS} */ (task)] ?? 'box')), handler: () => {} },
-  ...(task === 'segmentation' ? SEGMENTATION_HELP : []).map(({ id, label, text }) => ({ id, codes: [], label, description: () => t(text), handler: () => {} })),
+  ...(task === 'segmentation' ? SEGMENTATION_HELP : []).map(({ id, label, key, text }) => ({ id, codes: [], label, ...(key ? { listLabel: () => t(key) } : {}), description: () => t(text), handler: () => {} })),
 ];
 
 /**
  * The lines of the help for the drawing keys of segmentation that their tools read themselves: the polygon being drawn
- * (polygon_editor.js), Segment by click (sam_tool.js) and the brush (brush_tool.js).
+ * (polygon_editor.js), Segment by click (sam_tool.js) and the brush (brush_tool.js). A mouse gesture has a `key` of
+ * the i18n, so the help names it in the language of the page.
  */
 const SEGMENTATION_HELP = [
     { id: 'shapes.help_back', label: 'Backspace', text: 'shapes.key_back' },
-    { id: 'shapes.help_sam_negative', label: 'Alt + click', text: 'shapes.key_sam_negative' },
-    { id: 'shapes.help_sam_box', label: 'Drag', text: 'shapes.key_sam_box' },
+    { id: 'shapes.help_sam_negative', label: 'Alt + click', key: 'shapes.label_alt_click', text: 'shapes.key_sam_negative' },
+    { id: 'shapes.help_sam_box', label: 'Drag', key: 'shapes.label_drag', text: 'shapes.key_sam_box' },
     { id: 'shapes.help_sam_candidates', label: '. / ,', text: 'shapes.key_sam_candidates' },
     { id: 'shapes.help_brush_size', label: '[ / ]', text: 'shapes.key_brush_size' },
-    { id: 'shapes.help_brush_line', label: '⇧ + click', text: 'shapes.key_brush_line' },
+    { id: 'shapes.help_brush_line', label: '⇧ + click', key: 'shapes.label_shift_click', text: 'shapes.key_brush_line' },
 ];
 
 /**
