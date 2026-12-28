@@ -59,13 +59,14 @@ class DecodeBody(ModelBody):
         image: The image, prepared.
         points: ``[[x, y, label]]`` relative to the image, label 1 inside the object and 0 outside.
         box: ``[x0, y0, x1, y1]`` relative, or null.
-        multimask: Three candidates of different extent instead of one.
+        multimask: Three candidates of different extent instead of one; null asks for three with one or two
+            prompts and for one past them (#3386).
     """
 
     image: str
     points: list[list[float]] = Field(default_factory=list, max_length=64)
     box: list[float] | None = Field(None, min_length=4, max_length=4)
-    multimask: bool = True
+    multimask: bool | None = None
 
 
 class OutlineBody(Body):

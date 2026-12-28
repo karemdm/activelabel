@@ -48,6 +48,9 @@ STATE_FILE = "sam_click.json"
 CACHE_FILES = 120
 #: Bytes read at a time while downloading.
 CHUNK = 1 << 20
+#: Up to this many prompts (points and the box) a decode asks for three candidates; past it the prompt is no
+#: longer ambiguous and the single mask is better (#3386, as Continuous Learning).
+MULTIMASK_PROMPTS = 2
 
 
 @dataclass(frozen=True)
@@ -629,7 +632,8 @@ def decode(
         image_id: id of the image.
         model: the model.
         device: where the decoder runs.
-        prompt: ``{points, box, multimask}`` (relative coordinates).
+        prompt: ``{points, box, multimask}`` (relative coordinates); ``multimask`` missing or None decides by
+            the number of prompts (:func:`multimask_for`).
         fake: the test network.
 
     Returns:
@@ -644,6 +648,8 @@ def decode(
     if not path.is_file():
         raise CodedError("sam_not_prepared", "The image is not prepared yet.", image=image_id)
     os.utime(path)  # the least recently used embeddings leave the cache first
+    if prompt.get("multimask") is None:
+        prompt = {**prompt, "multimask": multimask_for(prompt)}
     answer = clicker(runner, workspace, model, device, fake).request("decode", embedding=str(path), **prompt)
     if answer.get("error"):
         raise CodedError(f"sam_{answer['error']}", str(answer.get("message") or answer["error"]))
@@ -654,6 +660,19 @@ def decode(
     candidates.sort(key=lambda c: c["area"])
     best = max(range(len(candidates)), key=lambda k: candidates[k]["score"]) if candidates else -1
     return {"candidates": candidates, "best": best, "seconds": answer.get("seconds", 0)}
+
+
+def multimask_for(prompt: dict[str, Any]) -> bool:
+    """Tell whether a prompt asks for three candidates: while it holds one or two prompts (points or a box).
+
+    Args:
+        prompt: ``{points, box}``.
+
+    Returns:
+        True for up to :data:`MULTIMASK_PROMPTS` prompts.
+    """
+    count = len(prompt.get("points") or []) + (1 if prompt.get("box") else 0)
+    return count <= MULTIMASK_PROMPTS
 
 
 def mask_share(mask: dict[str, Any]) -> float:
