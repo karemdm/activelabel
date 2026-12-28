@@ -21,7 +21,7 @@ import { withClass } from './box_geometry.js';
 import { createPolygonDrawer } from './polygon_draw.js';
 import { snapTargets } from './polygon_snap.js';
 import { hasRings, insertVertex, moveRings, moveVertex, nudgeRings, withNewPolygon, withPolygonCopy } from './polygon_geometry.js';
-import { allRings, cutPath, cutTarget, withAllRings, withHole, withVertexAdded, withVertexRemoved } from './polygon_holes.js';
+import { allRings, cutPath, cutTarget, strayPoints, withAllRings, withHole, withVertexAdded, withVertexRemoved } from './polygon_holes.js';
 import { drawHandles, paint, pointsOf, render, status } from './polygon_layer.js';
 import { DRAG_SLOP } from './shape_drag.js';
 import { change, flush, leaveLayer, NUDGE_WAIT } from './shape_editor.js';
@@ -422,7 +422,7 @@ export function createPolygonEditor({ canvas, classes, colors = () => ({}), onCh
     status: el('p', { class: 'shape-status', role: 'status', 'aria-live': 'polite', hidden: true }),
   };
   const fits = (/** @type {number[][]} */ ring) => s.tool !== 'hole' || cutTarget(s.labels, /** @type {any} */ (ring), s.selected) !== null;
-  s.drawer = createPolygonDrawer({ canvas, size: () => s.size, done: (ring) => addPolygon(s, ring), onChange: () => status(s), snapTo: () => snapTargets(s.labels), fits });
+  s.drawer = createPolygonDrawer({ canvas, size: () => s.size, done: (ring) => addPolygon(s, ring), onChange: () => status(s), snapTo: () => snapTargets(s.labels), fits, strays: (ring) => strayPoints(s.labels, ring) });
   listen(s);
   s.notice.hidden = s.editable;
   return {

@@ -76,7 +76,9 @@
 .shape-midpoint:hover { background: var(--mark-edge); opacity: 1; }
 .shape-draft-line { fill: color-mix(in srgb, var(--mark-edge) 12%, transparent); stroke: var(--mark-edge); stroke-width: 2px; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }
 .shape-draft-dot { position: absolute; width: 10px; height: 10px; box-sizing: border-box; border-radius: 50%; background: var(--mark-edge); border: 1.5px solid var(--mark-ink); transform: translate(-50%, -50%) scale(calc(1 / var(--shape-zoom, 1))); pointer-events: none; }
+.shape-draft-line.is-refused { stroke: var(--danger); fill: color-mix(in srgb, var(--danger) 12%, transparent); }   /* a hole or polygon that cannot close: where it is wrong (#3335) */
 .shape-draft-dot.is-first { width: 14px; height: 14px; background: var(--accent); }
+.shape-draft-dot.is-stray { background: var(--danger); width: 14px; height: 14px; }
 .is-drawing-polygon { cursor: crosshair; }
 .is-drawing-polygon .shape-poly, .is-drawing-polygon .shape-vertex, .is-drawing-polygon .shape-midpoint { cursor: crosshair; }
 
