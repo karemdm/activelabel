@@ -17,7 +17,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import fields, is_dataclass
 from datetime import UTC, datetime
-from functools import partial
+from functools import lru_cache, partial
 from pathlib import Path
 from typing import Any
 
@@ -318,6 +318,36 @@ def file_sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+@lru_cache(maxsize=4096)
+def _absolute_resolved(path: Path) -> Path:
+    """:meth:`Path.resolve` of an absolute path, worked out once (#3140).
+
+    On Windows resolving opens the file to ask for its final name: about a millisecond each, eight times per
+    project when the project list is made after a start.
+
+    Args:
+        path: An absolute path.
+
+    Returns:
+        The resolved path.
+    """
+    return path.resolve()
+
+
+def _resolved(path: Path) -> Path:
+    """The resolved path of a file, the key of what :func:`cached_build` keeps.
+
+    A relative path is resolved each time (its meaning follows the working folder); an absolute one once.
+
+    Args:
+        path: The file.
+
+    Returns:
+        The resolved path.
+    """
+    return _absolute_resolved(path) if path.is_absolute() else path.resolve()
+
+
 def cached_read[T](path: Path, build: Callable[[Path], T], name: str = "") -> T:
     """What ``build`` makes of a file, made again only when the file changed (#902).
 
@@ -356,7 +386,7 @@ def cached_build[T](paths: Sequence[Path], build: Callable[[], T], name: str) ->
     present = [stamp for stamp in stamps if stamp is not None]
     if not present:
         return build()
-    key = (tuple(path.resolve() for path in paths), name)
+    key = (tuple(_resolved(path) for path in paths), name)
     with _READS_LOCK:
         cached = _READS.get(key)
         if cached is not None and cached[0] == stamps:
