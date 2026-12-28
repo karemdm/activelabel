@@ -78,3 +78,50 @@ export function toastError(err) {
   if (err && err.offline && !isConnected()) return;
   toast(String(err && err.message ? err.message : err), 'error', 15000);
 }
+
+/** Space between the toasts and the bar they stay above, in pixels. */
+const ANCHOR_GAP = 8;
+
+/**
+ * Places the toasts above the target: over the side panel when it stands beside the target (off the image), else
+ * left aligned with the target.
+ * @param {{target: HTMLElement, region: HTMLElement, side: HTMLElement|null}} s The bar, the toasts and the panel.
+ */
+function placeToasts(s) {
+  const { target, region, side } = s;
+  const box = target.getBoundingClientRect();
+  const shown = box.width > 0 && box.height > 0;   // a phone hides the bar (its own bottom bar has the buttons): the corner then
+  region.classList.toggle('toasts-anchored', shown);
+  if (!shown) { region.classList.remove('toasts-beside'); return; }
+  const panel = side?.getBoundingClientRect();
+  const beside = Boolean(panel && panel.width > 0 && panel.left >= box.right - 1);
+  region.classList.toggle('toasts-beside', beside);
+  if (beside && panel) {
+    region.style.setProperty('--toast-right', `${Math.round(Math.max(window.innerWidth - panel.right, ANCHOR_GAP))}px`);
+    region.style.setProperty('--toast-width', `${Math.round(panel.width)}px`);
+  } else {
+    region.style.removeProperty('--toast-right');
+    region.style.removeProperty('--toast-width');
+  }
+  region.style.setProperty('--toast-bottom', `${Math.round(Math.max(window.innerHeight - box.top + ANCHOR_GAP, ANCHOR_GAP))}px`);
+  region.style.setProperty('--toast-left', `${Math.round(Math.max(box.left, ANCHOR_GAP))}px`);
+}
+
+/**
+ * Keeps the page's toasts above a bar of a workspace (the row under the image, with Mark as complete or Accept)
+ * instead of in the corner, so they never hide its buttons, as in Continuous Learning (#3164). With a side panel
+ * beside the bar they go over the panel, above the bar's line, off the image.
+ * @param {HTMLElement} target The bar the toasts stay above.
+ * @param {HTMLElement|null} [side] The panel beside it, where the toasts go when it stands to the right.
+ */
+export function anchorToasts(target, side = null) {
+  const region = document.getElementById('toasts');
+  if (!region) return;
+  const place = placeToasts.bind(null, { target, region, side });
+  place();
+  window.addEventListener('resize', place);
+  document.addEventListener('scroll', place, { capture: true, passive: true });
+  if (typeof ResizeObserver !== 'function' || typeof MutationObserver !== 'function') return;   // an engine without them keeps the placing of each resize
+  new ResizeObserver(place).observe(target);
+  new MutationObserver(place).observe(region, { childList: true });   // the bar can move without changing size: place again for each new toast
+}

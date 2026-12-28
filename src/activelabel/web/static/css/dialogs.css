@@ -88,6 +88,9 @@ dialog::backdrop { background: var(--bg-overlay); }
 .conn-banner .btn { flex: none; }
 /* one stack at the bottom right, above the activity strip (--jobs-h, set while it shows), never over it (#868) */
 .toasts { position: fixed; bottom: calc(1rem + var(--jobs-h, 0px)); right: 1rem; z-index: 200; display: flex; flex-direction: column; gap: var(--space-2); width: min(380px, calc(100vw - 2rem)); }
+/* a workspace keeps them above the bar under its image, over the side panel when there is one (see anchorToasts, #3164) */
+.toasts.toasts-anchored { bottom: var(--toast-bottom, 1rem); left: var(--toast-left, 1rem); right: auto; }
+.toasts.toasts-anchored.toasts-beside { left: auto; right: var(--toast-right, 1rem); width: var(--toast-width, min(380px, calc(100vw - 2rem))); }
 .toast { display: flex; gap: 0.6rem; align-items: flex-start; padding: 0.7rem 0.8rem; border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text-primary); border: 1px solid var(--border-default); border-left-width: 6px; box-shadow: var(--shadow-lg); }
 .toast-text { flex: 1; overflow-wrap: anywhere; }
 .toast-lines { display: grid; gap: var(--space-2); }
