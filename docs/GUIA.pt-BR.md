@@ -504,7 +504,7 @@ escolha o modelo, a task e as imagens (*Sem valores*, ou as que ainda têm valor
 escolhem os alvos (um valor não tem confiança). Um valor dado por uma pessoa nunca é trocado: o modelo preenche
 só os alvos sem valor, e refazer troca só os valores sugeridos. Na tela *Imagens*, cada valor sugerido aparece
 tracejado, com o nome do modelo, e dois botões: aceitar e rejeitar; clicar no valor permite corrigi-lo (Enter
-salva o seu valor). Em *Para revisar*, *Revisar em Imagens* abre a galeria filtrada pela task, *Aceitar como
+salva o seu valor). Em *Para revisar*, *Revisar sugestões* abre a galeria filtrada pela task, *Aceitar como
 estão* aceita todos os valores sugeridos da task e *Rejeitar* remove todos (os valores dados por pessoas ficam).
 Uma imagem com algum valor sugerido conta como *a revisar* e só os valores dados ou aceitos entram num treino.
 

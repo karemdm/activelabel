@@ -2904,7 +2904,7 @@
   "pre.set_classes_values": "{n} de {total} alvos",
   "pre.pending_values_one": "{n} imagem com valores sugeridos por {models}",
   "pre.pending_values_other": "{n} imagens com valores sugeridos por {models}",
-  "pre.review_images": "Revisar em Imagens",
+  "pre.review_images": "Revisar sugestões",
   "pre.review_help_values": "Os valores sugeridos aparecem na tela Imagens com o nome do modelo: aceite, rejeite ou edite cada um ali. \"Aceitar como estão\" mantém todos os valores sugeridos da task; \"Rejeitar\" os remove (os valores dados por pessoas ficam).",
   "pre.accept_text_values_one": "Os valores sugeridos de {n} imagem ficam como o modelo fez e passam a contar como revisados (podem entrar em um treino).",
   "pre.accept_text_values_other": "Os valores sugeridos de {n} imagens ficam como o modelo fez e passam a contar como revisados (podem entrar em um treino).",
