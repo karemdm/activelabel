@@ -338,8 +338,9 @@ def _watch_download(
         return None
 
     def report(done: int, total: int) -> None:
-        if store.read().get("phase") == "weights":  # the first image read ends the download
-            store.update(done=done, total=total)
+        with store.lock:  # one step: else the first image read lands between the check and the write
+            if store.read().get("phase") == "weights":  # the first image read ends the download
+                store.update(done=done, total=total)
 
     watch = WeightsWatch(weights_cache.cache_dir(workspace), embedding_models.get(model).size_mb, report)
     watch.start()
