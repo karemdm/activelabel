@@ -48,21 +48,21 @@ function checkpointsText(cp) {
 }
 
 /** Reads the usage and draws it: the table, the checkpoint line and button, the trash line. */
-async function load(ctx) {
+async function load(panel) {
   try {
-    const usage = await api('GET', `/projects/${ctx.projectId}/storage`);
-    fill(ctx.table, usageTable(usage));
-    ctx.checkpoints = { runs: 0, bytes: 0, resume_runs: 0, resume_bytes: 0, ...usage.checkpoints };
-    ctx.checkpointsHint.textContent = checkpointsText(ctx.checkpoints);
-    ctx.checkpointsBtn.disabled = !(ctx.checkpoints.runs || ctx.checkpoints.resume_runs);
+    const usage = await api('GET', `/projects/${panel.projectId}/storage`);
+    fill(panel.table, usageTable(usage));
+    panel.checkpoints = { runs: 0, bytes: 0, resume_runs: 0, resume_bytes: 0, ...usage.checkpoints };
+    panel.checkpointsHint.textContent = checkpointsText(panel.checkpoints);
+    panel.checkpointsBtn.disabled = !(panel.checkpoints.runs || panel.checkpoints.resume_runs);
     const zips = usage.export_zips || { files: 0, bytes: 0 };
-    ctx.zipsHint.textContent = zips.files ? tn('storage.zips_hint', zips.files, { size: fmtBytes(zips.bytes) }) : t('storage.zips_none');
-    ctx.zipsBtn.disabled = !zips.files;
-    ctx.trash.hidden = !usage.trash;
-    fill(ctx.trash, t('storage.trash', { size: fmtBytes(usage.trash || 0) }), ' ', el('a', { href: TRASH_HREF }, t('trash.open')));
-    ctx.status.textContent = '';
+    panel.zipsHint.textContent = zips.files ? tn('storage.zips_hint', zips.files, { size: fmtBytes(zips.bytes) }) : t('storage.zips_none');
+    panel.zipsBtn.disabled = !zips.files;
+    panel.trash.hidden = !usage.trash;
+    fill(panel.trash, t('storage.trash', { size: fmtBytes(usage.trash || 0) }), ' ', el('a', { href: TRASH_HREF }, t('trash.open')));
+    panel.status.textContent = '';
   } catch (err) {
-    ctx.status.textContent = t('storage.load_failed');
+    panel.status.textContent = t('storage.load_failed');
   }
 }
 
@@ -84,9 +84,9 @@ async function keepingFocus(button, note, action) {
 
 /** Asks, then removes the checkpoints of the completed runs that were not saved (and the resume points of the failed and
  *  canceled ones when the person ticks the box, #3113), then reads the usage again. */
-async function removeCheckpoints(ctx) {
-  await keepingFocus(ctx.checkpointsBtn, ctx.checkpointsHint, async () => {
-    const cp = ctx.checkpoints;
+async function removeCheckpoints(panel) {
+  await keepingFocus(panel.checkpointsBtn, panel.checkpointsHint, async () => {
+    const cp = panel.checkpoints;
     const option = cp.resume_runs ? { label: t('storage.cp_resume_option'), checked: false, required: !cp.runs } : null;   // with nothing else to remove, the box is what confirms
     const ok = await confirmDialog({
       title: t('storage.cp_title'),
@@ -96,60 +96,60 @@ async function removeCheckpoints(ctx) {
       option,
     });
     if (!ok) return;
-    ctx.checkpointsBtn.disabled = true;
+    panel.checkpointsBtn.disabled = true;
     try {
-      const done = await api('POST', `/projects/${ctx.projectId}/storage/remove-checkpoints`, { json: { confirm: true, resume_points: !!(option && option.checked) } });
+      const done = await api('POST', `/projects/${panel.projectId}/storage/remove-checkpoints`, { json: { confirm: true, resume_points: !!(option && option.checked) } });
       toast(tn('storage.checkpoints_done', done.runs, { size: fmtBytes(done.bytes) }), 'success', 5000);
     } catch (err) {
       toastError(err);
     }
-    await load(ctx);
+    await load(panel);
   });
 }
 
 /** Removes the zips of the project's exports, then reads the usage again. */
-async function removeZips(ctx) {
-  await keepingFocus(ctx.zipsBtn, ctx.zipsHint, async () => {
-    ctx.zipsBtn.disabled = true;
+async function removeZips(panel) {
+  await keepingFocus(panel.zipsBtn, panel.zipsHint, async () => {
+    panel.zipsBtn.disabled = true;
     try {
-      const done = await api('POST', `/projects/${ctx.projectId}/storage/remove-export-zips`);
+      const done = await api('POST', `/projects/${panel.projectId}/storage/remove-export-zips`);
       toast(tn('storage.zips_done', done.files, { size: fmtBytes(done.bytes) }), 'success', 5000);
     } catch (err) {
       toastError(err);
     }
-    await load(ctx);
+    await load(panel);
   });
 }
 
 /** Deletes the old runs that were not saved: checks the days, shows what would go and asks first. */
-function deleteOldRuns(ctx) {
-  return keepingFocus(ctx.oldBtn, ctx.oldHint, () => deleteOld(ctx));
+function deleteOldRuns(panel) {
+  return keepingFocus(panel.oldBtn, panel.oldHint, () => deleteOld(panel));
 }
 
 /** The steps of {@link deleteOldRuns}, with the button off while they run. */
-async function deleteOld(ctx) {
-  const n = Math.floor(Number(ctx.days.value));
-  if (!(n >= 1 && n <= 3650)) { ctx.days.setAttribute('aria-invalid', 'true'); ctx.days.focus(); ctx.oldHint.textContent = t('storage.days_invalid'); return; }
-  ctx.days.removeAttribute('aria-invalid');
-  ctx.oldBtn.disabled = true;
+async function deleteOld(panel) {
+  const n = Math.floor(Number(panel.days.value));
+  if (!(n >= 1 && n <= 3650)) { panel.days.setAttribute('aria-invalid', 'true'); panel.days.focus(); panel.oldHint.textContent = t('storage.days_invalid'); return; }
+  panel.days.removeAttribute('aria-invalid');
+  panel.oldBtn.disabled = true;
   try {
-    const plan = await api('GET', `/projects/${ctx.projectId}/storage/old-runs?days=${n}`);
-    if (!plan.runs.length) { ctx.oldHint.textContent = t('storage.old_none', { days: num(n) }); return; }
-    ctx.oldHint.textContent = '';
+    const plan = await api('GET', `/projects/${panel.projectId}/storage/old-runs?days=${n}`);
+    if (!plan.runs.length) { panel.oldHint.textContent = t('storage.old_none', { days: num(n) }); return; }
+    panel.oldHint.textContent = '';
     const ok = await confirmDialog({
       title: t('storage.old_title'),
       text: tn('storage.old_text', plan.runs.length, { days: num(n), size: fmtBytes(plan.bytes) }),
       confirmLabel: t('storage.old_confirm'),
     });
     if (!ok) return;
-    const done = await api('POST', `/projects/${ctx.projectId}/storage/delete-old-runs`, { json: { days: n, confirm: true } });
+    const done = await api('POST', `/projects/${panel.projectId}/storage/delete-old-runs`, { json: { days: n, confirm: true } });
     toast(tn('storage.old_done', done.deleted.length, { size: fmtBytes(done.bytes) }), 'success', 5000);
-    ctx.onRunsDeleted();   // the Training count of the menu and its list follow, as after deleting a run there
-    await load(ctx);
+    panel.onRunsDeleted();   // the Training count of the menu and its list follow, as after deleting a run there
+    await load(panel);
   } catch (err) {
     toastError(err);
   } finally {
-    ctx.oldBtn.disabled = false;
+    panel.oldBtn.disabled = false;
   }
 }
 
@@ -161,7 +161,7 @@ async function deleteOld(ctx) {
  * @returns {{node: HTMLElement, refresh: () => void}} The section, which loads the numbers when it is made, and `refresh`, which reads them again (the page calls it when a job ends or the page is shown again).
  */
 export function storageSection(projectId, id, onRunsDeleted = () => {}) {
-  const ctx = {
+  const panel = {
     projectId,
     onRunsDeleted,
     table: el('div', { class: 'storage-box' }),
@@ -175,20 +175,20 @@ export function storageSection(projectId, id, onRunsDeleted = () => {}) {
     oldHint: el('p', { class: 'hint', role: 'status', tabindex: '-1' }),   // what the delete of the old runs answers, under its button like the hints of the other two
     status: el('p', { class: 'hint', role: 'status' }),
   };
-  ctx.checkpointsBtn.addEventListener('click', () => removeCheckpoints(ctx));
-  ctx.zipsBtn.addEventListener('click', () => removeZips(ctx));
-  ctx.oldBtn.addEventListener('click', () => deleteOldRuns(ctx));
-  load(ctx);
+  panel.checkpointsBtn.addEventListener('click', () => removeCheckpoints(panel));
+  panel.zipsBtn.addEventListener('click', () => removeZips(panel));
+  panel.oldBtn.addEventListener('click', () => deleteOldRuns(panel));
+  load(panel);
   const node = el('section', { class: 'settings-section ps-section storage-section', id, 'aria-labelledby': 'st-title' },
     el('h2', { id: 'st-title' }, t('storage.title')),
     el('p', { class: 'hint' }, t('storage.help')),
-    ctx.table,
-    ctx.trash,
+    panel.table,
+    panel.trash,
     el('div', { class: 'storage-actions' },
-      el('div', { class: 'storage-action' }, ctx.checkpointsBtn, ctx.checkpointsHint),
-      el('div', { class: 'storage-action' }, ctx.zipsBtn, ctx.zipsHint),
+      el('div', { class: 'storage-action' }, panel.checkpointsBtn, panel.checkpointsHint),
+      el('div', { class: 'storage-action' }, panel.zipsBtn, panel.zipsHint),
       el('div', { class: 'storage-action' },
-        el('label', { for: 'st-days' }, t('storage.old_label')), el('span', { class: 'storage-days' }, ctx.days, el('span', null, t('storage.days_unit'))), ctx.oldBtn, ctx.oldHint)),
-    ctx.status);
-  return { node, refresh: () => { load(ctx); } };
+        el('label', { for: 'st-days' }, t('storage.old_label')), el('span', { class: 'storage-days' }, panel.days, el('span', null, t('storage.days_unit'))), panel.oldBtn, panel.oldHint)),
+    panel.status);
+  return { node, refresh: () => { load(panel); } };
 }
