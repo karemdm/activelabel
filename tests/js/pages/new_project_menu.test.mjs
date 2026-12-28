@@ -7,12 +7,12 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { newProjectMenu, createExample } = await import('../../../src/activelabel/web/static/js/pages/new_project_menu.js');
+const { newProjectMenu, createExample, openExample } = await import('../../../src/activelabel/web/static/js/pages/new_project_menu.js');
 
 setMessages({
   'projects.new': 'New project', 'projects.new_blank': 'Blank', 'projects.new_blank_hint': 'b', 'projects.new_cvat': 'From CVAT', 'projects.new_cvat_hint': 'c',
   'projects.new_package': 'Package', 'projects.new_package_hint': 'p', 'projects.new_example': 'Example', 'projects.new_example_hint': 'e',
-  'projects.example_name': 'Example project', 'projects.example_description': 'd',
+  'projects.example_name': 'Example project', 'projects.example_description': 'd', 'projects.example_making': 'Creating the example project…',
 }, 'en');
 
 test('#1385: one button opens a menu of four entries, each with a line of description', () => {
@@ -58,4 +58,26 @@ test('#2064: the glyph of the menu button is hidden from screen readers, so the 
   const glyph = trigger.querySelector('[aria-hidden="true"]');
   assert.equal(glyph.textContent.trim(), '▾');
   assert.equal(trigger.textContent.replace(glyph.textContent, '').trim(), 'New project');
+});
+
+test('#3221: the example says at once that it is being made, and a second click meanwhile makes no second project', async () => {
+  const calls = [];
+  const gone = [];
+  let answer;
+  document.body.insertAdjacentHTML('beforeend', '<div id="toasts"></div>');
+  const real = globalThis.fetch;
+  globalThis.fetch = (url) => { calls.push(String(url)); return new Promise((resolve) => { answer = resolve; }); };
+  try {
+    const first = openExample((url) => gone.push(url));
+    const second = openExample((url) => gone.push(url));
+    assert.equal(second, first, 'the second click waits for the same project');
+    assert.ok(document.body.textContent.includes('Creating the example project…'), 'the notice shows before the answer');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    answer({ ok: true, status: 200, text: async () => JSON.stringify({ id: 9 }) });
+    await first;
+  } finally {
+    globalThis.fetch = real;
+  }
+  assert.equal(calls.length, 1);
+  assert.deepEqual(gone, ['/projects/9']);
 });
