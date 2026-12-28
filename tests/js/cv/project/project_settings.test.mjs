@@ -101,6 +101,10 @@ test('the address moving to another section while the settings are shown scrolls
     assert.equal(panel.node.querySelector('.subnav-link[aria-current]').getAttribute('href'), '#settings/attributes');
     window.history.replaceState(null, '', '#settings/nowhere');
     panel.follow();
-    assert.equal(scrolled.length, 1, 'an address that names no section moves nothing');
+    assert.deepEqual(scrolled, ['settings/attributes', 'settings/general'], '#3276: an address that names no section goes to General');
+    assert.equal(window.location.hash, '#settings/general', '#3276: and the address says so');
+    window.history.replaceState(null, '', '#settings/%');
+    panel.follow();
+    assert.equal(window.location.hash, '#settings/general', '#3276: a malformed address too');
   } finally { globalThis.fetch = real; window.history.replaceState(null, '', '#'); }
 });
