@@ -159,7 +159,7 @@ def test_annotations_task_mismatch_offers_choices(tmp_path):
 def test_unknown_annotation_format(tmp_path):
     client, _ = setup_project(tmp_path)
     response = client.post("/api/projects/1/annotations", files=[("files", ("notes.txt", b"hello"))])
-    assert response.status_code == 400 and "not recognised" in response.json()["detail"]
+    assert response.status_code == 400 and "not recognized" in response.json()["detail"]
 
 
 def test_files_that_cannot_be_imported_are_not_kept_aside(tmp_path):
