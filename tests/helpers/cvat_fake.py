@@ -53,6 +53,9 @@ from PIL import Image
 
 from activelabel.sync.cvat import api as cvat_api
 
+#: Files a task upload takes as a video (one file: a video task, one entry in the meta).
+VIDEO_SUFFIXES = (".mp4", ".avi", ".mov", ".mkv")
+
 
 @dataclass
 class _Task:
@@ -548,6 +551,9 @@ class FakeCvatServer:
         files = kw.get("files") or []
         if not files:
             raise BadRequest("data: no files")
+        if len(files) == 1 and files[0][1][0].lower().endswith(VIDEO_SUFFIXES):
+            self._post_video(task, data, files[0])
+            return Response(202, {"rq_id": f"rq{task.id}"})
         for number, (field_name, (fname, handle, _mime)) in enumerate(files):
             if field_name != f"client_files[{number}]":
                 raise BadRequest(f"data: unexpected field {field_name}")
@@ -563,6 +569,30 @@ class FakeCvatServer:
         self._finish_data(task)
         self.polls[f"rq{task.id}"] = 0
         return Response(202, {"rq_id": f"rq{task.id}"})
+
+    def _post_video(self, task: _Task, data: dict[str, Any], upload: tuple[str, Any]) -> None:
+        """Make a video task of an uploaded video: one entry in the meta, one frame per step of the selection.
+
+        Args:
+            task: the task, still without data.
+            data: the form fields (``start_frame``, ``stop_frame`` and ``frame_filter`` = ``step=N``).
+            upload: ``(field name, (file name, handle, mime))`` of the video.
+        """
+        field_name, (fname, handle, _mime) = upload
+        if field_name != "client_files[0]":
+            raise BadRequest(f"data: unexpected field {field_name}")
+        handle.read()
+        start = int(data.get("start_frame") or 0)
+        stop = int(data["stop_frame"]) if data.get("stop_frame") not in (None, "") else start
+        step = int(str(data.get("frame_filter") or "step=1").split("=")[-1])
+        task.frames = [{"name": fname, "width": 64, "height": 48, "related_files": 0}]
+        task.size = len(range(start, stop + 1, step))
+        task.video, task.start_frame, task.stop_frame = True, start, stop
+        task.frame_filter = f"step={step}" if step > 1 else ""
+        for n in range(task.size):
+            task.media[n] = self.png(64, 48)
+        self._finish_data(task)
+        self.polls[f"rq{task.id}"] = 0
 
     def _get_request(self, params: dict[str, Any], kw: dict[str, Any], rq: str) -> Response:
         if rq not in self.polls:
