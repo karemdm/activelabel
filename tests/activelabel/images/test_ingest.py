@@ -224,6 +224,17 @@ def test_batches_flush_manifest(manifest, tmp_path, monkeypatch):
     assert calls == [2, 2, 1]
 
 
+def test_in_a_large_project_a_batch_waits_for_a_tenth_of_its_images(manifest, tmp_path, monkeypatch):
+    """#3247: the whole images.json is written per batch; 200 at a time made 100 writes for 20,000 images."""
+    monkeypatch.setattr("activelabel.images.ingest.BATCH_SIZE", 2)
+    monkeypatch.setattr("activelabel.images.ingest.BATCH_SHARE", 4)
+    calls = []
+    monkeypatch.setattr(manifest, "add", partial(_counting_add, calls, manifest.add))
+    files = [(f"{i}.jpg", io.BytesIO(_bytes(tmp_path, f"{i}.jpg", seed=i))) for i in range(19)]
+    assert ingest_files(manifest, files).added == 19
+    assert calls == [2, 2, 2, 2, 2, 3, 4, 2] and len(manifest.all()) == 19
+
+
 def test_thumbnail_cached_and_regenerated(manifest, tmp_path):
     data = _bytes(tmp_path, "a.png", size=(600, 300), fmt="PNG")
     ingest_files(manifest, [("a.png", io.BytesIO(data))])
