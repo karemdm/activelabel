@@ -254,6 +254,14 @@ def test_phone_segmented_controls_stack_and_scrollers_show_their_hidden_side():
     )
 
 
+def test_a_data_table_keeps_its_surface_under_the_scroll_covers():
+    """#3401: the scroll covers (surface colored) of a table on the page painted white strips at its ends."""
+    block = CSS[CSS.index("/* #337: parts that did not fit a phone */") :]
+    cover = block.index("no-repeat local")
+    keep = re.search(r"\.tr-table-wrap\.dt-wrap, [^{]*\{ background-color: var\(--bg-surface\);", block)
+    assert keep and keep.start() > cover, "after the shorthand that resets the background"
+
+
 def test_long_image_names_keep_their_end():
     """#338: a thumbnail name is cut at the start, so frame numbers and extensions stay visible."""
     assert re.search(r"^\.thumb-name \{ direction: rtl; text-align: left; \}", CSS, re.M)
