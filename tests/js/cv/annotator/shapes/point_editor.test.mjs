@@ -123,6 +123,20 @@ test('#1425: H toggles visible and hidden; Delete takes the point off and Shift+
   assert.deepEqual(only.changes.at(-1).labels, []);
 });
 
+test('#3162: Delete or Shift+Delete on a focused dot: the focus goes to the canvas, not to the dot drawn in its place', () => {
+  const { canvas, editor } = make();
+  canvas.element.tabIndex = -1;
+  dots(canvas)[0].focus();
+  assert.equal(editor.remove(), true);
+  assert.equal(document.activeElement, canvas.element);
+  assert.equal(editor.selected(), 0, 'the pose stays selected');
+  dots(canvas)[0].focus();
+  assert.equal(editor.removePose(), true);
+  assert.equal(document.activeElement, canvas.element);
+  assert.equal(editor.selected(), null);
+  assert.equal(canvas.layers.labels.querySelector('.is-selected'), null, 'no dot looks selected');
+});
+
 test('#1425: the Point tool places the missing points in order for a new pose, N leaves one out, and a complete pose ends it', () => {
   const { canvas, editor, changes } = make();
   editor.show([], { key: 'c', size: { width: 200, height: 100 } });

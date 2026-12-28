@@ -164,6 +164,21 @@ test('#1426: I adds a vertex after the selected one; Delete takes a vertex off, 
   assert.deepEqual(changes[3].labels[0], LABELS[2]);
 });
 
+test('#3162: Delete on a focused polygon or vertex: the focus goes to the canvas, not to the shape drawn in its place', () => {
+  const { canvas, editor } = make();
+  canvas.element.tabIndex = -1;
+  editor.select(1);
+  vertices(canvas)[0].focus();
+  assert.equal(editor.remove(), true);
+  assert.equal(document.activeElement, canvas.element);
+  assert.equal(editor.selectedVertex(), null);
+  polys(canvas)[0].focus();
+  assert.equal(editor.remove(), true);
+  assert.equal(document.activeElement, canvas.element);
+  assert.equal(editor.selected(), null);
+  assert.equal(canvas.layers.labels.querySelector('.is-selected'), null, 'no polygon looks selected');
+});
+
 test('#1426: Shift+Delete takes the whole polygon even with a vertex selected; another class and a copy change only the selected polygon', () => {
   const { canvas, editor, changes } = make();
   editor.select(0);
