@@ -54,8 +54,8 @@ test('the section lists the deleted projects with type, date and size, or says i
     assert.equal(section.id, 'trash');
     const rows = [...section.querySelectorAll('[data-trash]')];
     assert.deepEqual(rows.map((r) => r.querySelector('strong').textContent), ['Dogs', 'Cats']);
-    assert.match(rows[1].textContent, /Detection · Deleted .* · 2\.0 KB/);
-    assert.match(section.querySelector('[role="status"]').textContent, /2 projects · 3\.0 KB/);
+    assert.match(rows[1].textContent, /Detection · Deleted .* · 2\.0 kB/);
+    assert.match(section.querySelector('[role="status"]').textContent, /2 projects · 3\.1 kB/);
     await s.drawTrash(section.querySelector('.trash-body'));
     assert.match(section.textContent, /The Trash is empty/);
   });
@@ -122,7 +122,7 @@ test('Delete for good asks first, then deletes and reads the list again', async 
     section.querySelector('[data-act="delete-for-good"]').click();
     await settle();
     const dlg = document.querySelector('dialog[open]');
-    assert.match(dlg.textContent, /Delete "Cats" for good\?.*\(2\.0 KB\).*cannot be undone/s);
+    assert.match(dlg.textContent, /Delete "Cats" for good\?.*\(2\.0 kB\).*cannot be undone/s);
     const ok = [...dlg.querySelectorAll('button')].find((b) => b.textContent === 'Delete for good');
     assert.equal(ok.disabled, true, 'the name is typed to delete for good (#2367)');
     const input = dlg.querySelector('input');
@@ -145,7 +145,7 @@ test('Empty the Trash asks with the count and the size, and Cancel deletes nothi
     section.querySelector('[data-act="empty-trash"]').click();
     await settle();
     const dlg = document.querySelector('dialog[open]');
-    assert.match(dlg.textContent, /2 projects and all their files \(3\.0 KB\)/);
+    assert.match(dlg.textContent, /2 projects and all their files \(3\.1 kB\)/);
     dlg.querySelector('.form-actions button').click();
     await settle();
   });

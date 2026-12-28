@@ -79,7 +79,7 @@ test('a word two keys read differently ("Small": the tag "Pequena", the filter "
 test('numbers with a percent sign or a unit take the separators of the language, and the "· optional" mark is a text of its own', () => {
   const toPt = makeTranslator({ opt: 'optional' }, { opt: 'opcional' }, 'en', 'pt-BR');
   assert.equal(toPt('83.3%'), '83,3%');
-  assert.equal(toPt('761.2 KB'), '761,2 KB');
+  assert.equal(toPt('761.2 kB'), '761,2 kB');
   assert.equal(toPt('· optional'), '· opcional');
   assert.equal(toPt('83%'), null);
 });
