@@ -102,6 +102,10 @@ def test_carry_pose_boxes_keeps_the_box_of_a_pose_whose_points_did_not_move() ->
     assert links.carry_pose_boxes([coco], [read, read])[1].bbox == read.bbox  # each old pose used once
     boxless = Label("cat", keypoints=kps)
     assert links.carry_pose_boxes([boxless], [read])[0].bbox is None, "#3385: no box stays no box"
+    by_hand = Label("cat", bbox=[0.0, 0.0, 0.9, 0.9], keypoints=kps, box_fixed=True)
+    assert links.carry_pose_boxes([by_hand], [read])[0].box_fixed is True, (
+        "#3373: the tool keeps no such mark"
+    )
 
 
 def test_hash_covers_the_regression_value() -> None:

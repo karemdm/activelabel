@@ -8,6 +8,7 @@ from typing import Any
 from activelabel.annotations.links import label_hash
 from activelabel.core.optional import fo
 from activelabel.fiftyone_bridge.labels import (
+    BOX_FIXED_ATTRIBUTE,
     HOLES_ATTRIBUTE,
     MODEL_ATTRIBUTE,
     labels_and_notes,
@@ -495,6 +496,7 @@ def _ground_truth(task: Task, labels: list[Label]) -> Any:
                 # FiftyOne has no visibility nor box for keypoints: kept aside so an edit does not lose them
                 visibility=[_visibility(p) for p in lb.keypoints],
                 box=list(lb.bbox) if lb.bbox else None,
+                **({BOX_FIXED_ATTRIBUTE: True} if lb.box_fixed and lb.bbox else {}),
                 **_values(lb),
                 **_made_by(lb),
             )
@@ -562,7 +564,7 @@ def matching_refs(task: Task, sample: fo.Sample, labels: list[Label]) -> dict[st
 #: out, so the App's edit panel shows only the class (and, for polygons, closed/filled); the values stay on
 #: the labels.
 HIDDEN_ATTRIBUTES = frozenset(
-    {"attributes", "confidence", "index", "mask_path", MODEL_ATTRIBUTE, HOLES_ATTRIBUTE}
+    {"attributes", "confidence", "index", "mask_path", MODEL_ATTRIBUTE, HOLES_ATTRIBUTE, BOX_FIXED_ATTRIBUTE}
 )
 
 

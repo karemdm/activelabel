@@ -83,7 +83,8 @@ export const toolBindings = (onPick, tools = TOOLS) => tools.filter((tool) => to
 /**
  * The keys that act on the selected shape.
  * @param {{nudge: (px: number, py: number) => boolean, resize?: (px: number, py: number) => boolean, remove: () => boolean, duplicate?: () => boolean, select: (place: number|null) => void,
- *   toggleVisible?: () => boolean, skip?: () => boolean, removePose?: () => boolean, insertVertex?: () => boolean}} editor
+ *   toggleVisible?: () => boolean, skip?: () => boolean, removePose?: () => boolean, insertVertex?: () => boolean,
+ *   fitBox?: () => boolean}} editor
  *   The shape editor.
  * @param {{remove?: boolean}} [o] `remove: false` leaves Delete to the page (the review rejects with it).
  * @returns {import('../../../shell/hotkeys.js').Binding[]} The bindings.
@@ -108,6 +109,7 @@ export function shapeBindings(editor, { remove = true } = {}) {
     { id: 'shapes.duplicate', codes: ['KeyD'], mod: true, description: () => t('shapes.key_duplicate'), handler: () => { editor.duplicate?.(); } }, { id: 'shapes.deselect', codes: ['Escape'], label: 'Esc', description: () => t('shapes.key_deselect'), handler: () => editor.select(null) }];
   // Shift + H: H alone hides every shape, as in the Continuous Learning (#1662)
   if (editor.toggleVisible) out.push({ id: 'shapes.visibility', codes: ['KeyH'], shift: true, label: '⇧H', description: () => t('shapes.key_visibility'), handler: () => { editor.toggleVisible?.(); } });
+  if (editor.fitBox) out.push({ id: 'shapes.fit_box', codes: ['KeyB'], shift: true, label: '⇧B', description: () => t('shapes.key_fit_box'), handler: () => { editor.fitBox?.(); } });
   if (editor.skip) out.push({ id: 'shapes.skip', codes: ['KeyN'], label: 'N', description: () => t('shapes.key_skip'), handler: () => { editor.skip?.(); } });
   if (editor.insertVertex) out.push({ id: 'shapes.insert_vertex', codes: ['KeyI'], label: 'I', description: () => t('shapes.key_insert'), handler: () => { editor.insertVertex?.(); } });
   const parts = editor.insertVertex ? 'polygon' : 'pose';   // the polygon editor adds vertices, the keypoint one has none
@@ -144,6 +146,7 @@ const TASK_HELP = {
   keypoints: [
     { id: 'shapes.help_skip', label: 'N', text: 'shapes.key_skip' },
     { id: 'shapes.visibility', label: '⇧H', text: 'shapes.key_visibility' },
+    { id: 'shapes.fit_box', label: '⇧B', text: 'shapes.key_fit_box' },
     { id: 'shapes.delete_pose', label: DELETE_WHOLE_LIST, text: 'shapes.key_delete_whole_pose' },
   ],
 };

@@ -51,6 +51,7 @@
 .shape-bone.is-prediction { stroke-dasharray: 6 4; }
 .shape-pose-box { display: none; stroke: var(--c); stroke-width: 2px; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; fill: none; }
 .shape-pose-box.is-active-pose { display: inline; }
+.shape-pose-box.is-fixed { stroke-dasharray: none; }  /* a box adjusted by hand no longer follows the points (#3373) */
 .shape-bone.is-dim, .shape-point.is-dim { opacity: 0.55; }
 .shape-point { position: absolute; width: 12px; height: 12px; box-sizing: border-box; border-radius: 50%; background: var(--c); border: 1.5px solid var(--mark-edge); box-shadow: 0 0 0 1px var(--mark-ink); transform: translate(-50%, -50%) scale(calc(1 / var(--shape-zoom, 1))); pointer-events: auto; cursor: grab; touch-action: none; outline: 0; }
 .shape-point::before { content: ''; position: absolute; inset: -8px; border-radius: 50%; }

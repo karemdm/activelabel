@@ -44,6 +44,13 @@ def test_round_trip(tmp_path):
     assert loaded.images["a"][0].as_dict() == {"label": "cat", "bbox": [0.1, 0.2, 0.3, 0.4]}
 
 
+def test_a_pose_box_adjusted_by_hand_survives_the_dict_round_trip():
+    pose = Label("p", bbox=[0.1, 0.1, 0.5, 0.5], keypoints=[[0.2, 0.2, 2.0]], box_fixed=True)
+    assert pose.as_dict()["box_fixed"] is True and Label.from_dict(pose.as_dict()) == pose
+    assert pose.copy() == pose and "box_fixed" not in Label("p").as_dict()
+    assert Label.from_dict({"label": "p", "box_fixed": False}).box_fixed is None
+
+
 def test_track_in_dict_round_trip():
     label = Label("cat", bbox=[0, 0, 1, 1], track=7)
     assert label.as_dict()["track"] == 7 and Label.from_dict(label.as_dict()) == label

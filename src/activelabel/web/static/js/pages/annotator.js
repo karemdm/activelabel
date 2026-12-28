@@ -308,12 +308,16 @@ function pressEye(a, place, alone) {
   drawShapes(a);
 }
 
-/** The attributes of the selected shape for the Shapes tab (#1667), or null when it has none. */
+/** What the Shapes tab shows under the list for the selected shape: its attributes (#1667) and, for a pose whose box was adjusted by hand, "Fit to points" (#3373); null when there is nothing. */
 function selectedAttributes(a) {
   const place = a.shapes.selected();
   const label = place === null ? null : a.shapes.labels()[place];
   if (!label) return null;
-  return attributeForm({ specs: a.project.attributes, label, editable: a.shapes.editable(), onChange: (spec, value) => a.shapes.replace(withAttribute(a.shapes.labels(), place, spec, value)) });
+  const form = attributeForm({ specs: a.project.attributes, label, editable: a.shapes.editable(), onChange: (spec, value) => a.shapes.replace(withAttribute(a.shapes.labels(), place, spec, value)) });
+  if (!a.shapes.boxFixed?.() || !a.shapes.editable()) return form;
+  const fit = el('div', { class: 'annot-pose-fixed' }, el('span', {}, t('shapes.box_fixed')),
+    el('button', { type: 'button', class: 'btn small', title: t('shapes.fit_box_named'), 'aria-keyshortcuts': 'Shift+B', onclick: () => { a.shapes.fitBox?.(); a.canvas.element.focus?.({ preventScroll: true }); } }, t('shapes.fit_box')));
+  return el('div', { 'data-key': `${form?.dataset.key ?? ''}|fixed` }, form, fit);   // a pose box adjusted by hand (#3373)
 }
 
 /** A box or pose selected (or let go): its keys follow, its row in the Shapes tab, and the class list shows its class. */

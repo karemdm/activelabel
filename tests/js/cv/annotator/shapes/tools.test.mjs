@@ -141,7 +141,7 @@ test('#3315: before a shape is selected the help lists the keys of the project t
   assert.ok(ids('detection').includes('annotator.resize'));
   assert.ok(!ids('segmentation').includes('annotator.resize'));
   assert.deepEqual(ids('segmentation').slice(-2), ['shapes.insert_vertex', 'shapes.delete_pose']);
-  assert.deepEqual(ids('keypoints').slice(-3), ['shapes.help_skip', 'shapes.visibility', 'shapes.delete_pose']);
+  assert.deepEqual(ids('keypoints').slice(-4), ['shapes.help_skip', 'shapes.visibility', 'shapes.fit_box', 'shapes.delete_pose']);
   assert.ok(tools.shapeHelp('keypoints').every((b) => b.codes.length === 0), 'only listed: the shapes scope holds the keys');
   const whole = tools.shapeHelp('segmentation').find((b) => b.id === 'shapes.delete_pose');
   assert.equal(whole.label, '⇧Del', 'written as ⇧H, with no space');

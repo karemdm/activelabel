@@ -9,7 +9,9 @@
  * image (not labeled: its place in the pose is kept) and Shift+Delete the whole pose. The Point tool places the points
  * of a pose in the order of the schema, one click each (N leaves the next one out): a click with no pose selected, or
  * with a complete one, starts a new pose of the current class. A status line over the canvas says which point comes
- * next. The selected pose shows its box, dashed: the box follows the points (point_geometry.js, #3300). Like the box editor (shape_editor.js), it keeps no copy of the labels beyond the image shown: every finished
+ * next. The selected pose shows its box, dashed: the box follows the points (point_geometry.js, #3300). With the Select
+ * tool the box has the 8 handles of a detection box; a handle dragged fixes the box (drawn solid), the points no longer
+ * move it, until Shift+B or the bar's "Fit to points" fits it to them again (#3373). Like the box editor (shape_editor.js), it keeps no copy of the labels beyond the image shown: every finished
  * change goes to `onChange` with the whole new list of the image, and the page saves it with the revision. The format
  * of a pose is in point_geometry.js. Below 768 px the points are read only, with a notice. */
 import { SMALL_QUERY } from '../../../shell/breakpoints.js';
@@ -18,9 +20,9 @@ import { t } from '../../../shell/i18n.js';
 import { classColour } from '../../common/class_colors.js';
 import { pointSide } from '../../common/keypoints.js';
 import { isPrediction } from '../../common/labels.js';
-import { withClass } from './box_geometry.js';
-import { HIDDEN, VISIBLE, isLabeled, isPose, nextMissing, nudgePoint, skeletonLines, withNewPose, withPoint, withPoseCopy, withVisibility, withoutPoint, withoutPose } from './point_geometry.js';
-import { change, flush, leaveLayer, NUDGE_WAIT } from './shape_editor.js';
+import { minSide, resizeBox, withClass } from './box_geometry.js';
+import { HIDDEN, VISIBLE, isLabeled, isPose, nextMissing, nudgePoint, skeletonLines, withFittedBox, withNewPose, withPoint, withPoseBox, withPoseCopy, withVisibility, withoutPoint, withoutPose } from './point_geometry.js';
+import { change, drawHandles, flush, leaveLayer, NUDGE_WAIT } from './shape_editor.js';
 import { DRAG_SLOP } from './shape_drag.js';
 import { pointOnImage } from './shape_draw.js';
 
@@ -68,15 +70,16 @@ function lineElement(place, { ends, points }, cls, color) {
 }
 
 /**
- * The box of a pose, drawn only while the pose is selected (CSS).
+ * The box of a pose, drawn only while the pose is selected (CSS); a box adjusted by hand is solid.
  * @param {number} place The place of the pose.
  * @param {number[]} box `[x, y, w, h]` relative.
  * @param {string} color The color of the class.
+ * @param {boolean} fixed Whether the box was adjusted by hand.
  * @returns {SVGElement} The element.
  */
-function boxElement(place, box, color) {
+function boxElement(place, box, color, fixed) {
   const rect = document.createElementNS(SVG_NS, 'rect');
-  setAttrs(rect, { class: 'shape-pose-box', style: `--c:${color}`, 'data-place': place, 'vector-effect': 'non-scaling-stroke', x: box[0] * 100, y: box[1] * 100, width: box[2] * 100, height: box[3] * 100 });
+  setAttrs(rect, { class: `shape-pose-box${fixed ? ' is-fixed' : ''}`, style: `--c:${color}`, 'data-place': place, 'vector-effect': 'non-scaling-stroke', x: box[0] * 100, y: box[1] * 100, width: box[2] * 100, height: box[3] * 100 });
   return rect;
 }
 
@@ -96,7 +99,7 @@ function render(s) {
     const { dim = false } = s.look(lb, place);
     const { color } = classColour({ classes: s.classes, class_colors: s.colors() }, lb.label, true);
     const state = `${isPrediction(lb) ? ' is-prediction' : ''}${dim ? ' is-dim' : ''}`;
-    if (Array.isArray(lb.bbox) && lb.bbox.length === 4) drawing.append(boxElement(place, lb.bbox, color));
+    if (Array.isArray(lb.bbox) && lb.bbox.length === 4) drawing.append(boxElement(place, lb.bbox, color, Boolean(lb.box_fixed)));
     drawing.append(...skeletonLines(lb, s.skeleton).map((bone) => lineElement(place, bone, `shape-bone${state}`, color)));
     lb.keypoints.forEach((p, index) => {
       if (p[2] <= 0) return;
@@ -129,6 +132,18 @@ function paint(s) {
       if (s.editable) node.setAttribute('aria-pressed', String(on));
     }
   }
+  boxHandles(s);
+}
+
+/**
+ * Draws the handles of the selected pose's box, with the Select tool only (a click of the Point tool places a point).
+ * @param {any} s The state.
+ * @param {number[]|null} [box] The box to draw them around (default: the selected pose's).
+ */
+function boxHandles(s, box = null) {
+  const layer = s.canvas.layer('handles');
+  if (layer && s.tool === 'point') fill(layer);
+  else drawHandles(s, box);
 }
 
 /**
@@ -183,13 +198,14 @@ function select(s, place, index = null) {
  */
 function show(s, labels, o = {}) {
   const key = o.key ?? null;
-  if ((s.pending !== null || s.drag) && key === s.key) return;
+  if ((s.pending !== null || s.drag || s.boxDrag) && key === s.key) return;
   flush(s);
   const same = key === s.key;
   s.labels = labels;
   s.key = key;
   s.size = o.size ?? null;
   s.drag = null;
+  s.boxDrag = null;
   const wanted = o.selected !== undefined ? o.selected : same ? s.selected : null;
   render(s);
   select(s, wanted, same ? s.point : null);
@@ -221,6 +237,20 @@ function nudge(s, px, py) {
 function commit(s, labels) {
   change(s, labels);
   render(s);
+}
+
+/**
+ * Fits the box of the selected pose to its points again, after it was adjusted by hand (#3373).
+ * @param {any} s The state.
+ * @returns {boolean} Whether the box changed.
+ */
+function fitBox(s) {
+  if (!s.editable || s.selected === null) return false;
+  flush(s);
+  const next = withFittedBox(s.labels, s.selected);
+  if (next === s.labels) return false;
+  commit(s, next);
+  return true;
 }
 
 /**
@@ -341,6 +371,7 @@ function setTool(s, id) {
   s.tool = id;
   s.cursor = 0;
   s.canvas.element.classList.toggle('is-placing-point', id === 'point');
+  boxHandles(s);
   status(s);
 }
 
@@ -411,6 +442,54 @@ function onUp(s, event, keep) {
 }
 
 /**
+ * A pointerdown on a handle of the selected pose's box: starts resizing it (the canvas below does not pan).
+ * @param {any} s The state.
+ * @param {PointerEvent} event The pointerdown.
+ */
+function onHandleDown(s, event) {
+  const handle = /** @type {HTMLElement|null} */ ((/** @type {HTMLElement} */ (event.target)).closest?.('.shape-handle'));
+  const frame = s.canvas.layer('labels')?.getBoundingClientRect();
+  const from = s.selected === null ? null : s.labels[s.selected]?.bbox;
+  if (!s.editable || event.button !== 0 || !handle || !from || !frame || !(frame.width > 0 && frame.height > 0)) return;
+  event.stopPropagation();
+  handle.setPointerCapture?.(event.pointerId);
+  s.boxDrag = { place: s.selected, handle: handle.dataset.handle, pointer: event.pointerId, x: event.clientX, y: event.clientY, width: frame.width, height: frame.height, from: [...from], box: [...from], moved: false };
+}
+
+/**
+ * A pointermove while a handle is dragged: the box and its handles follow.
+ * @param {any} s The state.
+ * @param {PointerEvent} event The pointermove.
+ */
+function onHandleMove(s, event) {
+  const d = s.boxDrag;
+  if (!d || d.pointer !== event.pointerId) return;
+  const px = event.clientX - d.x;
+  const py = event.clientY - d.y;
+  d.moved = d.moved || Math.hypot(px, py) > DRAG_SLOP;
+  if (!d.moved) return;
+  d.box = resizeBox(d.from, d.handle, px / d.width, py / d.height, minSide(s.size));
+  const rect = s.canvas.layer('labels')?.querySelector(`.shape-pose-box[data-place="${d.place}"]`);
+  if (rect) setAttrs(rect, { x: d.box[0] * 100, y: d.box[1] * 100, width: d.box[2] * 100, height: d.box[3] * 100 });
+  boxHandles(s, d.box);
+}
+
+/**
+ * The end of a handle's drag: the box set by hand is one change; a canceled drag puts it back.
+ * @param {any} s The state.
+ * @param {PointerEvent} event The pointerup or pointercancel.
+ * @param {boolean} keep Whether the drag ended normally.
+ */
+function onHandleUp(s, event, keep) {
+  const d = s.boxDrag;
+  if (!d || d.pointer !== event.pointerId) return;
+  s.boxDrag = null;
+  if (!d.moved) return;
+  if (keep) commit(s, withPoseBox(s.labels, d.place, d.box));
+  else render(s);
+}
+
+/**
  * Listens to the pointer and the focus on the canvas.
  * @param {any} s The state.
  */
@@ -421,6 +500,11 @@ function listen(s) {
   layer?.addEventListener('pointermove', (event) => onMove(s, event));
   layer?.addEventListener('pointerup', (event) => onUp(s, event, true));
   layer?.addEventListener('pointercancel', (event) => onUp(s, event, false));
+  const handles = s.canvas.layer('handles');
+  handles?.addEventListener('pointerdown', (event) => onHandleDown(s, event));
+  handles?.addEventListener('pointermove', (event) => onHandleMove(s, event));
+  handles?.addEventListener('pointerup', (event) => onHandleUp(s, event, true));
+  handles?.addEventListener('pointercancel', (event) => onHandleUp(s, event, false));
   element.addEventListener('pointerdown', (event) => {  // before the canvas pans: a click with the Point tool places a point
     const at = s.editable && s.tool === 'point' && event.button === 0 ? pointOnImage(event, layer) : null;
     if (at) { event.stopPropagation(); event.preventDefault(); placeAt(s, at); }
@@ -428,7 +512,7 @@ function listen(s) {
   element.addEventListener('pointerdown', (event) => { s.down = { x: event.clientX, y: event.clientY }; }, true);
   element.addEventListener('click', (event) => {
     const far = s.down && Math.hypot(event.clientX - s.down.x, event.clientY - s.down.y) > 4;
-    if (!far && s.tool !== 'point' && !(/** @type {HTMLElement} */ (event.target)).closest?.('.shape-point')) select(s, null);
+    if (!far && s.tool !== 'point' && !(/** @type {HTMLElement} */ (event.target)).closest?.('.shape-point, .shape-handle')) select(s, null);
   });
   layer?.addEventListener('focusin', (event) => {
     const dot = /** @type {HTMLElement} */ (event.target);
@@ -462,13 +546,14 @@ function listen(s) {
  *   setClass: (name: string) => boolean, setEditable: (on: boolean) => void, editable: () => boolean,
  *   setZoom: (zoom: number) => void, flush: () => void, labels: () => object[], setTool: (id: string) => void,
  *   tool: () => string, duplicate: () => boolean, cancel: () => boolean, replace: (labels: object[]) => boolean,
+ *   fitBox: () => boolean, boxFixed: () => boolean,
  * }} The editor: `notice` and `status` (to place over the canvas) and its commands; those that act on the selection
  *   say whether they did anything.
  */
 export function createPointEditor({ canvas, classes, colors = () => ({}), names = [], skeleton = [], onChange, onSelect = () => {}, look = () => ({}), currentClass = () => null }) {
   const s = {
     canvas, classes, colors, names, skeleton, onChange, onSelect, look, currentClass, tool: 'select', labels: /** @type {any[]} */ ([]), key: /** @type {string|null} */ (null), size: null,
-    selected: /** @type {number|null} */ (null), point: /** @type {number|null} */ (null), cursor: 0, restoring: false, editable: true, pending: /** @type {any} */ (null), drag: /** @type {any} */ (null), down: null,
+    selected: /** @type {number|null} */ (null), point: /** @type {number|null} */ (null), cursor: 0, restoring: false, editable: true, pending: /** @type {any} */ (null), drag: /** @type {any} */ (null), boxDrag: /** @type {any} */ (null), down: null,
     notice: el('p', { class: 'shape-notice', role: 'status', hidden: true }, t('shapes.read_only')),
     status: el('p', { class: 'shape-status', role: 'status', 'aria-live': 'polite', hidden: true }),
   };
@@ -497,5 +582,7 @@ export function createPointEditor({ canvas, classes, colors = () => ({}), names 
     tool: () => s.tool,
     duplicate: () => duplicate(s),
     cancel: () => false,
+    fitBox: () => fitBox(s),
+    boxFixed: () => s.selected !== null && Boolean(s.labels[s.selected]?.box_fixed),
   };
 }

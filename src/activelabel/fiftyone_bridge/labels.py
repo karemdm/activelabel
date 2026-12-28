@@ -28,6 +28,10 @@ from activelabel.labels.tasks import Task
 DECIMALS = 6
 #: Attribute of a FiftyOne label that holds the saved model (``m1``...) of a pre-annotation.
 MODEL_ATTRIBUTE = "activelabel_model"
+#: Attribute of a FiftyOne keypoint set that marks a pose box adjusted by hand (#3373): FiftyOne has
+#: no box for keypoints, the bridge keeps it aside (``box``) and this says it no longer follows the
+#: points.
+BOX_FIXED_ATTRIBUTE = "activelabel_box_fixed"
 #: Attribute of a FiftyOne polyline that holds how many of its last rings are holes (#1663): a ``Polyline``
 #: has rings but no holes, so the holes of a polygon are written after its rings and counted here.
 HOLES_ATTRIBUTE = "activelabel_holes"
@@ -303,6 +307,8 @@ def _inside(inner: list[float], outer: list[float]) -> bool:
 def _keypoints(value: Any, ids: list[str] | None = None, scored: bool = False) -> list[Label]:
     """Labels of a ``Keypoints`` value, restoring visibility and the original box kept by the bridge.
 
+    A box adjusted by hand (:data:`BOX_FIXED_ATTRIBUTE`, #3373) stays so while it still holds the points.
+
     Args:
         value: the ``Keypoints`` label.
         ids: when given, gets the FiftyOne id of each label read, in the same order.
@@ -325,13 +331,15 @@ def _keypoints(value: Any, ids: list[str] | None = None, scored: bool = False) -
         visible = [p[:2] for p in points if p[2] > 0]
         box = [_r(v) for v in points_box(visible)] if visible else None
         kept = getattr(kp, "box", None)  # the original box (a pose box is often larger than its points)
-        if box and kept and len(kept) == 4 and _inside(box, [float(v) for v in kept]):
+        restored = bool(box and kept and len(kept) == 4 and _inside(box, [float(v) for v in kept]))
+        if restored and kept:
             box = [_r(float(v)) for v in kept]
         out.append(
             Label(
                 str(kp.label),
                 bbox=box,
                 keypoints=points,
+                box_fixed=True if restored and getattr(kp, BOX_FIXED_ATTRIBUTE, None) else None,
                 track=_track(kp),
                 tags=_tags(kp),
                 attributes=_attributes(kp),

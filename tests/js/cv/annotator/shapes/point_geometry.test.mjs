@@ -68,3 +68,17 @@ test('#3300: every change of a point makes the box again, a moved point far away
   assert.deepEqual(gone.bbox, g.poseBox(gone.keypoints));
   assert.equal('bbox' in g.withNewPose([], 'person', 2)[0], false, 'no point yet, no box');
 });
+
+test('#3373: a box set by hand stays while the points move, until it is fitted to them again', () => {
+  const labels = [{ label: 'person', keypoints: [[0.2, 0.2, 2], [0.4, 0.6, 2]], bbox: [0.18, 0.16, 0.24, 0.48] }, { label: 'dog', bbox: [0, 0, 1, 1] }];
+  const fixed = g.withPoseBox(labels, 0, [0.1, 0.1, 0.5, 0.7]);
+  assert.deepEqual(fixed[0], { ...labels[0], bbox: [0.1, 0.1, 0.5, 0.7], box_fixed: true });
+  assert.equal(fixed[1], labels[1], 'the other labels are the same objects');
+  const moved = g.withPoint(fixed, 0, 1, 0.9, 0.9);
+  assert.deepEqual(moved[0].bbox, [0.1, 0.1, 0.5, 0.7]);
+  assert.equal(moved[0].box_fixed, true);
+  const fitted = g.withFittedBox(moved, 0);
+  assert.deepEqual(fitted[0].bbox, g.poseBox(moved[0].keypoints));
+  assert.equal('box_fixed' in fitted[0], false);
+  assert.equal(g.withFittedBox(fitted, 0), fitted, 'a box that follows the points has nothing to fit');
+});
