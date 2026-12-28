@@ -9,7 +9,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 const s = await import('../../../../src/activelabel/web/static/js/cv/annotator/annotator_shell.js');
 
-setMessages({ 'nav.projects': 'Projects', 'step.annotations': 'Annotate', 'step.overview': 'Overview', 'step.images': 'Images', 'project.settings': 'Project settings', 'project.steps': 'Project steps' }, 'en');
+setMessages({ 'nav.projects': 'Projects', 'step.annotations': 'Annotate', 'step.overview': 'Overview', 'step.images': 'Images', 'project.settings': 'Project settings', 'project.steps': 'Project steps', 'app.name': 'ActiveLabel' }, 'en');
 
 test('#1669: the sidebar lists the steps of the project as links to its page, with Annotate current', () => {
   const links = s.sideSteps(3);
@@ -28,4 +28,9 @@ test('#1669: showShell writes the breadcrumb (the project crumb goes back) and t
   assert.equal(document.querySelector('#crumbs li:nth-child(2) a').getAttribute('href'), '/projects/3#annotations/preannotate');
   assert.equal(document.querySelector('#side-project nav.stepper').getAttribute('aria-label'), 'Project steps');
   assert.equal(document.querySelector('#side-project [aria-current="page"]').dataset.step, 'annotations');
+});
+
+test('#3423: showShell names the tab as the breadcrumb, also on a message page', () => {
+  s.showShell({ id: 3, name: 'Cats' }, '/projects/3#annotations');
+  assert.equal(document.title, 'Annotate · Cats · ActiveLabel');
 });
