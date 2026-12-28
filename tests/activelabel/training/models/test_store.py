@@ -15,7 +15,9 @@ from activelabel.training.models.store import (
     ModelNotFound,
     ModelStore,
     export_formats,
+    normalised_regression,
     suggested_thresholds,
+    with_normalised_parts,
 )
 from activelabel.training.runs.config import RunConfig
 from activelabel.training.runs.runner import TrainingRunner
@@ -543,3 +545,45 @@ def test_partial_export_is_gone_before_the_failure_is_recorded(setup, tmp_path, 
     runner.enqueue_export(1, 1, "onnx")
     wait_for(lambda: store.get(1)["exports"]["onnx"]["status"] == "failed")
     assert seen == [False]
+
+
+LEGACY_CARD = {"task_kind": "regression", "metric": "rmse", "value": 10.8, "classes": ["a", "b"]}
+
+
+def test_a_regression_saved_by_its_mixed_unit_error_is_shown_by_the_normalised_one():
+    """#3180: validation and test of one model are in one measure: the normalised error the results hold."""
+    results = {"val": {"rmse": 10.8, "rmse_norm": 1.1}, "test": {"rmse": 8.0, "rmse_norm": 0.8}}
+    assert normalised_regression(LEGACY_CARD, results) == {"metric": "rmse_norm", "value": 1.1}
+    assert normalised_regression({**LEGACY_CARD, "metric": "mae"}, {"val": {"mae_norm": 0.5}}) == {
+        "metric": "mae_norm",
+        "value": 0.5,
+    }
+
+
+def test_the_normalised_error_is_worked_out_from_the_targets_when_the_results_lack_it():
+    per = {
+        "a": {"count": 3, "nrmse": 1.0, "nmae": 0.5},
+        "b": {"count": 3, "nrmse": 2.0, "nmae": 1.5},
+        "c": {"count": 0},
+    }
+    results = {"val": {"rmse": 9.0, "per_target": per}, "test": {"rmse": 7.0, "per_target": per}}
+    assert normalised_regression(LEGACY_CARD, results) == {"metric": "rmse_norm", "value": 1.5}
+    filled = with_normalised_parts(results)
+    assert filled["val"]["rmse_norm"] == 1.5 and filled["test"]["mae_norm"] == 1.0
+    assert "rmse_norm" not in results["val"], "the results read are not changed"
+
+
+def test_a_regression_the_results_cannot_normalise_says_its_units_are_mixed():
+    assert normalised_regression(LEGACY_CARD, {"val": {"rmse": 10.8}}) == {"mixed_units": True}
+    assert normalised_regression(LEGACY_CARD, {}) == {"mixed_units": True}
+
+
+def test_only_a_regression_of_two_targets_or_more_by_rmse_or_mae_is_changed():
+    results = {"val": {"rmse_norm": 1.1}}
+    assert normalised_regression({**LEGACY_CARD, "classes": ["a"]}, results) == {}, (
+        "one target keeps its unit"
+    )
+    assert normalised_regression({**LEGACY_CARD, "metric": "r2"}, results) == {}
+    assert normalised_regression({**LEGACY_CARD, "metric": "rmse_norm"}, results) == {}
+    assert normalised_regression({**LEGACY_CARD, "task_kind": "classification"}, results) == {}
+    assert with_normalised_parts({"val": {"accuracy": 0.9}}) == {"val": {"accuracy": 0.9}}

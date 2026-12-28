@@ -127,6 +127,85 @@ def suggested_thresholds(results: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+#: Per-target error that is already divided by the target's spread, by the metric a card names.
+_NORMALISED_OF = {"rmse": "nrmse", "mae": "nmae"}
+
+
+def _normalised_part(part: Any, metric: str) -> float | None:
+    """The normalised error of a part of the results (validation or test), read or from its targets.
+
+    Args:
+        part: ``results["val"]`` or ``results["test"]`` (anything else gives None).
+        metric: ``rmse`` or ``mae``.
+
+    Returns:
+        ``<metric>_norm`` when the part has it, else the mean of the targets' ``nrmse`` or ``nmae``, or None.
+    """
+    if not isinstance(part, dict):
+        return None
+    if _finite(part.get(f"{metric}_norm")):
+        return float(part[f"{metric}_norm"])
+    per_target = part.get("per_target")
+    rows = (
+        [r for r in per_target.values() if isinstance(r, dict) and r.get("count")]
+        if isinstance(per_target, dict)
+        else []
+    )
+    values: list[Any] = [r.get(_NORMALISED_OF[metric]) for r in rows]
+    numbers = [float(v) for v in values if _finite(v)]
+    return sum(numbers) / len(numbers) if numbers and len(numbers) == len(values) else None
+
+
+def normalised_regression(card: dict[str, Any], results: dict[str, Any]) -> dict[str, Any]:
+    """The regression card of two targets or more, shown by its normalised error (#2598, #3180).
+
+    A model saved before the run was shown by ``rmse_norm`` or ``mae_norm`` names ``rmse`` or ``mae``: the
+    mean of each target's error in its own unit, which a target in grams dominates over one in years. Its
+    validation and test are recalculated in the normalised error, which the results hold (or the errors of the
+    targets give back).
+
+    Args:
+        card: The card of the model (``model.json``).
+        results: ``results.json`` of the model.
+
+    Returns:
+        ``{metric, value}`` to put over the card, ``{mixed_units: True}`` when the results cannot give the
+        normalised error (the card keeps its value and the screen says what it is), or ``{}`` when the card
+        needs nothing.
+    """
+    metric = card.get("metric")
+    if (
+        card.get("task_kind") != "regression"
+        or metric not in _NORMALISED_OF
+        or len(card.get("classes") or []) < 2
+    ):
+        return {}
+    value = _normalised_part(results.get("val"), metric)
+    if value is None:
+        return {"mixed_units": True}
+    return {"metric": f"{metric}_norm", "value": value}
+
+
+def with_normalised_parts(results: dict[str, Any]) -> dict[str, Any]:
+    """The results with ``rmse_norm`` and ``mae_norm`` filled in on validation and test from their targets.
+
+    Args:
+        results: ``results.json`` of a model.
+
+    Returns:
+        A copy whose ``val`` and ``test`` carry the normalised errors that their targets give (unchanged when
+        they already carry them, or the results are not a regression's).
+    """
+    out = dict(results)
+    for name in ("val", "test"):
+        part = results.get(name)
+        if not isinstance(part, dict) or not isinstance(part.get("per_target"), dict):
+            continue
+        filled = {m: _normalised_part(part, m) for m in _NORMALISED_OF if f"{m}_norm" not in part}
+        out[name] = {**part, **{f"{m}_norm": v for m, v in filled.items() if v is not None}}
+    return out
+
+
 class ModelStore:
     """Saved models of one project."""
 
@@ -518,7 +597,7 @@ class ModelStore:
         Raises:
             ModelNotFound: unknown number.
         """
-        return dict(read_json(self._require(number) / RUN_RESULTS_FILE, {}) or {})
+        return with_normalised_parts(dict(read_json(self._require(number) / RUN_RESULTS_FILE, {}) or {}))
 
     def list(self) -> builtins.list[dict[str, Any]]:
         """Cards of every model, newest first.

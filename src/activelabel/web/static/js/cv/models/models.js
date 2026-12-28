@@ -319,6 +319,7 @@ function modelDetail(state, m) {
         test != null ? el('span', { class: qualified ? null : 'md-phone-only' }, ` · ${t('md.test_value', { v: fmtMetric(test) })}`, isBestFold(m) ? el('span', { class: 'muted' }, ` (${t('md.test_no_selection')})`) : null) : null,
         el('span', { class: 'muted md-phone-only' }, ` · ${fmtBytes(m.size || 0)}`),   // the Size column has it, except on a phone (#2087)
         m.sha256 && qualified ? el('span', { class: 'muted md-sha', title: m.sha256 }, ` · ${t('md.sha256', { hash: m.sha256.slice(0, 8) })}`) : null),
+    m.mixed_units ? el('p', { class: 'muted md-mixed-units' }, icon('info', 14), ` ${t('md.mixed_units')}`) : null,   // a model saved before the normalized error: its score mixes the units of the targets (#3180)
     renamedClasses(m).length ? el('p', { class: 'muted md-renamed' }, icon('info', 14), ` ${t('md.renamed', { list: renamedClasses(m).map(([from, to]) => `${from} → ${to}`).join(', ') })}`) : null,
     m.note ? el('p', { class: 'md-note', translate: 'no' }, m.note) : null,   // edited from the row's menu, as a version's note (#2636)
     el('div', { class: 'tr-actions' },
