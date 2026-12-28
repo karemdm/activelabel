@@ -548,8 +548,8 @@ function goalLine(view, data) {
   if (!under.length) return null;
   const show = () => { view.ctx.panels.images.showClasses(under); view.page.showTab('images', true); };
   return el('p', { class: 'report-line', id: 'ann-goal-line' }, icon('info'),
-    tn('ann.goal_under', under.length, { goal: CLASS_GOAL }), ' ',
-    el('button', { type: 'button', class: 'link-btn', 'data-act': 'goal-show', onclick: show }, t('ann.goal_show')));
+    el('span', null, tn('ann.goal_under', under.length, { goal: CLASS_GOAL }), ' ',
+      el('button', { type: 'button', class: 'link-btn', 'data-act': 'goal-show', onclick: show }, t('ann.goal_show'))));
 }
 /**
  * how many labels have each value of each label attribute (#702), with the class bars' look
