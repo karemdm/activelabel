@@ -1,6 +1,6 @@
 // @ts-check
 /* The "Adjust the view" panel of the annotator, as in Continuous Learning: brightness and contrast sliders, a button
- * back to the original and a badge on the image while the view is adjusted, so nobody forgets the picture is not as
+ * back to the original and a badge by the file name while the view is adjusted, so nobody forgets the picture is not as
  * the camera made it. The values are kept per project in the browser and change only how the image is drawn, never
  * the file, the thumbnails or the labels. The panel is not a modal: the image stays usable behind it, and Esc or its X
  * closes it. */
@@ -138,7 +138,7 @@ function tuneRow(s, name) {
  * @param {(open: boolean) => void} [o.onToggle] Runs when the panel opens or closes.
  * @param {(on: boolean) => void} [o.onAdjusted] Runs when the view changes between the original and an adjusted one.
  * @returns {{element: HTMLElement, badge: HTMLElement, toggle: () => void, close: () => void, isOpen: () => boolean,
- *   reset: () => void}} The panel (hidden until opened), the badge (on the image while adjusted; a click shows the
+ *   reset: () => void}} The panel (hidden until opened), the badge (by the file name while adjusted; a click shows the
  *   original) and the commands.
  */
 export function createImageTune({ projectId, target, onToggle = () => {}, onAdjusted = () => {} }) {
