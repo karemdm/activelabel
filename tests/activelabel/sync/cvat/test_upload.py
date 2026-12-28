@@ -1,8 +1,10 @@
 """upload"""
 
+import io
 from typing import Any
 
 import pytest
+from cvat_fake import FakeCvatServer
 from cvat_remote_cases import (
     SETTINGS,
     FakeCvat,
@@ -77,3 +79,18 @@ def test_failed_cleanup_keeps_the_original_error(
     cvat.fail[("DELETE", "/api/tasks")] = 500
     with pytest.raises(ToolError, match="error 500 on /api/tasks/\\d+/data"):
         CvatRemote().add_task(SETTINGS, str(pid), project(), "T", None, make_images(tmp_path, ["a.jpg"]))
+
+
+def test_the_strict_fake_makes_a_video_task_of_an_uploaded_video(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The video of a task goes up with its selection: one entry in the meta, one frame per step (#3472)."""
+    server = FakeCvatServer().install(monkeypatch)
+    info = server.add_project("P", ["car"])
+    base = "https://cvat.test/api"
+    made = server.request("POST", f"{base}/tasks", json={"name": "clip", "project_id": info["id"]}).json()
+    data = {"image_quality": 95, "start_frame": 0, "stop_frame": 120, "frame_filter": "step=30"}
+    files = [("client_files[0]", ("car.mp4", io.BytesIO(b"not decoded"), "video/mp4"))]
+    answer = server.request("POST", f"{base}/tasks/{made['id']}/data", data=data, files=files)
+    assert answer.status_code == 202
+    meta = server.get(f"{base}/tasks/{made['id']}/data/meta").json()
+    assert [f["name"] for f in meta["frames"]] == ["car.mp4"] and meta["frame_filter"] == "step=30"
+    assert server.get(f"{base}/tasks/{made['id']}").json()["size"] == 5
