@@ -12,9 +12,9 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-from activelabel.annotations.context import bbox_of_points
 from activelabel.exporting.masks import coco_rle, label_mask
 from activelabel.labels.attributes import AttributeSpec, effective_values, specs_of
+from activelabel.labels.geometry import label_box
 from activelabel.labels.keypoints import schema_for, skeleton_for_coco
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
@@ -54,12 +54,10 @@ def _annotation(
         specs: the label attributes of the dataset version; None or empty for none.
 
     Returns:
-        The annotation, or None when the label has no box or polygon; the ``segmentation`` of a polygon with
-        holes is a run-length and its ``area`` the pixels it covers.
+        The annotation, or None when the label has no box, polygon or labeled point; the ``segmentation`` of a
+        polygon with holes is a run-length and its ``area`` the pixels it covers.
     """
-    box = label.bbox
-    if box is None and label.polygons:
-        box = bbox_of_points(p for ring in label.polygons for p in ring)
+    box = label_box(label)  # a pose drawn in the annotator has no box: the box around its labeled points
     if box is None:
         return None
     x, y, w, h = box[0] * width, box[1] * height, box[2] * width, box[3] * height
