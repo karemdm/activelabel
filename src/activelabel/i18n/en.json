@@ -5415,7 +5415,7 @@
   "annotator.shapes_count_one": "{n} shape on this image",
   "annotator.shapes_count_other": "{n} shapes on this image",
   "annotator.shape_hide_one": "Hide shape {number} of {name}",
-  "annotator.shape_hide_hint": "Hide or show this shape. Shift+click shows only this class",
+  "annotator.shape_hide_hint": "Shift+click: only this class",
   "annotator.shape_hidden": "hidden",
   "annotator.shapes_hide_all": "Hide all shapes (H)",
   "annotator.shapes_show_all": "Show all shapes (H)",
