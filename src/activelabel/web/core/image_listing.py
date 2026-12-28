@@ -26,6 +26,7 @@ from activelabel.images import tags as image_tags
 from activelabel.images.manifest import ImageRecord
 from activelabel.labels.model import AnnotationSet, is_preannotation, load_annotations_readonly
 from activelabel.labels.tasks import Task
+from activelabel.web.core import facet_cache
 from activelabel.web.core.errors import ApiError, bad_request, coded_error
 from activelabel.web.core.state import AppState
 from activelabel.workspace import task_images
@@ -285,21 +286,17 @@ def _ranked(
     project_dir = state.store.dir(project_id)
     annotations = load_annotations_readonly(project_dir)
     facts: dict[str, filters.Facts] = {}
-    if (
-        wanted.active or query.facets or query.sort == "objects"
-    ):  # one pass over the labels of the images kept
-        # worked out once per version (#1009); with facets, also for the images of the other scopes
-        facts = filters.facts_for(annotations, (r.id for r in (unscoped if query.facets else records)))
-        facts = filters.with_tags(facts, ranks.tags)
     counted = None
-    if query.facets:
-        counted = filters.facets(wanted, facts, (r.id for r in records), state.project(project_id).classes)
-        reviewed = curation_record.load_reviewed(project_dir)
-        flagged = (r for r in records if curation_record.has_open_problem(r, reviewed))
-        counted["issue"] = {"any": sum(1 for r in flagged if filters.keeps(wanted, facts[r.id]))}  # #2516
-        counted["scope"] = scope.scope_sizes(
-            project_dir, (r.id for r in unscoped if filters.keeps(wanted, facts[r.id]))
-        )
+    if query.facets:  # the counts of the same filters, kept while no file of the project changed (#3243)
+        stamps, counted = facet_cache.lookup(project_dir, _facet_key(query))
+    to_count = query.facets and counted is None
+    if wanted.active or to_count or query.sort == "objects":  # one pass over the labels of the images kept
+        # worked out once per version (#1009); with facets, also for the images of the other scopes
+        facts = filters.facts_for(annotations, (r.id for r in (unscoped if to_count else records)))
+        facts = filters.with_tags(facts, ranks.tags)
+    if to_count:
+        counted = _counted(state, project_id, wanted, facts, scoped)
+        facet_cache.keep(project_dir, _facet_key(query), stamps, counted)
     if wanted.active:
         records = [r for r in records if filters.keeps(wanted, facts[r.id])]
     if query.similar_to:  # the order of the similarity map wins over the query.sort
@@ -332,6 +329,55 @@ def _ranked(
     if counted is not None:
         answer["facets"] = counted
     return answer
+
+
+def _facet_key(query: ImageQuery) -> tuple[Any, ...]:
+    """What tells apart the facet counts of two queries: every field but the page and the order.
+
+    Args:
+        query: The query.
+
+    Returns:
+        The values of the fields that choose the images counted.
+    """
+    return tuple(getattr(query, f.name) for f in fields(ImageQuery) if f.name not in _NOT_COUNTED)
+
+
+#: Fields of :class:`ImageQuery` that do not change the facet counts.
+_NOT_COUNTED = frozenset({"offset", "limit", "sort", "ids_only"})
+
+
+def _counted(
+    state: AppState,
+    project_id: int,
+    wanted: filters.ImageFilter,
+    facts: dict[str, filters.Facts],
+    scoped: tuple[list[ImageRecord], list[ImageRecord]],
+) -> dict[str, Any]:
+    """The facet counts of the images a query keeps (the ``facets`` of :func:`list_page`).
+
+    Args:
+        state: The shared state of the application.
+        project_id: Id of the project.
+        wanted: The label filters.
+        facts: The facts of every image of ``scoped`` (both lists).
+        scoped: The images the scope filters keep, and the same before the scope of the similarity map.
+
+    Returns:
+        The counts of :func:`activelabel.images.filters.facets`, with ``issue`` and ``scope``.
+    """
+    records, unscoped = scoped
+    project_dir = state.store.dir(project_id)
+    counted: dict[str, Any] = filters.facets(
+        wanted, facts, (r.id for r in records), state.project(project_id).classes
+    )
+    reviewed = curation_record.load_reviewed(project_dir)
+    flagged = (r for r in records if curation_record.has_open_problem(r, reviewed))
+    counted["issue"] = {"any": sum(1 for r in flagged if filters.keeps(wanted, facts[r.id]))}  # #2516
+    counted["scope"] = scope.scope_sizes(
+        project_dir, (r.id for r in unscoped if filters.keeps(wanted, facts[r.id]))
+    )
+    return counted
 
 
 @cache
