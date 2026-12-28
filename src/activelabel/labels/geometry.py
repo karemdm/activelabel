@@ -1,10 +1,16 @@
-"""Boxes of labels: the bounding box of any label and the overlap of two boxes."""
+"""Boxes of labels: the bounding box of any label, the box of a pose and the overlap of two boxes."""
 
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 
-from activelabel.labels.model import Label
+from activelabel.labels.model import Label, clamp01
+
+#: The margin of the box of a pose on each side, as a share of the tight box of its points (#3300, as the
+#: annotator's ``BOX_MARGIN`` in point_geometry.js).
+POSE_MARGIN = 0.1
+#: The least margin, as a share of the image, so a pose of one point or of points in a line has a box.
+POSE_MIN_MARGIN = 0.01
 
 
 def points_box(points: Iterable[Sequence[float]]) -> list[float]:
@@ -21,6 +27,28 @@ def points_box(points: Iterable[Sequence[float]]) -> list[float]:
         xs.append(point[0])
         ys.append(point[1])
     return [min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)]
+
+
+def pose_box(keypoints: Iterable[Sequence[float]]) -> list[float] | None:
+    """The box of the labeled points of a pose, as the annotator draws it (``poseBox``).
+
+    The tight box grown by :data:`POSE_MARGIN` of its size on each side (at least :data:`POSE_MIN_MARGIN` of
+    the image), kept on the image and rounded like the annotator stores it.
+
+    Args:
+        keypoints: ``[x, y, visibility]`` points, relative; those with visibility 0 are not labeled.
+
+    Returns:
+        ``[x, y, width, height]``, relative, or None when no point is labeled.
+    """
+    placed = [p for p in keypoints if p[2] > 0]
+    if not placed:
+        return None
+    x0, y0, w, h = points_box(placed)
+    mx, my = max(w * POSE_MARGIN, POSE_MIN_MARGIN), max(h * POSE_MARGIN, POSE_MIN_MARGIN)
+    left, top = round(clamp01(x0 - mx), 6), round(clamp01(y0 - my), 6)
+    right, bottom = round(clamp01(x0 + w + mx), 6), round(clamp01(y0 + h + my), 6)
+    return [left, top, round(right - left, 6), round(bottom - top, 6)]
 
 
 def rings_box(rings: Iterable[Iterable[Sequence[float]]]) -> list[float]:

@@ -10,6 +10,7 @@ from typing import Any
 
 from activelabel.annotations.geometry import enclosing_box
 from activelabel.exporting.masks import cvat_mask_points, cvat_mask_rings
+from activelabel.labels.geometry import pose_box
 from activelabel.labels.model import MISSING_CORNER, Label, clamp01
 from activelabel.sync.cvat.attributes import AttributeMap, read_attributes, visibility_attrs, visibility_of
 
@@ -207,9 +208,7 @@ def _shape_geometry(
             [0.0, 0.0, 0.0] if (px, py) == MISSING_CORNER else [x, y, v]
             for px, py, x, y, v in zip(pts[0::2], pts[1::2], xs, ys, vis, strict=True)
         ]
-        seen = [k for k in kps if k[2]]
-        box = bounding_box([k[0] for k in seen], [k[1] for k in seen]) if seen else [0.0, 0.0, 0.0, 0.0]
-        return Label(name, bbox=box, keypoints=kps)
+        return Label(name, bbox=pose_box(kps) or [0.0, 0.0, 0.0, 0.0], keypoints=kps)
     return None
 
 
@@ -275,7 +274,8 @@ def _skeleton_to_label(shape: dict[str, Any], name: str, w: int, h: int, parts: 
         parts: The sublabel ids of the skeleton label, in order.
 
     Returns:
-        The pose (a box around its labeled points), or None when the skeleton has no part.
+        The pose (the box of its labeled points with the annotator's margin, :func:`pose_box`), or None when
+        the skeleton has no part.
     """
     found = skeleton_elements(shape)
     if not parts or not found:
@@ -285,9 +285,7 @@ def _skeleton_to_label(shape: dict[str, Any], name: str, w: int, h: int, parts: 
     for sub in parts:
         x, y, v = found.get(sub, (0.0, 0.0, 0.0))
         kps.append([clamp01(x / w), clamp01(y / h), v] if v > 0 else [0.0, 0.0, 0.0])
-    seen = [k for k in kps if k[2]]
-    box = bounding_box([k[0] for k in seen], [k[1] for k in seen]) if seen else [0.0, 0.0, 0.0, 0.0]
-    return Label(name, bbox=box, keypoints=kps)
+    return Label(name, bbox=pose_box(kps) or [0.0, 0.0, 0.0, 0.0], keypoints=kps)
 
 
 def _shape_payload(kind: str, frame: int, label_id: int, points: list[float]) -> dict[str, Any]:
