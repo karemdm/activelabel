@@ -33,6 +33,8 @@
 .shape-tool:hover { background: var(--bg-hover); color: var(--text-primary); }
 .shape-tool[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-text); box-shadow: inset 2px 0 0 var(--accent); }
 .shape-tool:focus-visible { outline: 3px solid var(--border-focus); outline-offset: -1px; }
+.shape-tool.is-loading::before { content: ""; position: absolute; inset: 4px; border: 2px solid transparent; border-top-color: var(--accent); border-radius: 50%; animation: canvas-spin 0.9s linear infinite; }   /* the decoder of Segment by click loads (#3411) */
+@media (prefers-reduced-motion: reduce) { .shape-tool.is-loading::before { animation: none; border-color: var(--accent); opacity: 0.5; } }
 .shape-tool-key { position: absolute; right: 2px; bottom: 1px; font-size: 10px; font-weight: 600; line-height: 1; color: var(--text-tertiary); }
 .shape-tool[aria-pressed="true"] .shape-tool-key { color: var(--accent-text); }
 

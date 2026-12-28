@@ -12,20 +12,22 @@ const MASKS = [1, 4, 9].map((n) => ({ mask: { size: [10, 10], counts: [0, n, 100
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 /** A tool on a stand-in canvas (200 × 100 px on screen) with a stand-in server. */
-function make({ ready = true, consent = false, answer = true, labels = [], target, status = 'running' } = {}) {
+function make({ ready = true, consent = false, answer = true, labels = [], target, status = 'running', warm = null, loaded } = {}) {
   const element = document.createElement('div');
   document.body.append(element);
   const layers = { labels: document.createElement('div'), suggestions: document.createElement('div') };
   for (const layer of Object.values(layers)) { element.append(layer); layer.getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 100 }); }
   const calls = [];
   const committed = [];
+  const busy = [];
   let asked = consent;
   const api = {
     prepare: async (images, given) => {
       calls.push(['prepare', images, given]);
       if (asked && !given) throw Object.assign(new Error('consent'), { code: 'sam_consent_required', params: { weights_mb: 156, licence: 'Apache-2.0', packages: [] } });
-      return { ready: Object.fromEntries(images.map((id) => [id, ready])), job: ready ? {} : { status, job: 'j1' } };
+      return { ready: Object.fromEntries(images.map((id) => [id, ready])), job: ready ? {} : { status, job: 'j1' }, ...(loaded === undefined ? {} : { loaded: loaded() }) };
     },
+    ...(warm ? { warm: async () => { calls.push(['warm']); return warm(); } } : {}),
     decode: async (image, prompt) => { calls.push(['decode', image, structuredClone(prompt)]); return { candidates: MASKS, best: 2 }; },
     outline: async (mask, simplify) => { calls.push(['outline', mask, simplify]); return { objects: [{ polygons: [[[0, 0], [0.1, 0], [0.1, 0.1]]], holes: [] }] }; },
     close: async () => { calls.push(['close']); },
@@ -33,9 +35,10 @@ function make({ ready = true, consent = false, answer = true, labels = [], targe
   const tool = createSamTool({
     canvas: { element, layer: (name) => layers[name] }, api, image: () => 'img1', upcoming: () => ['img1', 'img2', 'img3', 'img4'],
     currentClass: () => 'dog', labels: () => labels, commit: (made, place) => committed.push(place === undefined ? made : [made, place]), target, ask: async () => { asked = false; return answer; },
+    loading: (on) => busy.push(on),
   });
   element.append(tool.panel);
-  return { tool, element, layers, calls, committed };
+  return { tool, element, layers, calls, committed, busy };
 }
 const press = (target, type, x, y, button = 0, extra = {}) => {
   const event = new window.MouseEvent(type, { bubbles: true, cancelable: true, button, clientX: x, clientY: y, ...extra });
@@ -229,4 +232,44 @@ test('area8 r2: picking another class while a mask is shown names it in the pane
   cls = 'cat';
   tool.classChanged();
   assert.match(tool.panel.querySelector('.sam-status').textContent, /cat/);
+});
+
+test('#3411: the decoder loads when the annotator opens; the S button and the panel say it until it is loaded', async () => {
+  let ready = false;
+  const { tool, calls, busy } = make({ warm: () => ({ loaded: ready, loading: !ready }), loaded: () => ready });
+  await settle();
+  assert.deepEqual(calls[0], ['warm'], 'asked before the tool is picked');
+  assert.deepEqual(busy, [true]);
+  tool.setOn(true);
+  await settle();
+  assert.equal(tool.panel.querySelector('.sam-status').textContent, 'shapes.sam_loading');
+  ready = true;
+  await new Promise((resolve) => setTimeout(resolve, 1700));   // the next poll (POLL_MS) finds it loaded
+  assert.equal(tool.state.loaded, true);
+  assert.equal(busy.at(-1), false, 'the S button stops saying it loads');
+  assert.equal(tool.panel.querySelector('.sam-status').textContent, 'shapes.sam_hint');
+  tool.setOn(false);
+  tool.close();
+});
+
+test('#3411: without the weights on disk nothing is said to load', async () => {
+  const { tool, busy } = make({ warm: () => ({ loaded: false, loading: false }) });
+  await settle();
+  assert.deepEqual(busy, [false]);
+  assert.equal(tool.state.loaded, null);
+  tool.close();
+});
+
+test('#3411: a decode answered means the decoder is loaded', async () => {
+  const { tool, element, busy } = make({ loaded: () => false });
+  tool.setOn(true);
+  await settle();
+  assert.equal(tool.panel.querySelector('.sam-status').textContent, 'shapes.sam_loading', 'a prepare says it still loads');
+  press(element, 'pointerdown', 100, 50);
+  press(window, 'pointerup', 100, 50);
+  await settle();
+  assert.equal(tool.state.loaded, true);
+  assert.equal(busy.at(-1), false, 'the S button stops saying it loads');
+  tool.setOn(false);
+  tool.close();
 });

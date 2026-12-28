@@ -4,7 +4,8 @@ The annotator asks ``GET /projects/{id}/sam`` what each model needs, then ``POST
 image on screen and the next ones (the encoder runs in a job of the global queue; the first time, the answer
 is 409 ``sam_consent_required`` with the size and license of the weights and the packages to install, until
 the person confirms), ``POST .../sam/decode`` for each click and ``POST .../sam/outline`` for the polygons of
-the chosen mask. ``POST /api/sam/close`` stops the warm workers when the annotator closes.
+the chosen mask. ``POST .../sam/warm`` starts loading the decoder when the annotator opens (weights already on
+disk only, #3411); ``POST /api/sam/close`` stops the warm workers when the annotator closes.
 """
 
 from __future__ import annotations
@@ -147,6 +148,24 @@ def overview(project_id: int, state: AppState = STATE) -> dict[str, Any]:
     }
 
 
+@router.post("/projects/{project_id}/sam/warm")
+def warm(project_id: int, body: ModelBody, state: AppState = STATE) -> dict[str, Any]:
+    """Start loading the decoder in the background when its weights are on disk (#3411).
+
+    Args:
+        project_id: Id of the project.
+        body: The model and the device.
+        state: The shared state of the application.
+
+    Returns:
+        ``{loaded, loading}``: a click is answered without a network to load already, or the decoder is
+        loading now (both False while the weights are not downloaded).
+    """
+    _segmentation(state, project_id)
+    model, device = _model_and_device(state, body)
+    return sam_click.preload(state.runner, state.settings.workspace, model, device)
+
+
 @router.post("/projects/{project_id}/sam/prepare")
 def prepare(project_id: int, body: PrepareBody, state: AppState = STATE) -> dict[str, Any]:
     """Queue the encoding of the images not prepared yet.
@@ -157,7 +176,7 @@ def prepare(project_id: int, body: PrepareBody, state: AppState = STATE) -> dict
         state: The shared state of the application.
 
     Returns:
-        ``{ready: {image: bool}, job}``.
+        ``{ready: {image: bool}, job, loaded}``.
 
     Raises:
         ApiError: 409 ``sam_consent_required`` (with ``weights_mb``, ``licence`` and ``packages``) while

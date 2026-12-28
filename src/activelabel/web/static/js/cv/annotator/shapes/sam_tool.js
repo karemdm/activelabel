@@ -10,7 +10,9 @@
  * first time, a dialog says the size and the license of the weights and what will be installed, and nothing is
  * downloaded before it is confirmed. While an image is prepared the panel says so, with Cancel. With a model's
  * suggestion selected when the tool is picked, the prompt starts from the box of the suggestion and Enter puts the
- * mask in its place, as a label of the person (#1674: SAM refines a pre-annotated shape). */
+ * mask in its place, as a label of the person (#1674: SAM refines a pre-annotated shape).
+ * The decoder starts loading as soon as the annotator opens, when its weights are on disk (#3411): until it is
+ * loaded the S button and the panel say "Loading SAM…", and a click made meanwhile waits for it. */
 import { el, fill } from '../../../shell/dom.js';
 import { confirmDialog } from '../../../shell/dialogs.js';
 import { t, tn } from '../../../shell/i18n.js';
@@ -23,6 +25,8 @@ import { listenWhileConnected } from './window_listeners.js';
 export const POLL_MS = 1500;
 /** How many images after the one on screen are prepared ahead. */
 export const AHEAD = 2;
+/** How many times the load of the decoder is asked about before the button stops saying it loads (2 min). */
+export const WARM_TRIES = 80;
 /** The default simplification of the outlines, as a share of their perimeter (as the server's). */
 export const SIMPLIFY = 0.004;
 
@@ -38,6 +42,9 @@ export const SIMPLIFY = 0.004;
  * @property {boolean} asking Whether the consent dialog is open (the panel then offers nothing behind it).
  * @property {*} job The prepare job.
  * @property {number} timer The next poll.
+ * @property {boolean|null} loaded Whether a click is answered without a network to load (null: not known; #3411).
+ * @property {number} warmTimer The next question about the load of the decoder.
+ * @property {number} warmTries How many times the load was asked about.
  * @property {number} asked The number of the last decode (older answers are dropped).
  * @property {number[][]} points The points, `[x, y, 1|0]`.
  * @property {number[]|null} box The box.
@@ -122,6 +129,7 @@ function statusText(s) {
   if (s.phase === 'error') return s.message;
   if (s.phase === 'preparing' && s.job?.status === 'queued') return t('shapes.sam_queued');   // behind another heavy job (a training)
   if (s.phase === 'preparing') return s.job?.phase === 'environment' || s.job?.phase === 'weights' ? t('shapes.sam_installing') : t('shapes.sam_preparing');
+  if ((s.phase === 'decoding' || s.phase === 'ready') && s.loaded === false) return t('shapes.sam_loading');   // #3411
   if (s.phase === 'decoding') return t('shapes.sam_decoding');
   if (s.phase === 'idle') return t('shapes.sam_preparing');
   if (s.refine) return t('shapes.sam_refine', { label: s.refine.label.label });
@@ -166,13 +174,14 @@ async function prepare(s, asking = true) {
   if (s.ready.has(image)) {
     if (s.phase !== 'decoding') s.phase = 'ready';
     render(s);
-    if (!ahead.length) return;   // otherwise the next ones are still asked for, while this one is used
+    if (!ahead.length && s.loaded !== false) return;   // otherwise the next ones (or the load) are still asked for, while this one is used
   }
   const images = [image, ...ahead];
   try {
     const answer = await s.o.api.prepare(images, s.consented);
     for (const [id, done] of Object.entries(answer.ready || {})) if (done) s.ready.add(id);
     s.job = answer.job || null;
+    if (typeof answer.loaded === 'boolean') setLoaded(s, answer.loaded);
   } catch (err) {
     if (/** @type {any} */ (err).code !== 'sam_consent_required') { fail(s, err); return; }
     s.phase = 'consent';
@@ -194,13 +203,52 @@ async function prepare(s, asking = true) {
  */
 function settle(s, image) {
   if (image !== s.o.image()) return;   // another image came meanwhile: its own prepare follows
-  if (s.ready.has(image)) { s.phase = 'ready'; render(s); if (s.points.length || s.box) decode(s); return; }   // a prompt given while it was prepared
+  if (s.ready.has(image)) {
+    s.phase = 'ready';
+    render(s);
+    if (s.points.length || s.box) decode(s);   // a prompt given while it was prepared
+    else if (s.loaded === false) s.timer = Number(setTimeout(() => prepare(s, false), POLL_MS));   // until the decoder is loaded (#3411)
+    return;
+  }
   const status = s.job?.status;
   if (status === 'failed') { fail(s, { message: s.job.error || t('shapes.sam_failed') }); return; }
   if (status === 'cancelled') { s.phase = 'error'; s.message = t('shapes.sam_cancelled'); render(s); return; }
   s.phase = 'preparing';
   render(s);
   s.timer = Number(setTimeout(() => prepare(s, false), POLL_MS));
+}
+
+/**
+ * Notes whether the decoder is loaded; the S button says it loads while it does not (#3411).
+ * @param {SamState} s The state.
+ * @param {boolean} loaded Whether a click is answered without a load.
+ */
+function setLoaded(s, loaded) {
+  s.loaded = loaded;
+  if (loaded) clearTimeout(s.warmTimer);
+  s.o.loading?.(!loaded);
+}
+
+/**
+ * Starts loading the decoder when the annotator opens, and asks again until it is loaded (#3411); without the
+ * weights on disk nothing loads and nothing is said.
+ * @param {SamState} s The state.
+ */
+async function warmUp(s) {
+  clearTimeout(s.warmTimer);
+  if (!s.o.api.warm || s.loaded) return;
+  let answer;
+  try {
+    answer = await s.o.api.warm();
+  } catch {
+    return;   // the first click loads it and says why it could not
+  }
+  if (s.loaded) return;   // a decode answered meanwhile
+  if (answer.loaded) { setLoaded(s, true); render(s); return; }
+  if (!answer.loading || ++s.warmTries >= WARM_TRIES) { s.loaded = null; s.o.loading?.(false); render(s); return; }   // not known: no weights, or a load that does not end
+  setLoaded(s, false);
+  render(s);
+  s.warmTimer = Number(setTimeout(() => warmUp(s), POLL_MS));
 }
 
 /**
@@ -231,6 +279,7 @@ async function decode(s) {
     s.candidates = answer.candidates || [];
     s.chosen = Math.max(0, answer.best ?? 0);
     s.phase = 'ready';
+    setLoaded(s, true);   // the network answered: it is loaded
   } catch (err) {
     if (asked !== s.asked) return;
     if (/** @type {any} */ (err).code === 'sam_not_prepared') { s.ready.delete(image); s.phase = 'idle'; prepare(s); return; }
@@ -420,14 +469,16 @@ function listen(s) {
  * @param {() => ({place: number, label: any}|null)} [o.target] The model's suggestion to refine when the tool is
  *   picked (a selected polygon with a `model` or `score`), or null.
  * @param {(err: object) => Promise<boolean>} [o.ask] Asks for the consent to download (default: a dialog).
+ * @param {(loading: boolean) => void} [o.loading] Shows on the S button whether the decoder still loads (#3411).
  * @returns {{panel: HTMLElement, setOn: (on: boolean) => void, imageChanged: () => void, classChanged: () => void, clear: () => boolean, close: () => void, state: SamState}}
  *   The tool: its panel (placed at the top of the side panel) and its commands (`classChanged`: the panel names the new class).
  */
 export function createSamTool(o) {
   /** @type {SamState} */
-  const s = { o, on: false, phase: 'idle', message: '', ready: new Set(), consented: false, asking: false, job: null, timer: 0, asked: 0, points: [], box: null, gesture: null, candidates: [], chosen: 0, simplify: SIMPLIFY, refine: null, ui: {} };
+  const s = { o, on: false, phase: 'idle', message: '', ready: new Set(), consented: false, asking: false, job: null, timer: 0, loaded: null, warmTimer: 0, warmTries: 0, asked: 0, points: [], box: null, gesture: null, candidates: [], chosen: 0, simplify: SIMPLIFY, refine: null, ui: {} };
   s.ui = panel(s);
   listen(s);
+  warmUp(s);
   return {
     panel: s.ui.panel,
     state: s,
@@ -441,6 +492,6 @@ export function createSamTool(o) {
     imageChanged() { clear(s); if (s.on) { s.phase = 'idle'; prepare(s); } },
     classChanged() { if (s.on) render(s); },
     clear: () => clear(s),
-    close() { clearTimeout(s.timer); s.on = false; o.api.close().catch(() => {}); },
+    close() { clearTimeout(s.timer); clearTimeout(s.warmTimer); s.on = false; o.api.close().catch(() => {}); },
   };
 }

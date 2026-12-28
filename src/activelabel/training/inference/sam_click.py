@@ -403,6 +403,49 @@ def warm(runner: TrainingRunner, workspace: Path, model: ClickModel, device: str
     helper(runner, workspace, model, device, fake).warm()
 
 
+def loaded(workspace: Path, model: ClickModel, device: str) -> bool:
+    """Whether a click is answered without a network to load: the decoder or the encoder runs loaded (#3411).
+
+    Args:
+        workspace: the workspace folder.
+        model: the model.
+        device: where it runs.
+
+    Returns:
+        True when one of the two workers of the model and device is loaded.
+    """
+    weights = str(weights_path(workspace, model))
+    workers = (HELPERS.find((model.key, weights, device, role)) for role in (DECODER, ENCODER))
+    return any(w is not None and w.ready() for w in workers)
+
+
+def preload(
+    runner: TrainingRunner, workspace: Path, model: ClickModel, device: str, fake: bool = False
+) -> dict[str, bool]:
+    """Start loading the decoder as soon as the annotator opens, when its weights are on disk (#3411).
+
+    After a restart of the server the first click would otherwise wait for the network to load (tens of
+    seconds on a CPU); nothing is downloaded or installed here, that stays with the prepare job and its
+    consent.
+
+    Args:
+        runner: the training runner.
+        workspace: the workspace folder.
+        model: the model.
+        device: where it runs.
+        fake: the test network.
+
+    Returns:
+        ``{loaded, loading}``: a click is answered without a load already (:func:`loaded`), or the decoder is
+        loading now (both False without the weights).
+    """
+    if not (fake or weights_ready(workspace, model)):
+        return {"loaded": False, "loading": False}
+    warm(runner, workspace, model, device, fake)
+    done = loaded(workspace, model, device)
+    return {"loaded": done, "loading": not done}
+
+
 #: The state file of the prepare job of a project.
 store = partial(StateStore, file_name=STATE_FILE)
 
@@ -496,7 +539,8 @@ def prepare(
         fake: the test network.
 
     Returns:
-        ``{ready: {image: bool}, job}``: the state of the job (``{}`` when none was needed).
+        ``{ready: {image: bool}, job, loaded}``: the state of the job (``{}`` when none was needed) and
+        whether a click is answered without a network to load (:func:`loaded`).
     """
     ready = {i: cache_path(workspace, model, project.id, i).is_file() for i in image_ids}
     if ready[image_ids[0]]:  # the image on screen can be clicked: its decoder loads now (#3321)
@@ -519,7 +563,7 @@ def prepare(
             )
         except CodedError:  # queued by another request in between: follow that one
             job = current(runner, project_dir)
-    return {"ready": ready, "job": job}
+    return {"ready": ready, "job": job, "loaded": loaded(workspace, model, device)}
 
 
 def run(

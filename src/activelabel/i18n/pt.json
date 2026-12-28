@@ -5153,6 +5153,7 @@
   "shapes.sam_queued": "Na fila: Segmentar por clique começa quando a atividade em andamento terminar.",
   "shapes.sam_installing": "Baixando o SAM e instalando o que ele precisa no ambiente de treino…",
   "shapes.sam_decoding": "Procurando o objeto…",
+  "shapes.sam_loading": "Carregando SAM…",
   "shapes.sam_needs_consent": "Segmentar por clique precisa do SAM. Confirme o download para usar.",
   "shapes.sam_consent_title": "Baixar o SAM para Segmentar por clique?",
   "shapes.sam_consent_weights": "Os pesos do {model} ocupam {mb} MB (licença {licence}).",
