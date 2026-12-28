@@ -25,6 +25,8 @@ from activelabel.datasets.options import PARTS, summary_options
 from activelabel.datasets.plan import Plan
 from activelabel.datasets.size_stats import size_stats
 from activelabel.datasets.stale import FRESH, version_ids, versions_stale
+from activelabel.datasets.stale_background import forget_saved as forget_counts
+from activelabel.datasets.stale_background import stale_now
 from activelabel.datasets.version_digest import forget_digest, read_digest
 from activelabel.images.manifest import Manifest
 from activelabel.labels.tasks import Task
@@ -355,9 +357,11 @@ class DatasetStore:
         """Summaries of the versions, newest first; only the files of the asked page are read.
 
         A version file is read once while it does not change, and the ``stale`` counts are kept until the
-        labels, the images or the version change (see :func:`versions_stale`). The leak report is the one the
-        version shows now (checked again in the background once the curation or the map compares more, #2818,
-        #3124); a list asked with ``stale=False`` keeps the report the version was saved with (#3119).
+        labels, the images or the version change (see :func:`versions_stale`); in a large project they are
+        counted in the background, with ``stale_checking`` meanwhile (see :func:`stale_now`, #3245). The leak
+        report is the one the version shows now (checked again in the background once the curation or the map
+        compares more, #2818, #3124); a list asked with ``stale=False`` keeps the report the version was saved
+        with (#3119).
 
         Args:
             offset: how many of the newest versions to skip.
@@ -372,8 +376,10 @@ class DatasetStore:
         if limit is not None:
             numbers = numbers[:limit]
         known = self._manifest_ids() if numbers else set()
-        counts = (
-            versions_stale(self.project_dir, {n: self._file(n) for n in numbers}) if stale and numbers else {}
+        counts, checking = (
+            stale_now(self.project_dir, {n: self._file(n) for n in numbers}, len(known))
+            if stale and numbers
+            else ({}, False)
         )
         out = []
         for n in numbers:
@@ -381,7 +387,10 @@ class DatasetStore:
             if found is not None:
                 summary, ids = found
                 item = {**copy.deepcopy(summary), "incomplete": bool(ids - known), "stale": counts.get(n)}
-                out.append(with_current_leaks(item, self.project_dir, self._file(n)) if stale else item)
+                if stale:
+                    item["stale_checking"] = checking and n in counts
+                    item = with_current_leaks(item, self.project_dir, self._file(n))
+                out.append(item)
         return out
 
     def _stale(self, number: int) -> dict[str, int]:
@@ -506,6 +515,7 @@ class DatasetStore:
             self._file(number).unlink()
             forget_saved(self._file(number))
             forget_digest(self._file(number))
+            forget_counts(self._file(number))
 
     def prune_kept(self, used: set[int]) -> list[int]:
         """Remove the kept parts of deleted versions that no model was trained on any more.
