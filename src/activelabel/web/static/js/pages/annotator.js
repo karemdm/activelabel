@@ -22,7 +22,7 @@ import { createHotkeys, digitBindings } from '../shell/hotkeys.js';
 import { num, t, tn } from '../shell/i18n.js';
 import { loadFeatures } from '../shell/features.js';
 import { readItem, writeItem } from '../shell/storage.js';
-import { toast, toastError } from '../shell/toast.js';
+import { toastError } from '../shell/toast.js';
 import { createClassPicker, readRecent, rememberClass } from '../cv/annotator/class_picker.js';
 import { createLabelCanvas } from '../cv/annotator/label_canvas.js';
 import { endBindings, followWidth, historyBindings, queueOpenAtStart, setQueueOpen, stepBindings, viewBindings, zoomBindings } from '../cv/annotator/annotator_layout.js';
@@ -629,11 +629,15 @@ export function toggleQueue(a) {
   setQueueOpen(a.queue, a.float, a.queue.element.hidden, { remember: !window.matchMedia?.(MEDIUM_QUERY).matches });
 }
 
-/** Hides or shows the class names over the shapes (an image with many boxes, #1957); the selected shape keeps its name. */
+/**
+ * Hides or shows the class names over the shapes (an image with many boxes, #1957); the selected shape keeps its name.
+ * Like H and O it says what it did to a screen reader only: the change is on the image, and a notice would cover the buttons (#3165).
+ * @param {any} a The state of the screen.
+ */
 function toggleNames(a) {
   const off = a.canvas.element.classList.toggle('names-off');
   writeItem(NAMES_KEY, off ? 'off' : 'on');
-  toast(t(off ? 'annotator.names_off' : 'annotator.names_on'), 'info', 2500);
+  a.announce.textContent = t(off ? 'annotator.names_off' : 'annotator.names_on');
 }
 
 /**
