@@ -94,7 +94,7 @@ async function reviewValue(projectId, img, target, accept) {
   return true;
 }
 
-/** Writes the two counts of a card again after one of its values was accepted or rejected (#1811): the labels it has and
+/** Writes the two counts of a card again after one of its values was accepted or rejected (#1811): the values it has (#3424) and
  *  the suggestions that still wait.
  *  @param {HTMLElement} cell A value cell of the card.
  *  @param {*} img The image, with its up to date `labels` and `suggestions`. */
@@ -102,7 +102,7 @@ function updateCounts(cell, img) {
   const info = cell.closest('li')?.querySelector('.thumb-info');
   if (!info) return;
   if (info.classList.contains('is-none') && (img.labels || img.suggestions)) { info.classList.remove('is-none'); info.textContent = ''; }   // the "No annotation" badge makes way for the counts
-  for (const [suggested, count, key] of [[false, img.labels, 'gal.labels_n'], [true, img.suggestions, 'gal.suggestions_n']]) {
+  for (const [suggested, count, key] of [[false, img.labels, 'gal.values_n'], [true, img.suggestions, 'gal.suggestions_n']]) {
     const span = [...info.querySelectorAll('.thumb-count')].find((x) => x.classList.contains('is-suggested') === suggested);
     if (!count) { if (span) span.remove(); continue; }
     const text = tn(String(key), Number(count), { n: num(Number(count)) });
@@ -279,8 +279,9 @@ export const MAX_DOTS = 8;
  * the `.sr-only` line, outside the button of the thumbnail (#863, #2636). An image confirmed empty (`reviewed`) says "No object", as the
  * Annotated filter counts it.
  * @param {*} img The image.
- * @param {{classes: string[], class_colors: Record<string, string>, single?: boolean}} project The classes of the project and their
- *   colors; `single`: one class per image (classification), where a count of labels says nothing (#1685).
+ * @param {{classes: string[], class_colors: Record<string, string>, single?: boolean, values?: boolean}} project The classes of the project and their
+ *   colors; `single`: one class per image (classification), where a count of labels says nothing (#1685); `values`: the
+ *   labels are the values of the targets (regression), counted as values, not annotations (#3424).
  * @returns {{badge: HTMLElement, spoken: HTMLElement|null}} The badge (hidden from a screen reader) and the text a screen
  *   reader hears instead (null when the image has no class).
  */
@@ -298,7 +299,7 @@ function infoLine(img, project) {
     }),
     project.single && names.length ? el('span', { class: 'thumb-class', translate: 'no' }, names.length > 1 ? `${names[0]} +${num(names.length - 1)}` : names[0]) : null,
     rest.length ? el('span', { class: 'thumb-more', title: rest.join(', '), translate: 'no' }, t('gal.more_classes', { n: num(rest.length) })) : null,   // an image with 160 boxes keeps one line (#1957)
-    img.labels && !project.single ? el('span', { class: 'thumb-count' }, tn('gal.labels_n', img.labels, { n: num(img.labels) })) : null,
+    img.labels && !project.single ? el('span', { class: 'thumb-count' }, tn(project.values ? 'gal.values_n' : 'gal.labels_n', img.labels, { n: num(img.labels) })) : null,
     img.suggestions ? el('span', { class: 'thumb-count is-suggested' }, tn('gal.suggestions_n', img.suggestions, { n: num(img.suggestions) })) : null);   // waiting for review, apart (#1806)
   return { badge, spoken: names.length ? el('span', { class: 'sr-only' }, names.join(', ')) : null };
 }
@@ -494,7 +495,7 @@ async function showAt(grid, { position, id }) {
  * @returns {{badge: HTMLElement, spoken: HTMLElement|null}|null} The badge, or null for a grid without project info.
  */
 function cardState(grid, img) {
-  if (grid.classes) return infoLine(img, { classes: grid.classes() || [], class_colors: grid.colors ? grid.colors() : {}, single: grid.single ? grid.single() : false });
+  if (grid.classes) return infoLine(img, { classes: grid.classes() || [], class_colors: grid.colors ? grid.colors() : {}, single: grid.single ? grid.single() : false, values: Boolean(grid.targets?.()?.length) });
   return grid.cardInfo ? infoLine(img, grid.cardInfo()) : null;
 }
 /**

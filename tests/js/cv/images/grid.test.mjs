@@ -300,7 +300,7 @@ test('a regression card shows one value per target; click, type and Enter saves 
 });
 
 test('#712: a suggested value shows its model and is accepted, rejected or edited from its cell', async () => {
-  setMessages({ 'grid.value_suggested': '{target} suggested by {model}', 'grid.value_accept': 'Accept {target}', 'grid.value_reject': 'Reject {target}', 'gal.labels_n_one': '{n} label', 'gal.labels_n_other': '{n} labels', 'gal.suggestions_n_one': '{n} suggestion', 'gal.suggestions_n_other': '{n} suggestions' }, 'en');
+  setMessages({ 'grid.value_suggested': '{target} suggested by {model}', 'grid.value_accept': 'Accept {target}', 'grid.value_reject': 'Reject {target}', 'gal.values_n_one': '{n} value', 'gal.values_n_other': '{n} values', 'gal.labels_n_one': '{n} label', 'gal.labels_n_other': '{n} labels', 'gal.suggestions_n_one': '{n} suggestion', 'gal.suggestions_n_other': '{n} suggestions' }, 'en');
   const calls = [];
   let saved = 0;
   const real = globalThis.fetch;
@@ -327,11 +327,11 @@ test('#712: a suggested value shows its model and is accepted, rejected or edite
     assert.equal(cells[0].classList.contains('is-suggested'), false);
     assert.equal(cells[0].textContent.trim(), 'age 41.5');
     const info = () => grid.node.querySelector('.thumb-info').textContent;
-    assert.equal(info(), '1 label2 suggestions', 'the card counts what was accepted and what still waits (#1811)');
+    assert.equal(info(), '1 value2 suggestions', 'the card counts what was accepted and what still waits (#1811), as values, not annotations (#3424)');
     cells[2].querySelector('[data-act="reject"]').click();
     await tick(); await tick();
     assert.equal(cells[2].textContent.trim(), 'weight —');
-    assert.equal(info(), '1 label1 suggestion');
+    assert.equal(info(), '1 value1 suggestion');
     cells[1].querySelector('.value-btn').click();
     cells[1].querySelector('input').dispatchEvent(new window.FocusEvent('blur'));
     await tick();
@@ -715,5 +715,17 @@ test('#2939: a card kept as it is in Curation says "Kept" instead of the problem
     const cards = [...grid.node.querySelectorAll('.thumb')];
     assert.deepEqual(cards.map((li) => (li.querySelector('.thumb-tags') || {}).textContent || null), ['Kept', 'DarkKept', null]);
     assert.equal(cards[0].querySelector('.tag-kept').title, 'Kept as it is: Blurry');
+  } finally { globalThis.fetch = real; }
+});
+
+test('#3424: a regression card counts its values, not annotations', async () => {
+  setMessages({ 'gal.values_n_one': '{n} value', 'gal.values_n_other': '{n} values', 'gal.labels_n_one': '{n} annotation', 'gal.labels_n_other': '{n} annotations' }, 'en');
+  const real = globalThis.fetch;
+  const items = [{ id: 'a', name: 'a.png', issues: [], labels: 2, values: { age: 4, height: 1 } }];
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ total: 1, items }) });
+  try {
+    const grid = imageGrid({ projectId: 5, query: () => ({}), classes: () => [], targets: () => ['age', 'height'] });
+    await grid.reload();
+    assert.equal(grid.node.querySelector('.thumb-count').textContent, '2 values');
   } finally { globalThis.fetch = real; }
 });
