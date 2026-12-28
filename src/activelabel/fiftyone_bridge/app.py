@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import contextvars
 import os
 import socket
 import threading
-from collections.abc import Callable
+import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from functools import partial
 from typing import Any
 
@@ -29,8 +32,13 @@ from activelabel.workspace.projects import Project
 #: or the one in ``ACTIVELABEL_FIFTYONE_PORT``.
 APP_PORT = int(os.environ.get("ACTIVELABEL_FIFTYONE_PORT") or 5161)
 PORT_TRIES = 11  # APP_PORT and the next 10 ports
-#: Seconds to wait for the App to start (its server answers within FiftyOne's own 60 s, plus the first event).
+#: Seconds to wait for the App to start (its server answers within FiftyOne's own 60 s, plus the first event),
+#: counted over every port tried together (#3223): ports that fail slowly never add up to minutes.
 LAUNCH_TIMEOUT = 120.0
+#: Who is told which port is being tried (set by the job that starts the App, see :func:`port_notice`).
+_port_notice: contextvars.ContextVar[Callable[[int], None] | None] = contextvars.ContextVar(
+    "fiftyone_port_notice", default=None
+)
 #: Seconds to wait for a running App to switch dataset or view.
 SWITCH_TIMEOUT = 30.0
 _launched: set[int] = set()  # ports where this process started the App (its own App may be rejoined)
@@ -263,6 +271,45 @@ def _drop_session(session: Any) -> None:
         log.warning("The FiftyOne App session could not be closed; it is left behind")
 
 
+@contextmanager
+def port_notice(notice: Callable[[int], None]) -> Iterator[None]:
+    """Tell ``notice`` each port :func:`launch_app` tries, inside the block (the message of the job).
+
+    Args:
+        notice: Called with the port before each try.
+
+    Yields:
+        Nothing; the notice ends with the block.
+    """
+    token = _port_notice.set(notice)
+    try:
+        yield
+    finally:
+        _port_notice.reset(token)
+
+
+def port_free(port: int) -> bool:
+    """Whether ``port`` of this computer can be taken now (nothing listens, and it is not reserved).
+
+    A port that accepts no connection but cannot be bound (reserved by the system or held by a program that
+    does not answer) made FiftyOne wait for its own start-up limit before it failed, once per port (#3223).
+
+    Args:
+        port: The port.
+
+    Returns:
+        True when a socket can bind to 127.0.0.1 on that port.
+    """
+    probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        probe.bind(("127.0.0.1", port))
+    except OSError:
+        return False
+    finally:
+        probe.close()
+    return True
+
+
 def launch_app(
     dataset: fo.Dataset,
     view: str | None = None,
@@ -337,23 +384,63 @@ def _launch_app(dataset: fo.Dataset, view: str | None, port: int, task: int | No
         except Exception:  # noqa: BLE001 - the session was closed or hung: start a new one
             _drop_session(_session)
             _session = None
+    return _start_on_free_port(dataset, target, view, port)
+
+
+def _start_on_free_port(dataset: fo.Dataset, target: Any, view: str | None, port: int) -> str:
+    """Start the App on the first free port from ``port`` on, within ``LAUNCH_TIMEOUT`` in all.
+
+    Args:
+        dataset: the project's dataset.
+        target: what the App shows (the dataset or a view).
+        view: the saved view the URL names; None for the whole dataset.
+        port: first port to try.
+
+    Returns:
+        The URL of the dataset (and view) in the App.
+
+    Raises:
+        OSError: no port was free, or the time was over; the message says what to do.
+        AppTimeout: the App did not answer in time.
+    """
+    global _session
+    deadline = time.monotonic() + LAUNCH_TIMEOUT
+    notice = _port_notice.get()
     last: Exception | None = None
     for candidate in range(port, port + PORT_TRIES):
         if candidate not in _launched and port_answers(candidate):  # another program's App: never join it
             last = OSError(f"port {candidate} is in use")
             continue
+        if candidate not in _launched and not port_free(candidate):
+            last = OSError(f"port {candidate} is not available")
+            continue
+        left = deadline - time.monotonic()
+        if left <= 0:
+            last = OSError("the time to start the App is over")
+            break
+        if notice is not None:
+            notice(candidate)
         try:
-            _session = within(
-                LAUNCH_TIMEOUT, partial(fo.launch_app, target, port=candidate, remote=True), "starting"
-            )
+            _session = within(left, partial(fo.launch_app, target, port=candidate, remote=True), "starting")
         except AppTimeout:
             raise  # the next port would hang the same way
         except Exception as exc:  # noqa: BLE001 - port busy: try the next one
+            log.warning("The FiftyOne App could not start on port %s: %s", candidate, exc, exc_info=True)
+            if type(exc).__name__ == "ServiceListenTimeout":
+                # FiftyOne waited a minute for its server to listen: with busy ports skipped above, the next
+                # port would wait the same minute and fail the same way (#3223)
+                raise OSError(
+                    f"The FiftyOne App server did not start on port {candidate}: {exc}. "
+                    "Close the other FiftyOne programs, or set ACTIVELABEL_FIFTYONE_PORT to a free port."
+                ) from exc
             last = exc
             continue
         _launched.add(candidate)
         return app_url(dataset, view, candidate)
-    raise OSError(f"No free port for the FiftyOne App ({port}-{port + PORT_TRIES - 1}): {last}")
+    raise OSError(
+        f"No free port for the FiftyOne App ({port}-{port + PORT_TRIES - 1}): {last}. "
+        "Close the other FiftyOne programs, or set ACTIVELABEL_FIFTYONE_PORT to a free port."
+    )
 
 
 def has_session() -> bool:

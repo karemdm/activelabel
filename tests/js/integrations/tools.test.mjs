@@ -14,7 +14,7 @@ const { toolName, statusText, jobMessage, statusLabel, isHttp, serverName, image
 
 setMessages({
   'annotate.tool.cvat': 'CVAT', 'annotate.tool.fiftyone': 'FiftyOne', 'annotate.tool_removed': 'a discontinued tool',
-  'job.status.running': 'Running', 'annotate.status.open': 'Open', 'jobmsg.reading': 'Reading {tool}',
+  'job.status.running': 'Running', 'annotate.status.open': 'Open', 'jobmsg.reading': 'Reading {tool}', 'jobmsg.fiftyone_port': 'Starting the FiftyOne App on port {port}',
   'jobmsg.Saving': 'Saving…', 'jobmsg.train_env_create': 'Creating the training environment', 'md.installing': 'Installing {pkg}…', 'project.imported_from': 'Imported from {tool}', 'project.origin_removed': 'Imported',
   'project.linked_to': 'Linked to {tool}', 'project.link_removed': 'Linked to a discontinued tool',
 }, 'en');
@@ -32,6 +32,7 @@ test('statuses and progress messages are translated, with the tool name matched 
   assert.equal(statusLabel('open'), 'Open');
   assert.equal(statusLabel(undefined), '?');
   assert.equal(jobMessage({ message: 'Reading CVAT' }), 'Reading CVAT');
+  assert.equal(jobMessage({ message: 'Starting the FiftyOne App on port 5162' }), 'Starting the FiftyOne App on port 5162');   // #3223: the port being tried
   assert.equal(jobMessage({ message: 'Reading fiftyone' }), 'Reading FiftyOne');
   assert.equal(jobMessage({ message: 'Saving' }), 'Saving…');
   assert.equal(jobMessage({ message: 'Something new' }), 'Something new');
