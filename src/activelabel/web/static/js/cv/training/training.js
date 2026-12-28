@@ -14,7 +14,7 @@ import { LOWER_IS_BETTER } from '../common/model_quality.js';
 import { staleCount } from '../datasets/split_math.js';
 import { openNewRun } from './new_run.js';
 import { openRunDetail } from './run_detail.js';
-import { compareFromHash, keepCompareAddress, runAddress, runFromHash } from './run_address.js';
+import { compareFromHash, compareHasMissing, isBadRunAddress, keepCompareAddress, runAddress, runFromHash } from './run_address.js';
 import { REPLICAS } from './new_run_replicas.js';
 import { fmtDuration } from '../../shell/duration.js';
 import { failedChildren, fmtScore, foldsNote, percentOf, phaseText, savable } from './run_format.js';
@@ -25,7 +25,7 @@ import { add, el, fill, icon } from '../../shell/dom.js';
 import { onLanguage } from '../../shell/language.js';
 import { LOCALE, decimalSign, listSeparator, runName, num, t, tn } from '../../shell/i18n.js';
 import { isActiveJob, poll } from '../../shell/poll.js';
-import { toastError } from '../../shell/toast.js';
+import { toast, toastError } from '../../shell/toast.js';
 import { emptyState, nextStep } from '../../shell/widgets.js';
 import { cancelButton, cancelRun, removeRun, repeatButton, repeatRun, replicasButton, resumeButton, resumeRun, saveModel } from './training_actions.js';
 import { createTrainingState } from './training_state.js';
@@ -143,6 +143,10 @@ function assemblePanel(state) {
  * @param {TrainingState} state The panel's state.
  */
 function followRunAddress(state) {
+  if (isBadRunAddress(window.location.hash)) {   // no such run: the warning of a missing run, and back to the list (#3260)
+    toast(t('error.run_not_found'), 'error');
+    window.history.replaceState(null, '', '#training');
+  }
   const number = runFromHash(window.location.hash);
   const open = /** @type {HTMLDialogElement|null} */ (document.querySelector('dialog.tr-run-detail'));
   if (number && !open) state.openDetail(number);
@@ -496,6 +500,10 @@ async function chosenDetails(state, cols) {
 async function drawCompare(state) {
   const pool = state.runs.filter(state.comparableRun);
   if (state.loaded) {   // before the runs are read, the runs of the address (#2365) are not gone
+    if (state.askedHash) {   // a comparison address naming a run that is not there says so once, instead of dropping it silently (#3260)
+      if (compareHasMissing(state.askedHash, pool.map((r) => r.number))) toast(t('error.run_not_found'), 'error');
+      state.askedHash = '';
+    }
     for (const n of [...state.chosen]) if (!pool.some((r) => r.number === n)) state.chosen.delete(n);
     keepCompareAddress(state.chosen);
   }

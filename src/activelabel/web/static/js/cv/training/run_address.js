@@ -23,6 +23,14 @@ export function runFromHash(hash) {
 }
 
 /**
+ * Whether an address names a run that cannot exist (`#training/run/abc`, `/0`, `/1.5`): it gets the warning of a run
+ * that is gone (#3260).
+ * @param {string} hash The address (`location.hash`).
+ * @returns {boolean} True when the address starts as a run's but names no valid number.
+ */
+export const isBadRunAddress = (hash) => hash.startsWith(PREFIX) && runFromHash(hash) === null;
+
+/**
  * Puts the address of a run in the history as the dialog of its detail opens.
  * @param {number} number The run.
  * @returns {boolean} True when the page was already at that address (a link, F5 or Forward opened the dialog).
@@ -60,6 +68,21 @@ export function compareFromHash(hash) {
   const numbers = hash.slice(COMPARE.length).split(',').map(Number).filter((n) => Number.isInteger(n) && n > 0);
   return [...new Set(numbers)].sort((a, b) => a - b);
 }
+
+/**
+ * The runs an address of a comparison asks for, valid or not, as written.
+ * @param {string} hash The address (`location.hash`).
+ * @returns {string[]} The entries (none when the address is not a comparison's).
+ */
+export const compareAsked = (hash) => (hash.startsWith(COMPARE) ? hash.slice(COMPARE.length).split(',') : []);
+
+/**
+ * Whether an address of a comparison names a run that is not one of the runs that can be compared (#3260).
+ * @param {string} hash The address (`location.hash`).
+ * @param {number[]} available The runs that can be compared.
+ * @returns {boolean} True when some entry is not a valid number or not among the available runs.
+ */
+export const compareHasMissing = (hash, available) => compareAsked(hash).some((n) => !(Number.isInteger(Number(n)) && Number(n) > 0 && available.includes(Number(n))));
 
 /**
  * The address of a comparison.

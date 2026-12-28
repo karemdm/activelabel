@@ -89,6 +89,7 @@ const STATUS_CHOICES = [['', 'rt.status_any'], ['active', 'rt.status_active'], [
  * @property {(list?: object[]) => Set<string>} [metricsOf] The metrics of the runs.
  * @property {() => Map<number, string>} [slotsNow] The color slots of the chosen runs.
  * @property {Set<number>} [chosen] Run numbers chosen for the comparison.
+ * @property {string} [askedHash] The address as the page opened, until the comparison it names has been checked (#3260).
  * @property {Map<number, {sig: string, data: object}>} [details] Run number to the results read for the comparison.
  * @property {Map<number, number>} [staleOf] Dataset version to its count of changed images.
  * @property {(r: object) => boolean} [comparableRun] Whether a run can be compared.
@@ -210,6 +211,7 @@ export function createTrainingState(page, redraw) {
   state.slotsNow = () => curveSlots(state.chosen, (n) => state.runs.some((r) => r.number === n && state.comparableRun(r)));
   state.statsSig = '';
   // ---------------------------------------------------------------- comparing the chosen runs (#214)
+  state.askedHash = window.location.hash; // the address as the page opened, to warn once about runs it names that are not there (#3260)
   state.chosen = new Set(compareFromHash(window.location.hash)); // run numbers chosen for the comparison; the address keeps them (#2365)
   state.details = new Map(); // run number -> {sig, data}: the results read for the comparison
   state.comparableRun = (r) => r.status === 'done' && !r.config_error;
