@@ -7,7 +7,7 @@
  * that keeps about one page (#2305): a large project does not open on dozens of pages. "Accept all" takes at once
  * the suggestions of the list shown the model is sure enough of (`accept_confidence`, 50%), and one Undo takes them
  * back; the weaker ones are accepted one by one. Each row says what besides its suspicion put it on the list (its `reasons`). */
-import { ANNOTATOR_TYPES, annotatorPath } from '../annotator/annotator_queue.js';
+import { ANNOTATOR_TYPES, annotatorPath, placeOf } from '../annotator/annotator_queue.js';
 import { breakableName } from '../common/names.js';
 import { api } from '../../shell/api.js';
 import { classPicker } from '../../shell/class_picker.js';
@@ -265,7 +265,7 @@ function actions(s, row) {
     canAccept ? button('accept', t('lcs.accept'), t('lcs.accept_name', { name, label: row.suggested }), () => accept(s, row)) : null,
     s.showKept ? button('unkeep', t('lcs.unkeep'), t('lcs.unkeep_name', { name }), () => unkeep(s, row))
       : button('keep', t('lcs.keep'), t('lcs.keep_name', { name }), () => keep(s, row)),
-    ANNOTATOR_TYPES.includes(task) ? el('a', { class: 'btn small', 'data-act': 'open', 'aria-label': t('lcs.open_name', { name }), href: annotatorPath(s.projectId, { image: row.id }) }, t('lcs.open')) : null);
+    ANNOTATOR_TYPES.includes(task) ? el('a', { class: 'btn small', 'data-act': 'open', 'aria-label': t('lcs.open_name', { name }), href: annotatorPath(s.projectId, { image: row.id }, false, placeOf(window.location.hash), window.location.search) }, t('lcs.open')) : null);
 }
 
 /**

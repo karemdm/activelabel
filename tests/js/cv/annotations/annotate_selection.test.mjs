@@ -27,6 +27,13 @@ test('#1410: a type with the annotator opens it on the queue of the new round', 
   assert.deepEqual(went, ['/projects/3/annotate?round=5']);
 });
 
+test('#3425: the round opened from Explore keeps the screen for Back', async () => {
+  fakeRounds(6);
+  const went = [];
+  await annotateImages({ projectId: 3, ids: ['a'], task: 'detection', openRounds() {}, go: (path) => went.push(path), from: 'explore/map', back: '?scope=c1' });
+  assert.deepEqual(went, ['/projects/3/annotate?round=6&from=explore%2Fmap&back=scope%3Dc1']);
+});
+
 test('#1410: a type without the annotator shows Annotate > Rounds', async () => {
   fakeRounds(2);
   const went = [];

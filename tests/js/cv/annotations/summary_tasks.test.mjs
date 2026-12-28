@@ -36,6 +36,7 @@ test('#3318: the summary lists each task with its images, jobs, progress, "Show 
   assert.match(cells[3], /1\/12 annotated/);
   assert.equal(rows[1].querySelector('.progress').getAttribute('aria-valuenow'), '8');
   assert.match(rows[1].querySelector('a.annotate-here').getAttribute('href'), /^\/projects\/2\/annotate\?task=2/);
+  assert.match(rows[1].querySelector('a.annotate-here').getAttribute('href'), /from=annotations%2Fsummary/, '#3400: Back returns to the Summary');
   rows[1].querySelector('[data-act=show-task]').click();
   assert.deepEqual(shown, [2]);
   assert.equal(box.querySelector('[data-act=all-tasks]'), null, 'every task is listed: no link to the full list');

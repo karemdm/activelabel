@@ -137,7 +137,15 @@ test('"Back" to the gallery keeps its filters, order and page, without what open
   assert.equal(q.backPath(3, '?back=class%3Dcat'), '/projects/3#images', 'filters without a place are dropped');
   assert.equal(q.placeOf('#images'), 'images/gallery');
   assert.equal(q.placeOf('#images/tasks'), 'images/tasks');
-  assert.equal(q.placeOf('#curation'), '');
+  assert.equal(q.placeOf('#curation'), 'curation', '#3425: a bare step opens its last tab');
+  assert.equal(q.placeOf('#settings'), '');
+});
+
+test('#3400 #3425: Back returns to the Summary, Explore and Curation', () => {
+  assert.equal(q.backPath(3, `?${q.annotatorPath(3, { task: 2 }, false, 'annotations/summary').split('?')[1]}`), '/projects/3#annotations/summary');
+  const explore = q.annotatorPath(3, { round: 4 }, false, q.placeOf('#explore/map'), '?scope=c2');
+  assert.equal(q.backPath(3, `?${explore.split('?')[1]}`), '/projects/3?scope=c2#explore/map');
+  assert.equal(q.backPath(3, '?image=a&from=curation%2Flabelcheck'), '/projects/3#curation/labelcheck');
 });
 
 test('#1806: an image with a suggestion still to review is not labelled, even with an accepted class', () => {

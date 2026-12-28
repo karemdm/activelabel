@@ -29,8 +29,10 @@ function positive(text) {
   return text && /^\d+$/.test(text) && Number(text) > 0 ? Number(text) : null;
 }
 
-/** The screens of the project page the annotator may be opened from, and so "Back" may return to (`#<step>/<tab>`). */
-export const BACK_PLACES = ['images/gallery', 'images/tasks', 'annotations/annotate', 'annotations/preannotate', 'annotations/rounds'];
+/** The screens of the project page the annotator may be opened from, and so "Back" may return to (`#<step>/<tab>`,
+ *  or a bare step that opens its last tab): the Summary (#3400), Explore and Curation (#3425) too. */
+export const BACK_PLACES = ['images/gallery', 'images/tasks', 'annotations/summary', 'annotations/annotate', 'annotations/preannotate', 'annotations/rounds',
+  'explore', 'explore/map', 'explore/search', 'explore/similar', 'explore/uniqueness', 'curation', 'curation/problems', 'curation/labelcheck', 'curation/distribution'];
 
 /** The parameters of the project page that "Back" must not bring back: they open an image or an editor once. */
 const ONE_SHOT = ['image', 'edit'];
