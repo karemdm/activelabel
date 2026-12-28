@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
 #: An id or a file extension used as one path component: letters, digits, ``.``, ``_`` and ``-`` only.
 _NAME = re.compile(r"[A-Za-z0-9._-]{1,128}")
@@ -50,7 +50,7 @@ def normalise_relative(text: object) -> str | None:
     parts = [p for p in plain.split("/") if p not in ("", ".")]
     if not parts or plain.startswith("/") or ":" in plain or ".." in parts:
         return None
-    return PurePosixPath(*parts).as_posix()
+    return "/".join(parts)  # not a PurePosixPath: the export check runs this for 20,000 images (#3244)
 
 
 def inside(folder: Path, relative: str) -> Path | None:

@@ -255,6 +255,38 @@ def _missing(
     return missing
 
 
+def _checked(
+    project_dir: Path, data: dict[str, Any], with_images: bool
+) -> tuple[dict[str, list[str]], dict[str, ImageRecord]]:
+    """The groups of a version, once checked that it has images and that they are all still in the project.
+
+    Args:
+        project_dir: folder of the project.
+        data: the stored version (its labels are not needed).
+        with_images: whether the image files are going into the zip (they must then exist).
+
+    Returns:
+        The groups (see :func:`groups_of`) and the records of the project by id (shared: do not change them).
+
+    Raises:
+        CodedError: the version has no images (``export_empty``) or some of them are gone from the project
+            (``export_images_missing``).
+    """
+    groups = groups_of(data)
+    if not groups:
+        raise CodedError("export_empty", "This version has no images to export.")
+    manifest = Manifest(project_dir)
+    records = {r.id: r for r in manifest.all_readonly()}
+    missing = _missing(manifest, records, [i for ids in groups.values() for i in ids], with_images)
+    if missing:
+        raise CodedError(
+            "export_images_missing",
+            f"{len(missing)} image(s) of this version are no longer in the project.",
+            count=len(missing),
+        )
+    return groups, records
+
+
 def _items(project_dir: Path, data: dict[str, Any], task: Task, with_images: bool) -> list[ExportItem]:
     """The images of a version with their names in the zip.
 
@@ -268,21 +300,9 @@ def _items(project_dir: Path, data: dict[str, Any], task: Task, with_images: boo
         The items, group by group.
 
     Raises:
-        CodedError: the version has no images (``export_empty``) or some of them are gone from the project
-            (``export_images_missing``).
+        CodedError: see :func:`_checked`.
     """
-    groups = groups_of(data)
-    if not groups:
-        raise CodedError("export_empty", "This version has no images to export.")
-    manifest = Manifest(project_dir)
-    records = manifest.load()
-    missing = _missing(manifest, records, [i for ids in groups.values() for i in ids], with_images)
-    if missing:
-        raise CodedError(
-            "export_images_missing",
-            f"{len(missing)} image(s) of this version are no longer in the project.",
-            count=len(missing),
-        )
+    groups, records = _checked(project_dir, data, with_images)
     classification = task is Task.CLASSIFICATION
     folder = _class_folders(data["classes"]) if classification else {}
     items: list[ExportItem] = []
@@ -413,14 +433,14 @@ def _prepare(
 
 
 def _summary(
-    data: dict[str, Any], task: Task, items: list[ExportItem], fmt: str, with_images: bool
+    data: dict[str, Any], task: Task, records: list[ImageRecord], fmt: str, with_images: bool
 ) -> dict[str, Any]:
     """What an export holds.
 
     Args:
         data: the stored version.
         task: its task.
-        items: its images.
+        records: its images.
         fmt: ``yolo``, ``coco`` or ``csv``.
         with_images: whether the image files go into the zip.
 
@@ -431,9 +451,9 @@ def _summary(
     return {
         "format": fmt,
         "type": task.value,
-        "images": len(items),
+        "images": len(records),
         "groups": {g: len(ids) for g, ids in groups_of(data).items()},
-        "size_bytes": sum(it.record.size_bytes for it in items) if with_images else 0,
+        "size_bytes": sum(r.size_bytes for r in records) if with_images else 0,
     }
 
 
@@ -453,8 +473,12 @@ def check_export(project_dir: Path, number: int, fmt: str, with_images: bool = T
         DatasetNotFound: unknown version.
         CodedError: see :func:`export_version`.
     """
-    data, task, items = _prepare(project_dir, number, fmt, with_images)
-    return _summary(data, task, items, fmt, with_images)
+    store = DatasetStore(project_dir)
+    data = store.read_without_labels(number)  # the labels are not counted: not 100,000 boxes read (#3244)
+    task = Task(data["type"])
+    _refuse(task, fmt)
+    groups, records = _checked(project_dir, data, with_images)
+    return _summary(data, task, [records[i] for ids in groups.values() for i in ids], fmt, with_images)
 
 
 def export_version(
@@ -496,7 +520,7 @@ def export_version(
     except BaseException:
         target.unlink(missing_ok=True)  # a failed export (missing file, full disk...) leaves no partial zip
         raise
-    return _summary(data, task, items, fmt, with_images)
+    return _summary(data, task, [it.record for it in items], fmt, with_images)
 
 
 def _write_zip(

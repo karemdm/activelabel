@@ -15,6 +15,7 @@ from raisers import Raises
 from activelabel.annotations.parsing import parse
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import write_json
+from activelabel.datasets.store import DatasetNotFound
 from activelabel.exporting import version
 from activelabel.exporting.masks import label_mask
 from activelabel.exporting.version import (
@@ -239,6 +240,21 @@ def test_check_reports_groups_and_size(tmp_path):
         "groups": {"train": 1, "test": 1},
         "size_bytes": 2,
     }
+
+
+def test_the_check_counts_without_converting_the_labels_of_the_version(tmp_path, monkeypatch):
+    """#3244: the check read the whole version and converted its 100,000 boxes only to count the images."""
+    project_dir, manifest, ids = _setup(tmp_path, ["a.png", "b.png"])
+    _version(project_dir, "detection", {"train": ids[:1], "test": ids[1:]}, {ids[0]: DETECTION})
+    check_export(project_dir, 1, "yolo")  # the digest of the version is made once
+    monkeypatch.setattr(Label, "from_dict", Raises(AssertionError("a label converted")))
+    assert check_export(project_dir, 1, "yolo")["groups"] == {"train": 1, "test": 1}
+    (project_dir / manifest.get(ids[1]).file).unlink()  # still refused once an image file is gone
+    with pytest.raises(CodedError) as caught:
+        check_export(project_dir, 1, "yolo")
+    assert caught.value.code == "export_images_missing"
+    with pytest.raises(DatasetNotFound):
+        check_export(project_dir, 2, "yolo")
 
 
 @pytest.mark.parametrize("fmt", ["yolo", "coco"])

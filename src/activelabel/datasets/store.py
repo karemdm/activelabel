@@ -412,6 +412,23 @@ class DatasetStore:
             raise DatasetNotFound(number)
         return dict(data)
 
+    def read_without_labels(self, number: int) -> dict[str, Any]:
+        """The stored file of a version without its label copy, from its digest (not the whole file, #3244).
+
+        Args:
+            number: the version number.
+
+        Returns:
+            A copy of the stored data without ``labels`` (its values are shared: do not change them).
+
+        Raises:
+            DatasetNotFound: unknown number.
+        """
+        found = read_digest(self._file(number))
+        if found is None:
+            raise DatasetNotFound(number)
+        return dict(found.data)
+
     def get(self, number: int) -> dict[str, Any]:
         """A version without the label copy, plus its summary fields (``sizes``, ``incomplete``, ``stale``).
 
