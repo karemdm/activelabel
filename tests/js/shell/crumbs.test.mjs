@@ -48,7 +48,8 @@ test('#1669: the annotator names the project, whose crumb goes back where it was
   assert.deepEqual(crumbsFor('annotate', { projectId: '7', project: { name: 'Cats' }, back: '/projects/7#annotations/preannotate' }), [
     { label: 'Projects', href: '/' }, { label: 'Cats', href: '/projects/7#annotations/preannotate' }, { label: 'Annotate' },
   ]);
-  assert.equal(crumbsFor('annotate', { projectId: '7' })[1].href, '/projects/7', 'before the project is read: its page');
+  assert.deepEqual(crumbsFor('annotate', { projectId: '7' }), [{ label: 'Projects', href: '/' }, { label: 'Annotate' }], '#3166: before the project is read, no empty crumb');
+  assert.equal(crumbsFor('annotate', { projectId: '7', project: { name: 'Cats' } })[1].href, '/projects/7', 'without a place to go back to: the project page');
 });
 
 test('#2948: a link crumb keeps its text in a span that can be cut, and the whole name is its title', () => {
