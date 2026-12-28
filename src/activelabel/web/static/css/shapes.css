@@ -1,8 +1,8 @@
 /* The shape layer of the annotator (#1423): boxes drawn over the image in the color of their class (a prediction
    dashed between a dark and a light line, dimmed under the review threshold), the selected one with a white halo and
-   8 handles of 10 px, white with a dark border. The layers above the boxes let the pointer through; sizes are divided by the zoom so lines and
-   handles keep their size on screen. The tool column (44 px) sits in the stage, left of the canvas. On a phone the
-   shapes are read only, with a notice, and the tool column is hidden. */
+   8 handles of 10 px, white with a dark border. The layers above the boxes let the pointer through; sizes are divided
+   by the zoom so lines and handles keep their size on screen. The tool column (44 px) sits in the stage, left of the
+   canvas. On a phone the shapes are read only, with a notice, and the tool column is hidden. */
 .annot-stage .canvas-layer { pointer-events: none; }
 .shape-box { position: absolute; box-sizing: border-box; border: calc(2px / var(--shape-zoom, 1)) solid var(--c); pointer-events: auto; cursor: move; outline: 0; }
 .shape-box.is-prediction { border-style: dashed; box-shadow: 0 0 0 calc(1px / var(--shape-zoom, 1)) rgb(0 0 0 / 0.75), inset 0 0 0 calc(1px / var(--shape-zoom, 1)) rgb(255 255 255 / 0.75); }   /* a dark line outside and a light one inside: the dashes read on a bright or a dark photo (#3193) */
