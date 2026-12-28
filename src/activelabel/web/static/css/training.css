@@ -691,8 +691,9 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 /* a small laptop: a run being trained (its progress bar) still fits without scrolling sideways */
 @media (max-width: 1279px) {
   table.rt-table.dt :is(th, td) { padding-left: 6px; padding-right: 6px; }
-  .rt-table td[data-col="saved"] .btn { min-width: 8rem; }
+  .rt-table td[data-col="saved"] .btn { min-width: 0; }   /* the button takes its own width: its room goes to the model name, two lines instead of three (#3267) */
 }
+@media (max-width: 1199px) { table.rt-table.dt :is(th, td) { padding-left: 4px; padding-right: 4px; } .rt-table td[data-col="model"] { min-width: 7.6rem; } }
 .rt-table td[data-col="alerts"] { width: 1%; white-space: nowrap; }
 .rt-alerts { margin: 0; }
 /* the runs table keeps its column widths when a run joins, and the alert chip sits next to the status (#2521) */
