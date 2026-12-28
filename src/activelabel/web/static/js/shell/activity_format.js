@@ -86,7 +86,7 @@ const KIND_TABS = {
   training: 'training', version: 'datasets', dataset_export: 'datasets', export: 'models', analyze: 'curation',
   import_folder: 'images', import_project: 'images', video_task: 'images', preannotate: 'annotations', box_masks: 'annotations',
   sam_prepare: 'annotations',
-  similarity: 'explore/map', clustering: 'explore/map', uniqueness: 'explore/map', mistakenness: 'curation',
+  similarity: 'explore/map', clustering: 'explore/map', similarity_fiftyone: 'explore/map', uniqueness: 'explore/map', mistakenness: 'curation',
   evaluation: 'models', gradcam: 'models', own_check: 'models', batch_prediction: 'models', project_export: 'settings/package',
   rebuild_thumbnails: 'settings/integrity', text_search: 'explore', zero_shot: 'explore',
   sync_plan: 'annotations', sync_apply: 'annotations', annotate_send: 'annotations', annotate_pull: 'annotations',

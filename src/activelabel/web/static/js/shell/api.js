@@ -83,6 +83,20 @@ export function jobFailure(job) {
   return job.error_code && key in I18N ? t(key, errorParams(job.error_params)) : job.error;
 }
 
+/** The `fiftyone_error` of a result FiftyOne's database did not take (the server's `FIFTYONE_UNAVAILABLE`). */
+export const FIFTYONE_UNAVAILABLE = 'fiftyone_unavailable';
+
+/**
+ * Why a result did not reach FiftyOne, in the language of the interface: a database that did not answer is one short
+ * sentence of its own, without the system's technical text (#3453); any other failure is the sentence with its detail.
+ * @param {string} prefix The keys of the result (`sim`, `uniq`, `ts` or `lc`): `<prefix>.fo_down` and `<prefix>.fo_failed`.
+ * @param {string} error The `fiftyone_error` of the result.
+ * @returns {string} The text.
+ */
+export function publishFailure(prefix, error) {
+  return error === FIFTYONE_UNAVAILABLE ? t(`${prefix}.fo_down`) : t(`${prefix}.fo_failed`, { error });
+}
+
 /**
  * An error of a call: the answer's status, code and params, or `offline` when the server did not answer.
  * @typedef {Error & {status?: number, code?: string|null, params?: object, offline?: boolean}} ApiFailure

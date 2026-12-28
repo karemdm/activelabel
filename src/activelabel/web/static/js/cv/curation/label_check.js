@@ -8,7 +8,7 @@
 import { modelFullName } from '../models/model_picker.js';
 import { scopeBody } from '../map/map_actions.js';
 import { suspectsList } from './label_suspects.js';
-import { api } from '../../shell/api.js';
+import { api, publishFailure } from '../../shell/api.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { num, t, tn, tr } from '../../shell/i18n.js';
 import { isActiveJob, poll } from '../../shell/poll.js';
@@ -186,7 +186,7 @@ function summary(lc) {
   }
   else if (state.out_of_fold) rows.push(el('p', { class: 'sim-note' }, icon('info'), t('lc.is_out_of_fold')));
   else if (state.seen_in_training) rows.push(el('p', { class: 'sim-note' }, icon('info'), tn('lc.seen', state.seen_in_training)));
-  if (state.fiftyone_error) rows.push(el('p', { class: 'sim-note' }, icon('info'), t('lc.fo_failed', { error: state.fiftyone_error })));
+  if (state.fiftyone_error) rows.push(el('p', { class: 'sim-note' }, icon('info'), publishFailure('lc', state.fiftyone_error)));
   return rows;
 }
 

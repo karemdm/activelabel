@@ -2,7 +2,7 @@
 /* The similarity map of the Curation step: embeddings of the images (a small network in the training environment),
  * a 2-D map where similar images sit together, and groups of similar images. The same map opens in the FiftyOne
  * App (Embeddings panel). */
-import { api, jobFailure } from '../../shell/api.js';
+import { api, jobFailure, publishFailure } from '../../shell/api.js';
 import { fiftyoneError, sayFiftyoneMissing } from '../../shell/features.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { durationText } from '../../shell/duration.js';
@@ -30,6 +30,10 @@ import { clearSelection, hasMap, infoOf, mapPoints, pick, projectOf, scopeOf, se
 import { computeDialog, modelLabel, regroupDialog } from './map_dialogs.js';
 import { cancelById } from '../../shell/job_cancel.js';
 import { queuedText } from '../../shell/queued.js';
+
+/** How often (ms) and how many times "Send to FiftyOne again" asks whether its job ended (about two minutes). */
+const RESEND_EVERY = 1500;
+const RESEND_WAIT = 80;
 
 /**
  * What the Curation step gives the block.
@@ -588,6 +592,44 @@ async function openApp(block) {
   } catch (err) { dropTab(tab); if (!fiftyoneError(err)) toastError(err); }
 }
 /**
+ * Why the map is not in FiftyOne, with the button that sends it again (#3453): the map stays as it is.
+ * @param {SimilarityBlock} block The block.
+ * @returns {HTMLElement} The note.
+ */
+function foNote(block) {
+  const retry = /** @type {HTMLButtonElement} */ (el('button', { type: 'button', class: 'btn small', id: 'sim-fo-retry', onclick: () => resend(block, retry) }, t('sim.fo_retry')));
+  return el('p', { class: 'sim-note', id: 'sim-fo-failed' }, icon('info'), el('span', { class: 'sim-fo-text' }, publishFailure('sim', foError(block))), retry);
+}
+/**
+ * Why the map, or its last regrouping, did not reach FiftyOne: a regrouping FiftyOne did not take left the App with
+ * the old groups and said nothing (#3453).
+ * @param {SimilarityBlock} block The block.
+ * @returns {string} The `fiftyone_error`, empty when FiftyOne has the map as it is shown.
+ */
+function foError(block) {
+  const regrouped = block.cluster && block.cluster.status === 'done' ? block.cluster.fiftyone_error : '';
+  return block.state.fiftyone_error || regrouped || '';
+}
+/**
+ * Sends the saved map to FiftyOne again and reads the map once the job ended (its note then goes or stays).
+ * @param {SimilarityBlock} block The block.
+ * @param {HTMLButtonElement} button The button pressed (busy meanwhile).
+ */
+async function resend(block, button) {
+  if (sayFiftyoneMissing()) return;
+  button.disabled = true;
+  button.textContent = t('sim.phase.fiftyone');
+  try {
+    const job = await api('POST', `/projects/${block.projectId}/curation/similarity/fiftyone`);
+    if (block.jobStarted) await block.jobStarted(job);
+    for (let wait = 0; wait < RESEND_WAIT && job && job.id; wait += 1) {
+      await new Promise((done) => { setTimeout(done, RESEND_EVERY); });
+      if (!isActiveJob(await api('GET', `/jobs/${job.id}`))) break;
+    }
+  } catch (err) { if (!fiftyoneError(err)) toastError(err); }
+  load(block);
+}
+/**
  * The lists of the clusters and of the drawn groups, drawn again with the map; showMap marks the scope on them.
  * @param {SimilarityBlock} block The block.
  * @returns {HTMLElement} The lists.
@@ -748,7 +790,7 @@ function draw(block) {
     body.push(barOf(block), active || regrouping ? progressLine(block, status) : null);
     if (block.state.provisional) body.push(el('p', { class: 'sim-note', id: 'sim-provisional' }, icon('info'), t('sim.provisional')), el('p', { class: 'hint', id: 'sim-draw-reason' }, t('groups.draw_reason')));
     else if (block.state.outdated) body.push(el('p', { class: 'sim-note' }, icon('info'), t('sim.outdated')));
-    if (block.state.fiftyone_error) body.push(el('p', { class: 'sim-note' }, icon('info'), t('sim.fo_failed', { error: block.state.fiftyone_error })));
+    if (foError(block)) body.push(foNote(block));
     body.push(el('div', { class: 'sim-stage' }, el('div', { class: 'sim-mapcol' }, block.drawTool.bar, block.picker.node, block.selHost), foldList({ list: block.list, title: t('sim.lists'), open: !!block.foldOpen, onToggle: (open) => { block.foldOpen = open; } }), block.summary.node));
   } else body.push(emptyPanel(block, status));
   fill(block.node, ...body, active || regrouping ? el('p', { class: 'sr-only', id: 'sim-regroup-reason' }, t('sim.regroup.wait')) : null, block.live);

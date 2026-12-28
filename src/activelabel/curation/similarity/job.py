@@ -23,7 +23,7 @@ import numpy as np
 
 from activelabel.core import optional
 from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
-from activelabel.core.errors import CodedError
+from activelabel.core.errors import CodedError, ConflictError
 from activelabel.core.storage import now, read_json
 from activelabel.curation.checks import issues
 from activelabel.curation.similarity import embedding_models
@@ -32,7 +32,7 @@ from activelabel.curation.similarity.weights_watch import WeightsWatch
 from activelabel.fiftyone_bridge import push
 from activelabel.images import similarity_index as similarity
 from activelabel.images.manifest import Manifest
-from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, failure_fields, readable_error
+from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, failure_fields, publish_error
 from activelabel.jobs.tool_job import ToolJob, cancel_tool, tell_message
 from activelabel.labels.model import load_annotations
 from activelabel.training.environment import weights_cache
@@ -392,6 +392,34 @@ def refresh_duplicates(manifest: Manifest) -> None:
         LOG.warning("The near duplicates could not be flagged again after the map", exc_info=True)
 
 
+def republish(project: Project, project_dir: Path, progress: Progress) -> None:
+    """Body of the ``similarity_fiftyone`` job: write the saved map to FiftyOne again (#3453).
+
+    The map stays as it is (with the groups of its last regrouping); only its ``fiftyone_error``, and the one
+    of the regrouping that did not reach FiftyOne either, change (empty when FiftyOne took it this time).
+
+    Args:
+        project: The project.
+        project_dir: Folder of the project.
+        progress: Progress handle of the job.
+
+    Raises:
+        ConflictError: ``similarity_map_needed`` when the project has no map.
+    """
+    store = similarity.SimilarityStore(project_dir)
+    points = store.read().get("points")
+    if not isinstance(points, dict):
+        raise ConflictError("similarity_map_needed", "Compute the similarity map first.")
+    progress.update(message="Writing to FiftyOne")
+    error = _publish(project, Manifest(project_dir), project_dir, {"points": points})
+    with store.lock:
+        changes: dict[str, Any] = {"fiftyone_error": error}
+        clustering = store.read().get("clustering")
+        if isinstance(clustering, dict) and clustering.get("fiftyone_error"):
+            changes["clustering"] = {**clustering, "fiftyone_error": error}
+        store.update(**changes)
+
+
 def _publish(project: Project, manifest: Manifest, project_dir: Path, result: dict[str, Any]) -> str:
     """Write the map and the groups to the project's FiftyOne dataset (refreshed first).
 
@@ -402,7 +430,8 @@ def _publish(project: Project, manifest: Manifest, project_dir: Path, result: di
         result: The map (see :func:`activelabel.images.similarity_index.build_map`).
 
     Returns:
-        ``""`` when it worked, else the readable error (the map itself is kept either way).
+        ``""`` when it worked, else the readable error or ``fiftyone_unavailable`` (the map itself is
+        kept either way).
     """
     if not optional.FIFTYONE:  # the light install: the map is shown by ActiveLabel only
         return (
@@ -414,5 +443,5 @@ def _publish(project: Project, manifest: Manifest, project_dir: Path, result: di
         similarity_fiftyone.publish(dataset, result, saved[1] if saved else None)
     except Exception as exc:  # noqa: BLE001 - the map is still useful without FiftyOne
         LOG.exception("Could not write the similarity map of project %s to FiftyOne", project.id)
-        return readable_error(exc)
+        return publish_error(exc)
     return ""

@@ -158,6 +158,26 @@ def test_clustering_without_a_map(client):
     assert test_client.post("/api/projects/9/curation/similarity/clustering", json={}).status_code == 404
 
 
+def test_the_map_is_sent_to_fiftyone_again(mapped, monkeypatch):
+    """#3453: after FiftyOne's database did not answer, the map is sent again without computing it again."""
+    test_client, _ = mapped
+    tries = iter(["fiftyone_unavailable", ""])
+    monkeypatch.setattr(similarity_job, "_publish", lambda *args: next(tries))
+    for expected in ("fiftyone_unavailable", ""):
+        job = test_client.post(URL + "/fiftyone")
+        assert job.status_code == 200 and job.json()["kind"] == "similarity_fiftyone"
+        job_url = f"/api/jobs/{job.json()['id']}"
+        wait_for(lambda url=job_url: test_client.get(url).json()["status"] in FINISHED)
+        assert test_client.get(URL).json()["fiftyone_error"] == expected
+
+
+def test_no_map_to_send_to_fiftyone(client):
+    test_client, _ = client
+    response = test_client.post(URL + "/fiftyone")
+    assert response.status_code == 409 and response.json()["code"] == "similarity_map_needed"
+    assert test_client.post("/api/projects/9/curation/similarity/fiftyone").status_code == 404
+
+
 def test_the_map_is_regrouped(mapped):
     test_client, _ = mapped
     queued = test_client.post(CLUSTERING, json={"method": "kmeans", "groups": 2})

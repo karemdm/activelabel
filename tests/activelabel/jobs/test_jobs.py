@@ -12,6 +12,7 @@ from activelabel.core.textcheck import message_of
 from activelabel.jobs.history import JobHistory
 from activelabel.jobs.jobs import (
     BUSY,
+    FIFTYONE_UNAVAILABLE,
     Cancelled,
     Job,
     JobManager,
@@ -20,6 +21,7 @@ from activelabel.jobs.jobs import (
     database_failure,
     failure_fields,
     pause,
+    publish_error,
     readable_error,
 )
 from activelabel.jobs.scheduler import CPU, Limits, Scheduler
@@ -175,6 +177,12 @@ def test_fiftyone_database_errors_are_readable():
     message = readable_error(ServiceListenTimeout("DatabaseService failed to bind to port"))
     assert message.startswith("The FiftyOne database did not respond") and "ServiceListenTimeout" in message
     assert readable_error(ValueError("x")) == "x"
+
+
+def test_a_database_that_did_not_answer_is_kept_as_a_code_for_fiftyone_results():
+    """#3453: the map showed the raw pymongo text (TopologyDescription, in the language of the system)."""
+    assert publish_error(ServiceListenTimeout("DatabaseService failed to bind")) == FIFTYONE_UNAVAILABLE
+    assert publish_error(ValueError("bad field")) == "bad field"
 
 
 def test_error_message_has_no_class_name_and_the_result_has_no_traceback(caplog):

@@ -148,6 +148,51 @@ def test_publish_reports_a_fiftyone_failure_without_losing_the_map(monkeypatch, 
     assert similarity_job._publish(SimpleNamespace(id=1), None, tmp_path, {}) == "database down"
 
 
+def test_publish_keeps_only_a_code_when_the_database_did_not_answer(monkeypatch, tmp_path):
+    """#3453: no pymongo dump on the map, the interface says it in its own words."""
+    monkeypatch.setattr(similarity_job.push, "sync_dataset", raise_timeout(ServerSelectionTimeoutError))
+    assert similarity_job._publish(SimpleNamespace(id=1), None, tmp_path, {}) == "fiftyone_unavailable"
+
+
+class ServerSelectionTimeoutError(Exception):
+    """Stands for pymongo's error of a database that did not answer (named as pymongo names it)."""
+
+
+def raise_timeout(kind):
+    """A ``sync_dataset`` that raises ``kind`` with a long technical text, as pymongo does."""
+    return partial(
+        raise_it, kind("localhost:1: [WinError 10061], Topology Description: <TopologyDescription>")
+    )
+
+
+def raise_it(exc, *args):
+    raise exc
+
+
+def test_republish_sends_the_saved_map_again_and_keeps_the_outcome(setup):
+    client, state, runner, published = setup
+    store = similarity.SimilarityStore(state.store.dir(1))
+    store.update(
+        points={"ids": ["a"], "xy": [[0, 0]], "group": [0]},
+        fiftyone_error="",
+        clustering={
+            "status": "done",
+            "fiftyone_error": "fiftyone_unavailable",
+        },  # the regrouping did not reach it
+    )
+    similarity_job.republish(state.project(1), state.store.dir(1), SimpleNamespace(update=lambda **kw: None))
+    assert published[-1][3] == {"points": {"ids": ["a"], "xy": [[0, 0]], "group": [0]}}
+    assert store.read()["fiftyone_error"] == "" and store.read()["clustering"]["fiftyone_error"] == ""
+
+
+def test_republish_without_a_map_is_refused(setup):
+    client, state, runner, _ = setup
+    with pytest.raises(CodedError):
+        similarity_job.republish(
+            state.project(1), state.store.dir(1), SimpleNamespace(update=lambda **kw: None)
+        )
+
+
 def test_images_to_embed_skips_missing_files(setup):
     client, state, runner, _ = setup
     manifest = state.manifest(1)
