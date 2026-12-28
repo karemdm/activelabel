@@ -541,7 +541,8 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 .pre-section.card { margin-bottom: var(--space-4); }
 .pre-section.card > :last-child { margin-bottom: 0; }
 .pre-form { display: grid; grid-template-columns: minmax(200px, 1.2fr) minmax(260px, 1.3fr) auto minmax(140px, 0.5fr); gap: var(--space-3) var(--space-4); align-items: start; }
-@media (max-width: 1439px) { .pre-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pre-form > .field:first-child { grid-column: 1 / -1; } }   /* the model has the first row to itself, so its name ("m1 (Current) · MobileNet V3 Small (torchvision)") is not cut; task and images, then the device, go below (#2770, #3268) */
+@media (max-width: 1439px) { .pre-form { grid-template-columns: minmax(0, 1.4fr) auto minmax(0, 1fr); } .pre-form > .field:first-child { grid-column: 1 / -1; } }
+@media (max-width: 960px) { .pre-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } }   /* the model has the first row to itself, so its name ("m1 (Current) · MobileNet V3 Small (torchvision)") is not cut; task and images, then the device, go below (#2770, #3268) */
 @media (max-width: 960px) { .pre-form { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); } }
 .pre-note { display: inline-flex; align-items: center; gap: 0.4rem; margin: 0; }
 .pre-note.warn { color: var(--warning-text); }
