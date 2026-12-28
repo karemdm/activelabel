@@ -192,6 +192,17 @@ test('#3089: rowFor moves inside the rows a chip keeps, also from an image outsi
   assert.equal(q.rowFor([], 0, 'next'), -1);
 });
 
+test('#3440: grownSlice freezes the rows of a chip and only adds the images read later', () => {
+  const queue = items.map((item) => ({ ...item }));
+  const first = q.grownSlice({ rows: [], seen: 0 }, queue, 'todo');
+  assert.deepEqual(first, { rows: [1, 3], seen: 4 });
+  queue[1].classes = ['cat'];   // annotated under "Not annotated"
+  assert.equal(q.grownSlice(first, queue, 'todo'), first, 'nothing new read: the same slice, the annotated image stays');
+  queue.push({ id: 'e', name: 'e.png' }, { id: 'f', name: 'f.png', classes: ['dog'] });
+  assert.deepEqual(q.grownSlice(first, queue, 'todo'), { rows: [1, 3, 4], seen: 6 }, 'a later page adds its images by the rule of the chip');
+  assert.deepEqual(q.grownSlice({ rows: [], seen: 0 }, queue, 'all').rows, [0, 1, 2, 3, 4, 5]);
+});
+
 test('the filters No objects and Problems, and the counts of the chips', () => {
   const empty = { id: 'e', name: 'e.png', classes: [], labels: 0, reviewed: true };
   const flagged = { id: 'f', name: 'f.png', classes: ['cat'], labels: 1, issues: ['dark'] };

@@ -34,7 +34,7 @@ import { createSplitter } from '../cv/annotator/side_splitter.js';
 import { createViewKeys } from '../cv/annotator/view_keys.js';
 import { createKeyDraw, drawHelp } from '../cv/annotator/shapes/key_draw.js';
 import { classColour } from '../cv/common/class_colors.js';
-import { ANNOTATOR_TYPES, backPath, classCounts, classLabels, classOf, confirmedClasses, FIRST_PAGE, listPath, placeFor, progressOf, queueCounts, queueScope, rowFor, stepTo, validAddress, visibleRows, withImage, withScope } from '../cv/annotator/annotator_queue.js';
+import { ANNOTATOR_TYPES, backPath, classCounts, classLabels, classOf, confirmedClasses, FIRST_PAGE, grownSlice, listPath, placeFor, progressOf, queueCounts, queueScope, rowFor, stepTo, validAddress, visibleRows, withImage, withScope } from '../cv/annotator/annotator_queue.js';
 import { fiftyoneItems } from '../cv/annotator/annotator_fiftyone.js';
 import { neighbourItems } from '../cv/annotator/annotator_neighbours.js';
 import { createSession } from '../cv/annotator/annotator_session.js';
@@ -147,7 +147,7 @@ export function message(root, text, back, go = t('annotator.back')) {
  */
 function build(root, project, queue, scope, back) {
   const { items } = queue;
-  const a = /** @type {any} */ ({ project, items, total: queue.total, loads: 0, rest: Promise.resolve(), scope: { task: scope.task, job: scope.job, round: scope.round, ids: scope.ids }, at: 0, filter: startFilter(location.search), pending: null, failed: new Set(), prior: new Map(), advance: readItem(ADVANCE_KEY) !== 'off' });
+  const a = /** @type {any} */ ({ project, items, total: queue.total, loads: 0, rest: Promise.resolve(), scope: { task: scope.task, job: scope.job, round: scope.round, ids: scope.ids }, at: 0, filter: startFilter(location.search), slice: NEW_SLICE, pending: null, failed: new Set(), prior: new Map(), advance: readItem(ADVANCE_KEY) !== 'off' });
   a.session = createSession({ projectId: project.id, onState: (state, id) => onState(a, state, id), onSaved: (id, data) => onSaved(a, id, data) });
   a.canvas = createLabelCanvas({ onZoom: (zoom) => { a.float.setZoom(zoom); a.shapes?.setZoom(zoom); } });
   a.canvas.element.classList.toggle('names-off', readItem(NAMES_KEY) === 'off');
@@ -216,6 +216,7 @@ export function opensOnTodo(search) {
  */
 function setStartFilter(a, filter) {
   a.filter = filter;
+  a.slice = NEW_SLICE;
   history.replaceState(history.state, '', keepFilter(location.href, filter));
 }
 
@@ -451,6 +452,7 @@ async function refreshPending(a) {
 /** A filter chip pressed: the queue shows those images, the address keeps the filter, and a second press shows all again. */
 function setFilter(a, filter) {
   a.filter = filter === a.filter && filter !== 'all' ? 'all' : filter;
+  a.slice = NEW_SLICE;   // a chip pressed takes its images again (#3440)
   history.replaceState(null, '', keepFilter(location.href, a.filter));
   a.end.hide();   // another list: the end of the last one no longer holds
   const kept = rows(a);
@@ -459,12 +461,17 @@ function setFilter(a, filter) {
   if (!kept.length) showEnd(a);   // an empty chip: say so over the image, with the next step (#3410)
 }
 
+/** A slice of the queue not made yet: the chip's images are taken from the queue at the next `rows`. */
+const NEW_SLICE = Object.freeze({ rows: [], seen: 0 });
+
 /**
  * The places of the queue the chip pressed keeps: the arrows, the position and "next image" go through them only.
+ * They are taken when the chip is pressed or the page opens and stay until then (#3440, as Continuous Learning): an
+ * image annotated under "Not annotated" stays in them with its mark; the pages read later are added.
  * @param {any} a The state of the screen.
  * @returns {number[]} The places, in queue order.
  */
-const rows = (a) => visibleRows(a.items, a.filter);
+const rows = (a) => (a.slice = grownSlice(a.slice, a.items, a.filter)).rows;
 
 /**
  * The place and the total the toolbar and the announcement say: inside the chip pressed, or in the whole queue (also
@@ -530,6 +537,7 @@ async function switchScope(a, scope) {
     a.scope = scope;
     a.items = queue.items;
     a.total = queue.total;
+    a.slice = NEW_SLICE;   // another queue: the chip takes its images there
     a.failed.clear();
     a.top.setScope(scope);
     history.replaceState(null, '', withScope(location.href, scope));
@@ -672,6 +680,7 @@ function showEnd(a) {
 async function showTodo(a) {
   await a.rest;   // a not annotated image may be on a page still being read
   a.filter = 'todo';
+  a.slice = NEW_SLICE;
   history.replaceState(null, '', keepFilter(location.href, a.filter));
   const kept = rows(a);
   if (kept.length) go(a, kept[0]);
