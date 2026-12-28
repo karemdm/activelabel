@@ -4,6 +4,7 @@ import pytest
 from api_client import make_client
 from dataset_cases import balanced, build, plan
 
+from activelabel.datasets import leak_recheck
 from activelabel.datasets.leak_recheck import wait_for_checks
 from activelabel.datasets.store import DatasetStore
 from activelabel.images.manifest import Manifest
@@ -25,18 +26,22 @@ def test_the_default_device_is_accepted(tmp_path):
     assert check_device(state, None) == "auto"
 
 
-def test_a_run_learns_that_its_version_has_near_duplicates_in_the_test_part(tmp_path):
+def test_a_run_learns_that_its_version_has_near_duplicates_in_the_test_part(tmp_path, monkeypatch):
     """A version made before the curation: once the hashes show shared images, the run is told (#2818)."""
     pdir, project = build(tmp_path, balanced(20))
     store = DatasetStore(pdir)
     store.create(plan(pdir, project))
     runs = RunStore(pdir)
     assert version_leak_alerts(runs, 1) == []  # only identical copies were compared: none
+    assert wait_for_checks(30)  # the check this first look asked for ends before the hashes change
     Manifest(pdir).update({i: {"phash": "0" * 16} for i in Manifest(pdir).ids()})
     sizes = store.get(1)["sizes"]
     with_test = sizes["test"] * (sizes["train"] + sizes["val"])
     alert = {"code": "test_leaks", "params": {"pairs": with_test, "version": 1}}
-    assert version_leak_alerts(runs, 1) == []  # the last saved report, while the check runs in the background
+    with monkeypatch.context() as no_worker:  # the check would otherwise end before the assertion
+        no_worker.setattr(leak_recheck._WORKER, "ask", lambda *_: None)
+        assert version_leak_alerts(runs, 1) == []  # the last saved report, while a check is on its way
+    version_leak_alerts(runs, 1)  # asks for the check in the background (it may end before the next line)
     assert wait_for_checks(30)
     assert version_leak_alerts(runs, 1) == [alert]
     assert version_leak_alerts(runs, 9) == []  # a version that does not exist
