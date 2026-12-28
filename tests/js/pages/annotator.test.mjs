@@ -368,6 +368,8 @@ test('#1957: L hides the class names on the boxes (an image with many boxes) and
     assert.ok(screen.keys.list().some((k) => k.label === 'L'), 'the shortcut is in the help');
     press('KeyL');
     assert.ok(root.querySelector('.names-off .shape-box'), 'the boxes are drawn without their names');
+    assert.equal(document.querySelectorAll('.toast').length, 0, 'no notice over the buttons (#3165)');
+    assert.match(root.querySelector('p.sr-only[role="status"]').textContent, /names_off|hidden/, 'said to a screen reader, as H and O');
     assert.equal(localStorage.getItem(NAMES_KEY), 'off');
     assert.equal(server.calls.filter((c) => c.startsWith('PUT')).length, 0, 'nothing is saved');
     screen.keys.destroy();
