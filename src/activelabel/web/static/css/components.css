@@ -66,6 +66,7 @@ input[type="radio"]::before { width: 44%; height: 44%; border-radius: 50%; }
 input[type="checkbox"]:checked::before, input[type="checkbox"]:indeterminate::before, input[type="radio"]:checked::before { transform: scale(1); }
 input[type="checkbox"]:disabled, input[type="radio"]:disabled { background: var(--bg-sunken); border-color: var(--text-disabled); cursor: not-allowed; }   /* the box still shows (3:1) in the dark theme */
 input[type="checkbox"]:disabled:checked, input[type="radio"]:disabled:checked { background: var(--text-disabled); border-color: var(--text-disabled); }
+label:has(> input[type="checkbox"]:disabled), label:has(> input[type="radio"]:disabled) { color: var(--text-disabled); cursor: not-allowed; }   /* the words of a box that is off look off too (#3211) */
 /* a file field: its button looks like a secondary button */
 input[type="file"] { font: inherit; font-size: var(--text-sm); color: var(--text-secondary); max-width: 100%; }
 input[type="file"]::file-selector-button { min-height: var(--control-h); margin-right: var(--space-3); padding: 0 var(--space-3); border: 1px solid var(--border-control); border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text-primary); font: inherit; font-weight: var(--weight-medium); cursor: pointer; }
