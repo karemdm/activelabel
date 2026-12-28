@@ -95,3 +95,21 @@ def test_a_problem_kept_by_a_person_stops_counting_but_a_new_one_does(tmp_path):
     assert curation_record.load_reviewed(tmp_path) == {} and "reviewed" not in read_json(
         curation_record.curation_path(tmp_path), {}
     )
+
+
+@pytest.mark.parametrize(
+    ("issues", "kept"),
+    [
+        ([], None),
+        (["small"], None),
+        (["dark", "small"], None),
+        (["dark"], ["dark"]),
+        (["dark", "blurry"], ["dark"]),
+    ],
+)
+def test_has_open_problem_says_what_has_problem_of_open_issues_says(issues, kept):
+    """#3140: the same answer without building the list of open issues for each image."""
+    image = ImageRecord("a", "a.png", "images/a.png", 8, 8, 1, "t", issues=issues)
+    reviewed = {"a": kept} if kept else {}
+    expected = curation_record.has_problem(curation_record.open_issues(image, reviewed))
+    assert curation_record.has_open_problem(image, reviewed) is expected

@@ -8,7 +8,7 @@ from typing import Any
 
 from activelabel.core.constants import ACTIVE
 from activelabel.core.storage import PROJECT_FILE
-from activelabel.images.curation_record import INFORMATIVE, has_problem, load_reviewed, open_issues
+from activelabel.images.curation_record import INFORMATIVE, has_open_problem, load_reviewed
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.labels.model import load_annotations_readonly
 from activelabel.preannotate.run import annotated_ids, empty_ids, image_state
@@ -115,7 +115,7 @@ def project_overview(state: AppState, project: Project) -> dict[str, Any]:
     preannotated = {i for i in ids if image_state(images_map, i) == "pre"}
     measured = [r for r in active if r.metrics]
     reviewed = load_reviewed(project_dir)  # a problem a person kept no longer counts (#2939)
-    with_issues = [r for r in active if has_problem(open_issues(r, reviewed))]  # informative checks are not
+    with_issues = [r for r in active if has_open_problem(r, reviewed)]  # informative checks are not
     if not measured:
         curation = "not_analyzed"
     elif len(measured) < len(active):
