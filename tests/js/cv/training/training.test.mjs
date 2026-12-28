@@ -295,7 +295,9 @@ test('a failed run says why and warns in the interface language, and offers Resu
   });
   const failed = panel.node.querySelector('tr[data-detail="2"]');
   assert.equal(failed.querySelector('.tr-fail').textContent, 'The training stopped with an error.');
-  assert.deepEqual([...failed.querySelectorAll('.tr-warnings li')].map((li) => li.textContent), ['Batch 16 → 8.', 'old text']);
+  assert.equal(failed.querySelectorAll('.tr-warnings').length, 0, 'the warnings are no strip under the row (#3340)');
+  const mark = panel.node.querySelector('tr[data-row="2"] .rt-warn, .rt-warn');
+  assert.equal(mark.getAttribute('title'), 'Batch 16 → 8. · old text', 'the texts are the tooltip of the icon beside the model');
   assert.ok(menuLabels(panel, 2).includes('Resume'));
   assert.ok(!menuLabels(panel, 1).includes('Resume'));  // a grid resumes later
   openMenu(panel, 2);

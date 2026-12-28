@@ -29,6 +29,7 @@ const LIVE_COLUMNS = ['status', 'duration'];
  * @param {(r: object) => (string|null)} o.foldNote Why the best result of a run over the folds is optimistic (null for other runs).
  * @param {(r: object) => (Node|null)} [o.alerts] The badge with the count of a run's quality alerts (its own column).
  * @param {(r: object) => Node} o.menu The menu of a run's row.
+ * @param {(r: object) => (Node|null)} [o.warning] The warning icon beside a run's model, its texts as the tooltip (#3340).
  * @param {(r: object) => (Node|null)} o.notes What is written under a run's row, if anything.
  * @param {(r: object) => Node} o.status The badge of a run (with its progress while it trains).
  * @param {(r: object) => string} o.modelText The model of a run.
@@ -164,7 +165,8 @@ function runColumns(o) {
     { key: 'status', label: t('rt.status'), value: (r) => r.status, cell: (r) => o.status(r) },
     { key: 'alerts', label: el('span', { class: 'sr-only' }, t('tr.alerts')), cell: (r) => (o.alerts ? o.alerts(r) : null) },
     /* kept on a laptop (#1772): the model tells the runs apart; it folds away on a phone */
-    { key: 'model', label: t('rt.model'), value: (r) => o.modelText(r) },
+    { key: 'model', label: t('rt.model'), value: (r) => o.modelText(r),
+      cell: (r) => (o.warning && o.warning(r) ? el('span', { class: 'rt-model' }, o.modelText(r), o.warning(r)) : o.modelText(r)) },
     /* the star marks the run the figure above names best (one rule, #1934): finished, one metric for every run */
     { key: 'best', label: o.metricLabel || t('rt.best'), numeric: true, value: best, starred,
       cell: (r) => bestCell(o, r, best(r)) },

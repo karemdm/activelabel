@@ -701,3 +701,6 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
   .rt-table th[data-col="status"], .rt-table td[data-col="status"] { min-width: 8rem; }
   .rt-table th[data-col="best"], .rt-table td[data-col="best"] { min-width: 5.5rem; }
 }
+
+.rt-model { display: inline-flex; align-items: baseline; gap: 0.35rem; }
+.rt-warn { display: inline-flex; flex: none; color: var(--warning-text); cursor: help; align-self: center; }   /* the warning of a run beside its model, its text the tooltip (#3340) */
