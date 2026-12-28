@@ -90,13 +90,15 @@ export function switchHref(id, step, steps) {
 export function projectSwitcher(o) {
   /** @type {SwitcherState} */
   const switcher = /** @type {*} */ ({ o, projects: [], items: [], active: 0 });
+  /* the name is a link to the Overview of the project; the arrow beside it opens the switcher (#3342) */
+  const link = o.name && o.projectId !== '' ? el('a', { class: 'crumb-switch-link', id: 'crumb-switch-name', href: `/projects/${encodeURIComponent(o.projectId)}` }, o.name) : null;
   switcher.button = el('button', {
     type: 'button', class: 'crumb-switch-btn', 'aria-haspopup': 'listbox', 'aria-expanded': 'false', 'aria-controls': 'proj-switch-panel',
     /* the name starts with the project name the button shows (WCAG 2.5.3), then says what the button does; the second part is
        text of its own, so the swap of language in place translates it */
     'aria-labelledby': o.name ? 'crumb-switch-name crumb-switch-act' : 'crumb-switch-act', title: o.name || t('switcher.label'), translate: o.name ? 'no' : null,
     onclick: () => (switcher.panel.hidden ? open(switcher) : close(switcher, true)),
-  }, o.name ? el('span', { class: 'crumb-switch-name', id: 'crumb-switch-name' }, o.name) : el('span', { class: 'skeleton crumb-skeleton', 'aria-busy': 'true' }),
+  }, ...(link ? [] : [o.name ? el('span', { class: 'crumb-switch-name', id: 'crumb-switch-name' }, o.name) : el('span', { class: 'skeleton crumb-skeleton', 'aria-busy': 'true' })]),
   icon('chevron', 14));
   switcher.input = el('input', {
     type: 'search', class: 'switch-input', role: 'combobox', autocomplete: 'off', spellcheck: 'false', 'aria-expanded': 'true',
@@ -108,7 +110,7 @@ export function projectSwitcher(o) {
     switcher.input, switcher.list, switcher.empty, el('a', { class: 'switch-all', href: '/' }, t('switcher.all')));
   switcher.input.addEventListener('input', () => draw(switcher));
   switcher.input.addEventListener('keydown', (e) => keys(switcher, e));
-  switcher.node = el('span', { class: 'proj-switch' }, switcher.button, el('span', { class: 'sr-only', id: 'crumb-switch-act' }, t('switcher.label')), switcher.panel);
+  switcher.node = el('span', { class: link ? 'proj-switch linked' : 'proj-switch' }, ...(link ? [link] : []), switcher.button, el('span', { class: 'sr-only', id: 'crumb-switch-act' }, t('switcher.label')), switcher.panel);
   switcher.node.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !switcher.panel.hidden) { e.stopPropagation(); close(switcher, true); } });
   watch(switcher);
   return switcher.node;

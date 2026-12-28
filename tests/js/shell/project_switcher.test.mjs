@@ -43,7 +43,7 @@ test('the switcher shows the name, a skeleton while it is read, and opens a popo
   document.body.append(node);
   globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify(PROJECTS) });
   const button = node.querySelector('button');
-  assert.equal(button.textContent, 'Cats');
+  assert.equal(button.textContent, ''); assert.equal(node.querySelector('.crumb-switch-link').textContent, 'Cats');   // #3342: the name is the link, the button the arrow
   assert.equal(button.getAttribute('aria-expanded'), 'false');
   button.click();
   await settle();
@@ -100,4 +100,17 @@ test('a11y round 2: the button is named by the project name it shows, then what 
   document.body.append(loading);
   assert.equal(loading.querySelector('.crumb-switch-btn').getAttribute('aria-labelledby'), 'crumb-switch-act', 'before the name is read: what it does');
   loading.remove();
+});
+
+test('#3342: the project name is a link to the Overview and the arrow beside it opens the switcher', () => {
+  const live = projectSwitcher({ projectId: '4', name: 'Cats', step: 'training', steps: [] });
+  document.body.append(live);
+  const link = live.querySelector('a.crumb-switch-link');
+  assert.equal(link.getAttribute('href'), '/projects/4');
+  assert.equal(link.textContent, 'Cats');
+  const button = live.querySelector('.crumb-switch-btn');
+  assert.equal(button.textContent, '', 'the button is the arrow only');
+  button.click();
+  assert.equal(live.querySelector('#proj-switch-panel').hidden, false);
+  live.remove();
 });
