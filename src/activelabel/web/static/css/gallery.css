@@ -17,6 +17,7 @@
 #class-folders .chips { margin: var(--space-3) 0; }
 #class-folders .row-actions { margin-top: var(--space-3); }
 .report-line { display: flex; gap: var(--space-2); align-items: flex-start; margin: 0 0 0.6rem; }
+.report-line .link-btn { margin: 0; min-height: 0; padding: 0 var(--space-1); }   /* a link inside the sentence (#3224) */
 .report-line.ok .icon { color: var(--success-text); }
 .report-line.bad .icon { color: var(--danger-text); }
 .report-line.warn .icon { color: var(--warning-text); }
