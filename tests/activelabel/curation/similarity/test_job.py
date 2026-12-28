@@ -71,7 +71,7 @@ def test_the_map_is_computed_in_the_queue_and_saved(setup):
     assert queued["status"] == "queued" and queued["job"]
     done = wait_for(finished(state))
     assert done["status"] == "done", done.get("error")
-    assert sorted(g["size"] for g in done["groups"]) == [3, 3, 3]  # the fake worker makes three groups
+    assert sorted(g["size"] for g in done["groups"]) == [3, 6]  # 9 // 4 = 2 groups (#3198)
     assert done["backbone"] == embedding_models.DEFAULT and done["unreadable"] == []
     assert runner.environment.ensured == [list(similarity_job.PACKAGES)]
     ids, vectors, _ = similarity.SimilarityStore(state.store.dir(1)).load_vectors()
@@ -312,7 +312,7 @@ def test_the_automatic_grouping_leaves_the_map_as_it_is(setup):
     client, state, runner, _ = setup
     similarity_job.start(runner, state.project(1), state.store.dir(1), grouping={"method": "auto"})
     done = wait_for(finished(state))
-    assert len(done["groups"]) == 3 and done["clustering"] == {}
+    assert len(done["groups"]) == 2 and done["clustering"] == {}
     assert done["grouping"] == {"method": "auto"}
 
 
