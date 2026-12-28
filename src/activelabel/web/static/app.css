@@ -12,6 +12,7 @@
     radial-gradient(farthest-side at 0 50%, var(--scroll-edge), transparent) left / 0.9rem 100% no-repeat scroll,
     radial-gradient(farthest-side at 100% 50%, var(--scroll-edge), transparent) right / 0.9rem 100% no-repeat scroll;
 }
+.tr-table-wrap.dt-wrap, .ds-table-wrap.dt-wrap, .table-wrap.dt-wrap { background-color: var(--bg-surface); }   /* the shorthand above drops the surface of a data table: on the page, not in a card, its rows took the page color and the covers (surface) painted white strips at both ends even with no scroll (#3401) */
 /* the tab bar fades out on the side that has more tabs (tab_overflow.js sets data-more); a bar that fits has no fade (#1686) */
 .step-tabs[data-more~="end"] { mask-image: linear-gradient(to right, currentcolor calc(100% - 2.5rem), transparent); }
 .step-tabs[data-more~="start"] { mask-image: linear-gradient(to left, currentcolor calc(100% - 2.5rem), transparent); }
