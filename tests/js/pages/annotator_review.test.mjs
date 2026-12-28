@@ -12,7 +12,7 @@ for (const [name, value] of Object.entries({
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { initReview, loadReview } = await import('../../../src/activelabel/web/static/js/pages/annotator_review.js');
+const { initReview, loadReview, topSuggestion } = await import('../../../src/activelabel/web/static/js/pages/annotator_review.js');
 
 setMessages({
   'review.done_one': '{n} reviewed', 'review.done_other': '{n} reviewed', 'review.above_one': '{n} above', 'review.above_other': '{n} above', 'review.empty': 'Nothing waits.', 'review.end_annotate_one': 'Annotate the image', 'review.end_annotate_other': 'Annotate the {n} images',
@@ -639,4 +639,9 @@ test('the chips of the review keep their counts, read from the facets of the que
   assert.match(strip.textContent, /^This image:1 suggestion to review/);
   assert.equal(strip.querySelector('.review-actions').firstElementChild.textContent, 'Whole queue:', 'the batch buttons act on the whole queue');
   screen.keys.destroy();
+});
+
+test('#3421: the strip of a classification names the waiting suggestion with the highest confidence', () => {
+  assert.deepEqual(topSuggestion([{ label: 'a', score: 0.2, model: 'm' }, { label: 'b', score: 0.7, model: 'm' }, { label: 'c' }]), { label: 'b', score: 0.7, model: 'm' });
+  assert.equal(topSuggestion([{ label: 'c' }]), null, 'a label of a person waits for nothing');
 });

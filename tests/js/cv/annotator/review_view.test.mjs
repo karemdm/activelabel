@@ -202,6 +202,8 @@ test('#2489, #1669: the warning stays with the filters, the batch buttons stay t
   assert.equal(bar.element.querySelector('.review-actions'), null);
   bar.setImage(2);
   assert.equal(bar.strip.dataset.state, 'review');
+  bar.setImage(1, { label: 'petunia', score: 0.28 });
+  assert.equal(bar.strip.querySelector('.review-waiting').textContent, 'review.suggested_class', '#3421: a classification names the class suggested (the text has the class and the score)');
   bar.setImage(0);
   assert.equal(bar.strip.dataset.state, 'done');
   bar.setWarning('');

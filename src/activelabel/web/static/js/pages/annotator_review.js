@@ -308,7 +308,18 @@ function draw(a) {
   a.shapes.show(a.labels, { key: item?.id ?? null, size: item?.width ? item : null, selected: a.selected });
   const pending = pendingIndexes(a.labels).length;
   a.decide.setEnabled(pending > 0);
-  a.bar.setImage(pending);
+  a.bar.setImage(pending, a.project.task === 'classification' ? topSuggestion(a.labels) : null);
+}
+
+/**
+ * The suggestion with the highest confidence still waiting on the image (#3421): a classification image takes one class,
+ * so the strip names it.
+ * @param {any[]} labels The labels of the image.
+ * @returns {{label: string, score?: number|null}|null} The suggestion, or null when none waits.
+ */
+export function topSuggestion(labels) {
+  const waiting = pendingIndexes(labels).map((i) => labels[i]);
+  return waiting.reduce((best, lb) => (best && (best.score ?? 0) >= (lb.score ?? 0) ? best : lb), null);
 }
 
 /**
