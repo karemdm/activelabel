@@ -557,7 +557,7 @@ function historyBlock(block) {
     }
     if (r.status === 'failed') return `${t('tr.st_failed')}: ${r.error === 'interrupted' ? t('md.interrupted') : jobFailure(r)}`;   // the failure in the language of the page, by its code
     const kept = r.counts || {};
-    if (kept.images) return t(tk(block, 'pre.result_cancelled'), { images: num(kept.images), objects: num(kept.objects || 0) });   // what a stopped run wrote stays (#1810)
+    if (kept.images) return t(tk(block, 'pre.result_cancelled'), { images: tn('pre.kept_images', kept.images), objects: tn(tk(block, 'pre.kept_labels'), kept.objects || 0) });   // what a stopped run wrote stays (#1810), said as a sentence (#3214)
     return t('tr.st_cancelled');
   };
   return el('details', { class: 'pre-section pre-history' },
