@@ -4,7 +4,10 @@
  * (0..1 of the image) and visibility as in COCO (2 visible, 1 hidden, 0 not labeled, stored as `[0, 0, 0]`). That is
  * the format annotations/edit.py checks and the CVAT sync and the exports read, so nothing here changes it: a point
  * keeps its place in the list for good (a point taken away becomes "not labeled", it is never removed from the
- * list), and every other field of a label (track, score, model, tags, attributes) and every other label is kept. */
+ * list), and every other field of a label (track, score, model, tags, attributes) and every other label is kept. The
+ * box of a pose (`bbox`, what YOLO-pose trains the person box on and what gives the OKS scale) follows its labeled
+ * points: the tight box grown by {@link BOX_MARGIN} on each side, kept on the image, made again at every change of a
+ * point (#3300). */
 import { unit } from '../../../shell/numbers.js';
 
 /** The visibility of a point. */
@@ -15,6 +18,11 @@ export const MISSING = 0;
 /** The distance, in image pixels, that a copy of a pose is put from its original. */
 export const COPY_PIXELS = 12;
 
+/** The margin of the box of a pose on each side, as a share of the tight box of its points (#3300). */
+export const BOX_MARGIN = 0.1;
+/** The least margin, as a share of the image, so a pose of one point or of points in a line has a box. */
+export const BOX_MIN_MARGIN = 0.01;
+
 /**
  * A point: x, y and visibility.
  * @typedef {[number, number, number]} Point
@@ -22,8 +30,41 @@ export const COPY_PIXELS = 12;
 
 /**
  * A label that may be a pose.
- * @typedef {{label: string, keypoints?: Point[]|null, score?: number|null, model?: string|null}} PoseLabel
+ * @typedef {{label: string, keypoints?: Point[]|null, bbox?: number[]|null, score?: number|null, model?: string|null}} PoseLabel
  */
+
+/**
+ * The box of the labeled points of a pose: the tight box grown by {@link BOX_MARGIN} of its size on each side (at
+ * least {@link BOX_MIN_MARGIN} of the image), kept on the image.
+ * @param {Point[]} points The points of the pose.
+ * @returns {number[]|null} `[x, y, w, h]` relative, or null when no point is labeled.
+ */
+export function poseBox(points) {
+  const placed = points.filter((p) => p[2] > 0);
+  if (!placed.length) return null;
+  const xs = placed.map((p) => p[0]);
+  const ys = placed.map((p) => p[1]);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const mx = Math.max((x1 - x0) * BOX_MARGIN, BOX_MIN_MARGIN);
+  const my = Math.max((y1 - y0) * BOX_MARGIN, BOX_MIN_MARGIN);
+  const left = unit(x0 - mx);
+  const top = unit(y0 - my);
+  return [left, top, unit(unit(x1 + mx) - left), unit(unit(y1 + my) - top)];
+}
+
+/**
+ * A pose with the box of its points (none when no point is labeled).
+ * @template {PoseLabel} L
+ * @param {L} label The pose, with its new points.
+ * @returns {L} A new label.
+ */
+function withBox(label) {
+  const box = poseBox(label.keypoints ?? []);
+  const out = { ...label };
+  if (box) out.bbox = box;
+  else delete out.bbox;
+  return out;
+}
 
 /**
  * Whether a label is a pose the editor can show.
@@ -41,7 +82,7 @@ export const isPose = (label) => Array.isArray(label.keypoints) && label.keypoin
 export const isLabeled = (label, index) => Number(label.keypoints?.[index]?.[2]) > 0;
 
 /**
- * The labels with one point of one pose replaced.
+ * The labels with one point of one pose replaced (and the box of the pose made again).
  * @template {PoseLabel} L
  * @param {L[]} labels The labels of the image.
  * @param {number} place The place of the label.
@@ -50,7 +91,7 @@ export const isLabeled = (label, index) => Number(label.keypoints?.[index]?.[2])
  * @returns {L[]} The new list (the pose has a new list of points; the other labels are the same objects).
  */
 function replacePoint(labels, place, index, point) {
-  return labels.map((lb, i) => (i === place ? { ...lb, keypoints: /** @type {Point[]} */ (lb.keypoints).map((p, j) => (j === index ? point : [...p])) } : lb));
+  return labels.map((lb, i) => (i === place ? withBox({ ...lb, keypoints: /** @type {Point[]} */ (lb.keypoints).map((p, j) => (j === index ? point : [...p])) }) : lb));
 }
 
 /**
@@ -144,8 +185,8 @@ export function nudgePoint(point, px, py, size) {
 }
 
 /**
- * The labels with a copy of a pose added at the end: the same class, every labeled point moved a little, as a plain
- * ground-truth label.
+ * The labels with a copy of a pose added at the end: the same class, every labeled point moved a little (and its box
+ * made from them), as a plain ground-truth label.
  * @template {PoseLabel} L
  * @param {L[]} labels The labels of the image.
  * @param {number} place The place of the pose to copy.
@@ -159,7 +200,7 @@ export function withPoseCopy(labels, place, size) {
     const { x, y } = nudgePoint(p, COPY_PIXELS, COPY_PIXELS, size);
     return /** @type {Point} */ ([x, y, p[2]]);
   });
-  return [...labels, /** @type {L} */ ({ label: source.label, keypoints: points })];
+  return [...labels, withBox(/** @type {L} */ ({ label: source.label, keypoints: points }))];
 }
 
 /**

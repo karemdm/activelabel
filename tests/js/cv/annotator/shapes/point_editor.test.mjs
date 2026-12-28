@@ -143,7 +143,10 @@ test('#1425: the Point tool places the missing points in order for a new pose, N
   editor.setTool('point');
   assert.equal(editor.status.textContent, 'New person from nose');
   pointer('pointerdown', canvas.element, 20, 10);
-  assert.deepEqual(changes.at(-1).labels, [{ label: 'person', keypoints: [[0.1, 0.1, 2], [0, 0, 0], [0, 0, 0]] }]);
+  assert.deepEqual(changes.at(-1).labels, [{ label: 'person', keypoints: [[0.1, 0.1, 2], [0, 0, 0], [0, 0, 0]], bbox: [0.09, 0.09, 0.02, 0.02] }]);
+  const box = canvas.layer('labels').querySelector('.shape-pose-box');
+  assert.ok(box && box.classList.contains('is-active-pose'), '#3300: the selected pose shows its box');
+  assert.equal(box.getAttribute('x'), '9');
   assert.equal(editor.status.textContent, 'Place eye (2 of 3)');
   assert.equal(editor.skip(), true);
   assert.equal(editor.status.textContent, 'Place ear (3 of 3)');
