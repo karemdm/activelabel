@@ -209,6 +209,7 @@ function buildPanel(state) {
     el('span', { id: 'h-explore', class: 'sr-only' }, t('step.explore')),
     state.sections.node,
     state.browse = el('div', { class: 'exp-browse' }, state.similarBox, state.txt.filterLine, state.scopeRow.node, state.toolbar, state.selLine.node, state.grid.node));
+  syncBrowse(state);   // the tabs showed their first one before the grid existed: a page opened on Search hides it now (#3210)
   onLanguage(state.node, () => { drawToolbar(state); drawSimilar(state); });   // the names on the buttons depend on the language and on the count
   state.panel = {
     node: state.node,

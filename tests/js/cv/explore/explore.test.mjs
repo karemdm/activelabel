@@ -322,3 +322,10 @@ test('#2088: Search and Similar are forms: the grid under them waits for a searc
   assert.equal(show('search'), false);
   assert.equal(show('similar'), false);
 });
+
+test('#3210: a page opened on Search hides the grid although the tabs showed Search before the grid existed', () => {
+  const ctx = { project: { id: 6, counts: { active: 3 } }, jobs: [], panels: {}, watchers: [] };
+  const view = (key, label, list) => { list.find((x) => x.id === 'search').onShow(); const node = document.createElement('div'); list.forEach((x) => node.append(...x.nodes)); return { node, select: () => {}, setCount: () => {}, hide: () => {}, current: () => 'search' }; };
+  const panel = explorePanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView: view });
+  assert.equal(panel.node.querySelector('.exp-browse').hidden, true);
+});
