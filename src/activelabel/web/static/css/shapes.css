@@ -63,6 +63,7 @@
 .shape-poly.is-prediction { stroke-dasharray: 6 4; }
 .shape-poly.is-dim { opacity: 0.55; }
 .shape-poly.is-selected { stroke-width: 3px; fill: color-mix(in srgb, var(--c) 26%, transparent); }
+.shape-poly.is-joined { stroke-width: 3px; stroke-dasharray: 6 3; fill: color-mix(in srgb, var(--c) 26%, transparent); }   /* added with Shift + click, waiting to be merged (#3337) */
 .shape-poly:focus-visible { stroke: var(--border-focus); stroke-width: 3px; }
 .shape-poly:not([tabindex]) { pointer-events: none; cursor: default; }
 .shape-hole { fill: none; stroke: var(--c); stroke-width: 2px; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; pointer-events: none; }

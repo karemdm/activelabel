@@ -5462,5 +5462,13 @@
   "shapes.key_sam_box": "Segment by click: draw a box around the object",
   "shapes.key_sam_candidates": "Segment by click: the next or the previous candidate mask",
   "shapes.key_brush_size": "Brush and Eraser: smaller or larger (right button: erase)",
-  "shapes.key_brush_line": "Brush and Eraser: a straight line from the last point"
+  "shapes.key_brush_line": "Brush and Eraser: a straight line from the last point",
+  "shapes.merge": "Merge",
+  "shapes.merge_named": "Merge the selected polygons (J)",
+  "shapes.key_merge": "Merge the selected polygons into one (Shift + click adds a polygon to the selection)",
+  "shapes.merge_status": "{n} polygons selected: J merges them, Shift + click adds or takes one out",
+  "shapes.merge_pick": "Select a polygon, then Shift + click the others to merge with it",
+  "shapes.merge_apart": "These polygons neither touch nor overlap: nothing was merged",
+  "shapes.merge_class_title": "Which class does the merged polygon keep?",
+  "shapes.merge_class_text": "The selected polygons have different classes."
 }

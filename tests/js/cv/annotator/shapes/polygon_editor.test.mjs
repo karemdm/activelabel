@@ -347,3 +347,21 @@ test('#1663: a hole outside every polygon is not cut: the ring stays open and th
   assert.equal('holes' in changes[1].labels[1], false);
   assert.equal(holes(canvas).length, 0);
 });
+
+test('#3337: Shift + click adds a polygon to the selection to merge, a second one takes it out, and selecting another clears it', () => {
+  const { canvas, editor, selections } = make();
+  pointer('pointerdown', polys(canvas).find((n) => n.dataset.place === '0'), 30, 30);
+  window.dispatchEvent(new window.MouseEvent('pointerup', { bubbles: true }));
+  assert.deepEqual(editor.selection(), [0]);
+  const other = () => polys(canvas).find((n) => n.dataset.place === '1');
+  const down = pointer('pointerdown', other(), 150, 50, { shiftKey: true });
+  assert.ok(down.defaultPrevented, 'the focus stays on the selected polygon');
+  assert.deepEqual(editor.selection(), [0, 1]);
+  assert.ok(other().classList.contains('is-joined'));
+  assert.equal(selections.at(-1), 0, 'the page hears of it, to switch Merge on');
+  pointer('pointerdown', other(), 150, 50, { shiftKey: true });
+  assert.deepEqual(editor.selection(), [0]);
+  pointer('pointerdown', other(), 150, 50, { shiftKey: true });
+  editor.select(null);
+  assert.deepEqual(editor.selection(), []);
+});

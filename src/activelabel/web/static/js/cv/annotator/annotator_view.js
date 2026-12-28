@@ -249,14 +249,16 @@ const labelDot = (item) => (isLabelled(item) ? ['is-done', 'annotator.row_done']
  * It stays in full screen, so the queue and the way out are always at hand.
  * @param {{go: (where: 'first'|'prev'|'next'|'last') => void, zoom: (direction: number) => void, fit: () => void,
  *   undo: () => void, redo: () => void, onQueue?: () => void, goTo?: (at: number) => void, rail?: HTMLElement|null,
- *   edit?: {duplicate: () => void, remove: () => void, whole?: boolean}}} o What the buttons do (`onQueue`: show or hide the queue, no
+ *   edit?: {duplicate: () => void, remove: () => void, whole?: boolean, merge?: () => void}}} o What the buttons do (`onQueue`: show or hide the queue, no
  *   queue button without it; `goTo`: the image of a position typed in the bar; `rail`: the tool column, where the
  *   queue button goes on top as in Continuous Learning, leaving the row its room; `edit`: copy and delete the
- *   selected shape, no such buttons without it; `whole`: delete takes the whole pose, not one point).
+ *   selected shape, no such buttons without it; `whole`: delete takes the whole pose, not one point; `merge`: merge
+ *   the polygons selected, #3337).
  * @returns {{element: HTMLElement, full: HTMLElement, setPosition: (at: number, total: number) => void, setZoom: (zoom: number) => void,
  *   setUndo: (canUndo: boolean, canRedo: boolean) => void, setQueueOpen: (open: boolean) => void,
- *   setSelection: (on: boolean) => void}} The bar, its full screen button (wired by fullscreen.js) and its updates
- *   (`setSelection`: whether a shape is selected and can change, for copy and delete).
+ *   setSelection: (on: boolean) => void, setMerge: (on: boolean) => void}} The bar, its full screen button (wired by
+ *   fullscreen.js) and its updates (`setSelection`: whether a shape is selected and can change, for copy and delete;
+ *   `setMerge`: whether two polygons or more are selected).
  */
 export function floatBar(o) {
   const position = createPositionField({ onGo: (at) => o.goTo?.(at) });
@@ -310,17 +312,20 @@ export function floatBar(o) {
     setZoom,
     setUndo(canUndo, canRedo) { undo.disabled = !canUndo; redo.disabled = !canRedo; },
     setSelection: edit.set,
+    setMerge: edit.setMerge,
   };
 }
 
 /**
  * Copy and delete of the selected shape, after undo and redo as in Continuous Learning; off until a shape is selected.
- * @param {{duplicate: () => void, remove: () => void, whole?: boolean}|undefined} edit What they do (`whole`: delete
- *   takes the whole pose or polygon); none without it.
- * @returns {{parts: HTMLElement[], set: (on: boolean) => void}} The separator and the two buttons, and their switch.
+ * @param {{duplicate: () => void, remove: () => void, whole?: boolean, merge?: () => void}|undefined} edit What they
+ *   do (`whole`: delete takes the whole pose or polygon; `merge`: a third button merges the polygons selected, #3337);
+ *   none without it.
+ * @returns {{parts: HTMLElement[], set: (on: boolean) => void, setMerge: (on: boolean) => void}} The separator and
+ *   the buttons, and their switches.
  */
 function editButtons(edit) {
-  if (!edit) return { parts: [], set: () => {} };
+  if (!edit) return { parts: [], set: () => {}, setMerge: () => {} };
   const copy = tool('icon-btn small annot-duplicate', t('shapes.key_duplicate'), edit.duplicate, icon('copy'));
   const remove = tool('icon-btn small annot-delete', t(edit.whole ? 'shapes.key_delete_pose' : 'shapes.key_delete'), edit.remove, icon('trash'));
   copy.title = t('annotator.duplicate_named');   // the shortcut shows on hover, like undo
@@ -328,7 +333,10 @@ function editButtons(edit) {
   if (!edit.whole) { remove.title = t('annotator.delete_named'); remove.setAttribute('aria-keyshortcuts', 'Delete'); }   // in keypoints Delete takes one point
   const set = (/** @type {boolean} */ on) => { copy.disabled = !on; remove.disabled = !on; };
   set(false);
-  return { parts: [el('span', { class: 'annot-float-sep', 'aria-hidden': 'true' }), copy, remove], set };
+  const merge = edit.merge ? tool('icon-btn small annot-merge', t('shapes.merge'), edit.merge, icon('mix')) : null;
+  if (merge) { merge.title = t('shapes.merge_named'); merge.setAttribute('aria-keyshortcuts', 'J'); merge.disabled = true; }
+  const setMerge = (/** @type {boolean} */ on) => { if (merge) merge.disabled = !on; };
+  return { parts: [el('span', { class: 'annot-float-sep', 'aria-hidden': 'true' }), copy, remove, ...(merge ? [merge] : [])], set, setMerge };
 }
 
 /**
