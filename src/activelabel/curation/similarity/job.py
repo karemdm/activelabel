@@ -28,6 +28,7 @@ from activelabel.core.storage import now, read_json
 from activelabel.curation.checks import issues
 from activelabel.curation.similarity import embedding_models
 from activelabel.curation.similarity import fiftyone as similarity_fiftyone
+from activelabel.curation.similarity.weights_watch import WeightsWatch
 from activelabel.fiftyone_bridge import push
 from activelabel.images import similarity_index as similarity
 from activelabel.images.manifest import Manifest
@@ -265,7 +266,12 @@ def run(
         store.update(phase="embedding" if cached else "weights", message="", total=0, done=0)
         events = _Events(store, progress)
         spec = {"items": items, "backbone": model, "device": device, "output": str(tmp / "out")}
-        runner.run_worker(project.id, WORKER, spec, tmp, project_dir / "similarity.log", progress, events)
+        watch = _watch_download(store, workspace, model, cached)
+        try:
+            runner.run_worker(project.id, WORKER, spec, tmp, project_dir / "similarity.log", progress, events)
+        finally:
+            if watch is not None:
+                watch.stop()
         ids = [str(x) for x in read_json(tmp / "out" / "ids.json", [])]
         vectors = np.load(tmp / "out" / "vectors.npy")
         weights_cache.remember_model(workspace, model)
@@ -304,6 +310,33 @@ def run(
     finally:
         if tmp is not None:
             remove_tree(tmp)
+
+
+def _watch_download(
+    store: similarity.SimilarityStore, workspace: Path, model: str, cached: bool
+) -> WeightsWatch | None:
+    """Start telling how much of the weights is downloaded, when the model is not in the cache yet (#3229).
+
+    Args:
+        store: The similarity files of the project (``done`` and ``total`` are the bytes while the phase is
+            ``weights``).
+        workspace: The workspace folder (its weights cache is read).
+        model: The network that makes the embeddings.
+        cached: Whether its weights are already in the cache.
+
+    Returns:
+        The running watch, or None when nothing is downloaded.
+    """
+    if cached:
+        return None
+
+    def report(done: int, total: int) -> None:
+        if store.read().get("phase") == "weights":  # the first image read ends the download
+            store.update(done=done, total=total)
+
+    watch = WeightsWatch(weights_cache.cache_dir(workspace), embedding_models.get(model).size_mb, report)
+    watch.start()
+    return watch
 
 
 def _apply_grouping(

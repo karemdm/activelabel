@@ -72,6 +72,8 @@ const JOB_MESSAGE_SHAPES = [
  *  the training environment come as codes: `train_env_create`, and `train_env_install:<package>,<package>`. */
 export const jobMessage = (job) => {
   const m = String((job && job.message) || '');
+  const port = /^Starting the FiftyOne App on port (\d+)$/.exec(m);   // the port being tried (#3223)
+  if (port) return t('jobmsg.fiftyone_port', { port: port[1] });
   const install = /^train_env_install:(.+)$/.exec(m);
   if (install) return t('md.installing', { pkg: install[1].split(',').join(', ') });
   for (const [shape, key] of JOB_MESSAGE_SHAPES) {

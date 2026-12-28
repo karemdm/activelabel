@@ -12,7 +12,7 @@ from activelabel.annotate import credentials, edited
 from activelabel.annotate import session_flow as flow
 from activelabel.core.constants import DATASET_STEPS, PROGRESS_STEPS
 from activelabel.core.errors import CodedError
-from activelabel.fiftyone_bridge import sessions
+from activelabel.fiftyone_bridge import app, sessions
 from activelabel.jobs.jobs import Progress
 from activelabel.labels.tasks import Task
 from activelabel.sync.contract import ToolError, ToolSettings
@@ -142,18 +142,19 @@ def _send_job(
         project, state, progress.share(0, DATASET_STEPS, "Preparing the FiftyOne dataset")
     )
     progress.update(done=DATASET_STEPS + 5, message=f"Sending to {body.tool}")
-    result = flow.send_session(
-        state.store.dir(project.id),
-        project,
-        tool,
-        settings,
-        dataset,
-        tool_name=body.tool,
-        scope=body.scope,
-        image_ids=image_ids,
-        task=body.task if body.scope == "task" else None,
-        job=body.job if body.scope == "task" else None,
-    )
+    with app.port_notice(lambda port: progress.update(message=f"Starting the FiftyOne App on port {port}")):
+        result = flow.send_session(
+            state.store.dir(project.id),
+            project,
+            tool,
+            settings,
+            dataset,
+            tool_name=body.tool,
+            scope=body.scope,
+            image_ids=image_ids,
+            task=body.task if body.scope == "task" else None,
+            job=body.job if body.scope == "task" else None,
+        )
     progress.update(done=PROGRESS_STEPS)
     return result
 

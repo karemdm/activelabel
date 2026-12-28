@@ -249,3 +249,90 @@ def test_the_shown_dataset_is_named_only_while_a_working_session_exists(monkeypa
     ]:
         monkeypatch.setattr(app, "_session", session)
         assert app.has_session() is True and app.shown_dataset() == name
+
+
+def test_port_free_is_false_for_a_port_that_is_taken():
+    taken = socket.socket()
+    taken.bind(("127.0.0.1", 0))
+    try:
+        assert not app.port_free(taken.getsockname()[1])
+    finally:
+        taken.close()
+    assert app.port_free(free_port())
+
+
+def test_ports_that_cannot_be_bound_are_skipped_without_asking_fiftyone(tmp_path, project, monkeypatch):
+    """#3223: a port that answers nothing but cannot be taken used to cost FiftyOne's whole start-up wait."""
+    manifest = build(tmp_path, 1)
+    dataset = push.sync_dataset(project, manifest, None)
+    tried, told = [], []
+    monkeypatch.setattr(app, "_session", None)
+    monkeypatch.setattr(app, "_launched", set())
+    monkeypatch.setattr(app, "port_answers", lambda port: False)
+    monkeypatch.setattr(app, "port_free", lambda port: port == 5163)
+    monkeypatch.setattr(
+        app.fo, "launch_app", lambda target, port, remote: tried.append(port) or FakeSession(port)
+    )
+    with app.port_notice(told.append):
+        url = app.launch_app(dataset, None, port=5161)
+    assert tried == [5163] and told == [5163]
+    assert url.startswith("http://localhost:5163/")
+    app._session = None
+
+
+def test_no_free_port_fails_at_once_and_says_what_to_do(tmp_path, project, monkeypatch):
+    manifest = build(tmp_path, 1)
+    dataset = push.sync_dataset(project, manifest, None)
+    monkeypatch.setattr(app, "_session", None)
+    monkeypatch.setattr(app, "_launched", set())
+    monkeypatch.setattr(app, "port_answers", lambda port: False)
+    monkeypatch.setattr(app, "port_free", lambda port: False)
+    monkeypatch.setattr(app.fo, "launch_app", _boom)
+    with pytest.raises(OSError, match=r"No free port.*not available.*ACTIVELABEL_FIFTYONE_PORT"):
+        app.launch_app(dataset, None, port=5161)
+
+
+def test_the_ports_share_one_time_limit(tmp_path, project, monkeypatch):
+    """Each failing port waits for its own try, but together they never pass ``LAUNCH_TIMEOUT``."""
+    manifest = build(tmp_path, 1)
+    dataset = push.sync_dataset(project, manifest, None)
+    waited = []
+    monkeypatch.setattr(app, "_session", None)
+    monkeypatch.setattr(app, "_launched", set())
+    monkeypatch.setattr(app, "port_answers", lambda port: False)
+    monkeypatch.setattr(app, "port_free", lambda port: True)
+    monkeypatch.setattr(app, "LAUNCH_TIMEOUT", 0.3)
+
+    def slow_failure(seconds, action, what):
+        waited.append(seconds)
+        app.time.sleep(0.2)
+        raise OSError("port busy")
+
+    monkeypatch.setattr(app, "within", slow_failure)
+    with pytest.raises(OSError, match="No free port"):
+        app.launch_app(dataset, None, port=5161)
+    assert len(waited) == 2 and waited[1] < waited[0]  # the second try had only what was left
+
+
+class ServiceListenTimeout(Exception):
+    """Named as FiftyOne's, which the loop recognizes by name: its server never listened."""
+
+
+def test_a_server_that_never_listens_is_not_tried_on_every_port(tmp_path, project, monkeypatch):
+    """#3223: 11 ports at a minute each made 12 minutes; the second port would fail the same way."""
+    manifest = build(tmp_path, 1)
+    dataset = push.sync_dataset(project, manifest, None)
+    tried = []
+
+    def never_listens(target, port, remote):
+        tried.append(port)
+        raise ServiceListenTimeout("failed to bind")
+
+    monkeypatch.setattr(app, "_session", None)
+    monkeypatch.setattr(app, "_launched", set())
+    monkeypatch.setattr(app, "port_answers", lambda port: False)
+    monkeypatch.setattr(app, "port_free", lambda port: True)
+    monkeypatch.setattr(app.fo, "launch_app", never_listens)
+    with pytest.raises(OSError, match=r"did not start on port 5161.*ACTIVELABEL_FIFTYONE_PORT"):
+        app.launch_app(dataset, None, port=5161)
+    assert tried == [5161]

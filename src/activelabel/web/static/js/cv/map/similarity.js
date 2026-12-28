@@ -124,6 +124,10 @@ export function statusText(state) {
       const line = t('sim.embedding', { done: num(state.done || 0), total: num(state.total) });
       return left == null ? line : `${line} · ${t('sim.left', { time: durationText(left) })}`;
     }
+    if (state.phase === 'weights' && state.total) {   // the bytes of the download so far, against the size the model is known to have (#3229)
+      const pct = Math.min(99, Math.floor(((state.done || 0) / state.total) * 100));
+      return t('sim.weights_pct', { pct: num(pct), done: num(Math.round((state.done || 0) / 1e6)), total: num(Math.round(state.total / 1e6)) });
+    }
     return tr(`sim.phase.${state.phase || 'environment'}`, t('sim.phase.environment'));
   }
   if (state.status === 'failed') return t('sim.failed', { error: failureText(state) });
@@ -502,17 +506,20 @@ async function ready(block) {
 async function start(block, button) {
   if (alreadyRunning(block, button)) return;
   button.disabled = true;
+  let note = saying(button);
   try {
     const need = block.reqs || (await requirements(block));
     if (need && need.images < need.min_images) {
       toast(t('sim.too_few', { min: num(need.min_images), n: num(need.images) }), 'error', 6000);
       return;
     }
+    note.remove();   // the dialog is the answer now
     const choice = await computeDialog({
       models: (need && need.models) || [], devices: need && need.devices, model: model(block), device: block.device, mapModel: block.state.backbone,
       images: need ? need.images : 0, current: block.cluster, onModel: (key) => { block.picked = key; },
     });
     if (!choice) return;
+    note = saying(button);
     if (choice.model) block.picked = choice.model;
     block.device = choice.device;
     if (!(await ready(block))) return;
@@ -523,9 +530,20 @@ async function start(block, button) {
   } catch (err) {
     if (runningError(err)) load(block); else toastError(err);
   } finally {
+    note.remove();
     button.disabled = false;
     returnFocus(button, block.node.querySelector('#sim-recompute'), block.node.querySelector('#sim-compute'));
   }
+}
+/**
+ * Says "Starting…" beside the button at once, for the seconds the server takes to answer (#3229).
+ * @param {HTMLElement} button The button pressed.
+ * @returns {HTMLElement} The note (call `remove()` when the answer is there).
+ */
+function saying(button) {
+  const note = el('span', { class: 'muted sim-starting', role: 'status' }, t('sim.starting'));
+  button.after(note);
+  return note;
 }
 /**
  * Says the map is queued, until it is not (it runs, or ends) or the person goes to another step: the message must not

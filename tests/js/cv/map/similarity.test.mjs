@@ -36,6 +36,7 @@ setMessages({
   'sim.phase.environment': 'Preparing',
   'sim.phase.map': 'Building the map',
   'sim.phase.weights': 'Downloading the weights',
+  'sim.weights_pct': 'Weights {pct}% ({done} of {total} MB)', 'sim.starting': 'Starting…',
   'sim.failed': 'Failed: {error}', 'error.sim_test_code': 'Translated text',
   'sim.interrupted': 'closed',
   'sim.cancelled': 'Cancelled',
@@ -128,7 +129,9 @@ test('the status line follows the phase of the computation', () => {
   assert.equal(statusText({ status: 'failed', error: 'English text', error_code: 'sim_test_code', error_params: {} }), 'Failed: Translated text');
   assert.equal(statusText({ status: 'running', phase: 'embedding', done: 2, total: 9 }), 'Reading 2 of 9');
   assert.equal(statusText({ status: 'running', phase: 'map' }), 'Building the map');
-  assert.equal(statusText({ status: 'running', phase: 'weights', done: 0, total: 9 }), 'Downloading the weights');   // #1736: not 'Reading 0 of 9'
+  assert.equal(statusText({ status: 'running', phase: 'weights', done: 0, total: 0 }), 'Downloading the weights');   // #1736: not 'Reading 0 of 9'
+  assert.equal(statusText({ status: 'running', phase: 'weights', done: 4_500_000, total: 9_000_000 }), 'Weights 50% (5 of 9 MB)');   // the bytes, not images (#3229)
+  assert.equal(statusText({ status: 'running', phase: 'weights', done: 9_000_000, total: 9_000_000 }), 'Weights 99% (9 of 9 MB)');   // never 100% before the first image
   assert.equal(statusText({ status: 'running' }), 'Preparing');
   assert.equal(statusText({ status: 'failed', error: 'interrupted' }), 'Failed: closed');
   assert.equal(statusText({ status: 'cancelled' }), 'Cancelled');
@@ -692,4 +695,24 @@ test('#1629: a running map refuses another start with a message; a 409 from the 
     dialog.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
     await until(() => document.getElementById('toasts').textContent.includes('already being computed'));
   }, READY, {}, refuse);
+});
+
+test('#3229: "Starting…" shows beside the button from the confirmation until the server answers', async () => {
+  const block = similarityBlock({ projectId: 3 });
+  document.body.appendChild(block.node);
+  const dialog = await openCompute(block);
+  await withApi({ status: 'queued' }, async () => {
+    const answer = globalThis.fetch;
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    globalThis.fetch = async (url, opts) => { if (opts && opts.method === 'POST') await gate; return answer(url, opts); };
+    startBtn(dialog).click();
+    await until(() => !document.querySelector('dialog'));
+    await tick();
+    assert.equal(block.node.querySelector('.sim-starting')?.textContent, 'Starting…');
+    assert.equal(block.node.querySelector('#sim-compute').disabled, true);
+    release();
+    await until(() => !block.node.querySelector('.sim-starting'));
+  });
+  block.node.remove();
 });
