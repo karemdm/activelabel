@@ -488,6 +488,10 @@ test('#3144: rejecting the whole queue in one step says what was done, empties t
   const screen = await initReview();
   await settle();
   assert.match(root.querySelector('.annot-meta').textContent, /\.png/);
+  assert.match(root.querySelector('.review-below').textContent, /under 0\.40 \(1\)/, '#3202: the start never takes the whole queue');
+  const slider = /** @type {HTMLInputElement} */ (root.querySelector('.review-slider'));
+  slider.value = '0.8';
+  slider.dispatchEvent(new window.Event('input'));
   root.querySelector('.review-below').click();
   await settle();
   document.querySelector('dialog[open]').close('ok');

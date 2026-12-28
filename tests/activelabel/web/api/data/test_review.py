@@ -4,6 +4,7 @@ import pytest
 from api_client import make_client, upload
 from sample_images import make_image
 
+from activelabel.preannotate import run as preannotate
 from activelabel.training.models.store import ModelStore
 from activelabel.web.api.data import labels as labels_api
 
@@ -137,6 +138,24 @@ def test_the_queue_says_the_confidence_each_model_suggested(tmp_path):
     assert client.get("/api/projects/1/review").json()["suggested"] == {
         "m1": 0.61
     }  # m3 has no image in the queue
+
+
+def test_the_queue_starts_from_the_confidence_of_the_newest_pre_annotation(tmp_path):
+    """#3202: the run's confidence comes before the validation's, the newest run of a model wins."""
+    client, state, ids = setup(tmp_path)
+    put(client, ids[0], [guess("cat", 0.3, "m1")])
+    put(client, ids[1], [guess("dog", 0.4, "m2")])
+    store = ModelStore(state.store.dir(1))
+    for number in (1, 2):
+        folder = store.path(number)
+        folder.mkdir(parents=True)
+        card = {"number": number, "model": "x", "source": "own", "suggested_threshold": 0.6}
+        (folder / "model.json").write_text(json.dumps(card), encoding="utf-8")
+    runs = preannotate.PreannotationStore(state.store.dir(1))
+    runs.create(model=1, threshold=0.2)
+    runs.create(model=1, threshold=0.05)
+    runs.create(model=2, threshold=None)  # a regression model has none: the validation's stays
+    assert client.get("/api/projects/1/review").json()["suggested"] == {"m1": 0.05, "m2": 0.6}
 
 
 def test_the_queue_says_where_the_suggestions_of_each_model_come_from(tmp_path):

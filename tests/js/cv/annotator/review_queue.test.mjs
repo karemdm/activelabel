@@ -101,6 +101,15 @@ test('#1807: the threshold starts from the confidence the models suggested, else
   assert.equal(q.suggestedThreshold({ m1: 0.5 }, 'm9'), q.DEFAULT_THRESHOLD);
   assert.equal(q.suggestedThreshold(undefined, ''), q.DEFAULT_THRESHOLD);
   assert.equal(q.suggestedThreshold({ m1: 7 }, ''), q.DEFAULT_THRESHOLD, 'a value that is not a score is left out');
+  // #3202: the start never goes above the best score of the model, and with every model it is the lowest start
+  const table = q.scoreTable([['m1', 'cat', 38, 2], ['m1', 'dog', 12, 5], ['m2', 'cat', 90, 1]]);
+  assert.equal(q.topScore(table, 'm1'), 0.38);
+  assert.equal(q.topScore(table, ''), 0.9);
+  assert.equal(q.topScore(q.scoreTable([]), ''), null);
+  assert.equal(q.startThreshold({}, 'm1', ['m1', 'm2'], table), 0.38, 'no start known: the default, kept under the best score');
+  assert.equal(q.startThreshold({ m1: 0.1, m2: 0.5 }, '', ['m1', 'm2'], table), 0.1);
+  assert.equal(q.startThreshold({ m2: 0.5 }, '', ['m1', 'm2'], table), 0.38, 'a model without a start still keeps its suggestions');
+  assert.equal(q.startThreshold({}, '', [], q.scoreTable([])), q.DEFAULT_THRESHOLD);
 });
 
 test('#1807: the predictions under the threshold are counted like the ones above, with the same model and class choices', () => {

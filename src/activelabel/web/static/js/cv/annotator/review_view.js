@@ -95,7 +95,7 @@ function choice(label, allText, names, onchange, text = (/** @type {string} */ n
  *   setLoaded: (loaded: number, total: number) => void}} The filters (`element`), the strip over the image and their
  *   updates (`setImage`: the suggestions still waiting on the image now);
  *   (`setCounts`: predictions at or above the threshold and under it, for the texts and the buttons, which also ends `setBusy`: the batch button that was pressed says "Working…" while the server counts and writes; `setSuggested`: says
- *   the threshold is the one the model's validation suggested, and once said keeps its room when turned off; `setWarning`: the warning about a poor model, '' for none;
+ *   the threshold is where the pre-annotation started (#3202), and once said keeps its room when turned off; `setWarning`: the warning about a poor model, '' for none;
  *   `setModels`: the models of a new queue and their origins, keeping the one chosen when it is still there and returning the choice now; `setLoaded`: images of the queue read of all, said until
  *   they are all read).
  */

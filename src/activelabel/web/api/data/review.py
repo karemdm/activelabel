@@ -9,6 +9,7 @@ from fastapi import APIRouter, Query
 from activelabel.annotations import review
 from activelabel.labels.model import is_preannotation, load_annotations_readonly
 from activelabel.preannotate import options as preannotate_options
+from activelabel.preannotate import run as preannotate
 from activelabel.training.catalog.registry import get_model
 from activelabel.training.models.store import ModelStore
 from activelabel.web.core.api_common import STATE
@@ -37,7 +38,10 @@ def _scope(task: int | None, job: int | None, round: int | None = None, ids: str
 
 
 def _suggested(state: AppState, project_id: int, models: list[str]) -> dict[str, float]:
-    """The confidence the validation of each saved model suggested.
+    """Where the threshold of the screen starts for each model of the queue (#3202).
+
+    The confidence its newest pre-annotation used comes first: the review then starts with every suggestion
+    that run wrote. A model with no run kept falls back to the confidence its validation suggested (#1807).
 
     Args:
         state: the shared state of the application.
@@ -45,13 +49,20 @@ def _suggested(state: AppState, project_id: int, models: list[str]) -> dict[str,
         models: the names of the models of the queue (``m3``).
 
     Returns:
-        ``{model: confidence}`` for the models of the queue whose card has a suggestion.
+        ``{model: confidence}`` for the models of the queue with a run or a suggestion.
     """
+    project_dir = state.store.dir(project_id)
     out: dict[str, float] = {}
-    for card in ModelStore(state.store.dir(project_id)).list():
+    runs = preannotate.PreannotationStore(project_dir).list()  # newest first: the newest run of a model wins
+    for run in runs:
+        name = f"m{run.get('model')}"
+        used = run.get("threshold")
+        if name in models and name not in out and isinstance(used, (int, float)) and 0 <= used <= 1:
+            out[name] = float(used)
+    for card in ModelStore(project_dir).list():
         name = f"m{card['number']}"
         value = preannotate_options.suggested_confidence(card)
-        if name in models and value is not None:
+        if name in models and name not in out and value is not None:
             out[name] = value
     return out
 
@@ -117,10 +128,11 @@ def get_review(
         name, width, height, pending}`` in the order of the scope (``pending``: the predictions that
         wait), ``total`` the images of the whole queue, ``models`` the models that made their
         predictions and ``scores`` the :func:`activelabel.annotations.review.score_summary` of the
-        whole queue (both empty after the first page), ``suggested`` the confidence each of those
-        models got in its validation (#1807: where the threshold of the screen starts; a model
-        without one is left out), ``origins`` the network and dataset version of each of those
-        models (:func:`_origins`), ``classes`` those of the project, ``task`` the project type.
+        whole queue (both empty after the first page), ``suggested`` where the threshold of the
+        screen starts for each of those models: the confidence of its newest pre-annotation, else the
+        one its validation suggested (:func:`_suggested`; a model with neither is left out),
+        ``origins`` the network and dataset version of each of those models (:func:`_origins`),
+        ``classes`` those of the project, ``task`` the project type.
     """
     project = state.project(project_id)
     scoped = filtered_ids(state, project_id, _scope(task, job, round, ids))
