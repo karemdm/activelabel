@@ -90,6 +90,14 @@ class _Loader:
         return [self.torch.randn(batch_size, 3)]
 
 
+class _Images(_Loader):
+    """Gives one random batch of small RGB images."""
+
+    def __call__(self, batch_size):
+        self.sizes.append(batch_size)
+        return [self.torch.randn(batch_size, 3, 32, 32)]
+
+
 def _loss(model, batch):
     return model(batch).sum()
 
@@ -136,6 +144,16 @@ def test_probe_leaves_weights_statistics_and_gradients_as_they_were(options, sch
     assert loader_of.sizes == [4]
     assert all(torch.equal(before[k], v) for k, v in model.state_dict().items())
     assert all(p.grad is None for p in model.parameters())
+
+
+def test_probe_puts_back_a_network_that_checks_the_version_of_its_layers(options, scheduling, torch):
+    """MNASNet loads weights only with the versions of its layers (``_metadata``): the probe keeps them."""
+    torchvision = pytest.importorskip("torchvision")
+    model = torchvision.models.mnasnet0_5(num_classes=2)
+    optimizer = torch.optim.SGD(model.parameters(), lr=0.1)
+    before = {k: v.clone() for k, v in model.state_dict().items()}
+    options.probe(2, model, _Images(torch), _loss, scheduling.Precision(False), optimizer)
+    assert all(torch.equal(before[k], v) for k, v in model.state_dict().items())
 
 
 def test_deterministic_mode_is_switched_on_and_off(options, torch, monkeypatch):

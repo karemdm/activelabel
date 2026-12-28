@@ -43,6 +43,7 @@ Standalone like the workers: it runs in the training environment, which has no A
 
 from __future__ import annotations
 
+import copy
 import os
 import platform
 import random
@@ -213,7 +214,9 @@ def probe(batch: int, model: Any, loader_of: Any, loss_of: Any, precision: Preci
         precision: the mixed precision of the training.
         optimizer: the optimizer (its gradients are cleared).
     """
-    saved = {k: v.detach().clone() for k, v in model.state_dict().items()}
+    # a deep copy keeps the versions of the layers (``_metadata``) with the tensors: MNASNet refuses to load
+    # weights without them
+    saved = copy.deepcopy(model.state_dict())
     model.train()
     try:
         first = next(iter(loader_of(batch_size=batch)))
