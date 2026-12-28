@@ -246,6 +246,7 @@ dialog.new-run-dialog { height: min(46rem, 92vh); }   /* the form and its review
 .tr-chart { margin: 0; padding: var(--space-3); border: 1px solid var(--border-default); border-radius: var(--radius-lg); min-width: 0; }
 .tr-chart figcaption { margin-bottom: var(--space-1); }
 .tr-svg { display: block; width: 100%; height: auto; }
+.tr-charts .tr-svg { max-height: 250px; }   /* an odd last chart takes the row: its drawing keeps the height (and the text size) of the others, centred */
 .tr-grid { stroke: var(--border-default); stroke-width: 1; }
 .tr-axis { fill: var(--text-secondary); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
 /* curves: train solid in the accent, validation dashed and neutral, best epoch a dotted neutral rule */
