@@ -72,6 +72,23 @@ test('#1418: a late original of a previous image is ignored, and a failure is re
   assert.equal(failed, 1);
 });
 
+test('#3167: until the thumbnail or the original is drawn the canvas waits, its shapes hidden, and a failure ends the wait', () => {
+  const canvas = make({ onFail: () => {} });
+  canvas.show(IMAGE);
+  assert.equal(canvas.element.classList.contains('is-waiting'), true);
+  assert.equal(canvas.element.getAttribute('aria-busy'), 'true');
+  canvas.element.querySelector('img').dispatchEvent(new window.Event('load'));   // the thumbnail is drawn
+  assert.equal(canvas.element.classList.contains('is-waiting'), false);
+  assert.equal(canvas.element.hasAttribute('aria-busy'), false);
+  canvas.show({ ...IMAGE, src: 'q.jpg' });
+  assert.equal(canvas.element.classList.contains('is-waiting'), true);
+  images.at(-1).listeners.error();
+  assert.equal(canvas.element.classList.contains('is-waiting'), false, 'a broken image never leaves the spinner turning');
+  canvas.show(IMAGE);
+  canvas.clear();
+  assert.equal(canvas.element.classList.contains('is-waiting'), false);
+});
+
 test('#1418: the wheel zooms towards the pointer, tells the caller and stops the page from scrolling', () => {
   const zooms = [];
   const canvas = make({ onZoom: (z) => zooms.push(z) });
