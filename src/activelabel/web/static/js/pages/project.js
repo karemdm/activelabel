@@ -340,7 +340,7 @@ function renderHeader(view) {
       el('h1', { title: view.ctx.tab === OVERVIEW ? p.description || null : null, translate: view.ctx.tab === OVERVIEW ? 'no' : null }, view.ctx.tab === OVERVIEW ? p.name : t(`step.${view.ctx.tab}`)),
       taskBadge(p.task, segModeOf(p)),
       view.ctx.links.length ? view.ctx.links.map(linkBadge) : originBadge(p.origin),
-      projectSummary(p) ? el('span', { class: 'step-summary', 'data-testid': 'project-summary' }, projectSummary(p)) : null,
+      projectSummary(p) ? el('span', { class: 'step-summary', 'data-testid': 'project-summary', title: projectSummary(p) }, projectSummary(p)) : null,
       el('div', { class: 'step-primary' })),
     /* edits made in the FiftyOne App that are not in the project yet (#700): the line leads to the session */
     editedNotice(view.ctx.fiftyoneEdited, { id: 'head-edited', onReview: () => showEdited(view) }),

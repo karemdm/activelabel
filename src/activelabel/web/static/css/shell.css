@@ -283,3 +283,6 @@ button.link-btn:hover { background: var(--accent-soft); }
 .page p { max-width: var(--measure); }   /* a line of text never runs across a wide screen (#2080) */
 .page-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; margin-bottom: var(--space-4); }
 .page-head h1 { margin: 0; }
+/* the title block takes the room that is left and shrinks, so a long description never pushes the action to a line of its own (#3222) */
+.page-head > :first-child { flex: 1 1 24rem; min-width: 0; }
+.page-head > :last-child:not(:first-child) { flex: none; }
