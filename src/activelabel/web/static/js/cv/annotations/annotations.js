@@ -4,7 +4,7 @@
 import { annotateTabBlock } from './annotate_tab.js';
 import { valueLabel } from './attributes.js';
 import { boxMasksBlock } from './box_masks.js';
-import { classBars } from './class_bars.js';
+import { CLASS_GOAL, classBars, classesUnderGoal } from './class_bars.js';
 import { taskName } from '../common/names.js';
 import { nextImagesBlock } from './next_images.js';
 import { preannotateBlock } from './preannotate.js';
@@ -528,11 +528,28 @@ async function loadGt(view) {
     el('dl', { class: 'stat-tiles' },
       tile(t('ann.tile_images'), images + emptyImages), tile(t('ann.tile_labels'), labels), tile(t('ann.tile_classes'), classes.length),
       waitingReview ? tile(t('ann.tile_review'), waitingReview, ' is-attention', review) : null),
+    goalLine(view, data),
     emptyImages ? el('p', { class: 'muted', id: 'ann-no-objects' }, tn('ann.images_no_objects', emptyImages)) : null,   /* the annotated images count as the header and the Overview do (#3015) */
     waitingNote,
     classes.length ? classBars(classes, t('ann.classes_title'), (name) => classColour(view.ctx.project, name).color) : el('span'),
     attributeBars(view, data.attribute_counts || {}),
     waitingReview ? null : nextStep(t('step.datasets'), () => view.page.showTab('datasets', true)));
+}
+/**
+ * The line of the classes with fewer images than the goal, with the link that shows their images (#3224).
+ * @param {AnnotationsView} view
+ * @param {*} data The summary the server answers (`images_per_class`).
+ * @returns {HTMLElement|null} The line, or null in a regression project (no classes) and when every class reached the goal.
+ */
+function goalLine(view, data) {
+  const project = view.ctx.project;
+  if (!project || can(project, 'numeric_targets')) return null;
+  const under = classesUnderGoal(project.classes || [], data.images_per_class || {});
+  if (!under.length) return null;
+  const show = () => { view.ctx.panels.images.showClasses(under); view.page.showTab('images', true); };
+  return el('p', { class: 'report-line', id: 'ann-goal-line' }, icon('info'),
+    tn('ann.goal_under', under.length, { goal: CLASS_GOAL }), ' ',
+    el('button', { type: 'button', class: 'link-btn', 'data-act': 'goal-show', onclick: show }, t('ann.goal_show')));
 }
 /**
  * how many labels have each value of each label attribute (#702), with the class bars' look

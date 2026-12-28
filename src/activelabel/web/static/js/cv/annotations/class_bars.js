@@ -3,6 +3,8 @@
 import { el, fill } from '../../shell/dom.js';
 import { num, t } from '../../shell/i18n.js';
 
+/** The images each class should have at least (the goal of Continuous Learning, #3224). */
+export const CLASS_GOAL = 10;
 const BARS_SHOWN = 8;
 const BARS_SEARCH_FROM = 12;
 
@@ -55,4 +57,15 @@ function drawBars(bars) {
     found.length ? null : el('li', { class: 'muted' }, t('ann.no_classes')));
   bars.more.hidden = !!bars.query || bars.classes.length <= BARS_SHOWN;
   bars.more.textContent = bars.all ? t('ann.show_less') : t('ann.show_all', { n: num(bars.classes.length) });
+}
+
+/**
+ * The classes with fewer images than the goal (a class without images counts 0).
+ * @param {string[]} classes The classes of the project.
+ * @param {Object<string, number>} imagesPerClass How many images have each class.
+ * @param {number} [goal] The images wanted per class.
+ * @returns {string[]} The classes under the goal, in the order of the project.
+ */
+export function classesUnderGoal(classes, imagesPerClass, goal = CLASS_GOAL) {
+  return classes.filter((name) => (imagesPerClass[name] || 0) < goal);
 }

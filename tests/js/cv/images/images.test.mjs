@@ -817,3 +817,34 @@ test('#1677: coming back to the gallery reads the grid again only when the count
     globalThis.fetch = real;
   }
 });
+
+test('#3224: the classes under the goal filter the gallery by class, also when the step opens for the first time', async () => {
+  const { page, selected } = makePage(true);
+  page.tabsView = (id, label, tabs) => {
+    const node = document.createElement('div');
+    for (const tab of tabs) node.append(...tab.nodes);
+    return { node, remembered: true, select: (tab) => selected.push(tab), setCount: () => {}, current: () => 'gallery' };
+  };
+  const panel = imagesPanel(page);
+  document.body.appendChild(panel.node);
+  const asked = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    asked.push(url);
+    const body = url.includes('/tasks') ? { tasks: [] } : { total: 0, items: [] };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  try {
+    panel.showClasses(['dog', 'bus']);   // before the first mount: the mount must not drop them
+    panel.mount();
+    await settle();
+    assert.ok(asked.some((u) => u.includes('/images?') && u.includes('classes=dog%2Cbus')), asked.join('\n'));
+    asked.length = 0;
+    panel.showClasses(['cat']);   // already mounted: reloads at once
+    await settle();
+    assert.ok(asked.some((u) => u.includes('/images?') && u.includes('classes=cat') && !u.includes('dog')));
+  } finally {
+    globalThis.fetch = real;
+    panel.node.remove();
+  }
+});
