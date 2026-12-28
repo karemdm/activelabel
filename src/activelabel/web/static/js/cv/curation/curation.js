@@ -393,7 +393,7 @@ function draw(state) {
   drawTabs(state);
   drawToolbar(state);
   state.limitsPanel.hidden = !(analyzed(state) && state.summary.thresholds);
-  state.chipsBox.hidden = !analyzed(state) || state.view !== 'active';
+  state.chipsBox.hidden = state.view !== 'active';   // before the analysis the checks show "Not run" (#3319)
   state.tagFilter.hide(state.view !== 'active');
 }
 /**
@@ -416,9 +416,9 @@ function drawNotice(state) {
     fill(state.noticeBox, measuredLine(totals.measured || 0, totals.active || 0), clean);
   } else {
     /* one line, only in the Problems tab (#1399) */
-    /* FiftyOne works without the analysis: it sits beside Analyze, not alone on a line of its own (#2636) */
+    /* FiftyOne opens after the analysis (#3319): before it there is nothing of the curation to look at there */
     fill(state.noticeBox, el('div', { class: 'callout cur-callout-line' }, icon('info'), el('strong', null, t('cur.not_analyzed')),
-      el('span', { class: 'cur-callout-actions' }, state.openFoBtn, analyzeBtn(state, false))));
+      el('span', { class: 'cur-callout-actions' }, analyzeBtn(state, false))));
   }
 }
 /* the actions of the step, at the top right (#336, #2086): "Exclude suggested" is the one primary while nothing is selected
@@ -491,13 +491,16 @@ function chipHelp(key) {
 function drawChips(state) {
   const totals = (state.summary && state.summary.totals) || {};
   const counts = (state.summary && state.summary.counts) || {};
+  if (!analyzed(state)) { drawPendingChecks(state); return; }
   const current = chosenChip(state);
+  const all = Math.max(1, totals.active || 0);
+  /* a card per check, as the checks of the Continuous Learning (#3319): the count, the name and its share of the images */
   const mk = (key, label, n, help, enabled = true) =>
     el('button', {
-      type: 'button', role: 'radio', class: `chip-btn${current === key ? ' active' : ''}`, 'aria-checked': current === key ? 'true' : 'false',
+      type: 'button', role: 'radio', class: `chip-btn cur-check${current === key ? ' active' : ''}${n ? '' : ' is-empty'}`, 'aria-checked': current === key ? 'true' : 'false',
       tabindex: current === key ? '0' : '-1', title: help || null, 'data-issue': key, 'data-act': key, disabled: !enabled,
       onclick: () => choose(state, key),
-    }, el('span', null, label), el('span', { class: 'count' }, num(n)));
+    }, el('span', { class: 'cur-check-name' }, label), el('span', { class: 'count' }, num(n)), findLine(help), shareBar(Math.min(100, Math.round((100 * n) / all))));
   const flagged = flaggedCount(state);
   redraw(state.chipsBox,
     mk('', t('cur.all'), totals.active || 0, t('cur.all.help')),
@@ -505,6 +508,35 @@ function drawChips(state) {
     ...problemChips(state.summary, current).map((c) => mk(c.key, chipName(c.key, c.info), c.count, chipHelp(c.key), chipEnabled(c, current === c.key))));
   state.sections.setCount('problems', flaggedCount(state) || null);
   state.sections.setCount('labelcheck', counts.suspicious_annotations || null);   // the label check has its own tab
+}
+/**
+ * What a check looks for, under its name (two lines at most; the tooltip keeps the whole text).
+ * @param {string|null} help The help of the check.
+ * @returns {HTMLElement|null} The line, or null without a help.
+ */
+function findLine(help) {
+  return help ? el('span', { class: 'cur-check-find' }, help) : null;
+}
+/**
+ * The bar of a check: the share of the images it found.
+ * @param {number|null} share The percent, or null before the check ran (no bar: an empty track reads "none found").
+ * @returns {HTMLElement} The bar.
+ */
+function shareBar(share) {
+  return el('span', { class: `cur-check-bar${share == null ? ' is-unknown' : ''}`, 'aria-hidden': 'true' },
+    el('span', { style: `inline-size:${share || 0}%` }));
+}
+/**
+ * The checks before the analysis (#3319): every check the analysis runs, each "Not run" until it counts, so the
+ * person sees what will be looked for before pressing Analyze, as in the Continuous Learning.
+ * @param {CurationState} state The step.
+ */
+function drawPendingChecks(state) {
+  redraw(state.chipsBox, ...problemChips(null, '').map((c) => el('button', {
+    type: 'button', role: 'radio', class: 'chip-btn cur-check is-pending', 'aria-checked': 'false', tabindex: '-1', disabled: true,
+    title: chipHelp(c.key), 'data-issue': c.key,
+  }, el('span', { class: 'cur-check-name' }, chipName(c.key, c.info)), el('span', { class: 'count' }, t('cur.not_run')), findLine(chipHelp(c.key)), shareBar(null))));
+  state.sections.setCount('problems', null);
 }
 /**
  * Shows the images of one issue (or the low-quality ones) and updates chips, groups and toolbar.
