@@ -226,7 +226,8 @@ def run(
     """Body of the job: embeddings in the training environment, then the map, then FiftyOne.
 
     The outcome is written to ``similarity.json``: ``done`` with the map, ``cancelled``, or ``failed`` with a
-    readable ``error``; a previous map is kept until a new one is ready.
+    readable ``error``; a previous map is kept until a new one is ready. The new map is saved before FiftyOne
+    gets it (phase ``fiftyone``): the person can already use it while it is published (#3399).
 
     Args:
         runner: The training runner (environment, temporary folders, worker processes).
@@ -285,20 +286,21 @@ def run(
             clustering = _apply_grouping(result, ids, vectors, grouping)
         store.save_vectors(ids, vectors, model)
         progress.check()
-        store.update(phase="fiftyone")
-        fiftyone_error = _publish(project, manifest, project_dir, result)
+        # The map is saved (and its near duplicates flagged) before FiftyOne gets it: the publication takes a
+        # while and the interface already shows the new map and draws on it (#3399).
         store.update(
             **result,
             points_version=uuid.uuid4().hex,
             backbone=model,
             unreadable=events.unreadable + missing,  # else the new map would be "outdated" at once
-            fiftyone_error=fiftyone_error,
+            fiftyone_error="",
             clustering=clustering,  # a regrouping of the previous map no longer applies
             grouping=similarity.grouping_entry(**grouping) if grouping else similarity.grouping_entry(),
         )
-        refresh_duplicates(
-            manifest
-        )  # before "done": whoever reads the map then reads its near duplicates (#1737)
+        # before "done": whoever reads the map then reads its near duplicates (#1737)
+        refresh_duplicates(manifest)
+        store.update(phase="fiftyone")
+        store.update(fiftyone_error=_publish(project, manifest, project_dir, result))
         store.update(status=DONE, finished=now(), phase="")
     except Cancelled:
         store.update(status=CANCELLED, finished=now(), phase="")

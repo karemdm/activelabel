@@ -385,3 +385,17 @@ def test_the_queue_shows_no_count_while_the_map_is_built(setup, monkeypatch):
     similarity_job.start(runner, state.project(1), state.store.dir(1))
     assert wait_for(finished(state))["status"] == "done"
     assert seen == [(0, 0)]
+
+
+def test_the_new_map_is_saved_before_fiftyone_gets_it(setup, monkeypatch):
+    """#3399: while the map is published the saved state already holds the new map (and its groups)."""
+    client, state, runner, _ = setup
+    seen = []
+    store = similarity.SimilarityStore(state.store.dir(1))
+    monkeypatch.setattr(similarity_job, "_publish", lambda *args: seen.append(store.read()) or "")
+    similarity_job.start(runner, state.project(1), state.store.dir(1))
+    assert wait_for(finished(state))["status"] == "done"
+    (during,) = seen
+    assert (during["status"], during["phase"]) == ("running", "fiftyone")
+    assert len(during["points"]["ids"]) == 9 and during["groups"]
+    assert during["backbone"] == embedding_models.DEFAULT
