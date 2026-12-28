@@ -295,9 +295,7 @@ def _ranked(
     if query.facets:
         counted = filters.facets(wanted, facts, (r.id for r in records), state.project(project_id).classes)
         reviewed = curation_record.load_reviewed(project_dir)
-        flagged = (
-            r for r in records if curation_record.has_problem(curation_record.open_issues(r, reviewed))
-        )
+        flagged = (r for r in records if curation_record.has_open_problem(r, reviewed))
         counted["issue"] = {"any": sum(1 for r in flagged if filters.keeps(wanted, facts[r.id]))}  # #2516
         counted["scope"] = scope.scope_sizes(
             project_dir, (r.id for r in unscoped if filters.keeps(wanted, facts[r.id]))

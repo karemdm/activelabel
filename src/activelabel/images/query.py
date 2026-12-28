@@ -69,7 +69,7 @@ def flagged(
     if issue == KEPT:  # the images a person kept as they are, with the problems they were kept with (#2939)
         records = [r for r in records if len(curation_record.open_issues(r, left)) < len(r.issues)]
     elif issue == "any":  # a problem: the informative checks alone do not count (#1735)
-        records = [r for r in records if curation_record.has_problem(curation_record.open_issues(r, left))]
+        records = [r for r in records if curation_record.has_open_problem(r, left)]
     elif issue:  # one flag, or several separated by commas: any of them (the dark-or-bright tile, #865)
         wanted_issues = set(issue.split(","))
         records = [r for r in records if wanted_issues.intersection(curation_record.open_issues(r, left))]

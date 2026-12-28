@@ -213,3 +213,12 @@ def test_a_class_and_a_size_must_be_on_the_same_box():
     anything = facets(ImageFilter(size=frozenset({"small"})), facts, facts, ["car", "person"])
     assert anything["size"] == {"tiny": 1, "small": 3, "medium": 1, "large": 1}  # no class: every box
     assert keeps(ImageFilter(size=frozenset({"small"})), facts["small_person"])
+
+
+def test_with_tags_keeps_the_facts_of_images_without_tags():
+    """#3140: only the tagged images get new facts; a stale tag is cleared; the input is not changed."""
+    plain, stale = Facts(1), Facts(2, tags=frozenset({"old"}))
+    facts = {"a": plain, "b": Facts(3), "c": stale}
+    out = filters.with_tags(facts, {"b": ["night"], "x": ["lost"], "a": []})
+    assert out["a"] is plain and out["b"].tags == frozenset({"night"}) and out["c"].tags == frozenset()
+    assert set(out) == {"a", "b", "c"} and facts["c"] is stale

@@ -334,6 +334,22 @@ def open_issues(record: ImageRecord, reviewed: Mapping[str, list[str]]) -> list[
     return [i for i in record.issues if not kept or i in INFORMATIVE or i not in kept]
 
 
+def has_open_problem(record: ImageRecord, reviewed: Mapping[str, list[str]]) -> bool:
+    """``has_problem(open_issues(record, reviewed))`` without building the list (it runs once per image).
+
+    Args:
+        record: the image.
+        reviewed: the kept images (:func:`load_reviewed`).
+
+    Returns:
+        True when an issue of the image is a problem a person did not keep.
+    """
+    if not record.issues:
+        return False
+    kept = reviewed.get(record.id)
+    return any(i not in INFORMATIVE and (not kept or i not in kept) for i in record.issues)
+
+
 def duplicate_group_of(duplicate_of: Mapping[str, str], image_id: str) -> set[str]:
     """The images of the duplicate group that ``image_id`` belongs to (the kept one included).
 

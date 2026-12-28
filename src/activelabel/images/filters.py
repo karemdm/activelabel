@@ -288,9 +288,18 @@ def with_tags(facts: Mapping[str, Facts], tags: Mapping[str, Sequence[str]]) -> 
         tags: Tags by image id (:func:`activelabel.images.tags.load_tags`).
 
     Returns:
-        New facts for the same images, each with its ``tags``.
+        New facts for the same images, each with its ``tags`` (an image without tags keeps its facts: copying
+        every one cost about half a second per list of 20,000 images, #3140).
     """
-    return {i: replace(f, tags=frozenset(tags.get(i, ()))) for i, f in facts.items()}
+    out = dict(facts)
+    for image_id, found in tags.items():
+        fact = out.get(image_id)
+        if fact is not None and found:
+            out[image_id] = replace(fact, tags=frozenset(found))
+    for image_id, fact in facts.items():
+        if fact.tags and not tags.get(image_id):
+            out[image_id] = replace(fact, tags=frozenset())
+    return out
 
 
 def _objects_keep(flt: ImageFilter, facts: Facts) -> bool:
