@@ -366,7 +366,9 @@ function formBlock(block) {
   /* the images a run would skip (already analyzed with these settings) are not counted on the button (#3141) */
   const skipped = !seen && Number.isInteger(block.seen.left) && block.seen.left > 0 && block.seen.left < n ? n - block.seen.left : 0;
   const count = n - skipped;
-  const go = el('button', { type: 'button', class: 'btn primary', id: 'pre-start', disabled: !n || !!running || !!blocked || seen, 'aria-describedby': (!n || seen) && !running ? 'pre-start-hint' : blocked ? 'pre-set-problem' : null, onclick: (e) => start(block, e.currentTarget) }, icon('wand', 16), tn('pre.start', count));
+  /* after a stop, the same settings go on with the images the stopped run did not reach (#3338) */
+  const stopped = !running ? stoppedRun(block) : null;
+  const go = el('button', { type: 'button', class: 'btn primary', id: 'pre-start', disabled: !n || !!running || !!blocked || seen, 'aria-describedby': (!n || seen) && !running ? 'pre-start-hint' : blocked ? 'pre-set-problem' : null, onclick: (e) => start(block, e.currentTarget) }, icon('wand', 16), tn(stopped && skipped ? 'pre.continue' : 'pre.start', count));
   return el('section', { class: 'pre-section', 'aria-labelledby': 'pre-h-form' },
     el('h3', { id: 'pre-h-form' }, t('pre.form_title')),
     el('p', { class: 'muted' }, t(tk(block, 'pre.form_intro'))),
@@ -388,7 +390,25 @@ function formBlock(block) {
           ...(block.devices || ['auto', 'cpu']).map((d) => el('option', { value: d, selected: d === block.form.device }, deviceName(d)))),
         hasGpu(block.devices) ? el('p', { class: 'hint', id: 'pre-device-hint' }, t('pre.device_help')) : null)),
     model ? settingsBlock(block, model) : null,
-    el('div', { class: 'pre-actions' }, go, ...(running ? [liveLine(block, running)] : [lastOutcome(block), skipped ? el('p', { class: 'hint', id: 'pre-skipped-hint' }, tn('pre.start_skipped', skipped)) : null, n && !seen ? null : el('p', { class: 'hint', id: 'pre-start-hint' }, t(n ? 'error.preannotation_already_done' : 'pre.start_none'))])));
+    el('div', { class: 'pre-actions' }, go, ...(running ? [liveLine(block, running)] : [lastOutcome(block), skipped ? el('p', { class: 'hint', id: 'pre-skipped-hint' }, tn('pre.start_skipped', skipped)) : null, n && !seen ? null : el('p', { class: 'hint', id: 'pre-start-hint' }, startHint(n, stopped))])));
+}
+/** The newest run, when it was stopped before the end and the form would go on where it stopped.
+ *  @param {PreannotateState} block
+ *  @returns {*} The run, or null. */
+function stoppedRun(block) {
+  const r = (block.data.runs || [])[0];
+  return r && r.status === 'cancelled' ? r : null;
+}
+/** Why the start button is off: nothing to pre-annotate, or every image was already looked at with these settings;
+ *  after a stop, how far the stopped run went and how many images got a suggestion (#3338).
+ *  @param {number} n The images of the choice.
+ *  @param {*} stopped The run stopped last, or null.
+ *  @returns {string} The words. */
+function startHint(n, stopped) {
+  if (!n) return t('pre.start_none');
+  if (!stopped) return t('error.preannotation_already_done');
+  const c = stopped.counts || {};
+  return tn('pre.start_stopped_done', n, { run: num(stopped.number), reached: tn('pre.kept_images', (c.images || 0) + (c.empty || 0)), found: num(c.images || 0) });
 }
 /** the settings a run used, in one line, and a way to fill the form with them
  *  @param {PreannotateState} block
