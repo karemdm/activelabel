@@ -148,7 +148,7 @@ test('the review leads to the annotator in review mode, and the rounds show the 
   const review = made.node.querySelector('#al-review');
   assert.equal(review.tagName, 'A');
   assert.equal(review.textContent, 'Review suggestions', '#3269: one name for the review, the one of Pre-annotate');
-  assert.match(review.getAttribute('href'), /^\/projects\/\d+\/annotate\?mode=review$/);
+  assert.match(review.getAttribute('href'), /^\/projects\/\d+\/annotate\?mode=review&from=annotations%2Frounds$/, '#3390: Back returns to Rounds');
   const row = made.node.querySelector('.al-table tbody tr');
   assert.match(row.textContent, /1 \/ 2/);
   assert.match(row.textContent, /m3/);
