@@ -70,3 +70,12 @@ test('#2520: the tag of the images is its own parameter, kept with a problem and
   assert.equal(curationFromSearch('?tag=%20'), null);
   assert.equal(withoutCuration('?lang=en&tag=night&problem=any'), '?lang=en');
 });
+
+test('#3230: a problem the step does not know opens the page as without it; known ones, alone or together, stay', () => {
+  assert.equal(curationFromSearch('?problem=zzz'), null);
+  assert.equal(curationFromSearch('?problem=dark,zzz'), null);
+  assert.equal(curationFromSearch('?problem=blurry').issue, 'blurry');
+  assert.equal(curationFromSearch('?problem=dark,bright').issue, 'dark,bright');
+  assert.equal(curationFromSearch('?problem=exact_duplicate').issue, 'exact_duplicate');
+  assert.equal(curationFromSearch('?problem=kept').issue, 'kept');
+});
