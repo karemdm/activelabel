@@ -313,7 +313,7 @@ circle.tr-dot { fill: var(--accent); fill-opacity: 0.55; stroke: var(--bg-surfac
 .rt-table[data-fold~="created"] :is(th, td)[data-col="created"], .rt-table[data-fold~="note"] :is(th, td)[data-col="note"], .rt-table[data-fold~="name"] :is(th, td)[data-col="name"],
 .rt-table[data-fold~="duration"] :is(th, td)[data-col="duration"], .rt-table[data-fold~="version"] :is(th, td)[data-col="version"] { display: none; }
 @media (max-width: 1439px) { table.rt-table > :where(thead, tbody) > tr > :where(th, td) { padding: 0 8px; } .rt-table td[data-col="model"] { white-space: normal; max-width: 15rem; } }
-@media (min-width: 1200px) and (max-width: 1439px) { .rt-table td[data-col="model"] { min-width: 8.5rem; } }   /* two lines for "MobileNet V3 Small (torchvision)", not three (#3267); at 1024 px the room goes to the duration and the version */   /* the model name wraps (the full name fits one line, #3267): at 1024 and 1280 px the table was 50-80 px wider than its box and cut "Salvar como modelo" and the menu of the row */
+@media (min-width: 1280px) and (max-width: 1439px) { .rt-table td[data-col="model"] { min-width: 8.5rem; } }   /* two lines for "MobileNet V3 Small (torchvision)", not three (#3267); at 1024 px the room goes to the duration and the version */   /* the model name wraps (the full name fits one line, #3267): at 1024 and 1280 px the table was 50-80 px wider than its box and cut "Salvar como modelo" and the menu of the row */
 /* the cells that can grow wide fold onto a second line when their column is narrow, so a running run (badge and progress bar) or a run over
    the folds (mean, count and test) fits the box too, not only a table of finished runs (#2730) */
 .rt-table .rt-status { flex-wrap: wrap; row-gap: 2px; }
@@ -693,7 +693,7 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
   table.rt-table.dt :is(th, td) { padding-left: 6px; padding-right: 6px; }
   .rt-table td[data-col="saved"] .btn { min-width: 0; }   /* the button takes its own width: its room goes to the model name, two lines instead of three (#3267) */
 }
-@media (max-width: 1199px) { table.rt-table.dt :is(th, td) { padding-left: 4px; padding-right: 4px; } .rt-table td[data-col="model"] { min-width: 7.6rem; } }
+@media (max-width: 1279px) { table.rt-table.dt :is(th, td) { padding-left: 4px; padding-right: 4px; } .rt-table td[data-col="model"] { min-width: 7.6rem; } }
 .rt-table td[data-col="alerts"] { width: 1%; white-space: nowrap; }
 .rt-alerts { margin: 0; }
 /* the runs table keeps its column widths when a run joins, and the alert chip sits next to the status (#2521) */

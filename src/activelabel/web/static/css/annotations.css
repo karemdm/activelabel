@@ -83,7 +83,7 @@
 .sum-labels .labels-row + .labels-row { border-top: 1px solid var(--border-default); }
 .sum-labels dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
 .sum-labels dd .link-btn { margin: 0; min-height: 0; padding: 0 var(--space-1); font-weight: 700; }
-@media (max-width: 900px) { .sum-split { grid-template-columns: 1fr; gap: 0; } }
+@media (max-width: 960px) { .sum-split { grid-template-columns: 1fr; gap: 0; } }
 .backups summary { cursor: pointer; font-weight: 600; }
 .backup-list { display: grid; gap: 0.4rem; }
 .backup-row { display: grid; grid-template-columns: minmax(8rem, auto) minmax(8rem, 1fr) minmax(10rem, 1.5fr) auto; gap: var(--space-3); align-items: center; }

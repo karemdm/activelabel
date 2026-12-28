@@ -392,6 +392,9 @@ Every role, resolved for each theme (`light-dark()` and `var()` unfolded to thei
 | --- | --- | --- | --- |
 | `--mark-edge` | `#ffffff` | `#ffffff` | the white edge of marks drawn on a photo |
 | `--mark-ink` | `#0b0c11` | `#0b0c11` | dark ink of marks drawn on a photo |
+| `--kp-left` | `#2f7de1` | `#2f7de1` | left-side points of a pose, on a photo |
+| `--kp-right` | `#f07f1e` | `#f07f1e` | right-side points of a pose, on a photo |
+| `--kp-middle` | `#ffffff` | `#ffffff` | middle points of a pose (the face, the spine), on a photo |
 | `--scroll-edge` | `rgba(20, 30, 50, 0.22)` | `rgba(0, 0, 0, 0.7)` | shadow at the side of a sideways scroller with more to show |
 
 ### Primitives
