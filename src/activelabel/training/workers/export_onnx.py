@@ -503,7 +503,8 @@ def export(spec: dict[str, Any]) -> dict[str, Any]:
         bytes, the input shape and output names of the graph, the ONNX opset (``None`` for TorchScript), the
         input image side, the resize policy that makes a photo that input and the normalization (empty
         lists when the network normalizes the image itself); an ONNX file adds ``onnx_check`` and
-        ``onnx_ms`` (:mod:`onnx_check`: compared with PyTorch on ``check_image``, and timed). An Ultralytics
+        ``onnx_ms``, a TorchScript file ``torchscript_check`` and ``torchscript_ms`` (:mod:`onnx_check`: the
+        file compared with PyTorch on ``check_image``, and timed). An Ultralytics
         export gives what ``yolo.export_weights`` gives instead of ``inputs`` and ``outputs``, and its ONNX
         file the ``onnx_check`` and ``onnx_ms`` of ``yolo.check_onnx``.
 
@@ -560,15 +561,17 @@ def export(spec: dict[str, Any]) -> dict[str, Any]:
     emit("log", message=f"exporting {spec['build']['model']} ({task}) to {fmt} at {size}px, resize {policy}")
     module, example, axes = graph_of(model, task, size, checkpoint)
     metadata = onnx_metadata(checkpoint, size, policy, task, list(spec["build"].get("classes") or []))
-    checked: dict[str, Any] = {}
+    names = list(OUTPUTS[task])
     if fmt == "onnx":
         write_onnx(module, example, axes, task, tmp)
         finish_onnx(tmp, metadata)
-        names = list(OUTPUTS[task])
         checked = onnx_check.verify(module, tmp, task, names, spec.get("check_image"), size, checkpoint)
-        emit("log", message=f"checked against PyTorch: {json.dumps(checked)}")
     else:
         write_torchscript(module, example, metadata, tmp)
+        checked = onnx_check.verify_torchscript(
+            module, tmp, task, names, spec.get("check_image"), size, checkpoint
+        )
+    emit("log", message=f"checked against PyTorch: {json.dumps(checked)}")
     os.replace(tmp, out)
     return {
         "size": out.stat().st_size,

@@ -119,20 +119,23 @@ export function exportFormats(state, m) {
 }
 
 /**
- * How an ONNX file compares with PyTorch on a validation image, and its time per image (#979); older exports have
- * no check and show nothing
+ * How an exported file compares with PyTorch on a validation image, and its time per image (#979, #3179); older
+ * exports have no check and show nothing.
  * @param {any} e The export.
+ * @param {string} [fmt] The format (`onnx` or `torchscript`): its check is `<fmt>_check`, its time `<fmt>_ms`.
  * @returns {HTMLElement|null} The note, or null without a check.
  */
-export function onnxNote(e) {
-  const check = e.onnx_check;
+export function exportCheck(e, fmt = 'onnx') {
+  const check = e[`${fmt}_check`];
   if (!check) return null;
-  const ms = e.onnx_ms != null ? t('md.onnx_ms', { ms: nf.format(Math.round(e.onnx_ms)) }) : '';   // whole milliseconds: more is noise (#2364)
-  if (check.passed) return el('span', { class: 'muted md-onnx-check', 'data-check': 'passed' }, icon('check', 14), ` ${[t('md.onnx_checked'), ms].filter(Boolean).join(' · ')}`);
+  const format = FORMAT_NAMES[fmt] || fmt;
+  const time = e[`${fmt}_ms`];
+  const ms = time != null ? t('md.onnx_ms', { ms: nf.format(Math.round(time)) }) : '';   // whole milliseconds: more is noise (#2364)
+  if (check.passed) return el('span', { class: 'muted md-onnx-check', 'data-check': 'passed' }, icon('check', 14), ` ${[t('md.onnx_checked', { format }), ms].filter(Boolean).join(' · ')}`);
   if (check.passed == null) return el('span', { class: 'muted md-onnx-check', 'data-check': 'unchecked' }, icon('info', 14), ` ${t('md.onnx_unchecked', { error: check.error || '' })}`);
   const text = check.max_diff == null
-    ? t('md.onnx_differs_shape', { output: check.output })
-    : t('md.onnx_differs', { output: check.output, diff: Number(check.max_diff).toPrecision(2), tolerance: Number(check.tolerance).toPrecision(2) });
+    ? t('md.onnx_differs_shape', { format, output: check.output })
+    : t('md.onnx_differs', { format, output: check.output, diff: Number(check.max_diff).toPrecision(2), tolerance: Number(check.tolerance).toPrecision(2) });
   return el('span', { class: 'tr-fail md-onnx-check', 'data-check': 'failed', role: 'note' }, icon('warning', 14), el('span', null, text));
 }
 
@@ -149,7 +152,7 @@ function cancellingBlock(m, fmt) {
 
 /**
  * What an export says next to the Export menu: the progress with Cancel while it is queued or running, the reason it
- * failed, or the check of a finished ONNX file. Nothing for a format that was not exported.
+ * failed, or the check of a finished file. Nothing for a format that was not exported.
  * @param {ModelsState} state The panel's state.
  * @param {any} m The model.
  * @param {string} fmt The format.
@@ -164,7 +167,7 @@ function exportBlock(state, m, fmt) {
     block.append(el('button', { type: 'button', class: 'btn small', 'data-act': `export-cancel-${fmt}`, 'aria-label': t('md.export_cancel_aria', { format, n: m.number }), onclick: () => cancelExport(state, m, fmt, block) }, t('common.cancel')));
     return block;
   }
-  if (e.status === 'done') return onnxNote(e);
+  if (e.status === 'done') return exportCheck(e, fmt);
   if (e.status === 'failed') return el('span', { class: 'md-export', 'data-format': fmt }, el('span', { class: 'tr-fail' }, icon('error', 14), el('span', null, failureText(e, format))));
   return null;
 }

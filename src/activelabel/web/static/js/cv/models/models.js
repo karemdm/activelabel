@@ -7,7 +7,7 @@ import { configFields } from './compare_config.js';
 import { evaluateControl, evaluationResult, evaluationStore, openApp } from './model_evaluation.js';
 import { offersMaps, openGradcam, rowState } from './model_gradcam.js';
 import { addModelMenu } from './model_add_menu.js';
-import { exportBlocks, exportMenu, exporting, onnxNote } from './model_export.js';
+import { exportBlocks, exportMenu, exporting, exportCheck } from './model_export.js';
 import { modelFullName } from './model_picker.js';
 import { openAddPublic, publicLicenceKey, publicStats } from './model_public.js';
 import { busyNumbers, keepModels, listFooter, modelsSearch, openAtFirst, pageOf, SEARCH_FROM } from './models_list.js';
@@ -29,7 +29,7 @@ import { toast, toastError } from '../../shell/toast.js';
 import { emptyState } from '../../shell/widgets.js';
 
 /** The facts and the license of a public model, as the dialog that adds one says them. */
-export { onnxNote, publicLicenceKey, publicStats };
+export { exportCheck, publicLicenceKey, publicStats };
 
 /**
  * What the models panel needs from the project page.

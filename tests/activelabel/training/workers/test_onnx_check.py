@@ -184,3 +184,60 @@ def test_an_onnx_export_carries_the_check(tmp_path, monkeypatch):
     info = export_onnx.export(spec)
     assert info["onnx_check"]["passed"] is True and info["onnx_ms"] >= 0
     assert (tmp_path / "model.onnx").read_bytes() == b"onnx"
+
+
+def test_a_torchscript_file_is_loaded_again_and_compared_with_the_module(tmp_path):
+    """#3179: the TorchScript export reloads its file, compares one output with PyTorch and times it."""
+    module = classifier()
+    path = tmp_path / "model.torchscript"
+    example = torch.zeros(1, 3, 64, 64)
+    export_onnx.write_torchscript(module, example, {"task": "classification"}, path)
+    checkpoint = {"mean": [0.5] * 3, "std": [0.25] * 3}
+    found = onnx_check.verify_torchscript(module, path, "classification", ["logits"], None, 64, checkpoint)
+    assert (
+        found["torchscript_check"]["passed"] is True
+        and found["torchscript_check"]["task"] == "classification"
+    )
+    assert found["torchscript_ms"] >= 0 and "onnx_check" not in found
+
+
+def test_a_torchscript_file_that_differs_from_the_module_fails(tmp_path):
+    module = classifier()
+    other = torchvision.models.resnet18(weights=None, num_classes=3).eval()  # other weights than the file's
+    path = tmp_path / "model.torchscript"
+    export_onnx.write_torchscript(other, torch.zeros(1, 3, 64, 64), {}, path)
+    found = onnx_check.verify_torchscript(module, path, "classification", ["logits"], None, 64, {})
+    assert found["torchscript_check"]["passed"] is False and found["torchscript_check"]["max_diff"] > 0
+
+
+def test_a_torchscript_file_the_check_cannot_read_keeps_the_export(tmp_path):
+    found = onnx_check.verify_torchscript(
+        classifier(), tmp_path / "missing.torchscript", "classification", ["logits"], None, 64, {}
+    )
+    assert found["torchscript_check"]["passed"] is None and found["torchscript_check"]["error"]
+
+
+def test_a_torchscript_export_carries_the_check(tmp_path):
+    classification = pytest.importorskip("activelabel.training.workers.classification")
+    build = {
+        "model": "resnet18",
+        "family": "torchvision",
+        "classes": ["a", "b"],
+        "params": {"image_size": 32},
+    }
+    model = classification.build_model(build, False)[0].eval()
+    torch.save({"state_dict": model.state_dict(), "image_size": 32}, tmp_path / "best.pt")
+    image = tmp_path / "val.png"
+    Image.new("RGB", (40, 30), (10, 200, 30)).save(image)
+    spec = {
+        "checkpoint": str(tmp_path / "best.pt"),
+        "output": str(tmp_path / "model.torchscript"),
+        "format": "torchscript",
+        "worker": classification.__name__,
+        "task": "classification",
+        "build": {**build, "start": "scratch"},
+        "check_image": str(image),
+    }
+    info = export_onnx.export(spec)
+    assert info["torchscript_check"]["passed"] is True and info["torchscript_ms"] >= 0
+    assert "onnx_check" not in info and (tmp_path / "model.torchscript").exists()

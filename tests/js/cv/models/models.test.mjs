@@ -10,7 +10,7 @@ for (const [name, value] of Object.entries({
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { deleteWhat, modelsPanel, onnxNote, publicLicenceKey, publicStats } = await import('../../../../src/activelabel/web/static/js/cv/models/models.js');
+const { deleteWhat, exportCheck, modelsPanel, publicLicenceKey, publicStats } = await import('../../../../src/activelabel/web/static/js/cv/models/models.js');
 
 setMessages({ 'step.models': 'Models', 'md.add_model': 'Add model', 'md.add_public': 'Public' }, 'en');
 
@@ -524,20 +524,23 @@ test('a YOLO model pre-annotates, is evaluated and can lead like the others; an 
   }
 });
 
-test('onnxNote: checked with its time, a difference as a warning, a check that could not run, nothing on old exports (#979)', () => {
+test('exportCheck: checked with its time, a difference as a warning, a check that could not run, nothing on old exports (#979)', () => {
   setMessages({
-    'md.onnx_checked': 'Checked', 'md.onnx_ms': '{ms} ms', 'md.onnx_unchecked': 'Not checked: {error}',
+    'md.onnx_checked': '{format} checked', 'md.onnx_ms': '{ms} ms', 'md.onnx_unchecked': 'Not checked: {error}',
     'md.onnx_differs': 'Differs ({output}: {diff}, tolerance {tolerance})', 'md.onnx_differs_shape': 'Differs ({output}: count)',
   }, 'en');
-  assert.equal(onnxNote({ status: 'done', size: 10 }), null);
-  const passed = onnxNote({ onnx_check: { passed: true, max_diff: 0.0001 }, onnx_ms: 12.345 });
+  assert.equal(exportCheck({ status: 'done', size: 10 }), null);
+  const passed = exportCheck({ onnx_check: { passed: true, max_diff: 0.0001 }, onnx_ms: 12.345 });
   assert.equal(passed.dataset.check, 'passed');
-  assert.equal(passed.textContent.trim(), 'Checked · 12 ms');   // whole milliseconds (#2364)
-  const failed = onnxNote({ onnx_check: { passed: false, output: 'boxes', max_diff: 0.4567, tolerance: 0.1 } });
+  assert.equal(passed.textContent.trim(), 'ONNX checked · 12 ms');   // whole milliseconds (#2364)
+  const failed = exportCheck({ onnx_check: { passed: false, output: 'boxes', max_diff: 0.4567, tolerance: 0.1 } });
   assert.equal(failed.dataset.check, 'failed');
   assert.equal(failed.textContent, 'Differs (boxes: 0.46, tolerance 0.10)');
-  assert.equal(onnxNote({ onnx_check: { passed: false, output: 'scores', max_diff: null, tolerance: 0.01 } }).textContent, 'Differs (scores: count)');
-  assert.equal(onnxNote({ onnx_check: { passed: null, error: 'no onnxruntime' } }).textContent.trim(), 'Not checked: no onnxruntime');
+  assert.equal(exportCheck({ onnx_check: { passed: false, output: 'scores', max_diff: null, tolerance: 0.01 } }).textContent, 'Differs (scores: count)');
+  assert.equal(exportCheck({ onnx_check: { passed: null, error: 'no onnxruntime' } }).textContent.trim(), 'Not checked: no onnxruntime');
+  const script = exportCheck({ torchscript_check: { passed: true }, torchscript_ms: 3.2 }, 'torchscript');   // #3179: a TorchScript file has its check too
+  assert.equal(script.textContent.trim(), 'TorchScript checked · 3 ms');
+  assert.equal(exportCheck({ onnx_check: { passed: true } }, 'torchscript'), null, 'the check of another format is not shown');
 });
 
 test('#1765: a large project shows a page of models with the search, and while one is busy reads only that one', async () => {
