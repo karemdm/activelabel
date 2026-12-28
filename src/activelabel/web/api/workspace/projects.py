@@ -20,7 +20,12 @@ from activelabel.web.core.delete_impact import busy_activity, delete_impact
 from activelabel.web.core.errors import ApiError, bad_request, coded_error
 from activelabel.web.core.export_jobs import drop_project_zips
 from activelabel.web.core.project_list import MAX_PAGE, Sort, ordered, page_of
-from activelabel.web.core.project_overview import forget_overview, project_overview, project_overview_cached
+from activelabel.web.core.project_overview import (
+    forget_overview,
+    project_overview,
+    project_overview_cached,
+    save_overviews,
+)
 from activelabel.web.core.project_progress import project_progress
 from activelabel.web.core.state import AppState
 from activelabel.workspace.class_merge import merge_project_classes
@@ -158,9 +163,11 @@ def list_projects(  # noqa: PLR0913 - the filters of the list are query paramete
             item["progress"] = (
                 project_progress(state.store.dir(item["id"])) if item["id"] in projects else None
             )
+        save_overviews(state, [*projects, *damaged])
         return page
     items = [_safe_overview(state, p) for p in projects.values()]
     items += [_damaged_overview(i, message) for i, message in damaged.items()]
+    save_overviews(state, [*projects, *damaged])  # read after the next start, not made again (#3242)
     return sorted(items, key=lambda item: item["id"], reverse=True)
 
 

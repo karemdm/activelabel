@@ -7,6 +7,7 @@ never reused, even after a project is deleted.
 from __future__ import annotations
 
 import builtins
+import copy
 import os
 import re
 import shutil
@@ -19,9 +20,11 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.core.errors import CodedError, ConflictError, RecordNotFound
+from activelabel.core.stamped_file import StampedFile
 from activelabel.core.storage import (
     PROJECT_FILE,
     DamagedFile,
+    file_stamp,
     known_fields,
     now,
     read_json,
@@ -359,6 +362,8 @@ DELETED_DIR = ".deleted"
 #: The name of a deleted project in :data:`DELETED_DIR`: ``<id>-<UTC stamp with microseconds>``.
 DELETED_NAME = re.compile(r"^(?P<project>\d+)-(?P<stamp>\d{8}T\d{12})$")
 STAMP_FORMAT = "%Y%m%dT%H%M%S%f"
+#: File of the projects folder with what the list read of each ``project.json`` (:meth:`ProjectStore.scan`).
+INDEX_FILE = "index.json"
 
 
 class ProjectStore:
@@ -372,6 +377,7 @@ class ProjectStore:
         """
         self.root = root
         self._lock = threading.RLock()
+        self._index = StampedFile(root / INDEX_FILE)  # what the list read of each project.json (#3242)
 
     def dir(self, project_id: int) -> Path:
         """Folder of a project.
@@ -415,15 +421,43 @@ class ProjectStore:
         """
         projects: list[Project] = []
         damaged: dict[int, str] = {}
-        for project_id, folder in self._folders().items():
+        folders = self._folders()
+        for project_id, folder in folders.items():
             try:
-                data = read_json(folder / PROJECT_FILE)
+                data = self._indexed(folder)
             except DamagedFile as exc:
                 damaged[project_id] = str(exc)
                 continue
             if data:
-                projects.append(Project.from_dict(data))
+                projects.append(Project.from_dict(copy.deepcopy(data)))
+        self._index.save([folder.name for folder in folders.values()])
         return sorted(projects, key=lambda p: p.id, reverse=True), damaged
+
+    def _indexed(self, folder: Path) -> Any:
+        """The content of a ``project.json``, from the index while the file keeps its stamp (#3242).
+
+        After a start, opening 300 files took seconds on Windows; the index is one file read once.
+
+        Args:
+            folder: The project folder.
+
+        Returns:
+            The content (shared with the index: copy it before changing it), or None without the file.
+
+        Raises:
+            DamagedFile: the file cannot be read.
+        """
+        path = folder / PROJECT_FILE
+        stamp = file_stamp(path)
+        if stamp is None:
+            return read_json(path)
+        kept = self._index.get(folder.name, stamp)
+        if kept is not None:
+            return kept
+        data = read_json(path)
+        if data:
+            self._index.put(folder.name, stamp, data, stamp[0])
+        return data
 
     def list(self) -> list[Project]:
         """Every readable project, newest first (see :meth:`damaged` for the others).
