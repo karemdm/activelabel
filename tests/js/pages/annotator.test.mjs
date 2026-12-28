@@ -116,6 +116,34 @@ test('#1419: a number key saves the class through PUT with the revision, the pro
   screen.keys.destroy();
 });
 
+test('#3418: in classification the trash of the bar and Delete take the class off the image, and Undo puts it back', async () => {
+  localStorage.setItem(ADVANCE_KEY, 'off');
+  const server = serve(undefined, ITEMS.map((i) => (i.id === 'a' ? { ...i, classes: ['cat'], labels: 1 } : i)));
+  server.labels.a = { labels: [{ label: 'cat' }], revision: 'r0' };
+  const root = mount();
+  const screen = await initAnnotator();
+  await settle();
+  const trash = /** @type {HTMLButtonElement} */ (root.querySelector('.annot-clear'));
+  assert.equal(trash.disabled, false, 'an image with a class has one to remove');
+  assert.equal(trash.getAttribute('aria-keyshortcuts'), 'Delete');
+  trash.click();
+  await settle();
+  assert.deepEqual(server.labels.a, { labels: [], revision: 'r0+' });
+  assert.match(root.querySelector('.annot-state').textContent, /No class yet/);
+  assert.equal(trash.disabled, true, 'nothing left to remove');
+  assert.match(location.search, /image=a/, 'the screen stays on the image');
+  press('KeyZ', { ctrlKey: true, key: 'z' });
+  await settle();
+  assert.deepEqual(server.labels.a.labels, [{ label: 'cat' }], 'Undo puts the class back');
+  assert.equal(trash.disabled, false);
+  press('Delete');
+  await settle();
+  assert.deepEqual(server.labels.a.labels, [], 'Delete does the same');
+  assert.ok(screen.keys.list().some((k) => k.id === 'annotator.clear_class'), 'the help lists it');
+  screen.keys.destroy();
+  localStorage.removeItem(ADVANCE_KEY);
+});
+
 test('#1662: End and Home go to the last and first image, the position field jumps to a typed number, and the help lists Space', async () => {
   const before = location.href;
   serve();

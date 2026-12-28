@@ -161,7 +161,7 @@ function build(root, project, queue, scope, back) {
   a.chips = chipRow({ label: t('annotator.status'), onFilter: (f) => setFilter(a, f) });
   a.top.element.append(a.chips.element);
   a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at) });
-  a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo'), redo: () => travel(a, 'redo'), onQueue: () => toggleQueue(a), goTo: (at) => goTo(a, at), rail: a.tools?.element, edit: a.shapes ? { duplicate: () => { a.shapes.duplicate(); }, remove: () => removeSelected(a), whole: Boolean(a.shapes.removePose), merge: a.canMerge ? () => { mergeNow(a); } : undefined } : undefined });
+  a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo'), redo: () => travel(a, 'redo'), onQueue: () => toggleQueue(a), goTo: (at) => goTo(a, at), rail: a.tools?.element, edit: a.shapes ? { duplicate: () => { a.shapes.duplicate(); }, remove: () => removeSelected(a), whole: Boolean(a.shapes.removePose), merge: a.canMerge ? () => { mergeNow(a); } : undefined } : undefined, clear: a.shapes ? undefined : () => clearClass(a) });
   a.list = a.shapes ? createShapeList({ colorOf: (name) => classColour(project, name).color, onSelect: (place) => selectRow(a, place), onDelete: (place) => { a.shapes.select(place); removeSelected(a); }, onEye: (place, alone) => pressEye(a, place, alone), onEyeAll: () => a.view?.toggleHidden() }) : null;
   a.hide = a.list ? createShapeVisibility(a.list.element) : null;
   const onAdvance = (/** @type {boolean} */ on) => { a.advance = on; writeItem(ADVANCE_KEY, on ? 'on' : 'off'); };   // a class picked for a shape never moves on; Mark as complete does
@@ -533,6 +533,24 @@ async function goTo(a, at) {
 /** Shows the class of the image now in the list. */
 function showClass(a, name) {
   a.picker.setCurrent(name);
+  a.float.setSelection(Boolean(name));   // the trash of the bar: only an image with a class has one to remove (#3418)
+}
+
+/**
+ * Takes the class off the image now (the trash of the bar and Delete, #3418, as in Continuous Learning): saved at once,
+ * undone by Ctrl+Z; the image goes back to "Not annotated" and the screen stays on it.
+ * @param {any} a The state of the screen.
+ */
+function clearClass(a) {
+  const item = a.items[a.at];
+  if (!item || !item.classes?.length) return;
+  if (!a.prior.has(item.id)) a.prior.set(item.id, item.classes);   // put back if the save is refused
+  item.classes = [];
+  a.session.save(item.id, []);
+  showClass(a, null);
+  a.state.set(classState([]));
+  a.announce.textContent = t('annotator.class_cleared');
+  drawQueue(a);
 }
 
 /** Gives the image now a class (detection: the selected box): saved at once, and on to the next image when the choice is on. */
@@ -731,6 +749,7 @@ function annotatorKeys(a) {
     ...a.view.bindings,
     ...zoomBindings((d) => a.canvas.zoomBy(d)),
     ...(a.shapes ? [{ id: 'annotator.delete', codes: ['Delete', 'Backspace'], label: 'Del', description: () => t(deleteText(a.project.task)), handler: () => { a.shapes.remove(); } }] : []),   // the help lists Delete before a shape is selected
+    ...(a.shapes ? [] : [{ id: 'annotator.clear_class', codes: ['Delete', 'Backspace'], label: 'Del', description: () => t('annotator.key_clear_class'), handler: () => clearClass(a) }]),   // classification: Delete takes the class off (#3418)
     ...(a.canMerge ? [{ id: 'shapes.merge', codes: ['KeyJ'], label: 'J', description: () => t('shapes.key_merge'), handler: () => { mergeNow(a); } }] : []),
     ...(a.brush ? [{ id: 'shapes.holes', codes: ['KeyF'], shift: true, label: '⇧F', description: () => t('shapes.key_holes'), handler: () => { a.brush.fillHoles(); } }] : []),
     ...(a.shapes ? [{ id: 'annotator.complete', codes: ['Enter'], mod: true, description: () => t('annotator.key_complete'), handler: () => complete(a) }] : []),
