@@ -73,7 +73,7 @@ function eyeButton(s, row, number, off) {
   const label = t('annotator.shape_hide_one', { name: row.name, number });
   return el('button', {
     type: 'button', class: 'icon-btn small annot-shape-eye', tabindex: '-1', 'aria-pressed': String(off), 'aria-label': label,
-    title: `${label}. ${t('annotator.shape_hide_hint')}`,
+    title: `${label} (${t('annotator.shape_hide_hint')})`,
     onclick: (/** @type {MouseEvent} */ event) => { event.stopPropagation(); s.onEye(row.place, event.shiftKey); },
   }, icon(off ? 'eye_off' : 'eye', 16));
 }
@@ -206,6 +206,7 @@ export function createShapeList({ colorOf, onSelect, onDelete, onEye = () => {},
   const update = (/** @type {ShapeRow[]} */ rows, /** @type {number|null} */ selected, /** @type {ShapeView} */ view = {}) => {
     Object.assign(s, { rows, selected, hidden: view.hidden ?? new Set(), all: Boolean(view.all) });
     const focused = s.list.contains(document.activeElement);
+    const kept = focused ? /** @type {HTMLElement|null} */ (document.activeElement?.closest('[data-place]') ?? null)?.dataset.place ?? null : null;   // the row whose eye was pressed keeps the focus (#3175)
     s.title.textContent = tn('annotator.shapes_count', rows.length);
     head.hidden = rows.length === 0;
     paintEyeAll(s);
@@ -213,7 +214,11 @@ export function createShapeList({ colorOf, onSelect, onDelete, onEye = () => {},
     fill(s.list, ...rows.map((row, index) => rowElement(s, row, index)));
     const current = /** @type {HTMLElement|null} */ (s.list.querySelector('[aria-selected="true"]'));
     current?.scrollIntoView?.({ block: 'nearest' });
-    if (focused) (current ?? /** @type {HTMLElement|null} */ (s.list.firstElementChild))?.focus({ preventScroll: true });
+    if (!focused) return;
+    const same = kept === null ? null : /** @type {HTMLElement|null} */ (s.list.querySelector(`[data-place="${kept}"]`));
+    const target = same ?? current ?? /** @type {HTMLElement|null} */ (s.list.firstElementChild);
+    for (const row of /** @type {HTMLElement[]} */ ([...s.list.children])) row.tabIndex = row === target ? 0 : -1;
+    target?.focus({ preventScroll: true });
   };
   update([], null);
   return { element, update, count: () => s.rows.length, setDetails: (node) => setDetails(details, node) };
