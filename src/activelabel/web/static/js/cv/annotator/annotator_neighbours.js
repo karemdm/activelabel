@@ -35,19 +35,37 @@ export async function suggestByNeighbours({ projectId, scope }) {
 }
 
 /**
+ * Why the item cannot run now, or null when it can (#3422): nothing left to annotate in the queue, or no similarity
+ * map to read the neighbors from. An unknown state (still being read) leaves the item on: the server says what is missing.
+ * @param {number|null} waiting The images of the queue with no annotation and no suggestion, null when unknown.
+ * @param {boolean|null} mapped Whether the project has a similarity map, null when unknown.
+ * @returns {string|null} The reason, or null.
+ */
+export function neighbourBlock(waiting, mapped) {
+  if (waiting === 0) return t('annotator.nb_no_todo');
+  if (mapped === false) return t('annotator.nb_no_map');
+  return null;
+}
+
+/**
  * The item of the annotator's menu that suggests classes from the neighbors (classification only).
  * @param {object} o The project, its type, the queue now and what to do when suggestions were written.
  * @param {number} o.projectId The project.
  * @param {string} o.task The type of the project.
  * @param {() => {task: number|null, job: number|null, round?: number|null, ids?: string[]}} o.scope Gives the queue now.
  * @param {() => void} o.onDone Runs when suggestions were written.
- * @returns {{label: string, reason: string, onclick: () => void}[]} The item (none for another type).
+ * @param {() => number|null} [o.waiting] Gives the images left to annotate in the queue (null when unknown).
+ * @param {() => boolean|null} [o.mapped] Gives whether the project has a similarity map (null when unknown).
+ * @returns {{label: string, reason: string, disabled: boolean, onclick: () => void}[]} The item (none for another type);
+ *   off, with the reason as its hint, when it would only answer that there is nothing to do.
  */
-export function neighbourItems({ projectId, task, scope, onDone }) {
+export function neighbourItems({ projectId, task, scope, onDone, waiting = () => null, mapped = () => null }) {
   if (!NEIGHBOUR_TYPES.includes(task) || (scope().ids || []).length) return [];   // the server reads a task, job or round: not a list of images
+  const block = neighbourBlock(waiting(), mapped());
   return [{
     label: t('annotator.nb_suggest'),
-    reason: t('annotator.nb_hint'),
+    reason: block ?? t('annotator.nb_hint'),
+    disabled: block !== null,
     onclick: async () => { const done = await suggestByNeighbours({ projectId, scope: scope() }); if (done?.images) onDone(); },
   }];
 }

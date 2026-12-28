@@ -294,6 +294,20 @@ test('#1428: the top bar has a "⋯" menu only when it is given items, and reads
   bar.element.remove();
 });
 
+test('#3422: the one action of "⋯" shows whether it is on and why, again on refreshMore', () => {
+  const base = { compare: '/c', project: 'Cats', scope: { task: null, job: null }, scopeName: () => 'All', onScope: () => {}, onHelp: () => {}, onRetry: () => {} };
+  let off = false;
+  const bar = v.topBar({ ...base, menu: () => [{ label: 'Suggest', reason: off ? 'Nothing left' : 'Hint', disabled: off, onclick: () => {} }] });
+  const button = bar.element.querySelector('.annot-more');
+  assert.equal(button.disabled, false);
+  assert.equal(button.title, 'Hint');
+  off = true;
+  bar.refreshMore();
+  assert.equal(button.disabled, true);
+  assert.equal(button.title, 'Nothing left');
+  assert.equal(button.textContent, 'Suggest');
+});
+
 test('#2058: the shortcuts dialog has the switch of the one-key shortcuts and it changes the page keys', () => {
   setMessages({ 'annotator.help': 'Shortcuts', 'hotkeys.one_key': 'One-key shortcuts', 'hotkeys.on': 'on', 'hotkeys.off': 'off', 'hotkeys.one_key_help': 'Hint' }, 'en');
   let enabled = true;
