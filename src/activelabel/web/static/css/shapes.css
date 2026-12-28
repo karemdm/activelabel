@@ -22,6 +22,7 @@
 .shape-notice { position: absolute; left: var(--space-3); right: var(--space-3); bottom: var(--space-3); margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--bg-overlay); color: var(--gray-0); font-size: var(--text-sm); text-align: center; }
 
 .shape-tools { flex: 0 0 44px; display: flex; flex-direction: column; align-items: center; gap: var(--space-1); min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; }   /* a column of the stage, left of the image; it scrolls only when taller than the image */
+.shape-tools > * { flex-shrink: 0; }   /* a short window scrolls the column instead of squeezing the tools (the Space caption ran over the hand) */
 /* a tool is its icon with the letter of its key in the corner (#2081), as in Continuous Learning */
 .shape-tool { position: relative; display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-secondary); font: inherit; cursor: pointer; }
 .shape-tool:hover { background: var(--bg-hover); color: var(--text-primary); }
