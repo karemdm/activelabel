@@ -38,7 +38,7 @@ test('#1425: the arrows move a point by pixels and keep it on the image; a copy 
   assert.deepEqual(g.nudgePoint([0.99, 0.01, 2], 100, -100, { width: 100, height: 100 }), { x: 1, y: 0 });
   const [, copy] = g.withPoseCopy([{ ...POSE, score: 0.9, model: 'm' }], 0, { width: 120, height: 120 });
   assert.deepEqual(copy.keypoints, [[0.2, 0.3, 2], [0.4, 0.5, 1], [0, 0, 0]]);
-  assert.deepEqual(Object.keys(copy), ['label', 'keypoints']);
+  assert.deepEqual(Object.keys(copy), ['label', 'keypoints', 'bbox']);
 });
 
 test('#1425: a line of the skeleton is drawn only when both of its points are labeled', () => {
@@ -48,4 +48,23 @@ test('#1425: a line of the skeleton is drawn only when both of its points are la
   assert.equal(g.isPose(POSE), true);
   assert.equal(g.isPose({ label: 'a', keypoints: [] }), false);
   assert.equal(g.isLabeled(POSE, 2), false);
+});
+
+test('#3300: the box of a pose is the tight box of its labeled points grown by 10% on each side, kept on the image', () => {
+  assert.deepEqual(g.poseBox([[0.2, 0.3, 2], [0.6, 0.5, 1], [0.9, 0.9, 0]]), [0.16, 0.28, 0.48, 0.24]);
+  assert.deepEqual(g.poseBox([[0.5, 0.5, 2]]), [0.49, 0.49, 0.02, 0.02], 'one point: the least margin');
+  assert.deepEqual(g.poseBox([[0, 0.1, 2], [1, 0.9, 2]]), [0, 0.02, 1, 0.96], 'clamped to the image');
+  assert.equal(g.poseBox([[0, 0, 0]]), null);
+});
+
+test('#3300: every change of a point makes the box again, a moved point far away included; a new pose gets one', () => {
+  const imported = { ...POSE, bbox: [0.05, 0.15, 0.3, 0.3] };
+  const [moved] = g.withPoint([imported], 0, 1, 0.9, 0.8);
+  assert.deepEqual(moved.bbox, g.poseBox(moved.keypoints));
+  assert.ok(moved.bbox[0] + moved.bbox[2] >= 0.9 && moved.bbox[1] + moved.bbox[3] >= 0.8, 'the box holds the moved point');
+  const [placed] = g.withPoint(g.withNewPose([], 'person', 3), 0, 0, 0.4, 0.4);
+  assert.deepEqual(placed.bbox, [0.39, 0.39, 0.02, 0.02]);
+  const [gone] = g.withoutPoint([moved], 0, 1);
+  assert.deepEqual(gone.bbox, g.poseBox(gone.keypoints));
+  assert.equal('bbox' in g.withNewPose([], 'person', 2)[0], false, 'no point yet, no box');
 });

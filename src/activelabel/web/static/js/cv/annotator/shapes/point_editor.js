@@ -6,7 +6,7 @@
  * image (not labeled: its place in the pose is kept) and Shift+Delete the whole pose. The Point tool places the points
  * of a pose in the order of the schema, one click each (N leaves the next one out): a click with no pose selected, or
  * with a complete one, starts a new pose of the current class. A status line over the canvas says which point comes
- * next. Like the box editor (shape_editor.js), it keeps no copy of the labels beyond the image shown: every finished
+ * next. The selected pose shows its box, dashed: the box follows the points (point_geometry.js, #3300). Like the box editor (shape_editor.js), it keeps no copy of the labels beyond the image shown: every finished
  * change goes to `onChange` with the whole new list of the image, and the page saves it with the revision. The format
  * of a pose is in point_geometry.js. Below 768 px the points are read only, with a notice. */
 import { SMALL_QUERY } from '../../../shell/breakpoints.js';
@@ -53,6 +53,19 @@ function lineElement(place, { ends, points }, cls, color) {
 }
 
 /**
+ * The box of a pose, drawn only while the pose is selected (CSS).
+ * @param {number} place The place of the pose.
+ * @param {number[]} box `[x, y, w, h]` relative.
+ * @param {string} color The color of the class.
+ * @returns {SVGElement} The element.
+ */
+function boxElement(place, box, color) {
+  const rect = document.createElementNS(SVG_NS, 'rect');
+  setAttrs(rect, { class: 'shape-pose-box', style: `--c:${color}`, 'data-place': place, 'vector-effect': 'non-scaling-stroke', x: box[0] * 100, y: box[1] * 100, width: box[2] * 100, height: box[3] * 100 });
+  return rect;
+}
+
+/**
  * Draws every pose of the image and keeps the focus on the dot that had it.
  * @param {any} s The state.
  */
@@ -68,6 +81,7 @@ function render(s) {
     const { dim = false } = s.look(lb, place);
     const { color } = classColour({ classes: s.classes, class_colors: s.colors() }, lb.label, true);
     const state = `${isPrediction(lb) ? ' is-prediction' : ''}${dim ? ' is-dim' : ''}`;
+    if (Array.isArray(lb.bbox) && lb.bbox.length === 4) drawing.append(boxElement(place, lb.bbox, color));
     drawing.append(...skeletonLines(lb, s.skeleton).map((bone) => lineElement(place, bone, `shape-bone${state}`, color)));
     lb.keypoints.forEach((p, index) => {
       if (p[2] <= 0) return;
