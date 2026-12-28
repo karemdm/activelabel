@@ -12,7 +12,7 @@ for (const { lang, locale, other } of LANGS) {
     test('number keys, arrows, undo, saved mark, shortcuts window, F5, back and language', async ({ page, request }) => {
       const { id, name } = await makeProject(request, `Annot ${lang}`);
       await addImages(request, id, 4, 'an');
-      await page.goto(`/projects/${id}/annotate`);
+      await page.goto(`/projects/${id}/annotate?filter=all`);   // the arrows go through every image (without a filter it opens on Not annotated, #3419)
       const progress = page.locator('.annot-progress');
       await expectPosition(page, 1, 4);
 
@@ -62,7 +62,7 @@ for (const { lang, locale, other } of LANGS) {
     test('a box is drawn with the mouse and kept when going to another image and back', async ({ page, request }) => {
       const { id } = await makeProject(request, `Draw ${lang}`, 'detection', ['cat', 'dog']);
       await addImages(request, id, 3, 'dr');
-      await page.goto(`/projects/${id}/annotate`);
+      await page.goto(`/projects/${id}/annotate?filter=all`);   // the arrows go through every image (without a filter it opens on Not annotated, #3419)
       await expectPosition(page, 1, 3);
       const frame = await page.locator('[data-layer="labels"]').boundingBox();
       const at = (fx, fy) => [frame.x + frame.width * fx, frame.y + frame.height * fy];

@@ -35,7 +35,7 @@ test('#1669: a filter chip is a toggle button, a link chip a link (or a disabled
 
 test('#1669: the filter travels in the address: the review links open the annotate screen with it, and a reload keeps it', () => {
   assert.equal(c.withFilter('http://localhost/projects/5/annotate?task=2&mode=review&image=a', 'todo'), '/projects/5/annotate?task=2&filter=todo');
-  assert.equal(c.withFilter('http://localhost/projects/5/annotate?task=2&filter=done', 'all'), '/projects/5/annotate?task=2');
+  assert.equal(c.withFilter('http://localhost/projects/5/annotate?task=2&filter=done', 'all'), '/projects/5/annotate?task=2&filter=all', '#3419: All is kept, the screen would open on Not annotated without it');
   assert.equal(c.keepFilter('http://localhost/projects/5/annotate?task=2&image=a', 'done'), '/projects/5/annotate?task=2&image=a&filter=done');
   assert.equal(c.startFilter('?task=2&filter=done'), 'done');
   assert.equal(c.startFilter('?filter=nope'), 'all');

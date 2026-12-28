@@ -53,14 +53,13 @@ export function chipRow(o) {
 /**
  * The address of the annotate screen with a filter of its queue.
  * @param {string} href The address now.
- * @param {string} filter The filter (`all` drops it).
+ * @param {string} filter The filter (`all` too: it is kept, #3419).
  * @returns {string} The address, path and query.
  */
 export function withFilter(href, filter) {
   const url = new URL(href);
   url.searchParams.delete('mode');
-  if (filter === 'all') url.searchParams.delete('filter');
-  else url.searchParams.set('filter', filter);
+  url.searchParams.set('filter', filter);   // also `all`: without a filter the screen opens on "Not annotated" (#3419)
   url.searchParams.delete('image');
   return `${url.pathname}${url.search}`;
 }
@@ -68,20 +67,20 @@ export function withFilter(href, filter) {
 /**
  * The address now with the filter of the queue kept in it (a reload shows the same images).
  * @param {string} href The address now.
- * @param {string} filter The filter (`all` drops it).
+ * @param {string} filter The filter (`all` too: it is kept, #3419).
  * @returns {string} The address, path, query and hash.
  */
 export function keepFilter(href, filter) {
   const url = new URL(href);
-  if (filter === 'all') url.searchParams.delete('filter');
-  else url.searchParams.set('filter', filter);
+  url.searchParams.set('filter', filter);   // also `all`: without a filter the screen opens on "Not annotated" (#3419)
   return `${url.pathname}${url.search}${url.hash}`;
 }
 
 /**
  * The filter of the queue the address asks for (a link of the review screen opens "Not annotated" or "Annotated").
  * @param {string} search The query of the address.
- * @returns {string} One of `FILTERS`, `all` when none is asked.
+ * @returns {string} One of `FILTERS`, `all` when none is asked (the screen may then open on `todo`, see
+ *   `opensOnTodo` in pages/annotator.js).
  */
 export function startFilter(search) {
   const asked = new URLSearchParams(search).get('filter') ?? 'all';
