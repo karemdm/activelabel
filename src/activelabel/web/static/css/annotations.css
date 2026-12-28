@@ -75,6 +75,7 @@
 .sum-tasks h4, .sum-labels h4 { margin: 0 0 var(--space-2); font-size: var(--text-lg); }
 .sum-task-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-1) var(--space-3); }
 .sum-task-actions .link-btn { margin: 0; white-space: nowrap; }
+@media (min-width: 768px) { .sum-tasks-table th[data-col="actions"] { width: 13rem; } }   /* "Show images" and Annotate on one line: with an equal share the cell was too narrow at 1024 and the button fell under the link */
 .sum-split { display: grid; grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr); gap: var(--space-6); align-items: start; max-width: 1120px; }
 .sum-split > .class-bars { min-width: 0; }
 .sum-labels { margin-top: var(--space-4); }
