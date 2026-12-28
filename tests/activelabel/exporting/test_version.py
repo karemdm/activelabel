@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 import yaml
 from ann_helpers import make_manifest
+from raisers import Raises
 
 from activelabel.annotations.parsing import parse
 from activelabel.core.errors import CodedError
@@ -524,3 +525,17 @@ def test_images_and_labels_folders_of_the_name_are_left_out_so_ultralytics_finds
     assert images[3:] == ["images/train/train/a.png", "images/train/x/c.png"]
     if fmt == "yolo":
         assert all(_ultralytics_label_path(n) in entries for n in images)
+
+
+def test_the_check_lists_each_image_folder_once_instead_of_asking_for_each_file(tmp_path, monkeypatch):
+    """#3140: one stat per image took about 10 s for 20,000 images, before the export and again in its job."""
+    project_dir, manifest, ids = _setup(tmp_path, ["a.png", "b.png", "c.png"])
+    _version(project_dir, "detection", {"train": ids}, {})
+    (project_dir / manifest.get(ids[2]).file).unlink()
+    folder_now = project_dir / manifest.get(ids[1]).file
+    folder_now.unlink()
+    folder_now.mkdir()  # a folder with the file's name is not the file
+    monkeypatch.setattr(Path, "is_file", Raises(AssertionError("a stat per image")))
+    with pytest.raises(CodedError) as caught:
+        check_export(project_dir, 1, "yolo")
+    assert caught.value.code == "export_images_missing" and caught.value.params == {"count": 2}
