@@ -1,7 +1,8 @@
 // @ts-check
 /* The layered canvas of the annotator (#1418): the image fitted in its panel, zoom with the wheel (towards the
    pointer), with two fingers and with the buttons, pan by dragging when zoomed, and "fit" with a double click. The
-   thumbnail shows at once and the original replaces it when it has loaded. The image sits in a stack of layers that
+   thumbnail shows at once and the original replaces it when it has loaded; until one of them is drawn the shapes wait
+   and a spinner turns (#3167). The image sits in a stack of layers that
    share one frame (the rectangle the fitted image covers): `image`, `labels`, `suggestions`, `errors`, `heatmap` and
    `handles`, bottom to top. Zoom and pan move the stage, so every layer moves together and a tool draws in image
    coordinates, never into the picture. The numbers come from canvas_view.js; this file places them. */
@@ -24,6 +25,7 @@ function createState(onZoom, onFail) {
   const frame = el('div', { class: 'canvas-frame' }, ...layers.values());
   const stage = el('div', { class: 'canvas-stage' }, frame);
   const element = el('div', { class: 'canvas', tabindex: '-1' }, stage);
+  picture.addEventListener('load', () => drawn(element));   // the thumbnail or the original is on screen
   return { onZoom, onFail, picture, layers, frame, stage, element, size: null, view: { zoom: 1, x: 0, y: 0 }, token: 0, pointers: new Map(), gesture: null, panning: false, held: false, panTool: false };
 }
 
@@ -207,7 +209,16 @@ function settle(s, mine, src, ok) {
   if (mine !== s.token) return;
   s.picture.classList.remove('is-loading');
   if (ok) s.picture.src = src;
-  else s.onFail();
+  else { drawn(s.element); s.onFail(); }
+}
+
+/**
+ * Ends the wait of a canvas: its shapes show and the spinner goes.
+ * @param {HTMLElement} element The canvas.
+ */
+function drawn(element) {
+  element.classList.remove('is-waiting');
+  element.removeAttribute('aria-busy');
 }
 
 /**
@@ -228,7 +239,10 @@ function show(s, { thumb, src, alt, width = 0, height = 0 }) {
   s.picture.alt = alt;
   s.picture.classList.remove('is-empty');
   s.picture.classList.add('is-loading');
+  s.element.classList.add('is-waiting');   // no shape over an empty frame while nothing of the image is drawn (#3167)
+  s.element.setAttribute('aria-busy', 'true');
   s.picture.src = thumb;
+  if (s.picture.complete && s.picture.naturalWidth > 0) drawn(s.element);   // a thumbnail already in the cache
   const original = new Image();
   original.addEventListener('load', () => settle(s, mine, src, true));
   original.addEventListener('error', () => settle(s, mine, src, false));
@@ -246,6 +260,7 @@ function clear(s) {
   s.picture.removeAttribute('src');
   s.picture.alt = '';
   s.picture.classList.add('is-empty');   // an <img> without a source draws the broken-picture icon
+  drawn(s.element);
 }
 
 /**
