@@ -281,7 +281,7 @@ test('#1826: a task no version holds is asked with its plain question and delete
 test('#3114: a task made from a video that no other task uses offers an unticked box to delete the video too', async () => {
   const impact = { versions: [], images: 0, runs: [], models: [], video: { id: 'v1', name: 'clip.mp4', bytes: 2048 } };
   const plain = await deleteTheTask({ impact });
-  assert.deepEqual(plain.dialogs, [['Delete task?', 'The task and its 2 images go. | The video stays. | [ ] Also delete the video (clip.mp4, 2.0 KB)', 'Delete task']]);
+  assert.deepEqual(plain.dialogs, [['Delete task?', 'The task and its 2 images go. | The video stays. | [ ] Also delete the video (clip.mp4, 2.0 kB)', 'Delete task']]);
   assert.deepEqual(plain.calls, [['IMPACT'], ['DELETE', { confirm: true }]]);   // the video stays unless the box is ticked
   const ticked = await deleteTheTask({ impact, tick: true });
   assert.deepEqual(ticked.calls, [['IMPACT'], ['DELETE', { confirm: true, delete_video: true }]]);

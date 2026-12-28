@@ -37,8 +37,8 @@ const CONTEXT_KEYS = [
 ];
 /** The texts a placeholder of a key holds come from this group of keys ("Finding: {names}" lists the tags of an image). */
 const VALUE_KEYS = [['grid.finding', 'tag.']];
-/** What a size on the page looks like ("761.2 KB"): the number changes separator, the unit stays. */
-const SIZE = /^(\d[\d.,]*)(\s?(?:B|KB|MB|GB|TB))$/;
+/** What a size on the page looks like ("761.2 kB"): the number changes separator, the unit stays. */
+const SIZE = /^(\d[\d.,]*)(\s?(?:B|kB|KB|MB|GB|TB))$/;
 
 /**
  * The text with the characters that mean something in a regular expression escaped.

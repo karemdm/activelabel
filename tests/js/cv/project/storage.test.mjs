@@ -51,8 +51,8 @@ test('the usage table lists the categories that hold something and the total', (
   const rows = usageRows(usage);
   assert.deepEqual(rows.map((r) => r.cat), ['images', 'checkpoints', 'total']);
   const table = usageTable(usage);
-  assert.equal(table.querySelector('tr[data-key="total"]').textContent, 'Total2.0 KB');
-  assert.equal(table.querySelector('tr[data-key="total"] td.num').textContent, '2.0 KB');
+  assert.equal(table.querySelector('tr[data-key="total"]').textContent, 'Total2.0 kB');
+  assert.equal(table.querySelector('tr[data-key="total"] td.num').textContent, '2.0 kB');
   assert.equal(usageRows({ total: 0, categories: {} }).length, 11);   // an empty project still shows every row
 });
 
@@ -61,7 +61,7 @@ test('the section shows the usage and enables the cleanup only when a checkpoint
     const { node: section } = storageSection(4, 'settings/storage');
     await settle();
     assert.equal(section.querySelectorAll('tbody tr').length, 3);
-    assert.equal(section.querySelector('#st-checkpoints-hint').textContent, '2 runs hold 1.0 KB');
+    assert.equal(section.querySelector('#st-checkpoints-hint').textContent, '2 runs hold 1.0 kB');
     assert.equal(section.querySelector('[data-act="remove-checkpoints"]').disabled, false);
   });
   await withApi({ 'GET /api/projects/4/storage': { ...usage, checkpoints: { runs: 0, bytes: 0 }, trash: 5 } }, async () => {
@@ -92,7 +92,7 @@ test('removing the checkpoints asks first, and sends the confirmation, without t
     section.querySelector('[data-act="remove-checkpoints"]').click();
     await settle();
     const dlg = document.querySelector('dialog[open]');
-    assert.match(dlg.textContent, /2 runs lose 1\.0 KB/);
+    assert.match(dlg.textContent, /2 runs lose 1\.0 kB/);
     assert.equal(dlg.querySelector('input[type="checkbox"]'), null, 'no resume point: no box');
     dlg.close('cancel');
     await settle();
@@ -103,7 +103,7 @@ test('removing the checkpoints asks first, and sends the confirmation, without t
     await settle();
     assert.deepEqual(calls.map((c) => c.join(' ')), ['GET /api/projects/4/storage', 'POST /api/projects/4/storage/remove-checkpoints', 'GET /api/projects/4/storage']);
     assert.deepEqual(calls.bodies[1], { confirm: true, resume_points: false });
-    assert.match(document.getElementById('toasts').textContent, /2 runs freed 1.0 KB/);
+    assert.match(document.getElementById('toasts').textContent, /2 runs freed 1.0 kB/);
   });
 });
 
@@ -112,11 +112,11 @@ test('#3113: the resume points of the failed and canceled runs stay unless the b
   await withApi({ 'GET /api/projects/4/storage': both, 'POST /api/projects/4/storage/remove-checkpoints': { runs: 3, bytes: 3072 } }, async (calls) => {
     const { node: section } = storageSection(4, 'settings/storage');
     await settle();
-    assert.equal(section.querySelector('#st-checkpoints-hint').textContent, '1 run holds 1.0 KB 2 resume points stay (2.0 KB)');
+    assert.equal(section.querySelector('#st-checkpoints-hint').textContent, '1 run holds 1.0 kB 2 resume points stay (2.0 kB)');
     section.querySelector('[data-act="remove-checkpoints"]').click();
     await settle();
     let dlg = document.querySelector('dialog[open]');
-    assert.match(dlg.textContent, /2 resume points 2\.0 KB/);
+    assert.match(dlg.textContent, /2 resume points 2\.0 kB/);
     const box = dlg.querySelector('input[type="checkbox"]');
     assert.equal(box.checked, false, 'unticked by default');
     dlg.close('ok');   // the plain confirmation
@@ -179,11 +179,11 @@ test('the export zips are their own row, not "Model exports", and the button rem
   }, async (calls) => {
     const { node: section } = storageSection(4, 'settings/storage');
     await settle();
-    assert.match(section.textContent, /Export zips1\.0 KB/);
+    assert.match(section.textContent, /Export zips1\.0 kB/);
     assert.doesNotMatch(section.textContent, /Model exports/);
     const button = section.querySelector('[data-act="remove-export-zips"]');
     assert.equal(button.disabled, false);
-    assert.equal(section.querySelector('#st-zips-hint').textContent, '1 zip (1.0 KB)');
+    assert.equal(section.querySelector('#st-zips-hint').textContent, '1 zip (1.0 kB)');
     button.click();
     await settle();
     assert.ok(calls.some(([method, url]) => method === 'POST' && url.endsWith('/storage/remove-export-zips')));

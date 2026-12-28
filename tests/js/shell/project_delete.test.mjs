@@ -15,7 +15,7 @@ const { confirmDeleteProject, deleteText, refuseTaskWhileBusy } = await import('
 
 const en = JSON.parse(readFileSync(new URL('../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
 setMessages(en, 'en');
-const IMPACT = { images: 120, annotated: 80, labels: 340, tasks: 1, videos: 0, versions: 2, runs: 4, models: 2, exports: 1, fiftyone: true, bytes: 1.4 * 1024 ** 3, busy: null };
+const IMPACT = { images: 120, annotated: 80, labels: 340, tasks: 1, videos: 0, versions: 2, runs: 4, models: 2, exports: 1, fiftyone: true, bytes: 1.4e9, busy: null };
 
 test('the text counts what goes to the trash with the project, with singular and plural, and the size', () => {
   const text = deleteText('Birds', IMPACT);

@@ -11,7 +11,7 @@ export let I18N = {};
 export let nf = new Intl.NumberFormat(LOCALE);
 /** A number with at most one decimal. */
 export let nf1 = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 });
-/** A number with exactly one decimal (the sizes of files: 49,0 KB and 132,4 KB in one panel). */
+/** A number with exactly one decimal (the sizes of files: 49,0 kB and 132,4 kB in one panel). */
 let nf1fixed = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 /** A number with exactly two decimals. */
 export let nf2 = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -151,15 +151,16 @@ export const splitNumbers = (text, integers = false) =>
 /** The separator the interface language writes between the items of a list of numbers. */
 export const listSeparator = () => (decimalSign() === ',' ? '; ' : ', ');
 /**
- * A size in bytes as B, KB, MB or GB (one decimal always from KB on, so the sizes of a list line up).
+ * A size in bytes as B, kB, MB or GB, in powers of 1000 as the units say (one decimal always from kB on, so the
+ * sizes of a list line up). The one way every screen writes a size (#3272).
  * @param {number} n The bytes.
  * @returns {string} The text.
  */
 export const fmtBytes = (n) => {
-  if (n < 1024) return `${num(n)} B`;
-  if (n < 1024 * 1024) return `${nf1fixed.format(n / 1024)} KB`;
-  if (n < 1024 ** 3) return `${nf1fixed.format(n / 1024 / 1024)} MB`;
-  return `${nf1fixed.format(n / 1024 ** 3)} GB`;
+  if (n < 1e3) return `${num(n)} B`;
+  if (n < 1e6) return `${nf1fixed.format(n / 1e3)} kB`;
+  if (n < 1e9) return `${nf1fixed.format(n / 1e6)} MB`;
+  return `${nf1fixed.format(n / 1e9)} GB`;
 };
 /** Lower case in the interface language (for a name inside a sentence). */
 export const lower = (text) => String(text).toLocaleLowerCase(LOCALE);

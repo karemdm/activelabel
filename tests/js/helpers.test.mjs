@@ -43,14 +43,15 @@ test('num formats numbers and turns anything that is not a number into 0', () =>
   assert.equal(en.num('abc'), '0');
 });
 
-test('fmtBytes picks B, KB, MB or GB and always writes one decimal from KB on', () => {
+test('fmtBytes picks B, kB, MB or GB in powers of 1000 and always writes one decimal from kB on (#3272)', () => {
   assert.equal(en.fmtBytes(512), '512 B');
-  assert.equal(en.fmtBytes(1536), '1.5 KB');
-  assert.equal(en.fmtBytes(5 * 1024 * 1024), '5.0 MB');
-  assert.equal(pt.fmtBytes(1536), '1,5 KB');
-  assert.equal(en.fmtBytes(3 * 1024 ** 3), '3.0 GB');
-  assert.equal(en.fmtBytes(49 * 1024), '49.0 KB');   // #1685: 49.0 KB beside 132.4 KB, not 49 KB
-  assert.equal(pt.fmtBytes(135578), '132,4 KB');
+  assert.equal(en.fmtBytes(1536), '1.5 kB');
+  assert.equal(en.fmtBytes(5e6), '5.0 MB');
+  assert.equal(en.fmtBytes(8361305), '8.4 MB');   // the file of a model on disk, as the file manager of a Mac or Linux says it
+  assert.equal(pt.fmtBytes(1536), '1,5 kB');
+  assert.equal(en.fmtBytes(3e9), '3.0 GB');
+  assert.equal(en.fmtBytes(49000), '49.0 kB');   // #1685: 49.0 kB beside 132.4 kB, not 49 kB
+  assert.equal(pt.fmtBytes(132400), '132,4 kB');
 });
 
 test('esc escapes the characters that matter in HTML', () => {

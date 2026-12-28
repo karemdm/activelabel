@@ -91,8 +91,8 @@ test('exportItems (#2364): every entry is "format · size" or "format · export"
   const hash = 'a'.repeat(64);
   const m = { number: 1, size: 2048, export_formats: ['onnx', 'torchscript'], exports: { onnx: { status: 'done', size: 4096, sha256: hash } } };
   const [pt, onnx, ts] = exportItems({ projectId: 5 }, m);
-  assert.equal(pt.label, 'PyTorch (.pt) · 2.0 KB');
-  assert.equal(onnx.label, 'ONNX · 4.0 KB');
+  assert.equal(pt.label, 'PyTorch (.pt) · 2.0 kB');
+  assert.equal(onnx.label, 'ONNX · 4.1 kB');
   assert.equal(onnx.reason, `SHA-256 ${'a'.repeat(12)}…`);
   assert.equal(onnx.title, `SHA-256 ${hash}`);
   assert.equal(ts.label, 'TorchScript · export');

@@ -35,7 +35,7 @@ test('tn uses _one only for exactly 1 and formats the number in the locale', () 
 
 test('fmtBytes, fmtDate and lower follow the locale', () => {
   setMessages({}, 'pt');
-  assert.equal(fmtBytes(1536), '1,5 KB');
+  assert.equal(fmtBytes(1536), '1,5 kB');
   assert.equal(fmtDate('not a date'), '');
   assert.notEqual(fmtDate('2026-01-02T00:00:00'), '');
   assert.equal(lower('ÁRVORE'), 'árvore');
