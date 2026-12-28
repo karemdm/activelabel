@@ -20,6 +20,9 @@ from pathlib import Path
 
 import fiftyone_isolation as isolation
 
+#: ``src`` of the checkout this helper lives in, so a worktree serves its own code, not the main checkout's
+#: (the editable install of the shared ``.venv`` points at the main checkout).
+SOURCE = Path(__file__).resolve().parents[2] / "src"
 REFUSED_PORTS = {8090, 8091}  # the person's own servers
 
 
@@ -77,6 +80,7 @@ def main(argv: list[str]) -> int:
     database = isolation.OwnDatabase(workspace / "fiftyone", isolation.free_port())
     env = server_env(dict(os.environ), workspace, database.port)
     env["ACTIVELABEL_LANG"] = args.lang
+    env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(SOURCE), env.get("PYTHONPATH", "")]))
     found = isolation.problem(env, database.uri, ci=False)
     if found:
         print(f"Refused: {found}", file=sys.stderr)
