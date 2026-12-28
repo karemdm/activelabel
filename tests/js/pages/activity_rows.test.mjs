@@ -56,8 +56,8 @@ test('a line with one entry gets that entry as a button, one with several keeps 
   assert.ok(many.querySelector('.act-actions .menu-wrap'));
 });
 
-test('the duration is a clock, or a dash when unknown', () => {
-  assert.equal(durationText({ duration: 125 }), '2:05');
+test('the duration is written as in the list of runs, or a dash when unknown', () => {
+  assert.equal(durationText({ duration: 125 }), '2m 05s');
   assert.equal(durationText({ duration: null }), '—');
 });
 
@@ -87,7 +87,7 @@ test('a job that ends loses its Cancel button, and a running job keeps its butto
 
 test('#2528: a finished row shows what it gave and how long it took, the time to the second; a live row has neither', () => {
   const done = jobRow(fromEvent({ id: 'e', kind: 'project_export', type: 'export', status: 'done', when: '2026-12-01T10:00:05Z', duration: 65, project_id: 3, project_name: 'Cats', project_deleted: false, result: { images: 3, files: 9 } }), none, noop);
-  assert.equal(done.querySelector('.act-duration').textContent, '1:05');
+  assert.equal(done.querySelector('.act-duration').textContent, '1m 05s');
   assert.equal(done.querySelector('.act-when').textContent.split(':').length, 3, 'hours, minutes and seconds');
   assert.equal(done.querySelector('.act-result').getAttribute('title'), done.querySelector('.act-result').textContent);
   const failed = jobRow(fromEvent({ id: 'f', kind: 'curation_map', type: 'map', status: 'failed', when: '2026-12-01T10:00:00Z', duration: 3, project_id: 3, project_name: 'Cats', project_deleted: false, error: 'boom' }), none, noop);

@@ -4,7 +4,7 @@
  * jobs of one kind differ; then the project, what the job gave and how long it took (a finished one); on the right
  * the status, with the progress of a running job, and the menu of the row. */
 import { jobFailure } from '../shell/api.js';
-import { clockText } from '../shell/duration.js';
+import { fmtDuration } from '../shell/duration.js';
 import { menuButton } from '../shell/dialogs.js';
 import { el, fill } from '../shell/dom.js';
 import { LOCALE, num, t } from '../shell/i18n.js';
@@ -132,6 +132,6 @@ export function jobRow(item, items, open) {
 /**
  * How long a finished job took, for its details.
  * @param {{duration?: number|null}} item A line.
- * @returns {string} The clock, or '—' when unknown.
+ * @returns {string} The time as the list of runs writes it ("20m 41s"), or '—' when unknown (#3264).
  */
-export const durationText = (item) => (item.duration == null ? '—' : clockText(item.duration));
+export const durationText = (item) => (item.duration == null ? '—' : fmtDuration(item.duration * 1000));
