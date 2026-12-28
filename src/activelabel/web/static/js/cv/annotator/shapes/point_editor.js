@@ -16,7 +16,7 @@ import { classColour } from '../../common/class_colors.js';
 import { isPrediction } from '../../common/labels.js';
 import { withClass } from './box_geometry.js';
 import { HIDDEN, VISIBLE, isLabeled, isPose, nextMissing, nudgePoint, skeletonLines, withNewPose, withPoint, withPoseCopy, withVisibility, withoutPoint, withoutPose } from './point_geometry.js';
-import { change, flush, NUDGE_WAIT } from './shape_editor.js';
+import { change, flush, leaveLayer, NUDGE_WAIT } from './shape_editor.js';
 import { DRAG_SLOP } from './shape_drag.js';
 import { pointOnImage } from './shape_draw.js';
 
@@ -194,13 +194,15 @@ function commit(s, labels) {
 }
 
 /**
- * Takes the selected point off the image (the whole pose when it was the last one, or when no point is selected).
+ * Takes the selected point off the image (the whole pose when it was the last one, or when no point is selected). A
+ * focus on a dot goes to the canvas, so it does not land on the dot drawn in its place (#3162).
  * @param {any} s The state.
  * @returns {boolean} Whether something was taken away.
  */
 function remove(s) {
   if (!s.editable || s.selected === null) return false;
   const place = s.selected;
+  leaveLayer(s);
   const gone = s.point === null ? withoutPose(s.labels, place) : withoutPoint(s.labels, place, s.point);
   const wasPose = gone.length < s.labels.length;
   if (wasPose) { s.selected = null; s.point = null; }
@@ -211,13 +213,14 @@ function remove(s) {
 }
 
 /**
- * Takes the whole selected pose away.
+ * Takes the whole selected pose away; the focus goes to the canvas, as after {@link remove}.
  * @param {any} s The state.
  * @returns {boolean} Whether a pose was taken away.
  */
 function removePose(s) {
   if (!s.editable || s.selected === null) return false;
   const place = s.selected;
+  leaveLayer(s);
   s.selected = null;
   s.point = null;
   commit(s, withoutPose(s.labels, place));

@@ -217,15 +217,17 @@ function remove(s) {
 }
 
 /**
- * Moves a focus that is on a box of the layer to the canvas (or lets it go when the canvas takes none).
- * @param {object} s The state.
+ * Moves a focus that is on a shape of the canvas (a box, a polygon, a vertex, a point) to the canvas itself, or lets
+ * it go when the canvas takes none. The box, polygon and keypoint editors call it before a shape leaves: kept there,
+ * the focus would land on the shape drawn in its place, which looks selected while nothing is (#3143, #3162).
+ * @param {{canvas: {element: HTMLElement}}} s The state of an editor.
  */
-function leaveLayer(s) {
-  const layer = s.canvas.layer('labels');
-  const active = /** @type {HTMLElement|null} */ (layer?.ownerDocument.activeElement ?? null);
-  if (!layer || !active || !layer.contains(active)) return;
-  s.canvas.element.focus?.({ preventScroll: true });
-  if (layer.contains(layer.ownerDocument.activeElement)) active.blur();
+export function leaveLayer(s) {
+  const root = s.canvas.element;
+  const active = /** @type {HTMLElement|null} */ (root.ownerDocument.activeElement);
+  if (!active || active === root || !root.contains(active)) return;
+  root.focus?.({ preventScroll: true });
+  if (root.ownerDocument.activeElement === active) active.blur();
 }
 
 /**

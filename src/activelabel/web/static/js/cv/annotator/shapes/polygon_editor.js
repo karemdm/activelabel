@@ -24,7 +24,7 @@ import { hasRings, insertVertex, moveRings, moveVertex, nudgeRings, withNewPolyg
 import { allRings, cutPath, cutTarget, withAllRings, withHole, withVertexAdded, withVertexRemoved } from './polygon_holes.js';
 import { drawHandles, paint, pointsOf, render, status } from './polygon_layer.js';
 import { DRAG_SLOP } from './shape_drag.js';
-import { change, flush, NUDGE_WAIT } from './shape_editor.js';
+import { change, flush, leaveLayer, NUDGE_WAIT } from './shape_editor.js';
 import { listenWhileConnected } from './window_listeners.js';
 
 /** How many polygon layers were made (it numbers the ids of their clip paths). */
@@ -139,13 +139,15 @@ function nudge(s, px, py) {
 }
 
 /**
- * Takes the whole selected polygon away.
+ * Takes the whole selected polygon away. A focus on it goes to the canvas, so it does not land on the polygon drawn
+ * in its place, which would look selected while nothing is (#3162).
  * @param {PolygonEditorState} s The state.
  * @returns {boolean} Whether a polygon was taken away.
  */
 function removePolygon(s) {
   if (!s.editable || s.selected === null) return false;
   const place = s.selected;
+  leaveLayer(s);
   s.selected = null;
   s.vertex = null;
   commit(s, s.labels.filter((/** @type {any} */ _, /** @type {number} */ i) => i !== place));
@@ -155,7 +157,7 @@ function removePolygon(s) {
 
 /**
  * Takes the selected vertex away (the whole polygon when no vertex is selected, or when it was its last ring's last
- * vertex but two).
+ * vertex but two). The focus goes to the canvas, as after {@link removePolygon}.
  * @param {PolygonEditorState} s The state.
  * @returns {boolean} Whether something was taken away.
  */
@@ -163,6 +165,7 @@ function remove(s) {
   if (!s.editable || s.selected === null) return false;
   if (!s.vertex) return removePolygon(s);
   const place = s.selected;
+  leaveLayer(s);
   const gone = withVertexRemoved(s.labels, place, s.vertex.ring, s.vertex.index);
   s.vertex = null;
   if (gone.length < s.labels.length) { s.selected = null; commit(s, gone); s.onSelect(null); } else commit(s, gone);
