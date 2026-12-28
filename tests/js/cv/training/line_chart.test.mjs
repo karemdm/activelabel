@@ -75,3 +75,9 @@ test('the left margin grows with the longest value of the axis, so a small learn
   assert.equal(left(loss), 46);
   assert.ok(left(rate) >= 14 + 6.6 * '0,00008'.length);
 });
+
+test('#3265: a run of one epoch has only its own tick on the epoch axis, with the point in the middle', () => {
+  const sc = chartScale([{ name: 'loss', points: [[1, 4]] }]);
+  assert.deepEqual(sc.xTicks, [1]);
+  assert.equal((sc.x0 + sc.x1) / 2, 1);
+});

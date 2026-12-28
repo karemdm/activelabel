@@ -35,7 +35,8 @@ export function chartScale(series) {
   const xs = all.map((p) => p[0]);
   let x0 = Math.min(...xs);
   let x1 = Math.max(...xs);
-  if (x0 === x1) { x0 -= 1; x1 += 1; }
+  const single = x0 === x1;
+  if (single) { x0 -= 1; x1 += 1; }   // one epoch: its point in the middle, and only its tick (no epochs 0 and 2 that do not exist, #3265)
   const ys = all.map((p) => p[1]);
   let lo = Math.min(...ys);
   let hi = Math.max(...ys);
@@ -52,7 +53,7 @@ export function chartScale(series) {
   const yTicks = [];
   for (let v = y0; v <= y1 + step * 1e-6; v += step) yTicks.push(Number(v.toPrecision(12)));
   const xTicks = niceTicks(x0, x1, 5).filter((x) => Number.isInteger(x));
-  return { x0, x1, y0: yTicks[0], y1: yTicks[yTicks.length - 1], xTicks: xTicks.length ? xTicks : [x0, x1], yTicks, cut };
+  return { x0, x1, y0: yTicks[0], y1: yTicks[yTicks.length - 1], xTicks: single ? [x0 + 1] : xTicks.length ? xTicks : [x0, x1], yTicks, cut };
 }
 
 /**
