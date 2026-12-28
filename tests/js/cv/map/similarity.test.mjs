@@ -14,7 +14,7 @@ const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
 if (!proto.close) proto.close = function close(value) { this.returnValue = value || ''; this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { chosenModel, clusterStatusText, noiseCount, secondsLeft, similarityBlock, statusText } = await import('../../../../src/activelabel/web/static/js/cv/map/similarity.js');
+const { canDraw, chosenModel, clusterStatusText, noiseCount, secondsLeft, similarityBlock, statusText } = await import('../../../../src/activelabel/web/static/js/cv/map/similarity.js');
 const { modelFacts, modelLabel } = await import('../../../../src/activelabel/web/static/js/cv/map/map_dialogs.js');
 const { NO_GROUP, groupColour } = await import('../../../../src/activelabel/web/static/js/cv/map/map_canvas.js');
 
@@ -731,4 +731,12 @@ test('#3343: a model tried in the dialog and canceled leaves the map as it was, 
   assert.ok(asked.length > 0);
   assert.ok(asked.every((a) => !a[1].includes('model=dinov2_small')), 'the next reads do not ask for the canceled model');
   block.node.remove();
+});
+
+test('#3399: drawing is allowed on the new map while it is published to FiftyOne, not while it is computed', () => {
+  assert.equal(canDraw({ status: 'done' }), true);
+  assert.equal(canDraw({ status: 'running', phase: 'map' }), false);
+  assert.equal(canDraw({ status: 'running', phase: 'fiftyone' }), true);
+  assert.equal(canDraw({ status: 'running', phase: 'fiftyone' }, { status: 'running' }), false, 'not while regrouping');
+  assert.equal(canDraw({ status: 'done', provisional: true }), false);
 });

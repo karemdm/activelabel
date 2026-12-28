@@ -381,13 +381,13 @@ async function readStates(block) {
  * (they do not depend on each other; they used to be read one after the other, #2440).
  * @param {SimilarityBlock} block The block.
  * @param {boolean} changed Whether the points are new.
- * @param {boolean} polling Whether a job is running.
+ * @param {boolean} polling Whether a job is running (the stats of the clusters are then read only for a new map).
  * @returns {Promise<void>} Settles when everything was read.
  */
 async function readAround(block, changed, polling) {
   const reads = [];
   if (!polling || changed || !block.marks) reads.push(loadMarks(block));
-  if (!polling) reads.push(Promise.resolve(hasMap(block) && !block.state.provisional ? loadStats(block.projectId, taskOf(block)) : new Map()).then((stats) => { block.stats = stats; }));
+  if (!polling || changed) reads.push(Promise.resolve(hasMap(block) && !block.state.provisional ? loadStats(block.projectId, taskOf(block)) : new Map()).then((stats) => { block.stats = stats; }));
   if (block.drawTool.active() && block.map && changed) block.drawTool.cancel(t('groups.draft_dropped'));
   if (hasMap(block) && (!polling || changed || !block.drawn)) reads.push(readDrawn(block));
   await Promise.all(reads);
@@ -721,13 +721,24 @@ function barOf(block) {
     on: { compute: (button) => start(block, button), regroup: (button) => regroup(block, button), openApp: block.openAppFn },
   });
 }
+/**
+ * Whether groups can be drawn: not while a map is computed or regrouped, nor on a provisional layout. The new map is saved before
+ * FiftyOne gets it, so it is drawn on while it is published (#3399).
+ * @param {Record<string, any>} state The state of the map (`status`, `phase`, `provisional`).
+ * @param {Record<string, any>} [cluster] The state of the regrouping.
+ * @returns {boolean} True when drawing is allowed.
+ */
+export function canDraw(state, cluster) {
+  const computing = isActiveJob(state) && state.phase !== 'fiftyone';
+  return !computing && !isActiveJob(cluster) && !state.provisional;
+}
 /** @param {SimilarityBlock} block The block. */
 function draw(block) {
   const active = isActiveJob(block.state);
   const regrouping = isActiveJob(block.cluster);
   const done = hasMap(block);
   if (block.onMap) block.onMap({ loaded: block.loaded, ready: done, noise: done && !block.state.provisional ? noiseCount(mapPoints(block)) : 0, model: block.state.backbone || '', version: block.state.finished || '', total: mapPoints(block).ids.length, clusters: done ? infoOf(block).clusters : [], drawn: done ? infoOf(block).drawn : [] });   // sized in the task of the map, as the list is
-  block.drawTool.allow(!active && !regrouping && !block.state.provisional, block.state.provisional ? 'sim-draw-reason' : '');   // no drawing while the map is computed or provisional
+  block.drawTool.allow(canDraw(block.state, block.cluster), block.state.provisional ? 'sim-draw-reason' : '');   // no drawing while the map is computed or provisional
   const status = statusText(block.state) || clusterStatusText(block.cluster);
   block.live.textContent = status;
   const body = [];
