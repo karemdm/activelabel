@@ -100,7 +100,9 @@ function build(root, project, review, scope, back) {
   if (a.sam) a.panel.element.prepend(a.sam.panel);   // the options of Segment by click head the side panel, leaving the image free
   a.notice = conflictNotice(() => reload(a));
   a.endCleared = el('p', { hidden: true });
-  a.end = el('div', { class: 'review-end', hidden: true }, el('p', {}, t('review.end')), a.endCleared, el('a', { class: 'btn primary', href: back }, t('review.end_back')));
+  a.endGo = el('a', { class: 'btn primary', href: withFilter(location.href, 'todo'), hidden: true });   // the images sent back, named as the next step (#3212)
+  a.endBack = el('a', { class: 'btn primary', href: back }, t('review.end_back'));
+  a.end = el('div', { class: 'review-end', hidden: true }, el('p', {}, t('review.end')), a.endCleared, el('div', { class: 'review-end-actions' }, a.endBack, a.endGo));
   a.meta = el('div', { class: 'annot-meta' });
   a.announce = el('p', { class: 'sr-only', role: 'status', 'aria-live': 'polite' });   // H and O say what they did
   const stage = stageSection({ head: [a.meta], strip: a.bar.strip, canvas: [a.canvas.element, a.announce, a.shapes.notice, a.shapes.status ?? null, a.end], bar: [a.float.element, a.decide.element] });   // the decision ends the row, as Mark as complete
@@ -272,6 +274,9 @@ function drawQueue(a) {
   a.top.setProgress(a.at, a.total, reviewed);
   a.endCleared.textContent = back ? tn('review.end_cleared', back) : '';
   a.endCleared.hidden = !back;
+  a.endGo.textContent = back ? tn('review.end_annotate', back) : '';
+  a.endGo.hidden = !back;
+  a.endBack.classList.toggle('primary', !back);   // one main button: the next step when there is one
   a.float.setPosition(a.at, a.total);
   showCounts(a);
 }
@@ -477,6 +482,17 @@ async function decide(a, kind, { places, label = null } = {}) {
 }
 
 /**
+ * Shows or hides the end of the queue; at the end the header no longer names the last image (#3212).
+ * @param {any} a The state of the screen.
+ * @param {boolean} on True at the end of the queue.
+ */
+function showEnd(a, on) {
+  a.end.hidden = !on;
+  if (on) a.meta.replaceChildren();
+  else if (a.items[a.at]) showImageName(a.meta, a.items[a.at]);
+}
+
+/**
  * Goes to the next image that waits, or says the queue is done.
  * @param {any} a The state of the screen.
  * @returns {Promise<void>} Resolves when the next image is shown.
@@ -484,7 +500,7 @@ async function decide(a, kind, { places, label = null } = {}) {
 async function advance(a) {
   const at = nextPending(a.items, a.at);
   if (at >= 0) await go(a, at);
-  else { drawQueue(a); a.end.hidden = false; }
+  else { drawQueue(a); showEnd(a, true); }
 }
 
 /**
@@ -607,7 +623,7 @@ function onSaved(a, id, data) {
   a.failed.delete(id);
   refreshUnsent(a);
   refreshFacets(a);
-  if (a.items[a.at]?.id === id) { a.labels = data.labels; draw(a); a.end.hidden = a.items[a.at].pending > 0 || nextPending(a.items, a.at) >= 0; }   // an undo at the end of the queue brings a suggestion back
+  if (a.items[a.at]?.id === id) { a.labels = data.labels; draw(a); showEnd(a, a.items[a.at].pending === 0 && nextPending(a.items, a.at) < 0); }   // an undo at the end of the queue brings a suggestion back
   a.float.setUndo(a.session.canUndo(), a.session.canRedo());
   drawQueue(a);
 }

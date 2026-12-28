@@ -5043,6 +5043,8 @@
   "review.accepted": "aceita",
   "review.change_title": "Escolha a nova classe",
   "review.end": "Nada mais para revisar nesta fila.",
+  "review.end_annotate_one": "Anotar a imagem",
+  "review.end_annotate_other": "Anotar as {n} imagens",
   "review.end_back": "Voltar",
   "review.row_done": "Revisada",
   "review.row_todo": "Não revisada",
