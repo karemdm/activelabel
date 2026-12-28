@@ -6,11 +6,12 @@
  * the slider of the panel); Esc lets a stroke in progress go. While painting, the shapes changed are shown as a mask at
  * half opacity; when the button is let go each mask is outlined again by the server (POST .../sam/outline, the same
  * outline as Segment by click: one object per separate part, its holes, specks left out) and the labels change once,
- * so one Ctrl+Z takes the stroke back. The pure part is brush_mask.js. */
+ * so one Ctrl+Z takes the stroke back. A shape the eraser cuts apart becomes one object of its class per part (specks
+ * left out), and a short message says so (#3322). The pure part is brush_mask.js. */
 import { el, fill } from '../../../shell/dom.js';
 import { t } from '../../../shell/i18n.js';
 import { readItem, writeItem } from '../../../shell/storage.js';
-import { toastError } from '../../../shell/toast.js';
+import { toast, toastError } from '../../../shell/toast.js';
 import { pointOnImage } from './shape_draw.js';
 import { clampSize, gridOf, maskRuns, SIZE_KEY, SIZE_MAX, SIZE_MIN, stepSize, strokeBox, strokeTargets, withStroke } from './brush_mask.js';
 import { listenWhileConnected } from './window_listeners.js';
@@ -182,6 +183,7 @@ async function up(s, event) {
     if (image !== s.o.image()) return;   // another image came meanwhile: the stroke is dropped
     const changed = withStroke(s.o.labels(), results, s.o.currentClass() ?? '');
     if (results.some((r) => r.place !== null || r.objects.length)) s.o.commit(changed.labels, changed.last);
+    if (changed.parts) toast(t('shapes.eraser_split', { n: changed.parts }), 'info', 4000);
   } catch (err) {
     toastError(err);
   } finally {

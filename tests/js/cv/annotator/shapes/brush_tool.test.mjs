@@ -26,7 +26,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const ring = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
 
 /** A tool on a stand-in canvas (200 × 100 px on screen) of a 400 × 200 image. */
-function make({ labels = [], selected = null, editable = true } = {}) {
+function make({ labels = [], selected = null, editable = true, objects = null } = {}) {
   document.body.replaceChildren();   // the tools of earlier tests let the keys go once their canvas is gone
   const element = document.createElement('div');
   document.body.append(element);
@@ -34,7 +34,7 @@ function make({ labels = [], selected = null, editable = true } = {}) {
   for (const layer of Object.values(layers)) { element.append(layer); layer.getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 100 }); }
   const calls = [];
   const committed = [];
-  const api = { outline: async (mask, simplify) => { calls.push([mask.size, simplify]); return { objects: [{ polygons: [ring(0.4, 0.4, 0.2, 0.2)], holes: [] }] }; } };
+  const api = { outline: async (mask, simplify) => { calls.push([mask.size, simplify]); return { objects: objects ?? [{ polygons: [ring(0.4, 0.4, 0.2, 0.2)], holes: [] }] }; } };
   const tool = createBrushTool({
     canvas: { element, layer: (name) => layers[name] }, api, image: () => 'img1', size: () => ({ width: 400, height: 200 }),
     labels: () => labels, selected: () => selected, editable: () => editable, currentClass: () => 'dog', commit: (out, last) => committed.push([out, last]),
@@ -82,6 +82,21 @@ test('#1664: the eraser takes from the polygons under it; on nothing it does not
   assert.equal(calls.length, 1);
   assert.equal(committed[0][0][0].label, 'cat', 'the polygon keeps its class');
   assert.ok(drawn.some(([, prop]) => prop === 'fill'), 'the polygon was painted on the grid first');
+});
+
+test('#3322: an eraser stroke that cuts a polygon in two leaves two objects of its class and says so', async () => {
+  const labels = [{ label: 'cat', polygons: [ring(0.4, 0.4, 0.2, 0.2)], bbox: [0.4, 0.4, 0.2, 0.2] }];
+  const objects = [{ polygons: [ring(0.4, 0.4, 0.08, 0.2)] }, { polygons: [ring(0.52, 0.4, 0.08, 0.2)] }];
+  const box = document.createElement('div');
+  box.id = 'toasts';
+  const { tool, element, committed } = make({ labels, objects });
+  document.body.append(box);
+  tool.setTool('eraser');
+  press(element, 'pointerdown', 100, 50);
+  press(window, 'pointerup', 100, 50);
+  await settle();
+  assert.deepEqual(committed[0][0].map((lb) => lb.label), ['cat', 'cat'], 'one change: one Ctrl+Z gives the object back');
+  assert.equal(box.querySelectorAll('.toast').length, 1, 'a short message says the object was split');
 });
 
 test('#1664: the right button erases with the brush, and the selected polygon is the one painted', async () => {

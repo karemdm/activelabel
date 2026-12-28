@@ -49,10 +49,12 @@ test('#1664: a stroke replaces the shapes it changed by their parts, keeps their
   assert.deepEqual(out.labels[0], { label: 'a', polygons: split[0].polygons, bbox: [0, 0, 0.1, 0.2], attributes: { hidden: true } }, 'no hole left: no holes field');
   assert.deepEqual(out.labels[1], { label: 'a', polygons: split[1].polygons, bbox: [0.15, 0, 0.05, 0.2] });
   assert.equal(out.last, 1);
+  assert.equal(out.parts, 2, '#3322: a shape cut in two is told');
   const added = m.withStroke(labels, [{ place: null, objects: [{ polygons: [ring(0.8, 0.8, 0.1, 0.1)], holes: [ring(0.82, 0.82, 0.01, 0.01)] }] }], 'c');
   assert.equal(added.labels.length, 3);
   assert.equal(added.labels[2].label, 'c');
   assert.equal(added.labels[2].holes.length, 1);
   assert.equal(added.last, 2);
+  assert.equal(added.parts, 0, 'a new shape is not a cut');
   assert.equal(m.withStroke(labels, [{ place: 1, objects: [] }], 'c').last, null);
 });
