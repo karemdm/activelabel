@@ -133,14 +133,14 @@ function computeMap(view, button) {
 /** the tabs of the step
  *  @param {AnnotationsView} view */
 function buildTabs(view) {
-  /* simple tabs (#1401): the rounds first, then the way into the annotator (#1420), what the project has, pre-annotation, and the ways to bring annotations in */
+  /* the order of the work (#3341): what the project has, the way into the annotator (#1420), pre-annotation, the rounds, and the ways to bring annotations in; the summary opens first */
   view.annTabs = view.tabsView('annotations', t('step.annotations'), [
-    { id: 'rounds', label: t('ann.tab_rounds'), nodes: [view.next.node], onShow: () => view.next.load() },
-    { id: 'annotate', label: t('ann.tab_annotate'), nodes: [view.annotateTab.node], onShow: () => view.annotateTab.load() },
     { id: 'summary', label: t('ann.tab_summary'), nodes: [view.gtBox, view.backupsBox] },
+    { id: 'annotate', label: t('ann.tab_annotate'), nodes: [view.annotateTab.node], onShow: () => view.annotateTab.load() },
     { id: 'preannotate', label: t('pre.tab'), nodes: [view.pre.node, view.masks.node], onShow: () => { view.pre.load(); view.masks.load(); } },
+    { id: 'rounds', label: t('ann.tab_rounds'), nodes: [view.next.node], onShow: () => view.next.load() },
     { id: 'sync', label: t('ann.tab_sync'), nodes: [syncPanels(view)] },
-  ], 'rounds');
+  ], 'summary');
   add(view.node,
     el('span', { id: 'h-annotations', class: 'sr-only' }, t('step.annotations')),
     view.annTabs.node);
