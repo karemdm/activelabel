@@ -68,3 +68,11 @@ test('#2939: "Kept" is the last chip while an image is kept, and stays while it 
   assert.equal(problemChips({ ...summary, kept: 0 }, '').some((c) => c.key === KEPT), false);
   assert.deepEqual(problemChips({ ...summary, kept: 0 }, KEPT).at(-1), { key: KEPT, count: 0, info: false });
 });
+
+test('#3230: an old address has its pressed chip after Kept too, and Kept is not drawn twice', () => {
+  const summary = { issues: { dark: 2 }, counts: {}, kept: 3 };
+  const chips = problemChips(summary, 'dark,bright');
+  assert.deepEqual(chips.slice(-2).map((x) => x.key), [KEPT, 'dark,bright']);
+  assert.equal(problemChips(summary, KEPT).filter((x) => x.key === KEPT).length, 1);
+  assert.equal(problemChips({ ...summary, kept: 0 }, KEPT).filter((x) => x.key === KEPT).length, 1);
+});

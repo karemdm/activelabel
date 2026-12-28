@@ -83,7 +83,7 @@ export function problemChips(summary, current) {
   const chips = keys.map((k) => ({ key: k, count: countOf(k) || 0, info: INFORMATIVE.includes(k) }));
   const kept = (summary && summary.kept) || 0;
   if (kept || current === KEPT) chips.push({ key: KEPT, count: kept, info: false });
-  else if (current && current !== '*' && !keys.includes(current)) chips.push({ key: current, count: 0, info: false });   // an old address
+  if (current && current !== '*' && current !== KEPT && !keys.includes(current)) chips.push({ key: current, count: 0, info: false });   // an old address, kept images or not (#3230)
   return chips;
 }
 

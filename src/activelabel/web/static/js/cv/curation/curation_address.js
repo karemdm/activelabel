@@ -5,6 +5,8 @@
  * (`view=excluded`), the tag of the images (`tag=check`, #2520) and the task the step is limited to (`scope=2`, #2422; `task` stays the gallery's own). What is not ours (`lang`, `task`, the gallery's own parameters) is kept as it is; a value the
  * step does not know is ignored. */
 
+import { ISSUES } from '../common/names.js';
+
 /** The parameters of the step. */
 const KEYS = ['problem', 'low', 'view', 'scope', 'tag'];
 
@@ -13,6 +15,8 @@ const ANY = '*';
 const ANY_NAME = 'any';
 /** Every image, said on purpose (not the step's first look, which opens on the problems when there are any). */
 const NONE_NAME = 'none';
+/** The problems an address may name: the flags, the exact copies and the kept images (#3230). */
+const PROBLEMS = [...ISSUES, 'exact_duplicate', 'kept'];
 
 /**
  * What the step keeps in the address.
@@ -77,7 +81,8 @@ function problemFromSearch(params) {
   const problem = params.get('problem') || '';
   if (problem === NONE_NAME) return { issue: '', low: false, view: 'active', decided: true };
   if (problem === ANY_NAME) return { issue: ANY, low: false, view: 'active', decided: true };
-  return /^[a-z][a-z0-9_]*(,[a-z][a-z0-9_]*)*$/.test(problem) ? { issue: problem, low: false, view: 'active', decided: true } : null;
+  const known = problem !== '' && problem.split(',').every((k) => PROBLEMS.includes(k));   // an unknown one opens as without it (#3230)
+  return known ? { issue: problem, low: false, view: 'active', decided: true } : null;
 }
 
 /**
