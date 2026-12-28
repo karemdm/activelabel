@@ -1,4 +1,5 @@
 import sys
+import time
 from pathlib import Path
 
 import numpy as np
@@ -31,6 +32,48 @@ def test_the_warm_worker_answers_requests_in_turn(tmp_path):
     assert not helper.alive() and helper.tmp is None and not list((tmp_path / "tmp").iterdir())
 
 
+def test_warm_loads_the_worker_in_the_background(tmp_path):
+    helper = make(tmp_path, {"model": "sam2.1-tiny", "weights": "", "device": "cpu", "fake": True})
+    try:
+        helper.warm()
+        deadline = time.monotonic() + 60
+        while not helper.alive() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        with helper.lock:  # the load holds the lock until the worker is ready
+            assert helper.ready()
+        pid = helper.proc.pid
+        helper.warm()  # already running: nothing new starts
+        assert helper.proc.pid == pid
+    finally:
+        helper.stop()
+
+
+def test_a_stop_during_a_warm_load_leaves_no_worker(tmp_path):
+    helper = make(tmp_path, {"model": "sam2.1-tiny", "weights": "", "device": "cpu", "fake": True})
+    real_start = helper.start
+
+    def start_then_stopped():
+        real_start()
+        helper.stops += 1  # the annotator closed while the network loaded
+
+    helper.start = start_then_stopped
+    helper._load()
+    assert not helper.ready() and helper.tmp is None
+
+
+def test_a_warm_that_fails_is_left_for_the_next_request(tmp_path):
+    helper = make(tmp_path, {"model": "sam9", "weights": "", "device": "cpu"})
+    helper._load()
+    assert not helper.alive()
+
+
+def test_the_decoder_and_the_encoder_share_the_threads():
+    assert sam_helper.helper_threads(sam_helper.DECODER, cores=16) == 2
+    assert sam_helper.helper_threads(sam_helper.ENCODER, cores=16) == 13
+    assert sam_helper.helper_threads(sam_helper.DECODER, cores=2) == 1
+    assert sam_helper.helper_threads(sam_helper.ENCODER, cores=2) == 1
+
+
 def test_a_worker_that_cannot_load_is_unavailable(tmp_path):
     helper = make(tmp_path, {"model": "sam9", "weights": "", "device": "cpu"})
     with pytest.raises(CodedError) as caught:
@@ -54,6 +97,7 @@ def test_helpers_are_shared_and_the_idle_ones_stop():
         old = helpers.get(("a", "w", "cpu"), lambda: Stub(0.0))
         new = helpers.get(("b", "w", "cpu"), lambda: Stub(sam_helper.IDLE_SECONDS))
         assert helpers.get(("a", "w", "cpu"), lambda: Stub(5.0)) is old
+        assert helpers.find(("a", "w", "cpu")) is old and helpers.find(("c", "w", "cpu")) is None
         assert helpers.stop_idle(now=sam_helper.IDLE_SECONDS + 1) == 1
         assert old.stopped and not new.stopped and list(helpers.helpers) == [("b", "w", "cpu")]
         assert helpers.close() == 1 and new.stopped and helpers.helpers == {}

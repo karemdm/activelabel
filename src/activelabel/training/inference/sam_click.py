@@ -2,8 +2,9 @@
 
 The annotator segments an object from clicks: the image encoder (the heavy part, seconds on a CPU) runs once
 per image in a job of the global queue (:func:`prepare`, one heavy job at a time per device), and its output
-is kept in a cache on disk; each click then runs only the decoder, in the warm worker
-(:mod:`activelabel.training.inference.sam_helper`), and answers at once.
+is kept in a cache on disk; each click then runs only the decoder, in a warm worker of its own
+(:mod:`activelabel.training.inference.sam_helper`), and answers at once, also while the next images are
+encoded (#3321).
 
 Models (``MODELS``): SAM 2.1 Tiny (Meta, Apache-2.0), read with ``transformers`` like the masks from boxes,
 the default; and MobileSAM (code Apache-2.0, weights MIT, the ``mobile_sam`` package), a faster encoder. The
@@ -35,7 +36,7 @@ from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, readable
 from activelabel.jobs.state_store import StateStore
 from activelabel.jobs.tool_job import ToolJob, tell_message, tool_state
 from activelabel.training.environment.packages import IMAGE_PACKAGES
-from activelabel.training.inference.sam_helper import HELPERS, SamHelper
+from activelabel.training.inference.sam_helper import DECODER, ENCODER, HELPERS, SamHelper, helper_threads
 from activelabel.training.runs.runner import TrainingRunner
 from activelabel.workspace.projects import Project
 
@@ -330,8 +331,15 @@ def forget_cache(workspace: Path, project_id: int, image_ids: list[str] | None =
             (folder / f"{image_id}.npz").unlink(missing_ok=True)
 
 
-def helper(runner: TrainingRunner, workspace: Path, model: ClickModel, device: str, fake: bool) -> SamHelper:
-    """The warm worker of a model and device.
+def helper(
+    runner: TrainingRunner,
+    workspace: Path,
+    model: ClickModel,
+    device: str,
+    fake: bool,
+    role: str = DECODER,
+) -> SamHelper:
+    """The warm worker of a model, device and role.
 
     Args:
         runner: the training runner (the environment's Python, the temporary folders).
@@ -339,6 +347,7 @@ def helper(runner: TrainingRunner, workspace: Path, model: ClickModel, device: s
         model: the model.
         device: where it runs.
         fake: a tiny NumPy network instead of the real one (tests only).
+        role: ``DECODER`` for the clicks, ``ENCODER`` for the images.
 
     Returns:
         The helper.
@@ -347,8 +356,48 @@ def helper(runner: TrainingRunner, workspace: Path, model: ClickModel, device: s
     spec = {"model": model.key, "weights": weights, "device": device, "fake": fake}
     script = Path(__file__).resolve().parents[1] / "workers" / f"{WORKER}.py"
     log = root(workspace) / "sam_click.log"
-    make = partial(SamHelper, runner.environment.python(), script, spec, runner.tmp_root, log)
-    return HELPERS.get((model.key, weights, device), make)
+    python = runner.environment.python()
+    make = partial(SamHelper, python, script, spec, runner.tmp_root, log, helper_threads(role))
+    return HELPERS.get((model.key, weights, device, role), make)
+
+
+def clicker(runner: TrainingRunner, workspace: Path, model: ClickModel, device: str, fake: bool) -> SamHelper:
+    """The worker that answers a click now.
+
+    The decoder once it is loaded; while it still loads, the encoder if that one is loaded (the click waits at
+    most for the image it encodes, never for a network to load).
+
+    Args:
+        runner: the training runner.
+        workspace: the workspace folder.
+        model: the model.
+        device: where it runs.
+        fake: the test network.
+
+    Returns:
+        The helper.
+    """
+    decoder = helper(runner, workspace, model, device, fake)
+    if decoder.ready():
+        return decoder
+    encoder = HELPERS.find((model.key, str(weights_path(workspace, model)), device, ENCODER))
+    if encoder is not None and encoder.ready():
+        decoder.warm()
+        return encoder
+    return decoder
+
+
+def warm(runner: TrainingRunner, workspace: Path, model: ClickModel, device: str, fake: bool = False) -> None:
+    """Start loading the decoder of a model in the background (an image is being prepared or is ready).
+
+    Args:
+        runner: the training runner.
+        workspace: the workspace folder.
+        model: the model.
+        device: where it runs.
+        fake: the test network.
+    """
+    helper(runner, workspace, model, device, fake).warm()
 
 
 #: The state file of the prepare job of a project.
@@ -447,6 +496,8 @@ def prepare(
         ``{ready: {image: bool}, job}``: the state of the job (``{}`` when none was needed).
     """
     ready = {i: cache_path(workspace, model, project.id, i).is_file() for i in image_ids}
+    if ready[image_ids[0]]:  # the image on screen can be clicked: its decoder loads now (#3321)
+        warm(runner, workspace, model, device, fake)
     missing = [i for i, done in ready.items() if not done]
     job = current(runner, project_dir)
     if missing and job.get("status") not in UNFINISHED:
@@ -503,6 +554,7 @@ def run(
             state.update(phase="weights", message="")
             download_weights(workspace, model, progress.check)
         state.update(phase="encode", message="")
+        warm(runner, workspace, model, device, fake)  # the decoder loads next to the encoder (#3321)
         encode_images(runner, project, project_dir, workspace, image_ids, model, device, fake, progress)
         state.update(status=DONE, finished=now(), phase="")
     except Cancelled:
@@ -525,7 +577,7 @@ def encode_images(
     fake: bool,
     progress: Progress,
 ) -> None:
-    """Encode the images into the cache with the warm worker (an image already there is skipped).
+    """Encode the images into the cache with the warm encoder (an image already there is skipped).
 
     Args:
         runner: the training runner.
@@ -543,14 +595,14 @@ def encode_images(
     """
     manifest = Manifest(project_dir)
     records = manifest.load()
-    warm = helper(runner, workspace, model, device, fake)
+    encoder = helper(runner, workspace, model, device, fake, ENCODER)
     state = store(project_dir)
     for done, image_id in enumerate(image_ids):
         progress.check()
         target = cache_path(workspace, model, project.id, image_id)
         if image_id in records and not target.is_file():
             path = manifest.file_path(records[image_id]).resolve()
-            answer = warm.request("encode", path=str(path), out=str(target))
+            answer = encoder.request("encode", path=str(path), out=str(target))
             if answer.get("error"):
                 raise CodedError("sam_image_unreadable", "An image could not be read.", image=image_id)
         state.update(done=done + 1)
@@ -592,7 +644,7 @@ def decode(
     if not path.is_file():
         raise CodedError("sam_not_prepared", "The image is not prepared yet.", image=image_id)
     os.utime(path)  # the least recently used embeddings leave the cache first
-    answer = helper(runner, workspace, model, device, fake).request("decode", embedding=str(path), **prompt)
+    answer = clicker(runner, workspace, model, device, fake).request("decode", embedding=str(path), **prompt)
     if answer.get("error"):
         raise CodedError(f"sam_{answer['error']}", str(answer.get("message") or answer["error"]))
     candidates = [
