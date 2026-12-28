@@ -323,6 +323,7 @@ circle.tr-dot { fill: var(--accent); fill-opacity: 0.55; stroke: var(--bg-surfac
   table.rt-table thead th { white-space: normal; }
 }
 .tr-table th[scope="row"], .tr-confusion thead th { max-width: 16ch; overflow: hidden; text-overflow: ellipsis; }
+.tr-confusion thead th.corner { max-width: none; overflow: visible; text-overflow: clip; white-space: normal; }   /* "Actual / Predicted" wraps in two lines instead of being cut (#3263) */
 .tr-by-size .tr-table th[scope="row"] { max-width: none; overflow: visible; }   /* "Tiny (under 1%)" is a text of the app, not a class name: never cut it */
 .tr-confusion td, .tr-confusion th { text-align: center; }
 .tr-confusion th[scope="row"] { text-align: left; }
