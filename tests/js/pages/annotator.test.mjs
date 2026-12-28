@@ -633,8 +633,14 @@ test('#3089: a chip pressed is the part of the queue the screen goes through: th
   press('Digit1');
   await settle();
   assert.match(location.search, /image=d/, 'the next image after a class is the next one still to annotate');
-  assert.equal(pos(root), '1/ 1');
+  assert.equal(pos(root), '2/ 2', '#3440: the image annotated stays in the chip, the position does not shrink');
   assert.equal(end.hidden, true);
+  press('ArrowLeft');
+  await settle();
+  assert.match(location.search, /image=b/, '#3440: ← goes back to the image just annotated');
+  assert.equal(pos(root), '1/ 2');
+  press('ArrowRight');
+  await settle();
   press('Digit1');
   await settle();
   assert.equal(end.hidden, false, '#3410: the last image of the chip annotated ends the list');
@@ -643,7 +649,7 @@ test('#3089: a chip pressed is the part of the queue the screen goes through: th
   await settle();
   assert.equal(pos(root), '4/ 4');
   assert.equal(end.hidden, true);
-  root.querySelector('[data-chip="todo"]').click();   // a chip with no image left
+  root.querySelector('[data-chip="todo"]').click();   // pressed again: a new slice, with no image left
   await settle();
   assert.equal(end.hidden, false, '#3410: an empty chip says so over the image');
   assert.match(end.textContent, /Every image is annotated\./);
