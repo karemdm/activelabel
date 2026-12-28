@@ -77,6 +77,11 @@ function wireDialog(state) {
       state.create.disabled = false;
     }
   });
+  state.advBox.addEventListener('focusout', () => {   // the first hyperparameter field the person leaves: what is still needed may now be said in red (#3177)
+    if (state.acted) return;
+    state.acted = true;
+    changed(state);
+  });
   state.dlg.addEventListener('close', () => { dropPlan(state); state.dlg.remove(); returnFocus(state.trigger, state.opener, state.env.node.querySelector('.ds-empty-actions .btn')); });
   drawFolds(state);
   drawStale(state);
@@ -192,12 +197,12 @@ function drawSummary(state, count, bad) {
     const level = levelOf(total, state.limits);
     if (unsearched || (!random && factors.every((f) => f.name === 'fold'))) {
       state.summary.textContent = t(random ? 'tr.search_need' : 'tr.grid_need');
-      state.summary.classList.add('bad');
+      if (state.acted) state.summary.classList.add('bad');   // red only once the person has been in a field (#3177): before, it is a plain hint
       blocked = true;
       state.needMessage = true;   // said once, in the footer; the first field only says it is invalid (#2521)
       const first = state.active.find((spec) => spec.kind === 'int' || spec.kind === 'float');   // the field that takes a list (#1110)
       const field = first && document.getElementById(`tr-p-${first.name}`);
-      if (field) field.setAttribute('aria-invalid', 'true');
+      if (field && state.acted) field.setAttribute('aria-invalid', 'true');
     }
     else if (level === 'over') { state.summary.textContent = `${countLine()} · ${tn('tr.trainings_max', state.limits.max)}`; state.summary.classList.add('bad'); blocked = true; }
     else if (level === 'warn') { state.summary.textContent = `${countLine()} · ${tn('tr.near_limit', state.limits.max)}`; state.summary.classList.add('warn'); }

@@ -137,7 +137,8 @@ export function linkShares(state, apply) {
 /**
  * The request body, or the reason it cannot be sent.
  * @param {NewVersionState} state The dialog.
- * @returns {{error?: string, body?: Record<string, any>}} The body, or the error text.
+ * @returns {{error?: string, pending?: boolean, body?: Record<string, any>}} The body, or the error text (`pending`: it only
+ *   asks for a choice the person has not made yet, so it is no error to show in red before they act, #3177).
  */
 export function options(state) {
   if (!state.st.tasks.size) return { error: t('ds.err_tasks') };
@@ -155,7 +156,7 @@ export function options(state) {
     body.folder_level = level;
   }
   if (body.group_by === 'csv') {
-    if (!state.st.csv) return { error: t('error.group_csv_required') };
+    if (!state.st.csv) return { error: t('error.group_csv_required'), pending: true };
     Object.assign(body, state.st.csv);   // the token of the file read once, or the version whose pairs are kept
   }
   if (state.st.mode === 'split') {

@@ -63,6 +63,7 @@ const TASKS_TOOLS_FROM = 8;
  * @property {ReturnType<typeof filePicker>} csvPicker The chooser of the file of groups.
  * @property {HTMLElement} csvNote What was read of the file.
  * @property {HTMLElement} csvRow The row of the file.
+ * @property {boolean} [csvAsked] Whether the person has left the field of the file: until then "choose the file" is a plain hint (#3177).
  * @property {HTMLInputElement} gapInput The safety gap in seconds.
  * @property {HTMLInputElement} gapBox The switch of the safety gap.
  * @property {HTMLElement} gapField The field of the gap.
@@ -296,7 +297,8 @@ function taskTools(state) {
 function buildDialog(state) {
   // ---- live preview
   state.previewBox = el('div', { class: 'ds-preview', 'aria-live': 'polite' });
-  state.groupSel.addEventListener('change', () => { syncGroup(state); changed(state); });
+  state.groupSel.addEventListener('change', () => { state.csvAsked = false; syncGroup(state); changed(state); });
+  state.csvRow.addEventListener('focusout', () => { if (!state.csvAsked) { state.csvAsked = true; changed(state); } });
   state.balanceBox.addEventListener('change', () => changed(state));
   state.kfoldRadio = null;
   state.bgRow = state.cls ? null : el('div', { class: 'field ds-switch' },
@@ -490,7 +492,7 @@ function changed(state) {
   state.st.blocked = false;
   const opts = options(state);
   state.create.disabled = true;   // off while the preview is worked out (the answer turns it on, see syncCreate)
-  if (opts.error) { showMsg(state, opts.error, 'ds-error'); return; }
+  if (opts.error) { showMsg(state, opts.error, opts.pending && !state.csvAsked ? 'muted' : 'ds-error'); return; }   // the file still to choose is red only after the person left its field (#3177)
   showMsg(state, t('ds.previewing'));
   state.timer = setTimeout(() => runPreview(state), 400);
 }

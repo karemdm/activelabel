@@ -107,6 +107,9 @@ test('the new version form sends the grouping and turns the map options off with
     await pause(600);   // the subject is the pause of the form: nothing may be asked meanwhile
     assert.equal(bodies.length, seen, 'no CSV chosen yet: no preview');
     assert.ok(document.querySelector('.ds-preview').textContent.includes(en['error.group_csv_required']));
+    assert.equal(document.querySelector('.ds-preview .ds-error'), null, 'a plain hint, not red, before the person acts (#3177)');
+    document.querySelector('.ds-group-csv').dispatchEvent(new window.Event('focusout', { bubbles: true }));   // leaves the field of the file
+    assert.ok(document.querySelector('.ds-preview .ds-error'), 'red once the field was left');
     const file = document.querySelector('#ds-group-csv-input');
     Object.defineProperty(file, 'files', { value: [{ name: 'groups.csv', size: 9, text: async () => 'a.jpg,g1\n' }] });
     await afterPreview(() => file.dispatchEvent(new window.Event('change')));
