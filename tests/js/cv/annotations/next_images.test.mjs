@@ -138,16 +138,17 @@ test('a count out of range keeps the button off and says why', async () => {
   made.node.remove();
 });
 
-test('the review opens the images least confident first, and the rounds show the model after with its gain', async () => {
+test('the review leads to the annotator in review mode, and the rounds show the model after with its gain', async () => {
   const opened = [];
   const made = block(opened);
   await withApi({ '/active-learning': OVERVIEW, '/active-learning/review': { items: [{ id: 'x', confidence: 0.2 }, { id: 'y', confidence: 0.6 }] } }, async () => {
     await made.load();
     assert.ok(made.node.querySelector('#al-review').closest('section.card'), '#2636: the review is a card, not loose text');
-    made.node.querySelector('#al-review').click();
-    await tick(); await tick();
   });
-  assert.deepEqual(opened[0], [['x', 'y'], 'Review: 2 images, least confident first']);
+  const review = made.node.querySelector('#al-review');
+  assert.equal(review.tagName, 'A');
+  assert.equal(review.textContent, 'Review suggestions', '#3269: one name for the review, the one of Pre-annotate');
+  assert.match(review.getAttribute('href'), /^\/projects\/\d+\/annotate\?mode=review$/);
   const row = made.node.querySelector('.al-table tbody tr');
   assert.match(row.textContent, /1 \/ 2/);
   assert.match(row.textContent, /m3/);

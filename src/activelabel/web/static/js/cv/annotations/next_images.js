@@ -265,15 +265,6 @@ async function openRoundOnMap(block, entry) {
     showOnMap(block, (await api('GET', `/projects/${block.projectId}/active-learning/rounds/${entry.number}`)).images);
   } catch (err) { toastError(err); }
 }
-/** @param {NextImagesState} block */
-async function review(block) {
-  try {
-    /* the least confident ones first, as many as a batch (their ids go in the address of the gallery) */
-    const items = ((await api('GET', `/projects/${block.projectId}/active-learning/review`)).items || []).slice(0, block.data.max_count);
-    if (!items.length) { toast(t('al.review_none'), 'info', 3000); load(block); return; }
-    block.ways.openImages(items.map((x) => x.id), tn('al.chip_review', items.length));
-  } catch (err) { toastError(err); }
-}
 /**
  * A form field: label, control and optional hint tied to it.
  * @param {string} id The id of the control.
@@ -397,9 +388,10 @@ function reviewNode(block) {
   if (!block.data.review) return null;   // nothing waits: no section with only "none" (#2084)
   return el('section', { class: 'pre-section card', 'aria-labelledby': 'al-review-h' },
     el('h3', { id: 'al-review-h' }, t('al.review_title')),
+    /* the same way and the same name as the review of Pre-annotate (#3269) */
     el('div', { class: 'cur-actions' },
       el('span', null, tn('al.review_text', block.data.review)),
-      el('button', { type: 'button', class: 'btn', id: 'al-review', onclick: () => review(block) }, t('al.review_open'))));
+      el('a', { class: 'btn', id: 'al-review', href: annotatorPath(block.projectId, {}, true) }, t('pre.review_app'))));
 }
 /**
  * A metric as its name and value, a dash when it has no value.
