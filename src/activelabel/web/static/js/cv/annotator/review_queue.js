@@ -52,13 +52,18 @@ const BUCKETS = 101;
 export const isReviewMode = (search) => new URLSearchParams(search).get('mode') === 'review';
 
 /**
- * The address of the screen in the other mode: the review without `mode`, the labeling with it dropped.
+ * The address of the screen in the other mode: the review without `mode`, the labeling with it dropped. The image
+ * and the filter of the screen now stay behind: the image is seldom one that waits for review (it opened a notice "not
+ * in this queue" each time), and the filters of the two screens differ, as Continuous Learning opens a segment on its
+ * first image.
  * @param {string} href The address now.
  * @param {boolean} review Whether the other mode is the review.
- * @returns {string} The same screen, same queue and image, in the other mode.
+ * @returns {string} The same screen and queue (task, job, round or chosen images), in the other mode.
  */
 export function withMode(href, review) {
   const url = new URL(href);
+  url.searchParams.delete('image');
+  url.searchParams.delete('filter');
   if (review) url.searchParams.set('mode', 'review');
   else url.searchParams.delete('mode');
   return `${url.pathname}${url.search}${url.hash}`;

@@ -9,7 +9,7 @@ const pred = (index, label, score, model = 'm1') => ({ index, label, score, mode
 test('#1422: the mode, and the address of the other mode', () => {
   assert.equal(q.isReviewMode('?mode=review'), true);
   assert.equal(q.isReviewMode('?task=2'), false);
-  assert.equal(q.withMode('http://x/projects/1/annotate?task=2&image=a', true), '/projects/1/annotate?task=2&image=a&mode=review');
+  assert.equal(q.withMode('http://x/projects/1/annotate?task=2&image=a&filter=todo', true), '/projects/1/annotate?task=2&mode=review', 'the image and the filter of the annotate screen stay behind');
   assert.equal(q.withMode('http://x/projects/1/annotate?mode=review&task=2', false), '/projects/1/annotate?task=2');
 });
 
