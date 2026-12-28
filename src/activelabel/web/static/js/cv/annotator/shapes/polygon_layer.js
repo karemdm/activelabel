@@ -157,5 +157,6 @@ export function status(s) {
   else if (s.tool === 'polygon' || s.tool === 'hole') text = s.drawer.active() ? tn('shapes.poly_drawing', s.drawer.count()) : t('shapes.poly_start', { label: s.currentClass() ?? s.classes[0] ?? '' });
   else if (label && s.vertex) text = t('shapes.poly_vertex', { n: s.vertex.index + 1, total: allRings(label)[s.vertex.ring].length });
   s.status.textContent = text;
+  s.status.title = text;   // the line under the image is cut with an ellipsis when narrow (#3334)
   s.status.hidden = !text;
 }

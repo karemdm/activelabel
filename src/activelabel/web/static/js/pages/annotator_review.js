@@ -106,7 +106,7 @@ function build(root, project, review, scope, back) {
   a.end = el('div', { class: 'review-end', hidden: true }, el('p', {}, t('review.end')), a.endCleared, el('div', { class: 'review-end-actions' }, a.endBack, a.endGo));
   a.meta = el('div', { class: 'annot-meta' });
   a.announce = el('p', { class: 'sr-only', role: 'status', 'aria-live': 'polite' });   // H and O say what they did
-  const stage = stageSection({ head: [a.meta], strip: a.bar.strip, canvas: [a.canvas.element, a.announce, a.shapes.notice, a.shapes.status ?? null, a.end], bar: [a.float.element, a.decide.element] });   // the decision ends the row, as Mark as complete
+  const stage = stageSection({ head: [a.meta], strip: a.bar.strip, canvas: [a.canvas.element, a.announce, a.shapes.notice, a.end], hint: a.shapes.status ?? null, bar: [a.float.element, a.decide.element] });   // the decision ends the row, as Mark as complete
   root.removeAttribute('aria-busy');
   root.classList.add('annot-review');
   root.classList.toggle('hide-low', a.hideLow);

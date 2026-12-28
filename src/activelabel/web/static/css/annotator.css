@@ -94,6 +94,7 @@ body:has(.annot[data-full]) .app { padding-left: 0; }
 .annot-work { flex: 1 1 0; min-height: 0; min-width: 0; display: flex; gap: var(--space-2); }
 .annot-canvas { position: relative; flex: 1 1 0; min-width: 0; min-height: 0; display: flex; overflow: hidden; border-radius: var(--radius-sm); background: var(--gray-900); }
 .annot-canvas > .canvas { flex: 1 1 0; min-width: 0; background: var(--gray-900); }
+.annot-hint { flex: none; min-width: 0; min-height: calc(1.4em + 2 * var(--space-1)); font-size: var(--text-sm); }   /* keeps its line while the hint comes and goes, so the image does not jump */
 .annot-toolbar { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--space-2) var(--space-4); min-height: var(--control-h); }
 /* the state of the image over it and the main action at the end of the row under it, as in Continuous Learning */
 .annot-state { flex: none; display: flex; align-items: center; gap: var(--space-2); min-height: 32px; padding: 0 var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--bg-sunken); font-size: var(--text-sm); }

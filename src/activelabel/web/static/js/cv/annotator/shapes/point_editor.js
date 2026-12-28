@@ -120,6 +120,7 @@ function status(s) {
     text = t('shapes.point_state', { name: pointName(s.names, s.point), state: t(label.keypoints[s.point][2] === HIDDEN ? 'kpedit.v1' : 'kpedit.v2') });
   }
   s.status.textContent = text;
+  s.status.title = text;   // the line under the image is cut with an ellipsis when narrow (#3334)
   s.status.hidden = !text;
 }
 
