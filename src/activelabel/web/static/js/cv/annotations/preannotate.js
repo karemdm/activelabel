@@ -574,13 +574,28 @@ function historyBlock(block) {
         { key: 'device', label: t('tr.device_label'), secondary: true, cell: (r) => (r.device ? deviceName(r.device) : '—') },
         { key: 'when', label: t('pre.when'), secondary: true, cell: (r) => dateCell(r.finished || r.created) },
         { key: 'menu', menu: true, label: el('span', { class: 'sr-only' }, t('pre.actions')),
-          cell: (r) => el('span', { class: 'pre-row-buttons' },
-            r.started ? el('button', { type: 'button', class: 'btn small', 'aria-label': t('pre.log_title', { n: r.number }), onclick: (e) => showRunLog(block.projectId, r, e.currentTarget) }, t('pre.log')) : null,
-            (block.data.models || []).some((m) => m.number === r.model && m.supported)
-              ? el('button', { type: 'button', class: 'btn small pre-repeat', 'aria-label': t('pre.repeat_aria', { n: r.number }), onclick: () => repeatRun(block, r) }, t('pre.repeat'))
-              : null) },
+          cell: (r) => runActions(block, r) },
       ],
     }));
+}
+/**
+ * The actions of a run of the history (#3255): its log and Repeat with these settings in a menu, so the last column
+ * stays narrow at 1280 px; with only one of them a plain button, as a menu of one item says nothing.
+ * @param {PreannotateState} block
+ * @param {{number: number, model: number, started?: string}} r The run, as the server lists it.
+ * @returns {HTMLElement|null} The cell content, null when the run has no action.
+ */
+function runActions(block, r) {
+  const log = r.started ? { label: t('pre.log'), aria: t('pre.log_title', { n: r.number }), cls: 'btn small', run: (/** @type {HTMLElement} */ from) => showRunLog(block.projectId, r, from) } : null;
+  const repeat = (block.data.models || []).some((m) => m.number === r.model && m.supported)
+    ? { label: t('pre.repeat'), aria: t('pre.repeat_aria', { n: r.number }), cls: 'btn small pre-repeat', run: () => repeatRun(block, r) }
+    : null;
+  if (log && repeat) {
+    const menu = menuButton('more', t('pre.run_actions', { n: r.number }), () => [log, repeat].map((x) => ({ label: x.label, onclick: () => x.run(/** @type {HTMLElement} */ (menu.querySelector('button'))) })), 'pre-run-menu');
+    return menu;
+  }
+  const one = log ?? repeat;
+  return one ? el('button', { type: 'button', class: one.cls, 'aria-label': one.aria, onclick: (/** @type {Event} */ e) => one.run(/** @type {HTMLElement} */ (e.currentTarget)) }, one.label) : null;
 }
 /** The blocks shown without a model that can pre-annotate: the images still to review and the history (#1808).
  *  @param {PreannotateState} block

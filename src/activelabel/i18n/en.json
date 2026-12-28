@@ -2881,6 +2881,7 @@
   "pre.opt_hint.tile_overlap": "Share of a tile the next one covers again; an object on a border is whole in one of them.",
   "pre.opt_hint.tile_full_image": "With tiles, also runs the model on the whole image, which finds the large objects the tiles cut.",
   "pre.repeat": "Repeat with these settings",
+  "pre.run_actions": "Actions of pre-annotation {n}",
   "pre.repeat_aria": "Fill the form with the settings of run {n}",
   "pre.result_partial": "{empty} of {total} images got no label: the model did not reach {v} confidence on them.",
   "pre.repeat_lower": "Repeat with confidence {v}",
