@@ -227,3 +227,20 @@ def test_next_number_is_past_the_counter_and_the_entries_on_disk(tmp_path):
     storage.keep_number(tmp_path, 7)  # entry 7 was deleted afterwards: its number is not given again
     assert storage.next_number(tmp_path, [1, 4]) == 8
     assert storage.read_json(tmp_path / storage.COUNTER_FILE) == {"next": 8}
+
+
+def test_cached_read_resolves_an_absolute_path_once(tmp_path, monkeypatch):
+    """#3140: resolving a path opens the file on Windows; the key of a kept value is worked out once."""
+    path = tmp_path / "state.json"
+    storage.write_json(path, {"a": 1})
+    _written_long_ago(path)
+    storage._absolute_resolved.cache_clear()
+    calls = []
+    real = storage.Path.resolve
+    monkeypatch.setattr(storage.Path, "resolve", lambda self, strict=False: calls.append(self) or real(self))
+    first = storage.cached_read(path, storage.read_json, "once")
+    assert storage.cached_read(path, storage.read_json, "once") is first and calls == [path]
+    monkeypatch.chdir(tmp_path)
+    assert storage.cached_read(storage.Path("state.json"), storage.read_json, "once") is first
+    assert storage.cached_read(storage.Path("state.json"), storage.read_json, "once") is first
+    assert len(calls) == 3  # a relative path is resolved each time: it follows the working folder
