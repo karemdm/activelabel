@@ -279,7 +279,7 @@ test('#1422: other project types get a message, and the queue address carries th
   const root = mount();
   assert.equal(await initReview(), null);
   assert.match(root.textContent, /Review the suggested values in Images/);   // regression is reviewed on the Images screen (#1811)
-  assert.equal(root.querySelector('a').getAttribute('href'), '/projects/5#images');
+  assert.equal(root.querySelector('a').getAttribute('href'), '/projects/5?annotated=pre#images', 'the Images screen opens on the pre-annotated images');
   assert.equal(root.querySelector('a').textContent, 'Open Images');   // not "Back": the typed address has no page before it (#3187)
   serve();
   assert.equal(typeof (await loadReview(5, { task: 2, job: null })).items.length, 'number');

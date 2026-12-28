@@ -535,7 +535,7 @@ test('#1420, #1669: the status chips have "Review N" with the images of the queu
   const chips = [...root.querySelectorAll('.annot-chip')];
   assert.deepEqual(chips.map((c) => c.dataset.chip), ['todo', 'review', 'done', 'all'], 'no Problems chip before the curation checks flagged an image, no "No objects" in classification');
   assert.equal(chips[1].textContent, 'Review2');
-  assert.match(chips[1].getAttribute('href'), /^\/projects\/5\/annotate\?task=2&job=\d&image=\w&mode=review$/);
+  assert.match(chips[1].getAttribute('href'), /^\/projects\/5\/annotate\?task=2&job=\d&mode=review$/, 'the review opens on its first image, not on the image of this screen');
   assert.equal(root.querySelector('.annot-mode').hidden, true, 'the chips replace the "Label | Review" switch');
   assert.equal(root.querySelector('.annot-filter'), null, 'and the filter menu of the queue');
   chips[0].click();
