@@ -78,7 +78,8 @@ export const jobMessage = (job) => {
   if (install) return t('md.installing', { pkg: install[1].split(',').join(', ') });
   for (const [shape, key] of JOB_MESSAGE_SHAPES) {
     const found = shape.exec(m);
-    if (found) return t(key, { tool: toolName(found[1].toLowerCase()) });
+    /* only a known tool fits: "Reading annotations" is a message of its own, not "Reading <tool>" (#3450) */
+    if (found && TOOLS.includes(found[1].toLowerCase())) return t(key, { tool: toolName(found[1].toLowerCase()) });
   }
   return tr(`jobmsg.${m}`, m);
 };

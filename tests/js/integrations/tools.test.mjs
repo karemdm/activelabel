@@ -35,6 +35,8 @@ test('statuses and progress messages are translated, with the tool name matched 
   assert.equal(jobMessage({ message: 'Starting the FiftyOne App on port 5162' }), 'Starting the FiftyOne App on port 5162');   // #3223: the port being tried
   assert.equal(jobMessage({ message: 'Reading fiftyone' }), 'Reading FiftyOne');
   assert.equal(jobMessage({ message: 'Saving' }), 'Saving…');
+  assert.equal(jobMessage({ message: 'Reading annotations' }), 'Reading annotations');   // not "Reading <tool>"
+  assert.equal(jobMessage({ message: 'Writing to nowhere' }), 'Writing to nowhere');
   assert.equal(jobMessage({ message: 'Something new' }), 'Something new');
   assert.equal(jobMessage(null), '');
 });
