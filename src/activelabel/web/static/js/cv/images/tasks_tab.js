@@ -84,11 +84,27 @@ export async function loadTasks(step, refresh = false) {
   if (!step.tasks.some((x) => x.id === step.view.renaming)) step.view.renaming = null;
   step.newTask.setNamePlaceholder(t('tasks.name_placeholder', { id: page.next_number || 1 }));
   drawTasks(step);
+  await dropMissingOpen(step);
   await checkFilter(step);
   drawFilter(step);
   step.imageTabs.setCount('tasks', step.taskCount);
   const remote = loadRemote(step, gen, refresh);
   if (refresh) await remote;   // Update answers after CVAT did, not before
+}
+
+/** An unfolded task that does not exist (a typed address, a deleted task) leaves the address instead of staying in it
+ *  for ever (#3284). Tasks of other pages are looked up, not assumed gone.
+ *  @param {ImagesStep} step */
+async function dropMissingOpen(step) {
+  const unseen = [...step.expanded].filter((id) => !step.tasks.some((x) => x.id === id));
+  if (!unseen.length) return;
+  let found;
+  try { found = await tasksById(step.projectId, unseen); } catch { return; }   // not known: nothing is dropped
+  const known = new Set(found.map((x) => x.id));
+  const gone = unseen.filter((id) => !known.has(id));
+  if (!gone.length) return;
+  gone.forEach((id) => step.expanded.delete(id));
+  drawTasks(step);   // writes the address without them
 }
 
 /** The task the gallery is filtered by may be gone (deleted here or in another tab): the filter then goes.

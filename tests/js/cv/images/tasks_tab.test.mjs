@@ -166,6 +166,23 @@ test('the tasks that were open before a reload are open again, and the address n
   assert.equal(new URL(window.location.href).searchParams.get('topen'), null);
 });
 
+test('an unfolded id of a task that does not exist leaves the address; one of another page stays (#3284)', async () => {
+  serve();
+  window.history.replaceState(null, '', '/project/2?topen=1,150,100,120#images/tasks');
+  const step = makeStep(true);
+  step.taskQuery.q = '';
+  await loadTasks(step);
+  await settle();
+  assert.deepEqual([...step.expanded].sort((a, b) => a - b), [1, 100, 120]);   // 150 does not exist; 100 and 120 are on other pages
+  assert.equal(new URL(window.location.href).searchParams.get('topen'), '1,100,120');
+  window.history.replaceState(null, '', '/project/2?topen=1,999#images/tasks');
+  const again = makeStep(true);
+  again.taskQuery.q = '';
+  await loadTasks(again);
+  await settle();
+  assert.equal(new URL(window.location.href).searchParams.get('topen'), '1');
+});
+
 test('a filter on a task not in the page is read by id; one that is gone is dropped', async () => {
   const asked = serve();
   const step = makeStep();
