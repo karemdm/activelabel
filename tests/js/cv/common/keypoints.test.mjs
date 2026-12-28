@@ -7,7 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { keypointEditor, parseNames, suggestPairs, usableRows } = await import('../../../../src/activelabel/web/static/js/cv/common/keypoints.js');
+const { keypointEditor, parseNames, pointSide, suggestPairs, usableRows } = await import('../../../../src/activelabel/web/static/js/cv/common/keypoints.js');
 
 setMessages({
   'kp.title': 'Keypoints', 'kp.names': 'Point names', 'kp.names_hint': 'One per line', 'kp.names_ph': 'nose', 'kp.choose': 'Choose a point',
@@ -125,4 +125,8 @@ test('#315: names that are removed take their pairs and lines out of what is sen
   const editor = mount({ names: ['a', 'b', 'c'], flip_pairs: [[0, 2]], skeleton: [[1, 2]] });
   type(editor, 'a\nb');
   assert.deepEqual(editor.get(), { keypoint_names: ['a', 'b'], keypoint_flip_pairs: null, keypoint_skeleton: [] });
+});
+
+test('#3325: the side of a point comes from its name, as the pairs do; the middle has none', () => {
+  assert.deepEqual(['left_wrist', 'right_eye', 'eye_L', 'R-knee', 'olho_esquerdo', 'ombro direito', 'nose', '', null].map(pointSide), ['left', 'right', 'left', 'right', 'left', 'right', null, null, null]);
 });
