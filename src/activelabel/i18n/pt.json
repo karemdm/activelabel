@@ -2016,6 +2016,7 @@
   "tr.reg_targets": "Resultados por alvo",
   "tr.reg_target": "Alvo",
   "tr.reg_range": "Valores reais (mín – máx)",
+  "tr.curve_before_norm": "A curva é o {curve} na unidade dos alvos: este treino foi feito antes do erro normalizado, então o histórico não tem o {metric} por epoch. A lista e os resultados usam o {metric}.",
   "tr.reg_selection_norm": "Com vários alvos, o melhor epoch e o ranking usam o {metric} de cada alvo dividido pelo seu desvio-padrão na parte de treino, em média, para que todos os alvos pesem igual. A tabela mantém as unidades reais.",
   "tr.reg_help": "Os erros estão na unidade de cada alvo. R² é 1 para um modelo perfeito e 0 quando ele não é melhor que a média. A faixa vem da amostra de imagens desenhada nos gráficos.",
   "tr.reg_scatter": "Previsto × real",
