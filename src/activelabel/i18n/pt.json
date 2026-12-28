@@ -69,7 +69,7 @@
   "projects.steps_done": "{n} de {total} passos feitos",
   "projects.next": "Próximo: {step}",
   "projects.search_label": "Buscar projetos",
-  "projects.search_placeholder": "Buscar por nome, tipo ou #id",
+  "projects.search_placeholder": "Buscar por nome, descrição, tipo ou #id",
   "projects.filter_type": "Filtrar por tipo",
   "projects.all": "Todos",
   "projects.sort": "Ordenar",
