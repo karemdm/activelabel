@@ -5043,6 +5043,8 @@
   "review.accepted": "accepted",
   "review.change_title": "Pick the new class",
   "review.end": "Nothing more to review in this queue.",
+  "review.end_annotate_one": "Annotate the image",
+  "review.end_annotate_other": "Annotate the {n} images",
   "review.end_back": "Back",
   "review.row_done": "Reviewed",
   "review.row_todo": "Not reviewed",
