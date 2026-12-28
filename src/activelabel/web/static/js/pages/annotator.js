@@ -170,7 +170,7 @@ function build(root, project, queue, scope, back) {
   a.announce = el('p', { class: 'sr-only', role: 'status', 'aria-live': 'polite' });
   a.state = stateStrip({ classification: !a.shapes });   // not live: the announcement of the image says its class (#2061); a class picked is the label, so no Mark as complete
   a.complete = a.shapes ? completeButton(() => complete(a)) : null;
-  const stage = stageSection({ head: [a.meta], strip: a.state.element, rail: a.tools?.element, canvas: [a.canvas.element, a.tune?.element ?? null, a.tune?.badge ?? null, a.announce, a.shapes?.notice ?? null, a.shapes?.status ?? null], bar: [a.float.element, a.complete?.element ?? null] });
+  const stage = stageSection({ head: [a.meta, a.tune?.badge ?? null], strip: a.state.element, rail: a.tools?.element, canvas: [a.canvas.element, a.tune?.element ?? null, a.announce, a.shapes?.notice ?? null, a.shapes?.status ?? null], bar: [a.float.element, a.complete?.element ?? null] });
   const body = el('div', { class: 'annot-body' });   // the <main> is the page of the shell
   a.splitter = createSplitter({ layout: body });
   fill(body, a.queue.element, stage, a.splitter.element, a.panel.element);
