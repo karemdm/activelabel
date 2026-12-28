@@ -1,7 +1,7 @@
 /* The review of pre-annotations in the annotator (#1422), laid out as in Continuous Learning (#1669): the filters on
    the line of the status chips, the strip over the image with what waits there and the batch buttons, the decision at
-   the end of the row under the image, and the list of predictions. A prediction is dashed; under the threshold it is
-   dimmed to 55%; an accepted label is a full line. */
+   the end of the row under the image, and the list of predictions. A prediction is dashed between a dark and a light
+   line; under the threshold it is dimmed to 75%; an accepted label is a full line. */
 .annot-chipline { flex: 1 0 100%; order: 10; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); min-width: 0; }
 .annot-chipline > .annot-chips { flex: 0 1 auto; order: 0; }
 .review-bar { flex: 1 1 auto; display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1) var(--space-3); min-width: 0; font-size: var(--text-sm); }
