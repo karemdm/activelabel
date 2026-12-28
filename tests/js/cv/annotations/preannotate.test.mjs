@@ -729,6 +729,23 @@ test('#3141: the button counts the images a run will look at, and the hint says 
   } finally { all.done(); }
 });
 
+test('#3338: after a stop the button goes on with the images left, and a stopped run that saw them all says how far it went', async () => {
+  setMessages({ 'pre.continue_one': 'Continue ({n} image left)', 'pre.continue_other': 'Continue ({n} images left)', 'pre.start_skipped_one': '{n} skipped', 'pre.start_skipped_other': '{n} skipped',
+    'pre.start_stopped_done_one': 'one: run {run} reached {reached}, found {found}', 'pre.start_stopped_done_other': '{n}: run {run} reached {reached}, found {found}', 'pre.kept_images_one': '{n} image', 'pre.kept_images_other': '{n} images' }, 'en');
+  const stopped = { number: 4, status: 'cancelled', model: 1, counts: { images: 1, empty: 1 } };
+  const { pre, done } = await openTab({ models: [MODEL()], runs: [stopped], left: 2 });
+  try {
+    const button = pre.node.querySelector('#pre-start');
+    assert.equal(button.disabled, false);
+    assert.match(button.textContent, /Continue \(2 images left\)/);
+  } finally { done(); }
+  const all = await openTab({ models: [MODEL()], runs: [stopped], seen: true });
+  try {
+    assert.equal(all.pre.node.querySelector('#pre-start').disabled, true);
+    assert.equal(all.pre.node.querySelector('#pre-start-hint').textContent, '3: run 4 reached 2 images, found 1');
+  } finally { all.done(); }
+});
+
 test('#553: the tab offers the devices of the training dialog and sends the one chosen as the device of the run', async () => {
   setMessages({ 'tr.device_gpu': 'GPU {n}', 'tr.device_cpu': 'CPU', 'tr.device_auto': 'Automatic' }, 'en');
   const { pre, sent, start, done } = await openTab({ models: [MODEL()], devices: ['auto', 'cpu', 'cuda:0'] });
