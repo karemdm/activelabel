@@ -247,7 +247,7 @@ def _project_events(
                     error=run.get("error", ""),
                     error_code=run.get("error_code", ""),
                     error_params=run.get("error_params", {}),
-                    started=run["created"],
+                    started=run.get("started") or run["created"],  # as the list of runs counts it (#3264)
                     id=f"run-{project.id}-{number}",
                 )
             )

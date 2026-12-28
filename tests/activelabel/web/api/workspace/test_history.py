@@ -98,6 +98,23 @@ def test_includes_the_trainings_saved_in_a_project(tmp_path):
     assert [(e["project_id"], e["result"]) for e in events] == [(1, {"number": 1})]
 
 
+def test_a_training_lasts_from_its_start_not_from_its_place_in_the_queue(tmp_path):
+    """The list of trainings counts from ``started``: so does the activity (#3264)."""
+    client, state = _setup(tmp_path)
+    run_dir = state.store.dir(1) / "runs" / "r1"
+    run_dir.mkdir(parents=True)
+    run = {
+        "number": 1,
+        "status": "done",
+        "created": "2020-01-01T00:00:00+00:00",
+        "started": "2020-01-01T00:00:18+00:00",
+        "finished": "2020-01-01T00:20:59+00:00",
+    }
+    (run_dir / "run.json").write_text(json.dumps(run), encoding="utf-8")
+    events = client.get("/api/activity/history?type=training").json()["items"]
+    assert [e["duration"] for e in events] == [1241]  # 20m 41s, as the list of trainings says
+
+
 def test_event_of_a_deleted_project_is_marked_deleted(tmp_path):
     client, _ = _setup(tmp_path)
     assert client.request("DELETE", "/api/projects/2", json={"confirm_name": "B"}).status_code == 200
