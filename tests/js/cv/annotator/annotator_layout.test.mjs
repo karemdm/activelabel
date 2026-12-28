@@ -15,6 +15,8 @@ test('#1661, #1669: the queue starts closed as in Continuous Learning, and opens
   localStorage.clear();
   assert.equal(l.queueOpenAtStart(true), false);
   assert.equal(l.queueOpenAtStart(false), false, 'closed by default: the image gets the width');
+  assert.equal(l.queueOpenAtStart(false, undefined, true), true, '#3420: open by default from 1600 px, as in Continuous Learning');
+  assert.equal(l.queueOpenAtStart(true, undefined, true), false);
   l.setQueueOpen({ element: document.createElement('aside') }, { setQueueOpen() {} }, true, { remember: true });
   assert.equal(l.queueOpenAtStart(false), true, 'opened on a wide screen: open at the next visit');
   assert.equal(l.queueOpenAtStart(true), false, 'a narrow screen still starts closed');
