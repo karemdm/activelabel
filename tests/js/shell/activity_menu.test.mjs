@@ -74,3 +74,15 @@ test('nothing running says so and keeps the link; an unreadable queue says that 
   assert.match(failed.textContent, /Could not read the queue/);
   assert.equal(failed.querySelector('a.act-menu-foot').getAttribute('href'), '/activity');
 });
+
+test('#3330: a line of the popover leads to the place that made it, and a failure to its log', () => {
+  const when = new Date().toISOString();
+  const done = recentRow({ id: 'j1', type: 'map', kind: 'training', status: 'done', when, project_id: 4, project_name: 'Cats' });
+  assert.equal(done.querySelector('a.act-menu-title').getAttribute('href'), '/projects/4#training');
+  const failed = recentRow({ id: 'j 2', type: 'map', kind: 'training', status: 'failed', when, project_id: 4, project_name: 'Cats' });
+  assert.equal(failed.querySelector('a.act-menu-title').getAttribute('href'), '/activity?job=j%202');
+  const none = recentRow({ id: 'j3', type: 'other', status: 'done', when });
+  assert.equal(none.querySelector('a'), null, 'a line with no place stays text');
+  const running = runningRow(job('a'), () => {});
+  assert.ok(running.querySelector('.act-menu-title'));
+});
