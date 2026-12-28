@@ -64,7 +64,7 @@ test('#1419: the queue marks the image now, the labeled ones and the failed ones
   const rows = list.element.querySelectorAll('.annot-row');
   assert.equal(rows.length, 3);
   assert.equal(rows[1].getAttribute('aria-current'), 'true');
-  assert.deepEqual([...list.element.querySelectorAll('.annot-dot')].map((d) => d.className.trim()), ['annot-dot is-done', 'annot-dot', 'annot-dot is-failed']);
+  assert.deepEqual([...list.element.querySelectorAll('.annot-row .annot-dot')].map((d) => d.className.trim()), ['annot-dot is-done', 'annot-dot', 'annot-dot is-failed']);
   rows[2].click();
   assert.deepEqual(picked, [2]);
   list.render(items, [1], 1, new Set());
@@ -413,15 +413,20 @@ test('the name line of the stage shows the file name and the size in pixels', ()
   assert.equal(node.querySelector('.annot-dims'), null);
 });
 
-test('a row of the queue shows its place and a short file name that keeps the end (names often differ only there)', () => {
-  assert.equal(v.shortName('a.jpg'), 'a.jpg');
-  assert.equal(v.shortName('000000000009.jpg'), '000…000009.jpg');
-  assert.equal(v.shortName('new_gazania_train_00066.jpg', 18), 'new_g…in_00066.jpg');
+test('a row of the queue shows its place and the file name in two parts: the start, cut once by CSS, and the end, whole (#3420)', () => {
+  assert.deepEqual(v.nameParts('a.jpg'), ['a.jpg']);
+  assert.deepEqual(v.nameParts('carnation/train_00068.jpg'), ['carnation/train_', '00068.jpg']);
   const queue = v.queueList({ thumb: () => '', onPick: () => {}, onFilter: () => {} });
   queue.render([{ id: 'a', name: '000000000009.jpg', classes: [] }], [0], 0, new Set());
   const row = queue.element.querySelector('.annot-row');
   assert.equal(row.querySelector('.annot-row-n').textContent, '1');
-  assert.equal(row.querySelector('.annot-row-name').textContent, '000…000009.jpg');
+  assert.equal(row.querySelector('.annot-row-name').textContent, '000000000009.jpg', 'no ellipsis in the text: the screen reader reads the whole name');
+  assert.equal(row.querySelector('.annot-name-tail').textContent, '000009.jpg'.slice(-9));
+  assert.equal(queue.element.querySelector('.annot-queue-title').textContent, 'annotator.queue');
+  queue.setTitle('Images to annotate');
+  assert.equal(queue.element.getAttribute('aria-labelledby'), 'annot-queue-title');
+  assert.equal(queue.element.querySelector('.annot-queue-title').textContent, 'Images to annotate');
+  assert.equal(queue.element.querySelectorAll('.annot-queue-legend .annot-legend-item').length, 2, 'the legend of the dots');
   assert.equal(row.title, '000000000009.jpg');
 });
 

@@ -529,6 +529,7 @@ function drawQueue(a) {
   const { done } = progressOf(a.items);
   const total = a.total ?? a.items.length;   // the whole queue, also while its last pages are still being read
   a.queue.render(a.items, rows(a), a.at, a.failed);
+  a.queue.setTitle(t(`annotator.queue_title_${a.filter}`));
   a.top.setProgress(a.at, total, done);
   drawChips(a);
   const now = placeNow(a);
