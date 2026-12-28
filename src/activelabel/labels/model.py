@@ -60,6 +60,8 @@ class Label:
             from the default (see :mod:`activelabel.labels.attributes`); None when it has none.
         holes: rings of ``[x, y]`` points (relative) cut out of the ``polygons`` (#1663); None when the shape
             has no hole, so labels without holes are stored as before.
+        box_fixed: True when the box of a pose was adjusted by hand: it no longer follows the points until the
+            person fits it to them again (#3373); None for every other label.
     """
 
     label: str
@@ -73,6 +75,7 @@ class Label:
     tags: list[str] | None = None
     attributes: dict[str, str | float | bool] | None = None
     holes: list[list[Point]] | None = None
+    box_fixed: bool | None = None
 
     def copy(self) -> Label:
         """An independent copy: its lists and attributes are new, so changing it leaves this label as it is.
@@ -94,6 +97,7 @@ class Label:
             None if self.tags is None else list(self.tags),
             None if self.attributes is None else dict(self.attributes),
             None if self.holes is None else [[list(p) for p in ring] for ring in self.holes],
+            self.box_fixed,
         )
 
     def as_dict(self) -> dict[str, Any]:
@@ -129,6 +133,7 @@ class Label:
             tags=[str(t) for t in data["tags"]] if data.get("tags") else None,
             attributes=dict(data["attributes"]) if data.get("attributes") else None,
             holes=data.get("holes") or None,
+            box_fixed=True if data.get("box_fixed") else None,
         )
 
 

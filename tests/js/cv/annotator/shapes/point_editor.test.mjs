@@ -213,3 +213,33 @@ test('#3325: left and right points have colors of their own, a point of the midd
   assert.equal(nose.style.getPropertyValue('--c'), SIDE_COLORS.middle, 'white: the first class colors are a blue and an orange');
   assert.deepEqual([nose, left, right].map((d) => d.title), ['nose', 'left_eye', 'right_eye']);
 });
+
+test('#3373: a handle of the selected pose box resizes it, fixes it against point moves, and fitBox brings back the box of the points', () => {
+  const { canvas, editor, changes } = make();
+  editor.show([LABELS[0], { ...LABELS[1], bbox: [0.6, 0.6, 0.35, 0.35] }], { key: 'a', size: { width: 200, height: 100 }, selected: 1 });
+  assert.equal(canvas.layers.handles.querySelectorAll('.shape-handle').length, 8, 'the 8 handles of a detection box');
+  assert.equal(editor.boxFixed(), false);
+  const se = canvas.layers.handles.querySelector('.shape-handle.is-se');
+  pointer('pointerdown', se, 190, 95);
+  pointer('pointermove', se, 170, 85);
+  assert.equal(canvas.layers.labels.querySelector('.shape-pose-box[data-place="1"]').getAttribute('width'), '25', 'the box follows the handle');
+  pointer('pointerup', se, 170, 85);
+  const fixed = changes.at(-1).labels[1];
+  assert.deepEqual(fixed.bbox, [0.6, 0.6, 0.25, 0.25]);
+  assert.equal(fixed.box_fixed, true);
+  assert.equal(fixed.model, 'm', 'the other fields stay');
+  assert.ok(canvas.layers.labels.querySelector('.shape-pose-box[data-place="1"]').classList.contains('is-fixed'), 'drawn solid');
+  assert.equal(editor.boxFixed(), true);
+  const dot = canvas.layers.labels.querySelector('.shape-point[data-place="1"][data-point="2"]');
+  pointer('pointerdown', dot, 180, 90);
+  pointer('pointermove', dot, 100, 40);
+  pointer('pointerup', dot, 100, 40);
+  assert.deepEqual(changes.at(-1).labels[1].bbox, [0.6, 0.6, 0.25, 0.25], 'a point moved leaves the fixed box as it is');
+  assert.equal(editor.fitBox(), true);
+  const fitted = changes.at(-1).labels[1];
+  assert.equal(fitted.box_fixed, undefined);
+  assert.deepEqual(fitted.bbox, [0.47, 0.36, 0.36, 0.48], 'the box of the points plus 10%');
+  assert.equal(editor.fitBox(), false, 'nothing to fit any more');
+  editor.setTool('point');
+  assert.equal(canvas.layers.handles.querySelectorAll('.shape-handle').length, 0, 'no handles while points are placed');
+});

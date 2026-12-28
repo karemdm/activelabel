@@ -302,8 +302,9 @@ def carry_pose_boxes(old: list[Label], new: list[Label], tol: float = TOLERANCE)
     A tool without a box for a pose (CVAT points) gives back the box of the points, while the project
     may hold another one (from COCO, for example). A pose of ``new`` with the same class, track and
     keypoints (within ``tol``, visibility included) as a pose of ``old`` is that same object: it takes
-    the old box, or no box when it had none, so the box alone never counts as a change made in the tool. A
-    pose whose points moved keeps the box of its points. Every old label is used at most once.
+    the old box (adjusted by hand or not, #3373), or no box when it had none, so the box alone never
+    counts as a change made in the tool. A pose whose points moved keeps the box of its points. Every
+    old label is used at most once.
 
     Args:
         old: Labels this side already has (the project's labels, then those of the last sync).
@@ -331,8 +332,9 @@ def carry_pose_boxes(old: list[Label], new: list[Label], tol: float = TOLERANCE)
         if match is None:
             out.append(label)
             continue
-        box = free.pop(match).bbox  # a pose saved without a box stays without one (#3385)
-        out.append(Label(**{**label.__dict__, "bbox": list(box) if box else None}))
+        source = free.pop(match)  # a pose saved without a box stays without one (#3385)
+        box = list(source.bbox) if source.bbox else None
+        out.append(Label(**{**label.__dict__, "bbox": box, "box_fixed": source.box_fixed}))
     return out
 
 

@@ -7,7 +7,7 @@
  * list), and every other field of a label (track, score, model, tags, attributes) and every other label is kept. The
  * box of a pose (`bbox`, what YOLO-pose trains the person box on and what gives the OKS scale) follows its labeled
  * points: the tight box grown by {@link BOX_MARGIN} on each side, kept on the image, made again at every change of a
- * point (#3300). */
+ * point (#3300). A box adjusted by hand (`box_fixed`, #3373) stays as it is until it is fitted to the points again. */
 import { unit } from '../../../shell/numbers.js';
 
 /** The visibility of a point. */
@@ -30,7 +30,7 @@ export const BOX_MIN_MARGIN = 0.01;
 
 /**
  * A label that may be a pose.
- * @typedef {{label: string, keypoints?: Point[]|null, bbox?: number[]|null, score?: number|null, model?: string|null}} PoseLabel
+ * @typedef {{label: string, keypoints?: Point[]|null, bbox?: number[]|null, box_fixed?: boolean|null, score?: number|null, model?: string|null}} PoseLabel
  */
 
 /**
@@ -53,14 +53,16 @@ export function poseBox(points) {
 }
 
 /**
- * A pose with the box of its points (none when no point is labeled).
+ * A pose with the box of its points (none when no point is labeled); a box adjusted by hand stays.
  * @template {PoseLabel} L
  * @param {L} label The pose, with its new points.
  * @returns {L} A new label.
  */
 function withBox(label) {
+  if (label.box_fixed && label.bbox) return { ...label };
   const box = poseBox(label.keypoints ?? []);
   const out = { ...label };
+  delete out.box_fixed;
   if (box) out.bbox = box;
   else delete out.bbox;
   return out;
@@ -154,6 +156,28 @@ export const withoutPose = (labels, place) => labels.filter((_, i) => i !== plac
  * @returns {L[]} The new list.
  */
 export const withNewPose = (labels, name, count) => [...labels, /** @type {L} */ ({ label: name, keypoints: Array.from({ length: count }, () => [0, 0, MISSING]) })];
+
+/**
+ * The labels with the box of one pose set by hand: it stops following the points (#3373).
+ * @template {PoseLabel} L
+ * @param {L[]} labels The labels of the image.
+ * @param {number} place The place of the pose.
+ * @param {number[]} box `[x, y, w, h]` relative.
+ * @returns {L[]} The new list.
+ */
+export const withPoseBox = (labels, place, box) => labels.map((lb, i) => (i === place ? { ...lb, bbox: box.map(unit), box_fixed: true } : lb));
+
+/**
+ * The labels with the box of one pose fitted to its points again ("Fit to points", #3373).
+ * @template {PoseLabel} L
+ * @param {L[]} labels The labels of the image.
+ * @param {number} place The place of the pose.
+ * @returns {L[]} The new list (the same list when the box already follows the points).
+ */
+export function withFittedBox(labels, place) {
+  if (!labels[place]?.box_fixed) return labels;
+  return labels.map((lb, i) => (i === place ? withBox({ ...lb, box_fixed: false }) : lb));
+}
 
 /**
  * The next point to place in a pose, in the order of the schema.

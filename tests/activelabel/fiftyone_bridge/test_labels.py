@@ -94,6 +94,10 @@ def test_keypoint_visibility_and_pose_box_survive_a_round_trip():
     sent.keypoints[0].points[3] = (0.95, 0.95)  # an edit moves a point outside the old box
     (moved,) = labels_from_fo(sent, Task.KEYPOINTS)
     assert moved.bbox == [0.2, 0.3, 0.75, 0.65]  # the box follows the points again
+    pose.box_fixed = True  # a box adjusted by hand stays so while it holds the points (#3373)
+    (fixed,) = labels_from_fo(_ground_truth(Task.KEYPOINTS, [pose]), Task.KEYPOINTS)
+    assert fixed.box_fixed is True and fixed.bbox == pose.bbox
+    assert moved.box_fixed is None
     plain = fo.Keypoints(keypoints=[fo.Keypoint(label="p", points=[(0.2, 0.3)])])  # older datasets
     assert labels_from_fo(plain, Task.KEYPOINTS)[0].keypoints == [[0.2, 0.3, 2.0]]
 

@@ -39,6 +39,7 @@ class LabelIn(Body):
     ``track``, ``score``, ``model``, ``tags`` and ``attributes`` are sent back as GET gave them, so a tracked
     object keeps its identity, an untouched pre-annotation stays one and a label keeps its attribute values
     (#702; cleaned with the project's attributes, see :func:`activelabel.labels.attributes.clean_label`).
+    ``box_fixed`` marks the box of a pose adjusted by hand (#3373).
     """
 
     label: str
@@ -51,6 +52,7 @@ class LabelIn(Body):
     model: str | None = None
     tags: list[str] | None = None
     attributes: dict[str, str | float | bool] | None = None
+    box_fixed: bool | None = None
 
 
 class LabelsBody(Body):

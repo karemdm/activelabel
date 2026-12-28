@@ -196,6 +196,9 @@ def test_put_keypoints(tmp_path):
     client, _, ids = setup(tmp_path, "keypoints")
     r = save(client, ids[0], [{"label": "cat", "bbox": BOX, "keypoints": POSE}])
     assert r.status_code == 200 and r.json()["labels"][0]["keypoints"] == POSE
+    fixed = save(client, ids[0], [{"label": "cat", "bbox": BOX, "keypoints": POSE, "box_fixed": True}])
+    assert fixed.json()["labels"][0]["box_fixed"] is True, "#3373: a box adjusted by hand is kept so"
+    assert "box_fixed" not in r.json()["labels"][0]
 
 
 def test_put_classification(tmp_path):
