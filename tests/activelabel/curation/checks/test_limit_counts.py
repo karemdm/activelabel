@@ -1,9 +1,11 @@
 from curation_images import LIMITS, build
+from raisers import Raises
 
 from activelabel.curation.checks.issues import flag_issues
 from activelabel.curation.checks.limit_counts import limit_counts
 from activelabel.curation.checks.quality import measure_images
 from activelabel.images.curation_record import Thresholds
+from activelabel.images.manifest import Manifest
 from activelabel.images.similarity_index import SimilarityStore
 
 
@@ -41,3 +43,13 @@ def test_the_near_duplicate_distance_counts_the_images_paired_on_the_map(tmp_pat
     assert limit_counts(manifest, Thresholds(embedding_distance=0.02))["embedding_distance"] == 2
     assert limit_counts(manifest, Thresholds(embedding_distance=0.06))["embedding_distance"] == 3
     assert limit_counts(manifest, Thresholds(embedding_distance=0))["embedding_distance"] == 0
+
+
+def test_trying_limits_reads_the_shared_records_and_copies_none(tmp_path, monkeypatch):
+    """#3140: each pause in typing built every record twice (active images, then all for the median)."""
+    manifest = build(tmp_path)
+    measure_images(manifest)
+    expected = limit_counts(manifest, LIMITS)
+    monkeypatch.setattr(Manifest, "all", Raises(AssertionError("a copy of every record")))
+    monkeypatch.setattr(Manifest, "active", Raises(AssertionError("a copy of every record")))
+    assert limit_counts(manifest, LIMITS) == expected

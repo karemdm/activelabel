@@ -290,7 +290,7 @@ def typical_sharpness(manifest: Manifest) -> float:
     Returns:
         The median, or 0 when no image was measured.
     """
-    sharpness = [r.metrics["sharpness"] for r in manifest.all() if "sharpness" in r.metrics]
+    sharpness = [r.metrics["sharpness"] for r in manifest.all_readonly() if "sharpness" in r.metrics]
     return median(sharpness) if sharpness else 0.0
 
 
