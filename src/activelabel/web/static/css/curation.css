@@ -121,9 +121,10 @@
 .sim-draft circle.is-handle { cursor: move; outline: none; }
 .sim-draft circle.is-handle:focus-visible { stroke: var(--border-focus); stroke-width: 4; }
 .sim-draft circle.is-mid { fill: var(--c); stroke: var(--bg-surface); stroke-width: 1.5; opacity: 0.8; cursor: copy; }
-/* what the tool in use says floats over the top of the map (#2247, #2251): the tools are on the bar of the map, and
-   nothing moves when a tool starts or ends */
-.sim-mode { position: absolute; top: var(--space-2); left: var(--space-2); right: var(--space-2); z-index: 2; display: flex; justify-content: center; pointer-events: none; }
+/* what the tool in use says sits above the map, outside it, so the clicks that draw always reach the map (#3344);
+   with nothing to say it takes no room */
+.sim-mode { display: flex; justify-content: center; }
+.sim-mode:has(> :empty) { display: none; }
 .sim-mode-status, .sim-name-form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-width: 0; }
 .sim-mode-status:not(:empty) { pointer-events: auto; max-width: 100%; padding: var(--space-1) var(--space-3); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: var(--radius-md); background: color-mix(in srgb, var(--accent) 10%, var(--bg-surface)); box-shadow: var(--shadow-sm); }
 /* the zoom of the map (#2251): +, −, Fit and the keys float at its bottom end, as in Continuous Learning */
