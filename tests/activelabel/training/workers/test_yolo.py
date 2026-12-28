@@ -49,9 +49,11 @@ class FakeYOLO:
     failure: Exception | None = None
     instances: list = []
     answers: list = []  # the fake ``Results`` of each predicted photo, in order (none left: no detections)
+    layers = 23  # layers of the network (``model.model.model``): a YOLOv8 detector has 23
 
     def __init__(self, weights):
         self.weights = weights
+        self.model = SimpleNamespace(model=[None] * FakeYOLO.layers)
         self.predicted = []
         self.callbacks = {}
         self.train_kwargs = None
@@ -120,6 +122,7 @@ def fake(w, monkeypatch, tmp_path):
     FakeYOLO.curve = [0.2, 0.5, 0.4, 0.3, 0.2]
     FakeYOLO.task = "detection"
     FakeYOLO.answers = []
+    FakeYOLO.layers = 23
     settings = SimpleNamespace(updated=[], update=lambda data: settings.updated.append(data))
     monkeypatch.setattr(w, "YOLO", FakeYOLO)
     monkeypatch.setattr(w, "settings", settings)
@@ -308,6 +311,13 @@ def test_start_picks_the_weights_and_what_is_frozen(w, fake, tmp_path, start, we
     model = FakeYOLO.instances[0]
     assert model.weights == weights and model.train_kwargs["pretrained"] is pretrained
     assert ("freeze" in model.train_kwargs) is frozen
+
+
+def test_transfer_keeps_the_head_of_a_network_with_ten_layers_trainable(w, fake, tmp_path):
+    """A YOLOv8 classifier has ten layers, its head the tenth: freezing ten would leave nothing to train."""
+    FakeYOLO.layers = 10
+    w.train(make_spec(tmp_path, epochs=1))
+    assert FakeYOLO.instances[0].train_kwargs["freeze"] == 9
 
 
 def test_patience_stops_by_the_selection_metric(w, fake, tmp_path, capsys):
