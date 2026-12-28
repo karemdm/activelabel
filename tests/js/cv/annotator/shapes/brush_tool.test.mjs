@@ -142,3 +142,23 @@ test('#1664: [ and ] change the brush, kept for the next visit; Esc lets a strok
   locked.tool.setTool('brush');
   assert.equal(press(locked.element, 'pointerdown', 50, 50).defaultPrevented, false);
 });
+
+test('#3326: Fill holes (the panel button) fills the selected polygon as one change, and says why when it cannot', () => {
+  const box = document.createElement('div');
+  box.id = 'toasts';
+  const ringed = { label: 'cat', polygons: [ring(0.1, 0.1, 0.5, 0.5)], holes: [ring(0.2, 0.2, 0.1, 0.1)], bbox: [0.1, 0.1, 0.5, 0.5] };
+  const { tool, committed } = make({ labels: [ringed], selected: 0 });
+  document.body.append(box);
+  tool.setTool('brush');
+  const button = tool.panel.querySelector('.brush-holes');
+  assert.equal(button.getAttribute('aria-keyshortcuts'), 'Shift+F');
+  button.click();
+  assert.equal(committed.length, 1);
+  assert.equal('holes' in committed[0][0][0], false, 'the ring became a disc');
+  assert.equal(committed[0][1], 0, 'the polygon stays selected');
+  const none = make({ labels: [{ label: 'cat', polygons: [ring(0.1, 0.1, 0.5, 0.5)], bbox: [0.1, 0.1, 0.5, 0.5] }], selected: 0 });
+  document.body.append(box);
+  assert.equal(none.tool.fillHoles(), false);
+  assert.equal(none.committed.length, 0);
+  assert.equal(make({ labels: [ringed] }).tool.fillHoles(), false, 'nothing selected');
+});

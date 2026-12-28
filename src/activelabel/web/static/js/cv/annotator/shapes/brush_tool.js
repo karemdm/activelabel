@@ -7,11 +7,13 @@
  * half opacity; when the button is let go each mask is outlined again by the server (POST .../sam/outline, the same
  * outline as Segment by click: one object per separate part, its holes, specks left out) and the labels change once,
  * so one Ctrl+Z takes the stroke back. A shape the eraser cuts apart becomes one object of its class per part (specks
- * left out), and a short message says so (#3322). The pure part is brush_mask.js. */
+ * left out), and a short message says so (#3322). Fill holes (the button of the panel, Shift+F) takes the holes out of
+ * the selected polygon, as in the Continuous Learning (#3326). The pure part is brush_mask.js. */
 import { el, fill } from '../../../shell/dom.js';
 import { t } from '../../../shell/i18n.js';
 import { readItem, writeItem } from '../../../shell/storage.js';
 import { toast, toastError } from '../../../shell/toast.js';
+import { withoutHoles } from './polygon_holes.js';
 import { pointOnImage } from './shape_draw.js';
 import { clampSize, gridOf, maskRuns, SIZE_KEY, SIZE_MAX, SIZE_MIN, stepSize, strokeBox, strokeTargets, withStroke } from './brush_mask.js';
 import { listenWhileConnected } from './window_listeners.js';
@@ -207,6 +209,22 @@ function key(s, event) {
 }
 
 /**
+ * Fills the holes of the selected polygon, as one change (one Ctrl+Z gives them back); says why when nothing changed.
+ * @param {BrushState} s The state.
+ * @returns {boolean} Whether holes were filled.
+ */
+function fillHoles(s) {
+  const place = s.o.selected();
+  const labels = s.o.labels();
+  const label = place === null ? null : /** @type {any} */ (labels[place]);
+  if (!s.o.editable() || place === null || !label?.polygons) { toast(t('shapes.holes_pick'), 'warning', 4000); return false; }
+  const filled = withoutHoles(labels, place);
+  if (filled === labels) { toast(t('shapes.holes_none'), 'info', 4000); return false; }
+  s.o.commit(filled, place);
+  return true;
+}
+
+/**
  * Sets the brush, keeps it for the next visit and shows it on the panel and the ring.
  * @param {BrushState} s The state.
  * @param {number} size The size asked for.
@@ -230,8 +248,9 @@ function panel(s) {
   ui.slider = el('input', { type: 'range', min: String(SIZE_MIN), max: String(SIZE_MAX), step: '1', value: String(s.size), 'aria-keyshortcuts': '[ ]', oninput: () => setSize(s, Number(ui.slider.value)) });
   ui.value = el('output', { class: 'brush-size-value' }, `${s.size} px`);
   ui.name = el('span');
+  ui.holes = el('button', { type: 'button', class: 'btn btn-sm brush-holes', 'aria-keyshortcuts': 'Shift+F', onclick: () => fillHoles(s) });
   ui.panel = el('section', { class: 'brush-panel', hidden: true },
-    ui.hint, el('label', { class: 'brush-size' }, el('span', {}, ui.name, ' ', ui.value), ui.slider));
+    ui.hint, el('label', { class: 'brush-size' }, el('span', {}, ui.name, ' ', ui.value), ui.slider), ui.holes);
   return ui;
 }
 
@@ -245,6 +264,8 @@ function render(s) {
   s.ui.panel.setAttribute('aria-label', t(s.tool === 'eraser' ? 'shapes.tool_eraser' : 'shapes.tool_brush'));
   s.ui.hint.textContent = t(s.tool === 'eraser' ? 'shapes.eraser_hint' : 'shapes.brush_hint');
   s.ui.name.textContent = t('shapes.brush_size');
+  s.ui.holes.textContent = t('shapes.holes_fill');
+  s.ui.holes.title = t('shapes.key_holes');
 }
 
 /**
@@ -276,7 +297,7 @@ function listen(s) {
  * @param {() => boolean} o.editable Whether the shapes can be changed.
  * @param {() => string|null} o.currentClass The class of a new shape.
  * @param {(labels: object[], last: number|null) => void} o.commit Hands over the new labels (one change) and the shape to select.
- * @returns {{panel: HTMLElement, setTool: (id: string) => void, imageChanged: () => void, size: () => number, state: BrushState}}
+ * @returns {{panel: HTMLElement, setTool: (id: string) => void, imageChanged: () => void, size: () => number, fillHoles: () => boolean, state: BrushState}}
  *   The tool: its panel (placed at the top of the side panel) and its commands.
  */
 export function createBrushTool(o) {
@@ -296,5 +317,6 @@ export function createBrushTool(o) {
     },
     imageChanged() { s.stroke = null; s.last = null; paint(s); },
     size: () => s.size,
+    fillHoles: () => fillHoles(s),
   };
 }

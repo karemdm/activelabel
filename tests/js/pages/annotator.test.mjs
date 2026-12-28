@@ -400,7 +400,7 @@ test('#1425: in keypoints the poses are edited: H hides the selected point, Dele
   root.querySelector('.shape-point[data-point="1"]').focus();
   press('KeyH', { shiftKey: true });   // Shift + H: H alone hides every shape (#1662)
   await settle();
-  assert.deepEqual(server.labels.a.labels[0], { ...pose, keypoints: [[0.1, 0.1, 2], [0.5, 0.5, 1], [0, 0, 0]] });
+  assert.deepEqual(server.labels.a.labels[0], { ...pose, keypoints: [[0.1, 0.1, 2], [0.5, 0.5, 1], [0, 0, 0]], bbox: [0.06, 0.06, 0.48, 0.48] }, 'the box follows the points (#3300)');
   press('Delete');
   await settle();
   assert.deepEqual(server.labels.a.labels[0].keypoints[1], [0, 0, 0]);

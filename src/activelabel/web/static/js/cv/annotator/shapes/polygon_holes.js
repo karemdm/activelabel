@@ -49,6 +49,15 @@ export function withAllRings(labels, place, rings, outer) {
 }
 
 /**
+ * The labels with the holes of one label filled (Fill holes, #3326): its outer rings stay, its holes go.
+ * @template {{polygons?: Ring[]|null, holes?: Ring[]|null, bbox?: number[]|null}} L
+ * @param {L[]} labels The labels of the image.
+ * @param {number} place The place of the label.
+ * @returns {L[]} The new list (the same one when the label has no hole).
+ */
+export const withoutHoles = (labels, place) => (labels[place]?.holes?.length ? withAllRings(labels, place, labels[place].polygons ?? []) : labels);
+
+/**
  * Whether a point lies inside a ring (even-odd rule).
  * @param {Ring} ring The ring.
  * @param {number[]} point The point `[x, y]`.
