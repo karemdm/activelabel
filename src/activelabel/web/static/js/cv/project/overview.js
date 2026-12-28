@@ -101,6 +101,30 @@ async function loadCurve(ctx, curve, run, redraw) {
 }
 
 /**
+ * Ends the two columns together (#3317): a card of the narrow column goes under the data when that brings the
+ * bottoms closer (the one that brings them closest, again while it helps), so no wide empty band stays under a short
+ * Data health. The cards moved keep their order. Only when the columns sit side by side.
+ * @param {HTMLElement} box The `.ov-cards` box, with its columns drawn and on the page.
+ */
+export function balanceColumns(box) {
+  const [main, side] = /** @type {HTMLElement[]} */ ([...box.children]);
+  if (!main || !side || !main.classList.contains('ov-col-main')) return;
+  if (window.getComputedStyle(box).gridTemplateColumns.trim().split(/\s+/).length < 2) return;   // one column (narrow window)
+  const gap = parseFloat(window.getComputedStyle(side).rowGap) || 0;
+  const height = (/** @type {Element} */ x) => x.getBoundingClientRect().height;
+  const order = [...side.children];
+  for (;;) {
+    const [left, right] = [height(main), height(side)];
+    const best = [...side.children].slice(1)   // the first list stays at the top of its column
+      .map((card) => ({ card, after: Math.abs(left + height(card) + gap - (right - height(card) - gap)) }))
+      .sort((a, b) => a.after - b.after || order.indexOf(b.card) - order.indexOf(a.card))[0];   // a tie moves the lower card
+    if (!best || best.after >= Math.abs(left - right)) return;
+    const next = [...main.children].find((c) => order.indexOf(c) > order.indexOf(best.card));
+    main.insertBefore(best.card, next || null);
+  }
+}
+
+/**
  * The overview panel. `page` gives ctx and showTab; the panel mounts and redraws like a step.
  * @param {{ctx: object, showTab: (step: string) => void}} page The page object.
  * @returns {{node: HTMLElement, mounted: boolean, mount: () => void, show: () => void, refresh: () => void}} The panel.
@@ -130,6 +154,7 @@ export function overviewPanel(page) {
     }
     jobsSeen = jobsKey();
     fill(cards, ...cardColumns(dataCards(ctx, read.summary, showTab, { metrics: curve.metrics, label: runLabel(), labelOf })));
+    if (cards.isConnected) balanceColumns(cards);
   };
   const load = async (key) => {
     read.key = key;
@@ -176,5 +201,11 @@ export function overviewPanel(page) {
     loadCurve(ctx, curve, shownRun(ctx.runs), drawCards);
     drawCards();
   };
+  /* the window changed width: the cards are drawn again in their columns and balanced for the new width (#3317) */
+  let resizing = 0;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizing);
+    resizing = window.setTimeout(() => { if (cards.isConnected && !node.hidden && cards.querySelector('.ov-col-main')) drawCards(); }, 200);
+  });
   return { node, mounted: false, mount: draw, show: draw, refresh: draw };
 }
