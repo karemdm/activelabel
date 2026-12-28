@@ -5448,5 +5448,17 @@
   "annotator.tune_badge": "Visualização ajustada. Mostrar o original",
   "annotator.state_class_is": "Anotada como",
   "annotator.state_class_none": "Ainda sem classe. Escolha uma.",
-  "annotator.state_class_pick": "Escolha a classe para confirmar"
+  "annotator.state_class_pick": "Escolha a classe para confirmar",
+  "shapes.key_click_point": "Mostrar a mira (as setas a movem, Shift: mais rápido) e depois clicar onde ela está: marcar um ponto",
+  "shapes.key_click_vertex": "Mostrar a mira (as setas a movem, Shift: mais rápido) e depois clicar onde ela está: adicionar um vértice",
+  "shapes.key_delete_whole_polygon": "Excluir o polígono inteiro selecionado",
+  "shapes.key_delete_whole_pose": "Excluir a pose inteira selecionada",
+  "shapes.key_delete_part_polygon": "Excluir o vértice selecionado (sem vértice: o polígono inteiro)",
+  "shapes.key_delete_part_pose": "Excluir o ponto selecionado (sem ponto: a pose inteira)",
+  "shapes.key_back": "Desfazer o último vértice do polígono em desenho ou o último clique de Segmentar por clique",
+  "shapes.key_sam_negative": "Segmentar por clique: marcar o que fica fora do objeto (ou clique direito)",
+  "shapes.key_sam_box": "Segmentar por clique: desenhar uma caixa em volta do objeto",
+  "shapes.key_sam_candidates": "Segmentar por clique: a próxima máscara candidata ou a anterior",
+  "shapes.key_brush_size": "Pincel e Borracha: menor ou maior (botão direito: apagar)",
+  "shapes.key_brush_line": "Pincel e Borracha: uma linha reta desde o último ponto"
 }

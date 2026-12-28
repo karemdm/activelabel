@@ -644,6 +644,13 @@ function toggleNames(a) {
 }
 
 /**
+ * The text of Delete for a project type: a polygon or a pose loses its selected vertex or point first.
+ * @param {string} task The project type.
+ * @returns {string} The key of the text.
+ */
+const deleteText = (task) => ({ segmentation: 'shapes.key_delete_part_polygon', keypoints: 'shapes.key_delete_part_pose' })[task] ?? 'shapes.key_delete';
+
+/**
  * Opens the list of shortcuts.
  * @param {any} a The state of the screen (its `keys`).
  */
@@ -662,7 +669,7 @@ function annotatorKeys(a) {
   const keys = createHotkeys();
   a.view = createViewKeys({ canvas: a.canvas, task: a.project.task, shapes: a.shapes ?? undefined, tool: () => a.shapes?.tool?.() ?? a.tool ?? 'select', pickTool: (id) => pickTool(a, id), announce: (text) => { a.announce.textContent = text; }, enabled: () => keys.isEnabled(), visible: (place) => !a.hide?.isHidden(place), onHidden: () => drawShapes(a) });
   keys.register('annotator', [
-    ...(a.shapes ? shapeHelp(a.project.task === 'detection') : []),   // listed before a shape is selected (#2792)
+    ...(a.shapes ? shapeHelp(a.project.task) : []),   // listed before a shape is selected (#2792)
     ...digitBindings((n) => a.picker.pickByNumber(n), () => t('annotator.key_class'), false, () => a.picker.keyedCount()),
     ...digitBindings((n) => a.picker.pickRecent(n), () => t('annotator.key_recent'), true, () => a.picker.recentCount()),
     ...stepBindings((where) => goBy(a, where)),
@@ -671,13 +678,13 @@ function annotatorKeys(a) {
     ...viewBindings({ fit: () => a.canvas.fit(), full: () => a.toggleFull() }),
     ...a.view.bindings,
     ...zoomBindings((d) => a.canvas.zoomBy(d)),
-    ...(a.shapes ? [{ id: 'annotator.delete', codes: ['Delete', 'Backspace'], label: 'Del', description: () => t('shapes.key_delete'), handler: () => { a.shapes.remove(); } }] : []),   // the help lists Delete before a shape is selected
+    ...(a.shapes ? [{ id: 'annotator.delete', codes: ['Delete', 'Backspace'], label: 'Del', description: () => t(deleteText(a.project.task)), handler: () => { a.shapes.remove(); } }] : []),   // the help lists Delete before a shape is selected
     ...(a.shapes ? [{ id: 'annotator.complete', codes: ['Enter'], mod: true, description: () => t('annotator.key_complete'), handler: () => complete(a) }] : []),
     ...(a.shapes ? [{ id: 'annotator.names', codes: ['KeyL'], label: 'L', description: () => t('annotator.key_names'), handler: () => toggleNames(a) }] : []),
     { id: 'annotator.search', codes: ['Slash'], label: '/', description: () => t('annotator.key_search'), handler: () => { a.panel.showClasses(); a.picker.focusSearch(); } },   // the search is in the Classes tab: with Shapes or Info open, / found it hidden and did nothing
     { id: 'annotator.help', codes: [], byKey: true, label: '?', description: () => t('annotator.help'), handler: () => openHelp(a) },
     ...(a.shapes ? toolBindings((id) => pickTool(a, id), toolsFor(a.project.task)) : []),
-    ...(a.shapes ? drawHelp() : []),
+    ...(a.shapes ? drawHelp(a.project.task) : []),
   ]);
   keys.activate('annotator');
   if (a.shapes) a.follow = followSelection(keys, a.shapes);

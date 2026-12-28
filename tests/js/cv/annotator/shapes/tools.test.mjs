@@ -135,3 +135,14 @@ test('Pan is a tool of every type with no letter: its name says to hold Space, t
   assert.equal(bar.element.lastElementChild, end);
   assert.equal(tools.toolBindings(() => {}).some((b) => b.id === 'shapes.tool.pan'), false);
 });
+
+test('#3315: before a shape is selected the help lists the keys of the project type, Ctrl + arrows only for boxes', () => {
+  const ids = (task) => tools.shapeHelp(task).map((b) => b.id);
+  assert.ok(ids('detection').includes('annotator.resize'));
+  assert.ok(!ids('segmentation').includes('annotator.resize'));
+  assert.deepEqual(ids('segmentation').slice(-2), ['shapes.insert_vertex', 'shapes.delete_pose']);
+  assert.deepEqual(ids('keypoints').slice(-3), ['shapes.help_skip', 'shapes.visibility', 'shapes.delete_pose']);
+  assert.ok(tools.shapeHelp('keypoints').every((b) => b.codes.length === 0), 'only listed: the shapes scope holds the keys');
+  const whole = tools.shapeHelp('segmentation').find((b) => b.id === 'shapes.delete_pose');
+  assert.equal(whole.label, '⇧Del', 'written as ⇧H, with no space');
+});
