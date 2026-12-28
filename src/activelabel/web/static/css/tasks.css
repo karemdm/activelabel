@@ -35,7 +35,7 @@
 .task-incomplete { display: inline-flex; flex: none; color: var(--warning-text); }
 .task-progress { display: flex; align-items: center; gap: var(--space-2); min-width: 9rem; }
 .task-progress .progress { flex: 1 1 4rem; }
-.task-progress .task-progress-text { flex: 0 0 11em; text-align: right; white-space: nowrap; }   /* one width for the text, so every bar of the column has the same length (#2636) */
+.task-progress .task-progress-text { flex: 0 0 auto; min-width: 9em; text-align: start; white-space: nowrap; }   /* one width for the text, so every bar of the column has the same length (#2636); beside the bar, as in the Continuous Learning, not pushed to the far end of the cell (#3454) */
 .tasks-table td.dt-menu .menu-wrap { vertical-align: middle; }
 .tasks-table td { overflow: hidden; text-overflow: ellipsis; }
 .tasks-table td.dt-menu { overflow: visible; }   /* the menu of a row opens over the table (#1634) */
@@ -64,7 +64,7 @@
   .task-progress { min-width: 4rem; }
 }
 .task-progress-text { font-family: var(--font-sans); font-size: var(--text-sm); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-.progress.thin { height: 6px; border: 0; }
+.progress.thin { height: 6px; border: 0; background: var(--border-default); }   /* the track shows in both themes: on the dark page the sunken colour hid it and a full bar read as a short one (#3454) */
 .task-toggle .icon { transition: transform 0.15s; }
 .task-toggle[aria-expanded="true"] .icon { transform: rotate(180deg); }
 .task-toggle-spacer { flex: none; width: var(--control-h-sm); height: var(--control-h-sm); }
