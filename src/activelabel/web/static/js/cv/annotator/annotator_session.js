@@ -172,7 +172,9 @@ async function write(s, imageId, labels, record) {
 }
 
 /**
- * Undo or redo: takes the last change of `from`, writes its `side` and moves it to `to` when it worked.
+ * Undo or redo: takes the last change of `from`, moves it to `to` at once and writes its `side`; a failed write puts
+ * it back. Moving it before the write comes back lets a quick Redo find the change a pending Undo took, so every key
+ * counts, in order, while another image loads (#3171).
  * @param {*} s The state of the session.
  * @param {Array<{id: string, before: Array<{label: string}>, after: Array<{label: string}>}>} from The changes to take from.
  * @param {Array<{id: string, before: Array<{label: string}>, after: Array<{label: string}>}>} to Where a done change goes.
@@ -182,10 +184,13 @@ async function write(s, imageId, labels, record) {
 async function travel(s, from, to, side) {
   const change = from.pop();
   if (!change) return null;
+  to.push(change);
   const ok = await queue(s, change.id, change[side], 'none');
-  if (ok) to.push(change);
-  else from.push(change);
-  return ok ? change.id : null;
+  if (ok) return change.id;
+  const at = to.lastIndexOf(change);
+  if (at >= 0) to.splice(at, 1);
+  from.push(change);
+  return null;
 }
 
 /**

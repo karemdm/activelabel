@@ -66,6 +66,29 @@ test('#1419: undo and redo put back the labels before and after, also of another
   assert.equal(session.canRedo(), false, 'a new change clears what could be redone');
 });
 
+test('#3171: Undo and Redo pressed quickly, before the writes come back, each count and in order', async () => {
+  const fake = fakeApi();
+  const { session } = make(fake);
+  await session.save('a', [{ label: 'cat' }]);
+  await session.save('b', [{ label: 'cow' }]);
+  const all = await Promise.all([session.undo(), session.undo(), session.redo(), session.redo()]);
+  assert.deepEqual(all, ['b', 'a', 'a', 'b']);
+  assert.deepEqual(fake.store.a.labels, [{ label: 'cat' }]);
+  assert.deepEqual(fake.store.b.labels, [{ label: 'cow' }]);
+  assert.equal(session.canRedo(), false);
+  assert.equal(session.canUndo(), true);
+});
+
+test('#3171: an undo whose write fails goes back to the list it came from', async () => {
+  const fake = fakeApi();
+  const { session } = make(fake);
+  await session.save('a', [{ label: 'cat' }]);
+  fake.refuse = Object.assign(new Error('down'), { status: 500 });
+  assert.equal(await session.undo(), null);
+  assert.equal(session.canUndo(), true);
+  assert.equal(session.canRedo(), false);
+});
+
 test('#1419: a 409 labels_changed overwrites nothing and waits for the image to be read again', async () => {
   const fake = fakeApi();
   const { session } = make(fake);
