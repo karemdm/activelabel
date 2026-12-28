@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/projects/5/annotate' });
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, HTMLElement: window.HTMLElement })) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
+const { endNote, endOf } = await import('../../../../src/activelabel/web/static/js/cv/annotator/annotator_end.js');
+
+setMessages({
+  'annotator.end_todo_one': 'End. {n} image left.', 'annotator.end_todo_other': 'End. {n} images left.',
+  'annotator.end_review_one': 'End. {n} image waits.', 'annotator.end_review_other': 'End. {n} images wait.',
+  'annotator.end_done': 'All done.', 'annotator.end_show_todo': 'Show them', 'pre.review_app': 'Review suggestions', 'review.end_back': 'Back',
+});
+
+test('#3410: the end of the list names what is left, the images to annotate before the suggestions', () => {
+  assert.deepEqual(endOf({ todo: 2, review: 3 }), { text: 'End. 2 images left.', action: 'todo' });
+  assert.deepEqual(endOf({ todo: 0, review: 1 }), { text: 'End. 1 image waits.', action: 'review' });
+  assert.deepEqual(endOf({ todo: 0, review: 0 }), { text: 'All done.', action: 'back' });
+});
+
+test('#3410: the note offers the next step and hides', () => {
+  let shown = 0;
+  const note = endNote({ back: '/projects/5#annotations', onTodo: () => { shown += 1; } });
+  assert.equal(note.element.hidden, true);
+  note.show({ todo: 1, review: 0 }, '/projects/5/annotate?mode=review');
+  assert.equal(note.element.hidden, false);
+  assert.equal(note.element.textContent, 'End. 1 image left.Show them');
+  note.element.querySelector('button').click();
+  assert.equal(shown, 1);
+  note.show({ todo: 0, review: 4 }, '/projects/5/annotate?mode=review');
+  assert.equal(note.element.querySelector('a').getAttribute('href'), '/projects/5/annotate?mode=review');
+  note.show({ todo: 0, review: 0 }, '/x');
+  assert.equal(note.element.querySelector('a').getAttribute('href'), '/projects/5#annotations');
+  assert.equal(note.element.querySelector('a').textContent, 'Back');
+  note.hide();
+  assert.equal(note.element.hidden, true);
+});
