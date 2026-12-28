@@ -489,14 +489,15 @@ async function showAt(grid, { position, id }) {
   if (thumb) /** @type {HTMLElement} */ (thumb.querySelector('.thumb-btn')).focus();
 }
 /**
- * The state badge of a card, from the project the grid was given (`classes` or `cardInfo`).
+ * The state badge of a card, from the project the grid was given (`classes` or `cardInfo`). A grid with targets
+ * (regression) counts values, not annotations, whichever of the two it was given.
  * @param {ImageGrid} grid The grid.
  * @param {*} img The image.
  * @returns {{badge: HTMLElement, spoken: HTMLElement|null}|null} The badge, or null for a grid without project info.
  */
 function cardState(grid, img) {
   if (grid.classes) return infoLine(img, { classes: grid.classes() || [], class_colors: grid.colors ? grid.colors() : {}, single: grid.single ? grid.single() : false, values: Boolean(grid.targets?.()?.length) });
-  return grid.cardInfo ? infoLine(img, grid.cardInfo()) : null;
+  return grid.cardInfo ? infoLine(img, { values: Boolean(grid.targets?.()?.length), ...grid.cardInfo() }) : null;   // Explore and Curation count regression values too
 }
 /**
  * The card of one image in the grid.

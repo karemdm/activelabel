@@ -729,3 +729,15 @@ test('#3424: a regression card counts its values, not annotations', async () => 
     assert.equal(grid.node.querySelector('.thumb-count').textContent, '2 values');
   } finally { globalThis.fetch = real; }
 });
+
+test('a regression card of a grid given `cardInfo` (Explore, Curation) counts its values too', async () => {
+  setMessages({ 'gal.values_n_one': '{n} value', 'gal.values_n_other': '{n} values', 'gal.labels_n_one': '{n} annotation', 'gal.labels_n_other': '{n} annotations' }, 'en');
+  const real = globalThis.fetch;
+  const items = [{ id: 'a', name: 'a.png', issues: [], labels: 2, values: { age: 4, height: 1 } }];
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ total: 1, items }) });
+  try {
+    const grid = imageGrid({ projectId: 5, query: () => ({}), targets: () => ['age', 'height'], cardInfo: () => ({ classes: [], class_colors: {} }) });
+    await grid.reload();
+    assert.equal(grid.node.querySelector('.thumb-count').textContent, '2 values');
+  } finally { globalThis.fetch = real; }
+});
