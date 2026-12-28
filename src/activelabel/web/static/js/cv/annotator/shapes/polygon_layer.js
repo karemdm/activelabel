@@ -86,8 +86,10 @@ function holesOf(s, svg, lb, place) {
  */
 export function paint(s) {
   for (const node of s.canvas.layer('labels')?.querySelectorAll('.shape-poly') || []) {
-    const mine = Number(node.getAttribute('data-place')) === s.selected;
+    const place = Number(node.getAttribute('data-place'));
+    const mine = place === s.selected;
     node.classList.toggle('is-selected', mine);
+    node.classList.toggle('is-joined', s.joined?.has(place) ?? false);   // added with Shift + click, to merge (#3337)
     if (s.editable) node.setAttribute('aria-pressed', String(mine));
   }
 }
@@ -155,6 +157,7 @@ export function status(s) {
   else if (s.drawer.refused?.()) text = t(s.drawer.reason?.() === 'outside' ? 'shapes.hole_outside' : 'shapes.poly_crosses');
   else if (s.tool === 'hole' && !s.drawer.active()) text = t('shapes.hole_start');
   else if (s.tool === 'polygon' || s.tool === 'hole') text = s.drawer.active() ? tn('shapes.poly_drawing', s.drawer.count()) : t('shapes.poly_start', { label: s.currentClass() ?? s.classes[0] ?? '' });
+  else if (label && s.joined?.size) text = t('shapes.merge_status', { n: s.joined.size + 1 });
   else if (label && s.vertex) text = t('shapes.poly_vertex', { n: s.vertex.index + 1, total: allRings(label)[s.vertex.ring].length });
   s.status.textContent = text;
   s.status.title = text;   // the line under the image is cut with an ellipsis when narrow (#3334)

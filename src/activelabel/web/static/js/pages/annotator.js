@@ -52,6 +52,7 @@ import { createShapeEditor } from '../cv/annotator/shapes/shape_editor.js';
 import { samApi } from '../cv/annotator/shapes/sam_api.js';
 import { createSamTool } from '../cv/annotator/shapes/sam_tool.js';
 import { createBrushTool } from '../cv/annotator/shapes/brush_tool.js';
+import { mergeSelected } from '../cv/annotator/shapes/polygon_merge.js';
 import { followSelection, shapeHelp, toolBar, toolBindings, toolsFor } from '../cv/annotator/shapes/tools.js';
 import { createImageTune } from '../cv/annotator/image_tune.js';
 
@@ -159,7 +160,7 @@ function build(root, project, queue, scope, back) {
   a.chips = chipRow({ label: t('annotator.status'), onFilter: (f) => setFilter(a, f) });
   a.top.element.append(a.chips.element);
   a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at) });
-  a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo'), redo: () => travel(a, 'redo'), onQueue: () => toggleQueue(a), goTo: (at) => goTo(a, at), rail: a.tools?.element, edit: a.shapes ? { duplicate: () => { a.shapes.duplicate(); }, remove: () => removeSelected(a), whole: Boolean(a.shapes.removePose) } : undefined });
+  a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo'), redo: () => travel(a, 'redo'), onQueue: () => toggleQueue(a), goTo: (at) => goTo(a, at), rail: a.tools?.element, edit: a.shapes ? { duplicate: () => { a.shapes.duplicate(); }, remove: () => removeSelected(a), whole: Boolean(a.shapes.removePose), merge: a.canMerge ? () => { mergeNow(a); } : undefined } : undefined });
   a.list = a.shapes ? createShapeList({ colorOf: (name) => classColour(project, name).color, onSelect: (place) => selectRow(a, place), onDelete: (place) => { a.shapes.select(place); removeSelected(a); }, onEye: (place, alone) => pressEye(a, place, alone), onEyeAll: () => a.view?.toggleHidden() }) : null;
   a.hide = a.list ? createShapeVisibility(a.list.element) : null;
   const onAdvance = (/** @type {boolean} */ on) => { a.advance = on; writeItem(ADVANCE_KEY, on ? 'on' : 'off'); };   // a class picked for a shape never moves on; Mark as complete does
@@ -206,7 +207,8 @@ function addPoints(a) {
 
 /** The shape layer of a segmentation project: the polygons on the canvas and the tool column. */
 function addPolygons(a) {
-  a.shapes = createPolygonEditor({ canvas: a.canvas, classes: a.project.classes, colors: () => a.project.class_colors, semantic: segModeOf(a.project) === 'semantic', onChange: (labels, id) => { if (id) a.session.save(id, labels); drawShapes(a); }, onSelect: (place) => selectBox(a, place), currentClass: () => a.cls ?? a.project.classes[0] ?? null });
+  a.canMerge = segModeOf(a.project) !== 'semantic';   // a semantic region is one per class already
+  a.shapes = createPolygonEditor({ canvas: a.canvas, classes: a.project.classes, colors: () => a.project.class_colors, semantic: !a.canMerge, onChange: (labels, id) => { if (id) a.session.save(id, labels); drawShapes(a); }, onSelect: (place) => selectBox(a, place), currentClass: () => a.cls ?? a.project.classes[0] ?? null });
   a.sam = createSamTool({
     canvas: a.canvas, api: samApi(a.project.id), image: () => a.items[a.at]?.id ?? null, upcoming: () => a.items.slice(a.at + 1).map((i) => i.id),
     currentClass: () => a.cls ?? a.project.classes[0] ?? null, labels: () => a.shapes.labels(), commit: (labels, place) => { a.shapes.add(labels); if (place !== undefined) a.shapes.select(place); },
@@ -261,6 +263,7 @@ function drawShapes(a) {
   if (!a.list) return;
   const item = a.items[a.at];
   a.float?.setSelection(a.shapes.selected() !== null && a.shapes.editable());
+  a.float?.setMerge((a.shapes.selection?.().length ?? 0) > 1 && a.shapes.editable());
   const rows = shapeRows(a.project.task, a.shapes.labels(), item?.width ? item : null);
   a.hide.sync(`${item?.id ?? ''}|${a.shapes.labels().length}`, rows);   // another image or a shape added or removed: every shape shown again
   a.list.update(rows, a.shapes.selected(), { hidden: a.hide.places(), all: a.view?.hidden() ?? false });
@@ -317,6 +320,20 @@ function selectBox(a, place) {
   if (place === null) return;
   a.cls = a.shapes.labels()[place]?.label ?? a.cls;
   a.picker.setCurrent(a.shapes.labels()[place]?.label ?? null);
+}
+
+/**
+ * Merges the polygons selected (the selected one and those added with Shift + click) into one (#3337).
+ * @param {any} a The state of the screen.
+ * @returns {Promise<void>} Resolves when merged, or when it said why not.
+ */
+async function mergeNow(a) {
+  try {
+    const item = () => a.items[a.at];
+    await mergeSelected({ editor: a.shapes, api: samApi(a.project.id), size: () => (item()?.width ? item() : null), image: () => item()?.id ?? null, warn: (text) => toast(text, 'warning') });
+  } catch (err) {
+    toastError(err);
+  }
 }
 
 /** Deletes the selected shape: the whole pose or polygon where one point or vertex could be meant (the list, the bar). */
@@ -679,6 +696,7 @@ function annotatorKeys(a) {
     ...a.view.bindings,
     ...zoomBindings((d) => a.canvas.zoomBy(d)),
     ...(a.shapes ? [{ id: 'annotator.delete', codes: ['Delete', 'Backspace'], label: 'Del', description: () => t(deleteText(a.project.task)), handler: () => { a.shapes.remove(); } }] : []),   // the help lists Delete before a shape is selected
+    ...(a.canMerge ? [{ id: 'shapes.merge', codes: ['KeyJ'], label: 'J', description: () => t('shapes.key_merge'), handler: () => { mergeNow(a); } }] : []),
     ...(a.shapes ? [{ id: 'annotator.complete', codes: ['Enter'], mod: true, description: () => t('annotator.key_complete'), handler: () => complete(a) }] : []),
     ...(a.shapes ? [{ id: 'annotator.names', codes: ['KeyL'], label: 'L', description: () => t('annotator.key_names'), handler: () => toggleNames(a) }] : []),
     { id: 'annotator.search', codes: ['Slash'], label: '/', description: () => t('annotator.key_search'), handler: () => { a.panel.showClasses(); a.picker.focusSearch(); } },   // the search is in the Classes tab: with Shapes or Info open, / found it hidden and did nothing

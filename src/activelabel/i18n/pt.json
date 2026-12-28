@@ -5462,5 +5462,13 @@
   "shapes.key_sam_box": "Segmentar por clique: desenhar uma caixa em volta do objeto",
   "shapes.key_sam_candidates": "Segmentar por clique: a próxima máscara candidata ou a anterior",
   "shapes.key_brush_size": "Pincel e Borracha: menor ou maior (botão direito: apagar)",
-  "shapes.key_brush_line": "Pincel e Borracha: uma linha reta desde o último ponto"
+  "shapes.key_brush_line": "Pincel e Borracha: uma linha reta desde o último ponto",
+  "shapes.merge": "Juntar",
+  "shapes.merge_named": "Juntar os polígonos selecionados (J)",
+  "shapes.key_merge": "Juntar os polígonos selecionados em um só (Shift + clique põe um polígono na seleção)",
+  "shapes.merge_status": "{n} polígonos selecionados: J junta, Shift + clique põe ou tira um",
+  "shapes.merge_pick": "Selecione um polígono e use Shift + clique nos outros para juntar",
+  "shapes.merge_apart": "Estes polígonos não se tocam nem se sobrepõem: nada foi juntado",
+  "shapes.merge_class_title": "Qual classe o polígono juntado mantém?",
+  "shapes.merge_class_text": "Os polígonos selecionados têm classes diferentes."
 }

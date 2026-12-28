@@ -449,3 +449,17 @@ test('#2966: a classification conflict names the classes of both sides, since tw
   dlg.querySelector('[data-act="saved"]').click();
   assert.equal(await asked, 'saved');
 });
+
+test('#3337: with merge the bar has a Merge button, off until two polygons are selected; without it there is none', () => {
+  const merged = [];
+  const bar = v.floatBar({ go: () => {}, zoom: () => {}, fit: () => {}, undo: () => {}, redo: () => {}, edit: { duplicate: () => {}, remove: () => {}, whole: true, merge: () => merged.push(1) } });
+  const button = bar.element.querySelector('.annot-merge');
+  assert.equal(button.disabled, true);
+  assert.equal(button.getAttribute('aria-keyshortcuts'), 'J');
+  bar.setMerge(true);
+  button.click();
+  assert.deepEqual(merged, [1]);
+  const plain = v.floatBar({ go: () => {}, zoom: () => {}, fit: () => {}, undo: () => {}, redo: () => {}, edit: { duplicate: () => {}, remove: () => {} } });
+  assert.equal(plain.element.querySelector('.annot-merge'), null);
+  plain.setMerge(true);
+});

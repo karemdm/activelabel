@@ -48,6 +48,7 @@ let editors = 0;
  * @property {string|null} key The image they belong to.
  * @property {*} size The size of the image.
  * @property {number|null} selected The place of the selected label.
+ * @property {Set<number>} joined The other polygons selected with Shift + click, to merge with it (#3337).
  * @property {{ring: number, index: number}|null} vertex The selected vertex.
  * @property {boolean} restoring Whether the focus is being put back after a redraw (it selects nothing then).
  * @property {boolean} editable Whether the polygons can be changed (not below 768 px).
@@ -70,12 +71,27 @@ function select(s, place, vertex = null) {
   const picked = vertex && ring && ring[vertex.index] ? { ring: vertex.ring, index: vertex.index } : null;
   const moved = next !== s.selected;
   if (!moved && picked?.ring === s.vertex?.ring && picked?.index === s.vertex?.index) return;
+  if (moved) s.joined.clear();
   s.selected = next;
   s.vertex = picked;
   paint(s);
   drawHandles(s);
   status(s);
   if (moved) s.onSelect(next);
+}
+
+/**
+ * Adds a polygon to the selection with Shift + click, or takes it out (#3337): the selected polygon stays the one the
+ * keys act on, the others only wait to be merged with it.
+ * @param {PolygonEditorState} s The state.
+ * @param {number} place The polygon clicked.
+ */
+function join(s, place) {
+  if (s.joined.has(place)) s.joined.delete(place);
+  else s.joined.add(place);
+  paint(s);
+  status(s);
+  s.onSelect(s.selected);
 }
 
 /**
@@ -92,6 +108,7 @@ function show(s, labels, o = {}) {
   flush(s);
   const same = key === s.key;
   s.drawer.cancel();
+  s.joined.clear();
   s.labels = labels;
   s.key = key;
   s.size = o.size ?? null;
@@ -321,6 +338,7 @@ function onDown(s, event) {
   event.stopPropagation();
   const place = handle ? s.selected : Number(poly?.getAttribute('data-place'));
   if (place === null || !s.labels[place]) return;
+  if (!handle && event.shiftKey && !s.semantic && s.selected !== null && place !== s.selected) { join(s, place); event.preventDefault(); return; }   // the focus stays on the selected one
   const ring = handle ? Number(/** @type {HTMLElement} */ (handle).dataset.ring) : null;
   let index = handle ? Number(/** @type {HTMLElement} */ (handle).dataset.index) : null;
   let rings = allRings(s.labels[place]);
@@ -407,7 +425,7 @@ function listen(s) {
  *   selected: () => number|null, selectedVertex: () => {ring: number, index: number}|null, nudge: (px: number, py: number) => boolean,
  *   remove: () => boolean, removePose: () => boolean, insertVertex: () => boolean, setClass: (name: string) => boolean,
  *   setEditable: (on: boolean) => void, editable: () => boolean, setZoom: (zoom: number) => void, flush: () => void,
- *   labels: () => object[], setTool: (id: string) => void, tool: () => string, duplicate: () => boolean, cancel: () => boolean, replace: (labels: object[]) => boolean,
+ *   selection: () => number[], labels: () => object[], setTool: (id: string) => void, tool: () => string, duplicate: () => boolean, cancel: () => boolean, replace: (labels: object[]) => boolean,
  *   add: (labels: object[]) => void,
  * }} The editor: `notice` and `status` (to place over the canvas) and its commands; those that act on the selection
  *   say whether they did anything; `add` hands over labels made elsewhere (Segment by click) as one change and selects the
@@ -417,7 +435,7 @@ export function createPolygonEditor({ canvas, classes, colors = () => ({}), onCh
   /** @type {PolygonEditorState} */
   const s = {
     canvas, classes, colors, onChange, onSelect, look, currentClass, semantic, tool: 'select', uid: `poly${editors += 1}`, drawer: /** @type {any} */ (null), labels: /** @type {any[]} */ ([]), key: /** @type {string|null} */ (null), size: /** @type {any} */ (null),
-    selected: /** @type {number|null} */ (null), vertex: /** @type {{ring: number, index: number}|null} */ (null), restoring: false, editable: true, pending: /** @type {any} */ (null), drag: /** @type {any} */ (null), down: null,
+    selected: /** @type {number|null} */ (null), joined: new Set(), vertex: /** @type {{ring: number, index: number}|null} */ (null), restoring: false, editable: true, pending: /** @type {any} */ (null), drag: /** @type {any} */ (null), down: null,
     notice: el('p', { class: 'shape-notice', role: 'status', hidden: true }, t('shapes.read_only')),
     status: el('p', { class: 'shape-status', role: 'status', 'aria-live': 'polite', hidden: true }),
   };
@@ -431,6 +449,7 @@ export function createPolygonEditor({ canvas, classes, colors = () => ({}), onCh
     show: (labels, o) => show(s, labels, o),
     select: (place) => select(s, place),
     selected: () => s.selected,
+    selection: () => (s.selected === null ? [] : [s.selected, ...s.joined]),
     selectedVertex: () => s.vertex,
     nudge: (px, py) => nudge(s, px, py),
     remove: () => remove(s),
