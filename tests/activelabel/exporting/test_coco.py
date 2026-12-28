@@ -45,6 +45,15 @@ def test_keypoints_are_flat_triples_and_the_categories_name_them():
     assert doc["categories"][0]["keypoints"] == ["kp1", "kp2"]
 
 
+def test_a_pose_without_a_box_gets_the_box_of_its_labeled_points():
+    # a pose drawn in the annotator has no box: it was left out of the export
+    label = Label("cat", keypoints=[[0.2, 0.2, 2], [0.6, 0.4, 1], [0.9, 0.9, 0]])
+    doc = coco_document(Task.KEYPOINTS, [("a.jpg", 100, 50, [label])], CLASSES, keypoints=3)
+    (ann,) = doc["annotations"]
+    assert ann["bbox"] == pytest.approx([20, 10, 40, 10]) and ann["area"] == pytest.approx(400)
+    assert ann["num_keypoints"] == 2
+
+
 def test_an_object_without_a_box_or_polygon_is_left_out():
     doc = coco_document(Task.DETECTION, [("a.jpg", 10, 10, [Label("cat")])], CLASSES)
     assert doc["annotations"] == []
