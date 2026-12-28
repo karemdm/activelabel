@@ -556,3 +556,10 @@ def test_distribution_charts_do_not_leave_one_alone_in_two_columns():
     rule = CSS[CSS.index(".dist-grid {") :].split("\n", 2)[1]
     assert "max-width: 1279px" in rule
     assert ".dist-grid > :last-child:nth-child(odd) { grid-column: 1 / -1; }" in rule
+
+
+def test_the_lists_of_the_new_training_dialog_have_no_scroll_of_their_own():
+    """#3178: the models to compare and the drawn combinations grow the dialog, which scrolls once."""
+    for selector in (r"\.tr-cmp-rows", r"\.tr-drawn-list"):
+        rule = re.search(rf"^{selector} \{{[^}}]*\}}", CSS, re.M).group(0)
+        assert "overflow-y" not in rule and "max-height" not in rule
