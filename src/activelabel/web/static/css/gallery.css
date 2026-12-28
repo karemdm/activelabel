@@ -109,7 +109,8 @@
 .thumb-dup { font-size: var(--text-xs); color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .thumb-values { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-2); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
 .value-cell { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; max-width: 100%; }   /* a narrow tile puts the accept and reject buttons of a suggestion under the value instead of cutting them (#3129) */
-.value-btn { font: inherit; color: inherit; background: none; border: 1px dashed transparent; border-radius: var(--radius-sm); padding: 0 0.25rem; cursor: text; min-width: 0; text-align: left; }
+.value-btn { font: inherit; color: inherit; background: none; border: 1px dashed transparent; border-radius: var(--radius-sm); padding: 0 0.25rem; cursor: text; min-width: 0; max-width: 100%; text-align: left; display: inline-flex; align-items: baseline; column-gap: 0.25em; white-space: nowrap; }   /* the target and its value stay on one line on every card */
+.value-btn > .muted:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }   /* a long target name ends in an ellipsis; the number is never cut */
 .value-btn:hover, .value-btn:focus-visible { border-color: var(--border-default); }
 .value-input { font: inherit; width: 6.5em; padding: 0 0.25rem; }
 /* a value a model suggested (#712): dashed and in the accent color until a person accepts, rejects or edits it */
