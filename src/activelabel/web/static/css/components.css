@@ -130,7 +130,7 @@ select { max-width: 100%; min-height: var(--control-h); font: inherit; font-size
 .canvas-img.is-empty { visibility: hidden; }
 /* until the thumbnail or the original is drawn, the shapes wait and a spinner turns over the empty frame (#3167) */
 .canvas.is-waiting .canvas-layer:not([data-layer="image"]) { visibility: hidden; }
-.canvas.is-waiting::after { content: ""; position: absolute; top: 50%; left: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px; border: 3px solid rgb(255 255 255 / 0.3); border-top-color: rgb(255 255 255 / 0.9); border-radius: 50%; animation: canvas-spin 0.8s linear infinite; }
+.canvas.is-waiting::after { content: ""; position: absolute; top: 50%; left: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px; border: 3px solid color-mix(in srgb, var(--mark-edge) 30%, transparent); border-top-color: var(--mark-edge); border-radius: 50%; animation: canvas-spin 0.8s linear infinite; }
 @keyframes canvas-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .canvas.is-waiting::after { animation-duration: 2.4s; } }
 
