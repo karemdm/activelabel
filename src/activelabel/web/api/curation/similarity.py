@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -377,6 +378,32 @@ def start_similarity(
     with similarity.SimilarityStore(project_dir).lock:  # checked and queued at once (#1744)
         _refuse_running(state, project_dir, active)
         return _queue_map(state, project, project_dir, active, body)
+
+
+@router.post("/projects/{project_id}/curation/similarity/fiftyone")
+def republish_similarity(project_id: int, state: AppState = STATE) -> dict[str, Any]:
+    """Write the saved map to FiftyOne again, after its database did not take it (#3453).
+
+    Args:
+        project_id: Id of the project.
+        state: The shared state of the application.
+
+    Returns:
+        The queued job (or the same one already queued or running); the map's ``fiftyone_error`` says how it
+        went once it finished.
+
+    Raises:
+        ApiError: 409 ``similarity_running`` or ``clustering_running`` while the map changes (it is sent to
+            FiftyOne at its end anyway), 409 ``similarity_map_needed`` without a map.
+    """
+    project = state.project(project_id)
+    project_dir = state.store.dir(project_id)
+    with similarity.SimilarityStore(project_dir).lock:
+        _refuse_running(state, project_dir, _active_ids(state, project_id))
+        if not isinstance(similarity.SimilarityStore(project_dir).read().get("points"), dict):
+            raise ApiError(409, "similarity_map_needed", "Compute the similarity map first.")
+        job = partial(similarity_job.republish, project, project_dir)
+        return state.jobs.submit_once(project_id, "similarity_fiftyone", job).as_dict()
 
 
 def _refuse_running(state: AppState, project_dir: Path, active: set[str]) -> None:

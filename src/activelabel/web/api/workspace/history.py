@@ -29,6 +29,7 @@ JOB_TYPES = {
     "analyze": "curation",
     "similarity": "map",
     "clustering": "map",
+    "similarity_fiftyone": "map",
     "uniqueness": "map",
     "mistakenness": "curation",
     "evaluation": "model",

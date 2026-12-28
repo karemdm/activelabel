@@ -35,6 +35,9 @@ LOG = logging.getLogger(__name__)
 BUSY = "busy"
 BUSY_MESSAGE = "An activity of this project is still running: wait for it or cancel it, then try again."
 
+#: The ``fiftyone_error`` of a result FiftyOne's database did not take (see :func:`publish_error`).
+FIFTYONE_UNAVAILABLE = "fiftyone_unavailable"
+
 #: Cancel flag of the job that runs in the current thread (None outside a job).
 _CURRENT_CANCEL: ContextVar[threading.Event | None] = ContextVar("activelabel_job_cancel", default=None)
 
@@ -73,6 +76,22 @@ def readable_error(exc: BaseException) -> str:
             f"(another program using FiftyOne may be holding it). Details: {detail}"
         )
     return message or "The activity failed (no details were given)."
+
+
+def publish_error(exc: BaseException) -> str:
+    """What a result keeps when it could not be written to FiftyOne (its ``fiftyone_error``).
+
+    A database that did not answer keeps only the code :data:`FIFTYONE_UNAVAILABLE`: the interface says it in
+    its own language, in one short sentence, and the technical text (in the language of the system) stays in
+    the log (#3453). Any other failure keeps its readable text.
+
+    Args:
+        exc: the exception raised while writing to FiftyOne.
+
+    Returns:
+        :data:`FIFTYONE_UNAVAILABLE`, or the readable text of the error.
+    """
+    return FIFTYONE_UNAVAILABLE if database_failure(exc) else readable_error(exc)
 
 
 def failure_fields(exc: BaseException) -> dict[str, Any]:

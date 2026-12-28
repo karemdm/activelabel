@@ -23,7 +23,7 @@ from activelabel.curation.uniqueness import scores as uniqueness
 from activelabel.fiftyone_bridge import push
 from activelabel.images import similarity_index as similarity
 from activelabel.images.manifest import Manifest
-from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, readable_error
+from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, publish_error, readable_error
 from activelabel.jobs.scheduler import CPU
 from activelabel.jobs.tool_job import ToolJob, cancel_tool, tool_state
 from activelabel.labels.model import load_annotations
@@ -153,7 +153,8 @@ def _publish(project: Project, manifest: Manifest, project_dir: Path, result: di
         result: Image id to score.
 
     Returns:
-        ``""`` when it worked, else the readable error (the scores are kept either way).
+        ``""`` when it worked, else the readable error or ``fiftyone_unavailable`` (the scores are
+        kept either way).
     """
     if not optional.FIFTYONE:  # the light install: the scores are shown by ActiveLabel only
         return f"FiftyOne is not installed (the scores are not in its App): {optional.FIFTYONE_INSTALL}"
@@ -163,5 +164,5 @@ def _publish(project: Project, manifest: Manifest, project_dir: Path, result: di
         fiftyone_runs.record(dataset, "uniqueness", field=FIELD, images=len(result))
     except Exception as exc:  # noqa: BLE001 - the scores are useful without FiftyOne
         LOG.exception("Could not write the uniqueness of project %s to FiftyOne", project.id)
-        return readable_error(exc)
+        return publish_error(exc)
     return ""

@@ -3,7 +3,7 @@
  * model (OpenCLIP or SigLIP), the images are found by a description, or each one gets the project class whose prompt
  * fits it best, without training. Both are jobs of the global queue; the result filters the grid of the step and opens
  * in FiftyOne (a saved view). The suggestions stay apart from the labels. */
-import { api } from '../../shell/api.js';
+import { api, publishFailure } from '../../shell/api.js';
 import { fiftyoneButton, fiftyoneError, sayFiftyoneMissing } from '../../shell/features.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { num, t, tn, tr } from '../../shell/i18n.js';
@@ -330,7 +330,7 @@ function searchPart(block) {
         : null,
       fiftyoneButton(el('button', { type: 'button', class: 'btn', onclick: () => openApp(block, SEARCH_VIEW) }, t('ts.open_fo')))) : null,
     search.outdated ? el('p', { class: 'sim-note' }, icon('info'), t('ts.outdated')) : null,
-    search.fiftyone_error ? el('p', { class: 'sim-note' }, icon('info'), t('ts.fo_failed', { error: search.fiftyone_error })) : null);
+    search.fiftyone_error ? el('p', { class: 'sim-note' }, icon('info'), publishFailure('ts', search.fiftyone_error)) : null);
 }
 /** @param {TextSearchBlock} block The block. */
 function zeroShotPart(block) {
@@ -369,7 +369,7 @@ function zeroShotPart(block) {
         tn('ts.zs_preannotate', zs.unlabeled)) : null,
       fiftyoneButton(el('button', { type: 'button', class: 'btn', onclick: () => openApp(block, ZERO_SHOT_VIEW) }, t('ts.open_fo')))) : null,
     zs.outdated ? el('p', { class: 'sim-note' }, icon('info'), t('ts.outdated')) : null,
-    zs.fiftyone_error ? el('p', { class: 'sim-note' }, icon('info'), t('ts.fo_failed', { error: zs.fiftyone_error })) : null);
+    zs.fiftyone_error ? el('p', { class: 'sim-note' }, icon('info'), publishFailure('ts', zs.fiftyone_error)) : null);
 }
 /**
  * The chip of the images whose suggestion is not one of their labels' classes (#1741), the first to review.

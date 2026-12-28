@@ -12,6 +12,9 @@
 .sim-note[data-act="ts-unavailable"] { flex-wrap: wrap; align-items: center; }   /* the button keeps one line and drops below the text when the row is short (#2955) */
 .sim-note[data-act="ts-unavailable"] > .ts-why { flex: 1 1 16rem; min-width: 0; }
 .sim-note[data-act="ts-unavailable"] > .btn { flex: none; white-space: nowrap; }
+#sim-fo-failed { flex-wrap: wrap; align-items: center; }   /* the map that did not reach FiftyOne: its button beside the text, below it on a short row (#3453) */
+#sim-fo-failed > .sim-fo-text { flex: 1 1 20rem; min-width: 0; }
+#sim-fo-failed > .btn { flex: none; white-space: nowrap; }
 /* the stage of the map (#1289): the square map | the clusters | the summary, over the whole width */
 .sim-stage { display: grid; grid-template-columns: minmax(300px, 1.5fr) minmax(340px, 1.1fr) minmax(260px, 0.7fr); gap: var(--space-4); align-items: start; margin: var(--space-3) 0; }
 .sim-stage > * { min-width: 0; }

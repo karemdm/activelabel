@@ -16,7 +16,7 @@ from activelabel.core import optional
 from activelabel.curation.runs import fiftyone_runs
 from activelabel.fiftyone_bridge import fields, push
 from activelabel.images.manifest import Manifest
-from activelabel.jobs.jobs import readable_error
+from activelabel.jobs.jobs import publish_error
 from activelabel.labels.model import AnnotationSet, Label
 from activelabel.workspace.projects import Project
 
@@ -94,5 +94,5 @@ def publish(
         fiftyone_runs.record(dataset, "mistakenness", fields=fields, images=len(rows), **run)
     except Exception as exc:  # noqa: BLE001 - the results are kept without the App
         LOG.exception("Could not write the label check of project %s to FiftyOne", project.id)
-        return readable_error(exc)
+        return publish_error(exc)
     return ""

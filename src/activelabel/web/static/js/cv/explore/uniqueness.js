@@ -3,7 +3,7 @@
  * three nearest images are close, 1 for the most isolated one; a single twin does not bring it near 0, #1937),
  * computed on the embeddings of the similarity map. The block computes it (a job of the
  * global queue, like the map) and the controls sort the grid by it and keep only the images below a value. */
-import { api } from '../../shell/api.js';
+import { api, publishFailure } from '../../shell/api.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { nf2, num, parseNumber, t, tn, tr } from '../../shell/i18n.js';
 import { isActiveJob, poll } from '../../shell/poll.js';
@@ -221,7 +221,7 @@ function draw(block) {
     body.push(el('p', null, tn('uniq.summary', block.state.scored), block.state.missing ? ` ${t('uniq.missing', { n: num(block.state.missing) })}` : ''));
     if (block.state.outdated) body.push(el('p', { class: 'sim-note' }, icon('info'), t('uniq.outdated')));
     if (block.state.other_model) body.push(el('p', { class: 'sim-note' }, icon('info'), t('uniq.other_model')));
-    if (block.state.fiftyone_error) body.push(el('p', { class: 'sim-note' }, icon('info'), t('uniq.fo_failed', { error: block.state.fiftyone_error })));
+    if (block.state.fiftyone_error) body.push(el('p', { class: 'sim-note' }, icon('info'), publishFailure('uniq', block.state.fiftyone_error)));
   }
   fill(block.node,
     el('h2', { id: 'h-uniq' }, t('uniq.title')),

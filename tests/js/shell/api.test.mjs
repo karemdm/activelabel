@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadApp, messages } from '../helpers/load-app.mjs';
-import { api, apiUpload, jobFailure, nameErrorParams, errorParams, shareRead, takeShared, readOnce } from '../../../src/activelabel/web/static/js/shell/api.js';
+import { api, apiUpload, jobFailure, nameErrorParams, publishFailure, errorParams, shareRead, takeShared, readOnce } from '../../../src/activelabel/web/static/js/shell/api.js';
 import { setMessages } from '../../../src/activelabel/web/static/js/shell/i18n.js';
 import { isConnected } from '../../../src/activelabel/web/static/js/shell/online.js';
 
@@ -216,4 +216,10 @@ test('#2291: apiUpload says the bytes sent, answers the JSON and turns a refusal
   } finally {
     globalThis.XMLHttpRequest = real;
   }
+});
+
+test('publishFailure says a database that did not answer in a short sentence of its own (#3453)', () => {
+  setMessages({ 'sim.fo_down': 'Down.', 'sim.fo_failed': 'Failed: {error}' });
+  assert.equal(publishFailure('sim', 'fiftyone_unavailable'), 'Down.');
+  assert.equal(publishFailure('sim', 'bad field'), 'Failed: bad field');
 });

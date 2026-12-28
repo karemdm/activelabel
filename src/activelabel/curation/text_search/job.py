@@ -34,7 +34,7 @@ from activelabel.curation.text_search import search as text_search
 from activelabel.fiftyone_bridge import push
 from activelabel.images import similarity_index as similarity
 from activelabel.images.manifest import Manifest
-from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, readable_error
+from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, publish_error, readable_error
 from activelabel.jobs.scheduler import CPU
 from activelabel.jobs.state_store import StateStore
 from activelabel.jobs.tool_job import ToolJob
@@ -520,7 +520,8 @@ def _publish(project: Project, manifest: Manifest, project_dir: Path, write: Cal
         write: What writes the result into the dataset.
 
     Returns:
-        ``""`` when it worked, else the readable error (the result is kept either way).
+        ``""`` when it worked, else the readable error or ``fiftyone_unavailable`` (the result is
+        kept either way).
     """
     if not optional.FIFTYONE:  # the light install: the result is shown by ActiveLabel only
         return f"FiftyOne is not installed (the result is not in its App): {optional.FIFTYONE_INSTALL}"
@@ -528,5 +529,5 @@ def _publish(project: Project, manifest: Manifest, project_dir: Path, write: Cal
         write(push.sync_dataset(project, manifest, load_annotations(project_dir)))
     except Exception as exc:  # noqa: BLE001 - the result is useful without FiftyOne
         LOG.exception("Could not write the text search of project %s to FiftyOne", project.id)
-        return readable_error(exc)
+        return publish_error(exc)
     return ""
