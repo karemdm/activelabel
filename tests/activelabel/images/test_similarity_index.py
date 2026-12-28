@@ -155,7 +155,7 @@ def test_a_map_outdated_only_by_removed_images_is_kept_without_them(tmp_path):
 
 def test_cluster_auto_is_find_groups_with_the_atypical_images_marked():
     vectors, _ = blobs([12, 8, 5])
-    expected = similarity.mark_outliers(vectors, similarity.find_groups(vectors)).tolist()
+    expected = similarity.auto_groups(vectors).tolist()
     assert similarity.cluster(vectors).tolist() == expected
     assert similarity.cluster(vectors, "auto", 7).tolist() == expected
 
@@ -328,7 +328,8 @@ def test_atypical_images_never_pass_the_largest_share():
     vectors, _ = blobs([40])
     far = np.zeros((10, 16))
     far[np.arange(10), np.arange(10) + 2] = np.linspace(30.0, 60.0, 10)
-    labels = similarity.cluster(np.vstack([vectors, far]), "auto")
+    everything = np.vstack([vectors, far])
+    labels = similarity.mark_outliers(everything, similarity.find_groups(everything))
     assert int((labels == similarity.NOISE).sum()) == int(50 * similarity.OUTLIER_MAX_SHARE)
     assert labels[-5:].tolist() == [similarity.NOISE] * 5  # the farthest go first
 
@@ -377,8 +378,8 @@ def test_identical_embeddings_make_no_other_image_atypical():
     rng = np.random.default_rng(0)
     copies = np.tile(rng.normal(size=16), (30, 1))  # one image copied many times: their spread is 0
     vectors = np.vstack([copies, rng.normal(size=(10, 16))])
-    for method, groups in (("auto", 0), ("kmeans", 3)):
-        assert similarity.NOISE not in similarity.cluster(vectors, method, groups).tolist()
+    assert similarity.NOISE not in similarity.cluster(vectors, "kmeans", 3).tolist()
+    assert similarity.NOISE not in similarity.cluster(vectors, "auto").tolist()[:30]  # copies stay grouped
 
 
 def test_similar_to_keeps_only_the_nearest_without_sorting_everything():
@@ -421,3 +422,26 @@ def test_map_groups_are_empty_without_a_map_or_with_lists_that_do_not_match(tmp_
     state = {"points": {"ids": ["a", "b"], "group": [0]}}
     (tmp_path / similarity.STATE_FILE).write_text(json.dumps(state), encoding="utf-8")
     assert similarity.map_groups(tmp_path) == {}
+
+
+def test_the_automatic_grouping_tries_at_most_one_group_per_four_images():
+    vectors = np.random.default_rng(1).normal(size=(40, 16))  # all different: the silhouette rises with k
+    assert len(set(similarity.find_groups(vectors).tolist())) <= 40 // similarity.MIN_IMAGES_PER_GROUP
+
+
+def test_the_automatic_grouping_sends_groups_under_three_images_to_the_atypical_ones():
+    vectors, _ = blobs([20, 15, 2])
+    labels = similarity.auto_groups(vectors)
+    assert sorted(set(labels.tolist())) == [similarity.NOISE, 0, 1]
+    assert labels[-2:].tolist() == [similarity.NOISE] * 2
+
+
+def test_the_chosen_number_of_groups_keeps_small_groups():
+    vectors, _ = blobs([20, 15, 2])
+    labels = similarity.cluster(vectors, "kmeans", groups=3)
+    assert sorted(int((labels == g).sum()) for g in set(labels.tolist())) == [2, 15, 20]
+
+
+def test_a_handful_of_images_keeps_its_groups():
+    vectors, _ = blobs([2, 2])
+    assert similarity.NOISE not in similarity.auto_groups(vectors).tolist()

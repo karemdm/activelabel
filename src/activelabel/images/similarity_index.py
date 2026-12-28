@@ -44,6 +44,8 @@ NearestNeighbors = LazyName("sklearn.neighbors", "NearestNeighbors")
 STATE_FILE = "similarity.json"
 VECTORS_FILE = "similarity.npz"
 MAX_GROUPS = 20  # most groups the automatic grouping tries (k-means with k from 2 to this)
+MIN_IMAGES_PER_GROUP = 4  # the automatic grouping tries at most one group per this many images (n / 4)
+MIN_GROUP_SIZE = 3  # the automatic grouping sends a smaller group to the atypical images (#3198)
 TSNE_LIMIT = 3000  # above this many images t-SNE is slow on a CPU: the map uses PCA
 REDUCED_DIMS = 50  # the groups are found on the embeddings reduced to this many dimensions
 SILHOUETTE_SAMPLE = 500  # images used to compare the numbers of groups (the silhouette costs n squared)
@@ -267,8 +269,10 @@ def unit_vectors(vectors: np.ndarray) -> np.ndarray:
 
 
 def find_groups(vectors: np.ndarray) -> np.ndarray:
-    """Groups of similar images: k-means, with the number of groups (2 to ``MAX_GROUPS``) of best silhouette.
+    """Groups of similar images: k-means, with the number of groups of best silhouette.
 
+    The number of groups goes from 2 to ``MAX_GROUPS``, and to at most one group per
+    :data:`MIN_IMAGES_PER_GROUP` images (#3198): with all-different images the silhouette keeps rising with k.
     The silhouette is computed on a sample of :data:`SILHOUETTE_SAMPLE` images (the same one for every number
     of groups), so a wide range of group counts costs little more than a narrow one.
 
@@ -285,7 +289,8 @@ def find_groups(vectors: np.ndarray) -> np.ndarray:
     reduced = _reduced(vectors)
     best_labels, best_score = np.zeros(count, dtype=int), -1.0
     distinct = len(np.unique(reduced, axis=0))  # copies of an image: never more groups than different rows
-    for k in range(2, min(MAX_GROUPS, count - 1, distinct) + 1):
+    most = max(2, count // MIN_IMAGES_PER_GROUP)
+    for k in range(2, min(MAX_GROUPS, most, count - 1, distinct) + 1):
         labels = KMeans(n_clusters=k, n_init="auto", random_state=SEED).fit_predict(reduced)
         if len(set(labels.tolist())) < 2:
             continue
@@ -295,6 +300,30 @@ def find_groups(vectors: np.ndarray) -> np.ndarray:
         if score > best_score:
             best_labels, best_score = labels, score
     return _by_size(best_labels)
+
+
+def auto_groups(vectors: np.ndarray) -> np.ndarray:
+    """The automatic grouping of the map: :func:`find_groups`, the atypical images, no tiny groups (#3198).
+
+    Images of a group smaller than :data:`MIN_GROUP_SIZE` go to :data:`NOISE` (the "Atypical" scope). When no
+    group reaches that size (a handful of images) the groups are kept as they are.
+
+    Args:
+        vectors: Embeddings, one row per image.
+
+    Returns:
+        The group of each image, 0 the largest, :data:`NOISE` on the atypical images.
+    """
+    labels = mark_outliers(vectors, find_groups(vectors))
+    groups, sizes = np.unique(labels[labels != NOISE], return_counts=True)
+    small = groups[sizes < MIN_GROUP_SIZE]
+    if not len(small) or len(small) == len(groups):
+        return labels
+    out = labels.copy()
+    out[np.isin(labels, small)] = NOISE
+    kept = out != NOISE
+    out[kept] = _by_size(out[kept])
+    return out
 
 
 def _reduced(vectors: np.ndarray) -> np.ndarray:
@@ -372,7 +401,7 @@ def cluster(vectors: np.ndarray, method: str = "auto", groups: int = 0, min_size
     check_grouping(method, groups, min_size)
     count = len(vectors)
     if method == "auto":
-        return mark_outliers(vectors, find_groups(vectors))
+        return auto_groups(vectors)
     if count < 4 or np.allclose(vectors, vectors[0]):
         return np.zeros(count, dtype=int)
     reduced = _reduced(vectors)
@@ -581,7 +610,7 @@ def build_map(ids: list[str], vectors: np.ndarray) -> dict[str, Any]:
         ``{"method", "groups", "points": {"ids", "xy", "group"}, "near_pairs"}`` (see the module docstring).
     """
     points, method = project_points(vectors)
-    labels = mark_outliers(vectors, find_groups(vectors))
+    labels = auto_groups(vectors)
     return {
         "method": method,
         "groups": typical_images(ids, vectors, labels),
