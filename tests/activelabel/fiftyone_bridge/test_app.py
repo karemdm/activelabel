@@ -152,6 +152,7 @@ def test_launch_app_tries_next_port_when_busy(tmp_path, project, monkeypatch):
     monkeypatch.setattr(app.fo, "launch_app", partial(_launch_unless_busy, tried))
     monkeypatch.setattr(app, "_session", None)
     monkeypatch.setattr(app, "port_answers", lambda port: False)
+    monkeypatch.setattr(app, "port_free", lambda port: True)  # the real 5161 may hold another App (#3367)
     url = app.launch_app(dataset)
     assert tried == [5161, 5162, 5163] and url == f"http://localhost:5163/datasets/{dataset.name}"
     app._session = None
@@ -167,6 +168,7 @@ def test_launch_app_never_joins_the_app_of_another_program(tmp_path, project, mo
     )
     monkeypatch.setattr(app, "_session", None)
     monkeypatch.setattr(app, "port_answers", lambda port: port == 5161)  # another program's App
+    monkeypatch.setattr(app, "port_free", lambda port: port != 5161)  # not the real ports (#3367)
     url = app.launch_app(dataset)
     assert tried == [5162] and url == f"http://localhost:5162/datasets/{dataset.name}"
     app._session = None
