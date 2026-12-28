@@ -111,6 +111,22 @@ test('#1807: the panel says "Loading" while the labels of an image are read, and
   assert.equal(panel.element.querySelector('.review-loading').hidden, true);
 });
 
+test('#3174: a batch button pressed says it is working and both stay off until the counts are set again', () => {
+  setMessages({ 'review.accept_all': 'Accept all above {score} ({n})', 'review.reject_below': 'Reject under {score} ({n})', 'common.working': 'Working…', 'review.threshold': 'Threshold', 'review.class': 'Class', 'review.class_all': 'All classes' }, 'en');
+  const bar = v.reviewBar({ projectId: 1, models: [], classes: ['cat'], threshold: 0.6, onModel: () => {}, onClass: () => {}, onThreshold: () => {}, onAcceptAll: () => {} });
+  bar.setCounts(5, 7);
+  const [all, below] = [bar.strip.querySelector('.review-all'), bar.strip.querySelector('.review-below')];
+  bar.setBusy('accept');
+  assert.equal(all.textContent, 'Working…');
+  assert.equal(all.getAttribute('aria-busy'), 'true');
+  assert.equal(below.textContent, 'Reject under 0.60 (7)');
+  assert.deepEqual([all.disabled, below.disabled], [true, true]);
+  bar.setCounts(5, 7);
+  assert.equal(all.textContent, 'Accept all above 0.60 (5)');
+  assert.equal(all.hasAttribute('aria-busy'), false);
+  assert.deepEqual([all.disabled, below.disabled], [false, false]);
+});
+
 test('#1807: the bar has "Reject under" with its count, the hide choice and the note that the threshold is the model\'s', () => {
   setMessages({
     'review.above_one': '{n} above', 'review.above_other': '{n} above', 'review.accept_all': 'Accept all above {score} ({n})', 'review.reject_below': 'Reject under {score} ({n})',

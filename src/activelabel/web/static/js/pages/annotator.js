@@ -355,7 +355,9 @@ export async function refreshUnsent(a) {
   const asked = (a.unsentAsked = (a.unsentAsked || 0) + 1);
   try {
     const data = await api('GET', `/projects/${a.project.id}/sync/cvat/unsent`);
-    if (asked === a.unsentAsked) a.top.setUnsent(data.linked ? data.count : null);
+    if (asked !== a.unsentAsked) return;
+    a.cvatLinked = !!data.linked;   // the review says "Nothing is sent to CVAT" only in a project linked to it (#3194)
+    a.top.setUnsent(data.linked ? data.count : null);
   } catch {
     if (asked === a.unsentAsked) a.top.setUnsent(null); // a failed read just hides the badge
   }

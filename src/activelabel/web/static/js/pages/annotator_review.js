@@ -494,6 +494,19 @@ function changeTo(a, name) {
 }
 
 /**
+ * The sentence of the question of a batch: how many suggestions of what confidence, in how many images (the two questions
+ * name them in the same order, #3174); accepting adds that nothing is sent to CVAT, only in a project linked to it (#3194).
+ * @param {any} a The state of the screen.
+ * @param {boolean} accept Whether the batch accepts (else it rejects).
+ * @param {{labels: number, images: number}} plan What the server counted without writing.
+ * @returns {string} The text of the question.
+ */
+function batchText(a, accept, plan) {
+  const text = tn(accept ? 'review.confirm_text' : 'review.reject_text', plan.labels, { score: scoreNum(a.threshold), images: tn('review.n_images', plan.images) });
+  return accept && a.cvatLinked ? `${text} ${t('review.confirm_cvat')}` : text;
+}
+
+/**
  * Asks, then accepts every prediction at or above the threshold of the queue (the model and class chosen) in one step,
  * or rejects every one under it (#1807). The question says how many suggestions and how many images it takes, counted
  * by the server without writing anything.
@@ -507,13 +520,16 @@ async function batch(a, kind) {
   if (!count) return;
   const body = { [accept ? 'min_score' : 'max_score']: a.threshold, task: a.scope.task, job: a.scope.job, round: a.scope.round ?? null, images: a.scope.ids?.length ? a.scope.ids : null, model: a.model || null, classes: a.label ? [a.label] : null };
   const path = `/projects/${a.project.id}/preannotations/${kind}`;
+  a.bar.setBusy(kind);   // counting takes a second or two on a large queue (#3174)
   try {
     const plan = await api('POST', path, { json: { ...body, dry_run: true } });
+    showCounts(a);   // free again while the question is open
     if (!plan.labels) { toast(t('review.none_batch'), 'info'); return; }
     const key = accept ? 'review.confirm_text' : 'review.reject_text';
     const warn = accept ? poorModels(a) : '';   // said under the question when the model is poor (#2489)
-    const ok = await confirmDialog({ title: t(accept ? 'review.confirm_title' : 'review.reject_title'), text: tn(key, plan.labels, { score: scoreNum(a.threshold), images: tn('review.n_images', plan.images) }), warning: warn, confirmLabel: t(accept ? 'review.confirm' : 'review.reject_confirm'), danger: !accept, cancelLabel: t('common.cancel') });
+    const ok = await confirmDialog({ title: t(accept ? 'review.confirm_title' : 'review.reject_title'), text: batchText(a, accept, plan), warning: warn, confirmLabel: t(accept ? 'review.confirm' : 'review.reject_confirm'), danger: !accept, cancelLabel: t('common.cancel') });
     if (!ok) return;
+    a.bar.setBusy(kind);
     const done = await api('POST', path, { json: body });
     if (done.skipped.length) toastError(new Error(tn('review.skipped', done.skipped.length)));
     toast(tn(accept ? 'review.batch_accepted' : 'review.batch_rejected', plan.labels, { images: tn('review.n_images', plan.images) }), 'success');   // what was done, #3144
@@ -521,6 +537,8 @@ async function batch(a, kind) {
     if (!a.items.length && !accept) { a.sentBack = plan.images; drawQueue(a); }   // nothing waits: say how many went back to Not annotated
   } catch (err) {
     toastError(err);
+  } finally {
+    showCounts(a);   // the buttons are free again, with the counts of the queue as it is now
   }
 }
 
