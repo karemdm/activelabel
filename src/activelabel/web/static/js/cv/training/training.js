@@ -232,6 +232,19 @@ function warningsBlock(state, r) {
     : null;
 }
 /**
+ * The warning icon beside the model of a run: the texts of its warnings are the tooltip, the full list is in the run's details (#3340).
+ *
+ * @param {TrainingState} state The panel's state.
+ * @param {any} r The run.
+ * @returns {HTMLElement|null} The icon, or null when the run has no warning.
+ */
+function warningMark(state, r) {
+  const list = (r.warnings || []).map(state.warningText).filter(Boolean);
+  return list.length
+    ? el('span', { class: 'rt-warn', role: 'img', tabindex: '0', title: list.join(' · '), 'aria-label': `${t('tr.warnings')}: ${list.join(' · ')}` }, icon('warning', 14))
+    : null;
+}
+/**
  * The button of the alerts column: the warning icon with the count of a run's quality alerts (the texts are its tooltip), which opens the details at them; null when it has none.
  *
  * @param {TrainingState} state The panel's state.
@@ -284,7 +297,6 @@ function runNotes(state, r) {
     r.status === 'running' && r.message ? el('p', { class: 'muted tr-msg' }, jobMessage(r)) : null,
     state.configError(r),
     r.status === 'failed' && state.runError(r) ? el('p', { class: 'tr-fail' }, icon('error', 16), el('span', null, state.runError(r))) : null,
-    warningsBlock(state, r),
     noWeights(state, r) ? el('p', { class: 'muted tr-msg tr-noweights' }, icon('info', 14), t('md.no_weights')) : null,
   ].filter(Boolean);
   return parts.length ? el('div', { class: 'rt-notes' }, ...parts) : null;
@@ -428,7 +440,7 @@ function tableParts(state, shown, metrics, slots, lead) {
         pct != null ? el('progress', { class: 'tr-progress rt-progress', max: '100', value: String(pct), 'aria-label': t('common.progress') }) : null);
     },
     bestNumber: starredRun(state),
-    modelText: state.modelText, metricLabel: metrics.size === 1 ? metricName([...metrics][0]) : '', metricText: (r) => metricName(state.runMetric(r)), fmtVal: fmtScore, durationMs: state.durationMs, fmtDuration,
+    modelText: state.modelText, warning: (r) => warningMark(state, r), metricLabel: metrics.size === 1 ? metricName([...metrics][0]) : '', metricText: (r) => metricName(state.runMetric(r)), fmtVal: fmtScore, durationMs: state.durationMs, fmtDuration,
     colorOf: (n) => (slots.size >= 2 ? slots.get(n) || null : null),
     foldNote: (r) => (isBestFold(r) ? `${t('tr.mean_of_folds')}. ${foldsNote(r.best.test_value != null, r.best.fold_epoch === 'last')}` : null),
     saved: (r) => savedCell(state, r, lead === r.number), menu: (r) => (state.deleting.has(r.number) ? null : runMenu(state, r)), notes: (r) => runNotes(state, r), alerts: (r) => alertsBadge(state, r),
