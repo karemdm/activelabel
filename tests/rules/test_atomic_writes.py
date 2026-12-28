@@ -23,7 +23,8 @@ OPENERS = frozenset({"open", "fdopen"})
 ALLOWED = {
     # streams of uploads and downloads into a temporary file, renamed or unpacked when complete
     "annotations/staging.py:_copy",
-    "images/ingest.py:_Ingester._store_image",
+    "images/ingest.py:_Ingester._receive",  # a large image streamed into a temporary file
+    "images/ingest.py:_write_new",  # a new image, not in the manifest yet; removed if it fails
     "images/similarity_index.py:SimilarityStore.save_vectors",  # numpy into a temporary file, then os.replace
     "images/video.py:extract_frames",  # one JPEG per frame of a video being imported
     "sync/cvat/media.py:CvatMedia._download_to",
