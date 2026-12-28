@@ -6,7 +6,7 @@ import { el, icon } from './dom.js';
 import { num, t } from './i18n.js';
 import { percent } from './numbers.js';
 import { progressBar } from './widgets.js';
-import { deletedProject, eventName, jobLabel, relativeTime, statusDot, statusWord } from './activity_format.js';
+import { deletedProject, eventName, jobLabel, kindHref, relativeTime, statusDot, statusWord } from './activity_format.js';
 
 /** Running or waiting jobs the popover lists. */
 export const MAX_RUNNING = 5;
@@ -18,6 +18,24 @@ const hidden = (text) => el('span', { class: 'sr-only' }, text);
 
 /** The job's name and the project it belongs to, in one line ("Training · Cats and dogs"). */
 const titleOf = (name, project) => (project ? `${name} · ${project}` : name);
+
+/**
+ * The title of a line: a link to the place that made it, or plain text when it has none (#3330).
+ * @param {string} text The title.
+ * @param {string} href The address ('' when the line leads nowhere).
+ * @returns {HTMLElement} The link or the span.
+ */
+const titleNode = (text, href) => (href ? el('a', { class: 'act-menu-title', href }, text) : el('span', { class: 'act-menu-title' }, text));
+
+/**
+ * Where a finished event leads: the place that made it, or the log of the Activity page for one that failed or was canceled.
+ * @param {{id?: string, kind?: string, status: string, project_id?: number, project_deleted?: boolean}} event An event.
+ * @returns {string} The address ('' when it leads nowhere).
+ */
+export function eventHref(event) {
+  if (event.status === 'failed' || event.status === 'cancelled') return event.id ? `/activity?job=${encodeURIComponent(event.id)}` : '';
+  return kindHref(event.kind || '', event);
+}
 
 /**
  * The project of a row as the line shows it: its name, or its id marked as deleted (as the Activity page does).
@@ -45,7 +63,7 @@ export function runningRow(row, onCancel) {
   return el('li', { class: `act-menu-row st-${row.status}`, 'data-job': row.id },
     el('div', { class: 'act-menu-what' },
       statusDot(row.status, hidden(running ? t('queue.running') : t('queue.waiting'))),
-      el('span', { class: 'act-menu-title' }, titleOf(name, projectLabel(row))),
+      titleNode(titleOf(name, projectLabel(row)), kindHref(row.kind, row)),
       row.cancel ? el('button', { type: 'button', class: 'act-menu-x', 'data-act': 'cancel', 'aria-label': `${t('queue.cancel')}: ${name}`, title: t('queue.cancel'), onclick: () => onCancel(row) }, icon('close', 14)) : null),
     running
       ? el('div', { class: 'act-menu-progress' }, progressBar(row.done, row.total, name), pct == null ? null : el('span', { class: 'act-menu-pct' }, `${num(pct)}%`))
@@ -54,14 +72,14 @@ export function runningRow(row, onCancel) {
 
 /**
  * One finished event: its status, what it was and of which project, and how long ago.
- * @param {{type: string, kind?: string, status: string, when: string, project_id?: number, project_name?: string, project_deleted?: boolean}} event An event of GET /api/activity/history.
+ * @param {{id?: string, type: string, kind?: string, status: string, when: string, project_id?: number, project_name?: string, project_deleted?: boolean}} event An event of GET /api/activity/history.
  * @returns {HTMLElement} The list item.
  */
 export function recentRow(event) {
   return el('li', { class: 'act-menu-row' },
     el('div', { class: 'act-menu-what' },
       statusDot(event.status, hidden(statusWord(event.status))),
-      el('span', { class: 'act-menu-title' }, titleOf(eventName(event), projectLabel(event))),
+      titleNode(titleOf(eventName(event), projectLabel(event)), eventHref(event)),
       el('span', { class: 'muted small act-menu-when' }, relativeTime(event.when))));
 }
 
