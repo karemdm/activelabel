@@ -91,7 +91,7 @@ function configBlock(d, r) {
       row(t('tr.dataset'), [datasetText(r), c.dataset_fingerprint ? String(c.dataset_fingerprint).slice(0, 12) : ''].filter(Boolean).join(' · ')),   // the version once, with its fingerprint (#2087)
       row(t('tr.start'), startName(c.start || r.start)),
       row(t('tr.mode'), c.search ? t('tr.search_row', { mode: t('tr.mode_random'), trials: c.search.trials, seed: c.search.seed }) : c.mode === 'replicas' ? tn('tr.replicas_row', ((c.grid || {}).seed || []).length, { mode: t('tr.mode_replicas') }) : t(c.mode === 'grid' ? 'tr.mode_grid' : 'tr.mode_single')),
-      row(t('tr.select_metric'), metricName(c.metric || (m && m.default_metric) || '')),
+      row(t('tr.select_metric'), metricName(r.metric || c.metric || (m && m.default_metric) || '')),
       row(t('tr.device'), r.setup && r.setup.device ? '' : deviceOf(r)),   // else in "what the training used"
       row(t('tr.duration'), durationOf(r)),
       row(t('tr.started'), r.started ? fmtDateTime(r.started) : ''),

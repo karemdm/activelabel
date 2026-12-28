@@ -132,6 +132,31 @@ def version_leak_alerts(store: RunStore, version: int) -> list[dict[str, Any]]:
     return leak_alerts(store.dir.parent, version)
 
 
+def _selected_by_norm(store: RunStore, run: dict[str, Any], metric: str) -> dict[str, Any]:
+    """An old regression run, shown by its normalized error (#3262).
+
+    A finished run made before ``selection`` was recorded keeps, as its best value, the mean RMSE or
+    MAE of its targets in their own units (units mixed). Its results already say which value selected
+    the epoch (``rmse_norm``, ``mae_norm``) and hold it: the list shows that one, as for a new run.
+
+    Args:
+        store: The run store.
+        run: The run record.
+        metric: The metric of the run's configuration.
+
+    Returns:
+        The run with ``selection`` and the normalized value as ``best``, or the run unchanged.
+    """
+    if run.get("selection") or run.get("status") != DONE or metric not in ("rmse", "mae"):
+        return run
+    results = store.results(run["number"]) or {}
+    selection = results.get("selection")
+    value = (results.get("val") or {}).get(selection) if selection else None
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return run
+    return {**run, "selection": selection, "best": {**(run.get("best") or {}), "value": value}}
+
+
 def run_summary(store: RunStore, run: dict[str, Any]) -> dict[str, Any]:
     """A run with the main fields of its configuration.
 
@@ -168,6 +193,7 @@ def run_summary(store: RunStore, run: dict[str, Any]) -> dict[str, Any]:
         code = "config_missing" if isinstance(exc, FileNotFoundError) else "config_damaged"
         return {**run, "config_error": code, "config_message": CONFIG_MESSAGES[code]}
     leaks = version_leak_alerts(store, config.dataset) if run.get("status") == DONE else []
+    run = _selected_by_norm(store, run, config.metric)
     return {
         **run,
         "alerts": [*run["alerts"], *leaks],
