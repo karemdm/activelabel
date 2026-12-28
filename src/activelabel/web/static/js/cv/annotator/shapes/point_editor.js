@@ -32,8 +32,8 @@ import { pointOnImage } from './shape_draw.js';
  */
 const pointName = (names, index) => names[index] || t('kpedit.point_n', { n: index + 1 });
 
-/** The color of the points of each side of the body and of the middle (#3325). */
-export const SIDE_COLORS = { left: '#2f7de1', right: '#f07f1e', middle: '#ffffff' };
+/** The color of the points of each side of the body and of the middle (#3325): roles of tokens.css. */
+export const SIDE_COLORS = { left: 'var(--kp-left)', right: 'var(--kp-right)', middle: 'var(--kp-middle)' };
 
 /**
  * The color of a point: its side's, or white for a point of the middle.
