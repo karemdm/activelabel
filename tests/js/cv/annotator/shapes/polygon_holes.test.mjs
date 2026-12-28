@@ -53,3 +53,10 @@ test('#1663: the clip path is the whole layer and each hole, in the units of the
   assert.equal(h.ringInside(HOLE, SQUARE), true);
   assert.equal(h.ringInside(SQUARE, HOLE), false);
 });
+
+test('#3335: the vertices of a hole that no polygon takes are the ones outside every polygon or inside a hole already cut', () => {
+  const labels = [{ polygons: [SQUARE], holes: [SMALL] }];
+  assert.deepEqual(h.strayPoints(labels, HOLE), []);
+  assert.deepEqual(h.strayPoints(labels, [[0.3, 0.3], [0.95, 0.3], [0.7, 0.7]]), [1, 2]);
+  assert.deepEqual(h.strayPoints([], HOLE), [0, 1, 2, 3]);
+});

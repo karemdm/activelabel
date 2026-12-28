@@ -25,6 +25,8 @@ export const NEAR = 8;
  * @param {(count: number) => void} [o.onChange] Told how many vertices the polygon in progress has.
  * @param {() => number[][]} [o.snapTo] The vertices of the other polygons, relative, a new vertex snaps to.
  * @param {(ring: import('./polygon_geometry.js').Ring) => boolean} [o.fits] Whether a closed ring may be handed over.
+ * @param {(ring: import('./polygon_geometry.js').Ring) => number[]} [o.strays] The vertices to blame when `fits`
+ *   says no, marked on the outline, which turns red (#3335).
  * @returns {{down: (event: PointerEvent) => boolean, move: (event: PointerEvent) => void, finish: () => boolean,
  *   back: () => boolean, cancel: () => boolean, active: () => boolean, count: () => number, refused: () => boolean,
  *   reason: () => 'crosses'|'outside'|null}}
@@ -32,13 +34,15 @@ export const NEAR = 8;
  *   crossing itself); `back` and `cancel` whether one was in progress; `refused` whether the last close was refused
  *   (until the next vertex is put or taken back) and `reason` why: the outline crosses itself or `fits` said no.
  */
-export function createPolygonDrawer({ canvas, size, done, onChange = () => {}, snapTo = () => [], fits = () => true }) {
+export function createPolygonDrawer({ canvas, size, done, onChange = () => {}, snapTo = () => [], fits = () => true, strays = () => [] }) {
   /** @type {Array<[number, number]>} */
   let points = [];
   /** @type {{x: number, y: number}|null} */
   let cursor = null;
   /** @type {'crosses'|'outside'|null} */
   let refused = null;
+  /** @type {Set<number>} */
+  let blamed = new Set();
   const layer = () => canvas.layer('suggestions');
   const draw = () => {
     const host = layer();
@@ -48,11 +52,11 @@ export function createPolygonDrawer({ canvas, size, done, onChange = () => {}, s
     const svg = document.createElementNS(SVG_NS, 'svg');
     for (const [k, v] of Object.entries({ viewBox: '0 0 100 100', preserveAspectRatio: 'none', class: 'shape-polys', 'aria-hidden': 'true' })) svg.setAttribute(k, v);
     const outline = document.createElementNS(SVG_NS, points.length > 2 ? 'polygon' : 'polyline');
-    for (const [k, v] of Object.entries({ class: 'shape-draft-line', points: line })) outline.setAttribute(k, v);
+    for (const [k, v] of Object.entries({ class: `shape-draft-line${refused ? ' is-refused' : ''}`, points: line })) outline.setAttribute(k, v);
     svg.append(outline);
-    fill(host, svg, ...points.map((p, i) => el('div', { class: `shape-draft-dot${i === 0 ? ' is-first' : ''}`, style: `left:${p[0] * 100}%;top:${p[1] * 100}%`, 'aria-hidden': 'true' })));
+    fill(host, svg, ...points.map((p, i) => el('div', { class: `shape-draft-dot${i === 0 ? ' is-first' : ''}${blamed.has(i) ? ' is-stray' : ''}`, style: `left:${p[0] * 100}%;top:${p[1] * 100}%`, 'aria-hidden': 'true' })));
   };
-  const reset = () => { points = []; cursor = null; refused = null; draw(); onChange(0); };
+  const reset = () => { points = []; cursor = null; refused = null; blamed = new Set(); draw(); onChange(0); };
   /** The point under the pointer, snapped to a near vertex of another polygon unless Ctrl is held. */
   const pointAt = (/** @type {PointerEvent} */ event) => {
     const at = pointOnImage(event, canvas.layer('labels'));
@@ -67,7 +71,8 @@ export function createPolygonDrawer({ canvas, size, done, onChange = () => {}, s
   const finish = () => {
     if (points.length < 3) return false; // too few to close: the polygon goes on
     refused = ringCrosses(points) ? 'crosses' : isDrawable(points, size()) && !fits(points) ? 'outside' : null;
-    if (refused) { onChange(points.length); return true; }   // stays open, to be fixed
+    blamed = new Set(refused === 'outside' ? strays(points) : []);
+    if (refused) { draw(); onChange(points.length); return true; }   // stays open, to be fixed, its faults in red
     const ring = points;
     reset();
     if (isDrawable(ring, size())) done(ring);
@@ -87,6 +92,7 @@ export function createPolygonDrawer({ canvas, size, done, onChange = () => {}, s
       points.push([at.x, at.y]);
       cursor = at;
       refused = null;
+      blamed = new Set();
       draw();
       onChange(points.length);
       return true;
@@ -101,6 +107,7 @@ export function createPolygonDrawer({ canvas, size, done, onChange = () => {}, s
       if (!points.length) return false;
       points.pop();
       refused = null;
+      blamed = new Set();
       draw();
       onChange(points.length);
       return true;

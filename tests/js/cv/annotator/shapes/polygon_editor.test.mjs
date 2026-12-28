@@ -332,6 +332,10 @@ test('#1663: a hole outside every polygon is not cut: the ring stays open and th
   key('Enter');
   assert.equal(changes.length, 0);
   assert.equal(editor.status.textContent, 'Hole outside');
+  assert.equal(canvas.element.querySelectorAll('.shape-draft-dot.is-stray').length, 3, '#3335: the vertices outside are marked');
+  assert.ok(canvas.element.querySelector('.shape-draft-line.is-refused'), '#3335: the outline turns red');
+  key('Backspace');
+  assert.equal(canvas.element.querySelectorAll('.shape-draft-dot.is-stray').length, 0, 'taking a vertex back clears the marks');
   key('Escape');
   for (const [x, y] of [[130, 65], [150, 65], [140, 75]]) pointer('pointerdown', canvas.element, x, y);
   key('Enter');

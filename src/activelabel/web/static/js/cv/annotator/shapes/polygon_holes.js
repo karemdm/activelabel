@@ -99,6 +99,17 @@ export function cutTarget(labels, hole, selected) {
 }
 
 /**
+ * The vertices of a drawn hole that no polygon can take: outside every polygon, or in a hole already cut (#3335).
+ * @param {Array<{polygons?: Ring[]|null, holes?: Ring[]|null}>} labels The labels of the image.
+ * @param {Ring} hole The ring drawn.
+ * @returns {number[]} The places of those vertices in the ring.
+ */
+export function strayPoints(labels, hole) {
+  const takes = (/** @type {{polygons?: Ring[]|null, holes?: Ring[]|null}} */ label, /** @type {number[]} */ p) => (label.polygons ?? []).some((ring) => isRing(ring) && insideRing(ring, p)) && !(label.holes ?? []).some((ring) => isRing(ring) && insideRing(ring, p));
+  return hole.flatMap((p, i) => (labels.some((label) => takes(label, p)) ? [] : [i]));
+}
+
+/**
  * The labels with a hole added to one label.
  * @template {{polygons?: Ring[]|null, holes?: Ring[]|null}} L
  * @param {L[]} labels The labels of the image.
