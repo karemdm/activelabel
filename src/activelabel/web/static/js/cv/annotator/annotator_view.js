@@ -117,13 +117,17 @@ export function topBar(o) {
 }
 
 /**
- * The queue list with its filter.
+ * The queue list with its filter, under a title that names the list and over the legend of its dots, as in Continuous
+ * Learning (#3420).
  * @param {{thumb: (id: string) => string, onPick: (at: number) => void, onFilter?: (filter: string) => void,
- *   filters?: string[], filterText?: (filter: string) => string, dotOf?: (item: any) => [string, string]}} o The thumbnail address of an image, and what
+ *   filters?: string[], filterText?: (filter: string) => string, dotOf?: (item: any) => [string, string],
+ *   legend?: [string, string][]}} o The thumbnail address of an image, and what
  *   a row and the filter do (`filters` and `filterText`: the filters of the menu and their texts,
- *   `dotOf`: the class of an image's dot and the key of its text; the labeling ones by default).
+ *   `dotOf`: the class of an image's dot and the key of its text; the labeling ones by default; `legend`: the dots
+ *   the legend explains, as `[class, key of the text]`, the labeling ones by default).
  * @returns {{element: HTMLElement, render: (items: import('./annotator_queue.js').QueueItem[], rows: number[], at: number,
- *   failed: Set<string>) => void}} The list and its redraw (`rows`: the places the filter keeps).
+ *   failed: Set<string>) => void, setTitle: (text: string) => void}} The list, its redraw (`rows`: the places the
+ *   filter keeps) and the title of the list (the chip pressed).
  */
 export function queueList(o) {
   const onFilter = o.onFilter;   // the screens filter with the status chips (annotator_chips.js); the menu stays for a list without them
@@ -131,7 +135,10 @@ export function queueList(o) {
     ...(o.filters ?? FILTERS).map((f) => el('option', { value: f }, (o.filterText ?? ((x) => t(`annotator.filter_${x}`)))(f)))) : null;
   const list = el('ol', { class: 'annot-rows' });
   const none = el('p', { class: 'annot-queue-none', hidden: true }, t('annotator.queue_none'));
-  const element = el('aside', { class: 'annot-queue', id: 'annot-queue', 'aria-label': t('annotator.queue') }, select, none, list);
+  const title = el('h2', { class: 'annot-queue-title', id: 'annot-queue-title' }, t('annotator.queue'));
+  const legend = el('p', { class: 'annot-queue-legend', 'aria-label': t('annotator.queue_legend') },
+    ...(o.legend ?? LABEL_LEGEND).map(([dot, key]) => el('span', { class: 'annot-legend-item' }, el('span', { class: `annot-dot ${dot}`, 'aria-hidden': 'true' }), t(key))));
+  const element = el('aside', { class: 'annot-queue', id: 'annot-queue', 'aria-labelledby': 'annot-queue-title' }, title, select, none, list, legend);
   /** @type {QueueView} */
   const view = { o, list, items: [], rows: [], at: -1, failed: new Set(), rowPx: ROW_PX };
   list.addEventListener('scroll', () => drawWindow(view), { passive: true });
@@ -145,8 +152,12 @@ export function queueList(o) {
       showCurrent(view);
       drawWindow(view);
     },
+    setTitle(text) { title.textContent = text; },
   };
 }
+
+/** The dots of the labeling queue, for its legend. @type {[string, string][]} */
+const LABEL_LEGEND = [['is-done', 'annotator.row_done'], ['', 'annotator.row_todo']];
 
 /**
  * What the queue list draws from: only the rows in sight are in the page, so a queue of 20,000 images keeps a few
@@ -219,7 +230,7 @@ function queueRow(view, i, place) {
     type: 'button', class: `annot-row${i === at ? ' is-current' : ''}`, 'aria-current': i === at ? 'true' : null, title: item.name, onclick: () => o.onPick(i),
   },
   el('img', { src: o.thumb(item.id), alt: '', loading: 'lazy', width: '56', height: '42' }),
-  el('span', { class: 'annot-row-text' }, el('span', { class: 'annot-row-n' }, num(i + 1)), el('span', { class: 'annot-row-name muted', translate: 'no' }, shortName(item.name))),
+  el('span', { class: 'annot-row-text' }, el('span', { class: 'annot-row-n' }, num(i + 1)), el('span', { class: 'annot-row-name muted', translate: 'no' }, ...nameParts(item.name).map((part, k) => el('span', { class: k ? 'annot-name-tail' : 'annot-name-head' }, part)))),
   el('span', { class: `annot-dot ${dot}`, 'aria-label': t(text) })));
 }
 
@@ -228,17 +239,18 @@ function queueRow(view, i, place) {
  * @param {import('./annotator_queue.js').QueueItem} item The image.
  * @returns {[string, string]} The class of the dot and the key of its text.
  */
+/** The characters of the end of a file name always shown in a row of the queue. */
+const NAME_TAIL = 9;
+
 /**
- * A file name short enough for a row of the queue: the start and the end with an ellipsis between, so names that only
- * differ at the end ("000000000009.jpg", "000000000025.jpg") stay apart. The row's tooltip has the whole name.
+ * A file name in two parts for a row of the queue (#3420): the start, which CSS cuts with one ellipsis when the row is
+ * too narrow, and the end, always whole, so names that only differ at the end ("000000000009.jpg",
+ * "000000000025.jpg") stay apart and the name is cut once. The row's tooltip has the whole name.
  * @param {string} name The file name.
- * @param {number} [room] The most characters shown.
- * @returns {string} The name, or its start, "…" and its end.
+ * @returns {string[]} The start and the end, or the name alone when it is short.
  */
-export function shortName(name, room = 14) {
-  if (name.length <= room) return name;
-  const tail = Math.ceil((room - 1) * 0.7);
-  return `${name.slice(0, room - 1 - tail)}…${name.slice(-tail)}`;
+export function nameParts(name) {
+  return name.length <= NAME_TAIL ? [name] : [name.slice(0, -NAME_TAIL), name.slice(-NAME_TAIL)];
 }
 
 const labelDot = (item) => (isLabelled(item) ? ['is-done', 'annotator.row_done'] : ['', 'annotator.row_todo']);
