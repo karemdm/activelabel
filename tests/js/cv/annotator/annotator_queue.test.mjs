@@ -77,6 +77,12 @@ test('#1419: the address keeps the image shown and the rest of the query', () =>
   assert.equal(q.withImage('http://h/projects/1/annotate?image=old', 'new'), '/projects/1/annotate?image=new');
 });
 
+test('#3173: an unknown filter or mode leaves the address, a known one stays', () => {
+  assert.equal(q.validAddress('http://h/projects/1/annotate?filter=bogus&mode=bogus&task=2#x'), '/projects/1/annotate?task=2#x');
+  assert.equal(q.validAddress('http://h/projects/1/annotate?filter=todo&mode=review'), '/projects/1/annotate?filter=todo&mode=review');
+  assert.equal(q.validAddress('http://h/projects/1/annotate'), '/projects/1/annotate');
+});
+
 test('#1420: the address of the annotator on a queue, with its review mode; a job needs its task', () => {
   assert.equal(q.annotatorPath(3), '/projects/3/annotate');
   assert.equal(q.annotatorPath(3, { task: 2 }), '/projects/3/annotate?task=2');

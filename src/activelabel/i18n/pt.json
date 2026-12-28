@@ -5006,6 +5006,7 @@
   "annotator.key_class": "Aplicar a classe",
   "annotator.key_recent": "Aplicar uma classe recente",
   "annotator.key_search": "Buscar uma classe",
+  "annotator.image_missing": "A imagem pedida não está nesta fila; a primeira foi aberta.",
   "annotator.empty": "Esta fila não tem imagens.",
   "review.progress": "Imagens revisadas",
   "review.done_one": "{n} de {total} revisada",
