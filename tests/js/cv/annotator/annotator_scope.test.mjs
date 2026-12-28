@@ -10,7 +10,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 const { scopeControl } = await import('../../../../src/activelabel/web/static/js/cv/annotator/annotator_scope.js');
 
-setMessages({ 'annotator.scope_all': 'All images', 'tasks.filter_all_jobs': 'All jobs', 'tasks.job_name': 'Job {n}', 'tasks.job_option': 'Job {n} · {range}', 'tasks.filter_task': 'Task', 'tasks.filter_job': 'Job' }, 'en');
+setMessages({ 'annotator.scope_all': 'All images', 'tasks.filter_all_jobs': 'All jobs', 'tasks.job_name': 'Job {n}', 'tasks.job_option': 'Job {n} · {range}', 'tasks.filter_task': 'Task', 'tasks.filter_job': 'Job', 'tasks.meta_images_one': '{n} image', 'tasks.meta_images_other': '{n} images' }, 'en');
 const TASKS = Array.from({ length: 120 }, (_, i) => ({ id: i + 1, name: `Field ${i + 1}`, images: 4, job_count: i === 1 ? 3 : 1 }));
 const scopeName = (s) => (s.round != null ? `Round ${s.round}` : s.task == null ? 'All images' : `Task ${s.task}`);
 
@@ -21,7 +21,8 @@ function serve() {
     asked.push(url);
     const u = new URL(url, 'http://localhost');
     let body;
-    if (/\/tasks\/\d+\/jobs$/.test(u.pathname)) body = { jobs: [1, 2, 3].map((n) => ({ n, first: n, last: n, active: 1, annotated: 0 })), total: 3 };
+    if (u.pathname.endsWith('/images')) body = { items: [], total: 480 };
+    else if (/\/tasks\/\d+\/jobs$/.test(u.pathname)) body = { jobs: [1, 2, 3].map((n) => ({ n, first: n, last: n, active: 1, annotated: 0 })), total: 3 };
     else {
       const ids = u.searchParams.get('ids');
       const q = u.searchParams.get('q') || '';
@@ -66,8 +67,9 @@ test('opening the task picker reads one page; picking a task asks for its queue,
   const { node, picked } = make({ task: null, job: null });
   node.querySelector('#annot-task-btn').click();
   await settle();
-  assert.equal(asked.length, 1);
-  assert.equal(new URL(asked[0], 'http://localhost').searchParams.get('limit'), '50');
+  const tasks = asked.filter((u) => u.includes('/tasks?'));
+  assert.equal(tasks.length, 1);
+  assert.equal(new URL(tasks[0], 'http://localhost').searchParams.get('limit'), '50');
   assert.equal(node.querySelectorAll('#annot-task .ipk-option').length, 51, 'All images and a page of tasks');
   [...node.querySelectorAll('#annot-task .ipk-option')][3].click();
   assert.deepEqual(picked, [{ task: 3, job: null }]);
@@ -97,4 +99,16 @@ test('a round shows as the value of the task picker, and a task that is gone kee
   await settle();
   assert.ok(asked.some((u) => u.includes('ids=999')));
   assert.equal(value(node, 'annot-task'), 'Task 999');
+});
+
+test('#3423: "All images" shows the count of the whole project like each task, read once with the first page', async () => {
+  const asked = serve();
+  const { node } = make({ task: null, job: null });
+  node.querySelector('#annot-task-btn').click();
+  await settle();
+  const first = node.querySelector('#annot-task-list .ipk-option');
+  assert.equal(first.querySelector('.ipk-name').textContent, 'All images');
+  assert.equal(first.querySelector('.ipk-meta').textContent, '480 images');
+  assert.equal(asked.filter((u) => u.includes('/images?')).length, 1);
+  assert.equal(new URL(asked.find((u) => u.includes('/images?')), 'http://localhost').searchParams.get('limit'), '1');
 });

@@ -5,6 +5,7 @@
 import { crumbsFor, setCrumbs } from '../../shell/crumbs.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
+import { setPageTitle } from '../../shell/language.js';
 import { OVERVIEW, SETTINGS, STEP_GROUPS, STEP_ICONS } from '../project/stepper.js';
 
 /** The step of the project the annotator belongs to. */
@@ -42,13 +43,15 @@ export function sideSteps(projectId) {
 }
 
 /**
- * Writes the breadcrumb and the steps of the sidebar for the project on screen.
+ * Writes the breadcrumb, the steps of the sidebar and the tab title ("Annotate · project · ActiveLabel", as the
+ * breadcrumb, #3423) for the project on screen; the image shown names the tab once there is one.
  * @param {{id: number, name: string}} project The project.
  * @param {string} back Where the project crumb goes.
  * @param {Document} [doc] The document.
  */
 export function showShell(project, back, doc = document) {
   setCrumbs(crumbsFor('annotate', { projectId: String(project.id), project, back }), doc.getElementById('crumbs'));
+  setPageTitle(() => `${t('step.annotations')} · ${project.name} · ${t('app.name')}`);
   const side = doc.getElementById('side-project');
   if (side) fill(side, el('nav', { class: 'stepper', 'aria-label': t('project.steps') }, ...sideSteps(project.id)));
 }

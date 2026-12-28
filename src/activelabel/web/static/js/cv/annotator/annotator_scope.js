@@ -3,9 +3,11 @@
  * time, and a job picker when the task has several jobs, in place of a select with every task and job of the project.
  * The task named by the address is read by its id when the bar needs its name; a round of the next images, or the images chosen in the gallery, show as the
  * value of the task picker. */
+import { api } from '../../shell/api.js';
 import { jobCount, jobPicker, taskPicker, tasksById } from '../../shell/task_picker.js';
 import { el } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
+import { listPath } from './annotator_queue.js';
 
 /** @typedef {{task: number|null, job: number|null, round?: number|null, ids?: string[]}} Scope */
 
@@ -21,7 +23,7 @@ import { t } from '../../shell/i18n.js';
  */
 export function scopeControl({ projectId, scope, scopeName, onScope }) {
   const s = { projectId, scopeName, now: scope, known: new Map(), tasks: null, jobs: null, node: null };
-  s.tasks = taskPicker({ projectId, id: 'annot-task', allText: t('annotator.scope_all'),
+  s.tasks = taskPicker({ projectId, id: 'annot-task', allText: t('annotator.scope_all'), allCount: () => allImages(projectId),
     onPick: (task) => { if (task) s.known.set(task.id, task); onScope({ task: task ? task.id : null, job: null }); } });
   s.jobs = jobPicker({ projectId, id: 'annot-job', task: () => s.now.task, allText: t('tasks.filter_all_jobs'),
     onPick: (job) => onScope({ task: s.now.task, job: job ? job.n : null }) });
@@ -56,4 +58,13 @@ async function readTask(s, id) {
   if (!found) return;
   s.known.set(id, found);
   if (s.now.task === id && s.now.round == null) setScope(s, s.now);
+}
+
+/**
+ * Reads how many images the whole project has, for the count of "All images" (#3423).
+ * @param {number} projectId The project.
+ * @returns {Promise<number>} The count.
+ */
+async function allImages(projectId) {
+  return Number((await api('GET', listPath(projectId, { task: null, job: null }, 0, 1))).total) || 0;
 }

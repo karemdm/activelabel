@@ -26,6 +26,7 @@ const RECENT_PREFIX = 'al.recent.';
  * @property {(item: object) => string} text The name of an item.
  * @property {(item: object) => string} key What tells an item apart.
  * @property {(item: object) => string} [meta] A short text after the name (a count).
+ * @property {() => string} [allMeta] The short text after the choice of every item (its count), read when the list is drawn.
  * @property {boolean} [hover] Gives each row, and the button, the full name as a tooltip (long names are cut).
  * @property {(item: object|null) => void} onPick Called with the item picked (null: the choice of every item).
  * @property {string} [recentKey] Where the items used last are kept in the browser; none are kept without it.
@@ -200,7 +201,7 @@ function draw(p) {
   p.rows.forEach((c, i) => {
     if (c.group === 'recent' && (i === 0 || p.rows[i - 1].group !== 'recent')) rows.push(el('li', { class: 'ipk-group', role: 'presentation' }, t('item_picker.recent')));
     if (c.group === 'found' && i > 0 && p.rows[i - 1].group === 'recent') rows.push(el('li', { class: 'ipk-group', role: 'presentation' }, t('item_picker.results')));
-    const meta = c.item && p.o.meta ? p.o.meta(c.item) : '';
+    const meta = c.item ? (p.o.meta ? p.o.meta(c.item) : '') : (p.o.allMeta?.() ?? '');
     rows.push(el('li', { role: 'option', id: `${p.o.id}-opt-${i}`, class: 'ipk-option', title: p.o.hover && c.item ? `${p.o.text(c.item)}${meta ? ` (${meta})` : ''}` : null, 'aria-selected': String(i === p.active), onclick: () => pick(p, c.item) },
       el('span', { class: 'ipk-name', translate: c.item ? 'no' : null }, c.item ? p.o.text(c.item) : p.o.allText),
       meta ? el('span', { class: 'ipk-meta muted' }, meta) : null));

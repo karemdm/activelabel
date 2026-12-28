@@ -61,13 +61,18 @@ export const jobText = (job) => (job.first != null ? t('tasks.job_option', { n: 
  * @param {string} o.id Names the parts of the picker.
  * @param {string|null} o.allText The choice of every task, or null for none.
  * @param {(task: object|null) => void} o.onPick Called with the task picked (null: every task).
+ * @param {() => Promise<number>} [o.allCount] Reads the images of every task, once, with the first page: shown after
+ *   the choice of every task like the count of a task (#3423); none when it is not given or cannot be read.
  * @returns {ReturnType<typeof itemPicker>} The picker.
  */
-export function taskPicker({ projectId, id, allText, onPick }) {
+export function taskPicker({ projectId, id, allText, onPick, allCount }) {
+  const all = { n: /** @type {number|null} */ (null) };
   return itemPicker({
     id, label: t('tasks.filter_task'), allText, onPick, hover: true,
+    allMeta: () => (all.n == null ? '' : tn('tasks.meta_images', all.n)),
     load: async (query, offset) => {
-      const page = await api('GET', tasksPath(projectId, query, offset));
+      const counting = allCount && all.n == null ? allCount().then((n) => { all.n = n; }, () => {}) : null;
+      const [page] = await Promise.all([api('GET', tasksPath(projectId, query, offset)), counting]);
       return { items: page.tasks || [], total: Number(page.total) || 0 };
     },
     text: (task) => task.name,
