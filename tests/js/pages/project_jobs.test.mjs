@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { settle } from '../helpers/wait.mjs';
@@ -400,4 +400,19 @@ test('the toasts of a finished sync: "plan ready" is skipped on Annotations and 
   await notified('annotations', false, { id: 'd', kind: 'sync_apply', status: 'done', created: '2026-01-02T00:00:00', result: { plan_id: 'p' } });
   assert.match(toasts()[0], /^Applied/, 'an applied sync is said on any step');
   clear();
+});
+
+test('#3402: the open card of a finished job goes by itself, the one of a failure stays', () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const done = openCard([DONE]);
+    assert.equal(done.jobsBox.hidden, false);
+    mock.timers.tick(10000);
+    assert.equal(done.jobsBox.hidden, true, 'a success is closed after a few seconds');
+    done.jobsBox.remove();
+    const failed = openCard([{ id: 'f1', kind: 'analyze', status: 'failed', error: 'boom', created: '2026-01-01T00:00:00' }]);
+    mock.timers.tick(60000);
+    assert.equal(failed.jobsBox.hidden, false, 'a failure stays until it is closed');
+    failed.jobsBox.remove();
+  } finally { mock.timers.reset(); }
 });

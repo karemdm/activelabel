@@ -201,6 +201,23 @@ function jobRow(fm, job) {
 function saveJobsPrefs(fm) {
   writeJson(fm.jobsKey, { min: fm.jobsPrefs.min, closed: [...fm.jobsPrefs.closed].slice(-200) });
 }
+/** Milliseconds a finished job stays in the minimized strip, and in the open one (a card with the result to read), before it goes. */
+const FADE_MS = 6000;
+const FADE_OPEN_MS = 10000;
+/**
+ * Closes a finished job after a while; the time waits while the pointer is on the strip.
+ * @param {any} fm The state of the activity strip.
+ * @param {string} id The finished job.
+ * @param {number} ms The time to stay, in milliseconds.
+ */
+function fadeAway(fm, id, ms) {
+  fm.jobsFade = setTimeout(() => {
+    if (fm.jobsBox.matches(':hover')) { fadeAway(fm, id, FADE_MS); return; }
+    fm.jobsPrefs.closed.add(id);
+    saveJobsPrefs(fm);
+    renderJobs(fm);
+  }, ms);
+}
 /**
  * Draws the strip again from the jobs read last.
  * @param {any} fm The state of the activity strip.
@@ -226,9 +243,7 @@ function renderJobs(fm) {
   if (fm.jobsLive.textContent !== said) fm.jobsLive.textContent = said;
   const state = running.length ? 'running' : latest[0].status;
   const fades = !running.length && (state !== 'failed' || fm.jobsSeen.has(latest[0].id));
-  if (fades && fm.jobsPrefs.min) {
-    fm.jobsFade = setTimeout(() => { fm.jobsPrefs.closed.add(latest[0].id); saveJobsPrefs(fm); renderJobs(fm); }, 6000);
-  }
+  if (fades && (fm.jobsPrefs.min || state === 'done')) fadeAway(fm, latest[0].id, fm.jobsPrefs.min ? FADE_MS : FADE_OPEN_MS);   // the open card of a success goes too, as the other notices do; a failure stays (#3402)
   const toggle = (min) => {
     if (!min) finished.forEach((j) => fm.jobsSeen.add(j.id));  // opened: the failure was seen
     fm.jobsPrefs.min = min; saveJobsPrefs(fm); fm.jobsFocus = min ? 'open' : 'min'; renderJobs(fm);
