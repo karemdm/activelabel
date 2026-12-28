@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 import { settle } from '../../helpers/wait.mjs';
 
@@ -257,4 +258,11 @@ test('one model: its origin is said once over the list, not on every row; a clic
   assert.deepEqual(seen.at(-1), ['reject', 2]);
   assert.equal(document.activeElement.closest('li').dataset.place, '0', 'nothing waits after it: the first that waits');
   panel.element.remove();
+});
+
+test('#3467: the batch buttons of the strip wrap inside it when it is narrow, never past its edge', () => {
+  const css = readFileSync(new URL('../../../../src/activelabel/web/static/css/review.css', import.meta.url), 'utf8');
+  const rule = css.match(/\.review-actions \{([^}]*)\}/)[1];
+  assert.match(rule, /flex-wrap: wrap/);
+  assert.match(rule, /max-width: 100%/);
 });
