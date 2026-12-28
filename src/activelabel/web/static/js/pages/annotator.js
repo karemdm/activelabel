@@ -493,7 +493,7 @@ async function go(a, at) {
   const next = a.items[a.at + 1];
   if (next) a.canvas.preload(imageFileUrl(a.project.id, next.id));
   showImageName(a.meta, item);
-  a.panel.setInfo([[t('annotator.info_name'), item.name], [t('annotator.info_size'), item.width ? `${item.width} × ${item.height}` : '—']]);
+  a.panel.setInfo([[t('annotator.info_name'), item.name], [t('annotator.info_size'), item.width ? `${item.width} × ${item.height} px` : '—']]);
   history.replaceState(null, '', withImage(location.href, item.id));
   setPageTitle(() => `${item.name} · ${a.project.name} · ${t('app.name')}`);
   a.loaded = null;
