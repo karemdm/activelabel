@@ -22,9 +22,9 @@
 .sim-stage > .sim-fold { align-self: stretch; contain: size; display: flex; flex-direction: column; }
 .sim-fold::details-content { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }   /* a <details> keeps its children in this box */
 .sim-fold > .sim-lists { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: var(--space-3); }
-.sim-lists > .sim-clusters { flex: 1 1 0; min-height: 10rem; display: flex; flex-direction: column; }
-.sim-clusters > .sim-panel-body { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: var(--space-2); }
-.sim-clusters .sim-rows { flex: 1 1 0; min-height: 0; max-height: none; align-content: start; }   /* a few clusters stay together at the top, not spread over a tall column (#3209) */
+.sim-lists > .sim-clusters { flex: 0 1 auto; min-height: 10rem; display: flex; flex-direction: column; }   /* as tall as its rows; a long list shrinks and scrolls inside (#3285) */
+.sim-clusters > .sim-panel-body { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.sim-clusters .sim-rows { flex: 0 1 auto; min-height: 0; max-height: none; align-content: start; }   /* a few clusters stay together at the top, not spread over a tall column (#3209) */
 .sim-lists > .sim-drawn { flex: 0 1 auto; min-height: 6rem; overflow: auto; }
 .sim-drawn .sim-empty { min-height: 0; }
 .sim-rows-note { margin: var(--space-2) var(--space-3) 0; font-size: var(--text-sm); }
@@ -259,6 +259,12 @@
   .sim-clusters > .sim-panel-body { flex: none; }
   .sim-clusters .sim-rows { flex: none; max-height: 22rem; }
   .sim-lists > .sim-drawn { overflow: visible; }
+}
+@media (min-width: 1200px) and (max-width: 1439px) {   /* a laptop: the map keeps its column and the lists and the summary fill the strip beside it (#3285) */
+  .sim-stage { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
+  .sim-stage .sim-mapcol { grid-column: 1; grid-row: 1 / span 2; max-width: none; margin-inline: 0; }
+  .sim-stage > .sim-fold { grid-column: 2; grid-row: 1; }
+  .sim-stage > .sim-panel:last-child { grid-column: 2; grid-row: 2; }
 }
 @media (max-width: 767px) {
   .sim-stage { grid-template-columns: minmax(0, 1fr); }
