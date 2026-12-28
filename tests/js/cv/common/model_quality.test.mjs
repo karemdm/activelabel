@@ -9,7 +9,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 const { LOWER_IS_BETTER, modelQuality, qualityWarning, qualityWarnings } = await import('../../../../src/activelabel/web/static/js/cv/common/model_quality.js');
 
-setMessages({ 'quality.weak': 'Low {metric} {value}', 'quality.unknown': 'No result', 'tr.metric.map50_95': 'mAP' }, 'en');
+setMessages({ 'quality.weak': 'Low {metric} {value}', 'quality.unknown': 'No result', 'quality.unknown_named': 'No result for {names}', 'tr.metric.map50_95': 'mAP' }, 'en');
 
 test('modelQuality: weak under the limit, unknown without a result, fine otherwise', () => {
   assert.equal(modelQuality({ metric: 'map50_95', value: 0.008 }), 'weak');
@@ -27,7 +27,9 @@ test('qualityWarning shows the metric and value; qualityWarnings names the model
   assert.equal(qualityWarning({ metric: 'accuracy' }, 'm1'), 'm1: No result');
   const ok = { metric: 'accuracy', value: 0.9 };
   assert.equal(qualityWarnings([['m1', ok]]), '');
-  assert.equal(qualityWarnings([['m1', ok], ['m2', {}]]), 'm2: No result');
+  assert.equal(qualityWarnings([['m1', ok], ['m2', {}]]), 'No result for m2');
+  assert.equal(qualityWarnings([['m2', {}], ['m4', {}], ['m1', ok]]), 'No result for m2, m4', 'one sentence for the models with no result (#3203)');
+  assert.equal(qualityWarnings([['m2', {}], ['m3', { metric: 'map50_95', value: 0.1 }]]), 'No result for m2 m3: Low mAP 0.100');
 });
 
 test('the warning names the validation result: `value` of a model card is its best validation score, as the Validation column of Models', async () => {
