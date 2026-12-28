@@ -2784,7 +2784,7 @@
   "pre.pending_one": "{n} imagem pré-anotada por {models}",
   "pre.pending_other": "{n} imagens pré-anotadas por {models}",
   "pre.review_app": "Revisar sugestões",
-  "pre.review_app_aria": "Revisar sugestões: pré-anotações da tarefa {name}",
+  "pre.review_app_aria": "Revisar sugestões: pré-anotações da task {name}",
   "pre.review_cvat": "Revisar no CVAT",
   "pre.review_fiftyone": "Revisar no FiftyOne",
   "pre.accept": "Aceitar como estão",
