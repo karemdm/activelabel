@@ -215,13 +215,16 @@ export function nextStep(steps) {
 
 /**
  * The model line of a card or row: the current model, its metric on the validation part and the value.
- * @param {{number: number, metric?: string, value?: number|null}|null|undefined} model The current model, as the
- *   `progress` of GET /projects gives it (none without a current model).
- * @returns {string} For example "#3 · mAP50 0.812", "#3" without a metric, or '' without a current model.
+ * @param {{number: number, metric?: string, value?: number|null, latest?: boolean}|null|undefined} model The current
+ *   model, as the `progress` of GET /projects gives it (without one, the newest, the one pre-annotation uses: `latest`;
+ *   none without a model).
+ * @returns {string} For example "#3 · mAP50 0.812", "#3" without a metric, "#3 (latest)" when no model is marked as
+ *   current, or '' without a model.
  */
 export function modelLine(model) {
   if (!model) return '';
-  return model.value == null || !model.metric ? `#${model.number}` : `#${model.number} · ${tr(`tr.metric.${model.metric}`, model.metric)} ${fmtMetric(model.value)}`;
+  const line = model.value == null || !model.metric ? `#${model.number}` : `#${model.number} · ${tr(`tr.metric.${model.metric}`, model.metric)} ${fmtMetric(model.value)}`;
+  return model.latest ? `${line} · ${t('projects.model_latest')}` : line;
 }
 
 /**

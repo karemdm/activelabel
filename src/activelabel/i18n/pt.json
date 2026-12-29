@@ -64,6 +64,7 @@
   "projects.open": "Abrir o projeto",
   "projects.targets": "Alvos",
   "projects.classes": "Classes",
+  "projects.model_latest": "mais recente",
   "projects.model": "Modelo atual",
   "projects.updated": "Atualizado em",
   "projects.steps_done": "{n} de {total} passos feitos",
