@@ -258,7 +258,10 @@ test('#1535, #1539: after images are excluded the map is read again (its cluster
   try {
     await panel.mount();
     await wait();
-    panel.node.querySelector('[data-act="all"]').click();
+    const top = panel.node.querySelector('.sel-top [data-act="all"]');
+    assert.ok(top && (top.closest('.sel-top').compareDocumentPosition(panel.node.querySelector('.exp-browse')) & Node.DOCUMENT_POSITION_FOLLOWING), '#3687: the toggle is above the grid');
+    assert.equal(panel.node.querySelector('.exp-browse [data-act="all"]'), null);
+    top.click();
     await wait();
     const before = maps.length;
     panel.node.querySelector('[data-act="exclude"]').click();

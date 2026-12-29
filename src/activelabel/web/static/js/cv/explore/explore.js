@@ -85,6 +85,7 @@ export function exploreQuery(o) {
  * @property {string} [mapMade] The map and its version at the last reading (undefined before the first).
  * @property {(() => void)[]} listeners What to tell when the map changes.
  * @property {number} filterTotal The images of the filter now shown.
+ * @property {HTMLElement} selTop The row at the top with the Select all / Clear selection button.
  * @property {HTMLElement} toolbar The toolbar over the grid.
  * @property {HTMLElement} similarBox The line that says which image the neighbors are of.
  * @property {ReturnType<typeof selectionLine>} selLine The selection line.
@@ -126,6 +127,7 @@ export function explorePanel(page) {
     mapDone: false,
     listeners: [],
     filterTotal: 0,
+    selTop: el('div', { class: 'sel-top' }),   // the Select all / Clear selection button, above the map (#3687)
     toolbar: el('div', { class: 'toolbar' }),
     similarBox: el('div', { class: 'similar-line', hidden: true, 'aria-live': 'polite' }),
   };
@@ -209,6 +211,7 @@ function buildPanel(state) {
   ], 'map');
   fill(state.node,
     el('span', { id: 'h-explore', class: 'sr-only' }, t('step.explore')),
+    state.selTop,
     state.sections.node,
     state.browse = el('div', { class: 'exp-browse' }, state.similarBox, state.txt.filterLine, state.scopeRow.node, state.toolbar, state.selLine.node, state.grid.node));
   syncBrowse(state);   // the tabs showed their first one before the grid existed: a page opened on Search hides it now (#3210)
@@ -484,8 +487,8 @@ export async function checkLabels(state, scope, name) {
 /** @param {ExploreState} state The step. */
 function drawToolbar(state) {
   const n = state.grid.selected.size;
+  redraw(state.selTop, selectToggle(state.grid, state.selLine, state.filterTotal));   // Select all, or Clear selection with one (#3569), above the map (#3687)
   redraw(state.toolbar,
-    selectToggle(state.grid, state.selLine, state.filterTotal),   // Select all, or Clear selection with one (#3569)
     el('button', { type: 'button', class: n ? 'btn primary' : 'btn', 'data-act': 'exclude', disabled: !n, onclick: once(() => exclude(state)) }, t('cur.exclude')));
 }
 /* the images changed (excluded, tagged, a value set): the project, this grid and the Curation step follow */
