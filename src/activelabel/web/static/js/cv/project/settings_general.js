@@ -5,7 +5,7 @@
 import { segModeOf, segModePicker } from '../common/seg_mode.js';
 import { taskBadge } from '../common/names.js';
 import { api } from '../../shell/api.js';
-import { el, fill } from '../../shell/dom.js';
+import { el, fill, icon } from '../../shell/dom.js';
 import { t, tr } from '../../shell/i18n.js';
 import { toast } from '../../shell/toast.js';
 import { lengthCounter } from '../../shell/length_counter.js';
@@ -44,7 +44,7 @@ function modeField(project, onChange) {
  * The General section.
  * @param {any} page The page object (`ctx`, `refreshProject`).
  * @param {string} id The id of the section (the anchor of the subnavigation).
- * @returns {{node: HTMLElement, reset: () => void, refresh: () => void, dirty: () => boolean, save: () => Promise<boolean>}} The section; `reset` takes the saved values again, `refresh` draws the type badge from the saved project, `dirty` says whether something is typed and not saved (a `ps-dirty` event tells when it changes) and `save` sends it (true when it went through).
+ * @returns {{node: HTMLElement, reset: () => void, refresh: () => void, dirty: () => boolean, save: (quiet?: boolean) => Promise<boolean>}} The section; `reset` takes the saved values again, `refresh` draws the type badge from the saved project, `dirty` says whether something is typed and not saved (a `ps-dirty` event tells when it changes) and `save` sends it (true when it went through).
  */
 export function generalSection(page, id) {
   const { ctx } = page;
@@ -56,10 +56,11 @@ export function generalSection(page, id) {
   const nameError = fieldError(name, 'ps-name-error');
   const desc = /** @type {HTMLTextAreaElement} */ (el('textarea', { id: 'ps-desc', rows: '3', maxlength: '2000' }, p0.description || ''));
   const failure = el('p', { class: 'field-error', role: 'alert', hidden: true });
+  const savedMark = el('span', { class: 'ps-saved', role: 'status', hidden: true }, icon('check', 14), t('ps.saved_inline'));   // beside the name once it was saved on its own (#3586)
   const typeBox = el('div', { class: 'ps-type', 'aria-labelledby': 'ps-type-label' }, taskBadge(p0.task, segModeOf(p0)));
   const mode = can(p0, 'segmentation_mode') ? modeField(p0, () => sync()) : null;
   const form = el('form', { class: 'ps-general', novalidate: true },
-    el('div', { class: 'field' }, el('label', { for: 'ps-name' }, t('field.name')), name, nameCount, linked ? el('p', { class: 'hint', id: 'ps-name-hint' }, t('project.rename_cvat')) : null),
+    el('div', { class: 'field' }, el('label', { for: 'ps-name' }, t('field.name')), name, savedMark, nameCount, linked ? el('p', { class: 'hint', id: 'ps-name-hint' }, t('project.rename_cvat')) : null),
     el('div', { class: 'field' }, el('span', { class: 'label', id: 'ps-type-label' }, t('field.task')),
       typeBox),
     el('div', { class: 'field ps-wide' }, el('label', { for: 'ps-desc' }, t('field.description')), desc),
@@ -71,9 +72,11 @@ export function generalSection(page, id) {
   const reset = () => { name.value = ctx.project.name; desc.value = ctx.project.description || ''; if (mode) mode.set(segModeOf(ctx.project) || 'instance'); sync(); };
   /* the type badge follows the saved project: its mode changes with a save here, or with an import elsewhere */
   const refresh = () => { fill(typeBox, taskBadge(ctx.project.task, segModeOf(ctx.project))); };
-  name.addEventListener('input', sync);
+  let flashing = 0;
+  const flash = () => { savedMark.hidden = false; clearTimeout(flashing); flashing = setTimeout(() => { savedMark.hidden = true; }, 3000); };
+  name.addEventListener('input', () => { savedMark.hidden = true; sync(); });
   desc.addEventListener('input', () => { failure.hidden = true; sync(); });
-  const save = async () => {
+  const save = async (quiet = false) => {
     if (!name.value.trim()) { nameError.show(t('error.project_name_empty')); return false; }
     failure.hidden = true;
     try {
@@ -81,7 +84,7 @@ export function generalSection(page, id) {
       const updated = await api('PATCH', `/projects/${ctx.project.id}`, { json: body });
       ctx.project = { ...ctx.project, ...updated };
       changed = false;
-      toast(t('project.saved'), 'success', 3000);
+      if (!quiet) toast(t('project.saved'), 'success', 3000);   // the name saved on its own says "Saved" beside the field instead
       (updated.warnings || []).forEach((w) => toast(tr(`error.${w.code}`, w.message || w.code, w.params || {}), 'warning', 8000));
       await page.refreshProject();
       return true;
@@ -93,7 +96,15 @@ export function generalSection(page, id) {
       return false;
     }
   };
-  form.addEventListener('submit', (e) => { e.preventDefault(); save(); });   // Enter in the name field
+  let busy = false;
+  /* the name saves by itself when the field is left (or Enter) and says so beside it; Esc puts the saved name back first, as in Continuous Learning (#3586) */
+  name.addEventListener('change', async () => {
+    if (busy || name.value.trim() === ctx.project.name || !name.value.trim()) return;
+    busy = true;
+    try { if (await save(true)) flash(); } finally { busy = false; }
+  });
+  name.addEventListener('keydown', (e) => { if (e.key === 'Escape' && name.value !== ctx.project.name) { name.value = ctx.project.name; savedMark.hidden = true; sync(); } });
+  form.addEventListener('submit', (e) => { e.preventDefault(); if (!busy) save(); });   // Enter in the name field (its change already saves it)
   const node = el('section', { class: 'settings-section ps-section', id, 'aria-labelledby': `${id}-title` },
     el('h2', { id: `${id}-title` }, t('ps.general')), form);
   return { node, reset, refresh, dirty: () => changed, save };

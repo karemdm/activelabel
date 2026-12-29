@@ -5273,6 +5273,7 @@
   "ps.general": "General",
   "ps.save": "Save changes",
   "ps.unsaved": "There are unsaved changes",
+  "ps.saved_inline": "Saved",
   "ps.classes_title": "Classes",
   "ps.classes_heading_one": "{n} class",
   "ps.classes_heading_other": "{n} classes",
