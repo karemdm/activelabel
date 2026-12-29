@@ -75,13 +75,13 @@ def check_staged(
     project_dir = state.store.dir(project_id)
     staged = ann.load_staged(project_dir, token)
     try:
-        fmt = ann.detect_format(staged)
+        fmt = ann.detect_format(staged, project.task)
     except (ValueError, ArithmeticError) as exc:  # a parser tripping on a malformed file
         ann.discard_staged(project_dir, token)
         raise _unreadable(str(exc)) from exc
     if fmt is None:
         broken = ann.unreadable_file(staged)
-        mixed = sorted(ann.formats_found(staged))
+        mixed = sorted(ann.formats_found(staged, project.task))
         ann.discard_staged(project_dir, token)
         if broken is not None:
             raise _malformed(broken)
@@ -96,8 +96,8 @@ def check_staged(
             400,
             "annotation_format_unknown",
             "The annotation format was not recognized. Supported: COCO JSON, YOLO txt (with data.yaml or "
-            "classes.txt), Pascal VOC XML, CVAT for images or video XML, MOT txt and CSV or JSON values for "
-            "regression.",
+            "classes.txt), Pascal VOC XML, CVAT for images or video XML, MOT txt, a CSV with a class per "
+            "image (classification) and CSV or JSON values for regression.",
         )
     if target is not None and task is None and fmt not in ann.VIDEO_ONLY:
         target = None  # image files are matched by name unless the task was chosen

@@ -142,7 +142,7 @@ def _add_entry(ctx: ParseContext, name: str, values: list[tuple[str, Any]]) -> N
             ctx.add_label(rec, Label(target, value=value))
 
 
-def _delimiter(text: str) -> str:
+def delimiter_of(text: str) -> str:
     """The delimiter of a CSV text, from its header row.
 
     Args:
@@ -165,7 +165,8 @@ def _parse_csv(ctx: ParseContext, text: str) -> None:
     Raises:
         ValueError: the file has no header row or no target column.
     """
-    rows = [r for r in csv.reader(io.StringIO(text), delimiter=_delimiter(text)) if any(c.strip() for c in r)]
+    reader = csv.reader(io.StringIO(text), delimiter=delimiter_of(text))
+    rows = [r for r in reader if any(c.strip() for c in r)]
     if not rows:
         raise ValueError("the file is empty")
     header = [c.strip() for c in rows[0]]

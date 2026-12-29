@@ -602,7 +602,7 @@ def _read_staged(project_dir: Path, manifest: Manifest, token: str, project: Pro
             (:class:`~activelabel.core.errors.CodedError`).
     """
     files = load_staged(project_dir, token)
-    fmt = detect_format(files)
+    fmt = detect_format(files, project.task)
     if fmt is None:
         raise CodedError("annotation_format_unknown", "The annotation format could not be recognized.")
     saved_target = get_target(project_dir, token)
