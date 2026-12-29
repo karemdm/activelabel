@@ -97,6 +97,22 @@ export function followQueue(node, onRows) {
 }
 
 /**
+ * Asks for the fast read of the queue (every 3 s even with the popover closed) while a page that listens to
+ * `queue:rows` itself is open, so a job started elsewhere (another tab, the API) shows within seconds.
+ * @returns {() => void} Gives the request back (once).
+ */
+export function holdQueue() {
+  let on = true;
+  shared.watchers += 1;
+  if (shared.refresh) shared.refresh();
+  return () => {
+    if (!on) return;
+    on = false;
+    shared.watchers -= 1;
+  };
+}
+
+/**
  * Reads the queue now (after a move or a cancel); nothing without the top bar.
  * @returns {Promise<void>} Resolves when the read is done.
  */
