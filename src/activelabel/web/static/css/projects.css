@@ -142,14 +142,22 @@
   .pt-name { flex-wrap: wrap; row-gap: 2px; }
   .pt-sub { display: block; flex-basis: 100%; overflow: hidden; text-overflow: ellipsis; }
 }
-/* the new-project page (#1429, #3474): one centered column, as the compact dialog of Continuous Learning: the title, the
-   type cards, the fields and the actions share its width, and the actions stay in view at the bottom */
-.np-page { width: 100%; max-width: 760px; margin-inline: auto; }
+/* the new-project page (#1429, #3474, #3532): the whole width. Above 960 px the types are on the left (two columns of
+   cards, the odd one last across both) and the name, classes and description on the right, so no empty band is left
+   at either side; the actions stay in view at the bottom. Up to 960 px it is one column, the cards three and two */
+.np-page { width: 100%; }
 .new-project { max-width: none; display: flex; flex-direction: column; gap: var(--space-4); }
-/* the five types as compact cards: three and two aligned under them (app.css makes two columns for any cards) */
 @media (min-width: 768px) { .new-project .np-types:not(#seg-mode-field) .task-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .new-project .np-types:not(#seg-mode-field) .task-card { padding: var(--space-3); }
 .new-project .np-types:not(#seg-mode-field) .task-card-help { font-size: var(--text-xs); }
 .new-project .np-fields { width: 100%; }
+@media (min-width: 961px) {
+  .new-project { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); column-gap: var(--space-6); align-items: start; }
+  .new-project .np-types { grid-column: 1; min-width: 0; }
+  .new-project .np-fields { grid-column: 2; grid-row: 1 / span 3; }
+  .new-project .np-actions { grid-column: 1 / -1; }
+  .new-project .np-types:not(#seg-mode-field) .task-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .new-project .np-types:not(#seg-mode-field) .task-card:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
 html:has(.np-actions), html:has(.ps-savebar) { scroll-padding-bottom: 5rem; }   /* a field focused or scrolled to is not left under the bar stuck to the bottom (its error message under it too) */
 .new-project .np-actions { position: sticky; bottom: 0; z-index: 2; margin: 0; padding: var(--space-3) 0; background: var(--bg-canvas); border-top: 1px solid var(--border-default); }
