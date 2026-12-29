@@ -326,7 +326,7 @@ function showMissing(view) {
   view.ctx.stopPolling();
   view.ctx.gone = true;
   if (view.sideSlot) fill(view.sideSlot);
-  setCrumbs(crumbsFor('notfound'));   // no project: the path has no switcher to leave empty
+  setCrumbs(crumbsFor('notfound', { missing: t('project.gone_title') }));   // no project: the path has no switcher to leave empty, and the crumb says what the title says
   fill(view.root, emptyState('warning', { title: t('project.gone_title'), text: t('project.gone_text'), level: 1, card: true },
     el('a', { class: 'btn primary', href: '/' }, t('notfound.back'))));
 }
