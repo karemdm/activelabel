@@ -1,4 +1,4 @@
-from activelabel.annotations import in_progress
+from activelabel.labels import in_progress
 from activelabel.labels.model import Label
 
 BOX = [0.1, 0.1, 0.3, 0.3]

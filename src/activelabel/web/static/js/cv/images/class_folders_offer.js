@@ -3,7 +3,7 @@
  * can. When such a job finishes in a classification project the page offers the same "Images in class folders"
  * card as after an upload (#3584). */
 import { checkClassFolders, classFoldersCard } from './class_folders.js';
-import { el } from '../../shell/dom.js';
+import { el, fill } from '../../shell/dom.js';
 import { toastError } from '../../shell/toast.js';
 import { can } from '../../shell/capabilities.js';
 
@@ -48,7 +48,7 @@ export function folderImportOffer(page) {
       toastError(err);
     }
     if (!report) return;
-    box.replaceChildren(classFoldersCard({ projectId: page.projectId, report, onApplied: page.onApplied }));
+    fill(box, classFoldersCard({ projectId: page.projectId, report, onApplied: page.onApplied }));
     box.hidden = false;
   };
   return { box, watch };

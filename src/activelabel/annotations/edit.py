@@ -20,14 +20,14 @@ from dataclasses import dataclass
 from typing import Any
 
 from activelabel.annotations import links
-from activelabel.annotations.in_progress import (
+from activelabel.core.errors import CodedError, ConflictError
+from activelabel.images.tags import load_tags
+from activelabel.labels.in_progress import (
     is_in_progress,
     load_in_progress,
     next_in_progress,
     write_in_progress,
 )
-from activelabel.core.errors import CodedError, ConflictError
-from activelabel.images.tags import load_tags
 from activelabel.labels.model import (
     BOX_INVALID,
     KEYPOINTS_COUNT_MISMATCH,
