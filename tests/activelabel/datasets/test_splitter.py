@@ -10,6 +10,7 @@ from dataset_cases import (
     video_case,
 )
 
+from activelabel.annotations.in_progress import write_in_progress
 from activelabel.core.errors import CodedError
 from activelabel.datasets.options import parse_options
 from activelabel.datasets.splitter import SplitStopped, plan_split
@@ -218,6 +219,20 @@ def test_images_with_suggestions_are_neither_trained_on_nor_background(tmp_path)
     placed = {i for ids in p.parts.values() for i in ids}
     assert not placed & {"half", "pre"} and not set(p.labels) & {"half", "pre"}
     assert codes(p)["unreviewed_left_out"] == {"code": "unreviewed_left_out", "images": 2}
+
+
+def test_images_in_progress_stay_out_of_the_split_until_complete(tmp_path):
+    """#3671: an image with shapes not marked complete in the annotator went to the split and the training."""
+    box = [0, 0, 0.5, 0.5]
+    spec = {f"i{k:02d}": [Label("a" if k % 2 else "b", bbox=box)] for k in range(12)}
+    pdir, project = build_with(tmp_path, "detection", spec)
+    write_in_progress(pdir, set(), "i00", True)
+    write_in_progress(pdir, {"i00"}, "i01", True)
+    p = plan(pdir, project, background=True)
+    placed = {i for ids in p.parts.values() for i in ids}
+    assert not placed & {"i00", "i01"} and len(placed) == 10
+    assert codes(p)["in_progress_left_out"] == {"code": "in_progress_left_out", "images": 2}
+    assert "unlabelled_left_out" not in codes(p)
     assert "unlabelled_left_out" not in codes(p)
 
 

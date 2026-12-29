@@ -270,7 +270,7 @@ def test_the_facets_match_a_direct_count(tmp_path):
         assert client.get(url, params={"classes": name}).json()["total"] == count
     for key, count in found["size"].items():  # among the images with a cat
         assert client.get(url, params={"classes": "cat", "size": key}).json()["total"] == count
-    assert found["annotated"] == {"yes": 2, "no": 0, "pre": 0}
+    assert found["annotated"] == {"yes": 2, "progress": 0, "no": 0, "pre": 0}
 
 
 def test_the_issue_facet_counts_the_flagged_images_among_those_the_label_filters_keep(tmp_path):

@@ -8,6 +8,7 @@ complete, so labels written by an import, a sync or a review are complete as bef
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from pathlib import Path
 
 from activelabel.core.storage import read_json, write_json
@@ -54,6 +55,26 @@ def is_in_progress(listed: set[str], image_id: str, labels: list[Label] | None) 
         True when it is listed and has a label that is not a pre-annotation.
     """
     return image_id in listed and any(not is_preannotation(lb) for lb in labels or [])
+
+
+def in_progress_ids(project_dir: Path, images: dict[str, list[Label]], ids: Iterable[str]) -> set[str]:
+    """Ids (among ``ids``) of the images in progress: neither "Annotated" nor "Not annotated" (#3671).
+
+    Every screen counts them apart, and the split and the training leave them out until they are complete.
+
+    Args:
+        project_dir: Folder of the project.
+        images: Labels per image id (``AnnotationSet.images``).
+        ids: The image ids to look at.
+
+    Returns:
+        The ids listed in ``in_progress.json`` that have a label a person drew or accepted (see
+        :func:`is_in_progress`).
+    """
+    listed = load_in_progress(project_dir)
+    if not listed:
+        return set()
+    return {i for i in ids if i in images and is_in_progress(listed, i, images[i])}
 
 
 def next_in_progress(listed: set[str], image_id: str, labels: list[Label], complete: bool | None) -> bool:

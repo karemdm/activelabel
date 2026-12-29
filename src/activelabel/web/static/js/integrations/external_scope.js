@@ -40,7 +40,8 @@ export function selectedIds(block) {
  * @returns {number} The count.
  */
 export function unlabeledCount(block) {
-  return Math.max(0, (counts(block).active || 0) - (counts(block).annotated || 0) - (counts(block).empty || 0) - (counts(block).preannotated || 0));
+  const c = counts(block);   // `annotated` already holds the images marked empty; the images in progress are annotated in part (#3671)
+  return Math.max(0, (c.active || 0) - (c.annotated || 0) - (c.in_progress || 0) - (c.preannotated || 0));
 }
 
 /**

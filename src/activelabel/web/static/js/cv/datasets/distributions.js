@@ -56,12 +56,13 @@ function chart(title, rows, note) {
 
 /**
  * The active images not annotated yet: an image confirmed with no objects is annotated (#2720), so it is not counted
- * here (the objects-per-image chart counts it in "0"), nor is a pre-annotation waiting for review (#3191).
- * @param {Record<string, any>} data The answer of the distributions endpoint (`images`, `annotated`, `preannotated`).
+ * here (the objects-per-image chart counts it in "0"), nor is a pre-annotation waiting for review (#3191) or an image
+ * in progress in the annotator (#3671).
+ * @param {Record<string, any>} data The answer of the distributions endpoint (`images`, `annotated`, `preannotated`, `in_progress`).
  * @returns {number} How many images are not annotated.
  */
 export function notAnnotated(data) {
-  return Math.max(0, data.images - data.annotated - (data.preannotated || 0));
+  return Math.max(0, data.images - data.annotated - (data.preannotated || 0) - (data.in_progress || 0));
 }
 
 /**
@@ -77,7 +78,8 @@ export function distributionsBlock(data, colourOf) {
   return el('section', { class: 'dist', 'aria-labelledby': 'h-dist' },
     el('h3', { id: 'h-dist' }, t('dist.title')),
     el('p', { class: 'muted' }, tn('dist.summary', block.data.images, { annotated: num(block.data.annotated), without: num(notAnnotated(block.data)) }),
-      block.data.preannotated ? ` ${tn('dist.waiting', block.data.preannotated)}` : ''),   // not ground truth yet: said, so the numbers add up
+      block.data.preannotated ? ` ${tn('dist.waiting', block.data.preannotated)}` : '',
+      block.data.in_progress ? ` ${tn('dist.in_progress', block.data.in_progress)}` : ''),   // not ground truth yet: said, so the numbers add up
     el('div', { class: 'dist-grid' },
       el('div', null, block.classBox, block.more),
       block.classification ? null : chart(t('dist.per_image'), block.perImage, t('dist.per_image_note')),

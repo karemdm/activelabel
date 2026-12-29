@@ -6,6 +6,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
+from activelabel.annotations.in_progress import in_progress_ids, in_progress_path
 from activelabel.core.storage import cached_build
 from activelabel.images.manifest import Manifest
 from activelabel.labels.model import annotations_path, is_preannotation, load_annotations_readonly
@@ -25,7 +26,7 @@ def task_view(
     Args:
         task: The task.
         active: Ids of the active images.
-        annotated: Ids of the images with a reviewed label.
+        annotated: Ids of the annotated images (a reviewed label, not in progress).
         waiting: Ids of the active images with a pre-annotation to review (the images of the review).
 
     Returns:
@@ -63,9 +64,10 @@ def task_view(
 
 
 def task_sets(state: AppState, project_id: int) -> tuple[frozenset[str], frozenset[str], frozenset[str]]:
-    """Ids of active images, of images with a reviewed label (pre-annotations wait) and of those that wait.
+    """Ids of active images, of annotated images (not those to review or in progress) and of those to review.
 
-    Kept until ``images.json`` or the annotations change (#1959): every page of tasks and jobs reads them.
+    Kept until ``images.json``, the annotations or the images in progress change (#1959, #3671): every page of
+    tasks and jobs reads them.
 
     Args:
         state: The shared state of the application.
@@ -75,7 +77,7 @@ def task_sets(state: AppState, project_id: int) -> tuple[frozenset[str], frozens
         ``(active image ids, annotated image ids, active images with a pre-annotation to review)``.
     """
     project_dir = state.store.dir(project_id)
-    paths = (Manifest(project_dir).path, annotations_path(project_dir))
+    paths = (Manifest(project_dir).path, annotations_path(project_dir), in_progress_path(project_dir))
     return cached_build(paths, partial(_sets, project_dir), "task_sets")
 
 
@@ -92,7 +94,8 @@ def _sets(project_dir: Path) -> tuple[frozenset[str], frozenset[str], frozenset[
     annotations = load_annotations_readonly(project_dir)
     images = annotations.images if annotations else {}
     waiting = frozenset(i for i in active if any(is_preannotation(lb) for lb in images.get(i, [])))
-    return active, frozenset(annotated_ids(images, active)), waiting
+    done = annotated_ids(images, active) - in_progress_ids(project_dir, images, active)  # #3671
+    return active, frozenset(done), waiting
 
 
 def task_for_ui(state: AppState, project_id: int, task: ImageTask) -> dict[str, Any]:

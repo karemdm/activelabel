@@ -24,6 +24,7 @@ from typing import Any
 import numpy as np
 
 from activelabel.active_learning import diversity, uncertainty
+from activelabel.annotations.in_progress import in_progress_ids
 from activelabel.core.constants import DONE
 from activelabel.core.errors import CodedError, ConflictError, NotFoundError
 from activelabel.images import similarity_index
@@ -53,8 +54,9 @@ def pool(project_dir: Path) -> tuple[list[str], set[str]]:
         project_dir: Folder of the project.
 
     Returns:
-        The ids still to annotate (no labels, or only pre-annotations), in the order of the project, and the
-        ids of the active images a person annotated (with or without objects); the caller's own copies.
+        The ids still to annotate (no labels, only pre-annotations, or in progress), in the order of the
+        project, and the ids of the active images a person annotated (with or without objects); the caller's
+        own copies.
     """
     todo, done = derived(project_dir, "al_pool", partial(_pool, project_dir))
     return list(todo), set(done)
@@ -72,8 +74,10 @@ def _pool(project_dir: Path, annotations: AnnotationSet | None) -> tuple[list[st
     """
     images = annotations.images if annotations else {}
     todo, done = [], set()
-    for image_id in Manifest(project_dir).active_ids():
-        if image_state(images, image_id) == "human":
+    active = Manifest(project_dir).active_ids()
+    drawing = in_progress_ids(project_dir, images, active)  # still to finish: not annotated yet (#3671)
+    for image_id in active:
+        if image_state(images, image_id) == "human" and image_id not in drawing:
             done.add(image_id)
         else:
             todo.append(image_id)

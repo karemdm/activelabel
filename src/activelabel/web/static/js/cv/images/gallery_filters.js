@@ -32,7 +32,7 @@ export const OBJECT_KEYS = OBJECT_BUCKETS.map((b) => b.key);
 
 
 /** The label of a status value. */
-const STATUS_LABEL = { yes: 'gal.annotated', no: 'gal.status_no', pre: 'gal.preannotated' };
+const STATUS_LABEL = { yes: 'gal.annotated', progress: 'gal.in_progress', no: 'gal.status_no', pre: 'gal.preannotated' };
 
 /** The label of an object size. */
 const SIZE_LABEL = { tiny: 'dist.area.tiny', small: 'dist.area.small', medium: 'dist.area.medium', large: 'dist.area.large' };
@@ -50,7 +50,7 @@ export function noFilters() {
 }
 
 /**
- * What the filters add to the query of the grid: both status values, or none, keep every image.
+ * What the filters add to the query of the grid: the status values checked (any of them; none keeps every image).
  * @param {ReturnType<typeof noFilters>} f The filters in use.
  * @returns {{annotated: string, issue: string, classes: string[], tags: string[], size: string[], objectsMin: number|null, objectsMax: number|null,
  *   group: number|null, name: string}} The values of the query (empty when not filtered).
@@ -58,7 +58,7 @@ export function noFilters() {
 export function filterQuery(f) {
   const bucket = OBJECT_BUCKETS.find((b) => b.key === f.objects) || null;
   return {
-    annotated: f.annotated.length === 1 ? f.annotated[0] : '',
+    annotated: f.annotated.join(','),
     issue: f.issue ? 'any' : '',
     classes: [...f.classes],
     tags: [...f.tags],
@@ -360,7 +360,7 @@ function draw(filters) {
   const boxes = can(project, 'objects');   // objects with a box have a size and a number per image
   const groups = [
     group('gf-h-status', t('gal.status'), filters.f.annotated.length > 0 || filters.f.issue, () => change(filters, { ...filters.f, annotated: [], issue: false }), [
-      ...['yes', 'no', 'pre'].map((v) => option({ type: 'checkbox', name: 'gf-annotated', id: `gf-annotated-${v}`, checked: filters.f.annotated.includes(v), label: t(STATUS_LABEL[v]), count: counted(filters, 'annotated', v), onchange: (on) => change(filters, toggled(filters.f, 'annotated', v, on)) })),
+      ...Object.keys(STATUS_LABEL).map((v) => option({ type: 'checkbox', name: 'gf-annotated', id: `gf-annotated-${v}`, checked: filters.f.annotated.includes(v), label: t(STATUS_LABEL[v]), count: counted(filters, 'annotated', v), onchange: (on) => change(filters, toggled(filters.f, 'annotated', v, on)) })),
       option({ type: 'checkbox', name: 'gf-issue', id: 'gf-issue', checked: filters.f.issue, label: t('gal.issue'), count: counted(filters, 'issue', 'any'), onchange: (on) => change(filters, { ...filters.f, issue: on }) }),
     ]),
     !can(project, 'numeric_targets') && classes.length

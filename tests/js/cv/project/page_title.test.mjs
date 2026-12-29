@@ -12,7 +12,7 @@ const { pageTitle, placeName, projectSummary, syncPageTitle } = await import('..
 setMessages({
   'app.name': 'ActiveLabel', 'step.curation': 'Curation', 'step.overview': 'Overview',
   'head.images_one': '{n} image', 'head.images_other': '{n} images', 'head.tasks_one': '{n} task', 'head.tasks_other': '{n} tasks',
-  'head.annotated_one': '{n} annotated', 'head.annotated_other': '{n} annotated',
+  'head.annotated_one': '{n} annotated', 'head.annotated_other': '{n} annotated', 'head.in_progress_other': '{n} in progress',
 }, 'en');
 
 test('#2636: the summary beside the title: images, tasks and annotated images (those without objects included)', () => {
@@ -20,6 +20,7 @@ test('#2636: the summary beside the title: images, tasks and annotated images (t
   assert.equal(projectSummary({ counts: { active: 1, annotated: 0 } }), '1 image · 0 annotated', 'no task: not said');
   assert.equal(projectSummary({ counts: { active: 3, annotated: 5, empty: 2 } }), '3 images · 3 annotated', 'never more than the images');
   assert.equal(projectSummary({ counts: { active: 0 } }), '', 'no image: nothing');
+  assert.equal(projectSummary({ counts: { active: 40, tasks: 1, annotated: 38, in_progress: 2 } }), '40 images · 1 task · 38 annotated · 2 in progress', 'in progress apart (#3671)');
   assert.equal(projectSummary({}), '');
 });
 

@@ -148,7 +148,8 @@ def project_summary(
 
     Returns:
         ``{"totals": {images, active, excluded, measured}, "issues": {name: images}, "annotated",
-        "preannotated" (images with a pre-annotation to review, left out of the rest), "without_annotations",
+        "preannotated" (images with a pre-annotation to review, left out of the rest), "in_progress"
+        (images in progress in the annotator, left out of the rest too, #3671), "without_annotations",
         "coverage" (annotated / active, 0 without images), "boxes",
         "classes": [{"name", "images", "objects"}] (most objects first), "targets" (a regression project
         only: see :func:`target_summary`)}``.
@@ -161,6 +162,7 @@ def project_summary(
         "issues": quality["issues"],
         "annotated": counts["annotated"],
         "preannotated": counts["preannotated"],
+        "in_progress": counts["in_progress"],
         "without_annotations": counts["without_annotations"],
         "coverage": counts["annotated"] / active if active else 0.0,
         "boxes": counts["boxes"],

@@ -10,7 +10,7 @@ import { ALL } from '../map/cluster_scope.js';
 const KEYS = ['annotated', 'issue', 'class', 'tag', 'size', 'objects', 'scope', 'name', 'sort', 'page'];
 
 /** The status values and the orders the server knows. */
-const STATUSES = ['yes', 'no', 'pre'];
+const STATUSES = ['yes', 'progress', 'no', 'pre'];
 const SORTS = ['added', 'added_desc', 'name', 'objects'];
 
 /** A scope: every image, the ones without a cluster, a cluster of the map or a group drawn on it. */

@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from activelabel.annotations.in_progress import in_progress_ids, in_progress_path
 from activelabel.core.constants import ACTIVE
 from activelabel.core.storage import RACY_NANOSECONDS, cached_read, file_stamp
 from activelabel.datasets.plan import common_count, usable_items
@@ -64,16 +65,19 @@ class _Current:
     """The current state of a project, as long as its labels and images keep their stamps.
 
     Attributes:
-        stamps: the stamps of ``annotations.json`` and ``images.json`` this state was built from.
+        stamps: the stamps of ``annotations.json``, ``images.json`` and ``in_progress.json`` this state was
+            built from.
         trusted: False when one of them had just changed (see :func:`_racy`): the state is used once only.
         status: image id -> ``active`` / ``excluded``.
+        drawing: the images in progress in the annotator: not counted until they are complete (#3671).
         hashes: (task, points) -> image id -> hash of its usable labels now.
         counts: version number -> (stamp of the version file, its counts).
     """
 
-    stamps: tuple[Stamp, Stamp]
+    stamps: tuple[Stamp, Stamp, Stamp]
     trusted: bool
     status: dict[str, str]
+    drawing: frozenset[str] = frozenset()
     hashes: dict[tuple[str, int | None], dict[str, bytes]] = field(default_factory=dict)
     counts: dict[int, tuple[Stamp, dict[str, int]]] = field(default_factory=dict)
 
@@ -155,7 +159,11 @@ def _current(project_dir: Path) -> tuple[_Current, dict[str, list[Label]]]:
         The state, and image id -> labels now (shared: do not change them).
     """
     manifest = Manifest(project_dir)
-    stamps = (file_stamp(annotations_path(project_dir)), file_stamp(manifest.path))  # before reading
+    stamps = (  # before reading
+        file_stamp(annotations_path(project_dir)),
+        file_stamp(manifest.path),
+        file_stamp(in_progress_path(project_dir)),
+    )
     annotations = load_annotations_readonly(project_dir)
     labels = annotations.images if annotations else {}
     key = project_dir.resolve()
@@ -164,7 +172,8 @@ def _current(project_dir: Path) -> tuple[_Current, dict[str, list[Label]]]:
         if state is not None and state.trusted and state.stamps == stamps:
             _PROJECTS.move_to_end(key)
             return state, labels
-    state = _Current(stamps, not _racy(stamps), {r.id: r.status for r in manifest.all_readonly()})
+    drawing = frozenset(in_progress_ids(project_dir, labels, labels))
+    state = _Current(stamps, not _racy(stamps), {r.id: r.status for r in manifest.all_readonly()}, drawing)
     if not state.trusted:
         return state, labels
     with _GUARD:
@@ -208,7 +217,7 @@ def _count(frozen: Frozen, state: _Current, labels: dict[str, list[Label]]) -> d
     task = Task(frozen.type)
     points = _expected_points(frozen, labels, ids)
     hashes = state.hashes.setdefault((frozen.type, points), {})
-    for image_id in ids:
+    for image_id in ids - state.drawing:  # an image in progress counts once it is complete (#3671)
         after = hashes.get(image_id)
         if after is None:
             good = usable_items(task, _people(labels, image_id), points)
@@ -243,6 +252,7 @@ def _outside(frozen: Frozen, state: _Current, labels: dict[str, list[Label]]) ->
         for image_id in labels
         if state.status.get(image_id) == ACTIVE
         and image_id not in skipped
+        and image_id not in state.drawing  # not complete yet: the split leaves it out (#3671)
         and not has_pending(labels[image_id])  # a suggestion waiting for review is not ground truth yet
         and usable_items(task, _people(labels, image_id), points)
     )

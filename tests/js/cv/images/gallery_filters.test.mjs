@@ -19,10 +19,11 @@ setMessages({
   'gal.split': 'Split v{n}', 'gal.split_any': 'Every part', 'ds.fold': 'Fold {n}', 'ds.part_train': 'Train', 'ds.part_test': 'Test',
 }, 'en');
 
-test('#863: no filter adds nothing to the query; both status values keep every image', () => {
+test('#863: no filter adds nothing to the query; several status values keep an image in any of them (#3671)', () => {
   assert.deepEqual(filterQuery(noFilters()), { annotated: '', issue: '', classes: [], tags: [], size: [], objectsMin: null, objectsMax: null, group: null, drawn: null, name: '' });
   const both = { ...noFilters(), annotated: ['yes', 'no'] };
-  assert.equal(filterQuery(both).annotated, '');
+  assert.equal(filterQuery(both).annotated, 'yes,no');
+  assert.equal(filterQuery({ ...noFilters(), annotated: ['progress'] }).annotated, 'progress');
   assert.equal(filterQuery({ ...noFilters(), annotated: ['no'] }).annotated, 'no');
 });
 

@@ -3,7 +3,9 @@
 One filter object serves the gallery, the selection by filter and the viewer. It has five groups, combined
 with AND; the values inside a group are combined with OR:
 
-* ``annotated``: ``yes`` (the image has at least one label) or ``no``;
+* ``annotated``: the state of the image, ``yes`` (annotated: labels marked complete, or reviewed with no
+  objects), ``progress`` (shapes drawn in the annotator, not marked complete yet, #3671), ``no`` or ``pre``
+  (a pre-annotation to review);
 * ``classes``: class names; the image has at least one label of one of them;
 * ``objects_min`` / ``objects_max``: the number of labels of the image, both ends included;
 * ``size``: keys of :data:`AREA_BUCKETS` (``tiny``, ``small``, ``medium``,
@@ -29,7 +31,7 @@ from activelabel.core.errors import CodedError
 from activelabel.labels.model import AnnotationSet, Label, is_preannotation
 from activelabel.labels.tasks import Task
 
-ANNOTATED = ("yes", "no", "pre")  # "pre": a pre-annotation waits for review (#1806)
+ANNOTATED = ("yes", "progress", "no", "pre")  # "pre": a pre-annotation waits for review (#1806)
 #: Buckets of the number of objects in an image: ``(key, first, last)``, ``last`` None = no limit.
 COUNT_BUCKETS: tuple[tuple[str, int, int | None], ...] = (
     ("0", 0, 0),
@@ -71,6 +73,8 @@ class Facts:
         tags: Tags of the image itself. Not set by :func:`facts_of` (the memo follows the labels and the tags
             change on their own): :func:`with_tags` adds them.
         boxes: ``(class, size key)`` of each box, so classes and sizes can be matched on the same box (#3133).
+        drawing: In progress: shapes drawn in the annotator, not marked complete yet (#3671). Not set by
+            :func:`facts_of` (it lives in ``in_progress.json``): :func:`with_drawing` adds it.
     """
 
     objects: int = 0
@@ -80,16 +84,21 @@ class Facts:
     pending: int = 0
     tags: frozenset[str] = frozenset()
     boxes: frozenset[tuple[str, str]] = frozenset()
+    drawing: bool = False
 
     @property
     def status(self) -> str:
         """The value of :data:`ANNOTATED` the image has.
 
         Returns:
-            ``pre`` with a pre-annotation to review, ``yes`` with objects or reviewed with none (#2720),
-            else ``no``.
+            ``pre`` with a pre-annotation to review, ``progress`` while it is in progress (#3671), ``yes``
+            with objects or reviewed with none (#2720), else ``no``.
         """
-        return "pre" if self.pending else "yes" if self.objects or self.reviewed else "no"
+        if self.pending:
+            return "pre"
+        if self.drawing:
+            return "progress"
+        return "yes" if self.objects or self.reviewed else "no"
 
 
 @dataclass(frozen=True)
@@ -97,7 +106,7 @@ class ImageFilter:
     """The filter of the image list; an empty one keeps every image.
 
     Attributes:
-        annotated: ``yes``, ``no``, ``pre`` or None (no condition).
+        annotated: States of :data:`ANNOTATED` (any of them; none: no condition).
         classes: Class names (any of them).
         objects_min: Fewest labels, or None.
         objects_max: Most labels, or None.
@@ -105,7 +114,7 @@ class ImageFilter:
         tags: Tags of the image (any of them).
     """
 
-    annotated: str | None = None
+    annotated: frozenset[str] = field(default_factory=frozenset)
     classes: frozenset[str] = field(default_factory=frozenset)
     objects_min: int | None = None
     objects_max: int | None = None
@@ -152,7 +161,7 @@ def parse(
     """Build a filter from the query parameters of the image list.
 
     Args:
-        annotated: ``yes``, ``no``, ``pre`` or empty.
+        annotated: Comma-separated states of :data:`ANNOTATED` (``yes``, ``progress``, ``no``, ``pre``).
         classes: Comma-separated class names.
         objects_min: Fewest labels (0 or more), or None.
         objects_max: Most labels (0 or more), or None.
@@ -165,8 +174,14 @@ def parse(
     Raises:
         FilterError: an unknown ``annotated`` or ``size`` value, or ``objects_min`` above ``objects_max``.
     """
-    if annotated and annotated not in ANNOTATED:
-        raise FilterError("image_filter_annotated", "annotated must be yes, no or pre.", value=annotated[:40])
+    states = split_list(annotated)
+    wrong = sorted(states - set(ANNOTATED))
+    if wrong:
+        raise FilterError(
+            "image_filter_annotated",
+            "annotated must be yes, progress, no or pre.",
+            value=", ".join(wrong)[:40],
+        )
     sizes = split_list(size)
     unknown = sorted(sizes - set(SIZES))
     if unknown:
@@ -180,9 +195,7 @@ def parse(
         raise FilterError(
             "image_filter_range", "objects_min is above objects_max.", min=objects_min, max=objects_max
         )
-    return ImageFilter(
-        annotated or None, split_list(classes), objects_min, objects_max, sizes, split_list(tags)
-    )
+    return ImageFilter(states, split_list(classes), objects_min, objects_max, sizes, split_list(tags))
 
 
 def size_of(label: Label) -> str | None:
@@ -302,6 +315,25 @@ def with_tags(facts: Mapping[str, Facts], tags: Mapping[str, Sequence[str]]) -> 
     return out
 
 
+def with_drawing(facts: Mapping[str, Facts], drawing: Iterable[str]) -> dict[str, Facts]:
+    """The facts with the images in progress marked, so the filters and facets count them apart (#3671).
+
+    Args:
+        facts: Facts of the images (from :func:`facts_for`; not changed).
+        drawing: Ids of the images in progress
+            (:func:`activelabel.annotations.in_progress.in_progress_ids`).
+
+    Returns:
+        New facts for the same images; only the images in progress are copied.
+    """
+    out = dict(facts)
+    for image_id in drawing:
+        fact = out.get(image_id)
+        if fact is not None and not fact.drawing:
+            out[image_id] = replace(fact, drawing=True)
+    return out
+
+
 def _objects_keep(flt: ImageFilter, facts: Facts) -> bool:
     """Whether the number of objects of an image is in the range of the filter.
 
@@ -364,7 +396,7 @@ def _rejected_by(flt: ImageFilter, facts: Facts) -> list[str]:
         and a picked size found on different boxes is left to :func:`counted_groups`).
     """
     out = []
-    if flt.annotated and facts.status != flt.annotated:
+    if flt.annotated and facts.status not in flt.annotated:
         out.append("annotated")
     if flt.classes and not flt.classes & facts.classes:
         out.append("classes")
@@ -389,7 +421,7 @@ def keeps(flt: ImageFilter, facts: Facts, skip: str = "") -> bool:
         True when every group (but ``skip``) keeps it. With classes and sizes picked, one box must match both
         (#3133); skipping one of the two groups, the other one looks at every box again.
     """
-    if skip != "annotated" and flt.annotated and facts.status != flt.annotated:
+    if skip != "annotated" and flt.annotated and facts.status not in flt.annotated:
         return False
     if skip != "classes" and flt.classes:
         names = facts.classes if skip == "size" else classes_looked_at(flt, facts)
@@ -453,10 +485,10 @@ def facets(
         classes: Classes of the project, listed even with no image.
 
     Returns:
-        ``{"annotated": {"yes", "no", "pre"}, "classes": {name: images}, "objects": {bucket: images},
-        "size": {key: images}, "tags": {tag: images}}`` (``tags`` lists only the tags some image has). With
-        classes picked, ``size`` counts the boxes of those classes; with sizes picked, ``classes`` counts the
-        boxes of those sizes (#3133).
+        ``{"annotated": {"yes", "progress", "no", "pre"}, "classes": {name: images},
+        "objects": {bucket: images}, "size": {key: images}, "tags": {tag: images}}`` (``tags`` lists only
+        the tags some image has). With classes picked, ``size`` counts the boxes of those classes; with sizes
+        picked, ``classes`` counts the boxes of those sizes (#3133).
     """
     out: dict[str, Counter[str]] = {
         "annotated": Counter(dict.fromkeys(ANNOTATED, 0)),

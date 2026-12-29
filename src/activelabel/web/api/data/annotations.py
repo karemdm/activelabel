@@ -10,6 +10,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Form
 
 from activelabel import annotations as ann
+from activelabel.annotations.in_progress import in_progress_ids
 from activelabel.images.manifest import Manifest
 from activelabel.labels.attributes import as_text, effective_values
 from activelabel.labels.derived import derived
@@ -271,8 +272,9 @@ def _summary(project: Project, project_dir: Path, ground_truth: AnnotationSet | 
     images = 0
     waiting = 0
     empty = 0
+    drawing = in_progress_ids(project_dir, ground_truth.images, active)
     for image_id, labels in ground_truth.images.items():
-        if image_id not in active:
+        if image_id not in active or image_id in drawing:  # in progress: counted apart (#3671)
             continue
         if image_state(ground_truth.images, image_id) == "pre":
             waiting += 1  # pre-annotations: not counted until reviewed
@@ -294,6 +296,7 @@ def _summary(project: Project, project_dir: Path, ground_truth: AnnotationSet | 
         "images_annotated": images,
         "images_empty": empty,
         "images_preannotated": waiting,
+        "images_in_progress": len(drawing),
         "labels_total": sum(per_class.values()),
         "labels_per_class": dict(sorted(per_class.items(), key=lambda kv: -kv[1])),
         "images_per_class": {name: len(ids) for name, ids in class_images.items()},

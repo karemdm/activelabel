@@ -7,6 +7,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
+from activelabel.annotations.in_progress import in_progress_ids
 from activelabel.core.constants import ACTIVE
 from activelabel.core.stamped_file import StampedFile
 from activelabel.core.storage import PROJECT_FILE
@@ -148,7 +149,8 @@ def project_overview(state: AppState, project: Project) -> dict[str, Any]:
     # "annotated" = a reviewed label or reviewed with no objects, as in the tasks and jobs (#2720); the
     # ones with no objects are also counted apart (empty); an image with only pre-annotations waits
     images_map = annotations.images if annotations else {}
-    labelled = annotated_ids(images_map, ids)
+    drawing = in_progress_ids(project_dir, images_map, ids)  # neither annotated nor not annotated (#3671)
+    labelled = annotated_ids(images_map, ids) - drawing
     empty = empty_ids(images_map, ids)
     preannotated = {i for i in ids if image_state(images_map, i) == "pre"}
     measured = [r for r in active if r.metrics]
@@ -173,6 +175,7 @@ def project_overview(state: AppState, project: Project) -> dict[str, Any]:
             "annotated": len(labelled),
             "empty": len(empty),
             "preannotated": len(preannotated),
+            "in_progress": len(drawing),
             "labels": sum(len(annotations.images[i]) for i in labelled) if annotations else 0,
             "with_issues": len(with_issues),
             "analyzed": len(measured),
@@ -180,7 +183,7 @@ def project_overview(state: AppState, project: Project) -> dict[str, Any]:
         },
         "steps": {
             "images": "done" if active else "empty",
-            "annotations": "loaded" if labelled or empty or preannotated else "none",
+            "annotations": "loaded" if labelled or empty or preannotated or drawing else "none",
             "curation": curation,
         },
     }

@@ -275,7 +275,8 @@ export const MAX_DOTS = 8;
 /**
  * The state of an image, as a badge over its thumbnail (the way the Continuous Learning grid says it): a dot in the
  * color of each class it has (the name of the class in a classification project) and how many labels it has, apart
- * how many pre-annotations wait for review, and "No annotation" when it has neither. Its text for a screen reader is
+ * how many pre-annotations wait for review, "In progress" while its shapes are not finished in the annotator (#3671),
+ * and "No annotation" when it has neither. Its text for a screen reader is
  * the `.sr-only` line, outside the button of the thumbnail (#863, #2636). An image confirmed empty (`reviewed`) says "No object", as the
  * Annotated filter counts it.
  * @param {*} img The image.
@@ -300,8 +301,10 @@ function infoLine(img, project) {
     project.single && names.length ? el('span', { class: 'thumb-class', translate: 'no' }, names.length > 1 ? `${names[0]} +${num(names.length - 1)}` : names[0]) : null,
     rest.length ? el('span', { class: 'thumb-more', title: rest.join(', '), translate: 'no' }, t('gal.more_classes', { n: num(rest.length) })) : null,   // an image with 160 boxes keeps one line (#1957)
     img.labels && !project.single ? el('span', { class: 'thumb-count' }, tn(project.values ? 'gal.values_n' : 'gal.labels_n', img.labels, { n: num(img.labels) })) : null,
-    img.suggestions ? el('span', { class: 'thumb-count is-suggested' }, tn('gal.suggestions_n', img.suggestions, { n: num(img.suggestions) })) : null);   // waiting for review, apart (#1806)
-  return { badge, spoken: names.length ? el('span', { class: 'sr-only' }, names.join(', ')) : null };
+    img.suggestions ? el('span', { class: 'thumb-count is-suggested' }, tn('gal.suggestions_n', img.suggestions, { n: num(img.suggestions) })) : null,   // waiting for review, apart (#1806)
+    img.in_progress ? el('span', { class: 'thumb-count is-progress' }, t('gal.in_progress')) : null);   // not finished in the annotator: not annotated yet (#3671)
+  const spoken = [...names, img.in_progress ? t('gal.in_progress') : ''].filter(Boolean).join(', ');
+  return { badge, spoken: spoken ? el('span', { class: 'sr-only' }, spoken) : null };
 }
 
 /**
