@@ -207,3 +207,14 @@ test('#3563: a save says whether the image is in progress, and undo puts the mar
   assert.equal(await session.redo(), 'a');
   assert.equal(fake.store.a.in_progress, false);
 });
+
+test('#3567: after a conflict, keepMine with labels sends them (both versions joined) over the revision saved now', async () => {
+  const fake = fakeApi();
+  const { session } = make(fake);
+  await session.read('a');
+  fake.store.a = { labels: [{ label: 'other' }], revision: 'elsewhere' };
+  assert.equal(await session.save('a', [{ label: 'cat' }]), false);
+  assert.equal(await session.keepMine([{ label: 'other' }, { label: 'cat' }]), true);
+  assert.deepEqual(fake.store.a.labels, [{ label: 'other' }, { label: 'cat' }]);
+  assert.equal(session.refused(), null);
+});

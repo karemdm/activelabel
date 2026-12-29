@@ -432,8 +432,15 @@ function sideText(side, count, classes) {
 }
 
 /**
- * Asks what stays when a save was refused because the image changed somewhere else (#1668): the labels saved now or
- * the ones of this screen. Closing it any other way (Esc, its X) keeps the saved ones, as nothing is overwritten.
+ * The shapes only one side of a conflict has, under its line (#3567).
+ * @param {string|undefined} list The shapes, as "1 cat, 2 dog" ('' or undefined: nothing to show).
+ * @returns {HTMLElement|null} The line, or null.
+ */
+const onlyText = (list) => (list ? el('span', { class: 'annot-conflict-only' }, t('annotator.conflict_only', { list })) : null);
+
+/**
+ * Asks what stays when a save was refused because the image changed somewhere else (#1668): the labels saved now,
+ * the ones of this screen or, with shapes, both versions joined (#3567). Closing it any other way (Esc, its X) keeps the saved ones, as nothing is overwritten.
  * @param {object} o The image and how many labels each side has.
  * @param {string} o.name The name of the image.
  * @param {number} o.saved How many labels were saved by the other change.
@@ -441,20 +448,24 @@ function sideText(side, count, classes) {
  * @param {string[]|null} [o.savedClasses] The classes saved now, to name them instead of counting labels (a
  *   classification image has one class, and two counts of 1 cannot tell what differs).
  * @param {string[]|null} [o.mineClasses] The classes on this screen.
- * @returns {Promise<'saved'|'mine'>} The choice.
+ * @param {{saved: string, mine: string}|null} [o.only] With shapes: what only each side has ("1 cat, 2 dog", '' for
+ *   nothing), shown under it, and the choice to keep both versions (#3567).
+ * @returns {Promise<'saved'|'mine'|'both'>} The choice.
  */
-export function conflictDialog({ name, saved, mine, savedClasses = null, mineClasses = null }) {
+export function conflictDialog({ name, saved, mine, savedClasses = null, mineClasses = null, only = null }) {
   return new Promise((resolve) => {
-    let choice = /** @type {'saved'|'mine'} */ ('saved');
+    let choice = /** @type {'saved'|'mine'|'both'} */ ('saved');
     const dlg = /** @type {HTMLDialogElement} */ (el('dialog', { class: 'dialog annot-conflict', 'aria-label': t('annotator.conflict_title') }));
-    const pick = (/** @type {'saved'|'mine'} */ value) => { choice = value; dlg.close(); };
+    const pick = (/** @type {'saved'|'mine'|'both'} */ value) => { choice = value; dlg.close(); };
     const keep = el('button', { type: 'button', class: 'btn', 'data-act': 'saved', onclick: () => pick('saved') }, t('annotator.conflict_keep_saved'));
+    const both = only ? el('button', { type: 'button', class: 'btn', 'data-act': 'both', title: t('annotator.conflict_both_named'), onclick: () => pick('both') }, t('annotator.conflict_both')) : null;
     dlg.append(el('div', { class: 'dialog-body' },
       el('h2', null, t('annotator.conflict_title')),
       el('p', null, t('annotator.conflict_text', { name })),
       el('ul', { class: 'annot-conflict-sides' },
-        el('li', null, sideText('saved', saved, savedClasses)), el('li', null, sideText('mine', mine, mineClasses))),
-      el('div', { class: 'form-actions' }, keep,
+        el('li', null, sideText('saved', saved, savedClasses), onlyText(only?.saved)), el('li', null, sideText('mine', mine, mineClasses), onlyText(only?.mine))),
+      only && !only.saved && !only.mine ? el('p', { class: 'muted' }, t('annotator.conflict_same')) : null,
+      el('div', { class: 'form-actions' }, keep, both,
         el('button', { type: 'button', class: 'btn primary', 'data-act': 'mine', onclick: () => pick('mine') }, t('annotator.conflict_use_mine')))));
     dlg.addEventListener('close', () => { dlg.remove(); resolve(choice); });
     document.body.append(dlg);

@@ -40,7 +40,7 @@ import { api } from '../../shell/api.js';
  *   redo: () => Promise<string|null>,
  *   retry: () => Promise<boolean>,
  *   refused: () => {id: string, labels: Array<{label: string}>}|null,
- *   keepMine: () => Promise<boolean>,
+ *   keepMine: (labels?: Array<{label: string}>) => Promise<boolean>,
  *   keepSaved: () => Promise<{id: string, data: ImageData}|null>,
  *   unsaved: () => boolean,
  *   leave: () => void,
@@ -53,7 +53,7 @@ import { api } from '../../shell/api.js';
  *   says whether it worked (`annotated` false with no labels: back to "not annotated", #3522; `complete` true:
  *   finished, false: in progress, left out: as it was, #3563); `undo`/`redo`: put back the labels before/after the last change and give its image
  *   (null when there is nothing to do or it failed); `retry`: sends again what failed; `refused`: the image and labels
- *   a conflict refused; `keepMine`: sends them over what is saved now (an undoable change); `keepSaved`: drops them and
+ *   a conflict refused; `keepMine`: sends them (or the `labels` given, both versions joined, #3567) over what is saved now (an undoable change); `keepSaved`: drops them and
  *   reads the image as it is saved; `unsaved`: whether something is waiting, failed or refused; `leave`: the page goes,
  *   the next saves are sent so that they finish without it; `forget`: drops what was read, so the next
  *   read asks the server (labels were written by something else, as the suggestions of the neighbors); `queued`: how many saves are
@@ -80,7 +80,7 @@ export function createSession({ projectId, call = api, onState = () => {}, onSav
     forget: () => { s.data.clear(); },
     retry: () => (s.pending ? queue(s, s.pending.id, s.pending.labels, s.pending.record, s.pending.annotated, s.pending.complete) : Promise.resolve(false)),
     refused: () => s.refused,
-    keepMine: () => keepMine(s),
+    keepMine: (labels) => keepMine(s, labels),
     keepSaved: () => keepSaved(s),
     unsaved: () => s.queued > 0 || s.pending !== null || s.refused !== null,
     leave: () => { s.leaving = true; },
@@ -209,9 +209,10 @@ async function travel(s, from, to, side) {
 /**
  * After a conflict: reads the image as it is saved now (its revision) and sends the refused labels over it.
  * @param {*} s The state of the session.
+ * @param {Array<{label: string}>} [labels] What to send instead of the refused labels (both versions joined, #3567).
  * @returns {Promise<boolean>} Whether they were saved (false with nothing refused or when the read failed).
  */
-async function keepMine(s) {
+async function keepMine(s, labels = undefined) {
   const mine = s.refused;
   if (!mine) return false;
   s.refused = null;
@@ -221,7 +222,7 @@ async function keepMine(s) {
     s.refused = mine;
     return false;
   }
-  return queue(s, mine.id, mine.labels, 'new');
+  return queue(s, mine.id, labels ?? mine.labels, 'new');
 }
 
 /**
