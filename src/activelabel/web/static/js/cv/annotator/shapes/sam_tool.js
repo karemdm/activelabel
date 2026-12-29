@@ -120,7 +120,10 @@ function render(s) {
   ui.warning.hidden = !(mask && mask.area > MOST_OF_IMAGE);
   /** @type {HTMLButtonElement} */ (ui.accept).disabled = !mask;
   /** @type {HTMLInputElement} */ (ui.slider).disabled = !mask;   // the outline detail applies to a mask kept
-  /** @type {HTMLButtonElement} */ (ui.discard).disabled = !s.points.length && !s.box;
+  const prompt = s.points.length > 0 || !!s.box;
+  /** @type {HTMLButtonElement} */ (ui.discard).disabled = !prompt;
+  ui.simplifyBox.hidden = !mask;   // while it loads or nothing was clicked they would do nothing (#3527)
+  ui.actions.hidden = !mask && !prompt;
 }
 
 /**
@@ -446,10 +449,10 @@ function panel(s) {
   ui.discard = el('button', { type: 'button', class: 'btn', onclick: () => clear(s) }, `${t('shapes.sam_discard')} (Esc)`);
   ui.cancel = el('button', { type: 'button', class: 'btn', hidden: true, onclick: () => cancelById(s.job?.job).then(() => prepare(s, false)).catch((err) => fail(s, err)) }, t('shapes.sam_cancel'));
   ui.retry = el('button', { type: 'button', class: 'btn', hidden: true, onclick: () => { s.ready.delete(s.o.image() ?? ''); s.job = null; prepare(s); } }, t('shapes.sam_retry'));
+  ui.simplifyBox = el('label', { class: 'sam-simplify', hidden: true }, t('shapes.sam_simplify'), ui.slider);
+  ui.actions = el('div', { class: 'sam-actions', hidden: true }, ui.accept, ui.discard);
   ui.panel = el('section', { class: 'sam-panel', 'aria-label': t('shapes.tool_sam'), hidden: true },
-    ui.status, ui.cancel, ui.retry, ui.thumbs, ui.warning,
-    el('label', { class: 'sam-simplify' }, t('shapes.sam_simplify'), ui.slider),
-    el('div', { class: 'sam-actions' }, ui.accept, ui.discard));
+    ui.status, ui.cancel, ui.retry, ui.thumbs, ui.warning, ui.simplifyBox, ui.actions);
   return ui;
 }
 

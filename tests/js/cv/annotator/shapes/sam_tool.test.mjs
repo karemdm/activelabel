@@ -334,3 +334,20 @@ test('#3491: a click while the decoder loads is decoded once, even when the next
   tool.setOn(false);
   tool.close();
 });
+
+test('#3527: the outline detail and the buttons show only once there is something to keep or to discard', async () => {
+  const { tool, element } = make();
+  tool.setOn(true);
+  await settle();
+  const simplify = tool.panel.querySelector('.sam-simplify');
+  const actions = tool.panel.querySelector('.sam-actions');
+  assert.ok(simplify.hidden && actions.hidden, 'nothing clicked: nothing to keep or discard');
+  press(element, 'pointerdown', 100, 50);
+  press(window, 'pointerup', 100, 50);
+  await settle();
+  assert.ok(!simplify.hidden && !actions.hidden, 'a mask: its detail, Accept and Discard');
+  tool.clear();
+  assert.ok(simplify.hidden && actions.hidden, 'discarded: hidden again');
+  tool.setOn(false);
+  tool.close();
+});
