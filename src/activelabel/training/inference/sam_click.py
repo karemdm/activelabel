@@ -420,7 +420,12 @@ def loaded(workspace: Path, model: ClickModel, device: str) -> bool:
 
 
 def preload(
-    runner: TrainingRunner, workspace: Path, model: ClickModel, device: str, fake: bool = False
+    runner: TrainingRunner,
+    workspace: Path,
+    model: ClickModel,
+    device: str,
+    fake: bool = False,
+    wait: float = 0.0,
 ) -> dict[str, bool]:
     """Start loading the decoder as soon as the annotator opens, when its weights are on disk (#3411).
 
@@ -434,6 +439,8 @@ def preload(
         model: the model.
         device: where it runs.
         fake: the test network.
+        wait: how long to wait for the load to end before answering, in seconds (#3496: one long request
+            instead of one every second and a half).
 
     Returns:
         ``{loaded, loading}``: a click is answered without a load already (:func:`loaded`), or the decoder is
@@ -441,7 +448,10 @@ def preload(
     """
     if not (fake or weights_ready(workspace, model)):
         return {"loaded": False, "loading": False}
-    warm(runner, workspace, model, device, fake)
+    decoder = helper(runner, workspace, model, device, fake)
+    decoder.warm()
+    if wait > 0 and not loaded(workspace, model, device):
+        decoder.wait_loaded(wait)
     done = loaded(workspace, model, device)
     return {"loaded": done, "loading": not done}
 

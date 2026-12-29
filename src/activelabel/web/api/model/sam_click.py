@@ -27,6 +27,7 @@ from activelabel.workspace.projects import Project
 
 router = APIRouter(prefix="/api")
 STATE = Depends(get_state)
+WARM_WAIT = 30.0  # the longest wait of a warm request, in seconds
 
 
 class ModelBody(Body):
@@ -39,6 +40,16 @@ class ModelBody(Body):
 
     model: str = sam_click.DEFAULT
     device: str = "auto"
+
+
+class WarmBody(ModelBody):
+    """Body of POST /projects/{id}/sam/warm.
+
+    Attributes:
+        wait: How long the answer may wait for the load to end, in seconds (0 answers at once, #3496).
+    """
+
+    wait: float = Field(0.0, ge=0, le=WARM_WAIT)
 
 
 class PrepareBody(ModelBody):
@@ -149,12 +160,15 @@ def overview(project_id: int, state: AppState = STATE) -> dict[str, Any]:
 
 
 @router.post("/projects/{project_id}/sam/warm")
-def warm(project_id: int, body: ModelBody, state: AppState = STATE) -> dict[str, Any]:
+def warm(project_id: int, body: WarmBody, state: AppState = STATE) -> dict[str, Any]:
     """Start loading the decoder in the background when its weights are on disk (#3411).
+
+    With ``wait`` the answer comes when the load ends or after that many seconds, so the annotator asks a few
+    times instead of every second and a half (#3496).
 
     Args:
         project_id: Id of the project.
-        body: The model and the device.
+        body: The model, the device and how long to wait.
         state: The shared state of the application.
 
     Returns:
@@ -163,7 +177,7 @@ def warm(project_id: int, body: ModelBody, state: AppState = STATE) -> dict[str,
     """
     _segmentation(state, project_id)
     model, device = _model_and_device(state, body)
-    return sam_click.preload(state.runner, state.settings.workspace, model, device)
+    return sam_click.preload(state.runner, state.settings.workspace, model, device, wait=body.wait)
 
 
 @router.post("/projects/{project_id}/sam/prepare")

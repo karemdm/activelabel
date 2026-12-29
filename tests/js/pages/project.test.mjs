@@ -77,7 +77,7 @@ test('a project that does not exist (404) shows the "no longer exists" card', as
 });
 
 /* the project page with a stand-in API: the project answers, everything else is empty */
-async function openSettingsPage(project, sent) {
+async function openSettingsPage(project, sent, posts = []) {
   const page = document.getElementById('project-root');
   if (page) page.id = '';
   const root = document.createElement('div');
@@ -93,6 +93,7 @@ async function openSettingsPage(project, sent) {
   globalThis.fetch = async (url, init = {}) => {
     const method = init.method || 'GET';
     if (method === 'PATCH') sent.push(JSON.parse(init.body));
+    if (method === 'POST') posts.push(String(url));
     const rounds = { runs: [], rounds: [], methods: ['none'], pool: 0, annotated: 0, review: 0, max_count: 1, default_count: 1 };   // the first tab of Annotations reads it
     const body = url === `/api/projects/${project.id}` ? { ...project, counts: {}, steps: {} } : String(url).endsWith('/active-learning') ? rounds : {};
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
@@ -122,6 +123,16 @@ test('diffView counts the label attributes changed only when there are some, in 
   assert.equal(none.querySelector('.stat.attrs'), null);
   assert.equal(none.querySelector('.diff-examples .attrs'), null);
   assert.equal(diffView(3, { images_changed: 1 }).querySelector('.stat.attrs'), null);
+});
+
+test('#3496: a segmentation project starts loading click-to-segment once as it opens; other types do not', async () => {
+  setMessages(KEYPOINT_TEXTS, 'en');
+  for (const [task, expected] of [['segmentation', ['/api/projects/31/sam/warm']], ['detection', []]]) {
+    const posts = [];
+    const { restore } = await openSettingsPage({ id: 31, name: 'Cells', description: '', task, classes: ['cell'] }, [], posts);
+    assert.deepEqual(posts.filter((u) => u.includes('/sam/')), expected, task);
+    restore();
+  }
 });
 
 const ATTRIBUTE_TEXTS = { ...KEYPOINT_TEXTS, 'attr.title': 'Attributes', 'attr.add': 'Add attribute', 'attr.name_of': 'Name of attribute {n}' };

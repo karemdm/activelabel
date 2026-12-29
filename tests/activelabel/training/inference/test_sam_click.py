@@ -164,6 +164,9 @@ def test_the_decoder_loads_when_the_annotator_opens_only_with_its_weights_on_dis
     assert first == {"loaded": False, "loading": True}, "the load runs in the background"
     assert wait_for(lambda: sam_click.loaded(ws, TINY, "cpu")), "#3411: the first click finds it loaded"
     assert sam_click.preload(runner, ws, TINY, "cpu", fake=True) == {"loaded": True, "loading": False}
+    HELPERS.close()
+    waited = sam_click.preload(runner, ws, TINY, "cpu", fake=True, wait=60)
+    assert waited == {"loaded": True, "loading": False}, "#3496: one request waits for the load to end"
     key = (TINY.key, str(sam_click.weights_path(ws, TINY)), "cpu")
     monkeypatch.setitem(HELPERS.helpers, (*key, DECODER), Warm(False))
     monkeypatch.setitem(HELPERS.helpers, (*key, ENCODER), Warm(True))

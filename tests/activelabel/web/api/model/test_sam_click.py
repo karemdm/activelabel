@@ -57,6 +57,9 @@ def test_warm_loads_nothing_without_the_weights(client):
     answer = test_client.post(f"{URL}/warm", json={"device": "cpu"})
     assert answer.status_code == 200 and answer.json() == {"loaded": False, "loading": False} and calls == []
     assert test_client.post(f"{URL}/warm", json={"model": "sam9"}).status_code == 400
+    assert test_client.post(f"{URL}/warm", json={"wait": 5}).json() == {"loaded": False, "loading": False}
+    too_long = test_client.post(f"{URL}/warm", json={"wait": 31})
+    assert too_long.status_code in (400, 422), "#3496: the wait is bounded"
 
 
 class _FailInTurn:

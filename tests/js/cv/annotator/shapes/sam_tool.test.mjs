@@ -6,7 +6,7 @@ const { window } = new JSDOM('<!doctype html><html><body></body></html>');
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, HTMLElement: window.HTMLElement })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
-const { createSamTool } = await import('../../../../../src/activelabel/web/static/js/cv/annotator/shapes/sam_tool.js');
+const { createSamTool, POLL_MS, WARM_WAIT_S } = await import('../../../../../src/activelabel/web/static/js/cv/annotator/shapes/sam_tool.js');
 
 const MASKS = [1, 4, 9].map((n) => ({ mask: { size: [10, 10], counts: [0, n, 100 - n] }, score: n / 10, area: n / 100 }));
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -27,7 +27,7 @@ function make({ ready = true, consent = false, answer = true, labels = [], targe
       if (asked && !given) throw Object.assign(new Error('consent'), { code: 'sam_consent_required', params: { weights_mb: 156, licence: 'Apache-2.0', packages: [] } });
       return { ready: Object.fromEntries(images.map((id) => [id, ready])), job: ready ? {} : { status, job: 'j1' }, ...(loaded === undefined ? {} : { loaded: loaded() }) };
     },
-    ...(warm ? { warm: async () => { calls.push(['warm']); return warm(); } } : {}),
+    ...(warm ? { warm: async (wait) => { calls.push(['warm', wait]); return warm(); } } : {}),
     decode: async (image, prompt) => { calls.push(['decode', image, structuredClone(prompt)]); return { candidates: MASKS, best: 2 }; },
     outline: async (mask, simplify) => { calls.push(['outline', mask, simplify]); return { objects: [{ polygons: [[[0, 0], [0.1, 0], [0.1, 0.1]]], holes: [] }] }; },
     close: async () => { calls.push(['close']); },
@@ -238,7 +238,7 @@ test('#3411: the decoder loads when the annotator opens; the S button and the pa
   let ready = false;
   const { tool, calls, busy } = make({ warm: () => ({ loaded: ready, loading: !ready }), loaded: () => ready });
   await settle();
-  assert.deepEqual(calls[0], ['warm'], 'asked before the tool is picked');
+  assert.deepEqual(calls[0], ['warm', WARM_WAIT_S], 'asked before the tool is picked, waiting on the server (#3496)');
   assert.deepEqual(busy, [true]);
   tool.setOn(true);
   await settle();
@@ -248,6 +248,24 @@ test('#3411: the decoder loads when the annotator opens; the S button and the pa
   assert.equal(tool.state.loaded, true);
   assert.equal(busy.at(-1), false, 'the S button stops saying it loads');
   assert.equal(tool.panel.querySelector('.sam-status').textContent, 'shapes.sam_hint');
+  tool.setOn(false);
+  tool.close();
+});
+
+test('#3496: the load is asked about with a long wait, and a prepared image is not polled meanwhile', async () => {
+  let ready = false;
+  const { tool, calls } = make({ warm: () => ({ loaded: ready, loading: !ready }), loaded: () => ready });
+  await settle();
+  tool.setOn(true);
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  const prepares = calls.filter((c) => c[0] === 'prepare').length;
+  await new Promise((resolve) => setTimeout(resolve, POLL_MS + 200));
+  assert.equal(calls.filter((c) => c[0] === 'prepare').length, prepares, 'no prepare poll while the warm question runs');
+  const waits = calls.filter((c) => c[0] === 'warm');
+  assert.ok(waits.length && waits.every((c) => c[1] === WARM_WAIT_S), 'each question may wait on the server');
+  ready = true;
+  await new Promise((resolve) => setTimeout(resolve, POLL_MS + 200));
+  assert.equal(tool.state.loaded, true);
   tool.setOn(false);
   tool.close();
 });
