@@ -237,4 +237,7 @@ test('#2784: an old version that only has unlabelled_left_out says "without anno
   assert.equal(warnText(old[0], [], true), '3 images without annotation or objects left out');
   const now = shownWarnings({ ...base, warnings: [{ code: 'unlabelled_left_out', images: 3 }, { code: 'background_left_out', images: 2 }] });
   assert.deepEqual(now.map((w) => w.code), ['unlabelled_left_out', 'background_left_out']);   // both are said apart: nothing is mixed
+  const split = shownWarnings({ ...base, warnings: [{ code: 'unlabelled_left_out', images: 3, split: true }] });   // the server read the split from the project (#3476)
+  assert.deepEqual(split.map((w) => w.code), ['unlabelled_left_out']);
+  assert.equal(warnText(split[0], [], false), '3 images of the chosen tasks are not annotated yet and stay out.');
 });

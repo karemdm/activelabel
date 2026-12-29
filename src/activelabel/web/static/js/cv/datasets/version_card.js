@@ -501,7 +501,7 @@ const OWN_ALERTS = ['video_parts_shared', 'split_leaks', 'split_group_leaks'];
  * The warnings of a version, without the ones that have their own panel (a video shared between parts, leaks).
  * A version made before the background images had their own warning says `unlabelled_left_out` for the images
  * without annotation and the ones without objects together: with no `background_left_out` beside it, it is worded
- * for both (#2784).
+ * for both (#2784), unless the server already read the split from the project (`split`, #3476).
  * @param {{warnings?: any[], options?: any, [field: string]: any}} v The version.
  * @param {boolean} [analysed] Whether the curation measured the project's images.
  * @returns {any[]} The warnings.
@@ -512,7 +512,7 @@ export function shownWarnings(v, analysed = false) {
   const oldLeftOut = !(v.warnings || []).some((w) => w.code === 'background_left_out');
   return cleanWarnings(v.warnings, items)
     .filter((w) => !OWN_ALERTS.includes(w.code) && !(analysed && w.code === 'no_curation'))
-    .map((w) => (oldLeftOut && w.code === 'unlabelled_left_out' ? { ...w, code: 'unlabelled_or_empty_left_out' } : w));
+    .map((w) => (oldLeftOut && w.code === 'unlabelled_left_out' && !w.split ? { ...w, code: 'unlabelled_or_empty_left_out' } : w));
 }
 
 /**
