@@ -16,7 +16,7 @@ import { scopeLabel, selectAll, selectSuggested, selectionLine } from '../explor
 import { labelCheckBlock } from './label_check.js';
 import { GROUPS_PAGE, drawGroups } from './curation_groups.js';
 import { analyzed, excludedCount, flaggedCount } from './curation_summary.js';
-import { curationFromSearch, curationToUrl } from './curation_address.js';
+import { ANY, curationFromSearch, curationToUrl } from './curation_address.js';
 import { scopeBar, withTask } from './curation_scope.js';
 import { tagFilter } from './curation_tag.js';
 import { exclude, excludeSuggested, keep, openFiftyOne, pullExclusions, remove, restore, unkeep } from './curation_actions.js';
@@ -31,7 +31,6 @@ import { nextStep } from '../../shell/widgets.js';
 import { can, targetsOf } from '../../shell/capabilities.js';
 import { keepEven } from '../../shell/even.js';
 
-const ANY = '*'; // the quick filter "only with issues": the server filter issue=any
 
 /** How long the page may keep growing above the tabs after the step opens, before they are brought into view again. */
 const SETTLE_MS = 600;

@@ -43,6 +43,17 @@ test('exclude asks first, then sends the selected images with the problem as the
   assert.equal(after, 1);
 });
 
+test('#3637: excluding with the filter "only with issues" saves the reason "manual", never the internal "*"', async () => {
+  const state = { projectId: 4, issue: '*', grid: { selected: new Set(['a']) }, after: async () => {}, panel: { showExcluded() {} } };
+  const calls = await withFetch({ changed: 1, ids: ['a'] }, async () => {
+    const run = exclude(state);
+    const dlg = document.querySelector('dialog');
+    if (dlg) dlg.close('ok');
+    await run;
+  });
+  assert.equal(calls[0][1].reason, 'manual');
+});
+
 test('restore sends the selected images of the Excluded tab', async () => {
   let after = 0;
   const state = { projectId: 4, issue: '', grid: { selected: new Set(['c']) }, after: async () => { after += 1; } };

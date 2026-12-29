@@ -11,7 +11,7 @@ import { ISSUES } from '../common/names.js';
 const KEYS = ['problem', 'low', 'view', 'scope', 'tag'];
 
 /** The quick filter "only with issues" in the step's state (the server filter `issue=any`), and its name in the address. */
-const ANY = '*';
+export const ANY = '*';
 const ANY_NAME = 'any';
 /** Every image, said on purpose (not the step's first look, which opens on the problems when there are any). */
 const NONE_NAME = 'none';
