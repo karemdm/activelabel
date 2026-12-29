@@ -394,8 +394,14 @@ function buildGrid(grid) {
   grid.page = 0;
   grid.anchor = null; // the card marked last on this page: Shift+click marks from there (#863)
   grid.shiftNext = false; // the click that changes a checkbox was made with Shift
-  /* the arrow keys move between the cards; space marks the card in focus, Enter opens it */
+  /* the arrow keys move between the cards; space marks the card in focus, Enter opens it; Ctrl+A marks the page, and
+     every image of the filter when the page is already marked (#3569) */
   grid.list.addEventListener('keydown', (e) => {
+    if (grid.selectable && (e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'a' && !typing(e.target)) {
+      e.preventDefault();
+      selectPageOrAll(grid);
+      return;
+    }
     const target = /** @type {HTMLElement} */ (e.target);
     const button = target && target.closest ? target.closest('.thumb-btn') : null;
     if (!button) return;
@@ -691,6 +697,34 @@ async function allIds(grid) {
   params.set('ids_only', 'true');
   const data = await api('GET', `/projects/${grid.projectId}/images?${params}`);
   return mine === grid.token ? (data.ids || []) : null;
+}
+/**
+ * Whether a key goes to a field where text is typed (the value of a card): Ctrl+A there selects the text.
+ * @param {EventTarget|null} target Where the key was pressed.
+ * @returns {boolean} True in a text field.
+ */
+function typing(target) {
+  const node = /** @type {HTMLElement|null} */ (target);
+  if (!node || !node.tagName) return false;
+  if (node.tagName === 'TEXTAREA' || node.isContentEditable) return true;
+  return node.tagName === 'INPUT' && !['checkbox', 'radio', 'button'].includes(/** @type {HTMLInputElement} */ (node).type);
+}
+/**
+ * Ctrl+A: marks the images of the page (the ones already marked stay), or every image of the filter when the whole
+ * page is marked already.
+ * @param {ImageGrid} grid
+ * @returns {Promise<void>} Once the images are marked.
+ */
+export async function selectPageOrAll(grid) {
+  const page = grid.items.map((img) => img.id);
+  if (page.some((id) => !grid.selected.has(id))) {
+    setSelected(grid, [...new Set([...grid.selected, ...page])]);
+    return;
+  }
+  try {
+    const ids = await allIds(grid);
+    if (ids) setSelected(grid, ids);
+  } catch (err) { toastError(err); }
 }
 /**
  * Marks exactly these images.

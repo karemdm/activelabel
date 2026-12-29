@@ -577,6 +577,7 @@ test('#853: selecting images shows the bar; Select all asks for the ids of the f
     tick(panel.node.querySelectorAll('.thumb-check input')[0]);
     assert.equal(bar.hidden, false);
     assert.equal(bar.querySelector('.sel-count').textContent, '1 selected');
+    bar.querySelector('#gallery-more').click();
     bar.querySelector('#gallery-select-all').click();
     await settle();
     assert.ok(seen.some(([, url]) => url.includes('ids_only=true')));
@@ -600,7 +601,7 @@ test('#853, #1397, #1735: Exclude on the selection asks, posts the ids with the 
     const boxes = panel.node.querySelectorAll('.thumb-check input');
     tick(boxes[0]);
     tick(boxes[2]);
-    assert.equal(panel.node.querySelector('#gallery-selection .sel-menu'), null, 'one action is a button, not a menu (#1635)');
+    panel.node.querySelector('#gallery-selection #gallery-more').click();   // Select all and Exclude (#3569)
     panel.node.querySelector('#gallery-selection #gallery-exclude').click();
     await settle();
     const dlg = document.querySelector('dialog:has([data-act="confirm-exclude"])');

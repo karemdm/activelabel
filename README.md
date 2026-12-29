@@ -142,7 +142,8 @@ project is its *type*.)
    many images it has). The labels show over the
    thumbnails in the colour of their class (*Annotations* turns them off), a slider sets the thumbnail size, and
    the images sort by project order, oldest first, name or most objects. Selected images (Shift+click for a
-   range, space on the card in focus) get a bar with *Select all*, *Edit in FiftyOne* and *Exclude selected*.
+   range, space on the card in focus, Ctrl+A for the page and again for the whole filter) get a one-line bar with
+   their class, *Open in annotator* and, in its *…* menu, *Select all*, *Edit in FiftyOne* and *Exclude selected*.
    *Tasks and jobs* (*Tasks e jobs*) lists the tasks (one upload, or one video, is one task) split
    into jobs of a chosen size, as in CVAT; *New task* takes files, a folder, a .zip or a video. In a
    classification project, images in class folders (a folder or .zip with one sub-folder per class) can
