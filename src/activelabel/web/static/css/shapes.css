@@ -39,6 +39,12 @@
 @media (prefers-reduced-motion: reduce) { .shape-tool.is-loading::before { animation: none; border-color: var(--accent); opacity: 0.5; } }
 .shape-tool-key { position: absolute; right: 2px; bottom: 1px; font-size: 10px; font-weight: 600; line-height: 1; color: var(--text-tertiary); }
 .shape-tool[aria-pressed="true"] .shape-tool-key { color: var(--accent-text); }
+/* a low window (1024 × 614 and the like): smaller tools without the key letter, so the eight of segmentation fit without scrolling (#3600), as in Continuous Learning */
+@media (max-height: 720px) {
+  .shape-tools { gap: 1px; }
+  .shape-tool, .shape-tools > .rail-btn { width: 30px; height: 30px; }
+  .shape-tool-key { display: none; }
+}
 
 /* phone: the shapes are read only, so there are no tools */
 @media (max-width: 767px) {
