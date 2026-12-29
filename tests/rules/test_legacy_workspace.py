@@ -39,6 +39,14 @@ DERIVED = [
     "projects/*/thumbs/*",
     "training",
     "training/env.json",
+    # saved so that the next start reads them instead of making them again; each is rebuilt from the files it
+    # was made from: the list of projects (#3242), the digest of a version (#3140), its leak check
+    "projects/index.json",
+    "projects/overviews.json",
+    "projects/*/datasets/digest",
+    "projects/*/datasets/digest/*",
+    "projects/*/datasets/leaks",
+    "projects/*/datasets/leaks/*",
     # the server log (activelabel.core.server_log) is written by every start: it is not data of the workspace
     "logs",
     "logs/activelabel.log*",

@@ -12,6 +12,7 @@ from contextlib import contextmanager
 from functools import partial, partialmethod
 from typing import Any
 
+from activelabel.core.errors import CodedError
 from activelabel.core.optional import ActiveFields, SidebarGroupDocument, fo, fo_service
 from activelabel.fiftyone_bridge import plugin as fiftyone_plugin
 from activelabel.fiftyone_bridge.datasets import log
@@ -186,25 +187,11 @@ def show_sample(sample_id: str) -> bool:
     return True
 
 
-class AppError(OSError):
+class AppError(CodedError, OSError):
     """A failure to start the FiftyOne App, with a code and values the interface translates.
 
-    Attributes:
-        code: stable identifier of the failure.
-        params: values the translated text needs.
+    An ``OSError`` too, for the code that handles a failing start of the App in general.
     """
-
-    def __init__(self, code: str, message: str, /, **params: Any) -> None:
-        """Build the error.
-
-        Args:
-            code: stable identifier, e.g. ``fiftyone_no_free_port``.
-            message: English text for the API and the logs.
-            **params: values the translated text needs.
-        """
-        super().__init__(message)
-        self.code = code
-        self.params = params
 
 
 class AppTimeout(AppError):

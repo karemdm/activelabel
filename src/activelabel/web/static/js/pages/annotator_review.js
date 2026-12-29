@@ -517,7 +517,7 @@ async function decide(a, kind, { places, label = null } = {}) {
  */
 function showEnd(a, on) {
   a.end.hidden = !on;
-  if (on) a.meta.replaceChildren();
+  if (on) fill(a.meta);
   else if (a.items[a.at]) showImageName(a.meta, a.items[a.at]);
 }
 
@@ -613,7 +613,7 @@ async function reloadQueue(a, scope) {
   a.top.setScope(scope);
   refreshUnsent(a);
   refreshFacets(a);
-  if (!a.items.length) { a.loads += 1; a.bar.setLoaded(0, 0); a.labels = []; a.canvas.clear(); a.meta.replaceChildren(); draw(a); drawQueue(a); a.end.hidden = false; return; }   // no image left: its name goes too (#3144)
+  if (!a.items.length) { a.loads += 1; a.bar.setLoaded(0, 0); a.labels = []; a.canvas.clear(); fill(a.meta); draw(a); drawQueue(a); a.end.hidden = false; return; }   // no image left: its name goes too (#3144)
   loadRest(a);
   await go(a, 0);
 }
