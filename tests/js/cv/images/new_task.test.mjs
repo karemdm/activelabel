@@ -45,6 +45,24 @@ test('the dialog opens empty, with the name hint the page gives, and Create is o
   } finally { clean(); }
 });
 
+test('#3699: on the Video tab "Add images" reads "Add video" and the name hint is the one the video gives the task', () => {
+  const { dialog } = makeDialog();
+  try {
+    dialog.setNamePlaceholder('Task 4');
+    dialog.open(undefined, 'images.add');
+    const heading = document.querySelector('.new-task-dialog h2');
+    assert.equal(heading.textContent, 'images.add');
+    document.getElementById('nt-mode-video').click();
+    assert.equal(heading.textContent, 'video.add');
+    assert.equal(document.getElementById('task-name').placeholder, 'Task 4', 'no video yet: the hint stays');
+    document.getElementById('nt-mode-images').click();
+    assert.equal(heading.textContent, 'images.add');
+    dialog.open(undefined, 'tasks.new_title');
+    document.getElementById('nt-mode-video').click();
+    assert.equal(heading.textContent, 'tasks.new_title', 'a neutral title stays');
+  } finally { clean(); }
+});
+
 test('the files waiting say their name and size (#2291)', () => {
   const { dialog } = makeDialog();
   try {

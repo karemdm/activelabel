@@ -3,7 +3,7 @@
 import { checkClassFolders, classFoldersCard, mayHaveClassFolders } from './class_folders.js';
 import { CHUNK, JOB_SIZE_MAX, SKIP_FILES, jobSizeProblem } from '../common/names.js';
 import { dropEntries, emptyReport, mergeReport, reportCard } from './upload_report.js';
-import { POLL_LOST, buildVideoForm, createFromVideo, discardVideo, loadSavedVideos, resetVideo } from './new_task_video.js';
+import { POLL_LOST, buildVideoForm, createFromVideo, discardVideo, loadSavedVideos, resetVideo, showNamePlaceholder } from './new_task_video.js';
 import { api, apiUpload } from '../../shell/api.js';
 import { durationText } from '../../shell/duration.js';
 import { guardDialog, requestClose } from '../../shell/dialogs.js';
@@ -37,6 +37,8 @@ import { can } from '../../shell/capabilities.js';
  * @property {HTMLElement} classBox The folder names as classes.
  * @property {HTMLElement} drop The drop zone of the files.
  * @property {HTMLInputElement} nameInput The name of the task.
+ * @property {string} defaultName The name a task made from images gets when the field is left empty (its placeholder).
+ * @property {string} titleKey The key of the title the button that opened the dialog named.
  * @property {HTMLElement} nameLimit The note that says how many characters the name takes.
  * @property {HTMLElement} nameError The message of a bad name.
  * @property {HTMLInputElement} jobSizeInput The images per job.
@@ -99,7 +101,7 @@ export function newTaskDialog(page, { onTasksChanged, onClassesApplied }) {
   return {
     nodes: [dialog.newDlg, dialog.fileInput, dialog.folderInput],
     open: (entries, title = 'tasks.new_title') => openNewTask(dialog, entries, title),
-    setNamePlaceholder: (text) => { dialog.nameInput.placeholder = text; },
+    setNamePlaceholder: (text) => { dialog.defaultName = text; showNamePlaceholder(dialog); },
   };
 }
 
@@ -415,6 +417,8 @@ function showNameError(dialog, message) {
 function setMode(dialog, m) {
   if (dialog.uploading || dialog.vid.busy) return;
   dialog.mode = m;
+  showTitle(dialog);
+  showNamePlaceholder(dialog);
   for (const k of Object.keys(dialog.modeBtns)) {
     dialog.modeBtns[k].classList.toggle('active', k === m);
     dialog.modeBtns[k].setAttribute('aria-pressed', k === m ? 'true' : 'false');
@@ -470,14 +474,24 @@ function drawStaged(dialog) {
       el('button', { type: 'button', class: 'btn', onclick: () => { dialog.staged = null; drawStaged(dialog); } }, t('images.change_files'))));
 }
 /**
+ * Writes the title of the dialog: the name of the button that opened it, "Add video" on the Video tab of "Add images"
+ * (the title said "Add images" over a video, #3699).
+ * @param {NewTaskDialog} dialog
+ */
+function showTitle(dialog) {
+  const key = dialog.mode === 'video' && dialog.titleKey === 'images.add' ? 'video.add' : dialog.titleKey;
+  dialog.heading.textContent = t(key);
+  dialog.newDlg.setAttribute('aria-label', t(key));
+}
+/**
  * Opens the dialog, with the files already chosen or without.
  * @param {NewTaskDialog} dialog
  * @param {Array<{file: File, name: string}>|undefined} entries The files already chosen.
  * @param {string} title The key of the title, named as the button that opened it.
  */
 function openNewTask(dialog, entries, title) {
-  dialog.heading.textContent = t(title);   // named as the button that opened it: "Add images" or "New task" (#1686)
-  dialog.newDlg.setAttribute('aria-label', t(title));
+  dialog.titleKey = title;   // named as the button that opened it: "Add images" or "New task" (#1686)
+  showTitle(dialog);
   if (!dialog.uploading && !(dialog.vid.jobId && dialog.poller.running)) {
     resetVideo(dialog);
     if (entries && entries.length) setMode(dialog, 'images');

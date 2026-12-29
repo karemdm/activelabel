@@ -307,6 +307,7 @@ function tabsView(steps, key, label, tabs, initial, groups = null) {
   const named = hashStep === bar.key && hashTab !== ''; // an address with a tab: that one, or the first when it is unknown
   const start = named ? (bar.parts.has(hashTab) ? hashTab : bar.tabs[0].id) : bar.parts.has(saved) ? saved : (typeof initial === 'function' ? initial() : initial) || bar.tabs[0].id;
   select(bar, start);
+  if (named && !bar.parts.has(hashTab)) history.replaceState(null, '', `#${bar.key}/${start}`);   // an unknown tab: the address says the tab shown (#3699)
   bar.view = {
     node: el('div', { class: 'tabs-view' }, el('div', { class: 'step-tabs-row' }, list, bar.actions), ...panes),
     select: (id, focus, address) => select(bar, id, focus, address),

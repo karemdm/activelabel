@@ -7,13 +7,13 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { POLL_LOST, buildVideoForm, discardVideo, formProblems, loadSavedVideos, resetVideo } = await import('../../../../src/activelabel/web/static/js/cv/images/new_task_video.js');
+const { POLL_LOST, buildVideoForm, discardVideo, formProblems, loadSavedVideos, resetVideo, showNamePlaceholder } = await import('../../../../src/activelabel/web/static/js/cv/images/new_task_video.js');
 
 /** The part of the dialog the Video tab needs, with the redraws of the Create button counted. */
 function makeDialog() {
   const dialog = {
     projectId: 2, videoBox: document.createElement('div'), modeTabs: document.createElement('div'),
-    fieldsBox: document.createElement('div'), synced: 0,
+    fieldsBox: document.createElement('div'), nameInput: document.createElement('input'), mode: 'video', defaultName: 'Task 3', synced: 0,
   };
   dialog.syncCreate = () => { dialog.synced += 1; };
   buildVideoForm(dialog);
@@ -41,6 +41,21 @@ test('resetVideo goes back to the drop zone and shows the form fields', () => {
   assert.equal(dialog.vDrop.hidden, false);
   assert.equal(dialog.vid.busy, false);
   assert.ok(dialog.synced > 0);
+});
+
+test('#3699: the name hint is the name the video gives the task, and "Task N" without a video or on the Images tab', () => {
+  const dialog = makeDialog();
+  showNamePlaceholder(dialog);
+  assert.equal(dialog.nameInput.placeholder, 'Task 3');
+  dialog.vid.video = { name: 'rua.mp4' };
+  showNamePlaceholder(dialog);
+  assert.equal(dialog.nameInput.placeholder, 'rua');
+  dialog.vid.video = { name: 'my.street.walk.mov' };
+  showNamePlaceholder(dialog);
+  assert.equal(dialog.nameInput.placeholder, 'my.street.walk');
+  dialog.mode = 'images';
+  showNamePlaceholder(dialog);
+  assert.equal(dialog.nameInput.placeholder, 'Task 3');
 });
 
 test('discardVideo without a video only clears the choice', async () => {
