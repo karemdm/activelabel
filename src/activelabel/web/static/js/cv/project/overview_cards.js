@@ -246,17 +246,27 @@ export function versionParts(v) {
 }
 
 /**
- * One version: its number, its images and its split as a bar (the parts and their images in words for a reader).
- * @param {any} v The version (`version`, `sizes`).
+ * The images a version left out (not annotated, without objects, to review, new since its base): the warnings of the
+ * version that end in `_left_out` (#3651).
+ * @param {any} v The version (`warnings`).
+ * @returns {number} How many images.
+ */
+export const leftOutImages = (v) => (v.warnings || []).filter((w) => String(w.code).endsWith('_left_out')).reduce((sum, w) => sum + (Number(w.images) || 0), 0);
+
+/**
+ * One version: its number, its images (and those it left out, so the count is not read as the whole project) and its
+ * split as a bar (the parts and their images in words for a reader).
+ * @param {any} v The version (`version`, `sizes`, `warnings`).
  * @returns {HTMLElement} The row.
  */
 function versionRow(v) {
   const parts = versionParts(v);
   const total = parts.reduce((sum, p) => sum + p.n, 0);
   const label = parts.map((p) => `${p.label} ${num(p.n)}`).join(', ');
+  const out = leftOutImages(v);
   return el('li', null,
     el('span', { class: 'ov-key' }, `v${v.version}`),
-    el('span', { class: 'ov-sub' }, tn('ovc.images', total)),
+    el('span', { class: 'ov-sub' }, tn('ovc.images', total), out ? ` · ${tn('ovc.left_out', out)}` : null),
     el('span', { class: 'ds-bar ov-split', role: 'img', 'aria-label': label },
       ...parts.filter((p) => p.n > 0).map((p) => el('span', { class: `ds-seg ds-${p.cls}`, style: `flex-grow:${p.n}`, title: `${p.label}: ${num(p.n)}` }))));
 }

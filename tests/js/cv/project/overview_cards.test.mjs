@@ -8,14 +8,14 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { CARD_ROWS, activityCard, classBars, curationCard, curvePoints, healthCard, healthStats, modelsCard, shownRun, sparkline, targetValues, trainingCard, versionParts, versionsCard } = await import('../../../../src/activelabel/web/static/js/cv/project/overview_cards.js');
+const { CARD_ROWS, activityCard, classBars, curationCard, curvePoints, healthCard, healthStats, modelsCard, shownRun, sparkline, targetValues, trainingCard, leftOutImages, versionParts, versionsCard } = await import('../../../../src/activelabel/web/static/js/cv/project/overview_cards.js');
 
 setMessages({
   'ovc.health': 'Data health', 'ovc.open_images': 'Open images', 'ovc.health_none': 'No active images yet.',
   'ovc.annotated': 'Annotated images', 'ovc.without_other': '{n} not annotated', 'ovc.without_one': '{n} not annotated', 'ovc.coverage': 'Coverage',
   'ovc.to_review_one': '{n} to review', 'ovc.to_review_other': '{n} to review', 'ovc.empty_other': '{n} without objects, counted as annotated', 'ovc.empty_one': '{n} without objects, counted as annotated', 'ovc.classes': 'Classes', 'ovc.with_images_other': '{n} with images',
   'ovc.objects': 'Objects', 'ovc.per_image': '{n} per annotated image', 'ovc.rarest': 'Rarest class', 'ovc.rarest_tied': 'Rarest classes', 'ovc.each': 'each',
-  'ovc.objects_other': '{n} objects', 'ovc.images_other': '{n} images', 'ovc.by_class_objects': 'Objects per class',
+  'ovc.objects_other': '{n} objects', 'ovc.images_other': '{n} images', 'ovc.left_out_other': '{n} left out', 'ovc.by_class_objects': 'Objects per class',
   'ovc.by_class_images': 'Images per class', 'ovc.more_classes_one': '{n} more class in Curation', 'ovc.more_classes_other': '{n} more classes in Curation',
   'ovc.no_issues': 'No problems', 'ovc.analyzed': 'Analyzed images', 'ovc.clean': 'Without problems', 'ovc.excluded_other': '{n} excluded', 'ovc.excluded_one': '{n} excluded', 'ovc.review': 'Review', 'ovc.curation_none': 'Not analyzed yet.',
   'ovc.curation_clean': 'No problem found.', 'status.issues_other': '{n} images with problems', 'step.curation': 'Curation',
@@ -153,6 +153,16 @@ test('#861: the versions card lists the newest versions with their split, and sa
   assert.deepEqual([...card.querySelectorAll('.ov-legend li')].map((li) => li.textContent), ['Train', 'Validation', 'Test']);
   card.querySelector('[data-step="datasets"]').click();
   assert.deepEqual(opened, ['datasets']);
+});
+
+test('#3651: a version row says how many images the version left out, so its count is not read as the whole project', () => {
+  const v = { version: 1, sizes: { train: 14, val: 4, test: 3 }, warnings: [{ code: 'background_left_out', images: 19 }, { code: 'unlabelled_left_out', images: 2 }, { code: 'few_images', part: 'val', images: 4 }] };
+  assert.equal(leftOutImages(v), 21);
+  assert.equal(leftOutImages({}), 0);
+  const card = versionsCard([v], { active: 42 }, () => {});
+  assert.equal(card.querySelector('.ov-rows .ov-sub').textContent, '21 images · 21 left out');
+  const whole = versionsCard([{ version: 2, sizes: { train: 6, val: 2, test: 2 }, warnings: [] }], { active: 10 }, () => {});
+  assert.equal(whole.querySelector('.ov-rows .ov-sub').textContent, '10 images', 'nothing left out: nothing said');
 });
 
 test('#861: the models card puts the current model first, with its kind and metric', () => {
