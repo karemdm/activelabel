@@ -796,7 +796,7 @@ ActiveLabel. Os detalhes estão no [log do servidor](#onde-fica-o-log-e-como-rel
 *Causa:* no primeiro uso o ActiveLabel inicia o banco do FiftyOne (um `mongod`) e tenta uma segunda vez quando ele
 não sobe. O mais comum é um `mongod` antigo, deixado por um ActiveLabel fechado à força, ainda usando a pasta do banco:
 a mensagem traz o número do processo e a pasta. Quando o servidor termina normalmente (Ctrl+C), o `mongod` que ele
-iniciou termina junto. *Solução:* encerre o processo indicado na mensagem (Gerenciador de Tarefas, ou `kill`) ou
+iniciou termina junto. *Solução:* encerre o processo indicado na mensagem (`taskkill` no Windows, ou `kill`) ou
 reinicie o computador e tente de novo; não é preciso reiniciar o servidor. Sem processo indicado, reinicie o
 ActiveLabel e veja o log do servidor e o log do banco (`mongo.log`, caminho na mensagem).
 
