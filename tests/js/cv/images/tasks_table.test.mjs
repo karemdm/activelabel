@@ -210,6 +210,15 @@ test('tasksTable: a task cut off midway and the excluded images say so on the ro
   assert.equal(rowOf(table).querySelectorAll('td')[1].textContent, '10 / 12');
 });
 
+test('#3464: a task whose every image left reads as one fact, with no jobs or progress of nothing', () => {
+  const { env } = envOf();
+  const gone = task({ images: 5, active: 0, annotated: 0 });
+  const cells = [...rowOf(tasksTable([gone], env)).querySelectorAll('td')].map((td) => td.textContent);
+  assert.equal(cells[1], '05 excluded');   // the 0, and under it "5 excluded"
+  assert.equal(cells[2], '—');
+  assert.equal(cells[3], '—');
+});
+
 test('#1420: with canAnnotate, a task row and each job row have "Annotate here" opening that queue', () => {
   const { env } = envOf({ canAnnotate: () => true });
   env.expanded.add(4);

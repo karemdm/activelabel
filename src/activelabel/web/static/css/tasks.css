@@ -75,6 +75,8 @@ table.dt tr.dt-sub td:first-child { max-width: 28rem; }
 .job-name-cell { padding-left: calc(var(--control-h-sm) + var(--space-1)); }
 .job-row { display: inline-flex; flex: none; align-items: baseline; gap: var(--space-2); padding: 0.15rem var(--space-2); border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; color: var(--text-primary); font: inherit; text-align: left; cursor: pointer; }
 .job-excluded { font-size: var(--text-xs); }
+/* a task whose images all left: the 0 and, under it, how many are excluded (#3464) */
+.task-images-gone { display: inline-flex; flex-direction: column; align-items: flex-end; line-height: 1.25; }
 .job-excluded, .job-who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }   /* the number and range of the job and its state never shrink: who works on it gives way first, cut with an ellipsis and in full in its tooltip (#3012) */
 .job-row:hover { background: var(--bg-hover); }
 .job-row.is-filtered { background: var(--accent-soft); border-color: var(--accent); }
