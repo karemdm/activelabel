@@ -177,3 +177,39 @@ def test_preannotate_can_stop_after_queueing(monkeypatch, capsys):
     seen = fake_server(monkeypatch, [])
     assert cli.main(["preannotate", "4", "--model", "2", "--no-wait", "--scope", "unreviewed"]) == 0
     assert [call[0] for call in seen if call[0] == "POST"] == ["POST"] and "queued" in capsys.readouterr().out
+
+
+def test_train_queues_a_run_with_the_chosen_parameters_and_follows_it(monkeypatch, capsys):
+    seen: list[tuple[str, str, dict]] = []
+    reads = iter(
+        [{"status": "running", "epoch": 2, "epochs": 5}, {"status": "done", "epoch": 5, "epochs": 5}]
+    )
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content) if request.content else {}
+        seen.append((request.method, request.url.path, body))
+        if request.url.path == "/api/projects":
+            return httpx.Response(200, json=[{"id": 4, "name": "Flowers"}])
+        if request.url.path == "/api/projects/4/datasets":
+            return httpx.Response(200, json={"versions": [{"version": 3}], "total": 3})
+        if request.method == "POST":
+            return httpx.Response(200, json={"number": 9, "status": "queued"})
+        return httpx.Response(200, json={"number": 9, **next(reads)})
+
+    http = httpx.Client(base_url="http://fake", transport=httpx.MockTransport(handle))
+    monkeypatch.setattr(batch_client, "POLL_SECONDS", 0)
+    monkeypatch.setattr(BatchClient, "connect", classmethod(lambda cls, url, token=None: cls(http)))
+    args = ["train", "Flowers", "latest", "--model", "resnet18", "--param", "epochs=5", "--param", "lr=0.01"]
+    assert cli.main([*args, "--start", "finetune"]) == 0
+    post = next(call for call in seen if call[0] == "POST")
+    assert post[1] == "/api/projects/4/runs"
+    expected = {"dataset": 3, "model": "resnet18", "start": "finetune", "params": {"epochs": 5, "lr": 0.01}}
+    assert post[2] == {**expected, "device": "auto"}
+    out, err = capsys.readouterr()
+    assert "#9 done" in out and "running 2/5" in err
+
+
+def test_a_parameter_without_a_value_is_refused_by_the_parser(capsys):
+    with pytest.raises(SystemExit):
+        cli.main(["train", "1", "1", "--model", "resnet18", "--param", "epochs"])
+    assert "write name=value" in capsys.readouterr().err

@@ -196,6 +196,27 @@ class BatchClient:
 
         return self.follow(read, say, poll)
 
+    def wait_run(
+        self, project: int, number: int, say: Callable[[str], None] | None = None, poll: float | None = None
+    ) -> dict[str, Any]:
+        """Wait until a training run ends.
+
+        Args:
+            project: The id of the project.
+            number: The number of the run.
+            say: Called with a line when the run's progress changes (default: standard error).
+            poll: Seconds between two readings of the run (default: :data:`POLL_SECONDS`).
+
+        Returns:
+            The finished run (``status`` ``done``, ``failed`` or ``cancelled``).
+        """
+
+        def read() -> dict[str, Any]:
+            run = self.call("GET", f"/projects/{project}/runs/{number}")
+            return {**run, "done": run.get("epoch"), "total": run.get("epochs")}
+
+        return self.follow(read, say, poll)
+
     @staticmethod
     def follow(
         read: Callable[[], dict[str, Any]],

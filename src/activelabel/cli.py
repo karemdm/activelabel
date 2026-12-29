@@ -1,4 +1,4 @@
-"""Command line: ``activelabel serve`` and the batch commands (``import``, ``export``, ``preannotate``)."""
+"""Command line: ``activelabel serve`` and the batch commands (import, export, preannotate, train)."""
 
 from __future__ import annotations
 
@@ -112,6 +112,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     batch.add_import(sub)
     batch.add_export(sub)
     batch.add_preannotate(sub)
+    batch.add_train(sub)
     args = parser.parse_args(argv)
     if args.command != "serve":
         return batch.run(args)

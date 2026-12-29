@@ -216,6 +216,87 @@ def run_preannotate(args: argparse.Namespace) -> int:
     return report(run, args)
 
 
+def _param(text: str) -> tuple[str, Any]:
+    """One ``--param name=value`` of ``train``.
+
+    Args:
+        text: ``name=value``; the value is read as JSON (``5``, ``0.01``, ``true``), else it is text.
+
+    Returns:
+        The name and the value.
+
+    Raises:
+        argparse.ArgumentTypeError: The text has no ``=``.
+    """
+    name, found, value = text.partition("=")
+    if not name or not found:
+        raise argparse.ArgumentTypeError(f"{text!r}: write name=value")
+    try:
+        return name, json.loads(value)
+    except ValueError:
+        return name, value
+
+
+def add_train(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    """Add ``activelabel train``.
+
+    Args:
+        sub: The subcommands of the program.
+    """
+    parser = sub.add_parser(
+        "train",
+        help="Train a model on a dataset version",
+        description="Queue a training run on a dataset version and wait for it. The model is saved from the "
+        "interface, as for a run started there.",
+    )
+    parser.add_argument("project", help="The number or the exact name of the project.")
+    parser.add_argument("version", help="The number of the dataset version, or latest.")
+    parser.add_argument(
+        "--model", required=True, help="The catalog id of the network (as in the new-run dialog)."
+    )
+    parser.add_argument(
+        "--start",
+        choices=("transfer", "finetune", "scratch"),
+        default="transfer",
+        help="Where the weights start from.",
+    )
+    parser.add_argument(
+        "--param",
+        action="append",
+        default=[],
+        type=_param,
+        metavar="NAME=VALUE",
+        help="A hyperparameter, such as epochs=30 or lr=0.001; repeat it for more.",
+    )
+    parser.add_argument("--device", default="auto", help="auto, cpu, cuda:N or mps (default: auto).")
+    _connection(parser)
+    parser.set_defaults(handler=run_train)
+
+
+def run_train(args: argparse.Namespace) -> int:
+    """``activelabel train``: queue a training run and wait for it.
+
+    Args:
+        args: The arguments (``project``, ``version``, ``model``, ``start``, ``param``, ``device``, ...).
+
+    Returns:
+        The exit code (see :func:`report`).
+    """
+    client = BatchClient.connect(server_url(args.server), args.token)
+    project = client.project_id(args.project)
+    body = {
+        "dataset": client.version_number(project, args.version),
+        "model": args.model,
+        "start": args.start,
+        "params": dict(args.param),
+        "device": args.device,
+    }
+    run = client.call("POST", f"/projects/{project}/runs", body)
+    if not args.no_wait:
+        run = client.wait_run(project, run["number"])
+    return report(run, args)
+
+
 def run(args: argparse.Namespace) -> int:
     """Run the handler of a batch command; its failures are said on standard error.
 
