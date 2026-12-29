@@ -102,8 +102,10 @@ function build(root, project, review, scope, back) {
   a.notice = conflictNotice(() => reload(a));
   a.endCleared = el('p', { hidden: true });
   a.endGo = el('a', { class: 'btn primary', href: withFilter(location.href, 'todo'), hidden: true });   // the images sent back, named as the next step (#3212)
-  a.endBack = el('a', { class: 'btn primary', href: back }, t('review.end_back'));
-  a.end = el('div', { class: 'review-end', hidden: true }, el('p', {}, t('review.end')), a.endCleared, el('div', { class: 'review-end-actions' }, a.endBack, a.endGo));
+  a.endBack = el('a', { class: 'btn primary review-end-back', href: back }, t('review.end_back'));
+  a.end = el('div', { class: 'review-end', hidden: true }, el('p', {}, t('review.end')), a.endCleared, el('p', { class: 'muted' }, t('review.end_next')),
+    el('div', { class: 'review-end-actions' },
+      el('a', { class: 'btn', href: `/projects/${project.id}#training` }, t('review.end_train')), el('a', { class: 'btn', href: `/projects/${project.id}#annotations/preannotate` }, t('review.end_more')), a.endBack, a.endGo));   // what to do with the images just reviewed (#3575)
   a.meta = el('div', { class: 'annot-meta' });
   a.announce = el('p', { class: 'sr-only', role: 'status', 'aria-live': 'polite' });   // H and O say what they did
   const stage = stageSection({ head: [a.meta], strip: a.bar.strip, canvas: [a.canvas.element, a.announce, a.shapes.notice, a.end], hint: a.shapes.status ?? null, bar: [a.float.element, a.decide.element] });   // the decision ends the row, as Mark as complete

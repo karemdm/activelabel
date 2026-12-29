@@ -243,7 +243,7 @@ export function predictionsPanel(o) {
   return {
     element,
     render(labels, classes, threshold, selected, colors = {}, origins = {}) {
-      count = labels.length;
+      count = o.classification ? labels.filter((lb) => lb.score != null || lb.model != null).length : labels.length;   // classification: only the suggestions that wait, not the class just confirmed (#3575)
       tabs.refresh();
       empty.hidden = labels.length > 0;
       loading.hidden = true;
