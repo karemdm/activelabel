@@ -550,7 +550,7 @@ test('#1463: the progress ignores a model guess, and the scope selector changes 
   assert.match(place(root), /1\/ 2.*0 labeled/);
   assert.match(location.search, /task=2&job=2/);
   assert.doesNotMatch(location.search, /image=a|image=p/);
-  assert.equal(root.querySelectorAll('.annot-row').length, 2);
+  assert.equal(root.querySelectorAll('.annot-tile').length, 2);
   assert.equal(root.querySelector('#annot-job .ipk-value').textContent, 'Job 2');
   screen.keys.destroy();
 });
@@ -591,9 +591,9 @@ test('the chips No objects and Problems count and filter the images annotated em
   const chip = (id) => root.querySelector(`[data-chip="${id}"]`);
   assert.deepEqual(['todo', 'done', 'empty', 'issues', 'all'].map((id) => chip(id).textContent.replace(/\D/g, '')), ['1', '2', '1', '1', '3']);
   chip('empty').click();
-  assert.deepEqual([...root.querySelectorAll('.annot-row')].map((r) => r.title), ['a.png']);
+  assert.deepEqual([...root.querySelectorAll('.annot-tile')].map((r) => r.title), ['a.png']);
   chip('issues').click();
-  assert.deepEqual([...root.querySelectorAll('.annot-row')].map((r) => r.title), ['b.png']);
+  assert.deepEqual([...root.querySelectorAll('.annot-tile')].map((r) => r.title), ['b.png']);
   assert.equal(new URL(location.href).searchParams.get('filter'), 'issues');
   chip('issues').click();
   screen.keys.destroy();
@@ -713,7 +713,7 @@ test('#2104: the screen opens with the first page and the rest of the queue is r
   await screen.rest;
   assert.deepEqual(asked(), ['0', '100', '600', '1100']);
   assert.equal(screen.items.length, 1300);
-  assert.equal(root.querySelectorAll('.annot-row').length, 40, 'only the rows in sight are drawn');
+  assert.equal(root.querySelectorAll('.annot-tile').length, 40, 'only the tiles in sight are drawn');
   assert.equal(root.querySelector('.annot-rows li[aria-posinset]').getAttribute('aria-setsize'), '1300');
   press('ArrowRight');
   await settle();
