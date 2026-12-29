@@ -176,8 +176,11 @@ function show(entry) {
     return;
   }
   entry.cell.classList.remove('is-suggested');
-  fill(entry.cell, el('button', { type: 'button', class: 'value-btn', title: t('grid.value_edit', { target: entry.target }), onclick: () => edit(entry) },
-    el('span', { class: 'muted' }, `${entry.target} `), found == null ? el('span', { class: 'muted' }, '—') : shown(found)));
+  /* a target without a value reads as a field to fill in ("Enter brightness"), not as a grey dash (#3573) */
+  fill(entry.cell, found == null
+    ? el('button', { type: 'button', class: 'value-btn is-empty', title: t('grid.value_edit', { target: entry.target }), onclick: () => edit(entry) }, t('grid.value_enter', { target: entry.target }))
+    : el('button', { type: 'button', class: 'value-btn', title: t('grid.value_edit', { target: entry.target }), onclick: () => edit(entry) },
+      el('span', { class: 'muted' }, `${entry.target} `), shown(found)));
 }
 /**
  * Saves what was typed in the field of a value.
@@ -235,7 +238,7 @@ function edit(entry) {
  * @param {(() => void)|undefined} saved Called after a value is saved.
  * @returns {HTMLElement|null} The values, or null when there is no target.
  */
-const valueLine = (projectId, img, targets, saved) => (targets && targets.length
+export const valueLine = (projectId, img, targets, saved) => (targets && targets.length
   ? el('span', { class: 'thumb-values' }, ...targets.map((target) => valueCell(projectId, img, target, saved)))
   : null);
 

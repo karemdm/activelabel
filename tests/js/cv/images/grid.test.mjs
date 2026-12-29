@@ -297,7 +297,7 @@ test('a regression card shows one value per target; click, type and Enter saves 
     const grid = imageGrid({ projectId: 5, query: () => ({}), targets: () => ['age', 'height'] });
     await grid.reload();
     const cells = grid.node.querySelectorAll('.value-cell');
-    assert.deepEqual([...cells].map((c) => c.textContent.trim()), ['age 31', 'height —']);
+    assert.deepEqual([...cells].map((c) => c.textContent.trim()), ['age 31', 'grid.value_enter']);
     cells[0].querySelector('button').click();
     const field = cells[0].querySelector('input');
     assert.equal(field.value, '31');
@@ -349,7 +349,8 @@ test('#712: a suggested value shows its model and is accepted, rejected or edite
     assert.equal(info(), '1 value2 suggestions', 'the card counts what was accepted and what still waits (#1811), as values, not annotations (#3424)');
     cells[2].querySelector('[data-act="reject"]').click();
     await tick(); await tick();
-    assert.equal(cells[2].textContent.trim(), 'weight —');
+    assert.equal(cells[2].textContent.trim(), 'grid.value_enter');   // an empty value reads as a field to fill in (#3573)
+    assert.ok(cells[2].querySelector('.value-btn.is-empty'));
     assert.equal(info(), '1 value1 suggestion');
     cells[1].querySelector('.value-btn').click();
     cells[1].querySelector('input').dispatchEvent(new window.FocusEvent('blur'));

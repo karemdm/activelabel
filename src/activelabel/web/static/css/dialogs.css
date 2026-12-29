@@ -22,6 +22,8 @@ dialog::backdrop { background: var(--bg-overlay); }
   padding-bottom: calc(var(--control-h) + 2 * var(--space-1) + 2 * var(--space-3)); }
 .lightbox-stage img, .lightbox-stage canvas { user-select: none; -webkit-user-drag: none; }   /* a double click on the image must not select it: the browser paints a selection over it, a blue film (#3332) */
 .lightbox-side { min-height: 0; overflow: auto; padding: var(--space-4); border-left: 1px solid var(--border-default); }
+.lightbox-side .thumb-values { font-size: var(--text-sm); row-gap: var(--space-2); }   /* the fields of the values of a regression image (#3573) */
+.lightbox-side .value-btn { padding: 0.15rem 0.5rem; }
 /* the image fills the stage (#1164): frame, view and zoom box take all of it, the image is drawn inside with
    object-fit: contain, and the annotation layer follows the drawn rectangle (placeLayer) */
 .lb-frame { position: relative; display: flex; flex: 1 1 auto; align-self: stretch; min-width: 0; min-height: 0; max-width: 100%; }

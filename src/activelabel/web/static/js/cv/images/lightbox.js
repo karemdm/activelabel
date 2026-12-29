@@ -2,7 +2,7 @@
 /* The image window of the grids: one image large, with its labels, its position among the images of the filter, its
  * facts, the zoom and the actions of the step that opened it (Edit in FiftyOne, Show similar, Exclude / Include,
  * Open in annotator). */
-import { shown, score } from './grid.js';
+import { shown, score, valueLine } from './grid.js';
 import { annotatorPath, placeOf } from '../annotator/annotator_queue.js';
 import { imageFileUrl } from '../common/image_urls.js';
 import { breakableName, issueTag } from '../common/names.js';
@@ -37,6 +37,8 @@ let lightbox = null;  // one lightbox dialog, reused
  * @property {boolean} turning Whether a neighbor page is being read.
  * @property {boolean} gallery Opened from the Images gallery: the image is in the address and "Not analyzed" links to Curation.
  * @property {number|null} evaluation The model whose evaluation the images are the worst of (#2545): the window draws what it found on each image instead of the annotations.
+ * @property {string[]|null} targets The targets of a regression project: the window has a field for each (#3573).
+ * @property {(() => void)|null} onValue Called after a value is saved in the window.
  * @property {boolean} added Whether the window added a history entry for its address.
  * @property {number} i The image shown, in `items`.
  * @property {AbortController|null} reading The request for the labels of the image shown.
@@ -82,6 +84,9 @@ const lightboxPositionText = (offset, index, count, total) => {
  *   called after one is done.
  * @param {boolean} [options.annotate] Adds "Open in annotator" (#1483): a link to the full-screen annotator on the image
  *   shown, where its points, boxes and polygons are edited.
+ * @param {string[]|null} [options.targets] The targets of a regression project (#3573): the window shows a field for each, to
+ *   type the value of the image shown.
+ * @param {(() => void)|null} [options.onValue] Called after a value is saved in the window.
  * @param {(offset: number) => Promise<{items: object[], total: number}>} [options.fetchPage] Answers a page of the
  *   filter the grid had when it opened; with it the window goes on past the page, `size` images at a time (#851).
  * @param {number} [options.size] The images of one page of `fetchPage`.
@@ -93,10 +98,10 @@ const lightboxPositionText = (offset, index, count, total) => {
  *   shown last.
  * @returns {void}
  */
-export function openLightbox(projectId, pageItems, index, { edit = null, similar = null, offset = 0, total = null, changed = null, annotate = false, fetchPage = null, size = 0, onClose = null, gallery = false, evaluation = null } = {}) {
+export function openLightbox(projectId, pageItems, index, { edit = null, similar = null, offset = 0, total = null, changed = null, annotate = false, fetchPage = null, size = 0, onClose = null, gallery = false, evaluation = null, targets = null, onValue = null } = {}) {
   /** @type {LightboxState} */
   const state = {
-    projectId, edit, similar, changed, annotate, fetchPage, size, onClose, gallery, evaluation,
+    projectId, edit, similar, changed, annotate, fetchPage, size, onClose, gallery, evaluation, targets, onValue,
     added: false, // the window put a history entry in the address (Back closes it)
     items: pageItems.slice(), // the grid redraws its own list when the filter changes: the window keeps this page
     start: offset, // where `items` begin among the `count` images of the filter
@@ -268,11 +273,13 @@ function analyzeLink() {
  *  @param {*} img The image shown.
  *  @param {Array<[string, number]>} metrics Its metrics that are numbers.
  *  @param {boolean} gallery Whether the window was opened from the gallery (an image not analyzed links to Curation).
+ *  @param {HTMLElement|null} [typing] The fields of the values of a regression project (#3573), shown in place of the read-only values.
  *  @returns {Array<HTMLElement|null>} The titles and their content, in order (null for what is left out). */
-function factsOf(img, metrics, gallery) {
+function factsOf(img, metrics, gallery, typing = null) {
   return [
-    Object.keys(img.values || {}).length ? el('h3', null, t('lightbox.values')) : null,
-    Object.keys(img.values || {}).length
+    typing || Object.keys(img.values || {}).length ? el('h3', null, t('lightbox.values')) : null,
+    typing,
+    !typing && Object.keys(img.values || {}).length
       ? el('dl', { class: 'facts compact' }, ...Object.entries(img.values).map(([k, v]) => el('div', null, el('dt', null, k), el('dd', null, shown(v)))))
       : null,
     Object.keys(img.suggested || {}).length ? el('h3', null, t('lightbox.suggested')) : null,
@@ -352,7 +359,7 @@ function draw(state, focus = null) {
         img.status === 'excluded' ? el('p', null, el('span', { class: 'tag tag-excluded' }, exclusionReason(img.excluded_reason) || t('grid.excluded'))) : null,
         classBox,
         tagBox,
-        ...factsOf(img, metrics, state.gallery),
+        ...factsOf(img, metrics, state.gallery, state.targets && state.targets.length ? valueLine(state.projectId, img, state.targets, state.onValue || undefined) : null),
         exclusionOf(state, img))));
   followImage(photo, host, { w: img.width, h: img.height });
   state.zoom = zoomable(view, zoomBox, {
@@ -360,7 +367,7 @@ function draw(state, focus = null) {
   });
   if (state.reading) state.reading.abort();
   const listed = () => { if (classBox) classBox.hidden = true; };
-  state.reading = state.evaluation == null ? mountAnnotations(state.projectId, img.id, host, annots, listed) : mountEvaluation(state.projectId, state.evaluation, img.id, host, annots, listed);
+  state.reading = state.targets && state.targets.length ? null : state.evaluation == null ? mountAnnotations(state.projectId, img.id, host, annots, listed) : mountEvaluation(state.projectId, state.evaluation, img.id, host, annots, listed);
   if (focus === 'exclusion') {
     lightbox.querySelector('[data-action="exclusion"]').focus();
   } else if (focus) {
