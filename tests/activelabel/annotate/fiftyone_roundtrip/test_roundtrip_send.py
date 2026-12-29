@@ -355,7 +355,7 @@ def test_edit_keypoints(kp_scene):
         2: [
             Label(
                 "person",
-                bbox=[0.2, 0.2, 0.2, 0.4],
+                bbox=[0.18, 0.16, 0.24, 0.48],  # a new pose: its points' box with 10% on each side (#3444)
                 keypoints=[[0.2, 0.2, 2.0], [0.4, 0.4, 2.0], [0.3, 0.6, 2.0]],
             )
         ],

@@ -16,6 +16,7 @@ from activelabel.fiftyone_bridge.labels import (
     labels_fingerprint,
     labels_from_fo,
 )
+from activelabel.labels.geometry import pose_box
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
 
@@ -52,7 +53,8 @@ def test_keypoints_nan_is_not_visible():
     kp = fo.Keypoint(label="p", points=[(0.2, 0.3), (nan, nan), (0.6, 0.7)])
     (label,) = labels_from_fo(fo.Keypoints(keypoints=[kp]), Task.KEYPOINTS)
     assert label.keypoints == [[0.2, 0.3, 2.0], [0.0, 0.0, 0.0], [0.6, 0.7, 2.0]]
-    assert label.bbox == [0.2, 0.3, 0.4, 0.4]
+    # no box kept: the points' box with 10% on each side (#3444)
+    assert label.bbox == [0.16, 0.26, 0.48, 0.48]
 
 
 def test_unsupported_type():
@@ -93,7 +95,9 @@ def test_keypoint_visibility_and_pose_box_survive_a_round_trip():
 
     sent.keypoints[0].points[3] = (0.95, 0.95)  # an edit moves a point outside the old box
     (moved,) = labels_from_fo(sent, Task.KEYPOINTS)
-    assert moved.bbox == [0.2, 0.3, 0.75, 0.65]  # the box follows the points again
+    # the box follows the points again, with its margin (#3444)
+    assert moved.bbox == [0.125, 0.235, 0.875, 0.765]
+    assert moved.bbox == pose_box(moved.keypoints)
     pose.box_fixed = True  # a box adjusted by hand stays so while it holds the points (#3373)
     (fixed,) = labels_from_fo(_ground_truth(Task.KEYPOINTS, [pose]), Task.KEYPOINTS)
     assert fixed.box_fixed is True and fixed.bbox == pose.bbox
