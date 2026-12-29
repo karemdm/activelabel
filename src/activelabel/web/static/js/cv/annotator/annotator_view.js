@@ -257,11 +257,11 @@ function queueTile(view, i, place) {
 }
 
 /**
- * The dot of an image in the labeling queue: done once it is annotated.
+ * The dot of an image in the labeling queue: done once it is annotated, half while its shapes are in progress (#3563).
  * @param {import('./annotator_queue.js').QueueItem} item The image.
  * @returns {[string, string]} The class of the dot and the key of its text.
  */
-const labelDot = (item) => (isLabelled(item) ? ['is-done', 'annotator.row_done'] : ['', 'annotator.row_todo']);
+const labelDot = (item) => (isLabelled(item) ? ['is-done', 'annotator.row_done'] : item.in_progress ? ['is-progress', 'annotator.row_progress'] : ['', 'annotator.row_todo']);
 
 /**
  * The toolbar under the canvas: the queue button; first, previous, position, next, last; zoom out, zoom, zoom in,

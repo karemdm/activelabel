@@ -20,6 +20,12 @@ from dataclasses import dataclass
 from typing import Any
 
 from activelabel.annotations import links
+from activelabel.annotations.in_progress import (
+    is_in_progress,
+    load_in_progress,
+    next_in_progress,
+    write_in_progress,
+)
 from activelabel.core.errors import CodedError, ConflictError
 from activelabel.images.tags import load_tags
 from activelabel.labels.model import (
@@ -72,12 +78,14 @@ class Saved:
         revision: their new revision.
         classes_added: the classes added to the project by this save.
         annotated: the image is in the annotations (False: "not annotated", #3522).
+        in_progress: the image has shapes not yet marked complete (#3563).
     """
 
     labels: list[Label]
     revision: str
     classes_added: list[str]
     annotated: bool = True
+    in_progress: bool = False
 
 
 def project_schema(project: Project) -> dict[str, Any]:
@@ -111,15 +119,17 @@ def image_labels(project: Project, project_dir: Any, image_id: str, schema: bool
             annotator, gets only the labels, #1957).
 
     Returns:
-        ``{labels, annotated, revision, tags}`` (``annotated``: the image is in the annotations, so an empty
-        list means "no objects" and not "not annotated yet", #3522; ``tags``: the image's own tags), with the
-        keys of :func:`project_schema` when ``schema`` is True.
+        ``{labels, annotated, in_progress, revision, tags}`` (``annotated``: the image is in the annotations,
+        so an empty list means "no objects" and not "not annotated yet", #3522; ``in_progress``: it has shapes
+        not yet marked complete, #3563; ``tags``: the image's own tags), with the keys of
+        :func:`project_schema` when ``schema`` is True.
     """
     annotations = load_annotations_readonly(project_dir)  # only read: no copy of the whole set (#1957)
     labels = annotations.images.get(image_id, []) if annotations else []
     found = {
         "labels": [lb.as_dict() for lb in labels],
         "annotated": annotations is not None and image_id in annotations.images,
+        "in_progress": is_in_progress(load_in_progress(project_dir), image_id, labels),
         "revision": revision(labels),
         "tags": load_tags(project_dir).get(image_id, []),
     }
@@ -405,6 +415,7 @@ def save_image_labels(
     expected: str,
     add_classes: bool = False,
     annotated: bool = True,
+    complete: bool | None = None,
 ) -> Saved:
     """Replace the labels of one image, when they did not change since the person read them.
 
@@ -423,9 +434,12 @@ def save_image_labels(
         add_classes: add the classes the project does not have instead of refusing them.
         annotated: False with no labels takes the image out of the annotations, so it is "not annotated" again
             instead of "no objects" (the mark taken off, #3522); ignored when there are labels.
+        complete: True marks the image complete; False leaves an image with shapes "in progress" (#3563);
+            None leaves the mark as it is.
 
     Returns:
-        The saved labels, their revision, the classes added and whether the image is annotated.
+        The saved labels, their revision, the classes added, whether the image is annotated and whether it is
+        in progress.
 
     Raises:
         CodedError: ``labels_changed`` (the labels of the image changed meanwhile; ``params.revision`` is
@@ -457,13 +471,16 @@ def save_image_labels(
         if added:  # the store refuses a class list it cannot hold (CodedError) before writing anything
             project = store.update(project_id, classes=[*project.classes, *added])
         saved = _put(annotations, project, image_id, labels, annotated)
+        listed = load_in_progress(project_dir)
+        in_progress = next_in_progress(listed, image_id, saved, complete)
         if image_id in annotations.images:  # the cache keeps its own copy of the new list
             annotations.images[image_id] = [lb.copy() for lb in saved]
         annotations.task = project.task
         annotations.classes = list(project.classes)
         save_annotations(project_dir, annotations, handed_over=shared, changed=(image_id,))
+        write_in_progress(project_dir, listed, image_id, in_progress)
         links.mark_edited(project_dir, image_id, saved)
-    return Saved(saved, revision(saved), added, image_id in annotations.images)
+    return Saved(saved, revision(saved), added, image_id in annotations.images, in_progress)
 
 
 def save_many_image_labels(

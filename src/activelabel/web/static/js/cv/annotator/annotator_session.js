@@ -15,14 +15,14 @@ import { api } from '../../shell/api.js';
 
 /**
  * The labels of one image, whether it is annotated (false: an empty list is "not annotated yet", not "no objects",
- * #3522) and the revision they were read at.
- * @typedef {{labels: Array<{label: string}>, annotated: boolean, revision: string}} ImageData
+ * #3522), whether its shapes are still in progress (#3563) and the revision they were read at.
+ * @typedef {{labels: Array<{label: string}>, annotated: boolean, in_progress?: boolean, revision: string}} ImageData
  */
 
 /**
- * A change kept for Undo and Redo: the image, its labels before and after, and whether it was annotated on each side
- * (an empty list either "no objects" or "not annotated", #3522).
- * @typedef {{id: string, before: Array<{label: string}>, after: Array<{label: string}>, marks?: {before: boolean, after: boolean}}} Change
+ * A change kept for Undo and Redo: the image, its labels before and after, whether it was annotated on each side
+ * (an empty list either "no objects" or "not annotated", #3522) and whether it was in progress (#3563).
+ * @typedef {{id: string, before: Array<{label: string}>, after: Array<{label: string}>, marks?: {before: boolean, after: boolean}, progress?: {before: boolean, after: boolean}}} Change
  */
 
 /**
@@ -35,7 +35,7 @@ import { api } from '../../shell/api.js';
  * @param {(imageId: string, data: ImageData) => void} [o.onSaved] Told after each save, with what the server kept.
  * @returns {{
  *   read: (imageId: string, again?: boolean) => Promise<ImageData>,
- *   save: (imageId: string, labels: Array<{label: string}>, annotated?: boolean) => Promise<boolean>,
+ *   save: (imageId: string, labels: Array<{label: string}>, annotated?: boolean, complete?: boolean) => Promise<boolean>,
  *   undo: () => Promise<string|null>,
  *   redo: () => Promise<string|null>,
  *   retry: () => Promise<boolean>,
@@ -50,7 +50,8 @@ import { api } from '../../shell/api.js';
  *   canUndo: () => boolean,
  *   canRedo: () => boolean,
  * }} `read`: the labels of an image (from the server once, or `again`); `save`: writes the labels of an image and
- *   says whether it worked (`annotated` false with no labels: back to "not annotated", #3522); `undo`/`redo`: put back the labels before/after the last change and give its image
+ *   says whether it worked (`annotated` false with no labels: back to "not annotated", #3522; `complete` true:
+ *   finished, false: in progress, left out: as it was, #3563); `undo`/`redo`: put back the labels before/after the last change and give its image
  *   (null when there is nothing to do or it failed); `retry`: sends again what failed; `refused`: the image and labels
  *   a conflict refused; `keepMine`: sends them over what is saved now (an undoable change); `keepSaved`: drops them and
  *   reads the image as it is saved; `unsaved`: whether something is waiting, failed or refused; `leave`: the page goes,
@@ -66,18 +67,18 @@ export function createSession({ projectId, call = api, onState = () => {}, onSav
     future: /** @type {Change[]} */ ([]),
     chain: Promise.resolve(true),
     state: /** @type {SaveState} */ ('idle'),
-    pending: /** @type {{id: string, labels: Array<{label: string}>, record: string, annotated: boolean}|null} */ (null),
+    pending: /** @type {{id: string, labels: Array<{label: string}>, record: string, annotated: boolean, complete?: boolean}|null} */ (null),
     refused: /** @type {{id: string, labels: Array<{label: string}>}|null} */ (null),
     queued: 0,
     leaving: false,
   };
   return {
     read: (imageId, again = false) => read(s, imageId, again),
-    save: (imageId, labels, annotated = true) => queue(s, imageId, labels, 'new', annotated),
+    save: (imageId, labels, annotated = true, complete = undefined) => queue(s, imageId, labels, 'new', annotated, complete),
     undo: () => travel(s, s.past, s.future, 'before'),
     redo: () => travel(s, s.future, s.past, 'after'),
     forget: () => { s.data.clear(); },
-    retry: () => (s.pending ? queue(s, s.pending.id, s.pending.labels, s.pending.record, s.pending.annotated) : Promise.resolve(false)),
+    retry: () => (s.pending ? queue(s, s.pending.id, s.pending.labels, s.pending.record, s.pending.annotated, s.pending.complete) : Promise.resolve(false)),
     refused: () => s.refused,
     keepMine: () => keepMine(s),
     keepSaved: () => keepSaved(s),
@@ -124,7 +125,7 @@ async function read(s, imageId, again) {
   const known = s.data.get(imageId);
   if (known && !again) return known;
   const answer = await s.call('GET', `${path(s, imageId)}?schema=false`);   // the classes came with the project (#1957)
-  const data = { labels: answer.labels || [], annotated: answer.annotated ?? true, revision: answer.revision };
+  const data = { labels: answer.labels || [], annotated: answer.annotated ?? true, in_progress: Boolean(answer.in_progress), revision: answer.revision };
   s.data.set(imageId, data);
   if (again && s.state === 'conflict' && !s.refused) setState(s, 'idle', imageId);
   return data;
@@ -137,11 +138,12 @@ async function read(s, imageId, again) {
  * @param {Array<{label: string}>} labels The labels to write.
  * @param {string} record `new` (a change: undo history, redo cleared) or `none`.
  * @param {boolean} [annotated] False with no labels: the image goes back to "not annotated" (#3522).
+ * @param {boolean} [complete] True: finished; false: in progress; left out: as it was (#3563).
  * @returns {Promise<boolean>} Whether the save worked.
  */
-function queue(s, imageId, labels, record, annotated = true) {
+function queue(s, imageId, labels, record, annotated = true, complete = undefined) {
   s.queued += 1;
-  s.chain = s.chain.then(() => write(s, imageId, labels, record, annotated)).finally(() => { s.queued -= 1; });
+  s.chain = s.chain.then(() => write(s, imageId, labels, record, annotated, complete)).finally(() => { s.queued -= 1; });
   return s.chain;
 }
 
@@ -152,19 +154,20 @@ function queue(s, imageId, labels, record, annotated = true) {
  * @param {Array<{label: string}>} labels The labels to write.
  * @param {string} record `new` or `none`, as for `queue`.
  * @param {boolean} annotated As for `queue`.
+ * @param {boolean|undefined} complete As for `queue`.
  * @returns {Promise<boolean>} Whether it worked (a conflict or a failure leaves the state to say so).
  */
-async function write(s, imageId, labels, record, annotated) {
+async function write(s, imageId, labels, record, annotated, complete) {
   setState(s, 'saving', imageId);
   try {
     const before = await read(s, imageId, false);
-    const json = annotated ? { labels, revision: before.revision } : { labels, revision: before.revision, annotated };
+    const json = { labels, revision: before.revision, ...(annotated ? {} : { annotated }), ...(complete === undefined ? {} : { complete }) };
     const answer = await s.call('PUT', path(s, imageId), { json, keepalive: s.leaving && JSON.stringify(json).length < KEEPALIVE_MAX });
-    const data = { labels: answer.labels || labels, annotated: answer.annotated ?? (annotated || labels.length > 0), revision: answer.revision };
+    const data = { labels: answer.labels || labels, annotated: answer.annotated ?? (annotated || labels.length > 0), in_progress: Boolean(answer.in_progress), revision: answer.revision };
     s.data.set(imageId, data);
     s.pending = null;
     if (record === 'new') {
-      s.past.push({ id: imageId, before: before.labels, after: data.labels, marks: { before: before.annotated ?? true, after: data.annotated } });
+      s.past.push({ id: imageId, before: before.labels, after: data.labels, marks: { before: before.annotated ?? true, after: data.annotated }, progress: { before: Boolean(before.in_progress), after: data.in_progress } });
       s.future = [];
     }
     setState(s, 'saved', imageId);
@@ -173,7 +176,7 @@ async function write(s, imageId, labels, record, annotated) {
   } catch (err) {
     const failure = /** @type {{status?: number, code?: string|null}} */ (err);
     const conflict = failure.status === 409 && failure.code === 'labels_changed';
-    s.pending = conflict ? null : { id: imageId, labels, record, annotated };
+    s.pending = conflict ? null : { id: imageId, labels, record, annotated, complete };
     if (conflict) s.refused = { id: imageId, labels };
     setState(s, conflict ? 'conflict' : 'failed', imageId);
     return false;
@@ -188,14 +191,14 @@ async function write(s, imageId, labels, record, annotated) {
  * @param {Change[]} from The changes to take from.
  * @param {Change[]} to Where a done change goes.
  * @param {'before'|'after'} side The labels to write: those before the change (undo) or after it (redo), with the
- *   "no objects" mark of that side (#3522).
+ *   "no objects" mark (#3522) and the "in progress" mark (#3563) of that side.
  * @returns {Promise<string|null>} The image of the change, or null when there was none or the write failed.
  */
 async function travel(s, from, to, side) {
   const change = from.pop();
   if (!change) return null;
   to.push(change);
-  const ok = await queue(s, change.id, change[side], 'none', change.marks?.[side] ?? true);
+  const ok = await queue(s, change.id, change[side], 'none', change.marks?.[side] ?? true, change.progress ? !change.progress[side] : undefined);
   if (ok) return change.id;
   const at = to.lastIndexOf(change);
   if (at >= 0) to.splice(at, 1);

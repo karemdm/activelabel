@@ -64,6 +64,7 @@ def test_get_without_labels_and_with_labels(tmp_path):
     assert empty.json() == {
         "labels": [],
         "annotated": False,
+        "in_progress": False,
         "classes": ["cat", "dog"],
         "class_colors": {},
         "keypoints": {"names": [], "flip_pairs": None, "skeleton": []},
@@ -83,7 +84,13 @@ def test_without_schema_the_annotator_gets_only_the_labels(tmp_path):
     client, _, ids = setup(tmp_path)
     saved = save(client, ids[0], [{"label": "cat", "bbox": BOX}]).json()
     lean = client.get(url(ids[0]), params={"schema": "false"}).json()
-    assert lean == {"labels": saved["labels"], "annotated": True, "revision": saved["revision"], "tags": []}
+    assert lean == {
+        "labels": saved["labels"],
+        "annotated": True,
+        "in_progress": False,
+        "revision": saved["revision"],
+        "tags": [],
+    }
 
 
 def test_labels_of_a_page_in_one_call(tmp_path):
@@ -182,6 +189,32 @@ def test_put_empty_list_keeps_the_image_listed(tmp_path):
     assert load_annotations(state.store.dir(1)).images[ids[0]] == []
     listed = client.get("/api/projects/1/images").json()["items"]
     assert {item["id"] for item in listed} == set(ids)
+
+
+def test_an_image_drawn_in_the_annotator_is_in_progress_until_finished(tmp_path):
+    """#3563: complete=false: in progress; complete=true: finished; no flag keeps the mark."""
+    client, state, ids = setup(tmp_path)
+    box = [{"label": "cat", "bbox": BOX}]
+    drawing = save(client, ids[0], box, complete=False).json()
+    assert drawing["in_progress"] is True and drawing["annotated"] is True
+    assert client.get(url(ids[0])).json()["in_progress"] is True
+    listed = {item["id"]: item for item in client.get("/api/projects/1/images").json()["items"]}
+    assert listed[ids[0]]["in_progress"] is True and listed[ids[1]]["in_progress"] is False
+    two = save(client, ids[0], [*box, {"label": "dog", "bbox": BOX}]).json()
+    assert two["in_progress"] is True, "a save without the flag keeps the mark"
+    done = save(client, ids[0], two["labels"], complete=True).json()
+    assert done["in_progress"] is False and done["revision"] == two["revision"]
+    assert not (state.store.dir(1) / "in_progress.json").read_text().count(ids[0])
+    assert save(client, ids[1], box).json()["in_progress"] is False, "another writer: annotated"
+
+
+def test_an_image_with_no_shape_is_never_in_progress(tmp_path):
+    """#3563: deleting the last shape, or saving an empty list, drops the mark."""
+    client, _, ids = setup(tmp_path)
+    save(client, ids[0], [{"label": "cat", "bbox": BOX}], complete=False)
+    emptied = save(client, ids[0], [], annotated=False, complete=False).json()
+    assert emptied["in_progress"] is False and emptied["annotated"] is False
+    assert client.get(url(ids[0])).json()["in_progress"] is False
 
 
 def test_the_no_objects_mark_is_taken_off_with_annotated_false(tmp_path):

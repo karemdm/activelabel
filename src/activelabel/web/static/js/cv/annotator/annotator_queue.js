@@ -17,7 +17,7 @@ export const FIRST_PAGE = 100;
 
 /**
  * A queue image as the image list gives it.
- * @typedef {{id: string, name: string, width?: number, height?: number, labels?: number, suggestions?: number, reviewed?: boolean, classes?: string[], issues?: string[]}} QueueItem
+ * @typedef {{id: string, name: string, width?: number, height?: number, labels?: number, suggestions?: number, reviewed?: boolean, in_progress?: boolean, classes?: string[], issues?: string[]}} QueueItem
  */
 
 /**
@@ -118,11 +118,12 @@ export const facetsPath = (projectId, scope) => `${listPath(projectId, scope, 0,
 /**
  * Whether an image is annotated: it has a confirmed label, or it was reviewed and has no objects (#2720), and
  * nothing is left to review. The image list gives `classes` from the ground truth only, and an image with a
- * pre-annotation still waiting is not annotated, even when some of its labels were accepted (#1806).
+ * pre-annotation still waiting is not annotated, even when some of its labels were accepted (#1806); an image whose
+ * shapes are still in progress is not annotated until it is finished (#3563), as Continuous Learning lists it "to label".
  * @param {QueueItem} item The image.
- * @returns {boolean} True when it has a confirmed class or is confirmed empty, and no suggestion.
+ * @returns {boolean} True when it has a confirmed class or is confirmed empty, no suggestion and is not in progress.
  */
-export const isLabelled = (item) => Boolean((item.reviewed || (item.classes && item.classes.length)) && !item.suggestions);
+export const isLabelled = (item) => Boolean((item.reviewed || (item.classes && item.classes.length)) && !item.suggestions && !item.in_progress);
 
 /**
  * Whether an image is not annotated at all: no confirmed label, not reviewed as empty and no suggestion waiting

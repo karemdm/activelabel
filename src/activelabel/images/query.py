@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from activelabel.annotations.in_progress import is_in_progress, load_in_progress
 from activelabel.core.errors import ConflictError, NotFoundError
 from activelabel.images import curation_record, filters
 from activelabel.images import similarity_index as similarity
@@ -159,7 +160,8 @@ def page_items(
         task_of: the task of each image of the page (``{id, name}``), for the image window (#339).
 
     Returns:
-        One item per image of the page; an image kept as it is in Curation lists only the issues that still
+        One item per image of the page (``in_progress``: shapes drawn in the annotator, not yet marked
+        complete, #3563); an image kept as it is in Curation lists only the issues that still
         count in ``issues`` and the kept ones in ``kept``.
     """
     every = annotations.images if annotations else {}
@@ -168,11 +170,13 @@ def page_items(
     duplicate_of = curation_record.load_duplicate_of(project_dir)
     names = {r.id: r.name for r in manifest.all_readonly()} if duplicate_of else {}
     reviewed = curation_record.load_reviewed(project_dir)
+    drawing = load_in_progress(project_dir)
     items = []
     for record in page:
         mine = every.get(record.id, [])
         pending = sum(1 for lb in mine if is_preannotation(lb))
         item = image_item(record, len(mine) - pending, pending, record.id in every and not mine)
+        item["in_progress"] = is_in_progress(drawing, record.id, mine)  # shapes not marked complete (#3563)
         if record.id in reviewed:  # a problem a person kept is no longer a tag of the card (#2939)
             item["issues"] = curation_record.open_issues(record, reviewed)
             item["kept"] = [i for i in record.issues if i not in item["issues"]]
