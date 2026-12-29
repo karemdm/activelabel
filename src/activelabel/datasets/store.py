@@ -8,7 +8,6 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from activelabel.core.constants import ACTIVE
 from activelabel.core.errors import CodedError, RecordNotFound
 from activelabel.core.locks import folder_lock_registry
 from activelabel.core.storage import (
@@ -214,6 +213,20 @@ def _sizes_in(path: Path, project_dir: Path) -> dict[str, Any] | None:
     return size_stats({i: (r.width, r.height) for i, r in records.items()}, data.get("labels") or {})
 
 
+def _excluded_now(project_dir: Path) -> list[str]:
+    """The images excluded from the project now, read from the manifest without building its records (#3274).
+
+    Args:
+        project_dir: folder of the project.
+
+    Returns:
+        Their ids, sorted.
+    """
+    manifest = Manifest(project_dir)
+    active = set(manifest.active_ids())
+    return sorted(i for i in manifest.ids() if i not in active)
+
+
 class DatasetStore:
     """Dataset versions of one project, saved in ``<project>/datasets/v<N>.json``."""
 
@@ -317,11 +330,9 @@ class DatasetStore:
                 "leaks": plan.leaks,
                 "inherit": plan.inherit,
                 "fingerprint": plan.fingerprint(),
-                "excluded_at_creation": sorted(
-                    i for i, r in Manifest(self.project_dir).load().items() if r.status != ACTIVE
-                ),
+                "excluded_at_creation": _excluded_now(self.project_dir),
             }
-            write_json(self._file(number), data)
+            write_json(self._file(number), data, indent=None)  # one label per box: compact (#3274)
             keep_number(self.dir, number)
         return _summary(data, self._manifest_ids(), dict(FRESH))
 
@@ -343,7 +354,7 @@ class DatasetStore:
         with self._lock:
             data = self.read(number)
             data["note"] = note
-            write_json(self._file(number), data)
+            write_json(self._file(number), data, indent=None)
         return _summary(data, self._manifest_ids(), self._stale(number))
 
     def total(self) -> int:
@@ -514,7 +525,7 @@ class DatasetStore:
             if not data:
                 raise DatasetNotFound(number)
             kept = {key: data[key] for key in KEPT_FIELDS if key in data}
-            write_json(self.dir / KEPT_DIR / f"v{number}.json", {**kept, "deleted": now()})
+            write_json(self.dir / KEPT_DIR / f"v{number}.json", {**kept, "deleted": now()}, indent=None)
             self._file(number).unlink()
             forget_saved(self._file(number))
             forget_digest(self._file(number))
