@@ -16,9 +16,9 @@ from activelabel.core.optional import F, fo
 from activelabel.curation.runs import fiftyone_runs
 
 SEARCH_FIELD = "text_search"
-SEARCH_VIEW = "curation - text search"
+SEARCH_VIEW = fiftyone_runs.VIEWS["text_search"]
 ZERO_SHOT_FIELD = "zero_shot"
-ZERO_SHOT_VIEW = "curation - zero-shot"
+ZERO_SHOT_VIEW = fiftyone_runs.VIEWS["zero_shot"]
 SEARCH_TOP = 100  # images of the saved view of a search (best first)
 
 

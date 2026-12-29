@@ -60,7 +60,7 @@ def view_name(model: int) -> str:
     Returns:
         ``evaluation m<N>``.
     """
-    return f"evaluation m{model}"
+    return fiftyone_runs.EVALUATION_VIEW.format(model)
 
 
 def prediction_field(task: Task, model: int) -> str:
