@@ -250,8 +250,10 @@ def facts_memo(annotations: AnnotationSet) -> dict[str, Facts]:
     """The facts of the images of a shared, cached annotation set, kept while that set is the current one.
 
     ``load_annotations_readonly`` hands out the same object until the file changes, so the facts of an image
-    are worked out once per version of the labels, not on every page of the image list (#1009). The dict
-    starts empty and :func:`facts_for` fills it.
+    are worked out once per version of the labels, not on every page of the image list (#1009). A new set
+    starts with the facts of the images whose list of labels it shares with a set seen before (saving one
+    image keeps the other lists, #1957), so a save works out the facts of that image only (#3646);
+    :func:`facts_for` fills in the rest.
 
     Args:
         annotations: The shared set (never a copy that is being edited).
@@ -264,11 +266,35 @@ def facts_memo(annotations: AnnotationSet) -> dict[str, Facts]:
         if hit and hit[0] is annotations:
             _MEMO.move_to_end(id(annotations))
             return hit[1]
-        memo: dict[str, Facts] = {}
+        memo = _carried(annotations)
         _MEMO[id(annotations)] = (annotations, memo)  # the set is held, so its id is not given to another
         while len(_MEMO) > _MEMO_SIZE:
             _MEMO.popitem(last=False)
         return memo
+
+
+def _carried(annotations: AnnotationSet) -> dict[str, Facts]:
+    """The facts kept for earlier sets that still hold for a new one (call with ``_MEMO_GUARD`` held).
+
+    Facts depend only on the list of labels and the task, and a shared set is never changed, so the facts of
+    an image carry over when the new set holds the very same list object (or, for both, none). They come
+    from the latest set of the same task that shares a list: the version saved just before.
+
+    Args:
+        annotations: The new shared set.
+
+    Returns:
+        Image id to its facts, for the images whose list is shared with that set.
+    """
+    labels_of = annotations.images
+    for earlier, known in reversed(_MEMO.values()):
+        if earlier.task is not annotations.task:
+            continue
+        before = earlier.images
+        memo = {i: fact for i, fact in known.items() if labels_of.get(i) is before.get(i)}
+        if len(memo) > sum(1 for i in memo if i not in labels_of):  # it shares a list: the same project
+            return memo
+    return {}
 
 
 def facts_for(annotations: AnnotationSet | None, ids: Iterable[str]) -> dict[str, Facts]:
