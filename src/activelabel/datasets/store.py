@@ -21,6 +21,7 @@ from activelabel.core.storage import (
     write_json,
 )
 from activelabel.datasets.leak_recheck import current_leaks, forget_saved, with_current_leaks
+from activelabel.datasets.left_out import with_split_left_out
 from activelabel.datasets.options import PARTS, summary_options
 from activelabel.datasets.plan import Plan
 from activelabel.datasets.size_stats import size_stats
@@ -390,6 +391,7 @@ class DatasetStore:
                 if stale:
                     item["stale_checking"] = checking and n in counts
                     item = with_current_leaks(item, self.project_dir, self._file(n))
+                    item = with_split_left_out(item, self.project_dir, ids)
                 out.append(item)
         return out
 
@@ -457,7 +459,8 @@ class DatasetStore:
         stale = self._stale(number)
         data.pop("labels", None)
         summary = {**data, **_summary(data, self._manifest_ids(), stale)}
-        return with_current_leaks(summary, self.project_dir, self._file(number))
+        summary = with_current_leaks(summary, self.project_dir, self._file(number))
+        return with_split_left_out(summary, self.project_dir, version_ids(data))
 
     def leaks(self, number: int) -> dict[str, Any] | None:
         """The leak report a version shows now (checked again once the curation compares more, #2818).
