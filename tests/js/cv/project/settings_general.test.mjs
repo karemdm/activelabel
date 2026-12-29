@@ -92,15 +92,11 @@ test('a segmentation project switches its mode: the warning before saving, the 4
   } finally { globalThis.fetch = real; }
 });
 
-test('the type badge follows the saved project when the page redraws the section', () => {
-  const page = { ctx: { project: { id: 23, name: 'Roads', description: '', task: 'segmentation', capabilities: CAPABILITIES.segmentation, segmentation_mode: 'instance' }, links: [] }, refreshProject: async () => true };
+test('#3699: the type is not repeated in the section: it is in the title of the page', () => {
+  const page = { ctx: { project: { id: 23, name: 'Roads', description: '', task: 'detection', capabilities: CAPABILITIES.detection }, links: [] }, refreshProject: async () => true };
   const section = generalSection(page, 'settings/general');
-  document.body.replaceChildren(section.node);
-  const badge = () => section.node.querySelector('.ps-type').textContent;
-  assert.match(badge(), /instance/);
-  page.ctx.project = { ...page.ctx.project, segmentation_mode: 'semantic' };
-  section.refresh();
-  assert.match(badge(), /semantic/);
+  assert.equal(section.node.querySelector('.ps-type'), null);
+  assert.deepEqual([...section.node.querySelectorAll('.field > label')].map((l) => l.textContent), ['Name', 'Description']);
 });
 
 test('#3586: leaving the name field saves a new name by itself and says Saved beside it; Esc puts the saved name back first; Enter does not save twice', async () => {

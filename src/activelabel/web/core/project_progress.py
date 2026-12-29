@@ -28,7 +28,8 @@ def project_progress(project_dir: Path) -> dict[str, Any]:
         ``{versions, runs_done, runs_active, models, model}``: how many versions there are, how many runs
         finished and how many are queued or running, how many models are saved, and the current model as
         ``{number, metric, value}`` (``value`` is its validation result for ``metric``, None when unknown;
-        ``model`` is None without a current model).
+        ``model`` is None without a model). Without a current model it is the newest one, which is the one
+        pre-annotation uses then, with ``latest`` true (#3699).
     """
     progress: dict[str, Any] = {
         "versions": None,
@@ -72,6 +73,10 @@ def _models(store: ModelStore) -> dict[str, Any]:
     cards = store.list()
     current = store.current()
     card = next((c for c in cards if c.get("number") == current), None)
+    latest = card is None and bool(cards)
+    if latest:  # no current model: pre-annotation uses the newest (the cards come newest first)
+        card = cards[0]
+        current = card.get("number")
     if card is None:
         return {"models": len(cards), "model": None}
     metric = str(card.get("metric") or "")
@@ -80,4 +85,5 @@ def _models(store: ModelStore) -> dict[str, Any]:
     normalised = normalised_regression(card, results)
     if "metric" in normalised:
         metric, value = normalised["metric"], normalised["value"]
-    return {"models": len(cards), "model": {"number": current, "metric": metric, "value": value}}
+    model = {"number": current, "metric": metric, "value": value}
+    return {"models": len(cards), "model": {**model, "latest": True} if latest else model}

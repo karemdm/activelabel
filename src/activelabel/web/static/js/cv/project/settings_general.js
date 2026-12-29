@@ -1,11 +1,10 @@
 // @ts-check
-/* The General section of the project settings (#1391): name | type (the type only read), description across, and for
- * a segmentation project its mode (#986, #1392). It has no Save button: the page's one Save (project_settings.js) calls
+/* The General section of the project settings (#1391): the name, the description across and, for a segmentation
+ * project, its mode (the type is in the title of the page, not repeated here, #3699) (#986, #1392). It has no Save button: the page's one Save (project_settings.js) calls
  * `save()`; an error shows under the fields with what was typed still in them. */
 import { segModeOf, segModePicker } from '../common/seg_mode.js';
-import { taskBadge } from '../common/names.js';
 import { api } from '../../shell/api.js';
-import { el, fill, icon } from '../../shell/dom.js';
+import { el, icon } from '../../shell/dom.js';
 import { t, tr } from '../../shell/i18n.js';
 import { toast } from '../../shell/toast.js';
 import { lengthCounter } from '../../shell/length_counter.js';
@@ -44,7 +43,7 @@ function modeField(project, onChange) {
  * The General section.
  * @param {any} page The page object (`ctx`, `refreshProject`).
  * @param {string} id The id of the section (the anchor of the subnavigation).
- * @returns {{node: HTMLElement, reset: () => void, refresh: () => void, dirty: () => boolean, save: (quiet?: boolean) => Promise<boolean>}} The section; `reset` takes the saved values again, `refresh` draws the type badge from the saved project, `dirty` says whether something is typed and not saved (a `ps-dirty` event tells when it changes) and `save` sends it (true when it went through).
+ * @returns {{node: HTMLElement, reset: () => void, dirty: () => boolean, save: (quiet?: boolean) => Promise<boolean>}} The section; `reset` takes the saved values again, `dirty` says whether something is typed and not saved (a `ps-dirty` event tells when it changes) and `save` sends it (true when it went through).
  */
 export function generalSection(page, id) {
   const { ctx } = page;
@@ -57,12 +56,9 @@ export function generalSection(page, id) {
   const desc = /** @type {HTMLTextAreaElement} */ (el('textarea', { id: 'ps-desc', rows: '3', maxlength: '2000' }, p0.description || ''));
   const failure = el('p', { class: 'field-error', role: 'alert', hidden: true });
   const savedMark = el('span', { class: 'ps-saved', role: 'status', hidden: true }, icon('check', 14), t('ps.saved_inline'));   // beside the name once it was saved on its own (#3586)
-  const typeBox = el('div', { class: 'ps-type', 'aria-labelledby': 'ps-type-label' }, taskBadge(p0.task, segModeOf(p0)));
   const mode = can(p0, 'segmentation_mode') ? modeField(p0, () => sync()) : null;
   const form = el('form', { class: 'ps-general', novalidate: true },
     el('div', { class: 'field' }, el('label', { for: 'ps-name' }, t('field.name')), name, savedMark, nameCount, linked ? el('p', { class: 'hint', id: 'ps-name-hint' }, t('project.rename_cvat')) : null),
-    el('div', { class: 'field' }, el('span', { class: 'label', id: 'ps-type-label' }, t('field.task')),
-      typeBox),
     el('div', { class: 'field ps-wide' }, el('label', { for: 'ps-desc' }, t('field.description')), desc),
     mode ? mode.node : null,
     el('div', { class: 'ps-wide' }, failure));
@@ -70,8 +66,6 @@ export function generalSection(page, id) {
   let changed = false;
   const sync = () => { changed = generalChanged(ctx.project, values()); form.dispatchEvent(new Event('ps-dirty', { bubbles: true })); };
   const reset = () => { name.value = ctx.project.name; desc.value = ctx.project.description || ''; if (mode) mode.set(segModeOf(ctx.project) || 'instance'); sync(); };
-  /* the type badge follows the saved project: its mode changes with a save here, or with an import elsewhere */
-  const refresh = () => { fill(typeBox, taskBadge(ctx.project.task, segModeOf(ctx.project))); };
   let flashing = 0;
   const flash = () => { savedMark.hidden = false; clearTimeout(flashing); flashing = setTimeout(() => { savedMark.hidden = true; }, 3000); };
   name.addEventListener('input', () => { savedMark.hidden = true; sync(); });
@@ -107,5 +101,5 @@ export function generalSection(page, id) {
   form.addEventListener('submit', (e) => { e.preventDefault(); if (!busy) save(); });   // Enter in the name field (its change already saves it)
   const node = el('section', { class: 'settings-section ps-section', id, 'aria-labelledby': `${id}-title` },
     el('h2', { id: `${id}-title` }, t('ps.general')), form);
-  return { node, reset, refresh, dirty: () => changed, save };
+  return { node, reset, dirty: () => changed, save };
 }

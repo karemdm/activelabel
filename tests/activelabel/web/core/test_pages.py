@@ -62,6 +62,14 @@ def test_pages_render_in_both_languages(client, path, lang):
     assert "set-cookie" not in texts.headers
 
 
+def test_the_projects_address_leads_to_the_list(client):
+    """The breadcrumb says "Projects" but ``/projects`` answered 404 (#3699)."""
+    response = client.get("/projects", params={"lang": "en"}, follow_redirects=False)
+    assert response.status_code == 307
+    assert response.headers["location"].endswith("/?lang=en")
+    assert client.get("/projects", follow_redirects=True).status_code == 200
+
+
 def test_favicon_address_answers_with_the_icon_of_the_pages(client):
     """#1630: the address browsers ask for by themselves is not a 404 (and so not a console error)."""
     response = client.get("/favicon.ico")

@@ -90,13 +90,12 @@
 .row-between { display: flex; justify-content: space-between; align-items: center; gap: var(--space-4); flex-wrap: wrap; }
 
 /* the settings of a project (#1391): the subnavigation and the sections come from .settings-layout; General is a
-   form of two columns up to 1120 px, Classes a table over the full width */
+   form of two columns and Classes a table, both over the full width (#3699) */
 .ps-page { display: grid; width: 100%; }
-.ps-general { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--space-6); max-width: 1120px; margin-top: var(--space-3); }
+.ps-general { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--space-6); margin-top: var(--space-3); }
 .ps-general .ps-wide { grid-column: 1 / -1; }
 .ps-general textarea { width: 100%; }
 .ps-saved { display: inline-flex; align-items: center; gap: var(--space-1); margin-left: var(--space-2); color: var(--success-text); font-size: var(--text-sm); }   /* the name saved on its own (#3586) */
-.ps-type { min-height: var(--control-h, 2.25rem); display: flex; align-items: center; }
 .ps-actions { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
 .ps-section { min-width: 0; }   /* a wide table inside scrolls by itself, the page does not */
 .ps-cvat .ps-actions, .ps-danger { margin-top: var(--space-3); }
@@ -105,12 +104,12 @@
 .ps-savebar { position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; padding: var(--space-3) 0; background: var(--bg-canvas); border-top: 1px solid var(--border-subtle); }   /* the one Save of the page (#2085) */
 .ps-savebar[hidden] { display: none; }
 .integrity-last { margin: 0 0 var(--space-3); }
-.ps-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; max-width: 1120px; margin-bottom: var(--space-3); }   /* as wide as the table under it: Add sits over its right edge, not at the far side of the page */
+.ps-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; margin-bottom: var(--space-3); }   /* as wide as the table under it: Add sits over its right edge, not at the far side of the page */
 .ps-head h2 { margin: 0; }
 .ps-add { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
 .ps-add input { width: 16rem; max-width: 100%; }
 .ps-search { margin-bottom: var(--space-3); width: 16rem; max-width: 100%; }
-.ps-table-wrap.table-wrap { max-width: 1120px; overflow: visible; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface); }
+.ps-table-wrap.table-wrap { overflow: visible; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface); }
 .ps-table { width: 100%; border-collapse: collapse; font-size: var(--text-md, 13px); }
 .ps-table th { text-align: left; font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--text-secondary); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border-subtle); }
 .ps-table td { padding: var(--space-1) var(--space-3); border-bottom: 1px solid var(--border-subtle); vertical-align: middle; }

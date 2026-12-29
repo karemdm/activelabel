@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import APIRouter, Request
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 from jinja2.utils import htmlsafe_json_dumps
 from markupsafe import Markup
@@ -349,6 +349,19 @@ def projects_page(request: Request) -> HTMLResponse:
         The HTML page.
     """
     return render(request, "projects.html")
+
+
+@router.get("/projects", include_in_schema=False)
+def projects_address(request: Request) -> RedirectResponse:
+    """Take the address of the list, which the breadcrumb names "Projects", to the list (#3699).
+
+    Args:
+        request: The request (a query such as ``?q=`` goes with it).
+
+    Returns:
+        A redirect to ``/``.
+    """
+    return RedirectResponse(str(request.url.replace(path="/")), status_code=307)
 
 
 @router.get("/projects/new", response_class=HTMLResponse)

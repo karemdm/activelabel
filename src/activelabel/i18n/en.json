@@ -64,6 +64,7 @@
   "projects.open": "Open the project",
   "projects.targets": "Targets",
   "projects.classes": "Classes",
+  "projects.model_latest": "latest",
   "projects.model": "Current model",
   "projects.updated": "Updated",
   "projects.steps_done": "{n} of {total} steps done",

@@ -50,3 +50,13 @@ def test_a_regression_model_of_two_targets_is_named_by_its_normalised_error(tmp_
     write_json(tmp_path / "models" / "m1" / "results.json", results)
     write_json(tmp_path / "models" / "current.json", {"model": 1})
     assert project_progress(tmp_path)["model"] == {"number": 1, "metric": "rmse_norm", "value": 1.1143}
+
+
+def test_without_a_current_model_the_newest_is_named_as_the_one_pre_annotation_uses(tmp_path):
+    """The list showed a dash for a project with a model but none marked as current (#3699)."""
+    for n in (1, 2):
+        write_json(tmp_path / "models" / f"m{n}" / "model.json", {"number": n, "metric": "map50"})
+        write_json(tmp_path / "models" / f"m{n}" / "results.json", {"val": {"map50": n / 10}})
+    progress = project_progress(tmp_path)
+    assert progress["models"] == 2
+    assert progress["model"] == {"number": 2, "metric": "map50", "value": 0.2, "latest": True}

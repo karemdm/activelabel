@@ -14,7 +14,7 @@ const { SORT_KEY, VIEW_KEY } = await import('../../../src/activelabel/web/static
 
 setMessages({
   'projects.empty_title': 'No projects yet', 'status.images_none': 'No images yet', 'task.detection': 'Detection', 'project.images': 'Images', 'projects.classes': 'Classes', 'projects.targets': 'Targets',
-  'projects.model': 'Current model', 'projects.next': 'Next: {step}', 'projects.steps_done': '{n} of {total} steps done',
+  'projects.model': 'Current model', 'projects.model_latest': 'latest', 'projects.next': 'Next: {step}', 'projects.steps_done': '{n} of {total} steps done',
   'step.images': 'Images', 'step.annotations': 'Annotations', 'step.curation': 'Curation', 'step.datasets': 'Data split',
   'step.training': 'Training', 'step.models': 'Models', 'tr.metric.map50': 'mAP50', 'task.classification': 'Classification',
   'projects.ev_created': 'Project created', 'projects.ev_dataset': 'Data version {n} created', 'projects.ev_run_done': 'Training {n} finished',
@@ -139,6 +139,7 @@ test('#862: the steps, the next one and the model line', () => {
   assert.equal(modelLine({ number: 2, metric: 'map50', value: 0.81234 }), '#2 · mAP50 0.812');
   assert.equal(modelLine({ number: 3, metric: 'map50', value: null }), '#3');
   assert.equal(modelLine(null), '');
+  assert.equal(modelLine({ number: 4, metric: 'map50', value: 0.5, latest: true }), '#4 · mAP50 0.500 · latest');   // no model marked as current (#3699)
 });
 
 test('#2583: a card draws its model and last three steps from the list; once in view it reads only its cover', async () => {
