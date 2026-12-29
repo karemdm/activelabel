@@ -272,7 +272,7 @@ test('#1420: the top bar has "Label | Review (N)": the other mode is a link on t
   const rOpts = [...review.element.querySelectorAll('.annot-mode-opt')];
   assert.equal(rOpts[1].getAttribute('aria-current'), 'page');
   assert.equal(rOpts[0].getAttribute('href'), '/projects/1/annotate');
-  assert.equal(v.topBar(base).element.querySelector('.annot-mode').hidden, true, 'without addresses the control is hidden');
+  assert.equal(v.topBar(base).element.querySelector('.annot-mode'), null, 'without addresses the control is left out');
 });
 
 test('#1428: the top bar has a "⋯" menu only when it is given items, and reads them when it opens', () => {
