@@ -10,6 +10,7 @@ from activelabel.jobs.jobs import Job, Progress
 from activelabel.training.catalog.registry import get_model
 from activelabel.training.environment.processes import (
     RunnerError,
+    device_env,
     download_env,
     native_crash,
     short_tmp,
@@ -172,3 +173,8 @@ def test_a_native_crash_gets_a_translated_code_and_an_ordinary_exit_keeps_its_nu
         "process_stopped",
         {"code": 2},
     )
+
+
+def test_only_a_worker_on_the_cpu_has_the_gpus_hidden():
+    assert device_env("cpu") == {"CUDA_VISIBLE_DEVICES": "-1"}
+    assert device_env("auto") == device_env("cuda:0") == device_env("mps") == device_env("") == {}

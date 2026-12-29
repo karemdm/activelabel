@@ -141,7 +141,8 @@ class WorkerTraining(ProcessRunner):
             progress: progress handle of the job.
             cmd: command line of the worker, including the spec file.
             tmp: temporary folder (working directory and download cache).
-            spec: the spec given to the worker (``metric`` selects the validation key).
+            spec: the spec given to the worker (``metric`` selects the validation key; with ``device`` ``cpu``
+                the worker does not see the GPUs).
 
         Raises:
             RunnerError: the process failed, reported an error or ended without results.
@@ -151,7 +152,8 @@ class WorkerTraining(ProcessRunner):
         target.update(applied_params=applied_params(spec))
         state: dict[str, Any] = {"results": None, "error": "", "last": 0.0, "warnings": []}
         handle = partial(self._handle, target=target, progress=progress, metric_key=metric_key, state=state)
-        code = self._run_process(cmd, tmp, target.log, progress, self._procs, key, handle)
+        device = str(spec.get("device") or "")
+        code = self._run_process(cmd, tmp, target.log, progress, self._procs, key, handle, device)
         if code != 0 and not state["error"]:
             raise stopped_error("training", code)
         if state["error"]:

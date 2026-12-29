@@ -236,6 +236,25 @@ def thread_env(threads: int | None = None) -> dict[str, str]:
     return dict.fromkeys(names, count)
 
 
+HIDDEN_GPUS = "-1"  # an empty CUDA_VISIBLE_DEVICES still shows the GPUs on Windows
+
+
+def device_env(device: str) -> dict[str, str]:
+    """Environment variables that keep a worker whose device is the CPU off the GPUs.
+
+    PyTorch's optimizers (Adam, AdamW...) ask CUDA for its stream at every step whenever a GPU is present,
+    even when the model is on the CPU: the CPU worker then holds GPU memory, and fails with "CUDA error:
+    out of memory" when a training on the GPU lane has taken it all (#3487).
+
+    Args:
+        device: the device chosen for the worker (``cpu``, ``auto``, ``cuda:N`` or ``mps``).
+
+    Returns:
+        ``CUDA_VISIBLE_DEVICES`` hiding every GPU for ``cpu``; nothing for any other device.
+    """
+    return {"CUDA_VISIBLE_DEVICES": HIDDEN_GPUS} if device == "cpu" else {}
+
+
 def pump_lines(stream: IO[str], lines: queue.Queue[str | None]) -> None:
     """Move the lines of a process's output to a queue (``None`` marks the end); runs in a thread.
 
@@ -390,6 +409,7 @@ class ProcessRunner:
         procs: dict[K, subprocess.Popen[str]],
         key: K,
         on_line: Callable[[str, LogSink], None],
+        device: str = "",
     ) -> int:
         """Run a worker or tool process and give each output line to ``on_line`` until the process ends.
 
@@ -407,6 +427,7 @@ class ProcessRunner:
             on_line: function called with each clean piece of the output (no terminal codes, a JSON event
                 apart from the text before it, #2640) and the log (of which only the last of a run of progress
                 bar lines is kept).
+            device: the device chosen for the process; ``cpu`` hides the GPUs from it (:func:`device_env`).
 
         Returns:
             The exit code of the process.
@@ -431,6 +452,7 @@ class ProcessRunner:
                     **download_env(tmp),
                     **thread_env(),
                     **weights_cache.env(tmp),
+                    **device_env(device),
                     PARENT_VAR: str(os.getpid()),
                 },
                 creationflags=creation,
