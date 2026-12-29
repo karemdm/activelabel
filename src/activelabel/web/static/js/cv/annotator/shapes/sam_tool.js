@@ -445,8 +445,8 @@ function panel(s) {
   ui.thumbs = el('div', { class: 'sam-thumbs', role: 'group', 'aria-label': t('shapes.sam_candidates') });
   ui.warning = el('p', { class: 'sam-warning', hidden: true }, t('shapes.sam_most_of_image'));
   ui.slider = el('input', { type: 'range', min: '0', max: '0.02', step: '0.001', value: String(SIMPLIFY), oninput: () => { s.simplify = Number(ui.slider.value); } });
-  ui.accept = el('button', { type: 'button', class: 'btn primary', onclick: () => accept(s) }, `${t('shapes.sam_accept')} (Enter)`);
-  ui.discard = el('button', { type: 'button', class: 'btn', onclick: () => clear(s) }, `${t('shapes.sam_discard')} (Esc)`);
+  ui.accept = el('button', { type: 'button', class: 'btn primary', onclick: () => accept(s) }, t('shapes.sam_accept'), ' ', el('kbd', { 'aria-hidden': 'true' }, 'Enter'));   // the key in small type: the button keeps one line (#3528)
+  ui.discard = el('button', { type: 'button', class: 'btn', onclick: () => clear(s) }, t('shapes.sam_discard'), ' ', el('kbd', { 'aria-hidden': 'true' }, 'Esc'));
   ui.cancel = el('button', { type: 'button', class: 'btn', hidden: true, onclick: () => cancelById(s.job?.job).then(() => prepare(s, false)).catch((err) => fail(s, err)) }, t('shapes.sam_cancel'));
   ui.retry = el('button', { type: 'button', class: 'btn', hidden: true, onclick: () => { s.ready.delete(s.o.image() ?? ''); s.job = null; prepare(s); } }, t('shapes.sam_retry'));
   ui.simplifyBox = el('label', { class: 'sam-simplify', hidden: true }, t('shapes.sam_simplify'), ui.slider);

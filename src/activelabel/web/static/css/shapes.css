@@ -106,7 +106,7 @@
 .sam-point { position: absolute; width: 14px; height: 14px; padding: 0; box-sizing: border-box; border-radius: 50%; background: var(--accent); border: 2px solid var(--mark-ink); transform: translate(-50%, -50%) scale(calc(1 / var(--shape-zoom, 1))); pointer-events: auto; cursor: pointer; }
 .sam-point.is-negative { background: var(--danger); }
 .sam-box { position: absolute; box-sizing: border-box; border: 2px dashed var(--accent); pointer-events: none; }
-.sam-panel { flex: none; display: grid; gap: var(--space-2); padding: var(--space-3); border-bottom: 1px solid var(--border-subtle); color: var(--text-primary); font-size: var(--text-sm); }
+.sam-panel { flex: none; display: grid; container-type: inline-size; gap: var(--space-2); padding: var(--space-3); border-bottom: 1px solid var(--border-subtle); color: var(--text-primary); font-size: var(--text-sm); }
 .sam-panel[hidden] { display: none; }
 .sam-status, .sam-warning { margin: 0; }
 .sam-warning { color: var(--warning-text); }
@@ -117,6 +117,9 @@
 .sam-thumb-mask { width: 100%; aspect-ratio: 1; object-fit: contain; background: var(--gray-900); image-rendering: pixelated; }
 .sam-simplify { display: grid; gap: 2px; }
 .sam-actions { display: flex; gap: var(--space-2); }
+.sam-actions .btn { flex: 1 1 0; min-width: 0; white-space: nowrap; }   /* one line per button, side by side (#3528) */
+.sam-actions kbd { font-family: var(--font-mono); font-size: var(--text-xs); opacity: 0.7; }
+@container (max-width: 250px) { .sam-actions kbd { display: none; } }   /* a narrow panel keeps the words; the status line names the keys */
 .sam-simplify[hidden], .sam-actions[hidden] { display: none; }
 
 /* Brush and Eraser (#1664): the ring of the brush under the pointer, the shapes being painted at half opacity, and the
