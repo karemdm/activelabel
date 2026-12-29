@@ -49,3 +49,21 @@ test('#3426: a count still being read keeps its room, hidden from screen readers
   assert.equal(n.getAttribute('aria-hidden'), 'true');
   assert.equal(c.chipElement({ id: 'todo', text: 'Not annotated', count: 3 }, () => {}).querySelector('.annot-chip-n').classList.contains('is-pending'), false);
 });
+
+test('#3547: a titled group is set apart with its title, and its chips still filter', () => {
+  const pressed = [];
+  const row = c.chipRow({ label: 'Image status', onFilter: (id) => pressed.push(id) });
+  document.body.append(row.element);
+  row.update([
+    [{ id: 'todo', text: 'Not annotated', count: 3 }],
+    { title: 'Show:', chips: [{ id: 'queue-todo', text: 'Not reviewed', count: 1, pressed: true }, { id: 'queue-all', text: 'All suggestions', count: 6 }] },
+  ]);
+  const sub = row.element.querySelector('.annot-chip-sub');
+  assert.equal(sub.getAttribute('aria-label'), 'Show:');
+  assert.equal(sub.querySelector('.annot-chip-title').textContent, 'Show:');
+  assert.equal(sub.querySelectorAll('.annot-chip').length, 2);
+  sub.querySelector('[data-chip="queue-all"]').click();
+  assert.deepEqual(pressed, ['queue-all']);
+  assert.equal(row.element.querySelectorAll('.annot-chip-sub').length, 1, 'the plain group has no title');
+  row.element.remove();
+});
