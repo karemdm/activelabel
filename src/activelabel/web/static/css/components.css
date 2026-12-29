@@ -122,7 +122,8 @@ select { max-width: 100%; min-height: var(--control-h); font: inherit; font-size
 /* The annotator canvas (#1418): the stage is scaled and moved, the layers share the frame of the fitted image. */
 .canvas { position: relative; overflow: hidden; width: 100%; height: 100%; min-height: 0; background: var(--bg-media); touch-action: none; user-select: none; outline: 0; }
 .canvas.is-zoomed { cursor: grab; }
-.canvas-stage { position: absolute; inset: 0; transform-origin: 0 0; will-change: transform; }
+.canvas-stage { position: absolute; inset: 0; transform-origin: 0 0; }
+.canvas-stage.is-moving { will-change: transform; }   /* only while it moves: a still stage is drawn again at its zoom, sharp (#3515) */
 .canvas-frame { position: absolute; }
 .canvas-layer { position: absolute; inset: 0; }
 .canvas-img { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
