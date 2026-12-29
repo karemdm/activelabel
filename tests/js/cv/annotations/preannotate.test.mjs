@@ -638,6 +638,31 @@ test('#1809: the images selected in the gallery are a choice of their own: count
   }
 });
 
+test('#3688: the history has the shared pager: the range of every run, and another page reads its runs from the server', async () => {
+  setMessages({ 'grid.range': '{from}–{to} of {total}', 'pre.history': 'History ({n})' }, 'en');
+  const model = { number: 1, supported: true, current: true, label: 'Faster R-CNN', task_kind: 'detection', options: [], classes: [{ name: 'cat', in_project: true }] };
+  const many = (top, n) => Array.from({ length: n }, (_, i) => ({ number: top - i, status: 'done', model: 1, task: 1, scope: 'unlabeled', counts: { images: 1, objects: 1 } }));
+  const asked = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    asked.push(url);
+    const body = url.includes('runs_offset=50') ? { runs: many(10, 10), runs_total: 60 } : { models: [model], tasks: [], runs: many(60, 50), runs_total: 60 };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  const pre = preannotateBlock({ projectId: 6 }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {} });
+  try {
+    await pre.load();
+    await settle();
+    assert.equal(pre.node.querySelector('.pre-history .pager-range').textContent, '1–50 of 60');
+    [...pre.node.querySelectorAll('.pre-history .pager-pages button')].find((b) => b.textContent === '2').click();
+    await settle();
+    assert.ok(asked.some((u) => u.includes('runs_only=true&runs=50&runs_offset=50')));
+    assert.equal(pre.node.querySelector('.pre-history .pager-range').textContent, '51–60 of 60');
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
 test('#1810: a cancelled run says what it kept, and says only "Cancelled" when it kept nothing', async () => {
   setMessages({
     'pre.history': 'History', 'pre.none_supported': 'No model', 'tr.st_cancelled': 'Cancelled',

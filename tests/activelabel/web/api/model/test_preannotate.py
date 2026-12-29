@@ -41,6 +41,18 @@ def test_the_poll_of_a_run_asks_only_the_newest_runs(env: tuple[TestClient, int]
     assert len(client.get(f"/api/projects/{pid}/preannotations").json()["runs"]) == 3
 
 
+def test_the_history_is_read_a_page_at_a_time(env: tuple[TestClient, int]) -> None:
+    """#3688: ``runs_offset`` skips the newest runs, the total stays the count of every run."""
+    client, pid = env
+    runs = PreannotationStore(client.app.state.activelabel.store.dir(pid))
+    for _ in range(5):
+        runs.create(model=1, task=1, scope="unlabeled")
+    page = client.get(f"/api/projects/{pid}/preannotations?runs_only=true&runs=2&runs_offset=2").json()
+    assert [r["number"] for r in page["runs"]] == [3, 2] and page["runs_total"] == 5
+    last = client.get(f"/api/projects/{pid}/preannotations?runs_only=true&runs=2&runs_offset=4").json()
+    assert [r["number"] for r in last["runs"]] == [1]
+
+
 def test_the_annotate_step_asks_only_how_many_images_wait_for_review(
     env: tuple[TestClient, int], monkeypatch: pytest.MonkeyPatch
 ) -> None:

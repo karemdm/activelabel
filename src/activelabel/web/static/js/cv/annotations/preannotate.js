@@ -12,6 +12,7 @@ import { qualityWarning, qualityWarnings } from '../common/model_quality.js';
 import { fmtMetric, nf3, num, t, tn } from '../../shell/i18n.js';
 import { fmtDuration } from '../../shell/duration.js';
 import { onLanguage } from '../../shell/language.js';
+import { pager } from '../../shell/pager.js';
 import { percent } from '../../shell/numbers.js';
 import { isActiveJob, poll } from '../../shell/poll.js';
 import { toast, toastError } from '../../shell/toast.js';
@@ -73,6 +74,8 @@ export function modelOptionText(m) {
  * @property {boolean|null} publicAvailable Whether the catalog has public models for this project type (asked
  *   once, only when no model is saved; null = not known yet): the empty state sends the person to Models only when
  *   it can offer one there (#342).
+ * @property {{page: number, runs: object[]|null, open: boolean}} history The page of the history shown (0-based), its runs when it is not
+ *   the first one (the first is `data.runs`, read with the rest) and whether the history is unfolded (#3688).
  * @property {ReturnType<typeof poll>|null} poller Reads the state while a run goes.
  * @property {() => void} redraw Draws the tab again, at once.
  */
@@ -105,6 +108,7 @@ export function preannotateBlock(page, hooks) {
     devices: null,
     environment: null,
     publicAvailable: null,
+    history: { page: 0, runs: null, open: false },
     poller: null,
     redraw: null,
   };
@@ -566,8 +570,9 @@ function reviewBlock(block) {
 const runMs = (r) => (r.started && r.finished ? Math.max(0, Date.parse(r.finished) - Date.parse(r.started)) : null);
 /** @param {PreannotateState} block */
 function historyBlock(block) {
-  const runs = block.data.runs || [];
-  if (!runs.length) return null;
+  const newest = block.data.runs || [];
+  if (!newest.length) return null;
+  const runs = block.history.page && block.history.runs ? block.history.runs : newest;
   const status = (r) => {
     if (isActiveJob(r)) return liveText(r);
     if (r.status === 'done') {
@@ -582,10 +587,11 @@ function historyBlock(block) {
     if (kept.images) return t(tk(block, 'pre.result_cancelled'), { images: tn('pre.kept_images', kept.images), objects: tn(tk(block, 'pre.kept_labels'), kept.objects || 0) });   // what a stopped run wrote stays (#1810), said as a sentence (#3214)
     return t('tr.st_cancelled');
   };
-  return el('details', { class: 'pre-section pre-history' },
-    el('summary', null, t('pre.history', { n: num(runs.length) })),
+  const total = block.data.runs_total ?? newest.length;
+  return el('details', { class: 'pre-section pre-history', open: block.history.open, ontoggle: (/** @type {Event} */ e) => { block.history.open = /** @type {HTMLDetailsElement} */ (e.currentTarget).open; } },
+    el('summary', null, t('pre.history', { n: num(total) })),
     dataTable({
-      rows: runs, caption: t('pre.history', { n: num(runs.length) }), className: 'pre-table', rowKey: (r) => String(r.number), sort: { key: 'number', dir: 'descending' },
+      rows: runs, caption: t('pre.history', { n: num(total) }), className: 'pre-table', rowKey: (r) => String(r.number), sort: { key: 'number', dir: 'descending' },
       columns: [
         { key: 'number', label: '#', numeric: true, value: (r) => r.number },
         { key: 'model', label: t('pre.model'), secondary: true, cell: (r) => `m${r.model} · ${r.model_label || ''}` },
@@ -598,7 +604,24 @@ function historyBlock(block) {
         { key: 'menu', menu: true, label: el('span', { class: 'sr-only' }, t('pre.actions')),
           cell: (r) => runActions(block, r) },
       ],
-    }));
+    }),
+    pager({ page: block.history.page, size: HISTORY_PAGE, total, onGo: (p) => goHistory(block, p) }));
+}
+/** The runs a page of the history shows (the server's default page size, #3688).
+ *  @type {number} */
+const HISTORY_PAGE = 50;
+/**
+ * Shows another page of the history: the runs of that page are read, then the tab is drawn again.
+ * @param {PreannotateState} block
+ * @param {number} page The page (0-based); the first one is the newest runs, read with the rest of the tab.
+ * @returns {Promise<void>} Once the page is shown.
+ */
+async function goHistory(block, page) {
+  try {
+    if (page) block.history.runs = (await api('GET', `/projects/${block.projectId}/preannotations?runs_only=true&runs=${HISTORY_PAGE}&runs_offset=${page * HISTORY_PAGE}`)).runs || [];
+    block.history.page = page;
+    block.redraw();
+  } catch (err) { toastError(err); }
 }
 /**
  * The actions of a run of the history (#3255): its log and Repeat with these settings in a menu, so the last column

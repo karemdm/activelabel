@@ -188,6 +188,7 @@ def overview(
     project_id: int,
     runs_only: bool = False,
     runs: int = Query(RUNS_SHOWN, ge=1, le=MAX_RUNS),
+    runs_offset: int = Query(0, ge=0),
     unreviewed_only: bool = False,
     state: AppState = STATE,
 ) -> dict[str, Any]:
@@ -198,6 +199,7 @@ def overview(
         runs_only: Only the runs (#1810: what the tab asks every few seconds while a run goes, without the
             counts of every image of every task).
         runs: The most runs returned, newest first.
+        runs_offset: How many of the newest runs to skip (#3688: the page of the history).
         unreviewed_only: Only how many images wait for review (#2583: what the Annotate step shows on each
             visit, without every task and job).
         state: The shared state of the application.
@@ -215,7 +217,7 @@ def overview(
     if unreviewed_only:
         return {"unreviewed": sum(task["unreviewed"] for task in preannotate.task_counts(project_dir))}
     every = [_listed(r) for r in preannotate.PreannotationStore(project_dir).list()]
-    history = {"runs": every[:runs], "runs_total": len(every)}
+    history = {"runs": every[runs_offset : runs_offset + runs], "runs_total": len(every)}
     if runs_only:
         return history
     return {
