@@ -5,7 +5,7 @@
  * It is a modal <dialog> (#1598): the focus stays inside, the page behind is inert, and Esc, the X, a click on the
  * backdrop and the browser's Back close it and give the focus back. A job's drawer has its address (?job=<id>,
  * #1693): it can be shared or opened again, and Back closes it. */
-import { api, jobFailure } from '../shell/api.js';
+import { api } from '../shell/api.js';
 import { openModal, returnFocus } from '../shell/dialogs.js';
 import { el, fill } from '../shell/dom.js';
 import { t } from '../shell/i18n.js';
@@ -108,7 +108,6 @@ async function readJob(jobId, box) {
   const log = [job.message, job.error].filter(Boolean).join('\n');
   fill(box,
     job.download ? el('p', null, el('a', { class: 'btn', href: job.download, download: '', 'data-act': 'download' }, t('activity.download_again'))) : null,
-    job.status === 'failed' && job.error_code ? el('p', { class: 'act-failure', role: 'status' }, jobFailure(job)) : null,   // the sentence in the language of the interface; the log below keeps the technical output
     ...(params.length ? [el('h3', null, t('activity.params')), el('dl', { class: 'act-fields' }, ...params.flatMap(([label, value]) => [el('dt', null, label), el('dd', null, value)]))] : []),
     ...(log ? [el('h3', null, t('activity.log')), el('pre', { class: 'act-log' }, log)] : []));
 }
