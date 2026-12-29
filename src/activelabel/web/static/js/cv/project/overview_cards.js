@@ -28,6 +28,44 @@ export const CARD_ROWS = 3;   // the newest versions and the models a card lists
 const percent = (part, whole) => (whole > 0 ? `${nf1.format((part / whole) * 100)}%` : '—');
 
 /**
+ * Moves the focus to the title of the step just opened, so a keyboard or a screen reader goes on from there (#3651).
+ * @returns {void}
+ */
+function focusStepTitle() {
+  const title = /** @type {HTMLElement|null} */ (document.querySelector('.step-title-row h1'));
+  if (!title) return;
+  title.tabIndex = -1;
+  title.focus();
+}
+
+/**
+ * Follows a link to a step: a plain click opens the step in place and focuses its title; Ctrl, Shift, the middle
+ * button and the other modifiers are left to the browser (a new tab or window at the step's address).
+ * @param {MouseEvent} e The click.
+ * @param {string} step The step.
+ * @param {(step: string) => void} showTab Opens a step.
+ * @returns {void}
+ */
+export function followStepLink(e, step, showTab) {
+  if (e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  showTab(step);
+  focusStepTitle();
+}
+
+/**
+ * A link to a step of the project, with the step's address, as the Continuous Learning leads from its overview (#3651).
+ * @param {string} step The step.
+ * @param {string|null} cls Its class, or null for a plain link.
+ * @param {(step: string) => void} showTab Opens a step.
+ * @param {...(Node|string|null)} children What it says.
+ * @returns {HTMLAnchorElement} The link.
+ */
+export function stepLink(step, cls, showTab, ...children) {
+  return /** @type {HTMLAnchorElement} */ (el('a', { class: cls, href: `#${step}`, 'data-step': step, onclick: (/** @type {MouseEvent} */ e) => followStepLink(e, step, showTab) }, ...children));
+}
+
+/**
  * The line under a card that lists only the newest rows: "See all 4", leading to the step. Nothing when all are shown.
  * @param {number} total How many there are.
  * @param {string} step The step that lists them all.
@@ -37,7 +75,7 @@ const percent = (part, whole) => (whole > 0 ? `${nf1.format((part / whole) * 100
 function seeAll(total, step, showTab) {
   if (total <= CARD_ROWS) return null;
   return el('p', { class: 'muted ov-more' },
-    el('button', { type: 'button', class: 'link-btn', 'data-step': step, onclick: () => showTab(step) }, t('ovc.see_all', { n: num(total) })));
+    stepLink(step, null, showTab, t('ovc.see_all', { n: num(total) })));
 }
 
 /**
@@ -52,8 +90,7 @@ function seeAll(total, step, showTab) {
 function cardHead(title, badge, link, showTab) {
   return el('div', { class: 'ov-card-h' },
     el('div', { class: 'ov-card-t' }, el('h2', null, title), badge),
-    link ? el('button', { type: 'button', class: 'btn small', 'data-step': link.step, onclick: () => showTab(link.step) },
-      link.label, icon('chevron', 14)) : null);
+    link ? stepLink(link.step, 'btn small', showTab, link.label, icon('chevron', 14)) : null);
 }
 
 /**
@@ -118,7 +155,7 @@ function unusedLine(n, unit, showTab) {
   if (!n) return null;
   const text = unit === 'images' ? tn('ovc.unused_images', n) : tn('ovc.unused_objects', n);
   return el('p', { class: 'muted ov-more ov-unused' },
-    showTab ? el('button', { type: 'button', class: 'link-btn', 'data-step': 'curation', onclick: () => showTab('curation') }, text) : text);
+    showTab ? stepLink('curation', null, showTab, text) : text);
 }
 
 /**
@@ -449,7 +486,7 @@ export function trainingCard(runs, counts, showTab, metrics = null, modelLabel =
     curve ? el('figure', { class: 'ov-curve' }, curve,
       el('figcaption', { class: 'ov-sub' }, t('ovc.curve_caption', { metric: name }))) : null,
     total > 1 ? el('p', { class: 'muted ov-more' },
-      el('button', { type: 'button', class: 'link-btn', 'data-step': 'training', onclick: () => showTab('training') }, t('ovc.see_all', { n: num(total) }))) : null);
+      stepLink('training', null, showTab, t('ovc.see_all', { n: num(total) }))) : null);
 }
 
 /**
