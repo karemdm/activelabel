@@ -30,6 +30,22 @@ test('materialised gives every class the colour it shows, so a reorder keeps it'
   assert.deepEqual(materialised(['a', 'b', 'c'], { b: '#112233' }), { a: 'cat-1', b: '#112233', c: 'cat-3' });
 });
 
+test('a class named after a colour shows that colour; the others take the first slots left, in order (#3592)', () => {
+  const project = { classes: ['blue', 'Vermelho', 'car', 'Verde', 'red', 'person'], class_colors: {} };
+  const slot = (name) => classColour(project, name).color;
+  assert.equal(slot('blue'), 'var(--cat-1)');
+  assert.equal(slot('Vermelho'), 'var(--cat-8)');
+  assert.equal(slot('Verde'), 'var(--cat-6)');
+  assert.equal(slot('car'), 'var(--cat-2)');
+  assert.equal(slot('red'), 'var(--cat-3)');  // red is taken by Vermelho, so it is not drawn the same
+  assert.equal(slot('person'), 'var(--cat-4)');
+  assert.deepEqual(classColour({ classes: ['amarelo'], class_colors: { amarelo: 'cat-1' } }, 'amarelo'), { color: 'var(--cat-1)', dashed: false });
+  assert.deepEqual(materialised(['x', 'Red'], {}), { x: 'cat-1', Red: 'cat-8' });
+  const many = ['red', ...Array.from({ length: 12 }, (_, i) => `c${i}`)];
+  assert.deepEqual(classColour({ classes: many }, 'c10'), { color: 'var(--cat-12)', dashed: false });
+  assert.deepEqual(classColour({ classes: many }, 'c11'), { color: 'var(--cat-1)', dashed: true });
+});
+
 test('the picker opens 12 slots and a custom colour and calls back with the choice', () => {
   const picked = [];
   const wrap = colorPicker({ name: 'cat', current: { color: 'var(--cat-1)', dashed: false }, value: 'cat-1', onPick: (v) => picked.push(v) });
