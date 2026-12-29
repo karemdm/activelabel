@@ -316,6 +316,7 @@ function close(fm, focusButton) {
 /**
  * Opens the panel when it is closed, closes it otherwise.
  * @param {any} fm The state of the queue indicator.
+ * @returns {void}
  */
 function toggle(fm) {
   return (fm.panel.hidden ? open(fm) : close(fm, true));

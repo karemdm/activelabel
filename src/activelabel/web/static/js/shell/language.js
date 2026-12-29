@@ -13,7 +13,10 @@ export const LANGUAGE_EVENT = 'al-language';
 /** The locale each language uses for numbers and dates. */
 const LOCALES = { pt: 'pt-BR', en: 'en' };
 
-/** Reloads the page in a language: the way out when the in-place change cannot happen. */
+/**
+ * Reloads the page in a language: the way out when the in-place change cannot happen.
+ * @param {string} code The language code ("pt" or "en").
+ */
 function reloadIn(code) {
   const url = new URL(location.href);
   url.searchParams.set('lang', code);
@@ -29,7 +32,10 @@ function dropLangParam() {
   history.replaceState(history.state, '', `${url.pathname}${url.search}${url.hash}`);
 }
 
-/** Marks the language in the header switch and drops a stale `?lang=` from the address. */
+/**
+ * Marks the language in the header switch and drops a stale `?lang=` from the address.
+ * @param {string} code The language code ("pt" or "en").
+ */
 function paintSwitch(code) {
   for (const link of document.querySelectorAll('.lang-switch a[data-lang]')) {
     if (link.getAttribute('data-lang') === code) link.setAttribute('aria-current', 'true');
@@ -38,7 +44,11 @@ function paintSwitch(code) {
   dropLangParam();
 }
 
-/** Points the links that carry the language (the CSV exports) at the new one. */
+/**
+ * Points the links that carry the language (the CSV exports) at the new one.
+ * @param {string} from The old language code.
+ * @param {string} to The new language code.
+ */
 function retargetLinks(from, to) {
   for (const link of document.querySelectorAll('a[href*="lang="]')) {
     if (link.closest('.lang-switch')) continue;

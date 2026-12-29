@@ -108,7 +108,10 @@ export function itemPicker(o) {
   };
 }
 
-/** Opens the popover, reads the first page and the items used last again. */
+/**
+ * Opens the popover, reads the first page and the items used last again.
+ * @param {any} p The state of the picker.
+ */
 function open(p) {
   p.pop.hidden = false;
   p.button.setAttribute('aria-expanded', 'true');
@@ -125,7 +128,11 @@ function open(p) {
   }
 }
 
-/** Closes the popover; `focus` gives the focus back to the button. */
+/**
+ * Closes the popover; `focus` gives the focus back to the button.
+ * @param {any} p The state of the picker.
+ * @param {boolean} focus Give the focus back to the button.
+ */
 function close(p, focus) {
   p.pop.hidden = true;
   p.button.setAttribute('aria-expanded', 'false');
@@ -133,7 +140,12 @@ function close(p, focus) {
   if (focus) p.button.focus();
 }
 
-/** Reads the first page of a search; an answer to an older search is dropped. */
+/**
+ * Reads the first page of a search; an answer to an older search is dropped.
+ * @param {any} p The state of the picker.
+ * @param {string} query What was typed.
+ * @returns {Promise<void>} Resolves when the list is drawn.
+ */
 async function search(p, query) {
   p.query = query;
   const gen = ++p.gen;
@@ -169,7 +181,11 @@ async function search(p, query) {
   }
 }
 
-/** Reads the next page of the search and adds it under the list. */
+/**
+ * Reads the next page of the search and adds it under the list.
+ * @param {any} p The state of the picker.
+ * @returns {Promise<void>} Resolves when the page is added.
+ */
 async function loadMore(p) {
   if (p.loading || p.items.length >= p.total) return;
   const gen = p.gen;
@@ -185,7 +201,8 @@ async function loadMore(p) {
 
 /**
  * The choices in list order: every item, the ones used last (with nothing typed) and the results.
- * @returns {{item: object|null, group: string}[]}
+ * @param {any} p The state of the picker.
+ * @returns {{item: object|null, group: string}[]} The choices, each with the group it is listed in.
  */
 function choices(p) {
   const all = p.o.allText && !p.query ? [{ item: null, group: 'all' }] : [];
@@ -194,7 +211,10 @@ function choices(p) {
   return [...all, ...recent, ...p.items.filter((item) => !recentKeys.has(p.o.key(item))).map((item) => ({ item, group: 'found' }))];
 }
 
-/** Draws the list, the foot and the More button. */
+/**
+ * Draws the list, the foot and the More button.
+ * @param {any} p The state of the picker.
+ */
 function draw(p) {
   p.rows = choices(p);
   const rows = [];
@@ -212,14 +232,22 @@ function draw(p) {
   if (p.active >= 0) p.input.setAttribute('aria-activedescendant', `${p.o.id}-opt-${p.active}`); else p.input.removeAttribute('aria-activedescendant');
 }
 
-/** Shows the item chosen (or the empty text) on the button; with `hover`, its full name is the tooltip. */
+/**
+ * Shows the item chosen (or the empty text) on the button; with `hover`, its full name is the tooltip.
+ * @param {any} p The state of the picker.
+ * @param {object|null} item The item chosen (null for the empty choice).
+ */
 function show(p, item) {
   p.value.textContent = item ? p.o.text(item) : p.empty;
   if (item) p.value.setAttribute('translate', 'no'); else p.value.removeAttribute('translate');   // the name of what is picked is the person's
   if (p.o.hover && item) p.value.title = p.o.text(item); else p.value.removeAttribute('title');
 }
 
-/** Picks an item: remembers it, shows it on the button and closes. */
+/**
+ * Picks an item: remembers it, shows it on the button and closes.
+ * @param {any} p The state of the picker.
+ * @param {object|null} item The item chosen (null for every item).
+ */
 function pick(p, item) {
   if (item && p.o.recentKey) rememberItem(p.o.recentKey, item, p.o.key);
   show(p, item);
@@ -227,7 +255,11 @@ function pick(p, item) {
   p.o.onPick(item);
 }
 
-/** The keys of the search box: arrows, Home and End move; Enter picks; Esc closes. */
+/**
+ * The keys of the search box: arrows, Home and End move; Enter picks; Esc closes.
+ * @param {any} p The state of the picker.
+ * @param {KeyboardEvent} e The key event.
+ */
 function onKey(p, e) {
   const last = (p.rows || []).length - 1;
   const moves = { ArrowDown: Math.min(last, p.active + 1), ArrowUp: Math.max(0, p.active - 1), PageDown: Math.min(last, p.active + 10), PageUp: Math.max(0, p.active - 10) };

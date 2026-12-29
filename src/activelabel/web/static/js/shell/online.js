@@ -5,7 +5,10 @@
 let connected = true;
 const listeners = new Set();
 
-/** Whether the last call to the server got an answer. */
+/**
+ * Whether the last call to the server got an answer.
+ * @returns {boolean} True when it did.
+ */
 export const isConnected = () => connected;
 
 /**

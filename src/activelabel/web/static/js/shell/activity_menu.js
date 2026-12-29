@@ -13,10 +13,19 @@ export const MAX_RUNNING = 5;
 /** Finished events the popover lists. */
 export const MAX_RECENT = 3;
 
-/** The status word for screen readers only (the dot is the eye's). */
+/**
+ * The status word for screen readers only (the dot is the eye's).
+ * @param {string} text The status word.
+ * @returns {HTMLElement} The span.
+ */
 const hidden = (text) => el('span', { class: 'sr-only' }, text);
 
-/** The job's name and the project it belongs to, in one line ("Training · Cats and dogs"). */
+/**
+ * The job's name and the project it belongs to, in one line ("Training · Cats and dogs").
+ * @param {string} name The job name.
+ * @param {string} project The name of its project ("" when it has none).
+ * @returns {string} The one-line title.
+ */
 const titleOf = (name, project) => (project ? `${name} · ${project}` : name);
 
 /**
@@ -83,7 +92,12 @@ export function recentRow(event) {
       el('span', { class: 'muted small act-menu-when' }, relativeTime(event.when))));
 }
 
-/** A titled list of the popover. */
+/**
+ * A titled list of the popover.
+ * @param {string} title The heading.
+ * @param {HTMLElement[]} rows The list items.
+ * @returns {HTMLElement} The section.
+ */
 const section = (title, rows) => el('section', { class: 'act-menu-section' }, el('h3', null, title), el('ul', null, ...rows));
 
 /**

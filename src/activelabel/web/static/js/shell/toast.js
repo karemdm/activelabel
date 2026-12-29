@@ -5,7 +5,9 @@ import { t } from './i18n.js';
 import { isConnected } from './online.js';
 
 /** Where toasts go: the page's own box, or one inside the open modal dialog (a modal sits in the top layer
- *  above everything else, and makes the rest of the page inert, so a toast outside it would be unseen). */
+ *  above everything else, and makes the rest of the page inert, so a toast outside it would be unseen).
+ * @returns {Element|null} The box.
+ */
 function toastBox() {
   const modals = document.querySelectorAll('dialog:modal');
   const dialog = modals.length ? modals[modals.length - 1] : null;

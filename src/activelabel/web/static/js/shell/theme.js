@@ -12,7 +12,10 @@ const KEY = 'al-theme';
 /** The event the document gets when the theme changes, so a radio group of the settings page can follow the header button. */
 export const THEME_EVENT = 'al-theme';
 
-/** The theme shown now: the chosen one, or the system's. */
+/**
+ * The theme shown now: the chosen one, or the system's.
+ * @returns {string} "dark" or "light".
+ */
 function shown() {
   const root = document.documentElement;
   if (root.dataset.theme) return root.dataset.theme;

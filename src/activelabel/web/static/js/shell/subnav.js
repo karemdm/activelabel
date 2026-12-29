@@ -83,7 +83,11 @@ export function subnav(items, o) {
   window.addEventListener('scroll', onScroll, { passive: true });
   window.addEventListener('resize', onScroll);
   update();
-  /** Marks a section that was opened by the address (it is scrolled to the top, as after a click on its link). */
+  /**
+   * Marks a section that was opened by the address (it is scrolled to the top, as after a click on its link).
+   * @param {string} id The id of the section.
+   * @returns {void}
+   */
   const pick = (id) => { picked = id; update(); };
   return { nav, update, pick, destroy: () => { window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll); } };
 }
