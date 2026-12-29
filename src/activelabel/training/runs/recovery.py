@@ -8,6 +8,7 @@ from typing import Any
 
 from activelabel.core.constants import FAILED, QUEUED, RUNNING
 from activelabel.core.storage import now
+from activelabel.jobs.jobs import Job
 from activelabel.preannotate import run as preannotate
 from activelabel.training.environment import orphans
 from activelabel.training.environment.processes import ProcessRunner
@@ -102,6 +103,8 @@ class Recovery(ProcessRunner):
                 LOG.exception("Could not recover the runs of project %s", project_id)
         restorers = dict(others or {})
         for entry in self._jobs.scheduler.saved():
+            if entry.get("status") == RUNNING:
+                self._record_interrupted(entry)
             if entry.get("status") != QUEUED:
                 continue
             key = saved_key(entry)
@@ -125,6 +128,38 @@ class Recovery(ProcessRunner):
                 self._requeue(key)
             except Exception:  # noqa: BLE001
                 LOG.exception("Could not queue %s again", key)
+
+    def _record_interrupted(self, entry: dict[str, Any]) -> None:
+        """Keep a job a stop of the server interrupted in the job history, as a failure (#3559).
+
+        The Activity lists it with the others that failed, with its reason; a training is left out, its run
+        is already failed in the project (:meth:`_recover_run`) and the Activity reads the runs.
+
+        Args:
+            entry: the saved job that was running (from :meth:`Scheduler.saved`).
+        """
+        history = self._jobs.history
+        if history is None or entry.get("kind") == "training" or not entry.get("id"):
+            return
+        params = entry.get("params")
+        try:
+            history.record(
+                Job(
+                    id=str(entry["id"]),
+                    project_id=int(entry.get("project_id") or 0),
+                    kind=str(entry.get("kind") or ""),
+                    status=FAILED,
+                    device=str(entry.get("device") or "light"),
+                    params=dict(params) if isinstance(params, dict) else {},
+                    error="interrupted",
+                    error_code=RESTART_CODE,
+                    created=str(entry.get("created") or now()),
+                    started=str(entry.get("started") or ""),
+                    finished=now(),
+                )
+            )
+        except (TypeError, ValueError):  # a damaged entry is only logged: the app must start
+            LOG.exception("Could not record the interrupted job %s", entry.get("id"))
 
     def _requeue(self, key: QueueKey) -> None:
         """Queue again a run, pre-annotation or export its store says is queued.

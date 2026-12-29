@@ -13,7 +13,7 @@ setMessages({
   'jobs.result_project_export_one': '{n} image, {files} files', 'jobs.result_project_export_other': '{n} images, {files} files',
   'jobs.result_dataset_export_other': 'v{version}: {n} images ({format})', 'jobs.result_dataset_export_labels_other': 'v{version}: {n} images, labels only ({format})', 'activity.result_images': 'images',
   'activity.param_dataset_export_number': 'Version', 'activity.param_training_number': 'Training', 'activity.param_images': 'With the images', 'activity.param_format': 'Format',
-  'activity.param_true': 'yes', 'activity.param_false': 'no',
+  'activity.param_true': 'yes', 'activity.param_false': 'no', 'error.server_restarted': 'Interrupted when ActiveLabel stopped.',
 }, 'en');
 
 test('#1693: a finished export says what it wrote in words, not raw keys', () => {
@@ -25,6 +25,7 @@ test('#1693: a finished export says what it wrote in words, not raw keys', () =>
 
 test('#1693: a line says its error, the words of its kind, else its numbers with their names', () => {
   assert.equal(lineResult({ kind: 'project_export', status: 'failed', error: 'Disk full', result: { images: 1 } }), 'Disk full');
+  assert.equal(lineResult({ kind: 'preannotate', status: 'failed', error: 'interrupted', error_code: 'server_restarted' }), 'Interrupted when ActiveLabel stopped.');   // #3559
   assert.equal(lineResult({ kind: 'project_export', type: 'export', status: 'done', result: { images: 40, files: 83 } }), '40 images, 83 files');
   assert.equal(lineResult({ kind: 'similarity', type: 'map', status: 'done', result: { images: 3, other: 9 } }), '3 images');
   assert.equal(lineResult({ kind: 'similarity', type: 'map', status: 'cancelled', result: {} }), '');
