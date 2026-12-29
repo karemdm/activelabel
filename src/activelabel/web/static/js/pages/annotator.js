@@ -24,6 +24,7 @@ import { loadFeatures } from '../shell/features.js';
 import { readItem, writeItem } from '../shell/storage.js';
 import { anchorToasts, toast, toastError } from '../shell/toast.js';
 import { createClassPicker, readRecent, rememberClass } from '../cv/annotator/class_picker.js';
+import { addClass, watchNoClass } from '../cv/annotator/class_create.js';
 import { createLabelCanvas } from '../cv/annotator/label_canvas.js';
 import { endBindings, followWidth, historyBindings, queueOpenAtStart, setQueueOpen, stepBindings, viewBindings, zoomBindings } from '../cv/annotator/annotator_layout.js';
 import { mountFullscreen } from '../cv/annotator/fullscreen.js';
@@ -150,7 +151,8 @@ function build(root, project, queue, scope, back) {
   else if (project.task === 'keypoints') addPoints(a);
   else if (project.task === 'segmentation') addPolygons(a);
   else addTools(a, []);   // classification: no drawing tool, the column keeps the queue and the view adjustments, as in Continuous Learning
-  a.picker = createClassPicker({ classes: project.classes, counts: classCounts(items), colors: project.class_colors, recent: readRecent(String(project.id)), dark: true, onPick: (name) => pick(a, name) });
+  a.picker = createClassPicker({ classes: project.classes, counts: classCounts(items), colors: project.class_colors, recent: readRecent(String(project.id)), dark: true, onPick: (name) => pick(a, name), onCreate: (name) => { void addClass(a, name).then((made) => { if (made) pick(a, name); }); } });
+  watchNoClass(a);
   a.top = topBar({ project: project.name, projectId: project.id, scope, scopeName, onScope: (next) => switchScope(a, next), compare: `/projects/${project.id}#annotations`, onHelp: () => openHelp(a), onRetry: () => a.session.retry(), menu: () => [...neighbourItems({ projectId: project.id, task: project.task, scope: () => a.scope, onDone: () => suggested(a), waiting: () => (a.items ? todoCount(a) : null), mapped: () => a.mapped ?? null }), ...fiftyoneItems({ projectId: project.id, task: project.task, imageId: () => a.items[a.at]?.id ?? null })] });
   showShell(project, back);
   if (project.task === 'classification') void readMapped(a, project.id);

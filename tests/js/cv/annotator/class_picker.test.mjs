@@ -10,7 +10,7 @@ const { setMessages } = await import('../../../../src/activelabel/web/static/js/
 const { createClassPicker, filterClasses, readRecent, rememberClass, RECENT_MAX } = await import('../../../../src/activelabel/web/static/js/cv/annotator/class_picker.js');
 
 setMessages({
-  'picker.search': 'Search class', 'picker.label': 'Classes', 'picker.recent': 'Recent classes', 'picker.none': 'No class matches.',
+  'picker.search': 'Search class', 'picker.label': 'Classes', 'picker.recent': 'Recent classes', 'picker.none': 'No class matches.', 'picker.none_first': 'No classes yet. Type a name to create the first.', 'picker.create': 'Create class "{name}"',
   'picker.matches_one': '{n} class matches', 'picker.matches_other': '{n} classes match',
   'picker.option_one': '{name}, {n} label', 'picker.option_other': '{name}, {n} labels', 'picker.count': '{n} img',
 }, 'en');
@@ -183,4 +183,43 @@ test('a digit typed first in the search box picks the class with that number; af
   type(picker, 'b');
   key(picker, '1');
   assert.equal(picks.length, 1);
+});
+
+test('#3551: with onCreate, a name that is no class yet gets a row "Create class" and Enter makes it when nothing matches', () => {
+  const made = [];
+  const { picker, picks } = make(['gato', 'Pássaro'], { onCreate: (name) => made.push(name) });
+  const input = picker.element.querySelector('input');
+  type(picker, 'gato');
+  assert.equal(picker.element.querySelector('.picker-create'), null, 'an existing name (case and accents ignored) is not offered again');
+  type(picker, 'passaro');
+  assert.equal(picker.element.querySelector('.picker-create'), null);
+  type(picker, 'margarida');
+  const row = picker.element.querySelector('.picker-create');
+  assert.equal(row.getAttribute('data-create'), 'margarida');
+  assert.match(row.textContent, /Create class "margarida"/);
+  key(picker, 'Enter');
+  assert.deepEqual(made, ['margarida'], 'Enter with no match creates');
+  assert.equal(input.value, '', 'the search is cleared');
+  type(picker, 'ga');
+  key(picker, 'Enter');
+  assert.deepEqual(picks, [['gato', 'key']], 'a partial match still picks the first match');
+  type(picker, 'nova');
+  picker.element.querySelector('.picker-create').click();
+  assert.deepEqual(made, ['margarida', 'nova'], 'a click on the row creates too');
+});
+
+test('#3551: without classes the empty line says how to make the first, and without onCreate nothing changes', () => {
+  const { picker } = make([], { onCreate: () => {} });
+  assert.equal(picker.element.querySelector('.picker-empty').textContent, 'No classes yet. Type a name to create the first.');
+  assert.equal(picker.element.querySelector('.picker-empty').hidden, false);
+  type(picker, 'x');
+  assert.equal(picker.element.querySelector('.picker-empty').hidden, true, 'the create row is there instead');
+  const plain = make([]).picker;
+  assert.equal(plain.element.querySelector('.picker-empty').textContent, 'No class matches.');
+  type(plain, 'x');
+  assert.equal(plain.element.querySelector('.picker-create'), null);
+  type(picker, '');
+  picker.setClasses(['a'], { a: '#abcdef' });
+  assert.deepEqual(names(picker), ['a']);
+  assert.match(picker.element.querySelector('.picker-chip').getAttribute('style'), /#abcdef/, 'the colors of the new list');
 });
