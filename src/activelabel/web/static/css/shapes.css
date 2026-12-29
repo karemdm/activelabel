@@ -16,6 +16,8 @@
 /* a name near the right edge is anchored to the right edge of its box; on a crowded image the names that would cover another fold into a tick, and the pointed one is shown whole above the rest (#3360, as in Continuous Learning) */
 .shape-tag.is-flip { left: auto; right: -2px; transform-origin: 100% 100%; }
 .shape-tag.is-tick { width: 6px; height: 6px; padding: 0; overflow: hidden; color: transparent; font-size: 0; outline: 1px solid var(--mark-edge); }
+.shape-tag.is-tick.is-covered { visibility: hidden; }   /* a tick on a name that is shown: the name wins (#3546) */
+.shape-box:hover > .shape-tag.is-covered { visibility: visible; }
 .shape-box:hover > .shape-tag { z-index: 2; }
 .shape-box:hover > .shape-tag.is-tick { width: auto; height: auto; padding: 0 var(--space-1); overflow: visible; color: var(--mark-ink); font-size: var(--text-xs); outline: 0; }
 .shape-handle { position: absolute; width: 10px; height: 10px; box-sizing: border-box; background: var(--mark-edge); border: 1px solid var(--mark-ink); pointer-events: auto; transform: translate(-50%, -50%) scale(calc(1 / var(--shape-zoom, 1))); touch-action: none; }
