@@ -6,13 +6,15 @@ const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url:
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
-const { clearSelection, drawSelection, rareActions, refreshDataSteps } = await import('../../../../src/activelabel/web/static/js/cv/images/gallery_selection.js');
+const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
+const { clearSelection, drawSelection, rareActions, refreshDataSteps, toggleSelection } = await import('../../../../src/activelabel/web/static/js/cv/images/gallery_selection.js');
 
 /** A step whose grid has `ids` selected out of `total` images. */
 function makeStep(ids, total) {
   const step = {
     selBar: document.createElement('div'), selCount: document.createElement('span'),
     selLead: document.createElement('div'), selActions: document.createElement('div'),
+    selToggle: document.createElement('button'),
     gridTitle: document.createElement('h2'), galleryTotal: total,
     bulk: { node: document.createElement('div'), update: () => {} },
     canEditInApp: () => true, canAnnotate: () => true, projectId: 3, editImages: () => {},
@@ -30,17 +32,38 @@ test('nothing selected hides the bar', () => {
   assert.equal(step.selActions.childNodes.length, 0);
 });
 
-test('#3569: a selection shows clear, the primary action and the others behind one ⋯ menu', () => {
+test('#3569: a selection shows the count, the primary action and the others behind one ⋯ menu', () => {
   const step = makeStep(['a', 'b'], 10);
   drawSelection(step);
   assert.equal(step.selBar.hidden, false);
-  assert.ok(step.selLead.querySelector('#gallery-clear-selection'));
   assert.ok(step.selActions.querySelector('#gallery-annotate'));
-  assert.equal(step.selActions.querySelector('#gallery-select-all'), null, 'behind the menu');
+  assert.equal(step.selActions.querySelector('#gallery-exclude'), null, 'behind the menu');
   const more = step.selActions.querySelector('#gallery-more');
   more.click();
-  assert.deepEqual([...step.selActions.querySelectorAll('[role="menuitem"]')].map((b) => b.id), ['gallery-select-all', 'gallery-edit', 'gallery-exclude']);
+  assert.deepEqual([...step.selActions.querySelectorAll('[role="menuitem"]')].map((b) => b.id), ['gallery-edit', 'gallery-exclude']);
   more.click();
+});
+
+test('#3569: the toggle at the top reads Select all (N) with nothing selected and Clear selection (n) with a selection', () => {
+  setMessages({ 'cur.select_all_n': 'Select all ({n})', 'gal.clear_n': 'Clear selection ({n})' }, 'en');
+  const step = makeStep([], 10);
+  drawSelection(step);
+  assert.equal(step.selToggle.hidden, false);
+  assert.equal(step.selToggle.textContent, 'Select all (10)');
+  assert.equal(step.selToggle.getAttribute('aria-pressed'), 'false');
+  step.grid.selected = new Set(['a', 'b']);
+  drawSelection(step);
+  assert.equal(step.selToggle.textContent, 'Clear selection (2)');
+  assert.equal(step.selToggle.getAttribute('aria-pressed'), 'true');
+  const empty = makeStep([], 0);
+  drawSelection(empty);
+  assert.equal(empty.selToggle.hidden, true, 'an empty gallery has nothing to select');
+});
+
+test('#3569: the toggle clears a selection', async () => {
+  const step = makeStep(['a'], 3);
+  await toggleSelection(step);
+  assert.equal(step.grid.selected.size, 0);
 });
 
 test('#3569, #1635: with one action besides the primary one it is a button, never a menu of one item', () => {
@@ -49,10 +72,10 @@ test('#3569, #1635: with one action besides the primary one it is a button, neve
   drawSelection(step);
   assert.equal(step.selActions.querySelector('#gallery-more'), null);
   assert.equal(step.selActions.querySelector('#gallery-exclude').tagName, 'BUTTON');
-  assert.deepEqual(rareActions(step, 2).map((a) => a.id), ['gallery-exclude']);
+  assert.deepEqual(rareActions(step).map((a) => a.id), ['gallery-exclude']);
   step.canEditInApp = () => true;
   step.canAnnotate = () => false;
-  assert.deepEqual(rareActions(step, 1).map((a) => a.id), ['gallery-select-all', 'gallery-exclude'], 'FiftyOne is then the primary action');
+  assert.deepEqual(rareActions(step).map((a) => a.id), ['gallery-exclude'], 'FiftyOne is then the primary action');
 });
 
 test('clearing empties the selection and focuses the title of the grid', () => {

@@ -124,7 +124,7 @@ for (const { lang, locale, other } of LANGS) {
       const info = page.locator(`${GALLERY} .grid-info`);
       await expect(info).toHaveText(tr(lang, 'grid.range', { from: 1, to: 6, total: 6 }));
       for (const n of [1, 2]) await page.locator(`${GALLERY} .thumb input[type="checkbox"]`).nth(n).check();
-      await page.locator('#gallery-more').click();   // Select all and Exclude are behind the menu of the bar (#3569)
+      if (await page.locator('#gallery-more').count()) await page.locator('#gallery-more').click();   // Exclude is behind the menu when FiftyOne can edit (#3569)
       await page.locator('#gallery-exclude').click();
       await page.locator('dialog[open] button[data-act="confirm-exclude"]').click();
       await expect(info).toHaveText(tr(lang, 'grid.range', { from: 1, to: 4, total: 4 }));

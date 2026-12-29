@@ -569,7 +569,7 @@ const PHOTOS = [{ id: 'a', name: 'a.png', issues: [] }, { id: 'b', name: 'b.png'
 const tick = (box) => { box.checked = true; box.dispatchEvent(new window.Event('change')); };
 
 test('#853: selecting images shows the bar; Select all asks for the ids of the filter; Clear empties it', async () => {
-  setMessages({ 'cur.select_all_n': 'Select all {n}', 'cur.clear': 'Clear', 'cur.selected_one': '{n} selected', 'cur.selected_other': '{n} selected' }, 'en');
+  setMessages({ 'cur.select_all_n': 'Select all ({n})', 'gal.clear_n': 'Clear selection ({n})', 'cur.selected_one': '{n} selected', 'cur.selected_other': '{n} selected' }, 'en');
   const { panel, seen, done } = await openStep({ items: PHOTOS });
   try {
     const bar = panel.node.querySelector('#gallery-selection');
@@ -577,13 +577,19 @@ test('#853: selecting images shows the bar; Select all asks for the ids of the f
     tick(panel.node.querySelectorAll('.thumb-check input')[0]);
     assert.equal(bar.hidden, false);
     assert.equal(bar.querySelector('.sel-count').textContent, '1 selected');
-    bar.querySelector('#gallery-more').click();
-    bar.querySelector('#gallery-select-all').click();
+    const toggle = panel.node.querySelector('.gf-tools #gallery-select-toggle');
+    assert.equal(toggle.textContent, 'Clear selection (1)', 'the toggle sits at the top, in the controls row (#3569)');
+    toggle.click();
+    await settle();
+    assert.equal(bar.hidden, true);
+    assert.equal(toggle.textContent, 'Select all (3)');
+    toggle.click();
     await settle();
     assert.ok(seen.some(([, url]) => url.includes('ids_only=true')));
     assert.equal(bar.querySelector('.sel-count').textContent, '3 selected');
-    assert.equal(bar.querySelector('#gallery-select-all'), null, 'everything is selected');
-    bar.querySelector('#gallery-clear-selection').click();
+    assert.ok(bar.compareDocumentPosition(panel.node.querySelector('.thumb-grid')) & window.Node.DOCUMENT_POSITION_FOLLOWING, 'the bar comes before the grid');
+    toggle.click();
+    await settle();
     assert.equal(bar.hidden, true);
   } finally { done(); }
 });
@@ -601,7 +607,7 @@ test('#853, #1397, #1735: Exclude on the selection asks, posts the ids with the 
     const boxes = panel.node.querySelectorAll('.thumb-check input');
     tick(boxes[0]);
     tick(boxes[2]);
-    panel.node.querySelector('#gallery-selection #gallery-more').click();   // Select all and Exclude (#3569)
+    panel.node.querySelector('#gallery-selection #gallery-more')?.click();   // Exclude is behind the menu when FiftyOne can edit (#3569)
     panel.node.querySelector('#gallery-selection #gallery-exclude').click();
     await settle();
     const dlg = document.querySelector('dialog:has([data-act="confirm-exclude"])');

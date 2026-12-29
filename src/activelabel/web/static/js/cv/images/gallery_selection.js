@@ -1,30 +1,29 @@
 // @ts-check
-/* The selection bar of the gallery of step 1: how many images are selected, their class, select every image of the
- * filter, exclude them, open them in the annotator or edit them in the FiftyOne App. */
+/* The selection of the gallery of step 1 (#3569): one button at the top, "Select all (N)" while nothing is selected
+ * and "Clear selection (n)" after, and the bar under it, at the top of the grid: how many images are selected, their
+ * class, open them in the annotator, edit them in the FiftyOne App or exclude them. */
 import { MAX_IDS, annotatorPath } from '../annotator/annotator_queue.js';
 import { excludeIds } from './bulk_exclude.js';
 import { menuButton, once } from '../../shell/dialogs.js';
-import { el, fill, icon } from '../../shell/dom.js';
+import { el, fill } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
 import { toastError } from '../../shell/toast.js';
 
 /** @typedef {import('./images.js').ImagesStep} ImagesStep */
 
-/** Draws the selection bar, hidden while nothing is selected.
+/** Draws the selection bar, hidden while nothing is selected, and the Select all / Clear selection button.
  *  @param {ImagesStep} step */
 export function drawSelection(step) {
   const n = step.grid.selected.size;
+  drawToggle(step, n);
   step.selBar.hidden = !n;
   step.selCount.textContent = n ? tn('cur.selected', n) : '';
   if (!n) { fill(step.selActions); fill(step.selLead); return; }
   step.bulk.update();
-  /* one 44 px line (#1395): clear and count on the left, the class in the middle, the rare actions behind the menu and
-     the one primary action at the right */
-  fill(step.selLead,
-    el('button', { type: 'button', class: 'icon-btn small', id: 'gallery-clear-selection', 'aria-label': t('cur.clear'), title: t('cur.clear'), onclick: () => clearSelection(step) }, icon('close', 16)),
-    step.selCount);
-  /* the buttons stay together on one line from 1024 px (#3569): the primary action shows, the others are behind ⋯ */
-  const rare = rareActions(step, n);
+  /* one 44 px line (#1395, #3569): the count on the left, the class in the middle, the primary action at the right and
+     the others behind ⋯ (a single one stays a button) */
+  fill(step.selLead, step.selCount);
+  const rare = rareActions(step);
   const primary = step.canAnnotate() ? annotateAction(step, n) : step.canEditInApp() ? editAction(step, 'btn small primary') : null;
   fill(step.selActions,
     step.bulk.node,
@@ -33,14 +32,29 @@ export function drawSelection(step) {
       primary,
       rare.length > 1 ? moreMenu(rare) : null));
 }
-/** The actions of the selection that are not the primary one: select every image of the filter, edit them in the
- *  FiftyOne App (when opening in the annotator is the primary one) and exclude them.
+/** The one button of the top of the gallery: "Select all (N)", N the images of the filter on every page, while
+ *  nothing is selected, else "Clear selection (n)"; hidden while the filter keeps no image.
  *  @param {ImagesStep} step
- *  @param {number} n The images selected.
+ *  @param {number} n The images selected. */
+function drawToggle(step, n) {
+  const button = step.selToggle;
+  button.hidden = !n && !step.galleryTotal;
+  button.textContent = n ? t('gal.clear_n', { n: num(n) }) : t('cur.select_all_n', { n: num(step.galleryTotal) });
+  button.setAttribute('aria-pressed', String(n > 0));
+}
+/** What the button of the top does: clears the selection, or selects every image of the filter.
+ *  @param {ImagesStep} step
+ *  @returns {Promise<void>} Once done. */
+export async function toggleSelection(step) {
+  if (step.grid.selected.size) { step.grid.setSelected([]); return; }
+  await selectAllImages(step);
+}
+/** The actions of the selection that are not the primary one: edit the images in the FiftyOne App (when opening them
+ *  in the annotator is the primary one) and exclude them.
+ *  @param {ImagesStep} step
  *  @returns {{id: string, label: string, onclick: () => void}[]} The actions, in the order of the menu. */
-export function rareActions(step, n) {
+export function rareActions(step) {
   return [
-    n < step.galleryTotal ? { id: 'gallery-select-all', label: t('cur.select_all_n', { n: num(step.galleryTotal) }), onclick: () => selectAllImages(step) } : null,
     step.canAnnotate() && step.canEditInApp() ? { id: 'gallery-edit', label: t('tasks.menu_edit_fo'), onclick: () => step.editImages([...step.grid.selected]) } : null,
     { id: 'gallery-exclude', label: t('cur.exclude'), onclick: () => excludeSelected(step) },
   ].filter((a) => a !== null);

@@ -122,6 +122,22 @@ test('#863: Shift+click marks the cards from the one marked last; space marks th
   });
 });
 
+test('#3569: Ctrl+A marks every image of the filter, on every page, and Esc clears the selection', async () => {
+  let seen = [];
+  await withImages(70, async () => {
+    const grid = imageGrid({ projectId: 1, query: () => ({}), selectable: true, onSelect: (s) => { seen = [...s]; } });
+    document.body.append(grid.node);
+    await grid.reload();
+    const button = grid.node.querySelector('.thumb-btn');
+    button.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'a', ctrlKey: true, bubbles: true, cancelable: true }));
+    await tick();
+    assert.equal(seen.length, 70, 'the images of the other pages too');
+    button.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    assert.deepEqual(seen, []);
+    grid.node.remove();
+  });
+});
+
 test('#1957: a card of an image with many classes shows the first dots and "+N", in one line', async () => {
   const real = globalThis.fetch;
   const names = Array.from({ length: MAX_DOTS + 5 }, (_, i) => `c${i}`);

@@ -394,12 +394,17 @@ function buildGrid(grid) {
   grid.page = 0;
   grid.anchor = null; // the card marked last on this page: Shift+click marks from there (#863)
   grid.shiftNext = false; // the click that changes a checkbox was made with Shift
-  /* the arrow keys move between the cards; space marks the card in focus, Enter opens it; Ctrl+A marks the page, and
-     every image of the filter when the page is already marked (#3569) */
+  /* the arrow keys move between the cards; space marks the card in focus, Enter opens it; Ctrl+A marks every image of
+     the filter, Esc clears the selection (#3569) */
   grid.list.addEventListener('keydown', (e) => {
     if (grid.selectable && (e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'a' && !typing(e.target)) {
       e.preventDefault();
-      selectPageOrAll(grid);
+      selectEvery(grid);
+      return;
+    }
+    if (grid.selectable && e.key === 'Escape' && grid.selected.size && !typing(e.target)) {
+      e.preventDefault();
+      setSelected(grid, []);
       return;
     }
     const target = /** @type {HTMLElement} */ (e.target);
@@ -710,17 +715,11 @@ function typing(target) {
   return node.tagName === 'INPUT' && !['checkbox', 'radio', 'button'].includes(/** @type {HTMLInputElement} */ (node).type);
 }
 /**
- * Ctrl+A: marks the images of the page (the ones already marked stay), or every image of the filter when the whole
- * page is marked already.
+ * Ctrl+A: marks every image of the filter, on every page (one request for the ids, as Select all).
  * @param {ImageGrid} grid
  * @returns {Promise<void>} Once the images are marked.
  */
-export async function selectPageOrAll(grid) {
-  const page = grid.items.map((img) => img.id);
-  if (page.some((id) => !grid.selected.has(id))) {
-    setSelected(grid, [...new Set([...grid.selected, ...page])]);
-    return;
-  }
+export async function selectEvery(grid) {
   try {
     const ids = await allIds(grid);
     if (ids) setSelected(grid, ids);

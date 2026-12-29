@@ -15,7 +15,7 @@ import { annotateImages } from '../annotations/annotate_selection.js';
 import { placeOf } from '../annotator/annotator_queue.js';
 import { openMapGallery, scopeImageIds } from '../map/map_gallery.js';
 import { changeTask, gridScope, taskPicker } from '../map/map_task.js';
-import { scopeLabel, selectAll, selectionLine } from './selection_line.js';
+import { scopeLabel, selectToggle, selectionLine } from './selection_line.js';
 import { similarBandBlock } from '../map/similar_band.js';
 import { similarityBlock } from '../map/similarity.js';
 import { filterText, textSearchBlock } from './text_search.js';
@@ -484,8 +484,7 @@ export async function checkLabels(state, scope, name) {
 function drawToolbar(state) {
   const n = state.grid.selected.size;
   redraw(state.toolbar,
-    el('button', { type: 'button', class: 'btn', 'data-act': 'all', disabled: !state.filterTotal, title: t('cur.select_all'), onclick: () => selectAll(state.grid, state.selLine) }, t('cur.select_all_n', { n: num(state.filterTotal) })),
-    el('button', { type: 'button', class: 'btn', 'data-act': 'clear', disabled: !n, onclick: () => state.grid.setSelected([]) }, t('cur.clear')),   // disabled, not absent: the row keeps its size
+    selectToggle(state.grid, state.selLine, state.filterTotal),   // Select all, or Clear selection with one (#3569)
     el('button', { type: 'button', class: n ? 'btn primary' : 'btn', 'data-act': 'exclude', disabled: !n, onclick: once(() => exclude(state)) }, t('cur.exclude')));
 }
 /* the images changed (excluded, tagged, a value set): the project, this grid and the Curation step follow */

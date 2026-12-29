@@ -3,11 +3,12 @@
  * and the cluster or drawn group of the map) and how many images are selected and where they came from (picked on
  * the grid, every image of the filter, the images the analysis suggests, or the ones kept when the task changed,
  * with how many left the selection then), and the images picked on the map with the Box or the Lasso (#1739). It also
- * holds the two ways to select many images at once. */
+ * holds the two ways to select many images at once, and the one button that selects every image or clears the
+ * selection (#3569). */
 import { ALL, scopeName } from '../map/cluster_scope.js';
 import { api } from '../../shell/api.js';
 import { el } from '../../shell/dom.js';
-import { t, tn } from '../../shell/i18n.js';
+import { num, t, tn } from '../../shell/i18n.js';
 import { onLanguage } from '../../shell/language.js';
 import { toast, toastError } from '../../shell/toast.js';
 
@@ -77,6 +78,19 @@ export async function selectAll(grid, line) {
     const ids = await grid.allIds();
     if (ids) { line.from('all'); grid.setSelected(ids); }   // null: the filter changed meanwhile, its selection is dropped
   } catch (err) { toastError(err); }
+}
+
+/**
+ * The one button that selects every image of the filter or, with a selection, clears it (#3569).
+ * @param {{selected: Set<string>, allIds: () => Promise<string[]|null>, setSelected: (ids: string[]) => void}} grid The grid.
+ * @param {{from: (source: string) => void}} line The selection line.
+ * @param {number} total The images of the filter, on every page.
+ * @returns {HTMLButtonElement} The button: data-act "clear" with a selection, "all" without one.
+ */
+export function selectToggle(grid, line, total) {
+  const n = grid.selected.size;
+  if (n) return /** @type {HTMLButtonElement} */ (el('button', { type: 'button', class: 'btn', 'data-act': 'clear', 'aria-pressed': 'true', onclick: () => grid.setSelected([]) }, t('gal.clear_n', { n: num(n) })));
+  return /** @type {HTMLButtonElement} */ (el('button', { type: 'button', class: 'btn', 'data-act': 'all', 'aria-pressed': 'false', disabled: !total, title: t('cur.select_all'), onclick: () => selectAll(grid, line) }, t('cur.select_all_n', { n: num(total) })));
 }
 
 /**

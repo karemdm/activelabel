@@ -178,14 +178,13 @@ table.dt tr.dt-sub td:first-child { max-width: 28rem; }
 .thumb:hover .thumb-check, .thumb:focus-within .thumb-check,
 .selecting .thumb-check { opacity: 1; }
 @media (hover: none) { .thumb-check { opacity: 1; } }
-.sel-bar { position: sticky; bottom: var(--space-3); z-index: 5; display: flex; align-items: center; gap: var(--space-2); min-height: 44px; margin-top: var(--space-6); padding: 0 var(--space-2); background: var(--bg-surface); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); }
+.sel-bar { position: sticky; top: calc(var(--topbar-h) + var(--space-2)); z-index: 5; display: flex; align-items: center; gap: var(--space-2); min-height: 44px; margin-bottom: var(--space-3); padding: 0 var(--space-2); background: var(--bg-surface); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); }
 .sel-bar[hidden] { display: none; }
 .sel-lead { display: inline-flex; flex: none; align-items: center; gap: var(--space-1); }
 .sel-count { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sel-actions { display: flex; flex: 1 1 auto; min-width: 0; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
 .sel-buttons { display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); margin-left: auto; }
 .sel-buttons > .btn { flex: none; white-space: nowrap; }   /* the buttons keep their label on one line and the group wraps as one (#1635) */
-.sel-bar .menu { top: auto; bottom: calc(100% + 10px); }   /* the bar is at the bottom of the view: the menu opens upwards */
 .no-labels .thumb-labels { display: none; }
 .bulk-class { display: inline-flex; flex: 0 1 auto; min-width: 0; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
 .bulk-class select { min-width: 10rem; max-width: 16rem; }
