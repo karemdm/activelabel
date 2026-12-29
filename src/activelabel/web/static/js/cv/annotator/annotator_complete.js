@@ -1,26 +1,30 @@
 // @ts-check
 /* The state of the image on the annotator, as in Continuous Learning (#1669): a strip over the image says whether the
- * image is complete, still to label or has suggestions to review, and how many shapes it has (in classification, its
- * class or what to do, with no Mark as complete: picking a class is the label); the row under the image
- * ends in "Mark as complete" (Ctrl+Enter). An image with shapes is complete as soon as they are saved, so the button
- * marks an image with no objects: the empty list saved is what "annotated with no objects" means (#2720). */
+ * image is annotated, in progress, still to label or has suggestions to review, and how many shapes it has (in
+ * classification, its class or what to do: picking a class is the label); the row under the image ends in the main
+ * action (Ctrl+Enter). The first shape leaves the image "in progress" and Finish marks it annotated and opens the next
+ * one (#3563); on an image with no shape the same button marks it with no objects: the empty list saved is what
+ * "annotated with no objects" means (#2720). */
 
 import { el, fill, icon } from '../../shell/dom.js';
 import { t, tn } from '../../shell/i18n.js';
 import { isPrediction } from '../common/labels.js';
 
-/** @typedef {'done'|'todo'|'review'} ImageState */
+/** @typedef {'done'|'progress'|'todo'|'review'} ImageState */
 
 /**
  * The state of the image now, from the shapes on the canvas (so it follows every change before the save comes back).
- * @param {{reviewed?: boolean}|undefined} item The image of the queue (`reviewed`: listed with no objects).
+ * @param {{reviewed?: boolean, in_progress?: boolean}|undefined} item The image of the queue (`reviewed`: listed with no
+ *   objects; `in_progress`: its shapes are not marked finished yet, #3563).
  * @param {Array<{score?: number|null, model?: string|null}>} labels Its shapes, suggestions included.
- * @returns {{state: ImageState, suggestions: number, shapes: number}} `review` while a suggestion waits, `done` with a
- *   confirmed shape or marked with no objects, `todo` otherwise; the suggestions and the shapes counted.
+ * @returns {{state: ImageState, suggestions: number, shapes: number}} `review` while a suggestion waits, `progress`
+ *   with shapes not finished, `done` with shapes finished or marked with no objects, `todo` otherwise; the
+ *   suggestions and the shapes counted.
  */
 export function imageState(item, labels) {
   const suggestions = labels.filter(isPrediction).length;
-  const state = suggestions ? 'review' : labels.length || item?.reviewed ? 'done' : 'todo';
+  const drawn = labels.length ? (item?.in_progress ? 'progress' : 'done') : '';
+  const state = suggestions ? 'review' : drawn || (item?.reviewed ? 'done' : 'todo');
   return { state, suggestions, shapes: labels.length };
 }
 
@@ -115,14 +119,23 @@ function classParts(now) {
   return [el('strong', {}, t('annotator.state_class_none'))];
 }
 
+/** The words of the main action in each state: its text, its short text and its title. */
+const BUTTON_WORDS = {
+  todo: ['annotator.complete', 'annotator.complete_short', 'annotator.complete_named'],
+  progress: ['annotator.finish', 'annotator.finish', 'annotator.finish_named'],
+  done: ['annotator.state_done', 'annotator.state_done', 'annotator.complete_done'],
+  review: ['annotator.complete', 'annotator.complete_short', 'annotator.complete_review'],
+};
+
 /**
  * The main action at the end of the row under the image. It keeps a word at every width: a narrow row shows the
  * short one.
- * @param {() => void} onComplete What it does (the page saves the image with no objects and opens the next one).
+ * @param {() => void} onComplete What it does (the page finishes the image, or saves it with no objects, and opens
+ *   the next one).
  * @returns {{element: HTMLButtonElement, set: (state: ImageState, ready?: boolean, marked?: boolean) => void}} The button
- *   and its update: it marks an image still to label once its labels are read (`ready`); a complete one says so, one
- *   with suggestions asks to review them first; on one marked "No objects" (`marked`) it stays pressed and takes the
- *   mark off, as in Continuous Learning (#3522).
+ *   and its update: once the labels are read (`ready`) it finishes an image in progress ("Finish", #3563) and marks
+ *   one still to label with no objects; an annotated one says so, one with suggestions asks to review them first; on
+ *   one marked "No objects" (`marked`) it stays pressed and takes the mark off, as in Continuous Learning (#3522).
  */
 export function completeButton(onComplete) {
   const text = el('span', { class: 'annot-complete-text' }, t('annotator.complete'));
@@ -131,12 +144,13 @@ export function completeButton(onComplete) {
   return {
     element,
     set(state, ready = true, marked = false) {
-      element.disabled = !ready || !(state === 'todo' || marked);
+      element.disabled = !ready || !(state === 'todo' || state === 'progress' || marked);
       element.dataset.state = state;
       if (marked) element.setAttribute('aria-pressed', 'true'); else element.removeAttribute('aria-pressed');
-      text.textContent = t(state === 'done' ? 'annotator.state_done' : 'annotator.complete');
-      short.textContent = t(state === 'done' ? 'annotator.state_done' : 'annotator.complete_short');
-      element.title = t(marked ? 'annotator.complete_unmark' : { todo: 'annotator.complete_named', done: 'annotator.complete_done', review: 'annotator.complete_review' }[state]);
+      const words = BUTTON_WORDS[state];
+      text.textContent = t(words[0]);
+      short.textContent = t(words[1]);
+      element.title = t(marked ? 'annotator.complete_unmark' : words[2]);
     },
   };
 }
@@ -150,4 +164,32 @@ export function unmarkEmpty(a, item) {
   item.reviewed = false;
   a.session.save(item.id, [], false);
   a.announce.textContent = t('annotator.announce_unmarked');
+}
+
+/**
+ * Saves the shapes of an image after a change: an image that was not annotated, or in progress, stays in progress
+ * until it is finished (#3563), and goes back to "not annotated" when its last shape is deleted; an annotated one
+ * stays annotated.
+ * @param {any} a The state of the screen (its session and the state of the image last shown, `a.now`).
+ * @param {{id: string, in_progress?: boolean}|undefined} item The image, when it is the one on screen.
+ * @param {string} id The image saved.
+ * @param {Array<{label: string, score?: number|null, model?: string|null}>} labels Its shapes now.
+ */
+export function saveShapes(a, item, id, labels) {
+  const working = item?.id === id && a.now?.state !== 'done' && labels.some((label) => !isPrediction(label));
+  if (working) item.in_progress = true;
+  const emptied = item?.id === id && a.now?.state === 'progress' && !labels.length;
+  if (emptied) item.in_progress = false;
+  a.session.save(id, labels, !emptied, working ? false : undefined);
+}
+
+/**
+ * Finishes an image in progress (Finish, Ctrl+Enter, #3563): saved as annotated, announced; the page opens the next one.
+ * @param {any} a The state of the screen (its session, its shapes and its line for screen readers).
+ * @param {{id: string, in_progress?: boolean}} item The image.
+ */
+export function finishImage(a, item) {
+  item.in_progress = false;
+  a.session.save(item.id, a.shapes.labels(), true, true);
+  a.announce.textContent = t('annotator.announce_finished');
 }

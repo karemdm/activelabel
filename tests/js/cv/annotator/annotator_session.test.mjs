@@ -15,7 +15,8 @@ function fakeApi() {
       if (method === 'GET') return { ...store[id] };
       if (fake.refuse) { const err = fake.refuse; fake.refuse = null; throw err; }
       if (options.json.revision !== store[id].revision) throw Object.assign(new Error('changed'), { status: 409, code: 'labels_changed' });
-      store[id] = { labels: options.json.labels, annotated: options.json.annotated ?? true, revision: `${store[id].revision}+` };
+      const drawn = options.json.complete === undefined ? store[id].in_progress : !options.json.complete;
+      store[id] = { labels: options.json.labels, annotated: options.json.annotated ?? true, revision: `${store[id].revision}+`, ...(drawn === undefined ? {} : { in_progress: drawn }) };
       return { ...store[id] };
     },
   };
@@ -104,7 +105,7 @@ test('#1419: a 409 labels_changed overwrites nothing and waits for the image to 
   assert.deepEqual(session.refused(), { id: 'a', labels: [{ label: 'cat' }] });
   assert.equal(session.unsaved(), true);
   const kept = await session.keepSaved();
-  assert.deepEqual(kept, { id: 'a', data: { labels: [{ label: 'other' }], annotated: true, revision: 'elsewhere' } });
+  assert.deepEqual(kept, { id: 'a', data: { labels: [{ label: 'other' }], annotated: true, in_progress: false, revision: 'elsewhere' } });
   assert.equal(session.refused(), null);
   assert.equal(session.state(), 'idle');
   assert.equal(session.unsaved(), false);
@@ -192,4 +193,17 @@ test('#3522: the "No objects" mark is saved, taken off and undone like any chang
   assert.equal(fake.store.a.annotated, false, 'and before it the image was not annotated');
   assert.equal(await session.redo(), 'a');
   assert.equal(fake.store.a.annotated, true);
+});
+
+test('#3563: a save says whether the image is in progress, and undo puts the mark of before back', async () => {
+  const fake = fakeApi();
+  const { session } = make(fake);
+  await session.save('a', [{ label: 'cat' }], true, false);
+  assert.equal(fake.store.a.in_progress, true);
+  await session.save('a', [{ label: 'cat' }], true, true);
+  assert.equal(fake.store.a.in_progress, false);
+  assert.equal(await session.undo(), 'a');
+  assert.equal(fake.store.a.in_progress, true, 'undoing Finish puts the image back in progress');
+  assert.equal(await session.redo(), 'a');
+  assert.equal(fake.store.a.in_progress, false);
 });

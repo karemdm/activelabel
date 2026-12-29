@@ -86,12 +86,14 @@ body:has(.annot[data-full]) .app { padding-left: 0; }
 .annot-tile .annot-dot { position: absolute; right: 4px; bottom: 4px; width: 10px; height: 10px; background: var(--bg-surface); box-shadow: 0 0 0 1px var(--bg-surface); }
 .annot-tile .annot-dot.is-done { background: var(--success); }
 .annot-tile .annot-dot.is-failed { background: var(--danger); }
+.annot-tile .annot-dot.is-progress { background: linear-gradient(90deg, var(--success) 50%, var(--bg-surface) 50%); }   /* shapes not finished yet (#3563) */
 .annot-queue-title { margin: 0; padding: var(--space-2) var(--space-3) 0; font-size: var(--text-sm); font-weight: 600; }
 .annot-queue-legend { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); margin: 0; padding: var(--space-2) var(--space-3); border-top: 1px solid var(--border-default); color: var(--text-secondary); font-size: var(--text-xs); }
 .annot-legend-item { display: inline-flex; align-items: center; gap: var(--space-1); }
 .annot-dot { width: 8px; height: 8px; border-radius: var(--radius-full); border: 1px solid var(--text-tertiary); }
 .annot-dot.is-done { background: var(--success); border-color: var(--success); }
 .annot-dot.is-failed { background: var(--danger); border-color: var(--danger); }
+.annot-dot.is-progress { background: linear-gradient(90deg, var(--success) 50%, transparent 50%); border-color: var(--success); }
 .annot-dot.is-cleared { border-style: dashed; }   /* review: every suggestion rejected, back in "Not annotated" */
 
 /* the stage (#1661, as in Continuous Learning): the name of the image on top, the tool rail and the canvas, and the
@@ -110,6 +112,7 @@ body:has(.annot[data-full]) .app { padding-left: 0; }
 .annot-state { flex: none; display: flex; align-items: center; gap: var(--space-2); min-height: 32px; padding: 0 var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--bg-sunken); font-size: var(--text-sm); }
 .annot-state[data-state="done"] { color: var(--success-text); background: var(--success-soft); border-color: transparent; }
 .annot-state[data-state="review"] { color: var(--warning-text); background: var(--warning-soft); border-color: transparent; }
+.annot-state[data-state="progress"] { color: var(--accent-text); background: var(--accent-soft); border-color: transparent; }   /* shapes not finished yet (#3563) */
 .annot-state-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; opacity: .6; }
 .annot-state-n { color: var(--text-secondary); }
 .annot-state-how { min-width: 0; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* what to do on an image with no shape yet (#3524) */

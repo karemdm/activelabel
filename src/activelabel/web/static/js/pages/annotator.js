@@ -44,7 +44,7 @@ import { bottomBar, conflictNotice, floatBar, helpDialog, queueList, showImageNa
 import { showShell } from '../cv/annotator/annotator_shell.js';
 import { createPointEditor } from '../cv/annotator/shapes/point_editor.js';
 import { reviewPath, withMode } from '../cv/annotator/review_queue.js';
-import { classState, completeButton, imageState, stateStrip, unmarkEmpty } from '../cv/annotator/annotator_complete.js';
+import { classState, completeButton, finishImage, imageState, saveShapes, stateStrip, unmarkEmpty } from '../cv/annotator/annotator_complete.js';
 import { chipRow, keepFilter, startFilter } from '../cv/annotator/annotator_chips.js';
 import { endNote } from '../cv/annotator/annotator_end.js';
 import { createPolygonEditor } from '../cv/annotator/shapes/polygon_editor.js';
@@ -236,7 +236,7 @@ function todoLater(a) {
  * @param {any} a The state of the screen.
  */
 function addShapes(a) {
-  a.shapes = createShapeEditor({ canvas: a.canvas, classes: a.project.classes, colors: () => a.project.class_colors, onChange: (labels, id) => { if (id) a.session.save(id, labels); drawShapes(a); }, onSelect: (place) => selectBox(a, place), currentClass: () => a.cls ?? a.project.classes[0] ?? null });
+  a.shapes = createShapeEditor({ canvas: a.canvas, classes: a.project.classes, colors: () => a.project.class_colors, onChange: (labels, id) => { if (id) saveShapes(a, a.items[a.at], id, labels); drawShapes(a); }, onSelect: (place) => selectBox(a, place), currentClass: () => a.cls ?? a.project.classes[0] ?? null });
   addTools(a);
 }
 
@@ -246,7 +246,7 @@ function addShapes(a) {
  */
 function addPoints(a) {
   const { keypoint_names: names = [], keypoint_skeleton: skeleton = [] } = a.project;
-  a.shapes = createPointEditor({ canvas: a.canvas, classes: a.project.classes, colors: () => a.project.class_colors, names, skeleton, onChange: (labels, id) => { if (id) a.session.save(id, labels); drawShapes(a); }, onSelect: (place) => selectBox(a, place), currentClass: () => a.cls ?? a.project.classes[0] ?? null });
+  a.shapes = createPointEditor({ canvas: a.canvas, classes: a.project.classes, colors: () => a.project.class_colors, names, skeleton, onChange: (labels, id) => { if (id) saveShapes(a, a.items[a.at], id, labels); drawShapes(a); }, onSelect: (place) => selectBox(a, place), currentClass: () => a.cls ?? a.project.classes[0] ?? null });
   addTools(a);
 }
 
@@ -256,7 +256,7 @@ function addPoints(a) {
  */
 function addPolygons(a) {
   a.canMerge = segModeOf(a.project) !== 'semantic';   // a semantic region is one per class already
-  a.shapes = createPolygonEditor({ canvas: a.canvas, classes: a.project.classes, colors: () => a.project.class_colors, semantic: !a.canMerge, onChange: (labels, id) => { if (id) a.session.save(id, labels); drawShapes(a); }, onSelect: (place) => selectBox(a, place), currentClass: () => a.cls ?? a.project.classes[0] ?? null });
+  a.shapes = createPolygonEditor({ canvas: a.canvas, classes: a.project.classes, colors: () => a.project.class_colors, semantic: !a.canMerge, onChange: (labels, id) => { if (id) saveShapes(a, a.items[a.at], id, labels); drawShapes(a); }, onSelect: (place) => selectBox(a, place), currentClass: () => a.cls ?? a.project.classes[0] ?? null });
   a.sam = createSamTool({
     canvas: a.canvas, api: samApi(a.project.id), image: () => a.items[a.at]?.id ?? null, upcoming: () => a.items.slice(a.at + 1).map((i) => i.id),
     currentClass: () => a.cls ?? a.project.classes[0] ?? null, labels: () => a.shapes.labels(), commit: (labels, place) => { a.shapes.add(labels); if (place !== undefined) a.shapes.select(place); },
@@ -340,16 +340,18 @@ function drawShapes(a) {
   a.list.setDetails(selectedAttributes(a));
   a.panel.refresh();
   const now = imageState(item, a.shapes.labels());
+  a.now = now;   // a change of the shapes reads it: an image not annotated yet stays in progress (#3563)
   const cls = a.cls ?? a.project.classes[0] ?? null;
   a.state.set({ ...now, how: { tool: a.tool, task: a.project.task, cls, color: cls ? classColour(a.project, cls).color : '' } });
   a.complete?.set(now.state, a.loaded === item?.id, now.state === 'done' && !now.shapes);   // not before the labels of the image are read: they could be there
 }
 
 /**
- * Marks the image now complete with no objects (Ctrl+Enter, the last button under the image): the empty list is
- * saved, the queue counts it as annotated, and the next image opens when "go to the next image" is on. On an image
- * already marked "No objects" the same button and key take the mark off, as in Continuous Learning (#3522): it goes
- * back to "Not annotated" and the screen stays on it; Ctrl+Z undoes either.
+ * The main action (Ctrl+Enter, the last button under the image): an image in progress is finished (#3563), one with
+ * no shape is marked complete with no objects (the empty list is saved), and the next image opens when "go to the
+ * next image" is on; on an annotated one the key only opens the next. On an image already marked "No objects" the
+ * same button and key take the mark off, as in Continuous Learning (#3522): it goes back to "Not annotated" and the
+ * screen stays on it; Ctrl+Z undoes any of them.
  * @param {any} a The state of the screen.
  */
 function complete(a) {
@@ -357,10 +359,9 @@ function complete(a) {
   if (!item || a.loaded !== item.id) return;
   const now = imageState(item, a.shapes.labels());
   if (now.state === 'done' && !now.shapes) { unmarkEmpty(a, item); drawShapes(a); drawQueue(a); return; }
-  if (now.state !== 'todo') return;
-  item.reviewed = true;
-  a.session.save(item.id, []);
-  a.announce.textContent = t('annotator.announce_complete');
+  if (now.state === 'review') return;
+  if (now.state === 'progress') finishImage(a, item);
+  if (now.state === 'todo') { item.reviewed = true; a.session.save(item.id, []); a.announce.textContent = t('annotator.announce_complete'); }
   const next = a.advance ? rowFor(rows(a), a.at, 'next') : -1;
   if (next >= 0) { go(a, next); return; }
   drawShapes(a);
@@ -665,6 +666,7 @@ async function go(a, at) {
   drawQueue(a);
   try {
     const data = await a.session.read(item.id);
+    item.in_progress = Boolean(data.in_progress);   // the list read earlier may be older (#3563)
     if (a.items[a.at] === item) showLabels(a, item, data.labels, true);
   } catch (err) {
     toastError(err);
@@ -788,8 +790,8 @@ async function showTodo(a) {
  * Keeps what the server saved in the queue (the progress follows it).
  * @param {any} a The state of the screen.
  * @param {string} id The image saved.
- * @param {{labels: any[], annotated?: boolean}} data What the server answered: the labels it keeps and whether the image
- *   is annotated (an empty list: "No objects" or "Not annotated").
+ * @param {{labels: any[], annotated?: boolean, in_progress?: boolean}} data What the server answered: the labels it keeps and whether the image
+ *   is annotated (an empty list: "No objects" or "Not annotated") and whether its shapes are in progress (#3563).
  */
 function onSaved(a, id, data) {
   const item = a.items.find((i) => i.id === id);
@@ -798,6 +800,7 @@ function onSaved(a, id, data) {
     item.suggestions = data.labels.filter(isPrediction).length;
     item.labels = data.labels.length - item.suggestions;
     if (a.shapes) item.reviewed = !data.labels.length && data.annotated !== false;   // an undo or redo of the "No objects" mark (#3522)
+    item.in_progress = Boolean(data.in_progress);   // finished, or put back in progress by an undo (#3563)
   }
   a.failed.delete(id);
   a.prior.delete(id);

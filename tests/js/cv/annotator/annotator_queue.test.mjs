@@ -32,6 +32,7 @@ test('#2720: an image reviewed with no objects is annotated, as in the counts of
   const empty = { id: 'e', name: 'e.png', classes: [], labels: 0, reviewed: true };
   assert.equal(q.isLabelled(empty), true);
   assert.equal(q.isLabelled({ ...empty, suggestions: 1 }), false, 'a suggestion left to review is not annotated');
+  assert.equal(q.isLabelled({ id: 'x', name: 'x', classes: ['cat'], labels: 1, in_progress: true }), false, 'shapes not finished: not annotated yet (#3563)');
   assert.equal(q.isLabelled({ id: 'n', name: 'n.png', classes: [], labels: 0, reviewed: false }), false);
   assert.deepEqual(q.progressOf([empty, { id: 'n', name: 'n.png', classes: [], labels: 0 }]), { done: 1, total: 2 });
 });
