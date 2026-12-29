@@ -140,6 +140,10 @@ export function healthStats(s, project) {
     const total = used.reduce((sum, c) => sum + c[unit], 0);
     const name = tied.length > 1 ? `${rarest.name} +${num(tied.length - 1)}` : rarest.name;
     const note = `${tn(`ovc.${unit}`, rarest[unit])} · ${percent(rarest[unit], total)}${tied.length > 1 ? ` ${t('ovc.each')}` : ''}`;
+    if (tied.length === used.length) {   // every class has the same count: none is the rarest (#3592)
+      out.push(stat(t('ovc.balanced_title'), t('ovc.balanced'), `${tn(`ovc.${unit}`, rarest[unit])} ${t('ovc.each')}`));
+      return out;
+    }
     out.push(stat(tied.length > 1 ? t('ovc.rarest_tied') : t('ovc.rarest'), el('span', { class: 'ov-stat-name', translate: 'no', title: tied.map((c) => c.name).join(', ') }, name), note));
   }
   return out;
