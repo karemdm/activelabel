@@ -34,6 +34,9 @@ function noteRead(page, list, failed) {
   page.ctx.unread = { ...page.ctx.unread, [list]: failed };
 }
 
+/** How many of the newest dataset versions the page keeps for the overview and the step bar (#3688). */
+export const VERSIONS_PAGE = 50;
+
 /**
  * Reads the dataset versions into `ctx.versions` and `ctx.datasetCount`; a failure leaves the count as it was and
  * marks the list as unread.
@@ -42,8 +45,9 @@ function noteRead(page, list, failed) {
  */
 export async function countVersions(page) {
   try {
-    page.ctx.versions = (await api('GET', `/projects/${page.projectId}/datasets`)).versions || [];
-    page.ctx.datasetCount = page.ctx.versions.length;
+    const d = await api('GET', `/projects/${page.projectId}/datasets?limit=${VERSIONS_PAGE}`);   // the newest ones: the overview lists them (#3688)
+    page.ctx.versions = d.versions || [];
+    page.ctx.datasetCount = d.total ?? page.ctx.versions.length;
     noteRead(page, 'versions', false);
   } catch (err) { noteRead(page, 'versions', true); }
   page.renderStepper();
