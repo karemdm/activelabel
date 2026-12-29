@@ -1,14 +1,17 @@
 """Tests of the batch commands (``activelabel.batch``): the client, ``import`` and the exit codes."""
 
 import json
+import zipfile
 
 import pytest
-from api_client import create_project, make_client
+from api_client import create_project, make_client, upload
 from sample_images import make_image
 
 from activelabel import cli
 from activelabel.batch import client as batch_client
 from activelabel.batch.client import BatchClient, BatchError
+from activelabel.labels.model import AnnotationSet, Label, save_annotations
+from activelabel.labels.tasks import Task
 
 
 @pytest.fixture
@@ -77,3 +80,43 @@ def test_a_job_that_fails_gives_exit_code_1_and_its_error(served, monkeypatch, c
     monkeypatch.setattr(BatchClient, "wait", lambda self, job_id, say=None, poll=None: failed)
     assert cli.main(["import", "1", str(folder)]) == 1
     assert "disk full" in capsys.readouterr().err
+
+
+@pytest.fixture
+def versioned(tmp_path, monkeypatch):
+    """A project with 12 images and the dataset version 1, reached by the batch client."""
+    http, state = make_client(tmp_path)
+    create_project(http, "Flowers", "classification", ("rose",))
+    paths = [make_image(tmp_path / "src" / f"{k}.png", seed=k, fmt="PNG") for k in range(12)]
+    assert upload(http, 1, paths).status_code == 200
+    labels = {r.id: [Label("rose")] for r in state.manifest(1).all()}
+    save_annotations(state.store.dir(1), AnnotationSet(Task.CLASSIFICATION, ["rose"], labels, {}))
+    assert http.post("/api/projects/1/datasets", json={"seed": 1}).status_code == 200
+    monkeypatch.setattr(batch_client, "POLL_SECONDS", 0.05)
+    monkeypatch.setattr(BatchClient, "connect", classmethod(lambda cls, url, token=None: cls(http)))
+    return http
+
+
+def test_export_saves_the_zip_of_the_version(versioned, tmp_path, capsys):
+    target = tmp_path / "out.zip"
+    assert cli.main(["export", "Flowers", "latest", "--format", "yolo", "-o", str(target)]) == 0
+    assert "saved" in capsys.readouterr().err
+    with zipfile.ZipFile(target) as zipped:
+        assert zipped.namelist()
+
+
+def test_export_labels_only_names_the_file_as_the_server_does(versioned, tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    assert cli.main(["export", "1", "1", "--format", "yolo", "--labels-only", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["params"] == {"number": 1, "format": "yolo", "images": False}
+    assert (tmp_path / "Flowers-v1-yolo.zip").exists()
+
+
+def test_export_without_a_version_or_with_a_bad_one_is_said(tmp_path, monkeypatch, capsys):
+    http, _ = make_client(tmp_path)
+    create_project(http, "Flowers", "classification")
+    monkeypatch.setattr(BatchClient, "connect", classmethod(lambda cls, url, token=None: cls(http)))
+    assert cli.main(["export", "1", "latest", "--format", "yolo"]) == 2
+    assert "project 1 has no dataset version" in capsys.readouterr().err
+    assert cli.main(["export", "1", "newest", "--format", "yolo"]) == 2
+    assert "'latest'" in capsys.readouterr().err
