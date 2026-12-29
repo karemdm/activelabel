@@ -9,7 +9,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
 const queue = await import('../../../src/activelabel/web/static/js/shell/queue_indicator.js');
-const { QUEUE_ROWS, SEEN_KEY, endedTotal, initQueue, loadQueue, rowsFromQueue } = queue;
+const { QUEUE_ROWS, SEEN_KEY, endedTotal, holdQueue, initQueue, loadQueue, rowsFromQueue } = queue;
 const { PANEL_OPEN } = await import('../../../src/activelabel/web/static/js/shell/sidebar.js');
 
 setMessages({
@@ -108,6 +108,29 @@ test('#862: each read of the queue is sent to the page and kept for a screen tha
     assert.ok(await until(() => heard.length >= 2 && heard[heard.length - 1][0] === 'q9'));
     panel.close(false);
   } finally {
+    panel.stop();
+    document.removeEventListener(QUEUE_ROWS, listen);
+    globalThis.fetch = real;
+  }
+});
+
+test('#3673: a page that listens to the queue itself asks for the fast read, which starts at once', async () => {
+  document.body.innerHTML = '<button type="button" id="queue-toggle" aria-expanded="false"></button>';
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ items: [] }) });
+  let heard = 0;
+  const listen = () => { heard += 1; };
+  document.addEventListener(QUEUE_ROWS, listen);
+  const panel = initQueue();
+  let release = () => {};
+  try {
+    assert.ok(await until(() => heard === 1));
+    release = holdQueue();
+    assert.ok(await until(() => heard >= 2), 'the read is not left to the 15 s wait');
+    release();
+    release();   // giving it back twice changes nothing
+  } finally {
+    release();
     panel.stop();
     document.removeEventListener(QUEUE_ROWS, listen);
     globalThis.fetch = real;

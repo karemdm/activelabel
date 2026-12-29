@@ -15,7 +15,7 @@ import { readJson, writeJson } from '../shell/storage.js';
 import { toast, toastError } from '../shell/toast.js';
 import { progressBar, statusBadge } from '../shell/widgets.js';
 import { EXPORT_KIND, exportUrl } from '../cv/datasets/export.js';
-import { QUEUE_ROWS } from '../shell/queue_indicator.js';
+import { QUEUE_ROWS, holdQueue } from '../shell/queue_indicator.js';
 
 const STALE_CODES = new Set(['plan_not_found', 'sync_remote_changed', 'sync_local_changed', 'sync_link_changed', 'sync_task_has_new_images']);
 const RUN_KINDS = new Set(['training', 'export', 'preannotate']);
@@ -73,6 +73,7 @@ function stage1(fm) {
   fm.shown = false;
   fm.onQueueRead = (e) => onQueueRead(fm, e);   // one function, so the page can stop listening when it is left
   document.addEventListener(QUEUE_ROWS, fm.onQueueRead);
+  fm.releaseQueue = holdQueue();   // the read of the queue runs every 3 s while the page is open, not every 15 s
 }
 
 /**
@@ -413,7 +414,7 @@ function pollJobs(fm) {
  */
 function onQueueRead(fm, e) {
   fm.shown = fm.shown || fm.jobsBox.isConnected;
-  if (fm.shown && !fm.jobsBox.isConnected) { document.removeEventListener(QUEUE_ROWS, fm.onQueueRead); return; }   // the page was left
+  if (fm.shown && !fm.jobsBox.isConnected) { document.removeEventListener(QUEUE_ROWS, fm.onQueueRead); fm.releaseQueue(); return; }   // the page was left
   /* a job of this project ended (a map, a Reagrupar or a uniqueness from another tab or the API, even one that ran
      between two reads): the next read of the jobs reads the project and its open steps again (#1737) */
   const ended = e && e.detail && e.detail.ended ? e.detail.ended[fm.projectId] || 0 : undefined;
