@@ -67,11 +67,13 @@ async function unlink(page, redraw) {
  * The facts of a link: the CVAT project, the images linked, the last comparison and the images changed here and not sent.
  * @param {any} link The CVAT link of the project (`url`, `remote_name`, `images`, `last_sync`).
  * @param {number} unsent How many images were changed here and not sent.
+ * @param {boolean} [gone] Whether the CVAT project was deleted there (no link to it).
  * @returns {HTMLElement} The list of facts.
  */
-function linkFacts(link, unsent) {
+function linkFacts(link, unsent, gone = false) {
   const name = toolName('cvat');
-  const target = isHttp(link.url)
+  const target = gone ? el('span', { class: 'muted' }, t('sync.remote_deleted', { name: link.remote_name || name })) /* no link to a deleted project */
+    : isHttp(link.url)
     ? el('a', { href: link.url, target: '_blank', rel: 'noopener' }, link.remote_name || name, ' ', icon('external', 14))
     : el('span', null, link.remote_name || name);
   return el('dl', { class: 'facts link-facts' },
@@ -88,7 +90,7 @@ function linkFacts(link, unsent) {
  * @returns {{node: HTMLElement, load: () => Promise<void>, draw: () => void, refresh: () => Promise<void>}} The section; `load` (also `refresh`, when the page is shown again) reads the connection and the images not sent, then draws; `draw` redraws.
  */
 export function cvatSection(page, id) {
-  const state = { configured: false, unsent: 0, loaded: false };
+  const state = { configured: false, unsent: 0, loaded: false, gone: false };
   const body = el('div', { class: 'ps-cvat', 'aria-live': 'polite' }, el('p', { class: 'muted' }, t('common.loading')));
   const node = el('section', { class: 'settings-section ps-section', id, 'aria-labelledby': `${id}-title` },
     el('h2', { id: `${id}-title` }, t('ps.nav_cvat')), body);
@@ -104,10 +106,11 @@ export function cvatSection(page, id) {
       fill(body, el('p', { class: 'muted' }, t('ps.cvat_not_linked', { tool: name })),
         el('div', { class: 'ps-actions' }, el('button', { type: 'button', class: 'btn primary', id: 'ps-cvat-link', onclick: () => compare(page, true) }, t('ps.cvat_link', { tool: name }))));
     } else {
-      fill(body, linkFacts(link, state.unsent),
+      fill(body, linkFacts(link, state.unsent, state.gone),
+        state.gone ? el('p', { class: 'muted', id: 'ps-cvat-gone', role: 'status' }, t('error.remote_gone')) : null,
         el('div', { class: 'ps-actions' },
-          el('button', { type: 'button', class: 'btn primary', id: 'ps-cvat-compare', onclick: () => compare(page, false) }, t('ps.cvat_compare')),
-          el('button', { type: 'button', class: 'btn', id: 'ps-cvat-unlink', onclick: () => unlink(page, () => { state.unsent = 0; draw(); }) }, t('sync.unlink'))));
+          state.gone ? null : el('button', { type: 'button', class: 'btn primary', id: 'ps-cvat-compare', onclick: () => compare(page, false) }, t('ps.cvat_compare')),
+          el('button', { type: 'button', class: state.gone ? 'btn primary' : 'btn', id: 'ps-cvat-unlink', onclick: () => unlink(page, () => { state.unsent = 0; draw(); }) }, t('sync.unlink'))));
     }
   };
   const load = async () => {
@@ -116,6 +119,8 @@ export function cvatSection(page, id) {
       state.configured = (Array.isArray(tools) ? tools : []).some((x) => x.tool === 'cvat' && x.configured);
       const unsent = cvatLink(page.ctx) ? await api('GET', `/projects/${page.projectId}/sync/cvat/unsent`) : null;
       state.unsent = unsent && unsent.linked ? unsent.count : 0;
+      const first = cvatLink(page.ctx) && state.configured ? await api('GET', `/projects/${page.projectId}/tasks?jobs=false&limit=1`) : null;
+      state.gone = !!first && (first.tasks || []).some((x) => x.cvat === 'remote_gone');   // CVAT answered the task list without the project (#3475)
     } catch (err) {
       toastError(err);
     }
