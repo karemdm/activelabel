@@ -270,6 +270,20 @@ def _project_events(
     return events
 
 
+def _job_project_id(job: dict[str, Any]) -> int:
+    """The project of a job: the one it was queued for, or the one it created (an import starts with none).
+
+    Args:
+        job: A job record.
+
+    Returns:
+        The project id (0 for none).
+    """
+    result = job.get("result")
+    made = result.get("project_id") if isinstance(result, dict) else 0
+    return int(job.get("project_id") or made or 0)
+
+
 def _job_events(state: AppState, projects: dict[int, Project]) -> list[dict[str, Any]]:
     """Finished jobs of every kind (in memory or in the history on disk), including those of deleted projects.
 
@@ -284,8 +298,8 @@ def _job_events(state: AppState, projects: dict[int, Project]) -> list[dict[str,
     """
     return [
         _event(
-            projects.get(int(job.get("project_id") or 0)),
-            int(job.get("project_id") or 0),
+            projects.get(_job_project_id(job)),
+            _job_project_id(job),
             str(job.get("kind", "")),
             JOB_TYPES.get(str(job.get("kind", "")), "other"),
             str(job.get("finished") or job.get("created") or ""),

@@ -137,6 +137,18 @@ def test_event_of_a_deleted_project_keeps_the_name_its_job_recorded(tmp_path):
     )  # never recorded: no name
 
 
+def test_an_import_that_made_a_project_belongs_to_it(tmp_path):
+    client, state = _setup(tmp_path)
+    _job(state, "j6", 0, "import_project", "done", _ago(0))
+    state.jobs._jobs["j6"].result = {"project_id": 2}
+    item = next(e for e in client.get("/api/activity/history").json()["items"] if e["id"] == "j6")
+    assert (item["project_id"], item["project_name"], item["project_deleted"]) == (2, "B", False)
+    assert "j6" in _ids(client.get("/api/activity/history?project=2"))
+    assert client.request("DELETE", "/api/projects/2", json={"confirm_name": "B"}).status_code == 200
+    gone = next(e for e in client.get("/api/activity/history").json()["items"] if e["id"] == "j6")
+    assert gone["project_deleted"]
+
+
 def test_events_carry_their_start_and_duration(tmp_path):
     client, state = _setup(tmp_path)
     state.jobs._jobs["j1"].started = "2020-01-01T00:00:00+00:00"
