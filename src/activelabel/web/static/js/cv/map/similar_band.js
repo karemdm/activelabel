@@ -9,6 +9,7 @@ import { excludeIds } from '../images/bulk_exclude.js';
 import { api } from '../../shell/api.js';
 import { once } from '../../shell/dialogs.js';
 import { el, fill } from '../../shell/dom.js';
+import { mapNeededNote } from './map_needed.js';
 import { nf4, num, t, tn } from '../../shell/i18n.js';
 import { pager } from '../../shell/pager.js';
 
@@ -197,8 +198,7 @@ function body(state) {
   const kind = emptyKind(state.ready, state.data);
   if (kind === 'loading') return [el('p', { class: 'hint', id: 'similar-loading', role: 'status' }, t('common.loading'))];
   if (kind === 'not_computed') {
-    return [el('p', { class: 'hint', id: 'similar-not-computed' }, el('strong', null, t('sim.not_computed')), ' ', t('similar.needs_map')),
-      el('div', { class: 'cur-actions' }, el('button', { type: 'button', class: 'btn', onclick: (e) => state.page.compute(e.currentTarget) }, t('sim.compute')))];
+    return [mapNeededNote(t('similar.needs_map'), (button) => state.page.compute(button), { id: 'similar-not-computed' })];
   }
   const control = cutoffControl(state);
   if (kind === 'none') return [control, el('p', { class: 'hint', id: 'similar-none' }, t('similar.none'))];

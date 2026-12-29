@@ -4,6 +4,7 @@
  * fits it best, without training. Both are jobs of the global queue; the result filters the grid of the step and opens
  * in FiftyOne (a saved view). The suggestions stay apart from the labels. */
 import { api, publishFailure } from '../../shell/api.js';
+import { mapNeededNote } from '../map/map_needed.js';
 import { fiftyoneButton, fiftyoneError, sayFiftyoneMissing } from '../../shell/features.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { num, t, tn, tr } from '../../shell/i18n.js';
@@ -404,8 +405,9 @@ function unavailableNote(block, why) {
       el('a', { class: 'btn small', href: '/activity' }, t('sim.details')));
   }
   const noMap = !madeByImageModel(block.data.available);   // no map yet, or a provisional one: "Compute", not "Recompute" (#2955)
+  if (noMap) return mapNeededNote(why, block.page.recompute ? (button) => recompute(block, button) : null, { 'data-act': 'ts-unavailable' });
   return el('div', { class: 'sim-note', 'data-act': 'ts-unavailable' }, icon('info'), el('span', { class: 'ts-why' }, why),
-    block.page.recompute ? el('button', { type: 'button', class: 'btn small', 'data-act': 'ts-recompute', onclick: (e) => recompute(block, e.currentTarget) }, noMap ? t('ts.compute') : t('ts.recompute')) : null);
+    block.page.recompute ? el('button', { type: 'button', class: 'btn small', 'data-act': 'ts-recompute', onclick: (e) => recompute(block, e.currentTarget) }, t('ts.recompute')) : null);
 }
 /**
  * Draws the block again, keeping the focus and the caret of a field being typed in.
