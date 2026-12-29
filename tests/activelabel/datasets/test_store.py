@@ -9,6 +9,7 @@ from dataset_cases import balanced, build, build_with, plan, video_case
 
 from activelabel.core.storage import write_json
 from activelabel.datasets import store as store_module
+from activelabel.datasets.plan import fingerprint
 from activelabel.datasets.store import DatasetNotFound, DatasetStore
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.labels.model import Label, load_annotations, save_annotations
@@ -269,3 +270,16 @@ def test_sizes_are_read_once_while_the_version_and_the_manifest_do_not_change(tm
         assert measured.call_count == 2
     with pytest.raises(DatasetNotFound):
         store.sizes(9)
+
+
+def test_a_new_version_is_written_once_compact_with_the_images_excluded_then(tmp_path):
+    """A version of 20,000 images keeps one label per box: it is written without indents (#3274)."""
+    pdir, project = build(tmp_path, balanced(12), tasks=None)
+    Manifest(pdir).set_status(["i003", "i001"], "excluded")
+    new = plan(pdir, project)
+    with mock.patch("activelabel.datasets.plan.fingerprint", wraps=fingerprint) as hashed:
+        DatasetStore(pdir).create(new)
+        assert hashed.call_count == 1, "the check against the newest version and the file share the hash"
+    text = (pdir / "datasets" / "v1.json").read_text(encoding="utf-8")
+    assert "\n" not in text.strip()
+    assert json.loads(text)["excluded_at_creation"] == ["i001", "i003"]

@@ -69,6 +69,7 @@ class Plan:
     keypoints: dict[str, Any] | None = None
     attributes: list[dict[str, Any]] = field(default_factory=list)
     inherit: dict[str, Any] | None = None
+    _hash: str = field(default="", init=False, repr=False, compare=False)
 
     def empty_parts(self) -> list[str]:
         """Parts that were asked to have images (a share above 0) and have none (``fold`` for a fold).
@@ -105,9 +106,11 @@ class Plan:
         """SHA-256 of the parts (or folds) and the labels.
 
         Returns:
-            The hash as 64 hex digits.
+            The hash as 64 hex digits, worked out once: the save asks it twice (#3274).
         """
-        return fingerprint(self.parts, self.folds, self.labels)
+        if not self._hash:
+            self._hash = fingerprint(self.parts, self.folds, self.labels)
+        return self._hash
 
     def preview(self) -> dict[str, Any]:
         """What the interface shows before saving.
