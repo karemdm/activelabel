@@ -450,6 +450,8 @@
   "images.folders_use": "Use folder names as classes",
   "images.folders_skip": "Not now",
   "images.folders_existing": "Classes without the \"new\" mark are already in the project and are reused (upper and lower case do not matter).",
+  "images.folders_matched": "Images in class folders",
+  "images.folders_unlabeled": "Images outside a class folder",
   "images.folders_split": "Folders that name a split were left out (they are not classes): {names}. The split into train, validation and test is made in the Data split step.",
   "images.folders_labelled_one": "{n} image got its class",
   "images.folders_labelled_other": "{n} images got their class",
