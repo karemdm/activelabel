@@ -475,13 +475,15 @@ const rows = (a) => (a.slice = grownSlice(a.slice, a.items, a.filter)).rows;
 
 /**
  * The place and the total the toolbar and the announcement say: inside the chip pressed, or in the whole queue (also
- * the pages still being read) under "All" or while the image is outside the chip.
+ * the pages still being read) under "All" or while the image is outside the chip. Inside "Not annotated" the total is
+ * the count of the chip, which comes from the whole queue and does not grow while the pages are read (#3471).
  * @param {any} a The state of the screen.
  * @returns {{at: number, total: number}} The place (0 for the first) and how many.
  */
 function placeNow(a) {
   const at = a.filter === 'all' ? -1 : rows(a).indexOf(a.at);
-  return at >= 0 ? { at, total: rows(a).length } : { at: a.at, total: a.total ?? a.items.length };
+  const chip = a.filter === 'todo' ? todoCount(a) : 0;
+  return at >= 0 ? { at, total: Math.max(rows(a).length, chip) } : { at: a.at, total: a.total ?? a.items.length };
 }
 
 /**

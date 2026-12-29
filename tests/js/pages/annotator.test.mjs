@@ -724,6 +724,28 @@ test('#2104: the screen opens with the first page and the rest of the queue is r
   screen.keys.destroy();
 });
 
+test('#3471: inside Not annotated the position says the size of the chip from the start, not the pages read so far', async () => {
+  localStorage.removeItem(ADVANCE_KEY);
+  history.replaceState(null, '', '/projects/5/annotate?task=2&job=1&filter=todo');
+  const many = Array.from({ length: 1300 }, (_, k) => ({ id: `i${k}`, name: `i${k}.png`, width: 40, height: 30, classes: [], labels: 0 }));
+  serve({ id: 5, name: 'Pets', task: 'classification', classes: ['cat', 'dog'] }, many);
+  const root = mount();
+  let open = () => {};
+  const gate = new Promise((resolve) => { open = resolve; });
+  const served = globalThis.fetch;
+  globalThis.fetch = async (url, options) => {
+    if (String(url).includes('/images?') && !String(url).includes('offset=0')) await gate;
+    return served(url, options);
+  };
+  const screen = await initAnnotator();
+  assert.equal(screen.items.length, 100);
+  assert.match(pos(root), /^1\/ 1,300$/, 'the whole chip, with 100 images read');
+  open();
+  await screen.rest;
+  assert.match(pos(root), /^1\/ 1,300$/, 'and the same when the rest is read');
+  screen.keys.destroy();
+});
+
 test('#3419: with no filter and no image in the address the screen opens on Not annotated, at its first image; All when every image is annotated', async () => {
   localStorage.removeItem(ADVANCE_KEY);
   const labelled = (i) => ({ ...i, classes: ['cat'], labels: 1 });
