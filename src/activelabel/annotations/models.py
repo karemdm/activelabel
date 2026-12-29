@@ -130,7 +130,7 @@ class ParseResult:
     """What was read from the annotation files.
 
     Attributes:
-        format: coco, yolo, voc, cvat, folders, cvatvideo, mot or regression.
+        format: coco, yolo, voc, cvat, folders, cvatvideo, mot, regression or classcsv.
         labels: labels per image id. Images matched without objects have an empty list.
         classes: class names in file order (declared first, by id, then by first use).
         class_ids: the id the file gives to each declared class (YOLO class index, COCO ``category_id``).

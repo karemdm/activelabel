@@ -71,7 +71,7 @@ confirmation first.
 - **Formats** are detected by content (`detect_format`): COCO (`.json` with `images` and `annotations`), YOLO
   (one `.txt` of label lines per image, with `data.yaml`, `classes.txt` or a `.names` file for the class names; also
   pose), Pascal VOC (`.xml`), CVAT XML,
-  CVAT for video, MOT (`gt.txt`/`det.txt`), class folders and regression values (`.csv`, or a `.json` of values). Files of two different formats, or none usable,
+  CVAT for video, MOT (`gt.txt`/`det.txt`), class folders and values (`.csv`, or a `.json` of values). A CSV is read by the type of the project: classes per image in a classification project, numbers per target in any other. Files of two different formats, or none usable,
   are refused (`annotation_format_unknown`). Images are matched by relative name, then by the same name ignoring
   case, then by file name alone; a name shared by several images is reported (`ambiguous_image_name`). The
   other names an image was uploaded with also match (docs/TASKS.md).
@@ -189,6 +189,14 @@ confirmation first.
 - *Change the type to {task} and import* always rewrites the stored type of the saved annotations as well
   as the project's; changing the type or the classes of a project (PATCH) waits for training, ONNX export
   and pre-annotation of the project to finish (409 `busy_training`), because they read both.
+
+## Classes per image (CSV)
+
+In a classification project a `.csv` file gives the class of each image (format `classcsv`): a header row; one
+column names the image (`image`, `file`, `filename` or `path`; the first column when none of these is there)
+and one is the class (`class` or `label`). The delimiter is read from the header row. A class that is a number
+is the name of the class, as written. A row with no class is skipped and reported (`invalid_annotation`); a file
+with no class column is reported as `invalid_file`.
 
 ## Regression values (CSV/JSON)
 

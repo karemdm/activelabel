@@ -10,6 +10,7 @@ from typing import Any
 
 import yaml
 
+from activelabel.annotations.classcsv import parse_class_csv
 from activelabel.annotations.coco import parse_coco
 from activelabel.annotations.context import ParseContext
 from activelabel.annotations.folders import folder_classes, parse_folders
@@ -28,8 +29,9 @@ from activelabel.annotations.videoformats import (
 from activelabel.annotations.xmlformats import parse_cvat, parse_voc
 from activelabel.annotations.yolo import is_label_text, is_names_file, parse_yolo
 from activelabel.images.manifest import ImageRecord
+from activelabel.labels.tasks import Task
 
-FORMATS = ("coco", "yolo", "voc", "cvat", "folders", "cvatvideo", "mot", "regression")
+FORMATS = ("coco", "yolo", "voc", "cvat", "folders", "cvatvideo", "mot", "regression", "classcsv")
 VIDEO_ONLY = ("cvatvideo", "mot")  # formats that only make sense for a video task
 
 
@@ -97,19 +99,24 @@ def _yolo_part(path: Path) -> str | None:
     return None
 
 
-def formats_found(files: list[Path]) -> set[str]:
+def formats_found(files: list[Path], task: Task | None = None) -> set[str]:
     """The annotation formats the files hold (several when they are mixed).
 
     Several YOLO txt files plus data.yaml count as one dataset; unrelated files are ignored. Class folders
     (``folders``) count when the files are only images (see :func:`activelabel.annotations.staging.stage`)
     in at least two class folders (see :func:`activelabel.annotations.folders.folder_classes`).
 
+    The project decides what a CSV holds, not the file: classes per image (``classcsv``) in a classification
+    project, numeric values (``regression``) in any other (#3520).
+
     Args:
         files: the staged files.
+        task: the task of the project the files are imported into; None when it is not known.
 
     Returns:
         The names of the formats found (empty when there is none).
     """
+    csv_format = "classcsv" if task is Task.CLASSIFICATION else "regression"
     found: set[str] = set()
     yolo_labels = 0
     mot = False
@@ -120,7 +127,7 @@ def formats_found(files: list[Path]) -> set[str]:
             if suffix == ".json"
             else _xml_format(path)
             if suffix == ".xml"
-            else "regression"
+            else csv_format
             if suffix == ".csv"
             else None
         )
@@ -141,19 +148,22 @@ def formats_found(files: list[Path]) -> set[str]:
     return found
 
 
-def detect_format(files: list[Path]) -> str | None:
+def detect_format(files: list[Path], task: Task | None = None) -> str | None:
     """Annotation format by content: coco, yolo, voc, cvat, cvatvideo (CVAT video), mot, regression or None.
+
+    A CSV is ``classcsv`` for a classification project and ``regression`` otherwise.
 
     Several YOLO txt files plus data.yaml count as one dataset. Unrelated files are ignored; files of
     two different formats give None (see :func:`formats_found`).
 
     Args:
         files: the staged files.
+        task: the task of the project the files are imported into; None when it is not known.
 
     Returns:
         The format name, or None.
     """
-    found = formats_found(files)
+    found = formats_found(files, task)
     return next(iter(found)) if len(found) == 1 else None
 
 
@@ -224,7 +234,8 @@ def parse(
     Args:
         files: annotation files (see :func:`detect_format`).
         fmt: one of ``FORMATS``: coco, yolo, voc, cvat, folders (ignores ``files``), cvatvideo
-            and mot (these two need ``target``), regression (CSV or JSON values).
+            and mot (these two need ``target``), regression (CSV or JSON values), classcsv (CSV
+            with an image and a class column).
         images: images of the project (of the video task, when ``target`` is given).
         target: a video task. COCO and YOLO files are then matched by frame number instead of by file
             name (see :mod:`activelabel.annotations.videoformats`); cvatvideo and mot need it.
@@ -253,6 +264,7 @@ def parse(
             "cvatvideo": parse_cvat_video,
             "mot": parse_mot,
             "regression": parse_regression,
+            "classcsv": parse_class_csv,
         }
         parsers[fmt](ctx, files)
     return ctx.result()
