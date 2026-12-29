@@ -12,7 +12,7 @@ const { CAPABILITIES, TASKS } = await import('../../helpers/capabilities.mjs');
 const { downloadFinished, exportFormats, exportRow, exportUrl, formatName } = await import('../../../../src/activelabel/web/static/js/cv/datasets/export.js');
 
 setMessages({
-  'ds.export': 'Export', 'ds.export_aria': 'Export version {n} as {format}', 'ds.exporting': 'Preparing {format} of v{n}',
+  'ds.export': 'Export', 'ds.export_aria': 'Export version {n} as {format}', 'ds.exporting': 'Preparing {format} of v{n}', 'ds.exporting_labels': 'Preparing {format} of v{n}, annotations only', 'ds.export_labels': 'Annotations only', 'ds.export_labels_help': 'help',
   'error.export_images_missing': '{count} images are gone.', 'ds.fmt_class_folders': 'Class folders',
 }, 'en');
 
@@ -104,4 +104,27 @@ test('#2385: a finished YOLO export downloads its zip without a holes warning (h
   downloadFinished(5, [{ id: 'j9', status: 'done', params: { number: 3 }, result: { images: 1 } }]);
   assert.deepEqual(clicked, ['/api/projects/5/datasets/3/export/j9']);
   assert.equal(document.querySelector('#toasts .toast-warning'), null);
+});
+
+test('#3579: with "Annotations only" ticked the export asks for no images, and unticked it asks for them', async () => {
+  const bodies = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, options) => {
+    bodies.push(JSON.parse(options.body));
+    return { ok: true, status: 200, text: async () => JSON.stringify({ id: `j${bodies.length}`, kind: 'dataset_export', status: 'queued', params: { number: 2 } }) };
+  };
+  try {
+    const row = exportRow({ projectId: 5, jobStarted: async () => {} }, { version: 2, type: 'detection', export_formats: CAPABILITIES.detection.export_formats });
+    document.body.appendChild(row);
+    row.querySelector('[data-format="coco"]').click();
+    await settle();
+    const box = row.querySelector('input[type="checkbox"]');
+    assert.equal(box.id, 'ds-export-labels-2');
+    box.checked = true;
+    row.querySelector('[data-format="coco"]').click();
+    await settle();
+  } finally {
+    globalThis.fetch = real;
+  }
+  assert.deepEqual(bodies, [{ format: 'coco' }, { format: 'coco', images: false }]);
 });

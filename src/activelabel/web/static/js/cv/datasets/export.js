@@ -52,11 +52,16 @@ export function downloadFinished(projectId, jobs) {
   }
 }
 
-/** Asks the server to export the version: it says why when it cannot, otherwise the job starts. */
-async function start(page, version, format, name) {
-  const job = await api('POST', `/projects/${page.projectId}/datasets/${version}/export`, { json: { format } });
+/** Asks the server to export the version: it says why when it cannot, otherwise the job starts.
+ *  @param {*} page The page (the project and the activity panel).
+ *  @param {number} version The version.
+ *  @param {string} format The format.
+ *  @param {string} name The name of the format on its button.
+ *  @param {boolean} labelsOnly Write the annotations without the images (#3579). */
+async function start(page, version, format, name, labelsOnly) {
+  const job = await api('POST', `/projects/${page.projectId}/datasets/${version}/export`, { json: labelsOnly ? { format, images: false } : { format } });
   waiting.add(job.id);
-  toast(t('ds.exporting', { n: version, format: name }), 'info', 4000);
+  toast(t(labelsOnly ? 'ds.exporting_labels' : 'ds.exporting', { n: version, format: name }), 'info', 4000);
   await page.jobStarted(job);
 }
 
@@ -67,11 +72,13 @@ async function start(page, version, format, name) {
  *  @returns {HTMLElement} The row. */
 export function exportRow(page, v) {
   const formats = exportFormats(v);
+  const labelsOnly = el('input', { type: 'checkbox', id: `ds-export-labels-${v.version}`, disabled: !!v.incomplete });
   return el('div', { class: 'ds-view ds-export' },
     el('span', { class: 'muted', title: t('ds.export_help') }, t('ds.export')),
+    formats.length ? el('label', { class: 'check', for: labelsOnly.id, title: t('ds.export_labels_help') }, labelsOnly, el('span', null, t('ds.export_labels'))) : null,
     ...formats.map((format) => el('button', {
       type: 'button', class: 'btn small', 'data-format': format, disabled: !!v.incomplete,
       'aria-label': t('ds.export_aria', { n: v.version, format: formatName(format, v) }),
-      onclick: once(async () => { try { await start(page, v.version, format, formatName(format, v)); } catch (err) { toastError(err); } }),
+      onclick: once(async () => { try { await start(page, v.version, format, formatName(format, v), labelsOnly.checked); } catch (err) { toastError(err); } }),
     }, icon('download', 14), formatName(format, v))));
 }
