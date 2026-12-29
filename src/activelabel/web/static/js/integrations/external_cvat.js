@@ -102,6 +102,7 @@ function scopePickers(block) {
  */
 export function drawCvatScope(block) {
   normaliseCvat(block);
+  if (cvatLink(block) && projectGone(block)) { fill(block.cvatScopeBox); drawOpen(block); return; }   // nothing to compare with (#3475)
   const c = block.state.cvat;
   const some = (block.ctx.taskTotal || 0) > 0;
   const task = cvatTask(block);
@@ -168,6 +169,19 @@ function cvatBusy(block) {
 }
 
 /**
+ * The button that unlinks the project from CVAT.
+ * @param {ExternalState} block The step's state.
+ * @param {string} cls The classes of the button.
+ * @returns {HTMLElement} The button.
+ */
+function unlinkButton(block, cls) {
+  return el('button', { type: 'button', class: cls, id: 'cvat-unlink', onclick: once(() => unlinkTool({
+    projectId: block.projectId, tool: 'cvat', ctx: block.ctx, refreshProject: () => block.refreshProject(),
+    redraw: () => { block.sync.draw(); drawCvatInfo(block); drawCvatSend(block); },
+  })) }, t('sync.unlink'));
+}
+
+/**
  * Draws the CVAT card: the connection, the link and the way to unlink.
  * @param {ExternalState} block The step's state.
  */
@@ -183,14 +197,10 @@ function drawCvatInfo(block) {
   fill(block.cvatCtaBox, el('div', { class: 'callout blocked-callout' }, icon('info', 20),
     el('div', { class: 'blocked-body' }, el('p', null, t('sync.cta_text', { tool: name })),
       el('div', { class: 'blocked-actions' }, el('button', { type: 'button', class: 'btn primary', id: 'cvat-setup', onclick: () => openToolSetup('cvat', block.state.tools.cvat, () => block.loadTools()) }, t('sync.cta', { tool: name }))))));
-  const unlink = el('button', { type: 'button', class: 'btn small', onclick: once(() => unlinkTool({
-    projectId: block.projectId, tool: 'cvat', ctx: block.ctx, refreshProject: () => block.refreshProject(),
-    redraw: () => { block.sync.draw(); drawCvatInfo(block); drawCvatSend(block); },
-  })) }, t('sync.unlink'));
   const head = el('div', { class: 'cvat-head' },
     keepEven(el('div', { class: 'cvat-head-actions btn-even' },
       ready ? el('button', { type: 'button', class: 'btn small', id: 'cvat-audit', onclick: openCvatAudit }, t('audit.button')) : null,
-      link ? unlink : null,
+      link && !gone ? unlinkButton(block, 'btn small') : null,   // a project gone from CVAT has the primary Unlink under the card (#3475)
       el('button', { type: 'button', class: 'btn small', id: 'cvat-connection', 'aria-label': t('annotate.setup_for', { tool: name }), onclick: () => openToolSetup('cvat', block.state.tools.cvat, () => block.loadTools()) }, t('annotate.settings')))));
   const entry = block.state.tools.cvat || {};
   /* only the task list asks CVAT: "connected" when it answered, "did not answer" when it did not, and plainly "set up"
@@ -218,6 +228,7 @@ function drawCvatInfo(block) {
  * @param {ExternalState} block The step's state.
  */
 export function drawCvatDirection(block) {
+  if (cvatLink(block) && projectGone(block)) { fill(block.cvatDirBox); return; }   // nothing to compare with (#3475)
   const c = block.state.cvat;
   const name = toolName('cvat');
   const help = el('p', { class: 'muted dir-help', id: 'cvat-dir-help', 'aria-live': 'polite' }, t(`sync.dir_${c.direction}_help`, { tool: name }));
@@ -242,6 +253,14 @@ export function drawCvatDirection(block) {
  */
 export function drawCvatSend(block) {
   if (!block.state.loaded) { fill(block.cvatSendBox); return; }
+  const gone = !!cvatLink(block) && projectGone(block);
+  /* the card already knows the project was deleted in CVAT: comparing would only fail, so the way out comes first (#3475) */
+  if (gone) {
+    fill(block.cvatSendBox,
+      el('p', { class: 'muted', id: 'cvat-gone', role: 'status' }, t('error.remote_gone')),
+      unlinkButton(block, 'btn primary big'));
+    return;
+  }
   fill(block.cvatSendBox,
     el('button', { type: 'button', class: 'btn primary big', id: 'cvat-compare', disabled: cvatBusy(block), title: cvatBusy(block) ? t('sync.compare_busy') : null, onclick: (e) => syncCvat(block, e.currentTarget) },
       icon('cvat', 20), t('sync.compare', { tool: toolName('cvat') })));
@@ -259,6 +278,8 @@ export function cvatDraw(block, force) {
   const sig = JSON.stringify([block.ctx.links, plannedLink(block), cvatBusy(block), isReady(block, 'cvat'), projectGone(block), block.ctx.taskTotal || 0, (cvatTask(block) || {}).cvat, block.state.tools.cvat]);
   if (!force && sig === block.cvatSig) return;
   block.cvatSig = sig;
+  const gone = !!cvatLink(block) && projectGone(block);
+  if (gone !== !!block.cvatGone) { block.cvatGone = gone; drawCvatScope(block); drawCvatDirection(block); }   // what to compare appears or goes with the project in CVAT (#3475)
   drawCvatInfo(block);
   drawCvatSend(block);
   drawOpen(block);

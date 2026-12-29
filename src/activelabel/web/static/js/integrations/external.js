@@ -98,6 +98,7 @@ export function leadSession(sessions, edited) {
  * @property {HTMLElement} fiftyoneSection The FiftyOne tab.
  * @property {string} scopeKey Where the last scope chosen is remembered.
  * @property {string|null} cvatSig What the CVAT card showed last (it is drawn again only when that changes, to keep the focus).
+ * @property {boolean} [cvatGone] Whether the card knew the linked CVAT project was deleted when it was drawn last (#3475).
  * @property {any} [cvatPickers] The task and job pickers of the CVAT scope, made on first use.
  * @property {string|null} editedSig What the sessions showed last.
  * @property {() => void} [drawScope] Draws the choice of images again.
