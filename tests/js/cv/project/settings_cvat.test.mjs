@@ -16,7 +16,7 @@ const { COMPARE_ADDRESS, INTEGRATIONS_URL, cvatLink, cvatSection, cvatState } = 
 
 setMessages({ 'annotate.tool.cvat': 'CVAT', 'ps.nav_cvat': 'CVAT', 'ps.cvat_connect': 'No connection to {tool}.', 'ps.cvat_connect_button': 'Set up in Integrations',
   'ps.cvat_not_linked': 'Not linked to {tool}.', 'ps.cvat_link': 'Link to {tool}', 'ps.cvat_compare': 'Compare now', 'ps.cvat_unsent': 'Not sent',
-  'sync.remote_project': '{tool} project', 'sync.images_linked': 'Images linked', 'sync.last': 'Last sync', 'sync.never': 'never', 'sync.unlink': 'Unlink',
+  'sync.remote_project': '{tool} project', 'sync.images_linked': 'Images linked', 'sync.last': 'Last sync', 'sync.never': 'never', 'sync.unlink': 'Unlink', 'sync.remote_deleted': '{name} (deleted in CVAT)', 'error.remote_gone': 'The CVAT project no longer exists.',
   'sync.unlink_title': 'Unlink?', 'sync.unlink_text': 'Untouched.', 'sync.unlinked': 'Unlinked', 'common.loading': 'Loading', 'annotator.unsent_one': '{n} not sent', 'annotator.unsent_other': '{n} not sent' }, 'en');
 
 /** Answers the reads of the section with `tools` and `unsent`, records what else was sent. */
@@ -95,4 +95,22 @@ test('a connection without a link offers to link, and Unlink asks first and send
     await settle();
     assert.deepEqual(sent, ['DELETE /api/projects/5/links/cvat']);
   } finally { globalThis.fetch = real; document.querySelectorAll('dialog').forEach((d) => d.remove()); }
+});
+
+test('#3475: a project CVAT no longer has shows the reason and Unlink, with no Compare now', async () => {
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const body = String(url).endsWith('/annotation-tools') ? [{ tool: 'cvat', configured: true }] : String(url).includes('/tasks?') ? { tasks: [{ id: 1, cvat: 'remote_gone' }] } : { linked: true, count: 0 };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  try {
+    const links = [{ tool: 'cvat', remote_name: 'Birds', url: 'http://cvat.test/projects/3', images: 4, last_sync: '' }];
+    const section = cvatSection({ ctx: { links }, projectId: 5 }, 'settings/cvat');
+    await section.load();
+    assert.equal(section.node.querySelector('#ps-cvat-compare'), null);
+    assert.equal(section.node.querySelector('#ps-cvat-gone').textContent, 'The CVAT project no longer exists.');
+    assert.equal(section.node.querySelector('#ps-cvat-unlink').className, 'btn primary');
+    assert.match(section.node.textContent, /Birds \(deleted in CVAT\)/);
+    assert.equal(section.node.querySelector('a[href="http://cvat.test/projects/3"]'), null);
+  } finally { globalThis.fetch = real; }
 });
