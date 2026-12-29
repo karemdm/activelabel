@@ -1827,7 +1827,7 @@
   "tr.model": "Modelo",
   "tr.packages_note": "O ambiente de treino ainda precisa de: {list}. São instalados na primeira vez (precisa de internet e de espaço em disco).",
   "tr.start": "Começar de",
-  "tr.start_transfer": "Aprendizado por transferência",
+  "tr.start_transfer": "Transferência",
   "tr.start_finetune": "Fine-tuning",
   "tr.start_scratch": "Do zero",
   "tr.start_transfer_help": "Pesos pré-treinados; o corpo da rede (backbone) fica congelado e só a cabeça aprende. Rápido, bom com poucas imagens.",
