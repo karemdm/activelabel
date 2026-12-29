@@ -39,13 +39,25 @@ export const momentText = (iso) => {
   return Number.isNaN(at.getTime()) ? '' : at.toLocaleString(LOCALE, { dateStyle: 'medium', timeStyle: 'medium' });
 };
 
-/** What a finished line gave, in words (a job that runs or waits has nothing yet). */
+/**
+ * What a finished line gave, in words (a job that runs or waits has nothing yet).
+ * @param {any} item A line of the list (fromQueue or fromEvent).
+ * @returns {string} The text of the result.
+ */
 const resultOf = (item) => (item.status === 'running' || item.status === 'queued' ? '' : lineResult(item));
 
-/** How long a finished line took ('' while it runs or waits, or when unknown). */
+/**
+ * How long a finished line took ('' while it runs or waits, or when unknown).
+ * @param {any} item A line of the list (fromQueue or fromEvent).
+ * @returns {string} The duration as text.
+ */
 const tookOf = (item) => (item.status === 'running' || item.status === 'queued' || item.duration == null ? '' : durationText(item));
 
-/** The status of a line: the dot and its word, and for a running job the bar and the percentage. */
+/**
+ * The status of a line: the dot and its word, and for a running job the bar and the percentage.
+ * @param {any} item A line of the list (fromQueue or fromEvent).
+ * @returns {HTMLElement} The cell.
+ */
 function stateCell(item) {
   if (item.status === 'queued') return statusDot('queued', t('queue.position', { n: num(item.position || 0) }));
   if (item.status !== 'running') return el('span', { title: jobFailure(item) || null }, statusDot(item.status, statusWord(item.status)));

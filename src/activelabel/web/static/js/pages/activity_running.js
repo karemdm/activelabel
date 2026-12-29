@@ -25,7 +25,11 @@ export function stepPosition(row, step, rows) {
   return to >= 1 && to <= waiting ? to : null;
 }
 
-/** The status word of a line. */
+/**
+ * The status word of a line.
+ * @param {{status: string}} item A line of the list.
+ * @returns {string} The word.
+ */
 const statusOf = (item) => (item.status === 'running' ? t('queue.running') : item.status === 'queued' ? t('queue.waiting') : statusWord(item.status));
 
 /**

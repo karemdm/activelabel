@@ -16,10 +16,7 @@ function restoreAddress(view) {
 /**
  * Moves the page to the step and tab of the address. A window left open (a question, a form) must not stay on top of
  * another step or tab, so it closes first; a form with changes asks, and "Keep editing" stays where it was (#852).
- * @param {{ctx: {tab: string, subtabs: Record<string, {current: () => string, select: (tab: string) => void}>,
- *   panels?: Record<string, any>},
- *   showTab: (step: string, scrollToPanel?: boolean, fromAddress?: boolean) => void}} view The project page.
- * The settings are one page of sections: an address inside them goes to the section through `panels.settings.follow`.
+ * @param {{ctx: {tab: string, subtabs: Record<string, {current: () => string, select: (tab: string) => void}>, panels?: Record<string, any>}, showTab: (step: string, scrollToPanel?: boolean, fromAddress?: boolean) => void}} view The project page. The settings are one page of sections: an address inside them goes to the section through `panels.settings.follow`.
  * @returns {Promise<void>}
  */
 export async function followHash(view) {

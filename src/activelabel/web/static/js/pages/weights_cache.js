@@ -7,7 +7,11 @@ import { el, icon } from '../shell/dom.js';
 import { fmtBytes, t } from '../shell/i18n.js';
 import { toast, toastError } from '../shell/toast.js';
 
-/** Draws the state of the cache in the card. */
+/**
+ * Draws the state of the cache in the card.
+ * @param {Record<string, any>} box The state of the weights cache card: the last state read from the server and the elements of the card.
+ * @param {{enabled?: boolean, bytes?: number, offline?: boolean}} state The state of the cache the server gave.
+ */
 function draw(box, state) {
   box.state = state;
   box.toggle.checked = !!state.enabled;
@@ -16,7 +20,10 @@ function draw(box, state) {
   box.offline.hidden = !state.offline;
 }
 
-/** Turns the cache on or off; the switch goes back when the server refuses. */
+/**
+ * Turns the cache on or off; the switch goes back when the server refuses.
+ * @param {Record<string, any>} box The state of the weights cache card: the last state read from the server and the elements of the card.
+ */
 async function change(box) {
   const wanted = box.toggle.checked;
   try {
@@ -27,7 +34,10 @@ async function change(box) {
   }
 }
 
-/** Asks first, then deletes the cached weights. */
+/**
+ * Asks first, then deletes the cached weights.
+ * @param {Record<string, any>} box The state of the weights cache card: the last state read from the server and the elements of the card.
+ */
 async function clearCache(box) {
   const ok = await confirmDialog({
     title: t('weights.clear_title'),

@@ -224,7 +224,13 @@ export function modelLine(model) {
   return model.value == null || !model.metric ? `#${model.number}` : `#${model.number} · ${tr(`tr.metric.${model.metric}`, model.metric)} ${fmtMetric(model.value)}`;
 }
 
-/** One number of a card: what it is above, the value in mono below. */
+/**
+ * One number of a card: what it is above, the value in mono below.
+ * @param {string} label What the number is.
+ * @param {string|Node} value The value.
+ * @param {string} [cls] The class of the element.
+ * @returns {HTMLElement} The element.
+ */
 const meta = (label, value, cls) => el('div', { class: cls }, el('dt', null, label), el('dd', null, value));
 
 /**
@@ -271,14 +277,23 @@ function emptyCover(p) {
   return el('div', { class: 'pc-cover pc-cover-empty', 'aria-hidden': 'true' }, icon(p.task, 32), el('span', null, t('status.images_none')));
 }
 
-/** The steps as a bar of one segment each, done ones in the color of the type; its name says how many. */
+/**
+ * The steps as a bar of one segment each, done ones in the color of the type; its name says how many.
+ * @param {Array<{step: string, state: string}>} steps The steps, as projectSteps gives them.
+ * @returns {HTMLElement} The bar.
+ */
 function stepsBar(steps) {
   const done = steps.filter((s) => s.state === 'done').length;
   return el('div', { class: 'pc-steps', role: 'img', 'aria-label': t('projects.steps_done', { n: num(done), total: num(steps.length) }) },
     ...steps.map((s) => el('span', { class: `is-${s.state}`, title: t(`step.${s.step}`) })));
 }
 
-/** The link to the next step, or an empty place when every step is done. */
+/**
+ * The link to the next step, or an empty place when every step is done.
+ * @param {string} href The address of the project.
+ * @param {Array<{step: string, state: string}>} steps The steps, as projectSteps gives them.
+ * @returns {HTMLElement} The link, or an empty element.
+ */
 function nextLink(href, steps) {
   const step = nextStep(steps);
   return step
@@ -330,7 +345,12 @@ export async function loadCover(p, card, cover = coverCache()) {
   });
 }
 
-/** Reads the cover of each card once it is in view, COVER_READS at a time. Returns a function that stops it. */
+/**
+ * Reads the cover of each card once it is in view, COVER_READS at a time. Returns a function that stops it.
+ * @param {Array<[any, any]>} cards Each project with its card.
+ * @param {*} cover What reads the cover of a project.
+ * @returns {() => void} A function that stops the reads.
+ */
 function watchCards(cards, cover) {
   const waiting = [];
   let reading = 0;
