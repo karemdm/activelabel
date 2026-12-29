@@ -157,22 +157,22 @@ test('#1365: the stroke of the drawing takes the colour offered, then the one pi
 });
 
 /** A pointer event on the overlay at a point of the map. */
-const pointer = (dw, type, [x, y]) => dw.overlay.dispatchEvent(new window.MouseEvent(type, { clientX: 8 + x * 384, clientY: 366 - y * 358, bubbles: true }));
+const pointerAt = (dw, type, [x, y]) => dw.overlay.dispatchEvent(new window.MouseEvent(type, { clientX: 8 + x * 384, clientY: 366 - y * 358, bubbles: true }));
 
 test('#1406: the Box tool picks the images inside a drag and ends; a click only picks nothing', () => {
   const { dw, calls } = tool();
   dw.tool('box');
   assert.ok(dw.active());
   assert.equal(dw.tools.querySelector('[aria-pressed="true"]').getAttribute('aria-label'), 'Box');
-  pointer(dw, 'pointerdown', [0.2, 0.2]);
-  pointer(dw, 'pointermove', [0.6, 0.6]);
+  pointerAt(dw, 'pointerdown', [0.2, 0.2]);
+  pointerAt(dw, 'pointermove', [0.6, 0.6]);
   assert.equal(dw.overlay.querySelectorAll('.sim-draft polygon').length, 1);
-  pointer(dw, 'pointerup', [0.6, 0.6]);
+  pointerAt(dw, 'pointerup', [0.6, 0.6]);
   assert.deepEqual(calls.selected, [[['a', 'b'], 4]]);
   assert.ok(!dw.active());
   dw.tool('box');
-  pointer(dw, 'pointerdown', [0.5, 0.5]);
-  pointer(dw, 'pointerup', [0.5, 0.5]);
+  pointerAt(dw, 'pointerdown', [0.5, 0.5]);
+  pointerAt(dw, 'pointerup', [0.5, 0.5]);
   assert.equal(calls.selected.length, 1);
   assert.ok(dw.active(), 'a click leaves the box tool on');
 });
@@ -207,4 +207,35 @@ test('#1406: a selection is saved as a group with its outline, asking for a name
   assert.equal(calls.saved[0].polygon.length, 4);
   assert.deepEqual(calls.saved[0].ids, ['a', 'z'], 'the group keeps the ids of the selection, not those found by its outline');
   assert.ok(!dw.active());
+});
+
+test('#3482: dragging draws a free line that closes when the mouse is let go; the click after a drag marks nothing', () => {
+  const { dw, calls } = tool();
+  dw.tool('lasso');
+  pointerAt(dw, 'pointerdown', [0.2, 0.2]);
+  for (const p of [[0.3, 0.2], [0.45, 0.2], [0.6, 0.2], [0.6, 0.4], [0.6, 0.6], [0.4, 0.6], [0.2, 0.6], [0.2, 0.4]]) pointerAt(dw, 'pointermove', p);
+  assert.deepEqual([...dw.draft()], ['a', 'b'], 'the images inside stand out while it grows');
+  pointerAt(dw, 'pointerup', [0.2, 0.4]);
+  assert.equal(calls.selected.length, 1, 'it closes on release');
+  assert.deepEqual(calls.selected[0][0], ['a', 'b']);
+  assert.ok(!dw.active());
+  dw.tool('lasso');
+  clickAt(dw, [0.3, 0.3]);   // the click that follows a drag is no point: here it follows nothing, so it is
+  assert.equal(dw.bar.querySelector('.sim-mode-count').textContent, '1 point · 0 images inside');
+});
+
+test('#3482: a drag that ends with no image inside starts over, and a click is still a point', () => {
+  const { dw, calls } = tool();
+  dw.tool('lasso');
+  pointerAt(dw, 'pointerdown', [0.8, 0.1]);
+  for (const p of [[0.85, 0.1], [0.9, 0.1], [0.95, 0.1], [0.95, 0.2], [0.95, 0.3]]) pointerAt(dw, 'pointermove', p);
+  pointerAt(dw, 'pointerup', [0.95, 0.3]);
+  clickAt(dw, [0.95, 0.3]);
+  assert.deepEqual(calls.selected, []);
+  assert.ok(dw.active());
+  assert.equal(dw.bar.querySelector('.sim-mode-count').textContent, 'No image inside the outline.');
+  pointerAt(dw, 'pointerdown', [0.2, 0.2]);
+  pointerAt(dw, 'pointerup', [0.2, 0.2]);
+  clickAt(dw, [0.2, 0.2]);
+  assert.match(dw.bar.querySelector('.sim-mode-count').textContent, /^1 point/);
 });

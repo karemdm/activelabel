@@ -1,6 +1,7 @@
 // @ts-check
-/* The Lasso of the similarity map (#1290, #1406): a polygon marked point by point over the map (a click, or the arrow
- * keys and Space), closed on its first point, with a double click or Enter; the images inside it (even-odd rule, as
+/* The Lasso of the similarity map (#1290, #1406): a free line drawn by dragging over the map, closed when the mouse is
+ * let go (#3482), or a polygon marked point by point (a click, or the arrow keys and Space), closed on its first
+ * point, with a double click or Enter; the images inside it (even-odd rule, as
  * the server counts them) stand out while it grows and become the selection. "Save as group" then asks for a name and a
  * color; the Lasso is the one way to draw a group (#1739). The same SVG laid over the canvas shows the outlines of
  * the groups (map_outline.js) and edits one (map_edit.js). */
@@ -17,6 +18,8 @@ export const NAME_MAX = 60;      // characters of a name
 const CLOSE_PX = 10;             // a click this close to the first point closes the outline (CSS pixels)
 const STEP = 0.01;               // an arrow key moves the aim this much (Shift: BIG_STEP)
 const BIG_STEP = 0.05;
+const DRAG_PX = 4;               // a press that moves this far is a free line, not a click (CSS pixels)
+const SAMPLE_PX = 6;             // the free line takes a point each time the pointer moved this far
 
 /** @typedef {import('./cluster_scope.js').DrawnInfo} DrawnGroup */
 
@@ -87,12 +90,16 @@ export function drawTool(o) {
   dw.outlines = svgEl('g');
   dw.layer = svgEl('g', { class: 'sim-draft' });
   dw.overlay = /** @type {SVGSVGElement} */ (/** @type {unknown} */ (svgEl('svg', { class: 'sim-overlay', viewBox: `0 0 ${VIEW} ${VIEW}`, 'aria-hidden': 'true' }, dw.outlines, dw.layer)));
-  dw.overlay.addEventListener('pointerdown', (e) => { if (dw.mode === 'edit') editDown(dw, e); else if (dw.mode === 'box') boxDown(dw, e); });
-  dw.overlay.addEventListener('pointermove', (e) => {
-    if (dw.mode === 'draw') { dw.aim = pointerOn(dw.overlay, e, viewOfTool(dw)); paint(dw); } else if (dw.mode === 'edit') editMove(dw, e); else if (dw.mode === 'box') boxMove(dw, e);
+  dw.overlay.addEventListener('pointerdown', (e) => {
+    if (dw.mode === 'edit') editDown(dw, e); else if (dw.mode === 'box') boxDown(dw, e); else if (dw.mode === 'draw') lassoDown(dw, e);
   });
-  dw.overlay.addEventListener('pointerup', (e) => { if (dw.mode === 'edit') editUp(dw); else if (dw.mode === 'box') boxUp(dw, e); });
-  dw.overlay.addEventListener('pointercancel', () => { if (dw.mode === 'edit') editUp(dw); else if (dw.mode === 'box') { dw.boxA = null; dw.boxB = null; paint(dw); } });
+  dw.overlay.addEventListener('pointermove', (e) => {
+    if (dw.mode === 'draw') lassoMove(dw, e); else if (dw.mode === 'edit') editMove(dw, e); else if (dw.mode === 'box') boxMove(dw, e);
+  });
+  dw.overlay.addEventListener('pointerup', (e) => { if (dw.mode === 'edit') editUp(dw); else if (dw.mode === 'box') boxUp(dw, e); else if (dw.mode === 'draw') lassoUp(dw); });
+  dw.overlay.addEventListener('pointercancel', () => {
+    if (dw.mode === 'edit') editUp(dw); else if (dw.mode === 'box') { dw.boxA = null; dw.boxB = null; paint(dw); } else dw.press = null;
+  });
   dw.overlay.addEventListener('click', (e) => onClick(dw, e));
   dw.overlay.addEventListener('dblclick', (e) => { e.preventDefault(); if (dw.mode === 'draw') finish(dw); });
   dw.overlay.addEventListener('keydown', (e) => {
@@ -191,10 +198,64 @@ function boxUp(dw, e) {
   dw.o.onSelect(idsInBox(dw.o.points(), box), box);
 }
 
+/**
+ * The pointer goes down with the Lasso: a drag from here draws a free line (a click only marks a point).
+ * @param {any} dw The state of the drawing tool.
+ * @param {PointerEvent} e The event.
+ */
+function lassoDown(dw, e) {
+  dw.dragged = false;
+  if (e.button) return;
+  dw.press = { x: e.clientX, y: e.clientY, last: [e.clientX, e.clientY], free: false };
+  dw.overlay.setPointerCapture?.(e.pointerId);
+}
+
+/**
+ * Moves the aim with the pointer; a press that moved far enough starts the free line, which takes a point each
+ * time the pointer has moved a little (the points before it are dropped).
+ * @param {any} dw The state of the drawing tool.
+ * @param {PointerEvent} e The event.
+ */
+function lassoMove(dw, e) {
+  dw.aim = pointerOn(dw.overlay, e, viewOfTool(dw));
+  const press = dw.press;
+  if (!press) { paint(dw); return; }
+  if (!press.free && Math.hypot(e.clientX - press.x, e.clientY - press.y) >= DRAG_PX) {
+    press.free = true;
+    dw.pts = [];
+    addPoint(dw, pointerOn(dw.overlay, { clientX: press.x, clientY: press.y }, viewOfTool(dw)));
+  }
+  if (press.free && Math.hypot(e.clientX - press.last[0], e.clientY - press.last[1]) >= SAMPLE_PX) {
+    press.last = [e.clientX, e.clientY];
+    addPoint(dw, dw.aim);
+  } else paint(dw);
+}
+
+/**
+ * Lets go with the Lasso: a free line closes and picks its images; one with no image inside or too few points
+ * starts over (the click that follows a drag marks nothing).
+ * @param {any} dw The state of the drawing tool.
+ */
+function lassoUp(dw) {
+  const free = !!dw.press?.free;
+  dw.press = null;
+  if (!free) return;
+  dw.dragged = true;
+  if (dw.pts.length >= MIN_POINTS && dw.inside.length) { finish(dw); return; }
+  const why = t(dw.pts.length < MIN_POINTS ? 'groups.min_points' : 'error.group_outline_empty');
+  dw.pts = [];
+  setInside(dw);
+  drawStatus(dw);
+  say(dw, why);
+  paint(dw);
+}
+
 /** Starts the Lasso (refused while the map is computed). */
 function start(dw) {
   if (dw.mode || !dw.allowed) return;
   dw.pts = [];
+  dw.press = null;
+  dw.dragged = false;
   dw.aim = [0.5, 0.5];
   dw.group = null;
   enter(dw, 'draw', t('sel.lassoing'));
@@ -273,6 +334,7 @@ function setInside(dw) {
  *  second click of a double click, which closes the outline). */
 function onClick(dw, e) {
   if (dw.mode !== 'draw') return;
+  if (dw.dragged) { dw.dragged = false; return; }   // the click that ends a drag
   const p = pointerOn(dw.overlay, e, viewOfTool(dw));
   const width = (dw.overlay.getBoundingClientRect().width || VIEW) * viewOfTool(dw).zoom;   // map units to pixels, zoomed
   const near = (q) => !!q && Math.hypot(p[0] - q[0], p[1] - q[1]) * width <= CLOSE_PX;
