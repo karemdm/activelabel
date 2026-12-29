@@ -1,4 +1,4 @@
-"""Command line: ``activelabel serve`` and the batch commands (``import``)."""
+"""Command line: ``activelabel serve`` and the batch commands (``import``, ``export``)."""
 
 from __future__ import annotations
 
@@ -110,6 +110,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     serve.add_argument("--port", type=int, default=8090, help="The port to listen on (default: 8090).")
     serve.add_argument("--open", action="store_true", help="Open the browser")
     batch.add_import(sub)
+    batch.add_export(sub)
     args = parser.parse_args(argv)
     if args.command != "serve":
         return batch.run(args)

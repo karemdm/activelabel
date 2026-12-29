@@ -6,6 +6,7 @@ import os
 import sys
 import time
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -89,6 +90,27 @@ class BatchClient:
             raise BatchError(f"{method} {path}: {reply.status_code} {text}")
         return reply.json()
 
+    def download(self, path: str, target: Path) -> None:
+        """Save a file the API serves (the zip of an export).
+
+        Args:
+            path: The route after ``/api``.
+            target: The file to write (its folder must exist).
+
+        Raises:
+            BatchError: The server cannot be reached or refuses the download.
+        """
+        try:
+            with self._http.stream("GET", f"/api{path}") as reply:
+                if reply.status_code >= 400:
+                    reply.read()
+                    raise BatchError(f"GET {path}: {reply.status_code} {reply.text}")
+                with target.open("wb") as out:
+                    for chunk in reply.iter_bytes():
+                        out.write(chunk)
+        except httpx.HTTPError as exc:
+            raise BatchError(f"cannot reach the server at {self._http.base_url}: {exc}") from exc
+
     def project_id(self, reference: str) -> int:
         """The id of a project given by its number or its exact name.
 
@@ -112,6 +134,28 @@ class BatchClient:
                 else f"{len(named)} projects are named {reference!r}: use the number"
             )
         return int(named[0])
+
+    def version_number(self, project: int, reference: str) -> int:
+        """The number of a dataset version given as a number or as ``latest``.
+
+        Args:
+            project: The id of the project.
+            reference: ``3`` or ``latest``.
+
+        Returns:
+            The number of the version.
+
+        Raises:
+            BatchError: The version is neither, or the project has none.
+        """
+        if reference.isdigit():
+            return int(reference)
+        if reference != "latest":
+            raise BatchError(f"the version must be a number or 'latest', not {reference!r}")
+        versions = self.call("GET", f"/projects/{project}/datasets?limit=1")["versions"]
+        if not versions:
+            raise BatchError(f"project {project} has no dataset version")
+        return int(versions[0]["version"])
 
     def wait(
         self, job_id: str, say: Callable[[str], None] | None = None, poll: float | None = None
