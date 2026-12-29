@@ -579,7 +579,7 @@ test('#1809: the project crumb returns to the tab the review was opened from, el
   const first = await initReview();
   await settle();
   assert.equal(document.querySelector('#crumbs li:nth-child(2) a')?.getAttribute('href'), '/projects/5#annotations/preannotate');
-  assert.equal(document.querySelector('.review-end a')?.getAttribute('href'), '/projects/5#annotations/preannotate', 'the end of the queue goes back to the same tab');
+  assert.equal(document.querySelector('.review-end-back')?.getAttribute('href'), '/projects/5#annotations/preannotate', 'the end of the queue goes back to the same tab');
   first.keys.destroy();
   mount();
   const second = await initReview();

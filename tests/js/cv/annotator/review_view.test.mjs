@@ -230,6 +230,11 @@ test('the second tab of a classification review is named after its suggestions, 
   assert.deepEqual(tabNames(classes), ['Classes', 'Suggestions', 'Info']);
   classes.render([{ label: 'cat', score: 0.9, model: 'm1' }], ['cat'], 0.5, null, {}, { m1: { number: 1, arch: 'mobilenet', version: 1 } });
   assert.equal(classes.element.querySelector('.review-source span').title, 'm1 · mobilenet · version 1');
+  const countOf = (panel) => panel.element.querySelector('[role="tab"][id$="shapes"] .tab-count, [role="tab"]:nth-child(2)').textContent.replace(/\D+/g, '');
+  classes.render([{ label: 'cat' }], ['cat'], 0.5, null, {});
+  assert.equal(countOf(classes), '', '#3575: a class already confirmed is not a suggestion waiting: no count on the tab');
+  shapes.render([{ label: 'cat' }], ['cat'], 0.5, null, {});
+  assert.equal(countOf(shapes), '1', 'a detection review counts the shapes');
 });
 
 test('one model: its origin is said once over the list, not on every row; a click on ✓ or ✕ leaves the focus on the next suggestion that waits', () => {
