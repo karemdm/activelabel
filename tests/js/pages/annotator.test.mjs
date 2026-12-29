@@ -298,7 +298,16 @@ test('#1669: the strip over the image says its state; Ctrl+Enter and the last bu
   const done = root.querySelector('.annot-toolbar > .annot-complete');
   assert.equal(root.querySelector('.annot-toolbar').lastElementChild, done, 'the main action ends the row under the image');
   assert.equal(strip.dataset.state, 'todo');
-  assert.equal(strip.textContent, 'Not annotated0 shapes');
+  assert.match(strip.textContent, /^Not annotated/);
+  assert.equal(strip.querySelector('.annot-state-how').textContent, 'annotator.how_pick_tool', 'with Select on, the strip names the tool that draws (#3524)');
+  press('KeyB');
+  await settle();
+  assert.deepEqual([...strip.querySelectorAll('.annot-state-how')].map((x) => x.textContent), ['annotator.how_box', 'annotator.new_box_getscat'], 'with Box on: what to do and the class of the new box');
+  press('Digit2');
+  await settle();
+  assert.equal(strip.querySelector('.annot-state-new').textContent, 'annotator.new_box_getsdog', 'the class follows the choice');
+  press('KeyV');
+  await settle();
   assert.equal(done.disabled, false);
   press('Enter', { ctrlKey: true });
   await settle();

@@ -320,6 +320,7 @@ function pickTool(a, id) {
   a.sam?.setOn(id === 'sam');
   a.brush?.setTool(id);
   a.keyDraw?.toolChanged();
+  drawShapes(a);   // the strip of an image with no shape says what the tool does (#3524)
 }
 
 /**
@@ -337,7 +338,8 @@ function drawShapes(a) {
   a.list.setDetails(selectedAttributes(a));
   a.panel.refresh();
   const now = imageState(item, a.shapes.labels());
-  a.state.set(now);
+  const cls = a.cls ?? a.project.classes[0] ?? null;
+  a.state.set({ ...now, how: { tool: a.tool, task: a.project.task, cls, color: cls ? classColour(a.project, cls).color : '' } });
   a.complete?.set(now.state, a.loaded === item?.id, now.state === 'done' && !now.shapes);   // not before the labels of the image are read: they could be there
 }
 
@@ -733,7 +735,7 @@ function pick(a, name) {
   a.cls = name;
   rememberClass(String(a.project.id), name);
   a.picker.setRecent(readRecent(String(a.project.id)));
-  if (a.shapes) { a.shapes.setClass(name); a.picker.setCurrent(name); a.sam?.classChanged(); return; }
+  if (a.shapes) { a.shapes.setClass(name); a.picker.setCurrent(name); a.sam?.classChanged(); drawShapes(a); return; }
   showClass(a, name);
   a.state.set({ state: 'done', suggestions: 0, shapes: 0, cls: name });
   if (!a.prior.has(item.id)) a.prior.set(item.id, item.classes);   // what the queue showed before this choice, to put back if the save is refused

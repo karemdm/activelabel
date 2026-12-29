@@ -41,7 +41,7 @@ export function classState(labels) {
  * The strip over the image: the state, then the number of shapes; in classification, as in Continuous Learning, the
  * class of the image or what to do ("No class yet. Pick one.").
  * @param {{classification?: boolean}} [o] Whether the image takes one class instead of shapes.
- * @returns {{element: HTMLElement, set: (now: {state: ImageState, suggestions: number, shapes: number, cls?: string|null}) => void}}
+ * @returns {{element: HTMLElement, set: (now: {state: ImageState, suggestions: number, shapes: number, cls?: string|null, how?: DrawHow}) => void}}
  *   The strip and its update.
  */
 export function stateStrip({ classification = false } = {}) {
@@ -58,14 +58,47 @@ export function stateStrip({ classification = false } = {}) {
 }
 
 /**
+ * The tool and the class a new shape gets, for the strip of an image with no shape yet (#3524).
+ * @typedef {{tool: string, task: string, cls: string|null, color: string}} DrawHow
+ */
+
+/** What each drawing tool asks to do on an image with no shape yet, as in Continuous Learning (#3524). */
+const HOW = { box: 'annotator.how_box', polygon: 'annotator.how_polygon', point: 'annotator.how_point', sam: 'annotator.how_sam', brush: 'annotator.how_brush' };
+
+/** The drawing tool of each type and its key, named when another tool (Select, Pan) is on. */
+const MAIN_TOOL = { detection: ['box', 'B'], segmentation: ['polygon', 'P'], keypoints: ['point', 'P'] };
+
+/**
  * The words of the state of an image with shapes: the state and the number of shapes; "No objects" alone when it was
- * marked complete with none (not "Complete · 0 shapes").
- * @param {{state: ImageState, suggestions: number, shapes: number}} now The state.
+ * marked complete with none (not "Complete · 0 shapes"); with no shape yet, what to do with the tool on and the class
+ * the new shape gets (#3524).
+ * @param {{state: ImageState, suggestions: number, shapes: number, how?: DrawHow}} now The state.
  * @returns {HTMLElement[]} The parts after the mark.
  */
 function shapeParts(now) {
   if (now.state === 'done' && !now.shapes) return [el('strong', {}, t('annotator.filter_empty'))];
+  if (now.state === 'todo' && !now.shapes && now.how) return [el('strong', {}, stateText(now)), ...howParts(now.how)];
   return [el('strong', {}, stateText(now)), el('span', { class: 'annot-state-n' }, tn('annotator.state_shapes', now.shapes))];
+}
+
+/**
+ * What to do on an image with no shape yet: the action of the drawing tool on and the class the new shape gets, or
+ * which tool draws when Select or Pan is on.
+ * @param {DrawHow} how The tool and the class.
+ * @returns {HTMLElement[]} The parts.
+ */
+function howParts(how) {
+  const key = HOW[/** @type {keyof typeof HOW} */ (how.tool)];
+  if (!key) {
+    const [tool, letter] = MAIN_TOOL[/** @type {keyof typeof MAIN_TOOL} */ (how.task)] ?? [];
+    return tool ? [el('span', { class: 'annot-state-how' }, t('annotator.how_pick_tool', { tool: t(`shapes.tool_${tool}`), key: letter }))] : [];
+  }
+  const parts = [el('span', { class: 'annot-state-how' }, t(key))];
+  if (how.cls) {
+    parts.push(el('span', { class: 'annot-state-how annot-state-new' }, t(how.task === 'detection' ? 'annotator.new_box_gets' : 'annotator.new_shape_gets'),
+      el('span', { class: 'picker-chip', style: `--c: ${how.color}`, 'aria-hidden': 'true' }), el('span', { class: 'annot-state-cls', translate: 'no' }, how.cls)));
+  }
+  return parts;
 }
 
 /** The words of a state of an image with shapes. */

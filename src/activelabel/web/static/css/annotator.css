@@ -110,6 +110,10 @@ body:has(.annot[data-full]) .app { padding-left: 0; }
 .annot-state[data-state="review"] { color: var(--warning-text); background: var(--warning-soft); border-color: transparent; }
 .annot-state-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; opacity: .6; }
 .annot-state-n { color: var(--text-secondary); }
+.annot-state-how { min-width: 0; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* what to do on an image with no shape yet (#3524) */
+.annot-state > strong { flex: none; white-space: nowrap; }
+.annot-state-new { display: inline-flex; align-items: center; gap: var(--space-1); flex: none; max-width: 50%; }   /* the class of the new shape stays whole; the action gives way on a narrow row */
+.annot-state-cls { overflow: hidden; text-overflow: ellipsis; color: var(--text-primary); font-weight: 600; }
 .annot-state-class { padding: 0 var(--space-2); border-radius: var(--radius-full); background: var(--bg-surface); color: var(--text-primary); font-weight: 600; }   /* the class of a classification image, as a chip */
 .annot-toolbar:has(.annot-complete) { justify-content: space-between; column-gap: var(--space-2); }
 .annot-toolbar:has(.annot-complete) > .annot-float { flex: 1 0 auto; max-width: 100%; justify-content: flex-start; }   /* never crushed: the main action takes a line of its own first */
