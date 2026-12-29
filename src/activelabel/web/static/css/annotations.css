@@ -135,6 +135,7 @@
 .sync-panel:has(.ann-report .report-card) { grid-column: 1 / -1; }   /* the import report (about 70 class chips) gets the whole row, not one column (#1630) */
 .sync-panel > h3 { margin: 0 0 var(--space-3); }
 .sync-panel .annot-section { margin: 0; padding-top: 0; border-top: 0; }
+.sync-panel .cvat-card { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }   /* the panel is the card: one level, not a card in a card (#3592) */
 
 /* Annotate in the app (#1420): the primary, the review link and the table of tasks with their jobs */
 .annot-tab-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; margin-bottom: var(--space-3); }
