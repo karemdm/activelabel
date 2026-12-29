@@ -21,6 +21,7 @@ from activelabel.core.errors import CodedError, ConflictError, NotFoundError
 from activelabel.core.optional import FeatureMissing, require_fiftyone
 from activelabel.core.storage import DamagedFile
 from activelabel.core.textcheck import message_of
+from activelabel.fiftyone_bridge.database import DatabaseNotStarted
 from activelabel.jobs.jobs import database_failure
 from activelabel.sync.contract import ToolError
 
@@ -49,12 +50,15 @@ def status_of(exc: CodedError) -> int:
         exc: The coded error.
 
     Returns:
-        501 for :class:`~activelabel.core.optional.FeatureMissing` (a package that is not installed), 404 for
+        501 for :class:`~activelabel.core.optional.FeatureMissing` (a package that is not installed), 503 for
+        :class:`~activelabel.fiftyone_bridge.database.DatabaseNotStarted` (it can work once fixed), 404 for
         :class:`~activelabel.core.errors.NotFoundError`, 409 for
         :class:`~activelabel.core.errors.ConflictError` (a job already queued or running is one), else 400.
     """
     if isinstance(exc, FeatureMissing):
         return 501
+    if isinstance(exc, DatabaseNotStarted):
+        return 503
     if isinstance(exc, NotFoundError):
         return 404
     if isinstance(exc, ConflictError):

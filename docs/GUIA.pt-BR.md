@@ -791,6 +791,15 @@ que ele mesmo inicia, um por máquina, e ele não respondeu; outro programa que 
 estar com ele. *Solução:* tente de novo; se continuar, feche o outro programa que usa o FiftyOne e reinicie o
 ActiveLabel. Os detalhes estão no [log do servidor](#onde-fica-o-log-e-como-relatar-um-problema).
 
+#### O banco do FiftyOne não inicia (503 `fiftyone_db_folder_in_use` ou `fiftyone_db_not_started`)
+
+*Causa:* no primeiro uso o ActiveLabel inicia o banco do FiftyOne (um `mongod`) e tenta uma segunda vez quando ele
+não sobe. O mais comum é um `mongod` antigo, deixado por um ActiveLabel fechado à força, ainda usando a pasta do banco:
+a mensagem traz o número do processo e a pasta. Quando o servidor termina normalmente (Ctrl+C), o `mongod` que ele
+iniciou termina junto. *Solução:* encerre o processo indicado na mensagem (Gerenciador de Tarefas, ou `kill`) ou
+reinicie o computador e tente de novo; não é preciso reiniciar o servidor. Sem processo indicado, reinicie o
+ActiveLabel e veja o log do servidor e o log do banco (`mongo.log`, caminho na mensagem).
+
 #### O App do FiftyOne não abre
 
 *Causa:* o App usa a porta 5161 (ou a de `ACTIVELABEL_FIFTYONE_PORT`), passando para a

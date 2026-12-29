@@ -217,6 +217,16 @@ time (or the [offline mode](#offline-mode)).
 - **Fix:** try again; if it keeps failing, close the other program that uses FiftyOne and restart ActiveLabel. The
   details are in the server log ([Where the log is](#where-the-log-is-and-how-to-report-a-problem)).
 
+### The FiftyOne database does not start (503 `fiftyone_db_folder_in_use` or `fiftyone_db_not_started`)
+
+- **Cause:** on first use ActiveLabel starts FiftyOne's database (a `mongod`) and tries a second time when it does not
+  start. Most often an older `mongod`, left by an ActiveLabel that was closed abruptly, still uses the database
+  folder: the message then gives its process id and the folder. When the server ends normally (Ctrl+C), the `mongod`
+  it started ends with it.
+- **Fix:** end the process named in the message (Task Manager, or `kill`) or restart the computer, then try again;
+  the server does not need a restart. Without a process named, restart ActiveLabel and read the server log and the
+  database log (`mongo.log`, path in the message).
+
 ### The FiftyOne App does not open
 
 - **Cause:** the App uses port 5161 (or the one in `ACTIVELABEL_FIFTYONE_PORT`), moving to the next free one when it

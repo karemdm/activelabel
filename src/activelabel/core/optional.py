@@ -28,6 +28,7 @@ FIFTYONE = find_spec("fiftyone") is not None
 if TYPE_CHECKING:  # the type checker sees the real names
     import fiftyone as fo
     import fiftyone.brain as fob
+    import fiftyone.core.odm.database as fo_database
     import fiftyone.core.service as fo_service
     from fiftyone import ViewField as F
     from fiftyone.core.odm.dataset import ActiveFields, SidebarGroupDocument
@@ -39,13 +40,14 @@ elif FIFTYONE:
     fob = LazyModule("fiftyone.brain")
     fouc = LazyModule("fiftyone.utils.cvat")
     fo_service = LazyModule("fiftyone.core.service")
+    fo_database = LazyModule("fiftyone.core.odm.database")
     F = LazyName("fiftyone", "ViewField")
     ActiveFields = LazyName("fiftyone.core.odm.dataset", "ActiveFields")
     SidebarGroupDocument = LazyName("fiftyone.core.odm.dataset", "SidebarGroupDocument")
     to_slug = LazyName("fiftyone.core.utils", "to_slug")
     BaseClassificationResults = LazyName("fiftyone.utils.eval.base", "BaseClassificationResults")
 else:  # the light install: FiftyOne is an extra
-    fo = fob = fouc = fo_service = F = ActiveFields = SidebarGroupDocument = to_slug = (
+    fo = fob = fouc = fo_service = fo_database = F = ActiveFields = SidebarGroupDocument = to_slug = (
         BaseClassificationResults
     ) = None
 

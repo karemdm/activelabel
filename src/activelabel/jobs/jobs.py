@@ -49,11 +49,12 @@ def database_failure(exc: BaseException) -> bool:
         exc: the exception raised.
 
     Returns:
-        True for FiftyOne's ``ServiceListenTimeout``, pymongo's ``ServerSelectionTimeoutError`` and any
-        error whose text names ``mongod``.
+        True for FiftyOne's ``ServiceListenTimeout``, pymongo's ``ServerSelectionTimeoutError``, our
+        ``DatabaseNotStarted`` and any error whose text names ``mongod``.
     """
     name = type(exc).__name__
-    return name in ("ServiceListenTimeout", "ServerSelectionTimeoutError") or "mongod" in message_of(exc)
+    known = ("ServiceListenTimeout", "ServerSelectionTimeoutError", "DatabaseNotStarted")
+    return name in known or "mongod" in message_of(exc)
 
 
 def readable_error(exc: BaseException) -> str:

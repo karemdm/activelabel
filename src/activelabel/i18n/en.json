@@ -3249,6 +3249,8 @@
   "error.fiftyone_no_free_port": "No free port for the FiftyOne App ({first}-{last}). Close the other FiftyOne programs, or set ACTIVELABEL_FIFTYONE_PORT to a free port. Detail: {reason}",
   "error.fiftyone_server_not_started": "The FiftyOne App server did not start on port {port}. Close the other FiftyOne programs, or set ACTIVELABEL_FIFTYONE_PORT to a free port. Detail: {reason}",
   "error.fiftyone_not_installed": "FiftyOne is not installed. Add it with: {install}",
+  "error.fiftyone_db_folder_in_use": "The FiftyOne database did not start: an older database process (mongod, PID {pid}) is still using its folder {folder}, probably left by an ActiveLabel that was closed abruptly. End that process in the Task Manager (or restart the computer) and try again.",
+  "error.fiftyone_db_not_started": "The FiftyOne database did not start (it was tried twice). Restart ActiveLabel; if it keeps failing, the server log and the database log ({log}) have the details.",
   "error.fiftyone_unavailable": "The FiftyOne database did not respond. Try again; if it keeps failing, restart ActiveLabel (another program using FiftyOne may be holding it).",
   "error.internal_error": "Something went wrong on the server. Try again; if it keeps failing, the server log has the details.",
   "error.http_status": "The server answered with an error (code {status}). Try again.",
