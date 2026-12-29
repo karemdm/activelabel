@@ -293,6 +293,23 @@ test('#3552: the empty summary leads with annotating in the app, and offers pre-
   }
 });
 
+test('#3573: the empty summary of a regression project leads with "Enter values", which opens the Images step', async () => {
+  setMessages({ 'ann.way_values': 'Enter values', 'ann.way_files': 'Import annotations', 'ann.way_fiftyone': 'Annotate in FiftyOne' }, 'en');
+  await withFetch((url) => (url.endsWith('/annotations') ? { loaded: true, task: 'regression', labels_total: 0, images_annotated: 0 } : url.endsWith('/models') ? { models: [] } : {}), async () => {
+    const page = reportPage();
+    page.ctx.project = { ...page.ctx.project, task: 'regression', capabilities: CAPABILITIES.regression, classes: ['brilho'] };
+    const shown = [];
+    page.showTab = (tab) => shown.push(tab);
+    const panel = await mountPanel(page);
+    const buttons = [...panel.node.querySelectorAll('button[data-way]')];
+    assert.equal(buttons[0].dataset.way, 'values');
+    assert.deepEqual(buttons.filter((b) => b.classList.contains('primary')).map((b) => b.textContent), ['Enter values'], 'the one primary button');
+    buttons[0].click();
+    assert.deepEqual(shown, ['images']);
+    panel.node.remove();
+  });
+});
+
 test('the summary shows no attribute block without attribute values (#702)', async () => {
   for (const counts of [{}, undefined, { color: {} }]) {
     await withFetch((url) => (url.endsWith('/annotations') ? summaryOf(counts) : {}), async () => {

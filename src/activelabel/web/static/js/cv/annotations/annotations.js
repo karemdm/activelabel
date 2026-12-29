@@ -521,8 +521,11 @@ async function loadGt(view) {
        unless reviews wait); the other ways follow, and pre-annotation only when the project has a model to use */
     const inApp = ANNOTATOR_TYPES.includes(view.ctx.project.task);
     const way = (tab, key, lead = false) => el('button', { type: 'button', class: lead ? 'btn primary' : 'btn', 'data-way': tab, onclick: () => view.annTabs.select(tab, true, true) }, t(`ann.way_${key}`));
+    /* regression: the value of each image is typed on the Images step, which this way opens (#3573) */
+    const typeValues = can(view.ctx.project, 'numeric_targets')
+      ? el('button', { type: 'button', class: waitingNote ? 'btn' : 'btn primary', 'data-way': 'values', onclick: () => view.page.showTab('images', true) }, t('ann.way_values')) : null;
     fill(view.gtBox, waitingNote, blockedState({ title: t('ann.current'), level: 3, text: t('ann.current_none') },
-      inApp ? way('annotate', 'app', !waitingNote) : null, way('files', 'files', !waitingNote && !inApp), withoutCvat(view) ? null : way('cvat', 'cvat'), way('fiftyone', 'fiftyone'),
+      typeValues, inApp ? way('annotate', 'app', !waitingNote) : null, way('files', 'files', !waitingNote && !inApp && !typeValues), withoutCvat(view) ? null : way('cvat', 'cvat'), way('fiftyone', 'fiftyone'),
       await hasModels(view) ? way('preannotate', 'model') : null));
     return;
   }

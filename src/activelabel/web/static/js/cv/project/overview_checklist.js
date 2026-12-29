@@ -7,6 +7,7 @@
 import { ANNOTATOR_TYPES } from '../annotator/annotator_queue.js';
 import { annotationStatus } from '../common/names.js';
 import { stepStatus } from './stepper.js';
+import { can } from '../../shell/capabilities.js';
 import { el, icon } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
 
@@ -23,17 +24,19 @@ export function isNewProject(ctx) {
 /**
  * The rows of the checklist with their state and the tab each one leads to.
  * @param {object} ctx The page context (the project counts and the map).
- * @returns {{key: string, step: string, href: string, done: boolean, optional: boolean, label?: string, result: string, secondary: {href: string, label: string}|null}[]} The rows.
+ * @returns {{key: string, step: string, href: string, done: boolean, optional: boolean, label?: string, title?: string, hint?: string, result: string, secondary: {href: string, label: string}|null}[]} The rows.
  */
 export function checklistRows(ctx) {
   const c = (ctx.project && ctx.project.counts) || {};
   const inApp = ANNOTATOR_TYPES.includes(ctx.project && ctx.project.task);
+  const values = !!ctx.project && can(ctx.project, 'numeric_targets');   // regression: the value of each image is typed on the Images step (#3573)
   return [
     { key: 'images', step: 'images', href: '#images', done: c.active > 0, optional: false, result: stepStatus('images', ctx), secondary: null },
     { key: 'explore', step: 'explore', href: '#explore/map', done: !!(ctx.map && ctx.map.ready), optional: true, result: stepStatus('explore', ctx), secondary: null },
     /* the first round: annotating yourself in the app is the way in; the rounds (pre-annotation) are the other */
-    { key: 'annotate', step: 'annotations', href: inApp ? '#annotations/annotate' : '#annotations/rounds', done: c.annotated > 0 || c.empty > 0, optional: false, result: annotationStatus(c),
-      label: inApp ? 'overview.act_annotate_app' : 'overview.act_annotate',
+    { key: 'annotate', step: values ? 'images' : 'annotations', href: values ? '#images' : inApp ? '#annotations/annotate' : '#annotations/rounds', done: c.annotated > 0 || c.empty > 0, optional: false, result: annotationStatus(c),
+      title: values ? 'overview.item_values' : undefined, hint: values ? 'overview.item_values_hint' : undefined,
+      label: values ? 'overview.act_values' : inApp ? 'overview.act_annotate_app' : 'overview.act_annotate',
       secondary: inApp ? { href: '#annotations/rounds', label: t('overview.act_annotate') } : null },
   ];
 }
@@ -60,8 +63,8 @@ function row(item, current, index, blocked, ctx) {
   return el('li', { class: `ov-check${item.done ? ' is-done' : ''}${current ? ' is-current' : ''}`, 'data-item': item.key, 'aria-current': current ? 'step' : null },
     el('span', { class: 'ov-mark', 'aria-hidden': 'true' }, item.done ? icon('check', 12) : number),
     el('div', { class: 'ov-check-text' },
-      el('strong', null, t(`overview.item_${item.key}`)),
-      el('span', { class: 'ov-check-hint' }, item.done ? item.result : off ? t('overview.needs_images') : t(`overview.item_${item.key}_hint`))),
+      el('strong', null, t(item.title || `overview.item_${item.key}`)),
+      el('span', { class: 'ov-check-hint' }, item.done ? item.result : off ? t('overview.needs_images') : t(item.hint || `overview.item_${item.key}_hint`))),
     el('div', { class: 'ov-check-act' },
       item.secondary && !item.done && !off ? el('a', { class: 'ov-check-link', href: item.secondary.href }, item.secondary.label) : null,
       item.done ? el('a', { class: 'ov-check-link', href: item.href }, t(`step.${item.step}`)) : action));

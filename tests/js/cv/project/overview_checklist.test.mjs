@@ -48,6 +48,17 @@ test('#2083: a regression project has no link to the app annotator', () => {
   assert.equal(annotate.href, '#annotations/rounds');
 });
 
+test('#3573: a regression project is sent to the Images step to type the values, with its own words', () => {
+  const project = { task: 'regression', counts: { active: 5 }, capabilities: { numeric_targets: true } };
+  const rows = checklistRows({ project });
+  const annotate = rows.find((r) => r.key === 'annotate');
+  assert.equal(annotate.href, '#images');
+  assert.equal(annotate.step, 'images');
+  const node = checklistPanel({ project });
+  assert.equal(node.querySelector('.btn.primary').getAttribute('href'), '#images');
+  assert.equal(node.querySelector('[data-item="annotate"] strong').textContent, 'overview.item_values');
+});
+
 test('#1393: a project without images has Add images as its primary', () => {
   const node = checklistPanel(ctx({}));
   assert.equal(node.querySelector('.is-current').getAttribute('data-item'), 'images');

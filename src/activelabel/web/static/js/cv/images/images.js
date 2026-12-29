@@ -212,7 +212,7 @@ function buildGallery(step) {
     }),
     onOpen: (items, i, where) => openLightbox(step.projectId, items, i, lightboxOptions(step, where)),
     targets: () => targetsOf(step.ctx.project),
-    onValue: () => { step.refreshCounts(); step.grid.facets().then((facets) => { if (facets) step.side.setFacets(facets, step.galleryTotal); }); },   // the side filter counts follow the value (#3137)
+    onValue: () => valueSaved(step),
     onLoad: (total, facets) => { galleryToUrl({ filters: step.side.state(), sort: step.sort, page: step.grid.page() }); syncSort(step); step.loadedCounts = countsKey(step); drawExcludedNote(step); step.side.setFacets(facets, total); step.galleryTotal = total; step.columns.refresh(); drawSelection(step); },
     decorate: step.thumbs.decorate,
     classes: () => (step.ctx.project ? step.ctx.project.classes : []),
@@ -471,6 +471,14 @@ function taskSelectSync(step, task, job) {
   return setFilter(step, task, job, { reveal: true, taskItem: step.tasks.find((x) => x.id === task) || null });
 }
 /**
+ * After a value of a regression image is saved (on its card or in the viewer): the counts and the side filter follow it (#3137).
+ * @param {ImagesStep} step
+ */
+function valueSaved(step) {
+  step.refreshCounts();
+  step.grid.facets().then((facets) => { if (facets) step.side.setFacets(facets, step.galleryTotal); });
+}
+/**
  * What the lightbox of this step offers: the link to the annotator, and the edit in FiftyOne.
  * @param {ImagesStep} step
  * @param {Record<string, any>} where Where the lightbox opens and what to do when it closes (see openingAt of the grid).
@@ -478,7 +486,7 @@ function taskSelectSync(step, task, job) {
  */
 function lightboxOptions(step, where) {
   const ids = step.filter.ids;
-  return { ...where, gallery: true, evaluation: ids && ids.evaluation ? ids.model : null, edit: step.canEditInApp() ? step.editImage : null, annotate: step.canAnnotate(),
+  return { ...where, gallery: true, targets: targetsOf(step.ctx.project), onValue: () => { valueSaved(step); step.grid.reload(); }, evaluation: ids && ids.evaluation ? ids.model : null, edit: step.canEditInApp() ? step.editImage : null, annotate: step.canAnnotate(),
     changed: () => { step.refreshCounts(); step.grid.reload(); } };
 }
 /** The link of "Editar no ActiveLabel" in the FiftyOne App (#807): `?image=<id>&edit=points` opens that image with
