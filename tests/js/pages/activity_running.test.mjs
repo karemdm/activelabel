@@ -42,6 +42,7 @@ test('the rows of the queue keep the lane of each job, running first', async () 
 test('#3329: every row has "Details and log" in its menu; a waiting one can also move and cancel', () => {
   const act = { move: () => {}, cancel: () => {} };
   assert.deepEqual(menuItems({ status: 'done' }, act, []).map((i) => i.label), ['Details and log']);
+  assert.deepEqual(menuItems({ status: 'done', kind: 'training', project_id: 1, number: 2 }, act, []).map((i) => i.label), ['View in project', 'Details and log'], '#3534: no menu of one entry');
   const items = menuItems(rows[1], act, rows);
   assert.deepEqual(items.filter((i) => i.label).map((i) => [i.label, !!i.disabled]), [['Details and log', false], ['Move up', true], ['Move down', false], ['Cancel', false]]);
   assert.deepEqual(menuItems(rows[0], act, rows).map((i) => i.label).filter(Boolean), ['Details and log', 'Cancel']);

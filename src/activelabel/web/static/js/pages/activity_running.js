@@ -105,7 +105,9 @@ export async function showJobById(jobId, projects) {
 }
 
 /**
- * The entries of the menu of a line: its details and log (#3329) and, for a job that runs or waits, moving and canceling it.
+ * The entries of the menu of a line: for a finished one the place that made it ("View in project") and its details and
+ * log (#3329, so the menu never holds a single entry, #3534); for a job that runs or waits, its details and log, moving
+ * and canceling it.
  * @param {object} item A line of the list.
  * @param {{move: (row: object, to: number) => void, cancel: (row: object) => void}} act What the entries do.
  * @param {object[]} rows The lines of the queue (to know the places).
@@ -113,7 +115,10 @@ export async function showJobById(jobId, projects) {
  */
 export function menuItems(item, act, rows) {
   const details = { label: t('activity.details_log'), onclick: () => showDetails(item), menu: true };   // always in the menu, never as a button of its own
-  if (item.status !== 'running' && item.status !== 'queued') return [details];
+  if (item.status !== 'running' && item.status !== 'queued') {
+    const place = kindHref(item.kind, item);
+    return place ? [{ label: t('activity.open_result'), onclick: () => window.location.assign(place), menu: true }, details] : [details];
+  }
   const up = stepPosition(item, -1, rows);
   const down = stepPosition(item, 1, rows);
   return [
