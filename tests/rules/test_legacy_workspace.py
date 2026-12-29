@@ -30,6 +30,9 @@ from activelabel.workspace.migrations import (
     removed_or_changed,
 )
 
+# the routes of the detection project read its FiftyOne session: the tests' own database must be running
+pytestmark = pytest.mark.integration
+
 FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "make_workspace_v0.py"
 
 # What opening may create: caches that can be rebuilt (thumbnails, the probe of the training environment).
