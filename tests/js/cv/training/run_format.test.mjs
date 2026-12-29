@@ -38,6 +38,8 @@ test('phaseText and percentOf: queue place, epoch of a running run, a child of a
   assert.equal(phaseText({ status: 'queued', queue_position: 2 }), en['queue.position'].replace('{n}', '2'));
   assert.equal(phaseText({ status: 'queued' }), en['queue.waiting']);
   assert.equal(phaseText({ status: 'done' }), en['tr.st_done']);
+  assert.equal(phaseText({ status: 'failed', error_code: 'server_restarted' }), en['tr.st_interrupted'], 'closing the app is not a failure (#3574)');
+  assert.equal(phaseText({ status: 'failed' }), en['tr.st_failed']);
   assert.equal(phaseText({ status: 'running', phase: 'preparing' }), en['tr.ph_preparing']);
   assert.equal(phaseText({ status: 'running', epoch: 3, epochs: 10 }), en['tr.ph_epoch'].replace('{e}', '3').replace('{n}', '10'));
   const grid = { status: 'running', current: 'b', children: [{ id: 'a' }, { id: 'b' }], trainings: 2, epoch: 1, epochs: 4 };

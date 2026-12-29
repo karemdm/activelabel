@@ -181,6 +181,7 @@ export function phaseText(r) {
     const folds = kids.every((c) => c.fold != null && !Object.keys(c.values || {}).length);
     return t(folds ? 'tr.st_done_failed_folds' : 'tr.st_done_failed', { ok: kids.length - lost, n: kids.length });
   }
+  if (r.status === 'failed' && r.error_code === 'server_restarted') return t('tr.st_interrupted');   // the app was closed: not a failure (#3574)
   const names = { done: t('tr.st_done'), failed: t('tr.st_failed'), cancelled: t('tr.st_cancelled'), skipped: t('tr.st_skipped') };
   return names[r.status] || String(r.status);
 }

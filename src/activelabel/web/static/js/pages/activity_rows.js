@@ -11,7 +11,7 @@ import { LOCALE, num, t } from '../shell/i18n.js';
 import { lineResult } from './job_result.js';
 import { percent } from '../shell/numbers.js';
 import { progressBar } from '../shell/widgets.js';
-import { jobLabel, projectCell, statusDot, statusWord } from '../shell/activity_format.js';
+import { jobLabel, projectCell, shownStatus, statusDot, statusWord } from '../shell/activity_format.js';
 
 /**
  * A row of the queue as a line of the list.
@@ -60,7 +60,7 @@ const tookOf = (item) => (item.status === 'running' || item.status === 'queued' 
  */
 function stateCell(item) {
   if (item.status === 'queued') return statusDot('queued', t('queue.position', { n: num(item.position || 0) }));
-  if (item.status !== 'running') return el('span', { title: jobFailure(item) || null }, statusDot(item.status, statusWord(item.status)));
+  if (item.status !== 'running') return el('span', { title: jobFailure(item) || null }, statusDot(shownStatus(item), statusWord(shownStatus(item))));
   const pct = percent(item.done, item.total);
   return el('span', { class: 'act-running' }, statusDot('running', t('queue.running')),
     el('span', { class: `act-progress${item.total ? '' : ' indeterminate'}` }, progressBar(item.done, item.total, item.name), item.total ? el('span', null, `${num(pct)}%`) : null));

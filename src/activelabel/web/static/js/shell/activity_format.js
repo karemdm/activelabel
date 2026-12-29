@@ -76,8 +76,16 @@ export function projectCell(row) {
 export const statusDot = (status, text) => el('span', { class: `act-status st-${status}` }, el('span', { class: 'act-dot', 'aria-hidden': 'true' }), text);
 
 /**
+ * The status of a finished line as it is shown: a job that failed only because the ActiveLabel was closed is
+ * `interrupted`, a neutral state, not a failure of the person or the model (#3574).
+ * @param {{status: string, error_code?: string}} row An event or a queue line.
+ * @returns {string} `interrupted` for such a job, else its own status.
+ */
+export const shownStatus = (row) => (row.status === 'failed' && row.error_code === 'server_restarted' ? 'interrupted' : row.status);
+
+/**
  * The word of a finished event's status.
- * @param {string} status `done`, `failed` or `cancelled`.
+ * @param {string} status `done`, `failed`, `cancelled` or `interrupted`.
  * @returns {string} The word.
  */
 export const statusWord = (status) => t(`activity.status_${status}`);

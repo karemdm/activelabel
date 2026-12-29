@@ -16,6 +16,7 @@
 button.tr-badge { cursor: pointer; }
 button.tr-badge:hover { filter: brightness(0.96); }
 .tr-badge.alert { color: var(--warning-text); border-color: var(--warning-text); background: var(--warning-soft); }
+.tr-badge.interrupted { color: var(--text-secondary); border-color: var(--border-default); background: var(--bg-sunken); }
 .tr-badge.cancelled { color: var(--warning-text); border-color: var(--warning-text); background: var(--warning-soft); }
 .tr-badge.partial { color: var(--warning-text); border-color: var(--warning-text); background: var(--warning-soft); margin-left: var(--space-2); vertical-align: middle; }
 .tr-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }

@@ -12,7 +12,7 @@ const { setMessages } = await import('../../../../src/activelabel/web/static/js/
 const v = await import('../../../../src/activelabel/web/static/js/cv/annotator/annotator_view.js');
 
 setMessages({
-  'shapes.key_duplicate': 'Copy the shape', 'shapes.key_delete': 'Delete the shape', 'shapes.key_delete_pose': 'Delete the pose', 'annotator.duplicate_named': 'Copy (Ctrl+D)', 'annotator.delete_named': 'Delete (Delete)',
+  'shapes.key_duplicate': 'Copy the shape', 'shapes.key_delete': 'Delete the shape', 'shapes.key_delete_whole_pose': 'Delete the pose', 'shapes.key_delete_whole_polygon': 'Delete the polygon', 'annotator.duplicate_named': 'Copy (Ctrl+D)', 'annotator.delete_named': 'Delete (Delete)',
   'annotator.save_saved': 'Saved', 'annotator.save_saving': 'Saving…', 'annotator.save_failed': 'Not saved', 'annotator.retry': 'Try again',
   'annotator.done_one': '{n} of {total} labeled', 'annotator.done_other': '{n} of {total} labeled', 'annotator.back': 'Back', 'annotator.conflict': 'This image changed somewhere else.',
   'annotator.reload': 'Reload the image', 'annotator.filter_todo': 'Not annotated', 'annotator.row_done': 'Annotated', 'annotator.row_todo': 'Not annotated', 'annotator.row_failed': 'Not saved',
@@ -187,8 +187,10 @@ test('the queue button goes on top of the tool column; copy and delete of the se
   remove.click();
   rail.firstElementChild.click();
   assert.deepEqual(went, ['copy', 'delete', 'queue']);
-  const pose = v.floatBar({ go: () => {}, zoom: () => {}, fit: () => {}, undo: () => {}, redo: () => {}, edit: { duplicate: () => {}, remove: () => {}, whole: true } });
+  const pose = v.floatBar({ go: () => {}, zoom: () => {}, fit: () => {}, undo: () => {}, redo: () => {}, edit: { duplicate: () => {}, remove: () => {}, whole: 'pose' } });
   assert.equal(pose.element.querySelector('.annot-delete').getAttribute('aria-label'), 'Delete the pose', 'in keypoints the button takes the whole pose');
+  const poly = v.floatBar({ go: () => {}, zoom: () => {}, fit: () => {}, undo: () => {}, redo: () => {}, edit: { duplicate: () => {}, remove: () => {}, whole: 'polygon' } });
+  assert.equal(poly.element.querySelector('.annot-delete').getAttribute('aria-label'), 'Delete the polygon', 'in segmentation the tip does not speak of poses');
   assert.equal(v.floatBar({ go: () => {}, zoom: () => {}, fit: () => {}, undo: () => {}, redo: () => {} }).element.querySelector('.annot-delete'), null, 'no shapes, no such buttons');
 });
 
@@ -470,7 +472,7 @@ test('#2966: a classification conflict names the classes of both sides, since tw
 
 test('#3337: with merge the bar has a Merge button, off until two polygons are selected; without it there is none', () => {
   const merged = [];
-  const bar = v.floatBar({ go: () => {}, zoom: () => {}, fit: () => {}, undo: () => {}, redo: () => {}, edit: { duplicate: () => {}, remove: () => {}, whole: true, merge: () => merged.push(1) } });
+  const bar = v.floatBar({ go: () => {}, zoom: () => {}, fit: () => {}, undo: () => {}, redo: () => {}, edit: { duplicate: () => {}, remove: () => {}, whole: 'polygon', merge: () => merged.push(1) } });
   const button = bar.element.querySelector('.annot-merge');
   assert.equal(button.disabled, true);
   assert.equal(button.getAttribute('aria-keyshortcuts'), 'J');

@@ -9,7 +9,7 @@ import { toastError } from '../shell/toast.js';
 import { openDetails } from './activity_detail.js';
 import { durationText, fromEvent } from './activity_rows.js';
 import { lineResult } from './job_result.js';
-import { jobLabel, kindHref, projectCell, statusWord } from '../shell/activity_format.js';
+import { jobLabel, kindHref, projectCell, shownStatus, statusWord } from '../shell/activity_format.js';
 
 /**
  * The place a waiting job takes after a move.
@@ -30,7 +30,7 @@ export function stepPosition(row, step, rows) {
  * @param {{status: string}} item A line of the list.
  * @returns {string} The word.
  */
-const statusOf = (item) => (item.status === 'running' ? t('queue.running') : item.status === 'queued' ? t('queue.waiting') : statusWord(item.status));
+const statusOf = (item) => (item.status === 'running' ? t('queue.running') : item.status === 'queued' ? t('queue.waiting') : statusWord(shownStatus(item)));
 
 /**
  * How far a running job is, in words.
