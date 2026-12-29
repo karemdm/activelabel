@@ -280,6 +280,19 @@ test('#3015: the annotated images of the summary include those marked with no ob
   }
 });
 
+test('#3552: the empty summary leads with annotating in the app, and offers pre-annotation only when the project has a model', async () => {
+  setMessages({ 'ann.way_app': 'Annotate in the app', 'ann.way_files': 'Import annotations', 'ann.way_cvat': 'Annotate in CVAT', 'ann.way_fiftyone': 'Annotate in FiftyOne', 'ann.way_model': 'Pre-annotate with a model' }, 'en');
+  for (const [models, ways] of [[[], ['annotate', 'files', 'cvat', 'fiftyone']], [[{ number: 1 }], ['annotate', 'files', 'cvat', 'fiftyone', 'preannotate']]]) {
+    await withFetch((url) => (url.endsWith('/annotations') ? { loaded: true, task: 'detection', labels_total: 0, images_annotated: 0 } : url.endsWith('/models') ? { models } : {}), async () => {
+      const panel = await mountPanel();
+      const buttons = [...panel.node.querySelectorAll('button[data-way]')];
+      assert.deepEqual(buttons.map((b) => b.dataset.way), ways);
+      assert.deepEqual(buttons.filter((b) => b.classList.contains('primary')).map((b) => b.textContent), ['Annotate in the app'], 'the one primary button');
+      panel.node.remove();
+    });
+  }
+});
+
 test('the summary shows no attribute block without attribute values (#702)', async () => {
   for (const counts of [{}, undefined, { color: {} }]) {
     await withFetch((url) => (url.endsWith('/annotations') ? summaryOf(counts) : {}), async () => {

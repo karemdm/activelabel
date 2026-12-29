@@ -516,10 +516,13 @@ async function loadGt(view) {
     el('p', { class: 'report-line' }, icon('info'), tn('ann.to_review', waitingReview)),
     el('button', { type: 'button', class: 'btn primary', 'data-act': 'review', onclick: review }, tn('ann.review_n', waitingReview))) : null;
   if (!images && !labels && !emptyImages) {
-    /* the blocked state (#868): importing files leads (the one primary, unless reviews wait), the other ways follow */
+    /* the blocked state (#868): annotating in the app leads for the types it labels (#3552), else importing files (the one primary,
+       unless reviews wait); the other ways follow, and pre-annotation only when the project has a model to use */
+    const inApp = ANNOTATOR_TYPES.includes(view.ctx.project.task);
     const way = (tab, key, lead = false) => el('button', { type: 'button', class: lead ? 'btn primary' : 'btn', 'data-way': tab, onclick: () => view.annTabs.select(tab, true, true) }, t(`ann.way_${key}`));
     fill(view.gtBox, waitingNote, blockedState({ title: t('ann.current'), level: 3, text: t('ann.current_none') },
-      way('files', 'files', !waitingNote), withoutCvat(view) ? null : way('cvat', 'cvat'), way('fiftyone', 'fiftyone'), way('preannotate', 'model')));
+      inApp ? way('annotate', 'app', !waitingNote) : null, way('files', 'files', !waitingNote && !inApp), withoutCvat(view) ? null : way('cvat', 'cvat'), way('fiftyone', 'fiftyone'),
+      await hasModels(view) ? way('preannotate', 'model') : null));
     return;
   }
   const tasks = await reading;
@@ -540,6 +543,19 @@ async function loadGt(view) {
       labelsPanel({ person: images + emptyImages, review: waitingReview, total: tasks ? taskImages(tasks) : null }, waitingReview ? review : null)),
     attributeBars(view, data.attribute_counts || {}),
     waitingReview ? null : nextStep(t('step.datasets'), () => view.page.showTab('datasets', true)));
+}
+/**
+ * Whether the project has a model that could pre-annotate (a failed read counts as none).
+ * @param {AnnotationsView} view
+ * @returns {Promise<boolean>} True when the project has at least one model.
+ */
+async function hasModels(view) {
+  try {
+    const data = await api('GET', `/projects/${view.projectId}/models`);
+    return Boolean(data && data.models && data.models.length);
+  } catch {
+    return false;
+  }
 }
 /**
  * Reads the first page of the tasks for the summary (#3318); a failure only leaves the table out.
