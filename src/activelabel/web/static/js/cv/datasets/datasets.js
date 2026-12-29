@@ -10,7 +10,8 @@ import { onLanguage } from '../../shell/language.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { emptyState, errorState, nextStep } from '../../shell/widgets.js';
 import { openNewVersion } from './new_version.js';
-import { countVersions } from '../project/step_counts.js';
+import { pager } from '../../shell/pager.js';
+import { VERSIONS_PAGE, countVersions } from '../project/step_counts.js';
 import { normSizes, trainBlockReason } from './version_card.js';
 import { editVersionNote } from './version_note.js';
 import { versionsTable } from './versions_table.js';
@@ -40,7 +41,9 @@ const LEAK_POLL_MS = 3000;
  * @property {HTMLElement} listBox Where the list of versions is drawn.
  * @property {boolean} loaded Whether the list was read at least once.
  * @property {ReturnType<typeof setTimeout>} [leakTimer] The wait before the list is read again while leaks are checked.
- * @property {{version: number, [field: string]: any}[]} versions The versions, newest first.
+ * @property {{version: number, [field: string]: any}[]} versions The versions of the page shown, newest first.
+ * @property {number} total How many versions the project has, on every page.
+ * @property {number} pageNo The page of versions shown (0-based).
  * @property {Set<number>} open The versions unfolded.
  * @property {{key: string, dir: 'ascending'|'descending'}} sort The column the table is sorted by.
  * @property {HTMLButtonElement} newBtn The "New version" button of the header.
@@ -74,6 +77,8 @@ function buildPanel(state) {
   state.listBox = el('div', { class: 'ds-list' }, el('p', { class: 'muted', role: 'status' }, t('common.loading')));
   state.loaded = false; // until the list is read the box says so, instead of showing "no version" or nothing
   state.versions = [];
+  state.total = 0;
+  state.pageNo = 0;
   state.open = new Set();   // the versions unfolded (the newest at first)
   state.sort = { key: 'version', dir: 'descending' };
   state.ctx.watchers.push(() => downloadFinished(state.projectId, state.ctx.jobs));
@@ -98,7 +103,7 @@ function buildPanel(state) {
 /** @param {DatasetsState} state The step.
  * @returns {number|null} The newest version when training should start from it, else null. */
 function leadVersion(state) {
-  const v = state.versions[0];
+  const v = state.pageNo ? null : state.versions[0];   // the newest is on the first page
   return v && !state.ctx.runCount && !v.incomplete && !trainBlockReason(normSizes(v)) ? v.version : null;
 }
 
@@ -107,7 +112,7 @@ function leadVersion(state) {
  *  @param {DatasetsState} state The step.
  *  @returns {HTMLElement|null} The line, or null once the project has a run, the table has its lead button or the newest version cannot train yet. */
 function nextTraining(state) {
-  const v = state.versions[0];
+  const v = state.pageNo ? null : state.versions[0];
   if (!v || state.ctx.runCount || v.incomplete || leadVersion(state) != null) return null;
   return nextStep(t('step.training'), () => state.showTab('training', true));
 }
@@ -123,16 +128,30 @@ function draw(state) {
       open: state.open, sort: state.sort, lead,
       toggle: (n) => { if (state.open.has(n)) state.open.delete(n); else state.open.add(n); draw(state); returnFocus(state.listBox.querySelector(`.ds-toggle[data-n="${n}"]`)); },
       onSort: (sort) => { state.sort = sort; draw(state); },
-    }), nextTraining(state))
+    }), versionsPager(state), nextTraining(state))
     : emptyState('images', { title: t('ds.empty_title'), text: t('ds.empty') },
       el('button', { type: 'button', class: 'btn primary', onclick: once(() => openNewVersion(state, state.newBtn)) }, icon('plus', 16), t('ds.new'))));
+}
+
+/**
+ * The pager under the table (shell/pager.js, #3688): the range always, the page buttons from two pages on.
+ * @param {DatasetsState} state The step.
+ * @returns {HTMLElement} The pager.
+ */
+function versionsPager(state) {
+  return pager({ page: state.pageNo, size: VERSIONS_PAGE, total: state.total, id: 'ds-pager', onGo: (p) => { state.pageNo = p; load(state); } });
 }
 
 /** @param {DatasetsState} state The step. */
 async function load(state) {
   try {
-    const d = await api('GET', `/projects/${state.projectId}/datasets`);
+    let d = await api('GET', `/projects/${state.projectId}/datasets?limit=${VERSIONS_PAGE}&offset=${state.pageNo * VERSIONS_PAGE}`);
+    if (!(d.versions || []).length && state.pageNo && d.total) {   // the last versions of the page were deleted: the last page that is left
+      state.pageNo = Math.ceil(d.total / VERSIONS_PAGE) - 1;
+      d = await api('GET', `/projects/${state.projectId}/datasets?limit=${VERSIONS_PAGE}&offset=${state.pageNo * VERSIONS_PAGE}`);
+    }
     state.versions = (d.versions || []).slice().sort((a, b) => b.version - a.version);
+    state.total = d.total ?? state.versions.length;
     /* the primary depends on whether the project has a run: opened first, this step asks for the count itself */
     if (state.ctx.runCount == null && state.ctx.panels.training) await state.ctx.panels.training.count();
   } catch (err) {
@@ -140,8 +159,8 @@ async function load(state) {
     if (!state.loaded) fill(state.listBox, errorState(err.message, el('button', { type: 'button', class: 'btn', onclick: once(() => load(state)) }, t('ovc.retry'))));
     return;
   }
-  state.ctx.datasetCount = state.versions.length;
-  state.ctx.versions = state.versions;   // the overview lists the newest (#861)
+  state.ctx.datasetCount = state.total;
+  if (!state.pageNo) state.ctx.versions = state.versions;   // the overview lists the newest (#861)
   if (!state.loaded && state.versions.length) state.open.add(state.versions[0].version);   // the newest shows its details at first
   state.loaded = true;
   draw(state);

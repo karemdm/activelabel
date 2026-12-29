@@ -117,7 +117,7 @@ test('#2463: the counts of Datasets, Training and Models are read without their 
       const { page, stub, loads } = pageWith(step, realPanel());
       await stub.count();
       assert.equal(loads.n, 0, `${step}: no module`);
-      if (step === 'datasets') assert.equal(page.ctx.datasetCount, 2);
+      if (step === 'datasets') assert.equal(page.ctx.datasetCount, 4, '#3688: the count is the total of the project, not the page read');
       if (step === 'training') assert.equal(page.ctx.runCount, 4);
       if (step === 'models') assert.equal(page.ctx.modelCount, 0);
     }

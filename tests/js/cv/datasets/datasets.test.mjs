@@ -35,9 +35,33 @@ test('the Data split step counts the versions for the step bar', async () => {
   } finally {
     globalThis.fetch = real;
   }
-  assert.deepEqual(asked, ['/api/projects/3/datasets']);
+  assert.deepEqual(asked, ['/api/projects/3/datasets?limit=50'], '#3688: only the newest page is read');
   assert.equal(ctx.datasetCount, 1);
   assert.equal(stepper, 1);
+});
+
+test('#3688: the versions come a page at a time, with the shared pager, and a deleted last page goes back one', async () => {
+  const ctx = { project: { id: 3, task: 'detection' }, jobs: [], panels: { training: { count: async () => {} } }, watchers: [] };
+  const panel = datasetsPanel({ ctx, projectId: 3, renderStepper: () => {}, showTab: () => {} });
+  setMessages({ 'step.datasets': 'Data split', 'grid.range': '{from}–{to} of {total}' }, 'en');
+  const asked = [];
+  const real = globalThis.fetch;
+  const many = (from, n) => Array.from({ length: n }, (_, i) => ({ version: from - i, created: '2026-01-01T00:00:00+00:00', options: {}, sizes: {} }));
+  globalThis.fetch = async (url) => {
+    asked.push(url);
+    const offset = Number(new URL(url, 'http://x').searchParams.get('offset') || 0);
+    return { ok: true, status: 200, text: async () => JSON.stringify({ versions: offset >= 120 ? [] : many(120 - offset, Math.min(50, 120 - offset)), total: 120 }) };
+  };
+  try {
+    await panel.mount();
+    assert.equal(panel.node.querySelector('#ds-pager .pager-range').textContent, '1–50 of 120');
+    [...panel.node.querySelectorAll('#ds-pager .pager-pages button')].find((b) => b.textContent === '3').click();
+    await new Promise((r) => setTimeout(r, 20));
+    assert.ok(asked.at(-1).endsWith('limit=50&offset=100'));
+    assert.equal(panel.node.querySelector('#ds-pager .pager-range').textContent, '101–120 of 120');
+  } finally {
+    globalThis.fetch = real;
+  }
 });
 
 test('the new version form sends the grouping and turns the map options off without a map (#609)', async () => {
