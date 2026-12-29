@@ -41,6 +41,9 @@ export const SESSION_TOOLS = ['fiftyone'];
 /** Where the connection to CVAT is set up (the only place with its form). */
 export const INTEGRATIONS_URL = '/settings#integrations';
 
+/** The same, opened from the Import page: the section then offers the way back to it (#3465). */
+export const INTEGRATIONS_FROM_IMPORT_URL = '/settings?from=import#integrations';
+
 /** The address the form of a tool proposes (by tool); a tool without one asks for it. */
 export const DEFAULT_URLS = { cvat: 'https://app.cvat.ai' };
 

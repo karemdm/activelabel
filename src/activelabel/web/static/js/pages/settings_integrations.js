@@ -82,8 +82,10 @@ export function cvatConnectionCard() {
 export function integrationsSection() {
   const card = cvatConnectionCard();
   card.load();
+  const fromImport = new URLSearchParams(location.search).get('from') === 'import';   // the Import page sent the person here to set up
   return el('section', { class: 'settings-section', id: 'integrations', 'aria-labelledby': 'integrations-title' },
     el('h2', { id: 'integrations-title' }, t('settings.integrations_title')),
     el('p', { class: 'muted' }, t('settings.integrations_help')),
+    fromImport ? el('p', null, el('a', { class: 'btn', id: 'back-to-import', href: '/projects/import' }, t('settings.back_to_import'))) : null,
     el('div', { class: 'feature-cards' }, card.node));
 }

@@ -3865,6 +3865,7 @@
   "settings.weights_title": "Pesos e cache",
   "settings.integrations_title": "Integrações",
   "settings.integrations_help": "As conexões com outras ferramentas são configuradas aqui, uma única vez. Todos os projetos, a importação e a sincronização usam a mesma conexão.",
+  "settings.back_to_import": "Voltar à importação",
   "settings.cvat_help": "A senha ou o token fica no chaveiro do sistema; nunca é exibido.",
   "settings.cvat_none": "Ainda não há conexão. Configure para importar do CVAT e para comparar e sincronizar projetos.",
   "settings.cvat_saved": "Configurado",

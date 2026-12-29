@@ -3865,6 +3865,7 @@
   "settings.weights_title": "Weights and cache",
   "settings.integrations_title": "Integrations",
   "settings.integrations_help": "Connections to other tools are set up here, once. Every project, Import and Sync use them.",
+  "settings.back_to_import": "Back to the import",
   "settings.cvat_help": "The password or token is kept in the system keychain; it is never shown.",
   "settings.cvat_none": "No connection yet. Set it up to import from CVAT and to compare and sync projects.",
   "settings.cvat_saved": "Set up",

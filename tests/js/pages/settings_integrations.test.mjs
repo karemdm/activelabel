@@ -14,7 +14,7 @@ setMessages({
   'annotate.tool.cvat': 'CVAT', 'settings.cvat_saved': 'Set up', 'settings.cvat_test': 'Test connection', 'settings.cvat_edit': 'Edit',
   'settings.cvat_remove': 'Remove', 'settings.cvat_none': 'No connection yet.', 'settings.cvat_secret': 'Saved in the keychain',
   'sync.cta': 'Set up {tool}', 'annotate.test_connected': 'Connected to {url} as {user}.', 'annotate.field_url': 'Address',
-  'annotate.field_username': 'Username', 'annotate.field_password': 'Password', 'settings.integrations_title': 'Integrations',
+  'annotate.field_username': 'Username', 'annotate.field_password': 'Password', 'settings.integrations_title': 'Integrations', 'settings.back_to_import': 'Back to the import',
 }, 'en');
 
 /** Runs fn with the API answering by "METHOD url"; returns what was asked. */
@@ -67,4 +67,20 @@ test('the Integrations section holds the CVAT card (#1432)', async () => {
   });
   assert.equal(section.id, 'integrations');
   assert.ok(section.querySelector('#set-cvat'));
+});
+
+test('opened from the Import page the section leads back to it; opened from the menu it does not (#3465)', async () => {
+  let plain;
+  let fromImport;
+  await withApi({ 'GET /api/annotation-tools': [{ tool: 'cvat', configured: false }] }, async () => {
+    plain = m.integrationsSection();
+    window.history.pushState({}, '', '/settings?from=import');
+    fromImport = m.integrationsSection();
+    window.history.pushState({}, '', '/settings');
+    await tick();
+  });
+  assert.equal(plain.querySelector('#back-to-import'), null);
+  const back = fromImport.querySelector('#back-to-import');
+  assert.equal(back.getAttribute('href'), '/projects/import');
+  assert.equal(back.textContent, 'Back to the import');
 });
