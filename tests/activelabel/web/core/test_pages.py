@@ -351,6 +351,17 @@ def test_a_project_page_for_an_id_that_is_no_project_answers_404_with_the_in_app
     assert client.get(f"/projects/{made['id']}").status_code == 200
 
 
+def test_the_annotator_of_an_id_that_is_no_project_shows_project_not_found_as_the_project_page_does(tmp_path):
+    """#3644: the annotator said "Page not found" where the project's own address said "Project not found"."""
+    client = TestClient(create_app(Settings(workspace=tmp_path / "ws")))
+    missing = client.get("/projects/987/annotate", params={"lang": "pt"})
+    assert missing.status_code == 404 and 'data-page="project"' in missing.text
+    assert 'data-project-id="987"' in missing.text
+    assert client.get("/projects/x1/annotate").status_code == 404  # not a number: the generic page
+    made = client.post("/api/projects", json={"name": "P", "task": "detection", "classes": ["a"]}).json()
+    assert 'data-page="annotate"' in client.get(f"/projects/{made['id']}/annotate").text
+
+
 def test_activity_page_and_its_sidebar_link(client):
     """#1387: the activity page has its root, and the sidebar leads to it (current on its page only)."""
     html = client.get("/activity", params={"lang": "pt"}).text

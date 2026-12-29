@@ -455,11 +455,12 @@ def annotator_page(request: Request, project_id: str) -> HTMLResponse:
         project_id: Id of the project, as in the address.
 
     Returns:
-        The HTML page; the not-found page (404) when the id is not a number or no project has it.
+        The HTML page; the not-found page (404) when the id is not a number. A number that is no project
+        answers 404 with the project page, which shows "Project not found" as the project's own address does.
     """
     if not (project_id.isascii() and project_id.isdigit()):
         return render(request, "notfound.html", status_code=404)
     number = int(project_id)
     if _is_gone(request, number):
-        return render(request, "notfound.html", status_code=404)
+        return project_page(request, project_id)
     return render(request, "annotate.html", project_id=number, vl={"projectId": number})
