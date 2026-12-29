@@ -694,12 +694,11 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
   .rt-table td[data-col="saved"] .btn { min-width: 0; }   /* the button takes its own width: its room goes to the model name, two lines instead of three (#3267) */
 }
 @media (max-width: 1279px) { table.rt-table.dt :is(th, td) { padding-left: 4px; padding-right: 4px; } .rt-table td[data-col="model"] { min-width: 7.6rem; } }
-.rt-table td[data-col="alerts"] { width: 1%; white-space: nowrap; }
+.rt-status { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; }   /* the status and the badge of its alerts (#3542) */
 .rt-alerts { margin: 0; }
-/* the runs table keeps its column widths when a run joins, and the alert chip sits next to the status (#2521) */
+/* the runs table keeps its column widths when a run joins, the alert chip sits next to the status (#2521) */
 .rt-table th[data-col="status"], .rt-table td[data-col="status"] { min-width: 9rem; }
 .rt-table th[data-col="best"], .rt-table td[data-col="best"] { min-width: 7rem; }
-.rt-table th[data-col="alerts"], .rt-table td[data-col="alerts"] { width: 1%; padding-left: 0; }
 @media (max-width: 1279px) {   /* at 1024 px the columns added up to 28 px more than the box: the table scrolled and cut the row menu */
   .rt-table th[data-col="status"], .rt-table td[data-col="status"] { min-width: 8rem; }
   .rt-table th[data-col="best"], .rt-table td[data-col="best"] { min-width: 5.5rem; }

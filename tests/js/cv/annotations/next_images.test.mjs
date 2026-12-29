@@ -247,8 +247,8 @@ test('without a map and a pre-annotation one panel says what is missing and offe
   assert.equal(made.node.querySelector('#al-diversity'), null);
   assert.equal(made.node.querySelector('#al-suggest'), null);
   made.node.querySelector('#al-compute-map').click();
-  made.node.querySelector('#al-go-preannotate').click();
-  assert.deepEqual(opened, [['map', 'al-compute-map'], ['preannotate']]);
+  assert.equal(made.node.querySelector('#al-go-preannotate'), null, '#3542: Pre-annotate is the tab above, not a second button');
+  assert.deepEqual(opened, [['map', 'al-compute-map']]);
   assert.ok(made.node.querySelector('#al-compute-map').classList.contains('primary'));
   made.node.remove();
 });
@@ -275,9 +275,8 @@ test('#2358: a regression project without a model is led to Train, not to a Pre-
   made.node.querySelector('#al-go-train').click();
   assert.deepEqual(opened, [['train']]);
   made.node.remove();
-  const trained = block([], regression, 1);   // with a model, Pre-annotate is the way
+  const trained = block([], regression, 1);   // with a model, Pre-annotate is the tab
   await withApi({ '/active-learning': { ...OVERVIEW, runs: [], embeddings: false } }, () => trained.load());
-  assert.ok(trained.node.querySelector('#al-go-preannotate'));
   assert.equal(trained.node.querySelector('#al-go-train'), null);
   trained.node.remove();
 });
@@ -327,17 +326,13 @@ test('with nothing to review, no round and no way to rank the images, the tab is
   made.node.remove();
 });
 
-test('#2490: the empty state of the Rounds also leads to annotating yourself in the app, for the types the app can annotate', async () => {
+test('#3542: the empty state of the Rounds has no button with the name of a tab right above it: the text names the tabs', async () => {
   const empty = { ...OVERVIEW, runs: [], embeddings: false, rounds: [], review: 0 };
   const made = block();
   await withApi({ '/active-learning': empty }, () => made.load());
-  const link = made.node.querySelector('#al-annotate-self');
-  assert.equal(link.getAttribute('href'), '#annotations/annotate');
-  assert.equal(link.textContent, EN['overview.act_annotate_app']);
-  assert.equal(link.classList.contains('primary'), false, 'computing the map stays the primary action');
+  assert.equal(made.node.querySelector('#al-annotate-self'), null);
+  assert.equal(made.node.querySelector('#al-go-preannotate'), null);
+  assert.deepEqual([...made.node.querySelectorAll('.ds-empty-actions .btn')].map((x) => x.id), ['al-compute-map'], 'computing the map stays the only button');
+  assert.match(made.node.querySelector('.ds-empty p').textContent, /Pre-annotate tab/, 'the text points to the tab');
   made.node.remove();
-  const regression = block([], { task: 'regression', capabilities: CAPABILITIES.regression }, 0);
-  await withApi({ '/active-learning': empty }, () => regression.load());
-  assert.equal(regression.node.querySelector('#al-annotate-self'), null);
-  regression.node.remove();
 });

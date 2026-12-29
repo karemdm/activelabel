@@ -342,8 +342,8 @@ test('a finished run with quality alerts shows a badge on the card and the list 
     panel.mount();
     await settle();
   });
-  /* #2272: the badge is the count in a column of its own, not a line under the row */
-  const badge = panel.node.querySelector('tr[data-key="3"] td[data-col="alerts"] .tr-badge.alert');
+  /* #2272, #3542: the badge is the count beside the status (no column without a heading), not a line under the row */
+  const badge = panel.node.querySelector('tr[data-key="3"] td[data-col="status"] .rt-status .tr-badge.alert');
   assert.equal(badge.textContent, '2');
   assert.equal(badge.getAttribute('aria-label'), '2 quality alerts');
   assert.equal(panel.node.querySelector('tr[data-detail="3"] .tr-badge.alert'), null);

@@ -27,7 +27,7 @@ const LIVE_COLUMNS = ['status', 'duration'];
  * @param {(n: number) => void} o.onOpen Opens the details of a run.
  * @param {(r: object) => (Node|null)} o.saved The button that saves a run as a model, or the link to its model.
  * @param {(r: object) => (string|null)} o.foldNote Why the best result of a run over the folds is optimistic (null for other runs).
- * @param {(r: object) => (Node|null)} [o.alerts] The badge with the count of a run's quality alerts (its own column).
+ * @param {(r: object) => (Node|null)} [o.alerts] The badge with the count of a run's quality alerts (beside its status, #3542).
  * @param {(r: object) => Node} o.menu The menu of a run's row.
  * @param {(r: object) => (Node|null)} [o.warning] The warning icon beside a run's model, its texts as the tooltip (#3340).
  * @param {(r: object) => (Node|null)} o.notes What is written under a run's row, if anything.
@@ -162,8 +162,7 @@ function runColumns(o) {
       cell: (r) => el('button', { type: 'button', class: 'rt-open', 'data-act': 'detail', onclick: () => o.onOpen(r.number) }, runName(r.number)) },
     { key: 'name', label: t('rt.name'), secondary: true, value: (r) => r.name || '',
       cell: (r) => el('span', { class: 'rt-name' }, r.name ? el('strong', { translate: 'no' }, r.name) : el('span', { class: 'muted' }, '—'), tagChips(r)) },
-    { key: 'status', label: t('rt.status'), value: (r) => r.status, cell: (r) => o.status(r) },
-    { key: 'alerts', label: el('span', { class: 'sr-only' }, t('tr.alerts')), cell: (r) => (o.alerts ? o.alerts(r) : null) },
+    { key: 'status', label: t('rt.status'), value: (r) => r.status, cell: (r) => statusCell(o, r) },
     /* kept on a laptop (#1772): the model tells the runs apart; it folds away on a phone */
     { key: 'model', label: t('rt.model'), value: (r) => o.modelText(r),
       cell: (r) => (o.warning && o.warning(r) ? el('span', { class: 'rt-model' }, o.modelText(r), o.warning(r)) : o.modelText(r)) },
@@ -182,11 +181,23 @@ function runColumns(o) {
   ]);
 }
 
+/**
+ * The status of a run and, beside it, the badge of its quality alerts: the alerts belong to the status, not to a column
+ * with no heading of its own (#3542).
+ * @param {object} o The options of the table.
+ * @param {object} r The run.
+ * @returns {Node|null} The status, with the badge when the run has alerts.
+ */
+function statusCell(o, r) {
+  const alerts = o.alerts ? o.alerts(r) : null;
+  return alerts ? el('span', { class: 'rt-status' }, o.status(r), alerts) : o.status(r);
+}
+
 /** The columns a run fills only when the person gave it one: left out while no run has one (#2246). */
-const OPTIONAL = { alerts: (r) => r.status === 'done' && (r.alerts || []).length > 0, name: (r) => !!r.name || (r.tags || []).length > 0, note: (r) => !!r.note };
+const OPTIONAL = { name: (r) => !!r.name || (r.tags || []).length > 0, note: (r) => !!r.note };
 
 /**
- * The columns without the optional ones no run fills (a name, a note, alerts), so the table fits without scrolling sideways.
+ * The columns without the optional ones no run fills (a name, a note), so the table fits without scrolling sideways.
  *
  * @param {object[]} runs The runs shown.
  * @param {import('../../shell/data_table.js').Column[]} columns Every column.

@@ -3,7 +3,7 @@
  * images to annotate (the most uncertain for a model, from a pre-annotation run, spread over the similarity map),
  * opens them in Images or in FiftyOne as a new round, orders the review of pre-annotations by confidence, and shows
  * the rounds with the model saved after each (docs/ACTIVE_LEARNING.md). */
-import { ANNOTATOR_TYPES, annotatorPath } from '../annotator/annotator_queue.js';
+import { annotatorPath } from '../annotator/annotator_queue.js';
 import { openLightbox } from '../images/lightbox.js';
 import { api } from '../../shell/api.js';
 import { dataTable, dateCell } from '../../shell/data_table.js';
@@ -300,25 +300,15 @@ function missingText(block) {
 function needsTraining(block) {
   return can(block.ctx.project, 'numeric_targets') && block.ctx.modelCount === 0;
 }
-/** The two ways to fix it: compute the map (the primary one), and pre-annotate with a model or, when a regression
- *  project has none, train one.
+/** The button that fixes it: compute the map (the primary one) and, when a regression project has no model, train one.
+ *  Pre-annotating and annotating in the app are tabs just above: the text names them, no button repeats them (#3542).
  *  @param {NextImagesState} block */
 function prerequisiteButtons(block) {
   const train = needsTraining(block);
   return [
     el('button', { type: 'button', class: 'btn primary', id: 'al-compute-map', onclick: (e) => block.ways.computeMap(e.currentTarget) }, t('al.compute_map')),
-    train
-      ? el('button', { type: 'button', class: 'btn', id: 'al-go-train', onclick: block.ways.train }, t('al.train'))
-      : el('button', { type: 'button', class: 'btn', id: 'al-go-preannotate', onclick: block.ways.preannotate }, t('al.preannotate')),
-  ];
-}
-/** The way in for a project with nothing to rank by: annotate a few images yourself in the app (the Annotate in the app
- *  tab), for the types the app can annotate; the same button as the Overview checklist.
- *  @param {NextImagesState} block
- *  @returns {HTMLElement|null} */
-function annotateYourself(block) {
-  if (!ANNOTATOR_TYPES.includes(block.ctx.project && block.ctx.project.task)) return null;
-  return el('a', { class: 'btn', id: 'al-annotate-self', href: '#annotations/annotate' }, icon('edit', 16), t('overview.act_annotate_app'));
+    train ? el('button', { type: 'button', class: 'btn', id: 'al-go-train', onclick: block.ways.train }, t('al.train')) : null,
+  ].filter(Boolean);
 }
 /** @param {NextImagesState} block */
 function formNode(block) {
@@ -462,7 +452,7 @@ function draw(block) {
   if (!block.data) { fill(block.node, el('p', { class: 'muted' }, t('common.loading'))); return; }
   if (missingPrerequisite(block) && !block.data.review && !(block.data.rounds || []).length) {
     /* the one empty state of the tab: what is missing and the way there, the primary button in view (#2084) */
-    fill(block.node, emptyState('target', { title: t('al.title'), text: missingText(block), level: 3 }, ...prerequisiteButtons(block), annotateYourself(block)), block.live);
+    fill(block.node, emptyState('target', { title: t('al.title'), text: missingText(block), level: 3 }, ...prerequisiteButtons(block)), block.live);
     return;
   }
   /* each part of the tab is a card, as the steps' other blocks: the texts and buttons do not float on the page (#2636) */
