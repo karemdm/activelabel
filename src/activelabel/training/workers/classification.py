@@ -290,7 +290,7 @@ def make_loader(
         transform: the transforms applied to every image.
         shuffle: shuffle with ``generator`` (the training part).
         batch_size: images per batch.
-        workers: loader processes (0 loads in the main process).
+        workers: loader processes, kept for the whole training (0 loads in the main process).
         generator: the seeded random generator used when shuffling.
         weights: how often each image is drawn (``sampling_weights.sample_weights``); only for the shuffled
             training part, ``None`` shuffles every image once.
@@ -305,6 +305,7 @@ def make_loader(
         shuffle=shuffle and sampler is None,
         sampler=sampler,
         num_workers=workers,
+        persistent_workers=workers > 0,  # new processes at every epoch cost seconds on Windows
         worker_init_fn=options.seed_worker,
         generator=generator if shuffle else None,
         drop_last=sampling_weights.drop_last_batch(len(items), batch_size, shuffle),

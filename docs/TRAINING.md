@@ -313,7 +313,10 @@ Runs saved before the settings existed resume as they were (at their defaults th
 
 **Reproducibility (#327).** The seed (`seed`) seeds Python, NumPy and PyTorch, the generator that shuffles or
 draws the training images, and every data loader process (each seeds `random` and NumPy from the torch seed the
-loader gives it, `options.seed_worker`), so the augmentations repeat too. `deterministic` (off by default) also
+loader gives it, `options.seed_worker`), so the augmentations repeat too. On a GPU the torchvision, timm,
+transformers and segmentation-models workers load with 4 processes, opened once for the whole training
+(`persistent_workers`: new ones at every epoch cost seconds on Windows); on the CPU they load in the training
+process itself. `deterministic` (off by default) also
 asks PyTorch for deterministic algorithms (`torch.use_deterministic_algorithms` with `warn_only`, deterministic
 cuDNN without benchmark, the cuBLAS workspace on CUDA): two runs with the same configuration on the same computer
 and software then give the same metrics. On the CPU training already repeats with the same seed; on a GPU the

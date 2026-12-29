@@ -264,7 +264,7 @@ def make_loader(
         size: side of the square input.
         resize: the resize policy (one of ``fitting.RESIZE_POLICIES``).
         batch_size: images per batch.
-        workers: loader processes (0 loads in the main process).
+        workers: loader processes, kept for the whole training (0 loads in the main process).
         generator: the seeded random generator used when shuffling.
         weights: how often each image is drawn (``sampling_weights.sample_weights``); only for the shuffled
             training part, ``None`` shuffles every image once.
@@ -279,6 +279,7 @@ def make_loader(
         shuffle=train_mode and sampler is None,
         sampler=sampler,
         num_workers=workers,
+        persistent_workers=workers > 0,  # new processes at every epoch cost seconds on Windows
         worker_init_fn=options.seed_worker,
         collate_fn=collate,
         generator=generator if train_mode else None,

@@ -139,3 +139,11 @@ def test_the_training_loader_never_ends_with_one_image(worker):
     gen, stats = worker.torch.Generator(), ([0.0], [1.0])
     assert len(worker.make_loader(items, None, True, stats, 4, 0, gen)) == 1
     assert len(worker.make_loader(items, None, False, stats, 4, 0, gen)) == 2
+
+
+def test_the_loader_processes_last_the_whole_training(worker):
+    """#3501: new loader processes at every epoch cost seconds on Windows; without processes there is none."""
+    items = [{"path": "x.png", "values": [1.0]}] * 5
+    gen, stats = worker.torch.Generator(), ([0.0], [1.0])
+    assert worker.make_loader(items, None, True, stats, 4, 2, gen).persistent_workers
+    assert not worker.make_loader(items, None, True, stats, 4, 0, gen).persistent_workers
