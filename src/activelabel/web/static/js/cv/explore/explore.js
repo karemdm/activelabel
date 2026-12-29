@@ -316,7 +316,7 @@ function takeMap(state, { loaded = true, ready, noise, model, version, total, cl
   }
   const shown = { ready: !!ready, clusters: (clusters || []).length };
   if (loaded && (state.ctx.map?.ready !== shown.ready || state.ctx.map?.clusters !== shown.clusters)) { state.ctx.map = shown; state.page.renderStepper(); }   // not before the first read: "No map" would replace the map the page read (#3071)
-  queueMicrotask(() => { drawScopes(state); drawBand(state); tell(state); });   // the block calls this while it is built, before `sim` exists
+  queueMicrotask(() => { drawScopes(state); drawBand(state); tell(state); syncBrowse(state); });   // the block calls this while it is built, before `sim` exists
 }
 /** Draws the scope in both of its places: the line above the grid and the bar of the map. @param {ExploreState} state The step. */
 function drawScopes(state) {
@@ -441,12 +441,14 @@ function similarText(similar) {
   return t('cur.similar_to', { name: similar.name });
 }
 /** The grid under the tabs: Search and Similar are forms until they have something to show, so the grid waits for
- *  a search or a chosen image instead of repeating the whole project under an empty form (#2088).
+ *  a search or a chosen image instead of repeating the whole project under an empty form (#2088). The Map tab of a
+ *  project with no map is its one way on, "Compute the map", as in the Continuous Learning (#3651).
  *  @param {ExploreState} state The step. */
 function syncBrowse(state) {
   if (!state.browse || !state.sections) return;
   const tab = state.sections.current();
-  state.browse.hidden = (tab === 'search' && !state.textFilter) || (tab === 'similar' && !state.similar);
+  const noMap = tab === 'map' && !!state.ctx.map && !state.ctx.map.ready;   // unknown until the map is read: the grid stays
+  state.browse.hidden = noMap || (tab === 'search' && !state.textFilter) || (tab === 'similar' && !state.similar);
 }
 /** @param {ExploreState} state The step. */
 function drawSimilar(state) {
