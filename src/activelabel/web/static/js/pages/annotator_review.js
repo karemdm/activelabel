@@ -739,7 +739,9 @@ export async function initReview() {
     }
     const review = await loadReview(projectId, scope);
     if (!review.items.length) {
-      message(root, t('review.empty'), back);
+      const next = [['training', 'review.end_train'], ['annotations/preannotate', 'review.end_more']];   // as at the end of a review (#3575)
+      message(root, t('review.empty'), back, t('review.end_back'),
+        next.map(([where, text]) => el('a', { class: 'btn', href: `/projects/${projectId}#${where}` }, t(text))));
       return null;
     }
     const a = build(root, project, review, scope, back);
