@@ -217,8 +217,8 @@ function buildPanel(state) {
   ], 'problems');
   add(state.node,
     el('span', { id: 'h-curation', class: 'sr-only' }, t('step.curation')),
-    state.nextBox,
-    state.sections.node);
+    state.sections.node,
+    state.nextBox);   // the way on closes the step, as in Training and Annotation (#3651)
   onLanguage(state.node, () => { if (state.panel.mounted) { state.limitsSig = ''; draw(state); } });   // chips, tabs and buttons name counts and scopes
   /** The Images step sends the person here when every image is excluded. */
   state.panel.showExcluded = () => showExcluded(state);

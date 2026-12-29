@@ -322,6 +322,7 @@ test('#2318: before the summary comes, an analyzed project already has the row o
     assert.equal(panel.node.querySelector('.issue-chips').hidden, false);
     assert.equal(panel.node.querySelector('.cur-limits').hidden, false);
     assert.ok(panel.node.querySelector('.cur-next').children.length, 'the next step is there from the start');
+    assert.equal(panel.node.lastElementChild, panel.node.querySelector('.cur-next'), 'the way on closes the step, as in Training (#3651)');
     assert.equal(panel.node.querySelector('.cur-notice p'), null, 'every image measured: no line that says so');
   } finally {
     globalThis.fetch = real;
