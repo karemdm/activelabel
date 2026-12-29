@@ -102,3 +102,32 @@ test('the type badge follows the saved project when the page redraws the section
   section.refresh();
   assert.match(badge(), /semantic/);
 });
+
+test('#3586: leaving the name field saves a new name by itself and says Saved beside it; Esc puts the saved name back first; Enter does not save twice', async () => {
+  const real = globalThis.fetch;
+  const sent = [];
+  globalThis.fetch = async (url, init = {}) => { if (init.method === 'PATCH') sent.push(JSON.parse(init.body)); return { ok: true, status: 200, text: async () => JSON.stringify({ name: 'Cars 2' }) }; };
+  try {
+    const page = { ctx: { project: { id: 1, name: 'Cars', description: '', task: 'detection', capabilities: CAPABILITIES.detection }, links: [] }, refreshProject: async () => true };
+    const section = generalSection(page, 'settings/general');
+    document.body.replaceChildren(section.node);
+    const name = section.node.querySelector('#ps-name');
+    const mark = section.node.querySelector('.ps-saved');
+    assert.equal(mark.hidden, true);
+    name.value = 'Cars 3';
+    name.dispatchEvent(new window.Event('input'));
+    name.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape' }));
+    assert.equal(name.value, 'Cars', 'Esc takes the saved name back');
+    name.value = 'Cars 2';
+    name.dispatchEvent(new window.Event('input'));
+    name.dispatchEvent(new window.Event('change'));
+    section.node.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));   // Enter fires change, then submit
+    await wait();
+    assert.deepEqual(sent, [{ name: 'Cars 2', description: '' }], 'one save');
+    assert.equal(mark.hidden, false, 'Saved beside the field');
+    name.value = '';
+    name.dispatchEvent(new window.Event('change'));
+    await wait();
+    assert.equal(sent.length, 1, 'an empty name is not sent');
+  } finally { globalThis.fetch = real; }
+});

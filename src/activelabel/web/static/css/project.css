@@ -94,6 +94,7 @@
 .ps-general { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--space-6); max-width: 1120px; margin-top: var(--space-3); }
 .ps-general .ps-wide { grid-column: 1 / -1; }
 .ps-general textarea { width: 100%; }
+.ps-saved { display: inline-flex; align-items: center; gap: var(--space-1); margin-left: var(--space-2); color: var(--success-text); font-size: var(--text-sm); }   /* the name saved on its own (#3586) */
 .ps-type { min-height: var(--control-h, 2.25rem); display: flex; align-items: center; }
 .ps-actions { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
 .ps-section { min-width: 0; }   /* a wide table inside scrolls by itself, the page does not */
