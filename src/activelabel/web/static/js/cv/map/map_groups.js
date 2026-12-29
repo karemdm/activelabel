@@ -5,6 +5,7 @@
 import { ALL, NONE, clusterScope, drawnScope, scopeChoices, scopeGroup, scopeSwatch } from './cluster_scope.js';
 import { GROUP_COLOURS, NO_GROUP, groupColour } from './map_canvas.js';
 import { NAME_MAX, nameProblem } from './map_draw.js';
+import { nameLimitNote } from '../../shell/name_limit.js';
 import { coverageCells, coverageVaries, orderControl, ordersOf, rankChoices, topCell } from './map_rank.js';
 import { api } from '../../shell/api.js';
 import { confirmDialog, menuButton } from '../../shell/dialogs.js';
@@ -195,7 +196,7 @@ function startRename(o, g, li) {
   const errorId = `grp-rename-${g.id}`;
   const input = el('input', { type: 'text', class: 'sim-rename', value: g.name, maxlength: String(NAME_MAX), autocomplete: 'off', 'aria-label': t('groups.rename_label', { name: g.name }), 'aria-describedby': errorId });
   const error = el('span', { class: 'sim-rename-error', id: errorId, role: 'alert', hidden: true });
-  const box = el('div', { class: 'sim-rename-box' }, scopeSwatch(drawnScope(g.id), o.info), input, error);
+  const box = el('div', { class: 'sim-rename-box' }, scopeSwatch(drawnScope(g.id), o.info), input, nameLimitNote(input, NAME_MAX), error);
   const state = { busy: false };
   const stop = () => { if (box.isConnected) { box.replaceWith(main); main.focus(); } };
   const fail = (text) => { error.textContent = text; error.hidden = false; input.setAttribute('aria-invalid', 'true'); };

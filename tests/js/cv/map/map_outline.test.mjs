@@ -6,7 +6,7 @@ const { window } = new JSDOM('<!doctype html><html><body></body></html>');
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
-const { groupOutlines, idsInside, labelX, pointerOn } = await import('../../../../src/activelabel/web/static/js/cv/map/map_outline.js');
+const { groupOutlines, idsInside, labelText, labelX, pointerOn } = await import('../../../../src/activelabel/web/static/js/cv/map/map_outline.js');
 
 const SQUARE = [[0.2, 0.2], [0.6, 0.2], [0.6, 0.6], [0.2, 0.6]];
 const POINTS = { ids: ['a', 'b', 'c', 'd'], xy: [[0.3, 0.3], [0.5, 0.5], [0.9, 0.9], [0.1, 0.5]], group: [0, 0, 1, -1] };
@@ -40,4 +40,11 @@ test('#1365: a name stays inside the map when its outline touches the edge', () 
   assert.equal(labelX(0, 'Roses'), 3.6 * 5 + 2);
   assert.equal(labelX(400, 'Roses'), 400 - (3.6 * 5 + 2));
   assert.equal(labelX(200, 'Roses'), 200);
+});
+
+test('#3641: a name too long for the map ends in an ellipsis and stays inside it', () => {
+  assert.equal(labelText('Roses'), 'Roses');
+  const long = labelText('x'.repeat(100));
+  assert.ok(long.endsWith('…') && long.length <= 53);
+  assert.ok(labelX(0, long) - 3.6 * long.length >= 0);   // the whole text is inside the overlay
 });

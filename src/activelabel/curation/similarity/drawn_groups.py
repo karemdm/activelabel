@@ -26,7 +26,7 @@ from activelabel.core.storage import known_fields, read_json, write_json
 
 GROUPS_FILE = "map_groups.json"
 MAX_GROUPS = 50  # per project
-MAX_NAME = 60  # characters of a name
+MAX_NAME = 100  # characters of a name, as every other name of the app
 COLOURS = 8  # the --group-1..8 tokens of the interface
 MIN_POINTS = 3  # corners of an outline
 PAD = 0.01  # half the side of the outline of a group of fewer than three distinct points
@@ -172,7 +172,7 @@ def clean_name(name: str) -> str:
     if not name:
         raise CodedError("group_name_empty", "Give the group a name.")
     if len(name) > MAX_NAME:
-        raise CodedError("group_name_long", "A group name has at most 60 characters.", max=MAX_NAME)
+        raise CodedError("group_name_long", f"A group name has at most {MAX_NAME} characters.", max=MAX_NAME)
     return name
 
 

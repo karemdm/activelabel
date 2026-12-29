@@ -264,9 +264,9 @@ function mountBlock(block) {
     box: block.picker.node, canvas: block.canvas, view: () => block.view, panning: () => block.drawTool.panning(),
     setView: (view) => { block.view = view; showMap(block); block.drawTool.repaint(); },
   });
-  /* the tools are on the bar of the map; what a tool says while it works sits above the map, never on it: the
-     clicks that draw must reach the map (#3344) */
-  block.picker.node.append(block.drawTool.overlay, block.legend, block.zoom.node);
+  /* the tools are on the bar of the map; what a tool says while it works sits under the map, never on it: the
+     clicks that draw must reach the map (#3344), and the map stays where it is when a tool starts (#3641) */
+  block.picker.node.append(block.drawTool.overlay, block.legend);   // the zoom sits under the map: no point lies under a control
   block.canvas.addEventListener('keydown', (e) => { block.drawTool.toolKey(e); });   // V, B and L pick the tools (the Lasso draws, #1739)
   block.poller = poll(block.readFn, { every: 2000, node: block.node });
   draw(block);
@@ -795,7 +795,7 @@ function draw(block) {
     if (block.state.provisional) body.push(el('p', { class: 'sim-note', id: 'sim-provisional' }, icon('info'), t('sim.provisional')), el('p', { class: 'hint', id: 'sim-draw-reason' }, t('groups.draw_reason')));
     else if (block.state.outdated) body.push(el('p', { class: 'sim-note' }, icon('info'), t('sim.outdated')));
     if (foError(block)) body.push(foNote(block));
-    body.push(el('div', { class: 'sim-stage' }, el('div', { class: 'sim-mapcol' }, block.drawTool.bar, block.picker.node, block.selHost), foldList({ list: block.list, title: t('sim.lists'), open: !!block.foldOpen, onToggle: (open) => { block.foldOpen = open; } }), block.summary.node));
+    body.push(el('div', { class: 'sim-stage' }, el('div', { class: 'sim-mapcol' }, block.picker.node, block.zoom.node, block.drawTool.bar, block.selHost), foldList({ list: block.list, title: t('sim.lists'), open: !!block.foldOpen, onToggle: (open) => { block.foldOpen = open; } }), block.summary.node));
   } else body.push(emptyPanel(block, status));
   fill(block.node, ...body, active || regrouping ? el('p', { class: 'sr-only', id: 'sim-regroup-reason' }, t('sim.regroup.wait')) : null);
 }

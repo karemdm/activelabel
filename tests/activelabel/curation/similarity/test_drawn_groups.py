@@ -17,7 +17,7 @@ def test_the_even_odd_rule_leaves_the_crossed_area_out():
 
 def test_names_and_outlines_are_checked():
     assert drawn_groups.clean_name("  Night  ") == "Night"
-    for name, code in (("  ", "group_name_empty"), ("x" * 61, "group_name_long")):
+    for name, code in (("  ", "group_name_empty"), ("x" * (drawn_groups.MAX_NAME + 1), "group_name_long")):
         with pytest.raises(CodedError) as err:
             drawn_groups.clean_name(name)
         assert err.value.code == code
