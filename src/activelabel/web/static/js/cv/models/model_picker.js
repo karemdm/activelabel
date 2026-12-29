@@ -129,6 +129,7 @@ export function modelSummary(m) {
  * @property {any[]} models The catalogue's models for this project.
  * @property {string} family The family it starts with.
  * @property {string} model The model it starts with.
+ * @property {string|null} recommended The id of the model the type recommends (its architecture is marked).
  * @property {(model: any, sizeOnly: boolean) => void} onChange Called when the person picks another model.
  * @property {{family: string, model: string, suggested: string|null}} st The family and model shown, and the size suggested.
  * @property {HTMLSelectElement} archSel The architecture list.
@@ -150,16 +151,17 @@ export function modelSummary(m) {
  * @param {any[]} options.models The catalogue's models for this project.
  * @param {string} options.family The family it starts with.
  * @param {string} options.model The id of the model it starts with.
+ * @param {string|null} [options.recommended] The id of the model the project type recommends: its architecture is marked "Recommended" (#3554).
  * @param {(model: any, sizeOnly: boolean) => void} options.onChange Called when the person picks another model.
  * @returns {{archField: HTMLElement, variantField: HTMLElement, summary: HTMLElement, setFamily: (f: string, m: Record<string, any>) => void, setSuggested: (size: *, untouched?: boolean) => void, get: () => any}}
  *   The fields to put in the dialog and how to change or read the choice.
  */
-export function modelPicker({ models, family, model, onChange }) {
+export function modelPicker({ models, family, model, onChange, recommended = null }) {
   const archSel = el('select', { id: 'tr-arch', class: 'tr-select', 'aria-describedby': 'tr-model-summary' });
   const archLabel = el('label', { for: 'tr-arch' });
   /** @type {PickerState} */
   const picker = {
-    models, family, model, onChange, st: { family, model, suggested: null }, archSel, archLabel,
+    models, family, model, onChange, recommended, st: { family, model, suggested: null }, archSel, archLabel,
     archField: el('div', { class: 'field' }, archLabel, archSel), variantBox: el('div'),
     facts: el('p', { class: 'hint tr-size-facts', id: 'tr-size-facts' }), variantField: el('fieldset', { class: 'field tr-variant' }),
     summary: el('p', { class: 'tr-model-summary', id: 'tr-model-summary' }), nowFn: null,
@@ -236,7 +238,8 @@ function pick(picker, id) {
 function drawArchs(picker) {
   const mine = picker.models.filter((m) => m.family === picker.st.family);
   const kinds = [...new Set(mine.map((m) => m.task_kind))];
-  const option = (a) => el('option', { value: a }, a);
+  const recommendedArch = (() => { const r = picker.recommended && picker.models.find((m) => m.id === picker.recommended); return r ? r.arch || r.label : null; })();
+  const option = (a) => el('option', { value: a }, a === recommendedArch && picker.models.some((m) => m.id === picker.recommended && m.family === picker.st.family) ? `${a} · ${t('tr.recommended')}` : a);   // the model to start with (#3554)
   /* a family with two kinds of model for this project (masks of instances and semantic masks) groups by kind */
   fill(picker.archSel, ...(kinds.length > 1
     ? kinds.map((k) => el('optgroup', { label: tr(`tr.kind.${k}`, k) }, ...[...new Set(mine.filter((m) => m.task_kind === k).map((m) => m.arch || m.label))].map(option)))
@@ -284,4 +287,5 @@ function draw(picker) {
   drawVariants(picker);
   picker.summary.textContent = modelSummary(m);
   picker.summary.title = m.id;
+  if (m.id === picker.recommended) picker.summary.append(' · ', el('span', { class: 'muted' }, t('tr.recommended_why')));   // why it is the one to start with (#3554)
 }

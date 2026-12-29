@@ -2109,6 +2109,8 @@
   "tr.licence_accepted": "A licença {name} foi aceita: os modelos {family} já podem ser escolhidos.",
   "tr.note.ultralytics": "Licença AGPL-3.0. O Ultralytics já mantém a EMA dos pesos e corta os gradientes sozinho.",
   "tr.arch": "Arquitetura",
+  "tr.recommended": "Recomendada",
+  "tr.recommended_why": "Recomendada para começar: leve e rápida, funciona bem num computador comum.",
   "tr.arch.ultralytics": "Geração",
   "tr.arch.smp": "Decodificador",
   "tr.arch.transformers": "Modelo",
