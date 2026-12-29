@@ -10,6 +10,7 @@ from pydantic import field_validator
 
 from activelabel.annotate import credentials
 from activelabel.annotations import links
+from activelabel.images.manifest import Manifest
 from activelabel.importing.cvat_import import linked_projects
 from activelabel.jobs.jobs import Progress
 from activelabel.sync import apply as sync_apply
@@ -110,7 +111,8 @@ def list_links(project_id: int, state: AppState = STATE) -> dict[str, Any]:
 
     A link written for a tool that cannot be synchronized any more (an old workspace) is listed with
     ``supported: false``: it can only be unlinked. The ``url`` of a CVAT project is built on the server
-    address set up now, so it follows a change of that address.
+    address set up now, so it follows a change of that address. ``images`` counts the linked images that are
+    still active in the project: an image left out by a comparison is no longer one of its images (#3475).
 
     Args:
         project_id: Id of the project.
@@ -121,9 +123,11 @@ def list_links(project_id: int, state: AppState = STATE) -> dict[str, Any]:
     """
     state.project(project_id)
     found = links.load_links(state.store.dir(project_id))
+    active = set(Manifest(state.store.dir(project_id)).active_ids())
     out = []
     for tool, link in found.items():
         view = {**links.public_view(tool, link), "supported": tool in SYNC_TOOLS}
+        view["images"] = sum(1 for image_id in link.get("items", {}) if image_id in active)
         server = credentials.server_url(state.settings.workspace, tool) if tool in SYNC_TOOLS else ""
         if (
             server and view["remote_id"]

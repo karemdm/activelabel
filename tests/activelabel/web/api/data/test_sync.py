@@ -91,6 +91,15 @@ def test_plan_and_apply_through_the_api(env):
     assert annotations.images[env.ids["img0.png"]][0].bbox == CAT2[0].bbox
 
 
+def test_the_linked_images_are_the_ones_still_in_the_project(env):
+    apply(env, plan(env, remote_id=env.rid)["result"]["plan_id"])
+    Manifest(env.state.store.dir(env.pid)).set_status(
+        [env.ids["img0.png"]], "excluded", "left out by a comparison"
+    )
+    shown = env.client.get(f"/api/projects/{env.pid}/links").json()["links"]
+    assert [x["images"] for x in shown] == [1]
+
+
 def test_conflict_resolutions_through_the_api(env):
     apply(env, plan(env, remote_id=env.rid)["result"]["plan_id"])
     directory = env.state.store.dir(env.pid)

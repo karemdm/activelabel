@@ -8,7 +8,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
 const JS = '../../../src/activelabel/web/static/js/';
-setMessages({ 'annotate.tool.cvat': 'CVAT', 'annotate.tool.fiftyone': 'FiftyOne' }, 'en');
+setMessages({ 'annotate.tool.cvat': 'CVAT', 'annotate.tool.fiftyone': 'FiftyOne', 'sync.unlink': 'Unlink', 'error.remote_gone': 'The CVAT project no longer exists.' }, 'en');
 
 /** The state of the step with what the modules read. */
 function makeBlock(extra = {}) {
@@ -61,13 +61,29 @@ test('drawCvatSend: nothing before the tools are read; then the button that comp
 
 test('drawCvatSend: the compare button is off while a comparison or an apply runs (#2642)', () => {
   for (const kind of ['sync_plan', 'sync_apply']) {
-    const block = makeBlock({ cvatSendBox: document.createElement('div'), isActive: () => true, ctx: { jobs: [{ id: 'j', kind, status: 'running' }] } });
+    const block = makeBlock({ cvatSendBox: document.createElement('div'), isActive: () => true, ctx: { links: [], jobs: [{ id: 'j', kind, status: 'running' }] } });
     cvat.drawCvatSend(block);
     assert.equal(block.cvatSendBox.querySelector('#cvat-compare').disabled, true, kind);
   }
-  const idle = makeBlock({ cvatSendBox: document.createElement('div'), isActive: () => false, ctx: { jobs: [{ id: 'j', kind: 'sync_apply', status: 'done' }] } });
+  const idle = makeBlock({ cvatSendBox: document.createElement('div'), isActive: () => false, ctx: { links: [], jobs: [{ id: 'j', kind: 'sync_apply', status: 'done' }] } });
   cvat.drawCvatSend(idle);
   assert.equal(idle.cvatSendBox.querySelector('#cvat-compare').disabled, false);
+});
+
+test('drawCvatSend: a project known to be deleted in CVAT offers Unlink and the reason, not a comparison that would fail (#3475)', () => {
+  const task = { id: 7, name: 'Batch', active: 4, cvat: 'remote_gone', jobs: [] };
+  const block = makeBlock({ cvatSendBox: document.createElement('div'), ctx: { links: [{ tool: 'cvat', remote_name: 'Road' }], cvatTask: task }, page: { ctx: { jobs: [] } } });
+  block.state.cvat.task = 7;
+  cvat.drawCvatSend(block);
+  assert.equal(block.cvatSendBox.querySelector('#cvat-compare'), null);
+  assert.equal(block.cvatSendBox.querySelector('#cvat-gone').textContent, 'The CVAT project no longer exists.');
+  assert.equal(block.cvatSendBox.querySelector('#cvat-unlink').className, 'btn primary big');
+  block.cvatScopeBox = document.createElement('div');
+  block.cvatDirBox = document.createElement('div');
+  block.cvatOpenBox = document.createElement('div');
+  cvat.drawCvatScope(block);
+  cvat.drawCvatDirection(block);
+  assert.equal(block.cvatScopeBox.children.length + block.cvatDirBox.children.length, 0, 'no scope or direction to choose for a comparison that cannot be made');
 });
 
 test('the open row does not say "not in CVAT yet" when the comparison on screen found the project there (#2642)', () => {
