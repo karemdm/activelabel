@@ -658,3 +658,25 @@ test('#3421: the strip of a classification names the waiting suggestion with the
   assert.deepEqual(topSuggestion([{ label: 'a', score: 0.2, model: 'm' }, { label: 'b', score: 0.7, model: 'm' }, { label: 'c' }]), { label: 'b', score: 0.7, model: 'm' });
   assert.equal(topSuggestion([{ label: 'c' }]), null, 'a label of a person waits for nothing');
 });
+
+test('#3566: the review keeps the tool column; B picks the box, and a shape of the person selected goes with Delete while the suggestion stays', async () => {
+  const server = serve();
+  const root = mount();
+  const screen = await initReview();
+  await settle();
+  const rail = root.querySelector('.annot-work > .shape-tools');
+  assert.ok(rail, 'the tool column sits left of the image');
+  assert.deepEqual([...rail.querySelectorAll('[data-tool]')].map((b) => b.dataset.tool), ['select', 'box', 'pan']);
+  press('KeyB');
+  assert.equal(rail.querySelector('[data-tool="box"]').getAttribute('aria-pressed'), 'true');
+  screen.shapes.replace([...screen.shapes.labels(), { label: 'dog', bbox: [0.5, 0.5, 0.2, 0.2] }]);   // a box the model missed, drawn here
+  screen.shapes.flush();
+  await settle();
+  assert.equal(server.labels.a.labels.length, 2);
+  screen.shapes.select(1);
+  press('Delete');
+  screen.shapes.flush();
+  await settle();
+  assert.deepEqual(server.labels.a.labels, [guess('cat', 0.9)], 'only the shape drawn went; the suggestion still waits');
+  screen.keys.destroy();
+});
