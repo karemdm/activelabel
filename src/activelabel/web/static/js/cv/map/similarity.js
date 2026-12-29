@@ -64,7 +64,7 @@ const RESEND_WAIT = 80;
  * @property {SimilarityPage['jobStarted']} jobStarted Tells the step a job started.
  * @property {SimilarityPage['onMap']} onMap Tells the step what the map holds.
  * @property {HTMLElement} node The block's section.
- * @property {HTMLElement} live The line read aloud.
+ * @property {HTMLElement} live The line that says where the computation is (it is the live region, so the text is in the page once).
  * @property {Record<string, any>} state The state of the computation, without the points.
  * @property {{version: *, points: {ids: string[], xy: number[][], group: number[], colour?: *}}|null} map The points, read once per map and kept.
  * @property {Record<string, any>} cluster The regrouping of the map.
@@ -209,7 +209,7 @@ export function similarityBlock(page) {
   const block = /** @type {SimilarityBlock} */ ({
     page, projectId: page.projectId, ctx: page.ctx, jobStarted: page.jobStarted, onMap: page.onMap,
     node: el('section', { class: 'sim', 'aria-label': t('sim.title') }),
-    live: el('p', { class: 'sr-only', 'aria-live': 'polite' }),
+    live: el('span', { class: 'muted', role: 'status', 'aria-live': 'polite' }),
     state: {}, // the state of the computation, without the points (#814)
     map: null, // {version, points}: the points, read once per map and kept
     cluster: {}, // the regrouping of the map (#614)
@@ -718,13 +718,12 @@ async function groupDeleted(block, group) {
 /**
  * The line under the bar while a map or a regrouping is being computed: where it is, and how to cancel it.
  * @param {SimilarityBlock} block The block.
- * @param {string} status Where the computation is.
  * @returns {HTMLElement} The line.
  */
-function progressLine(block, status) {
+function progressLine(block) {
   const regrouping = isActiveJob(block.cluster);
   return el('div', { class: 'sim-progress', id: 'sim-progress' },
-    el('span', { class: 'muted' }, status),
+    block.live,
     el('button', { type: 'button', class: 'btn small', onclick: regrouping ? block.cancelRegroupFn : block.cancelFn }, regrouping ? t('sim.regroup.cancel') : t('sim.cancel')));
 }
 /**
@@ -738,7 +737,7 @@ function emptyPanel(block, status) {
   if (!block.loaded) return el('p', { class: 'muted sim-loading' }, t('common.loading'));
   const few = block.reqs && block.reqs.images < block.reqs.min_images;
   const compute = el('button', { type: 'button', class: 'btn primary', id: 'sim-compute', disabled: few, onclick: (e) => start(block, e.currentTarget) }, t('sim.compute'));
-  if (isActiveJob(block.state) || isActiveJob(block.cluster)) return el('div', { class: 'sim-empty' }, progressLine(block, status));
+  if (isActiveJob(block.state) || isActiveJob(block.cluster)) return el('div', { class: 'sim-empty' }, progressLine(block));
   if (block.state.status === 'failed') {
     return errorState(status, el('button', { type: 'button', class: 'btn', id: 'sim-retry', onclick: (e) => start(block, e.currentTarget) }, t('sim.retry')),
       el('a', { class: 'btn', href: '/activity' }, t('sim.details')));
@@ -792,11 +791,11 @@ function draw(block) {
   if (done) {
     groupList(block);
     showMap(block);
-    body.push(barOf(block), active || regrouping ? progressLine(block, status) : null);
+    body.push(barOf(block), active || regrouping ? progressLine(block) : null);
     if (block.state.provisional) body.push(el('p', { class: 'sim-note', id: 'sim-provisional' }, icon('info'), t('sim.provisional')), el('p', { class: 'hint', id: 'sim-draw-reason' }, t('groups.draw_reason')));
     else if (block.state.outdated) body.push(el('p', { class: 'sim-note' }, icon('info'), t('sim.outdated')));
     if (foError(block)) body.push(foNote(block));
     body.push(el('div', { class: 'sim-stage' }, el('div', { class: 'sim-mapcol' }, block.drawTool.bar, block.picker.node, block.selHost), foldList({ list: block.list, title: t('sim.lists'), open: !!block.foldOpen, onToggle: (open) => { block.foldOpen = open; } }), block.summary.node));
   } else body.push(emptyPanel(block, status));
-  fill(block.node, ...body, active || regrouping ? el('p', { class: 'sr-only', id: 'sim-regroup-reason' }, t('sim.regroup.wait')) : null, block.live);
+  fill(block.node, ...body, active || regrouping ? el('p', { class: 'sr-only', id: 'sim-regroup-reason' }, t('sim.regroup.wait')) : null);
 }

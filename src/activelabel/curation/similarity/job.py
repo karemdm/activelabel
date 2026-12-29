@@ -15,6 +15,7 @@ import logging
 import tempfile
 import time
 import uuid
+from collections.abc import Callable
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -78,6 +79,7 @@ class _Events:
             progress: Progress handle of the job.
         """
         self.unreadable: list[str] = []
+        self.on_first_progress: Callable[[], None] | None = None
         self._store = store
         self._progress = progress
         self._last = 0.0
@@ -95,6 +97,9 @@ class _Events:
             self.unreadable.append(str(event.get("id")))
         elif kind == "progress" and time.monotonic() - self._last >= PROGRESS_EVERY:
             self._last = time.monotonic()
+            if self.on_first_progress is not None:
+                self.on_first_progress()  # the network is loaded, so its weights are in the cache
+                self.on_first_progress = None
             self._store.update(phase="embedding", done=event.get("step", 0), total=event.get("steps", 0))
             self._progress.update(done=event.get("step"), total=event.get("steps"))
 
@@ -271,6 +276,9 @@ def run(
         if cached:
             progress.update(done=0, total=len(items))
         events = _Events(store, progress)
+        events.on_first_progress = partial(
+            weights_cache.remember_model, workspace, model
+        )  # a run cut short keeps them
         spec = {"items": items, "backbone": model, "device": device, "output": str(tmp / "out")}
         watch = _watch_download(store, workspace, model, cached)
         try:
