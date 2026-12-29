@@ -60,7 +60,7 @@ def report(job: dict[str, Any], args: argparse.Namespace) -> int:
         print(json.dumps(job, indent=2, ensure_ascii=False))
     else:
         result = f": {json.dumps(job['result'], ensure_ascii=False)}" if job.get("result") else ""
-        print(f"{job['id']} {job['status']}{result}")
+        print(f"{job.get('id') or '#' + str(job.get('number'))} {job['status']}{result}")
     if job["status"] != DONE and not args.no_wait:
         print(job.get("error") or job["status"], file=sys.stderr)
         return 1
@@ -160,6 +160,60 @@ def run_export(args: argparse.Namespace) -> int:
         client.download(f"/projects/{project}/datasets/{number}/export/{job['id']}", target)
         print(f"saved {target}", file=sys.stderr)
     return code
+
+
+def add_preannotate(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    """Add ``activelabel preannotate``.
+
+    Args:
+        sub: The subcommands of the program.
+    """
+    parser = sub.add_parser(
+        "preannotate",
+        help="Pre-annotate the images of a project with a saved model",
+        description="Queue a pre-annotation run with a saved model and wait for it. The suggestions "
+        "wait for review in the interface; a label a person made is never changed.",
+    )
+    parser.add_argument("project", help="The number or the exact name of the project.")
+    parser.add_argument("--model", type=int, required=True, help="The number of the saved model.")
+    parser.add_argument("--task", type=int, help="Only the images of this task (default: every task).")
+    parser.add_argument(
+        "--scope",
+        choices=("unlabeled", "unreviewed"),
+        default="unlabeled",
+        help="unlabeled: images without labels; unreviewed: also images whose labels are suggestions.",
+    )
+    parser.add_argument(
+        "--confidence", type=float, help="The minimum confidence of a suggestion (default: the model's)."
+    )
+    parser.add_argument("--device", default="auto", help="auto, cpu, cuda:N or mps (default: auto).")
+    _connection(parser)
+    parser.set_defaults(handler=run_preannotate)
+
+
+def run_preannotate(args: argparse.Namespace) -> int:
+    """``activelabel preannotate``: queue a pre-annotation run and wait for it.
+
+    Args:
+        args: The arguments (``project``, ``model``, ``task``, ``scope``, ``confidence``, ``device``, ...).
+
+    Returns:
+        The exit code (see :func:`report`).
+    """
+    client = BatchClient.connect(server_url(args.server), args.token)
+    project = client.project_id(args.project)
+    body: dict[str, Any] = {
+        "model": args.model,
+        "task": args.task,
+        "scope": args.scope,
+        "device": args.device,
+    }
+    if args.confidence is not None:
+        body["options"] = {"confidence": args.confidence}
+    run = client.call("POST", f"/projects/{project}/preannotations", body)
+    if not args.no_wait:
+        run = client.wait_preannotation(project, run["number"])
+    return report(run, args)
 
 
 def run(args: argparse.Namespace) -> int:

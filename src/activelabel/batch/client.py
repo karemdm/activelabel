@@ -11,7 +11,7 @@ from typing import Any
 
 import httpx
 
-from activelabel.core.constants import FINISHED, SERVER_URL_ENV
+from activelabel.core.constants import FAILED, FINISHED, SERVER_URL_ENV
 from activelabel.web.core.access import COOKIE
 
 DEFAULT_SERVER = "http://127.0.0.1:8090"
@@ -170,18 +170,60 @@ class BatchClient:
         Returns:
             The finished job (``status`` ``done``, ``failed`` or ``cancelled``).
         """
+        return self.follow(lambda: self.call("GET", f"/jobs/{job_id}"), say, poll)
+
+    def wait_preannotation(
+        self, project: int, number: int, say: Callable[[str], None] | None = None, poll: float | None = None
+    ) -> dict[str, Any]:
+        """Wait until a pre-annotation run ends.
+
+        Args:
+            project: The id of the project.
+            number: The number of the run.
+            say: Called with a line when the run's progress changes (default: standard error).
+            poll: Seconds between two readings of the run (default: :data:`POLL_SECONDS`).
+
+        Returns:
+            The finished run (``status`` ``done``, ``failed`` or ``cancelled``).
+        """
+
+        def read() -> dict[str, Any]:
+            runs = self.call("GET", f"/projects/{project}/preannotations?runs_only=true")["runs"]
+            return next(
+                (r for r in runs if r["number"] == number),
+                {"status": FAILED, "error": f"run {number} is gone"},
+            )
+
+        return self.follow(read, say, poll)
+
+    @staticmethod
+    def follow(
+        read: Callable[[], dict[str, Any]],
+        say: Callable[[str], None] | None = None,
+        poll: float | None = None,
+    ) -> dict[str, Any]:
+        """Read something that runs until it has a finished state, telling each change of its progress.
+
+        Args:
+            read: Reads it (a dict with ``status`` and, when known, ``done``, ``total`` and ``message``).
+            say: Called with a line when the progress changes (default: standard error).
+            poll: Seconds between two readings (default: :data:`POLL_SECONDS`).
+
+        Returns:
+            What was read last: its ``status`` is ``done``, ``failed`` or ``cancelled``.
+        """
         say = say or (lambda line: print(line, file=sys.stderr))
         last = ""
         while True:
-            job: dict[str, Any] = self.call("GET", f"/jobs/{job_id}")
+            item = read()
             line = (
-                f"{job['status']}"
-                + (f" {job['done']}/{job['total']}" if job.get("total") else "")
-                + (f" {job['message']}" if job.get("message") else "")
+                f"{item['status']}"
+                + (f" {item['done']}/{item['total']}" if item.get("total") else "")
+                + (f" {item['message']}" if item.get("message") else "")
             )
             if line != last:
                 say(line)
                 last = line
-            if job["status"] in FINISHED:
-                return job
+            if item["status"] in FINISHED:
+                return item
             time.sleep(POLL_SECONDS if poll is None else poll)

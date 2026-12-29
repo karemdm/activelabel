@@ -1,4 +1,4 @@
-"""Command line: ``activelabel serve`` and the batch commands (``import``, ``export``)."""
+"""Command line: ``activelabel serve`` and the batch commands (``import``, ``export``, ``preannotate``)."""
 
 from __future__ import annotations
 
@@ -111,6 +111,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     serve.add_argument("--open", action="store_true", help="Open the browser")
     batch.add_import(sub)
     batch.add_export(sub)
+    batch.add_preannotate(sub)
     args = parser.parse_args(argv)
     if args.command != "serve":
         return batch.run(args)

@@ -3,6 +3,7 @@
 import json
 import zipfile
 
+import httpx
 import pytest
 from api_client import create_project, make_client, upload
 from sample_images import make_image
@@ -120,3 +121,59 @@ def test_export_without_a_version_or_with_a_bad_one_is_said(tmp_path, monkeypatc
     assert "project 1 has no dataset version" in capsys.readouterr().err
     assert cli.main(["export", "1", "newest", "--format", "yolo"]) == 2
     assert "'latest'" in capsys.readouterr().err
+
+
+def fake_server(monkeypatch, runs):
+    """A fake server: one project, a pre-annotation to take and the run in its next state on each read."""
+    seen: list[tuple[str, str, dict]] = []
+    states = iter(runs)
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content) if request.content else {}
+        seen.append(
+            (
+                request.method,
+                request.url.path + ("?" + request.url.query.decode() if request.url.query else ""),
+                body,
+            )
+        )
+        if request.url.path == "/api/projects":
+            return httpx.Response(200, json=[{"id": 4, "name": "Flowers"}])
+        if request.method == "POST":
+            return httpx.Response(200, json={"number": 7, "status": "queued", "done": 0, "total": 0})
+        return httpx.Response(200, json={"runs": [{"number": 7, **next(states)}]})
+
+    http = httpx.Client(base_url="http://fake", transport=httpx.MockTransport(handle))
+    monkeypatch.setattr(batch_client, "POLL_SECONDS", 0)
+    monkeypatch.setattr(BatchClient, "connect", classmethod(lambda cls, url, token=None: cls(http)))
+    return seen
+
+
+def test_preannotate_queues_the_run_and_follows_it_to_the_end(monkeypatch, capsys):
+    seen = fake_server(
+        monkeypatch, [{"status": "running", "done": 3, "total": 9}, {"status": "done", "done": 9, "total": 9}]
+    )
+    assert cli.main(["preannotate", "Flowers", "--model", "2", "--task", "1", "--confidence", "0.4"]) == 0
+    post = next(call for call in seen if call[0] == "POST")
+    assert post[1] == "/api/projects/4/preannotations"
+    assert post[2] == {
+        "model": 2,
+        "task": 1,
+        "scope": "unlabeled",
+        "device": "auto",
+        "options": {"confidence": 0.4},
+    }
+    out, err = capsys.readouterr()
+    assert "#7 done" in out and "running 3/9" in err and "done 9/9" in err
+
+
+def test_a_preannotation_that_fails_gives_exit_code_1(monkeypatch, capsys):
+    fake_server(monkeypatch, [{"status": "failed", "done": 1, "total": 9, "error": "no weights"}])
+    assert cli.main(["preannotate", "4", "--model", "2"]) == 1
+    assert "no weights" in capsys.readouterr().err
+
+
+def test_preannotate_can_stop_after_queueing(monkeypatch, capsys):
+    seen = fake_server(monkeypatch, [])
+    assert cli.main(["preannotate", "4", "--model", "2", "--no-wait", "--scope", "unreviewed"]) == 0
+    assert [call[0] for call in seen if call[0] == "POST"] == ["POST"] and "queued" in capsys.readouterr().out
