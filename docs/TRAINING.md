@@ -50,7 +50,9 @@ configuration is saved as YAML so it can be reproduced, on this or any other mac
   CPU (`ACTIVELABEL_QUEUE_GPU`, `ACTIVELABEL_QUEUE_CPU`), first come first served inside a lane. A run
   on `cuda:0` and an export (CPU) may run together; two runs on `cuda:0` never do. A run with device
   `auto` takes the lane of the device the worker will pick (the first NVIDIA GPU, else the Apple GPU,
-  else the CPU). The queue survives a restart (docs/DESIGN.md, *Work queue*).
+  else the CPU). A run with device `cpu` does not see the GPUs (`CUDA_VISIBLE_DEVICES=-1`): PyTorch's
+  optimizers would otherwise open the GPU at every step and take memory from the run on `cuda:0`. The
+  queue survives a restart (docs/DESIGN.md, *Work queue*).
 
 ## Model catalogue
 

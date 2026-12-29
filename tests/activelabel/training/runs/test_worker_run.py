@@ -1,7 +1,11 @@
 """What a worker's failure and warnings become in the status of a run."""
 
 import json
+import os
+import sys
+import threading
 
+from activelabel.jobs.jobs import Job, Progress
 from activelabel.training.environment.licences import LICENCES, LicenceNotAccepted
 from activelabel.training.environment.processes import RunnerError
 from activelabel.training.environment.setup import TrainingEnvError
@@ -113,3 +117,29 @@ def test_the_log_writes_setup_and_epoch_events_as_readable_lines():
     row = {"epoch": 2, "epochs": 5, "train_loss": 0.958472, "lr": 0.00025, "best": True}
     assert epoch_text(row) == "Epoch 2/5: train_loss=0.9585, lr=0.00025 (best)"
     assert epoch_text({**row, "best": False}).endswith("lr=0.00025")
+
+
+def _gpus_seen_by_a_training(tmp_path, device):
+    """What ``CUDA_VISIBLE_DEVICES`` a worker started for a training on ``device`` finds."""
+    store = RunStore(tmp_path / device.replace(":", "_"))
+    n = store.create(RunConfig(dataset=1, model="resnet18"))["number"]
+    runner = queue_runner.TrainingRunner(tmp_path / "ws", lambda _project: tmp_path)
+    target = runs_ranking.Target(
+        store.path(n), tmp_path / "log.txt", lambda **f: store.update(n, **f), runs_ranking.EpochClock(1)
+    )
+    script = (
+        "import json, os; print(json.dumps({'event': 'done', 'results': "
+        "{'gpus': os.environ.get('CUDA_VISIBLE_DEVICES', 'unset')}}))"
+    )
+    spec = {"metric": "accuracy", "params": {}, "device": device}
+    progress = Progress(Job("j", 1, "training"), threading.Event())
+    runner._train((1, n), target, progress, [sys.executable, "-c", script], tmp_path, spec)
+    return json.loads((store.path(n) / "results.json").read_text(encoding="utf-8"))["gpus"]
+
+
+def test_a_training_on_the_cpu_does_not_see_the_gpus(tmp_path):
+    """#3487: PyTorch's optimizers open the GPU at every step; a CPU training took GPU memory and failed with
+    "CUDA error: out of memory" while a training on the GPU had it all. An empty value still shows the GPUs
+    on Windows; ``-1`` hides them."""
+    assert _gpus_seen_by_a_training(tmp_path, "cpu") == "-1"
+    assert _gpus_seen_by_a_training(tmp_path, "cuda:0") == os.environ.get("CUDA_VISIBLE_DEVICES", "unset")
