@@ -31,6 +31,7 @@ from activelabel.core.storage import now
 from activelabel.curation.similarity import embedding_models
 from activelabel.curation.text_search import fiftyone as text_search_fiftyone
 from activelabel.curation.text_search import search as text_search
+from activelabel.curation.text_search import warm
 from activelabel.fiftyone_bridge import push
 from activelabel.images import similarity_index as similarity
 from activelabel.images.manifest import Manifest
@@ -68,6 +69,11 @@ class MapModel:
     vectors: np.ndarray
     backbone: str
     scoring: str
+
+
+#: Turns ``(map model, text vectors, scale, bias)`` into the fields of the result and what writes it to
+#: FiftyOne (it answers the ``fiftyone_error``).
+Finish = Callable[[MapModel, np.ndarray, float, float], tuple[dict[str, Any], Callable[[], str]]]
 
 
 def map_model(project_dir: Path) -> MapModel:
@@ -228,7 +234,7 @@ def _start(
     project_dir: Path,
     kind: str,
     texts: list[str],
-    finish: Callable[[MapModel, np.ndarray, float, float], dict[str, Any]],
+    finish: Finish,
     asked: str,
 ) -> dict[str, Any]:
     """Save the queued state and put the job in the global queue.
@@ -315,13 +321,15 @@ def run(
     project_dir: Path,
     kind: str,
     texts: list[str],
-    finish: Callable[[MapModel, np.ndarray, float, float], dict[str, Any]],
+    finish: Finish,
     progress: Progress,
 ) -> None:
     """Body of a job: embed the texts (or read them from the cache), then score the images.
 
     The outcome is written to the state: ``done`` with the result, ``cancelled``, or ``failed`` with a
-    readable ``error``; the previous result is kept until a new one is ready.
+    readable ``error``; the previous result is kept until a new one is ready. The result is ``done`` before
+    it is written to FiftyOne (phase ``fiftyone``, then ``fiftyone_error``), so the grid shows it without
+    waiting for the FiftyOne database (#3642), as the similarity map does (#3399).
 
     Args:
         runner: The training runner (environment, temporary folders, worker processes).
@@ -329,8 +337,8 @@ def run(
         project_dir: Folder of the project.
         kind: ``SEARCH`` or ``ZERO_SHOT``.
         texts: The texts to embed.
-        finish: Turns ``(map model, text vectors, scale, bias)`` into the fields of the result (it also
-            writes them to FiftyOne).
+        finish: Turns ``(map model, text vectors, scale, bias)`` into the fields of the result and what
+            writes them to FiftyOne (:data:`Finish`).
         progress: Progress handle of the job (checked for cancellation).
     """
     store = store_of(kind, project_dir)
@@ -343,8 +351,9 @@ def run(
         vectors, scale, bias = _text_vectors(runner, project, project_dir, model.backbone, texts, progress)
         progress.check()
         store.update(phase="scoring")
-        result = finish(model, vectors, scale, bias)
-        store.update(**result, status=DONE, finished=now(), phase="", backbone=model.backbone)
+        result, publish = finish(model, vectors, scale, bias)
+        store.update(**result, status=DONE, finished=now(), phase="fiftyone", backbone=model.backbone)
+        store.update(fiftyone_error=publish(), phase="")
     except Cancelled:
         store.update(status=CANCELLED, finished=now(), phase="")
         raise
@@ -362,7 +371,9 @@ def _text_vectors(
     texts: list[str],
     progress: Progress,
 ) -> tuple[np.ndarray, float, float]:
-    """The embeddings of the texts: from the cache, else from the worker (then kept in the cache).
+    """The embeddings of the texts: from the cache, else from the warm worker or a worker run once.
+
+    The texts embedded by a worker are kept in the cache.
 
     Args:
         runner: The training runner.
@@ -382,7 +393,12 @@ def _text_vectors(
     cached = cache.get(backbone, texts)
     if cached is not None:
         return cached
-    check_environment(runner.environment, backbone)
+    if not warm.ready(runner, backbone):  # a loaded worker proves the environment (its check takes seconds)
+        check_environment(runner.environment, backbone)
+    found = warm.encode(runner, backbone, texts)  # seconds once the model is loaded (#3642)
+    if found is not None:
+        cache.put(backbone, texts, *found)
+        return found
     runner.tmp_root.mkdir(parents=True, exist_ok=True)
     tmp = Path(tempfile.mkdtemp(prefix=weights_cache.TEXT_PREFIX, dir=runner.tmp_root))
     try:
@@ -419,8 +435,8 @@ def _finish_search(
     vectors: np.ndarray,
     scale: float,
     bias: float,
-) -> dict[str, Any]:
-    """Rank the active images by the description and write the scores to FiftyOne.
+) -> tuple[dict[str, Any], Callable[[], str]]:
+    """Rank the active images by the description (and say how to write the scores to FiftyOne).
 
     Args:
         project: The project.
@@ -432,14 +448,15 @@ def _finish_search(
         bias: The model's logit bias (unused).
 
     Returns:
-        The fields of the result: ``query``, ``scores`` (``{image id: cosine}``, best first), ``images`` and
-        ``fiftyone_error``.
+        The fields of the result (``query``, ``scores``: ``{image id: cosine}``, best first, ``images`` and an
+        empty ``fiftyone_error``) and what writes it to FiftyOne.
     """
     del scale, bias
     manifest, rows = _active(project_dir, model)
     ranked = text_search.rank([model.ids[i] for i in rows], model.vectors[rows], vectors[0])
-    error = _publish(project, manifest, project_dir, partial(_write_search, query, model.backbone, ranked))
-    return {"query": query, "scores": ranked, "images": len(ranked), "fiftyone_error": error}
+    write = partial(_write_search, query, model.backbone, ranked)
+    fields = {"query": query, "scores": ranked, "images": len(ranked), "fiftyone_error": ""}
+    return fields, partial(_publish, project, manifest, project_dir, write)
 
 
 def _finish_zero_shot(
@@ -451,8 +468,8 @@ def _finish_zero_shot(
     vectors: np.ndarray,
     scale: float,
     bias: float,
-) -> dict[str, Any]:
-    """Classify the active images by the class prompts and write the suggestions to FiftyOne.
+) -> tuple[dict[str, Any], Callable[[], str]]:
+    """Classify the active images by the class prompts (and say how to write the suggestions to FiftyOne).
 
     Args:
         project: The project.
@@ -465,25 +482,24 @@ def _finish_zero_shot(
         bias: The model's logit bias.
 
     Returns:
-        The fields of the result: ``template``, ``classes``, ``predictions`` (``{image id: [class,
-        confidence]}``), ``summary`` (see :func:`text_search.class_summary`), ``images`` and
-        ``fiftyone_error``.
+        The fields of the result (``template``, ``classes``, ``predictions``: ``{image id: [class,
+        confidence]}``, ``summary``: see :func:`text_search.class_summary`, ``images`` and an empty
+        ``fiftyone_error``) and what writes it to FiftyOne.
     """
     manifest, rows = _active(project_dir, model)
     predictions = text_search.classify(
         [model.ids[i] for i in rows], model.vectors[rows], vectors, classes, scale, bias, model.scoring
     )
-    error = _publish(
-        project, manifest, project_dir, partial(_write_zero_shot, template, model.backbone, predictions)
-    )
-    return {
+    write = partial(_write_zero_shot, template, model.backbone, predictions)
+    fields = {
         "template": template,
         "classes": classes,
         "predictions": predictions,
         "summary": text_search.class_summary(predictions, classes),
         "images": len(predictions),
-        "fiftyone_error": error,
+        "fiftyone_error": "",
     }
+    return fields, partial(_publish, project, manifest, project_dir, write)
 
 
 def _write_search(query: str, backbone: str, ranked: dict[str, float], dataset: Any) -> None:

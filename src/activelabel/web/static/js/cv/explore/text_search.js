@@ -106,6 +106,7 @@ export function gridQuery(filter) {
  * @property {(job: {id?: string}) => Promise<void>|void} [jobStarted] Tells the step a job started.
  * @property {(filter: Record<string, any>|null) => void} [onFilter] Asks the grid to show a search or a class.
  * @property {(button: HTMLButtonElement) => Promise<void>|void} [recompute] Computes the map again with an image-text model.
+ * @property {() => boolean} [isOpen] Whether the search is on screen: its last result is then shown in the grid (#3642).
  * @property {() => void} [changed] Tells the step the labels changed (pre-annotations written).
  */
 
@@ -127,6 +128,7 @@ export function gridQuery(filter) {
  * @property {string|null} template The prompt of the classes being typed (null: the server's default).
  * @property {number} count The images a search keeps in the grid.
  * @property {number|null} shown The images the grid shows now with the block's filter (null: not known yet).
+ * @property {boolean} offered The last result was put in the grid once: after "Show all" it waits for a click.
  * @property {ReturnType<typeof poll>} poller Reads the state while a job runs.
  * @property {() => Promise<boolean>} readFn Reads the state.
  * @property {(e: Event) => Promise<void>} startSearchFn Starts a text search.
@@ -138,9 +140,11 @@ export function gridQuery(filter) {
  * The text and zero-shot block. `onFilter(filter)` of the page asks the grid to show a search ({textQuery, textCount}),
  * the images of one suggested class ({zeroShot}) or everything (null).
  * @param {TextSearchPage} page What the step gives the block (projectId, ctx, jobStarted, onFilter, ...).
- * @returns {{node: HTMLElement, filterLine: HTMLElement, load: () => *, clear: () => void, filter: () => (Record<string, any>|null), shown: (n: number) => void}}
+ * @returns {{node: HTMLElement, filterLine: HTMLElement, load: () => *, clear: () => void, filter: () => (Record<string, any>|null), shown: (n: number) => void,
+ *   showLast: () => void}}
  *   The section, the line that says what the grid shows, the function that reads the state, `clear` (drops the filter
- *   without asking the grid), `filter` (the grid query now) and `shown` (the grid was read with `n` images).
+ *   without asking the grid), `filter` (the grid query now), `shown` (the grid was read with `n` images) and
+ *   `showLast` (the search came on screen: its last result goes to the grid).
  */
 export function textSearchBlock(page) {
   const block = /** @type {TextSearchBlock} */ ({
@@ -151,6 +155,7 @@ export function textSearchBlock(page) {
     template: null, // the prompt of the classes being typed (null: the server's default)
     count: 48,
     shown: null,
+    offered: false,
     readFn: () => read(block), startSearchFn: (e) => startSearch(block, e), startZeroShotFn: (e) => startZeroShot(block, e), loadFn: () => load(block),
   });
   mountBlock(block);
@@ -163,7 +168,22 @@ export function textSearchBlock(page) {
     filter: () => gridQuery(block.filter),
     /** The grid was read again with `n` images: the line of the search counts them (#1741). */
     shown: (n) => { const was = block.shown; block.shown = block.filter ? n : null; if (block.shown !== was) draw(block); },
+    showLast: () => showLast(block),
   };
+}
+
+/**
+ * Puts the last finished search in the grid when the search is on screen and the grid shows nothing of the block, once:
+ * the result is there without "Show in the grid" (#3642), and after "Show all" it stays a click away.
+ * @param {TextSearchBlock} block The block.
+ */
+function showLast(block) {
+  const search = block.data.search || {};
+  const isOpen = block.page.isOpen ? block.page.isOpen() : true;
+  if (block.filter || block.offered || !isOpen || !block.data.available.ready) return;
+  if (search.status !== 'done' || !search.query || !search.images) return;
+  block.offered = true;
+  setFilter(block, { textQuery: search.query, textCount: block.count });
 }
 
 /**
@@ -206,6 +226,7 @@ async function read(block) {
   const search = block.data.search || {};
   if (isActiveJob({ status: was }) && search.status === 'done' && search.query) setFilter(block, { textQuery: search.query, textCount: block.count });  // a new result: show it
   else if (block.filter && !block.data.available.ready) setFilter(block, null);   // the map changed: nothing left to show
+  else showLast(block);   // the search opened with a result: it is in the grid (#3642)
   if (JSON.stringify(block.data) !== block.drawn) draw(block);   // nothing new: what is typed and the focus stay as they are
   return isActiveJob(block.data.search) || isActiveJob(block.data.zero_shot) || isActiveJob(block.data.available.map_job);
 }

@@ -149,6 +149,25 @@ test('a search is posted, followed, and its result filters the grid', async () =
   assert.equal(filters.at(-1).textQuery, 'a dog');
 });
 
+test('the search opened with a result shows it in the grid once, only while it is on screen (#3642)', async () => {
+  const filters = [];
+  let open = false;
+  const block = textSearchBlock({ projectId: 3, onFilter: (q) => filters.push(q), isOpen: () => open });
+  const state = { available: READY, search: { status: 'done', query: 'a dog', images: 9 }, zero_shot: {} };
+  await withApi(() => state, () => block.load());
+  assert.deepEqual(filters, [], 'another tab is open: its grid keeps the map');
+  open = true;
+  block.showLast();
+  assert.deepEqual(filters, [{ status: 'active', textQuery: 'a dog', textCount: 48 }]);
+  block.shown(9);
+  assert.match(block.node.textContent, /“a dog”: 9 of 9 images in the grid\./);
+  assert.equal(button(block.node, 'Show in the grid'), undefined);
+  button(block.filterLine, 'Show all').click();
+  block.showLast();
+  await withApi(() => state, () => block.load());
+  assert.equal(filters.at(-1), null, 'after Show all the result waits for a click');
+});
+
 test('an empty description is not sent', async () => {
   document.getElementById('toasts').replaceChildren();
   const block = textSearchBlock({ projectId: 3 });

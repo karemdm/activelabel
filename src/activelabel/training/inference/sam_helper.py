@@ -30,7 +30,7 @@ from typing import Any
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import RUN_SPEC_FILE
 from activelabel.core.threads import cpu_threads
-from activelabel.training.environment import orphans
+from activelabel.training.environment import orphans, weights_cache
 from activelabel.training.environment.processes import PARENT_VAR, download_env, pump_lines, thread_env
 from activelabel.training.environment.shell import remove_tree
 
@@ -68,15 +68,18 @@ def helper_threads(role: str, cores: int | None = None) -> int:
 
 
 class SamHelper:
-    """One warm worker process.
+    """One warm worker process (click-to-segment, and the texts of the text search, #3642).
 
     Args:
         python: the Python of the training environment.
-        script: ``sam_click.py``.
+        script: ``sam_click.py`` (or ``embed_text.py`` with ``serve``).
         spec: what the worker reads (``model``, ``weights``, ``device``, ``fake``).
         tmp_root: where its temporary folder is made.
         log_file: file that receives the worker's other output.
         threads: the threads it may use on the processor; None takes every core but one.
+        prefix: the start of the name of its temporary folder; one of
+            :data:`~activelabel.training.environment.weights_cache.ALWAYS_CACHED` reads the weights from the
+            weights cache of the workspace, where the job that downloaded them left them.
     """
 
     def __init__(
@@ -87,9 +90,10 @@ class SamHelper:
         tmp_root: Path,
         log_file: Path,
         threads: int | None = None,
+        prefix: str = "sam-click-",
     ) -> None:
         self.python, self.script, self.spec = python, script, spec
-        self.tmp_root, self.log_file, self.threads = tmp_root, log_file, threads
+        self.tmp_root, self.log_file, self.threads, self.prefix = tmp_root, log_file, threads, prefix
         self.lock = threading.Lock()
         self.proc: subprocess.Popen[str] | None = None
         self.lines: queue.Queue[str | None] = queue.Queue()
@@ -115,11 +119,13 @@ class SamHelper:
             CodedError: ``sam_unavailable`` when it fails to load (its message says why).
         """
         self.tmp_root.mkdir(parents=True, exist_ok=True)
-        self.tmp = Path(tempfile.mkdtemp(prefix="sam-click-", dir=self.tmp_root))
+        self.tmp = Path(tempfile.mkdtemp(prefix=self.prefix, dir=self.tmp_root))
         spec_file = self.tmp / RUN_SPEC_FILE
         spec_file.write_text(json.dumps(self.spec), encoding="utf-8")
         self.log_file.parent.mkdir(parents=True, exist_ok=True)
         env = {**os.environ, **download_env(self.tmp), **thread_env(self.threads)}
+        if self.prefix.startswith(weights_cache.ALWAYS_CACHED):
+            env.update(weights_cache.env(self.tmp))
         env[PARENT_VAR] = str(os.getpid())
         env["HF_HUB_OFFLINE"] = env["TRANSFORMERS_OFFLINE"] = "1"  # the weights are local files
         creation = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0

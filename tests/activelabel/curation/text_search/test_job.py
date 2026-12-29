@@ -8,6 +8,7 @@ from activelabel.core import optional
 from activelabel.core.errors import CodedError
 from activelabel.curation.text_search import job as text_search_job
 from activelabel.curation.text_search import search as text_search
+from activelabel.curation.text_search import warm
 from activelabel.images import similarity_index as similarity
 from activelabel.labels.model import load_annotations
 from activelabel.training.runs.runner import TrainingRunner
@@ -67,6 +68,7 @@ def setup(tmp_path, monkeypatch):
     written = []
     monkeypatch.setattr(text_search_job, "_publish", lambda *args: written.append(args) or "")
     yield state, runner, ids, written
+    warm.TEXT_HELPERS.close()
     runner.shutdown()
 
 
@@ -85,8 +87,33 @@ def test_a_search_ranks_the_images_by_the_description(setup):
     assert done["scores"][ids[2]] == pytest.approx(1.0) and done["scores"][ids[0]] == 0.0
     assert done["backbone"] == CLIP and done["images"] == len(ids) and len(written) == 1
     assert done["query"] == "a photo of 2"
-    assert list(runner.tmp_root.iterdir()) == []  # the temporary folder is removed
+    left = [p for p in runner.tmp_root.iterdir() if not p.name.startswith(warm.PREFIX)]
+    assert left == []  # no folder of a worker run once: the warm worker answered
     assert text_search.TextCache(state.store.dir(1)).get(CLIP, ["a photo of 2"]) is not None
+
+
+def test_the_searches_after_the_first_ask_the_warm_worker_started_once(setup, tmp_path):
+    """#3642: the model is loaded once, not at every search."""
+    state, runner, ids, _ = setup
+    for query in ("1", "a photo of 3"):
+        text_search_job.start_search(runner, state.project(1), state.store.dir(1), query)
+        done = wait_for(finished(state, text_search_job.SEARCH))
+        assert done["status"] == "done", done.get("error")
+    assert list(done["scores"])[0] == ids[3]
+    assert (tmp_path / "served.txt").read_text().split() == [CLIP]  # one start for both
+    helper = warm.TEXT_HELPERS.find(
+        (str(runner.environment.python()), str(tmp_path / "embed_text.py"), CLIP, "cpu")
+    )
+    assert helper is not None and helper.alive()
+
+
+def test_a_text_the_warm_worker_refuses_runs_the_worker_once(setup, tmp_path):
+    state, runner, _, _ = setup
+    never_ready = FAKE_EMBED_TEXT.replace('"ready"', '"nope"')
+    (tmp_path / "embed_text.py").write_text(never_ready)
+    text_search_job.start_search(runner, state.project(1), state.store.dir(1), "2")
+    done = wait_for(finished(state, text_search_job.SEARCH))
+    assert done["status"] == "done" and done["images"] == 6
 
 
 def test_a_search_asked_again_reads_the_cache_and_needs_no_environment(setup, tmp_path):

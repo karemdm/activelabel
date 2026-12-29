@@ -1,3 +1,4 @@
+import io
 import json
 import urllib.error
 
@@ -70,3 +71,21 @@ def test_main_gives_the_code_of_a_download_without_internet(module, tmp_path, mo
     assert module.main(["embed_text.py", str(spec)]) == 1
     last = json.loads(capsys.readouterr().out.splitlines()[-1])
     assert last["code"] == "model_download_failed" and "getaddrinfo" in last["message"]
+
+
+def test_the_warm_worker_loads_once_and_answers_each_request(module, hub, capsys):
+    """#3642: with ``serve`` the model stays loaded and each line of stdin is one request."""
+    requests = [
+        {"id": 1, "op": "encode", "texts": ["a dog", "a cat"]},
+        {"id": 2, "op": "encode", "texts": []},
+        {"id": 3, "op": "rotate"},
+        {"op": "stop"},
+        {"id": 4, "op": "encode", "texts": ["never read"]},
+    ]
+    lines = io.StringIO("\n".join(json.dumps(r) for r in requests) + "\n")
+    served = module.serve({"backbone": "clip_vit_b32", "device": "cpu", "serve": True}, lines)
+    events = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert served == 3 and events[0] == {"event": "ready", "backbone": "clip_vit_b32"}
+    first = events[1]
+    assert first["id"] == 1 and np.asarray(first["vectors"]).shape == (2, 8) and first["scale"] > 1
+    assert events[2]["error"] == "no_text" and events[3]["error"] == "unknown_op" and len(events) == 4

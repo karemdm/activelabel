@@ -17,6 +17,7 @@ from activelabel.curation.similarity import embedding_models
 from activelabel.curation.similarity import job as similarity_job
 from activelabel.curation.text_search import job as text_search_job
 from activelabel.curation.text_search import search as text_search
+from activelabel.curation.text_search import warm
 from activelabel.images import similarity_index as similarity
 from activelabel.labels.model import Label, load_annotations_readonly
 from activelabel.labels.tasks import Task
@@ -130,6 +131,9 @@ def _refuse_while_busy(state: AppState, project_id: int, kind: str) -> None:
 def text_search_state(project_id: int, state: AppState = STATE) -> dict[str, Any]:
     """The text search and the zero-shot classification of a project, and whether they can be asked for.
 
+    With a map made by an image-text model, the warm worker of its texts starts loading
+    (:mod:`activelabel.curation.text_search.warm`).
+
     Args:
         project_id: Id of the project.
         state: The shared state of the application.
@@ -142,6 +146,8 @@ def text_search_state(project_id: int, state: AppState = STATE) -> dict[str, Any
         map's model changed since the result.
     """
     available = _available(state, project_id)
+    if available["ready"] and state.runner.environment.exists():
+        warm.warm(state.runner, available["model"])  # it loads while the text is typed (#3642)
     project_dir = state.store.dir(project_id)
     zero_shot = _zero_shot_shown(text_search_job.state(state.runner, project_dir, text_search_job.ZERO_SHOT))
     if zero_shot.get("summary"):
