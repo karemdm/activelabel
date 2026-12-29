@@ -25,7 +25,10 @@ const { PANEL_OPEN } = await import('../../../src/activelabel/web/static/js/shel
 setMessages({
   'step.images': 'Images', 'step.annotations': 'Annotations', 'step.curation': 'Curation', 'step.datasets': 'Datasets',
   'step.training': 'Training', 'step.models': 'Models', 'search.step_of': 'Step of {project}', 'search.none': 'Nothing found with that name.',
-  'search.task': 'Task', 'search.run_hint': 'Training run', 'tr.run_n': 'Run {n}', 'md.saved_as': 'Model m{n}',
+  'search.task': 'Task', 'search.run_hint': 'Training run', 'search.page': 'Page', 'search.image': 'Image', 'search.action_of': 'Action of {project}',
+  'nav.activity': 'Activity', 'nav.settings': 'Settings', 'step.settings': 'Project settings', 'tr.new': 'New run', 'pre.tab': 'Pre-annotate', 'ds.export': 'Export',
+  'search.kw_activity': 'activities jobs queue', 'search.kw_settings': 'config preferences', 'search.kw_train': 'train training start',
+  'search.kw_preannotate': 'preannotate model', 'search.kw_export': 'export download coco yolo', 'tr.run_n': 'Run {n}', 'md.saved_as': 'Model m{n}',
 }, 'en');
 
 const PROJECTS = [
@@ -36,10 +39,11 @@ const PROJECTS = [
 /* the API answers the list of projects, the tasks and the runs that have the text */
 const ASKED = [];
 const TASKS = [{ id: 3, name: 'Lote 03' }, { id: 4, name: 'Lote 04' }];
+const IMAGES = [{ id: 'abc123', name: 'img_00042.jpg' }];
 const RUNS = [{ number: 2, name: 'yolo', model_number: 1 }, { number: 12, name: '', model_number: null }];
 globalThis.fetch = async (url) => {
   ASKED.push(String(url));
-  const body = String(url).includes('/tasks?') ? { tasks: TASKS } : String(url).includes('/runs?') ? { runs: RUNS } : PROJECTS;
+  const body = String(url).includes('/tasks?') ? { tasks: TASKS } : String(url).includes('/runs?') ? { runs: RUNS } : String(url).includes('/images?') ? { items: IMAGES } : PROJECTS;
   return { ok: true, status: 200, text: async () => JSON.stringify(body) };
 };
 const STEPS = ['images', 'annotations', 'curation', 'datasets', 'training', 'models'];
@@ -68,7 +72,7 @@ test('with nothing typed: the steps of the project on screen, then the projects'
 });
 
 test('a name that starts with the text comes first; accents and case do not matter', () => {
-  assert.deepEqual(searchItems(PROJECTS, 'tra', { ...OPTIONS, projectId: 7 }).map((i) => i.label), ['Training', 'Street trains']);
+  assert.deepEqual(searchItems(PROJECTS, 'tra', { ...OPTIONS, projectId: 7 }).map((i) => i.label), ['Training', 'Street trains', 'New run']);   // the action to train is found by its word "train"
   assert.deepEqual(searchItems(PROJECTS, 'PAES').map((i) => i.href), ['/projects/8']);
   assert.deepEqual(searchItems(PROJECTS, 'zebra', OPTIONS), []);
 });
@@ -77,6 +81,20 @@ test('a project is also found by its #id and by its type, like in the list of pr
   assert.deepEqual(searchItems(PROJECTS, '#8').map((i) => i.href), ['/projects/8']);
   assert.deepEqual(searchItems(PROJECTS, 'detec').map((i) => i.href), ['/projects/7', '/projects/9']);
   assert.deepEqual(searchItems(PROJECTS, '8').map((i) => i.href), []);   // a lone digit is not an id: it only matches names
+});
+
+test('#3582: the pages of the side menu, the settings of the project and its actions are found by name or by their words', () => {
+  const find = (text, options = OPTIONS) => searchItems(PROJECTS, text, options).map((i) => [i.kind, i.label, i.hint, i.href]);
+  assert.deepEqual(find('activ'), [['page', 'Activity', 'Page', '/activity']]);
+  assert.deepEqual(find('config'), [
+    ['step', 'Project settings', 'Step of Cats', '/projects/7#settings'], ['page', 'Settings', 'Page', '/settings'],
+  ]);
+  assert.deepEqual(find('train').filter(([kind]) => kind === 'action'), [['action', 'New run', 'Action of Cats', '/projects/7#training']]);
+  assert.deepEqual(find('coco'), [['action', 'Export', 'Action of Cats', '/projects/7#datasets']]);
+  assert.deepEqual(find('preannotate'), [['action', 'Pre-annotate', 'Action of Cats', '/projects/7#annotations/preannotate']]);
+  /* away from a project: the pages only, no settings or actions of a project */
+  assert.deepEqual(find('config', { steps: STEPS }), [['page', 'Settings', 'Page', '/settings']]);
+  assert.deepEqual(find('export', { steps: STEPS }), []);
 });
 
 test('Ctrl K opens the window over the page, the arrows move, Enter opens the step of the page on screen', async () => {
@@ -138,8 +156,9 @@ test('the tasks and runs of the project on screen are found by the server after 
   assert.match(asked[0], /^\/api\/projects\/7\/tasks\?q=lote\+0&limit=3&jobs=false&remote_state=false$/);
   const labels = [...search.palette.querySelectorAll('[role="option"]')].map((li) => [li.className.match(/is-(\w+)/)[1], li.textContent]);
   assert.deepEqual(labels, [
-    ['task', 'Lote 03Task'], ['task', 'Lote 04Task'], ['run', 'Run 2 · yoloModel m1'], ['run', 'Run 12Training run'],
+    ['task', 'Lote 03Task'], ['task', 'Lote 04Task'], ['run', 'Run 2 · yoloModel m1'], ['run', 'Run 12Training run'], ['image', 'img_00042.jpgImage'],
   ]);
   assert.equal(search.palette.querySelector('.is-task .search-opt-label').getAttribute('translate'), 'no');
+  assert.equal(search.palette.querySelector('.is-image .search-opt-label').getAttribute('translate'), 'no');
   search.palette.close();
 });
