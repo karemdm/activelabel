@@ -84,14 +84,15 @@ function foldCrowded(tags) {
  * drawn, when the zoom or the size of the panel changed, and when the selection changed.
  * @param {HTMLElement} layer The layer the boxes are drawn in.
  * @param {HTMLElement} panel The canvas that holds the layer.
+ * @param {string} [selector] The names of the layer (the viewer of an image has its own, #3592).
  */
-export function fitTags(layer, panel) {
-  const tags = /** @type {HTMLElement[]} */ ([...layer.querySelectorAll('.shape-tag')]);
+export function fitTags(layer, panel, selector = '.shape-tag') {
+  const tags = /** @type {HTMLElement[]} */ ([...layer.querySelectorAll(selector)]);
   for (const tag of tags) tag.classList.remove(TICK, COVERED);   // a folded name measures as a tick: unfold first, then measure
   const shown = tags.filter((tag) => tag.offsetParent !== null);   // names hidden with L take no room
   const { right } = visibleEdges(layer, panel);
   if (shown.length === 0 || right <= 0) return;
-  keepInside(shown, right);
+  if (selector === '.shape-tag') keepInside(shown, right);   // the names of the image viewer are anchored to the right by their own class
   foldCrowded(shown);
 }
 
@@ -99,14 +100,15 @@ export function fitTags(layer, panel) {
  * Lays the names out again whenever the layer changes size (the window, the side panel, the image loading).
  * @param {HTMLElement} layer The layer the boxes are drawn in.
  * @param {HTMLElement} panel The canvas that holds the layer.
+ * @param {string} [selector] The names of the layer.
  * @returns {void}
  */
-export function fitTagsOnResize(layer, panel) {
+export function fitTagsOnResize(layer, panel, selector = '.shape-tag') {
   if (typeof ResizeObserver !== 'function') return;
   let waiting = false;
   new ResizeObserver(() => {
     if (waiting) return;
     waiting = true;
-    requestAnimationFrame(() => { waiting = false; if (layer.isConnected) fitTags(layer, panel); });
+    requestAnimationFrame(() => { waiting = false; if (layer.isConnected) fitTags(layer, panel, selector); });
   }).observe(layer);
 }
