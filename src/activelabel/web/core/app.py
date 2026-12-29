@@ -207,6 +207,7 @@ async def _running(state: AppState) -> AsyncIterator[None]:
     for project in state.store.list():  # staged annotation files nobody applied or discarded
         cleanup_staging(state.store.dir(project.id))
     state.store.purge_trash()  # projects whose deletion Windows could not finish
+    trash_api.retry_pending_drops(state)  # FiftyOne datasets of deleted projects a failed drop left (#3647)
     clear_exports(state.settings.workspace)  # zips of exports a previous server left behind
     clear_imports(state.settings.workspace)  # and the unpacking of a project import that was cut short
     threading.Thread(target=features_report.warm_up, args=(state.settings.workspace,), daemon=True).start()

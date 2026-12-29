@@ -68,7 +68,7 @@ def test_delete_dataset_of_earlier_versions_after_the_folder_is_gone(tmp_path, p
     manifest = build(tmp_path)
     legacy = plain_dataset(f"{prefix}-1", manifest)
     assert bridge_datasets.delete_dataset(tmp_path, 1, None) is True and not fo.dataset_exists(legacy.name)
-    assert bridge_datasets.delete_dataset(tmp_path, 1, None) is False  # nothing left; never raises
+    assert bridge_datasets.delete_dataset(tmp_path, 1, None) is False  # nothing left
 
 
 def test_label_tags_are_written_into_fiftyone(tmp_path, project):

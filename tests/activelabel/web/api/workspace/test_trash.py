@@ -5,6 +5,7 @@ import time
 from api_client import make_client, upload
 from sample_images import make_image
 
+from activelabel.fiftyone_bridge import pending_drops
 from activelabel.fiftyone_bridge.names import record_name
 from activelabel.training.inference import sam_click
 from activelabel.web.api.workspace import storage as storage_api
@@ -104,6 +105,7 @@ def test_deleting_for_good_removes_the_folder_and_drops_the_fiftyone_dataset(tmp
     [job] = _finished(state, pid)
     assert (job.kind, job.status, job.result) == (trash_api.DROP_DATASET, "done", {"dataset_deleted": True})
     assert dropped == [(state.store.dir(pid), pid, "activelabel-1-abc12345")]
+    assert pending_drops.pending(state.settings.workspace) == {}  # dropped: off the list
     assert project_trash.wait_for_removals()  # the files go after the answer (#3140)
     assert [p.name for p in state.store.root.iterdir() if p.name != "next_id.json"] == [".deleted"]
     assert not any(state.store.deleted_dir.iterdir())
@@ -155,3 +157,33 @@ def test_a_file_in_use_keeps_the_project_where_it_is_and_says_so(tmp_path, monke
     assert [p["id"] for p in client.get("/api/trash").json()["projects"]] == [copy]  # still there, whole
     assert client.post(f"/api/trash/{copy}/restore").json() == {"id": pid, "name": "Cats"}
     assert _files(state.store.dir(pid)) == before
+
+
+def test_a_failed_drop_stays_listed_and_is_tried_again_at_start(tmp_path, monkeypatch):
+    client, state = make_client(tmp_path)
+    pid = _project(tmp_path, client)
+    record_name(state.store.dir(pid), "activelabel-1-abc12345")
+    monkeypatch.setattr(trash_api, "FIFTYONE", True)
+    monkeypatch.setattr(trash_api.bridge_datasets, "delete_dataset", lambda *args: 1 / 0)
+    copy = _delete(client, pid)
+    client.request("DELETE", f"/api/trash/{copy}", json={"confirm": True})
+    [job] = _finished(state, pid)
+    assert job.status == "failed"  # never silent: the Activity shows it
+    assert pending_drops.pending(state.settings.workspace) == {"activelabel-1-abc12345": pid}
+    dropped = []
+    monkeypatch.setattr(
+        trash_api.bridge_datasets, "delete_dataset", lambda *args: dropped.append(args[2]) or True
+    )
+    assert trash_api.retry_pending_drops(state) == 1
+    deadline = time.monotonic() + 10
+    while pending_drops.pending(state.settings.workspace) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert dropped == ["activelabel-1-abc12345"]
+    assert pending_drops.pending(state.settings.workspace) == {}
+
+
+def test_nothing_is_retried_without_fiftyone(tmp_path, monkeypatch):
+    _, state = make_client(tmp_path)
+    pending_drops.add(state.settings.workspace, "activelabel-9-x", 9)
+    monkeypatch.setattr(trash_api, "FIFTYONE", False)
+    assert trash_api.retry_pending_drops(state) == 0

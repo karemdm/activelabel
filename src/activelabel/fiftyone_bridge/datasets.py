@@ -98,8 +98,9 @@ def delete_dataset(project_dir: Path, project_id: int, recorded: str | None) -> 
     """Delete the dataset of a project that is being deleted (``project_dir`` need not exist any more).
 
     Only a dataset recorded for the project, or the old plain name when it holds this project's
-    images, is deleted, with its video dataset (:mod:`activelabel.fiftyone_bridge.video`). Never raises:
-    a failure is logged, the project is gone anyway.
+    images, is deleted, with its video dataset (:mod:`activelabel.fiftyone_bridge.video`). A failure is
+    raised: the caller keeps the dataset listed to try again
+    (:mod:`activelabel.fiftyone_bridge.pending_drops`).
 
     Args:
         project_dir: the folder the project had.
@@ -107,16 +108,13 @@ def delete_dataset(project_dir: Path, project_id: int, recorded: str | None) -> 
         recorded: :func:`~activelabel.fiftyone_bridge.names.recorded_name` read before the folder was removed.
 
     Returns:
-        Whether a dataset was deleted.
+        Whether a dataset was deleted (False when there was none).
     """
-    try:
-        database.ensure()
-        name = recorded or _legacy_name(project_dir, project_id)
-        if name and fo.dataset_exists(video_fiftyone.video_dataset_name(name)):
-            fo.delete_dataset(video_fiftyone.video_dataset_name(name))
-        if name and fo.dataset_exists(name):
-            fo.delete_dataset(name)
-            return True
-    except Exception:  # noqa: BLE001 - best effort: the project is already deleted
-        log.warning("Could not delete the FiftyOne dataset of project %s", project_id, exc_info=True)
+    database.ensure()
+    name = recorded or _legacy_name(project_dir, project_id)
+    if name and fo.dataset_exists(video_fiftyone.video_dataset_name(name)):
+        fo.delete_dataset(video_fiftyone.video_dataset_name(name))
+    if name and fo.dataset_exists(name):
+        fo.delete_dataset(name)
+        return True
     return False
