@@ -87,6 +87,7 @@ const SETTLE_MS = 600;
  * @property {HTMLElement} actionsBar The actions of the step.
  * @property {HTMLElement} nextBox The way on to the next step.
  * @property {boolean} lastSelected Whether the toolbar had a selection when the actions were drawn.
+ * @property {HTMLElement} selTop The row above the chips with the Select all / Clear selection button.
  * @property {HTMLElement} toolbar The toolbar over the grid.
  * @property {HTMLElement} tabs The Active and Excluded tabs.
  * @property {number} filterTotal The images of the filter now shown.
@@ -142,6 +143,7 @@ export function curationPanel(page) {
     actionsBar: el('div', { class: 'cur-actions cur-step-actions' }),
     nextBox: el('div', { class: 'cur-next' }), // the way on to step 4 once the images are measured (#336)
     lastSelected: false, // whether the toolbar had a selection when the actions were drawn
+    selTop: el('div', { class: 'sel-top' }),   // the Select all / Clear selection button, above the chips (#3687)
     toolbar: el('div', { class: 'toolbar btn-even' }),
     tabs: el('div', { class: 'tabs', role: 'group', 'aria-label': t('cur.view') }),
     filterTotal: 0, // the images of the filter now shown
@@ -211,7 +213,7 @@ function buildPanel(state) {
     /* the actions of the analysis are about the problems: they share a line with the notice, in this tab only (#2275) */
     /* the task picker scopes every tab: it sits at the right of the tabs, as the gallery's sits on its own bar (#2636) */
     { id: 'problems', label: t('cur.tab.problems'), primary: [state.scope.node], onShow: () => syncAddress(state), nodes: [el('div', { class: 'cur-head' }, state.noticeBox, state.actionsBar), state.limitsPanel,
-      el('div', { class: 'cur-main' }, state.tabs, state.chipsBox, state.checkBox, state.tagFilter.node, state.groupsBox, state.toolbar, state.grid.node)] },
+      el('div', { class: 'cur-main' }, state.tabs, state.selTop, state.chipsBox, state.checkBox, state.tagFilter.node, state.groupsBox, state.toolbar, state.grid.node)] },
     { id: 'labelcheck', label: t('cur.tab.labelcheck'), primary: [state.scope.node], onShow: () => syncAddress(state), nodes: [state.labelCheck.node] },
     { id: 'distribution', label: t('cur.tab.distribution'), primary: [state.scope.node], onShow: () => syncAddress(state), nodes: [state.distBox] },
   ], 'problems');
@@ -585,7 +587,6 @@ function drawToolbar(state) {
    primary at a time, #2086): the row does not change size */
   if (state.view === 'active') {
     buttons.push(
-      selectToggle(state.grid, state.selLine, state.filterTotal),   // Select all, or Clear selection with one (#3569)
       onMapButton(state),
       /* the suggestions come from the analysis: the button waits for it, the notice above says so (#2636) */
       analyzed(state) ? el('button', { type: 'button', class: 'btn', 'data-act': 'suggested', disabled: state.suggestedCount === 0, title: t('cur.select_suggested'), onclick: () => selectSuggested(state.projectId, state.grid, state.selLine) }, state.suggestedCount == null ? t('cur.select_suggested') : t('cur.select_suggested_n', { n: num(state.suggestedCount) })) : null);
@@ -597,11 +598,11 @@ function drawToolbar(state) {
       el('button', { type: 'button', class: n ? 'btn primary' : 'btn', 'data-act': 'exclude', disabled: !n, onclick: once(() => exclude(state)) }, t('cur.exclude')));
   } else {
     buttons.push(
-      selectToggle(state.grid, state.selLine, state.filterTotal),
       el('button', { type: 'button', class: n ? 'btn primary' : 'btn', 'data-act': 'restore', disabled: !n, onclick: once(() => restore(state)) }, t('cur.restore')),
       el('button', { type: 'button', class: 'btn danger-outline', 'data-act': 'delete', disabled: !n, onclick: once(() => remove(state)) }, t('cur.delete')));
   }
   /* the scope and selection line ends the row of the buttons that change it: one line above the grid, not three (#2636) */
+  redraw(state.selTop, selectToggle(state.grid, state.selLine, state.filterTotal));   // Select all, or Clear selection with one (#3569), at the top (#3687)
   redraw(state.toolbar, ...buttons, state.selLine.node);
   keepEven(state.toolbar);
 }
