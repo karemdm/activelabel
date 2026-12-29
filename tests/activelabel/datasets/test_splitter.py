@@ -10,11 +10,11 @@ from dataset_cases import (
     video_case,
 )
 
-from activelabel.annotations.in_progress import write_in_progress
 from activelabel.core.errors import CodedError
 from activelabel.datasets.options import parse_options
 from activelabel.datasets.splitter import SplitStopped, plan_split
 from activelabel.images.manifest import Manifest
+from activelabel.labels.in_progress import write_in_progress
 from activelabel.labels.model import Label
 from activelabel.workspace.projects import ProjectStore
 

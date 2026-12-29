@@ -10,10 +10,10 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Form
 
 from activelabel import annotations as ann
-from activelabel.annotations.in_progress import in_progress_ids
 from activelabel.images.manifest import Manifest
 from activelabel.labels.attributes import as_text, effective_values
 from activelabel.labels.derived import derived
+from activelabel.labels.in_progress import in_progress_ids
 from activelabel.labels.model import AnnotationSet, load_annotations_readonly
 from activelabel.labels.tasks import Task
 from activelabel.preannotate.run import image_state

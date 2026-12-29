@@ -24,7 +24,6 @@ from typing import Any
 import numpy as np
 
 from activelabel.active_learning import diversity, uncertainty
-from activelabel.annotations.in_progress import in_progress_ids
 from activelabel.core.constants import DONE
 from activelabel.core.errors import CodedError, ConflictError, NotFoundError
 from activelabel.images import similarity_index
@@ -32,6 +31,7 @@ from activelabel.images.curation_record import load_duplicate_of
 from activelabel.images.manifest import Manifest
 from activelabel.images.similarity_index import NOISE, SimilarityStore
 from activelabel.labels.derived import derived
+from activelabel.labels.in_progress import in_progress_ids
 from activelabel.labels.model import AnnotationSet, is_preannotation
 from activelabel.preannotate import signals
 from activelabel.preannotate.run import PreannotationStore, image_state

@@ -321,7 +321,7 @@ def with_drawing(facts: Mapping[str, Facts], drawing: Iterable[str]) -> dict[str
     Args:
         facts: Facts of the images (from :func:`facts_for`; not changed).
         drawing: Ids of the images in progress
-            (:func:`activelabel.annotations.in_progress.in_progress_ids`).
+            (:func:`activelabel.labels.in_progress.in_progress_ids`).
 
     Returns:
         New facts for the same images; only the images in progress are copied.

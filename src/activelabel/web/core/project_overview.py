@@ -7,12 +7,12 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
-from activelabel.annotations.in_progress import in_progress_ids
 from activelabel.core.constants import ACTIVE
 from activelabel.core.stamped_file import StampedFile
 from activelabel.core.storage import PROJECT_FILE
 from activelabel.images.curation_record import INFORMATIVE, has_open_problem, load_reviewed
 from activelabel.images.manifest import ImageRecord, Manifest
+from activelabel.labels.in_progress import in_progress_ids
 from activelabel.labels.model import load_annotations_readonly
 from activelabel.preannotate.run import annotated_ids, empty_ids, image_state
 from activelabel.web.core.state import AppState

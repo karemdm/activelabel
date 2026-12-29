@@ -23,7 +23,7 @@ from activelabel.labels.model import AnnotationSet, load_annotations_readonly
 
 MAX_KEPT = 64  # values kept (the last used)
 #: The other files the values are made from (besides the labels).
-#: ``in_progress.json``: the images in progress (``activelabel.annotations.in_progress``, #3671).
+#: ``in_progress.json``: the images in progress (``activelabel.labels.in_progress``, #3671).
 SOURCES = ("images.json", PROJECT_FILE, "in_progress.json")
 _LOCK = threading.Lock()
 # (project folder, name) -> (weak reference to the set or None, stamps of SOURCES, value)
