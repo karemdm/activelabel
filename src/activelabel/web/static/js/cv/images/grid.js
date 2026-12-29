@@ -575,8 +575,9 @@ function userTags(img) {
     tags.length > USER_TAGS_SHOWN ? el('span', { class: 'tag tag-user', title: tags.join(', ') }, `+${num(tags.length - USER_TAGS_SHOWN)}`) : null);
 }
 /**
- * The line over the grid ("1â€“60 of 1,100"), in the language and number format of the page, with the informative
- * checks every image has, said once here instead of on each card (#2292).
+ * The line over the grid ("1–60 of 1,100"), in the language and number format of the page, with the name of the
+ * filter the query names (`label`, #3590) and the informative checks every image of the project has, said once here
+ * instead of on each card (#2292).
  * @param {ImageGrid} grid
  */
 function drawInfo(grid) {
@@ -585,7 +586,9 @@ function drawInfo(grid) {
   const range = grid.items.length
     ? t('grid.range', { from: num(from), to: num(from + grid.items.length - 1), total: num(grid.total) })
     : (grid.query().emptyText || t('grid.empty'));
-  grid.info.textContent = quiet.length ? `${range} · ${t('grid.everywhere', { names: quiet.map((i) => t('cur.chip_info', { name: issueName(i) })).join(', ') })}` : range;
+  const label = grid.items.length ? grid.query().label || '' : '';
+  const everywhere = quiet.length ? t('grid.everywhere', { names: quiet.map((i) => t('cur.chip_info', { name: issueName(i) })).join(', ') }) : '';
+  grid.info.textContent = [range, label, everywhere].filter(Boolean).join(' · ');
 }
 /**
  * Draws the pager: the page buttons and the size of the page.

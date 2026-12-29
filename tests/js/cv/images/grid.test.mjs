@@ -651,6 +651,9 @@ test('#2292: an informative check every image has is said once over the grid, no
     const cards = [...grid.node.querySelectorAll('.thumb')];
     assert.deepEqual(cards.map((li) => (li.querySelector('.thumb-tags') || {}).textContent || null), ['Blurry', null]);
     assert.match(grid.node.textContent, /1–2 of 2 · every image: Small \(info\)/);
+    const named = imageGrid({ projectId: 1, query: () => ({ label: 'Blurry' }), quiet: () => ['small'] });
+    await named.reload();
+    assert.match(named.node.textContent, /1–2 of 2 · Blurry · every image: Small \(info\)/, '#3590: the line names the filter');
   } finally { globalThis.fetch = real; }
 });
 
