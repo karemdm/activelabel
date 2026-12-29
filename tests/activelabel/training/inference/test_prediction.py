@@ -252,6 +252,34 @@ def test_a_cancelled_run_keeps_the_predictions_it_made(pre):
     assert wait_for(lambda: _job_of(state, n)["status"] == "cancelled")
 
 
+def test_a_stopped_run_continues_with_the_same_number_on_the_images_left(pre):
+    """#3560: Continue queues the same run; it skips the image it wrote and its counts add up."""
+    client, state, runner, empty = pre
+    task_id = client.get("/api/projects/1/preannotations").json()["tasks"][0]["id"]
+    store = preannotate.PreannotationStore(state.store.dir(1))
+    n = store.create(
+        model=1, task=task_id, scope="unlabeled", threshold=0.5, device="slow", total=len(empty)
+    )["number"]
+    runner.enqueue_preannotation(1, n)
+    wait_for(lambda: store.get(n).get("done") == 1)
+    runner.cancel_preannotation(1, n)
+    listed = client.get("/api/projects/1/preannotations?runs_only=true").json()["runs"][0]
+    assert listed["status"] == "cancelled" and listed["left"] == len(empty) - 1
+    store.update(n, device="auto")  # the fake model stops being slow
+    answer = client.post(f"/api/projects/1/preannotations/{n}/resume")
+    assert answer.status_code == 200 and answer.json()["status"] == "queued"
+    run = wait_for(lambda: (r := store.get(n))["status"] == "done" and r)
+    spec = json.loads((state.store.dir(1) / "models" / "m1" / "predict_spec.json").read_text())
+    assert len(spec["items"]) == len(empty) - 1  # the image of the first attempt is not predicted again
+    assert run["done"] == run["total"] == len(empty)
+    assert run["counts"]["images"] + run["counts"]["empty"] == len(empty)
+    assert [r["from"] for r in run["resumes"]] == [1] and "left" not in client.get(
+        "/api/projects/1/preannotations?runs_only=true"
+    ).json()["runs"][0]
+    again = client.post(f"/api/projects/1/preannotations/{n}/resume")
+    assert again.status_code == 409 and again.json()["code"] == "preannotation_not_resumable"
+
+
 def test_review_fixes(pre):
     """Regressions found in review: empty reviews, deleted images, project type, duplicates, counts."""
     client, state, runner, empty = pre

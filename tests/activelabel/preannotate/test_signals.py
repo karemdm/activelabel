@@ -54,3 +54,10 @@ def test_load_is_none_when_the_file_is_corrupt(tmp_path):
     target.parent.mkdir(parents=True)
     target.write_text("{not json", encoding="utf-8")
     assert signals.load(tmp_path, 1) is None
+
+
+def test_a_continued_run_adds_its_summaries_to_those_kept_before(tmp_path):
+    """#3560: the attempt that goes on keeps the summaries of the images the stopped one reached."""
+    signals.save(tmp_path, 4, "classification", 0.5, {"a": IMAGES["a"]})
+    signals.save(tmp_path, 4, "classification", 0.5, {"b": IMAGES["b"]})
+    assert signals.load(tmp_path, 4)["images"] == IMAGES

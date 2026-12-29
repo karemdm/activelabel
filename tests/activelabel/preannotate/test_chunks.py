@@ -4,7 +4,7 @@ from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.labels.model import Label, load_annotations
 from activelabel.labels.tasks import Task
 from activelabel.preannotate import marks
-from activelabel.preannotate.chunks import ChunkWriter
+from activelabel.preannotate.chunks import CHUNK_SECONDS, ChunkWriter
 from activelabel.workspace.projects import Project
 
 PROJECT = Project(1, "P", "", Task.CLASSIFICATION, ["a", "b"])
@@ -77,3 +77,17 @@ def test_a_marked_writer_remembers_the_images_it_predicted(project_dir):
     writer.add("i1", [])
     annotations = load_annotations(project_dir)
     assert marks.remaining(project_dir, ["i0", "i1", "i2"], sig, annotations.images) == ["i2"]
+
+
+def test_a_continued_run_adds_its_counts_to_the_earlier_ones(project_dir):
+    """#3560: the writer of a continued run starts from what the earlier attempts wrote."""
+    writer = ChunkWriter(
+        project_dir, lambda: PROJECT, "unlabeled", chunk=1, earlier={"images": 3, "empty": 1}
+    )
+    writer.add("i0", guess())
+    assert (writer.totals()["images"], writer.totals()["empty"]) == (4, 1)
+
+
+def test_a_crash_loses_at_most_a_few_seconds_of_predictions():
+    """#3560: a slow model on a CPU writes its predictions often, not every two minutes."""
+    assert CHUNK_SECONDS <= 15

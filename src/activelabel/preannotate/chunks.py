@@ -3,9 +3,10 @@
 A run of thousands of images used to keep every prediction in memory and write them once at the end: a
 failure or a cancel lost all of it. :class:`ChunkWriter` writes them every :data:`CHUNK_IMAGES` images or
 :data:`CHUNK_SECONDS` seconds with :func:`activelabel.preannotate.run.apply_predictions`, so the predictions
-waiting in memory stay few. A cancel or a failure of the model writes the waiting chunk too; only a stop
-of the app itself loses it. A run started again on the images ``unlabeled`` goes on with the images the
-stopped run did not reach (those it wrote now wait for review).
+waiting in memory stay few. A cancel or a failure of the model writes the waiting chunk too; a stop of the
+app itself loses only the chunk not yet written, at most :data:`CHUNK_SECONDS` of work (#3560). The same run
+continued (:mod:`activelabel.preannotate.resume`) goes on with the images it did not reach, its counts
+adding up to what it wrote before.
 """
 
 from __future__ import annotations
@@ -21,7 +22,7 @@ from activelabel.preannotate.run import apply_predictions, at_limit
 from activelabel.workspace.projects import Project
 
 CHUNK_IMAGES = 1000  # images written together (one write of annotations.json, which holds every image)
-CHUNK_SECONDS = 120.0  # and at least this often while predictions arrive (a slow model on a CPU)
+CHUNK_SECONDS = 15.0  # and at least this often while predictions arrive: a crash loses at most this (#3560)
 
 
 class ChunkWriter:
@@ -37,6 +38,7 @@ class ChunkWriter:
         chunk: int = CHUNK_IMAGES,
         seconds: float = CHUNK_SECONDS,
         mark: str | None = None,
+        earlier: dict[str, int] | None = None,
     ) -> None:
         """Start a writer for one run.
 
@@ -51,6 +53,7 @@ class ChunkWriter:
             seconds: the longest time a prediction waits to be written.
             mark: the signature of the run (:func:`activelabel.preannotate.marks.signature`): the images it
                 predicts are marked, so a run started again skips them; ``None`` marks nothing.
+            earlier: the counts the earlier attempts of a continued run wrote (``None``: a new run).
         """
         self.project_dir = project_dir
         self.current = current
@@ -61,7 +64,7 @@ class ChunkWriter:
         self.seconds = seconds
         self.mark = mark
         self.pending: dict[str, list[Label]] = {}
-        self.counts: dict[str, int] = {}
+        self.counts: dict[str, int] = dict(earlier or {})
         self.writes = 0
         self._oldest = 0.0  # when the oldest waiting prediction arrived
 

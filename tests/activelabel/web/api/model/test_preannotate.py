@@ -456,3 +456,16 @@ def test_check_counts_only_the_images_a_run_would_really_look_at(
     preannotate_api.marks.record(folder, sig, {"x": []})
     assert whole == 2
     assert client.post(url, json={"task": 1, "model": 1}).json() == {"already_done": False, "left": 1}
+
+
+def test_a_stopped_run_is_not_continued_while_another_takes_its_images(env: tuple[TestClient, int]) -> None:
+    """#3560: Continue is refused, as a new run would be, while a run goes on the same task and scope."""
+    client, pid = env
+    runs = PreannotationStore(client.app.state.activelabel.store.dir(pid))
+    stopped = runs.create(model=1, task=1, scope="unlabeled", total=4)["number"]
+    runs.update(stopped, status="cancelled", counts={"images": 1})
+    runs.create(model=1, task=1, scope="unlabeled")  # queued
+    answer = client.post(f"/api/projects/{pid}/preannotations/{stopped}/resume")
+    assert answer.status_code == 409 and answer.json()["code"] == "preannotation_running"
+    assert runs.get(stopped)["status"] == "cancelled"
+    assert client.post(f"/api/projects/{pid}/preannotations/9/resume").status_code == 404
