@@ -10,6 +10,7 @@ export const MIN_POINTS = 3;     // corners of an outline
 const LABELS_UP_TO = 3;   // more groups than this: only the picked one has its name on the map
 const LABEL_CHAR = 3.6;  // half the width of a character of a name on the map, in overlay units
 export const VIEW = 400;         // the side of the overlay, as the square the map is laid out on
+const LABEL_MAX = Math.floor(VIEW / (2 * LABEL_CHAR)) - 2;   // the longest name that fits the map; a longer one ends in an ellipsis
 /** @typedef {import('./cluster_scope.js').DrawnInfo} DrawnGroup */
 
 /**
@@ -43,6 +44,15 @@ export const viewOfTool = (dw) => (dw.o.view ? dw.o.view() : HOME);
 export const pathOf = (pts, view = HOME) => pts.map((p) => onView(p, view).map((v) => v.toFixed(1)).join(',')).join(' ');
 
 /**
+ * The name of a group as it is written on the map: cut with an ellipsis when it would not fit inside it.
+ * @param {string} name The name.
+ * @returns {string} The name, or its start and an ellipsis.
+ */
+export function labelText(name) {
+  return name.length > LABEL_MAX ? `${name.slice(0, LABEL_MAX - 1).trimEnd()}…` : name;
+}
+
+/**
  * Where the name of a group is centered: over its outline, but never past the edge of the map.
  * @param {number} x The center wanted.
  * @param {string} name The name.
@@ -69,7 +79,7 @@ export function groupOutlines(groups, pickedId, view = HOME) {
     const [px, y] = onView(/** @type {number[][]} */ (g.polygon).reduce((top, p) => (p[1] > top[1] ? p : top)), view);
     return svgEl('g', { class: `sim-outline${picked ? ' is-picked' : ''}`, style: `--c:${groupColour(g.color_index)}`, 'data-group': g.id },
       svgEl('polygon', { points: pathOf(/** @type {number[][]} */ (g.polygon), view) }),
-      named || picked ? svgEl('text', { x: labelX(px, g.name).toFixed(1), y: Math.max(14, y - 6).toFixed(1), 'text-anchor': 'middle' }, g.name) : null);
+      named || picked ? svgEl('text', { x: labelX(px, labelText(g.name)).toFixed(1), y: Math.max(14, y - 6).toFixed(1), 'text-anchor': 'middle' }, labelText(g.name)) : null);
   }));
 }
 

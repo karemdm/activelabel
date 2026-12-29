@@ -130,8 +130,8 @@
 .sim-mode:has(> :empty) { display: none; }
 .sim-mode-status, .sim-name-form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-width: 0; }
 .sim-mode-status:not(:empty) { pointer-events: auto; max-width: 100%; padding: var(--space-1) var(--space-3); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: var(--radius-md); background: color-mix(in srgb, var(--accent) 10%, var(--bg-surface)); box-shadow: var(--shadow-sm); }
-/* the zoom of the map (#2251): +, −, Fit and the keys float at its bottom end, as in Continuous Learning */
-.sim-zoom { position: absolute; right: var(--space-2); bottom: var(--space-2); z-index: 2; display: flex; gap: var(--space-1); padding: 2px; border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-surface); }
+/* the zoom of the map (#2251): +, −, Fit and the keys sit in a row under it, at its right end: no point lies under a control (#3641) */
+.sim-zoom { position: relative; align-self: flex-end; z-index: 2; display: flex; gap: var(--space-1); padding: 2px; border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-surface); }
 .sim-keys-panel { position: absolute; right: 0; bottom: calc(100% + var(--space-2)); width: max-content; max-width: 22rem; padding: var(--space-3); border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface); box-shadow: var(--shadow-md); }
 .sim-keys-panel[hidden] { display: none; }
 .sim-keys-title { margin: 0 0 var(--space-2); font-weight: 600; }
@@ -247,11 +247,11 @@
 :is(.cur-main, .exp-browse) .toolbar .btn:not(.primary):disabled, .cur-actions .btn:not(.primary):disabled { background: transparent; }   /* the Explore toolbar and the uniqueness action too: no gray block */
 .step-tabs-actions .cur-scope { margin: 0; }
 .sim-scope { display: inline-flex; align-items: center; gap: var(--space-2); font-weight: var(--weight-semibold); font-size: var(--text-sm); }
-.sim-scope select { min-width: 12rem; }
+.sim-scope select { min-width: 12rem; max-width: 24rem; text-overflow: ellipsis; }   /* a long group name never widens the bar of the map (#3641) */
 .sim-swatch.is-hollow { background: transparent; box-shadow: inset 0 0 0 2px var(--group-none); }
 .filter-chip .sim-swatch { width: 10px; height: 10px; }
-@media (max-width: 767px) { .sim-bar > * { flex: 1 1 100%; } .sim-bar .sim-scope { display: flex; } .sim-bar .sim-scope select { flex: 1; min-width: 0; } } /* the select of the map takes the whole width (#1363) */
-@media (max-width: 480px) { .cur-scope .sim-scope, .sim-tools .sim-scope, .sim-task, .sim-task .sim-scope { flex: 1 1 100%; } .cur-scope .sim-scope select, .sim-tools .sim-scope select, .sim-task .sim-scope select { flex: 1; min-width: 0; } }
+@media (max-width: 767px) { .sim-bar > * { flex: 1 1 100%; } .sim-bar .sim-scope { display: flex; } .sim-bar .sim-scope select { flex: 1; min-width: 0; max-width: none; } } /* the select of the map takes the whole width (#1363) */
+@media (max-width: 480px) { .cur-scope .sim-scope, .sim-tools .sim-scope, .sim-task, .sim-task .sim-scope { flex: 1 1 100%; } .cur-scope .sim-scope select, .sim-tools .sim-scope select, .sim-task .sim-scope select { flex: 1; min-width: 0; max-width: none; } }
 @media (max-width: 1439px) {   /* with the side menu open a laptop has no room for three columns: the map on top, the clusters and the summary side by side (#1902) */
   .sim-stage { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .sim-stage .sim-mapcol { grid-column: 1 / -1; max-width: 640px; margin-inline: auto; }

@@ -12,9 +12,10 @@ import { editDown, editKey, editMove, editUp, paintEdit, say, startEdit } from '
 import { el, fill, svgEl } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
 import { returnFocus } from '../../shell/dialogs.js';
+import { nameLimitNote } from '../../shell/name_limit.js';
 import { toast, toastError } from '../../shell/toast.js';
 
-export const NAME_MAX = 60;      // characters of a name
+export const NAME_MAX = 100;     // characters of a name, as every other name of the app
 const CLOSE_PX = 10;             // a click this close to the first point closes the outline (CSS pixels)
 const STEP = 0.01;               // an arrow key moves the aim this much (Shift: BIG_STEP)
 const BIG_STEP = 0.05;
@@ -445,6 +446,7 @@ function nameForm(dw) {
     el('strong', null, t('sel.save')),
     el('span', { class: 'sim-mode-count' }, tn('groups.inside', dw.inside.length)),
     el('label', { class: 'sim-name-field', for: 'grp-name' }, t('groups.name'), ' ', input),
+    nameLimitNote(input, NAME_MAX),
     colourPicker(colour, (c) => { colour = c; tint(dw, c); }),
     save,
     el('button', { type: 'button', class: 'btn', onclick: () => cancel(dw) }, t('common.cancel')),
@@ -452,6 +454,7 @@ function nameForm(dw) {
   input.addEventListener('input', () => { error.hidden = true; input.removeAttribute('aria-invalid'); });
   input.focus();
   input.select();
+  dw.status.scrollIntoView?.({ block: 'nearest' });   // the whole form is on screen, under the map that stays where it is
 }
 
 /**

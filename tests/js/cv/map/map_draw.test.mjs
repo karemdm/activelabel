@@ -36,7 +36,7 @@ test('#1290: a new group is offered a free name and the first colour no group us
 test('#1290: a name is refused empty, too long or taken by another group (case aside)', () => {
   const groups = [{ id: 'g1', name: 'Night' }];
   assert.equal(nameProblem('  ', groups), 'Give the group a name.');
-  assert.equal(nameProblem('x'.repeat(61), groups), 'At most 60 characters.');
+  assert.equal(nameProblem('x'.repeat(101), groups), 'At most 100 characters.');
   assert.equal(nameProblem('NIGHT', groups), 'A group with this name already exists.');
   assert.equal(nameProblem('Night', groups, 'g1'), '');   // its own name
 });
