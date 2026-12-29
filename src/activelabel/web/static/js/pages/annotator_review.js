@@ -8,7 +8,8 @@
  * (cv/annotator/shapes/shape_editor.js, #1423); it stays a prediction until it is accepted. In a keypoints project the poses are
  * drawn and edited the same way (a point selected, moved, nudged, hidden: cv/annotator/shapes/point_editor.js, #1425); the
  * polygons of a segmentation project too (a polygon or a vertex moved, vertices added or deleted: cv/annotator/shapes/polygon_editor.js, #1426), and Segment by click refines a
- * selected suggestion (#1674). The bar filters by model and class, hides the predictions under the threshold and warns
+ * selected suggestion (#1674). The tool column of the labeling screen stays (#3566, as in Continuous Learning): a box,
+ * polygon or pose the model missed is drawn on the same image and saved as the person's. The bar filters by model and class, hides the predictions under the threshold and warns
  * about a model with a poor validation result. main.js starts it when the address has `mode=review`. */
 import { MEDIUM_QUERY } from '../shell/breakpoints.js';
 import { api } from '../shell/api.js';
@@ -38,7 +39,8 @@ import { createSamTool } from '../cv/annotator/shapes/sam_tool.js';
 import { imageFileUrl, imageThumbUrl } from '../cv/common/image_urls.js';
 import { segModeOf } from '../cv/common/seg_mode.js';
 import { createShapeEditor } from '../cv/annotator/shapes/shape_editor.js';
-import { followSelection } from '../cv/annotator/shapes/tools.js';
+import { followSelection, toolBar, toolBindings, toolsFor } from '../cv/annotator/shapes/tools.js';
+import { createBrushTool } from '../cv/annotator/shapes/brush_tool.js';
 import { message, openHelp, refreshUnsent, scopeName, suggestionAt, toggleQueue, travel } from './annotator.js';
 import { readItem, writeItem } from '../shell/storage.js';
 
@@ -82,20 +84,21 @@ function build(root, project, review, scope, back) {
   const a = /** @type {any} */ ({ project, items: review.items, total: review.total, scores, loads: 0, scope: { task: scope.task, job: scope.job, round: scope.round, ids: scope.ids }, at: 0, filter: 'todo', model: '', label: '', threshold: kept ?? startThreshold(review.suggested, '', review.models, scores), kept: kept !== null, suggested: review.suggested ?? {}, origins: review.origins ?? {}, models: review.models, hideLow: readItem(`${HIDE_LOW_KEY}:${project.id}`) !== 'off', selected: null, labels: [], failed: new Set(), changing: false });
   a.session = makeSession(a);
   a.canvas = createLabelCanvas({ onZoom: (zoom, max) => { a.float.setZoom(zoom, max); a.shapes?.setZoom(zoom); } });
-  const editor = { canvas: a.canvas, classes: project.classes, colors: () => project.class_colors, onChange: (/** @type {any[]} */ labels, /** @type {string|null} */ id) => edit(a, labels, id), onSelect: (/** @type {number|null} */ place) => selectFromCanvas(a, place), look: (/** @type {any} */ lb) => reviewLook(lb, a.threshold) };
+  const editor = { canvas: a.canvas, classes: project.classes, colors: () => project.class_colors, onChange: (/** @type {any[]} */ labels, /** @type {string|null} */ id) => edit(a, labels, id), onSelect: (/** @type {number|null} */ place) => selectFromCanvas(a, place), look: (/** @type {any} */ lb) => reviewLook(lb, a.threshold), currentClass: () => a.drawClass ?? project.classes[0] ?? null };
   a.shapes = editorOf(project, editor);
   a.picker = createClassPicker({ classes: project.classes, colors: project.class_colors, recent: readRecent(String(project.id)), dark: true, onPick: (name) => changeTo(a, name), onEscape: () => setChanging(a, false) });
   a.top = topBar({ project: project.name, projectId: project.id, scope, scopeName, onScope: (next) => switchScope(a, next), compare: `/projects/${project.id}#annotations`, onHelp: () => openHelp(a), onRetry: () => a.session.retry(), progress: 'review.progress', done: 'review.done' });
   showShell(project, back);
   a.chips = chipRow({ label: t('annotator.status'), onFilter: (f) => { a.filter = f; drawQueue(a); } });
   a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at), dotOf: reviewDot, legend: [['is-done', 'review.row_done'], ['', 'review.row_todo'], ['is-cleared', 'annotator.row_todo']] });
-  a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo', go), redo: () => travel(a, 'redo', go), onQueue: () => toggleQueue(a), goTo: (at) => goTo(a, at) });
+  a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo', go), redo: () => travel(a, 'redo', go), onQueue: () => toggleQueue(a), goTo: (at) => goTo(a, at), rail: a.tools?.element });
   a.bar = reviewBar({ projectId: project.id, models: review.models, origins: a.origins, classes: project.classes, threshold: a.threshold, hideLow: a.hideLow, onModel: (m) => chooseModel(a, m), onClass: (c) => { a.label = c; refresh(a); }, onThreshold: (v) => setThreshold(a, v), onAcceptAll: () => batch(a, 'accept'), onRejectBelow: () => batch(a, 'reject'), onHideLow: (on) => setHideLow(a, on) });
   a.bar.setSuggested(!a.kept && Object.keys(a.suggested).length > 0);
   a.bar.setWarning(poorModels(a));
   onLanguage(a.bar.element, () => a.bar.setWarning(poorModels(a)));   // the metric name inside the sentence is not swapped in place
   a.top.element.append(el('div', { class: 'annot-chipline' }, a.chips.element, a.bar.element));   // the filters on the line of the chips, as in Continuous Learning
   if (project.task === 'segmentation') addSam(a);
+  if (project.task !== 'classification') addTools(a);
   a.decide = decisionBar({ onReject: () => decide(a, 'reject'), onChange: () => setChanging(a, !a.changing), onAccept: () => decide(a, 'accept'), onRefine: a.sam ? () => toggleSam(a, !a.sam.state.on) : undefined });
   a.panel = predictionsPanel({ picker: a.picker.element, onSelect: (place) => { a.selected = place; draw(a); }, onAccept: (place) => decide(a, 'accept', { places: [place] }), onReject: (place) => decide(a, 'reject', { places: [place] }), classification: project.task === 'classification' });
   if (a.sam) a.panel.element.prepend(a.sam.panel);   // the options of Segment by click head the side panel, leaving the image free
@@ -108,7 +111,7 @@ function build(root, project, review, scope, back) {
       el('a', { class: 'btn', href: `/projects/${project.id}#training` }, t('review.end_train')), el('a', { class: 'btn', href: `/projects/${project.id}#annotations/preannotate` }, t('review.end_more')), a.endBack, a.endGo));   // what to do with the images just reviewed (#3575)
   a.meta = el('div', { class: 'annot-meta' });
   a.announce = el('p', { class: 'sr-only', role: 'status', 'aria-live': 'polite' });   // H and O say what they did
-  const stage = stageSection({ head: [a.meta], strip: a.bar.strip, canvas: [a.canvas.element, a.announce, a.shapes.notice, a.end], hint: a.shapes.status ?? null, bar: [a.float.element, a.decide.element] });   // the decision ends the row, as Mark as complete
+  const stage = stageSection({ head: [a.meta], strip: a.bar.strip, rail: a.tools?.element, canvas: [a.canvas.element, a.announce, a.shapes.notice, a.end], hint: a.shapes.status ?? null, bar: [a.float.element, a.decide.element] });   // the decision ends the row, as Mark as complete
   root.removeAttribute('aria-busy');
   root.classList.add('annot-review');
   root.classList.toggle('hide-low', a.hideLow);
@@ -171,6 +174,51 @@ function toggleSam(a, on) {
   if (!a.sam || on === a.sam.state.on) return;
   a.sam.setOn(on);
   a.decide.element.hidden = on;
+  if (!on && a.tool === 'sam') pickTool(a, 'select');
+  else if (on && a.tool !== 'sam') pickTool(a, 'sam');
+}
+
+/**
+ * The tool column of the review, the one of the labeling screen (#3566): with a drawing tool a shape the model missed
+ * is drawn on the image under review, and Segment by click is also the Refine of the decision bar.
+ * @param {any} a The state of the screen.
+ */
+function addTools(a) {
+  a.tool = 'select';
+  if (a.project.task === 'segmentation') {
+    a.brush = createBrushTool({
+      canvas: a.canvas, api: samApi(a.project.id), image: () => a.items[a.at]?.id ?? null, size: () => (a.items[a.at]?.width ? a.items[a.at] : null),
+      labels: () => a.shapes.labels(), selected: () => a.shapes.selected(), editable: () => a.shapes.editable(), currentClass: () => a.drawClass ?? a.project.classes[0] ?? null,
+      commit: (labels, last) => { a.shapes.add(labels); a.shapes.select(last); },
+    });
+  }
+  a.tools = toolBar({ current: 'select', tools: toolsFor(a.project.task), onPick: (id) => pickTool(a, id) });
+}
+
+/**
+ * A tool picked (by a click or its key): the column, the shape layer and Segment by click follow; the Hole tool picked
+ * again goes back to Polygon, as on the labeling screen.
+ * @param {any} a The state of the screen.
+ * @param {string} id The tool picked (select, pan, box, point, polygon, hole, sam, brush, eraser).
+ */
+function pickTool(a, id) {
+  const tool = id === 'hole' && a.tool === 'hole' ? 'polygon' : id;
+  a.tool = tool;
+  if (a.sam && (tool === 'sam') !== a.sam.state.on) toggleSam(a, tool === 'sam');
+  a.tools?.setCurrent(tool);
+  a.canvas.setPanTool(tool === 'pan');   // Pan: a press drags the image, the shapes stay as they are
+  a.shapes.setTool(tool === 'pan' ? 'select' : tool);
+  a.brush?.setTool(tool);
+}
+
+/**
+ * Delete: a suggestion selected (or none) is rejected; a shape of the person selected, drawn here or accepted, is
+ * taken away, as on the labeling screen, instead of rejecting every suggestion of the image (#3566).
+ * @param {any} a The state of the screen.
+ */
+function removeOrReject(a) {
+  if (a.selected !== null && a.labels[a.selected] && !pendingIndexes(a.labels).includes(a.selected)) a.shapes.remove();
+  else decide(a, 'reject');
 }
 
 /**
@@ -540,6 +588,8 @@ async function advance(a) {
  * @param {string} name The class.
  */
 function changeTo(a, name) {
+  a.drawClass = name;   // the class of the next shape drawn (#3566)
+  if (a.selected !== null && a.labels[a.selected] && !pendingIndexes(a.labels).includes(a.selected)) { a.shapes.setClass(name); setChanging(a, false); return; }   // a shape of the person changes class in place
   if (pendingIndexes(a.labels).length) decide(a, 'accept', { label: name });   // a class picked in the Classes tab is a change of class, with C or without
 }
 
@@ -697,10 +747,10 @@ async function reload(a) {
  */
 function reviewKeys(a) {
   const keys = createHotkeys();
-  a.view = createViewKeys({ canvas: a.canvas, task: a.project.task, shapes: a.shapes, announce: (text) => { a.announce.textContent = text; }, enabled: () => keys.isEnabled() });
+  a.view = createViewKeys({ canvas: a.canvas, task: a.project.task, shapes: a.shapes, tool: () => a.tool ?? 'select', pickTool: (id) => pickTool(a, id), announce: (text) => { a.announce.textContent = text; }, enabled: () => keys.isEnabled() });
   keys.register('annotator', [
     { id: 'review.accept', codes: ['Enter'], label: 'Enter', description: () => t('review.accept_key'), handler: () => decide(a, 'accept') },
-    { id: 'review.reject', codes: ['Delete', 'Backspace'], label: 'Del', description: () => t('review.reject'), handler: () => decide(a, 'reject') },
+    { id: 'review.reject', codes: ['Delete', 'Backspace'], label: 'Del', description: () => t('review.reject'), handler: () => removeOrReject(a) },
     { id: 'review.change', codes: ['KeyC'], label: 'C', description: () => t('review.change'), handler: () => setChanging(a, !a.changing) },
     ...(a.sam ? [{ id: 'review.refine', codes: ['KeyS'], label: 'S', description: () => t('review.refine_key'), handler: () => toggleSam(a, !a.sam.state.on) },
       { id: 'review.refine_off', codes: ['Escape'], label: 'Esc', when: () => a.sam.state.on, description: () => t('review.refine_off'), handler: () => toggleSam(a, false) }] : []),
@@ -711,6 +761,7 @@ function reviewKeys(a) {
     ...a.view.bindings,
     ...zoomBindings((d) => a.canvas.zoomBy(d)),
     { id: 'annotator.help', codes: [], byKey: true, label: '?', description: () => t('annotator.help'), handler: () => openHelp(a) },
+    ...(a.tools ? toolBindings((id) => pickTool(a, id), toolsFor(a.project.task).filter((tool) => tool.id !== 'sam')) : []),   // S is the Refine above
   ]);
   keys.activate('annotator');
   a.follow = followSelection(keys, a.shapes, { remove: false });
