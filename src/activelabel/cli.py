@@ -1,4 +1,4 @@
-"""Command line: ``activelabel serve``."""
+"""Command line: ``activelabel serve`` and the batch commands (``import``)."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ from collections.abc import Sequence
 import uvicorn
 
 from activelabel import __version__
+from activelabel.batch import commands as batch
 from activelabel.core import workspace_lock
 from activelabel.core.config import Settings
 from activelabel.core.constants import SERVER_URL_ENV
@@ -89,7 +90,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     Returns:
         The exit code: 0 when the server stopped normally, 1 when another server already uses the workspace,
-        another program holds the port, or the workspace was written by a newer version.
+        another program holds the port, or the workspace was written by a newer version; for a batch command,
+        its own code (see :func:`activelabel.batch.commands.run`).
     """
     parser = argparse.ArgumentParser(prog="activelabel", description="Image datasets from curation to models")
     parser.add_argument("--version", action="version", version=f"activelabel {__version__}")
@@ -107,7 +109,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     serve.add_argument("--port", type=int, default=8090, help="The port to listen on (default: 8090).")
     serve.add_argument("--open", action="store_true", help="Open the browser")
+    batch.add_import(sub)
     args = parser.parse_args(argv)
+    if args.command != "serve":
+        return batch.run(args)
     if args.command == "serve":
         url = f"http://{'127.0.0.1' if args.host == '0.0.0.0' else args.host}:{args.port}"
         settings = Settings.from_env()
