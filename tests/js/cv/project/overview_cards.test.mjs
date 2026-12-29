@@ -8,7 +8,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { CARD_ROWS, activityCard, classBars, curationCard, curvePoints, healthCard, healthStats, modelsCard, shownRun, sparkline, targetValues, trainingCard, leftOutImages, versionParts, versionsCard } = await import('../../../../src/activelabel/web/static/js/cv/project/overview_cards.js');
+const { CARD_ROWS, activityCard, classBars, curationCard, curvePoints, healthCard, healthStats, modelsCard, shownRun, sparkline, stepLink, targetValues, trainingCard, leftOutImages, versionParts, versionsCard } = await import('../../../../src/activelabel/web/static/js/cv/project/overview_cards.js');
 
 setMessages({
   'ovc.health': 'Data health', 'ovc.open_images': 'Open images', 'ovc.health_none': 'No active images yet.',
@@ -96,7 +96,7 @@ test('#861: the health card while reading, without images and with its numbers',
   const opened = [];
   assert.equal(healthCard(null, detection, () => {}).getAttribute('aria-busy'), 'true');
   const empty = healthCard(summary({ totals: { images: 0, active: 0, excluded: 0, measured: 0 } }), { ...detection, counts: {} }, () => {});
-  assert.equal(empty.querySelector('button'), null, 'an empty project has one way on, the Add images of the overview');
+  assert.equal(empty.querySelector('a, button'), null, 'an empty project has one way on, the Add images of the overview');
   assert.equal(empty.querySelector('.ds-empty p').textContent, 'No active images yet.');
   const card = healthCard(summary(), detection, (step) => opened.push(step));
   assert.equal(card.querySelectorAll('.ov-stat').length, 3);
@@ -114,7 +114,7 @@ test('#861: the curation card lists only the kinds with problems, and says when 
   assert.equal(clean.querySelector('.ds-empty p').textContent, 'No problem found.');
   const none = curationCard(summary({ totals: { images: 8, active: 8, excluded: 0, measured: 0 } }), { active: 8 }, () => {});
   assert.ok(none.querySelector('[data-step="curation"]'));
-  assert.equal(curationCard(null, {}, () => {}).querySelector('button'), null);
+  assert.equal(curationCard(null, {}, () => {}).querySelector('a, button'), null);
   assert.equal(none.querySelector('.status-badge'), null);
   assert.equal(none.querySelector('.ds-empty p').textContent, 'Not analyzed yet.');
 });
@@ -178,7 +178,7 @@ test('#861: the models card puts the current model first, with its kind and metr
   assert.equal(rows[0].querySelector('.md-kind').textContent, 'Trained');
   assert.equal(rows[0].querySelector('.status-badge').textContent, 'Current');
   assert.match(rows[0].querySelector('.ov-n').textContent, /0\.912$/);   // the metric is named before its value (#2264)
-  assert.equal(card.querySelector('.ov-more button').textContent, 'See all 4');   // four models, three rows: the rest is one click away
+  assert.equal(card.querySelector('.ov-more a').textContent, 'See all 4');   // four models, three rows: the rest is one click away
   assert.equal(rows[2].querySelector('.md-kind').textContent, 'Own');
   assert.equal(rows[2].querySelector('.ov-name').textContent, 'my net');
   assert.equal(rows[1].querySelector('.ov-n'), null);
@@ -192,7 +192,7 @@ test('#2264: the models card goes current first, then the best result (the lowes
   const named = modelsCard([m(1, 0.1)], { active: 5 }, () => {}, (id) => (id === 'arch1' ? 'SSDlite 320 MobileNetV3' : ''));
   assert.equal(named.querySelector('.ov-name').textContent, 'SSDlite 320 MobileNetV3');
   const runs = [3, 2, 1].map((number) => ({ number, status: 'done', model: 'x' }));
-  assert.equal(trainingCard(runs, { active: 5 }, () => {}).querySelector('.ov-more button').textContent, 'See all 3');
+  assert.equal(trainingCard(runs, { active: 5 }, () => {}).querySelector('.ov-more a').textContent, 'See all 3');
 });
 
 test('#861: the training card shows the run going on, else the newest', () => {
@@ -259,7 +259,7 @@ test('#2159: a class with no object is not the rarest: it is counted as unused, 
   assert.equal(stats[2].querySelector('.ov-stat-v').textContent, 'cone');
   assert.equal(stats[2].querySelector('.ov-stat-d').textContent, '6 objects · 20%');
   const opened = [];
-  const line = classBars(summary({ classes }), detection, (step) => opened.push(step)).querySelector('.ov-unused button');
+  const line = classBars(summary({ classes }), detection, (step) => opened.push(step)).querySelector('.ov-unused a');
   assert.equal(line.textContent, '1 class without objects');
   line.click();
   assert.deepEqual(opened, ['curation']);
@@ -299,4 +299,26 @@ test('#2964: a regression project shows min, max, mean, a histogram and the imag
   assert.ok(card.querySelector('.ov-targets'));
   assert.equal(targetValues(summary({ classes: [] }), regression), null);   // a summary without targets
   assert.equal(targetValues(summary({ targets }), detection), null);   // a type with classes counts per class
+});
+
+test('#3651: a way to a step is a link with its address; a plain click opens the step and focuses its title', () => {
+  const head = document.body.appendChild(document.createElement('div'));
+  head.className = 'step-title-row';
+  const opened = [];
+  const link = stepLink('datasets', 'btn small', (step) => {
+    opened.push(step);
+    head.replaceChildren(document.createElement('h1'));   // the page draws the title of the step it opens
+  }, 'Open data split');
+  document.body.append(link);
+  assert.equal(link.tagName, 'A');
+  assert.equal(link.getAttribute('href'), '#datasets');
+  link.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }));
+  assert.deepEqual(opened, [], 'Ctrl+click is the browser\'s: a new tab at the address');
+  const plain = new window.MouseEvent('click', { bubbles: true, cancelable: true });
+  link.dispatchEvent(plain);
+  assert.deepEqual(opened, ['datasets']);
+  assert.equal(plain.defaultPrevented, true);
+  assert.equal(document.activeElement, head.querySelector('h1'));
+  head.remove();
+  link.remove();
 });

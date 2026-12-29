@@ -6,7 +6,7 @@
  * cards read GET /projects/{id}/summary once per change of the project's counts, and the versions, models,
  * training and activity cards draw the lists the page already read (overview_cards.js); only cards with data
  * are drawn, in two columns (data, then the lists of the steps). The mini curve of the training reads its run once per epoch. */
-import { activityCard, curationCard, healthCard, modelsCard, shownRun, trainingCard, versionsCard } from './overview_cards.js';
+import { activityCard, curationCard, healthCard, modelsCard, shownRun, stepLink, trainingCard, versionsCard } from './overview_cards.js';
 import { modelName } from '../models/model_picker.js';
 import { checklistPanel, isNewProject } from './overview_checklist.js';
 import { OVERVIEW, PROGRESS_STEPS, stepState } from './stepper.js';
@@ -182,8 +182,8 @@ export function overviewPanel(page) {
     const p = ctx.project;
     if (!p) return;
     const action = isNewProject(ctx) ? null : overviewAction(ctx);   // the checklist's current row is the way on
-    const next = action ? el('button', { type: 'button', class: 'btn primary', 'data-act': 'overview-next', onclick: () => showTab(action.step) },
-      action.label, icon('chevron', 14)) : null;
+    const next = action ? stepLink(action.step, 'btn primary', showTab, action.label, icon('chevron', 14)) : null;
+    if (next) next.dataset.act = 'overview-next';
     const slot = typeof ctx.primarySlot === 'function' && ctx.tab === OVERVIEW ? ctx.primarySlot() : null;
     if (slot) fill(slot, ...(next ? [next] : []));
     fill(node,
