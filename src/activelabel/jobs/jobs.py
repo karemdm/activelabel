@@ -396,6 +396,31 @@ class JobManager:
         self.scheduler.add(job, partial(self._run, job, cancel, function))
         return job
 
+    def note_done(
+        self, project_id: int, kind: str, params: dict[str, Any], result: dict[str, Any], started: str
+    ) -> Job:
+        """Record work a request already did as a job that is done, so the Activity lists it like any other.
+
+        Nothing is queued or run: the job is only listed (the project's activity, the history on disk).
+
+        Args:
+            project_id: project the work belongs to.
+            kind: what was done.
+            params: what it was about.
+            result: its outcome.
+            started: when the work began (ISO 8601, UTC).
+
+        Returns:
+            The job, in the done state.
+        """
+        job = Job(uuid.uuid4().hex[:12], project_id, kind, params=dict(params), result=dict(result))
+        job.started, job.finished, job.status = started, now(), DONE
+        with self._lock:
+            self._jobs[job.id] = job
+            self._trim()
+        self._record(job)
+        return job
+
     def _run(self, job: Job, cancel: threading.Event, function: JobFunction) -> None:
         """Run one job in a worker thread, record how it ended and free its place in the queue.
 

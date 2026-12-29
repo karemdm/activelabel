@@ -10,6 +10,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Form
 
 from activelabel import annotations as ann
+from activelabel.core.storage import now
 from activelabel.images.manifest import Manifest
 from activelabel.labels.attributes import as_text, effective_values
 from activelabel.labels.derived import derived
@@ -152,9 +153,10 @@ def apply_annotations(
         The counts of what was imported.
     """
     manifest = state.manifest(project_id)
+    started = now()
     with state.idle(project_id):
         try:
-            return ann.apply(
+            summary = ann.apply(
                 state.store,
                 project_id,
                 manifest,
@@ -169,6 +171,15 @@ def apply_annotations(
             raise ApiError(404, "staging_not_found", str(exc)) from exc
         except ValueError as exc:
             raise bad_request(exc) from exc
+    if summary.get("action") != "discard":  # an import of labels is on the Activity (#3577)
+        state.jobs.note_done(
+            project_id,
+            "annotations_import",
+            {"format": summary["format"], "mode": summary["mode"]},
+            {key: summary[key] for key in ("images_imported", "labels_imported", "backup")},
+            started,
+        )
+    return summary
 
 
 class PreviewAnnotations(Body):

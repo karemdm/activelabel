@@ -129,6 +129,21 @@ def test_job_runs_and_reports():
     assert jobs.list(1) == [job] and jobs.list(2) == []
 
 
+def test_note_done_lists_work_a_request_already_did():
+    jobs = JobManager()
+
+    job = jobs.note_done(
+        1, "annotations_import", {"mode": "replace"}, {"labels_imported": 3}, "2026-12-29T10:00:00+00:00"
+    )
+    assert (job.status, job.result, job.params, job.started) == (
+        DONE,
+        {"labels_imported": 3},
+        {"mode": "replace"},
+        "2026-12-29T10:00:00+00:00",
+    )
+    assert job.finished and jobs.list(1) == [job] and not jobs.active(1)
+
+
 def test_a_failed_job_keeps_the_values_it_tagged():
     job = wait(JobManager().submit(1, "demo", _tag_then_fail, {"plan_id": "x"}))
     assert (job.status, job.params) == (FAILED, {"plan_id": "x", "stage": "writing"})

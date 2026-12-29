@@ -93,7 +93,7 @@ export const statusWord = (status) => t(`activity.status_${status}`);
 /** The tab of the project page where the work of each kind of job shows (the address after `#`). */
 const KIND_TABS = {
   training: 'training', version: 'datasets', dataset_export: 'datasets', export: 'models', analyze: 'curation',
-  import_folder: 'images', import_project: 'images', video_task: 'images', preannotate: 'annotations', box_masks: 'annotations',
+  import_folder: 'images', annotations_import: 'annotations', import_project: 'images', video_task: 'images', preannotate: 'annotations', box_masks: 'annotations',
   sam_prepare: 'annotations',
   similarity: 'explore/map', clustering: 'explore/map', similarity_fiftyone: 'explore/map', uniqueness: 'explore/map', mistakenness: 'curation',
   evaluation: 'models', gradcam: 'models', own_check: 'models', batch_prediction: 'models', project_export: 'settings/package',
