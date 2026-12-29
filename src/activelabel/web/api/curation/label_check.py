@@ -277,7 +277,7 @@ def accept_suggestions(project_id: int, body: AcceptBody, state: AppState = STAT
         r["id"]: r["suggested"]
         for r in rows
         if suspects.acceptable(r)
-        and r["score"] >= body.min_score
+        and suspects.reaches(r, body.min_score)
         and (not body.label or body.label in r["labels"])
     }
     if not names:

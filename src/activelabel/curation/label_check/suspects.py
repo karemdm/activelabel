@@ -6,6 +6,11 @@ shows each one with its labels now, the class the check suggests and its score, 
 leaves the list when its labels already hold the suggestion (it was accepted) or when its labels were kept
 (``kept`` in ``mistakenness.json``, emptied by the next check); the kept rows can be listed apart, to put them
 back on the list.
+
+Without a model, the analysis of the images finds pairs that are almost the same picture with different
+reviewed classes (``label_conflicts`` in ``curation.json``, #3633): both images of such a pair are on the
+list, each with the class of the other as its suggestion, until their classes agree or one is kept. These
+rows have no score (``None``): every level of the list keeps them, and they come first.
 """
 
 from __future__ import annotations
@@ -15,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.curation.label_check import job as label_check_job
+from activelabel.images.curation_record import load_label_conflicts
 from activelabel.images.manifest import Manifest
 from activelabel.labels.model import load_annotations_readonly
 
@@ -31,6 +37,21 @@ MIN_SUGGESTION = 0.2
 ACCEPT_CONFIDENCE = 0.5
 #: The lowest scores the list can start from (0 shows every row).
 LEVELS = (0.0, 0.6, 0.7, 0.8, 0.9, 0.95)
+#: The reason of a row of a near-duplicate pair with different classes (#3633).
+DUPLICATE = "duplicate"
+
+
+def reaches(row: Mapping[str, Any], level: float) -> bool:
+    """Whether a row is kept from a lowest score: a row without a score (a near-duplicate pair) always is.
+
+    Args:
+        row: A row of :func:`open_rows`.
+        level: The lowest score.
+
+    Returns:
+        True when the row has no score or its score reaches the level.
+    """
+    return row["score"] is None or float(row["score"]) >= level
 
 
 def is_suspect(row: Any) -> bool:
@@ -124,7 +145,87 @@ def open_rows(
                 "reasons": reasons(row),
             }
         )
-    rows.sort(key=lambda r: (-float(r["score"]), str(r["id"])))
+    rows.sort(key=_order)
+    return rows
+
+
+def _order(row: Mapping[str, Any]) -> tuple[float, str]:
+    """The place of a row in the list: the rows without a score first, then the highest score.
+
+    Args:
+        row: A row of :func:`open_rows`.
+
+    Returns:
+        A key that sorts the rows.
+    """
+    return (-2.0 if row["score"] is None else -float(row["score"]), str(row["id"]))
+
+
+def conflict_rows(
+    conflicts: Mapping[str, str],
+    labels: Mapping[str, list[str]],
+    kept: Iterable[str],
+    only_kept: bool = False,
+) -> list[dict[str, Any]]:
+    """The rows of the near-duplicate pairs whose classes still differ (#3633), both images of each pair.
+
+    Args:
+        conflicts: Image id to the id of the image it repeats (:func:`load_label_conflicts`).
+        labels: Image id to its classes now (an image left out is no longer in the project).
+        kept: The images whose labels were kept.
+        only_kept: Give the kept rows instead of the ones to review.
+
+    Returns:
+        Rows as :func:`open_rows` gives them, with ``score`` None, the reason :data:`DUPLICATE`, the other
+        image of the pair (``pair``) and its classes (``pair_labels``); the class of the other image is the
+        suggestion when it has one class. An image in two pairs has one row.
+    """
+    done = set(kept)
+    rows: dict[str, dict[str, Any]] = {}
+    for one, other in conflicts.items():
+        for me, them in ((one, other), (other, one)):
+            if me in rows or (me in done) != only_kept or me not in labels or them not in labels:
+                continue
+            mine, theirs = set(labels[me]), set(labels[them])
+            if not mine or not theirs or mine == theirs:
+                continue
+            rows[me] = {
+                "id": me,
+                "labels": list(labels[me]),
+                "suggested": next(iter(theirs)) if len(theirs) == 1 else None,
+                "confidence": None,
+                "score": None,
+                "missing": 0,
+                "spurious": 0,
+                "reasons": [DUPLICATE],
+                "pair": them,
+                "pair_labels": sorted(theirs),
+            }
+    return list(rows.values())
+
+
+def merged(found: list[dict[str, Any]], pairs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The rows of the check and of the near-duplicate pairs in one list, one row per image.
+
+    Args:
+        found: Rows of the check (:func:`open_rows`).
+        pairs: Rows of the pairs (:func:`conflict_rows`).
+
+    Returns:
+        The rows, sorted as :func:`open_rows` sorts them: an image in both keeps the row of the check, with
+        the pair and the reason :data:`DUPLICATE` added.
+    """
+    by_id = {r["id"]: r for r in found}
+    rows = list(found)
+    for row in pairs:
+        same = by_id.get(row["id"])
+        if same is None:
+            rows.append(row)
+        else:
+            same.update(
+                pair=row["pair"], pair_labels=row["pair_labels"], reasons=[*same["reasons"], DUPLICATE]
+            )
+    rows.sort(key=_order)
     return rows
 
 
@@ -140,11 +241,13 @@ def pending(
         only_kept: Give the rows whose labels were kept instead of the ones to review.
 
     Returns:
-        The rows (:func:`open_rows`), or None when no check was ever run.
+        The rows of the check (:func:`open_rows`) and of the near-duplicate pairs with different classes
+        (:func:`conflict_rows`), or None when no check was ever run and the analysis found no such pair.
     """
     data = label_check_job.saved(project_dir)
     scores = data["scores"]
-    if not scores:
+    conflicts = load_label_conflicts(project_dir)
+    if not scores and not conflicts:
         return None
     annotations = load_annotations_readonly(project_dir)
     given = annotations.images if annotations is not None else {}
@@ -153,7 +256,10 @@ def pending(
         for r in manifest.active()
         if members is None or r.id in members
     }
-    return open_rows(scores, labels, data["kept"], only_kept)
+    pairs = conflict_rows(conflicts, labels, data["kept"], only_kept)
+    if not scores and not pairs:
+        return None
+    return merged(open_rows(scores, labels, data["kept"], only_kept), pairs)
 
 
 def first_level(counts: Mapping[float, int]) -> float:
@@ -199,11 +305,11 @@ def page_of(
         for name in set(row["labels"]):
             classes[name] = classes.get(name, 0) + 1
     of_class = rows if label is None else [r for r in rows if label in r["labels"]]
-    counts = {level: sum(1 for r in of_class if r["score"] >= level) for level in LEVELS}
+    counts = {level: sum(1 for r in of_class if reaches(r, level)) for level in LEVELS}
     floor = first_level(counts) if min_score is None else min_score
-    chosen = [r for r in of_class if r["score"] >= floor]
+    chosen = [r for r in of_class if reaches(r, floor)]
     start = max(0, offset)
-    items = [{**r, "name": names.get(r["id"], r["id"])} for r in chosen[start : start + min(limit, MAX_PAGE)]]
+    items = [_named(r, names) for r in chosen[start : start + min(limit, MAX_PAGE)]]
     return {
         "items": items,
         "total": len(chosen),
@@ -215,3 +321,19 @@ def page_of(
         "acceptable": sum(1 for r in chosen if acceptable(r)),
         "accept_confidence": ACCEPT_CONFIDENCE,
     }
+
+
+def _named(row: Mapping[str, Any], names: Mapping[str, str]) -> dict[str, Any]:
+    """A row of the page with the file name of its image, and of the other image of its pair when it has one.
+
+    Args:
+        row: A row of :func:`open_rows` or :func:`conflict_rows`.
+        names: Image id to its file name.
+
+    Returns:
+        The row with ``name`` (and ``pair_name``).
+    """
+    out = {**row, "name": names.get(row["id"], row["id"])}
+    if row.get("pair"):
+        out["pair_name"] = names.get(row["pair"], row["pair"])
+    return out

@@ -28,6 +28,7 @@ from activelabel.images.curation_record import (
     flagged_duplicates,
     load_duplicate_of,
     load_kept_by_hand,
+    load_label_conflicts,
 )
 from activelabel.images.ingest import ingest_files
 from activelabel.images.manifest import ImageRecord, Manifest
@@ -119,6 +120,8 @@ def test_a_near_duplicate_of_another_class_is_not_suggested_to_leave_out(tmp_pat
     flag_issues(manifest, LIMITS)
     flagged = {i for i in "abc" if "near_duplicate" in manifest.get(i).issues}
     assert len(flagged) == 1 and "b" not in flagged  # the copy of its own class only
+    conflicts = load_label_conflicts(tmp_path)
+    assert list(conflicts) == ["b"] and conflicts["b"] in {"a", "c"}  # the label check lists the pair (#3633)
 
 
 def test_excluded_are_ignored(tmp_path):

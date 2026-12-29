@@ -10,7 +10,7 @@ for (const [name, value] of Object.entries({
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { PAGE_SIZE, labelsText, levelText, pageQuery, scoreCell, scoreText, suggestionCell, suspectsList } = await import('../../../../src/activelabel/web/static/js/cv/curation/label_suspects.js');
+const { PAGE_SIZE, labelsText, levelText, pageQuery, pairNote, scoreCell, scoreText, suggestionCell, suspectsList } = await import('../../../../src/activelabel/web/static/js/cv/curation/label_suspects.js');
 
 setMessages({
   'lcs.title_one': '{n} suspicious label', 'lcs.title_other': '{n} suspicious labels', 'lcs.accept': 'Accept', 'lcs.keep': 'Keep',
@@ -21,6 +21,7 @@ setMessages({
   'lcs.reason_issue': 'Confident learning', 'lcs.reason_issue_help': 'Another class is more likely', 'lcs.reason_missing': 'Missing: {n}', 'lcs.reason_spurious': 'Extra: {n}', 'lcs.accepted_all_one': '{n} replaced', 'lcs.accepted_all_other': '{n} replaced',
   'lcs.kept_toggle_one': 'Kept ({n})', 'lcs.kept_toggle_other': 'Kept ({n})', 'lcs.kept_title_one': '{n} kept label', 'lcs.kept_title_other': '{n} kept labels',
   'lcs.unkeep': 'Back to the list', 'lcs.unkeep_name': 'Put {name} back', 'lcs.unkept': '{name}: back', 'lcs.none': 'Nothing left',
+  'lcs.reason_duplicate': 'Near duplicate', 'lcs.pair': 'Almost the same as {name} · {labels}',
   'lcs.accept_name': 'Accept {label} for {name}', 'lcs.keep_name': 'Keep the label of {name}', 'lcs.open_name': 'Open {name}',
 }, 'en');
 
@@ -253,4 +254,14 @@ test('Keep shows Undo; "Kept (N)" lists the kept labels, each with Back to the l
   assert.match(list.node.querySelector('#h-lcs').textContent, /120 suspicious labels/, 'nothing kept: the suspects again');
   assert.equal(list.node.querySelector('#lcs-kept'), null);
   document.getElementById('toasts').remove();
+});
+
+test('#3633: a near-duplicate pair with another class shows the other image and its class, and no score', () => {
+  const row = { id: 'b', score: null, reasons: ['duplicate'], pair: 'a', pair_name: 'a.jpg', pair_labels: ['cat'] };
+  const cell = scoreCell(row);
+  assert.match(cell.textContent, /^—Near duplicate$/);
+  const note = pairNote(3, row);
+  assert.equal(note.textContent, 'Almost the same as a.jpg · cat');
+  assert.equal(note.querySelector('img').getAttribute('src'), '/api/projects/3/images/a/thumb');
+  assert.equal(pairNote(3, { id: 'x' }), null);
 });

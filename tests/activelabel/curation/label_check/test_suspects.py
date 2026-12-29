@@ -105,3 +105,33 @@ def test_the_list_starts_from_the_lowest_score_that_keeps_one_page():
     assert chosen["min_score"] == 0.0 and chosen["total"] == 1000
     assert suspects.first_level({level: 999 for level in suspects.LEVELS}) == suspects.LEVELS[-1]
     assert suspects.first_level({}) == 0.0
+
+
+def test_a_near_duplicate_pair_with_different_classes_is_listed_until_the_classes_agree():
+    labels = {"a": ["cat"], "b": ["dog"], "c": ["cat"], "d": ["cat"], "e": []}
+    conflicts = {"b": "a", "c": "d", "e": "a"}  # c and d agree now; e has no class
+    rows = suspects.conflict_rows(conflicts, labels, kept=[])
+    assert {r["id"]: (r["suggested"], r["pair"], r["pair_labels"]) for r in rows} == {
+        "b": ("cat", "a", ["cat"]),
+        "a": ("dog", "b", ["dog"]),
+    }
+    assert all(r["score"] is None and r["reasons"] == ["duplicate"] for r in rows)
+    assert [r["id"] for r in suspects.conflict_rows(conflicts, labels, kept=["a"])] == ["b"]
+    assert [r["id"] for r in suspects.conflict_rows(conflicts, labels, kept=["a"], only_kept=True)] == ["a"]
+    assert suspects.conflict_rows({"b": "x"}, labels, kept=[]) == []  # the other image left the project
+
+
+def test_the_pairs_come_first_at_every_level_and_join_the_row_of_the_check():
+    found = suspects.open_rows(
+        {"a": {"mistakenness": 0.9, "suggested": "dog", "confidence": 0.8}, "z": {"mistakenness": 0.7}},
+        {"a": ["cat"], "b": ["dog"], "z": ["cat"]},
+        kept=[],
+    )
+    pairs = suspects.conflict_rows({"b": "a"}, {"a": ["cat"], "b": ["dog"]}, kept=[])
+    rows = suspects.merged(found, pairs)
+    assert [r["id"] for r in rows] == ["b", "a", "z"]
+    assert rows[1]["reasons"] == ["score", "duplicate"] and rows[1]["pair"] == "b" and rows[1]["score"] == 0.9
+    page = suspects.page_of(rows, {"a": "a.jpg", "b": "b.jpg"}, None, 0, 50, 0.95)
+    assert [r["id"] for r in page["items"]] == ["b"] and page["items"][0]["pair_name"] == "a.jpg"
+    assert dict((level, n) for level, n in page["levels"])[0.95] == 1
+    assert not suspects.acceptable(rows[0])  # a pair is decided one by one, never by Accept all

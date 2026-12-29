@@ -152,12 +152,13 @@ function acceptAllButton(s) {
 }
 
 /** The suspicion of a row and, under it, what else put the image under suspicion: confident learning or its objects
- *  (a suspicion under 50% alone would not), each short with its meaning in its title.
- *  @param {{score: number, reasons?: string[], missing?: number, spurious?: number}} row The row.
+ *  (a suspicion under 50% alone would not) or a near-duplicate image with another class (#3633, no score: '—'),
+ *  each short with its meaning in its title.
+ *  @param {{score: number|null, reasons?: string[], missing?: number, spurious?: number}} row The row.
  *  @returns {HTMLElement} The cell. */
 export function scoreCell(row) {
   const other = (row.reasons || []).filter((code) => code !== 'score');
-  return el('span', { class: 'lcs-score' }, scoreText(row.score), ...other.map((code) => el('span', { class: 'lcs-reason muted', title: t(`lcs.reason_${code}_help`) },
+  return el('span', { class: 'lcs-score' }, row.score == null ? '—' : scoreText(row.score), ...other.map((code) => el('span', { class: 'lcs-reason muted', title: t(`lcs.reason_${code}_help`) },
     t(`lcs.reason_${code}`, { n: num(code === 'missing' ? row.missing : row.spurious) }))));
 }
 
@@ -279,12 +280,27 @@ export function suggestionCell(row) {
     : el('span', null, row.suggested, ' ', el('span', { class: 'muted', title: t('lcs.confidence_help') }, scoreText(row.confidence)));
 }
 
+/**
+ * Under the name of an image of a near-duplicate pair with different classes (#3633): the other image, its name
+ * and its classes, so both labels are seen side by side.
+ * @param {number} projectId The project.
+ * @param {{pair?: string, pair_name?: string, pair_labels?: string[]}} row The row.
+ * @returns {HTMLElement|null} The note, or null for a row without a pair.
+ */
+export function pairNote(projectId, row) {
+  if (!row.pair) return null;
+  const name = row.pair_name || row.pair;
+  return el('span', { class: 'lcs-pair muted', title: name },
+    el('img', { src: `/api/projects/${projectId}/images/${row.pair}/thumb`, alt: '', loading: 'lazy', width: '32', height: '32' }),
+    el('span', null, t('lcs.pair', { name, labels: labelsText(row.pair_labels || []) })));
+}
+
 /** The columns of the table. @param {SuspectsList} s The list. */
 function columns(s) {
   return [
     { key: 'image', label: t('lcs.image'), cell: (row) => el('span', { class: 'lcs-image' },
       el('img', { src: `/api/projects/${s.projectId}/images/${row.id}/thumb`, alt: '', loading: 'lazy', width: '64', height: '64' }),
-      el('span', { class: 'lcs-name', title: row.name }, ...breakableName(row.name))) },
+      el('span', { class: 'lcs-name', title: row.name }, ...breakableName(row.name), pairNote(s.projectId, row))) },
     { key: 'labels', label: t('lcs.label'), cell: (row) => labelsText(row.labels) },
     { key: 'suggested', label: t('lcs.suggested'), cell: suggestionCell },
     { key: 'score', label: t('lcs.score'), numeric: true, cell: scoreCell },
