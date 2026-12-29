@@ -234,20 +234,29 @@ function todoLater(a) {
   });
 }
 
-/** The shape layer of a detection project: the boxes on the canvas and the tool column. */
+/**
+ * The shape layer of a detection project: the boxes on the canvas and the tool column.
+ * @param {any} a The state of the screen.
+ */
 function addShapes(a) {
   a.shapes = createShapeEditor({ canvas: a.canvas, classes: a.project.classes, colors: () => a.project.class_colors, onChange: (labels, id) => { if (id) a.session.save(id, labels); drawShapes(a); }, onSelect: (place) => selectBox(a, place), currentClass: () => a.cls ?? a.project.classes[0] ?? null });
   addTools(a);
 }
 
-/** The shape layer of a keypoints project: the poses on the canvas and the tool column. */
+/**
+ * The shape layer of a keypoints project: the poses on the canvas and the tool column.
+ * @param {any} a The state of the screen.
+ */
 function addPoints(a) {
   const { keypoint_names: names = [], keypoint_skeleton: skeleton = [] } = a.project;
   a.shapes = createPointEditor({ canvas: a.canvas, classes: a.project.classes, colors: () => a.project.class_colors, names, skeleton, onChange: (labels, id) => { if (id) a.session.save(id, labels); drawShapes(a); }, onSelect: (place) => selectBox(a, place), currentClass: () => a.cls ?? a.project.classes[0] ?? null });
   addTools(a);
 }
 
-/** The shape layer of a segmentation project: the polygons on the canvas and the tool column. */
+/**
+ * The shape layer of a segmentation project: the polygons on the canvas and the tool column.
+ * @param {any} a The state of the screen.
+ */
 function addPolygons(a) {
   a.canMerge = segModeOf(a.project) !== 'semantic';   // a semantic region is one per class already
   a.shapes = createPolygonEditor({ canvas: a.canvas, classes: a.project.classes, colors: () => a.project.class_colors, semantic: !a.canMerge, onChange: (labels, id) => { if (id) a.session.save(id, labels); drawShapes(a); }, onSelect: (place) => selectBox(a, place), currentClass: () => a.cls ?? a.project.classes[0] ?? null });
@@ -289,7 +298,11 @@ function addTools(a, tools = toolsFor(a.project.task)) {
   a.tools = toolBar({ current: 'select', tools, onPick: (id) => pickTool(a, id), end: [adjust] });
 }
 
-/** The S button while the decoder of Segment by click loads (#3411): busy, with the reason in its title. */
+/**
+ * The S button while the decoder of Segment by click loads (#3411): busy, with the reason in its title.
+ * @param {any} a The state of the screen.
+ * @param {boolean} on Whether the decoder is loading now.
+ */
 function samLoading(a, on) {
   const button = a.tools?.element.querySelector('[data-tool="sam"]');
   if (!button) return;
@@ -298,7 +311,11 @@ function samLoading(a, on) {
   button.title = on ? t('shapes.sam_loading') : `${t('shapes.tool_sam')} (S)`;
 }
 
-/** A tool picked (by a click or its key): the column and the shape layer follow; the Hole tool picked again goes back to Polygon. */
+/**
+ * A tool picked (by a click or its key): the column and the shape layer follow; the Hole tool picked again goes back to Polygon.
+ * @param {any} a The state of the screen.
+ * @param {string} id The tool picked (select, pan, polygon, hole, sam, brush, eraser, box, point...).
+ */
 function pickTool(a, id) {
   a.tool = id === 'hole' && a.tool === 'hole' ? 'polygon' : id;
   id = a.tool;
@@ -310,7 +327,10 @@ function pickTool(a, id) {
   a.keyDraw?.toolChanged();
 }
 
-/** Draws the Shapes tab again: the rows of the shapes of the image now and the one selected. */
+/**
+ * Draws the Shapes tab again: the rows of the shapes of the image now and the one selected.
+ * @param {any} a The state of the screen.
+ */
 function drawShapes(a) {
   if (!a.list) return;
   const item = a.items[a.at];
@@ -329,6 +349,7 @@ function drawShapes(a) {
 /**
  * Marks the image now complete with no objects (Ctrl+Enter, the last button under the image): the empty list is
  * saved, the queue counts it as annotated, and the next image opens when "go to the next image" is on.
+ * @param {any} a The state of the screen.
  */
 function complete(a) {
   const item = a.items[a.at];
@@ -343,14 +364,23 @@ function complete(a) {
   if (a.advance) showEnd(a);
 }
 
-/** A row of the Shapes tab chosen: a shape hidden from the tab comes back, since a selected shape is always on screen. */
+/**
+ * A row of the Shapes tab chosen: a shape hidden from the tab comes back, since a selected shape is always on screen.
+ * @param {any} a The state of the screen.
+ * @param {number} place The place of the shape in the labels of the image.
+ */
 function selectRow(a, place) {
   if (a.hide.isHidden(place)) a.hide.show(place);
   a.shapes.select(place);
   drawShapes(a);
 }
 
-/** The eye of a row pressed (with Shift: only its class is shown); a selected shape that goes out of sight is let go. */
+/**
+ * The eye of a row pressed (with Shift: only its class is shown); a selected shape that goes out of sight is let go.
+ * @param {any} a The state of the screen.
+ * @param {number} place The place of the shape in the labels of the image.
+ * @param {boolean} alone Whether Shift was held: only the class of the row stays shown.
+ */
 function pressEye(a, place, alone) {
   a.hide.eye(place, alone);
   const selected = a.shapes.selected();
@@ -358,7 +388,11 @@ function pressEye(a, place, alone) {
   drawShapes(a);
 }
 
-/** What the Shapes tab shows under the list for the selected shape: its attributes (#1667) and, for a pose whose box was adjusted by hand, "Fit to points" (#3373); null when there is nothing. */
+/**
+ * What the Shapes tab shows under the list for the selected shape: its attributes (#1667) and, for a pose whose box was adjusted by hand, "Fit to points" (#3373); null when there is nothing.
+ * @param {any} a The state of the screen.
+ * @returns {HTMLElement|null} The form of the attributes (with "Fit to points" for a pose), or null when no shape is selected.
+ */
 function selectedAttributes(a) {
   const place = a.shapes.selected();
   const label = place === null ? null : a.shapes.labels()[place];
@@ -370,7 +404,11 @@ function selectedAttributes(a) {
   return el('div', { 'data-key': `${form?.dataset.key ?? ''}|fixed` }, form, fit);   // a pose box adjusted by hand (#3373)
 }
 
-/** A box or pose selected (or let go): its keys follow, its row in the Shapes tab, and the class list shows its class. */
+/**
+ * A box or pose selected (or let go): its keys follow, its row in the Shapes tab, and the class list shows its class.
+ * @param {any} a The state of the screen.
+ * @param {number|null} place The place of the shape selected, or null when none is.
+ */
 function selectBox(a, place) {
   a.follow?.(place);
   drawShapes(a);
@@ -393,13 +431,22 @@ async function mergeNow(a) {
   }
 }
 
-/** Deletes the selected shape: the whole pose or polygon where one point or vertex could be meant (the list, the bar). */
+/**
+ * Deletes the selected shape: the whole pose or polygon where one point or vertex could be meant (the list, the bar).
+ * @param {any} a The state of the screen.
+ */
 function removeSelected(a) {
   if (a.shapes.removePose) a.shapes.removePose();
   else a.shapes.remove();
 }
 
-/** Shows the labels of the image now: its boxes (detection) or its class. */
+/**
+ * Shows the labels of the image now: its boxes (detection) or its class.
+ * @param {any} a The state of the screen.
+ * @param {import('../cv/annotator/annotator_queue.js').QueueItem} item The image whose labels are shown.
+ * @param {any[]} labels The labels of the image, as the server holds them.
+ * @param {boolean} [arrived] Whether the image was just opened (its announcement is said).
+ */
 function showLabels(a, item, labels, arrived = false) {
   a.loaded = item.id;
   if (a.shapes) { a.shapes.show(labels, { key: item.id, size: item.width ? item : null }); drawShapes(a); }
@@ -440,7 +487,10 @@ export async function refreshUnsent(a) {
   }
 }
 
-/** Asks how many images of the queue wait for review and shows it in "Review (N)" (a failed read leaves the count as it was). */
+/**
+ * Asks how many images of the queue wait for review and shows it in "Review (N)" (a failed read leaves the count as it was).
+ * @param {any} a The state of the screen.
+ */
 async function refreshPending(a) {
   const asked = (a.pendingAsked = (a.pendingAsked || 0) + 1);
   try {
@@ -449,7 +499,11 @@ async function refreshPending(a) {
   } catch { /* the chip keeps its count */ }
 }
 
-/** A filter chip pressed: the queue shows those images, the address keeps the filter, and a second press shows all again. */
+/**
+ * A filter chip pressed: the queue shows those images, the address keeps the filter, and a second press shows all again.
+ * @param {any} a The state of the screen.
+ * @param {string} filter The chip pressed (todo, done, all, empty, issues).
+ */
 function setFilter(a, filter) {
   a.filter = filter === a.filter && filter !== 'all' ? 'all' : filter;
   a.slice = NEW_SLICE;   // a chip pressed takes its images again (#3440)
@@ -512,6 +566,7 @@ async function readMapped(a, projectId) {
 /**
  * Draws the status chips, as Continuous Learning: Not annotated · Review · Annotated, then All, No objects and, once
  * the curation checks flagged some image, Problems, each with its count.
+ * @param {any} a The state of the screen.
  */
 function drawChips(a) {
   const { done, empty, issues } = queueCounts(a.items);
@@ -527,7 +582,11 @@ function drawChips(a) {
   a.top.refreshMore();   // "Suggest by neighbors" is off once nothing is left to annotate (#3422)
 }
 
-/** Reads the queue of another task or job and shows it in place (nothing else of the screen is rebuilt). */
+/**
+ * Reads the queue of another task or job and shows it in place (nothing else of the screen is rebuilt).
+ * @param {any} a The state of the screen.
+ * @param {{task: number|null, job: number|null, round?: number|null, ids?: string[]}} scope The queue to show.
+ */
 async function switchScope(a, scope) {
   try {
     const queue = await loadQueue(a.project.id, scope);
@@ -552,14 +611,20 @@ async function switchScope(a, scope) {
   }
 }
 
-/** Suggestions were written on the images of the queue: what was read is stale, so the image now is read again and "Review (N)" counts them. */
+/**
+ * Suggestions were written on the images of the queue: what was read is stale, so the image now is read again and "Review (N)" counts them.
+ * @param {any} a The state of the screen.
+ */
 function suggested(a) {
   a.session.forget();
   refreshPending(a);
   go(a, a.at);
 }
 
-/** Redraws the queue list and the progress. */
+/**
+ * Redraws the queue list and the progress.
+ * @param {any} a The state of the screen.
+ */
 function drawQueue(a) {
   const { done } = progressOf(a.items);
   const total = a.total ?? a.items.length;   // the whole queue, also while its last pages are still being read
@@ -572,7 +637,11 @@ function drawQueue(a) {
   a.picker.setCounts(classCounts(a.items));
 }
 
-/** Shows the image at a place of the queue and reads its labels. */
+/**
+ * Shows the image at a place of the queue and reads its labels.
+ * @param {any} a The state of the screen.
+ * @param {number} at The place of the image in the queue.
+ */
 async function go(a, at) {
   a.at = stepTo(at, 0, a.items.length);
   const item = a.items[a.at];
@@ -598,7 +667,11 @@ async function go(a, at) {
   }
 }
 
-/** Goes to the first, previous, next or last image. */
+/**
+ * Goes to the first, previous, next or last image.
+ * @param {any} a The state of the screen.
+ * @param {'first'|'prev'|'next'|'last'} where Which image to go to.
+ */
 async function goBy(a, where) {
   if (where === 'last') await a.rest;   // the last image of the queue is known once every page is read
   const to = a.filter === 'all' ? placeFor(where, a.at, a.items.length) : rowFor(rows(a), a.at, where);
@@ -606,7 +679,11 @@ async function goBy(a, where) {
   else if (where === 'next') showEnd(a);   // → on the last image of the list says it ended
 }
 
-/** Goes to a place of the queue typed in the floating bar; a place past the pages read so far waits for them. */
+/**
+ * Goes to a place of the queue typed in the floating bar; a place past the pages read so far waits for them.
+ * @param {any} a The state of the screen.
+ * @param {number} at The place typed in the bar (0 for the first).
+ */
 async function goTo(a, at) {
   if (a.filter !== 'all') {   // a place inside the chip pressed
     const to = rows(a)[at] ?? -1;
@@ -618,7 +695,11 @@ async function goTo(a, at) {
   if (to >= 0) go(a, to);
 }
 
-/** Shows the class of the image now in the list. */
+/**
+ * Shows the class of the image now in the list.
+ * @param {any} a The state of the screen.
+ * @param {string|null} name The class of the image now, or null for none.
+ */
 function showClass(a, name) {
   a.picker.setCurrent(name);
   a.float.setSelection(Boolean(name));   // the trash of the bar: only an image with a class has one to remove (#3418)
@@ -641,7 +722,11 @@ function clearClass(a) {
   drawQueue(a);
 }
 
-/** Gives the image now a class (detection: the selected box): saved at once, and on to the next image when the choice is on. */
+/**
+ * Gives the image now a class (detection: the selected box): saved at once, and on to the next image when the choice is on.
+ * @param {any} a The state of the screen.
+ * @param {string} name The class picked.
+ */
 function pick(a, name) {
   const item = a.items[a.at];
   if (!item) return;
@@ -672,13 +757,19 @@ function leftNow(a) {
   return { todo: Math.max(0, (a.total ?? a.items.length) - done - review), review };
 }
 
-/** Says that the list ended, over the image, with the next step (#3410); not while pages of the queue are still being read. */
+/**
+ * Says that the list ended, over the image, with the next step (#3410); not while pages of the queue are still being read.
+ * @param {any} a The state of the screen.
+ */
 function showEnd(a) {
   if (a.items.length < (a.total ?? a.items.length)) return;
   a.end.show(leftNow(a), withMode(location.href, true));
 }
 
-/** The images still not annotated, from the end of the list: the chip "Not annotated" pressed, on its first image. */
+/**
+ * The images still not annotated, from the end of the list: the chip "Not annotated" pressed, on its first image.
+ * @param {any} a The state of the screen.
+ */
 async function showTodo(a) {
   await a.rest;   // a not annotated image may be on a page still being read
   a.filter = 'todo';
@@ -689,7 +780,12 @@ async function showTodo(a) {
   else { a.end.hide(); drawQueue(a); }
 }
 
-/** Keeps what the server saved in the queue (the progress follows it). */
+/**
+ * Keeps what the server saved in the queue (the progress follows it).
+ * @param {any} a The state of the screen.
+ * @param {string} id The image saved.
+ * @param {{labels: any[]}} data What the server answered: the labels it keeps.
+ */
 function onSaved(a, id, data) {
   const item = a.items.find((i) => i.id === id);
   if (item) {
@@ -706,7 +802,12 @@ function onSaved(a, id, data) {
   drawQueue(a);
 }
 
-/** Shows the save state; a conflict shows the notice, a failure marks the image in the queue. */
+/**
+ * Shows the save state; a conflict shows the notice, a failure marks the image in the queue.
+ * @param {any} a The state of the screen.
+ * @param {string} state The save state (saved, saving, failed, conflict...).
+ * @param {string} [id] The image the state is about.
+ */
 function onState(a, state, id) {
   a.top.setSave(state);
   a.notice.hidden = state !== 'conflict';
@@ -715,7 +816,11 @@ function onState(a, state, id) {
   if (state === 'failed' && id) { a.failed.add(id); drawQueue(a); }
 }
 
-/** A conflict: the notice names the image that was refused (the screen may already show the next one) and the queue stops counting it as labeled. */
+/**
+ * A conflict: the notice names the image that was refused (the screen may already show the next one) and the queue stops counting it as labeled.
+ * @param {any} a The state of the screen.
+ * @param {string} id The image the server refused.
+ */
 function showConflict(a, id) {
   const item = a.items.find((i) => i.id === id);
   const text = a.notice.querySelector('.annot-notice-text');
@@ -724,7 +829,11 @@ function showConflict(a, id) {
   drawQueue(a);
 }
 
-/** A conflict: asks whether the labels saved now or the ones of this screen stay (#1668); one question at a time. */
+/**
+ * A conflict: asks whether the labels saved now or the ones of this screen stay (#1668); one question at a time.
+ * @param {any} a The state of the screen.
+ * @param {string} id The image the server refused.
+ */
 async function askConflict(a, id) {
   if (a.asking) return;
   a.asking = true;
@@ -745,13 +854,19 @@ async function askConflict(a, id) {
   }
 }
 
-/** The page goes: the change being made is saved, and the saves are sent so that they finish without the page. */
+/**
+ * The page goes: the change being made is saved, and the saves are sent so that they finish without the page.
+ * @param {any} a The state of the screen.
+ */
 function leave(a) {
   a.session.leave();
   a.shapes?.flush();
 }
 
-/** Keeps the labels saved now after a conflict: reads the image again, shows it and its labels as they are. */
+/**
+ * Keeps the labels saved now after a conflict: reads the image again, shows it and its labels as they are.
+ * @param {any} a The state of the screen.
+ */
 async function reload(a) {
   const conflictId = a.conflictId;
   try {

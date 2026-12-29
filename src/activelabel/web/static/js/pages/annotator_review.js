@@ -228,6 +228,7 @@ const choiceOf = (a) => ({ model: a.model, label: a.label });
 /**
  * Tells the bar how many predictions are at or above the threshold and how many are under it.
  * @param {any} a The state of the screen.
+ * @returns {void}
  */
 const showCounts = (a) => a.bar.setCounts(aboveCount(a.scores, choiceOf(a), a.threshold), belowCount(a.scores, choiceOf(a), a.threshold));
 
