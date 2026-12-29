@@ -81,7 +81,7 @@ function build(root, project, review, scope, back) {
   const scores = scoreTable(review.scores);
   const a = /** @type {any} */ ({ project, items: review.items, total: review.total, scores, loads: 0, scope: { task: scope.task, job: scope.job, round: scope.round, ids: scope.ids }, at: 0, filter: 'todo', model: '', label: '', threshold: kept ?? startThreshold(review.suggested, '', review.models, scores), kept: kept !== null, suggested: review.suggested ?? {}, origins: review.origins ?? {}, models: review.models, hideLow: readItem(`${HIDE_LOW_KEY}:${project.id}`) !== 'off', selected: null, labels: [], failed: new Set(), changing: false });
   a.session = makeSession(a);
-  a.canvas = createLabelCanvas({ onZoom: (zoom) => { a.float.setZoom(zoom); a.shapes?.setZoom(zoom); } });
+  a.canvas = createLabelCanvas({ onZoom: (zoom, max) => { a.float.setZoom(zoom, max); a.shapes?.setZoom(zoom); } });
   const editor = { canvas: a.canvas, classes: project.classes, colors: () => project.class_colors, onChange: (/** @type {any[]} */ labels, /** @type {string|null} */ id) => edit(a, labels, id), onSelect: (/** @type {number|null} */ place) => selectFromCanvas(a, place), look: (/** @type {any} */ lb) => reviewLook(lb, a.threshold) };
   a.shapes = editorOf(project, editor);
   a.picker = createClassPicker({ classes: project.classes, colors: project.class_colors, recent: readRecent(String(project.id)), dark: true, onPick: (name) => changeTo(a, name), onEscape: () => setChanging(a, false) });

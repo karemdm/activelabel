@@ -574,7 +574,7 @@ export function createPointEditor({ canvas, classes, colors = () => ({}), names 
     setClass: (name) => setClass(s, name),
     setEditable: (on) => setEditable(s, on),
     editable: () => s.editable,
-    setZoom: (zoom) => { canvas.element.style.setProperty('--shape-zoom', String(zoom || 1)); },
+    setZoom: () => {},   // the points keep their size on screen at any zoom (#3562)
     flush: () => flush(s),
     labels: () => s.labels,
     replace: (labels) => { if (!s.editable) return false; flush(s); change(s, labels); render(s); return true; },

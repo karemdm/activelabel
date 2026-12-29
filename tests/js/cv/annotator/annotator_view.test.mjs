@@ -151,7 +151,7 @@ test('area8 r2: at fit, zoom out and Fit are off and the zoom reads 1×; at the 
   assert.equal(button('annotator.zoom_out').disabled, true);
   assert.equal(button('annotator.fit_named').disabled, true);
   assert.equal(button('annotator.zoom_in').disabled, false);
-  bar.setZoom(12);
+  bar.setZoom(12, 12);
   assert.equal(button('annotator.zoom_out').disabled, false);
   assert.equal(button('annotator.fit_named').disabled, false);
   assert.equal(button('annotator.zoom_in').disabled, true);

@@ -96,7 +96,7 @@ test('#1418: the wheel zooms towards the pointer, tells the caller and stops the
   assert.equal(event.defaultPrevented, true);
   assert.ok(canvas.zoom() > 1);
   assert.ok(zooms.at(-1) > 1);
-  assert.match(canvas.element.querySelector('.canvas-stage').style.transform, /scale\(/);
+  assert.doesNotMatch(canvas.element.querySelector('.canvas-stage').style.transform, /scale\(/, 'the stage is moved, never scaled (#3562)');
   assert.equal(canvas.element.classList.contains('is-zoomed'), true);
   wheel(canvas, 100000);
   assert.equal(canvas.zoom(), 1);
@@ -230,4 +230,15 @@ test('#3515: the stage is a moving layer only while it zooms, then still, so it 
   await new Promise((resolve) => setTimeout(resolve, 200));
   assert.equal(stage.classList.contains('is-moving'), false);
   canvas.element.remove();
+});
+
+test('#3562: zoomed in, the frame is laid out at its size on the screen, so a shape is never rounded before the zoom', () => {
+  const canvas = make();
+  canvas.show(IMAGE);
+  const frame = canvas.element.querySelector('.canvas-frame');
+  const fitted = parseFloat(frame.style.inlineSize);
+  canvas.zoomBy(1);
+  assert.ok(canvas.zoom() > 1);
+  assert.ok(Math.abs(parseFloat(frame.style.inlineSize) - fitted * canvas.zoom()) < 1e-6);
+  assert.ok(Math.abs(parseFloat(frame.style.insetInlineStart) - 200 * canvas.zoom()) < 1e-6);
 });

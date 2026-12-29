@@ -4,10 +4,10 @@
    thumbnail shows at once and the original replaces it when it has loaded; until one of them is drawn the shapes wait
    and a spinner turns (#3167). The image sits in a stack of layers that
    share one frame (the rectangle the fitted image covers): `image`, `labels`, `suggestions`, `errors`, `heatmap` and
-   `handles`, bottom to top. Zoom and pan move the stage, so every layer moves together and a tool draws in image
+   `handles`, bottom to top. Zoom sizes the frame and pan moves the stage, so every layer follows together and a tool draws in image
    coordinates, never into the picture. The numbers come from canvas_view.js; this file places them. */
 import { el } from '../../shell/dom.js';
-import { BUTTON_STEP, DOUBLE_CLICK_ZOOM, clampView, fitFrame, panView, pinchOf, pinchView, wheelFactor, zoomAround } from './canvas_view.js';
+import { BUTTON_STEP, DOUBLE_CLICK_ZOOM, clampView, clampZoom, fitFrame, maxZoom, panView, pinchOf, pinchView, wheelFactor, zoomAround } from './canvas_view.js';
 
 /** The layers of the stack, bottom to top. */
 export const LAYERS = ['image', 'labels', 'suggestions', 'errors', 'heatmap', 'handles'];
@@ -17,7 +17,7 @@ const SHARP_MS = 160;
 
 /**
  * Makes the state of a canvas and its elements.
- * @param {(zoom: number) => void} onZoom Called with the zoom whenever it changes.
+ * @param {(zoom: number, max: number) => void} onZoom Called with the zoom and the highest zoom whenever it changes.
  * @param {() => void} onFail Called when the original could not be read.
  * @returns {object} The state: the elements, the view `{zoom, x, y}`, the fingers on the screen and the gesture.
  */
@@ -43,15 +43,17 @@ function panel(s) {
 }
 
 /**
- * Puts the frame over the rectangle that the fitted image covers (the whole panel until the size is known).
+ * Puts the frame over the rectangle that the image covers at the current zoom (the fitted rectangle, or the whole panel
+ * until the size is known, times the zoom). The frame is laid out at its size on the screen instead of being scaled:
+ * a scaled frame rounds every shape to a whole pixel before the zoom, so at 60x a box was drawn 30 px away from its
+ * handles and with a border 50 px wide (#3562).
  * @param {object} s The state.
  */
 function placeFrame(s) {
-  const spot = fitFrame(panel(s), s.size);
-  const css = spot
-    ? { inset: 'auto', insetInlineStart: `${spot.left}px`, insetBlockStart: `${spot.top}px`, inlineSize: `${spot.width}px`, blockSize: `${spot.height}px` }
-    : { inset: '0', insetInlineStart: '', insetBlockStart: '', inlineSize: '', blockSize: '' };
-  Object.assign(s.frame.style, css);
+  const box = panel(s);
+  const spot = fitFrame(box, s.size) ?? { left: 0, top: 0, ...box };
+  const zoom = s.view.zoom;
+  Object.assign(s.frame.style, { inset: 'auto', insetInlineStart: `${spot.left * zoom}px`, insetBlockStart: `${spot.top * zoom}px`, inlineSize: `${spot.width * zoom}px`, blockSize: `${spot.height * zoom}px` });
 }
 
 /**
@@ -59,13 +61,14 @@ function placeFrame(s) {
  * @param {object} s The state.
  */
 function apply(s) {
+  const top = maxZoom(panel(s), s.size);   // one pixel of the image takes at most MAX_PIXEL of the screen (#3562)
+  s.view = clampView(panel(s), { ...s.view, zoom: clampZoom(s.view.zoom, top) });
   placeFrame(s);
-  s.view = clampView(panel(s), s.view);
-  const transform = `translate(${s.view.x}px, ${s.view.y}px) scale(${s.view.zoom})`;
+  const transform = `translate(${s.view.x}px, ${s.view.y}px)`;
   if (transform !== s.stage.style.transform) moving(s);
   s.stage.style.transform = transform;
   s.element.classList.toggle('is-zoomed', s.view.zoom > 1);
-  s.onZoom(s.view.zoom);
+  s.onZoom(s.view.zoom, top);
 }
 
 /**
@@ -96,7 +99,7 @@ function fit(s) {
  * @param {{x: number, y: number}} [at] The point (default: the center).
  */
 function zoomAt(s, factor, at) {
-  s.view = zoomAround(panel(s), s.view, factor, at?.x, at?.y);
+  s.view = zoomAround(panel(s), s.view, factor, at?.x, at?.y, maxZoom(panel(s), s.size));
   apply(s);
 }
 
@@ -185,7 +188,7 @@ function onPointerMove(s, event) {
   s.pointers.set(event.pointerId, local(s, event));
   if (gesture?.kind === 'pinch' && s.pointers.size === 2) {
     const [a, b] = [...s.pointers.values()];
-    s.view = pinchView(panel(s), s.view, gesture, pinchOf(a, b));
+    s.view = pinchView(panel(s), s.view, gesture, pinchOf(a, b), maxZoom(panel(s), s.size));
     apply(s);
   } else if (gesture?.kind === 'drag' && s.view.zoom > 1) {
     s.view = panView(panel(s), s.view, gesture, { dx: event.clientX - gesture.startX, dy: event.clientY - gesture.startY });
@@ -282,8 +285,8 @@ function clear(s) {
 
 /**
  * Makes the canvas.
- * @param {{onZoom?: (zoom: number) => void, onFail?: () => void}} [options] `onZoom` gets the zoom (1 is "fit")
- *   whenever it changes; `onFail` is called when the original could not be read.
+ * @param {{onZoom?: (zoom: number, max: number) => void, onFail?: () => void}} [options] `onZoom` gets the zoom (1
+ *   is "fit") and the highest zoom of the image (#3562) whenever it changes; `onFail` is called when the original could not be read.
  * @returns {{element: HTMLElement, show: Function, clear: Function, preload: Function, zoomBy: Function, fit: Function,
  *   zoom: () => number, layer: (name: string) => HTMLElement|undefined, setPan: (on: boolean) => void,
  *   setPanTool: (on: boolean) => void}} The canvas (`setPan`: while Space is held, a press drags the image instead of

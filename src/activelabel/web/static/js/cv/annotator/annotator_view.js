@@ -12,7 +12,6 @@ import { oneKeySwitch } from '../../shell/hotkeys_switch.js';
 import { progressBar } from '../../shell/widgets.js';
 import { FILTERS, isLabelled } from './annotator_queue.js';
 import { scopeControl } from './annotator_scope.js';
-import { MAX_ZOOM } from './canvas_view.js';
 
 /**
  * A button with an icon or a text, and its name as aria-label and title.
@@ -274,7 +273,7 @@ const labelDot = (item) => (isLabelled(item) ? ['is-done', 'annotator.row_done']
  *   queue button goes on top as in Continuous Learning, leaving the row its room; `edit`: copy and delete the
  *   selected shape, no such buttons without it; `whole`: what delete takes whole (`pose` or `polygon`), not one point or vertex; `merge`: merge
  *   the polygons selected, #3337; `clear`: in classification, the trash that takes the class off the image, #3418).
- * @returns {{element: HTMLElement, full: HTMLElement, setPosition: (at: number, total: number) => void, setZoom: (zoom: number) => void,
+ * @returns {{element: HTMLElement, full: HTMLElement, setPosition: (at: number, total: number) => void, setZoom: (zoom: number, max?: number) => void,
  *   setUndo: (canUndo: boolean, canRedo: boolean) => void, setQueueOpen: (open: boolean) => void,
  *   setSelection: (on: boolean) => void, setMerge: (on: boolean) => void}} The bar, its full screen button (wired by
  *   fullscreen.js) and its updates (`setSelection`: whether a shape is selected and can change, for copy and delete, or
@@ -292,11 +291,11 @@ export function floatBar(o) {
   const zoomOut = tool('icon-btn small annot-zoom-out', t('annotator.zoom_out'), () => o.zoom(-1), '−');
   const zoomIn = tool('icon-btn small annot-zoom-in', t('annotator.zoom_in'), () => o.zoom(1), '+');
   const fit = el('button', { type: 'button', class: 'icon-btn small annot-fit', 'aria-label': t('annotator.fit_named'), title: t('annotator.fit_named'), onclick: o.fit }, icon('fit', 16));   // an icon, as in Continuous Learning: the row keeps room for the main action
-  const setZoom = (/** @type {number} */ value) => {
+  const setZoom = (/** @type {number} */ value, max = Infinity) => {
     zoom.textContent = `${nf1.format(value)}×`;   // times the fitted size, as in Continuous Learning ("100%" read as the image's own pixels)
     zoomOut.disabled = value <= 1;
     fit.disabled = value <= 1;
-    zoomIn.disabled = value >= MAX_ZOOM;
+    zoomIn.disabled = value >= max - 1e-9;   // the highest zoom of this image (#3562)
   };
   setZoom(1);
   const undo = tool('icon-btn small annot-undo', t('annotator.undo'), o.undo, icon('undo'));

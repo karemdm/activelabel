@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 const {
-  MAX_ZOOM, clampZoom, fitFrame, clampView, zoomAround, wheelFactor, pinchOf, pinchView, panView,
+  MAX_PIXEL, MAX_ZOOM, clampZoom, maxZoom, fitFrame, clampView, zoomAround, wheelFactor, pinchOf, pinchView, panView,
 } = await import('../../../../src/activelabel/web/static/js/cv/annotator/canvas_view.js');
 
 const BOX = { width: 800, height: 600 };
@@ -57,4 +57,18 @@ test('#1418: panning moves the view by the drag and stops at the edges', () => {
   const view = { zoom: 2, x: -100, y: -100 };
   assert.deepEqual(panView(BOX, view, { x: -100, y: -100 }, { dx: 30, dy: -20 }), { zoom: 2, x: -70, y: -120 });
   assert.deepEqual(panView(BOX, view, { x: -100, y: -100 }, { dx: 900, dy: -900 }), { zoom: 2, x: 0, y: -600 });
+});
+
+test('#3562: the highest zoom lets one image pixel take MAX_PIXEL screen pixels, whatever the size of the image', () => {
+  const box = { width: 669, height: 600 };
+  const big = { width: 5120, height: 3840 };
+  const top = maxZoom(box, big);
+  const fitted = fitFrame(box, big).width / big.width;
+  assert.ok(Math.abs(top * fitted - MAX_PIXEL) < 1e-9, 'at the highest zoom 1 image px = 8 screen px');
+  assert.ok(top > MAX_ZOOM, 'a 5120 px image goes further than the old 12x');
+  assert.equal(maxZoom(box, { width: 40, height: 30 }), 1, 'a tiny image already shown larger than 8x stays at fit');
+  assert.equal(maxZoom(box, null), MAX_ZOOM, 'no size yet: the fixed limit');
+  assert.equal(clampZoom(100, top), top);
+  assert.equal(zoomAround(box, { zoom: 1, x: 0, y: 0 }, 1000, undefined, undefined, top).zoom, top);
+  assert.equal(pinchView(box, { zoom: 1, x: 0, y: 0 }, { distance: 1, zoom: 1 }, { distance: 1000, x: 10, y: 10 }, top).zoom, top);
 });
