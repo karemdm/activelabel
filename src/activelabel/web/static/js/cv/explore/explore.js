@@ -158,6 +158,7 @@ function buildBlocks(state) {
   state.txt = textSearchBlock({
     ...state.page, changed: () => after(state),
     recompute: async (button) => { await state.sim.compute(button, TEXT_MODEL); state.txt.load(); },   // the block reads again: it shows the map being made, not the old message
+    isOpen: () => !!state.sections && state.sections.current() === 'search',   // its last result goes to the grid only there (#3642)
     onFilter: (q) => {
       state.textFilter = q;
       if (q) { state.similar = null; drawSimilar(state); }
@@ -202,7 +203,7 @@ function buildPanel(state) {
   clearOnEscape({ node: state.node, grid: state.grid, map: state.sim });   // Esc: the drawing first, then the selection (#1334)
   state.sections = state.page.tabsView('explore', t('explore.sections'), [
     { id: 'map', label: t('explore.tab.map'), nodes: [state.sim.node, state.pairs.node], onShow: () => { state.scopeRow.picker(false); syncBrowse(state); } },   // the bar of the map has the select (#1741)
-    { id: 'search', label: t('explore.tab.search'), nodes: [state.txt.node], onShow: () => { state.scopeRow.picker(true); syncBrowse(state); } },
+    { id: 'search', label: t('explore.tab.search'), nodes: [state.txt.node], onShow: () => { state.scopeRow.picker(true); state.txt.showLast(); syncBrowse(state); } },
     { id: 'similar', label: t('explore.tab.similar'), nodes: [state.similarBand.node], onShow: () => { state.similarBand.show(); state.scopeRow.picker(true); syncBrowse(state); } },   // its thumbnails only once open
     { id: 'uniqueness', label: t('explore.tab.uniqueness'), nodes: [state.uniq.node, state.uniq.controls, state.videoClips.node], onShow: () => { state.scopeRow.picker(true); syncBrowse(state); } },   // the sorting and filter by uniqueness only here (#1741)
   ], 'map');

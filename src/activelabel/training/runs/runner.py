@@ -294,10 +294,21 @@ class TrainingRunner(Recovery, ChildRuns, ModelExports, Predictions):
         """
         spec_file = tmp / RUN_SPEC_FILE
         spec_file.write_text(json.dumps(spec), encoding="utf-8")
-        script = self._scripts("classification").parent / f"{name}.py"
+        script = self.worker_script(name)
         cmd = [str(self.environment.python()), str(script), str(spec_file)]
         log_file.parent.mkdir(parents=True, exist_ok=True)
         return self._run_export(project_id, 0, name, cmd, tmp, log_file, progress, on_event, name)
+
+    def worker_script(self, name: str) -> Path:
+        """The file of a worker script of ``training/workers``.
+
+        Args:
+            name: file name of the worker without ``.py``.
+
+        Returns:
+            Its path (beside the training scripts).
+        """
+        return self._scripts("classification").parent / f"{name}.py"
 
     def has_active(self, project_id: int) -> bool:
         """Whether a job of the project is queued or running.

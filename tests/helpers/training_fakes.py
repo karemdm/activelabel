@@ -108,14 +108,38 @@ FAKE_EMBED = textwrap.dedent(
 )
 
 # the text worker (workers/embed_text.py) without torch (#624): each text is a 4-D one-hot vector on the index
-# of its first digit 0-3 (0 without one), scale 10, bias 0; a text with "fail" reports an error, "slow" waits
+# of its first digit 0-3 (0 without one), scale 10, bias 0; a text with "fail" reports an error, "slow" waits.
+# With "serve" in the spec it is the warm worker (#3642): it notes its start in served.txt beside it and
+# refuses "fail" and "slow" texts, so the job runs it once for them
 FAKE_EMBED_TEXT = textwrap.dedent(
     """
     import json, re, sys, time
     from pathlib import Path
     import numpy as np
 
+    def one_hot(texts):
+        rows = np.zeros((len(texts), 4), dtype=np.float32)
+        for k, text in enumerate(texts):
+            digit = re.search(r"[0-3]", text)
+            rows[k, int(digit.group()) if digit else 0] = 1.0
+        return rows
+
     spec = json.loads(Path(sys.argv[1]).read_text())
+    if spec.get("serve"):  # the warm worker: each start is noted beside the script
+        with open(Path(__file__).with_name("served.txt"), "a") as note:
+            note.write(spec["backbone"] + "\\n")
+        print(json.dumps({"event": "ready"}), flush=True)
+        for line in sys.stdin:
+            request = json.loads(line)
+            if request.get("op") == "stop":
+                break
+            texts = request["texts"]
+            if any("fail" in t or "slow" in t for t in texts):  # the job runs the worker once instead
+                reply = {"error": "encode_failed", "message": "boom"}
+            else:
+                reply = {"vectors": one_hot(texts).tolist(), "scale": 10.0, "bias": 0.0}
+            print(json.dumps({"event": "reply", "id": request.get("id"), **reply}), flush=True)
+        sys.exit(0)
     texts = spec["texts"]
     if any("fail" in t for t in texts):
         print(json.dumps({"event": "error", "message": "boom"}), flush=True)
@@ -123,10 +147,7 @@ FAKE_EMBED_TEXT = textwrap.dedent(
     if any("slow" in t for t in texts):
         print(json.dumps({"event": "progress", "step": 0, "steps": 2}), flush=True)
         time.sleep(60)
-    rows = np.zeros((len(texts), 4), dtype=np.float32)
-    for k, text in enumerate(texts):
-        digit = re.search(r"[0-3]", text)
-        rows[k, int(digit.group()) if digit else 0] = 1.0
+    rows = one_hot(texts)
     out = Path(spec["output"])
     out.mkdir(parents=True, exist_ok=True)
     np.save(out / "texts.npy", rows)

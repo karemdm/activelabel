@@ -22,6 +22,7 @@ from activelabel import __version__
 from activelabel.annotations import cleanup_staging
 from activelabel.core import server_log
 from activelabel.core.config import Settings
+from activelabel.curation.text_search.warm import TEXT_HELPERS
 from activelabel.exporting.version import clear_exports
 from activelabel.fiftyone_bridge import database as fiftyone_database
 from activelabel.training.inference.sam_helper import HELPERS
@@ -214,6 +215,7 @@ async def _running(state: AppState) -> AsyncIterator[None]:
     await asyncio.to_thread(pages.warm_up)  # hashing the static files takes seconds: not in the first request
     yield
     HELPERS.close()  # the warm workers of click-to-segment
+    TEXT_HELPERS.close()  # and of the texts of the text search
     state.jobs.shutdown()
     state.runner.shutdown()
     fiftyone_database.close()  # the mongod this server started ends with it
