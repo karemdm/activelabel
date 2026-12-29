@@ -218,3 +218,16 @@ test('#3336: a press on the image takes the focus from the tool button clicked l
   assert.equal(document.activeElement, shape);
   tool.remove();
 });
+
+test('#3515: the stage is a moving layer only while it zooms, then still, so it is drawn sharp at its zoom', async () => {
+  const canvas = make({ onZoom: () => {} });
+  canvas.show(IMAGE);
+  const stage = canvas.element.querySelector('.canvas-stage');
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  assert.equal(stage.classList.contains('is-moving'), false);
+  canvas.zoomBy(1);
+  assert.equal(stage.classList.contains('is-moving'), true);
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  assert.equal(stage.classList.contains('is-moving'), false);
+  canvas.element.remove();
+});

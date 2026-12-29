@@ -12,6 +12,9 @@ import { BUTTON_STEP, DOUBLE_CLICK_ZOOM, clampView, fitFrame, panView, pinchOf, 
 /** The layers of the stack, bottom to top. */
 export const LAYERS = ['image', 'labels', 'suggestions', 'errors', 'heatmap', 'handles'];
 
+/** How long after the last zoom or pan step the stage is drawn again, sharp, at its zoom (#3515). */
+const SHARP_MS = 160;
+
 /**
  * Makes the state of a canvas and its elements.
  * @param {(zoom: number) => void} onZoom Called with the zoom whenever it changes.
@@ -58,9 +61,23 @@ function placeFrame(s) {
 function apply(s) {
   placeFrame(s);
   s.view = clampView(panel(s), s.view);
-  s.stage.style.transform = `translate(${s.view.x}px, ${s.view.y}px) scale(${s.view.zoom})`;
+  const transform = `translate(${s.view.x}px, ${s.view.y}px) scale(${s.view.zoom})`;
+  if (transform !== s.stage.style.transform) moving(s);
+  s.stage.style.transform = transform;
   s.element.classList.toggle('is-zoomed', s.view.zoom > 1);
   s.onZoom(s.view.zoom);
+}
+
+/**
+ * Makes the stage a moving layer while the zoom or the position changes, and a still one a moment after: a moving
+ * layer keeps the pixels it was drawn with and only scales them (smooth, but blurred when zoomed in), so the still
+ * stage is drawn again at its zoom, as in Continuous Learning (#3515).
+ * @param {object} s The state.
+ */
+function moving(s) {
+  s.stage.classList.add('is-moving');
+  clearTimeout(s.sharpen);
+  s.sharpen = setTimeout(() => s.stage.classList.remove('is-moving'), SHARP_MS);
 }
 
 /**
