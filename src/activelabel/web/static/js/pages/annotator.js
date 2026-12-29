@@ -126,10 +126,11 @@ export function scopeName(scope) {
  * @param {string} text The message.
  * @param {string} back Where the button goes.
  * @param {string} [go] The button's name ("Back" by default).
+ * @param {HTMLElement[]} [next] Other ways forward, before the button.
  */
-export function message(root, text, back, go = t('annotator.back')) {
+export function message(root, text, back, go = t('annotator.back'), next = []) {
   root.removeAttribute('aria-busy');
-  fill(root, el('section', { class: 'annot-message' }, el('h1', { class: 'sr-only' }, t('annotator.title')), emptyState('info', { text, card: true }, el('a', { class: 'btn primary', href: back }, go))));   // in the page of the shell (its <main>): one heading
+  fill(root, el('section', { class: 'annot-message' }, el('h1', { class: 'sr-only' }, t('annotator.title')), emptyState('info', { text, card: true }, ...next, el('a', { class: 'btn primary', href: back }, go))));   // in the page of the shell (its <main>): one heading
 }
 
 /**
