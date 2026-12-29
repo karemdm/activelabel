@@ -1,4 +1,4 @@
-"""Grad-CAM maps of a saved classification model, as a job of the global queue (#959).
+"""Grad-CAM maps of a saved classification model, as a job of the global queue, CPU lane (#959).
 
 The person picks a model, a part of its dataset version (validation or test) and which of its images: the
 first ones, only those the model gets wrong, or images named one by one. At most ``count`` images with a
@@ -27,6 +27,7 @@ from activelabel.core.storage import RUN_CONFIG_FILE, now
 from activelabel.datasets.store import DatasetNotFound, DatasetStore
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, failure_fields
+from activelabel.jobs.scheduler import CPU
 from activelabel.jobs.state_store import StateStore
 from activelabel.jobs.tool_job import ToolJob, cancel_tool, tell_message, tool_state
 from activelabel.labels.model import load_annotations
@@ -307,6 +308,7 @@ def start(
         KIND,
         partial(run, runner, project, project_dir),
         {"model": model},
+        device=CPU,  # the worker computes on the CPU: in a GPU lane it would wait for the trainings there
         on_cancel=partial(cancel, runner, project.id, project_dir),
     )
     return lifecycle(project_dir).start(

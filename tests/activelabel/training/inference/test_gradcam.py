@@ -30,10 +30,22 @@ def finished(project_dir):
 
 
 def block(runner):
-    """Occupy the lane until the returned gate gets an item."""
+    """Occupy the CPU lane (the maps' own) until the returned gate gets an item."""
     gate: list[bool] = []
-    runner.enqueue_tool(1, "block", lambda progress: wait_for(lambda: progress.check() or gate, 30))
+    runner.enqueue_tool(
+        1, "block", lambda progress: wait_for(lambda: progress.check() or gate, 30), device="cpu"
+    )
     return gate
+
+
+def test_maps_wait_in_the_cpu_lane_on_a_computer_with_a_gpu(project):
+    """The worker computes on the CPU: in the lane of the GPU the maps waited for every training there."""
+    client, state, runner, project_dir = project
+    runner._gpus = (1, False)  # an NVIDIA GPU: ``auto`` is the lane cuda:0
+    queued = gradcam.start(runner, state.project(1), project_dir, 1, "val", 2)
+    assert runner.tool_job(queued["job"]).device == "cpu"
+    wait_for(finished(project_dir))
+    assert gradcam.state_of(runner, project_dir)["status"] == "done"
 
 
 def test_maps_are_drawn_for_the_first_images_of_a_part(project):
