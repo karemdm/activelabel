@@ -302,13 +302,23 @@ test('#3422: the one action of "⋯" shows whether it is on and why, again on re
   let off = false;
   const bar = v.topBar({ ...base, menu: () => [{ label: 'Suggest', reason: off ? 'Nothing left' : 'Hint', disabled: off, onclick: () => {} }] });
   const button = bar.element.querySelector('.annot-more');
-  assert.equal(button.disabled, false);
+  assert.equal(button.getAttribute('aria-disabled'), 'false');
   assert.equal(button.title, 'Hint');
   off = true;
   bar.refreshMore();
-  assert.equal(button.disabled, true);
+  assert.equal(button.getAttribute('aria-disabled'), 'true');
+  assert.equal(button.disabled, false, '#3697: it stays focusable, so its hint shows on hover and focus');
   assert.equal(button.title, 'Nothing left');
+  assert.equal(button.getAttribute('aria-label'), 'Suggest. Nothing left', 'a screen reader hears why');
   assert.equal(button.textContent, 'Suggest');
+});
+
+test('#3697: the one action of "⋯" does nothing while it is off', () => {
+  const base = { compare: '/c', project: 'Cats', scope: { task: null, job: null }, scopeName: () => 'All', onScope: () => {}, onHelp: () => {}, onRetry: () => {} };
+  let clicked = 0;
+  const bar = v.topBar({ ...base, menu: () => [{ label: 'Suggest', reason: 'Nothing left', disabled: true, onclick: () => { clicked += 1; } }] });
+  bar.element.querySelector('.annot-more').click();
+  assert.equal(clicked, 0);
 });
 
 test('#2058: the shortcuts dialog has the switch of the one-key shortcuts and it changes the page keys', () => {

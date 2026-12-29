@@ -42,22 +42,26 @@ function moreControl(menu) {
   const items = menu?.() ?? [];
   if (items.length === 0) return null;
   if (items.length > 1) return menuButton('more', t('annotator.more'), menu, 'annot-more');
-  return el('button', { type: 'button', class: 'btn small annot-more', onclick: () => menu?.()[0]?.onclick() });
+  return el('button', { type: 'button', class: 'btn small annot-more', onclick: (/** @type {Event} */ e) => {
+    if (/** @type {HTMLElement} */ (e.currentTarget).getAttribute('aria-disabled') !== 'true') menu?.()[0]?.onclick();
+  } });
 }
 
 /**
- * Shows the one action of the "⋯" control as it is now: its label, whether it is on and why not (#3422). A menu reads
- * its items when it opens and needs nothing.
+ * Shows the one action of the "⋯" control as it is now: its label, whether it is on and why not (#3422). Off, it stays
+ * focusable with `aria-disabled` and says why in its hint and its name, as in Continuous Learning (#3697: a disabled
+ * button shows no hint). A menu reads its items when it opens and needs nothing.
  * @param {HTMLElement|null} more The control.
  * @param {(() => {label: string, reason?: string, disabled?: boolean, onclick: () => void}[])|undefined} menu The items.
  */
 function drawMore(more, menu) {
   const only = menu?.()[0];
   if (more?.tagName !== 'BUTTON' || !only) return;   // a menu is a wrapper that reads its items when it opens
-  const button = /** @type {HTMLButtonElement} */ (more);
-  button.textContent = only.label;
-  button.disabled = Boolean(only.disabled);
-  button.title = only.reason || '';
+  more.textContent = only.label;
+  more.setAttribute('aria-disabled', String(Boolean(only.disabled)));
+  more.title = only.reason || '';
+  if (only.disabled && only.reason) more.setAttribute('aria-label', `${only.label}. ${only.reason}`);
+  else more.removeAttribute('aria-label');
 }
 
 /**
