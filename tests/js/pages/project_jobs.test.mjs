@@ -10,7 +10,7 @@ for (const [name, value] of Object.entries({
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { createActivities } = await import('../../../src/activelabel/web/static/js/pages/project_jobs.js');
+const { closeOldNews, createActivities } = await import('../../../src/activelabel/web/static/js/pages/project_jobs.js');
 const { QUEUE_ROWS } = await import('../../../src/activelabel/web/static/js/shell/queue_indicator.js');
 
 setMessages({
@@ -415,4 +415,16 @@ test('#3402: the open card of a finished job goes by itself, the one of a failur
     assert.equal(failed.jobsBox.hidden, false, 'a failure stays until it is closed');
     failed.jobsBox.remove();
   } finally { mock.timers.reset(); }
+});
+
+test('#3645: a job that ended long before the page opened is closed; a recent one and a failure stay', () => {
+  const now = Date.parse('2026-12-29T15:00:00+00:00');
+  const fm = { jobsKey: 'jobs-3645', jobsPrefs: { min: false, closed: new Set() } };
+  closeOldNews(fm, [
+    { id: 'old', status: 'done', finished: '2026-12-29T14:00:00+00:00' },
+    { id: 'recent', status: 'done', finished: '2026-12-29T14:59:55+00:00' },
+    { id: 'failed', status: 'failed', finished: '2026-12-29T14:00:00+00:00' },
+  ], now);
+  assert.deepEqual([...fm.jobsPrefs.closed], ['old']);
+  assert.deepEqual(JSON.parse(localStorage.getItem('jobs-3645')).closed, ['old'], 'the choice is kept in this browser');
 });

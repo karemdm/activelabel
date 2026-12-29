@@ -323,6 +323,19 @@ async function cancelJob(fm, job) {
   } catch (err) { toastError(err); }
 }
 /**
+ * A job that ended long before this page opened is old news: its notice in the strip is closed, so it does not come
+ * back at every load (#3645). A failure stays until it is dismissed, as before (#3402).
+ * @param {any} fm The state of the activity strip.
+ * @param {{id: string, status: string, finished?: string}[]} jobs The jobs of the project.
+ * @param {number} [now] The time, in milliseconds.
+ */
+export function closeOldNews(fm, jobs, now = Date.now()) {
+  const old = jobs.filter((j) => (j.status === 'done' || j.status === 'cancelled') && j.finished && now - Date.parse(j.finished) > FADE_OPEN_MS);
+  if (!old.length) return;
+  old.forEach((j) => fm.jobsPrefs.closed.add(j.id));
+  saveJobsPrefs(fm);
+}
+/**
  * Reads the jobs of the project and draws them; the poller calls it.
  * @param {any} fm The state of the activity strip.
  * @returns {Promise<void>} Resolves when the strip is drawn.
@@ -336,6 +349,7 @@ async function readJobs(fm) {
   if (!fm.ctx.jobsSeen) {  // a sync finished before this page was opened is old news: its result card is not shown again
     fm.ctx.jobsSeen = true;
     jobs.filter((j) => j.kind === 'sync_apply' && j.status === 'done').forEach((j) => fm.ctx.syncDismissed.add(j.id));
+    closeOldNews(fm, jobs);
   }
   let finished = false;
   for (const job of jobs) {

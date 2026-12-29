@@ -1,7 +1,7 @@
 // @ts-check
 /* The thumbnail grid of a project's images: paged, filterable and selectable, with the editable values of a
  * regression image on its card. */
-import { issueName, issueTag } from '../common/names.js';
+import { breakableName, issueName, issueTag } from '../common/names.js';
 import { exclusionReason } from './exclusion_reason.js';
 import { api } from '../../shell/api.js';
 import { el, fill, icon } from '../../shell/dom.js';
@@ -528,7 +528,7 @@ function card(grid, img, index) {
       info && info.badge),   // the state sits on the image, the same on every page that lists images (#2268, #2636)
     box,
     el('div', { class: 'thumb-meta' },
-      el('span', { class: 'thumb-name', title: img.name }, img.name),
+      el('span', { class: 'thumb-name', title: img.name }, ...breakableName(img.name)),
       info && info.spoken,
       valueLine(grid.projectId, img, grid.targets && grid.targets(), grid.onValue),
       tagsOf(grid, img),
