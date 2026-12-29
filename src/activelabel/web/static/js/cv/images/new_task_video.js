@@ -26,10 +26,11 @@ export function buildVideoForm(dialog) {
   dialog.vDrop = dropZone({ id: 'video-dropzone', iconName: 'video', title: t('video.drop_title'), help: t('video.drop_help') },
     dropEntries((entries) => pickVideo(dialog, entries.length ? entries[0].file : null)),
     el('button', { type: 'button', class: 'btn', onclick: () => dialog.vFile.click() }, t('video.choose')));
+  dialog.vSaved = el('div', { class: 'video-saved', hidden: true });   // the videos already in the project that no task was made from (#3585)
   dialog.vUp = el('div', { class: 'upload-progress', hidden: true });
   dialog.vSel = el('div', { class: 'video-sel', hidden: true });
   dialog.vRun = el('div', { class: 'video-run', hidden: true, 'aria-live': 'polite' });
-  add(dialog.videoBox, dialog.vFile, dialog.vDrop, dialog.vUp, dialog.vSel, dialog.vRun);
+  add(dialog.videoBox, dialog.vFile, dialog.vDrop, dialog.vSaved, dialog.vUp, dialog.vSel, dialog.vRun);
   dialog.vFile.addEventListener('change', () => { pickVideo(dialog, dialog.vFile.files[0] || null); dialog.vFile.value = ''; });
   dialog.vStart = el('input', { type: 'text', id: 'video-start', autocomplete: 'off', inputmode: 'text', 'aria-describedby': 'video-start-alt' });
   dialog.vStop = el('input', { type: 'text', id: 'video-stop', autocomplete: 'off', inputmode: 'text', 'aria-describedby': 'video-stop-alt' });
@@ -184,9 +185,12 @@ function drawStrip(dialog, p) {
  * Shows the form of a video that was uploaded.
  * @param {NewTaskDialog} dialog
  * @param {Record<string, any>} v The video the server answered (`id`, `duration`, `fps`, `width`, `height`, `frames`).
+ * @param {boolean} [kept] True for a video that was in the project already: leaving it does not delete it.
  */
-function showVideo(dialog, v) {
+function showVideo(dialog, v, kept = false) {
   dialog.vid.video = v;
+  dialog.vid.kept = kept;
+  dialog.vSaved.hidden = true;
   dialog.vid.taskMade = false;
   dialog.vDrop.hidden = true;
   dialog.vUp.hidden = true;
@@ -199,6 +203,25 @@ function showVideo(dialog, v) {
   setUnit(dialog, 'frames');
   updateAlt(dialog);
   runPlan(dialog);
+}
+/**
+ * Lists the videos of the project that no task was made from, each with a button to take its frames (#3585).
+ * @param {NewTaskDialog} dialog
+ * @returns {Promise<void>} Settles when the list is drawn.
+ */
+export async function loadSavedVideos(dialog) {
+  let videos = [];
+  try {
+    videos = (await api('GET', `/projects/${dialog.projectId}/videos?unused=true`)).videos || [];
+  } catch (e) { /* the upload still works without the list */ }
+  const free = !dialog.vid.video && !dialog.vid.busy;
+  dialog.vSaved.hidden = !videos.length || !free;
+  fill(dialog.vSaved,
+    el('h3', { class: 'video-saved-title' }, t('video.saved_title')),
+    el('ul', { class: 'plain video-saved-list' }, ...videos.map((v) => el('li', { class: 'video-saved-row' },
+      el('span', { class: 'video-saved-name', translate: 'no' }, v.name),
+      el('span', { class: 'muted' }, [fmtClock(v.duration), tn('video.frames_n', v.frames)].join(' · ')),
+      el('button', { type: 'button', class: 'btn small', onclick: () => showVideo(dialog, v, true) }, t('video.saved_use'))))));
 }
 /**
  * Uploads the video file chosen and shows its form.
@@ -256,8 +279,8 @@ export async function discardVideo(dialog, quiet) {
   dialog.vSummary.textContent = '';
   dialog.syncCreate();
   fill(dialog.vStrip);
-  if (!quiet) dialog.vDrop.hidden = false;
-  if (v && !dialog.vid.taskMade) {
+  if (!quiet) { dialog.vDrop.hidden = false; loadSavedVideos(dialog); }
+  if (v && !dialog.vid.taskMade && !dialog.vid.kept) {
     try { await api('DELETE', `/projects/${dialog.projectId}/videos/${v.id}`); } catch (e) { /* in use or already gone */ }
   }
 }

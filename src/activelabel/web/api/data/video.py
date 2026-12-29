@@ -168,17 +168,22 @@ def upload_video(
 
 
 @router.get("/projects/{project_id}/videos")
-def list_videos(project_id: int, state: AppState = STATE) -> dict[str, Any]:
+def list_videos(project_id: int, unused: bool = False, state: AppState = STATE) -> dict[str, Any]:
     """Videos of the project.
 
     Args:
         project_id: Id of the project.
+        unused: Only the videos no task was made from yet (still waiting for their frames to be taken).
         state: The shared state of the application.
 
     Returns:
         ``{videos}``.
     """
-    return {"videos": [v.public() for v in _videos(state, project_id).list()]}
+    videos = _videos(state, project_id).list()
+    if unused:
+        made = {(t.source or {}).get("video") for t in TaskStore(state.store.dir(project_id)).load()}
+        videos = [v for v in videos if v.id not in made]
+    return {"videos": [v.public() for v in videos]}
 
 
 @router.delete("/projects/{project_id}/videos/{video_id}")

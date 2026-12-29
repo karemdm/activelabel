@@ -1366,6 +1366,8 @@
   "video.drop_title": "Drop a video here",
   "video.drop_help": "MP4, AVI, MOV, MKV, WebM",
   "video.choose": "Choose video",
+  "video.saved_title": "Videos already sent",
+  "video.saved_use": "Use",
   "video.uploading": "Uploading {name}",
   "video.bad_type": "Unsupported video format.",
   "video.change": "Change video",

@@ -7,7 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { POLL_LOST, buildVideoForm, discardVideo, formProblems, resetVideo } = await import('../../../../src/activelabel/web/static/js/cv/images/new_task_video.js');
+const { POLL_LOST, buildVideoForm, discardVideo, formProblems, loadSavedVideos, resetVideo } = await import('../../../../src/activelabel/web/static/js/cv/images/new_task_video.js');
 
 /** The part of the dialog the Video tab needs, with the redraws of the Create button counted. */
 function makeDialog() {
@@ -75,4 +75,22 @@ test('typing in one frame field clears the mark of the others, which the plan ma
   for (const field of [dialog.vStart, dialog.vStop, dialog.vEvery]) field.setAttribute('aria-invalid', 'true');
   dialog.vStart.dispatchEvent(new window.Event('input'));
   for (const field of [dialog.vStart, dialog.vStop, dialog.vEvery]) assert.equal(field.hasAttribute('aria-invalid'), false);
+});
+
+test('#3585: the Video tab lists the videos no task was made from, and none when there are none', async () => {
+  const real = globalThis.fetch;
+  const calls = [];
+  let videos = [{ id: 'v1', name: 'clip.mp4', duration: 3, frames: 90 }];
+  globalThis.fetch = async (url) => { calls.push(url); return { ok: true, status: 200, text: async () => JSON.stringify({ videos }) }; };
+  try {
+    const dialog = makeDialog();
+    await loadSavedVideos(dialog);
+    assert.deepEqual(calls, ['/api/projects/2/videos?unused=true']);
+    assert.equal(dialog.vSaved.hidden, false);
+    assert.equal(dialog.vSaved.querySelectorAll('.video-saved-row').length, 1);
+    assert.match(dialog.vSaved.textContent, /clip\.mp4/);
+    videos = [];
+    await loadSavedVideos(dialog);
+    assert.equal(dialog.vSaved.hidden, true);
+  } finally { globalThis.fetch = real; }
 });

@@ -1366,6 +1366,8 @@
   "video.drop_title": "Solte um vídeo aqui",
   "video.drop_help": "MP4, AVI, MOV, MKV, WebM",
   "video.choose": "Escolher vídeo",
+  "video.saved_title": "Vídeos já enviados",
+  "video.saved_use": "Usar",
   "video.uploading": "Enviando {name}",
   "video.bad_type": "Formato de vídeo não suportado.",
   "video.change": "Trocar vídeo",

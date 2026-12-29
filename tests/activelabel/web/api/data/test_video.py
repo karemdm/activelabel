@@ -195,6 +195,18 @@ def test_cancel_during_extraction(tmp_path, monkeypatch):
     assert state.manifest(1).load() == {}
 
 
+def test_unused_lists_only_the_videos_without_a_task(tmp_path):
+    """#3585: a video uploaded and not used is offered again; one a task was made from is not."""
+    client, _, path = _setup(tmp_path)
+    vid = _upload(client, path).json()["id"]
+    assert [
+        v["id"] for v in client.get("/api/projects/1/videos", params={"unused": True}).json()["videos"]
+    ] == [vid]
+    _make_task(client, video=vid, step=20)
+    assert client.get("/api/projects/1/videos", params={"unused": True}).json() == {"videos": []}
+    assert [v["id"] for v in client.get("/api/projects/1/videos").json()["videos"]] == [vid]
+
+
 def test_frame_preview(tmp_path):
     client, _, path = _setup(tmp_path)
     vid = _upload(client, path).json()["id"]
