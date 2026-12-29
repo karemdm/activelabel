@@ -3,7 +3,8 @@
 ``GET /api/trash`` lists the deleted projects with their size and the date they were deleted;
 ``POST /api/trash/{copy_id}/restore`` puts one back; ``DELETE /api/trash/{copy_id}`` deletes one for good
 and ``DELETE /api/trash`` empties the trash. Deleting for good also removes the project's click-to-segment
-embeddings and drops its FiftyOne dataset, in a job.
+embeddings and drops its FiftyOne dataset, in a job; a drop that
+fails is tried again when the server starts (:func:`retry_pending_drops`).
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ from fastapi import APIRouter
 
 from activelabel.core.optional import FIFTYONE
 from activelabel.fiftyone_bridge import datasets as bridge_datasets
+from activelabel.fiftyone_bridge import pending_drops
 from activelabel.jobs.jobs import Progress
 from activelabel.training.inference import sam_click
 from activelabel.web.core import project_trash
@@ -145,29 +147,62 @@ def _delete_copy(state: AppState, copy_id: str) -> int:
         project_id, recorded = project_trash.delete_copy(state.store, copy_id)
     sam_click.forget_cache(state.settings.workspace, project_id)  # its click-to-segment embeddings
     if recorded and FIFTYONE:  # a project that never used FiftyOne has nothing there: do not start it
-        folder = state.store.dir(project_id)
-        state.jobs.submit(
-            project_id, DROP_DATASET, partial(drop_fiftyone_dataset, folder, project_id, recorded)
-        )
+        pending_drops.add(state.settings.workspace, recorded, project_id)  # until the drop succeeds
+        _submit_drop(state, project_id, recorded)
     return project_id
 
 
+def _submit_drop(state: AppState, project_id: int, recorded: str) -> None:
+    """Queue the job that drops the FiftyOne dataset of a project deleted for good.
+
+    Args:
+        state: The shared state of the application.
+        project_id: The id the project had.
+        recorded: Name of its FiftyOne dataset.
+    """
+    work = partial(
+        drop_fiftyone_dataset, state.settings.workspace, state.store.dir(project_id), project_id, recorded
+    )
+    state.jobs.submit(project_id, DROP_DATASET, work)
+
+
+def retry_pending_drops(state: AppState) -> int:
+    """Queue again the drops a previous run could not finish (at start-up; FiftyOne is not loaded).
+
+    Args:
+        state: The shared state of the application.
+
+    Returns:
+        How many drops were queued.
+    """
+    if not FIFTYONE:
+        return 0
+    listed = pending_drops.pending(state.settings.workspace)
+    for name, project_id in listed.items():
+        _submit_drop(state, project_id, name)
+    return len(listed)
+
+
 def drop_fiftyone_dataset(
-    project_dir: Path, project_id: int, recorded: str, progress: Progress
+    workspace: Path, project_dir: Path, project_id: int, recorded: str, progress: Progress
 ) -> dict[str, Any]:
     """Delete the recorded FiftyOne dataset of a project deleted for good (body of the ``drop_dataset`` job).
 
-    It runs in the job queue (starting FiftyOne can take seconds), so it is listed with the other jobs;
-    a failure is logged by :func:`~activelabel.fiftyone_bridge.datasets.delete_dataset`.
+    It runs in the job queue (starting FiftyOne can take seconds), so it is listed with the other jobs. The
+    dataset leaves the list of :mod:`~activelabel.fiftyone_bridge.pending_drops` only once it is dropped:
+    when the drop fails the job fails (the Activity says why) and the next start of the server tries again.
 
     Args:
+        workspace: The workspace folder (where the list of drops to do is).
         project_dir: Folder the project had.
         project_id: Id of the project.
         recorded: Name of the FiftyOne dataset recorded for the project.
         progress: Progress of the job.
 
     Returns:
-        ``{dataset_deleted}``: whether a dataset was deleted.
+        ``{dataset_deleted}``: whether a dataset was deleted (False when it was already gone).
     """
     progress.update(message="Deleting the FiftyOne dataset")
-    return {"dataset_deleted": bridge_datasets.delete_dataset(project_dir, project_id, recorded)}
+    deleted = bridge_datasets.delete_dataset(project_dir, project_id, recorded)
+    pending_drops.done(workspace, recorded)
+    return {"dataset_deleted": deleted}
