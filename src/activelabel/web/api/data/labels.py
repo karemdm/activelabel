@@ -61,6 +61,7 @@ class LabelsBody(Body):
     labels: list[LabelIn]
     revision: str
     add_classes: bool = False
+    annotated: bool = True  # False with no labels: the image goes back to "not annotated" (#3522)
 
 
 def _check_image(state: AppState, project_id: int, image_id: str) -> None:
@@ -154,12 +155,14 @@ def put_labels(
     Args:
         project_id: Id of the project.
         image_id: Id of the image.
-        body: The new labels, the revision they were read at and whether new classes may be added.
+        body: The new labels, the revision they were read at, whether new classes may be added and, with no
+            labels, whether the image stays annotated ("no objects") or goes back to "not annotated".
         background: Where the refresh of the FiftyOne dataset is queued (after the answer).
         state: The shared state of the application.
 
     Returns:
-        ``{labels, revision, classes}``: the labels saved, their new revision and the project's classes.
+        ``{labels, annotated, revision, classes}``: the labels saved, whether the image counts as annotated
+        (#3522), their new revision and the project's classes.
     """
     project = state.project(project_id)
     _check_image(state, project_id, image_id)
@@ -168,7 +171,7 @@ def put_labels(
         labels = [clean_label(specs, Label.from_dict(item.model_dump())) for item in body.labels]
         try:
             saved = save_image_labels(
-                state.store, project_id, image_id, labels, body.revision, body.add_classes
+                state.store, project_id, image_id, labels, body.revision, body.add_classes, body.annotated
             )
         except CodedError as exc:
             raise bad_request(exc) from None
@@ -177,6 +180,7 @@ def put_labels(
         background.add_task(record_edit, project_dir, image_id)
         return {
             "labels": [lb.as_dict() for lb in saved.labels],
+            "annotated": saved.annotated,
             "revision": saved.revision,
             "classes": list(state.project(project_id).classes),
         }

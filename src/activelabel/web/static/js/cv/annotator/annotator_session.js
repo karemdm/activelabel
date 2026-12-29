@@ -14,8 +14,15 @@ import { api } from '../../shell/api.js';
  */
 
 /**
- * The labels of one image and the revision they were read at.
- * @typedef {{labels: Array<{label: string}>, revision: string}} ImageData
+ * The labels of one image, whether it is annotated (false: an empty list is "not annotated yet", not "no objects",
+ * #3522) and the revision they were read at.
+ * @typedef {{labels: Array<{label: string}>, annotated: boolean, revision: string}} ImageData
+ */
+
+/**
+ * A change kept for Undo and Redo: the image, its labels before and after, and whether it was annotated on each side
+ * (an empty list either "no objects" or "not annotated", #3522).
+ * @typedef {{id: string, before: Array<{label: string}>, after: Array<{label: string}>, marks?: {before: boolean, after: boolean}}} Change
  */
 
 /**
@@ -28,7 +35,7 @@ import { api } from '../../shell/api.js';
  * @param {(imageId: string, data: ImageData) => void} [o.onSaved] Told after each save, with what the server kept.
  * @returns {{
  *   read: (imageId: string, again?: boolean) => Promise<ImageData>,
- *   save: (imageId: string, labels: Array<{label: string}>) => Promise<boolean>,
+ *   save: (imageId: string, labels: Array<{label: string}>, annotated?: boolean) => Promise<boolean>,
  *   undo: () => Promise<string|null>,
  *   redo: () => Promise<string|null>,
  *   retry: () => Promise<boolean>,
@@ -43,7 +50,7 @@ import { api } from '../../shell/api.js';
  *   canUndo: () => boolean,
  *   canRedo: () => boolean,
  * }} `read`: the labels of an image (from the server once, or `again`); `save`: writes the labels of an image and
- *   says whether it worked; `undo`/`redo`: put back the labels before/after the last change and give its image
+ *   says whether it worked (`annotated` false with no labels: back to "not annotated", #3522); `undo`/`redo`: put back the labels before/after the last change and give its image
  *   (null when there is nothing to do or it failed); `retry`: sends again what failed; `refused`: the image and labels
  *   a conflict refused; `keepMine`: sends them over what is saved now (an undoable change); `keepSaved`: drops them and
  *   reads the image as it is saved; `unsaved`: whether something is waiting, failed or refused; `leave`: the page goes,
@@ -55,22 +62,22 @@ export function createSession({ projectId, call = api, onState = () => {}, onSav
   const s = {
     projectId, call, onState, onSaved,
     data: /** @type {Map<string, ImageData>} */ (new Map()),
-    past: /** @type {Array<{id: string, before: Array<{label: string}>, after: Array<{label: string}>}>} */ ([]),
-    future: /** @type {Array<{id: string, before: Array<{label: string}>, after: Array<{label: string}>}>} */ ([]),
+    past: /** @type {Change[]} */ ([]),
+    future: /** @type {Change[]} */ ([]),
     chain: Promise.resolve(true),
     state: /** @type {SaveState} */ ('idle'),
-    pending: /** @type {{id: string, labels: Array<{label: string}>, record: string}|null} */ (null),
+    pending: /** @type {{id: string, labels: Array<{label: string}>, record: string, annotated: boolean}|null} */ (null),
     refused: /** @type {{id: string, labels: Array<{label: string}>}|null} */ (null),
     queued: 0,
     leaving: false,
   };
   return {
     read: (imageId, again = false) => read(s, imageId, again),
-    save: (imageId, labels) => queue(s, imageId, labels, 'new'),
+    save: (imageId, labels, annotated = true) => queue(s, imageId, labels, 'new', annotated),
     undo: () => travel(s, s.past, s.future, 'before'),
     redo: () => travel(s, s.future, s.past, 'after'),
     forget: () => { s.data.clear(); },
-    retry: () => (s.pending ? queue(s, s.pending.id, s.pending.labels, s.pending.record) : Promise.resolve(false)),
+    retry: () => (s.pending ? queue(s, s.pending.id, s.pending.labels, s.pending.record, s.pending.annotated) : Promise.resolve(false)),
     refused: () => s.refused,
     keepMine: () => keepMine(s),
     keepSaved: () => keepSaved(s),
@@ -117,7 +124,7 @@ async function read(s, imageId, again) {
   const known = s.data.get(imageId);
   if (known && !again) return known;
   const answer = await s.call('GET', `${path(s, imageId)}?schema=false`);   // the classes came with the project (#1957)
-  const data = { labels: answer.labels || [], revision: answer.revision };
+  const data = { labels: answer.labels || [], annotated: answer.annotated ?? true, revision: answer.revision };
   s.data.set(imageId, data);
   if (again && s.state === 'conflict' && !s.refused) setState(s, 'idle', imageId);
   return data;
@@ -129,11 +136,12 @@ async function read(s, imageId, again) {
  * @param {string} imageId The image.
  * @param {Array<{label: string}>} labels The labels to write.
  * @param {string} record `new` (a change: undo history, redo cleared) or `none`.
+ * @param {boolean} [annotated] False with no labels: the image goes back to "not annotated" (#3522).
  * @returns {Promise<boolean>} Whether the save worked.
  */
-function queue(s, imageId, labels, record) {
+function queue(s, imageId, labels, record, annotated = true) {
   s.queued += 1;
-  s.chain = s.chain.then(() => write(s, imageId, labels, record)).finally(() => { s.queued -= 1; });
+  s.chain = s.chain.then(() => write(s, imageId, labels, record, annotated)).finally(() => { s.queued -= 1; });
   return s.chain;
 }
 
@@ -143,19 +151,20 @@ function queue(s, imageId, labels, record) {
  * @param {string} imageId The image.
  * @param {Array<{label: string}>} labels The labels to write.
  * @param {string} record `new` or `none`, as for `queue`.
+ * @param {boolean} annotated As for `queue`.
  * @returns {Promise<boolean>} Whether it worked (a conflict or a failure leaves the state to say so).
  */
-async function write(s, imageId, labels, record) {
+async function write(s, imageId, labels, record, annotated) {
   setState(s, 'saving', imageId);
   try {
     const before = await read(s, imageId, false);
-    const json = { labels, revision: before.revision };
+    const json = annotated ? { labels, revision: before.revision } : { labels, revision: before.revision, annotated };
     const answer = await s.call('PUT', path(s, imageId), { json, keepalive: s.leaving && JSON.stringify(json).length < KEEPALIVE_MAX });
-    const data = { labels: answer.labels || labels, revision: answer.revision };
+    const data = { labels: answer.labels || labels, annotated: answer.annotated ?? (annotated || labels.length > 0), revision: answer.revision };
     s.data.set(imageId, data);
     s.pending = null;
     if (record === 'new') {
-      s.past.push({ id: imageId, before: before.labels, after: data.labels });
+      s.past.push({ id: imageId, before: before.labels, after: data.labels, marks: { before: before.annotated ?? true, after: data.annotated } });
       s.future = [];
     }
     setState(s, 'saved', imageId);
@@ -164,7 +173,7 @@ async function write(s, imageId, labels, record) {
   } catch (err) {
     const failure = /** @type {{status?: number, code?: string|null}} */ (err);
     const conflict = failure.status === 409 && failure.code === 'labels_changed';
-    s.pending = conflict ? null : { id: imageId, labels, record };
+    s.pending = conflict ? null : { id: imageId, labels, record, annotated };
     if (conflict) s.refused = { id: imageId, labels };
     setState(s, conflict ? 'conflict' : 'failed', imageId);
     return false;
@@ -176,16 +185,17 @@ async function write(s, imageId, labels, record) {
  * it back. Moving it before the write comes back lets a quick Redo find the change a pending Undo took, so every key
  * counts, in order, while another image loads (#3171).
  * @param {*} s The state of the session.
- * @param {Array<{id: string, before: Array<{label: string}>, after: Array<{label: string}>}>} from The changes to take from.
- * @param {Array<{id: string, before: Array<{label: string}>, after: Array<{label: string}>}>} to Where a done change goes.
- * @param {'before'|'after'} side The labels to write: those before the change (undo) or after it (redo).
+ * @param {Change[]} from The changes to take from.
+ * @param {Change[]} to Where a done change goes.
+ * @param {'before'|'after'} side The labels to write: those before the change (undo) or after it (redo), with the
+ *   "no objects" mark of that side (#3522).
  * @returns {Promise<string|null>} The image of the change, or null when there was none or the write failed.
  */
 async function travel(s, from, to, side) {
   const change = from.pop();
   if (!change) return null;
   to.push(change);
-  const ok = await queue(s, change.id, change[side], 'none');
+  const ok = await queue(s, change.id, change[side], 'none', change.marks?.[side] ?? true);
   if (ok) return change.id;
   const at = to.lastIndexOf(change);
   if (at >= 0) to.splice(at, 1);

@@ -38,6 +38,7 @@ function serve(project = { id: 5, name: 'Pets', task: 'classification', classes:
   const tasks = [];
   const reviewItems = [];
   const labels = Object.fromEntries(items.map((i) => [i.id, { labels: [], revision: 'r0' }]));
+  const puts = [];
   globalThis.fetch = async (url, options = {}) => {
     const method = options.method || 'GET';
     calls.push(`${method} ${url}`);
@@ -62,6 +63,7 @@ function serve(project = { id: 5, name: 'Pets', task: 'classification', classes:
       const id = url.split('/')[5];
       if (method === 'PUT') {
         const sent = JSON.parse(options.body);
+        puts.push(sent);
         if (sent.revision !== labels[id].revision) return { ok: false, status: 409, text: async () => JSON.stringify({ code: 'labels_changed', detail: 'changed' }) };
         labels[id] = { labels: sent.labels, revision: `${labels[id].revision}+` };
       }
@@ -69,7 +71,7 @@ function serve(project = { id: 5, name: 'Pets', task: 'classification', classes:
     }
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
-  return { calls, labels, unsent, queues, tasks, reviewItems };
+  return { calls, labels, unsent, queues, tasks, reviewItems, puts };
 }
 
 const press = (code, extra = {}) => document.dispatchEvent(new window.KeyboardEvent('keydown', { code, key: code.replace('Digit', ''), bubbles: true, cancelable: true, ...extra }));
@@ -316,7 +318,16 @@ test('#1669: the strip over the image says its state; Ctrl+Enter and the last bu
   await settle();
   assert.equal(strip.dataset.state, 'done');
   assert.equal(done.querySelector('.annot-complete-text').textContent, 'Complete');
-  assert.equal(done.disabled, true);
+  assert.equal(done.disabled, false, 'marked with no objects: the button stays pressed and takes the mark off (#3522)');
+  assert.equal(done.getAttribute('aria-pressed'), 'true');
+  press('Enter', { ctrlKey: true });
+  await settle();
+  assert.equal(server.puts.at(-1).annotated, false, 'saved as not annotated');
+  assert.equal(strip.dataset.state, 'todo');
+  assert.match(location.search, /image=b/, 'the screen stays on the image');
+  press('KeyZ', { ctrlKey: true });
+  await settle();
+  assert.equal(strip.dataset.state, 'done', 'Ctrl+Z puts the mark back');
   screen.keys.destroy();
 });
 

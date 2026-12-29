@@ -5,7 +5,7 @@ const { createSession } = await import('../../../../src/activelabel/web/static/j
 
 /** A stand-in API that keeps labels and revisions per image and can refuse the next PUT. */
 function fakeApi() {
-  const store = { a: { labels: [], revision: 'r0' }, b: { labels: [{ label: 'dog' }], revision: 'r0' } };
+  const store = { a: { labels: [], annotated: false, revision: 'r0' }, b: { labels: [{ label: 'dog' }], revision: 'r0' } };
   const calls = [];
   const fake = {
     store, calls, refuse: null,
@@ -15,7 +15,7 @@ function fakeApi() {
       if (method === 'GET') return { ...store[id] };
       if (fake.refuse) { const err = fake.refuse; fake.refuse = null; throw err; }
       if (options.json.revision !== store[id].revision) throw Object.assign(new Error('changed'), { status: 409, code: 'labels_changed' });
-      store[id] = { labels: options.json.labels, revision: `${store[id].revision}+` };
+      store[id] = { labels: options.json.labels, annotated: options.json.annotated ?? true, revision: `${store[id].revision}+` };
       return { ...store[id] };
     },
   };
@@ -46,7 +46,7 @@ test('#1419: quick saves run one after the other, never with an old revision', a
   const { session } = make(fake);
   const all = await Promise.all([session.save('a', [{ label: 'x' }]), session.save('a', [{ label: 'y' }]), session.save('a', [{ label: 'z' }])]);
   assert.deepEqual(all, [true, true, true]);
-  assert.deepEqual(fake.store.a, { labels: [{ label: 'z' }], revision: 'r0+++' });
+  assert.deepEqual(fake.store.a, { labels: [{ label: 'z' }], annotated: true, revision: 'r0+++' });
 });
 
 test('#1419: undo and redo put back the labels before and after, also of another image', async () => {
@@ -104,7 +104,7 @@ test('#1419: a 409 labels_changed overwrites nothing and waits for the image to 
   assert.deepEqual(session.refused(), { id: 'a', labels: [{ label: 'cat' }] });
   assert.equal(session.unsaved(), true);
   const kept = await session.keepSaved();
-  assert.deepEqual(kept, { id: 'a', data: { labels: [{ label: 'other' }], revision: 'elsewhere' } });
+  assert.deepEqual(kept, { id: 'a', data: { labels: [{ label: 'other' }], annotated: true, revision: 'elsewhere' } });
   assert.equal(session.refused(), null);
   assert.equal(session.state(), 'idle');
   assert.equal(session.unsaved(), false);
@@ -177,4 +177,19 @@ test('#1668: when the page is left the saves are sent with keepalive (a small bo
   await session.save('a', [{ label: 'dog' }]);
   await session.save('a', [{ label: 'x'.repeat(70000) }]);
   assert.deepEqual(sent, [null, false, true, false], 'GET, a save before leaving, one after, one too large for keepalive');
+});
+
+test('#3522: the "No objects" mark is saved, taken off and undone like any change; an image never annotated goes back to it', async () => {
+  const fake = fakeApi();
+  const { session } = make(fake);
+  await session.save('a', []);
+  assert.equal(fake.store.a.annotated, true);
+  await session.save('a', [], false);
+  assert.equal(fake.store.a.annotated, false);
+  assert.equal(await session.undo(), 'a');
+  assert.equal(fake.store.a.annotated, true, 'Ctrl+Z puts the mark back');
+  assert.equal(await session.undo(), 'a');
+  assert.equal(fake.store.a.annotated, false, 'and before it the image was not annotated');
+  assert.equal(await session.redo(), 'a');
+  assert.equal(fake.store.a.annotated, true);
 });

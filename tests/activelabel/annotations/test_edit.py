@@ -47,6 +47,7 @@ def test_image_labels_with_and_without_labels(tmp_path):
     empty = edit.image_labels(project, folder, ids[0])
     assert empty == {
         "labels": [],
+        "annotated": False,
         "classes": ["cat", "dog"],
         "class_colors": {},
         "keypoints": {"names": [], "flip_pairs": None, "skeleton": []},
