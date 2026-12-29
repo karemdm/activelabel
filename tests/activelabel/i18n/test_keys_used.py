@@ -18,18 +18,26 @@ SRC = Path(__file__).resolve().parents[3] / "src" / "activelabel"
 WEB = SRC / "web"
 
 # keys that the interface does not write itself (keep each with its reason)
-SERVER_KEYS: dict[str, str] = {
-    f"export.runs.{column}": "title of a column of the runs CSV, written by the server"
-    for column in (
-        "number name tags note status created started finished duration model start mode dataset "
-        "fingerprint fold metric val test device"
-    ).split()
-} | {
-    f"export.batch.{column}": "title of a column of the batch prediction CSV, written by the server"
-    for column in (
-        "file class confidence class_2 confidence_2 class_3 confidence_3 x_min y_min x_max y_max pixels"
-    ).split()
-}
+SERVER_KEYS: dict[str, str] = (
+    {
+        f"export.runs.{column}": "title of a column of the runs CSV, written by the server"
+        for column in (
+            "number name tags note status created started finished duration model start mode dataset "
+            "fingerprint fold metric val test device"
+        ).split()
+    }
+    | {
+        f"export.batch.{column}": "title of a column of the batch prediction CSV, written by the server"
+        for column in (
+            "file class confidence class_2 confidence_2 class_3 confidence_3 x_min y_min x_max y_max pixels"
+        ).split()
+    }
+    | {
+        f"{prefix}.fo_{why}": "built by publishFailure from the prefix of the result (#3453)"
+        for prefix in ("sim", "uniq", "ts", "lc")
+        for why in ("down", "failed")
+    }
+)
 
 # prefixes whose last part the interface adds (``${words}_title``): the module names the prefix in quotes
 # (settings_classes.js picks 'targets.in_use' or 'classes.in_use' and adds _title, _text or _remove)
