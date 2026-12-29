@@ -41,3 +41,12 @@ def test_a_new_project_has_nothing_and_a_damaged_part_is_left_out(tmp_path):
     (tmp_path / "models" / "m1" / "model.json").write_text("{not json", encoding="utf-8")
     damaged = project_progress(tmp_path)
     assert damaged["models"] is None and damaged["model"] is None and damaged["versions"] == 0
+
+
+def test_a_regression_model_of_two_targets_is_named_by_its_normalised_error(tmp_path):
+    card = {"number": 1, "metric": "rmse", "task_kind": "regression", "classes": ["brightness", "redness"]}
+    write_json(tmp_path / "models" / "m1" / "model.json", card)
+    results = {"val": {"rmse": 10.8377, "rmse_norm": 1.1143}}
+    write_json(tmp_path / "models" / "m1" / "results.json", results)
+    write_json(tmp_path / "models" / "current.json", {"model": 1})
+    assert project_progress(tmp_path)["model"] == {"number": 1, "metric": "rmse_norm", "value": 1.1143}

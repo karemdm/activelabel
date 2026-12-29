@@ -11,7 +11,7 @@ from typing import Any
 from activelabel.core.constants import DONE
 from activelabel.core.storage import DamagedFile
 from activelabel.datasets.store import DatasetStore
-from activelabel.training.models.store import ModelStore
+from activelabel.training.models.store import ModelStore, normalised_regression
 from activelabel.training.runs.listing import is_active
 from activelabel.training.runs.store import RunStore
 
@@ -60,6 +60,9 @@ def project_progress(project_dir: Path) -> dict[str, Any]:
 def _models(store: ModelStore) -> dict[str, Any]:
     """How many models a project has and its current one.
 
+    A regression model of two targets or more is named by its normalised error, as Models and Training
+    name it (#3561).
+
     Args:
         store: The models of the project.
 
@@ -72,5 +75,9 @@ def _models(store: ModelStore) -> dict[str, Any]:
     if card is None:
         return {"models": len(cards), "model": None}
     metric = str(card.get("metric") or "")
-    value = (store.results(current).get("val") or {}).get(metric) if metric and current is not None else None
+    results = store.results(current) if current is not None else {}
+    value = (results.get("val") or {}).get(metric) if metric else None
+    normalised = normalised_regression(card, results)
+    if "metric" in normalised:
+        metric, value = normalised["metric"], normalised["value"]
     return {"models": len(cards), "model": {"number": current, "metric": metric, "value": value}}
