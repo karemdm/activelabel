@@ -99,6 +99,7 @@ function scopePickers(block) {
 /**
  * Draws the choice of what to synchronize: the whole project, one task or one job of it.
  * @param {ExternalState} block The step's state.
+ * @returns {void}
  */
 export function drawCvatScope(block) {
   normaliseCvat(block);
@@ -226,6 +227,7 @@ function drawCvatInfo(block) {
 /**
  * Draws the choice of the direction of the synchronization.
  * @param {ExternalState} block The step's state.
+ * @returns {void}
  */
 export function drawCvatDirection(block) {
   if (cvatLink(block) && projectGone(block)) { fill(block.cvatDirBox); return; }   // nothing to compare with (#3475)

@@ -164,6 +164,7 @@ function buildDirections(view) {
  * Builds the conflicts: one row per image with the choice of the side to keep.
  *
  * @param {PlanView} view The card's state.
+ * @returns {void}
  */
 function buildConflicts(view) {
   view.rows = view.conflicts.map((c, i) => {

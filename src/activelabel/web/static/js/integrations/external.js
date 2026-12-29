@@ -198,6 +198,7 @@ function drawSend(block) {
 /**
  * Draws the choice of the images to send, in CVAT and in FiftyOne.
  * @param {ExternalState} block The step's state.
+ * @returns {void}
  */
 function drawScope(block) {
   if (!block.state.loaded) return;

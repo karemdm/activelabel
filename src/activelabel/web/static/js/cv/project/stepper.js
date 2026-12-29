@@ -222,6 +222,7 @@ export function createStepper(page) {
 /**
  * Draws the overview button, the groups of steps and the settings link in the step bar.
  * @param {Stepper} steps The step bar.
+ * @returns {void}
  */
 function renderStepper(steps) {
   const item = (step) => {
@@ -399,6 +400,7 @@ function hasImages(steps) {
  * @param {string} text What is missing.
  * @param {string} target The step the button opens.
  * @param {string} label The text of the button.
+ * @returns {void}
  */
 function drawGate(steps, node, step, text, target, label) {
   return redraw(node, blockedState({ title: t(`step.${step}`), text },

@@ -9,7 +9,12 @@ import { el, icon } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
 
-/** Where the zip of a finished export job is served. */
+/**
+ * Where the zip of a finished export job is served.
+ * @param {number} projectId The project.
+ * @param {number} jobId The export job.
+ * @returns {string} The address of the zip.
+ */
 export const packageUrl = (projectId, jobId) => `/api/projects/${projectId}/package/${jobId}`;
 
 /* export jobs started on this page, each with its "exporting" toast: the zip is downloaded and the toast closed when the job ends */
@@ -30,7 +35,13 @@ export function downloadPackages(projectId, jobs) {
   }
 }
 
-/** Asks the server to export the project; it says why when it cannot, otherwise the job starts. */
+/**
+ * Asks the server to export the project; it says why when it cannot, otherwise the job starts.
+ * @param {any} page The project page (`projectId`, `jobStarted`).
+ * @param {HTMLInputElement} models The box that adds the models.
+ * @param {HTMLInputElement} runs The box that adds the runs.
+ * @returns {Promise<void>}
+ */
 async function start(page, models, runs) {
   const job = await api('POST', `/projects/${page.projectId}/package`, { json: { models: models.checked, runs: runs.checked } });
   waiting.set(job.id, toast(t('package.started'), 'info', 0));

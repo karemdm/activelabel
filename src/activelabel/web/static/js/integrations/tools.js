@@ -71,8 +71,12 @@ const JOB_MESSAGE_SHAPES = [
   [/^Sending to (\w+)$/, 'jobmsg.sending'],
 ];
 
-/** A job's progress message in the interface language (the text itself when it is not a known one). The steps of
- *  the training environment come as codes: `train_env_create`, and `train_env_install:<package>,<package>`. */
+/**
+ * A job's progress message in the interface language (the text itself when it is not a known one). The steps of
+ *  the training environment come as codes: `train_env_create`, and `train_env_install:<package>,<package>`.
+ * @param {{message?: string}|null} job The job.
+ * @returns {string} The message.
+ */
 export const jobMessage = (job) => {
   const m = String((job && job.message) || '');
   const port = /^Starting the FiftyOne App on port (\d+)$/.exec(m);   // the port being tried (#3223)
@@ -101,7 +105,11 @@ export const statusLabel = (st) => tr(`annotate.status.${st}`, st || '?');
  */
 export const isHttp = (u) => safeHref(u) !== null;
 
-/** The host of a server address (the address itself when it cannot be read). */
+/**
+ * The host of a server address (the address itself when it cannot be read).
+ * @param {string} url The address of the server.
+ * @returns {string} The host.
+ */
 export const serverName = (url) => {
   try { return new URL(url).host; } catch (e) { return String(url); }
 };
@@ -179,7 +187,11 @@ function show(body, data) {
       : el('p', { class: 'report-line ok' }, icon('check'), t('audit.no_loose')));
 }
 
-/** Whether an error is about the address typed (it is then shown under the field, not in a toast, #634). */
+/**
+ * Whether an error is about the address typed (it is then shown under the field, not in a toast, #634).
+ * @param {any} err The error.
+ * @returns {boolean} True when it is about the address.
+ */
 export const isUrlError = (err) => !!err && (err.urlField === true || ['url_invalid', 'url_has_credentials', 'url_required', 'cvat_url_invalid'].includes(err.code));
 
 /**
