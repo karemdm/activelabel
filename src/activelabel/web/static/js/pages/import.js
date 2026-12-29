@@ -168,7 +168,8 @@ function drawMain(page) {
     const { code } = /** @type {{code?: string}} */ (page.state.error);
     const notSet = page.state.error.status === 400 && (!code || code === 'tool_not_configured');   // a login CVAT refused (also a 400) is not "not set up"
     if (notSet && !ready(page, page.state.tool)) {   // nothing failed: the setup is only pending, and the card above says so and has the button
-      fill(page.listBox);
+      fill(page.listBox, el('section', { class: 'card import-list is-waiting', 'aria-labelledby': 'h-project' },   // the next step stays in sight (#3699)
+        el('h2', { id: 'h-project' }, t('import.step_project')), el('p', { class: 'muted' }, t('import.waiting', { tool: name }))));
       return;
     }
     fill(page.listBox, errorState({ text: notSet ? t('import.not_configured', { tool: name }) : page.state.error.message, card: true },

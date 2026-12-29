@@ -182,6 +182,15 @@ function drawStrip(dialog, p) {
   fill(dialog.vStrip, ...items);
 }
 /**
+ * Puts in the name field the name the task will get when it is left empty: the one of the video (the server names a
+ * task made from a video after it) once a video is chosen, "Task N" otherwise (#3699).
+ * @param {NewTaskDialog} dialog
+ */
+export function showNamePlaceholder(dialog) {
+  const video = dialog.mode === 'video' && dialog.vid.video ? String(dialog.vid.video.name || '').replace(/\.[^./\\]+$/, '') : '';
+  dialog.nameInput.placeholder = video || dialog.defaultName || '';
+}
+/**
  * Shows the form of a video that was uploaded.
  * @param {NewTaskDialog} dialog
  * @param {Record<string, any>} v The video the server answered (`id`, `duration`, `fps`, `width`, `height`, `frames`).
@@ -189,6 +198,7 @@ function drawStrip(dialog, p) {
  */
 function showVideo(dialog, v, kept = false) {
   dialog.vid.video = v;
+  showNamePlaceholder(dialog);
   dialog.vid.kept = kept;
   dialog.vSaved.hidden = true;
   dialog.vid.taskMade = false;
@@ -274,6 +284,7 @@ export async function discardVideo(dialog, quiet) {
   clearTimeout(dialog.vid.timer);
   dialog.vid.seq += 1;
   dialog.vid.video = null;
+  showNamePlaceholder(dialog);
   dialog.vid.plan = null;
   dialog.vSel.hidden = true;
   dialog.vSummary.textContent = '';

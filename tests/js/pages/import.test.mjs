@@ -44,6 +44,7 @@ test('without a CVAT login the page offers the setup and does not ask CVAT for p
   assert.deepEqual(asked.filter((url) => url !== '/api/features'), ['/api/annotation-tools']);
   const card = root.querySelector('.import-source-line[data-tool="cvat"]');
   assert.equal(root.querySelector('.tool-card'), null, 'one source: a line of state, not a card to choose');
+  assert.ok(root.querySelector('.import-main .import-list.is-waiting h2'), 'step 2 stays in sight, waiting for the setup (#3699)');
   assert.equal(card.querySelector('.ready-badge').textContent, 'Not set up');
   const link = card.querySelector('a');
   assert.equal(link.textContent, 'Set up');

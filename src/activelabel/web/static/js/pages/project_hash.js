@@ -29,6 +29,7 @@ export async function followHash(view) {
     if (!tabs || !tab || tab === tabs.current()) return;
     if (!(await closeOpenDialogs())) { restoreAddress(view); return; }
     tabs.select(tab);
+    if (tabs.current() !== tab) restoreAddress(view);   // an unknown tab: the address says the tab shown (#3699)
     return;
   }
   /* #training/run/3 opens the detail of a run by itself (#2304): that dialog is the page's, not a leftover to close */

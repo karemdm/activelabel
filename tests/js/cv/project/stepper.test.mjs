@@ -204,6 +204,7 @@ test('#1054: a tab has its own address, restored on load; an unknown one opens t
   history.replaceState(null, '', '/projects/1#images/nowhere');
   ({ parts } = makeStepper({ active: 3 }));
   assert.equal(parts.tabsView('images', 'Images', tabs, 'gallery').current(), 'gallery', 'an unknown tab: the first, no error');
+  assert.equal(location.hash, '#images/gallery', 'and the address says the tab shown (#3699)');
   history.replaceState(null, '', '/projects/1#curation/tasks');
   ({ parts } = makeStepper({ active: 3 }));
   assert.equal(parts.tabsView('images', 'Images', tabs, 'gallery').current(), 'gallery', 'another step: not this one');
