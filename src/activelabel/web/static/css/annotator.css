@@ -263,3 +263,4 @@ a.annot-mode-opt:hover { background: var(--bg-hover); color: var(--text-primary)
 .annot-tune-badge:hover { background: var(--bg-hover); }
 .annot-tune-btn[aria-pressed="true"] { box-shadow: none; }   /* a panel switch, not a tool */
 .annot-tune-btn.is-adjusted::after { content: ""; position: absolute; top: 6px; right: 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }   /* the view is adjusted */
+.annot-conflict-only { display: block; color: var(--text-secondary); font-size: var(--text-sm); overflow-wrap: anywhere; }   /* the shapes only one side of a conflict has (#3567) */
