@@ -34,6 +34,25 @@ LIGHT = "light"
 CPU = "cpu"
 
 
+def _is_again(entry: dict[str, Any], job: Queued) -> bool:
+    """Whether a job is the same work as an interrupted one, resumed or tried again (#3639).
+
+    Args:
+        entry: an interrupted entry (from :meth:`Scheduler.saved`).
+        job: the job being queued.
+
+    Returns:
+        True for the same kind of work in the same project (and, for a run, the same number).
+    """
+    params = entry.get("params")
+    number = params.get("number") if isinstance(params, dict) else None
+    return (
+        entry.get("kind") == job.kind
+        and entry.get("project_id") == job.project_id
+        and number == job.params.get("number")
+    )
+
+
 class Queued(Protocol):
     """What the scheduler reads of a job (:class:`activelabel.jobs.jobs.Job` has it all)."""
 
@@ -163,6 +182,7 @@ class Scheduler:
             if self._closed:
                 return
             self._waiting.append((job, start))
+            self._interrupted = [e for e in self._interrupted if not _is_again(e, job)]
         self._dispatch()
 
     def discard(self, job: Queued) -> bool:
