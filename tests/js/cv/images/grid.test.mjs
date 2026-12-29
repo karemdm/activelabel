@@ -54,6 +54,9 @@ test('the grid asks for one page with the filter and draws a card per image', as
   assert.equal(grid.node.querySelector('.grid-info').textContent, '1–3 of 3');
   assert.equal(grid.node.querySelector('.thumb .tag-dark').textContent, 'Dark');
   assert.equal(grid.node.querySelector('.pager-pages'), null);  // one page: no page buttons
+  const name = grid.node.querySelector('.thumb-name');
+  assert.equal(name.textContent, 'img0.png');
+  assert.ok(name.querySelector('wbr'), '#3645: a name may wrap after a separator, never inside the number');
 });
 
 test('a selectable grid keeps the selected ids, and allIds asks for every id of the filter at once (#855)', async () => {
