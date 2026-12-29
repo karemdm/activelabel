@@ -3,6 +3,7 @@
  * project, the toasts and the Activity page say the same. A result has a text per kind of job; the other numbers
  * show with their translated names, and the parameters as label/value pairs (never raw JSON). */
 import { imagesOf, toolName } from '../integrations/tools.js';
+import { jobFailure } from '../shell/api.js';
 import { resultText } from '../shell/activity_format.js';
 import { num, t, tn, tr } from '../shell/i18n.js';
 import { EXPORT_KIND } from '../cv/datasets/export.js';
@@ -51,12 +52,13 @@ export function jobResult(job) {
 }
 
 /**
- * The outcome of a line of the Activity page: the error of a failure, the words of its kind, else its numbers.
- * @param {{kind?: string, type?: string, status: string, error?: string, params?: object, result?: object}} item The line.
+ * The outcome of a line of the Activity page: the failure in the language of the interface (by its code, else its
+ * error), the words of its kind, else its numbers.
+ * @param {{kind?: string, type?: string, status: string, error?: string, error_code?: string, error_params?: object, params?: object, result?: object}} item The line.
  * @returns {string} The text ('' when there is nothing to say).
  */
 export function lineResult(item) {
-  if (item.status === 'failed') return item.error || '';
+  if (item.status === 'failed') return jobFailure(/** @type {*} */ (item)) || '';   // "interrupted" was shown raw (#3559)
   return (item.status === 'done' && jobResult({ kind: item.kind || '', params: item.params, result: item.result })) || resultText(/** @type {*} */ (item));
 }
 

@@ -19,6 +19,7 @@ from runner_cases import (  # noqa: F401  (pytest fixtures)
 from training_fakes import tmp_dirs
 
 from activelabel.core.constants import QUEUED
+from activelabel.jobs.history import JobHistory
 from activelabel.jobs.scheduler import Scheduler
 from activelabel.preannotate.run import PreannotationStore
 from activelabel.training.environment import orphans
@@ -142,6 +143,24 @@ def test_recover_lists_a_saved_job_nobody_restores_as_interrupted(setup, fresh, 
     (entry,) = runner.scheduler.snapshot()["interrupted"]
     assert (entry["id"], entry["status"], entry["kind"]) == ("s1", "interrupted", "sync_apply")
     assert "s1" in caplog.text
+
+
+def test_a_job_left_running_is_kept_in_the_history_as_a_failure_and_a_training_is_not(setup, fresh, tmp_path):
+    saved = [
+        {"id": "p1", "project_id": 1, "kind": "preannotate", "status": "running", "params": {"number": 1}},
+        {"id": "t1", "project_id": 1, "kind": "training", "status": "running", "params": {"number": 1}},
+        {"id": "q1", "project_id": 1, "kind": "sync_apply", "status": "queued", "params": {}},
+    ]
+    queue = tmp_path / "queue.json"
+    queue.write_text(json.dumps({"jobs": saved}), encoding="utf-8")
+    history = JobHistory(tmp_path / "history.jsonl")
+    runner = fresh(Scheduler(queue))
+    runner._jobs.history = history
+    runner.recover({})
+    (entry,) = history.list()  # the training is a run of the project; the queued job was never started
+    assert (entry["id"], entry["kind"], entry["status"]) == ("p1", "preannotate", "failed")
+    assert (entry["error"], entry["error_code"]) == ("interrupted", "server_restarted")
+    assert entry["params"] == {"number": 1}
 
 
 def test_recover_without_a_queue_file_queues_every_queued_run_oldest_first(setup, fresh):
