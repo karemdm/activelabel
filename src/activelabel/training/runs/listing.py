@@ -94,20 +94,23 @@ def _time(text: Any) -> datetime | None:
 def duration_ms(run: dict[str, Any], at: datetime | None = None) -> int | None:
     """How long a run trained, as the table shows it (the install of the environment does not count).
 
+    A resumed run adds the time it trained before it stopped (``trained_before_ms``, set by the resume).
+
     Args:
         run: The run.
         at: The time an unfinished run counts to; ``None`` leaves an unfinished run without a duration.
 
     Returns:
-        Milliseconds, or ``None`` when the run has not started training or has no end.
+        Milliseconds, or ``None`` when the run has not started training or has no end (a run queued again
+        to resume has none until it starts).
     """
     start = _time(run.get("started"))
     end = _time(run.get("finished")) or at
-    if start is None or end is None or run.get("phase") == "environment":
+    if start is None or end is None or run.get("phase") == "environment" or run.get("status") == QUEUED:
         return None
     if (start.tzinfo is None) != (end.tzinfo is None):
         return None
-    return max(0, round((end - start).total_seconds() * 1000))
+    return int(run.get("trained_before_ms") or 0) + max(0, round((end - start).total_seconds() * 1000))
 
 
 def best_value(run: dict[str, Any]) -> float | None:
@@ -289,15 +292,18 @@ def summary(runs: list[dict[str, Any]], metric_of: Callable[[dict[str, Any]], st
         metric_of: The metric a run is selected by (empty when unknown).
 
     Returns:
-        ``{total, counts, active, tags, best, lead, time}``: how many runs there are and by status, the
-        numbers of the queued and running ones, every tag, the best finished run (``None`` when the metrics
+        ``{total, counts, active, tags, best, lead, time, time_done}``: how many runs there are and by status,
+        the numbers of the queued and running ones, every tag, the best finished run (``None`` if the metrics
         differ), the run to save next, and ``{ms, timed}`` the time the ended runs trained and how many have a
-        duration (the time of a run still training is added by the screen, which reads it live).
+        duration (the time of a run still training is added by the screen, which reads it live); ``time_done``
+        is the same for the runs that finished well, for the average of a training (a canceled or failed run
+        is not one).
     """
     counts: dict[str, int] = {}
     for r in runs:
         counts[str(r.get("status"))] = counts.get(str(r.get("status")), 0) + 1
     times = [ms for r in runs if not is_active(r) and (ms := duration_ms(r)) is not None and ms > 0]
+    done = [ms for r in runs if r.get("status") == DONE and (ms := duration_ms(r)) is not None and ms > 0]
     return {
         "total": len(runs),
         "counts": counts,
@@ -306,4 +312,5 @@ def summary(runs: list[dict[str, Any]], metric_of: Callable[[dict[str, Any]], st
         "best": best_run(runs, metric_of),
         "lead": lead_run(runs, metric_of),
         "time": {"ms": sum(times), "timed": len(times)},
+        "time_done": {"ms": sum(done), "timed": len(done)},
     }

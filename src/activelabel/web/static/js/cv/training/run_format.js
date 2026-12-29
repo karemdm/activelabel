@@ -102,18 +102,19 @@ export const isComposite = (r) => ['grid', 'random', 'replicas'].includes(r.mode
 export const savable = (r) => r.status === 'done' || ((r.status === 'cancelled' || r.status === 'failed') && !!r.best_child);
 
 /**
- * How long a run has trained (so far, while it runs): from its start to its end or to now.
- * @param {{started?: string, finished?: string, phase?: string}} r The run.
- * @returns {number|null} The milliseconds; null before the start and while the environment is prepared (not training yet, #1097).
+ * How long a run has trained (so far, while it runs): from its start to its end or to now, plus what it trained
+ * before it was resumed (#3643).
+ * @param {{started?: string, finished?: string, phase?: string, status?: string, trained_before_ms?: number}} r The run.
+ * @returns {number|null} The milliseconds; null before the start, while the environment is prepared (not training yet, #1097) and while a resumed run waits.
  */
 export function durationMs(r) {
-  if (!r.started || r.phase === 'environment') return null;
-  return (r.finished ? Date.parse(r.finished) : Date.now()) - Date.parse(r.started);
+  if (!r.started || r.phase === 'environment' || r.status === 'queued') return null;
+  return (r.trained_before_ms || 0) + (r.finished ? Date.parse(r.finished) : Date.now()) - Date.parse(r.started);
 }
 
 /**
  * The time a run has trained, as text.
- * @param {{started?: string, finished?: string, phase?: string}} r The run.
+ * @param {{started?: string, finished?: string, phase?: string, status?: string, trained_before_ms?: number}} r The run.
  * @returns {string} The duration, or '' when there is none yet.
  */
 export function durationOf(r) {

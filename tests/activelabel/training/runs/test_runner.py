@@ -40,6 +40,7 @@ from activelabel.training.models.own_models import new_card
 from activelabel.training.models.store import ModelStore
 from activelabel.training.runs import runner as queue_runner
 from activelabel.training.runs.config import RunConfig
+from activelabel.training.runs.listing import duration_ms
 from activelabel.training.runs.store import RunStore
 
 
@@ -213,11 +214,14 @@ def test_a_failed_run_resumes_from_its_checkpoint(resumable):
     store, n = crashed_run(state, runner)
     with (store.path(n) / "metrics.jsonl").open("a", encoding="utf-8") as f:
         f.write(json.dumps({"epoch": 3, "val_accuracy": 9.0}) + "\n")  # written after the checkpoint
+    trained = duration_ms(store.get(n))
     answer = client.post(f"/api/projects/1/runs/{n}/resume")
     assert answer.status_code == 200, answer.text
     assert answer.json()["resumes"][0]["from_epoch"] == 2 and answer.json()["error"] == ""
+    assert answer.json()["trained_before_ms"] == trained  # the resumed run keeps what it trained (#3643)
     run = wait_for(finished(store, n))
     assert run["status"] == "done" and run["resume"] is False and run["checkpoint_epoch"] == 3
+    assert duration_ms(run) >= trained
     assert [m["epoch"] for m in store.metrics(n)] == [1, 2, 3] and store.metrics(n)[-1]["val_accuracy"] < 1
     assert "checkpoint" not in store.metrics(n)[0]
     assert "resumed after epoch 2" in (store.path(n) / "log.txt").read_text()

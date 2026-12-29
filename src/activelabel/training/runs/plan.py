@@ -18,10 +18,14 @@ from activelabel.training.catalog.registry import get_model
 from activelabel.training.catalog.types import ModelSpec
 from activelabel.training.runs import search
 from activelabel.training.runs.config import MAX_GRID, WARN_GRID, RunConfig, run_order
+from activelabel.training.runs.listing import duration_ms
 from activelabel.training.runs.store import RunNotFound, RunStore
 
-#: seconds a training spends outside its epochs (start of the process, data loading, evaluation, weights)
+#: seconds a training spends outside its epochs (start of the process, data loading, evaluation, weights) when
+#: no finished training of the project tells it (:attr:`History.overhead`)
 OVERHEAD_SECONDS = 10.0
+#: a training whose time outside its epochs is longer than this says nothing about the next one (a pause)
+MAX_OVERHEAD_SECONDS = 600.0
 #: the image size the time per image is brought to, so trainings at other sizes compare
 REFERENCE_SIZE = 224
 #: low and high factors of the estimate's range, by its basis
@@ -161,11 +165,12 @@ class History:
             project_dir: folder of the project.
         """
         self.rates: dict[str, list[float]] = {}
+        self.overheads: list[float] = []
         store = RunStore(project_dir)
         datasets = DatasetStore(project_dir)
         versions: dict[int, dict[str, Any] | None] = {}
         for run in store.list():
-            for config, metrics in _finished(store, run):
+            for config, metrics, spent in _finished(store, run):
                 if config.dataset not in versions:
                     try:
                         versions[config.dataset] = datasets.read(config.dataset)
@@ -175,6 +180,18 @@ class History:
                 rate = _rate(config, metrics, version) if version else None
                 if rate is not None:
                     self.rates.setdefault(config.model, []).append(rate)
+                    outside = _overhead(metrics, spent)
+                    if outside is not None:
+                        self.overheads.append(outside)
+
+    @property
+    def overhead(self) -> float:
+        """Seconds a training spends outside its epochs: the median of the finished ones, else the default.
+
+        Returns:
+            The seconds (the default :data:`OVERHEAD_SECONDS` without a finished training that was timed).
+        """
+        return statistics.median(self.overheads) if self.overheads else OVERHEAD_SECONDS
 
     def seconds(self, child: RunConfig, images: int) -> tuple[float, str] | None:
         """Estimated seconds of one training.
@@ -195,7 +212,7 @@ class History:
             return None
         params = child.effective_params(model)
         area = (float(params.get("image_size") or model.image_size) / REFERENCE_SIZE) ** 2
-        return int(params["epochs"]) * rate * images * area + OVERHEAD_SECONDS, basis
+        return int(params["epochs"]) * rate * images * area + self.overhead, basis
 
     def _rate_of(self, model: ModelSpec) -> tuple[float | None, str]:
         """The rate of a model: its own, else that of similar models scaled by size.
@@ -231,7 +248,9 @@ class History:
         return own or sum(len(r) for r in self.rates.values())
 
 
-def _finished(store: RunStore, run: dict[str, Any]) -> list[tuple[RunConfig, list[dict[str, Any]]]]:
+def _finished(
+    store: RunStore, run: dict[str, Any]
+) -> list[tuple[RunConfig, list[dict[str, Any]], float | None]]:
     """The finished trainings of a run: the run itself, or its finished children.
 
     Args:
@@ -239,21 +258,56 @@ def _finished(store: RunStore, run: dict[str, Any]) -> list[tuple[RunConfig, lis
         run: ``run.json`` of the run.
 
     Returns:
-        ``(configuration, metrics per epoch)`` of each finished single training (unreadable ones left out).
+        ``(configuration, metrics per epoch, seconds the training took)`` of each finished single training
+        (unreadable ones left out; the seconds are ``None`` when it was not timed).
     """
     number = run["number"]
     try:
         if run.get("children"):
             return [
-                (store.child_config(number, c["id"]), store.metrics(number, c["id"]))
+                (store.child_config(number, c["id"]), store.metrics(number, c["id"]), _spent(c))
                 for c in run["children"]
                 if c.get("status") == DONE
             ]
         if run.get("status") == DONE:
-            return [(store.config(number), store.metrics(number))]
+            return [(store.config(number), store.metrics(number), _spent(run))]
     except (RunNotFound, OSError, ValueError):
         pass
     return []
+
+
+def _spent(run: dict[str, Any]) -> float | None:
+    """Seconds a finished training took, from its start to its end.
+
+    Args:
+        run: the run or the child as stored.
+
+    Returns:
+        The seconds, or ``None`` when it was not timed.
+    """
+    ms = duration_ms(run)
+    return None if ms is None else ms / 1000
+
+
+def _overhead(metrics: list[dict[str, Any]], spent: float | None) -> float | None:
+    """Seconds a finished training spent outside its epochs (process start, data, evaluation, export).
+
+    Args:
+        metrics: its metrics per epoch (``seconds`` of each epoch).
+        spent: the seconds it took, or ``None`` when it was not timed.
+
+    Returns:
+        The seconds, or ``None`` when they cannot be told (not timed, or longer than a training would take).
+    """
+    if spent is None:
+        return None
+    epochs = sum(
+        float(m["seconds"])
+        for m in metrics
+        if isinstance(m.get("seconds"), (int, float)) and math.isfinite(m["seconds"]) and m["seconds"] > 0
+    )
+    outside = spent - epochs
+    return outside if 0 < outside <= MAX_OVERHEAD_SECONDS else None
 
 
 def _rate(config: RunConfig, metrics: list[dict[str, Any]], version: dict[str, Any]) -> float | None:

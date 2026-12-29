@@ -66,6 +66,14 @@ def test_duration_leaves_out_the_environment_and_an_open_end():
     assert duration_ms({"started": "not a time"}) is None
 
 
+def test_a_resumed_run_counts_what_it_trained_before_and_a_queued_one_has_no_duration():
+    resumed = run(
+        6, started="2026-01-01T11:00:00+00:00", finished="2026-01-01T11:01:00+00:00", trained_before_ms=266000
+    )
+    assert duration_ms(resumed) == 60000 + 266000
+    assert duration_ms({**resumed, "status": "queued", "finished": None}, NOW) is None  # waiting to resume
+
+
 def test_best_needs_one_metric_and_a_finished_run():
     assert best_run(RUNS, lambda r: "accuracy")["number"] == 1  # 0.9 is still training
     assert best_run(RUNS, lambda r: "accuracy" if r["number"] != 3 else "f1") is None
@@ -94,6 +102,10 @@ def test_summary_of_every_run():
     assert out["active"] == [5, 4] and out["tags"] == all_tags(RUNS) == ["small", "yolo"]
     assert out["best"]["number"] == 1 and out["lead"] == 1
     assert out["time"] == {"ms": 3 * 60000, "timed": 3}
+    assert out["time_done"] == {
+        "ms": 2 * 60000,
+        "timed": 2,
+    }  # the failed run is not a training for the average (#3643)
 
 
 def test_slim_keeps_the_details_of_an_active_run_only():

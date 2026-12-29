@@ -18,6 +18,8 @@ test('durationMs: null before the start and while the environment is prepared; e
   assert.equal(durationMs({}), null);
   assert.equal(durationMs({ started: '2026-01-01T00:00:00Z', phase: 'environment' }), null);
   assert.equal(durationMs({ started: '2026-01-01T00:00:00Z', finished: '2026-01-01T00:01:30Z' }), 90000);
+  assert.equal(durationMs({ started: '2026-01-01T00:00:00Z', finished: '2026-01-01T00:01:30Z', trained_before_ms: 266000 }), 356000);   // a resumed run keeps what it trained before (#3643)
+  assert.equal(durationMs({ started: '2026-01-01T00:00:00Z', status: 'queued' }), null);   // waiting to resume: no time runs
 });
 
 test('durationOf: empty before the start and while the environment is prepared; else from start to finish', () => {

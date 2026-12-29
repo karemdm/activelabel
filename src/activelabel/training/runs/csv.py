@@ -98,6 +98,19 @@ def _seconds(start: Any, end: Any) -> float | None:
         return None
 
 
+def _duration(run: dict[str, Any]) -> float | None:
+    """Seconds a run trained: the last part plus what it trained before it was resumed.
+
+    Args:
+        run: the run as the API lists it.
+
+    Returns:
+        The seconds, or ``None`` when the run has no start or end.
+    """
+    last = _seconds(run.get("started"), run.get("finished"))
+    return None if last is None else last + int(run.get("trained_before_ms") or 0) / 1000
+
+
 def run_row(run: dict[str, Any], results: dict[str, Any] | None) -> list[Any]:
     """The cells of one run, in the order of :data:`RUN_COLUMNS`.
 
@@ -113,7 +126,7 @@ def run_row(run: dict[str, Any], results: dict[str, Any] | None) -> list[Any]:
     scores = {part: (results.get(part) or {}).get(metric) for part in ("val", "test")}
     values = {
         **run,
-        "duration": _seconds(run.get("started"), run.get("finished")),
+        "duration": _duration(run),
         "fingerprint": run.get("dataset_fingerprint"),
         "metric": metric,
         "device": run.get("device_choice"),

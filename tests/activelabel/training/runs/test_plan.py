@@ -96,7 +96,7 @@ def test_estimate_from_the_same_model_and_from_similar_ones(setup):
     history = History(state.store.dir(1))
     assert history.rates == {"resnet18": [4.0 / images]}
     child = RunConfig(dataset=1, model="resnet18", params={"epochs": 3})
-    seconds = 3 * 4.0 + OVERHEAD_SECONDS
+    seconds = 3 * 4.0 + history.overhead
     assert estimate(history, [child, child], version) == {
         "seconds": round(2 * seconds),
         "seconds_low": round(2 * seconds * RANGES["history"][0]),
@@ -107,9 +107,26 @@ def test_estimate_from_the_same_model_and_from_similar_ones(setup):
     bigger = RunConfig(dataset=1, model="resnet34", params={"epochs": 1, "image_size": 448})
     found = estimate(history, [bigger], version)
     scale = get_model("resnet34").params_m / get_model("resnet18").params_m
-    assert found["basis"] == "similar" and found["seconds"] == round(4.0 * scale * 4 + OVERHEAD_SECONDS)
+    assert found["basis"] == "similar" and found["seconds"] == round(4.0 * scale * 4 + history.overhead)
     assert estimate(history, [RunConfig(dataset=1, model="yolov8n")], version) is None
     assert estimate(history, [], version) is None
+
+
+def test_the_time_outside_the_epochs_is_learned_from_the_finished_trainings(tmp_path):
+    """#3643: a fixed 10 s made a training that took 118 s look like "less than 1 min"."""
+    history = History(tmp_path)
+    assert history.overhead == OVERHEAD_SECONDS
+    epochs = [{"seconds": 4.0}, {"seconds": 6.0}]
+    assert plan_module._overhead(epochs, 70.0) == 60.0
+    assert (
+        plan_module._overhead(epochs, 9.0) is None
+    )  # the epochs alone took longer than the run: not timed right
+    assert plan_module._overhead(epochs, None) is None
+    assert (
+        plan_module._overhead(epochs, 10_000.0) is None
+    )  # a pause or a resume: it says nothing about the next one
+    history.overheads = [60.0, 90.0, 70.0]
+    assert history.overhead == 70.0
 
 
 def test_estimate_reads_the_children_of_a_grid_and_skips_what_it_cannot_use(setup):

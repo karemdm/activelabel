@@ -126,6 +126,7 @@ const ULTRALYTICS_NOTES = { accumulate: 'tr.ph.accumulate_ultralytics', determin
  */
 function helpText(state, spec) {
   if (spec.name === 'augmentation' && isRegression(state)) return t('tr.ph.augmentation_regression');
+  if (spec.name === 'scheduler' && state.modelNow().family === 'ultralytics') return t('tr.ph.scheduler_ultralytics');   // it offers only two (#3643)
   const base = tr(`tr.ph.${spec.name}`, spec.help || '');
   const note = ULTRALYTICS_NOTES[spec.name];
   return note && state.modelNow().family === 'ultralytics' ? `${base} ${t(note)}` : base;
