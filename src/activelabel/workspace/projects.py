@@ -74,7 +74,7 @@ class Project:
         segmentation_mode: ``instance`` or ``semantic`` for a segmentation project (``None`` in a file made
             before it existed: see :meth:`effective_segmentation_mode`), always ``None`` for another task.
         class_colors: the color a class was given in the settings (``{class: "cat-3" | "#rrggbb"}``); a class
-            without one has the palette color of its place in ``classes``.
+            without one shows the palette color its name says ("red"), else the first slot left, in order.
         created: ISO time (UTC).
         updated: ISO time (UTC).
     """
