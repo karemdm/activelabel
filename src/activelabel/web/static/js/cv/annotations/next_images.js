@@ -310,6 +310,19 @@ function prerequisiteButtons(block) {
     train ? el('button', { type: 'button', class: 'btn', id: 'al-go-train', onclick: block.ways.train }, t('al.train')) : null,
   ].filter(Boolean);
 }
+/**
+ * The count was edited. The block is drawn again only when the count became valid or invalid (the button and the
+ * hint depend on it): the change fires on the mousedown that leaves the field, and drawing the button again then
+ * made the first click on "Suggest images" go nowhere (#3638).
+ * @param {NextImagesState} block
+ * @param {string} value The text of the field.
+ * @returns {void}
+ */
+function countChanged(block, value) {
+  const was = parseCount(block.form.count, block.data.max_count) == null;
+  block.form.count = value;
+  if (was !== (parseCount(value, block.data.max_count) == null)) draw(block);
+}
 /** @param {NextImagesState} block */
 function formNode(block) {
   const run = runOf(block);
@@ -337,7 +350,7 @@ function formNode(block) {
     : null;
   const countInput = el('input', { id: 'al-count', type: 'number', min: '1', max: String(block.data.max_count), step: '1', value: block.form.count,
     'aria-invalid': parseCount(block.form.count, block.data.max_count) == null ? 'true' : null,
-    onchange: (e) => { block.form.count = e.target.value; draw(block); } });
+    onchange: (e) => countChanged(block, e.target.value) });
   const stop = blocker(block);
   return el('div', null,
     el('div', { class: 'pre-form al-form' },
