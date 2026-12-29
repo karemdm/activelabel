@@ -2968,6 +2968,7 @@
   "sync.compare_busy_any": "A comparison is already running.",
   "sync.discard": "Discard comparison",
   "jobs.stop": "Stop",
+  "ann.way_app": "Annotate in the app",
   "ann.way_cvat": "Annotate in CVAT",
   "ann.way_fiftyone": "Annotate in FiftyOne",
   "ann.way_files": "Import annotations",
