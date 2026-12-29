@@ -351,3 +351,12 @@ test('#3527: the outline detail and the buttons show only once there is somethin
   tool.setOn(false);
   tool.close();
 });
+
+test('#3528: Accept and Discard show their keys as small caps beside the word, hidden from the screen reader', () => {
+  const { tool } = make();
+  const [accept, discard] = tool.panel.querySelectorAll('.sam-actions .btn');
+  assert.equal(accept.querySelector('kbd').textContent, 'Enter');
+  assert.equal(discard.querySelector('kbd').textContent, 'Esc');
+  assert.ok([accept, discard].every((b) => b.querySelector('kbd').getAttribute('aria-hidden') === 'true' && !/\(/.test(b.textContent)));
+  tool.close();
+});
