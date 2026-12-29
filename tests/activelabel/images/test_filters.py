@@ -131,6 +131,28 @@ def test_facts_are_worked_out_once_per_version_of_the_labels(monkeypatch):
     assert facts_for(None, ["a"]) == {"a": Facts()}
 
 
+def test_a_save_of_one_image_works_out_the_facts_of_that_image_only(monkeypatch):
+    """#3646: a new set that keeps the other lists (a save of one image) keeps their facts."""
+    kept = [Label("cat", bbox=[0, 0, 0.9, 0.9])]
+    first = AnnotationSet(Task.DETECTION, ["cat"], {"a": kept, "b": []}, {})
+    other = AnnotationSet(Task.DETECTION, ["cat"], {"a": [Label("cat", bbox=[0, 0, 0.01, 0.01])]}, {})
+    calls = []
+    real = filters.facts_of
+    monkeypatch.setattr(filters, "facts_of", lambda found, task: calls.append(found) or real(found, task))
+    before = facts_for(first, ["a", "b", "c"])
+    facts_for(other, ["a"])  # another project, seen later: its lists are not shared
+    saved = AnnotationSet(Task.DETECTION, ["cat"], {"a": kept, "b": [Label("cat")]}, {})
+    calls.clear()
+    after = facts_for(saved, ["a", "b", "c"])
+    assert calls == [saved.images["b"]]  # only the list that changed
+    assert after["a"] is before["a"] and after["c"] == Facts()
+    assert after["b"] == Facts(1, frozenset({"cat"}), frozenset())
+    other_task = AnnotationSet(Task.CLASSIFICATION, ["cat"], {"a": kept}, {})
+    calls.clear()
+    facts_for(other_task, ["a"])
+    assert calls == [kept]  # the task changes the facts: nothing is carried
+
+
 def test_facets_skip_an_image_that_two_groups_leave_out():
     facts = {
         "a": boxed(("dog", "tiny")),
