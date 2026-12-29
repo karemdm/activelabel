@@ -15,6 +15,7 @@ from activelabel.core.storage import RUN_LOG_FILE, now
 from activelabel.training.environment.processes import RunnerError
 from activelabel.training.models.store import WEIGHTS, ModelStore
 from activelabel.training.runs.compare_paired import compare_runs
+from activelabel.training.runs.listing import duration_ms
 from activelabel.training.runs.spec import check_resume
 from activelabel.training.runs.store import ChildNotFound, RunNotFound
 from activelabel.web.core.api_common import Body
@@ -263,11 +264,15 @@ def resume_run(project_id: int, number: int, state: AppState = STATE) -> dict[st
                 409, "run_config_damaged", "The configuration of this run is missing or damaged."
             ) from None
         resumes = [*(run.get("resumes") or []), {"at": now(), "from_epoch": run.get("checkpoint_epoch")}]
+        trained = (
+            duration_ms(run) or 0
+        )  # the part trained so far stays in the duration of the resumed run (#3643)
         store.update(
             number,
             status=QUEUED,
             resume=True,
             resumes=resumes,
+            trained_before_ms=trained,
             error="",
             error_code="",
             error_params={},

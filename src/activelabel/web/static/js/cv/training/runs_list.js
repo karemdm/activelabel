@@ -31,10 +31,11 @@ export const FULL_EVERY = 10;
  * @property {object|null} best The finished run with the best result (null when the runs have different metrics).
  * @property {number|null} lead The run whose "Save as model" is the screen's primary action.
  * @property {{ms: number, timed: number}} time How long the ended runs trained, and how many have a duration.
+ * @property {{ms: number, timed: number}} time_done The same for the runs that finished well (the average of a training).
  */
 
 /** The summary before the first read. @type {RunsSummary} */
-export const NO_RUNS = Object.freeze({ total: 0, matched: 0, counts: {}, active: [], tags: [], best: null, lead: null, time: { ms: 0, timed: 0 } });
+export const NO_RUNS = Object.freeze({ total: 0, matched: 0, counts: {}, active: [], tags: [], best: null, lead: null, time: { ms: 0, timed: 0 }, time_done: { ms: 0, timed: 0 } });
 
 /**
  * The summary of an answer of the list.
@@ -53,6 +54,7 @@ export function summaryOf(d) {
     best: d.best || null,
     lead: d.lead ?? null,
     time: d.time || { ms: 0, timed: 0 },
+    time_done: d.time_done || { ms: 0, timed: 0 },
   };
 }
 
@@ -180,7 +182,7 @@ export function drawStats(state) {
   fill(state.statsBox,
     b && metric ? stat('best', fmtScore(b.best.value), [b.name ? `${runName(b.number)} ${b.name}` : runName(b.number), model, foldsDoneText(b.best.folds_done, b.best.folds)].filter(Boolean).join(' · ')) : null,
     stat('runs', num(info.total), [c.running ? t('rs.running', { n: c.running }) : '', c.queued ? t('rs.queued', { n: c.queued }) : '', c.failed ? t('rs.failed', { n: c.failed }) : ''].filter(Boolean).join(' · ')),
-    time.timed ? stat('time', fmtDuration(time.ms), time.timed > 1 ? t('rs.mean', { time: fmtDuration(time.ms / time.timed) }) : '') : null);
+    time.timed ? stat('time', fmtDuration(time.ms), info.time_done && info.time_done.timed > 1 ? t('rs.mean', { time: fmtDuration(info.time_done.ms / info.time_done.timed) }) : '') : null);
 }
 
 /**
