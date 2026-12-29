@@ -60,7 +60,11 @@ export function lineResult(item) {
   return (item.status === 'done' && jobResult({ kind: item.kind || '', params: item.params, result: item.result })) || resultText(/** @type {*} */ (item));
 }
 
-/** The text of one parameter's value ('' for what cannot be said in a few words). */
+/**
+ * The text of one parameter's value ('' for what cannot be said in a few words).
+ * @param {*} value The value of one parameter of a job.
+ * @returns {string} The text of the value.
+ */
 function paramValue(value) {
   if (typeof value === 'boolean') return t(value ? 'activity.param_true' : 'activity.param_false');
   if (typeof value === 'number') return num(value);

@@ -23,10 +23,17 @@ import { endedTotal, followQueue, refreshQueue } from '../shell/queue_indicator.
 /** What the rows of the menu do; each one reads the queue again afterwards. */
 const act = { move: async (_row, _to) => {}, cancel: async (_row) => {} };
 
-/** The lines of the queue the filters keep. */
+/**
+ * The lines of the queue the filters keep.
+ * @param {Record<string, any>} s The state of the Activity page: the filters, the queue rows, the loaded events and the elements it draws into.
+ * @returns {object[]} The lines of the queue that the filters keep.
+ */
 const queueLines = (s) => (s.filters.project ? s.queue.filter((r) => String(r.project_id) === s.filters.project) : s.queue).map(fromQueue);
 
-/** The button that cancels every waiting job the list shows: only where the list shows jobs and 2 or more wait. */
+/**
+ * The button that cancels every waiting job the list shows: only where the list shows jobs and 2 or more wait.
+ * @param {Record<string, any>} s The state of the Activity page: the filters, the queue rows, the loaded events and the elements it draws into.
+ */
 function drawBulk(s) {
   const live = s.filters.status === 'all' || s.filters.status === 'running';
   const waiting = live ? waitingIds(queueLines(s)) : [];
@@ -34,7 +41,10 @@ function drawBulk(s) {
   if (!s.bulk.hidden) s.bulk.textContent = bulkLabel(waiting.length);
 }
 
-/** The chips: the chosen one is pressed. How many jobs run or wait is told by the sidebar and the top bar, once each. */
+/**
+ * The chips: the chosen one is pressed. How many jobs run or wait is told by the sidebar and the top bar, once each.
+ * @param {Record<string, any>} s The state of the Activity page: the filters, the queue rows, the loaded events and the elements it draws into.
+ */
 function drawChips(s) {
   drawBulk(s);
   [...s.chips.children].forEach((chip) => {
@@ -44,7 +54,11 @@ function drawChips(s) {
   });
 }
 
-/** The "Load more" button under the list: made once, then only shown, hidden or disabled. */
+/**
+ * The "Load more" button under the list: made once, then only shown, hidden or disabled.
+ * @param {Record<string, any>} s The state of the Activity page: the filters, the queue rows, the loaded events and the elements it draws into.
+ * @returns {HTMLElement} The row with the button.
+ */
 function moreRow(s) {
   if (!s.more) s.more = el('div', { class: 'act-more-row' }, el('button', { type: 'button', class: 'btn', 'data-act': 'more', onclick: () => loadEvents(s, true) }, t('activity.load_more')));
   const shown = s.filters.status !== 'running' && s.events.length < s.total;
@@ -53,8 +67,11 @@ function moreRow(s) {
   return s.more;
 }
 
-/** The list for the chosen chip: the live jobs first (All, Running), then the finished events. It is brought up to
- *  date row by row (activity_list.js), so a read that changed nothing visible touches nothing. */
+/**
+ * The list for the chosen chip: the live jobs first (All, Running), then the finished events. It is brought up to
+ *  date row by row (activity_list.js), so a read that changed nothing visible touches nothing.
+ * @param {Record<string, any>} s The state of the Activity page: the filters, the queue rows, the loaded events and the elements it draws into.
+ */
 function drawList(s) {
   const { status } = s.filters;
   const live = status === 'all' || status === 'running' ? queueLines(s) : [];
@@ -74,8 +91,12 @@ function drawList(s) {
   moreRow(s);
 }
 
-/** Reads a page of finished events: the first one again (`more` false, it drops the old ones) or the next one. A
- *  read that a newer reset overtook is dropped, so the answers never mix. */
+/**
+ * Reads a page of finished events: the first one again (`more` false, it drops the old ones) or the next one. A
+ *  read that a newer reset overtook is dropped, so the answers never mix.
+ * @param {Record<string, any>} s The state of the Activity page: the filters, the queue rows, the loaded events and the elements it draws into.
+ * @param {boolean} more True to read the next page, false to start again from the first.
+ */
 async function loadEvents(s, more) {
   if (s.filters.status === 'running') return;
   const gen = more ? s.gen : ++s.gen;
@@ -96,8 +117,11 @@ async function loadEvents(s, more) {
   if (s.stale) { s.stale = false; await addNewest(s); }
 }
 
-/** A job left the queue: reads the first page and puts the events that are new on top of the loaded ones, so the
- *  pages the person loaded stay. While a "Load more" runs it waits for it (`stale`). */
+/**
+ * A job left the queue: reads the first page and puts the events that are new on top of the loaded ones, so the
+ *  pages the person loaded stay. While a "Load more" runs it waits for it (`stale`).
+ * @param {Record<string, any>} s The state of the Activity page: the filters, the queue rows, the loaded events and the elements it draws into.
+ */
 async function addNewest(s) {
   if (s.filters.status === 'running') return;
   if (s.loading) { s.stale = true; return; }
@@ -113,7 +137,11 @@ async function addNewest(s) {
   } catch { /* the next change of the queue reads it again */ }
 }
 
-/** The text for the screen reader when a job started or left the queue (nothing for a change of progress). */
+/**
+ * The text for the screen reader when a job started or left the queue (nothing for a change of progress).
+ * @param {Record<string, any>} s The state of the Activity page: the filters, the queue rows, the loaded events and the elements it draws into.
+ * @param {Array<{id: string, kind: string, status: string}>} before The rows of the queue before this read.
+ */
 function announce(s, before) {
   const was = new Map(before.map((r) => [r.id, r]));
   const now = new Map(s.queue.map((r) => [r.id, r]));
@@ -124,8 +152,14 @@ function announce(s, before) {
   s.status.textContent = t(started ? 'activity.live_started' : 'activity.live_ended', { what: jobName(row.kind) });
 }
 
-/** One read of the queue: the count of the chip, the live rows and, when a job left it, the new finished events.
- *  A read that changed nothing leaves the list as it is; one that did patches only the rows that changed. */
+/**
+ * One read of the queue: the count of the chip, the live rows and, when a job left it, the new finished events.
+ *  A read that changed nothing leaves the list as it is; one that did patches only the rows that changed.
+ * @param {Record<string, any>} s The state of the Activity page: the filters, the queue rows, the loaded events and the elements it draws into.
+ * @param {Array<any>} rows The rows of the queue this read gave.
+ * @param {boolean} failed True when the queue could not be read.
+ * @param {*} ended What the queue says of the jobs that ended (read with endedTotal).
+ */
 async function readLive(s, rows, failed, ended) {
   const before = { queue: s.queue, sig: s.sig, ended: s.endedCount };
   s.endedCount = failed ? before.ended : endedTotal(ended);
@@ -144,7 +178,11 @@ async function readLive(s, rows, failed, ended) {
   drawList(s);
 }
 
-/** Changes a filter, keeps it in the address (no new history entry) and shows the new list. */
+/**
+ * Changes a filter, keeps it in the address (no new history entry) and shows the new list.
+ * @param {Record<string, any>} s The state of the Activity page: the filters, the queue rows, the loaded events and the elements it draws into.
+ * @param {{status?: string, project?: string}} change The filters to change.
+ */
 function choose(s, change) {
   s.filters = { ...s.filters, ...change };
   history.replaceState(null, '', filtersHref(s.filters));
@@ -155,7 +193,11 @@ function choose(s, change) {
   drawList(s);
 }
 
-/** The project filter: a search box over the projects, read from the server a page at a time (#1958). */
+/**
+ * The project filter: a search box over the projects, read from the server a page at a time (#1958).
+ * @param {Record<string, any>} s The state of the Activity page: the filters, the queue rows, the loaded events and the elements it draws into.
+ * @returns {*} The picker (its node and setValue).
+ */
 function projectPicker(s) {
   return itemPicker({
     id: 'act-project', label: t('activity.f_project'), allText: t('activity.f_project_all'), hover: true,
@@ -168,7 +210,10 @@ function projectPicker(s) {
   });
 }
 
-/** The project of the address, named on the picker; a project that is gone keeps the filter and shows its number. */
+/**
+ * The project of the address, named on the picker; a project that is gone keeps the filter and shows its number.
+ * @param {Record<string, any>} s The state of the Activity page: the filters, the queue rows, the loaded events and the elements it draws into.
+ */
 async function nameProject(s) {
   if (!s.filters.project) return;
   try { s.picked = await api('GET', `/projects/${s.filters.project}`); } catch { s.picked = { id: Number(s.filters.project), name: `#${s.filters.project}` }; }

@@ -274,7 +274,10 @@ function showEdited(view) {
   view.showTab('annotations', true);
   setTimeout(() => view.ctx.panels.annotations.reveal(session ? session.id : null), 80);
 }
-/** @param {ProjectView} view */
+/**
+ * @param {ProjectView} view
+ * @returns {Promise<boolean>} True when the project was read and drawn, false when it could not be read.
+ */
 async function refreshProject(view) {
   const links = view.loadLinks();  // read together with the project, not after it
   const map = view.mapRead ? null : readMap(view);   // read once: Explore keeps it up to date from then on

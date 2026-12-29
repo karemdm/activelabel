@@ -28,7 +28,12 @@ export function annotatedOf(p) {
   return { n, pct: total ? Math.round((100 * n) / total) : 0 };
 }
 
-/** The color square of a class: the color it was given, else by its place in the project (dashed from the 13th class on). */
+/**
+ * The color square of a class: the color it was given, else by its place in the project (dashed from the 13th class on).
+ * @param {Record<string, any>} p The project.
+ * @param {string} name The name of the class.
+ * @returns {HTMLElement} The square.
+ */
 function classSquare(p, name) {
   const { color, dashed } = classColour(p, name);
   return el('span', { class: `picker-chip${dashed ? ' is-dashed' : ''}`, style: `--c:${color}`, 'aria-hidden': 'true' });
@@ -116,7 +121,12 @@ export function summaryLine(p, next) {
   return tn('projects.row_summary', c.active || 0, { pct: num(annotatedOf(p).pct), step: next ? t(`step.${next}`) : t('projects.all_done') });
 }
 
-/** The name cell: the link to the project, its "#id" and, on a phone, the summary line. */
+/**
+ * The name cell: the link to the project, its "#id" and, on a phone, the summary line.
+ * @param {Record<string, any>} p The project.
+ * @param {string} next The next step ('' when all are done).
+ * @returns {HTMLElement} The cell.
+ */
 function nameCell(p, next) {
   return el('span', { class: 'pt-name' },
     el('a', { class: 'pt-link', translate: 'no', href: `/projects/${p.id}`, title: p.description ? `${p.name}\n${p.description}` : p.name }, p.name),
@@ -154,7 +164,11 @@ export function projectsTable({ projects, sort, onSort, detailsOf, actions }) {
   });
 }
 
-/** The date of the last update: the date and the time (the time hides on a narrow screen), the exact moment on hover. */
+/**
+ * The date of the last update: the date and the time (the time hides on a narrow screen), the exact moment on hover.
+ * @param {Record<string, any>} p The project.
+ * @returns {HTMLElement} The cell.
+ */
 function updatedCell(p) {
   const { date, time, full } = updatedParts(p.updated || p.created);
   return el('span', { class: 'pt-updated', title: full || null }, date, time ? el('span', { class: 'pt-time' }, `, ${time}`) : null);

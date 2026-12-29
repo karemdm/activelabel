@@ -22,7 +22,15 @@ import { weightsCacheCard } from './weights_cache.js';
 /** The languages of the interface, each named in itself. */
 const LANGUAGES = [['pt', 'Português'], ['en', 'English']];
 
-/** A row of options in one box (radio buttons styled as a segmented control). */
+/**
+ * A row of options in one box (radio buttons styled as a segmented control).
+ * @param {string} name The name of the radio group.
+ * @param {string} labelId The id of the element that names the group.
+ * @param {Array<[string, string, Record<string, any>?]>} options The value, text and extra attributes of each option.
+ * @param {string} current The value that is chosen.
+ * @param {(value: string) => void} onPick Called with the value of the option picked.
+ * @returns {HTMLElement} The group.
+ */
 function segmented(name, labelId, options, current, onPick) {
   return el('div', { class: 'seg', role: 'radiogroup', 'aria-labelledby': labelId },
     ...options.map(([value, text, attrs]) => {
@@ -31,7 +39,10 @@ function segmented(name, labelId, options, current, onPick) {
     }));
 }
 
-/** The language and theme section. */
+/**
+ * The language and theme section.
+ * @returns {HTMLElement} The section.
+ */
 function lookSection() {
   const lang = document.documentElement.lang || 'en';
   const goLanguage = (code) => { switchLanguage(code); };
@@ -63,7 +74,10 @@ function lookSection() {
   return section;
 }
 
-/** The installed parts section; its cards are read when the page opens. */
+/**
+ * The installed parts section; its cards are read when the page opens.
+ * @returns {HTMLElement} The section.
+ */
 function partsSection() {
   const body = el('div', { class: 'feature-cards', 'aria-live': 'polite' });
   drawFeatures(body).catch(toastError);
@@ -73,7 +87,10 @@ function partsSection() {
     body);
 }
 
-/** The weights and cache section: keeping the pretrained weights the workers download. */
+/**
+ * The weights and cache section: keeping the pretrained weights the workers download.
+ * @returns {HTMLElement} The section.
+ */
 function weightsSection() {
   return el('section', { class: 'settings-section', id: 'weights', 'aria-labelledby': 'weights-section-title' },
     el('h2', { id: 'weights-section-title' }, t('settings.weights_title')),
@@ -134,8 +151,12 @@ async function loadLicences(list) {
   })));
 }
 
-/** How many problems an integrity report counts (images without file, versions, annotations without image,
- *  poses whose number of points is not the project's, #992, files without a record and tasks with missing images, #1683). */
+/**
+ * How many problems an integrity report counts (images without file, versions, annotations without image,
+ *  poses whose number of points is not the project's, #992, files without a record and tasks with missing images, #1683).
+ * @param {Record<string, any>} report The integrity report of one project.
+ * @returns {number} The number of problems.
+ */
 export const problemCount = (report) => ['missing_files', 'versions', 'orphan_annotations', 'point_count_mismatch', 'orphan_files', 'tasks_missing_images']
   .reduce((n, field) => n + (report[field] || []).length, 0);
 
@@ -247,7 +268,10 @@ async function run(card) {
   }
 }
 
-/** The workspace section: the diagnostics package and the integrity check of every project. */
+/**
+ * The workspace section: the diagnostics package and the integrity check of every project.
+ * @returns {HTMLElement} The section.
+ */
 function workspaceSection() {
   return el('section', { class: 'settings-section', id: 'workspace', 'aria-labelledby': 'workspace-title' },
     el('h2', { id: 'workspace-title' }, t('settings.workspace_title')),

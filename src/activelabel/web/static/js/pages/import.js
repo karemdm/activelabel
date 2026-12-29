@@ -82,6 +82,7 @@ async function loadTools(page) {
  * The state of the connection to the source: one line with its name, whether it is ready and the way to its settings
  * (CVAT is the only source, so there is nothing to choose).
  * @param {ImportPage} page The page.
+ * @returns {void}
  */
 function drawSource(page) {
   fill(page.sourceBox,
@@ -156,7 +157,10 @@ function classCell(classes) {
     ...list.slice(0, 3).map((c) => el('span', { class: 'chip static', translate: 'no' }, c)),
     list.length > 3 ? el('span', { class: 'muted' }, t('import.more_classes', { n: num(list.length - 3) })) : null);
 }
-/** @param {ImportPage} page */
+/**
+ * @param {ImportPage} page
+ * @returns {void}
+ */
 function drawMain(page) {
   if (!page.state.tool) { fill(page.listBox); return; }
   const name = toolName(page.state.tool);
