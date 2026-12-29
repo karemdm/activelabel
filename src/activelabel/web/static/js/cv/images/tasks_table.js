@@ -283,11 +283,23 @@ function nameCell(task, env, cid, filtered, open, room) {
 }
 
 /**
+ * The images of a task: those to annotate, then "/ all" when some are left out; when every one is left out, the 0
+ * with "5 excluded" under it: one reading and not two numbers that disagree (#3464).
+ * @param {Record<string, any>} task The task (`images`, `active`).
+ * @returns {(string|HTMLElement)[]} The nodes of the cell.
+ */
+function imagesCell(task) {
+  if (task.images > task.active && !task.active) return [num(0), el('span', { class: 'muted small' }, tn('tasks.meta_excluded', task.images))];
+  return [task.images > task.active ? `${num(task.active)} / ${num(task.images)}` : num(task.active)];
+}
+
+/**
  * The progress cell: the thin bar and "annotated/active".
  * @param {Record<string, any>} task The task.
  * @returns {HTMLElement} The cell.
  */
 function progressCell(task) {
+  if (!task.active) return el('span', { class: 'muted' }, '—');   // "0/0 annotated" of a task whose images all left (#3464)
   const base = t('tasks.progress', { done: num(task.annotated), total: num(task.active) });
   const text = task.waiting ? `${base} · ${t('tasks.progress_waiting', { n: num(task.waiting) })}` : base;   // the images that wait for review (#3273)
   return el('span', { class: 'task-progress' }, thinBar(task.annotated, task.active, text), el('span', { class: 'task-progress-text' }, text));
@@ -333,8 +345,8 @@ function columns(env, tasks) {
   return [
     { key: 'name', label: t('tasks.col_name'), value: (x) => x.name, cell: (x) => nameCell(x, env, `task-${x.id}`, filtered(x), open(x), room) },
     { key: 'images', label: t('tasks.col_images'), numeric: true, value: (x) => x.active,
-      cell: (x) => el('span', { title: taskMeta(x) }, x.images > x.active ? `${num(x.active)} / ${num(x.images)}` : num(x.active)) },
-    { key: 'jobs', label: t('tasks.col_jobs'), numeric: true, value: jobCount, cell: (x) => num(jobCount(x)) },
+      cell: (x) => el('span', { title: taskMeta(x), class: x.active || x.images <= x.active ? null : 'task-images-gone' }, ...imagesCell(x)) },
+    { key: 'jobs', label: t('tasks.col_jobs'), numeric: true, value: jobCount, cell: (x) => (x.active ? num(jobCount(x)) : '—') },   // a task with no image to annotate has no jobs to count (#3464)
     { key: 'progress', label: t('tasks.col_progress'), value: share, cell: progressCell },
     ...(tasks.some((x) => x.source && x.source.video)   // a project of images only has no Video column
       ? [{ key: 'video', label: t('tasks.col_video'), secondary: true, cell: (x) => everyText(x.source && x.source.video ? x.source : null) || '—' }] : []),
