@@ -12,7 +12,7 @@ for (const [name, value] of Object.entries({
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { initReview, loadReview, topSuggestion } = await import('../../../src/activelabel/web/static/js/pages/annotator_review.js');
+const { hiddenCount, initReview, loadReview, topSuggestion } = await import('../../../src/activelabel/web/static/js/pages/annotator_review.js');
 
 setMessages({
   'review.done_one': '{n} reviewed', 'review.done_other': '{n} reviewed', 'review.above_one': '{n} above', 'review.above_other': '{n} above', 'review.empty': 'Nothing waits.', 'review.end_train': 'Train again', 'review.end_more': 'Pre-annotate more images', 'review.end_back': 'Back', 'review.end_annotate_one': 'Annotate the image', 'review.end_annotate_other': 'Annotate the {n} images',
@@ -657,6 +657,14 @@ test('the chips of the review keep their counts, read from the facets of the que
 test('#3421: the strip of a classification names the waiting suggestion with the highest confidence', () => {
   assert.deepEqual(topSuggestion([{ label: 'a', score: 0.2, model: 'm' }, { label: 'b', score: 0.7, model: 'm' }, { label: 'c' }]), { label: 'b', score: 0.7, model: 'm' });
   assert.equal(topSuggestion([{ label: 'c' }]), null, 'a label of a person waits for nothing');
+});
+
+test('#3696: while the weak suggestions are hidden, the strip names none of them and counts them', () => {
+  const labels = [{ label: 'a', score: 0.2, model: 'm' }, { label: 'b', score: 0.3, model: 'm' }, { label: 'c' }];
+  assert.equal(topSuggestion(labels, 0.38), null, 'both under the threshold: none is named');
+  assert.deepEqual(topSuggestion(labels, 0.25), { label: 'b', score: 0.3, model: 'm' });
+  assert.equal(hiddenCount(labels, 0.38), 2);
+  assert.equal(hiddenCount(labels, null), 0, 'shown: none is hidden');
 });
 
 test('#3566: the review keeps the tool column; B picks the box, and a shape of the person selected goes with Delete while the suggestion stays', async () => {

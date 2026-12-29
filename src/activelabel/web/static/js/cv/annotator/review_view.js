@@ -90,11 +90,11 @@ function choice(label, allText, names, onchange, text = (/** @type {string} */ n
  *   onAcceptAll: () => void, onRejectBelow?: () => void, onHideLow?: (hide: boolean) => void}} o
  *   The models (named by their origin) and classes to choose from, the threshold now, whether the predictions under it are hidden, and what each
  *   control does.
- * @returns {{element: HTMLElement, strip: HTMLElement, setImage: (pending: number, top?: {label: string, score?: number|null}|null) => void, setCounts: (above: number, below?: number) => void, setThreshold: (value: number) => void,
+ * @returns {{element: HTMLElement, strip: HTMLElement, setImage: (pending: number, top?: {label: string, score?: number|null}|null, hidden?: number) => void, setCounts: (above: number, below?: number) => void, setThreshold: (value: number) => void,
  *   setBusy: (kind: 'accept'|'reject') => void, setSuggested: (on: boolean) => void, setWarning: (text: string) => void, setModels: (names: string[], origins?: Record<string, {arch?: string, version?: number|null}>) => string,
  *   setLoaded: (loaded: number, total: number) => void}} The filters (`element`), the strip over the image and their
  *   updates (`setImage`: the suggestions still waiting on the image now and, in classification, the one with the highest
- *   confidence, named with it so Accept or Reject needs no other tab, #3421);
+ *   confidence, named with it so Accept or Reject needs no other tab, #3421, and how many of them are hidden under the threshold: when all are, it says so, #3696);
  *   (`setCounts`: predictions at or above the threshold and under it, for the texts and the buttons, which also ends `setBusy`: the batch button that was pressed says "Working…" while the server counts and writes; `setSuggested`: says
  *   the threshold is where the pre-annotation started (#3202), and once said keeps its room when turned off; `setWarning`: the warning about a poor model, '' for none;
  *   `setModels`: the models of a new queue and their origins, keeping the one chosen when it is still there and returning the choice now; `setLoaded`: images of the queue read of all, said until
@@ -133,10 +133,11 @@ export function reviewBar(o) {
   return {
     element,
     strip,
-    setImage(pending, top = null) {
+    setImage(pending, top = null, hidden = 0) {
       strip.dataset.state = pending ? 'review' : 'done';
       const named = top ? t('review.suggested_class', { name: top.label, score: scoreText(top.score) }) : '';
-      waiting.textContent = pending ? (named || tn('annotator.state_review', pending)) : t('review.image_clear');
+      const unseen = hidden >= pending ? tn('review.hidden_low', hidden) : '';   // every one waiting is hidden: the image shows none (#3696)
+      waiting.textContent = pending ? (named || unseen || tn('annotator.state_review', pending)) : t('review.image_clear');
     },
     setThreshold,
     /* once said, the note keeps its room when the person moves the threshold: the bar does not wrap again under the pointer */

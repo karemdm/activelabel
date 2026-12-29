@@ -29,7 +29,7 @@ import { createViewKeys } from '../cv/annotator/view_keys.js';
 import { bottomBar, conflictNotice, floatBar, queueList, showImageName, stageSection, topBar } from '../cv/annotator/annotator_view.js';
 import { showShell } from '../cv/annotator/annotator_shell.js';
 import { chipRow, withFilter } from '../cv/annotator/annotator_chips.js';
-import { aboveCount, acceptLabels, acceptPlaces, belowCount, HIDE_LOW_KEY, moveScores, nextPending, pendingIndexes, predictionsOf, rejectLabels, REVIEW_FILTERS, reviewCounts, reviewDot, reviewPath, rowsOf, savedThreshold, scoreTable, startThreshold, thresholdKey } from '../cv/annotator/review_queue.js';
+import { aboveCount, acceptLabels, acceptPlaces, belowCount, HIDE_LOW_KEY, isAbove, moveScores, nextPending, pendingIndexes, predictionsOf, rejectLabels, REVIEW_FILTERS, reviewCounts, reviewDot, reviewPath, rowsOf, savedThreshold, scoreTable, startThreshold, thresholdKey } from '../cv/annotator/review_queue.js';
 import { decisionBar, predictionsPanel, reviewBar, reviewLook } from '../cv/annotator/review_view.js';
 import { qualityWarnings } from '../cv/common/model_quality.js';
 import { createPointEditor } from '../cv/annotator/shapes/point_editor.js';
@@ -372,19 +372,32 @@ function draw(a) {
   const item = a.items[a.at];
   a.shapes.show(a.labels, { key: item?.id ?? null, size: item?.width ? item : null, selected: a.selected });
   const pending = pendingIndexes(a.labels).length;
+  const least = a.hideLow ? a.threshold : null;   // the hidden ones are not named on the image (#3696)
   a.decide.setEnabled(pending > 0);
-  a.bar.setImage(pending, a.project.task === 'classification' ? topSuggestion(a.labels) : null);
+  a.bar.setImage(pending, a.project.task === 'classification' ? topSuggestion(a.labels, least) : null, hiddenCount(a.labels, least));
 }
 
 /**
  * The suggestion with the highest confidence still waiting on the image (#3421): a classification image takes one class,
  * so the strip names it.
  * @param {any[]} labels The labels of the image.
- * @returns {{label: string, score?: number|null}|null} The suggestion, or null when none waits.
+ * @param {number|null} [least] The threshold while the suggestions under it are hidden (they are left out); null: all.
+ * @returns {{label: string, score?: number|null}|null} The suggestion, or null when none waits (or none is shown).
  */
-export function topSuggestion(labels) {
-  const waiting = pendingIndexes(labels).map((i) => labels[i]);
+export function topSuggestion(labels, least = null) {
+  const waiting = pendingIndexes(labels).map((i) => labels[i]).filter((lb) => least === null || isAbove({ score: lb.score ?? null }, least));
   return waiting.reduce((best, lb) => (best && (best.score ?? 0) >= (lb.score ?? 0) ? best : lb), null);
+}
+
+/**
+ * How many suggestions of the image are hidden because they are under the threshold (#3696).
+ * @param {any[]} labels The labels of the image.
+ * @param {number|null} least The threshold while the suggestions under it are hidden; null: none is hidden.
+ * @returns {number} The count.
+ */
+export function hiddenCount(labels, least) {
+  if (least === null) return 0;
+  return pendingIndexes(labels).filter((i) => !isAbove({ score: labels[i].score ?? null }, least)).length;
 }
 
 /**
@@ -445,6 +458,7 @@ function setHideLow(a, on) {
   a.hideLow = on;
   writeItem(`${HIDE_LOW_KEY}:${a.project.id}`, on ? 'on' : 'off');
   document.getElementById('annotator-root')?.classList.toggle('hide-low', on);
+  draw(a);   // the strip names the suggestion shown, or says they are all hidden
 }
 
 /**

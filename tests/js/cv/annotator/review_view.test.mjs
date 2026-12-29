@@ -205,6 +205,10 @@ test('#2489, #1669: the warning stays with the filters, the batch buttons stay t
   assert.equal(bar.strip.dataset.state, 'review');
   bar.setImage(1, { label: 'petunia', score: 0.28 });
   assert.equal(bar.strip.querySelector('.review-waiting').textContent, 'review.suggested_class', '#3421: a classification names the class suggested (the text has the class and the score)');
+  bar.setImage(1, null, 1);
+  assert.match(bar.strip.querySelector('.review-waiting').textContent, /^review\.hidden_low/, '#3696: the one waiting is hidden, so the image says so instead of naming it');
+  bar.setImage(2, null, 1);
+  assert.match(bar.strip.querySelector('.review-waiting').textContent, /^annotator\.state_review/, 'one of two is shown: the count');
   bar.setImage(0);
   assert.equal(bar.strip.dataset.state, 'done');
   bar.setWarning('');

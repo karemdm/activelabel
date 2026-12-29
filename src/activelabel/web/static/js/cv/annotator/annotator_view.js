@@ -99,13 +99,12 @@ export function topBar(o) {
     fill(mode, part(false, t('annotator.mode_label')), part(true, t('annotator.mode_review', { n: num(pending) })));
   };
   drawMode(o.pending ?? 0);
-  mode.hidden = !o.modeHref;
   const more = moreControl(o.menu);
   drawMore(more, o.menu);
   const element = el('header', { class: 'annot-top' },
     el('h1', { class: 'annot-title' }, t('step.annotations')),   // as Continuous Learning: the step is the title, the project is in the breadcrumb and the sidebar
     el('span', { class: 'annot-crumb' }, scope.node),
-    mode,
+    o.modeHref ? mode : null,   // without addresses the chips of the queue are the one switch: left out, not hidden with a stale count (#3696)
     el('div', { class: 'annot-progress' }, bar, done),
     el('div', { class: 'annot-top-end' }, save, saveAlert, unsent, retry, tool('icon-btn small annot-help-btn', t('annotator.help'), o.onHelp, '?'), more));
   let pendingNow = o.pending ?? 0;
