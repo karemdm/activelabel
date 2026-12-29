@@ -920,3 +920,30 @@ test('the first run of a public model says it downloads the weights, then counts
     pre.node.remove();
   }
 });
+
+test('#3570: before the first image a run says it prepares the environment, then loads the model, not "0 of 3"', async () => {
+  setMessages({ 'pre.running': 'Pre-annotating {done} of {total}', 'pre.preparing_environment': 'Preparing the environment', 'pre.loading_model': 'Loading the model', 'jobs.stop': 'Stop' }, 'en');
+  const model = { number: 1, supported: true, current: true, label: 'ResNet 18', task_kind: 'classification', options: [], classes: [] };
+  let runs = [{ number: 1, status: 'running', phase: 'environment', model: 1, task: 1, scope: 'unlabeled', done: 0, total: 3, message: '' }];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const body = url.includes('runs_only=true') ? { runs } : { models: [model], tasks: [{ id: 1, name: 'T1', unlabeled: 3, unreviewed: 0 }], runs };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  const pre = preannotateBlock({ projectId: 7 }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {} });
+  document.body.appendChild(pre.node);
+  try {
+    await pre.load();
+    const live = () => pre.node.querySelector('.pre-live').textContent;
+    assert.match(live(), /Preparing the environment/);
+    runs = [{ ...runs[0], phase: 'predicting' }];
+    await pre.load();
+    assert.match(live(), /Loading the model/);
+    runs = [{ ...runs[0], done: 1 }];
+    await pre.load();
+    assert.match(live(), /Pre-annotating 1 of 3/);
+  } finally {
+    globalThis.fetch = real;
+    pre.node.remove();
+  }
+});

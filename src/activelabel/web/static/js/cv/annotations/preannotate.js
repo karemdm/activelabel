@@ -474,13 +474,15 @@ function partialOutcome(block, r) {
     t('pre.result_partial', { empty: num(c.empty), total: num(c.images + c.empty), v: nf3.format(r.threshold) }), ' ',
     lower < r.threshold ? el('button', { type: 'button', class: 'btn small', 'data-act': 'repeat-lower', onclick: () => repeatRun(block, r, { confidence: lower }) }, t('pre.repeat_lower', { v: nf3.format(lower) })) : null);
 }
-/** What a run that is going says: waiting, installing, or how many images are done.
- *  @param {{status: string, message?: string, done?: number, total?: number, queue_position?: number|null}} run
+/** What a run that is going says: waiting, preparing the environment, installing, loading the model, or how many images are done (#3570).
+ *  @param {{status: string, phase?: string, message?: string, done?: number, total?: number, queue_position?: number|null}} run
  *  @returns {string} */
 function liveText(run) {
   if (run.status === 'queued') return queuedText(run);
   if (run.message && run.message.startsWith('train_env_install:')) return t('md.installing', { pkg: run.message.split(':')[1] });
   if (run.message === 'weights_download') return t('pre.downloading_weights');
+  if (run.phase === 'environment') return t('pre.preparing_environment');   // the first run of a project can spend a minute here: say so, so it is not stopped
+  if (run.phase === 'predicting' && !run.done && !run.message) return t('pre.loading_model');
   return t('pre.running', { done: num(run.done || 0), total: num(run.total || 0) });
 }
 /**
@@ -567,7 +569,7 @@ function historyBlock(block) {
   const runs = block.data.runs || [];
   if (!runs.length) return null;
   const status = (r) => {
-    if (isActiveJob(r)) return r.status === 'queued' ? queuedText(r) : t('pre.running', { done: num(r.done || 0), total: num(r.total || 0) });
+    if (isActiveJob(r)) return liveText(r);
     if (r.status === 'done') {
       const c = r.counts || {};
       if (!c.images && c.empty && r.threshold != null) return t('pre.result_none', { v: nf3.format(r.threshold) });   // the model was never that sure
