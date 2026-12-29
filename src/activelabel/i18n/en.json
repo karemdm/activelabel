@@ -4019,7 +4019,7 @@
   "groups.draw_reason": "Compute the map to draw groups.",
   "groups.empty": "No drawn groups.",
   "groups.empty_hint": "Draw around images with the Lasso (or mark them with the Box) and use Save as group.",
-  "groups.draw_keys": "Click to place points; close on the first point, with a double click or Enter. Keyboard: the arrows move the aim (Shift: a bigger step), Space places, Backspace undoes, Esc cancels.",
+  "groups.draw_keys": "Drag to draw: the outline closes when you let go. Or click to place points; close on the first point, with a double click or Enter. Keyboard: the arrows move the aim (Shift: a bigger step), Space places, Backspace undoes, Esc cancels.",
   "groups.undo": "Undo point",
   "groups.finish": "Finish outline",
   "groups.min_points": "Place at least 3 points.",

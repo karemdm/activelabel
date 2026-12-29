@@ -4019,7 +4019,7 @@
   "groups.draw_reason": "Calcule o mapa para desenhar grupos.",
   "groups.empty": "Nenhum grupo desenhado.",
   "groups.empty_hint": "Contorne imagens com o Laço (ou marque com a Caixa) e use Salvar como grupo.",
-  "groups.draw_keys": "Clique para marcar pontos; feche no primeiro ponto, com duplo clique ou Enter. Teclado: setas movem a mira (Shift: passo maior), Espaço marca, Backspace desfaz, Esc cancela.",
+  "groups.draw_keys": "Arraste para desenhar: o contorno fecha ao soltar. Ou clique para marcar pontos; feche no primeiro ponto, com duplo clique ou Enter. Teclado: setas movem a mira (Shift: passo maior), Espaço marca, Backspace desfaz, Esc cancela.",
   "groups.undo": "Desfazer ponto",
   "groups.finish": "Concluir contorno",
   "groups.min_points": "Marque ao menos 3 pontos.",
