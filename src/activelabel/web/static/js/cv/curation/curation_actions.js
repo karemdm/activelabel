@@ -9,6 +9,7 @@ import { fiftyoneError, sayFiftyoneMissing } from '../../shell/features.js';
 import { num, t, tn } from '../../shell/i18n.js';
 import { dropTab, reserveTab } from '../../shell/newtab.js';
 import { closeToast, closeToastsWith, toast, toastError } from '../../shell/toast.js';
+import { ANY } from './curation_address.js';
 import { withTask } from './curation_scope.js';
 
 /** @typedef {import('./curation.js').CurationState} CurationState */
@@ -46,7 +47,7 @@ export async function excludeSuggested(state) {
  * @param {CurationState} state The step.
  */
 export async function exclude(state) {
-  await excludeIds({ projectId: state.projectId, ids: [...state.grid.selected], reason: state.issue || 'manual', done: () => state.after(), extra: viewExcluded(state), text: 'cur.excluded_n' });
+  await excludeIds({ projectId: state.projectId, ids: [...state.grid.selected], reason: state.issue && state.issue !== ANY ? state.issue : 'manual', done: () => state.after(), extra: viewExcluded(state), text: 'cur.excluded_n' });
 }
 /**
  * Keeps the flagged images selected in the grid as they are (#2939): they are reviewed, so they no longer count
