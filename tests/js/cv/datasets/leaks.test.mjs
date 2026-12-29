@@ -31,13 +31,13 @@ test('leakPartName names the parts and counts folds from 1', () => {
 
 test('kindText says how a pair was found, with its distance when it means something', () => {
   assert.equal(kindText({ kind: 'exact' }), 'same content');
-  assert.equal(kindText({ kind: 'phash', distance: 1 }), 'perceptual hash · 1 bit apart');
-  assert.equal(kindText({ kind: 'phash', distance: 3 }), 'perceptual hash · 3 bits apart');
+  assert.equal(kindText({ kind: 'phash', distance: 1 }), 'similar appearance · 1 bit apart');
+  assert.equal(kindText({ kind: 'phash', distance: 3 }), 'similar appearance · 3 bits apart');
   assert.equal(kindText({ kind: 'map', distance: 0.5 }), 'similarity map · distance 0.5');
 });
 
 test('checkedText joins the ways of comparing that ran', () => {
-  assert.equal(checkedText(full), 'same content, perceptual hash, similarity map');
+  assert.equal(checkedText(full), 'same content, similar appearance, similarity map');
   assert.equal(checkedText({}), '');
 });
 
@@ -59,7 +59,7 @@ test('leakPanel says none were found and what was compared; compact leaves it ou
   const none = leakPanel({ ...full, pairs: 0, images: 0 }, 1);
   assert.ok(none.classList.contains('leak-none'));
   assert.match(none.textContent, /No near-identical images in different parts/);
-  assert.match(none.textContent, /Compared by: same content, perceptual hash, similarity map\./);
+  assert.match(none.textContent, /Compared by: same content, similar appearance, similarity map\./);
   assert.equal(none.querySelector('[role="alert"]'), null);
   assert.equal(leakPanel({ ...full, pairs: 0, images: 0 }, 1, true), null);
 });
@@ -108,7 +108,7 @@ test('openLeakPairs shows each pair side by side with thumbnails and removes its
   const srcs = [...rows[0].querySelectorAll('img')].map((i) => i.getAttribute('src'));
   assert.deepEqual(srcs, ['/api/projects/9/images/11/thumb', '/api/projects/9/images/12/thumb']);
   assert.equal(rows[0].querySelectorAll('figcaption')[1].textContent, 'Fold 2 · 12');
-  assert.match(rows[0].querySelector('.leak-kind').textContent, /perceptual hash · 3 bits apart · frames of the same video/);
+  assert.match(rows[0].querySelector('.leak-kind').textContent, /similar appearance · 3 bits apart · frames of the same video/);
   assert.doesNotMatch(rows[1].querySelector('.leak-kind').textContent, /same video/);
   assert.doesNotMatch(dlg.textContent, /Showing/);
   dlg.close();

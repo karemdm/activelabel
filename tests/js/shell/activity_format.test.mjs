@@ -95,3 +95,9 @@ test('#2201: the name of the project in the activity is marked as the person\'s'
   assert.equal(link.getAttribute('translate'), 'no');
   assert.equal(projectCell({ project_id: 3, project_deleted: true }).hasAttribute('translate'), false);
 });
+
+test('#3574: a job that failed only because the app was closed is shown as interrupted, any other failure as failed', () => {
+  assert.equal(format.shownStatus({ status: 'failed', error_code: 'server_restarted' }), 'interrupted');
+  assert.equal(format.shownStatus({ status: 'failed', error_code: 'boom' }), 'failed');
+  assert.equal(format.shownStatus({ status: 'done' }), 'done');
+});

@@ -55,6 +55,12 @@ test('the class table header says what its percentages are a share of (#2522)', 
   assert.match(box.querySelector('tr.sub th').textContent, /% = share of the class in each part/);
 });
 
+test('the shares of a class in the parts add up to 100, not 101 by rounding (#3574)', () => {
+  const box = previewOf({ train: { images: 30, objects: { a: 30 } }, val: { images: 15, objects: { a: 5 } }, test: { images: 15, objects: { a: 5 } } });
+  const shares = [...box.querySelectorAll('td .ds-share')].map((x) => parseInt(x.textContent, 10));
+  assert.equal(shares.reduce((a, n) => a + n, 0), 100, '75/12.5/12.5 shows 75/13/12, not 75/13/13');
+});
+
 const STATS = {
   train: { images: 30, objects: { common: 500, rare: 400, tiny: 2 } },
   val: { images: 15, objects: { common: 200, rare: 0, tiny: 1 } },

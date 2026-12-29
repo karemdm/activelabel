@@ -185,7 +185,7 @@ async function ensureCatalog(state) {
 function badge(state, r) {
   const partial = r.status === 'done' && failedChildren(r) > 0;   // some folds or trainings failed (#1947)
   const glyph = partial ? icon('warning', 14) : r.status === 'done' ? icon('check', 14) : r.status === 'failed' ? icon('error', 14) : r.status === 'cancelled' ? icon('close', 14) : el('span', { class: 'tr-dot', 'aria-hidden': 'true' });
-  return el('span', { class: `tr-badge ${partial ? 'alert' : r.status}` }, glyph, phaseText(r));
+  return el('span', { class: `tr-badge ${partial ? 'alert' : r.status === 'failed' && r.error_code === 'server_restarted' ? 'interrupted' : r.status}` }, glyph, phaseText(r));
 }
 /**
  * Keeps the keyboard focus on the same button when a card or the detail is redrawn.

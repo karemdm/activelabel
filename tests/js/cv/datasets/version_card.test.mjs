@@ -9,7 +9,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { normSizes, partItems, totalOf, pctOf, videoInfos, isClassification, trainBlockReason, trainButton, warnText, classReasons, classReasonList, cleanWarnings, statsList, versionDetail, videoText } = await import('../../../../src/activelabel/web/static/js/cv/datasets/version_card.js');
+const { normSizes, partItems, totalOf, videoInfos, isClassification, trainBlockReason, trainButton, warnText, classReasons, classReasonList, cleanWarnings, statsList, versionDetail, videoText } = await import('../../../../src/activelabel/web/static/js/cv/datasets/version_card.js');
 const en = JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
 setMessages(en, 'en');
 
@@ -29,10 +29,8 @@ test('partItems: one entry per part to draw; folds take the series colours in tu
   assert.equal(folds[7].part, 'test');
 });
 
-test('totalOf and pctOf: the sum of the parts and a whole percentage (0 for an empty whole)', () => {
+test('totalOf: the sum of the parts', () => {
   assert.equal(totalOf([{ n: 3 }, { n: 4 }]), 7);
-  assert.equal(pctOf(1, 3), 33);
-  assert.equal(pctOf(5, 0), 0);
 });
 
 test('videoInfos and isClassification: the video notes among the warnings, and the project task', () => {

@@ -6,10 +6,11 @@ import { inheritRows, inheritText } from './inherit_ui.js';
 import { leakPanel } from './leaks.js';
 import { partName } from '../common/names.js';
 import { pixelPanel } from './pixel_stats.js';
+import { sharesOf } from './split_math.js';
 import { targetPanel } from './target_stats.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { lower, num, t, tn } from '../../shell/i18n.js';
-import { barLabel, classReasonList, cleanWarnings, partsBar, pctOf, sharedAlert, sharedVideos, statFor, totalOf, trainBlockReason, videoInfos, videoText, warnText } from './version_card.js';
+import { barLabel, classReasonList, cleanWarnings, partsBar, sharedAlert, sharedVideos, statFor, totalOf, trainBlockReason, videoInfos, videoText, warnText } from './version_card.js';
 import { can } from '../../shell/capabilities.js';
 
 /**
@@ -67,10 +68,11 @@ function row(label, cells, cl = '') {
  */
 function classRow(items, c, cells, zero) {
   const sum = cells.reduce((a, n) => a + n, 0);
+  const shares = sharesOf(cells);   // whole percentages that add up to 100, not 101 by rounding (#3574)
   return el('tr', { class: zero ? 'ds-rare' : '' }, el('th', { scope: 'row' }, c),
     ...cells.map((n, i) => (n === 0 && items[i].n > 0
       ? el('td', { class: 'ds-zero', title: t('ds.zero_help', { class: c, part: items[i].label }) }, icon('warning', 12), el('strong', null, '0'), el('span', { class: 'sr-only' }, ` ${t('ds.zero_sr')}`))
-      : el('td', { title: sum ? t('ds.class_share', { pct: pctOf(n, sum) }) : null }, num(n), el('small', { class: 'ds-share' }, sum ? `${pctOf(n, sum)}%` : '')))));
+      : el('td', { title: sum ? t('ds.class_share', { pct: shares[i] }) : null }, num(n), el('small', { class: 'ds-share' }, sum ? `${shares[i]}%` : '')))));
 }
 
 /**

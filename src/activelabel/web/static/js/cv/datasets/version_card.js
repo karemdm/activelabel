@@ -100,16 +100,6 @@ export function totalOf(items) {
 }
 
 /**
- * A part of a whole as a whole percent (0 for an empty whole).
- * @param {number} n The part.
- * @param {number} total The whole.
- * @returns {number} The percent.
- */
-export function pctOf(n, total) {
-  return (total > 0 ? Math.round((n / total) * 100) : 0);
-}
-
-/**
  * The shares of the parts, rounded so that they add up to 100 (largest remainder, #636)
  * @param {any[]} items The parts, each with `key`, `label`, `n` and `cls`.
  * @returns {number[]} The percent of each part.

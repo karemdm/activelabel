@@ -6,7 +6,7 @@ import { el, icon } from './dom.js';
 import { num, t } from './i18n.js';
 import { percent } from './numbers.js';
 import { progressBar } from './widgets.js';
-import { deletedProject, eventName, jobLabel, kindHref, relativeTime, statusDot, statusWord } from './activity_format.js';
+import { deletedProject, eventName, jobLabel, kindHref, relativeTime, shownStatus, statusDot, statusWord } from './activity_format.js';
 
 /** Running or waiting jobs the popover lists. */
 export const MAX_RUNNING = 5;
@@ -87,7 +87,7 @@ export function runningRow(row, onCancel) {
 export function recentRow(event) {
   return el('li', { class: 'act-menu-row' },
     el('div', { class: 'act-menu-what' },
-      statusDot(event.status, hidden(statusWord(event.status))),
+      statusDot(shownStatus(event), hidden(statusWord(shownStatus(event)))),
       titleNode(titleOf(eventName(event), projectLabel(event)), eventHref(event)),
       el('span', { class: 'muted small act-menu-when' }, relativeTime(event.when))));
 }
