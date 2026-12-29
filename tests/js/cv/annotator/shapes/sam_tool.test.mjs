@@ -273,3 +273,46 @@ test('#3411: a decode answered means the decoder is loaded', async () => {
   tool.setOn(false);
   tool.close();
 });
+
+test('#3491: one candidate shows one thumbnail and no hint about the comma and the full stop', async () => {
+  const { tool, element } = make();
+  tool.state.o.api.decode = async () => ({ candidates: MASKS.slice(0, 1), best: 0 });
+  tool.setOn(true);
+  await settle();
+  press(element, 'pointerdown', 100, 50);
+  press(window, 'pointerup', 100, 50);
+  await settle();
+  assert.equal(tool.panel.querySelectorAll('.sam-thumb').length, 1);
+  assert.equal(tool.panel.querySelector('.sam-status').textContent, 'shapes.sam_choose_one');
+  tool.setOn(false);
+  tool.close();
+});
+
+test('#3491: while the weights download the panel says it downloads, not that it installs', async () => {
+  const { tool } = make({ ready: false, status: 'running' });
+  tool.state.o.api.prepare = async (images) => ({ ready: Object.fromEntries(images.map((id) => [id, false])), job: { status: 'running', job: 'j1', phase: 'weights' } });
+  tool.setOn(true);
+  await settle();
+  assert.equal(tool.panel.querySelector('.sam-status').textContent, 'shapes.sam_downloading');
+  tool.setOn(false);
+  tool.close();
+});
+
+test('#3491: a click while the decoder loads is decoded once, even when the next poll finds the image prepared', async () => {
+  const { tool, element } = make({ loaded: () => false });
+  let decodes = 0;
+  let release = () => {};
+  tool.state.o.api.decode = () => { decodes += 1; return new Promise((resolve) => { release = () => resolve({ candidates: MASKS, best: 2 }); }); };
+  tool.setOn(true);
+  await settle();
+  press(element, 'pointerdown', 100, 50);
+  press(window, 'pointerup', 100, 50);
+  await settle();
+  await new Promise((resolve) => setTimeout(resolve, 1700));   // the poll (POLL_MS) answers while the decode waits
+  assert.equal(decodes, 1);
+  release();
+  await settle();
+  assert.equal(tool.panel.querySelectorAll('.sam-thumb').length, 3);
+  tool.setOn(false);
+  tool.close();
+});
