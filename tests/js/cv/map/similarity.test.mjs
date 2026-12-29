@@ -665,6 +665,8 @@ test('#1629: while the map regroups, the lists show it is busy and nothing new i
     assert.equal(block.node.querySelector('.sim-lists').getAttribute('aria-busy'), 'true');
     assert.ok(block.node.querySelector('.sim-lists').hasAttribute('inert'));
     assert.match(block.node.querySelector('#sim-progress').textContent, /Regrouping/);
+    assert.equal(block.node.textContent.split('Regrouping').length - 1, 1);   // #3640: the status is in the page once, the line is the live region
+    assert.equal(block.node.querySelector('#sim-progress [role=status]').textContent, 'Regrouping');
     assert.equal(button(block.node, 'Regroup').disabled, true);
     assert.equal(button(block.node, 'Recompute').disabled, true);
     block.compute(button(block.node, 'Recompute'));   // the second "Compute map" of the step

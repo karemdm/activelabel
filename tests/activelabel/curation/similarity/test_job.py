@@ -414,6 +414,21 @@ def test_the_weights_are_downloaded_once_per_model_and_the_phase_says_so(setup, 
     wait_for(finished(state))
 
 
+def test_the_weights_are_kept_as_cached_once_the_first_image_is_read_even_if_the_run_is_cut(tmp_path):
+    """#3640: a run cut after the download left the weights unrecorded, so the next said "downloading"."""
+    workspace = tmp_path / "ws"
+    cache = weights_cache.cache_dir(workspace)
+    (cache / "t").mkdir(parents=True)
+    (cache / "t" / "net.pth").write_bytes(b"w")
+    store = similarity.SimilarityStore(tmp_path)
+    events = similarity_job._Events(store, SimpleNamespace(update=lambda **kw: None))
+    events.on_first_progress = partial(weights_cache.remember_model, workspace, embedding_models.DEFAULT)
+    assert not weights_cache.has_model(workspace, embedding_models.DEFAULT)
+    events({"event": "progress", "step": 1, "steps": 9})
+    assert weights_cache.has_model(workspace, embedding_models.DEFAULT)
+    assert events.on_first_progress is None
+
+
 class _Watch:
     """A weights watch that only keeps the function it reports with."""
 

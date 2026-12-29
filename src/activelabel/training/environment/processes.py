@@ -198,7 +198,7 @@ def download_env(tmp: Path) -> dict[str, str]:
 
     Returns:
         Variable names and values (cache folders inside ``tmp``, unbuffered UTF-8 output, no Hugging Face
-        notices that are not errors).
+        notices that are not errors, the plain Hugging Face downloader so the size of the download grows).
     """
     cache = {
         "TORCH_HOME": tmp / "t",
@@ -216,6 +216,9 @@ def download_env(tmp: Path) -> dict[str, str]:
     out["PYTHONIOENCODING"] = "utf-8"
     out["HF_HUB_DISABLE_SYMLINKS_WARNING"] = "1"  # Windows without symlinks: a long warning, no failure
     out["HF_HUB_VERBOSITY"] = "error"  # no "unauthenticated requests" notice in the log of every download
+    # the Xet downloader keeps the data in its own chunk cache and writes the file at the end: the size of the
+    # cache folder stays flat for minutes, then jumps (#3640); the plain one grows the file as it downloads
+    out["HF_HUB_DISABLE_XET"] = "1"
     return out
 
 

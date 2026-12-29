@@ -46,6 +46,10 @@ def test_download_env_keeps_hugging_face_notices_out_of_the_log(tmp_path):
     assert env["HF_HUB_DISABLE_SYMLINKS_WARNING"] == "1" and env["HF_HUB_VERBOSITY"] == "error"
 
 
+def test_download_env_uses_the_plain_hugging_face_downloader_so_the_size_grows(tmp_path):
+    assert download_env(tmp_path)["HF_HUB_DISABLE_XET"] == "1"
+
+
 def test_download_env_sends_ultralytics_settings_inside(tmp_path):
     assert download_env(tmp_path)["YOLO_CONFIG_DIR"] == str(tmp_path / "yolo-config")
 
