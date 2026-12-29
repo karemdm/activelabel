@@ -333,6 +333,13 @@ def test_no_free_port_fails_at_once_and_says_what_to_do(tmp_path, project, monke
     )
 
 
+def _slow_failure(waited, seconds, action, what):
+    """A try on a port that fails after a fifth of a second."""
+    waited.append(seconds)
+    app.time.sleep(0.2)
+    raise OSError("port busy")
+
+
 def test_the_ports_share_one_time_limit(tmp_path, project, monkeypatch):
     """Each failing port waits for its own try, but together they never pass ``LAUNCH_TIMEOUT``."""
     manifest = build(tmp_path, 1)
@@ -343,13 +350,7 @@ def test_the_ports_share_one_time_limit(tmp_path, project, monkeypatch):
     monkeypatch.setattr(app, "port_answers", lambda port: False)
     monkeypatch.setattr(app, "port_free", lambda port: True)
     monkeypatch.setattr(app, "LAUNCH_TIMEOUT", 0.3)
-
-    def slow_failure(seconds, action, what):
-        waited.append(seconds)
-        app.time.sleep(0.2)
-        raise OSError("port busy")
-
-    monkeypatch.setattr(app, "within", slow_failure)
+    monkeypatch.setattr(app, "within", partial(_slow_failure, waited))
     with pytest.raises(OSError, match="No free port"):
         app.launch_app(dataset, None, port=5161)
     assert len(waited) == 2 and waited[1] < waited[0]  # the second try had only what was left
@@ -359,21 +360,22 @@ class ServiceListenTimeout(Exception):
     """Named as FiftyOne's, which the loop recognizes by name: its server never listened."""
 
 
+def _never_listens(tried, target, port, remote):
+    """A FiftyOne launch whose server never listens."""
+    tried.append(port)
+    raise ServiceListenTimeout("failed to bind")
+
+
 def test_a_server_that_never_listens_is_not_tried_on_every_port(tmp_path, project, monkeypatch):
     """#3223: 11 ports at a minute each made 12 minutes; the second port would fail the same way."""
     manifest = build(tmp_path, 1)
     dataset = push.sync_dataset(project, manifest, None)
     tried = []
-
-    def never_listens(target, port, remote):
-        tried.append(port)
-        raise ServiceListenTimeout("failed to bind")
-
     monkeypatch.setattr(app, "_session", None)
     monkeypatch.setattr(app, "_launched", set())
     monkeypatch.setattr(app, "port_answers", lambda port: False)
     monkeypatch.setattr(app, "port_free", lambda port: True)
-    monkeypatch.setattr(app.fo, "launch_app", never_listens)
+    monkeypatch.setattr(app.fo, "launch_app", partial(_never_listens, tried))
     with pytest.raises(OSError, match=r"did not start on port 5161.*ACTIVELABEL_FIFTYONE_PORT") as caught:
         app.launch_app(dataset, None, port=5161)
     assert (caught.value.code, caught.value.params["port"]) == (

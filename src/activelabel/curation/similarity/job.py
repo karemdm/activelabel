@@ -319,6 +319,19 @@ def run(
             remove_tree(tmp)
 
 
+def _report_download(store: similarity.SimilarityStore, done: int, total: int) -> None:
+    """Write the bytes of the weights downloaded so far, while the download is still the phase (#3229).
+
+    Args:
+        store: The similarity files of the project.
+        done: The bytes downloaded so far.
+        total: The size the model is known to have, in bytes.
+    """
+    with store.lock:  # one step: else the first image read lands between the check and the write
+        if store.read().get("phase") == "weights":  # the first image read ends the download
+            store.update(done=done, total=total)
+
+
 def _watch_download(
     store: similarity.SimilarityStore, workspace: Path, model: str, cached: bool
 ) -> WeightsWatch | None:
@@ -336,12 +349,7 @@ def _watch_download(
     """
     if cached:
         return None
-
-    def report(done: int, total: int) -> None:
-        with store.lock:  # one step: else the first image read lands between the check and the write
-            if store.read().get("phase") == "weights":  # the first image read ends the download
-                store.update(done=done, total=total)
-
+    report = partial(_report_download, store)
     watch = WeightsWatch(weights_cache.cache_dir(workspace), embedding_models.get(model).size_mb, report)
     watch.start()
     return watch

@@ -1,5 +1,6 @@
 import sys
 import time
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -48,15 +49,15 @@ def test_warm_loads_the_worker_in_the_background(tmp_path):
         helper.stop()
 
 
+def _start_then_stopped(helper, real_start):
+    """Start the helper, then stop it as the annotator closing while the network loads."""
+    real_start()
+    helper.stops += 1
+
+
 def test_a_stop_during_a_warm_load_leaves_no_worker(tmp_path):
     helper = make(tmp_path, {"model": "sam2.1-tiny", "weights": "", "device": "cpu", "fake": True})
-    real_start = helper.start
-
-    def start_then_stopped():
-        real_start()
-        helper.stops += 1  # the annotator closed while the network loaded
-
-    helper.start = start_then_stopped
+    helper.start = partial(_start_then_stopped, helper, helper.start)
     helper._load()
     assert not helper.ready() and helper.tmp is None
 

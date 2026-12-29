@@ -3678,7 +3678,7 @@
   "sim.cancel": "Cancel",
   "sim.open_fo": "FiftyOne ↗",
   "sim.started": "Map queued. It starts when no other heavy activity is running.",
-  "sim.embedding": "Reading the images: {done} of {total}.",
+  "sim.embedding": "Reading the images: {done} of {total}",
   "sim.phase.environment": "Preparing the environment…",
   "sim.left": "{time} left",
   "sim.phase.embedding": "Reading the images…",

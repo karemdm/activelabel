@@ -3678,7 +3678,7 @@
   "sim.cancel": "Cancelar",
   "sim.open_fo": "FiftyOne ↗",
   "sim.started": "Mapa na fila. Ele começa quando nenhuma outra atividade pesada estiver rodando.",
-  "sim.embedding": "Lendo as imagens: {done} de {total}.",
+  "sim.embedding": "Lendo as imagens: {done} de {total}",
   "sim.phase.environment": "Preparando o ambiente…",
   "sim.left": "faltam {time}",
   "sim.phase.embedding": "Lendo as imagens…",

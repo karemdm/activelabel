@@ -132,6 +132,8 @@ test('the status line follows the phase of the computation', () => {
   assert.equal(statusText({ status: 'running', phase: 'weights', done: 0, total: 0 }), 'Downloading the weights');   // #1736: not 'Reading 0 of 9'
   assert.equal(statusText({ status: 'running', phase: 'weights', done: 4_500_000, total: 9_000_000 }), 'Weights 50% (5 of 9 MB)');   // the bytes, not images (#3229)
   assert.equal(statusText({ status: 'running', phase: 'weights', done: 9_000_000, total: 9_000_000 }), 'Weights 99% (9 of 9 MB)');   // never 100% before the first image
+  assert.equal(statusText({ status: 'running', phase: 'weights', done: 36_079, total: 90_000_000 }), 'Downloading the weights');   // the worker still starting: no "0%" for a minute
+  assert.equal(statusText({ status: 'running', phase: 'embedding', started: new Date(Date.now() - 60_000).toISOString(), done: 9, total: 9 }), 'Reading 9 of 9');   // all read: no time left
   assert.equal(statusText({ status: 'running' }), 'Preparing');
   assert.equal(statusText({ status: 'failed', error: 'interrupted' }), 'Failed: closed');
   assert.equal(statusText({ status: 'cancelled' }), 'Cancelled');

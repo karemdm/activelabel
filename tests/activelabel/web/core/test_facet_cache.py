@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import time
+from functools import partial
 from pathlib import Path
 
 from api_client import make_client
@@ -39,16 +40,17 @@ def _project(tmp_path: Path):
     return client, state, folder, ids
 
 
+def _counted(calls, real, *args, **kwargs):
+    """The facet count of the image list, counting its calls."""
+    calls.append(1)
+    return real(*args, **kwargs)
+
+
 def _counting(monkeypatch) -> list[int]:
     """Count the calls of the facet count of the image list."""
     calls: list[int] = []
     real = image_listing.filters.facets
-
-    def counted(*args, **kwargs):
-        calls.append(1)
-        return real(*args, **kwargs)
-
-    monkeypatch.setattr(image_listing.filters, "facets", counted)
+    monkeypatch.setattr(image_listing.filters, "facets", partial(_counted, calls, real))
     return calls
 
 
