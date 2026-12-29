@@ -99,11 +99,13 @@ export function createClassPicker(o) {
       'aria-autocomplete': 'list', 'aria-label': t('picker.search'), placeholder: t('picker.search'), autocomplete: 'off', spellcheck: 'false',
     }),
     status: el('p', { class: 'sr-only', role: 'status', 'aria-live': 'polite' }),
-    recentBox: el('ul', { class: 'picker-recent', 'aria-label': t('picker.recent') }),
+    recentList: el('ul', { class: 'picker-recent-list', 'aria-label': t('picker.recent') }),
+    recentBox: el('div', { class: 'picker-recent', hidden: true }),
     list: el('ul', { class: 'picker-list', role: 'listbox', id: `${uid}-list`, 'aria-label': t('picker.label') }),
     empty: el('p', { class: 'picker-empty muted', hidden: true }, t('picker.none')),
     element: el('div', { class: 'picker' }),
   };
+  s.recentBox.append(el('p', { class: 'picker-section', 'aria-hidden': 'true' }, t('item_picker.recent')), s.recentList);
   s.element.append(el('div', { class: 'picker-search' }, s.input, s.status), el('div', { class: 'picker-scroll' }, s.recentBox, s.list, s.empty));
   s.input.addEventListener('input', () => { s.query = s.input.value; s.active = null; render(s); });
   s.input.addEventListener('keydown', (e) => onKey(s, e));
@@ -197,13 +199,12 @@ function option(s, name) {
 function render(s) {
   s.shown = filterClasses(s.classes, s.query);
   const recent = s.query ? [] : recentNames(s);
-  fill(s.recentBox, ...recent.map((name, i) => {
+  fill(s.recentList, ...recent.map((name, i) => {
     const { color, dashed } = chipColour(s, name);
     return el('li', {}, el('button', { type: 'button', class: 'picker-recent-item', 'data-name': name, title: name, onclick: () => pick(s, name, 'recent') },
       el('kbd', { class: 'picker-key', 'aria-hidden': 'true' }, `⇧${i + 1}`), el('span', { class: `picker-chip${dashed ? ' is-dashed' : ''}`, style: `--c: ${color}`, 'aria-hidden': 'true' }), name));
   }));
-  s.recentBox.hidden = s.classes.length <= KEYED; // with more than nine classes the row keeps its space, so the list never moves (#2297)
-  s.recentBox.classList.toggle('is-empty', recent.length === 0);
+  s.recentBox.hidden = recent.length === 0; // only once a class was used: no empty band before that (#3495), as in Continuous Learning
   fill(s.list, ...s.shown.map((name) => option(s, name)));
   s.empty.hidden = s.shown.length > 0;
   s.status.textContent = s.query ? tn('picker.matches', s.shown.length) : '';
