@@ -21,7 +21,7 @@ from typing import Any
 
 from activelabel.annotations.links import label_hash
 from activelabel.labels.attributes import is_attribute_name
-from activelabel.labels.geometry import points_box
+from activelabel.labels.geometry import points_box, pose_box
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
 
@@ -307,7 +307,10 @@ def _inside(inner: list[float], outer: list[float]) -> bool:
 def _keypoints(value: Any, ids: list[str] | None = None, scored: bool = False) -> list[Label]:
     """Labels of a ``Keypoints`` value, restoring visibility and the original box kept by the bridge.
 
-    A box adjusted by hand (:data:`BOX_FIXED_ATTRIBUTE`, #3373) stays so while it still holds the points.
+    The box kept stays while it still holds the visible points; a box adjusted by hand
+    (:data:`BOX_FIXED_ATTRIBUTE`, #3373) then stays fixed. Otherwise (points moved out of it, or no
+    box kept) the box is the points' with the annotator's margin
+    (:func:`~activelabel.labels.geometry.pose_box`, #3444), as the annotator and the CVAT sync make it.
 
     Args:
         value: the ``Keypoints`` label.
@@ -329,11 +332,12 @@ def _keypoints(value: Any, ids: list[str] | None = None, scored: bool = False) -
             else:  # an occluded point (1) stays occluded; a new or restored point is visible (2)
                 points.append([_r(x), _r(y), 1.0 if i < len(sent) and sent[i] == 1 else 2.0])
         visible = [p[:2] for p in points if p[2] > 0]
-        box = [_r(v) for v in points_box(visible)] if visible else None
+        tight = points_box(visible) if visible else None
         kept = getattr(kp, "box", None)  # the original box (a pose box is often larger than its points)
-        restored = bool(box and kept and len(kept) == 4 and _inside(box, [float(v) for v in kept]))
-        if restored and kept:
-            box = [_r(float(v)) for v in kept]
+        restored = bool(tight and kept and len(kept) == 4 and _inside(tight, [float(v) for v in kept]))
+        # moved points (or no box kept): the box of the points with the annotator's margin (#3444)
+        box = pose_box(points) if not (restored and kept) else [float(v) for v in kept]
+        box = [_r(v) for v in box] if box else None
         out.append(
             Label(
                 str(kp.label),
