@@ -12,7 +12,7 @@ for (const [name, value] of Object.entries({
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { hiddenCount, initReview, loadReview, topSuggestion } = await import('../../../src/activelabel/web/static/js/pages/annotator_review.js');
+const { hiddenCount, initReview, loadReview, shownPending, topSuggestion } = await import('../../../src/activelabel/web/static/js/pages/annotator_review.js');
 
 setMessages({
   'review.done_one': '{n} reviewed', 'review.done_other': '{n} reviewed', 'review.above_one': '{n} above', 'review.above_other': '{n} above', 'review.empty': 'Nothing waits.', 'review.end_train': 'Train again', 'review.end_more': 'Pre-annotate more images', 'review.end_back': 'Back', 'review.end_annotate_one': 'Annotate the image', 'review.end_annotate_other': 'Annotate the {n} images',
@@ -86,7 +86,8 @@ function serve(task = 'detection', start = null, { linked = false } = {}) {
 }
 
 const press = (code, extra = {}) => document.dispatchEvent(new window.KeyboardEvent('keydown', { code, key: code, bubbles: true, cancelable: true, ...extra }));
-const mount = () => {
+const mount = ({ hideLow = false } = {}) => {   // the weak suggestions start hidden for a project that never chose (#3339); most tests want them in view
+  if (!hideLow) localStorage.setItem('al-review-hide-low:5', 'off');
   history.replaceState(null, '', '/projects/5/annotate?mode=review');
   document.body.innerHTML = '<nav id="crumbs"></nav><div id="side-project"></div><div id="annotator-root" data-project-id="5"></div><div id="toasts"></div>';   // the breadcrumb and the sidebar of the shell (#1669)
   return document.getElementById('annotator-root');
@@ -555,7 +556,7 @@ test('#1807: the threshold starts from the confidence the model suggested until 
   assert.equal(root.querySelector('.review-suggested').style.visibility, 'hidden', 'the note goes but keeps its room (no reflow)');
   assert.equal(localStorage.getItem('al-review-threshold:5'), '0.7');
   screen.keys.destroy();
-  const again = mount();
+  const again = mount({ hideLow: true });
   const second = await initReview();
   await settle();
   assert.equal(again.querySelector('.review-value').textContent, '0.70', 'a chosen threshold wins over the suggestion');
@@ -566,7 +567,7 @@ test('#1807: the threshold starts from the confidence the model suggested until 
 test('#1807, #3339: the predictions under the threshold start hidden, and the choice is kept for the project', async () => {
   localStorage.clear();
   serve();
-  const root = mount();
+  const root = mount({ hideLow: true });
   const screen = await initReview();
   await settle();
   assert.equal(root.classList.contains('hide-low'), true, 'hidden on the first visit');
@@ -577,12 +578,41 @@ test('#1807, #3339: the predictions under the threshold start hidden, and the ch
   assert.equal(root.classList.contains('hide-low'), false);
   assert.equal(localStorage.getItem('al-review-hide-low:5'), 'off');
   screen.keys.destroy();
-  const again = mount();
+  const again = mount({ hideLow: true });
   const second = await initReview();
   await settle();
   assert.equal(again.classList.contains('hide-low'), false, 'back on the screen they stay shown');
   second.keys.destroy();
   localStorage.clear();
+});
+
+test('#3717: with the only suggestion hidden under the threshold the decisions are off and Enter, Delete and C do nothing', async () => {
+  localStorage.clear();
+  localStorage.setItem('al-review-threshold:5', '0.8');
+  const server = serve('detection', { a: { labels: [guess('cat', 0.3)], revision: 'r0' } });
+  const root = mount({ hideLow: true });
+  const screen = await initReview();
+  await settle();
+  const buttons = [...root.querySelectorAll('.review-decide button')];
+  assert.ok(buttons.length && buttons.every((b) => b.disabled && /hidden/.test(b.title)), 'off, with the reason in the hint');
+  press('Enter');
+  press('Delete');
+  press('KeyC');
+  await settle();
+  assert.deepEqual(server.labels.a.labels, [guess('cat', 0.3)], 'the hidden suggestion was not decided');
+  const box = root.querySelector('#review-hide-low');
+  box.checked = false;
+  box.dispatchEvent(new window.Event('change'));
+  assert.ok(buttons.every((b) => !b.disabled && b.title === ''), 'shown again: the decisions are back');
+  screen.keys.destroy();
+  localStorage.clear();
+});
+
+test('#3717: a decision without a place is for the suggestions in view', () => {
+  const labels = [guess('a', 0.2), guess('b', 0.9), { label: 'c' }];
+  assert.deepEqual(shownPending(labels, null, null), [0, 1]);
+  assert.deepEqual(shownPending(labels, null, 0.5), [1]);
+  assert.deepEqual(shownPending(labels, 0, 0.5), [0, 1], 'a hidden one that is selected stays in view');
 });
 
 test('#1809: the project crumb returns to the tab the review was opened from, else to Annotations', async () => {

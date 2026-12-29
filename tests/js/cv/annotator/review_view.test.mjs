@@ -54,8 +54,10 @@ test('#1422: the decision bar has the three decisions, and they go off when noth
   for (const b of bar.element.querySelectorAll('button')) b.click();
   assert.deepEqual(seen, ['reject', 'change', 'accept']);
   assert.ok(bar.element.querySelector('.primary').textContent.startsWith('Accept'));
-  bar.setEnabled(false);
-  assert.ok([...bar.element.querySelectorAll('button')].every((b) => b.disabled));
+  bar.setEnabled(false, 'why');
+  assert.ok([...bar.element.querySelectorAll('button')].every((b) => b.disabled && b.title === 'why'));
+  bar.setEnabled(true);
+  assert.ok([...bar.element.querySelectorAll('button')].every((b) => !b.disabled && b.title === ''));
 });
 
 test('#1422: the list marks a prediction under the threshold, the accepted one and the selected one, and its buttons decide it', () => {

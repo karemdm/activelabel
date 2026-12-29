@@ -5181,6 +5181,7 @@
   "review.accept_row": "Aceitar a sugestão {n} de {total}: {label}, confiança {score}",
   "review.accept_key": "Aceitar a sugestão selecionada, ou as que têm a confiança mínima ou mais",
   "review.decide": "Decisão para esta imagem",
+  "review.decide_hidden": "Todas as sugestões desta imagem estão escondidas abaixo da confiança mínima: desmarque Ocultar baixa confiança ou baixe o mínimo.",
   "review.panel": "Sugestões desta imagem",
   "review.predictions": "Sugestões",
   "review.hidden_low_one": "1 sugestão abaixo da confiança mínima está escondida.",
