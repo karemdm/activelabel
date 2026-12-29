@@ -671,9 +671,11 @@ test('Exclude and Restore on a selection run once however often they are clicked
     exclude.click(); exclude.click();
     await wait();
     assert.deepEqual(posted, ['/api/projects/8/images/exclude']);
-    panel.node.querySelector('[data-act="clear"]').click();
+    panel.node.querySelector('[data-act="clear"]')?.click();   // the toggle, while something is still selected (#3569)
     await wait();
-    for (const act of ['clear', 'exclude']) assert.equal(panel.node.querySelector(`[data-act="${act}"]`).disabled, true, `${act} stays in the row, disabled, with nothing selected`);
+    assert.equal(panel.node.querySelector('[data-act="exclude"]').disabled, true, 'Exclude stays in the row, disabled, with nothing selected');
+    assert.equal(panel.node.querySelector('[data-act="clear"]'), null, 'the toggle is Select all again (#3569)');
+    assert.ok(panel.node.querySelector('[data-act="all"]'));
     panel.node.remove();
     const second = await withSelection('excluded');
     const restore = second.panel.node.querySelector('[data-act="restore"]');

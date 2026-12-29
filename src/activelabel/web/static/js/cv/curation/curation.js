@@ -12,7 +12,7 @@ import { fiftyoneButton } from '../../shell/features.js';
 import { ALL } from '../map/cluster_scope.js';
 import { classColour } from '../common/class_colors.js';
 import { clearOnEscape } from './clear_key.js';
-import { scopeLabel, selectAll, selectSuggested, selectionLine } from '../explore/selection_line.js';
+import { scopeLabel, selectSuggested, selectToggle, selectionLine } from '../explore/selection_line.js';
 import { labelCheckBlock } from './label_check.js';
 import { GROUPS_PAGE, drawGroups } from './curation_groups.js';
 import { analyzed, excludedCount, flaggedCount } from './curation_summary.js';
@@ -585,21 +585,19 @@ function drawToolbar(state) {
    primary at a time, #2086): the row does not change size */
   if (state.view === 'active') {
     buttons.push(
-      el('button', { type: 'button', class: 'btn', 'data-act': 'all', disabled: !state.filterTotal, title: t('cur.select_all'), onclick: () => selectAll(state.grid, state.selLine) }, t('cur.select_all_n', { n: num(state.filterTotal) })),
+      selectToggle(state.grid, state.selLine, state.filterTotal),   // Select all, or Clear selection with one (#3569)
       onMapButton(state),
       /* the suggestions come from the analysis: the button waits for it, the notice above says so (#2636) */
       analyzed(state) ? el('button', { type: 'button', class: 'btn', 'data-act': 'suggested', disabled: state.suggestedCount === 0, title: t('cur.select_suggested'), onclick: () => selectSuggested(state.projectId, state.grid, state.selLine) }, state.suggestedCount == null ? t('cur.select_suggested') : t('cur.select_suggested_n', { n: num(state.suggestedCount) })) : null);
     buttons.push(
-      el('button', { type: 'button', class: 'btn', 'data-act': 'clear', disabled: !n, onclick: () => state.grid.setSelected([]) }, t('cur.clear')),
       !analyzed(state) ? null
         : state.issue === KEPT   // the images kept: the way back, so they count as problems again (#2939)
           ? el('button', { type: 'button', class: 'btn', 'data-act': 'unkeep', disabled: !n, title: t('cur.unkeep_hint'), onclick: once(() => unkeep(state)) }, t('cur.unkeep'))
           : el('button', { type: 'button', class: 'btn', 'data-act': 'keep', disabled: !n, title: t('cur.keep_hint'), onclick: once(() => keep(state)) }, t('cur.keep')),
       el('button', { type: 'button', class: n ? 'btn primary' : 'btn', 'data-act': 'exclude', disabled: !n, onclick: once(() => exclude(state)) }, t('cur.exclude')));
   } else {
-    buttons.push(el('button', { type: 'button', class: 'btn', 'data-act': 'all', disabled: !state.filterTotal, onclick: () => selectAll(state.grid, state.selLine) }, t('cur.select_all_n', { n: num(state.filterTotal) })));
     buttons.push(
-      el('button', { type: 'button', class: 'btn', 'data-act': 'clear', disabled: !n, onclick: () => state.grid.setSelected([]) }, t('cur.clear')),
+      selectToggle(state.grid, state.selLine, state.filterTotal),
       el('button', { type: 'button', class: n ? 'btn primary' : 'btn', 'data-act': 'restore', disabled: !n, onclick: once(() => restore(state)) }, t('cur.restore')),
       el('button', { type: 'button', class: 'btn danger-outline', 'data-act': 'delete', disabled: !n, onclick: once(() => remove(state)) }, t('cur.delete')));
   }
