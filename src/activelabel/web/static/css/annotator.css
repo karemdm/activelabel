@@ -127,8 +127,6 @@ body:has(.annot[data-full]) .app { padding-left: 0; }
 /* as in Continuous Learning, the row stays one line and Mark as complete keeps a word: a narrow row shows the short
    word, then first and last image and the zoom readout give way (Home, End, the number box and Fit still work), then
    zoom out and in (the wheel and the + and - keys still zoom) */
-.annot-complete-short { display: none; }
-@container (max-width: 690px) { .annot-complete-text { display: none; } .annot-complete-short { display: inline; } }
 @container (max-width: 600px) { .annot-float :is(.annot-first, .annot-last, .annot-float-zoom) { display: none; } }
 @container (max-width: 489px) { .annot-toolbar:has(.annot-complete) .annot-float :is(.annot-zoom-out, .annot-zoom-in) { display: none; } }
 .shape-tools-sep { flex: none; width: 24px; height: 1px; background: var(--border-subtle); }

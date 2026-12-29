@@ -5590,7 +5590,6 @@
   "annotator.clear_class_named": "Remove the class (Delete)",
   "annotator.key_clear_class": "Remove the class of the image",
   "annotator.class_cleared": "Class removed",
-  "annotator.complete_short": "Empty",
   "shapes.tool_pan": "Move the image (hold Space)",
   "shapes.tool_pan_key": "Space",
   "annotator.tune_open": "Adjust brightness and contrast (only on screen)",

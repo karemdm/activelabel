@@ -119,17 +119,17 @@ function classParts(now) {
   return [el('strong', {}, t('annotator.state_class_none'))];
 }
 
-/** The words of the main action in each state: its text, its short text and its title. */
+/** The words of the main action in each state: its text and its title. One text at every width, so the button and the
+ * "No objects" chip of the queue say the same (#3697). */
 const BUTTON_WORDS = {
-  todo: ['annotator.complete', 'annotator.complete_short', 'annotator.complete_named'],
-  progress: ['annotator.finish', 'annotator.finish', 'annotator.finish_named'],
-  done: ['annotator.state_done', 'annotator.state_done', 'annotator.complete_done'],
-  review: ['annotator.complete', 'annotator.complete_short', 'annotator.complete_review'],
+  todo: ['annotator.complete', 'annotator.complete_named'],
+  progress: ['annotator.finish', 'annotator.finish_named'],
+  done: ['annotator.state_done', 'annotator.complete_done'],
+  review: ['annotator.complete', 'annotator.complete_review'],
 };
 
 /**
- * The main action at the end of the row under the image. It keeps a word at every width: a narrow row shows the
- * short one.
+ * The main action at the end of the row under the image.
  * @param {() => void} onComplete What it does (the page finishes the image, or saves it with no objects, and opens
  *   the next one).
  * @returns {{element: HTMLButtonElement, set: (state: ImageState, ready?: boolean, marked?: boolean) => void}} The button
@@ -139,8 +139,7 @@ const BUTTON_WORDS = {
  */
 export function completeButton(onComplete) {
   const text = el('span', { class: 'annot-complete-text' }, t('annotator.complete'));
-  const short = el('span', { class: 'annot-complete-short' }, t('annotator.complete_short'));   // a narrow row shows the short word, as in Continuous Learning
-  const element = /** @type {HTMLButtonElement} */ (el('button', { type: 'button', class: 'btn small annot-complete', 'aria-keyshortcuts': 'Control+Enter', onclick: onComplete }, icon('check', 16), text, short));
+  const element = /** @type {HTMLButtonElement} */ (el('button', { type: 'button', class: 'btn small annot-complete', 'aria-keyshortcuts': 'Control+Enter', onclick: onComplete }, icon('check', 16), text));
   return {
     element,
     set(state, ready = true, marked = false) {
@@ -149,8 +148,7 @@ export function completeButton(onComplete) {
       if (marked) element.setAttribute('aria-pressed', 'true'); else element.removeAttribute('aria-pressed');
       const words = BUTTON_WORDS[state];
       text.textContent = t(words[0]);
-      short.textContent = t(words[1]);
-      element.title = t(marked ? 'annotator.complete_unmark' : words[2]);
+      element.title = t(marked ? 'annotator.complete_unmark' : words[1]);
     },
   };
 }
