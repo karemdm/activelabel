@@ -5,6 +5,7 @@ import { annotatorPath } from '../annotator/annotator_queue.js';
 import { scopeInfo } from '../map/cluster_scope.js';
 import { loadDrawn } from '../map/map_groups.js';
 import { bulkClassBar } from './bulk_class.js';
+import { folderImportOffer } from './class_folders_offer.js';
 import { exploreCard } from './explore_card.js';
 import { galleryFilters, noFilters } from './gallery_filters.js';
 import { columnsControl } from './grid_columns.js';
@@ -46,6 +47,7 @@ import { can, targetsOf } from '../../shell/capabilities.js';
  * @property {*} panel What the page sees of the step: `node`, `mounted`, `mount`, `refresh`, `show`, ...
  * @property {*} newTask The New task dialog.
  * @property {(entries?: *, title?: string) => void} openNewTask Opens it, with the files dropped if any and the key of the title the button gave it.
+ * @property {() => Promise<void>} offerClassFolders Offers the class folders when a folder import has finished (#3584).
  * @property {(task: *, job?: number|null) => object[]} openItems What a task or job can be opened in.
  * @property {() => boolean} canEditInApp Whether the FiftyOne App can edit the labels.
  * @property {() => boolean} canAnnotate Whether the annotator of the app labels this type (every type but regression).
@@ -281,8 +283,15 @@ function buildTabs(step) {  /* what the table of the tasks needs of the step */
       el('div', { class: 'gf-layout' }, step.side.panel, el('div', { class: 'gf-main' }, step.side.bar, step.grid.node, step.bulk.notice, step.selBar))] },
     { id: 'tasks', label: t('images.tab_tasks'), nodes: [step.tasksBox], primary: [step.newTaskBtn] },
   ], 'gallery');
+  const offer = folderImportOffer({
+    ctx: step.ctx, projectId: step.projectId,
+    onApplied: async () => { await step.refreshProject(); step.grid.reload(); step.refreshCounts(); },
+  });
+  step.offerClassFolders = offer.watch;
+  step.ctx.watchers.push(offer.watch);   // a folder imported by path may hold class folders (#3584)
   add(step.node,
     step.gridTitle,
+    offer.box,
     step.imageTabs.node,
     ...step.newTask.nodes);
 }
@@ -313,7 +322,7 @@ function wirePanel(step) {  /* a project without images opens on its tasks, wher
     step.sortSelect.value = shown.sort;
     loadMap(step);
     const reading = Promise.allSettled([loadTasks(step), step.grid.reload(shown.page)]);   // the step shows a skeleton until both answered (#1103)
-    reading.then(() => openFromLink(step));   // once the page of the grid is there, the window can turn through it
+    reading.then(() => { openFromLink(step); step.offerClassFolders(); });   // the jobs may have been read before the project was   // once the page of the grid is there, the window can turn through it
     if (!step.popstateBound) {   // once per step, however many times it is reloaded
       step.popstateBound = true;
       const onPop = () => {

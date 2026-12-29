@@ -189,7 +189,7 @@ def test_folder_import_creates_a_task(tmp_path):
         time.sleep(0.05)
     assert status["status"] == "done"
     tasks = client.get("/api/projects/1/tasks").json()["tasks"]
-    assert [(t["name"], t["images"]) for t in tasks] == [("Task 1", 2)]
+    assert [(t["name"], t["images"]) for t in tasks] == [("set", 2)]  # named after the folder
 
 
 def test_invalid_name_or_job_size_stores_no_image(tmp_path):
