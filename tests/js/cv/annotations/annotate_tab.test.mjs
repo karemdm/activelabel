@@ -85,6 +85,13 @@ test('#1420: the tab lists the tasks with the progress of confirmed labels, and 
   assert.equal(jobs[1].querySelector('.annotate-here').getAttribute('href'), '/projects/7/annotate?task=1&job=2&from=annotations%2Fannotate');
 });
 
+test('#3541: with no task to unfold the names start at the edge of the header; with one, every name keeps the room of the arrow', async () => {
+  const single = await mount({ task: 'classification', counts: { active: 3, preannotated: 0 } }, undefined, {}, [TASKS[1]]);
+  assert.equal(single.querySelector('.task-toggle-spacer'), null);
+  const mixed = await mount({ task: 'classification', counts: { active: 13, preannotated: 5 } });
+  assert.equal(mixed.querySelectorAll('.task-toggle-spacer').length, 2, 'Task 2 and the empty one keep the room of the arrow Task 1 has');
+});
+
 test('#1420: the review link shows the images waiting, and goes to review mode; none, no link', async () => {
   let node = await mount({ task: 'detection', counts: { active: 13, preannotated: 1 } });
   assert.equal(node.querySelector('#annotate-review').getAttribute('href'), '/projects/7/annotate?mode=review&from=annotations%2Fannotate');
