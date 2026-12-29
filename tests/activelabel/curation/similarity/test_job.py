@@ -414,20 +414,22 @@ def test_the_weights_are_downloaded_once_per_model_and_the_phase_says_so(setup, 
     wait_for(finished(state))
 
 
+class _Watch:
+    """A weights watch that only keeps the function it reports with."""
+
+    def __init__(self, reports, folder, size_mb, report):
+        reports.append(report)
+
+    def start(self):
+        pass
+
+
 def test_the_download_bytes_never_replace_the_count_of_images_once_reading_starts(tmp_path, monkeypatch):
     """The watch wrote its bytes after the first image was read: "10,000,000 of 10,000,000" images."""
     store = similarity.SimilarityStore(tmp_path)
     store.update(phase="weights", done=0, total=0)
     reports = []
-
-    class _Watch:
-        def __init__(self, folder, size_mb, report):
-            reports.append(report)
-
-        def start(self):
-            pass
-
-    monkeypatch.setattr(similarity_job, "WeightsWatch", _Watch)
+    monkeypatch.setattr(similarity_job, "WeightsWatch", partial(_Watch, reports))
     assert similarity_job._watch_download(store, tmp_path, embedding_models.DEFAULT, cached=False) is not None
     reports[0](5, 10)
     assert (store.read()["done"], store.read()["total"]) == (5, 10)

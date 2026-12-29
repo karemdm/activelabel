@@ -2,6 +2,7 @@
 
 import threading
 import time
+from functools import partial
 
 from dataset_cases import balanced, build, plan
 
@@ -73,19 +74,20 @@ def test_images_removed_since_the_version_are_left_out_of_the_new_check(tmp_path
     assert all(gone not in (e["a"], e["b"]) for e in leaks["examples"])
 
 
+def _slow(release, calls, real, *args):
+    """A leak check that waits for ``release``, as one of 20 thousand images takes about a minute."""
+    calls.append(1)
+    release.wait(30)
+    return real(*args)
+
+
 def test_the_check_never_holds_the_request_and_runs_once_per_change(tmp_path, monkeypatch):
     pdir, project = build(tmp_path, balanced(20))
     store = DatasetStore(pdir)
     store.create(plan(pdir, project))
     _hashes_later(pdir)
     release, calls, real = threading.Event(), [], leak_recheck.find_leaks
-
-    def slow(*args):
-        calls.append(1)
-        release.wait(30)  # a check of 20 thousand images takes about a minute
-        return real(*args)
-
-    monkeypatch.setattr(leak_recheck, "find_leaks", slow)
+    monkeypatch.setattr(leak_recheck, "find_leaks", partial(_slow, release, calls, real))
     started = time.perf_counter()
     for _ in range(3):  # the list and the detail asked again while the check runs
         assert store.get(1)["leaks_checking"] is True and store.versions()[0]["leaks_checking"] is True

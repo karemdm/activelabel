@@ -115,6 +115,9 @@ export function secondsLeft(state) {
   return (elapsed * (state.total - state.done)) / state.done;
 }
 
+/** Bytes of the weights downloaded before their percentage shows (less: the worker is still starting). */
+const WEIGHTS_SHOWN_FROM = 1_000_000;
+
 /**
  * The line that says where a computation is.
  * @param {Record<string, any>} state The state of the computation (`status`, `phase`, `done`, `total`, `started`, `error`).
@@ -126,9 +129,11 @@ export function statusText(state) {
     if (state.phase === 'embedding' && state.total) {
       const left = secondsLeft(state);
       const line = t('sim.embedding', { done: num(state.done || 0), total: num(state.total) });
-      return left == null ? line : `${line} · ${t('sim.left', { time: durationText(left) })}`;
+      return left == null || (state.done || 0) >= state.total ? line : `${line} · ${t('sim.left', { time: durationText(left) })}`;   // all read: nothing left to wait for
     }
-    if (state.phase === 'weights' && state.total) {   // the bytes of the download so far, against the size the model is known to have (#3229)
+    // the bytes of the download so far, against the size the model is known to have (#3229); under 1 MB the worker is still
+    // starting (it loads its libraries before it downloads anything), so no "0%" stays on screen for a minute
+    if (state.phase === 'weights' && state.total && (state.done || 0) >= WEIGHTS_SHOWN_FROM) {
       const pct = Math.min(99, Math.floor(((state.done || 0) / state.total) * 100));
       return t('sim.weights_pct', { pct: num(pct), done: num(Math.round((state.done || 0) / 1e6)), total: num(Math.round(state.total / 1e6)) });
     }
