@@ -5028,7 +5028,7 @@
   "annotator.unsent_compare": "Compare with CVAT before sending",
   "annotator.undo": "Undo",
   "annotator.redo": "Redo",
-  "annotator.advance": "Go to the next image after annotating",
+  "annotator.advance": "Advance after annotating",
   "annotator.tab_classes": "Classes",
   "annotator.tab_info": "Info",
   "annotator.panel": "Image panel",
