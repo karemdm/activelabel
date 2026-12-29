@@ -57,6 +57,7 @@ button.act-name { margin: 0; padding: 0; min-height: 0; text-align: left; align-
   .act-state { grid-area: state; }
   .act-actions { grid-area: more; }
   .act-result:empty { display: none; }
+  .act-project:has(+ .act-result:empty) { grid-row: 1 / span 2; align-self: center; }   /* no result: the project is centered like the rest of the row (#3533) */
 }
 @media (max-width: 767px) {
   .act-drawer { width: 100vw; border-width: 0; }
