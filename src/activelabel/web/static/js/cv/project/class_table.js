@@ -47,7 +47,15 @@ export function matching(classes, query) {
  * @property {(from: number, to: number) => void} move A class was moved to another place of the full list.
  */
 
-/** The handle: it drags the row, and Alt+Up / Alt+Down (or Ctrl) move it from the keyboard. */
+/**
+ * The handle: it drags the row, and Alt+Up / Alt+Down (or Ctrl) move it from the keyboard.
+ * @param {string} name The class the row is for.
+ * @param {number} index The place of the class in the full list.
+ * @param {number} total How many classes the list has.
+ * @param {HTMLElement} row The row of the class (it is marked while it is dragged).
+ * @param {ClassTableHandlers} on What to do (`move` is called with the old and the new place).
+ * @returns {HTMLElement} The handle button.
+ */
 function handle(name, index, total, row, on) {
   const grip = el('button', { type: 'button', class: 'ps-grip', 'aria-label': t('ps.handle', { name }), title: t('ps.handle_hint'), draggable: 'true' }, icon('grip', 16));
   grip.addEventListener('dragstart', (e) => {
@@ -66,9 +74,15 @@ function handle(name, index, total, row, on) {
 
 let nameErrors = 0;
 
-/** The name cell: an input that looks like text and renames on Enter or when it loses the focus; a refused name
+/**
+ * The name cell: an input that looks like text and renames on Enter or when it loses the focus; a refused name
  *  is said under the field (with the typed text kept to fix) until it changes or Esc brings the old name back.
- *  Enter on a name that was refused asks again and keeps the focus: the browser sends no `change` for a text that did not change. */
+ *  Enter on a name that was refused asks again and keeps the focus: the browser sends no `change` for a text that did not change.
+ * @param {string} name The current name of the class.
+ * @param {ClassTableHandlers} on What to do (`rename` is called with the new name).
+ * @param {boolean} [targets] True in a regression project, where the classes are targets (only the accessible name changes).
+ * @returns {HTMLInputElement} The field.
+ */
 function nameInput(name, on, targets) {
   const input = /** @type {HTMLInputElement} */ (el('input', { type: 'text', class: 'ps-name-input', value: name, maxlength: '100', 'aria-label': t(targets ? 'ps.target_name_of' : 'ps.name_of', { name }), spellcheck: 'false' }));
   nameErrors += 1;

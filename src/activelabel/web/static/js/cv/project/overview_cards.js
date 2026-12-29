@@ -56,7 +56,13 @@ function cardHead(title, badge, link, showTab) {
       link.label, icon('chevron', 14)) : null);
 }
 
-/** One number of the health card: what it is, the number and the line under it. */
+/**
+ * One number of the health card: what it is, the number and the line under it.
+ * @param {string} label What the number is.
+ * @param {string} value The number, as shown.
+ * @param {string|null} note The line under it, or null for none.
+ * @returns {HTMLElement} The stat.
+ */
 function stat(label, value, note) {
   return el('div', { class: 'ov-stat' },
     el('span', { class: 'ov-stat-l' }, label),
@@ -217,7 +223,11 @@ function curationStats(s, counts) {
     stat(t('ovc.clean'), percent(clean, measured), tn('ovc.images', clean)));
 }
 
-/** Where a part goes in the legend: train, validation, the folds in turn, then test. */
+/**
+ * Where a part goes in the legend: train, validation, the folds in turn, then test.
+ * @param {string} cls The color class of a part (`train`, `val`, `test` or `fold-N`).
+ * @returns {number} Its place in the legend.
+ */
 const partOrder = (cls) => (cls === 'train' ? 0 : cls === 'val' ? 1 : cls === 'test' ? 99 : 2 + Number(cls.slice(5)));
 
 /**
@@ -235,7 +245,11 @@ export function versionParts(v) {
   return parts;
 }
 
-/** One version: its number, its images and its split as a bar (the parts and their images in words for a reader). */
+/**
+ * One version: its number, its images and its split as a bar (the parts and their images in words for a reader).
+ * @param {any} v The version (`version`, `sizes`).
+ * @returns {HTMLElement} The row.
+ */
 function versionRow(v) {
   const parts = versionParts(v);
   const total = parts.reduce((sum, p) => sum + p.n, 0);
@@ -267,10 +281,18 @@ export function versionsCard(versions, counts, showTab) {
     seeAll(versions.length, 'datasets', showTab));
 }
 
-/** What made a model: trained here, public or sent (own), as in the Models step. */
+/**
+ * What made a model: trained here, public or sent (own), as in the Models step.
+ * @param {any} m The model.
+ * @returns {string} `own`, `public` or `trained`.
+ */
 const modelKind = (m) => (isOwn(m) ? 'own' : m.source === 'public' ? 'public' : 'trained');
 
-/** The validation value of a model on its own metric, or undefined without one. */
+/**
+ * The validation value of a model on its own metric, or undefined without one.
+ * @param {any} m The model (`results`, `metric`).
+ * @returns {number|undefined} The value.
+ */
 const modelValue = (m) => ((m.results || {}).val || {})[m.metric];
 
 /**
@@ -287,7 +309,12 @@ function modelOrder(a, b) {
   return (Number(!!b.current) - Number(!!a.current)) || byValue || b.number - a.number;
 }
 
-/** One model: its number, its kind, its name, "current" and its validation metric (named) when it has one. */
+/**
+ * One model: its number, its kind, its name, "current" and its validation metric (named) when it has one.
+ * @param {any} m The model.
+ * @param {(id: string) => string} labelOf The catalog name of a model id, '' when unknown.
+ * @returns {HTMLElement} The row.
+ */
 function modelRow(m, labelOf) {
   const kind = modelKind(m);
   const val = modelValue(m);
@@ -328,7 +355,11 @@ export function shownRun(runs) {
   return runs.find(isActiveJob) || runs[0];
 }
 
-/** The metric of a run: the one its configuration chose, else the one of its results. */
+/**
+ * The metric of a run: the one its configuration chose, else the one of its results.
+ * @param {any} r The run.
+ * @returns {string} The metric, '' when it has none.
+ */
 const runMetric = (r) => r.metric || (r.results && r.results.metric) || '';
 
 /**
@@ -368,7 +399,11 @@ export function sparkline(points, label) {
   return svg;
 }
 
-/** The state of a run in words, as in the Training step. */
+/**
+ * The state of a run in words, as in the Training step.
+ * @param {any} r The run (`status`, `epoch`, `epochs`).
+ * @returns {string} The state.
+ */
 function runState(r) {
   if (r.status === 'running') return r.epoch && r.epochs ? t('tr.ph_epoch', { e: r.epoch, n: r.epochs }) : t('tr.ph_training');
   return tr(`tr.st_${r.status}`, String(r.status));

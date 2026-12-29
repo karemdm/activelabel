@@ -32,7 +32,12 @@ export function cvatState(configured, linked) {
   return configured ? 'link' : 'connect';
 }
 
-/** Starts the comparison and opens the place where it is reviewed. `create` makes the CVAT project when there is none. */
+/**
+ * Starts the comparison and opens the place where it is reviewed. `create` makes the CVAT project when there is none.
+ * @param {any} page The project page (`startSync`).
+ * @param {boolean} create True to make the CVAT project when there is none.
+ * @returns {Promise<void>}
+ */
 async function compare(page, create) {
   try {
     await page.startSync('cvat', create ? { create: true } : {});
@@ -40,7 +45,12 @@ async function compare(page, create) {
   } catch (err) { toastError(err); }
 }
 
-/** Forgets the link after asking; the project in CVAT is not touched. */
+/**
+ * Forgets the link after asking; the project in CVAT is not touched.
+ * @param {any} page The project page (`projectId`, `refreshProject`).
+ * @param {() => void} redraw Draws the section again.
+ * @returns {Promise<void>}
+ */
 async function unlink(page, redraw) {
   const name = toolName('cvat');
   const ok = await confirmDialog({ title: t('sync.unlink_title', { tool: name }), text: t('sync.unlink_text', { tool: name }), confirmLabel: t('sync.unlink') });
@@ -53,7 +63,12 @@ async function unlink(page, redraw) {
   } catch (err) { toastError(err); }
 }
 
-/** The facts of a link: the CVAT project, the images linked, the last comparison and the images changed here and not sent. */
+/**
+ * The facts of a link: the CVAT project, the images linked, the last comparison and the images changed here and not sent.
+ * @param {any} link The CVAT link of the project (`url`, `remote_name`, `images`, `last_sync`).
+ * @param {number} unsent How many images were changed here and not sent.
+ * @returns {HTMLElement} The list of facts.
+ */
 function linkFacts(link, unsent) {
   const name = toolName('cvat');
   const target = isHttp(link.url)

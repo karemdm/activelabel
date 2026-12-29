@@ -16,7 +16,11 @@ import { t } from '../../shell/i18n.js';
 import { holdSection, subnav } from '../../shell/subnav.js';
 import { can } from '../../shell/capabilities.js';
 
-/** The id of a section: the address `#settings/<section>` opens the page on it. */
+/**
+ * The id of a section: the address `#settings/<section>` opens the page on it.
+ * @param {string} name The name of the section.
+ * @returns {string} Its id.
+ */
 export const sectionId = (name) => `settings/${name}`;
 
 /**
@@ -73,8 +77,11 @@ export function settingsPanel(page) {
     }
     syncBar();
   });
-  /** The section the address names (`#settings/storage`), or null when it names none of the page. A section that does not exist
-   *  (`#settings/nope`, a malformed address) is General, and the address says so (#3276). */
+  /**
+   * The section the address names (`#settings/storage`), or null when it names none of the page. A section that does not exist
+   *  (`#settings/nope`, a malformed address) is General, and the address says so (#3276).
+   * @returns {HTMLElement|null} The section, or null when the address names none of the page.
+   */
   const addressSection = () => {
     let id = '';
     try { id = decodeURIComponent(location.hash.slice(1)); } catch { /* a malformed address names no section */ }

@@ -41,6 +41,7 @@ export function cvatProjectGone(page) {
  *  `link` is the project's CVAT link (or null), `configured` whether the CVAT connection is set up, `task` a
  *  task of the task list (with its `cvat` state and `remote` tasks and jobs) and `job` the number of one of its
  *  jobs. Returns `{ url, label }`, or `{ reason }` (the key of the text that says why it cannot be opened).
+ * @param {{link?: any, configured?: boolean, task?: any, job?: number|null}} [o] The state, as above.
  * @returns {{url?: string, label?: string, reason?: string}} `url` and `label` (the key of its text) when it can be opened, `reason` when not.
  */
 export function cvatTarget({ link = null, configured = false, task = null, job = null } = {}) {
@@ -55,15 +56,23 @@ export function cvatTarget({ link = null, configured = false, task = null, job =
   return { reason: TASK_REASONS[task.cvat] || 'tasks.cvat_not_synced' };
 }
 
-/** Why the project cannot be opened in FiftyOne (`null` when it can): FiftyOne must be installed (#658) and the
- *  project needs images. */
+/**
+ * Why the project cannot be opened in FiftyOne (`null` when it can): FiftyOne must be installed (#658) and the
+ *  project needs images.
+ * @param {any} project The project (`counts.active`), or null.
+ * @returns {string|null} The key of the text that says why not, or null.
+ */
 export const fiftyoneReason = (project) => {
   if (fiftyoneMissing()) return 'open.fo_not_installed';
   return (project && project.counts && project.counts.active) ? null : 'open.fo_no_images';
 };
 
-/** Prepares the project's FiftyOne dataset (its labels and label schema) and opens the App in a new tab when
- *  the job ends. `page` is the project page (projectId, ctx, jobStarted). */
+/**
+ * Prepares the project's FiftyOne dataset (its labels and label schema) and opens the App in a new tab when
+ *  the job ends. `page` is the project page (projectId, ctx, jobStarted).
+ * @param {any} page The project page.
+ * @returns {Promise<void>}
+ */
 async function openInFiftyOne(page) {
   const tab = reserveTab(t('cur.fo_waiting'));  // at the click: a tab opened when the job ends would be blocked
   try {
@@ -74,10 +83,21 @@ async function openInFiftyOne(page) {
   } catch (err) { dropTab(tab); if (!fiftyoneError(err)) toastError(err); }
 }
 
-/** A reason as a sentence of a paragraph: the task-list texts (also used as short titles) end without a stop. */
+/**
+ * A reason as a sentence of a paragraph: the task-list texts (also used as short titles) end without a stop.
+ * @param {string} text The reason.
+ * @returns {string} The text as a sentence.
+ */
 export const sentence = (text) => (/[.!?…]$/.test(text) ? text : `${text}.`);
 
-/** A link that opens `url` in a new tab, as a button. */
+/**
+ * A link that opens `url` in a new tab, as a button.
+ * @param {string} id The id of the link.
+ * @param {string} url The address to open.
+ * @param {string} tool The tool (the name of its icon).
+ * @param {string} text The label.
+ * @returns {HTMLElement} The link.
+ */
 const openLink = (id, url, tool, text) => externalLink(url, { class: 'btn', id },
   icon(tool, 18), text, ' ', icon('external', 14));
 
@@ -87,6 +107,7 @@ const openLink = (id, url, tool, text) => externalLink(url, { class: 'btn', id }
  *  Arguments as in cvatTarget; `gone` when the last comparison found the linked CVAT project deleted (#684): the
  *  project has nothing to open and says nothing here, the project line and the card of the failed comparison already
  *  say it once (with Unlink), so the row is null.
+ * @param {{link?: any, configured?: boolean, task?: any, job?: number|null, gone?: boolean}} o The state, as above.
  * @returns {HTMLElement|null} The row, or null when there is nothing to say.
  */
 export function cvatOpenRow({ link, configured, task, job, gone = false }) {
@@ -107,6 +128,8 @@ export function cvatOpenRow({ link, configured, task, job, gone = false }) {
  *  `page` is the project page; `edit` sends the images and opens the App (it brings its own new tab), `count` is
  *  how many images it sends and `primary` is false while an edit session waits for its next step, whose button is
  *  then the tab's one primary (#336).
+ * @param {any} page The project page.
+ * @param {{edit?: () => any, count?: number, primary?: boolean}} [o] The options, as above.
  * @returns {HTMLElement} The row.
  */
 export function fiftyoneOpenRow(page, { edit = () => openInFiftyOne(page), count = 0, primary = true } = {}) {

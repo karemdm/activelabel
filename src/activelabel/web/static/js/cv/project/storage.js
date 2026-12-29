@@ -47,7 +47,11 @@ function checkpointsText(cp) {
   return parts.length ? parts.join(' ') : t('storage.checkpoints_none');
 }
 
-/** Reads the usage and draws it: the table, the checkpoint line and button, the trash line. */
+/**
+ * Reads the usage and draws it: the table, the checkpoint line and button, the trash line.
+ * @param {any} panel The storage panel (the project id, its elements and the numbers read).
+ * @returns {Promise<void>}
+ */
 async function load(panel) {
   try {
     const usage = await api('GET', `/projects/${panel.projectId}/storage`);
@@ -82,8 +86,12 @@ async function keepingFocus(button, note, action) {
   if (had && lost) (button.disabled ? note : button).focus({ preventScroll: true });
 }
 
-/** Asks, then removes the checkpoints of the completed runs that were not saved (and the resume points of the failed and
- *  canceled ones when the person ticks the box, #3113), then reads the usage again. */
+/**
+ * Asks, then removes the checkpoints of the completed runs that were not saved (and the resume points of the failed and
+ *  canceled ones when the person ticks the box, #3113), then reads the usage again.
+ * @param {any} panel The storage panel (the project id, its elements and the numbers read).
+ * @returns {Promise<void>}
+ */
 async function removeCheckpoints(panel) {
   await keepingFocus(panel.checkpointsBtn, panel.checkpointsHint, async () => {
     const cp = panel.checkpoints;
@@ -107,7 +115,11 @@ async function removeCheckpoints(panel) {
   });
 }
 
-/** Removes the zips of the project's exports, then reads the usage again. */
+/**
+ * Removes the zips of the project's exports, then reads the usage again.
+ * @param {any} panel The storage panel (the project id, its elements and the numbers read).
+ * @returns {Promise<void>}
+ */
 async function removeZips(panel) {
   await keepingFocus(panel.zipsBtn, panel.zipsHint, async () => {
     panel.zipsBtn.disabled = true;
@@ -121,12 +133,20 @@ async function removeZips(panel) {
   });
 }
 
-/** Deletes the old runs that were not saved: checks the days, shows what would go and asks first. */
+/**
+ * Deletes the old runs that were not saved: checks the days, shows what would go and asks first.
+ * @param {any} panel The storage panel (the project id, its elements and the numbers read).
+ * @returns {Promise<void>}
+ */
 function deleteOldRuns(panel) {
   return keepingFocus(panel.oldBtn, panel.oldHint, () => deleteOld(panel));
 }
 
-/** The steps of {@link deleteOldRuns}, with the button off while they run. */
+/**
+ * The steps of {@link deleteOldRuns}, with the button off while they run.
+ * @param {any} panel The storage panel (the project id, its elements and the numbers read).
+ * @returns {Promise<void>}
+ */
 async function deleteOld(panel) {
   const n = Math.floor(Number(panel.days.value));
   if (!(n >= 1 && n <= 3650)) { panel.days.setAttribute('aria-invalid', 'true'); panel.days.focus(); panel.oldHint.textContent = t('storage.days_invalid'); return; }
