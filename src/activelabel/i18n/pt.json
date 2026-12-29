@@ -5028,7 +5028,7 @@
   "annotator.unsent_compare": "Comparar com o CVAT antes de enviar",
   "annotator.undo": "Desfazer",
   "annotator.redo": "Refazer",
-  "annotator.advance": "Ir para a próxima depois de anotar",
+  "annotator.advance": "Avançar após anotar",
   "annotator.tab_classes": "Classes",
   "annotator.tab_info": "Info",
   "annotator.panel": "Painel da imagem",
