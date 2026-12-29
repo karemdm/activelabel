@@ -5181,6 +5181,7 @@
   "review.accept_row": "Accept suggestion {n} of {total}: {label}, confidence {score}",
   "review.accept_key": "Accept the selected suggestion, or those at or above the minimum confidence",
   "review.decide": "Decision for this image",
+  "review.decide_hidden": "Every suggestion of this image is hidden under the minimum confidence: untick Hide low confidence or lower the minimum.",
   "review.panel": "Suggestions of this image",
   "review.predictions": "Suggestions",
   "review.hidden_low_one": "1 suggestion under the minimum confidence is hidden.",

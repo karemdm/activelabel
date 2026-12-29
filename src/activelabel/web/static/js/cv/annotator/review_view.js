@@ -179,8 +179,8 @@ export function reviewBar(o) {
  * The decision bar over the canvas.
  * @param {{onReject: () => void, onChange: () => void, onAccept: () => void, onRefine?: () => void}} o What the buttons do
  *   (`onRefine`: Segment by click on the suggestion selected, in a segmentation project, #1674).
- * @returns {{element: HTMLElement, setEnabled: (on: boolean) => void}} The bar and its update (off when the image has
- *   nothing waiting).
+ * @returns {{element: HTMLElement, setEnabled: (on: boolean, why?: string) => void}} The bar and its update (off when the image has
+ *   nothing waiting in view; `why` is the hint of the disabled buttons, #3717).
  */
 export function decisionBar(o) {
   // the button keeps the focus after a click (it went to the page): Enter on it presses it, not the shortcut too (#1807)
@@ -193,7 +193,7 @@ export function decisionBar(o) {
   ];
   return {
     element: el('div', { class: 'review-decide', role: 'toolbar', 'aria-label': t('review.decide') }, ...buttons),
-    setEnabled(on) { for (const b of buttons) b.disabled = !on; },
+    setEnabled(on, why = '') { for (const b of buttons) { b.disabled = !on; b.title = on ? '' : why; } },
   };
 }
 

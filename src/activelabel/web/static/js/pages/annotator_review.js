@@ -373,7 +373,9 @@ function draw(a) {
   a.shapes.show(a.labels, { key: item?.id ?? null, size: item?.width ? item : null, selected: a.selected });
   const pending = pendingIndexes(a.labels).length;
   const least = a.hideLow ? a.threshold : null;   // the hidden ones are not named on the image (#3696)
-  a.decide.setEnabled(pending > 0);
+  const shown = shownPending(a.labels, a.selected, least).length;
+  a.decide.setEnabled(shown > 0, pending > 0 && shown === 0 ? t('review.decide_hidden') : '');   // the decision is for what is in view (#3717)
+  if (a.changing && shown === 0) setChanging(a, false);
   a.bar.setImage(pending, a.project.task === 'classification' ? topSuggestion(a.labels, least) : null, hiddenCount(a.labels, least));
 }
 
@@ -398,6 +400,18 @@ export function topSuggestion(labels, least = null) {
 export function hiddenCount(labels, least) {
   if (least === null) return 0;
   return pendingIndexes(labels).filter((i) => !isAbove({ score: labels[i].score ?? null }, least)).length;
+}
+
+/**
+ * The suggestions of the image a decision without a place is for: the ones in view, that is, all of them, or only those
+ * at or above the threshold while the ones under it are hidden (a hidden one that is selected stays in view) (#3717).
+ * @param {any[]} labels The labels of the image.
+ * @param {number|null} selected The place selected, or null.
+ * @param {number|null} least The threshold while the suggestions under it are hidden; null: none is hidden.
+ * @returns {number[]} The places, in order.
+ */
+export function shownPending(labels, selected, least) {
+  return pendingIndexes(labels).filter((i) => least === null || i === selected || isAbove({ score: labels[i].score ?? null }, least));
 }
 
 /**
@@ -481,7 +495,7 @@ function setThreshold(a, value) {
  * @param {boolean} on Whether to show it.
  */
 function setChanging(a, on) {
-  a.changing = on && pendingIndexes(a.labels).length > 0;
+  a.changing = on && shownPending(a.labels, a.selected, a.hideLow ? a.threshold : null).length > 0;
   a.panel.setChanging(a.changing);
   if (a.changing) a.picker.focusSearch();
 }
@@ -553,7 +567,7 @@ async function decide(a, kind, { places, label = null } = {}) {
   a.shapes.flush();
   const item = a.items[a.at];
   if (!item || !a.labels.length) return;
-  const waiting = pendingIndexes(a.labels);
+  const waiting = places ? pendingIndexes(a.labels) : shownPending(a.labels, a.selected, a.hideLow ? a.threshold : null);
   const all = a.selected !== null && waiting.includes(a.selected) ? [a.selected] : waiting;
   let chosen = places ?? (kind === 'accept' && !label ? acceptPlaces(a.labels, a.selected, a.threshold) : all);
   if (!chosen.length && kind === 'accept' && !places) chosen = all;   // an explicit accept of this image works below the minimum confidence too (#1921): only the batch obeys it
@@ -604,7 +618,7 @@ async function advance(a) {
 function changeTo(a, name) {
   a.drawClass = name;   // the class of the next shape drawn (#3566)
   if (a.selected !== null && a.labels[a.selected] && !pendingIndexes(a.labels).includes(a.selected)) { a.shapes.setClass(name); setChanging(a, false); return; }   // a shape of the person changes class in place
-  if (pendingIndexes(a.labels).length) decide(a, 'accept', { label: name });   // a class picked in the Classes tab is a change of class, with C or without
+  if (shownPending(a.labels, a.selected, a.hideLow ? a.threshold : null).length) decide(a, 'accept', { label: name });   // a class picked in the Classes tab is a change of class, with C or without
 }
 
 /**
