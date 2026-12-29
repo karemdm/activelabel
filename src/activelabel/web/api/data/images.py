@@ -22,7 +22,7 @@ from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.fiftyone_follow import follow_images
 from activelabel.web.core.image_ops import delete_image_files, ingest_uploads
 from activelabel.web.core.state import AppState
-from activelabel.workspace.tasks_store import TaskStore
+from activelabel.workspace.tasks_store import MAX_NAME, TaskStore
 
 mimetypes.add_type("image/webp", ".webp")  # a system without the type would serve the original as binary
 router = APIRouter(prefix="/api")
@@ -72,7 +72,7 @@ def upload_images(project_id: int, files: UPLOADS, state: AppState = STATE) -> d
 def _import_folder_job(
     manifest: Manifest, tasks: TaskStore, folder: Path, root: Path | None, progress: Progress
 ) -> dict[str, Any]:
-    """Body of the ``import_folder`` job: ingest the folder and put its images in a new task.
+    """Body of the ``import_folder`` job: ingest the folder and put its images in a task of its name.
 
     Args:
         manifest: The image manifest of the project.
@@ -89,7 +89,7 @@ def _import_folder_job(
         ingested = ingest_folder(manifest, folder, root, progress)
         result = ingested.as_dict()
         if ingested.ids:
-            result["task"] = tasks.create(images=ingested.ids).id
+            result["task"] = tasks.create(name=folder.name.strip()[:MAX_NAME] or None, images=ingested.ids).id
         return result
 
 
