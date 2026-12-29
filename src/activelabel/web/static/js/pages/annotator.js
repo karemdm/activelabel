@@ -94,14 +94,8 @@ function loadRest(a) {
   const mine = (a.loads += 1);
   a.rest = (async () => {
     while (mine === a.loads && a.items.length < a.total) {
-      let page;
-      try {
-        page = await api('GET', listPath(a.project.id, a.scope, a.items.length));
-      } catch (err) {
-        if (mine === a.loads) toastError(err);
-        return;
-      }
-      if (mine !== a.loads) return;
+      const page = await api('GET', listPath(a.project.id, a.scope, a.items.length)).catch((err) => { if (mine === a.loads) toastError(err); return null; });
+      if (!page || mine !== a.loads) return;
       if (!page.items.length) break;
       a.items.push(...page.items);
       drawQueue(a);
