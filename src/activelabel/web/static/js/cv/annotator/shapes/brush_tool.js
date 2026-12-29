@@ -7,7 +7,9 @@
  * half opacity; when the button is let go each mask is outlined again by the server (POST .../sam/outline, the same
  * outline as Segment by click: one object per separate part, its holes, specks left out) and the labels change once,
  * so one Ctrl+Z takes the stroke back. A shape the eraser cuts apart becomes one object of its class per part (specks
- * left out), and a short message says so (#3322). Fill holes (the button of the panel, Shift+F) takes the holes out of
+ * left out), and a short message says so (#3322); the brush never cuts: parts it paints beside a shape stay that shape's
+ * polygons (#3697). The ring stays between 4 and 400 screen pixels when the keys move it, the tool is picked or the
+ * image changes (#3697). Fill holes (the button of the panel, Shift+F) takes the holes out of
  * the selected polygon, as in the Continuous Learning (#3326). The pure part is brush_mask.js. */
 import { el, fill } from '../../../shell/dom.js';
 import { t } from '../../../shell/i18n.js';
@@ -15,7 +17,7 @@ import { readItem, writeItem } from '../../../shell/storage.js';
 import { toast, toastError } from '../../../shell/toast.js';
 import { withoutHoles } from './polygon_holes.js';
 import { pointOnImage } from './shape_draw.js';
-import { clampSize, gridOf, maskRuns, SIZE_KEY, SIZE_MAX, SIZE_MIN, stepSize, strokeBox, strokeTargets, withStroke } from './brush_mask.js';
+import { clampSize, fitSize, gridOf, maskRuns, SIZE_KEY, SIZE_MAX, SIZE_MIN, stepSize, strokeBox, strokeTargets, withStroke } from './brush_mask.js';
 import { listenWhileConnected } from './window_listeners.js';
 
 /** The simplification of the outlines, as a share of their perimeter (the default of Segment by click): a finer one
@@ -183,7 +185,7 @@ async function up(s, event) {
       results.push({ place: g.place, objects });
     }
     if (image !== s.o.image()) return;   // another image came meanwhile: the stroke is dropped
-    const changed = withStroke(s.o.labels(), results, s.o.currentClass() ?? '');
+    const changed = withStroke(s.o.labels(), results, s.o.currentClass() ?? '', k.erase);
     if (results.some((r) => r.place !== null || r.objects.length)) s.o.commit(changed.labels, changed.last);
     if (changed.parts) toast(t('shapes.eraser_split', { n: changed.parts }), 'info', 4000);
   } catch (err) {
@@ -203,7 +205,7 @@ async function up(s, event) {
 function key(s, event) {
   const target = /** @type {HTMLElement|null} */ (event.target);
   if (!s.tool || event.ctrlKey || event.metaKey || event.altKey || target?.closest?.('input, textarea, select, [contenteditable="true"], dialog')) return false;
-  if (event.code === 'BracketLeft' || event.code === 'BracketRight') { setSize(s, stepSize(s.size, event.code === 'BracketRight')); return true; }
+  if (event.code === 'BracketLeft' || event.code === 'BracketRight') { setSize(s, fitSize(stepSize(s.size, event.code === 'BracketRight'), screenPerPixel(s))); return true; }
   if (event.key === 'Escape' && s.stroke) { s.stroke = null; paint(s); return true; }
   return false;
 }
@@ -222,6 +224,29 @@ function fillHoles(s) {
   if (filled === labels) { toast(t('shapes.holes_none'), 'info', 4000); return false; }
   s.o.commit(filled, place);
   return true;
+}
+
+/**
+ * How many screen pixels one pixel of the image is now (the image on the canvas over its width).
+ * @param {BrushState} s The state.
+ * @returns {number|null} The ratio, or null before the image is laid out.
+ */
+function screenPerPixel(s) {
+  const frame = s.o.canvas.element.querySelector?.('.canvas-frame');
+  const width = s.o.size()?.width;
+  const shown = frame?.getBoundingClientRect().width;
+  return width && shown ? shown / width : null;
+}
+
+/**
+ * Makes the ring of the brush big enough to see at the zoom now, when the tool is picked or the image changes
+ * (#3697: the size is in pixels of the image, and 24 of a 5120 px image are a hair at fit), as the keys do.
+ * @param {BrushState} s The state.
+ */
+function fitRing(s) {
+  if (!s.tool) return;
+  const size = fitSize(s.size, screenPerPixel(s));
+  if (size !== s.size) setSize(s, size);
 }
 
 /**
@@ -313,9 +338,10 @@ export function createBrushTool(o) {
       s.stroke = null;
       o.canvas.element.classList.toggle('is-brush', Boolean(s.tool));
       render(s);
+      fitRing(s);
       paint(s);
     },
-    imageChanged() { s.stroke = null; s.last = null; paint(s); },
+    imageChanged() { s.stroke = null; s.last = null; fitRing(s); paint(s); },
     size: () => s.size,
     fillHoles: () => fillHoles(s),
   };

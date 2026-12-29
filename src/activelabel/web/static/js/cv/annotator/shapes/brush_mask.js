@@ -29,6 +29,25 @@ export function clampSize(size) {
   return Math.min(SIZE_MAX, Math.max(SIZE_MIN, value));
 }
 
+/** The smallest and largest ring of the brush on screen, in screen pixels, as in Continuous Learning: a size picked by the
+ * keys, or kept from another image, stays between them (#3697: 24 px of a 5120 px image are a hair at fit). */
+export const RING_MIN_PX = 4;
+export const RING_MAX_PX = 400;
+
+/**
+ * A size whose ring on screen is between {@link RING_MIN_PX} and {@link RING_MAX_PX} at the zoom now.
+ * @param {number} size The size asked for, in pixels of the image.
+ * @param {number|null} screenPerPixel Screen pixels per pixel of the image (null: not known, the size is only kept).
+ * @returns {number} The size, whole pixels of the image.
+ */
+export function fitSize(size, screenPerPixel) {
+  const kept = clampSize(size);
+  if (!screenPerPixel || !Number.isFinite(screenPerPixel)) return kept;
+  const high = Math.max(SIZE_MIN, Math.min(SIZE_MAX, Math.floor(RING_MAX_PX / screenPerPixel)));
+  const low = Math.min(high, Math.max(SIZE_MIN, Math.ceil(RING_MIN_PX / screenPerPixel)));
+  return Math.min(high, Math.max(low, kept));
+}
+
 /**
  * The size one `[` (smaller) or `]` (bigger) away; it always moves at least one pixel.
  * @param {number} size The size now.
@@ -115,17 +134,20 @@ export function strokeTargets(labels, selected, erase, box) {
 /**
  * The labels after a stroke: each shape changed is replaced by the objects of its outline (the first keeps the other
  * fields of the shape, as its attributes; a shape erased away is gone), and a stroke that made a new shape adds its
- * objects in the class given. One list, so one Ctrl+Z takes the whole stroke back.
+ * objects in the class given. One list, so one Ctrl+Z takes the whole stroke back. Only the eraser cuts a shape apart:
+ * the brush keeps the parts of the shape it painted as the polygons of that one shape, so a stroke beside it does not
+ * split it (#3697).
  * @param {object[]} labels The labels of the image.
  * @param {Array<{place: number|null, objects: Array<{polygons: number[][][], holes?: number[][][]}>}>} results For each
  *   shape changed (`place`; null for a new one) the objects its mask became.
  * @param {string} name The class of a new shape.
+ * @param {boolean} [erase] Whether the stroke erased (it may cut a shape apart) or painted.
  * @returns {{labels: object[], last: number|null, parts: number}} The new list, the place of the last object of the
  *   stroke and how many objects the shapes cut apart became (0 when none was cut: an eraser that cuts a shape in
  *   two leaves two objects of its class, and the page says so, #3322).
  */
-export function withStroke(labels, results, name) {
-  const changed = new Map(results.filter((r) => r.place !== null).map((r) => [r.place, r.objects]));
+export function withStroke(labels, results, name, erase = true) {
+  const changed = new Map(results.filter((r) => r.place !== null).map((r) => [r.place, erase ? r.objects : joined(r.objects)]));
   /** @type {object[]} */
   const out = [];
   let last = null;
@@ -139,8 +161,18 @@ export function withStroke(labels, results, name) {
   for (const r of results.filter((x) => x.place === null)) {
     for (const o of r.objects) { out.push(objectLabel({ label: name }, o)); last = out.length - 1; }
   }
-  const parts = results.reduce((sum, r) => sum + (r.place !== null && r.objects.length > 1 ? r.objects.length : 0), 0);
+  const parts = erase ? results.reduce((sum, r) => sum + (r.place !== null && r.objects.length > 1 ? r.objects.length : 0), 0) : 0;
   return { labels: out, last, parts };
+}
+
+/**
+ * The objects of an outline as one: their polygons and their holes together (none for an empty outline).
+ * @param {Array<{polygons: number[][][], holes?: number[][][]}>} objects The objects.
+ * @returns {Array<{polygons: number[][][], holes?: number[][][]}>} One object, or none.
+ */
+function joined(objects) {
+  if (objects.length < 2) return objects;
+  return [{ polygons: objects.flatMap((o) => o.polygons), holes: objects.flatMap((o) => o.holes ?? []) }];
 }
 
 /**
