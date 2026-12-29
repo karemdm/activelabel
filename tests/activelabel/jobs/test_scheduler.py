@@ -412,6 +412,46 @@ def test_mark_interrupted_lists_a_job_that_cannot_be_queued_again():
     assert scheduler.snapshot(4)["interrupted"] == []
 
 
+def test_a_job_resumed_or_tried_again_leaves_the_interrupted_list(tmp_path):
+    path = tmp_path / "queue.json"
+    entries = [
+        {
+            "id": "a",
+            "project_id": 1,
+            "kind": "training",
+            "device": "cpu",
+            "status": "running",
+            "params": {"number": 3},
+        },
+        {
+            "id": "b",
+            "project_id": 1,
+            "kind": "similarity",
+            "device": "cpu",
+            "status": "running",
+            "params": {},
+        },
+        {
+            "id": "c",
+            "project_id": 1,
+            "kind": "training",
+            "device": "cpu",
+            "status": "running",
+            "params": {"number": 4},
+        },
+    ]
+    path.write_text(json.dumps({"jobs": entries}), encoding="utf-8")
+    scheduler = Scheduler(path)
+    scheduler.saved()
+    probe = Probe(scheduler)
+    probe.add(FakeJob("n1", project_id=1, kind="training", params={"number": 3}))
+    probe.add(FakeJob("n2", project_id=1, kind="similarity"))
+    probe.add(FakeJob("n3", project_id=2, kind="training", params={"number": 4}))  # another project
+    assert [e["id"] for e in scheduler.snapshot()["interrupted"]] == ["c"]
+    for gate in probe.gates.values():
+        gate.set()
+
+
 def test_saved_without_a_path_or_with_a_damaged_file_is_empty(tmp_path):
     assert Scheduler().saved() == []
     damaged = tmp_path / "queue.json"
