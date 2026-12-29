@@ -102,6 +102,11 @@ def measure_file(path: Path) -> tuple[dict[str, float], str]:
         "sharpness": round(float(laplacian.var()), 3),
         "colorfulness": round(colorfulness, 3),
         "grayscale": 1.0 if colorfulness < GRAYSCALE_TOLERANCE else 0.0,
+        # the mean of each channel: the hash is of the gray image, so two images that differ only in color
+        # (a red and a blue background) are told apart by these (#3589)
+        "red": round(float(r.mean()), 1),
+        "green": round(float(g.mean()), 1),
+        "blue": round(float(b.mean()), 1),
     }
     return metrics, perceptual_hash(gray)
 

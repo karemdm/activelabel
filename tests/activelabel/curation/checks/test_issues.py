@@ -4,7 +4,7 @@ from functools import partial
 
 import pytest
 from curation_images import LIMITS, add, build
-from PIL import Image
+from PIL import Image, ImageDraw
 from sample_images import make_image
 
 from activelabel.core.constants import EXCLUDED
@@ -83,6 +83,42 @@ def test_near_duplicates_keep_the_biggest(tmp_path):
     assert "near_duplicate" not in manifest.get("other").issues
     assert load_duplicate_of(tmp_path) == {"small": "big"}
     assert "small" in suggest_exclusions(manifest)["near_duplicate"]
+
+
+def shape_on(manifest, name, background):
+    """A 64x64 image of one white circle on ``background``, added to the manifest."""
+    path = manifest.project_dir / "images" / f"{name}.png"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    image = Image.new("RGB", (64, 64), background)
+    ImageDraw.Draw(image).ellipse((12, 20, 40, 48), fill=(240, 240, 240))
+    image.save(path)
+    manifest.add([ImageRecord(name, f"{name}.png", f"images/{name}.png", 64, 64, 1, "2026")])
+
+
+def test_one_shape_on_other_colors_is_not_a_near_duplicate_and_the_same_colors_are(tmp_path):
+    manifest = Manifest(tmp_path)
+    shape_on(manifest, "red", (200, 30, 30))
+    shape_on(manifest, "blue", (30, 60, 200))
+    shape_on(manifest, "red2", (204, 33, 28))
+    measure_images(manifest)
+    assert hamming(manifest.get("red").phash, manifest.get("blue").phash) <= LIMITS.phash_distance
+    assert manifest.get("blue").metrics["blue"] > 150
+    flag_issues(manifest, LIMITS)
+    assert "near_duplicate" not in manifest.get("blue").issues  # the gray hash is the same: the color is not
+    assert set(load_duplicate_of(tmp_path)) | set(load_duplicate_of(tmp_path).values()) == {"red", "red2"}
+
+
+def test_a_near_duplicate_of_another_class_is_not_suggested_to_leave_out(tmp_path):
+    manifest = Manifest(tmp_path)
+    shape_on(manifest, "a", (200, 30, 30))
+    shape_on(manifest, "b", (204, 33, 28))
+    shape_on(manifest, "c", (198, 28, 33))
+    measure_images(manifest)
+    labels = {"a": [Label("red")], "b": [Label("blue")], "c": [Label("red")]}
+    save_annotations(tmp_path, AnnotationSet(Task.CLASSIFICATION, ["red", "blue"], labels, {}))
+    flag_issues(manifest, LIMITS)
+    flagged = {i for i in "abc" if "near_duplicate" in manifest.get(i).issues}
+    assert len(flagged) == 1 and "b" not in flagged  # the copy of its own class only
 
 
 def test_excluded_are_ignored(tmp_path):

@@ -43,6 +43,7 @@ from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.images.similarity_index import SimilarityStore
 from activelabel.jobs.jobs import Progress
 from activelabel.labels.model import is_preannotation, load_annotations_readonly
+from activelabel.labels.tasks import Task
 
 #: Problems that count against an image when a near-duplicate group chooses the one to keep (#874).
 KEEP_PROBLEMS = frozenset({DARK, BRIGHT, LOW_CONTRAST, BLURRY, GRAYSCALE})
@@ -50,6 +51,11 @@ KEEP_PROBLEMS = frozenset({DARK, BRIGHT, LOW_CONTRAST, BLURRY, GRAYSCALE})
 KEEP_REASONS = ("objects", "fewer_problems", "area", "sharpness", "id")
 #: The reason of an image a person chose to keep (:func:`keep_image`).
 MANUAL = "manual"
+#: Largest difference of the mean of a channel (0..255) between two images the hash may call near
+#: duplicates: the hash is of the gray image, so a red and a blue picture of one shape have the same
+#: hash (#3589). A copy resized or re-compressed moves the means by a few units.
+COLOR_TOLERANCE = 24.0
+CHANNELS = ("red", "green", "blue")
 #: The texts of the reasons in each interface language (the code is what stays stable).
 KEEP_REASON_LABELS: dict[str, dict[str, str]] = {
     "objects": {"pt": "Tem mais objetos anotados", "en": "Has more annotated objects"},
@@ -99,8 +105,28 @@ def _find(parent: list[int], i: int) -> int:
     return i
 
 
+def same_colors(a: dict[str, float], b: dict[str, float]) -> bool:
+    """Whether two images have about the same colors, by the mean of each channel (#3589).
+
+    Args:
+        a: the metrics of an image.
+        b: the metrics of another image.
+
+    Returns:
+        True when every channel mean is within :data:`COLOR_TOLERANCE`, or when either image was
+        measured before the means were kept (the hash alone decides, as it did).
+    """
+    if any(c not in a or c not in b for c in CHANNELS):
+        return True
+    return all(abs(float(a[c]) - float(b[c])) <= COLOR_TOLERANCE for c in CHANNELS)
+
+
 def _group_duplicates(
-    ids: list[str], hashes: list[str], max_distance: int, links: list[tuple[str, str]] | None = None
+    ids: list[str],
+    hashes: list[str],
+    max_distance: int,
+    links: list[tuple[str, str]] | None = None,
+    metrics: list[dict[str, float]] | None = None,
 ) -> list[list[str]]:
     """Groups (size >= 2) of images whose hashes are within ``max_distance`` of a group member.
 
@@ -110,6 +136,8 @@ def _group_duplicates(
         max_distance: the largest Hamming distance (0..64) that links two images.
         links: more pairs of ids to put in one group (near pairs of the similarity map); a pair with an id
             that is not in ``ids`` is ignored.
+        metrics: the metrics of each image, in the order of ``ids``: two close hashes of images of other
+            colors (:func:`same_colors`) are not linked. None links by the hash alone.
 
     Returns:
         The groups of ids, in the order of their first image.
@@ -120,7 +148,8 @@ def _group_duplicates(
         if a in row and b in row:
             parent[_find(parent, row[a])] = _find(parent, row[b])
     for first, second, _ in hash_pairs(hashes, max_distance):
-        parent[_find(parent, first)] = _find(parent, second)
+        if metrics is None or same_colors(metrics[first], metrics[second]):
+            parent[_find(parent, first)] = _find(parent, second)
     groups: dict[int, list[str]] = {}
     for i, image_id in enumerate(ids):
         groups.setdefault(_find(parent, i), []).append(image_id)
@@ -259,6 +288,26 @@ def reviewed_objects(project_dir: Path) -> dict[str, int]:
     return {i: n for i, n in counts.items() if n}
 
 
+def _classes_of(project_dir: Path) -> dict[str, frozenset[str]]:
+    """The reviewed classes of each image of a classification project (#3589).
+
+    Args:
+        project_dir: folder of the project.
+
+    Returns:
+        ``{image id: classes}`` of the images with a reviewed class; empty for another task or without
+        annotations.
+    """
+    annotations = load_annotations_readonly(project_dir)
+    if annotations is None or annotations.task != Task.CLASSIFICATION:
+        return {}
+    classes = {
+        i: frozenset(lb.label for lb in labels if not is_preannotation(lb))
+        for i, labels in annotations.images.items()
+    }
+    return {i: c for i, c in classes.items() if c}
+
+
 def map_links(project_dir: Path, max_distance: float, above: float | None = None) -> list[tuple[str, str]]:
     """Pairs of images the similarity map found almost the same, within ``max_distance``.
 
@@ -310,7 +359,10 @@ def flag_issues(manifest: Manifest, thresholds: Thresholds | None = None) -> dic
     groups: crops, brightness changes and neighboring video frames the hash misses. In each group
     :func:`choose_kept` picks the image to keep (a choice made with :func:`keep_image` wins), and only the
     images within ``phash_distance`` of it (or linked to it by the map) get ``near_duplicate``: the far end
-    of a chain is not suggested against it (#874). The whole group, flagged or not, is saved in
+    of a chain is not suggested against it (#874). The hash is of the gray image, so two images of
+    other colors are not linked by it (:func:`same_colors`), and in a classification project an image
+    whose reviewed class differs from the kept one is not suggested either: it is a label to check, not
+    a copy (#3589). The whole group, flagged or not, is saved in
     ``curation.json`` (``duplicate_of``) so a data split keeps it together. The same file cannot be stored
     twice (ids are content hashes), but identical video frames can (their ids are salted): they are near
     duplicates at distance 0. Excluded and unmeasured images are neither flagged nor counted.
@@ -356,8 +408,13 @@ def flag_issues(manifest: Manifest, thresholds: Thresholds | None = None) -> dic
     by_id = {r.id: r for r in hashed}
     links = map_links(manifest.project_dir, thresholds.embedding_distance)
     groups = _group_duplicates(
-        [r.id for r in hashed], [r.phash for r in hashed], thresholds.phash_distance, links
+        [r.id for r in hashed],
+        [r.phash for r in hashed],
+        thresholds.phash_distance,
+        links,
+        [r.metrics for r in hashed],
     )
+    classes = _classes_of(manifest.project_dir)
     objects = reviewed_objects(manifest.project_dir)
     by_hand = load_kept_by_hand(manifest.project_dir)
     linked = {frozenset(pair) for pair in links}
@@ -367,8 +424,14 @@ def flag_issues(manifest: Manifest, thresholds: Thresholds | None = None) -> dic
             if image_id == best:
                 continue
             duplicate_of[image_id] = best
+            mine, kept = classes.get(image_id), classes.get(best)
+            if mine and kept and mine != kept:
+                continue  # two classes on one picture are a label to check, not a copy to leave out (#3589)
             near = (by_id[image_id].phash, by_id[best].phash)
-            if frozenset((image_id, best)) in linked or hamming(*near) <= thresholds.phash_distance:
+            same = hamming(*near) <= thresholds.phash_distance and same_colors(
+                by_id[image_id].metrics, by_id[best].metrics
+            )
+            if frozenset((image_id, best)) in linked or same:
                 flags[image_id].append(NEAR_DUPLICATE)
 
     current = {r.id: r.issues for r in measured}
