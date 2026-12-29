@@ -1,7 +1,8 @@
 // @ts-check
 /* The search of the top bar (#860): Ctrl K (Cmd K on a Mac) or the Buscar button opens a window that finds a
- * project by its name, #id or type, and a step, a task or a training run of the project on screen by its name. The arrows move through the results,
- * Enter opens one, Esc closes the window and gives the keyboard back. */
+ * project by its name, #id or type, the pages of the side menu (Activity, Settings), and a step, the settings, an action
+ * (new training run, pre-annotate, export), an image, a task or a training run of the project on screen by its name.
+ * The arrows move through the results, Enter opens one, Esc closes the window and gives the keyboard back (#3582). */
 import { api } from './api.js';
 import { el, fill, icon } from './dom.js';
 import { t } from './i18n.js';
@@ -21,32 +22,64 @@ export const SEARCH_LIMIT = 8;
  */
 export const fold = (text) => String(text || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 
+/** @typedef {'step'|'project'|'task'|'run'|'image'|'page'|'action'} SearchKind */
+/** @typedef {{kind: SearchKind, label: string, hint: string, href: string, keywords?: string}} SearchItem */
+
 /**
- * The results for what was typed: the steps of the project on screen first, then the projects. A name that
- * starts with the text comes before one that only has it inside; with nothing typed, everything in that order.
+ * The pages and actions the window finds besides the steps and the projects (#3582): the pages of the side menu, and,
+ * for the project on screen, its settings and the places where a training run, a pre-annotation and an export start.
+ * Each is also found by a few words of its own (`keywords`, the words of the language, folded when compared).
+ * @param {{id: number|string, name: string}|null|undefined} here The project on screen, if any.
+ * @returns {SearchItem[]} The items, in the order they are listed.
+ */
+function extraItems(here) {
+  /** @type {SearchItem[]} */
+  const pages = [
+    { kind: 'page', label: t('nav.activity'), hint: t('search.page'), href: '/activity', keywords: t('search.kw_activity') },
+    { kind: 'page', label: t('nav.settings'), hint: t('search.page'), href: '/settings', keywords: t('search.kw_settings') },
+  ];
+  if (!here) return pages;
+  const of = t('search.step_of', { project: here.name });
+  const action = (label, kw, hash) => ({ kind: /** @type {const} */ ('action'), label: t(label), hint: t('search.action_of', { project: here.name }), href: `/projects/${here.id}#${hash}`, keywords: t(kw) });
+  return [
+    { kind: 'step', label: t('step.settings'), hint: of, href: `/projects/${here.id}#settings`, keywords: t('search.kw_settings') },
+    action('tr.new', 'search.kw_train', 'training'),
+    action('pre.tab', 'search.kw_preannotate', 'annotations/preannotate'),
+    action('ds.export', 'search.kw_export', 'datasets'),
+    ...pages,
+  ];
+}
+
+/**
+ * The results for what was typed: the steps of the project on screen first, then the projects, then the pages and
+ * actions (typed text only). A name that starts with the text comes before one that only has it inside; with nothing
+ * typed, the steps and the projects in that order.
  * @param {Array<{id: number|string, name: string, task: string}>} projects The projects (GET /api/projects).
  * @param {string} query What was typed.
  * @param {object} [options]
  * @param {number|string} [options.projectId] The project on screen, whose steps can be found.
  * @param {string[]} [options.steps] The steps of a project, in order (their names are `step.<step>`).
  * @param {(task: string) => string} [options.taskLabel] The name of a type of task, beside each project.
- * @returns {Array<{kind: 'step'|'project', label: string, hint: string, href: string}>} At most SEARCH_LIMIT.
+ * @returns {SearchItem[]} At most SEARCH_LIMIT.
  */
 export function searchItems(projects, query, { projectId = '', steps = [], taskLabel = (task) => task } = {}) {
   const here = projectId === '' || projectId == null ? null : projects.find((p) => String(p.id) === String(projectId));
-  /** @type {Array<{kind: 'step'|'project', label: string, hint: string, href: string}>} */
+  /** @type {SearchItem[]} */
   const stepItems = here
     ? steps.map((s) => ({ kind: 'step', label: t(`step.${s}`), hint: t('search.step_of', { project: here.name }), href: `/projects/${here.id}#${s}` }))
     : [];
-  const all = [...stepItems, ...projects.map((p) => /** @type {const} */ ({ kind: 'project', label: p.name, hint: taskLabel(p.task), href: `/projects/${p.id}` }))];
+  /** @type {SearchItem[]} */
+  const listed = [...stepItems, ...projects.map((p) => /** @type {const} */ ({ kind: 'project', label: p.name, hint: taskLabel(p.task), href: `/projects/${p.id}` }))];
   const q = fold(query);
-  if (!q) return all.slice(0, SEARCH_LIMIT);
-  /* like the search of the list: a project is also found by its #id and by its type (a step or any other result only by its name) */
+  if (!q) return listed.slice(0, SEARCH_LIMIT);
+  const all = [...listed, ...extraItems(here)];
+  /* like the search of the list: a project is also found by its #id and by its type; a page, a setting or an action also by its words */
   const rank = (item) => {
     const name = fold(item.label);
     if (name.startsWith(q)) return 0;
     if (name.includes(q)) return 1;
-    const also = item.kind === 'project' ? [`#${item.href.split('/').pop()}`, fold(item.hint)] : [];
+    const words = item.keywords ? fold(item.keywords).split(/\s+/) : [];
+    const also = item.kind === 'project' ? [`#${item.href.split('/').pop()}`, fold(item.hint)] : words;
     return also.some((text) => text.startsWith(q) || (q.length > 1 && text.includes(q))) ? 1 : 2;
   };
   return all
@@ -76,8 +109,8 @@ function goTo(href) {
  * @property {HTMLElement} empty The line shown when nothing was found.
  * @property {HTMLDialogElement} palette The window.
  * @property {Array<{id: number|string, name: string, task: string}>} projects The projects read from the server.
- * @property {Array<{kind: 'step'|'project'|'task'|'run', label: string, hint: string, href: string}>} items The results on screen.
- * @property {Array<{kind: 'step'|'project'|'task'|'run', label: string, hint: string, href: string}>} hits The tasks and runs the server found for the text typed.
+ * @property {SearchItem[]} items The results on screen.
+ * @property {SearchItem[]} hits The tasks and runs the server found for the text typed.
  * @property {number} timer The wait before the server is asked (ms timer id).
  * @property {boolean} asking Whether the server is still looking for tasks and runs.
  * @property {number} active The index of the selected result.
@@ -172,7 +205,7 @@ function draw(state) {
   fill(state.list, ...state.items.map((item, i) => el('li', {
     id: `search-opt-${i}`, role: 'option', class: `search-opt is-${item.kind}`, 'aria-selected': 'false',
     onclick: () => choose(state, i), onmousemove: () => { if (state.active !== i) { state.active = i; mark(state); } },
-  }, el('span', { class: 'search-opt-label', translate: item.kind === 'project' || item.kind === 'task' ? 'no' : null }, item.label), el('span', { class: 'search-opt-hint' }, item.hint))));
+  }, el('span', { class: 'search-opt-label', translate: ['project', 'task', 'image'].includes(item.kind) ? 'no' : null }, item.label), el('span', { class: 'search-opt-hint' }, item.hint))));
   state.empty.hidden = state.items.length > 0 || state.asking;
   state.empty.textContent = state.items.length ? '' : t('search.none');
   mark(state);
