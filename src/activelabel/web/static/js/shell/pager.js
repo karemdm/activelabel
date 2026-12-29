@@ -29,9 +29,12 @@ export function shownPages(page, pages) {
  * @param {number} o.total Items in all.
  * @param {(page: number) => void} o.onGo Called with the page asked for.
  * @param {string} [o.id] The id of the pager.
+ * @param {number[]} [o.sizes] The page sizes to choose from (#3688); with `onSize` the pager ends with the "per page"
+ *   select, once the list is longer than the smallest size.
+ * @param {(size: number) => void} [o.onSize] Called with the size chosen.
  * @returns {HTMLElement} The pager (only the range text when everything fits in one page).
  */
-export function pager({ page, size, total, onGo, id = undefined }) {
+export function pager({ page, size, total, onGo, id = undefined, sizes = undefined, onSize = undefined }) {
   const pages = Math.max(1, Math.ceil(total / size));
   const from = total ? page * size + 1 : 0;
   const to = Math.min(total, (page + 1) * size);
@@ -46,5 +49,19 @@ export function pager({ page, size, total, onGo, id = undefined }) {
         button('‹', page - 1, t('grid.prev'), page === 0),
         ...shownPages(page, pages).map((p) => (p == null ? el('span', { class: 'muted' }, '…') : button(num(p + 1), p))),
         button('›', page + 1, t('grid.next'), page >= pages - 1))
-      : null);
+      : null,
+    sizes && onSize && total > sizes[0] ? sizeSelect(sizes, size, onSize) : null);
+}
+
+/**
+ * The "per page" select of a pager.
+ * @param {number[]} sizes The sizes to choose from.
+ * @param {number} size The size now.
+ * @param {(size: number) => void} onSize Called with the size chosen.
+ * @returns {HTMLElement} The label with the select.
+ */
+function sizeSelect(sizes, size, onSize) {
+  return el('label', { class: 'pager-size' }, t('grid.per_page'),
+    el('select', { 'aria-label': t('grid.per_page'), onchange: (e) => onSize(Number(e.target.value)) },
+      ...sizes.map((n) => el('option', { value: String(n), selected: n === size }, num(n)))));
 }

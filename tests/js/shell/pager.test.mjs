@@ -44,3 +44,16 @@ test('pager: the first and last pages disable previous and next; one page shows 
   assert.equal(one.textContent, '1–7 of 7');
   assert.equal(pager({ page: 0, size: 50, total: 0, onGo: () => {} }).textContent, '0–0 of 0');
 });
+
+test('#3688: the page size select shows once the list is longer than the smallest size, and tells the size chosen', () => {
+  const sizes = [];
+  setMessages({ 'grid.range': '{from}–{to} of {total}', 'grid.pages': 'Pages', 'grid.per_page': 'Per page' }, 'en');
+  const none = pager({ page: 0, size: 60, total: 50, onGo: () => {}, sizes: [60, 120], onSize: (n) => sizes.push(n) });
+  assert.equal(none.querySelector('.pager-size'), null, 'a list that fits the smallest size has no select');
+  const node = pager({ page: 0, size: 60, total: 130, onGo: () => {}, sizes: [60, 120], onSize: (n) => sizes.push(n) });
+  const select = node.querySelector('.pager-size select');
+  assert.equal(select.value, '60');
+  select.value = '120';
+  select.dispatchEvent(new window.Event('change'));
+  assert.deepEqual(sizes, [120]);
+});
