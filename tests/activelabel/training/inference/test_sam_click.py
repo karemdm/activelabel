@@ -207,3 +207,34 @@ def test_forget_cache_removes_the_embeddings_of_deleted_images_or_of_a_whole_pro
     sam_click.forget_cache(tmp_path, 2)
     assert not (cache / "m1" / "2").exists() and not (cache / "m2" / "2").exists()
     assert outside.exists() and (cache / "m1" / "1" / "b.npz").exists()
+
+
+class Closing:
+    """An encoder stopped from outside (the annotator closed) or that stops by itself while it encodes."""
+
+    def __init__(self, closed):
+        self.stops, self.closed = 0, closed
+
+    def request(self, op, **fields):
+        self.stops += 2 if self.closed else 1  # the close, then the request's own stop
+        raise CodedError("sam_unavailable", "SAM stopped.")
+
+
+class Steps:
+    def check(self):
+        pass
+
+    def update(self, **fields):
+        pass
+
+
+@pytest.mark.parametrize("closed", [True, False])
+def test_closing_the_annotator_while_images_are_prepared_cancels_the_job(setup, monkeypatch, closed):
+    """#3523: a close is not a failure; a worker that stops by itself still is."""
+    state, runner, ws, ids = setup
+    monkeypatch.setattr(sam_click, "helper", lambda *args, **kwargs: Closing(closed))
+    expected = sam_click.Cancelled if closed else CodedError
+    with pytest.raises(expected):
+        sam_click.encode_images(
+            runner, state.project(1), state.store.dir(1), ws, ids, TINY, "cpu", True, Steps()
+        )

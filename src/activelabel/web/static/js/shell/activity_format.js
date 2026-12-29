@@ -3,6 +3,7 @@
  * result in one line, the project (no link once it is deleted) and the status as a dot and a word. */
 import { LOCALE, num, t, tr } from './i18n.js';
 import { el } from './dom.js';
+import { jobFailure } from './api.js';
 
 const UNITS = /** @type {[Intl.RelativeTimeFormatUnit, number][]} */ ([['day', 86400], ['hour', 3600], ['minute', 60]]);
 
@@ -29,15 +30,15 @@ export function relativeTime(iso, now = Date.now()) {
 export const eventName = (event) => jobName(event.kind || '', event.type);
 
 /**
- * The outcome of an event in one line: the first line of the error of a failure, otherwise up to two numbers of the
+ * The outcome of an event in one line: the failure in the language of the interface (its code translated, #3523), otherwise up to two numbers of the
  * job's result that the interface has a name for ("40 images"). A training or a version has none: its number is
  * already the name of the line ("Training #1"), and repeating it said nothing.
- * @param {{type: string, status: string, error?: string, result?: Record<string, *>}} event The event.
+ * @param {{type: string, status: string, error?: string, error_code?: string, error_params?: *, result?: Record<string, *>}} event The event.
  * @returns {string} The text ('' when there is nothing to say).
  */
 export function resultText(event) {
   const result = event.result || {};
-  if (event.status === 'failed') return event.error || '';
+  if (event.status === 'failed') return jobFailure(event) || '';
   if (event.type === 'training' || event.type === 'version') return '';
   return Object.entries(result)
     .filter(([key, value]) => typeof value === 'number' && tr(`activity.result_${key}`, ''))
