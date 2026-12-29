@@ -323,6 +323,20 @@ test('#2088: Search and Similar are forms: the grid under them waits for a searc
   assert.equal(show('similar'), false);
 });
 
+test('#3651: the Map tab of a project with no map shows its empty state alone, not the whole gallery under it', () => {
+  const ctx = { project: { id: 6, counts: { active: 3 } }, jobs: [], panels: {}, watchers: [], map: { ready: false, clusters: 0 } };
+  let open = 'map';
+  let tabs = [];
+  const view = (key, label, list) => { tabs = list; const node = document.createElement('div'); list.forEach((x) => node.append(...x.nodes)); return { node, select: () => {}, setCount: () => {}, hide: () => {}, current: () => open }; };
+  const panel = explorePanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView: view });
+  const browse = panel.node.querySelector('.exp-browse');
+  const show = (id) => { open = id; tabs.find((x) => x.id === id).onShow(); return !browse.hidden; };
+  assert.equal(show('map'), false);
+  assert.equal(show('uniqueness'), true, 'the other tabs keep the grid');
+  ctx.map = { ready: true, clusters: 2 };
+  assert.equal(show('map'), true);
+});
+
 test('#3210: a page opened on Search hides the grid although the tabs showed Search before the grid existed', () => {
   const ctx = { project: { id: 6, counts: { active: 3 } }, jobs: [], panels: {}, watchers: [] };
   const view = (key, label, list) => { list.find((x) => x.id === 'search').onShow(); const node = document.createElement('div'); list.forEach((x) => node.append(...x.nodes)); return { node, select: () => {}, setCount: () => {}, hide: () => {}, current: () => 'search' }; };
