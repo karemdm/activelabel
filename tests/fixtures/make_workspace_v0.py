@@ -139,7 +139,12 @@ def _add_remote_traces(state: Any, project_id: int) -> None:
 
 
 def _as_version_0(workspace: Path) -> None:
-    """Remove ``format_version`` from every file: version 0 had no such field (format.json did not exist)."""
+    """Remove ``format_version`` from every file: version 0 had no such field (format.json did not exist).
+
+    The list of projects keeps a cache (``projects/index.json``) when the build took long enough; version 0
+    had none, so it is removed to make the result the same however slow the machine is.
+    """
+    (workspace / "projects" / "index.json").unlink(missing_ok=True)
     for path in workspace.rglob("*.json"):
         data = json.loads(path.read_text(encoding="utf-8"))
         if isinstance(data, dict) and FORMAT_KEY in data:
