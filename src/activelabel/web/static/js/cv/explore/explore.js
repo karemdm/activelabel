@@ -461,15 +461,19 @@ function drawSimilar(state) {
 }
 /* "Check labels" on a scope (#1291): the check is a part of Curation, which opens on it */
 /**
- * Opens the label check of Curation on the images of a scope.
+ * Opens the label check of Curation on the images of a scope. Curation may still be a stand-in whose module has not
+ * arrived (nobody opened it in this session): it is waited for, so the tab and `checkScope` exist (#3636).
  * @param {ExploreState} state The step.
  * @param {string} scope The scope to check.
  * @param {string} name The name of the scope.
- * @returns {void}
+ * @returns {Promise<void>}
  */
-function checkLabels(state, scope, name) {
-  const curation = state.ctx.panels && state.ctx.panels.curation;
-  if (!curation) return;
+export async function checkLabels(state, scope, name) {
+  const stand = state.ctx.panels && state.ctx.panels.curation;
+  if (!stand) return;
+  if (stand.ready) await stand.ready().catch(() => null);   // a failed load was said
+  const curation = state.ctx.panels.curation;
+  if (!curation.checkScope) return;
   if (state.ctx.subtabs && state.ctx.subtabs.curation) state.ctx.subtabs.curation.select('labelcheck');
   state.page.showTab('curation');
   curation.checkScope(scope, name, state.task);
