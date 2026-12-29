@@ -196,22 +196,31 @@ function mixRow(name, share, colour, extra = '') {
 }
 
 /**
- * The class mix: the classes by share (the dominant first), the others added up, then the images annotated with no
- * objects and the images not annotated.
- * @param {{classes: {name: string, share: number}[], others: {count: number, share: number}, unlabelled: number, empty?: number}} mix
+ * The class mix: the classes by share (the dominant first) and the others added up. The images annotated with no
+ * objects and the images not annotated come after them: in a classification project on the same base (the images),
+ * elsewhere in a list of their own, because the classes are shares of the objects and these are shares of the
+ * images, and one list of both would add up to more than 100% (#3698).
+ * @param {{unit?: string, classes: {name: string, share: number}[], others: {count: number, share: number}, unlabelled: number, empty?: number}} mix
  *   The mix the server worked out.
  * @param {string} colour The color of the cluster.
  * @param {HTMLElement|null} [note] The note of a mixed cluster, after the bars.
  * @returns {HTMLElement} The block.
  */
 export function classMix(mix, colour, note = null) {
-  return el('div', null, el('h3', null, t('sim.sum.mix')),
+  const apart = mix.unit === 'objects';
+  const states = [
+    mix.empty ? mixRow(t('sim.sum.no_objects'), mix.empty, '', 'mix-none') : null,   // reviewed and found empty: annotated (#2720)
+    mix.unlabelled ? mixRow(t('sim.sum.no_labels'), mix.unlabelled, '', 'mix-none') : null,
+  ];
+  const hasStates = states.some(Boolean);
+  return el('div', null, el('h3', null, t('sim.sum.mix')), apart ? el('p', { class: 'muted mix-base' }, t('sim.sum.of_objects')) : null,
     el('ul', { class: 'mix', 'aria-label': t('sim.sum.mix') },
       ...mix.classes.map((c) => mixRow(c.name, c.share, colour)),
       mix.others.count ? mixRow(t('sim.sum.other', { n: num(mix.others.count) }), mix.others.share, colour) : null,
-      mix.empty ? mixRow(t('sim.sum.no_objects'), mix.empty, '', 'mix-none') : null,   // reviewed and found empty: annotated (#2720)
-      mix.unlabelled ? mixRow(t('sim.sum.no_labels'), mix.unlabelled, '', 'mix-none') : null),
-    note);
+      ...(apart ? [] : states)),
+    note,
+    apart && hasStates ? el('div', { class: 'mix-state' }, el('h3', null, t('sim.sum.state')), el('p', { class: 'muted mix-base' }, t('sim.sum.of_images')),
+      el('ul', { class: 'mix', 'aria-label': t('sim.sum.state') }, ...states)) : null);
 }
 
 /** The range of each target of a regression project. */

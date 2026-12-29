@@ -75,6 +75,17 @@ test('#2720: the images found with no objects have their own row, apart from the
   assert.deepEqual(rows.map((r) => r.querySelector('.mix-pct').textContent), ['100%', '50%', '25%']);
 });
 
+test('#3698: with objects the classes (share of the objects) and the image status (share of the images) are two lists', () => {
+  const mix = classMix({ unit: 'objects', classes: [{ name: 'person', share: 0.955 }, { name: 'bicycle', share: 0.045 }], others: { count: 0, share: 0 }, unlabelled: 0.2, empty: 0.467 }, 'red');
+  const lists = [...mix.querySelectorAll('ul.mix')];
+  assert.equal(lists.length, 2);
+  assert.deepEqual([...lists[0].querySelectorAll('.mix-name')].map((n) => n.textContent), ['person', 'bicycle']);
+  assert.deepEqual([...lists[1].querySelectorAll('.mix-name')].map((n) => n.textContent), ['no objects', 'no annotation']);
+  assert.equal(mix.querySelectorAll('h3').length, 2);
+  const only = classMix({ unit: 'objects', classes: [{ name: 'a', share: 1 }], others: { count: 0, share: 0 }, unlabelled: 0, empty: 0 }, 'red');
+  assert.equal(only.querySelectorAll('ul.mix').length, 1, 'no state to tell: no second list');
+});
+
 test('#1289: a regression cluster shows the range of each target instead of a mix', () => {
   const data = { ...SUMMARY, mix: undefined, values: [{ name: 'age', count: 2, min: 10, mean: 20, max: 30 }], typical_image: null, sample: [] };
   const node = clusterSummary({ projectId: 3, onOpen: () => {} }, 'none', data);
