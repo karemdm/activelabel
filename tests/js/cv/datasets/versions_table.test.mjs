@@ -40,6 +40,14 @@ test('versionsTable: a row has the version, the date, the total of images and a 
   assert.deepEqual(calls, [['tab', 'training'], ['train', 1]]);
 });
 
+test('versionsTable: the train button has a short text for a narrow window and keeps its whole name (#3651)', () => {
+  const { fm, env } = stepOf({ lead: 2 });
+  const button = versionsTable(fm, [version(2)], env).querySelector('.ds-train-with');
+  assert.ok(button.querySelector('.ds-train-long').textContent);
+  assert.ok(button.querySelector('.ds-train-short').textContent);
+  assert.equal(button.getAttribute('aria-label'), button.querySelector('.ds-train-long').textContent);
+});
+
 test('versionsTable: the toggle asks the step to unfold, and an unfolded version shows its details under the row', () => {
   const { fm, env, calls } = stepOf();
   env.open.add(1);

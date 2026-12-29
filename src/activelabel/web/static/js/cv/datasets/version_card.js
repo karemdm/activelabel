@@ -476,12 +476,14 @@ export function warnSummary(list) {
  * @param {VersionCardStep} step The step.
  * @param {object} v The version.
  * @param {boolean} [lead] Whether it is the primary button of the screen.
- * @returns {HTMLElement} The button (off for an incomplete version or one that cannot train, with the reason as its title).
+ * @returns {HTMLElement} The button (off for an incomplete version or one that cannot train, with the reason as its title),
+ *   with a long and a short text: a narrow table shows the short one (#3651).
  */
 export function trainButton(step, v, lead = false) {
   const noTrain = trainBlockReason(normSizes(v));
   return el('button', { type: 'button', class: `btn small${lead ? ' primary' : ''} ds-train-with`, disabled: !!v.incomplete || !!noTrain, title: noTrain || null,
-    onclick: () => { step.showTab('training'); step.ctx.panels.training.startWith(v.version); } }, icon('chart', 14), t('ds.train_with'));
+    'aria-label': t('ds.train_with'), onclick: () => { step.showTab('training'); step.ctx.panels.training.startWith(v.version); } },
+  icon('chart', 14), el('span', { class: 'ds-train-long' }, t('ds.train_with')), el('span', { class: 'ds-train-short' }, t('ds.train_short')));
 }
 
 /** The warnings that have their own alert on a version (a video shared between parts, leaks) instead of a badge. */
