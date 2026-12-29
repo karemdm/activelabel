@@ -14,6 +14,7 @@ import { initSkipLink } from './shell/skip_link.js';
 import { initConnection } from './shell/connection.js';
 import { watchBrokenImages } from './shell/broken_images.js';
 import { watchErrors } from './shell/client_errors.js';
+import { watchImageLoads } from './shell/image_loading.js';
 import { nameErrorParams } from './shell/api.js';
 import { statusLabel, toolName } from './integrations/tools.js';
 import { partName, taskName } from './cv/common/names.js';
@@ -63,6 +64,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   initSidebar();   // the annotator too sits in the shell, as in Continuous Learning (#1669); F hides it
   initCollapse();
   watchBrokenImages();
+  watchImageLoads();
   initQueue();
   initConnection();
   const root = document.getElementById('project-root') ?? document.getElementById('annotator-root');
