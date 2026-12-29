@@ -2,7 +2,11 @@
 /* Dates and times as the interface writes them ("22 dez 2026", "Dec 22, 2026, 10:30 AM"), written again in another
  * locale. The page only has the text, so the day, month name, year and time are read back from it. */
 
-/** The short names of the months of a locale, lower case and without the dot, by month number (0-11). */
+/**
+ * The short names of the months of a locale, lower case and without the dot, by month number (0-11).
+ * @param {string} locale The locale.
+ * @returns {string[]} The twelve names.
+ */
 function monthNames(locale) {
   const format = new Intl.DateTimeFormat(locale, { month: 'short', timeZone: 'UTC' });
   return Array.from({ length: 12 }, (_, m) => format.format(new Date(Date.UTC(2020, m, 15))).replace(/\./g, '').toLowerCase());

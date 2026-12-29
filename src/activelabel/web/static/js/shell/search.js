@@ -14,7 +14,11 @@ export const ASK_DELAY = 200;
 /** How many results the window lists at most. */
 export const SEARCH_LIMIT = 8;
 
-/** A name folded for comparing: lower case, without accents or the spaces around it. */
+/**
+ * A name folded for comparing: lower case, without accents or the spaces around it.
+ * @param {string} text The name.
+ * @returns {string} The folded name.
+ */
 export const fold = (text) => String(text || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 
 /**

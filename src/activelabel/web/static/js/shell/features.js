@@ -26,16 +26,28 @@ export function loadFeatures(force = false) {
   return pending;
 }
 
-/** The last known answer (null before it came). */
+/**
+ * The last known answer (null before it came).
+ * @returns {any|null} The answer of `GET /features`, or null before it came.
+ */
 export const features = () => current;
 
-/** Sets the known answer (tests, and after a removal that answered with the new state). */
+/**
+ * Sets the known answer (tests, and after a removal that answered with the new state).
+ * @param {any} f The new answer of `GET /features`.
+ */
 export const setFeatures = (f) => { current = f; pending = Promise.resolve(f); markAll(); };
 
-/** Whether FiftyOne is known not to be installed (unknown counts as installed: the server still says it). */
+/**
+ * Whether FiftyOne is known not to be installed (unknown counts as installed: the server still says it).
+ * @returns {boolean} True when FiftyOne is known not to be installed.
+ */
 export const fiftyoneMissing = () => !!current && !!current.fiftyone && current.fiftyone.installed === false;
 
-/** The command that installs FiftyOne. */
+/**
+ * The command that installs FiftyOne.
+ * @returns {string} The install command.
+ */
 export const fiftyoneInstall = () => (current && current.fiftyone && current.fiftyone.install) || 'pip install "activelabel[fiftyone] @ <URL of the wheel of the release>"';
 
 /**
@@ -54,7 +66,11 @@ export async function copyText(text) {
   return ok;
 }
 
-/** A command in a box with a Copy button. */
+/**
+ * A command in a box with a Copy button.
+ * @param {string} command The command to show and copy.
+ * @returns {HTMLElement} The box.
+ */
 const commandBox = (command) => el('div', { class: 'cmd-box' },
   el('code', null, command),
   el('button', { type: 'button', class: 'btn small', onclick: async () => toast(t((await copyText(command)) ? 'features.copied' : 'features.copy_failed'), 'info', 2500) },
@@ -66,7 +82,10 @@ const SIZE_POLL_MS = 1500;
 /** Where the settings page shows the installed parts. */
 const SETTINGS_PARTS = '/settings#parts';
 
-/** Why a FiftyOne button is not available, with the command and a way to the installed parts (#658). */
+/**
+ * Why a FiftyOne button is not available, with the command and a way to the installed parts (#658).
+ * @returns {HTMLElement} The note.
+ */
 export const fiftyoneMissingNote = () => el('div', { class: 'fo-missing', id: 'fo-missing' },
   el('p', { class: 'report-line' }, icon('info', 16), t('features.fo_missing')),
   commandBox(fiftyoneInstall()),
@@ -83,7 +102,10 @@ export function sayFiftyoneMissing() {
   return true;
 }
 
-/** Marks one button: dimmed and aria-disabled (not disabled, so a tap still says why) while FiftyOne is missing. */
+/**
+ * Marks one button: dimmed and aria-disabled (not disabled, so a tap still says why) while FiftyOne is missing.
+ * @param {HTMLElement} button The FiftyOne button.
+ */
 function mark(button) {
   const off = fiftyoneMissing();
   button.classList.toggle('is-unavailable', off);

@@ -48,10 +48,18 @@ export async function tasksById(projectId, ids) {
   return (await api('GET', `/projects/${projectId}/tasks?${params}`)).tasks || [];
 }
 
-/** How many jobs a task has: `job_count` of a page of tasks (#1701), else its list of jobs (0 when not known). */
+/**
+ * How many jobs a task has: `job_count` of a page of tasks (#1701), else its list of jobs (0 when not known).
+ * @param {any} task The task (null when none).
+ * @returns {number} The count.
+ */
 export const jobCount = (task) => (task ? Number(task.job_count ?? (task.jobs || []).length) || 0 : 0);
 
-/** The text of a job in a picker: "Job 3 · 5–6" (the images it holds), or "Job 3" when they are not known. */
+/**
+ * The text of a job in a picker: "Job 3 · 5–6" (the images it holds), or "Job 3" when they are not known.
+ * @param {{n: number, first?: number|null, last?: number|null}} job The job.
+ * @returns {string} The text.
+ */
 export const jobText = (job) => (job.first != null ? t('tasks.job_option', { n: job.n, range: rangeText(job.first, job.last) }) : t('tasks.job_name', { n: job.n }));
 
 /**

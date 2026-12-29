@@ -106,13 +106,24 @@ export function svgEl(tag, attrs = null, ...kids) {
 }
 
 /** Replaces a node's children. Optional parts are written `cond ? node : null`: like el(), this skips them
- *  (the DOM's own replaceChildren would print "null"). */
+ *  (the DOM's own replaceChildren would print "null").
+ * @template {Element} N
+ * @param {N} node The node to empty and fill.
+ * @param {any[]} nodes The new children (strings, nodes, arrays, or null to skip).
+ * @returns {N} The same node.
+ */
 export const fill = (node, ...nodes) => {
   node.replaceChildren();
   return append(node, nodes);
 };
 
-/** Adds children to a node, skipping null/undefined/false like el() does. */
+/**
+ * Adds children to a node, skipping null/undefined/false like el() does.
+ * @template {Node} N
+ * @param {N} node The node to add to.
+ * @param {any[]} nodes The children (strings, nodes, arrays, or null to skip).
+ * @returns {N} The same node.
+ */
 export const add = (node, ...nodes) => append(node, nodes);
 
 /** The SVG paths of the icon set, by name (drawn by `icon`, 24 by 24 grid, stroke only). */

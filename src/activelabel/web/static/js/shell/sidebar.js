@@ -15,7 +15,10 @@ export const COLLAPSE_KEY = 'al-sidebar';
 /** The event a panel sends on `document` when it opens over the page, so the drawer gets out of its way. */
 export const PANEL_OPEN = 'shell:panel-open';
 
-/** Whether the sidebar is a drawer now (a narrow screen). */
+/**
+ * Whether the sidebar is a drawer now (a narrow screen).
+ * @returns {boolean} True when it is.
+ */
 const isDrawer = () => Boolean(window.matchMedia && window.matchMedia(DRAWER_QUERY).matches);
 
 /**

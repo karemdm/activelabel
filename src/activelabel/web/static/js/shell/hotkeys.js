@@ -168,7 +168,10 @@ export function createHotkeys(o = {}) {
   let active = [];
   let enabled = oneKeyEnabled(storage);
 
-  /** The bindings that can fire now, top scope first. */
+  /**
+   * The bindings that can fire now, top scope first.
+   * @returns {Array<{scope: string, binding: Binding}>} The bindings, top scope first, the global ones last.
+   */
   const current = () => {
     const order = [...active].reverse();
     order.push(GLOBAL);

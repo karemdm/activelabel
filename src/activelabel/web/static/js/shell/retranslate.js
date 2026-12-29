@@ -122,7 +122,12 @@ export function makeTranslator(from, to, fromLocale, toLocale) {
   /** @type {Map<string, string|null>} */
   const cache = new Map();
 
-  /** The translation of a text that two keys give differently, by where it sits; null when no place decides. */
+  /**
+   * The translation of a text that two keys give differently, by where it sits; null when no place decides.
+   * @param {string} text The text in the old language.
+   * @param {Element|null} [place] The element the text sits in.
+   * @returns {string|null} The translation, or null.
+   */
   const byPlace = (text, place) => {
     const list = ambiguous.get(text);
     if (!list || !place) return null;
@@ -134,7 +139,11 @@ export function makeTranslator(from, to, fromLocale, toLocale) {
     return null;
   };
   /** A value inside a placeholder that is itself an interface text, or a list of them ("Blurry, Small"): only for the
-   * keys that say so (`VALUE_KEYS`); any other placeholder holds what the person wrote (#2201: "Actions of task Save"). */
+   * keys that say so (`VALUE_KEYS`); any other placeholder holds what the person wrote (#2201: "Actions of task Save").
+   * @param {string} value What the placeholder held.
+   * @param {string} key The key of the template the placeholder is in.
+   * @returns {string|null} The value in the new language, or null when it is not an interface text.
+   */
   const inner = (value, key) => {
     const group = VALUE_KEYS.find(([start]) => key.startsWith(start))?.[1];
     if (!group) return null;
@@ -144,7 +153,12 @@ export function makeTranslator(from, to, fromLocale, toLocale) {
     if (items.length < 2) return null;
     return items.some((item) => plain.has(item)) ? items.map((item) => pick(item) ?? item).join(', ') : null;
   };
-  /** Fills the key of the new language with what the old text had in its placeholders. */
+  /**
+   * Fills the key of the new language with what the old text had in its placeholders.
+   * @param {any} entry The template of the new language (key, placeholder names, prefix, suffix).
+   * @param {RegExpExecArray} match What the old text gave for the placeholders.
+   * @returns {string} The text of the new language.
+   */
   const fillTemplate = (entry, match) => {
     const values = Object.fromEntries(entry.names.map((name, i) => [name, inner(match[i + 1], entry.key) ?? renumber(match[i + 1], fromLocale, toLocale)]));
     return to[entry.key].replace(PLACEHOLDER, (whole, name) => (name in values ? values[name] : whole));
@@ -163,7 +177,12 @@ export function makeTranslator(from, to, fromLocale, toLocale) {
     }
     return null;
   };
-  /** A text, or the same text between marks, or a date, or a size. */
+  /**
+   * A text, or the same text between marks, or a date, or a size.
+   * @param {string} text The text in the old language.
+   * @param {Element|null} [place] The element the text sits in.
+   * @returns {string|null} The translation, or null.
+   */
   const single = (text, place) => {
     const found = whole(text, place) ?? redate(text, fromLocale, toLocale);
     if (found != null) return found;
@@ -185,7 +204,12 @@ export function makeTranslator(from, to, fromLocale, toLocale) {
   };
 }
 
-/** Swaps the tooltip-like attributes of one element. */
+/**
+ * Swaps the tooltip-like attributes of one element.
+ * @param {Element} element The element.
+ * @param {(text: string, place?: Element|null) => string|null} translate From `makeTranslator`.
+ * @returns {number} How many attributes changed.
+ */
 function retranslateAttributes(element, translate) {
   let changed = 0;
   const type = element.getAttribute('type');
