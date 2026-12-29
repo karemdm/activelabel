@@ -9,8 +9,11 @@ import { clamp } from '../../shell/numbers.js';
 import { labelValues, valueText } from '../annotations/attributes.js';
 import { classColour } from '../common/class_colors.js';
 import { readItem, writeItem } from '../../shell/storage.js';
+import { fitTags, fitTagsOnResize } from '../annotator/shapes/shape_tags.js';
 
 const PREF_KEY = 'al-lightbox-annotations';
+/** The names over the shapes of the viewer (not the ones of the legend in the corner). */
+const CHIPS = '.lb-chip:not(.static)';
 
 /**
  * Where an image of `imgW` x `imgH` is drawn inside a box of `boxW` x `boxH` with `object-fit: contain`
@@ -306,7 +309,10 @@ export function mountAnnotations(projectId, imageId, host, panel, onListed = nul
       fill(panel, (data.labels || []).length ? null : el('p', { class: 'muted' }, t('lightbox.annot_none')));
       return;
     }
-    fill(host, annotationLayer(shapes));
+    const layer = annotationLayer(shapes);
+    fill(host, layer);
+    fitTags(layer, host, CHIPS);   // names and scores that would cover each other fold into a tick, as in the annotator (#3592)
+    fitTagsOnResize(layer, host, CHIPS);
     fill(panel,
       el('div', { class: 'lb-annots-head' }, el('h3', null, t('lightbox.annots')), toggleButton(host, projectId)),
       legendList(shapes, host),

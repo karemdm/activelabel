@@ -78,3 +78,11 @@ test('#3546: a tick that would sit on a name that is shown is left out; one clea
   fitTags(crowded.layer, crowded.panel);
   assert.equal(crowded.nodes[1].classList.contains('is-covered'), true, 'the same result when laid out again');
 });
+
+test('#3592: the names of the image viewer fold into ticks when they cover each other, and keep their own anchoring', () => {
+  const { layer, panel, nodes } = build([{ left: 10, right: 60, width: 50 }, { left: 30, right: 80, width: 50 }, { left: 170, right: 230, width: 60, top: 5 }]);
+  nodes.forEach((n) => { n.className = 'lb-chip'; });
+  fitTags(layer, panel, '.lb-chip:not(.static)');
+  assert.deepEqual(nodes.map((n) => n.classList.contains('is-tick')), [false, true, false]);
+  assert.equal(nodes[2].classList.contains('is-flip'), false, 'the viewer anchors a name at the right with is-right, not is-flip');
+});
