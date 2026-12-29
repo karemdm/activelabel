@@ -431,6 +431,8 @@ dialog.map-compute { max-width: min(480px, calc(100vw - 2rem)); }
 .lcs-table td[data-col="labels"], .lcs-table td[data-col="suggested"] { white-space: normal; overflow-wrap: anywhere; min-width: 15ch; text-align: left; }   /* "snapdragon" whole, not "snapdrago/n" */
 .lcs-table td[data-col="suggested"] .muted { display: block; }   /* the probability goes under the class */
 .lcs-table .lcs-name { max-width: 18ch; }
+.lcs-pair { display: flex; align-items: center; gap: var(--space-1); margin-top: var(--space-1); font-size: var(--text-xs); }   /* the other image of a near-duplicate pair with another class (#3633) */
+.lcs-pair img { width: 32px; height: 32px; object-fit: cover; flex: none; border-radius: var(--radius-sm); background: var(--bg-sunken); }
 .lcs .dt-wrap { max-height: none; }   /* the page scrolls, not the table: a page of 50 rows in its own scroll box clipped the last row */
 .lcs-actions { display: flex; flex-wrap: nowrap; justify-content: flex-end; gap: var(--space-2); }
 @media (max-width: 1279px) { .lcs-actions { display: grid; grid-template-columns: 1fr 1fr; max-width: 9.5rem; margin-left: auto; } .lcs-actions .btn { width: 100%; justify-content: center; } .lcs-actions [data-act="open"], .lcs-actions [data-act="unkeep"] { grid-column: 1 / -1; } }   /* a laptop: Accept and Keep side by side, Open as wide as both under them, so the table fits without crushing the other columns */

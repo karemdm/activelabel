@@ -362,10 +362,11 @@ def flag_issues(manifest: Manifest, thresholds: Thresholds | None = None) -> dic
     of a chain is not suggested against it (#874). The hash is of the gray image, so two images of
     other colors are not linked by it (:func:`same_colors`), and in a classification project an image
     whose reviewed class differs from the kept one is not suggested either: it is a label to check, not
-    a copy (#3589). The whole group, flagged or not, is saved in
-    ``curation.json`` (``duplicate_of``) so a data split keeps it together. The same file cannot be stored
-    twice (ids are content hashes), but identical video frames can (their ids are salted): they are near
-    duplicates at distance 0. Excluded and unmeasured images are neither flagged nor counted.
+    a copy (#3589), saved as ``label_conflicts`` for the label check to list (#3633). The whole group,
+    flagged or not, is saved in ``curation.json`` (``duplicate_of``) so a data split keeps it together. The
+    same file cannot be stored twice (ids are content hashes), but identical video frames can (their ids are
+    salted): they are near duplicates at distance 0. Excluded and unmeasured images are neither flagged nor
+    counted.
 
     Args:
         manifest: images of the project.
@@ -418,25 +419,28 @@ def flag_issues(manifest: Manifest, thresholds: Thresholds | None = None) -> dic
     objects = reviewed_objects(manifest.project_dir)
     by_hand = load_kept_by_hand(manifest.project_dir)
     linked = {frozenset(pair) for pair in links}
+    conflicts: dict[str, str] = {}
     for group in groups:
         best = _kept_of([by_id[i] for i in group], objects, flags, by_hand)
         for image_id in group:
             if image_id == best:
                 continue
             duplicate_of[image_id] = best
-            mine, kept = classes.get(image_id), classes.get(best)
-            if mine and kept and mine != kept:
-                continue  # two classes on one picture are a label to check, not a copy to leave out (#3589)
             near = (by_id[image_id].phash, by_id[best].phash)
             same = hamming(*near) <= thresholds.phash_distance and same_colors(
                 by_id[image_id].metrics, by_id[best].metrics
             )
-            if frozenset((image_id, best)) in linked or same:
-                flags[image_id].append(NEAR_DUPLICATE)
+            if frozenset((image_id, best)) not in linked and not same:
+                continue
+            mine, kept = classes.get(image_id), classes.get(best)
+            if mine and kept and mine != kept:
+                conflicts[image_id] = best  # a label to check, not a copy to leave out (#3589, #3633)
+                continue
+            flags[image_id].append(NEAR_DUPLICATE)
 
     current = {r.id: r.issues for r in measured}
     manifest.update({i: {"issues": v} for i, v in flags.items() if v != current[i]})
-    save_duplicate_of(manifest.project_dir, duplicate_of)
+    save_duplicate_of(manifest.project_dir, duplicate_of, conflicts)
     final = {**{r.id: r.issues for r in active}, **flags}  # unmeasured images keep their file problems
     return {issue: sum(issue in v for v in final.values()) for issue in ISSUES}
 

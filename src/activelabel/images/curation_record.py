@@ -1,7 +1,7 @@
 """The project's ``curation.json``: issue names, thresholds, the near-duplicate map and the kept images.
 
 ``<project>/curation.json`` holds ``{"thresholds": {...overrides...}, "duplicate_of": {id: id},
-"kept_by_hand": [id, ...],
+"label_conflicts": {id: id}, "kept_by_hand": [id, ...],
 "reviewed": {id: [issue, ...]}}``. :mod:`activelabel.curation.checks.issues` writes it when it flags the
 images; the data split, the active learning and the FiftyOne views read it from here, below the curation.
 ``ImageRecord`` has no field for the image a duplicate repeats, so that map lives in this file. It holds
@@ -265,16 +265,38 @@ def exact_copies(duplicate_of: dict[str, str], records: Iterable[ImageRecord]) -
     }
 
 
-def save_duplicate_of(project_dir: Path, duplicate_of: dict[str, str]) -> None:
+def save_duplicate_of(
+    project_dir: Path, duplicate_of: dict[str, str], label_conflicts: dict[str, str] | None = None
+) -> None:
     """Save the duplicate map in ``curation.json`` (keeps the thresholds).
 
     Args:
         project_dir: folder of the project.
         duplicate_of: duplicate image id -> id of the image it repeats.
+        label_conflicts: near-duplicate image id -> id of the image it repeats, for the pairs whose reviewed
+            classes differ (#3633); None leaves the saved ones as they are.
     """
     data = read_json(curation_path(project_dir), {})
     data["duplicate_of"] = duplicate_of
+    if label_conflicts is not None:
+        data["label_conflicts"] = label_conflicts
     write_json(curation_path(project_dir), data)
+
+
+def load_label_conflicts(project_dir: Path) -> dict[str, str]:
+    """The near-duplicate pairs whose reviewed classes differed at the last analysis (#3633).
+
+    Two images that are almost the same picture with different classes are not suggested as a copy to leave
+    out: one of the two labels is probably wrong, so the label check lists them.
+
+    Args:
+        project_dir: folder of the project.
+
+    Returns:
+        ``{image id: id of the image it repeats}`` (empty when the images were never analyzed).
+    """
+    found = read_json(curation_path(project_dir), {}).get("label_conflicts", {})
+    return {str(k): str(v) for k, v in found.items()} if isinstance(found, dict) else {}
 
 
 def load_kept_by_hand(project_dir: Path) -> list[str]:
