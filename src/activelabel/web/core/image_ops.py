@@ -52,5 +52,5 @@ def delete_image_files(state: AppState, project_id: int, ids: list[str]) -> int:
         GroupStore(project_dir).forget(ids)
         sam_click.forget_cache(state.settings.workspace, project_id, ids)
         gradcam.forget_images(project_dir, ids)
-        follow_images(state, project_id)  # an open FiftyOne loses their samples at once (#1828)
+        follow_images(state, project_id)  # their samples leave the FiftyOne dataset at once (#1828, #3647)
         return deleted
