@@ -241,7 +241,7 @@ export function projectCard(p, actions = { onChange: () => {}, onDelete: () => {
   const { details, model } = progressOf(p);
   const steps = projectSteps(p, details);
   return el('article', { class: `project-card card task-${p.task}`, 'data-project': String(p.id) },
-    el('div', { class: 'pc-cover', 'aria-hidden': 'true' },
+    emptyCover(p) || el('div', { class: 'pc-cover', 'aria-hidden': 'true' },
       el('span', { class: 'pc-media' }), el('span', { class: 'pc-media' }), el('span', { class: 'pc-media' })),
     el('div', { class: 'pc-body' },
       el('div', { class: 'pc-title' },
@@ -258,6 +258,17 @@ export function projectCard(p, actions = { onChange: () => {}, onDelete: () => {
       el('div', { class: 'pc-foot' },
         el('span', { class: 'project-created', title: `${t('projects.updated')} ${fmtDate(p.updated || p.created)}` }, fmtDate(p.updated || p.created)),
         nextLink(href, steps))));
+}
+
+/**
+ * The cover of a project with no images: the icon of its type and a short line, so it reads as empty and not as
+ * tiles that failed to load (#3461).
+ * @param {object} p The project, as GET /projects gives it.
+ * @returns {HTMLElement|null} The cover, or null when the project has images (its tiles are drawn instead).
+ */
+function emptyCover(p) {
+  if (((p.counts || {}).active || 0) > 0) return null;
+  return el('div', { class: 'pc-cover pc-cover-empty', 'aria-hidden': 'true' }, icon(p.task, 32), el('span', null, t('status.images_none')));
 }
 
 /** The steps as a bar of one segment each, done ones in the color of the type; its name says how many. */
@@ -311,6 +322,7 @@ function coverCache() {
  * @returns {Promise<void>} Resolves once the cover is drawn.
  */
 export async function loadCover(p, card, cover = coverCache()) {
+  if (!card.querySelector('.pc-media')) return;   // an empty project draws no tiles (#3461)
   const images = await cover(p);
   const media = card.querySelectorAll('.pc-media');
   ((images && images.items) || []).slice(0, media.length).forEach((img, i) => {
