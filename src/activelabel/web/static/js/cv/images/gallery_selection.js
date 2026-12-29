@@ -3,7 +3,7 @@
  * filter, exclude them, open them in the annotator or edit them in the FiftyOne App. */
 import { MAX_IDS, annotatorPath } from '../annotator/annotator_queue.js';
 import { excludeIds } from './bulk_exclude.js';
-import { once } from '../../shell/dialogs.js';
+import { menuButton, once } from '../../shell/dialogs.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
 import { toastError } from '../../shell/toast.js';
@@ -23,20 +23,42 @@ export function drawSelection(step) {
   fill(step.selLead,
     el('button', { type: 'button', class: 'icon-btn small', id: 'gallery-clear-selection', 'aria-label': t('cur.clear'), title: t('cur.clear'), onclick: () => clearSelection(step) }, icon('close', 16)),
     step.selCount);
-  /* the buttons stay together: on a narrow bar they drop to a line of their own instead of one button alone */
+  /* the buttons stay together on one line from 1024 px (#3569): the primary action shows, the others are behind ⋯ */
+  const rare = rareActions(step, n);
+  const primary = step.canAnnotate() ? annotateAction(step, n) : step.canEditInApp() ? editAction(step, 'btn small primary') : null;
   fill(step.selActions,
     step.bulk.node,
     el('span', { class: 'sel-buttons' },
-      n < step.galleryTotal
-        ? el('button', { type: 'button', class: 'btn small', id: 'gallery-select-all', onclick: once(() => selectAllImages(step)) }, t('cur.select_all_n', { n: num(step.galleryTotal) }))
-        : null,
-      el('button', { type: 'button', class: 'btn small', id: 'gallery-exclude', onclick: () => excludeSelected(step) }, t('cur.exclude')),
-      step.canAnnotate()
-        ? annotateAction(step, n)
-        : null,
-      step.canEditInApp()
-        ? el('button', { type: 'button', class: step.canAnnotate() ? 'btn small' : 'btn small primary', id: 'gallery-edit', onclick: once(() => step.editImages([...step.grid.selected])) }, t('tasks.menu_edit_fo'))
-        : null));
+      rare.length === 1 ? el('button', { type: 'button', class: 'btn small', id: rare[0].id, onclick: once(rare[0].onclick) }, rare[0].label) : null,
+      primary,
+      rare.length > 1 ? moreMenu(rare) : null));
+}
+/** The actions of the selection that are not the primary one: select every image of the filter, edit them in the
+ *  FiftyOne App (when opening in the annotator is the primary one) and exclude them.
+ *  @param {ImagesStep} step
+ *  @param {number} n The images selected.
+ *  @returns {{id: string, label: string, onclick: () => void}[]} The actions, in the order of the menu. */
+export function rareActions(step, n) {
+  return [
+    n < step.galleryTotal ? { id: 'gallery-select-all', label: t('cur.select_all_n', { n: num(step.galleryTotal) }), onclick: () => selectAllImages(step) } : null,
+    step.canAnnotate() && step.canEditInApp() ? { id: 'gallery-edit', label: t('tasks.menu_edit_fo'), onclick: () => step.editImages([...step.grid.selected]) } : null,
+    { id: 'gallery-exclude', label: t('cur.exclude'), onclick: () => excludeSelected(step) },
+  ].filter((a) => a !== null);
+}
+/** The ⋯ button of the bar with the actions that are not the primary one.
+ *  @param {{id: string, label: string, onclick: () => void}[]} actions The actions.
+ *  @returns {HTMLElement} The button and its menu. */
+function moreMenu(actions) {
+  const wrap = menuButton('more', t('gal.more_actions'), () => actions);
+  /** @type {HTMLElement} */ (wrap.querySelector('button')).id = 'gallery-more';
+  return wrap;
+}
+/** "Edit in FiftyOne" on the images selected.
+ *  @param {ImagesStep} step
+ *  @param {string} cls The class of the button.
+ *  @returns {HTMLElement} The button. */
+function editAction(step, cls) {
+  return el('button', { type: 'button', class: cls, id: 'gallery-edit', onclick: once(() => step.editImages([...step.grid.selected])) }, t('tasks.menu_edit_fo'));
 }
 /** "Open in annotator" on the images selected: a link while they fit in the address, else a disabled button that says why.
  *  @param {ImagesStep} step

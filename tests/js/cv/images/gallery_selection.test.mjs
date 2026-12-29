@@ -6,7 +6,7 @@ const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url:
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
-const { clearSelection, drawSelection, refreshDataSteps } = await import('../../../../src/activelabel/web/static/js/cv/images/gallery_selection.js');
+const { clearSelection, drawSelection, rareActions, refreshDataSteps } = await import('../../../../src/activelabel/web/static/js/cv/images/gallery_selection.js');
 
 /** A step whose grid has `ids` selected out of `total` images. */
 function makeStep(ids, total) {
@@ -30,13 +30,29 @@ test('nothing selected hides the bar', () => {
   assert.equal(step.selActions.childNodes.length, 0);
 });
 
-test('a selection shows clear, select every image and edit', () => {
+test('#3569: a selection shows clear, the primary action and the others behind one ⋯ menu', () => {
   const step = makeStep(['a', 'b'], 10);
   drawSelection(step);
   assert.equal(step.selBar.hidden, false);
   assert.ok(step.selLead.querySelector('#gallery-clear-selection'));
-  assert.ok(step.selActions.querySelector('#gallery-select-all'));
-  assert.ok(step.selActions.querySelector('#gallery-edit'));
+  assert.ok(step.selActions.querySelector('#gallery-annotate'));
+  assert.equal(step.selActions.querySelector('#gallery-select-all'), null, 'behind the menu');
+  const more = step.selActions.querySelector('#gallery-more');
+  more.click();
+  assert.deepEqual([...step.selActions.querySelectorAll('[role="menuitem"]')].map((b) => b.id), ['gallery-select-all', 'gallery-edit', 'gallery-exclude']);
+  more.click();
+});
+
+test('#3569, #1635: with one action besides the primary one it is a button, never a menu of one item', () => {
+  const step = makeStep(['a', 'b'], 2);
+  step.canEditInApp = () => false;
+  drawSelection(step);
+  assert.equal(step.selActions.querySelector('#gallery-more'), null);
+  assert.equal(step.selActions.querySelector('#gallery-exclude').tagName, 'BUTTON');
+  assert.deepEqual(rareActions(step, 2).map((a) => a.id), ['gallery-exclude']);
+  step.canEditInApp = () => true;
+  step.canAnnotate = () => false;
+  assert.deepEqual(rareActions(step, 1).map((a) => a.id), ['gallery-select-all', 'gallery-exclude'], 'FiftyOne is then the primary action');
 });
 
 test('clearing empties the selection and focuses the title of the grid', () => {
@@ -59,7 +75,9 @@ test('#1678: the selection opens in the annotator (a link with those images), an
   const link = step.selActions.querySelector('#gallery-annotate');
   assert.equal(link.getAttribute('href'), '/projects/3/annotate?ids=a%2Cb%2Cc&from=images%2Fgallery', '"Back" returns to the gallery');
   assert.ok(link.classList.contains('primary'));
+  step.selActions.querySelector('#gallery-more').click();
   assert.ok(!step.selActions.querySelector('#gallery-edit').classList.contains('primary'));
+  step.selActions.querySelector('#gallery-more').click();
 });
 
 test('#1678: more images than the address holds give a disabled button, and a project the annotator cannot label has none', () => {
