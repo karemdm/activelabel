@@ -247,7 +247,7 @@ function refresh(a) {
 /**
  * Draws the status chips, as Continuous Learning: Not annotated and Annotated open the annotate screen with that filter,
  * Review is the screen on view; then No objects and Problems (once the curation checks flagged some image), which open
- * the annotate screen too, next to them; last the filters of this queue, Not reviewed and All. The counts of the annotate
+ * the annotate screen too, next to them; last, set apart by a title, the filters of this queue: Not reviewed and All suggestions (#3547). The counts of the annotate
  * screen's chips are read from the facets of the queue (`a.facets`), the same numbers that screen shows.
  * @param {any} a The state of the screen.
  * @param {number} waiting The images still waiting for review.
@@ -260,7 +260,7 @@ function drawChips(a, waiting) {
     [link('todo', f ? f.annotated?.no ?? 0 : undefined), { id: 'review', text: t('annotator.chip_review'), count: waiting, current: true }, link('done', f?.annotated?.yes)],   // an image that waits for review is counted in Review, not here (#1806, #2921)
     ...(a.project.task === 'classification' ? [] : [[link('empty', f?.objects?.['0'])]]),   // a classification image always takes a class
     ...(issues ? [[link('issues', issues)]] : []),
-    REVIEW_FILTERS.map((id) => ({ id, text: t(id === 'todo' ? 'review.filter_todo' : 'review.filter_all'), count: id === 'todo' ? waiting : a.total, pressed: a.filter === id })),   // last: they filter this queue, the others open the annotate screen
+    { title: t('review.filter_title'), chips: REVIEW_FILTERS.map((id) => ({ id, text: t(id === 'todo' ? 'review.filter_todo' : 'review.filter_all'), count: id === 'todo' ? waiting : a.total, pressed: a.filter === id })) },   // last: they filter this queue, the others open the annotate screen
   ]);
 }
 

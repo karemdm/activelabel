@@ -35,10 +35,27 @@ export function chipElement(chip, onFilter) {
 }
 
 /**
+ * A group of chips of its own level, with a title in front (the filters of the review queue next to the status chips, #3547).
+ * @typedef {{title: string, chips: Chip[]}} TitledGroup
+ */
+
+/**
+ * The element of a group: its chips joined in one control, and the title of a titled group before them, set apart.
+ * @param {Chip[]|TitledGroup} group The chips, or the chips with a title.
+ * @param {(id: string) => void} onFilter What a filter chip does.
+ * @returns {HTMLElement} The group.
+ */
+function groupElement(group, onFilter) {
+  const chips = Array.isArray(group) ? group : group.chips;
+  const joined = el('div', { class: 'annot-chip-group' }, ...chips.map((chip) => chipElement(chip, onFilter)));
+  return Array.isArray(group) ? joined : el('div', { class: 'annot-chip-sub', role: 'group', 'aria-label': group.title }, el('span', { class: 'annot-chip-title' }, group.title), joined);
+}
+
+/**
  * Makes the row of chips.
  * @param {{label: string, onFilter: (id: string) => void}} o The name of the row and what a filter chip does.
- * @returns {{element: HTMLElement, update: (groups: Chip[][]) => void}} The row and its redraw: groups of chips, each
- *   group drawn as one joined control.
+ * @returns {{element: HTMLElement, update: (groups: (Chip[]|TitledGroup)[]) => void}} The row and its redraw: groups of
+ *   chips, each group drawn as one joined control; a titled group is set apart by its title.
  */
 export function chipRow(o) {
   const element = el('div', { class: 'annot-chips', role: 'group', 'aria-label': o.label });
@@ -46,7 +63,7 @@ export function chipRow(o) {
     element,
     update(groups) {
       const focused = /** @type {HTMLElement|null} */ (element.contains(document.activeElement) ? document.activeElement : null)?.dataset?.chip ?? null;
-      fill(element, ...groups.map((chips) => el('div', { class: 'annot-chip-group' }, ...chips.map((chip) => chipElement(chip, o.onFilter)))));
+      fill(element, ...groups.map((group) => groupElement(group, o.onFilter)));
       if (focused) /** @type {HTMLElement|null} */ (element.querySelector(`[data-chip="${focused}"]`))?.focus({ preventScroll: true });   // a redraw keeps the chip in use
     },
   };
