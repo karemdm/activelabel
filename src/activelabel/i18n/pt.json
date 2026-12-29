@@ -2788,6 +2788,8 @@
   "pre.start_skipped_other": "{n} imagens já foram analisadas com estas configurações e serão ignoradas.",
   "pre.started": "Pré-anotação na fila.",
   "pre.downloading_weights": "Baixando os pesos do modelo (só na primeira execução)…",
+  "pre.preparing_environment": "Preparando o ambiente (só na primeira vez)…",
+  "pre.loading_model": "Carregando o modelo…",
   "pre.running": "Pré-anotando {done} de {total}",
   "pre.review_title": "Para revisar",
   "pre.pending_one": "{n} imagem pré-anotada por {models}",
