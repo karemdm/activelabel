@@ -3,7 +3,7 @@
 import { checkClassFolders, classFoldersCard, mayHaveClassFolders } from './class_folders.js';
 import { CHUNK, JOB_SIZE_MAX, SKIP_FILES, jobSizeProblem } from '../common/names.js';
 import { dropEntries, emptyReport, mergeReport, reportCard } from './upload_report.js';
-import { POLL_LOST, buildVideoForm, createFromVideo, discardVideo, resetVideo } from './new_task_video.js';
+import { POLL_LOST, buildVideoForm, createFromVideo, discardVideo, loadSavedVideos, resetVideo } from './new_task_video.js';
 import { api, apiUpload } from '../../shell/api.js';
 import { durationText } from '../../shell/duration.js';
 import { guardDialog, requestClose } from '../../shell/dialogs.js';
@@ -54,10 +54,11 @@ import { can } from '../../shell/capabilities.js';
  * @property {HTMLButtonElement} closeX The X of the dialog.
  * @property {HTMLDialogElement} newDlg The dialog.
  * @property {*} poller Follows the job of the video.
- * @property {{busy: boolean, xhr: XMLHttpRequest|null, video: *, taskMade: boolean, plan: *, seq: number, timer: *, unit: string, jobId: *, pollFails: number}} vid
+ * @property {{busy: boolean, xhr: XMLHttpRequest|null, video: *, kept?: boolean, taskMade: boolean, plan: *, seq: number, timer: *, unit: string, jobId: *, pollFails: number}} vid
  *   The video: its upload, the plan of the frames and the job.
  * @property {HTMLInputElement} vFile The video picker.
  * @property {HTMLElement} vDrop The drop zone of the video.
+ * @property {HTMLElement} vSaved The videos of the project no task was made from yet.
  * @property {HTMLElement} vUp The upload progress of the video.
  * @property {HTMLElement} vSel The choice of the frames.
  * @property {HTMLElement} vRun The progress of the job.
@@ -420,6 +421,7 @@ function setMode(dialog, m) {
   }
   dialog.imagesBox.hidden = m !== 'images';
   dialog.videoBox.hidden = m !== 'video';
+  if (m === 'video') loadSavedVideos(dialog);
   syncCreate(dialog);
 }
 /** Shows the Create button while the form is shown, on only once it can be sent.
