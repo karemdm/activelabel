@@ -172,3 +172,17 @@ test('#2730: the columns fold away, the first ones first, until the table fits t
   assert.equal(fits(400), 'created note name duration version', 'a narrow box folds them all');
   assert.equal(fits(2000), undefined, 'the box widens again: the columns come back');
 });
+
+test('#3583: a click on any cell of a run opens it, except on a control with its own action', () => {
+  const opened = [];
+  const chosen = new Set();
+  const table = runsTable({
+    runs: RUNS, sort: null, onSort: () => {}, chosen, comparable: (r) => r.status === 'done', onChoose: (n, on) => (on ? chosen.add(n) : chosen.delete(n)), onOpen: (n) => opened.push(n),
+    status: (r) => r.status, modelText: () => 'YOLO', metricLabel: 'mAP', fmtVal: String, durationMs: () => null, fmtDuration: String, ...PARTS,
+  });
+  table.querySelector('tr[data-key="3"] td[data-col="best"]').click();
+  table.querySelector('tr[data-key="1"] td[data-col="model"]').click();
+  assert.deepEqual(opened, [3, 1]);
+  table.querySelector('tr[data-key="3"] input[type="checkbox"]').click();   // choosing a run to compare does not open it
+  assert.deepEqual(opened, [3, 1]);
+});

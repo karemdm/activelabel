@@ -57,6 +57,14 @@ WORKER = "evaluate"  # name of the worker process (what canceling kills; the lab
 #: doubtful predictions too. A detector keeps every one (``EVAL_SCORE_THRESH``, as in its training).
 CONFIDENCE = 0.05
 PROGRESS_EVERY = 1.0  # seconds between writes of the progress to the state file
+#: The metric each kind of evaluation puts in its Activity line (its key in ``result["metrics"]``).
+HEADLINE_METRIC = {
+    "classification": "accuracy",
+    "regression": "r2",
+    "keypoints": "oks",
+    "semantic": "miou",
+    "detection": "map",
+}
 
 
 def confidence_for(kind: str) -> float:
@@ -484,7 +492,30 @@ def image_note(project_dir: Path, model: int, image_id: str) -> dict[str, Any] |
 cancel = partial(cancel_tool, lifecycle)
 
 
-def run(runner: TrainingRunner, project: Project, project_dir: Path, model: int, progress: Progress) -> None:
+def summary(result: dict[str, Any]) -> dict[str, Any]:
+    """What the job records of a finished evaluation, for the Activity page (#3583).
+
+    Args:
+        result: The result of the evaluation (``kind``, ``version``, ``part``, ``images``, ``metrics``).
+
+    Returns:
+        ``{version, part, images, metric, value}``: where it was measured and the main metric of its kind
+        (``value`` is None when the result has no number for it).
+    """
+    metric = HEADLINE_METRIC.get(str(result.get("kind")), "")
+    value = (result.get("metrics") or {}).get(metric)
+    return {
+        "version": result.get("version"),
+        "part": result.get("part"),
+        "images": result.get("images"),
+        "metric": metric,
+        "value": value if isinstance(value, (int, float)) else None,
+    }
+
+
+def run(
+    runner: TrainingRunner, project: Project, project_dir: Path, model: int, progress: Progress
+) -> dict[str, Any] | None:
     """Body of the job: predict on the images of the part, then evaluate them in FiftyOne.
 
     Args:
@@ -493,12 +524,16 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, model: int,
         project_dir: Folder of the project.
         model: Number of the saved model.
         progress: Progress handle of the job (checked for cancellation).
+
+    Returns:
+        The :func:`summary` of the result, which the job keeps; None when the evaluation was canceled while
+        it waited.
     """
     state = store(project_dir)
     with state.lock:
         entry = entry_of(project_dir, model)
         if entry.get("status") != QUEUED:  # canceled while waiting
-            return
+            return None
         _patch(project_dir, model, status=RUNNING, started=now(), phase="environment", done=0, total=0)
     try:
         predictor = runner.predictor(project.id, model)
@@ -570,6 +605,7 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, model: int,
         )
         _record(dataset, model, entry, result)
         _patch(project_dir, model, status=DONE, finished=now(), phase="", result=result)
+        return summary(result)
     except Cancelled:
         _patch(project_dir, model, status=CANCELLED, finished=now(), phase="")
         raise

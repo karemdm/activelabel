@@ -14,6 +14,7 @@ setMessages({
   'jobs.result_dataset_export_other': 'v{version}: {n} images ({format})', 'jobs.result_dataset_export_labels_other': 'v{version}: {n} images, labels only ({format})', 'activity.result_images': 'images',
   'activity.param_dataset_export_number': 'Version', 'activity.param_training_number': 'Training', 'activity.param_images': 'With the images', 'activity.param_format': 'Format',
   'jobs.result_annotations_import': '{mode}: {labels} in {images}.', 'jobs.result_annotations_labels_one': '{n} label', 'jobs.result_annotations_labels_other': '{n} labels', 'ann.impact_images_one': '{n} image', 'ann.impact_images_other': '{n} images', 'jobs.result_annotations_backup': 'Backup kept.', 'ann.mode_replace': 'Replace',
+  'jobs.result_evaluation': 'm{model} on {part}: {metric} {value}', 'ds.part_val': 'validation', 'tr.metric.accuracy': 'Accuracy', 'tr.metric.map50_95': 'mAP50-95',
   'activity.param_true': 'yes', 'activity.param_false': 'no', 'error.server_restarted': 'Interrupted when ActiveLabel stopped.',
 }, 'en');
 
@@ -22,6 +23,14 @@ test('#1693: a finished export says what it wrote in words, not raw keys', () =>
   assert.equal(jobResult({ kind: 'dataset_export', params: { number: 2 }, result: { images: 5, format: 'coco' } }), 'v2: 5 images (COCO)');
   assert.equal(jobResult({ kind: 'dataset_export', params: { number: 2, images: false }, result: { images: 5, format: 'coco' } }), 'v2: 5 images, labels only (COCO)', '#2570: an export of the labels alone says so');
   assert.equal(jobResult({ kind: 'similarity', result: { images: 3 } }), '');
+});
+
+test('#3583: an evaluation says the model, the part and the main metric it measured', () => {
+  const job = { kind: 'evaluation', params: { model: 1 }, result: { version: 2, part: 'val', images: 16, metric: 'accuracy', value: 0.75 } };
+  assert.equal(jobResult(job), 'm1 on validation: Accuracy 0.750');
+  assert.equal(jobResult({ ...job, result: { ...job.result, metric: 'map', value: 0.3 } }), 'm1 on validation: mAP50-95 0.300');
+  assert.equal(jobResult({ ...job, result: {} }), '', 'an evaluation recorded before has nothing to say');
+  assert.equal(jobResult({ ...job, result: { ...job.result, value: null } }), '');
 });
 
 test('#3577: an import of annotations says its mode, its counts and the backup', () => {
