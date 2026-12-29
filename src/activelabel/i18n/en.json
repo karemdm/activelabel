@@ -5105,6 +5105,7 @@
   "annotator.zoom_out": "Zoom out",
   "annotator.zoom_in": "Zoom in",
   "annotator.zoom_level": "Zoom, in times the size that fits the screen",
+  "annotator.zoom_level_px": "Zoom, in times the size that fits the screen. Now {pct}% of the image's own pixels",
   "annotator.key_names": "Show or hide the class names on the shapes",
   "annotator.names_off": "Class names hidden (L shows them)",
   "annotator.names_on": "Class names shown",

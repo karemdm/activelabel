@@ -11,6 +11,7 @@ import { nf1, num, t, tn } from '../../shell/i18n.js';
 import { oneKeySwitch } from '../../shell/hotkeys_switch.js';
 import { progressBar } from '../../shell/widgets.js';
 import { FILTERS, isLabelled } from './annotator_queue.js';
+import { MAX_PIXEL } from './canvas_view.js';
 import { scopeControl } from './annotator_scope.js';
 
 /**
@@ -266,6 +267,16 @@ function queueTile(view, i, place) {
 const labelDot = (item) => (isLabelled(item) ? ['is-done', 'annotator.row_done'] : item.in_progress ? ['is-progress', 'annotator.row_progress'] : ['', 'annotator.row_todo']);
 
 /**
+ * How much of the image's own pixels a zoom shows (#3697): the highest zoom gives one pixel of the image MAX_PIXEL
+ * pixels of the screen (#3562), so the share follows from the zoom and the highest zoom.
+ * @param {number} zoom The zoom, in times the fitted size.
+ * @param {number} max The highest zoom of the image (Infinity while its size is not known).
+ * @returns {number|null} The share in percent, rounded, or null when the size is not known or the image is so small
+ *   that the highest zoom is "fit".
+ */
+export const realPixels = (zoom, max) => (Number.isFinite(max) && max > 1 ? Math.round((100 * zoom * MAX_PIXEL) / max) : null);
+
+/**
  * The toolbar under the canvas: the queue button; first, previous, position, next, last; zoom out, zoom, zoom in,
  * fit and full screen; undo and redo; with shapes, copy and delete the selected shape (as in Continuous Learning).
  * It stays in full screen, so the queue and the way out are always at hand.
@@ -296,6 +307,8 @@ export function floatBar(o) {
   const fit = el('button', { type: 'button', class: 'icon-btn small annot-fit', 'aria-label': t('annotator.fit_named'), title: t('annotator.fit_named'), onclick: o.fit }, icon('fit', 16));   // an icon, as in Continuous Learning: the row keeps room for the main action
   const setZoom = (/** @type {number} */ value, max = Infinity) => {
     zoom.textContent = `${nf1.format(value)}×`;   // times the fitted size, as in Continuous Learning ("100%" read as the image's own pixels)
+    const share = realPixels(value, max);
+    zoom.title = share === null ? t('annotator.zoom_level') : t('annotator.zoom_level_px', { pct: num(share) });   // the image's own pixels on hover (#3697)
     zoomOut.disabled = value <= 1;
     fit.disabled = value <= 1;
     zoomIn.disabled = value >= max - 1e-9;   // the highest zoom of this image (#3562)

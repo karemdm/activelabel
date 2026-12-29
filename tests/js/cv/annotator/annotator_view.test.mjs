@@ -157,6 +157,19 @@ test('area8 r2: at fit, zoom out and Fit are off and the zoom reads 1×; at the 
   assert.equal(button('annotator.zoom_in').disabled, true);
 });
 
+test('#3697: the zoom says on hover how much of the image\'s own pixels it shows', () => {
+  assert.equal(v.realPixels(1, 8), 100);
+  assert.equal(v.realPixels(12, 12), 800);
+  assert.equal(v.realPixels(2, 32), 50);
+  assert.equal(v.realPixels(1, 1), null);
+  assert.equal(v.realPixels(1, Infinity), null);
+  const bar = v.floatBar({ go: () => {}, zoom: () => {}, fit: () => {}, undo: () => {}, redo: () => {} });
+  const zoom = bar.element.querySelector('.annot-float-zoom');
+  assert.match(zoom.title, /^annotator\.zoom_level$/);
+  bar.setZoom(2, 16);
+  assert.match(zoom.title, /^annotator\.zoom_level_px/);
+});
+
 test('#1661, #2081: the floating bar has the queue button (pressed while the queue is open) and the full screen button', () => {
   let toggled = 0;
   const bar = v.floatBar({ go: () => {}, zoom: () => {}, fit: () => {}, undo: () => {}, redo: () => {}, onQueue: () => { toggled += 1; } });

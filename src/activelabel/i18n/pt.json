@@ -5105,6 +5105,7 @@
   "annotator.zoom_out": "Diminuir zoom",
   "annotator.zoom_in": "Aumentar zoom",
   "annotator.zoom_level": "Zoom, em vezes o tamanho que cabe na tela",
+  "annotator.zoom_level_px": "Zoom, em vezes o tamanho que cabe na tela. Agora {pct}% dos pixels reais da imagem",
   "annotator.key_names": "Mostrar ou ocultar os nomes das classes nas formas",
   "annotator.names_off": "Nomes das classes ocultos (L mostra)",
   "annotator.names_on": "Nomes das classes visíveis",
