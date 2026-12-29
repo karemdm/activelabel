@@ -504,6 +504,7 @@ test('#853: with more images than a page the pager goes to the next and the prev
     grid = imageGrid({ projectId: 3, query: () => ({}) });
     await grid.reload();
     assert.equal(pagerButton(grid, '‹').disabled, true);
+    assert.equal(grid.node.querySelector('.grid-pager .pager-range').textContent, '1–60 of 130', '#3688: the shared pager says the range');
     assert.equal(grid.node.querySelector('.pager-pages [aria-current="page"]').textContent, '1');
     pagerButton(grid, '›').click();
     await tick(); await tick();

@@ -7,6 +7,7 @@ import { api } from '../../shell/api.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { nf2, nf4, nfExact, num, parseNumber, t, tn, tr } from '../../shell/i18n.js';
 import { onLanguage } from '../../shell/language.js';
+import { pager } from '../../shell/pager.js';
 import { toastError } from '../../shell/toast.js';
 import { findingIcon } from './thumb_finding.js';
 import { classColour } from '../common/class_colors.js';
@@ -384,7 +385,7 @@ function buildGrid(grid) {
   grid.token = 0; // only the latest request may draw: a filter change while one is in flight wins
   grid.list = el('ul', { class: 'thumb-grid' });
   grid.info = el('p', { class: 'muted grid-info', 'aria-live': 'polite' });
-  grid.pager = el('nav', { class: 'pager', 'aria-label': t('grid.pages') });
+  grid.pager = el('div', { class: 'grid-pager' });
   grid.node = el('div', { class: 'grid-wrap' }, grid.info, grid.list, grid.pager);
   onLanguage(grid.node, () => { drawInfo(grid); renderPager(grid); });   // the total and the page numbers are joined with words: drawn again, not swapped
   /* pages of a fixed size: the page never grows without limit, even with thousands of images */
@@ -605,35 +606,18 @@ function drawInfo(grid) {
   grid.info.textContent = [range, label, everywhere].filter(Boolean).join(' · ');
 }
 /**
- * Draws the pager: the page buttons and the size of the page.
+ * Draws the pager of the app (shell/pager.js, #3688): the range, the page buttons and the size of the page.
  * @param {ImageGrid} grid
  */
 function renderPager(grid) {
-  const pages = Math.max(1, Math.ceil(grid.total / grid.size));
-  const go = (p) => { if (p >= 0 && p < pages && p !== grid.page) { grid.page = p; load(grid, false); grid.node.scrollIntoView({ block: 'start' }); } };
-  const btn = (label, p, opts = {}) => el('button', {
-    type: 'button', class: `btn small${p === grid.page && opts.current ? ' current' : ''}`,
-    disabled: opts.disabled || false, 'aria-current': p === grid.page && opts.current ? 'page' : null,
-    'aria-label': opts.aria || null, onclick: () => go(p),
-  }, label);
-  const numbers = [];
-  const shown = new Set([0, pages - 1, grid.page - 1, grid.page, grid.page + 1].filter((p) => p >= 0 && p < pages));
-  let last = -1;
-  [...shown].sort((a, b) => a - b).forEach((p) => {
-    if (last >= 0 && p - last > 1) numbers.push(el('span', { class: 'muted' }, '…'));
-    numbers.push(btn(num(p + 1), p, { current: true }));
-    last = p;
-  });
-  const sizeSelect = el('select', { 'aria-label': t('grid.per_page'), onchange: (e) => {
-    grid.size = Number(e.target.value);
-    writeItem('al-page-size', String(grid.size));
-    grid.page = 0; load(grid, false);
-  } }, ...SIZES.map((n) => el('option', { value: String(n), selected: n === grid.size }, num(n))));
-  fill(grid.pager,
-    grid.total > grid.size ? el('span', { class: 'pager-pages' },
-      btn('‹', grid.page - 1, { disabled: grid.page === 0, aria: t('grid.prev') }), ...numbers,
-      btn('›', grid.page + 1, { disabled: grid.page >= pages - 1, aria: t('grid.next') })) : el('span'),
-    grid.total > SIZES[0] ? el('label', { class: 'pager-size' }, t('grid.per_page'), sizeSelect) : el('span'));
+  const go = (p) => { grid.page = p; load(grid, false); grid.node.scrollIntoView({ block: 'start' }); };
+  const resize = (n) => {
+    grid.size = n;
+    writeItem('al-page-size', String(n));
+    grid.page = 0;
+    load(grid, false);
+  };
+  fill(grid.pager, grid.total ? pager({ page: grid.page, size: grid.size, total: grid.total, onGo: go, sizes: SIZES, onSize: resize }) : null);
 }
 /**
  * Reads the facets of the filter again, without drawing the page: what a card changed (a value accepted or rejected)
