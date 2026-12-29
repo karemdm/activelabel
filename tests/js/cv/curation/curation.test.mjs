@@ -264,7 +264,7 @@ test('#336, #1735: once analysed, "Exclude suggested (N)" is the one primary and
 });
 
 test('#2275, #1397: one row of chips filters by problem, the actions share the line of the Problems tab, three tabs', async () => {
-  setMessages({ 'cur.tile.exact_duplicates': 'Identical copies', 'issue.blurry': 'Blurry' }, 'en');
+  setMessages({ 'cur.tile.exact_duplicates': 'Same image (equal hash)', 'issue.blurry': 'Blurry' }, 'en');
   const ctx = { project: { id: 6, counts: { active: 4 } }, jobs: [], panels: {}, watchers: [] };
   const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
   document.body.appendChild(panel.node);
@@ -286,7 +286,7 @@ test('#2275, #1397: one row of chips filters by problem, the actions share the l
     const head = panel.node.querySelector('.cur-head');
     assert.ok(head.contains(panel.node.querySelector('.cur-step-actions')), 'the actions are in the Problems tab, beside the notice');
     assert.deepEqual([SECTIONS.counts.problems, SECTIONS.counts.labelcheck], [2, 3]);   // the suspicious annotations count on their tab
-    assert.match(chip('exact_duplicate').textContent, /Identical copies1/);
+    assert.match(chip('exact_duplicate').textContent, /Same image \(equal hash\)1/);
     assert.equal(chip('dark').disabled, true, 'a core check with no image says 0 and is disabled');
     chip('blurry').click();
     await wait();

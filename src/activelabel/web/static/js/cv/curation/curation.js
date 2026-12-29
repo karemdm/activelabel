@@ -177,7 +177,7 @@ function buildPanel(state) {
   state.grid = imageGrid({
     projectId: state.projectId,
     selectable: true,
-    query: () => ({ task: state.task, uniqueBelow: state.lowOn && state.view === 'active' && state.summary ? state.summary.low_uniqueness_below : null, status: state.view, tags: state.view === 'active' && state.tag ? [state.tag] : [], issue: state.view === 'active' ? (state.issue === ANY ? 'any' : state.issue) : '', emptyText: state.view === 'excluded' ? t('cur.no_excluded') : t('cur.no_match') }),
+    query: () => ({ task: state.task, uniqueBelow: state.lowOn && state.view === 'active' && state.summary ? state.summary.low_uniqueness_below : null, status: state.view, tags: state.view === 'active' && state.tag ? [state.tag] : [], issue: state.view === 'active' ? (state.issue === ANY ? 'any' : state.issue) : '', label: filterName(state), emptyText: state.view === 'excluded' ? t('cur.no_excluded') : t('cur.no_match') }),
     onSelect: (sel) => { state.selLine.selected(sel.size); drawToolbar(state); },
     onLoad: (total) => { state.filterTotal = total; drawToolbar(state); syncAddress(state); },
     onOpen: (items, i, where) => openLightbox(state.projectId, items, i, { ...where, similar: similarIn(state), changed: () => after(state) }),
@@ -461,6 +461,16 @@ function reserve(state) {
 }
 /** The chip chosen now: the low uniqueness, or the problem filter. @param {CurationState} state The step. @returns {string} Its key. */
 const chosenChip = (state) => (state.lowOn ? LOW : state.issue);
+/**
+ * The name of the filter the grid shows, for the line over it ('' for every image, #3590).
+ * @param {CurationState} state The step.
+ * @returns {string} The name of the chosen chip.
+ */
+function filterName(state) {
+  const key = state.view === 'active' ? chosenChip(state) : '';
+  if (!key) return '';
+  return key === ANY ? t('cur.only_issues') : chipName(key, false);
+}
 /**
  * The name of a problem chip.
  * @param {string} key The filter of the chip.
