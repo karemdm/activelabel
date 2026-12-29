@@ -26,6 +26,7 @@ JOB_TYPES = {
     "import_folder": "import",
     "import_project": "import",
     "video_task": "import",
+    "annotations_import": "import",
     "analyze": "curation",
     "similarity": "map",
     "clustering": "map",

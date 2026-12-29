@@ -13,6 +13,7 @@ setMessages({
   'jobs.result_project_export_one': '{n} image, {files} files', 'jobs.result_project_export_other': '{n} images, {files} files',
   'jobs.result_dataset_export_other': 'v{version}: {n} images ({format})', 'jobs.result_dataset_export_labels_other': 'v{version}: {n} images, labels only ({format})', 'activity.result_images': 'images',
   'activity.param_dataset_export_number': 'Version', 'activity.param_training_number': 'Training', 'activity.param_images': 'With the images', 'activity.param_format': 'Format',
+  'jobs.result_annotations_import': '{mode}: {labels} in {images}.', 'jobs.result_annotations_labels_one': '{n} label', 'jobs.result_annotations_labels_other': '{n} labels', 'ann.impact_images_one': '{n} image', 'ann.impact_images_other': '{n} images', 'jobs.result_annotations_backup': 'Backup kept.', 'ann.mode_replace': 'Replace',
   'activity.param_true': 'yes', 'activity.param_false': 'no', 'error.server_restarted': 'Interrupted when ActiveLabel stopped.',
 }, 'en');
 
@@ -21,6 +22,13 @@ test('#1693: a finished export says what it wrote in words, not raw keys', () =>
   assert.equal(jobResult({ kind: 'dataset_export', params: { number: 2 }, result: { images: 5, format: 'coco' } }), 'v2: 5 images (COCO)');
   assert.equal(jobResult({ kind: 'dataset_export', params: { number: 2, images: false }, result: { images: 5, format: 'coco' } }), 'v2: 5 images, labels only (COCO)', '#2570: an export of the labels alone says so');
   assert.equal(jobResult({ kind: 'similarity', result: { images: 3 } }), '');
+});
+
+test('#3577: an import of annotations says its mode, its counts and the backup', () => {
+  const job = { kind: 'annotations_import', params: { mode: 'replace' }, result: { labels_imported: 3000, images_imported: 3000, backup: 'annotations.x.bak.json' } };
+  assert.equal(jobResult(job), 'Replace: 3,000 labels in 3,000 images. Backup kept.');
+  assert.equal(jobResult({ ...job, result: { ...job.result, backup: '' } }), 'Replace: 3,000 labels in 3,000 images.');
+  assert.equal(jobResult({ ...job, result: { labels_imported: 1, images_imported: 1, backup: '' } }), 'Replace: 1 label in 1 image.');
 });
 
 test('#1693: a line says its error, the words of its kind, else its numbers with their names', () => {

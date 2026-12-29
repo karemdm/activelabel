@@ -137,6 +137,24 @@ def test_annotations_check_and_import(tmp_path):
     assert project["steps"]["annotations"] == "loaded" and project["classes"] == ["cat"]
 
 
+def test_an_import_of_annotations_is_on_the_activity_and_a_discard_is_not(tmp_path):
+    client, _ = setup_project(tmp_path)
+    files = [("files", ("instances.json", coco(["0.png", "1.png"]).encode()))]
+    report = client.post("/api/projects/1/annotations", files=files).json()
+    client.post(
+        f"/api/projects/1/annotations/{report['token']}/apply", json={"action": "import", "mode": "replace"}
+    )
+    kept = client.post("/api/projects/1/annotations", files=files).json()
+    client.post(f"/api/projects/1/annotations/{kept['token']}/apply", json={"action": "discard"})
+    jobs = client.get("/api/projects/1/jobs").json()
+    assert [(j["kind"], j["status"], j["params"]) for j in jobs] == [
+        ("annotations_import", "done", {"format": "coco", "mode": "replace"})
+    ]
+    assert jobs[0]["result"]["labels_imported"] == 1 and jobs[0]["finished"]
+    events = client.get("/api/activity/history?project=1&type=import").json()["items"]
+    assert [e["kind"] for e in events] == ["annotations_import"]
+
+
 def test_annotations_task_mismatch_offers_choices(tmp_path):
     client, _ = setup_project(tmp_path, task="classification")
     files = [("files", ("instances.json", coco(["0.png"], task_segmentation=True).encode()))]
