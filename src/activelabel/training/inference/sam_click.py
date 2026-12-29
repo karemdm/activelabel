@@ -639,6 +639,9 @@ def encode_images(
 
     Raises:
         CodedError: ``sam_image_unreadable`` when an image cannot be read.
+        Cancelled: the encoder was stopped while it worked, because the annotator closed
+            (``POST /api/sam/close``, a reload or leaving the screen): nothing failed, so the job ends
+            canceled (#3523).
     """
     manifest = Manifest(project_dir)
     records = manifest.load()
@@ -649,7 +652,15 @@ def encode_images(
         target = cache_path(workspace, model, project.id, image_id)
         if image_id in records and not target.is_file():
             path = manifest.file_path(records[image_id]).resolve()
-            answer = encoder.request("encode", path=str(path), out=str(target))
+            stops = encoder.stops
+            try:
+                answer = encoder.request("encode", path=str(path), out=str(target))
+            except CodedError as exc:
+                if (
+                    exc.code == "sam_unavailable" and encoder.stops > stops + 1
+                ):  # stopped from outside (+1: its own)
+                    raise Cancelled from exc
+                raise
             if answer.get("error"):
                 raise CodedError("sam_image_unreadable", "An image could not be read.", image=image_id)
         state.update(done=done + 1)
