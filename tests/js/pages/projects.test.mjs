@@ -13,7 +13,7 @@ const { initProjects, loadCover, modelLine, neighbourOf, nextStep, progressOf, p
 const { SORT_KEY, VIEW_KEY } = await import('../../../src/activelabel/web/static/js/pages/projects_query.js');
 
 setMessages({
-  'projects.empty_title': 'No projects yet', 'task.detection': 'Detection', 'project.images': 'Images', 'projects.classes': 'Classes', 'projects.targets': 'Targets',
+  'projects.empty_title': 'No projects yet', 'status.images_none': 'No images yet', 'task.detection': 'Detection', 'project.images': 'Images', 'projects.classes': 'Classes', 'projects.targets': 'Targets',
   'projects.model': 'Current model', 'projects.next': 'Next: {step}', 'projects.steps_done': '{n} of {total} steps done',
   'step.images': 'Images', 'step.annotations': 'Annotations', 'step.curation': 'Curation', 'step.datasets': 'Data split',
   'step.training': 'Training', 'step.models': 'Models', 'tr.metric.map50': 'mAP50', 'task.classification': 'Classification',
@@ -112,6 +112,9 @@ test('#862: each card links to its project and shows its numbers without repeati
   assert.equal(cards[0].querySelector('.pc-next').getAttribute('href'), '/projects/1#curation');
   assert.equal(cards[0].querySelector('.pc-next').textContent, 'Next: Curation');
   assert.equal(cards[1].querySelector('.pc-next').getAttribute('href'), '/projects/2#images');
+  /* #3461: a project with no images says so on its cover instead of three blank tiles */
+  assert.equal(cards[1].querySelectorAll('.pc-media').length, 0);
+  assert.equal(cards[1].querySelector('.pc-cover-empty').textContent, 'No images yet');
   /* no card makes a new project: the header's menu does (#1385) */
   assert.equal(root.querySelector('.pc-new'), null);
   assert.equal(projectCard({ id: 3, name: 'x', task: 'detection', capabilities: CAPABILITIES.detection, description: 'About' }).querySelector('.project-desc').textContent, 'About');
@@ -278,7 +281,7 @@ test('#1600/#2583: List reads nothing per project; Blocks reads the cover only; 
   assert.deepEqual(list.reads(), []);
   window.localStorage.setItem(VIEW_KEY, 'grid');
   const blocks = await renderCounting(SAMPLE);
-  assert.equal(blocks.reads().length, 3);   // the cover, once per card, not twice
+  assert.equal(blocks.reads().length, 2);   // the cover, once per card with images (the empty project has none, #3461), not twice
   assert.ok(blocks.reads().every((c) => c.endsWith('/images')));
   const before = blocks.calls.length;
   const real = globalThis.fetch;
