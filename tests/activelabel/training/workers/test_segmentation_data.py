@@ -119,6 +119,14 @@ def test_the_training_loader_never_ends_with_one_image(data):
     assert len(data.make_loader(items, None, False, ["a"], 64, "stretch", 4, 0, gen)) == 2
 
 
+def test_the_loader_processes_last_the_whole_training(data):
+    """#3501: new loader processes at every epoch cost seconds on Windows; without processes there is none."""
+    items = [{"path": "x.png", "regions": []}] * 5
+    gen = data.torch.Generator()
+    assert data.make_loader(items, None, True, ["a"], 64, "stretch", 4, 2, gen).persistent_workers
+    assert not data.make_loader(items, None, True, ["a"], 64, "stretch", 4, 0, gen).persistent_workers
+
+
 def test_rasterize_leaves_a_hole_to_the_object_below(data):
     big = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]
     objs = [

@@ -240,7 +240,7 @@ def make_loader(
         shuffle: shuffle with ``generator`` (the training part).
         stats: ``(means, stds)`` of the targets (:func:`target_stats`).
         batch_size: images per batch.
-        workers: loader processes (0 loads in the main process).
+        workers: loader processes, kept for the whole training (0 loads in the main process).
         generator: the seeded random generator used when shuffling.
 
     Returns:
@@ -251,6 +251,7 @@ def make_loader(
         batch_size=batch_size,
         shuffle=shuffle,
         num_workers=workers,
+        persistent_workers=workers > 0,  # new processes at every epoch cost seconds on Windows
         worker_init_fn=options.seed_worker,
         generator=generator if shuffle else None,
         drop_last=sampling_weights.drop_last_batch(len(items), batch_size, shuffle),

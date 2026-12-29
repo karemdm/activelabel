@@ -85,6 +85,14 @@ def test_the_training_loader_never_ends_with_one_image(d):
     assert len(d.make_loader(items, False, "detection", 0, [], 64, "stretch", 4, 0, gen)) == 2
 
 
+def test_the_loader_processes_last_the_whole_training(d):
+    """#3501: new loader processes at every epoch cost seconds on Windows; without processes there is none."""
+    items = [{"path": "x.png", "boxes": [], "labels": []}] * 5
+    gen = d.torch.Generator()
+    assert d.make_loader(items, True, "detection", 0, [], 64, "stretch", 4, 2, gen).persistent_workers
+    assert not d.make_loader(items, True, "detection", 0, [], 64, "stretch", 4, 0, gen).persistent_workers
+
+
 def test_polygon_mask_takes_the_holes_out(d):
     assert (
         d.polygon_mask([[[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]], 10, 10).sum()
