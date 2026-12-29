@@ -151,6 +151,7 @@ select { max-width: 100%; min-height: var(--control-h); font: inherit; font-size
 .picker-option:hover { background: var(--bg-hover); }
 .picker-option.is-active { outline: 2px solid var(--accent); outline-offset: -2px; }
 .picker-option.is-current { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); }
+.picker-create .picker-name, .picker-create .picker-key { color: var(--accent); font-weight: 600; }   /* the row that makes the class typed (#3551) */
 .picker-key { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--text-secondary); text-align: center; }
 .picker-chip { width: 10px; height: 10px; border-radius: 2px; background: var(--c); box-shadow: inset 0 0 0 1px var(--class-ring); }
 .picker-chip.is-dashed { border-radius: 50%; }   /* the color repeats from the 13th class: a round chip instead of a faint dashed edge (#2082) */

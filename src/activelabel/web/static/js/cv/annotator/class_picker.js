@@ -1,5 +1,5 @@
 // @ts-check
-/* The class picker of the annotator (#1417): a search box on top, the classes used last (when the project has more than
+/* The class picker of the annotator (#1417): a search box on top (it also makes a class that does not exist yet, #3551), the classes used last (when the project has more than
  * nine) and the list of classes, each row with its number key 1 to 9, its color chip, its name and its count. Typing
  * filters by name (accents and case ignored, names that start with the text first); the arrows move through the
  * matches, Enter picks, Esc clears the text and, with nothing typed, calls `onEscape`. The list is a `listbox` driven
@@ -70,11 +70,13 @@ export function filterClasses(classes, query) {
  * @param {boolean} [o.dark] Colors for a dark ground.
  * @param {(name: string, how: 'click'|'key'|'number'|'recent') => void} o.onPick Called with the class chosen and how.
  * @param {() => void} [o.onEscape] Called when Esc is pressed with nothing typed.
+ * @param {(name: string) => void} [o.onCreate] Called with a name that is no class yet, from the row "Create class" or Enter when nothing
+ *   matches (#3551); without it a project without classes has no way to get its first one from here.
  * @returns {{
  *   element: HTMLElement,
  *   focusSearch: () => void,
  *   clearSearch: () => void,
- *   setClasses: (names: string[]) => void,
+ *   setClasses: (names: string[], colors?: Record<string, string>) => void,
  *   setCounts: (counts: Record<string, number>) => void,
  *   setRecent: (names: string[]) => void,
  *   setCurrent: (name: string|null) => void,
@@ -92,7 +94,7 @@ export function createClassPicker(o) {
   const uid = `picker-${counter}`;
   const s = {
     uid, classes: [...o.classes], counts: o.counts || {}, recent: o.recent || [], current: o.current ?? null,
-    colors: o.colors || {}, dark: Boolean(o.dark), onPick: o.onPick, onEscape: o.onEscape, query: '', shown: /** @type {string[]} */ ([]),
+    colors: o.colors || {}, dark: Boolean(o.dark), onPick: o.onPick, onEscape: o.onEscape, onCreate: o.onCreate, query: '', shown: /** @type {string[]} */ ([]),
     active: /** @type {string|null} */ (null),
     input: el('input', {
       type: 'search', class: 'picker-input', role: 'combobox', 'aria-expanded': 'true', 'aria-controls': `${uid}-list`,
@@ -102,7 +104,7 @@ export function createClassPicker(o) {
     recentList: el('ul', { class: 'picker-recent-list', 'aria-label': t('picker.recent') }),
     recentBox: el('div', { class: 'picker-recent', hidden: true }),
     list: el('ul', { class: 'picker-list', role: 'listbox', id: `${uid}-list`, 'aria-label': t('picker.label') }),
-    empty: el('p', { class: 'picker-empty muted', hidden: true }, t('picker.none')),
+    empty: el('p', { class: 'picker-empty muted', hidden: true }),
     element: el('div', { class: 'picker' }),
   };
   s.recentBox.append(el('p', { class: 'picker-section', 'aria-hidden': 'true' }, t('item_picker.recent')), s.recentList);
@@ -116,7 +118,7 @@ export function createClassPicker(o) {
     element: s.element,
     focusSearch: () => s.input.focus(),
     clearSearch: () => clear(s),
-    setClasses: (names) => { s.classes = [...names]; render(s); },
+    setClasses: (names, colors) => { s.classes = [...names]; if (colors) s.colors = colors; render(s); },
     setCounts: (counts) => { s.counts = counts; render(s); },
     setRecent: (names) => { s.recent = names; render(s); },
     setCurrent: (name) => { s.current = name; render(s); },
@@ -193,6 +195,38 @@ function option(s, name) {
 }
 
 /**
+ * What was typed when it can become a new class: some text that is no class yet (accents and case ignored), and a way to create it.
+ * @param {*} s The state of the picker.
+ * @returns {string} The name to create, '' when there is none.
+ */
+function newName(s) {
+  const name = s.query.trim();
+  return s.onCreate && name && !s.classes.some((c) => fold(c) === fold(name)) ? name : '';
+}
+
+/**
+ * The row that creates the class typed (#3551).
+ * @param {string} name The name to create.
+ * @returns {HTMLElement} The row.
+ */
+function createRow(name) {
+  return el('li', { class: 'picker-option picker-create', role: 'option', 'aria-selected': 'false', 'data-create': name, title: t('picker.create', { name }) },
+    el('kbd', { class: 'picker-key', 'aria-hidden': 'true' }, '+'), el('span'),
+    el('span', { class: 'picker-name', translate: 'no' }, t('picker.create', { name })), el('span'));
+}
+
+/**
+ * Asks the page to create the class typed and clears the search.
+ * @param {*} s The state of the picker.
+ * @param {string} name The new class.
+ */
+function create(s, name) {
+  clear(s);
+  s.input.blur();
+  s.onCreate(name);
+}
+
+/**
  * Draws the recent row, the list, the empty message and the sentence for screen readers.
  * @param {*} s The state of the picker.
  */
@@ -205,8 +239,10 @@ function render(s) {
       el('kbd', { class: 'picker-key', 'aria-hidden': 'true' }, `⇧${i + 1}`), el('span', { class: `picker-chip${dashed ? ' is-dashed' : ''}`, style: `--c: ${color}`, 'aria-hidden': 'true' }), name));
   }));
   s.recentBox.hidden = recent.length === 0; // only once a class was used: no empty band before that (#3495), as in Continuous Learning
-  fill(s.list, ...s.shown.map((name) => option(s, name)));
-  s.empty.hidden = s.shown.length > 0;
+  const creating = newName(s);
+  fill(s.list, ...s.shown.map((name) => option(s, name)), creating ? createRow(creating) : null);
+  s.empty.textContent = s.onCreate && !s.classes.length ? t('picker.none_first') : t('picker.none');   // no class at all: say how to make the first (#3551)
+  s.empty.hidden = s.shown.length > 0 || creating !== '';
   s.status.textContent = s.query ? tn('picker.matches', s.shown.length) : '';
   const at = s.active === null ? -1 : s.shown.indexOf(s.active);
   if (at >= 0) s.input.setAttribute('aria-activedescendant', `${s.uid}-${s.classes.indexOf(s.active)}`);
@@ -235,6 +271,7 @@ function onKey(s, e) {
     e.preventDefault();
     const name = s.active ?? s.shown[0];
     if (name !== undefined) pick(s, name, 'key');
+    else if (newName(s)) create(s, newName(s));   // nothing matches: Enter makes the class (#3551)
   } else if (e.key === 'Escape') {
     e.preventDefault();
     if (s.query) clear(s);
@@ -249,6 +286,8 @@ function onKey(s, e) {
  */
 function onClick(s, e) {
   const row = e.target instanceof Element ? e.target.closest('.picker-option') : null;
+  const made = row?.getAttribute('data-create');
+  if (made) { create(s, made); return; }
   const name = row?.getAttribute('data-name');
   if (name) pick(s, name, 'click');
 }
