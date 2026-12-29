@@ -1,13 +1,18 @@
 // @ts-check
 /* The names over the boxes, kept legible as in Continuous Learning (#3360): a name never runs out of the image (one near
  * the right edge is anchored to the right edge of its box instead: `is-flip`), and on a crowded image the names that would
- * cover another name fold into a small colour tick (`is-tick`). The name of the box under the pointer is shown whole by the
- * stylesheet, and the one of the selected box never folds. */
+ * cover another name fold into a small colour tick (`is-tick`); a tick that would sit on a name that is shown is left out
+ * (`is-covered`: the box has its outline anyway), so no empty square is drawn over a name (#3546). The name of the box
+ * under the pointer is shown whole by the stylesheet, and the one of the selected box never folds. */
 
 /** The class of a name that is anchored to the right edge of its box. */
 export const FLIP = 'is-flip';
 /** The class of a name folded into a tick. */
 export const TICK = 'is-tick';
+/** The class of a tick that sits on a name that is shown: it is not drawn. */
+export const COVERED = 'is-covered';
+/** The side of a tick with its outline, in px (the stylesheet's `.shape-tag.is-tick`: 6 px and a 1 px outline). */
+const TICK_SIDE = 8;
 
 /**
  * Tells whether two rectangles on screen cover each other.
@@ -42,12 +47,24 @@ function keepInside(tags, right) {
 }
 
 /**
- * Folds into a tick every name that would cover a name already shown. The name of the selected box is placed first and
- * never folds when it is the only one selected; the others keep the order they are drawn in (the largest box first).
+ * Where the tick of a folded name is: at the corner its name started from (the left, or the right when flipped).
+ * @param {DOMRect} name The rectangle of the name before it folded.
+ * @param {boolean} flipped Whether the name is anchored to the right edge of its box.
+ * @returns {{left: number, right: number, top: number, bottom: number}} The rectangle of the tick.
+ */
+function tickRect(name, flipped) {
+  const left = flipped ? name.right - TICK_SIDE : name.left;
+  return { left, right: left + TICK_SIDE, top: name.bottom - TICK_SIDE, bottom: name.bottom };
+}
+
+/**
+ * Folds into a tick every name that would cover a name already shown, and leaves out the ticks that would sit on a name
+ * that is shown. The name of the selected box is placed first and never folds when it is the only one selected; the
+ * others keep the order they are drawn in (the largest box first).
  * @param {HTMLElement[]} tags The names, in the order they are drawn.
  */
 function foldCrowded(tags) {
-  for (const tag of tags) tag.classList.remove(TICK);
+  for (const tag of tags) tag.classList.remove(TICK, COVERED);
   const rects = tags.map((tag) => tag.getBoundingClientRect());
   const selected = tags.map((tag) => tag.closest('.is-selected') !== null);
   const order = [...tags.keys()].sort((a, b) => Number(selected[b]) - Number(selected[a]));
@@ -55,6 +72,10 @@ function foldCrowded(tags) {
   for (const at of order) {
     if (!selected[at] && shown.some((rect) => overlaps(rect, rects[at]))) tags[at].classList.add(TICK);
     else shown.push(rects[at]);
+  }
+  for (const [at, tag] of tags.entries()) {
+    const tick = tickRect(rects[at], tag.classList.contains(FLIP));
+    if (tag.classList.contains(TICK) && shown.some((rect) => overlaps(rect, /** @type {DOMRect} */ (tick)))) tag.classList.add(COVERED);
   }
 }
 
@@ -66,7 +87,7 @@ function foldCrowded(tags) {
  */
 export function fitTags(layer, panel) {
   const tags = /** @type {HTMLElement[]} */ ([...layer.querySelectorAll('.shape-tag')]);
-  for (const tag of tags) tag.classList.remove(TICK);   // a folded name measures as a tick: unfold first, then measure
+  for (const tag of tags) tag.classList.remove(TICK, COVERED);   // a folded name measures as a tick: unfold first, then measure
   const shown = tags.filter((tag) => tag.offsetParent !== null);   // names hidden with L take no room
   const { right } = visibleEdges(layer, panel);
   if (shown.length === 0 || right <= 0) return;

@@ -63,3 +63,18 @@ test('#3360: a zoomed image cut by the panel keeps the names inside what is seen
   fitTags(layer, panel);
   assert.equal(nodes[0].classList.contains('is-flip'), true);
 });
+
+test('#3546: a tick that would sit on a name that is shown is left out; one clear of every name stays', () => {
+  const { layer, panel, nodes } = build([
+    { left: 10, right: 60, width: 50 },
+    { left: 30, right: 80, width: 50, top: 50 },   // folds (its name covers the first one) and its tick (30, 64-70) is clear of it
+  ]);
+  fitTags(layer, panel);
+  assert.deepEqual(nodes.map((n) => n.classList.contains('is-tick')), [false, true]);
+  assert.deepEqual(nodes.map((n) => n.classList.contains('is-covered')), [false, false]);
+  const crowded = build([{ left: 10, right: 60, width: 50, top: 40 }, { left: 30, right: 80, width: 50, top: 30 }]);   // its tick (30, 44-50) sits on the first name (40-60)
+  fitTags(crowded.layer, crowded.panel);
+  assert.deepEqual(crowded.nodes.map((n) => n.classList.contains('is-covered')), [false, true]);
+  fitTags(crowded.layer, crowded.panel);
+  assert.equal(crowded.nodes[1].classList.contains('is-covered'), true, 'the same result when laid out again');
+});
