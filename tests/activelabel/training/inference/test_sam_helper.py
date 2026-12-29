@@ -49,6 +49,22 @@ def test_warm_loads_the_worker_in_the_background(tmp_path):
         helper.stop()
 
 
+def test_a_wait_ends_with_the_load(tmp_path):
+    helper = make(tmp_path, {"model": "sam2.1-tiny", "weights": "", "device": "cpu", "fake": True})
+    try:
+        helper.warm()
+        assert helper.loading, "#3496: the load is known to run"
+        assert helper.wait_loaded(60) and not helper.loading
+    finally:
+        helper.stop()
+
+
+def test_a_wait_without_a_load_answers_at_once(tmp_path):
+    helper = make(tmp_path, {"model": "sam2.1-tiny", "weights": "", "device": "cpu", "fake": True})
+    started = time.monotonic()
+    assert not helper.wait_loaded(5) and time.monotonic() - started < 1
+
+
 def _start_then_stopped(helper, real_start):
     """Start the helper, then stop it as the annotator closing while the network loads."""
     real_start()

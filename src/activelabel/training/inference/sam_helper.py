@@ -37,6 +37,7 @@ from activelabel.training.environment.shell import remove_tree
 LOG = logging.getLogger(__name__)
 #: A helper with no request for this long is stopped (the annotator was left without closing).
 IDLE_SECONDS = 600.0
+WAIT_STEP = 0.2  # how often a wait for a load looks at the worker, in seconds
 #: Longest wait for the network to load.
 LOAD_SECONDS = 300.0
 #: Longest wait for one answer (an encode on a slow CPU included).
@@ -97,6 +98,7 @@ class SamHelper:
         self.count = 0
         self.stops = 0  # how many times the worker was stopped (a load in the background checks it)
         self.loaded = False  # the network is loaded and the worker answers
+        self.loading = False  # a load runs in the background (:meth:`warm`)
 
     def alive(self) -> bool:
         """Whether the worker process runs.
@@ -156,21 +158,39 @@ class SamHelper:
 
         A load that fails is only logged: the next request starts the worker again and reports why.
         """
-        if not self.alive():
+        if not self.alive() and not self.loading:
+            self.loading = True
             threading.Thread(target=self._load, daemon=True).start()
+
+    def wait_loaded(self, seconds: float) -> bool:
+        """Wait until a load in the background ends, at most some seconds (one long request, #3496).
+
+        Args:
+            seconds: the longest wait.
+
+        Returns:
+            True when the worker runs with its network loaded.
+        """
+        deadline = time.monotonic() + seconds
+        while self.loading and not self.ready() and time.monotonic() < deadline:
+            time.sleep(WAIT_STEP)
+        return self.ready()
 
     def _load(self) -> None:
         """Start the worker if it is not running (the thread of :meth:`warm`); a stop asked meanwhile wins."""
         stops = self.stops
-        with self.lock:
-            if self.alive():
-                return
-            try:
-                self.start()
-            except CodedError as exc:
-                LOG.info("sam_click: the decoder did not load in advance: %s", exc)
-            if self.stops != stops:  # the annotator closed while it loaded: no worker is left behind
-                self.stop()
+        try:
+            with self.lock:
+                if self.alive():
+                    return
+                try:
+                    self.start()
+                except CodedError as exc:
+                    LOG.info("sam_click: the decoder did not load in advance: %s", exc)
+                if self.stops != stops:  # the annotator closed while it loaded: no worker is left behind
+                    self.stop()
+        finally:
+            self.loading = False
 
     def _next_event(self, seconds: float) -> dict[str, Any]:
         """The next JSON line of the worker (other output goes to the log).

@@ -25,8 +25,11 @@ import { listenWhileConnected } from './window_listeners.js';
 export const POLL_MS = 1500;
 /** How many images after the one on screen are prepared ahead. */
 export const AHEAD = 2;
-/** How many times the load of the decoder is asked about before the button stops saying it loads (2 min). */
-export const WARM_TRIES = 80;
+/** How many times the load of the decoder is asked about before the button stops saying it loads. */
+export const WARM_TRIES = 12;
+/** How long one question about the load may wait on the server for it to end, in seconds (#3496: a few long
+ * requests instead of one every POLL_MS). */
+export const WARM_WAIT_S = 20;
 /** The default simplification of the outlines, as a share of their perimeter (as the server's). */
 export const SIMPLIFY = 0.004;
 
@@ -45,6 +48,7 @@ export const SIMPLIFY = 0.004;
  * @property {boolean|null} loaded Whether a click is answered without a network to load (null: not known; #3411).
  * @property {number} warmTimer The next question about the load of the decoder.
  * @property {number} warmTries How many times the load was asked about.
+ * @property {boolean} warming A question about the load is under way or follows (prepare does not poll for it, #3496).
  * @property {number} asked The number of the last decode (older answers are dropped).
  * @property {number[][]} points The points, `[x, y, 1|0]`.
  * @property {number[]|null} box The box.
@@ -210,7 +214,7 @@ function settle(s, image) {
     render(s);
     if (asking) return;
     if (s.points.length || s.box) decode(s);   // a prompt given while it was prepared
-    else if (s.loaded === false) s.timer = Number(setTimeout(() => prepare(s, false), POLL_MS));   // until the decoder is loaded (#3411)
+    else if (s.loaded === false && !s.warming) s.timer = Number(setTimeout(() => prepare(s, false), POLL_MS));   // until the decoder is loaded (#3411); a warm question says it (#3496)
     return;
   }
   const status = s.job?.status;
@@ -239,19 +243,26 @@ function setLoaded(s, loaded) {
  */
 async function warmUp(s) {
   clearTimeout(s.warmTimer);
+  s.warming = false;
   if (!s.o.api.warm || s.loaded) return;
+  s.warming = true;
+  const asked = Date.now();
   let answer;
   try {
-    answer = await s.o.api.warm();
+    answer = await s.o.api.warm(WARM_WAIT_S);
   } catch {
+    s.warming = false;
     return;   // the first click loads it and says why it could not
   }
+  s.warming = false;
   if (s.loaded) return;   // a decode answered meanwhile
   if (answer.loaded) { setLoaded(s, true); render(s); return; }
   if (!answer.loading || ++s.warmTries >= WARM_TRIES) { s.loaded = null; s.o.loading?.(false); render(s); return; }   // not known: no weights, or a load that does not end
   setLoaded(s, false);
   render(s);
-  s.warmTimer = Number(setTimeout(() => warmUp(s), POLL_MS));
+  s.warming = true;
+  const waited = Date.now() - asked >= POLL_MS;   // the server waited for the load: ask again at once
+  s.warmTimer = Number(setTimeout(() => warmUp(s), waited ? 0 : POLL_MS));
 }
 
 /**
@@ -478,7 +489,7 @@ function listen(s) {
  */
 export function createSamTool(o) {
   /** @type {SamState} */
-  const s = { o, on: false, phase: 'idle', message: '', ready: new Set(), consented: false, asking: false, job: null, timer: 0, loaded: null, warmTimer: 0, warmTries: 0, asked: 0, points: [], box: null, gesture: null, candidates: [], chosen: 0, simplify: SIMPLIFY, refine: null, ui: {} };
+  const s = { o, on: false, phase: 'idle', message: '', ready: new Set(), consented: false, asking: false, job: null, timer: 0, loaded: null, warmTimer: 0, warmTries: 0, warming: false, asked: 0, points: [], box: null, gesture: null, candidates: [], chosen: 0, simplify: SIMPLIFY, refine: null, ui: {} };
   s.ui = panel(s);
   listen(s);
   warmUp(s);

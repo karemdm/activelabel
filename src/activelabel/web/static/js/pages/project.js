@@ -6,6 +6,7 @@ import { createActivities } from './project_jobs.js';
 import { followHash } from './project_hash.js';
 import { pendingNotice, readPending } from '../cv/annotations/pending_notice.js';
 import { openLightbox } from '../cv/images/lightbox.js';
+import { samApi } from '../cv/annotator/shapes/sam_api.js';
 import { scopeInfo } from '../cv/map/cluster_scope.js';
 import { issueName, taskBadge } from '../cv/common/names.js';
 import { segModeOf } from '../cv/common/seg_mode.js';
@@ -274,6 +275,19 @@ function showEdited(view) {
   view.showTab('annotations', true);
   setTimeout(() => view.ctx.panels.annotations.reveal(session ? session.id : null), 80);
 }
+/** The views whose project already asked click-to-segment to load. */
+const samWarmed = new WeakSet();
+/**
+ * A segmentation project starts loading click-to-segment once, as it opens, when its weights are on disk: the first
+ * click with S in the annotator then does not wait for the network to load (#3496). Nothing is downloaded here.
+ * @param {ProjectView} view
+ */
+function warmSam(view) {
+  const p = view.ctx.project;
+  if (p?.task !== 'segmentation' || samWarmed.has(view)) return;
+  samWarmed.add(view);
+  samApi(p.id).warm().catch(() => {});   // the annotator asks again and says why it could not
+}
 /**
  * @param {ProjectView} view
  * @returns {Promise<boolean>} True when the project was read and drawn, false when it could not be read.
@@ -292,6 +306,7 @@ async function refreshProject(view) {
   view.loadingLine.remove();
   syncPageTitle(view.ctx);
   rememberProject(view.ctx.project.id);
+  warmSam(view);
   await links;
   await map;
   view.ctx.pendingAnnotations = await readPending(view.projectId);
