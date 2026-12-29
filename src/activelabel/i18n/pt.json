@@ -450,6 +450,8 @@
   "images.folders_use": "Usar o nome da pasta como classe",
   "images.folders_skip": "Agora não",
   "images.folders_existing": "Classes sem a marca \"nova\" já existem no projeto e são reaproveitadas (maiúsculas e minúsculas não contam).",
+  "images.folders_matched": "Imagens em pastas de classe",
+  "images.folders_unlabeled": "Imagens fora de uma pasta de classe",
   "images.folders_split": "Pastas que nomeiam uma divisão foram deixadas de fora (não são classes): {names}. A divisão em treino, validação e teste é feita na etapa Divisão dos dados.",
   "images.folders_labelled_one": "{n} imagem recebeu a classe",
   "images.folders_labelled_other": "{n} imagens receberam a classe",

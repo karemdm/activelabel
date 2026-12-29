@@ -15,7 +15,7 @@ setMessages({
   'images.folders_existing': 'Existing classes are reused', 'images.folders_split': 'Left out: {names}',
   'images.folders_labelled_one': '{n} image got its class', 'images.folders_labelled_other': '{n} images got their class',
   'images.folders_new_classes_one': '{n} new class', 'images.folders_new_classes_other': '{n} new classes',
-  'ann.new': 'new',
+  'ann.new': 'new', 'images.folders_matched': 'Images in class folders', 'images.folders_unlabeled': 'Images outside a class folder',
 }, 'en');
 
 const report = {
@@ -68,6 +68,7 @@ test('the card previews the classes, marks the new ones and says what was left o
   assert.equal(card.querySelectorAll('.chip.is-new').length, 1);
   assert.match(card.textContent, /Existing classes are reused/);
   assert.match(card.textContent, /Left out: train, val/);
+  assert.deepEqual([...card.querySelectorAll('.facts dt')].map((d) => d.textContent).slice(1), ['Images in class folders', 'Images outside a class folder']);   // #3462: there is no file here
   assert.ok(card.querySelector('#class-folders-use') && card.querySelector('#class-folders-skip'));
 });
 
