@@ -125,6 +125,20 @@ test('with a run but no map the diversity is off for the methods that need the m
   made.node.remove();
 });
 
+test('#3688: the rounds have the shared pager and another page reads its rounds from the server', async () => {
+  const made = block();
+  const page = (from, n) => Array.from({ length: n }, (_, i) => ({ number: from - i, created: '2026-01-01T00:00:00+00:00', size: 2, annotated: 1, after: null, strategy: 'entropy', diversity: 'none' }));
+  const asked = await withApi({ '/active-learning': { ...OVERVIEW, rounds: page(60, 50), rounds_total: 60 }, 'rounds_offset=50': { ...OVERVIEW, rounds: page(10, 10), rounds_total: 60 } }, async () => {
+    await made.load();
+    assert.equal(made.node.querySelector('#al-rounds-h').closest('section').querySelector('.pager-range').textContent, '1–50 of 60');
+    [...made.node.querySelectorAll('#al-rounds-h ~ .pager .pager-pages button')].find((b) => b.textContent === '2').click();
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(made.node.querySelector('#al-rounds-h ~ .pager .pager-range').textContent, '51–60 of 60');
+  });
+  assert.ok(asked.some(([, url]) => url.endsWith('/active-learning?rounds_offset=50')));
+  made.node.remove();
+});
+
 test('a count out of range keeps the button off and says why', async () => {
   const made = block();
   await withApi({ '/active-learning': OVERVIEW }, async () => {

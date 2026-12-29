@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 from pydantic import Field
 
 from activelabel.active_learning import diversity, rounds, suggest, uncertainty
@@ -17,6 +17,8 @@ from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState
 
 router = APIRouter(prefix="/api")
+ROUNDS_SHOWN = 50  # rounds returned by default, newest first
+MAX_ROUNDS = 500  # the most rounds one call returns
 
 
 class SuggestBody(Body):
@@ -69,11 +71,18 @@ def _run_kinds(runs: list[dict[str, Any]]) -> dict[int, str]:
 
 
 @router.get("/projects/{project_id}/active-learning")
-def overview(project_id: int, state: AppState = STATE) -> dict[str, Any]:
-    """What the next round can use, and the rounds so far.
+def overview(
+    project_id: int,
+    rounds_limit: int = Query(ROUNDS_SHOWN, ge=1, le=MAX_ROUNDS),
+    rounds_offset: int = Query(0, ge=0),
+    state: AppState = STATE,
+) -> dict[str, Any]:
+    """What the next round can use, and a page of the rounds so far.
 
     Args:
         project_id: Id of the project.
+        rounds_limit: The most rounds returned (#3688), newest first.
+        rounds_offset: How many of the newest rounds to skip.
         state: The shared state of the application.
 
     Returns:
@@ -81,14 +90,16 @@ def overview(project_id: int, state: AppState = STATE) -> dict[str, Any]:
         confidences, newest first), ``embeddings`` (whether the similarity map has embeddings), ``clusters``
         (whether it has clusters, which ``typical`` needs), ``methods`` (the diversity methods),
         ``default_count``, ``max_count``, ``review`` (images waiting for review) and
-        ``rounds`` (newest first, see :func:`activelabel.active_learning.rounds.progress`; each with
-        ``lower_is_better`` of its metric).
+        ``rounds`` (the page asked for, newest first, see :func:`activelabel.active_learning.rounds.progress`;
+        each with ``lower_is_better`` of its metric) and ``rounds_total`` (every round).
     """
     state.project(project_id)  # 404 for an unknown project
     project_dir = state.store.dir(project_id)
     todo, done = suggest.pool(project_dir)
     models = ModelStore(project_dir).list()
     shown = rounds.progress(rounds.RoundStore(project_dir).list(), done, models)
+    total = len(shown)
+    shown = shown[rounds_offset : rounds_offset + rounds_limit]
     for entry in shown:
         entry["lower_is_better"] = lower_is_better(str(entry.get("metric") or ""))
     return {
@@ -102,6 +113,7 @@ def overview(project_id: int, state: AppState = STATE) -> dict[str, Any]:
         "max_count": suggest.MAX_COUNT,
         "review": len(suggest.review_order(project_dir)),
         "rounds": shown,
+        "rounds_total": total,
     }
 
 

@@ -12,9 +12,13 @@ import { fiftyoneError, fiftyoneMissing, sayFiftyoneMissing } from '../../shell/
 import { fmtMetric, nf2, num, t, tn, tr } from '../../shell/i18n.js';
 import { menuButton } from '../../shell/dialogs.js';
 import { dropTab, reserveTab } from '../../shell/newtab.js';
+import { pager } from '../../shell/pager.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { emptyState } from '../../shell/widgets.js';
 import { can } from '../../shell/capabilities.js';
+
+/** The rounds a page of the table shows (the server's default, #3688). */
+const ROUNDS_PAGE = 50;
 
 /** The text of a run in the list: its number, model and task.
  *  @param {{number: number, model: number, model_label: string, task_name: string}} r A run with confidences.
@@ -89,6 +93,7 @@ export function choiceText(entry) {
  * @property {{run: number|null, strategy: string, diversity: string, count: string, emptyShare: number,
  *   touched?: boolean, diversityTouched?: boolean}} form The choices of the form.
  * @property {*} roundSort How the table of rounds is sorted; null for the default.
+ * @property {number} roundPage The page of the rounds shown (0-based, #3688).
  */
 
 /**
@@ -100,7 +105,7 @@ export function choiceText(entry) {
 export function nextImagesBlock(page, ways) {
   /** @type {NextImagesState} */
   const block = {
-    page, ways, roundSort: null,
+    page, ways, roundSort: null, roundPage: 0,
     ctx: page.ctx,
     projectId: page.projectId,
     jobStarted: page.jobStarted,
@@ -130,7 +135,9 @@ function canFiftyone(block) {
 /** @param {NextImagesState} block */
 async function load(block) {
   try {
-    block.data = await api('GET', `/projects/${block.projectId}/active-learning`);
+    block.data = await api('GET', `/projects/${block.projectId}/active-learning${block.roundPage ? `?rounds_offset=${block.roundPage * ROUNDS_PAGE}` : ''}`);
+    const last = Math.max(0, Math.ceil((block.data.rounds_total || 0) / ROUNDS_PAGE) - 1);
+    if (block.roundPage > last) { block.roundPage = last; await load(block); return; }   // the rounds of the page are gone
   } catch (err) {
     if (err.status !== 404) toastError(err);
     return;
@@ -458,7 +465,8 @@ function roundsNode(block) {
   return el('section', { class: 'pre-section card', 'aria-labelledby': 'al-rounds-h' },
     el('h3', { id: 'al-rounds-h' }, t('al.rounds_title')),
     el('p', { class: 'muted' }, t('al.rounds_intro')),
-    roundsTable(block, list));
+    roundsTable(block, list),
+    pager({ page: block.roundPage, size: ROUNDS_PAGE, total: block.data.rounds_total ?? list.length, onGo: (p) => { block.roundPage = p; load(block); } }));
 }
 /** @param {NextImagesState} block */
 function draw(block) {
