@@ -299,23 +299,40 @@
 .hist-axis { display: flex; justify-content: space-between; font-size: var(--text-xs); color: var(--text-secondary); border-top: 1px solid var(--border-default); margin-top: 2px; padding-top: 2px; }
 .hist-legend { grid-column: 1 / -1; margin: 0; font-size: var(--text-sm); }
 .issue-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; min-height: var(--control-h-sm); margin: var(--space-2) 0; }   /* its row is there while the summary loads (#2318) */
-/* the checks as cards, as in the Continuous Learning (#3319): the count, the name and its share of the images; before the analysis each shows its name and what it looks for */
-.issue-chips:has(.cur-check) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); margin: var(--space-3) 0; }   /* the six checks close their rows: 3 + 3 on a laptop, all six in one row when the page is wide (never 5 + 1, #3626) */
-@media (min-width: 1440px) { .issue-chips:has(.cur-check) { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
-@media (max-width: 599px) { .issue-chips:has(.cur-check) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.issue-chips .cur-check { display: grid; grid-template-areas: "count" "name" "find" "bar"; justify-items: start; align-content: start; gap: var(--space-1); min-height: 0; padding: var(--space-3); border-radius: var(--radius-md); font-size: var(--text-sm); text-align: start; color: var(--text-primary); }
-.issue-chips .cur-check .count { grid-area: count; padding: 0; border: 0; background: none; font-size: var(--text-xl); font-weight: var(--weight-semibold); line-height: 1.1; font-variant-numeric: tabular-nums; color: inherit; }
-.issue-chips .cur-check-name { grid-area: name; font-weight: var(--weight-medium); }
-.issue-chips .cur-check.is-empty:not(.active) { color: var(--text-secondary); }
-.issue-chips .cur-check-find { grid-area: find; font-size: var(--text-xs); color: var(--text-secondary); }   /* the whole text: a cut description hid what the check looks for (#3539) */
-.issue-chips .cur-check.active .cur-check-find { color: inherit; opacity: 0.85; }
-.cur-check-bar { grid-area: bar; justify-self: stretch; display: block; block-size: 4px; border-radius: var(--radius-full); background: var(--bg-sunken); overflow: hidden; }
-.cur-check-bar > span { display: block; block-size: 100%; background: var(--accent); }
-.cur-check-bar.is-unknown { visibility: hidden; }
-.issue-chips .cur-check.active .cur-check-name { color: inherit; }
-.issue-chips .cur-check.active .cur-check-bar { background: color-mix(in srgb, var(--bg-surface) 30%, transparent); }
-.issue-chips .cur-check.active .cur-check-bar > span { background: var(--bg-surface); }
-.issue-chips .cur-check.is-pending:disabled { color: var(--text-primary); background: var(--bg-surface); border-style: dashed; cursor: default; }
+/* the checks as the tiles of the Continuous Learning (#3650): low and of one height, an icon, the count, the name and
+   one short line; the whole description and the limits are in the panel of the chosen check under them */
+.issue-chips:has(.cur-tile) { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: var(--space-3); margin: var(--space-3) 0; }
+.issue-chips:has(.cur-tile.is-pending) { grid-template-columns: repeat(3, minmax(0, 1fr)); }   /* the six checks before the analysis close their rows: 3 + 3, never 5 + 1 (#3626) */
+.cur-tile { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2) var(--space-3); align-items: center; padding: var(--space-3); text-align: start; font: inherit; background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: var(--radius-md); color: var(--text-primary); cursor: pointer; }
+.cur-tile:hover:not(:disabled) { border-color: var(--border-strong); }
+.cur-tile[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent); }   /* a soft tint, never an inverted block (#3650) */
+.cur-tile:disabled { cursor: default; }   /* a check that found nothing: it steps back, it is not greyed out */
+.cur-tile-icon { display: grid; place-items: center; inline-size: 2rem; block-size: 2rem; border-radius: var(--radius-sm); background: var(--bg-sunken); color: var(--text-secondary); }
+.cur-tile[data-tone="danger"] .cur-tile-icon { color: var(--danger-text); }
+.cur-tile[data-tone="warn"] .cur-tile-icon { color: var(--warning-text); }
+.cur-tile[data-tone="info"] .cur-tile-icon { color: var(--accent-text); }
+.cur-tile[data-tone="success"] .cur-tile-icon { color: var(--success-text); }
+.cur-tile-text { display: grid; min-inline-size: 0; line-height: 1.25; }
+.cur-tile-count { font-size: var(--text-lg); font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; }
+.cur-tile-count.is-pending { color: var(--text-secondary); }   /* the dash of a check not measured yet */
+.cur-tile-label { font-size: var(--text-sm); font-weight: var(--weight-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cur-tile-find { font-size: var(--text-xs); color: var(--text-secondary); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cur-tile.is-empty:not([aria-checked="true"]) .cur-tile-count, .cur-tile.is-empty:not([aria-checked="true"]) .cur-tile-label { color: var(--text-secondary); }   /* found nothing: steps back */
+.cur-tile.is-pending { background: transparent; border-style: dashed; border-color: var(--border-strong); }   /* not measured yet: unlike a check that found 0 */
+.cur-tile.is-pending .cur-tile-label { color: var(--text-secondary); }
+/* a wide window (and a phone): one row of chips, as the Continuous Learning */
+@media (min-width: 1440px), (max-width: 767px) {
+  .issue-chips:has(.cur-tile) { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  .cur-tile { display: inline-flex; gap: var(--space-2); padding: var(--space-1) var(--space-3) var(--space-1) var(--space-1); border-radius: var(--radius-full); }
+  .cur-tile-icon { inline-size: 1.5rem; block-size: 1.5rem; border-radius: 50%; }
+  .cur-tile-icon svg { inline-size: 14px; block-size: 14px; }
+  .cur-tile-text { display: flex; align-items: baseline; gap: var(--space-2); white-space: nowrap; }
+  .cur-tile-count { font-size: var(--text-md); }
+  .cur-tile-find { display: none; }
+}
+.cur-check-panel { display: grid; gap: var(--space-1); margin: 0 0 var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-surface); }
+.cur-check-panel p { margin: 0; }
+.cur-check-panel-limits { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); font-size: var(--text-sm); }
 .cur-groups { margin: var(--space-3) 0; padding: var(--space-3) var(--space-4); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-surface); }
 .cur-groups-head { display: flex; align-items: baseline; gap: var(--space-3); flex-wrap: wrap; margin-bottom: var(--space-2); }
 .cur-groups-head h3 { margin: 0; font-size: var(--text-md); }
@@ -340,7 +357,7 @@
 .sim-group-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-left: auto; }
 .cur-similar .cur-group-images { flex-wrap: wrap; overflow-x: visible; }
 /* #865, #2251: the folded thresholds above the problems, which take the whole width (one map only, in Explore) */
-.cur-limits { margin-bottom: var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-surface); }
+.cur-limits { margin-bottom: var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-surface); scroll-margin-top: 4rem; }   /* under the bar at the top when "Change thresholds" brings it into view */
 .cur-limits summary { display: flex; align-items: center; padding: var(--space-3) var(--space-4); font-size: var(--text-sm); font-weight: var(--weight-medium); }
 .cur-limits .cur-limits-box { padding: 0 var(--space-4) var(--space-3); }
 .cur-limits .hists { margin-top: 0; }
