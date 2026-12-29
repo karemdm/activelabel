@@ -92,15 +92,16 @@ function jobsList(list, task) {
  * The name of a task, with the button that unfolds its jobs (a task with one job has none).
  * @param {ListState} list The state of the list.
  * @param {any} task The task.
+ * @param {boolean} room Whether some task of the table has an unfold button (else a name starts at the edge, as the header, #3541).
  * @returns {HTMLElement} The cell.
  */
-function nameCell(list, task) {
+function nameCell(list, task, room) {
   const open = list.expanded.has(task.id);
   const toggle = task.job_count > 1
     ? el('button', { type: 'button', class: 'icon-btn small task-toggle', 'aria-expanded': open ? 'true' : 'false', 'aria-controls': open ? `annot-jobs-${task.id}` : null,   // only while the list it unfolds exists
       'aria-label': `${open ? t('tasks.hide_jobs') : t('tasks.show_jobs')}: ${task.name}`, title: open ? t('tasks.hide_jobs') : t('tasks.show_jobs'),
       onclick: () => list.toggle(task) }, icon('chevron', 16))
-    : el('span', { class: 'task-toggle-spacer', 'aria-hidden': 'true' });   // the room of the arrow: every name starts at the same place
+    : room ? el('span', { class: 'task-toggle-spacer', 'aria-hidden': 'true' }) : null;   // the room of the arrow, only when another task has one: every name starts at the same place
   return el('span', { class: 'task-name', translate: 'no' }, toggle, task.name);
 }
 
@@ -111,10 +112,11 @@ function nameCell(list, task) {
  * @returns {HTMLElement} The table.
  */
 function annotateTable(tasks, list) {
+  const room = tasks.some((x) => x.job_count > 1);
   return dataTable({
     caption: t('annot_tab.caption'), className: 'annot-table', rows: tasks, rowKey: (x) => String(x.id), presorted: true,
     columns: [
-      { key: 'name', label: t('tasks.col_name'), cell: (x) => nameCell(list, x) },
+      { key: 'name', label: t('tasks.col_name'), cell: (x) => nameCell(list, x, room) },
       { key: 'images', label: t('tasks.col_images'), numeric: true, cell: (x) => num(x.active) },
       { key: 'progress', label: t('tasks.col_progress'), cell: progressCell },
       { key: 'menu', menu: true, label: el('span', { class: 'sr-only' }, t('tasks.col_actions')), cell: (x) => (x.active ? el('span', { class: 'annot-job-actions' }, reviewHere(list.projectId, x, x.waiting || 0), annotateHere(list.projectId, x)) : null) },
