@@ -20,12 +20,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from activelabel.annotations.in_progress import in_progress_ids, in_progress_path
 from activelabel.core.constants import ACTIVE
 from activelabel.core.storage import RACY_NANOSECONDS, cached_read, file_stamp
 from activelabel.datasets.plan import common_count, usable_items
 from activelabel.datasets.version_digest import label_hash, read_digest
 from activelabel.images.manifest import Manifest
+from activelabel.labels.in_progress import in_progress_ids, in_progress_path
 from activelabel.labels.model import (
     Label,
     annotations_path,

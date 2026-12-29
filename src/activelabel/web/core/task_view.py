@@ -6,9 +6,9 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from activelabel.annotations.in_progress import in_progress_ids, in_progress_path
 from activelabel.core.storage import cached_build
 from activelabel.images.manifest import Manifest
+from activelabel.labels.in_progress import in_progress_ids, in_progress_path
 from activelabel.labels.model import annotations_path, is_preannotation, load_annotations_readonly
 from activelabel.preannotate.run import annotated_ids
 from activelabel.web.core.state import AppState

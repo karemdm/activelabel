@@ -15,7 +15,6 @@ from fastapi.params import Query as QueryInfo
 from pydantic import BaseModel, ConfigDict, ValidationError, create_model
 
 from activelabel.active_learning.rounds import RoundStore
-from activelabel.annotations.in_progress import in_progress_ids
 from activelabel.core.errors import CodedError
 from activelabel.curation.similarity import scope
 from activelabel.curation.text_search import search as text_search
@@ -25,6 +24,7 @@ from activelabel.images import curation_record, filters
 from activelabel.images import query as images_query
 from activelabel.images import tags as image_tags
 from activelabel.images.manifest import ImageRecord
+from activelabel.labels.in_progress import in_progress_ids
 from activelabel.labels.model import AnnotationSet, is_preannotation, load_annotations_readonly
 from activelabel.labels.tasks import Task
 from activelabel.web.core import facet_cache

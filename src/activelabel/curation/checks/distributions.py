@@ -12,10 +12,10 @@ from typing import Any
 
 import numpy as np
 
-from activelabel.annotations.in_progress import in_progress_ids
 from activelabel.core.constants import ACTIVE
 from activelabel.images.filters import AREA_BUCKETS, COUNT_BUCKETS
 from activelabel.images.manifest import Manifest
+from activelabel.labels.in_progress import in_progress_ids
 from activelabel.labels.model import AnnotationSet, has_pending
 from activelabel.labels.tasks import Task
 
