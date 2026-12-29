@@ -300,7 +300,9 @@
 .hist-legend { grid-column: 1 / -1; margin: 0; font-size: var(--text-sm); }
 .issue-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; min-height: var(--control-h-sm); margin: var(--space-2) 0; }   /* its row is there while the summary loads (#2318) */
 /* the checks as cards, as in the Continuous Learning (#3319): the count, the name and its share of the images; before the analysis each shows its name and what it looks for */
-.issue-chips:has(.cur-check) { display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); gap: var(--space-3); margin: var(--space-3) 0; }
+.issue-chips:has(.cur-check) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); margin: var(--space-3) 0; }   /* the six checks close their rows: 3 + 3 on a laptop, all six in one row when the page is wide (never 5 + 1, #3626) */
+@media (min-width: 1440px) { .issue-chips:has(.cur-check) { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+@media (max-width: 599px) { .issue-chips:has(.cur-check) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .issue-chips .cur-check { display: grid; grid-template-areas: "count" "name" "find" "bar"; justify-items: start; align-content: start; gap: var(--space-1); min-height: 0; padding: var(--space-3); border-radius: var(--radius-md); font-size: var(--text-sm); text-align: start; color: var(--text-primary); }
 .issue-chips .cur-check .count { grid-area: count; padding: 0; border: 0; background: none; font-size: var(--text-xl); font-weight: var(--weight-semibold); line-height: 1.1; font-variant-numeric: tabular-nums; color: inherit; }
 .issue-chips .cur-check-name { grid-area: name; font-weight: var(--weight-medium); }
