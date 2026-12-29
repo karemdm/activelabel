@@ -138,6 +138,22 @@ test('a count out of range keeps the button off and says why', async () => {
   made.node.remove();
 });
 
+test('#3638: a valid count typed in the field keeps the Suggest button in place, so the first click on it is not lost', async () => {
+  const made = block();
+  const asked = await withApi({ '/active-learning': OVERVIEW, '/active-learning/suggest': SUGGESTION }, async () => {
+    await made.load();
+    const button = made.node.querySelector('#al-suggest');
+    const input = made.node.querySelector('#al-count');
+    input.value = '10';
+    input.dispatchEvent(new window.Event('change'));   // the blur of the mousedown that starts the click
+    assert.equal(made.node.querySelector('#al-suggest'), button, 'the button the mouse went down on is still the one on screen');
+    button.click();
+    await tick(); await tick();
+  });
+  assert.equal(asked.find(([m, url]) => m === 'POST' && url.endsWith('/suggest'))[2].count, 10);
+  made.node.remove();
+});
+
 test('the review leads to the annotator in review mode, and the rounds show the model after with its gain', async () => {
   const opened = [];
   const made = block(opened);
