@@ -52,7 +52,9 @@ def test_parse_refuses_unknown_values_with_a_code(args, code):
 
 def test_parse_reads_lists():
     flt = parse("yes", " cat, dog ,,", 1, 3, "tiny,large")
-    assert flt == ImageFilter("yes", frozenset({"cat", "dog"}), 1, 3, frozenset({"tiny", "large"}))
+    assert flt == ImageFilter(
+        frozenset({"yes"}), frozenset({"cat", "dog"}), 1, 3, frozenset({"tiny", "large"})
+    )
     assert flt.active and not parse().active
     assert split_list("") == frozenset()
 
@@ -79,7 +81,7 @@ def test_groups_are_and_values_inside_a_group_are_or():
     assert [keeps(flt, f) for f in (cat, both, empty)] == [False, True, False]
     flt = ImageFilter(classes=frozenset({"cat"}), size=frozenset({"tiny", "medium"}))
     assert [keeps(flt, f) for f in (cat, both, empty)] == [True, False, False]
-    flt = ImageFilter(annotated="no")
+    flt = ImageFilter(annotated=frozenset({"no"}))
     assert [keeps(flt, f) for f in (cat, both, empty)] == [False, False, True]
     flt = ImageFilter(objects_min=2, objects_max=4)
     assert [keeps(flt, f) for f in (cat, both, empty)] == [False, True, False]
@@ -105,10 +107,10 @@ def test_each_facet_counts_the_images_the_other_groups_keep():
     assert found["classes"] == {"cat": 1, "dog": 2, "bird": 0}
     assert found["size"] == {"tiny": 1, "small": 0, "medium": 0, "large": 1}
     # annotated and objects: among the images with a cat and a large box (b only)
-    assert found["annotated"] == {"yes": 1, "no": 0, "pre": 0}
+    assert found["annotated"] == {"yes": 1, "progress": 0, "no": 0, "pre": 0}
     assert found["objects"] == {"0": 0, "1": 0, "2-3": 1, "4-10": 0, "11+": 0}
     plain = facets(ImageFilter(), facts, facts)
-    assert plain["annotated"] == {"yes": 3, "no": 1, "pre": 0}
+    assert plain["annotated"] == {"yes": 3, "progress": 0, "no": 1, "pre": 0}
     assert plain["classes"] == {"cat": 2, "dog": 2}
 
 
@@ -143,7 +145,7 @@ def test_facets_skip_an_image_that_two_groups_leave_out():
         "medium": 0,
         "large": 0,
     }  # only b has a cat, without a box
-    assert found["annotated"] == {"yes": 0, "no": 0, "pre": 0}
+    assert found["annotated"] == {"yes": 0, "progress": 0, "no": 0, "pre": 0}
 
 
 def test_no_objects_counts_only_the_images_confirmed_empty():
@@ -153,7 +155,7 @@ def test_no_objects_counts_only_the_images_confirmed_empty():
     assert facts["b"].reviewed and not facts["c"].reviewed
     found = facets(ImageFilter(), facts, ["a", "b", "c"], ["cat"])
     assert found["objects"] == {"0": 1, "1": 1, "2-3": 0, "4-10": 0, "11+": 0}
-    assert found["annotated"] == {"yes": 2, "no": 1, "pre": 0}  # empty is annotated (#2720)
+    assert found["annotated"] == {"yes": 2, "progress": 0, "no": 1, "pre": 0}  # empty is annotated (#2720)
     assert [keeps(ImageFilter(objects_min=0, objects_max=0), facts[i]) for i in "abc"] == [False, True, False]
     assert facts_of(None, Task.DETECTION) == Facts()
 
@@ -168,9 +170,46 @@ def test_an_image_with_suggestions_is_pre_annotated_not_annotated():
     assert (pre, half) == (Facts(pending=2), Facts(pending=1))  # no objects, classes nor sizes
     assert pre.status == "pre" and facts_of([box("a", 0.5)], Task.DETECTION).status == "yes"
     every = {"p": pre, "y": facts_of([box("a", 0.5)], Task.DETECTION), "n": facts_of(None, Task.DETECTION)}
-    assert facets(ImageFilter(), every, list(every))["annotated"] == {"yes": 1, "no": 1, "pre": 1}
+    assert facets(ImageFilter(), every, list(every))["annotated"] == {
+        "yes": 1,
+        "progress": 0,
+        "no": 1,
+        "pre": 1,
+    }
     assert [i for i, f in every.items() if keeps(parse(annotated="pre"), f)] == ["p"]
     assert [i for i, f in every.items() if keeps(parse(annotated="yes"), f)] == ["y"]
+
+
+def test_an_image_in_progress_is_neither_annotated_nor_not_annotated():
+    """#3671: an image with shapes not marked complete counted as "Annotated" outside the annotator."""
+    drawn = facts_of([box("a", 0.5)], Task.DETECTION)
+    every = filters.with_drawing(
+        {"d": drawn, "y": drawn, "n": facts_of(None, Task.DETECTION)}, ["d", "missing"]
+    )
+    assert every["d"].status == "progress" and every["y"].status == "yes" and drawn.status == "yes"
+    assert "missing" not in every  # an id without facts is not added
+    assert facets(ImageFilter(), every, list(every))["annotated"] == {
+        "yes": 1,
+        "progress": 1,
+        "no": 1,
+        "pre": 0,
+    }
+    assert [i for i, f in every.items() if keeps(parse(annotated="progress"), f)] == ["d"]
+    assert [i for i, f in every.items() if keeps(parse(annotated="yes"), f)] == ["y"]
+
+
+def test_several_states_keep_an_image_in_any_of_them():
+    every = {
+        "y": Facts(objects=1),
+        "p": Facts(objects=1, drawing=True),
+        "n": Facts(),
+        "s": Facts(pending=1),
+    }
+    flt = parse(annotated="yes,progress")
+    assert flt.annotated == frozenset({"yes", "progress"})
+    assert [i for i, f in every.items() if keeps(flt, f)] == ["y", "p"]
+    with pytest.raises(FilterError):
+        parse(annotated="yes,done")
 
 
 def test_the_tags_filter_keeps_an_image_with_any_of_the_tags_and_counts_them_as_a_facet():
@@ -207,7 +246,7 @@ def test_a_class_and_a_size_must_be_on_the_same_box():
     # size: the sizes of the cars among the images with a car; classes: the classes of the small boxes
     assert found["size"] == {"tiny": 1, "small": 1, "medium": 1, "large": 0}
     assert found["classes"] == {"car": 1, "person": 2}
-    assert found["annotated"] == {"yes": 1, "no": 0, "pre": 0}  # small_car only
+    assert found["annotated"] == {"yes": 1, "progress": 0, "no": 0, "pre": 0}  # small_car only
     car = facets(ImageFilter(classes=frozenset({"car"})), facts, facts, ["car", "person"])
     assert car["size"] == {"tiny": 1, "small": 1, "medium": 1, "large": 0}
     anything = facets(ImageFilter(size=frozenset({"small"})), facts, facts, ["car", "person"])

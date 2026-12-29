@@ -112,7 +112,7 @@ function stat(label, value, note) {
  * objects (classes in a classification project) and the rarest class; a regression project, without classes, has
  * only the coverage (its targets are drawn by :func:`targetValues`). How many images are annotated is in the summary beside the title, so it is not repeated here.
  * Images marked as having no objects count as annotated (`counts.annotated` of the project includes them) and are
- * named apart (`counts.empty`).
+ * named apart (`counts.empty`); the images in progress in the annotator are neither annotated nor not annotated (`counts.in_progress`).
  * When several classes share the lowest count, the first is named with "+N" and the title lists them all.
  * @param {object} s The answer of /summary.
  * @param {object} project The project.
@@ -123,8 +123,9 @@ export function healthStats(s, project) {
   const empty = (project.counts && project.counts.empty) || 0;
   const done = Math.min(active, (project.counts && project.counts.annotated) || 0);
   const toReview = Math.min(active - done, s.preannotated || 0);   // suggestions are counted apart, never twice (#1806): the gallery facets add up to the images
+  const drawing = Math.min(active - done - toReview, (project.counts && project.counts.in_progress) || 0);   // a third state, apart from both (#3671)
   const out = [
-    stat(t('ovc.coverage'), percent(done, active), [tn('ovc.without', active - done - toReview), empty ? tn('ovc.empty', empty) : '', toReview ? tn('ovc.to_review', toReview) : ''].filter(Boolean).join(' · ')),
+    stat(t('ovc.coverage'), percent(done, active), [tn('ovc.without', active - done - toReview - drawing), drawing ? tn('ovc.in_progress', drawing) : '', empty ? tn('ovc.empty', empty) : '', toReview ? tn('ovc.to_review', toReview) : ''].filter(Boolean).join(' · ')),
   ];
   const classes = s.classes || [];
   if (can(project, 'numeric_targets') || !classes.length) return out;

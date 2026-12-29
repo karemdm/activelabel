@@ -130,10 +130,12 @@ export const taskBadge = (task, mode = null) => el('span', { class: `badge task-
   mode ? ` · ${t(`segmode.${mode}.badge`)}` : null);
 
 /** How far the annotation of a project is (its counts, as the API gives them), in a few words.
- *  @param {{annotated?: number, empty?: number}} c The counts of the project (images annotated and images marked empty).
+ *  @param {{annotated?: number, empty?: number, in_progress?: number}} c The counts of the project (images annotated, images marked empty
+ *    and images in progress in the annotator).
  *  @returns {string} The text. */
 export function annotationStatus(c) {
   if (c.annotated > 0) return tn('status.annotated', c.annotated);
+  if (c.in_progress > 0) return tn('status.in_progress', c.in_progress);   // none finished yet (#3671)
   return c.empty > 0 ? tn('status.empty', c.empty) : t('status.annotations_none');
 }
 

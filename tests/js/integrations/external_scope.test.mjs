@@ -13,7 +13,7 @@ setMessages({ 'annotate.tool.cvat': 'CVAT', 'annotate.tool.fiftyone': 'FiftyOne'
 /** The state of the step with what the modules read. */
 function makeBlock(extra = {}) {
   return {
-    ctx: { project: { counts: { active: 10, annotated: 3, empty: 1, preannotated: 2 } }, jobs: [], links: [], taskNames: new Map(), curationSelected: () => ['a', 'b'], ...extra.ctx },
+    ctx: { project: { counts: { active: 10, annotated: 3, empty: 1, preannotated: 2, in_progress: 1 } }, jobs: [], links: [], taskNames: new Map(), curationSelected: () => ['a', 'b'], ...extra.ctx },
     state: { tools: {}, sessions: [], issues: { blur: 2, dark: 0 }, scope: null, issue: '', loaded: true, pre: 2, cvat: { scope: 'project', task: null, job: null, direction: 'both' } },
     scopeKey: 'al-scope-9', projectId: 9, isActive: () => false, issueName: (x) => x, drawScope: () => {}, drawSend: () => {}, loadSessions: async () => {},
     ...extra,
@@ -22,8 +22,8 @@ function makeBlock(extra = {}) {
 
 const scope = await import(JS + 'integrations/external_scope.js');
 
-test('unlabeledCount: the active images without annotation, empty mark or pre-annotation', () => {
-  assert.equal(scope.unlabeledCount(makeBlock()), 4);
+test('unlabeledCount: the active images not annotated, not in progress and without pre-annotation (#3671)', () => {
+  assert.equal(scope.unlabeledCount(makeBlock()), 4);   // 10 - 3 annotated (1 of them empty) - 2 to review - 1 in progress
 });
 
 test('scopeCount and scopeAvailable: each scope counts its own images; the issue scope needs an issue with images', () => {

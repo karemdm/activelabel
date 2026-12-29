@@ -13,7 +13,7 @@ const { CARD_ROWS, activityCard, classBars, curationCard, curvePoints, healthCar
 setMessages({
   'ovc.health': 'Data health', 'ovc.open_images': 'Open images', 'ovc.health_none': 'No active images yet.',
   'ovc.annotated': 'Annotated images', 'ovc.without_other': '{n} not annotated', 'ovc.without_one': '{n} not annotated', 'ovc.coverage': 'Coverage',
-  'ovc.to_review_one': '{n} to review', 'ovc.to_review_other': '{n} to review', 'ovc.empty_other': '{n} without objects, counted as annotated', 'ovc.empty_one': '{n} without objects, counted as annotated', 'ovc.classes': 'Classes', 'ovc.with_images_other': '{n} with images',
+  'ovc.to_review_one': '{n} to review', 'ovc.to_review_other': '{n} to review', 'ovc.in_progress_one': '{n} in progress', 'ovc.in_progress_other': '{n} in progress', 'ovc.empty_other': '{n} without objects, counted as annotated', 'ovc.empty_one': '{n} without objects, counted as annotated', 'ovc.classes': 'Classes', 'ovc.with_images_other': '{n} with images',
   'ovc.objects': 'Objects', 'ovc.per_image': '{n} per annotated image', 'ovc.rarest': 'Rarest class', 'ovc.rarest_tied': 'Rarest classes', 'ovc.each': 'each',
   'ovc.objects_other': '{n} objects', 'ovc.images_other': '{n} images', 'ovc.left_out_other': '{n} left out', 'ovc.by_class_objects': 'Objects per class',
   'ovc.by_class_images': 'Images per class', 'ovc.more_classes_one': '{n} more class in Curation', 'ovc.more_classes_other': '{n} more classes in Curation',
@@ -129,6 +129,12 @@ test('the images with a suggestion to review are not also counted as without ann
   const stats = healthStats(summary({ preannotated: 1 }), detection);
   assert.equal(stats[0].querySelector('.ov-stat-v').textContent, '75%');
   assert.equal(stats[0].querySelector('.ov-stat-d').textContent, '1 not annotated · 1 to review');
+});
+
+test('#3671: the images in progress in the annotator are neither annotated nor not annotated', () => {
+  const stats = healthStats(summary(), { ...detection, counts: { active: 8, annotated: 5, in_progress: 2 } });
+  assert.equal(stats[0].querySelector('.ov-stat-v').textContent, '62.5%');
+  assert.equal(stats[0].querySelector('.ov-stat-d').textContent, '1 not annotated · 2 in progress');
 });
 
 test('#861: the parts of a version: train, val and test, or the folds and test', () => {

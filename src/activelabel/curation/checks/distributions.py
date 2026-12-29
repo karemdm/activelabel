@@ -12,6 +12,7 @@ from typing import Any
 
 import numpy as np
 
+from activelabel.annotations.in_progress import in_progress_ids
 from activelabel.core.constants import ACTIVE
 from activelabel.images.filters import AREA_BUCKETS, COUNT_BUCKETS
 from activelabel.images.manifest import Manifest
@@ -79,7 +80,8 @@ def distributions(
     """Class balance, objects per image and box sizes of the active images.
 
     Excluded images are left out, and so are the images with a pre-annotation to review (counted apart in
-    ``preannotated``: their labels are not ground truth yet). "Annotated" counts the images listed in the
+    ``preannotated``: their labels are not ground truth yet) and the images in progress in the annotator
+    (counted apart in ``in_progress``: not complete yet, #3671). "Annotated" counts the images listed in the
     annotations, with objects or reviewed with none (#2720). Classification counts images per class only
     (one class per image) and regression has no classes, so neither has the object histograms.
 
@@ -91,13 +93,14 @@ def distributions(
         image_ids: keep only these images (a part of a dataset version); None keeps every active image.
 
     Returns:
-        ``{"task", "single_class", "images", "annotated", "preannotated", "without_annotations", "classes":
-        [{"name", "objects", "images"}] (most objects first), "objects_per_image": [...] or None, "box_area":
-        [...] or None, "boxes"}``.
+        ``{"task", "single_class", "images", "annotated", "preannotated", "in_progress",
+        "without_annotations", "classes": [{"name", "objects", "images"}] (most objects first),
+        "objects_per_image": [...] or None, "box_area": [...] or None, "boxes"}``.
     """
     keep = None if image_ids is None else set(image_ids)
     active = [r.id for r in manifest.all() if r.status == ACTIVE and (keep is None or r.id in keep)]
     labels = annotations.images if annotations else {}
+    drawing = in_progress_ids(manifest.project_dir, labels, active)
     caps = task.capabilities  # what the task is made of lives in one place (#1915)
     regression = caps.numeric_targets
     objects: Counter[str] = Counter()
@@ -108,6 +111,8 @@ def distributions(
     unlisted = 0
     waiting = 0
     for image_id in active:
+        if image_id in drawing:  # counted apart: neither annotated nor not annotated (#3671)
+            continue
         found = [] if regression else list(labels.get(image_id) or [])
         if has_pending(found):  # a suggestion is not ground truth: the image waits for review (#1806)
             waiting += 1
@@ -129,8 +134,9 @@ def distributions(
         "task": task.value,
         "single_class": caps.single_class,
         "images": len(active),
-        "annotated": len(active) - unlisted - waiting if not regression else 0,
+        "annotated": len(active) - unlisted - waiting - len(drawing) if not regression else 0,
         "preannotated": waiting,
+        "in_progress": len(drawing),
         "without_annotations": without if not regression else 0,
         "classes": rows,
         "objects_per_image": _count_histogram(per_image) if caps.objects else None,

@@ -510,12 +510,13 @@ async function loadGt(view) {
   const images = data.images_annotated || 0;   // with objects
   const emptyImages = data.images_empty || 0;   // reviewed with no objects: annotated too
   const waitingReview = data.images_preannotated || 0;   // pre-annotations are counted apart until reviewed
+  const drawing = data.images_in_progress || 0;   // in progress in the annotator: neither annotated nor not annotated (#3671)
   /* pre-annotations waiting for review are the step's next action (#336): the one primary button, and the tile opens it too */
   const review = () => view.annTabs.select('preannotate', true, true);
   const waitingNote = waitingReview ? el('div', { class: 'review-line' },
     el('p', { class: 'report-line' }, icon('info'), tn('ann.to_review', waitingReview)),
     el('button', { type: 'button', class: 'btn primary', 'data-act': 'review', onclick: review }, tn('ann.review_n', waitingReview))) : null;
-  if (!images && !labels && !emptyImages) {
+  if (!images && !labels && !emptyImages && !drawing) {
     /* the blocked state (#868): annotating in the app leads for the types it labels (#3552), else importing files (the one primary,
        unless reviews wait); the other ways follow, and pre-annotation only when the project has a model to use */
     const inApp = ANNOTATOR_TYPES.includes(view.ctx.project.task);
@@ -532,7 +533,8 @@ async function loadGt(view) {
   fill(view.gtBox,
     el('h3', null, t('ann.current')),
     el('dl', { class: 'stat-tiles' },
-      tile(t('ann.tile_images'), images + emptyImages), tile(t('ann.tile_labels'), labels), tile(t('ann.tile_classes'), classes.length),
+      tile(t('ann.tile_images'), images + emptyImages), drawing ? tile(t('ann.tile_in_progress'), drawing) : null,
+      tile(t('ann.tile_labels'), labels), tile(t('ann.tile_classes'), classes.length),
       waitingReview ? tile(t('ann.tile_review'), waitingReview, ' is-attention', review) : null),
     goalLine(view, data),
     emptyImages ? el('p', { class: 'muted', id: 'ann-no-objects' }, tn('ann.images_no_objects', emptyImages)) : null,   /* the annotated images count as the header and the Overview do (#3015) */

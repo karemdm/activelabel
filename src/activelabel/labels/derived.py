@@ -4,9 +4,9 @@ Counting the labels of a big project takes a pass over every image; the light ro
 ground truth, the pool of active learning) ask for the same counts on every opening of a screen (#2142).
 A value is kept while the shared annotation set of :func:`activelabel.labels.model.load_annotations_readonly`
 is the same object (every save through :func:`activelabel.labels.model.save_annotations` replaces it, and a
-change of the file on disk makes it read again) and ``images.json`` and ``project.json`` keep their time and
-size. Unlike :func:`activelabel.core.storage.cached_build`, a value made right after a save is kept too: the
-save itself gives the new set.
+change of the file on disk makes it read again) and ``images.json``, ``project.json`` and
+``in_progress.json`` keep their time and size. Unlike :func:`activelabel.core.storage.cached_build`, a value
+made right after a save is kept too: the save itself gives the new set.
 """
 
 from __future__ import annotations
@@ -23,7 +23,8 @@ from activelabel.labels.model import AnnotationSet, load_annotations_readonly
 
 MAX_KEPT = 64  # values kept (the last used)
 #: The other files the values are made from (besides the labels).
-SOURCES = ("images.json", PROJECT_FILE)
+#: ``in_progress.json``: the images in progress (``activelabel.annotations.in_progress``, #3671).
+SOURCES = ("images.json", PROJECT_FILE, "in_progress.json")
 _LOCK = threading.Lock()
 # (project folder, name) -> (weak reference to the set or None, stamps of SOURCES, value)
 _KEPT: OrderedDict[tuple[Path, str], tuple[Any, tuple[Any, ...], Any]] = OrderedDict()

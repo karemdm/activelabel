@@ -104,6 +104,14 @@ test('#860: the state and the short number of each step', () => {
   assert.equal(stepState('annotations', fresh), 'attention');
   assert.equal(stepMetric('curation', fresh), '');  // not analyzed yet
   assert.equal(stepState('datasets', { project: null }), 'todo');
+  assert.equal(stepState('annotations', { project: { counts: { in_progress: 2 } } }), 'done');   // started: not "to do" (#3671)
+});
+
+test('#3671: the Annotations step names the images in progress apart from the annotated ones', () => {
+  setMessages({ 'status.annotated_other': '{n} annotated', 'status.in_progress_one': '{n} in progress', 'status.in_progress_other': '{n} in progress', 'status.classes_other': '{n} classes' }, 'en');
+  const project = { task: 'detection', capabilities: {}, classes: ['a', 'b'] };
+  assert.equal(stepStatus('annotations', { project: { ...project, counts: { annotated: 5, in_progress: 2 } } }), '5 annotated · 2 in progress · 2 classes');
+  assert.equal(stepStatus('annotations', { project: { ...project, counts: { annotated: 0, in_progress: 2 } } }), '2 in progress · 2 classes');
 });
 
 test('#861: the overview sits above the steps, shows with no gate and hides every step', () => {

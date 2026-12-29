@@ -97,7 +97,7 @@ export function stepState(step, ctx) {
   const c = countsOf(ctx);
   if (step === 'images') return c.active > 0 ? 'done' : 'todo';
   if (step === 'explore') return ctx.map && ctx.map.ready ? 'done' : 'todo';
-  if (step === 'annotations') return c.preannotated > 0 ? 'attention' : (c.annotated > 0 || c.empty > 0) ? 'done' : 'todo';
+  if (step === 'annotations') return c.preannotated > 0 ? 'attention' : (c.annotated > 0 || c.empty > 0 || c.in_progress > 0) ? 'done' : 'todo';
   if (step === 'curation') return c.analyzed > 0 ? (c.with_issues > 0 ? 'attention' : 'done') : 'todo';
   if (step === 'datasets') return ctx.datasetCount ? 'done' : 'todo';
   if (step === 'training') return ctx.runActive ? 'busy' : ctx.runCount ? 'done' : 'todo';
@@ -150,8 +150,9 @@ export function stepStatus(step, ctx) {
   if (step === 'annotations') {
     const waiting = c.preannotated ? ` · ${tn('status.to_review', c.preannotated)}` : '';
     const none = c.empty ? ` · ${tn('status.empty', c.empty)}` : '';
-    return c.annotated > 0 || c.empty > 0
-      ? `${annotationStatus(c)}${c.annotated > 0 ? none : ''}${waiting} · ${tn(can(ctx.project, 'numeric_targets') ? 'status.targets' : 'status.classes', (ctx.project.classes || []).length)}`
+    const drawing = c.in_progress ? ` · ${tn('status.in_progress', c.in_progress)}` : '';   // not annotated yet, not "not annotated" either (#3671)
+    return c.annotated > 0 || c.empty > 0 || c.in_progress > 0
+      ? `${annotationStatus(c)}${c.annotated > 0 ? `${none}${drawing}` : ''}${waiting} · ${tn(can(ctx.project, 'numeric_targets') ? 'status.targets' : 'status.classes', (ctx.project.classes || []).length)}`
       : t('status.annotations_none');
   }
   if (step === 'training') {

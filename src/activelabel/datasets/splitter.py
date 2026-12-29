@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from activelabel.annotations.in_progress import in_progress_ids
 from activelabel.core.constants import ACTIVE
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import read_json
@@ -415,7 +416,8 @@ def _candidates(
         The chosen image ids, the usable labels per image, the label problems (``unusable``, ``warnings``,
         with ``unlabelled_left_out`` for the images of the chosen tasks without annotation that stay out,
         ``background_left_out`` for those marked as having no objects while the background is off and
-        ``unreviewed_left_out`` for those with a pre-annotation still to review)
+        ``unreviewed_left_out`` for those with a pre-annotation still to review and ``in_progress_left_out``
+        for those in progress in the annotator, #3671)
         and the ids to place.
 
     Raises:
@@ -433,10 +435,13 @@ def _candidates(
             if i in manifest and manifest[i].status == ACTIVE
         )
     )
+    drawing = in_progress_ids(project_dir, every, chosen)  # not complete yet: never trained on (#3671)
+    people = {i: v for i, v in people.items() if i not in drawing} if drawing else people
     labels, problems = usable_labels(
         project.task, {i: people[i] for i in chosen if people.get(i)}, project.keypoint_count()
     )
-    waiting = {i for i in chosen if i in every and i not in people}  # never background: objects not reviewed
+    # never background: objects not reviewed
+    waiting = {i for i in chosen if i in every and i not in people and i not in drawing}
     # marked as having no objects: the background images
     empty = {i for i in chosen if i in people and not people[i]}
     candidates = [i for i in chosen if labels.get(i) or (options.background and i in empty)]
@@ -445,7 +450,8 @@ def _candidates(
     placed = set(candidates)
     background_out = len(empty - placed) if project.task not in (Task.CLASSIFICATION, Task.REGRESSION) else 0
     bare = (
-        sum(1 for i in chosen if not people.get(i) and i not in placed and i not in waiting) - background_out
+        sum(1 for i in chosen if not people.get(i) and i not in placed and i not in waiting | drawing)
+        - background_out
     )
     if bare and candidates:  # images of the chosen tasks nobody annotated: said, not silently dropped (#1771)
         problems["warnings"].append({"code": "unlabelled_left_out", "images": bare})
@@ -453,6 +459,8 @@ def _candidates(
         problems["warnings"].append({"code": "background_left_out", "images": background_out})
     if waiting and candidates:
         problems["warnings"].append({"code": "unreviewed_left_out", "images": len(waiting)})
+    if drawing and candidates:
+        problems["warnings"].append({"code": "in_progress_left_out", "images": len(drawing)})
     if candidates:
         return chosen, labels, problems, candidates
     if problems["unusable"]:

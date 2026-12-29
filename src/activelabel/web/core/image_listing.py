@@ -15,6 +15,7 @@ from fastapi.params import Query as QueryInfo
 from pydantic import BaseModel, ConfigDict, ValidationError, create_model
 
 from activelabel.active_learning.rounds import RoundStore
+from activelabel.annotations.in_progress import in_progress_ids
 from activelabel.core.errors import CodedError
 from activelabel.curation.similarity import scope
 from activelabel.curation.text_search import search as text_search
@@ -71,7 +72,8 @@ class ImageQuery:
         zero_shot_diverges: Keep the images whose zero-shot class is not one of their labels' classes
             (#1741), the most confident first; with ``zero_shot``, only those suggested that class.
         name: Keep the images whose file name contains this text (case does not matter).
-        annotated: ``yes`` (at least one label), ``no`` or ``pre`` (a pre-annotation to review; #901, #1806).
+        annotated: Comma-separated states, any of them: ``yes`` (annotated), ``progress`` (in progress,
+            #3671), ``no`` or ``pre`` (a pre-annotation to review; #901, #1806).
         classes: Comma-separated class names: keep the images with a label of any of them.
         objects_min: Keep the images with at least this many labels.
         objects_max: Keep the images with at most this many labels.
@@ -294,6 +296,8 @@ def _ranked(
         # worked out once per version (#1009); with facets, also for the images of the other scopes
         facts = filters.facts_for(annotations, (r.id for r in (unscoped if to_count else records)))
         facts = filters.with_tags(facts, ranks.tags)
+        if annotations is not None:  # in progress: neither annotated nor not annotated (#3671)
+            facts = filters.with_drawing(facts, in_progress_ids(project_dir, annotations.images, facts))
     if to_count:
         counted = _counted(state, project_id, wanted, facts, scoped)
         facet_cache.keep(project_dir, _facet_key(query), stamps, counted)
