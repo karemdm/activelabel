@@ -62,7 +62,7 @@ test('without the map the block offers to compute it; with groups each card has 
   try {
     assert.ok(block.node.querySelector('#similar-loading'), 'until the map is read it is loading (#1358)');
     block.set(false);
-    assert.match(block.node.querySelector('#similar-not-computed').textContent, /Not computed yet/);
+    assert.match(block.node.querySelector('#similar-not-computed').textContent, /Uses the map/);
     block.node.querySelector('button').click();
     assert.equal(computed, 1);
     block.set(true);

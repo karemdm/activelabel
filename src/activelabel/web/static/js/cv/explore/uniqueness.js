@@ -4,6 +4,7 @@
  * computed on the embeddings of the similarity map. The block computes it (a job of the
  * global queue, like the map) and the controls sort the grid by it and keep only the images below a value. */
 import { api, publishFailure } from '../../shell/api.js';
+import { mapNeededNote } from '../map/map_needed.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { nf2, num, parseNumber, t, tn, tr } from '../../shell/i18n.js';
 import { isActiveJob, poll } from '../../shell/poll.js';
@@ -14,7 +15,7 @@ import { queuedText } from '../../shell/queued.js';
 /**
  * What the block keeps: the page's fields, its nodes, the answer of the server and what is chosen.
  * @typedef {object} UniquenessBlock
- * @property {{projectId: number, onChange?: () => void}} page What the step gives the block.
+ * @property {{projectId: number, onChange?: () => void, compute?: (button: HTMLButtonElement) => void}} page What the step gives the block.
  * @property {number} projectId The project.
  * @property {(() => void)|undefined} onChange Called when the grid must be asked again.
  * @property {HTMLElement} node The block's section.
@@ -63,7 +64,7 @@ export function parseBelow(text) {
 /**
  * The uniqueness block. `page` gives {projectId, onChange}. Returns {node, controls, load, setMap, query}.
  * `onChange()` is called when the grid must be asked again (a new sort or filter, or scores that appeared or went).
- * @param {{projectId: number, onChange?: () => void}} page What the step gives the block.
+ * @param {{projectId: number, onChange?: () => void, compute?: (button: HTMLButtonElement) => void}} page What the step gives the block.
  * @returns {{node: HTMLElement, controls: HTMLElement, load: () => *, query: () => {sort: string, uniqueBelow: number|null}, setMap: (ready: boolean) => void, filterBelow: (value: number|null|undefined) => void}} The block's nodes and its operations.
  */
 export function uniquenessBlock(page) {
@@ -227,7 +228,7 @@ function draw(block) {
     el('h2', { id: 'h-uniq' }, t('uniq.title')),
     el('p', { class: 'muted' }, t('uniq.intro')),
     actions,
-    blocked ? el('p', { class: 'hint', id: 'uniq-reason' }, t('uniq.needs_map')) : null,
+    blocked ? mapNeededNote(t('uniq.needs_map'), block.page.compute, { id: 'uniq-reason' }) : null,
     status ? el('p', { class: active ? 'muted' : 'sim-note' }, status) : null,
     ...body,
     block.live);

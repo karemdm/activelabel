@@ -145,7 +145,7 @@ function buildBlocks(state) {
   state.scopeRow = scopeRow({ id: 'cur-scope', onChange: (scope) => setScope(state, scope) });
   state.mapScope = scopeRow({ id: 'sim-scope', bar: true, onChange: (scope) => setScope(state, scope) }); // the same scope, in the bar of the map
   state.taskPicker = taskPicker({ projectId: state.projectId, task: () => state.task, onChange: (task) => changeTask({ projectId: state.projectId, grid: state.grid, setTask: (k) => { state.task = k; state.taskPicker.draw(); }, reload: () => { state.sim.load(); return state.grid.reload(); }, onKept: (n) => state.selLine.from('task', n) }, task) });
-  state.uniq = uniquenessBlock({ projectId: state.projectId, onChange: () => { state.grid.reload(); state.videoClips.load(); } });
+  state.uniq = uniquenessBlock({ projectId: state.projectId, compute: (button) => state.sim.compute(button), onChange: () => { state.grid.reload(); state.videoClips.load(); } });
   state.similarBand = similarBandBlock({
     projectId: state.projectId, deferred: true, compute: (button) => state.sim.compute(button), show: (ids) => showGroup(state, ids), changed: () => after(state),
     onCount: (n) => { if (state.sections) state.sections.setCount('similar', n); },
