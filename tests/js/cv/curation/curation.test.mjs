@@ -106,8 +106,8 @@ test('#340, #1735, #2275: after the analysis a rare check with no image is left 
   try {
     await panel.mount();
     await wait();
-    assert.match(panel.node.querySelector('[data-issue="grayscale"] span').textContent, /^cur\.chip_info|\(info\)/, '#2159: an informative check says so on its chip');
-    assert.doesNotMatch(panel.node.querySelector('[data-issue="blurry"] span').textContent, /info/);
+    assert.match(panel.node.querySelector('[data-issue="grayscale"] .cur-tile-label').textContent, /^cur\.chip_info|\(info\)/, '#2159: an informative check says so on its chip');
+    assert.doesNotMatch(panel.node.querySelector('[data-issue="blurry"] .cur-tile-label').textContent, /info/);
     assert.equal(panel.node.querySelector('[data-issue="dark"]').disabled, true, '#2275: a core check with no image stays, disabled');
     assert.equal(panel.node.querySelector('[data-issue="file_missing"]'), null, 'a rarer check with no image is left out');
     assert.equal(panel.node.querySelector('[data-issue="blurry"]').disabled, false);
@@ -157,9 +157,10 @@ test('#340: limits sit under their histogram, the buttons say what they select, 
     assert.deepEqual(buttons(), [], 'not analyzed yet: no Pull');
     const notice = [...panel.node.querySelectorAll('.cur-callout-actions button')].map((b) => b.textContent);
     assert.ok(!notice.includes('Open'), '#3319: FiftyOne opens after the analysis, not from the notice');
-    const pending = [...panel.node.querySelectorAll('.issue-chips .cur-check.is-pending')];
+    const pending = [...panel.node.querySelectorAll('.issue-chips .cur-tile.is-pending')];
     assert.deepEqual(pending.map((b) => b.dataset.issue), ['exact_duplicate', 'near_duplicate', 'blurry', 'dark', 'bright', 'low_contrast'], '#3319: every check shows before the analysis');
-    assert.ok(pending.every((b) => b.disabled && !b.querySelector('.count')), '#3319, #3539: each one is not pressable and none repeats "Not run"');
+    assert.ok(pending.every((b) => b.disabled && b.querySelector('.cur-tile-count').textContent === '\u2013'), '#3319, #3650: each one is not pressable and has a dash, not a count nor "Not run"');
+    assert.equal(panel.node.querySelector('.cur-check-panel'), null, '#3650: no panel of a check before the analysis');
     assert.equal(panel.node.querySelector('.issue-chips').hidden, false);
     assert.equal(panel.node.querySelector('[data-act="suggested"]'), null, '#2636: no Select suggested before the analysis');
     assert.ok(panel.node.querySelector('.toolbar .sel-line'), '#2636: the scope line ends the row of the selection buttons');
@@ -186,15 +187,20 @@ test('#340: limits sit under their histogram, the buttons say what they select, 
     assert.equal(panel.node.querySelector('[data-act="suggested"]').textContent, 'Select suggested (2)');
     const group = panel.node.querySelector('.issue-chips');
     assert.equal(group.getAttribute('role'), 'radiogroup');
-    const dark = group.querySelector('[data-issue="dark"]');   // #3319: a card per check: count, name, what it looks for and its share
-    assert.equal(dark.querySelector('.count').textContent, '2');
-    assert.match(dark.querySelector('.cur-check-bar > span').getAttribute('style'), /inline-size: ?50%/);
+    const dark = group.querySelector('[data-issue="dark"]');   // #3650: a tile per check: icon, count, name and one short line
+    assert.equal(dark.querySelector('.cur-tile-count').textContent, '2');
+    assert.equal(dark.dataset.tone, 'warn', '#3650: the icon warns only when the check found something');
+    assert.equal(group.querySelector('[data-issue="blurry"]').dataset.tone, 'neutral');
+    assert.equal(group.querySelector('.cur-tile-bar, .cur-check-bar'), null, '#3650: no share bar');
+    assert.equal(panel.node.querySelector('.cur-check-panel').dataset.issue, '*', '#3650: the panel of the chosen check under the tiles');
     assert.equal(group.querySelectorAll('.is-pending').length, 0, 'no "Not run" once analyzed');
     assert.ok(group.querySelector('[data-issue="blurry"]').classList.contains('is-empty'));
     assert.deepEqual([...group.querySelectorAll('button')].filter((b) => b.tabIndex === 0).map((b) => b.dataset.issue), ['*']);   // one Tab stop: the chosen chip
     group.querySelector('[data-issue="*"]').focus();
     group.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
-    assert.equal(group.querySelector('.active').dataset.issue, 'dark');
+    assert.equal(group.querySelector('[aria-checked="true"]').dataset.issue, 'dark');
+    assert.equal(panel.node.querySelector('.cur-check-panel').dataset.issue, 'dark');
+    assert.ok(panel.node.querySelector('.cur-check-panel [data-act="open-limits"]'), '#3650: the panel names the limit of the check and opens the Limits');
     flagged = 0;
     await panel.refresh();
     await wait();
@@ -264,7 +270,7 @@ test('#336, #1735: once analysed, "Exclude suggested (N)" is the one primary and
 });
 
 test('#2275, #1397: one row of chips filters by problem, the actions share the line of the Problems tab, three tabs', async () => {
-  setMessages({ 'cur.tile.exact_duplicates': 'Same image (equal hash)', 'issue.blurry': 'Blurry' }, 'en');
+  setMessages({ 'cur.tile.exact_duplicates': 'Same image (equal hash)', 'cur.tile.exact_duplicates.short': 'Same image', 'cur.find.exact_duplicate': 'Same hash as another', 'issue.blurry': 'Blurry' }, 'en');
   const ctx = { project: { id: 6, counts: { active: 4 } }, jobs: [], panels: {}, watchers: [] };
   const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
   document.body.appendChild(panel.node);
@@ -286,7 +292,7 @@ test('#2275, #1397: one row of chips filters by problem, the actions share the l
     const head = panel.node.querySelector('.cur-head');
     assert.ok(head.contains(panel.node.querySelector('.cur-step-actions')), 'the actions are in the Problems tab, beside the notice');
     assert.deepEqual([SECTIONS.counts.problems, SECTIONS.counts.labelcheck], [2, 3]);   // the suspicious annotations count on their tab
-    assert.match(chip('exact_duplicate').textContent, /Same image \(equal hash\)1/);
+    assert.equal(chip('exact_duplicate').textContent, '1Same imageSame hash as another', '#3650: the short name on the tile, its line says the hash is equal');
     assert.equal(chip('dark').disabled, true, 'a core check with no image says 0 and is disabled');
     chip('blurry').click();
     await wait();
@@ -298,7 +304,7 @@ test('#2275, #1397: one row of chips filters by problem, the actions share the l
     assert.ok(asked.at(-1).includes('issue=exact_duplicate'));
     chip('').click();
     await wait();
-    assert.equal(panel.node.querySelector('.issue-chips .active').dataset.issue, '');
+    assert.equal(panel.node.querySelector('.issue-chips [aria-checked="true"]').dataset.issue, '');
   } finally {
     globalThis.fetch = real;
     panel.node.remove();

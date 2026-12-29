@@ -3,12 +3,12 @@
  * the dataset, exclude or restore them, the thresholds of the checks, the label check and the distribution. The map
  * and what is made from it (search, similar images, uniqueness) are in step 2, Explore (#1397). */
 import { KEPT, LOW, chipEnabled, nextChip, problemChips } from './curation_tiles.js';
+import { checkPanel, checkTile, chipName } from './check_tiles.js';
 import { limitsForm, limitsSig } from './curation_limits.js';
 import { distributionPanel } from './dist_empty.js';
 import { imageGrid } from '../images/grid.js';
 import { openLightbox } from '../images/lightbox.js';
 import { fiftyoneButton } from '../../shell/features.js';
-import { issueName } from '../common/names.js';
 import { ALL } from '../map/cluster_scope.js';
 import { classColour } from '../common/class_colors.js';
 import { clearOnEscape } from './clear_key.js';
@@ -30,7 +30,6 @@ import { toast, toastError } from '../../shell/toast.js';
 import { nextStep } from '../../shell/widgets.js';
 import { can, targetsOf } from '../../shell/capabilities.js';
 import { keepEven } from '../../shell/even.js';
-
 
 /** How long the page may keep growing above the tabs after the step opens, before they are brought into view again. */
 const SETTLE_MS = 600;
@@ -76,6 +75,7 @@ const SETTLE_MS = 600;
  * @property {boolean} firstLoad Whether the step was not read yet.
  * @property {HTMLElement} noticeBox The line about the analysis.
  * @property {HTMLElement} chipsBox The chips of the problems: the one filter of the grid by problem (#2275).
+ * @property {HTMLElement} checkBox The panel of the chosen check, under the chips (#3650).
  * @property {HTMLElement} groupsBox The groups of duplicates.
  * @property {number} groupsShown How many groups are shown.
  * @property {Map<string, string>} groupNames The file names of the images in the groups shown.
@@ -127,6 +127,7 @@ export function curationPanel(page) {
     firstLoad: true,
     noticeBox: el('div', { class: 'cur-notice' }),
     chipsBox: el('div', { class: 'issue-chips', role: 'radiogroup', 'aria-label': t('cur.filter') }),
+    checkBox: el('div', { class: 'cur-check-box' }),
     groupsBox: el('section', { class: 'cur-groups', 'aria-labelledby': 'h-cur-groups', hidden: true }),
     groupsShown: GROUPS_PAGE,
     /* the file names of the images in the groups shown (#1165), read from the images list by id */
@@ -210,7 +211,7 @@ function buildPanel(state) {
     /* the actions of the analysis are about the problems: they share a line with the notice, in this tab only (#2275) */
     /* the task picker scopes every tab: it sits at the right of the tabs, as the gallery's sits on its own bar (#2636) */
     { id: 'problems', label: t('cur.tab.problems'), primary: [state.scope.node], onShow: () => syncAddress(state), nodes: [el('div', { class: 'cur-head' }, state.noticeBox, state.actionsBar), state.limitsPanel,
-      el('div', { class: 'cur-main' }, state.tabs, state.chipsBox, state.tagFilter.node, state.groupsBox, state.toolbar, state.grid.node)] },
+      el('div', { class: 'cur-main' }, state.tabs, state.chipsBox, state.checkBox, state.tagFilter.node, state.groupsBox, state.toolbar, state.grid.node)] },
     { id: 'labelcheck', label: t('cur.tab.labelcheck'), primary: [state.scope.node], onShow: () => syncAddress(state), nodes: [state.labelCheck.node] },
     { id: 'distribution', label: t('cur.tab.distribution'), primary: [state.scope.node], onShow: () => syncAddress(state), nodes: [state.distBox] },
   ], 'problems');
@@ -393,6 +394,7 @@ function draw(state) {
   drawToolbar(state);
   state.limitsPanel.hidden = !(analyzed(state) && state.summary.thresholds);
   state.chipsBox.hidden = state.view !== 'active';   // before the analysis the checks show what they look for (#3319)
+  state.checkBox.hidden = state.view !== 'active';
   state.tagFilter.hide(state.view !== 'active');
 }
 /**
@@ -468,31 +470,7 @@ const chosenChip = (state) => (state.lowOn ? LOW : state.issue);
 function filterName(state) {
   const key = state.view === 'active' ? chosenChip(state) : '';
   if (!key) return '';
-  return key === ANY ? t('cur.only_issues') : chipName(key, false);
-}
-/**
- * The name of a problem chip.
- * @param {string} key The filter of the chip.
- * @param {boolean} info Whether the check only describes the image.
- * @returns {string} The name.
- */
-function chipName(key, info) {
-  if (key === 'exact_duplicate') return t('cur.tile.exact_duplicates');
-  if (key === LOW) return t('cur.tile.low_uniqueness');
-  if (key === KEPT) return t('cur.chip_kept');
-  const name = key.split(',').map(issueName).join(' / ');
-  return info ? t('cur.chip_info', { name }) : name;
-}
-/**
- * Help of a problem chip.
- * @param {string} key The filter of the chip.
- * @returns {string|null} The text, or null.
- */
-function chipHelp(key) {
-  if (key === 'exact_duplicate') return tr('cur.tile.exact_duplicates.help', '') || null;
-  if (key === LOW) return t('uniq.value_help');
-  if (key === KEPT) return t('cur.chip_kept.help');
-  return tr(`issue.${key}.help`, '') || null;
+  return chipName(key, false);
 }
 /* the one filter of the grid by problem (#2275): "All", "Only with issues", then a chip per check with its count. One
    radio group: a single Tab stop (the chosen chip) and the arrow keys move between the chips (#340) */
@@ -502,50 +480,36 @@ function drawChips(state) {
   const counts = (state.summary && state.summary.counts) || {};
   if (!analyzed(state)) { drawPendingChecks(state); return; }
   const current = chosenChip(state);
-  const all = Math.max(1, totals.active || 0);
-  /* a card per check, as the checks of the Continuous Learning (#3319): the count, the name and its share of the images */
-  const mk = (key, label, n, help, enabled = true) =>
-    el('button', {
-      type: 'button', role: 'radio', class: `chip-btn cur-check${current === key ? ' active' : ''}${n ? '' : ' is-empty'}`, 'aria-checked': current === key ? 'true' : 'false',
-      tabindex: current === key ? '0' : '-1', title: help || null, 'data-issue': key, 'data-act': key, disabled: !enabled,
-      onclick: () => choose(state, key),
-    }, el('span', { class: 'cur-check-name' }, label), el('span', { class: 'count' }, num(n)), findLine(help), shareBar(Math.min(100, Math.round((100 * n) / all))));
   const flagged = flaggedCount(state);
+  /* a tile per check, as the tiles of the Continuous Learning (#3650): the icon, the count, the name and one short line */
+  const tile = (key, info, count, enabled) => checkTile({ key, info, count, chosen: current === key, enabled, onPick: () => choose(state, key) });
   redraw(state.chipsBox,
-    mk('', t('cur.all'), totals.active || 0, t('cur.all.help')),
-    mk(ANY, t('cur.only_issues'), flagged, t('cur.only_issues.help'), flagged > 0 || current === ANY),
-    ...problemChips(state.summary, current).map((c) => mk(c.key, chipName(c.key, c.info), c.count, chipHelp(c.key), chipEnabled(c, current === c.key))));
-  state.sections.setCount('problems', flaggedCount(state) || null);
+    tile('', false, totals.active || 0, true),
+    tile(ANY, false, flagged, flagged > 0 || current === ANY),
+    ...problemChips(state.summary, current).map((c) => tile(c.key, c.info, c.count, chipEnabled(c, current === c.key))));
+  const chosen = problemChips(state.summary, current).find((c) => c.key === current);
+  fill(state.checkBox, checkPanel({ key: current, info: !!(chosen && chosen.info), thresholds: state.summary.thresholds, onLimits: () => openLimits(state) }));
+  state.sections.setCount('problems', flagged || null);
   state.sections.setCount('labelcheck', counts.suspicious_annotations || null);   // the label check has its own tab
 }
 /**
- * What a check looks for, under its name (the whole text, #3539).
- * @param {string|null} help The help of the check.
- * @returns {HTMLElement|null} The line, or null without a help.
+ * Opens the folded Limits panel and brings it into view: "Change limits" of the panel of a check.
+ * @param {CurationState} state The step.
  */
-function findLine(help) {
-  return help ? el('span', { class: 'cur-check-find' }, help) : null;
+function openLimits(state) {
+  state.limitsPanel.open = true;
+  state.limitsPanel.scrollIntoView({ block: 'start' });
+  /** @type {HTMLElement} */ (state.limitsPanel.querySelector('summary')).focus({ preventScroll: true });   // the keyboard goes on from there
 }
 /**
- * The bar of a check: the share of the images it found.
- * @param {number|null} share The percent, or null before the check ran (no bar: an empty track reads "none found").
- * @returns {HTMLElement} The bar.
- */
-function shareBar(share) {
-  return el('span', { class: `cur-check-bar${share == null ? ' is-unknown' : ''}`, 'aria-hidden': 'true' },
-    el('span', { style: `inline-size:${share || 0}%` }));
-}
-/**
- * The checks before the analysis (#3319): every check the analysis runs, with what it looks for, so the person sees
- * what will be looked for before pressing Analyze, as in the Continuous Learning. None says "Not run" (#3539): the
- * banner above already says nothing was analyzed.
+ * The checks before the analysis (#3319): every check the analysis runs, with what it looks for and a dash for the
+ * count, so the person sees what will be looked for before pressing Analyze, as in the Continuous Learning. None says
+ * "Not run" (#3539): the banner above already says nothing was analyzed.
  * @param {CurationState} state The step.
  */
 function drawPendingChecks(state) {
-  redraw(state.chipsBox, ...problemChips(null, '').map((c) => el('button', {
-    type: 'button', role: 'radio', class: 'chip-btn cur-check is-pending', 'aria-checked': 'false', tabindex: '-1', disabled: true,
-    title: chipHelp(c.key), 'data-issue': c.key,
-  }, el('span', { class: 'cur-check-name' }, chipName(c.key, c.info)), findLine(chipHelp(c.key)), shareBar(null))));
+  redraw(state.chipsBox, ...problemChips(null, '').map((c) => checkTile({ key: c.key, info: c.info, count: null, chosen: false, enabled: false, onPick: () => {} })));
+  fill(state.checkBox);
   state.sections.setCount('problems', null);
 }
 /**

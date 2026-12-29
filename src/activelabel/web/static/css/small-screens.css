@@ -20,7 +20,7 @@
   .toolbar > * { flex: none; white-space: nowrap; }
   .cur-main .toolbar { flex-wrap: wrap; }   /* its scope and selection line takes a line of its own (#2636) */
   .cur-main .toolbar .sel-line { flex: 1 0 100%; white-space: normal; }
-  .btn, .chip-btn, .tab, .icon-btn, select, .lang-switch a { min-height: 44px; }
+  .btn, .chip-btn, .cur-tile, .tab, .icon-btn, select, .lang-switch a { min-height: 44px; }
   .btn.small { min-height: 44px; }
   .toast .icon-btn { min-height: 0; }
   .cur-actions .btn { flex: 1 1 40%; padding-left: var(--space-2); padding-right: var(--space-2); }
