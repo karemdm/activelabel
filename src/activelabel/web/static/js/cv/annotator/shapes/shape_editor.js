@@ -99,14 +99,14 @@ function render(s) {
 }
 
 /**
- * Sets the zoom the lines, handles and names are divided by; the names are laid out again when it changed (they keep their size on screen, so a zoom changes which ones cover each other). Panning calls it with the same zoom and costs nothing.
+ * Takes the zoom of the canvas: the names keep their size on screen while the boxes grow, so a new zoom changes which
+ * names cover each other and they are laid out again. Panning calls it with the same zoom and costs nothing.
  * @param {object} s The state.
  * @param {number} zoom The zoom of the canvas.
  */
 function setZoom(s, zoom) {
-  const value = String(zoom || 1);
-  if (s.canvas.element.style.getPropertyValue('--shape-zoom') === value) return;
-  s.canvas.element.style.setProperty('--shape-zoom', value);
+  if (s.zoom === zoom) return;
+  s.zoom = zoom;
   const layer = s.canvas.layer('labels');
   if (layer) fitTags(layer, s.canvas.element);
 }

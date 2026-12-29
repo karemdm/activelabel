@@ -1,11 +1,15 @@
 // @ts-check
 /* The geometry of the annotator canvas (#1418): zoom, pan, fit and pinch as plain functions over numbers, so the
    DOM part (label_canvas.js) only places the results. A "view" is `{zoom, x, y}`: the stage is scaled by `zoom`
-   (1 is "fit") and moved by `x, y` pixels inside the panel; a "box" is the panel's `{width, height}`. */
+   (1 is "fit") and moved by `x, y` pixels inside the panel; a "box" is the panel's `{width, height}`. The highest
+   zoom lets one pixel of the image take MAX_PIXEL pixels of the screen, whatever the size of the image (#3562). */
 import { clamp } from '../../shell/numbers.js';
 
 const MIN_ZOOM = 1;
+/** The highest zoom while the size of the image is not known. */
 export const MAX_ZOOM = 12;
+/** How many pixels of the screen one pixel of the image takes at the highest zoom (#3562). */
+export const MAX_PIXEL = 8;
 /** Zoom change per pixel of wheel. */
 const WHEEL_SPEED = 0.0018;
 /** What the zoom buttons multiply the zoom by. */
@@ -17,9 +21,22 @@ const LINE_PX = 16;
 /**
  * Keeps a zoom inside its limits.
  * @param {number} zoom The wanted zoom.
- * @returns {number} The zoom, between MIN_ZOOM and MAX_ZOOM.
+ * @param {number} [max] The highest zoom (see `maxZoom`).
+ * @returns {number} The zoom, between MIN_ZOOM and `max`.
  */
-export const clampZoom = (zoom) => clamp(zoom, MIN_ZOOM, MAX_ZOOM);
+export const clampZoom = (zoom, max = MAX_ZOOM) => clamp(zoom, MIN_ZOOM, max);
+
+/**
+ * The highest zoom of an image in a panel: one pixel of the image takes MAX_PIXEL pixels of the screen (#3562), so
+ * a large image can be zoomed in further than a small one; never below "fit".
+ * @param {{width: number, height: number}} box The panel.
+ * @param {{width: number, height: number}|null} size The image in pixels, or null when it is not known.
+ * @returns {number} The highest zoom (MAX_ZOOM without a size).
+ */
+export function maxZoom(box, size) {
+  const frame = fitFrame(box, size);
+  return frame && size ? Math.max(MIN_ZOOM, (MAX_PIXEL * size.width) / frame.width) : MAX_ZOOM;
+}
 
 /**
  * The rectangle that the image covers when it is fitted in the panel (centered, same ratio, never cropped).
@@ -57,12 +74,13 @@ export function clampView(box, view) {
  * @param {number} factor What to multiply the zoom by.
  * @param {number} [px] X of the point in the panel (default: the center).
  * @param {number} [py] Y of the point in the panel (default: the center).
+ * @param {number} [max] The highest zoom (see `maxZoom`).
  * @returns {{zoom: number, x: number, y: number}} The new view, clamped.
  */
-export function zoomAround(box, view, factor, px, py) {
+export function zoomAround(box, view, factor, px, py, max = MAX_ZOOM) {
   const cx = px ?? box.width / 2;
   const cy = py ?? box.height / 2;
-  const zoom = clampZoom(view.zoom * factor);
+  const zoom = clampZoom(view.zoom * factor, max);
   return clampView(box, { zoom, x: cx - ((cx - view.x) * zoom) / view.zoom, y: cy - ((cy - view.y) * zoom) / view.zoom });
 }
 
@@ -88,11 +106,12 @@ export const pinchOf = (a, b) => ({ distance: Math.hypot(a.x - b.x, a.y - b.y), 
  * @param {{zoom: number, x: number, y: number}} view The view now.
  * @param {{distance: number, zoom: number}} start The distance and zoom when the second finger touched.
  * @param {{distance: number, x: number, y: number}} now The pinch now.
+ * @param {number} [max] The highest zoom (see `maxZoom`).
  * @returns {{zoom: number, x: number, y: number}} The new view, clamped.
  */
-export function pinchView(box, view, start, now) {
-  const target = clampZoom(start.zoom * (now.distance / start.distance));
-  return zoomAround(box, view, target / view.zoom, now.x, now.y);
+export function pinchView(box, view, start, now, max = MAX_ZOOM) {
+  const target = clampZoom(start.zoom * (now.distance / start.distance), max);
+  return zoomAround(box, view, target / view.zoom, now.x, now.y, max);
 }
 
 /**

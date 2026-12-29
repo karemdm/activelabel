@@ -145,7 +145,7 @@ function build(root, project, queue, scope, back) {
   const { items } = queue;
   const a = /** @type {any} */ ({ project, items, total: queue.total, loads: 0, rest: Promise.resolve(), scope: { task: scope.task, job: scope.job, round: scope.round, ids: scope.ids }, at: 0, filter: startFilter(location.search), slice: NEW_SLICE, pending: null, failed: new Set(), prior: new Map(), advance: readItem(ADVANCE_KEY) !== 'off' });
   a.session = createSession({ projectId: project.id, onState: (state, id) => onState(a, state, id), onSaved: (id, data) => onSaved(a, id, data) });
-  a.canvas = createLabelCanvas({ onZoom: (zoom) => { a.float.setZoom(zoom); a.shapes?.setZoom(zoom); } });
+  a.canvas = createLabelCanvas({ onZoom: (zoom, max) => { a.float.setZoom(zoom, max); a.shapes?.setZoom(zoom); } });
   a.canvas.element.classList.toggle('names-off', readItem(NAMES_KEY) === 'off');
   if (project.task === 'detection') addShapes(a);
   else if (project.task === 'keypoints') addPoints(a);

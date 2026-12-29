@@ -161,7 +161,7 @@ test('#1423: read only, the boxes are drawn without focus or handles and the not
   editor.select(0);
   assert.equal(editor.setClass('dog'), false);
   editor.setZoom(2);
-  assert.equal(canvas.element.style.getPropertyValue('--shape-zoom'), '2');
+  assert.equal(canvas.element.style.getPropertyValue('--shape-zoom'), '', 'the frame is laid out at its zoom (#3562)');
 });
 
 test('#1423: the look of a label gives its tag and dimming', () => {
