@@ -191,6 +191,7 @@ test('tasksTable: a task with one job shows its CVAT state on the row; the Video
   const badge = rowOf(table).querySelector('.job-state');
   assert.ok(badge && badge.classList.contains('state-in_progress'));
   assert.match(badge.title, /ana/);
+  assert.match(badge.textContent, /^CVAT: /, 'the badge says whose state it is: the task state is the progress next to it (#3521)');
   assert.equal(rowOf(tasksTable([task({ remote: { jobs: [{ n: 1, state: 'new' }] } })], env)).querySelector('.job-state'), null, 'several jobs: the job rows say it');
   const video = tasksTable([task({ source: { video: true, step: 30 } })], env);
   assert.ok([...video.querySelectorAll('th')].some((th) => th.textContent === en['tasks.col_video']));
