@@ -5,8 +5,11 @@
 import { imagesOf, toolName } from '../integrations/tools.js';
 import { jobFailure } from '../shell/api.js';
 import { resultText } from '../shell/activity_format.js';
-import { num, t, tn, tr } from '../shell/i18n.js';
+import { fmtMetric, num, t, tn, tr } from '../shell/i18n.js';
 import { EXPORT_KIND } from '../cv/datasets/export.js';
+
+/** The words of the main metric an evaluation job records (`result.metric`), as the evaluation screen names them. */
+const EVALUATION_METRICS = { accuracy: 'tr.metric.accuracy', r2: 'tr.metric.r2', map: 'tr.metric.map50_95', oks: 'md.eval_oks', miou: 'tr.metric.miou' };
 
 /**
  * The outcome of a finished job in one line, with the words of its kind.
@@ -51,6 +54,9 @@ export function jobResult(job) {
     const mode = String((job.params || {}).mode);
     const text = t('jobs.result_annotations_import', { mode: tr(`ann.mode_${mode}`, tr(`ann.mode_${mode}_values`, mode)), labels: tn('jobs.result_annotations_labels', r.labels_imported), images: tn('ann.impact_images', r.images_imported) });
     return r.backup ? `${text} ${t('jobs.result_annotations_backup')}` : text;
+  }
+  if (job.kind === 'evaluation' && r.metric && r.value != null) {   // where it was measured and its main metric (#3583)
+    return t('jobs.result_evaluation', { model: (job.params || {}).model, part: tr(`ds.part_${r.part}`, String(r.part)), metric: t(EVALUATION_METRICS[r.metric] || r.metric), value: fmtMetric(r.value) });
   }
   if (job.kind === 'annotate_pull' && r.diff) return tn('jobs.result_annotate_pull', r.diff.images_changed || 0);
   return '';

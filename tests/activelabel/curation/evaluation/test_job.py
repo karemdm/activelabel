@@ -257,6 +257,31 @@ def test_the_evaluation_predicts_then_evaluates_the_part(setup):
     assert shown["status"] == "done" and shown["active"] is None
 
 
+def test_the_job_keeps_where_it_measured_and_the_main_metric_for_the_activity_page(setup, project):
+    client, state, runner, evaluate = setup
+    queued = start(state, runner)
+    wait_for(finished(state))
+    job = wait_for(lambda: (j := runner.tool_job(queued["job"])) and j.status in FINISHED and j)
+    assert job.result == {"version": 1, "part": "test", "images": 2, "metric": "accuracy", "value": 0.5}
+
+
+@pytest.mark.parametrize(
+    ("kind", "metrics", "metric", "value"),
+    [
+        ("classification", {"accuracy": 0.75, "macro_f1": 0.7}, "accuracy", 0.75),
+        ("regression", {"mae": 1.0, "r2": 0.4}, "r2", 0.4),
+        ("detection", {"map": 0.31, "f1": 0.5}, "map", 0.31),
+        ("keypoints", {"oks": 0.6}, "oks", 0.6),
+        ("semantic", {"miou": 0.5}, "miou", 0.5),
+        ("detection", {}, "map", None),
+    ],
+)
+def test_the_summary_names_the_main_metric_of_each_kind(kind, metrics, metric, value):
+    result = {"kind": kind, "metrics": metrics, "version": 2, "part": "val", "images": 9}
+    summary = evaluation_job.summary(result)
+    assert summary == {"version": 2, "part": "val", "images": 9, "metric": metric, "value": value}
+
+
 def test_test_time_augmentation_is_asked_for_and_recorded(setup):
     """#325: off by default (older entries have none), sent to the worker and kept in the result."""
     client, state, runner, evaluate = setup

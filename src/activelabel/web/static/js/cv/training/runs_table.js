@@ -43,10 +43,18 @@ const LIVE_COLUMNS = ['status', 'duration'];
  * @returns {HTMLElement} The table.
  */
 export function runsTable(o) {
-  return dataTable({
+  const box = dataTable({
     columns: runColumns(o), rows: o.runs, sort: o.sort, onSort: o.onSort, presorted: true, caption: t('rt.caption'), className: 'rt-table',
     rowKey: (r) => String(r.number), rowDetail: o.notes, rowClass: (r) => (o.chosen.has(r.number) ? 'is-chosen' : ''),
   });
+  /* the whole row opens the run, as a row of Activity and Projects does (#3583); a control inside it keeps its own action */
+  box.addEventListener('click', (e) => {
+    const target = /** @type {Element} */ (e.target);
+    const row = target.closest('tr[data-key]');
+    if (!row || target.closest('button, a, input, label, select, summary, textarea')) return;
+    o.onOpen(Number(row.getAttribute('data-key')));
+  });
+  return box;
 }
 
 /**

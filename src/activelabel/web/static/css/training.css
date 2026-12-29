@@ -57,6 +57,7 @@ button.tr-badge:hover { filter: brightness(0.96); }
 .rt-stat-v { font-family: var(--font-sans); font-size: var(--text-xl); font-weight: var(--weight-medium); }
 .rt-stat-d { font-size: var(--text-sm); overflow-wrap: anywhere; }
 @media (max-width: 480px) { .rt-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); } .rt-stat { padding: var(--space-2); } .rt-stat-v { font-size: var(--text-lg); } }
+.rt-table tr[data-key] { cursor: pointer; }   /* the whole row opens the run (#3583) */
 .rt-open { display: inline-flex; align-items: center; min-width: 24px; min-height: 24px; margin-block: -2px; border: 0; padding: 0; background: none; color: var(--accent-text); font: inherit; font-weight: var(--weight-medium); cursor: pointer; }
 .rt-open:hover { text-decoration: underline; }
 .rt-note { display: inline-block; max-width: 24ch; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
