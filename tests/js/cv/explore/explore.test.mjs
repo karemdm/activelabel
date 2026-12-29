@@ -14,7 +14,7 @@ const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
 if (!proto.close) proto.close = function close() { this.removeAttribute('open'); };
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { explorePanel, exploreQuery } = await import('../../../../src/activelabel/web/static/js/cv/explore/explore.js');
+const { explorePanel, exploreQuery, checkLabels } = await import('../../../../src/activelabel/web/static/js/cv/explore/explore.js');
 
 setMessages({ 'step.explore': 'Explore' }, 'en');
 
@@ -328,4 +328,14 @@ test('#3210: a page opened on Search hides the grid although the tabs showed Sea
   const view = (key, label, list) => { list.find((x) => x.id === 'search').onShow(); const node = document.createElement('div'); list.forEach((x) => node.append(...x.nodes)); return { node, select: () => {}, setCount: () => {}, hide: () => {}, current: () => 'search' }; };
   const panel = explorePanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView: view });
   assert.equal(panel.node.querySelector('.exp-browse').hidden, true);
+});
+
+test('#3636: Check labels waits for a Curation that is still a stand-in, then opens its tab and checks the scope', async () => {
+  const calls = [];
+  const real = { checkScope: (...args) => calls.push(['checkScope', ...args]) };
+  const ctx = { panels: {}, subtabs: { curation: { select: (id) => calls.push(['select', id]) } } };
+  ctx.panels.curation = { ready: async () => { ctx.panels.curation = real; return real; } };   // the module arrives, the real panel takes its place
+  const state = { ctx, task: 4, page: { showTab: (id) => calls.push(['showTab', id]) } };
+  await checkLabels(state, 'cluster:2', 'Group');
+  assert.deepEqual(calls, [['select', 'labelcheck'], ['showTab', 'curation'], ['checkScope', 'cluster:2', 'Group', 4]]);
 });
