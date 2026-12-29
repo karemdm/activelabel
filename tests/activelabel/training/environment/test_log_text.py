@@ -45,3 +45,14 @@ def test_bar_log_keeps_the_last_bar_before_a_text_and_at_the_end():
     assert out.getvalue() == "100%| 10/10 1it/s\n" + EVENT + "\n"
     log.finish()
     assert out.getvalue().endswith(EVENT + "\n20%| 2/10 1it/s\n")
+
+
+def test_bar_log_keeps_the_last_percentage_of_a_download():
+    """torch.hub redraws its download progress as a bare percentage: one log line per step before."""
+    out = io.StringIO()
+    log = BarLog(out)
+    for text in ('Downloading: "https://host/resnet18.pth"\n', "0.3%\n", "50.0%\n", "100.0%\n", EVENT + "\n"):
+        log.write(text)
+    assert out.getvalue() == 'Downloading: "https://host/resnet18.pth"\n100.0%\n' + EVENT + "\n"
+    log.write("accuracy 95%\n")  # a sentence with a percentage is not a bar
+    assert out.getvalue().endswith("accuracy 95%\n")

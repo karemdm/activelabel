@@ -15,8 +15,9 @@ from typing import IO, Protocol
 ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 #: Start of a JSON event (``{"event": ...``) that may be glued after other text.
 EVENT_START = re.compile(r'\{\s*"event"\s*:')
-#: A progress bar line: a percentage with its bar, or a counter with its rate.
-BAR = re.compile(r"\d+%\||\d+/\d+\s.*\b(?:it/s|s/it)\b")
+#: A progress bar line: a percentage with its bar, a counter with its rate, or a percentage alone (the
+#: download progress of ``torch.hub``, redrawn with ``\r``: one line per step in the pipe).
+BAR = re.compile(r"\d+%\||\d+/\d+\s.*\b(?:it/s|s/it)\b|^\s*\d+(?:\.\d+)?%\s*$")
 
 
 class LogSink(Protocol):
