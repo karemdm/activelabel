@@ -16,7 +16,7 @@ setMessages({
   'tr.family.ultralytics': 'Ultralytics', 'tr.family.torchvision': 'torchvision',
   'tr.kind.detection': 'Detection', 'tr.kind.instance': 'Instance', 'tr.kind.semantic': 'Semantic',
   'tr.arch': 'Architecture', 'tr.variant': 'Variant', 'tr.arch.ultralytics': 'Generation', 'tr.variant.ultralytics': 'Size',
-  'tr.size_faster': 'Faster', 'tr.size_accurate': 'More accurate', 'tr.size_suggested': 'Suggested for this computer',
+  'tr.recommended': 'Recommended', 'tr.recommended_why': 'Recommended to start.', 'tr.size_faster': 'Faster', 'tr.size_accurate': 'More accurate', 'tr.size_suggested': 'Suggested for this computer',
 }, 'en');
 
 const mk = (id, family, arch, variant, params_m = null, file_mb = null, task_kind = 'detection') => (
@@ -282,4 +282,16 @@ test('modelName names every family in one style, and largeForCpu marks networks 
   assert.equal(largeForCpu({ params_m: 100 }), true);
   assert.equal(largeForCpu({ params_m: 60.2 }), false);
   assert.equal(largeForCpu({ params_m: null }), false);
+});
+
+test('#3554: the architecture of the recommended model is marked, and its summary says why it is the one to start with', () => {
+  const p = modelPicker({ models: CATALOGUE, family: 'ultralytics', model: 'yolo26n', recommended: 'yolo26n', onChange: () => {} });
+  const options = [...p.archField.querySelectorAll('option')].map((o) => o.textContent);
+  assert.deepEqual(options.filter((x) => x.includes('Recommended')), ['YOLO26 · Recommended']);
+  assert.equal([...p.archField.querySelectorAll('option')].find((o) => o.textContent.includes('Recommended')).value, 'YOLO26', 'the value stays the architecture');
+  assert.match(p.summary.textContent, /Recommended to start\./);
+  p.setFamily('ultralytics', CATALOGUE.find((m) => m.id === 'yolo11n'));
+  assert.doesNotMatch(p.summary.textContent, /Recommended to start/, 'another model: no claim');
+  const plain = modelPicker({ models: CATALOGUE, family: 'ultralytics', model: 'yolo26n', onChange: () => {} });
+  assert.equal([...plain.archField.querySelectorAll('option')].some((o) => o.textContent.includes('Recommended')), false, 'without a recommendation nothing is marked');
 });

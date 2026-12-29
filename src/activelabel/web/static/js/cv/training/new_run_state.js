@@ -67,6 +67,8 @@ import { toast, toastError } from '../../shell/toast.js';
  * @property {string|null} kind The kind chosen.
  * @property {object[]} models The models of the kind chosen (one array refilled at each change).
  * @property {object} defaultArch The default architecture of each family.
+ * @property {string[]} recommendedIds The ids of the models the project type recommends, best first (#3554).
+ * @property {Record<string, any>|null} [recommended] The recommended model that can be chosen (its family is not waiting for a license).
  * @property {NewRunChoices} st What the form is set to.
  * @property {object|null} shownModel The model the form holds values of.
  * @property {boolean} touched Whether the person (or the repeated run) chose a model: the size to suggest then stays out.
@@ -187,7 +189,7 @@ export async function createState({ env, trigger, version, preset, onChange }) {
   /** @type {NewRunState} */
   const state = {
     env, trigger, opener, version, preset, onChange, cat, versions, augCat, licences, limits: { ...DEFAULT_LIMITS, ...(cat.grid || {}) },
-    allModels: cat.models || [], kinds: [], kind: null, models: [], defaultArch: cat.default_arch || {}, st: null, shownModel: null,
+    allModels: cat.models || [], kinds: [], kind: null, models: [], defaultArch: cat.default_arch || {}, recommendedIds: cat.recommended || [], st: null, shownModel: null,
     touched: false, active: [], reads: {}, ranges: {}, errEls: {}, sizes: {}, reviewing: false, planBlocked: false, planTimer: null, planSeq: 0,
     presetAny: null, presetModel: null, first: null,
   };
@@ -216,8 +218,10 @@ function chooseCatalogModels(state) {
   state.kind = state.kinds.length > 1 ? (state.presetAny && state.kinds.includes(state.presetAny.task_kind) ? state.presetAny.task_kind : state.kinds[0]) : null;
   if (state.kind && !state.ofKind(state.kind).some((m) => !state.blocked(m.family))) state.kind = state.kinds.find((k) => state.ofKind(k).some((m) => !state.blocked(m.family))) || state.kind;
   state.models = [...state.ofKind(state.kind)];
-  state.firstFamily = (state.models.find((m) => !state.blocked(m.family)) || {}).family;
-  state.first = state.firstFamily ? defaultModel(state.models, state.firstFamily, state.defaultArch) : null;
+  /* the model the project type recommends (light and quick on a CPU) is the one proposed, if its family can be chosen (#3554) */
+  state.recommended = state.recommendedIds.map((id) => state.models.find((m) => m.id === id && !state.blocked(m.family))).find(Boolean) || null;
+  state.firstFamily = state.recommended ? state.recommended.family : (state.models.find((m) => !state.blocked(m.family)) || {}).family;
+  state.first = state.recommended || (state.firstFamily ? defaultModel(state.models, state.firstFamily, state.defaultArch) : null);
 }
 
 /**

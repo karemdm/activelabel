@@ -25,6 +25,38 @@ from activelabel.workspace.projects import SEGMENTATION_MODES
 router = APIRouter(prefix="/api")
 STATE = Depends(get_state)
 
+#: The models each project type recommends to start with (#3554): light and quick on a CPU, in the order
+#: they are tried (the screen takes the first one whose family is not waiting for a license). A semantic
+#: segmentation project starts with the semantic one; an instance project with the instance one.
+RECOMMENDED: dict[str, tuple[str, ...]] = {
+    "classification": ("mobilenet_v3_small",),
+    "detection": ("ssdlite320_mobilenet_v3_large", "yolo26n"),
+    "segmentation": ("yolo26n-seg", "lraspp_mobilenet_v3_large"),
+    "keypoints": ("yolo26n-pose", "keypointrcnn_resnet50_fpn"),
+    "regression": ("reg_mobilenet_v3_small",),
+}
+SEMANTIC_RECOMMENDED = ("lraspp_mobilenet_v3_large",)
+
+
+def _recommended(type: str | None, segmentation_mode: str | None, models: list[Any]) -> list[str]:  # noqa: A002
+    """The ids of the recommended models of a project type that the catalog offers, best first.
+
+    Args:
+        type: The project type (``None`` for all types: nothing is recommended).
+        segmentation_mode: ``semantic`` recommends the semantic model of a segmentation project.
+        models: The models the type offers.
+
+    Returns:
+        The ids, possibly empty.
+    """
+    wanted = (
+        SEMANTIC_RECOMMENDED
+        if type == "segmentation" and segmentation_mode == "semantic"
+        else RECOMMENDED.get(type or "", ())
+    )
+    offered = {m.id for m in models}
+    return [i for i in wanted if i in offered]
+
 
 def _check_type(type: str | None) -> None:  # noqa: A002 - named like the query parameter
     """Refuse a project type the catalogs do not know.
@@ -60,10 +92,12 @@ def catalog(
             kind for the screens that only show models (#1765).
 
     Returns:
-        ``{models, common, metrics, default_arch, grid}``: each model has its ``arch`` and ``variant`` (the
-        dialog's architecture and size fields), ``experimental``, ``params_m`` and ``file_mb``;
-        ``default_arch`` is the architecture a family proposes first (``{"ultralytics": "YOLO26"}``); ``grid``
-        is ``{max, warn_at}``, the most trainings a run may make and the number from which the dialog warns;
+        ``{models, common, metrics, default_arch, recommended, grid}``: each model has its ``arch`` and
+        ``variant`` (the dialog's architecture and size fields), ``experimental``, ``params_m`` and
+        ``file_mb``; ``default_arch`` is the architecture a family proposes first
+        (``{"ultralytics": "YOLO26"}``); ``recommended`` the ids of the models the type recommends to
+        start with, best first (#3554); ``grid`` is ``{max, warn_at}``, the most trainings a run may make
+        and the number from which the dialog warns;
         only ``{models}`` with ``brief``.
 
     Raises:
@@ -87,6 +121,7 @@ def catalog(
         "common": [p.as_dict() for p in COMMON_PARAMS],
         "metrics": {kind: {"choices": list(v[0]), "default": v[1]} for kind, v in METRICS.items()},
         "default_arch": dict(DEFAULT_ARCH),
+        "recommended": _recommended(type, segmentation_mode, models),
         "grid": {"max": MAX_GRID, "warn_at": WARN_GRID},
     }
 

@@ -66,7 +66,7 @@ function buildModelFields(state) {
   /* a very large network on a computer that trains on the CPU (#668): said before it is started */
   state.cpuWarning = el('p', { class: 'report-line warn tr-cpu-warning', id: 'tr-cpu-warning', role: 'status', hidden: true });
   /* architecture (or generation) and size (or variant) of the family (#632); the task is the project's */
-  state.picker = modelPicker({ models: state.models, family: state.st.family, model: state.st.model, onChange: (m, sizeOnly) => { state.st.model = m.id; drawModel(state, sizeOnly); } });
+  state.picker = modelPicker({ models: state.models, family: state.st.family, model: state.st.model, recommended: state.recommended?.id ?? null, onChange: (m, sizeOnly) => { state.st.model = m.id; drawModel(state, sizeOnly); } });
   /* other versions and sizes of the family to train and compare in a grid (#730): one more dimension of it */
   state.compare = modelCompare({ models: state.models, onChange: () => state.onChange() });
   state.compareBox = el('div', { class: 'tr-cmp-wrap', hidden: true }, state.compare.node);

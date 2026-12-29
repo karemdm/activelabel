@@ -18,6 +18,28 @@ def test_catalog(tmp_path):
     assert client.get("/api/training/catalog", params={"type": "x"}).status_code == 400
 
 
+def test_every_project_type_recommends_a_model_the_catalog_offers(tmp_path):
+    """#3554: each type recommends a light model; the semantic mode recommends the semantic one."""
+    client, _ = make_client(tmp_path)
+    expected = {
+        "classification": "mobilenet_v3_small",
+        "detection": "ssdlite320_mobilenet_v3_large",
+        "keypoints": "yolo26n-pose",
+        "regression": "reg_mobilenet_v3_small",
+    }
+    for kind, first in expected.items():
+        body = client.get("/api/training/catalog", params={"type": kind}).json()
+        offered = {m["id"] for m in body["models"]}
+        assert body["recommended"][0] == first and set(body["recommended"]) <= offered, kind
+    instance = client.get("/api/training/catalog", params={"type": "segmentation"}).json()
+    semantic = client.get(
+        "/api/training/catalog", params={"type": "segmentation", "segmentation_mode": "semantic"}
+    ).json()
+    assert instance["recommended"][0] == "yolo26n-seg"
+    assert semantic["recommended"] == ["lraspp_mobilenet_v3_large"]
+    assert client.get("/api/training/catalog").json()["recommended"] == []
+
+
 def test_the_brief_catalog_gives_the_models_without_their_parameters(tmp_path):
     """#1765: the models screen needs only the names, not the hyperparameters of every architecture."""
     client, _ = make_client(tmp_path)
