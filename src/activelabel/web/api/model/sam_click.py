@@ -86,7 +86,7 @@ class OutlineBody(Body):
 
     Attributes:
         mask: The run-length mask of a candidate (``{"size": [h, w], "counts": [...]}``).
-        simplify: Tolerance of the simplification, as a share of each outline's perimeter.
+        simplify: Tolerance of the simplification, as a share of the perimeter of each object's outline.
     """
 
     mask: dict[str, Any]

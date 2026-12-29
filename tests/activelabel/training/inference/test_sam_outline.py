@@ -47,3 +47,21 @@ def test_a_run_length_mask_gives_the_same_objects():
 def test_anything_else_is_refused(bad):
     with pytest.raises(ValueError):
         sam_outline.rle_objects(bad)
+
+
+def test_a_hole_takes_the_tolerance_of_its_outline():
+    ys, xs = np.mgrid[0:400, 0:400]
+    mask = (xs - 200) ** 2 + (ys - 200) ** 2 <= 180**2
+    mask[(xs - 200) ** 2 + (ys - 200) ** 2 <= 6**2] = False  # a small round hole: dozens of pixel corners
+    big = sam_outline.mask_objects(mask)[0]
+    traced = sam_outline.mask_objects(mask, simplify=0)[0]
+    assert len(traced["holes"][0]) > 20
+    assert all(len(hole) <= 6 for hole in big["holes"])  # few vertices, or none at all (#3695)
+
+
+def test_a_small_part_keeps_few_vertices():
+    ys, xs = np.mgrid[0:500, 0:500]
+    mask = (xs - 250) ** 2 + (ys - 250) ** 2 <= 9**2  # a share of its perimeter is under a pixel
+    ring = sam_outline.mask_objects(mask)[0]["polygons"][0]
+    assert 3 <= len(ring) <= 12
+    assert sam_outline.tolerance_of(np.zeros((4, 1, 2), np.float32), 0) == 0
