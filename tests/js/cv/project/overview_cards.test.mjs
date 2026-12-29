@@ -14,7 +14,7 @@ setMessages({
   'ovc.health': 'Data health', 'ovc.open_images': 'Open images', 'ovc.health_none': 'No active images yet.',
   'ovc.annotated': 'Annotated images', 'ovc.without_other': '{n} not annotated', 'ovc.without_one': '{n} not annotated', 'ovc.coverage': 'Coverage',
   'ovc.to_review_one': '{n} to review', 'ovc.to_review_other': '{n} to review', 'ovc.in_progress_one': '{n} in progress', 'ovc.in_progress_other': '{n} in progress', 'ovc.empty_other': '{n} without objects, counted as annotated', 'ovc.empty_one': '{n} without objects, counted as annotated', 'ovc.classes': 'Classes', 'ovc.with_images_other': '{n} with images',
-  'ovc.objects': 'Objects', 'ovc.per_image': '{n} per annotated image', 'ovc.rarest': 'Rarest class', 'ovc.rarest_tied': 'Rarest classes', 'ovc.each': 'each',
+  'ovc.objects': 'Objects', 'ovc.per_image': '{n} per annotated image', 'ovc.rarest': 'Rarest class', 'ovc.rarest_tied': 'Rarest classes', 'ovc.each': 'each', 'ovc.balanced_title': 'Class balance', 'ovc.balanced': 'Balanced',
   'ovc.objects_other': '{n} objects', 'ovc.images_other': '{n} images', 'ovc.left_out_other': '{n} left out', 'ovc.by_class_objects': 'Objects per class',
   'ovc.by_class_images': 'Images per class', 'ovc.more_classes_one': '{n} more class in Curation', 'ovc.more_classes_other': '{n} more classes in Curation',
   'ovc.no_issues': 'No problems', 'ovc.analyzed': 'Analyzed images', 'ovc.clean': 'Without problems', 'ovc.excluded_other': '{n} excluded', 'ovc.excluded_one': '{n} excluded', 'ovc.review': 'Review', 'ovc.curation_none': 'Not analyzed yet.',

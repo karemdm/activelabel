@@ -361,6 +361,8 @@
   "ovc.per_image": "{n} por imagem anotada",
   "ovc.rarest": "Classe mais rara",
   "ovc.rarest_tied": "Classes mais raras",
+  "ovc.balanced_title": "Balanceamento das classes",
+  "ovc.balanced": "Equilibradas",
   "ovc.each": "cada",
   "ovc.objects_one": "{n} objeto",
   "ovc.objects_other": "{n} objetos",
