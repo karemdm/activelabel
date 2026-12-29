@@ -52,10 +52,17 @@ def test_progress_message_shapes_match_what_the_server_writes():
     table = modules()["integrations/tools.js"]
     shapes = [re.compile(p) for p in re.findall(r"\[/(\^[^/]+\$)/, 'jobmsg\.\w+'\]", table)]
     assert len(shapes) == 5
+    # the port being tried is a message of its own
+    port = re.search(r"const port = /(\^[^/]+\$)/\.exec\(m\)", table)
+    assert port
+    shapes.append(re.compile(port.group(1)))
     written: set[str] = set()
     for path in SRC.rglob("*.py"):
         written |= {
-            m.replace("{tool}", "cvat").replace("{body.tool}", "cvat").replace("{session['tool']}", "cvat")
+            m.replace("{port}", "8080")
+            .replace("{tool}", "cvat")
+            .replace("{body.tool}", "cvat")
+            .replace("{session['tool']}", "cvat")
             for m in re.findall(
                 r'progress\.update\((?:[^"\n]*?, )?message=f"([^"]+)"', path.read_text("utf-8")
             )
