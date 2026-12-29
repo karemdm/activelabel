@@ -83,3 +83,46 @@ def test_which_keys_are_ours():
     assert fiftyone_runs.is_ours("activelabel_uniqueness")
     assert fiftyone_runs.is_ours("activelabel_evaluation_m12")
     assert not fiftyone_runs.is_ours("eval_m1") and not fiftyone_runs.is_ours("activelabel_evaluations")
+
+
+def test_deleting_a_run_removes_its_fields_and_saved_view(dataset):
+    dataset.set_values("text_search", {"i0": 0.9, "i1": 0.1}, key_field="image_id")
+    dataset.save_view(fiftyone_runs.VIEWS["text_search"], dataset.limit(1))
+    dataset.set_values("uniqueness", {"i0": 0.5}, key_field="image_id")
+    key = fiftyone_runs.record(dataset, "text_search", query="dog", field="text_search", images=2)
+    fiftyone_runs.record(dataset, "uniqueness", field="uniqueness", images=1)
+
+    assert fiftyone_runs.delete(dataset, key) is True
+
+    assert not dataset.has_sample_field("text_search")
+    assert not dataset.has_saved_view(fiftyone_runs.VIEWS["text_search"])
+    assert dataset.has_sample_field("uniqueness")  # another run's field stays
+
+
+def test_deleting_an_evaluation_run_removes_the_evaluation_its_fields_and_view(dataset):
+    dataset.set_values("eval_m3_pred", {"i0": 1.0}, key_field="image_id")
+    dataset.set_values("eval_m3_errors", {"i0": 0.2}, key_field="image_id")
+    dataset.save_view(fiftyone_runs.EVALUATION_VIEW.format(3), dataset.limit(1))
+    key = fiftyone_runs.record(
+        dataset, "evaluation", suffix="_m3", model=3, eval_key="eval_m3", fields=["eval_m3_pred"]
+    )
+
+    assert fiftyone_runs.delete(dataset, key) is True
+
+    assert not dataset.has_sample_field("eval_m3_pred")
+    assert not dataset.has_sample_field("eval_m3_errors")
+    assert not dataset.has_saved_view("evaluation m3")
+
+
+def test_what_a_run_wrote_comes_from_its_parameters():
+    assert fiftyone_runs.written_by({"analysis": "uniqueness", "field": "uniqueness"}) == (
+        ["uniqueness"],
+        "",
+        "",
+    )
+    fields, eval_key, view = fiftyone_runs.written_by(
+        {"analysis": "evaluation", "model": 2, "eval_key": "eval_m2", "fields": ["eval_m2"]}
+    )
+    assert fields == ["eval_m2", "eval_m2_tp", "eval_m2_fp", "eval_m2_fn", "eval_m2_errors"]
+    assert (eval_key, view) == ("eval_m2", "evaluation m2")
+    assert fiftyone_runs.written_by({"analysis": "zero_shot"}) == ([], "", "curation - zero-shot")

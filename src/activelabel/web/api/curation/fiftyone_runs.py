@@ -37,7 +37,7 @@ def list_runs(project_id: int, state: AppState = STATE) -> dict[str, Any]:
 
 @router.delete("/projects/{project_id}/curation/runs/{key}")
 def delete_run(project_id: int, key: str, state: AppState = STATE) -> dict[str, Any]:
-    """Delete the FiftyOne run of one of ActiveLabel's analyses (its results in ActiveLabel stay).
+    """Delete the FiftyOne run of an analysis and what it wrote (ActiveLabel keeps its results).
 
     Args:
         project_id: Id of the project.
