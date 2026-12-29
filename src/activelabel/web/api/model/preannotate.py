@@ -13,7 +13,7 @@ from activelabel.annotations import review
 from activelabel.core.constants import UNFINISHED
 from activelabel.core.errors import CodedError
 from activelabel.labels.model import load_annotations_readonly
-from activelabel.preannotate import marks
+from activelabel.preannotate import marks, resume
 from activelabel.preannotate import options as preannotate_options
 from activelabel.preannotate import run as preannotate
 from activelabel.training.catalog.public_models import get_public
@@ -176,8 +176,12 @@ def _listed(run: dict[str, Any]) -> dict[str, Any]:
         run: A stored run.
 
     Returns:
-        The run; one of a selection has ``selection`` (how many images) instead of ``images``.
+        The run; one of a selection has ``selection`` (how many images) instead of ``images``; a stopped one
+        has ``left``, the images a Continue would still look at (#3560).
     """
+    left = resume.left(run)
+    if left is not None:
+        run = {**run, "left": left}
     if run.get("images") is None:
         return run
     return {**{k: v for k, v in run.items() if k != "images"}, "selection": len(run["images"])}
@@ -526,6 +530,40 @@ def cancel(project_id: int, number: int, state: AppState = STATE) -> dict[str, A
     store = preannotate.PreannotationStore(state.store.dir(project_id))
     state.runner.cancel_preannotation(project_id, number)
     return _listed(store.get(number))
+
+
+@router.post("/projects/{project_id}/preannotations/{number}/resume")
+def resume_run(project_id: int, number: int, state: AppState = STATE) -> dict[str, Any]:
+    """Continue a canceled or interrupted pre-annotation: the same run goes on with the images left.
+
+    Args:
+        project_id: Id of the project.
+        number: Number of the pre-annotation run.
+        state: The shared state of the application.
+
+    Returns:
+        The run, queued again (the suggestions it already wrote stay, and its counts go on adding up).
+
+    Raises:
+        ApiError: 409 ``preannotation_running`` when another run is already going on these images.
+    """
+    state.project(project_id)
+    project_dir = state.store.dir(project_id)
+    with state.starting(project_id):  # the check and the queueing are one step: a second click is refused
+        runs = preannotate.PreannotationStore(project_dir)
+        run = runs.get(number)
+        same = StartBody(
+            model=int(run["model"]),
+            task=run["task"],
+            job=run.get("job"),
+            images=run.get("images"),
+            scope=str(run["scope"]),
+        )
+        if any(_overlaps(project_dir, r, same) for r in runs.list() if r["number"] != number):
+            raise ApiError(409, "preannotation_running", "These images are already being pre-annotated.")
+        queued = resume.requeue(runs, number)
+        state.runner.enqueue_preannotation(project_id, number)
+    return _listed(queued)
 
 
 @router.get("/projects/{project_id}/preannotations/{number}/log")

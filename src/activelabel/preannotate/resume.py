@@ -1,0 +1,94 @@
+"""Continue a stopped pre-annotation run with the same number, on the images it did not reach (#3560).
+
+A run canceled, or stopped by a failure or by the app closing, already wrote the suggestions of the chunks
+it finished (:mod:`activelabel.preannotate.chunks`) and marked those images
+(:mod:`activelabel.preannotate.marks`).
+:func:`requeue` puts the same run back in the queue: the marks skip the images it already looked at, and the
+counts it had go on adding up (:func:`earlier_counts`), so the run ends with the totals of the whole choice.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from activelabel.core.constants import CANCELLED, FAILED, QUEUED
+from activelabel.core.errors import ConflictError
+from activelabel.core.storage import now
+from activelabel.preannotate.run import PreannotationStore
+
+#: The statuses a run can be continued from.
+STOPPED = (CANCELLED, FAILED)
+#: Counts that describe the whole run, not a sum over its chunks: never carried into the next attempt.
+NOT_SUMMED = ("max_detections", "unreadable", "removed_classes")
+
+
+def written(run: dict[str, Any]) -> int:
+    """How many images of a run were written and marked (with a suggestion, with nothing, or left as is).
+
+    Args:
+        run: a stored run.
+
+    Returns:
+        The images its chunks wrote so far.
+    """
+    counts = run.get("counts") or {}
+    return sum(int(counts.get(key) or 0) for key in ("images", "empty", "skipped"))
+
+
+def left(run: dict[str, Any]) -> int | None:
+    """How many images a stopped run still has to look at.
+
+    Args:
+        run: a stored run.
+
+    Returns:
+        The images of its choice it did not write yet; ``None`` for a run that is not stopped.
+    """
+    if run.get("status") not in STOPPED:
+        return None
+    return max(int(run.get("total") or 0) - written(run), 0)
+
+
+def earlier_counts(run: dict[str, Any]) -> dict[str, int]:
+    """The counts a continued run starts from: what its earlier attempts wrote.
+
+    Args:
+        run: the stored run, as it is when it starts again.
+
+    Returns:
+        The summed counts of its chunks (empty for a run that never wrote one).
+    """
+    counts = run.get("counts") or {}
+    return {k: int(v) for k, v in counts.items() if k not in NOT_SUMMED and isinstance(v, int)}
+
+
+def requeue(runs: PreannotationStore, number: int) -> dict[str, Any]:
+    """Mark a stopped run as waiting again; the caller queues it.
+
+    Args:
+        runs: the pre-annotation runs of the project.
+        number: number of the run.
+
+    Returns:
+        The run, queued, with ``resumes`` (``{at, from}``: the time and the images already written).
+
+    Raises:
+        RunNotFound: unknown run.
+        ConflictError: ``preannotation_not_resumable`` for a run that is not canceled or failed.
+    """
+    run = runs.get(number)
+    if run["status"] not in STOPPED:
+        raise ConflictError(
+            "preannotation_not_resumable", "Only a canceled or interrupted pre-annotation can be continued."
+        )
+    resumes = [*(run.get("resumes") or []), {"at": now(), "from": written(run)}]
+    return runs.update(
+        number,
+        status=QUEUED,
+        resumes=resumes,
+        error="",
+        error_code="",
+        error_params={},
+        finished=None,
+        phase="",
+    )

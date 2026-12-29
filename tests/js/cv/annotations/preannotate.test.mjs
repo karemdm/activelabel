@@ -972,3 +972,38 @@ test('#3570: before the first image a run says it prepares the environment, then
     pre.node.remove();
   }
 });
+
+test('#3560: an interrupted run with images left has Continue in its menu, which queues the same run again', async () => {
+  setMessages({ 'pre.repeat': 'Repeat', 'pre.log': 'Log', 'pre.run_actions': 'Actions of run {n}', 'pre.continue_one': 'Continue ({n} image left)', 'pre.continue_other': 'Continue ({n} images left)' }, 'en');
+  const run = { number: 4, model: 1, model_label: 'M', task: 1, scope: 'unlabeled', status: 'failed', error_code: 'server_restarted', started: '2026-01-01T00:00:00Z', threshold: 0.4, options: { confidence: 0.4 }, classes: ['a'], counts: { images: 1 }, total: 4, left: 3 };
+  const posted = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    if (url.endsWith('/check')) return { ok: true, status: 200, text: async () => JSON.stringify({ already_done: false, left: 2 }) };
+    if (init.method === 'POST') posted.push(url);
+    return { ok: true, status: 200, text: async () => JSON.stringify(url.endsWith('/resume') ? { ...run, status: 'queued' } : { models: [MODEL()], tasks: [{ id: 1, name: 'T1', unlabeled: 3, unreviewed: 0 }], runs: [run], devices: ['auto'] }) };
+  };
+  const pre = preannotateBlock({ projectId: 77 }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {} });
+  document.body.appendChild(pre.node);
+  try {
+    await pre.load();
+    await settle();
+    assert.match(pre.node.querySelector('#pre-start').textContent, /Continue/, 'the form goes on after an interruption too');
+    pre.node.querySelector('.pre-history td[data-col="menu"] button').click();
+    const items = [...document.querySelectorAll('[role="menuitem"]')];
+    assert.deepEqual(items.map((x) => x.textContent), ['Continue (3 images left)', 'Log', 'Repeat']);
+    items[0].click();
+    await until(() => posted.length > 0, { message: 'Continue is sent' });
+    assert.ok(posted[0].endsWith('/projects/77/preannotations/4/resume'));
+  } finally { globalThis.fetch = real; pre.node.remove(); document.querySelectorAll('[role="menu"]').forEach((m) => m.remove()); }
+});
+
+test('#3560: a run that is not stopped, or has no image left, has no Continue', async () => {
+  setMessages({ 'pre.repeat': 'Repeat', 'pre.log': 'Log', 'pre.run_actions': 'Actions of run {n}' }, 'en');
+  const run = { number: 5, model: 1, model_label: 'M', task: 1, scope: 'unlabeled', status: 'cancelled', started: '2026-01-01T00:00:00Z', threshold: 0.4, options: { confidence: 0.4 }, counts: { images: 4 }, total: 4, left: 0 };
+  const { pre, done } = await openTab({ models: [MODEL()], runs: [run] });
+  try {
+    pre.node.querySelector('.pre-history td[data-col="menu"] button').click();
+    assert.deepEqual([...document.querySelectorAll('[role="menuitem"]')].map((x) => x.textContent), ['Log', 'Repeat']);
+  } finally { done(); document.querySelectorAll('[role="menu"]').forEach((m) => m.remove()); }
+});

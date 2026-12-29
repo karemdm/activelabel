@@ -1,11 +1,13 @@
 """The confidence summary of each image of a pre-annotation run (read by the active learning ranking).
 
-Kept in ``<project>/preannotations/p<number>.signals.json``, next to the run's log, when the run ends well::
+Kept in ``<project>/preannotations/p<number>.signals.json``, next to the run's log, when the run ends or
+stops::
 
     {"kind": "classification", "threshold": 0.5,
      "images": {"<image id>": {"p1": 0.61, "p2": 0.3, "entropy": 0.7}}}
 
-A run made before the summaries existed has no file: it has to run again to rank its images.
+A run made before the summaries existed has no file: it has to run again to rank its images. A stopped run
+that is continued (#3560) adds the summaries of the images it reaches to those it kept before.
 """
 
 from __future__ import annotations
@@ -32,7 +34,9 @@ def path(project_dir: Path, number: int) -> Path:
 
 
 def save(project_dir: Path, number: int, kind: str, threshold: float | None, images: dict[str, Any]) -> None:
-    """Keep the summaries of a run (nothing is written when no image has one).
+    """Keep the summaries of a run, added to those an earlier attempt of the same run kept.
+
+    Nothing is written when no image has one.
 
     Args:
         project_dir: Folder of the project.
@@ -44,8 +48,10 @@ def save(project_dir: Path, number: int, kind: str, threshold: float | None, ima
     if not images:
         return
     target = path(project_dir, number)
+    before = load(project_dir, number) if target.exists() else None
+    kept = before["images"] if before and before.get("kind") == kind else {}
     target.parent.mkdir(parents=True, exist_ok=True)
-    write_json(target, {"kind": kind, "threshold": threshold, "images": images}, indent=None)
+    write_json(target, {"kind": kind, "threshold": threshold, "images": {**kept, **images}}, indent=None)
 
 
 def load(project_dir: Path, number: int) -> dict[str, Any] | None:

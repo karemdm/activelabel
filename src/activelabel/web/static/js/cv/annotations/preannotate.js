@@ -294,6 +294,19 @@ async function cancel(block, run) {
   await load(block);
 }
 /**
+ * Continues a stopped run with the same number: it looks only at the images it did not reach (#3560).
+ * @param {PreannotateState} block
+ * @param {{number: number}} run The canceled or interrupted run.
+ * @returns {Promise<void>}
+ */
+async function resumeRun(block, run) {
+  try {
+    await api('POST', `/projects/${block.projectId}/preannotations/${run.number}/resume`);
+    block.live.textContent = t('pre.started');
+  } catch (err) { toastError(err); }
+  await load(block);
+}
+/**
  * Accepts the pre-annotations of a task, after a confirmation.
  * @param {PreannotateState} block
  * @param {*} task The task waiting for review (id, name, unreviewed, models).
@@ -401,7 +414,7 @@ function formBlock(block) {
  *  @returns {*} The run, or null. */
 function stoppedRun(block) {
   const r = (block.data.runs || [])[0];
-  return r && r.status === 'cancelled' ? r : null;
+  return r && (r.status === 'cancelled' || (r.status === 'failed' && r.error_code === 'server_restarted')) ? r : null;
 }
 /** Why the start button is off: nothing to pre-annotate, or every image was already looked at with these settings;
  *  after a stop, how far the stopped run went and how many images got a suggestion (#3338).
@@ -624,22 +637,29 @@ async function goHistory(block, page) {
   } catch (err) { toastError(err); }
 }
 /**
- * The actions of a run of the history (#3255): its log and Repeat with these settings in a menu, so the last column
- * stays narrow at 1280 px; with only one of them a plain button, as a menu of one item says nothing.
+ * The actions of a run of the history (#3255): Continue (a stopped run with images left, #3560), its log and Repeat
+ * with these settings in a menu, so the last column stays narrow at 1280 px; with only one of them a plain button,
+ * as a menu of one item says nothing.
  * @param {PreannotateState} block
- * @param {{number: number, model: number, started?: string}} r The run, as the server lists it.
+ * @param {{number: number, model: number, started?: string, left?: number}} r The run, as the server lists it.
  * @returns {HTMLElement|null} The cell content, null when the run has no action.
  */
 function runActions(block, r) {
+  const usable = (block.data.models || []).some((m) => m.number === r.model && m.supported);
+  const going = (block.data.runs || []).some((x) => isActiveJob(x));
+  const more = usable && !going && (r.left || 0) > 0
+    ? { label: tn('pre.continue', r.left || 0), aria: tn('pre.continue_aria', r.left || 0, { run: r.number }), cls: 'btn small pre-continue', run: () => resumeRun(block, r) }
+    : null;
   const log = r.started ? { label: t('pre.log'), aria: t('pre.log_title', { n: r.number }), cls: 'btn small', run: (/** @type {HTMLElement} */ from) => showRunLog(block.projectId, r, from) } : null;
-  const repeat = (block.data.models || []).some((m) => m.number === r.model && m.supported)
+  const repeat = usable
     ? { label: t('pre.repeat'), aria: t('pre.repeat_aria', { n: r.number }), cls: 'btn small pre-repeat', run: () => repeatRun(block, r) }
     : null;
-  if (log && repeat) {
-    const menu = menuButton('more', t('pre.run_actions', { n: r.number }), () => [log, repeat].map((x) => ({ label: x.label, onclick: () => x.run(/** @type {HTMLElement} */ (menu.querySelector('button'))) })), 'pre-run-menu');
+  const items = [more, log, repeat].filter((x) => x !== null);
+  if (items.length > 1) {
+    const menu = menuButton('more', t('pre.run_actions', { n: r.number }), () => items.map((x) => ({ label: x.label, onclick: () => x.run(/** @type {HTMLElement} */ (menu.querySelector('button'))) })), 'pre-run-menu');
     return menu;
   }
-  const one = log ?? repeat;
+  const one = items[0];
   return one ? el('button', { type: 'button', class: one.cls, 'aria-label': one.aria, onclick: (/** @type {Event} */ e) => one.run(/** @type {HTMLElement} */ (e.currentTarget)) }, one.label) : null;
 }
 /** The blocks shown without a model that can pre-annotate: the images still to review and the history (#1808).

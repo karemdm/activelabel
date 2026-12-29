@@ -22,7 +22,7 @@ from activelabel.core.storage import RUN_CONFIG_FILE, RUN_SPEC_FILE, now
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure
 from activelabel.labels.model import Label, load_annotations_readonly
-from activelabel.preannotate import marks, signals
+from activelabel.preannotate import marks, resume, signals
 from activelabel.preannotate import options as preannotate_options
 from activelabel.preannotate import run as preannotate
 from activelabel.preannotate.chunks import ChunkWriter
@@ -62,6 +62,7 @@ class _PredictionEvents:
         min_region: float = preannotate.MIN_REGION,
         simplify: float = preannotate.SIMPLIFY,
         writer: ChunkWriter | None = None,
+        offset: int = 0,
     ) -> None:
         """Start collecting events of one pre-annotation run.
 
@@ -74,6 +75,8 @@ class _PredictionEvents:
             simplify: outline simplification of the masks, as a share of the perimeter.
             writer: writes the labels in chunks while the run goes (#1810); None keeps them in
                 ``predictions``.
+            offset: the images earlier attempts of a continued run already wrote (#3560), added to the
+                progress the process reports.
         """
         self.writer = writer
         self.predictions: dict[str, list[Label]] = {}
@@ -85,6 +88,7 @@ class _PredictionEvents:
         self._number = number
         self._progress = progress
         self._total = total
+        self._offset = offset
         self._last = 0.0
 
     def __call__(self, event: dict[str, Any]) -> None:
@@ -107,10 +111,10 @@ class _PredictionEvents:
         elif kind == "progress" and time.monotonic() - self._last >= PROGRESS_EVERY:
             self._last = time.monotonic()
             # the first image done also ends the download of the weights (WEIGHTS_MESSAGE)
-            self._runs.update(
-                self._number, done=event.get("step", 0), total=event.get("steps", self._total), message=""
-            )
-            self._progress.update(done=event.get("step"), total=event.get("steps"))
+            done = self._offset + int(event.get("step") or 0)
+            total = self._offset + int(event.get("steps") or self._total)
+            self._runs.update(self._number, done=done, total=total, message="")
+            self._progress.update(done=done, total=total)
 
 
 def weights_pending(public: Any, workspace: Path) -> bool:
@@ -204,6 +208,58 @@ def _keep_weights_after_cancel(public: Any, events: _PredictionEvents | None, tm
         return
     if events.writer.totals():
         weights_cache.remember_model(weights_cache.workspace_of(tmp), weights_cache.public_key(public.id))
+
+
+def _chunk_writer(
+    project_dir: Path,
+    current: Callable[[], Any],
+    run: dict[str, Any],
+    options: dict[str, Any],
+    keep: list[str] | None,
+    sig: str,
+) -> ChunkWriter:
+    """The writer of the labels of a pre-annotation run (#1810), going on from its earlier counts (#3560).
+
+    Args:
+        project_dir: folder of the project.
+        current: gives the project as it is now; raises once it changed so that nothing can be written.
+        run: the stored run.
+        options: the resolved settings of the run.
+        keep: the classes chosen for the run (``None``: all).
+        sig: the signature of the model with these settings.
+
+    Returns:
+        The writer, marking the images it writes with ``sig``.
+    """
+    return ChunkWriter(
+        project_dir,
+        current,
+        str(run["scope"]),
+        keep,
+        options.get("max_detections"),
+        mark=sig,
+        earlier=resume.earlier_counts(run),
+    )
+
+
+def _keep_signals(
+    project_dir: Path, number: int, events: _PredictionEvents | None, kind: str, options: dict[str, Any]
+) -> None:
+    """Keep the confidence summaries of a run that stopped, so a continued run adds to them (#3560).
+
+    Args:
+        project_dir: folder of the project.
+        number: number of the run.
+        events: the events of the run (None when it stopped before the model ran: nothing to keep).
+        kind: the kind of the model.
+        options: the resolved settings of the run.
+    """
+    if events is None:
+        return
+    try:
+        signals.save(project_dir, number, kind, options.get("confidence"), events.signals)
+    except OSError:  # the run ends anyway; only the ranking of these images is lost
+        LOG.warning("The confidence summaries of run %s could not be kept", number, exc_info=True)
 
 
 def _keep_written(
@@ -355,6 +411,8 @@ class Predictions(ProcessRunner):
         runs.update(number, status=RUNNING, started=now(), phase="environment")
         tmp: Path | None = None
         events: _PredictionEvents | None = None
+        kind = ""  # read by the stop branches, which also end a run stopped before the model ran
+        options: dict[str, Any] = {}
         try:
             predictor = self.predictor(project_id, int(run["model"]))
             project, kind, removed = predictor.project, predictor.kind, predictor.removed
@@ -364,7 +422,8 @@ class Predictions(ProcessRunner):
             update = partial(send_message, partial(runs.update, number))
             self.environment.ensure([*predictor.packages, *EXTRA_PACKAGES], progress.check, update)
             progress.check()
-            runs.update(number, phase="predicting", message="", total=len(items), done=0)
+            offset = resume.written(run)  # a continued run (#3560): what its earlier attempts wrote
+            runs.update(number, phase="predicting", message="", total=offset + len(items), done=offset)
             self.tmp_root.mkdir(parents=True, exist_ok=True)
             prefix = f"{weights_cache.PUBLIC_PREFIX}{number}-" if predictor.public else f"p{number}-"
             # a public model keeps its weights between runs (#1809)
@@ -375,14 +434,8 @@ class Predictions(ProcessRunner):
             spec = self.prediction_spec(predictor, items, options, keep, device, run.get("prompts"))
             spec_file = tmp / RUN_SPEC_FILE
             spec_file.write_text(json.dumps(spec), encoding="utf-8")
-            writer = ChunkWriter(
-                project_dir,
-                partial(_unchanged_project, project, partial(self._project, project_id)),
-                str(run["scope"]),
-                keep,
-                options.get("max_detections"),
-                mark=sig,
-            )
+            current = partial(_unchanged_project, project, partial(self._project, project_id))
+            writer = _chunk_writer(project_dir, current, run, options, keep, sig)
             events = _PredictionEvents(
                 runs,
                 number,
@@ -391,6 +444,7 @@ class Predictions(ProcessRunner):
                 float(options.get("min_region", preannotate.MIN_REGION)),
                 float(options.get("simplify", preannotate.SIMPLIFY)),
                 writer,
+                offset,
             )
             script = self._scripts(kind).parent / PREDICT_SCRIPT.name
             cmd = [str(self.environment.python()), str(script), str(spec_file)]
@@ -404,12 +458,14 @@ class Predictions(ProcessRunner):
             counts["unreadable"] = len(events.unreadable)
             counts["removed_classes"] = removed  # classes of the model the project does not have
             signals.save(project_dir, number, kind, options.get("confidence"), events.signals)
-            runs.update(number, status=DONE, finished=now(), phase="", done=len(items), counts=counts)
+            total = offset + len(items)
+            runs.update(number, status=DONE, finished=now(), phase="", done=total, total=total, counts=counts)
             if predictor.public:
                 key = weights_cache.public_key(predictor.public.id)
                 weights_cache.remember_model(weights_cache.workspace_of(tmp), key)
         except Cancelled:
             _keep_written(runs, number, events, CANCELLED)
+            _keep_signals(project_dir, number, events, kind, options)
             _keep_weights_after_cancel(predictor.public, events, tmp)
             raise  # the job ends canceled too, so Activity does not list it as done (#3098)
         except ModelNotFound as exc:
@@ -438,6 +494,7 @@ class Predictions(ProcessRunner):
             _keep_written(
                 runs, number, events, FAILED, error, getattr(exc, "code", ""), getattr(exc, "params", {})
             )
+            _keep_signals(project_dir, number, events, kind, options)
             raise RecordedFailure from exc
         finally:
             with self._lock:
