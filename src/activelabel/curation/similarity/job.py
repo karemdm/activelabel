@@ -87,7 +87,9 @@ class _Events:
     def __call__(self, event: dict[str, Any]) -> None:
         """Take one event of the worker (``skipped`` or ``progress``; others are ignored).
 
-        The first ``progress`` ends the download of the weights: the phase becomes ``embedding``.
+        The first ``progress`` ends the download of the weights: the phase becomes ``embedding`` and the
+        state says when the images began to be read (``read_started``: the pace of the estimate counts from
+        there, not from the start of the environment and the download, #3698).
 
         Args:
             event: A JSON event of the worker.
@@ -100,6 +102,7 @@ class _Events:
             if self.on_first_progress is not None:
                 self.on_first_progress()  # the network is loaded, so its weights are in the cache
                 self.on_first_progress = None
+                self._store.update(read_started=now())
             self._store.update(phase="embedding", done=event.get("step", 0), total=event.get("steps", 0))
             self._progress.update(done=event.get("step"), total=event.get("steps"))
 
@@ -166,6 +169,7 @@ def start(
         error_params={},
         fiftyone_error="",
         phase="",
+        read_started="",
         done=0,
         total=0,
     )

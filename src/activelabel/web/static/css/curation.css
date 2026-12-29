@@ -16,10 +16,10 @@
 #sim-fo-failed > .sim-fo-text { flex: 1 1 20rem; min-width: 0; }
 #sim-fo-failed > .btn { flex: none; white-space: nowrap; }
 /* the stage of the map (#1289): the square map | the clusters | the summary, over the whole width */
-.sim-stage { display: grid; grid-template-columns: minmax(300px, 1.5fr) minmax(340px, 1.1fr) minmax(260px, 0.7fr); gap: var(--space-4); align-items: start; margin: var(--space-3) 0; }
+.sim-stage { display: grid; grid-template-columns: minmax(300px, min(calc(100vh - 19rem), 56%)) minmax(340px, 1fr) minmax(260px, 0.7fr); gap: var(--space-4); align-items: start; margin: var(--space-3) 0; }
 .sim-stage > * { min-width: 0; }
-.sim-stage .sim-mapcol { max-width: calc(100vh - 14rem); width: 100%; }
-.sim-stage .sim-mapbox { max-height: calc(100vh - 14rem); width: 100%; }
+.sim-stage .sim-mapcol { max-width: calc(100vh - 19rem); width: 100%; }
+.sim-stage .sim-mapbox { max-height: calc(100vh - 19rem); width: 100%; }
 /* three columns: the lists column is as tall as the map (contain: size keeps its content out of the row height), the clusters take what
    the drawn groups leave and scroll inside, so nothing ends short of or below the map (#2970); the two-column layout below 1440 px undoes it */
 .sim-stage > .sim-fold { align-self: stretch; contain: size; display: flex; flex-direction: column; }
@@ -32,7 +32,7 @@
 .sim-drawn .sim-empty { min-height: 0; }
 .sim-rows-note { margin: var(--space-2) var(--space-3) 0; font-size: var(--text-sm); }
 @media (min-width: 1680px) {   /* a wide screen: the summary gets a wider column */
-  .sim-stage { grid-template-columns: minmax(300px, 1.5fr) minmax(340px, 1fr) minmax(300px, 0.9fr); }
+  .sim-stage { grid-template-columns: minmax(300px, min(calc(100vh - 19rem), 56%)) minmax(340px, 1fr) minmax(300px, 0.9fr); }
 }
 .sim-map { border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-media); aspect-ratio: 1; }
 .sim-map canvas { display: block; width: 100%; height: 100%; }
@@ -62,19 +62,19 @@
 .sim-row-count { font-family: var(--font-sans); font-size: var(--text-xs); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .sim-order { margin-left: auto; }
 .sim-order-select { min-height: var(--control-h); font-size: var(--text-xs); max-width: 11rem; }
-.sim-clusters .sim-row-main { flex-wrap: nowrap; } /* the count never drops to a line of its own (#1739) */
-.sim-clusters .sim-row-name { flex: 1 1 auto; min-width: 9ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
-.sim-clusters .sim-row-count { flex: none; }
-.sim-clusters .sim-rows { container-type: inline-size; }
-.sim-clusters .sim-row-name { flex: 0 1 auto; }  /* "Cluster N" keeps its 9ch; the class name gets the rest of the row */
-.sim-clusters .sim-row-top { flex: 1 1 auto; max-width: none; }
-@container (max-width: 380px) {  /* a narrow column: the bar alone shows the coverage (its title and the hidden label say it) */
+/* one row of the clusters is six fixed columns shared by every row (subgrid): swatch, thumbnail, name, class and share, coverage, count (#3698) */
+.sim-clusters .sim-rows { container-type: inline-size; grid-template-columns: auto auto auto minmax(0, 1fr) auto auto; column-gap: var(--space-2); }
+.sim-clusters .sim-row, .sim-clusters .sim-row-main { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; column-gap: var(--space-2); }
+.sim-clusters .sim-row-name { min-width: 9ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
+.sim-clusters .sim-row-count { justify-self: end; min-width: 2ch; text-align: right; }
+.sim-clusters .sim-cov, .sim-clusters .sim-row-none { justify-self: end; }
+@container (max-width: 320px) {  /* a narrow column: the bar alone shows the coverage (its title and the hidden label say it) */
   .sim-clusters .sim-cov-pct { display: none; }
   .sim-clusters .sim-cov-bar { width: 36px; }
 }
-.sim-row-top { flex: 0 1 auto; min-width: 0; max-width: 55%; display: inline-flex; justify-content: flex-end; gap: var(--space-1); font-size: var(--text-xs); color: var(--text-secondary); }
+.sim-row-top { min-width: 0; display: flex; justify-content: flex-end; gap: var(--space-1); font-size: var(--text-xs); color: var(--text-secondary); }
 .sim-row-top-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sim-row-top-pct { flex: none; font-family: var(--font-sans); font-variant-numeric: tabular-nums; }
+.sim-row-top-pct { flex: none; min-width: 4ch; text-align: right; font-family: var(--font-sans); font-variant-numeric: tabular-nums; }
 .sim-row-top.is-mixed .sim-row-top-pct { color: var(--warning-text); }
 .sim-mix-note { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: var(--space-2) 0 0; font-size: var(--text-xs); color: var(--text-secondary); }
 .sim-mix-note .btn { margin-left: auto; }
@@ -82,7 +82,7 @@
 .sim-cov { flex: none; display: inline-flex; align-items: center; gap: var(--space-1); }
 .sim-cov-bar { width: 48px; height: 6px; border-radius: 3px; background: var(--bg-sunken); border: 1px solid var(--border-default); overflow: hidden; }
 .sim-cov-fill { display: block; height: 100%; background: var(--accent); }
-.sim-cov-pct { min-width: 3ch; text-align: right; font-family: var(--font-sans); font-size: var(--text-xs); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.sim-cov-pct { min-width: 4ch; text-align: right; font-family: var(--font-sans); font-size: var(--text-xs); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .sim-row-thumb { width: 28px; height: 28px; flex: none; border-radius: var(--radius-xs); object-fit: cover; background: var(--bg-media); }
 /* the summary of the cluster picked (#1289) */
 .sim-sum { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); padding: var(--space-3); } /* never wider than its column */
@@ -170,6 +170,8 @@
 .mix .mix-bar { height: 8px; border-radius: var(--radius-full); background: var(--bg-sunken); overflow: hidden; }
 .mix .mix-bar i { display: block; height: 100%; width: var(--w); background: var(--c); border-radius: var(--radius-full); }
 .mix .mix-pct { font-family: var(--font-sans); font-size: var(--text-xs); text-align: right; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.mix-state { margin-top: var(--space-3); }
+.mix-base { margin: 0 0 var(--space-1); font-size: var(--text-xs); }
 .mix .mix-none .mix-name { color: var(--text-secondary); font-weight: var(--weight-regular); }
 .mix .mix-none .mix-bar i { background: var(--text-tertiary); }
 .sim-values li { font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
@@ -255,10 +257,8 @@
 .filter-chip .sim-swatch { width: 10px; height: 10px; }
 @media (max-width: 767px) { .sim-bar > * { flex: 1 1 100%; } .sim-bar .sim-scope { display: flex; } .sim-bar .sim-scope select { flex: 1; min-width: 0; max-width: none; } } /* the select of the map takes the whole width (#1363) */
 @media (max-width: 480px) { .cur-scope .sim-scope, .sim-tools .sim-scope, .sim-task, .sim-task .sim-scope { flex: 1 1 100%; } .cur-scope .sim-scope select, .sim-tools .sim-scope select, .sim-task .sim-scope select { flex: 1; min-width: 0; max-width: none; } }
-@media (max-width: 1439px) {   /* with the side menu open a laptop has no room for three columns: the map on top, the clusters and the summary side by side (#1902) */
+@media (max-width: 1679px) {   /* with the side menu open there is no room for three columns: the map and, beside it (or under it on a narrow screen), the clusters over the summary (#1902, #3698) */
   .sim-stage { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .sim-stage .sim-mapcol { grid-column: 1 / -1; max-width: 640px; margin-inline: auto; }
-  .sim-stage .sim-mapbox { max-height: none; }
   .sim-stage > .sim-fold { align-self: start; contain: none; }
   .sim-fold::details-content { flex: none; }
   .sim-fold > .sim-lists { flex: none; }
@@ -267,9 +267,13 @@
   .sim-clusters .sim-rows { flex: none; max-height: 22rem; }
   .sim-lists > .sim-drawn { overflow: visible; }
 }
-@media (min-width: 1280px) and (max-width: 1439px) {   /* a laptop: the map keeps its column and the lists and the summary fill the strip beside it (#3285) */
-  .sim-stage { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
-  .sim-stage .sim-mapcol { grid-column: 1; grid-row: 1 / span 2; max-width: none; margin-inline: 0; }
+@media (max-width: 1279px) {   /* the map across the whole width, the clusters and the summary side by side under it */
+  .sim-stage .sim-mapcol { grid-column: 1 / -1; max-width: none; }
+  .sim-stage .sim-mapbox { max-height: none; }
+}
+@media (min-width: 1280px) and (max-width: 1679px) {   /* a laptop: the map takes the height of the window and the lists and the summary fill the strip beside it (#3285, #3698) */
+  .sim-stage { grid-template-columns: minmax(0, min(calc(100vh - 19rem), 62%)) minmax(0, 1fr); }
+  .sim-stage .sim-mapcol { grid-column: 1; grid-row: 1 / span 2; max-width: none; }
   .sim-stage > .sim-fold { grid-column: 2; grid-row: 1; }
   .sim-stage > .sim-panel:last-child { grid-column: 2; grid-row: 2; }
 }
@@ -380,10 +384,11 @@
 .th-count { margin: 0.15rem 0 0; font-size: var(--text-sm); }
 /* ---- the bar of the map and the "Compute map" dialog (#1398) ---- */
 .sim:has(.map-bar) { margin-top: var(--space-4); }
-.map-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); margin-bottom: var(--space-3); }
+.map-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: var(--space-2) var(--space-4); margin-bottom: var(--space-3); }
 .map-bar-tools { display: contents; }   /* its controls wrap with the buttons of the end in one flow: two rows at 1024, not three */
 .map-bar-tools .sim-bar { margin: 0; }
-.map-bar-end { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); margin-left: auto; }
+.map-bar-end { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: var(--space-2); margin-left: auto; }   /* the buttons wrap to the next row together, never one by one (#3698) */
+@media (max-width: 767px) { .map-bar-end { flex: 1 1 100%; flex-wrap: wrap; justify-content: flex-start; } }
 .sim-progress { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-3); }
 .sim-empty { margin: var(--space-2); display: grid; justify-items: center; align-content: center; min-height: 14rem; text-align: center; }
 .sim-empty .ds-empty { width: min(100%, 44rem); padding: var(--space-4); border: 0; }   /* the card is its frame: no dashed box inside it (#2636) */

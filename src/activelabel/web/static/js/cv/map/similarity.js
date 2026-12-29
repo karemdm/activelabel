@@ -105,18 +105,20 @@ const RESEND_WAIT = 80;
  */
 
 /**
- * The seconds a map still needs to read the images, from the pace so far; null before the first image is read.
- * @param {{started?: string, done?: number, total?: number}} state The state of the map.
+ * The seconds a map still needs to read the images, from the pace since the first image was read (the start of the
+ * environment and the download of the weights do not count: they made the estimate several times too long, #3698);
+ * null before the first image is read.
+ * @param {{started?: string, read_started?: string, done?: number, total?: number}} state The state of the map.
  * @returns {number|null} The seconds left.
  */
 export function secondsLeft(state) {
-  const elapsed = (Date.now() - Date.parse(state.started || '')) / 1000;
+  const elapsed = (Date.now() - Date.parse(state.read_started || state.started || '')) / 1000;
   if (!state.done || !state.total || !Number.isFinite(elapsed) || elapsed <= 0) return null;
   return (elapsed * (state.total - state.done)) / state.done;
 }
 
 /** Bytes of the weights downloaded before their percentage shows (less: the worker is still starting). */
-const WEIGHTS_SHOWN_FROM = 1_000_000;
+const WEIGHTS_SHOWN_FROM = 100_000;
 
 /**
  * The line that says where a computation is.
@@ -134,6 +136,7 @@ export function statusText(state) {
     // the bytes of the download so far, against the size the model is known to have (#3229); under 1 MB the worker is still
     // starting (it loads its libraries before it downloads anything), so no "0%" stays on screen for a minute
     if (state.phase === 'weights' && state.total && (state.done || 0) >= WEIGHTS_SHOWN_FROM) {
+      if ((state.done || 0) >= state.total) return t('sim.phase.loading');   // downloaded: the network loads before the first image is read
       const pct = Math.min(99, Math.floor(((state.done || 0) / state.total) * 100));
       return t('sim.weights_pct', { pct: num(pct), done: num(Math.round((state.done || 0) / 1e6)), total: num(Math.round(state.total / 1e6)) });
     }

@@ -429,6 +429,19 @@ def test_the_weights_are_kept_as_cached_once_the_first_image_is_read_even_if_the
     assert events.on_first_progress is None
 
 
+def test_the_state_says_when_the_images_began_to_be_read(tmp_path):
+    """The estimate counted the environment and the download as reading time (#3698)."""
+    store = similarity.SimilarityStore(tmp_path)
+    events = similarity_job._Events(store, SimpleNamespace(update=lambda **kw: None))
+    events.on_first_progress = lambda: None
+    events({"event": "progress", "step": 1, "steps": 9})
+    first = store.read()["read_started"]
+    assert first
+    events._last = 0.0
+    events({"event": "progress", "step": 2, "steps": 9})
+    assert store.read()["read_started"] == first  # only the first image sets it
+
+
 class _Watch:
     """A weights watch that only keeps the function it reports with."""
 

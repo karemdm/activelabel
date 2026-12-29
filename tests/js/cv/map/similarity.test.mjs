@@ -35,7 +35,7 @@ setMessages({
   'sim.embedding': 'Reading {done} of {total}', 'sim.left': '{time} left', 'tr.est_min': '{m} min', 'tr.est_under_minute': 'under 1 min',
   'sim.phase.environment': 'Preparing',
   'sim.phase.map': 'Building the map',
-  'sim.phase.weights': 'Downloading the weights',
+  'sim.phase.weights': 'Downloading the weights', 'sim.phase.loading': 'Loading the model',
   'sim.weights_pct': 'Weights {pct}% ({done} of {total} MB)', 'sim.starting': 'Starting…',
   'sim.failed': 'Failed: {error}', 'error.sim_test_code': 'Translated text',
   'sim.interrupted': 'closed',
@@ -119,6 +119,15 @@ async function until(ok, timeout = 5000) {
   }
 }
 
+test('#3698: the pace counts from the first image read, and a finished download is not a stuck 99%', () => {
+  const started = new Date(Date.now() - 180000).toISOString();   // three minutes ago, mostly the download and the start of the worker
+  const read_started = new Date(Date.now() - 10000).toISOString();   // the images began ten seconds ago
+  assert.ok(Math.abs(secondsLeft({ started, read_started, done: 25, total: 100 }) - 30) < 2);
+  assert.match(statusText({ status: 'running', phase: 'weights', done: 250000, total: 10000000 }), /^Weights 2% /);
+  assert.equal(statusText({ status: 'running', phase: 'weights', done: 10000000, total: 10000000 }), 'Loading the model');
+  assert.equal(statusText({ status: 'running', phase: 'weights', done: 9990000, total: 10000000 }), 'Weights 99% (10 of 10 MB)');
+});
+
 test('the status line follows the phase of the computation', () => {
   assert.equal(statusText({ status: 'queued' }), 'Waiting');
   const started = new Date(Date.now() - 60000).toISOString();   // a minute ago, a quarter read: three minutes to go
@@ -131,7 +140,7 @@ test('the status line follows the phase of the computation', () => {
   assert.equal(statusText({ status: 'running', phase: 'map' }), 'Building the map');
   assert.equal(statusText({ status: 'running', phase: 'weights', done: 0, total: 0 }), 'Downloading the weights');   // #1736: not 'Reading 0 of 9'
   assert.equal(statusText({ status: 'running', phase: 'weights', done: 4_500_000, total: 9_000_000 }), 'Weights 50% (5 of 9 MB)');   // the bytes, not images (#3229)
-  assert.equal(statusText({ status: 'running', phase: 'weights', done: 9_000_000, total: 9_000_000 }), 'Weights 99% (9 of 9 MB)');   // never 100% before the first image
+  assert.equal(statusText({ status: 'running', phase: 'weights', done: 9_000_000, total: 9_000_000 }), 'Loading the model');   // all the bytes are there: the network loads before the first image (#3698)
   assert.equal(statusText({ status: 'running', phase: 'weights', done: 36_079, total: 90_000_000 }), 'Downloading the weights');   // the worker still starting: no "0%" for a minute
   assert.equal(statusText({ status: 'running', phase: 'embedding', started: new Date(Date.now() - 60_000).toISOString(), done: 9, total: 9 }), 'Reading 9 of 9');   // all read: no time left
   assert.equal(statusText({ status: 'running' }), 'Preparing');

@@ -69,11 +69,11 @@ export function clusterList(o) {
         'aria-label': `${c.label}, ${tn('sim.images_n', c.count)}`,
         onclick: (e) => o.onPick(e.currentTarget.getAttribute('aria-pressed') === 'true' ? ALL : c.value),
       },
-      scopeSwatch(c.value),
-      thumb(o, c.value),
+      scopeSwatch(c.value) || slot(),
+      thumb(o, c.value) || slot(),
       el('span', { class: 'sim-row-name', title: c.label }, c.label),
-      topCell(statOf(o, c.value)),
-      ...(coverage ? coverageCells(statOf(o, c.value)) : []),
+      topCell(statOf(o, c.value)) || slot(),
+      (coverage ? coverageCells(statOf(o, c.value)).find(Boolean) : null) || slot(),
       el('span', { class: 'sim-row-count' }, num(c.count))))));
   const pages = choices.length > CLUSTER_PAGE && o.onPage ? pager({ page, size: CLUSTER_PAGE, total: choices.length, onGo: o.onPage, id: 'sim-cluster-pager' }) : null;
   return el('section', { class: 'sim-panel sim-clusters' },
@@ -97,6 +97,11 @@ export function noClusterNote(info) {
 /** How much of a cluster is annotated and how mixed it is (the images without a cluster have the number -1). */
 function statOf(o, scope) {
   return o.stats.get(scope === NONE ? NO_GROUP : /** @type {number} */ (scopeGroup(scope)));
+}
+
+/** An empty cell: a row without a swatch, thumbnail, class or coverage keeps its columns aligned with the others. */
+function slot() {
+  return el('span', { class: 'sim-slot', 'aria-hidden': 'true' });
 }
 
 /** The thumbnail of the typical image of a cluster (decorative: the row says the cluster). */
