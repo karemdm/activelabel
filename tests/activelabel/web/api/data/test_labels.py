@@ -63,6 +63,7 @@ def test_get_without_labels_and_with_labels(tmp_path):
     assert empty.status_code == 200
     assert empty.json() == {
         "labels": [],
+        "annotated": False,
         "classes": ["cat", "dog"],
         "class_colors": {},
         "keypoints": {"names": [], "flip_pairs": None, "skeleton": []},
@@ -82,7 +83,7 @@ def test_without_schema_the_annotator_gets_only_the_labels(tmp_path):
     client, _, ids = setup(tmp_path)
     saved = save(client, ids[0], [{"label": "cat", "bbox": BOX}]).json()
     lean = client.get(url(ids[0]), params={"schema": "false"}).json()
-    assert lean == {"labels": saved["labels"], "revision": saved["revision"], "tags": []}
+    assert lean == {"labels": saved["labels"], "annotated": True, "revision": saved["revision"], "tags": []}
 
 
 def test_labels_of_a_page_in_one_call(tmp_path):
@@ -181,6 +182,20 @@ def test_put_empty_list_keeps_the_image_listed(tmp_path):
     assert load_annotations(state.store.dir(1)).images[ids[0]] == []
     listed = client.get("/api/projects/1/images").json()["items"]
     assert {item["id"] for item in listed} == set(ids)
+
+
+def test_the_no_objects_mark_is_taken_off_with_annotated_false(tmp_path):
+    """#3522: an image marked "no objects" goes back to "not annotated", and the mark can be put back."""
+    client, state, ids = setup(tmp_path)
+    assert client.get(url(ids[0])).json()["annotated"] is False
+    marked = save(client, ids[0], [])
+    assert marked.json()["annotated"] is True and client.get(url(ids[0])).json()["annotated"] is True
+    off = save(client, ids[0], [], annotated=False)
+    assert off.status_code == 200 and off.json()["annotated"] is False
+    assert ids[0] not in load_annotations(state.store.dir(1)).images
+    assert client.get(url(ids[0])).json()["annotated"] is False
+    kept = save(client, ids[0], [{"label": "cat", "bbox": BOX}], annotated=False)
+    assert kept.json()["annotated"] is True, "labels are kept: the flag only matters for an empty list"
 
 
 def test_put_segmentation(tmp_path):

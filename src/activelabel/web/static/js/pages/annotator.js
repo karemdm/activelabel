@@ -38,11 +38,12 @@ import { ANNOTATOR_TYPES, backPath, classCounts, classLabels, classOf, confirmed
 import { fiftyoneItems } from '../cv/annotator/annotator_fiftyone.js';
 import { neighbourItems } from '../cv/annotator/annotator_neighbours.js';
 import { createSession } from '../cv/annotator/annotator_session.js';
-import { bottomBar, conflictDialog, conflictNotice, floatBar, helpDialog, queueList, showImageName, sidePanel, stageSection, topBar } from '../cv/annotator/annotator_view.js';
+import { askConflict } from '../cv/annotator/annotator_conflict.js';
+import { bottomBar, conflictNotice, floatBar, helpDialog, queueList, showImageName, sidePanel, stageSection, topBar } from '../cv/annotator/annotator_view.js';
 import { showShell } from '../cv/annotator/annotator_shell.js';
 import { createPointEditor } from '../cv/annotator/shapes/point_editor.js';
 import { reviewPath, withMode } from '../cv/annotator/review_queue.js';
-import { classState, completeButton, imageState, stateStrip } from '../cv/annotator/annotator_complete.js';
+import { classState, completeButton, imageState, stateStrip, unmarkEmpty } from '../cv/annotator/annotator_complete.js';
 import { chipRow, keepFilter, startFilter } from '../cv/annotator/annotator_chips.js';
 import { endNote } from '../cv/annotator/annotator_end.js';
 import { createPolygonEditor } from '../cv/annotator/shapes/polygon_editor.js';
@@ -337,17 +338,22 @@ function drawShapes(a) {
   a.panel.refresh();
   const now = imageState(item, a.shapes.labels());
   a.state.set(now);
-  a.complete?.set(now.state, a.loaded === item?.id);   // not before the labels of the image are read: they could be there
+  a.complete?.set(now.state, a.loaded === item?.id, now.state === 'done' && !now.shapes);   // not before the labels of the image are read: they could be there
 }
 
 /**
  * Marks the image now complete with no objects (Ctrl+Enter, the last button under the image): the empty list is
- * saved, the queue counts it as annotated, and the next image opens when "go to the next image" is on.
+ * saved, the queue counts it as annotated, and the next image opens when "go to the next image" is on. On an image
+ * already marked "No objects" the same button and key take the mark off, as in Continuous Learning (#3522): it goes
+ * back to "Not annotated" and the screen stays on it; Ctrl+Z undoes either.
  * @param {any} a The state of the screen.
  */
 function complete(a) {
   const item = a.items[a.at];
-  if (!item || a.loaded !== item.id || imageState(item, a.shapes.labels()).state !== 'todo') return;
+  if (!item || a.loaded !== item.id) return;
+  const now = imageState(item, a.shapes.labels());
+  if (now.state === 'done' && !now.shapes) { unmarkEmpty(a, item); drawShapes(a); drawQueue(a); return; }
+  if (now.state !== 'todo') return;
   item.reviewed = true;
   a.session.save(item.id, []);
   a.announce.textContent = t('annotator.announce_complete');
@@ -778,7 +784,8 @@ async function showTodo(a) {
  * Keeps what the server saved in the queue (the progress follows it).
  * @param {any} a The state of the screen.
  * @param {string} id The image saved.
- * @param {{labels: any[]}} data What the server answered: the labels it keeps.
+ * @param {{labels: any[], annotated?: boolean}} data What the server answered: the labels it keeps and whether the image
+ *   is annotated (an empty list: "No objects" or "Not annotated").
  */
 function onSaved(a, id, data) {
   const item = a.items.find((i) => i.id === id);
@@ -786,6 +793,7 @@ function onSaved(a, id, data) {
     item.classes = confirmedClasses(data.labels);
     item.suggestions = data.labels.filter(isPrediction).length;
     item.labels = data.labels.length - item.suggestions;
+    if (a.shapes) item.reviewed = !data.labels.length && data.annotated !== false;   // an undo or redo of the "No objects" mark (#3522)
   }
   a.failed.delete(id);
   a.prior.delete(id);
@@ -806,7 +814,7 @@ function onState(a, state, id) {
   a.top.setSave(state);
   a.notice.hidden = state !== 'conflict';
   a.conflictId = state === 'conflict' ? id : null;
-  if (state === 'conflict') { showConflict(a, id); askConflict(a, id); }
+  if (state === 'conflict') { showConflict(a, id); askConflict(a, id, reload); }
   if (state === 'failed' && id) { a.failed.add(id); drawQueue(a); }
 }
 
@@ -821,31 +829,6 @@ function showConflict(a, id) {
   if (item && text) text.textContent = t('annotator.conflict_named', { name: item.name });
   if (item && a.prior.has(id)) { item.classes = a.prior.get(id); a.prior.delete(id); }
   drawQueue(a);
-}
-
-/**
- * A conflict: asks whether the labels saved now or the ones of this screen stay (#1668); one question at a time.
- * @param {any} a The state of the screen.
- * @param {string} id The image the server refused.
- */
-async function askConflict(a, id) {
-  if (a.asking) return;
-  a.asking = true;
-  try {
-    const saved = await a.session.read(id, true);   // the conflict stays until the choice
-    const mine = a.session.refused();
-    if (!mine) return;
-    const item = a.items.find((i) => i.id === id);
-    const named = a.project.task === 'classification';   // one class per image: the names tell what differs, not two counts of 1
-    const classesOf = (/** @type {{labels: {label: string}[]}} */ side) => (named ? side.labels.map((l) => l.label) : null);
-    const choice = await conflictDialog({ name: item ? item.name : id, saved: saved.labels.length, mine: mine.labels.length, savedClasses: classesOf(saved), mineClasses: classesOf(mine) });
-    if (choice === 'mine') await a.session.keepMine();
-    else await reload(a);
-  } catch (err) {
-    toastError(err);
-  } finally {
-    a.asking = false;
-  }
 }
 
 /**

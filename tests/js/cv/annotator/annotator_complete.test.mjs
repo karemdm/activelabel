@@ -8,7 +8,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 const c = await import('../../../../src/activelabel/web/static/js/cv/annotator/annotator_complete.js');
-setMessages({ 'annotator.state_class_is': 'Annotated as', 'annotator.state_class_none': 'No class yet. Pick one.', 'annotator.state_class_pick': 'Pick the class to confirm', 'annotator.state_done': 'Complete', 'annotator.filter_empty': 'No objects', 'annotator.state_todo': 'Not annotated', 'annotator.state_review_one': '{n} suggestion to review', 'annotator.state_review_other': '{n} suggestions to review', 'annotator.state_shapes_one': '{n} shape', 'annotator.state_shapes_other': '{n} shapes', 'annotator.complete': 'Mark as complete', 'annotator.complete_named': 'Mark (Ctrl+Enter)', 'annotator.complete_done': 'Done', 'annotator.complete_review': 'Review first' }, 'en');
+setMessages({ 'annotator.state_class_is': 'Annotated as', 'annotator.state_class_none': 'No class yet. Pick one.', 'annotator.state_class_pick': 'Pick the class to confirm', 'annotator.state_done': 'Complete', 'annotator.filter_empty': 'No objects', 'annotator.state_todo': 'Not annotated', 'annotator.state_review_one': '{n} suggestion to review', 'annotator.state_review_other': '{n} suggestions to review', 'annotator.state_shapes_one': '{n} shape', 'annotator.state_shapes_other': '{n} shapes', 'annotator.complete': 'Mark as complete', 'annotator.complete_named': 'Mark (Ctrl+Enter)', 'annotator.complete_done': 'Done', 'annotator.complete_review': 'Review first', 'annotator.complete_unmark': 'Press again to unmark', 'annotator.announce_unmarked': 'Mark off' }, 'en');
 
 test('#1669: the state of an image comes from its shapes: a suggestion waits, a confirmed shape or "no objects" is complete', () => {
   assert.deepEqual(c.imageState({}, []), { state: 'todo', suggestions: 0, shapes: 0 });
@@ -57,4 +57,25 @@ test('in classification the strip says the class of the image or what to do, as 
   assert.equal(strip.element.dataset.state, 'done');
   assert.equal(strip.element.querySelector('.annot-state-class').textContent, 'dog');
   assert.equal(strip.element.textContent, 'Annotated asdog');
+});
+
+test('#3522: on an image marked "No objects" the button stays pressed and takes the mark off, saved as not annotated', () => {
+  let pressed = 0;
+  const button = c.completeButton(() => { pressed += 1; });
+  button.set('done', true, true);
+  assert.equal(button.element.disabled, false);
+  assert.equal(button.element.getAttribute('aria-pressed'), 'true');
+  assert.equal(button.element.title, 'Press again to unmark');
+  button.element.click();
+  assert.equal(pressed, 1);
+  button.set('done', true, false);
+  assert.equal(button.element.disabled, true, 'an image with shapes is complete by its shapes');
+  assert.equal(button.element.hasAttribute('aria-pressed'), false);
+  const saves = [];
+  const a = { session: { save: (...args) => saves.push(args) }, announce: { textContent: '' } };
+  const item = { id: 'x', reviewed: true };
+  c.unmarkEmpty(a, item);
+  assert.equal(item.reviewed, false);
+  assert.deepEqual(saves, [['x', [], false]]);
+  assert.equal(a.announce.textContent, 'Mark off');
 });

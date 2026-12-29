@@ -71,11 +71,13 @@ class Saved:
         labels: the labels of the image now (class names in the project's spelling).
         revision: their new revision.
         classes_added: the classes added to the project by this save.
+        annotated: the image is in the annotations (False: "not annotated", #3522).
     """
 
     labels: list[Label]
     revision: str
     classes_added: list[str]
+    annotated: bool = True
 
 
 def project_schema(project: Project) -> dict[str, Any]:
@@ -109,13 +111,15 @@ def image_labels(project: Project, project_dir: Any, image_id: str, schema: bool
             annotator, gets only the labels, #1957).
 
     Returns:
-        ``{labels, revision, tags}`` (``tags``: the image's own tags), with the keys of
-        :func:`project_schema` when ``schema`` is True.
+        ``{labels, annotated, revision, tags}`` (``annotated``: the image is in the annotations, so an empty
+        list means "no objects" and not "not annotated yet", #3522; ``tags``: the image's own tags), with the
+        keys of :func:`project_schema` when ``schema`` is True.
     """
     annotations = load_annotations_readonly(project_dir)  # only read: no copy of the whole set (#1957)
     labels = annotations.images.get(image_id, []) if annotations else []
     found = {
         "labels": [lb.as_dict() for lb in labels],
+        "annotated": annotations is not None and image_id in annotations.images,
         "revision": revision(labels),
         "tags": load_tags(project_dir).get(image_id, []),
     }
@@ -343,7 +347,9 @@ def _checked(
         )
 
 
-def _put(annotations: AnnotationSet, project: Project, image_id: str, labels: list[Label]) -> list[Label]:
+def _put(
+    annotations: AnnotationSet, project: Project, image_id: str, labels: list[Label], annotated: bool = True
+) -> list[Label]:
     """Store new labels of an image in the set, with the class names in the project's spelling.
 
     Args:
@@ -352,6 +358,7 @@ def _put(annotations: AnnotationSet, project: Project, image_id: str, labels: li
         image_id: id of the image.
         labels: the new labels (an empty list over an image that had only pre-annotations takes the image out,
             see :func:`save_image_labels`).
+        annotated: False with an empty list takes the image out: it goes back to "not annotated" (#3522).
 
     Returns:
         The labels stored.
@@ -362,7 +369,9 @@ def _put(annotations: AnnotationSet, project: Project, image_id: str, labels: li
         for lb in labels
     ]
     current = annotations.images.get(image_id, [])
-    if not saved and current and all(is_preannotation(lb) for lb in current):
+    if not saved and not annotated:
+        annotations.images.pop(image_id, None)  # the "no objects" mark taken off (#3522)
+    elif not saved and current and all(is_preannotation(lb) for lb in current):
         annotations.images.pop(image_id, None)  # all suggestions rejected: not empty (#1808)
     else:
         annotations.images[image_id] = saved
@@ -395,6 +404,7 @@ def save_image_labels(
     labels: list[Label],
     expected: str,
     add_classes: bool = False,
+    annotated: bool = True,
 ) -> Saved:
     """Replace the labels of one image, when they did not change since the person read them.
 
@@ -411,9 +421,11 @@ def save_image_labels(
             "not annotated", as :func:`activelabel.annotations.review.reject_preannotations` does).
         expected: the revision the person read (:func:`revision`).
         add_classes: add the classes the project does not have instead of refusing them.
+        annotated: False with no labels takes the image out of the annotations, so it is "not annotated" again
+            instead of "no objects" (the mark taken off, #3522); ignored when there are labels.
 
     Returns:
-        The saved labels, their revision and the classes added.
+        The saved labels, their revision, the classes added and whether the image is annotated.
 
     Raises:
         CodedError: ``labels_changed`` (the labels of the image changed meanwhile; ``params.revision`` is
@@ -444,14 +456,14 @@ def save_image_labels(
             )
         if added:  # the store refuses a class list it cannot hold (CodedError) before writing anything
             project = store.update(project_id, classes=[*project.classes, *added])
-        saved = _put(annotations, project, image_id, labels)
+        saved = _put(annotations, project, image_id, labels, annotated)
         if image_id in annotations.images:  # the cache keeps its own copy of the new list
             annotations.images[image_id] = [lb.copy() for lb in saved]
         annotations.task = project.task
         annotations.classes = list(project.classes)
         save_annotations(project_dir, annotations, handed_over=shared, changed=(image_id,))
         links.mark_edited(project_dir, image_id, saved)
-    return Saved(saved, revision(saved), added)
+    return Saved(saved, revision(saved), added, image_id in annotations.images)
 
 
 def save_many_image_labels(

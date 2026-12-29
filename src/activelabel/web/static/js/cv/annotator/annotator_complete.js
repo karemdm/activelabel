@@ -86,9 +86,10 @@ function classParts(now) {
  * The main action at the end of the row under the image. It keeps a word at every width: a narrow row shows the
  * short one.
  * @param {() => void} onComplete What it does (the page saves the image with no objects and opens the next one).
- * @returns {{element: HTMLButtonElement, set: (state: ImageState, ready?: boolean) => void}} The button and its update:
- *   it marks an image still to label once its labels are read (`ready`); a complete one says so, one with suggestions
- *   asks to review them first.
+ * @returns {{element: HTMLButtonElement, set: (state: ImageState, ready?: boolean, marked?: boolean) => void}} The button
+ *   and its update: it marks an image still to label once its labels are read (`ready`); a complete one says so, one
+ *   with suggestions asks to review them first; on one marked "No objects" (`marked`) it stays pressed and takes the
+ *   mark off, as in Continuous Learning (#3522).
  */
 export function completeButton(onComplete) {
   const text = el('span', { class: 'annot-complete-text' }, t('annotator.complete'));
@@ -96,12 +97,24 @@ export function completeButton(onComplete) {
   const element = /** @type {HTMLButtonElement} */ (el('button', { type: 'button', class: 'btn small annot-complete', 'aria-keyshortcuts': 'Control+Enter', onclick: onComplete }, icon('check', 16), text, short));
   return {
     element,
-    set(state, ready = true) {
-      element.disabled = state !== 'todo' || !ready;
+    set(state, ready = true, marked = false) {
+      element.disabled = !ready || !(state === 'todo' || marked);
       element.dataset.state = state;
+      if (marked) element.setAttribute('aria-pressed', 'true'); else element.removeAttribute('aria-pressed');
       text.textContent = t(state === 'done' ? 'annotator.state_done' : 'annotator.complete');
       short.textContent = t(state === 'done' ? 'annotator.state_done' : 'annotator.complete_short');
-      element.title = t({ todo: 'annotator.complete_named', done: 'annotator.complete_done', review: 'annotator.complete_review' }[state]);
+      element.title = t(marked ? 'annotator.complete_unmark' : { todo: 'annotator.complete_named', done: 'annotator.complete_done', review: 'annotator.complete_review' }[state]);
     },
   };
+}
+
+/**
+ * Takes the "No objects" mark off an image (#3522): saved at once as "not annotated", undone by Ctrl+Z.
+ * @param {any} a The state of the screen (its session and its line for screen readers).
+ * @param {{id: string, reviewed?: boolean}} item The image.
+ */
+export function unmarkEmpty(a, item) {
+  item.reviewed = false;
+  a.session.save(item.id, [], false);
+  a.announce.textContent = t('annotator.announce_unmarked');
 }
