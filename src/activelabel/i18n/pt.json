@@ -5503,7 +5503,7 @@
   "annotator.clear_class_named": "Remover a classe (Del)",
   "annotator.key_clear_class": "Remover a classe da imagem",
   "annotator.class_cleared": "Classe removida",
-  "annotator.complete_short": "Completa",
+  "annotator.complete_short": "Concluir",
   "shapes.tool_pan": "Mover a imagem (segure Espaço)",
   "shapes.tool_pan_key": "Esp.",
   "annotator.tune_open": "Ajustar brilho e contraste (só na tela)",
