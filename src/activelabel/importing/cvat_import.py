@@ -28,6 +28,7 @@ from activelabel.annotations.models import Problem
 from activelabel.core.errors import CodedError
 from activelabel.core.optional import fo, fouc, require_fiftyone
 from activelabel.core.storage import write_json
+from activelabel.fiftyone_bridge import database
 from activelabel.fiftyone_bridge.labels import labels_from_fo
 from activelabel.images.ingest import ingest_folder
 from activelabel.images.manifest import Manifest
@@ -274,6 +275,7 @@ def _download(settings: ToolSettings, kind: str, remote_id: str, data_dir: Path)
     )
     url = settings.url.strip().rstrip("/")
     require_fiftyone()  # the annotations are read with FiftyOne's CVAT reader
+    database.ensure()
     dataset = fo.Dataset(f"activelabel-import-{uuid.uuid4().hex[:10]}")
     try:
         try:

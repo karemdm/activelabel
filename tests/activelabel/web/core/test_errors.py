@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from activelabel.core import optional
 from activelabel.core.errors import CodedError, ConflictError, NotFoundError
 from activelabel.core.storage import DamagedFile
+from activelabel.fiftyone_bridge.database import DatabaseNotStarted
 from activelabel.jobs.tool_job import JobRunning
 from activelabel.sync.contract import ToolConflict, ToolError
 from activelabel.sync.cvat.http import RemoteNotFound
@@ -173,6 +174,7 @@ def test_the_status_of_a_coded_error_comes_from_its_kind_in_one_place() -> None:
     assert status_of(NotFoundError("task_not_found", "Gone.")) == 404
     assert status_of(ConflictError("similarity_map_needed", "Map first.")) == 409
     assert status_of(JobRunning("x_running", "Already queued.")) == 409
+    assert status_of(DatabaseNotStarted("fiftyone_db_not_started", "Restart.")) == 503
     error = coded_error(NotFoundError("task_not_found", "Gone.", task=3))
     assert (error.status_code, error.code, error.params) == (404, "task_not_found", {"task": 3})
 

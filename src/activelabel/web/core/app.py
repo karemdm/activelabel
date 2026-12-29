@@ -23,6 +23,7 @@ from activelabel.annotations import cleanup_staging
 from activelabel.core import server_log
 from activelabel.core.config import Settings
 from activelabel.exporting.version import clear_exports
+from activelabel.fiftyone_bridge import database as fiftyone_database
 from activelabel.training.inference.sam_helper import HELPERS
 from activelabel.web.api.curation import active_learning as active_learning_api
 from activelabel.web.api.curation import curation as curation_api
@@ -214,6 +215,7 @@ async def _running(state: AppState) -> AsyncIterator[None]:
     HELPERS.close()  # the warm workers of click-to-segment
     state.jobs.shutdown()
     state.runner.shutdown()
+    fiftyone_database.close()  # the mongod this server started ends with it
 
 
 def create_app(

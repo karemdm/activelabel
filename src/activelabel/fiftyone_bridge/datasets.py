@@ -9,6 +9,7 @@ import uuid
 from pathlib import Path
 
 from activelabel.core.optional import fo
+from activelabel.fiftyone_bridge import database
 from activelabel.fiftyone_bridge import video as video_fiftyone
 from activelabel.fiftyone_bridge.names import record_name, recorded_name
 
@@ -62,7 +63,12 @@ def dataset_name(project_dir: Path, project_id: int) -> str:
 
     Returns:
         The dataset name.
+
+    Raises:
+        DatabaseNotStarted: FiftyOne's database did not start
+            (see :func:`~activelabel.fiftyone_bridge.database.ensure`).
     """
+    database.ensure()  # every use of a project's dataset starts here
     with _names_lock:
         name = recorded_name(project_dir)
         if name is None:
@@ -104,6 +110,7 @@ def delete_dataset(project_dir: Path, project_id: int, recorded: str | None) -> 
         Whether a dataset was deleted.
     """
     try:
+        database.ensure()
         name = recorded or _legacy_name(project_dir, project_id)
         if name and fo.dataset_exists(video_fiftyone.video_dataset_name(name)):
             fo.delete_dataset(video_fiftyone.video_dataset_name(name))
