@@ -70,6 +70,7 @@ test('#1420: the tab lists the tasks with the progress of confirmed labels, and 
   const rows = [...node.querySelectorAll('tbody tr[data-key]')];
   assert.deepEqual(rows.map((r) => r.dataset.key), ['1', '2', '3']);
   assert.equal(rows[2].querySelector('.annotate-here'), null, 'a task without images has nothing to annotate');
+  assert.doesNotMatch(rows[2].textContent, /0\/0/, 'no "0/0" for a task with no image to annotate (#3464)');
   assert.match(rows[0].textContent, /4\/10/);
   assert.equal(rows[0].querySelector('[role="progressbar"]').getAttribute('aria-valuenow'), '40');
   assert.equal(rows[0].querySelector('.annotate-here').getAttribute('href'), '/projects/7/annotate?task=1&from=annotations%2Fannotate');

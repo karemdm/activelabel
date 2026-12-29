@@ -53,6 +53,7 @@ export function reviewHere(projectId, task, waiting, job = null) {
  * @returns {HTMLElement} The cell.
  */
 function progressCell(x) {
+  if (!x.active) return el('span', { class: 'muted' }, '—');   // no image to annotate (all left): "0/0" says nothing (#3464)
   const text = t('tasks.progress', { done: num(x.annotated), total: num(x.active) });
   const bar = progressBar(x.annotated, x.active, text);
   bar.classList.add('thin');
