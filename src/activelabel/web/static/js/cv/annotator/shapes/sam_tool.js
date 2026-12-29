@@ -128,12 +128,13 @@ function statusText(s) {
   if (s.phase === 'consent') return t('shapes.sam_needs_consent');
   if (s.phase === 'error') return s.message;
   if (s.phase === 'preparing' && s.job?.status === 'queued') return t('shapes.sam_queued');   // behind another heavy job (a training)
-  if (s.phase === 'preparing') return s.job?.phase === 'environment' || s.job?.phase === 'weights' ? t('shapes.sam_installing') : t('shapes.sam_preparing');
+  if (s.phase === 'preparing' && s.job?.phase === 'environment') return t('shapes.sam_installing');
+  if (s.phase === 'preparing') return t(s.job?.phase === 'weights' ? 'shapes.sam_downloading' : 'shapes.sam_preparing');   // only the weights: nothing is installed (#3491)
   if ((s.phase === 'decoding' || s.phase === 'ready') && s.loaded === false) return t('shapes.sam_loading');   // #3411
   if (s.phase === 'decoding') return t('shapes.sam_decoding');
   if (s.phase === 'idle') return t('shapes.sam_preparing');
   if (s.refine) return t('shapes.sam_refine', { label: s.refine.label.label });
-  if (s.candidates.length) return t('shapes.sam_choose', { label: s.o.currentClass() ?? '' });
+  if (s.candidates.length) return t(s.candidates.length > 1 ? 'shapes.sam_choose' : 'shapes.sam_choose_one', { label: s.o.currentClass() ?? '' });   // one mask from three marks on (#3386): no candidate to switch to
   return t('shapes.sam_hint');
 }
 
@@ -204,8 +205,10 @@ async function prepare(s, asking = true) {
 function settle(s, image) {
   if (image !== s.o.image()) return;   // another image came meanwhile: its own prepare follows
   if (s.ready.has(image)) {
-    s.phase = 'ready';
+    const asking = s.phase === 'decoding';   // a decode of the prompt already waits (for the decoder to load): its answer ends the wait (#3491)
+    if (!asking) s.phase = 'ready';
     render(s);
+    if (asking) return;
     if (s.points.length || s.box) decode(s);   // a prompt given while it was prepared
     else if (s.loaded === false) s.timer = Number(setTimeout(() => prepare(s, false), POLL_MS));   // until the decoder is loaded (#3411)
     return;
