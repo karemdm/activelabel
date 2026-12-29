@@ -56,46 +56,47 @@ test('#1419: the top bar shows the progress and the save state, with Try again o
   assert.equal(unsent.hidden, true);
 });
 
-test('#1419: the queue marks the image now, the labeled ones and the failed ones, and a row opens its image', () => {
+test('#1419: the queue marks the image now, the labeled ones and the failed ones, and a tile opens its image', () => {
   const picked = [];
   const list = v.queueList({ thumb: (id) => `/t/${id}`, onPick: (at) => picked.push(at), onFilter: () => {} });
   const items = [{ id: 'a', name: 'a', classes: ['x'] }, { id: 'b', name: 'b' }, { id: 'c', name: 'c' }];
   list.render(items, [0, 1, 2], 1, new Set(['c']));
-  const rows = list.element.querySelectorAll('.annot-row');
+  const rows = list.element.querySelectorAll('.annot-tile');
   assert.equal(rows.length, 3);
   assert.equal(rows[1].getAttribute('aria-current'), 'true');
-  assert.deepEqual([...list.element.querySelectorAll('.annot-row .annot-dot')].map((d) => d.className.trim()), ['annot-dot is-done', 'annot-dot', 'annot-dot is-failed']);
+  assert.deepEqual([...list.element.querySelectorAll('.annot-tile .annot-dot')].map((d) => d.className.trim()), ['annot-dot is-done', 'annot-dot', 'annot-dot is-failed']);
+  assert.equal(rows[2].getAttribute('aria-label'), '3. c, Not saved', 'the place, the name and the state are said');
   rows[2].click();
   assert.deepEqual(picked, [2]);
   list.render(items, [1], 1, new Set());
-  assert.equal(list.element.querySelectorAll('.annot-row').length, 1);
+  assert.equal(list.element.querySelectorAll('.annot-tile').length, 1);
 });
 
-test('the queue list draws only the rows in sight, and scrolls to the image now in a queue of 20,000', () => {
+test('#3469: the queue draws only the lines of tiles in sight, two per line, and scrolls to the image now in a queue of 20,000', () => {
   const list = v.queueList({ thumb: (id) => `/t/${id}`, onPick: () => {}, onFilter: () => {} });
   const ol = list.element.querySelector('.annot-rows');
   let top = 0;
   Object.defineProperty(ol, 'scrollTop', { get: () => top, set: (value) => { top = value; }, configurable: true });
-  Object.defineProperty(ol, 'clientHeight', { get: () => 500, configurable: true });
+  Object.defineProperty(ol, 'clientHeight', { get: () => 540, configurable: true });
   const items = Array.from({ length: 20000 }, (_, i) => ({ id: `i${i}`, name: `i${i}`, classes: i % 2 ? ['x'] : [] }));
   const rows = items.map((_, i) => i);
   list.render(items, rows, 0, new Set());
-  assert.equal(ol.querySelectorAll('.annot-row').length, 40, 'a list 500 px high gets its 10 rows and 10 more on each side, at least 40');
+  assert.equal(ol.querySelectorAll('.annot-tile').length, 40, 'a grid 540 px high needs its 6 lines and 6 more on each side: at least 20 lines of 2 tiles');
   const gaps = ol.querySelectorAll('.annot-rows-gap');
   assert.equal(gaps[0].style.height, '0px');
-  assert.equal(gaps[1].style.height, `${(20000 - 40) * 50}px`, 'the spacer keeps the height of the rows not drawn');
+  assert.equal(gaps[1].style.height, `${(10000 - 20) * 90}px`, 'the spacer keeps the height of the lines not drawn');
   list.render(items, rows, 15000, new Set());
-  assert.equal(top, 15001 * 50 - 500, 'the list scrolls so the image now is the last row in sight');
-  const current = ol.querySelector('.annot-row.is-current');
-  assert.equal(current.querySelector('.annot-row-n').textContent, '15,001');
+  assert.equal(top, 7501 * 90 - 540, 'the grid scrolls so the line of the image now is the last line in sight');
+  const current = ol.querySelector('.annot-tile.is-current');
+  assert.equal(current.querySelector('.annot-tile-n').textContent, '15,001');
   assert.equal(current.closest('li').getAttribute('aria-posinset'), '15001');
   assert.equal(current.closest('li').getAttribute('aria-setsize'), '20000');
   top = 0;
   ol.dispatchEvent(new window.Event('scroll'));
-  assert.equal(ol.querySelector('.annot-row-n').textContent, '1', 'a scroll draws the rows it brings in sight');
-  top = 15001 * 50 - 500;
-  list.render(items, [3, 5], 15000, new Set());
-  assert.equal(ol.querySelectorAll('.annot-row').length, 2, 'a filter that keeps two rows draws them, wherever the list was scrolled');
+  assert.equal(ol.querySelector('.annot-tile-n').textContent, '1', 'a scroll draws the tiles it brings in sight');
+  top = 7501 * 90 - 540;
+  list.render(items, [3, 5, 7], 15000, new Set());
+  assert.equal(ol.querySelectorAll('.annot-tile').length, 3, 'a filter that keeps three tiles draws them, wherever the grid was scrolled');
   assert.deepEqual([...ol.querySelectorAll('.annot-rows-gap')].map((g) => g.style.height), ['0px', '0px']);
 });
 
@@ -119,11 +120,11 @@ test('a queue opened after the image changed scrolls to the image now', () => {
   Object.defineProperty(ol, 'clientHeight', { get: () => height, configurable: true });
   const items = Array.from({ length: 20000 }, (_, i) => ({ id: `i${i}`, name: `i${i}` }));
   list.render(items, items.map((_, i) => i), 15000, new Set());
-  assert.equal(ol.querySelector('.annot-row.is-current'), null, 'a closed queue cannot scroll');
-  height = 500;
+  assert.equal(ol.querySelector('.annot-tile.is-current'), null, 'a closed queue cannot scroll');
+  height = 540;
   FakeResizeObserver.made.at(-1).callback();
-  assert.equal(top, 15001 * 50 - 500);
-  assert.equal(ol.querySelector('.annot-row.is-current .annot-row-n').textContent, '15,001');
+  assert.equal(top, 7501 * 90 - 540);
+  assert.equal(ol.querySelector('.annot-tile.is-current .annot-tile-n').textContent, '15,001');
 });
 
 test('#1419: the floating bar shows the place and the zoom, and Undo is off with nothing to undo', () => {
@@ -427,21 +428,19 @@ test('the name line of the stage shows the file name and the size in pixels', ()
   assert.equal(node.querySelector('.annot-dims'), null);
 });
 
-test('a row of the queue shows its place and the file name in two parts: the start, cut once by CSS, and the end, whole (#3420)', () => {
-  assert.deepEqual(v.nameParts('a.jpg'), ['a.jpg']);
-  assert.deepEqual(v.nameParts('carnation/train_00068.jpg'), ['carnation/train_', '00068.jpg']);
+test('a tile of the queue shows its place, has the file name as its tooltip, and the queue has its title and legend (#3420, #3469)', () => {
   const queue = v.queueList({ thumb: () => '', onPick: () => {}, onFilter: () => {} });
   queue.render([{ id: 'a', name: '000000000009.jpg', classes: [] }], [0], 0, new Set());
-  const row = queue.element.querySelector('.annot-row');
-  assert.equal(row.querySelector('.annot-row-n').textContent, '1');
-  assert.equal(row.querySelector('.annot-row-name').textContent, '000000000009.jpg', 'no ellipsis in the text: the screen reader reads the whole name');
-  assert.equal(row.querySelector('.annot-name-tail').textContent, '000009.jpg'.slice(-9));
+  const tile = queue.element.querySelector('.annot-tile');
+  assert.equal(tile.querySelector('.annot-tile-n').textContent, '1');
+  assert.equal(tile.title, '000000000009.jpg', 'the whole name, in the tooltip');
+  assert.equal(tile.getAttribute('aria-label'), '1. 000000000009.jpg, annotator.row_todo');
+  assert.equal(tile.querySelector('img').getAttribute('loading'), 'lazy');
   assert.equal(queue.element.querySelector('.annot-queue-title').textContent, 'annotator.queue');
   queue.setTitle('Images to annotate');
   assert.equal(queue.element.getAttribute('aria-labelledby'), 'annot-queue-title');
   assert.equal(queue.element.querySelector('.annot-queue-title').textContent, 'Images to annotate');
   assert.equal(queue.element.querySelectorAll('.annot-queue-legend .annot-legend-item').length, 2, 'the legend of the dots');
-  assert.equal(row.title, '000000000009.jpg');
 });
 
 test('#1669: a status chip that keeps no image says so in the queue, and the note goes once rows come back', () => {

@@ -134,16 +134,17 @@ export function topBar(o) {
 }
 
 /**
- * The queue list with its filter, under a title that names the list and over the legend of its dots, as in Continuous
- * Learning (#3420).
+ * The queue with its filter, under a title that names the list and over the legend of its dots (#3420): a grid of two
+ * columns of thumbnails, as in Continuous Learning (#3469), each with its place and its dot; the file name is in its
+ * tooltip and its accessible name.
  * @param {{thumb: (id: string) => string, onPick: (at: number) => void, onFilter?: (filter: string) => void,
  *   filters?: string[], filterText?: (filter: string) => string, dotOf?: (item: any) => [string, string],
  *   legend?: [string, string][]}} o The thumbnail address of an image, and what
- *   a row and the filter do (`filters` and `filterText`: the filters of the menu and their texts,
+ *   a tile and the filter do (`filters` and `filterText`: the filters of the menu and their texts,
  *   `dotOf`: the class of an image's dot and the key of its text; the labeling ones by default; `legend`: the dots
  *   the legend explains, as `[class, key of the text]`, the labeling ones by default).
  * @returns {{element: HTMLElement, render: (items: import('./annotator_queue.js').QueueItem[], rows: number[], at: number,
- *   failed: Set<string>) => void, setTitle: (text: string) => void}} The list, its redraw (`rows`: the places the
+ *   failed: Set<string>) => void, setTitle: (text: string) => void}} The queue, its redraw (`rows`: the places the
  *   filter keeps) and the title of the list (the chip pressed).
  */
 export function queueList(o) {
@@ -157,7 +158,7 @@ export function queueList(o) {
     ...(o.legend ?? LABEL_LEGEND).map(([dot, key]) => el('span', { class: 'annot-legend-item' }, el('span', { class: `annot-dot ${dot}`, 'aria-hidden': 'true' }), t(key))));
   const element = el('aside', { class: 'annot-queue', id: 'annot-queue', 'aria-labelledby': 'annot-queue-title' }, title, select, none, list, legend);
   /** @type {QueueView} */
-  const view = { o, list, items: [], rows: [], at: -1, failed: new Set(), rowPx: ROW_PX };
+  const view = { o, list, items: [], rows: [], at: -1, failed: new Set(), linePx: LINE_PX };
   list.addEventListener('scroll', () => drawWindow(view), { passive: true });
   // a queue opened (or resized) after the image changed shows the image now and fills its new height
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { showCurrent(view); drawWindow(view); }).observe(list);
@@ -177,78 +178,82 @@ export function queueList(o) {
 const LABEL_LEGEND = [['is-done', 'annotator.row_done'], ['', 'annotator.row_todo']];
 
 /**
- * What the queue list draws from: only the rows in sight are in the page, so a queue of 20,000 images keeps a few
- * dozen rows and a step to the next image does not rebuild them all.
+ * What the queue draws from: only the lines of tiles in sight are in the page, so a queue of 20,000 images keeps a
+ * few dozen tiles and a step to the next image does not rebuild them all.
  * @typedef {{o: {thumb: (id: string) => string, onPick: (at: number) => void, dotOf?: (item: any) => [string, string]},
- *   list: HTMLElement, items: any[], rows: number[], at: number, failed: Set<string>, rowPx: number}} QueueView
+ *   list: HTMLElement, items: any[], rows: number[], at: number, failed: Set<string>, linePx: number}} QueueView
  */
 
-/** Height of a row of the queue list until one is measured (a 42 px thumbnail and its padding). */
-const ROW_PX = 50;
-/** Rows drawn above and below the ones in sight, so a quick scroll does not show an empty list. */
-const OVERSCAN = 10;
-/** Rows drawn when the list has no height yet (hidden, or before the first layout). */
-const MIN_ROWS = 40;
+/** Tiles per line of the queue (#3469: two columns of thumbnails, as in Continuous Learning). */
+const COLUMNS = 2;
+/** Height of a line of tiles until one is measured (a square tile of the 200 px queue and the gap under it). */
+const LINE_PX = 90;
+/** Lines drawn above and below the ones in sight, so a quick scroll does not show an empty grid. */
+const OVERSCAN = 6;
+/** Lines drawn when the grid has no height yet (hidden, or before the first layout). */
+const MIN_LINES = 20;
 
 /**
- * Scrolls the list so the image now is in sight, when it is not.
- * @param {QueueView} view The list.
+ * Scrolls the grid so the image now is in sight, when it is not.
+ * @param {QueueView} view The queue.
  */
 function showCurrent(view) {
   const place = view.rows.indexOf(view.at);
   if (place < 0) return;
-  const top = place * view.rowPx;
+  const top = Math.floor(place / COLUMNS) * view.linePx;
   const height = view.list.clientHeight;
   if (top < view.list.scrollTop) view.list.scrollTop = top;
-  else if (height && top + view.rowPx > view.list.scrollTop + height) view.list.scrollTop = top + view.rowPx - height;
+  else if (height && top + view.linePx > view.list.scrollTop + height) view.list.scrollTop = top + view.linePx - height;
 }
 
 /**
- * Draws the rows in sight between two spacers that keep the height of the whole queue.
- * @param {QueueView} view The list.
+ * Draws the lines of tiles in sight between two spacers that keep the height of the whole queue.
+ * @param {QueueView} view The queue.
  */
 function drawWindow(view) {
-  const { list, rows, rowPx } = view;
-  const shown = Math.max(MIN_ROWS, Math.ceil(list.clientHeight / rowPx) + 2 * OVERSCAN);
-  // a filter that leaves fewer rows than the old scroll reached starts from the end of the new list
-  const first = Math.max(0, Math.min(Math.floor(list.scrollTop / rowPx) - OVERSCAN, rows.length - shown));
-  const last = Math.min(rows.length, first + shown);
-  fill(list, gap(first, rowPx), ...rows.slice(first, last).map((i, k) => queueRow(view, i, first + k)), gap(rows.length - last, rowPx));
-  const drawn = list.querySelector('.annot-row')?.closest('li')?.offsetHeight;
-  if (drawn && drawn !== view.rowPx) {   // the real height, once laid out
-    view.rowPx = drawn;
+  const { list, rows, linePx } = view;
+  const lines = Math.ceil(rows.length / COLUMNS);
+  const shown = Math.max(MIN_LINES, Math.ceil(list.clientHeight / linePx) + 2 * OVERSCAN);
+  // a filter that leaves fewer lines than the old scroll reached starts from the end of the new list
+  const first = Math.max(0, Math.min(Math.floor(list.scrollTop / linePx) - OVERSCAN, lines - shown));
+  const last = Math.min(lines, first + shown);
+  fill(list, gap(first, linePx), ...rows.slice(first * COLUMNS, last * COLUMNS).map((i, k) => queueTile(view, i, first * COLUMNS + k)), gap(lines - last, linePx));
+  const drawn = list.querySelector('.annot-tile')?.closest('li')?.offsetHeight;   // a tile and the space under it (no row gap: the spacers stay exact)
+  if (drawn && drawn !== view.linePx) {   // the real height, once laid out
+    view.linePx = drawn;
     showCurrent(view);
     drawWindow(view);
   }
 }
 
 /**
- * The empty space that stands for rows not drawn, so the scroll bar keeps the size of the whole queue.
- * @param {number} count The rows it stands for.
- * @param {number} rowPx The height of a row.
- * @returns {HTMLElement} The spacer.
+ * The empty space that stands for lines not drawn, so the scroll bar keeps the size of the whole queue.
+ * @param {number} count The lines it stands for.
+ * @param {number} linePx The height of a line.
+ * @returns {HTMLElement} The spacer, across both columns.
  */
-function gap(count, rowPx) {
-  return el('li', { class: 'annot-rows-gap', 'aria-hidden': 'true', style: `height:${count * rowPx}px` });
+function gap(count, linePx) {
+  return el('li', { class: 'annot-rows-gap', 'aria-hidden': 'true', style: `height:${count * linePx}px` });
 }
 
 /**
- * One row of the queue list: the thumbnail, the place and the done dot; a click opens its image.
- * @param {QueueView} view The list.
+ * One tile of the queue: the thumbnail, its place and its dot; the file name is its tooltip; a click opens its image.
+ * @param {QueueView} view The queue.
  * @param {number} i The place of the image in the queue.
- * @param {number} place The place of the row in the list (for the screen reader's "n of N").
- * @returns {HTMLElement} The row.
+ * @param {number} place The place of the tile in the list (for the screen reader's "n of N").
+ * @returns {HTMLElement} The tile.
  */
-function queueRow(view, i, place) {
+function queueTile(view, i, place) {
   const { o, items, at, failed } = view;
   const item = items[i];
   const [dot, text] = failed.has(item.id) ? ['is-failed', 'annotator.row_failed'] : (o.dotOf ?? labelDot)(item);
   return el('li', { 'aria-posinset': String(place + 1), 'aria-setsize': String(view.rows.length) }, el('button', {
-    type: 'button', class: `annot-row${i === at ? ' is-current' : ''}`, 'aria-current': i === at ? 'true' : null, title: item.name, onclick: () => o.onPick(i),
+    type: 'button', class: `annot-tile${i === at ? ' is-current' : ''}`, 'aria-current': i === at ? 'true' : null, title: item.name,
+    'aria-label': `${num(i + 1)}. ${item.name}, ${t(text)}`, onclick: () => o.onPick(i),
   },
-  el('img', { src: o.thumb(item.id), alt: '', loading: 'lazy', width: '56', height: '42' }),
-  el('span', { class: 'annot-row-text' }, el('span', { class: 'annot-row-n' }, num(i + 1)), el('span', { class: 'annot-row-name muted', translate: 'no' }, ...nameParts(item.name).map((part, k) => el('span', { class: k ? 'annot-name-tail' : 'annot-name-head' }, part)))),
-  el('span', { class: `annot-dot ${dot}`, 'aria-label': t(text) })));
+  el('img', { src: o.thumb(item.id), alt: '', loading: 'lazy', decoding: 'async', draggable: 'false' }),
+  el('span', { class: 'annot-tile-n', 'aria-hidden': 'true' }, num(i + 1)),
+  el('span', { class: `annot-dot ${dot}`, 'aria-hidden': 'true' })));
 }
 
 /**
@@ -256,20 +261,6 @@ function queueRow(view, i, place) {
  * @param {import('./annotator_queue.js').QueueItem} item The image.
  * @returns {[string, string]} The class of the dot and the key of its text.
  */
-/** The characters of the end of a file name always shown in a row of the queue. */
-const NAME_TAIL = 9;
-
-/**
- * A file name in two parts for a row of the queue (#3420): the start, which CSS cuts with one ellipsis when the row is
- * too narrow, and the end, always whole, so names that only differ at the end ("000000000009.jpg",
- * "000000000025.jpg") stay apart and the name is cut once. The row's tooltip has the whole name.
- * @param {string} name The file name.
- * @returns {string[]} The start and the end, or the name alone when it is short.
- */
-export function nameParts(name) {
-  return name.length <= NAME_TAIL ? [name] : [name.slice(0, -NAME_TAIL), name.slice(-NAME_TAIL)];
-}
-
 const labelDot = (item) => (isLabelled(item) ? ['is-done', 'annotator.row_done'] : ['', 'annotator.row_todo']);
 
 /**
