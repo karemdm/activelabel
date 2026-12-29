@@ -393,7 +393,7 @@ function draw(state) {
   drawTabs(state);
   drawToolbar(state);
   state.limitsPanel.hidden = !(analyzed(state) && state.summary.thresholds);
-  state.chipsBox.hidden = state.view !== 'active';   // before the analysis the checks show "Not run" (#3319)
+  state.chipsBox.hidden = state.view !== 'active';   // before the analysis the checks show what they look for (#3319)
   state.tagFilter.hide(state.view !== 'active');
 }
 /**
@@ -510,7 +510,7 @@ function drawChips(state) {
   state.sections.setCount('labelcheck', counts.suspicious_annotations || null);   // the label check has its own tab
 }
 /**
- * What a check looks for, under its name (two lines at most; the tooltip keeps the whole text).
+ * What a check looks for, under its name (the whole text, #3539).
  * @param {string|null} help The help of the check.
  * @returns {HTMLElement|null} The line, or null without a help.
  */
@@ -527,15 +527,16 @@ function shareBar(share) {
     el('span', { style: `inline-size:${share || 0}%` }));
 }
 /**
- * The checks before the analysis (#3319): every check the analysis runs, each "Not run" until it counts, so the
- * person sees what will be looked for before pressing Analyze, as in the Continuous Learning.
+ * The checks before the analysis (#3319): every check the analysis runs, with what it looks for, so the person sees
+ * what will be looked for before pressing Analyze, as in the Continuous Learning. None says "Not run" (#3539): the
+ * banner above already says nothing was analyzed.
  * @param {CurationState} state The step.
  */
 function drawPendingChecks(state) {
   redraw(state.chipsBox, ...problemChips(null, '').map((c) => el('button', {
     type: 'button', role: 'radio', class: 'chip-btn cur-check is-pending', 'aria-checked': 'false', tabindex: '-1', disabled: true,
     title: chipHelp(c.key), 'data-issue': c.key,
-  }, el('span', { class: 'cur-check-name' }, chipName(c.key, c.info)), el('span', { class: 'count' }, t('cur.not_run')), findLine(chipHelp(c.key)), shareBar(null))));
+  }, el('span', { class: 'cur-check-name' }, chipName(c.key, c.info)), findLine(chipHelp(c.key)), shareBar(null))));
   state.sections.setCount('problems', null);
 }
 /**

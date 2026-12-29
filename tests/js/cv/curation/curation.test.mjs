@@ -159,7 +159,7 @@ test('#340: limits sit under their histogram, the buttons say what they select, 
     assert.ok(!notice.includes('Open'), '#3319: FiftyOne opens after the analysis, not from the notice');
     const pending = [...panel.node.querySelectorAll('.issue-chips .cur-check.is-pending')];
     assert.deepEqual(pending.map((b) => b.dataset.issue), ['exact_duplicate', 'near_duplicate', 'blurry', 'dark', 'bright', 'low_contrast'], '#3319: every check shows before the analysis');
-    assert.ok(pending.every((b) => b.disabled && b.querySelector('.count').textContent === 'cur.not_run'), '#3319: each one "Not run", not pressable');
+    assert.ok(pending.every((b) => b.disabled && !b.querySelector('.count')), '#3319, #3539: each one is not pressable and none repeats "Not run"');
     assert.equal(panel.node.querySelector('.issue-chips').hidden, false);
     assert.equal(panel.node.querySelector('[data-act="suggested"]'), null, '#2636: no Select suggested before the analysis');
     assert.ok(panel.node.querySelector('.toolbar .sel-line'), '#2636: the scope line ends the row of the selection buttons');
