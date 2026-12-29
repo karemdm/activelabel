@@ -71,9 +71,26 @@ test('#2059: with the Box tool, Enter shows the crosshair, the arrows aim and tw
   keys.destroy();
 });
 
+test('#3599: with a drawing tool but no crosshair, the arrows still go through the queue', () => {
+  const { keys, changes, draw, pick } = make();
+  for (const tool of ['box', 'point', 'polygon']) {
+    pick(tool);
+    press('ArrowRight');
+    assert.equal(changes.at(-1), 'next', `${tool}: no crosshair, the arrow is the page's`);
+    assert.equal(draw.shown(), false);
+  }
+  pick('box');
+  press('Enter');
+  press('ArrowRight');
+  assert.equal(draw.shown(), true, 'with the crosshair shown the arrows aim');
+  assert.ok(draw.at().x > 0.5);
+  keys.destroy();
+});
+
 test('#2059: the crosshair stays inside the image and goes away when the Select tool comes back', () => {
   const { canvas, keys, draw, pick, changes } = make();
   pick('point');
+  press('Enter');
   for (let i = 0; i < 6; i += 1) press('ArrowLeft', { shiftKey: true });
   assert.equal(draw.at()?.x, 0);
   pick('select');

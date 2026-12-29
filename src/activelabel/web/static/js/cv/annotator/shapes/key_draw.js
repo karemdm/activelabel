@@ -145,11 +145,13 @@ function hide(s) {
  */
 export function drawBindings(s, raise) {
   const drawing = () => DRAWING_TOOLS.includes(s.tool());
+  // the arrows aim only while the crosshair is shown; without it they keep their other meanings (#3599)
+  const aiming = () => drawing() && s.at !== null;
   const arrows = [['ArrowLeft', -1, 0, '←'], ['ArrowRight', 1, 0, '→'], ['ArrowUp', 0, -1, '↑'], ['ArrowDown', 0, 1, '↓']];
   const aims = arrows.flatMap(([code, x, y, arrow]) => [false, true].map((shift) => {
     const step = shift ? KEY_BIG_STEP : KEY_STEP;
     return {
-      id: `shapes.aim.${code}${shift ? '.big' : ''}`, codes: [String(code)], shift, repeat: true, when: drawing, label: `${shift ? '⇧' : ''}${arrow}`,
+      id: `shapes.aim.${code}${shift ? '.big' : ''}`, codes: [String(code)], shift, repeat: true, when: aiming, label: `${shift ? '⇧' : ''}${arrow}`,
       listLabel: shift ? '' : AIM_LIST, description: () => t('shapes.key_aim'), handler: () => aim(s, Number(x) * step, Number(y) * step),
     };
   }));
