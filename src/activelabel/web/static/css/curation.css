@@ -242,7 +242,7 @@
 .sim-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin: var(--space-3) 0; }
 .sim-bar > .sim-tools { margin: 0; }
 .sim-task[hidden] { display: none; }
-/* the Select all / Clear selection button, at the top of Curation (above the chips) and Explore (above the map) (#3687) */
+/* the Select all / Clear selection button, above the map of Explore (#3687) */
 .sel-top { margin: var(--space-2) 0; }
 .sel-top:empty { display: none; }
 /* the scope and selection line above the grid of the step (#1293) */
