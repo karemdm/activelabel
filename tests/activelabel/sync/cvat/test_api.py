@@ -30,6 +30,7 @@ from activelabel.jobs.jobs import JobManager
 from activelabel.labels.tasks import Task
 from activelabel.sync.contract import ToolError
 from activelabel.sync.cvat import api as cvat_api
+from activelabel.sync.cvat import http as cvat_http
 from activelabel.sync.cvat import media, upload
 from activelabel.sync.cvat.api import meta_frames
 from activelabel.sync.cvat.remote import CvatRemote
@@ -235,3 +236,16 @@ def test_a_web_page_is_not_the_cvat_api(cvat: FakeCvat, monkeypatch: pytest.Monk
     with pytest.raises(ToolError) as caught:
         CvatRemote().audit(SETTINGS)
     assert caught.value.code == "cvat_not_api"
+
+
+def test_a_call_has_a_short_connect_timeout_and_keeps_its_read_timeout(cvat: FakeCvat) -> None:
+    """#3936: a wrong port is reported in a few seconds; a slow answer still has the long timeout."""
+    pid, _ = seeded(cvat)
+    api = cvat_api.Api(SETTINGS)
+    api.request("GET", f"/api/projects/{pid}")
+    api.request("GET", f"/api/projects/{pid}", timeout=cvat_api.UPLOAD_TIMEOUT)
+    connect = cvat_http.CONNECT_TIMEOUT
+    assert [c[2]["timeout"] for c in cvat.calls[-2:]] == [
+        (connect, cvat_api.TIMEOUT),
+        (connect, cvat_api.UPLOAD_TIMEOUT),
+    ]

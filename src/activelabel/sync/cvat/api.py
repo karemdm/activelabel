@@ -99,7 +99,8 @@ class Api(Http):
         Args:
             method: The HTTP method (``GET``, ``POST``, ``PUT``, ``PATCH``, ``DELETE``).
             path: The path on the server, starting with ``/api/`` (it may carry a query string).
-            timeout: Seconds to wait for the answer.
+            timeout: Seconds to wait for the answer once connected (connecting has its own short limit,
+                :func:`activelabel.sync.cvat.http.timeouts`).
             **kw: Extra arguments of the HTTP call (``params``, ``json``, ``data``, ``files``).
 
         Returns:
@@ -117,7 +118,9 @@ class Api(Http):
                     "Refusing to create a CVAT task outside a project: the task needs a project_id."
                 )
         try:
-            r = self._http.request(method, f"{self.url}{path}", auth=self._auth, timeout=timeout, **kw)
+            r = self._http.request(
+                method, f"{self.url}{path}", auth=self._auth, timeout=cvat_http.timeouts(timeout), **kw
+            )
         except Exception:  # noqa: BLE001 - network/timeouts: never echo the exception text
             raise cvat_http.unreachable(self.url) from None
         status = r.status_code

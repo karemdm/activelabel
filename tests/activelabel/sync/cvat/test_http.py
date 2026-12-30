@@ -1,3 +1,5 @@
+import time
+
 import pytest
 import requests
 from raisers import Raises
@@ -27,6 +29,7 @@ class Session:
 
     def get(self, url, params=None, auth=None, timeout=None):
         self.calls.append((url, params))
+        self.timeout = timeout
         return self.answers.pop(0)
 
 
@@ -100,3 +103,21 @@ def test_refused_tells_a_plan_limit_apart() -> None:
     assert cvat_http.refused("You reached the maximum number of tasks").code == "cvat_plan_limit"
     assert cvat_http.refused("{}").code == "cvat_refused"
     assert cvat_http.http_error(502, "/api/x", "  bad\n gateway ").params == {"http": 502}
+
+
+def test_a_read_has_a_short_connect_timeout_and_the_long_read_one(monkeypatch) -> None:
+    http, session = _client(monkeypatch, Answer(200, {"count": 0}))
+    http.get("/api/projects")
+    assert session.timeout == (cvat_http.CONNECT_TIMEOUT, cvat_http.TIMEOUT)
+    assert cvat_http.CONNECT_TIMEOUT <= 5 < cvat_http.TIMEOUT
+
+
+def test_an_address_that_does_not_answer_is_unreachable_after_the_connect_timeout(monkeypatch) -> None:
+    """#3936: a server that never accepts the connection fails after the connect timeout, not the read one."""
+    monkeypatch.setattr(cvat_http, "CONNECT_TIMEOUT", 0.3)
+    silent = ToolSettings("cvat", url="http://10.255.255.1:9", username="u", secret="p")  # not routable
+    start = time.monotonic()
+    with pytest.raises(ToolError) as caught:
+        Http(silent).get("/api/server/about")
+    assert caught.value.code == "cvat_unreachable"
+    assert time.monotonic() - start < 5
