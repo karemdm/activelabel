@@ -44,6 +44,16 @@
 .review-row.is-low { opacity: 0.55; }
 .review-row-main { flex: 1; display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); border: 0; background: transparent; color: var(--text-primary); font: inherit; font-size: var(--text-sm); text-align: left; cursor: pointer; padding: var(--space-1) var(--space-2); }
 .review-row-score { font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+/* the level of a suggestion, icon and word beside its score (#4071): the colour is on the icon only, never the class colour */
+.review-level { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--text-secondary); cursor: help; }
+.review-level-word { font-weight: 500; color: var(--text-primary); }
+.review-level-icon { display: inline-block; vertical-align: -2px; margin-inline-end: 3px; }
+.review-level.is-likely .review-level-icon { color: var(--success-text); }
+.review-level.is-uncertain .review-level-icon { color: var(--warning-text); }
+.review-level.is-dont_know .review-level-icon { color: var(--text-secondary); }
+.review-list { container-type: inline-size; }
+@container (max-width: 280px) { .review-row-main .review-level { grid-column: 2 / -1; } }   /* a narrow panel puts the level under the class, never over it */
+.review-waiting .review-level { font-weight: 400; margin-inline-start: var(--space-1); }
 .review-row-origin { grid-column: 2 / -1; font-size: var(--text-xs); overflow-wrap: anywhere; }   /* a narrow panel wraps the origin, never cuts the version */
 .review-origin-part { white-space: nowrap; }   /* it wraps between the parts, not inside "version 1" */
 .review-hidden-note { display: none; margin: var(--space-2) 0 0; font-size: var(--text-sm); }

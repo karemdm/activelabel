@@ -20,6 +20,41 @@ import { isAbove } from './review_queue.js';
  */
 const scoreText = (/** @type {number|null|undefined} */ score) => (score == null ? '—' : scoreNum(Math.round(score * 1000) / 1000));
 
+/** The lowest score of each level of a suggestion, as words beside its number (#4071): Likely, Uncertain, else Don't know. */
+export const LEVEL_FROM = { likely: 0.7, uncertain: 0.4 };
+/** The icon of each level, as in Continuous Learning. */
+const LEVEL_ICONS = { likely: 'check', uncertain: 'warning', dont_know: 'help' };
+
+/**
+ * The level of a suggestion by its score.
+ * @param {number|null|undefined} score The score from 0 to 1 (none: the model did not say how sure it was).
+ * @returns {'likely'|'uncertain'|'dont_know'} The level.
+ */
+export function levelOf(score) {
+  if (score != null && score >= LEVEL_FROM.likely) return 'likely';
+  return score != null && score >= LEVEL_FROM.uncertain ? 'uncertain' : 'dont_know';
+}
+
+/**
+ * The level and the score as one text, "Likely · 0.82", for the names screen readers say.
+ * @param {number|null|undefined} score The score from 0 to 1.
+ * @returns {string} The text.
+ */
+export const levelText = (score) => `${t(`review.level_${levelOf(score)}`)} · ${scoreText(score)}`;
+
+/**
+ * The level of a suggestion as its icon and word beside its score ("Likely · 0.82", #4071): the number stays, in the
+ * decimals of the language and never in percent, and its tooltip says it is the model's score, not a probability.
+ * @param {number|null|undefined} score The score from 0 to 1.
+ * @returns {HTMLElement} The chip.
+ */
+export function levelChip(score) {
+  const level = levelOf(score);
+  return el('span', { class: `review-level is-${level}`, title: t('review.score_tip') },
+    el('span', { class: 'review-level-icon', 'aria-hidden': 'true' }, icon(LEVEL_ICONS[level], 14)),
+    el('span', { class: 'review-level-word' }, t(`review.level_${level}`)), ' · ', el('span', { class: 'review-level-score' }, scoreText(score)));
+}
+
 /**
  * Where the predictions of a model come from, as the screen says it (#1674): its name, network and dataset version.
  * @param {Record<string, {arch?: string, version?: number|null}>|undefined} origins What the queue said of each model.
@@ -136,9 +171,9 @@ export function reviewBar(o) {
     strip,
     setImage(pending, top = null, hidden = 0) {
       strip.dataset.state = pending ? 'review' : 'done';
-      const named = top ? t('review.suggested_class', { name: top.label, score: scoreText(top.score) }) : '';
       const unseen = hidden >= pending ? tn('review.hidden_low', hidden) : '';   // every one waiting is hidden: the image shows none (#3696)
-      waiting.textContent = pending ? (named || unseen || tn('annotator.state_review', pending)) : t('review.image_clear');
+      if (pending && top) fill(waiting, t('review.suggested_class', { name: top.label }), ' ', levelChip(top.score));   // "Suggestion: tulip Likely · 0.82" (#4071)
+      else waiting.textContent = pending ? (unseen || tn('annotator.state_review', pending)) : t('review.image_clear');
     },
     setThreshold,
     /* once said, the note keeps its room when the person moves the threshold: the bar does not wrap again under the pointer */
@@ -260,11 +295,11 @@ export function predictionsPanel(o) {
         const waiting = lb.score != null || lb.model != null;
         const { color } = classColour({ classes, class_colors: colors }, lb.label, true);
         const low = waiting && !isAbove({ score: lb.score ?? null }, threshold);
-        const named = { label: lb.label, score: scoreText(lb.score), n: num(i + 1), total: num(labels.length) };   // what a screen reader says about the button
+        const named = { label: lb.label, score: levelText(lb.score), n: num(i + 1), total: num(labels.length) };   // what a screen reader says about the button
         return el('li', { 'data-place': String(i), class: `review-row${i === selected ? ' is-selected' : ''}${low ? ' is-low' : ''}${waiting ? '' : ' is-accepted'}` },
           el('button', { type: 'button', class: 'review-row-main', 'aria-pressed': String(i === selected), onclick: () => o.onSelect(i === selected ? null : i) },
             el('span', { class: 'picker-chip', style: `--c: ${color}`, 'aria-hidden': 'true' }), el('span', { class: 'review-row-name' }, lb.label),
-            el('span', { class: 'review-row-score' }, waiting ? scoreText(lb.score) : t('review.accepted')),
+            waiting ? levelChip(lb.score) : el('span', { class: 'review-row-score' }, t('review.accepted')),
             waiting && lb.model && !shared ? originLine(originText(origins, lb.model)) : null),
           waiting ? el('span', { class: 'review-row-act' },
             el('button', { type: 'button', class: 'icon-btn small review-row-reject', 'aria-label': t('review.reject_row', named), title: t('review.reject'), onclick: () => { refocus = i; o.onReject(i); } }, '✕'),
