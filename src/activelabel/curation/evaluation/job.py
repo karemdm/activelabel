@@ -646,8 +646,8 @@ def run(
             left_out=left_out,
         )
         _record(dataset, model, entry, result)
+        remove_tree(resume.parts_dir(project_dir, model))  # gone before "done" shows
         _patch(project_dir, model, status=DONE, finished=now(), phase="", result=result)
-        remove_tree(resume.parts_dir(project_dir, model))
         return summary(result)
     except Cancelled:
         if events is not None:
