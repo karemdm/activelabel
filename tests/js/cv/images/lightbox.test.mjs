@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 import { tick } from '../../helpers/wait.mjs';
 
@@ -356,4 +357,13 @@ test('#2545: the window of the worst images of a model asks the evaluation, not 
   await tick(); await tick(); await tick();
   assert.deepEqual(evaluated().slice(-1), ['/api/projects/3/models/5/evaluation/images/i1']);
   box.close();
+});
+
+test('#3331: pressing an arrow keeps it under the pointer: the press nudge adds to its centring instead of replacing it', () => {
+  const css = (name) => readFileSync(new URL(`../../../../src/activelabel/web/static/css/${name}`, import.meta.url), 'utf8');
+  const press = css('components.css').split('\n').find((line) => line.startsWith('.btn:active'));
+  assert.ok(press, 'a rule for a pressed button');
+  assert.doesNotMatch(press.split('/*')[0], /transform:/, 'a transform on press would replace translateY(-50%) and drop the arrow half its height');
+  assert.match(press, /translate: 0 0\.5px/);
+  assert.match(css('dialogs.css'), /\.lightbox-stage \.lb-nav \{[^}]*transform: translateY\(-50%\)/);
 });
