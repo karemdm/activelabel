@@ -7,6 +7,7 @@ import { api, publishFailure } from '../../shell/api.js';
 import { mapNeededNote } from '../map/map_needed.js';
 import { fiftyoneButton, fiftyoneError, sayFiftyoneMissing } from '../../shell/features.js';
 import { el, fill, icon } from '../../shell/dom.js';
+import { setUnavailable, whenOn } from '../../shell/unavailable.js';
 import { num, t, tn, tr } from '../../shell/i18n.js';
 import { dropTab, reserveTab } from '../../shell/newtab.js';
 import { isActiveJob, poll } from '../../shell/poll.js';
@@ -375,15 +376,15 @@ function zeroShotPart(block) {
     summary.length ? el('div', { class: 'issue-chips ts-classes', role: 'group', 'aria-label': t('ts.zs_filter') },
       ...summary.map((row) => {
         const on = !!(block.filter && block.filter.zeroShot === row.name);
-        return el('button', {
+        return setUnavailable(el('button', {
           type: 'button', class: `chip-btn${on ? ' active' : ''}`, 'aria-pressed': on ? 'true' : 'false', 'data-act': 'ts-class', 'data-class': row.name,
-          disabled: !row.images, title: t('ts.zs_class_help', { confidence: percent(row.confidence) }),
-          onclick: () => {
+          title: t('ts.zs_class_help', { confidence: percent(row.confidence) }),
+          onclick: whenOn(() => {
             setFilter(block, on ? null : { zeroShot: row.name });
             const again = [.../** @type {NodeListOf<HTMLElement>} */ (block.node.querySelectorAll('[data-act="ts-class"]'))].find((b) => b.dataset.class === row.name);
             if (again) again.focus();   // drawn again: the focus stays on the class
-          },
-        }, el('span', null, row.name), el('span', { class: 'count' }, num(row.images)));
+          }),
+        }, el('span', null, row.name), el('span', { class: 'count' }, num(row.images))), !row.images, t('ts.zs_class_none'));
       }), divergingChip(block, zs)) : null,
     summary.length ? el('div', { class: 'cur-actions' },
       el('span', { class: 'muted' }, t('ts.zs_apart')),

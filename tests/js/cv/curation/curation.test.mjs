@@ -108,10 +108,10 @@ test('#340, #1735, #2275: after the analysis a rare check with no image is left 
     await wait();
     assert.match(panel.node.querySelector('[data-issue="grayscale"] .cur-tile-label').textContent, /^cur\.chip_info|\(info\)/, '#2159: an informative check says so on its chip');
     assert.doesNotMatch(panel.node.querySelector('[data-issue="blurry"] .cur-tile-label').textContent, /info/);
-    assert.equal(panel.node.querySelector('[data-issue="dark"]').disabled, true, '#2275: a core check with no image stays, disabled');
+    assert.equal(panel.node.querySelector('[data-issue="dark"]').getAttribute('aria-disabled'), 'true', '#2275: a core check with no image stays, disabled');
     assert.equal(panel.node.querySelector('[data-issue="file_missing"]'), null, 'a rarer check with no image is left out');
-    assert.equal(panel.node.querySelector('[data-issue="blurry"]').disabled, false);
-    assert.equal(panel.node.querySelector('[data-issue=""]').disabled, false);
+    assert.equal(panel.node.querySelector('[data-issue="blurry"]').hasAttribute('aria-disabled'), false);
+    assert.equal(panel.node.querySelector('[data-issue=""]').hasAttribute('aria-disabled'), false);
     const limits = panel.node.querySelector('details#cur-limits');
     assert.equal(limits.open, false);   // folded beside the problems (#865)
     const form = limits.querySelector('.th-form');
@@ -159,7 +159,7 @@ test('#340: limits sit under their histogram, the buttons say what they select, 
     assert.ok(!notice.includes('Open'), '#3319: FiftyOne opens after the analysis, not from the notice');
     const pending = [...panel.node.querySelectorAll('.issue-chips .cur-tile.is-pending')];
     assert.deepEqual(pending.map((b) => b.dataset.issue), ['exact_duplicate', 'near_duplicate', 'blurry', 'dark', 'bright', 'low_contrast'], '#3319: every check shows before the analysis');
-    assert.ok(pending.every((b) => b.disabled && b.querySelector('.cur-tile-count').textContent === '\u2013'), '#3319, #3650: each one is not pressable and has a dash, not a count nor "Not run"');
+    assert.ok(pending.every((b) => b.getAttribute('aria-disabled') === 'true' && b.querySelector('.cur-tile-count').textContent === '\u2013'), '#3319, #3650: each one is not pressable and has a dash, not a count nor "Not run"');
     assert.equal(panel.node.querySelector('.cur-check-panel'), null, '#3650: no panel of a check before the analysis');
     assert.equal(panel.node.querySelector('.issue-chips').hidden, false);
     assert.equal(panel.node.querySelector('[data-act="suggested"]'), null, '#2636: no Select suggested before the analysis');
@@ -295,7 +295,7 @@ test('#2275, #1397: one row of chips filters by problem, the actions share the l
     assert.ok(head.contains(panel.node.querySelector('.cur-step-actions')), 'the actions are in the Problems tab, beside the notice');
     assert.deepEqual([SECTIONS.counts.problems, SECTIONS.counts.labelcheck], [2, 3]);   // the suspicious annotations count on their tab
     assert.equal(chip('exact_duplicate').textContent, '1Same imageSame hash as another', '#3650: the short name on the tile, its line says the hash is equal');
-    assert.equal(chip('dark').disabled, true, 'a core check with no image says 0 and is disabled');
+    assert.equal(chip('dark').getAttribute('aria-disabled'), 'true', 'a core check with no image says 0 and is disabled');
     chip('blurry').click();
     await wait();
     assert.equal(chip('blurry').getAttribute('aria-checked'), 'true');
@@ -489,8 +489,8 @@ test('#2249: a chip without images cannot empty the grid, and the filter of an o
     assert.ok(asked.some((u) => u.includes('issue=dark%2Cbright')));
     const pressed = panel.node.querySelector('.issue-chips [aria-checked="true"]');
     assert.equal(pressed.dataset.issue, 'dark,bright');
-    assert.equal(panel.node.querySelector('.issue-chips [data-issue="exact_duplicate"]').disabled, true);
-    assert.equal(panel.node.querySelector('.issue-chips [data-issue="dark"]').disabled, false);
+    assert.equal(panel.node.querySelector('.issue-chips [data-issue="exact_duplicate"]').getAttribute('aria-disabled'), 'true');
+    assert.equal(panel.node.querySelector('.issue-chips [data-issue="dark"]').hasAttribute('aria-disabled'), false);
     panel.node.querySelector('.issue-chips [data-issue=""]').click();
     await wait();
     assert.equal(panel.node.querySelector('.issue-chips [aria-checked="true"]').dataset.issue, '');

@@ -7,6 +7,7 @@ import { unlinkTool } from './unlink.js';
 import { TOOLS, isHttp, jobMessage, toolName } from './tools.js';
 import { once } from '../shell/dialogs.js';
 import { el, fill, icon } from '../shell/dom.js';
+import { setUnavailable, whenOn } from '../shell/unavailable.js';
 import { fmtDateTime, num, t } from '../shell/i18n.js';
 import { scrollToNode } from '../shell/motion.js';
 import { toastError } from '../shell/toast.js';
@@ -116,9 +117,9 @@ function linkCard(block, link) {
   const open = isHttp(link.url)
     ? el('a', { href: link.url, target: '_blank', rel: 'noopener' }, link.remote_name || toolName(tool), ' ', icon('external', 14))
     : el('span', null, link.remote_name || toolName(tool));
-  const run = link.supported === false ? null : el('button', { type: 'button', class: 'btn primary', disabled: planning, title: planning ? t('sync.compare_busy_any') : null, onclick: once(async () => {
+  const run = link.supported === false ? null : setUnavailable(el('button', { type: 'button', class: 'btn primary', onclick: whenOn(once(async () => {
     try { await block.sync.startSync(tool); } catch (err) { toastError(err); }
-  }) }, t('sync.run'));
+  })) }, t('sync.run')), planning, t('sync.compare_busy_any'));
   const removed = link.supported === false;
   const unlink = el('button', { type: 'button', class: 'btn danger-outline', onclick: once(() => unlinkFrom(block, tool, { removed })) }, t('sync.unlink'));
   return el('li', { class: 'link-card card', 'data-tool': tool },

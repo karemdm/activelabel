@@ -200,7 +200,7 @@ test('the card offers Evaluate, then Evaluate again, and the progress with Cance
   assert.equal(store.active(), 3);
   const idle = ev.evaluateControl({ number: 1 }, store);
   assert.equal(idle.textContent, 'Evaluate');
-  assert.equal(idle.disabled, true);          // m3 is running
+  assert.equal(idle.getAttribute('aria-disabled'), 'true');          // m3 is running
   assert.equal(idle.title, 'm3 is being evaluated');
   assert.equal(ev.evaluateControl({ number: 2 }, store).textContent, 'Evaluate again');
   const busy = ev.evaluateControl({ number: 3 }, store);
@@ -209,7 +209,7 @@ test('the card offers Evaluate, then Evaluate again, and the progress with Cance
   const asked = await withApi(() => ({ status: 'cancelled', active: null }), async () => { busy.querySelector('[data-act="eval-cancel"]').click(); await tick(); });
   assert.deepEqual(asked[0].slice(0, 2), ['POST', '/api/jobs/j3/cancel']);
   const free = ev.evaluateControl({ number: 1 }, store);
-  assert.equal(free.disabled, false);
+  assert.equal(free.hasAttribute('aria-disabled'), false);
   assert.equal(free.title, 'Run it on a part');
   document.body.appendChild(free);
   const opened = await withApi(() => ({ versions: [{ version: 1, sizes: { train: 8, val: 2, test: 2 } }] }), async () => { free.click(); await tick(); });

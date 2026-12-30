@@ -222,7 +222,7 @@ test('a model card offers Evaluate and shows the result across the row, with the
     await settle();
     assert.deepEqual(asked.find((a) => a[0] === 'POST'), ['POST', '/api/projects/4/models/2/evaluation']);
     assert.match(panel.node.querySelector('#model-2').textContent, /Waiting/);
-    assert.equal(panel.node.querySelector('#model-1 [data-act="evaluate"]').disabled, true, 'only one evaluation at a time');
+    assert.equal(panel.node.querySelector('#model-1 [data-act="evaluate"]').getAttribute('aria-disabled'), 'true', 'only one evaluation at a time');
   } finally {
     panel.node.hidden = true;  // the page stops polling
     globalThis.fetch = real;

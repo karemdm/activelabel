@@ -69,9 +69,9 @@ test('versionsTable: the checks cell counts the warnings, says a version is inco
   assert.match(cell(3).querySelector('.ds-badge.warn').textContent, /\d/);
   assert.ok(cell(3).querySelector('.ds-badge.warn').title.length > 0);
   assert.ok(cell(1).querySelector('.ds-badge.bad'));
-  assert.equal(box.querySelector('tr[data-key="2"] .ds-train-with').disabled, true);
+  assert.equal(box.querySelector('tr[data-key="2"] .ds-train-with').getAttribute('aria-disabled'), 'true');
   assert.ok(box.querySelector('tr[data-key="2"] .ds-train-with').title, 'the reason is its tooltip');
-  assert.equal(box.querySelector('tr[data-key="1"] .ds-train-with').disabled, true);
+  assert.equal(box.querySelector('tr[data-key="1"] .ds-train-with').getAttribute('aria-disabled'), 'true');
 });
 
 test('versionsTable: the menu has a new version from this one, the note (#1771) and Delete after a separator; the heads sort', () => {
