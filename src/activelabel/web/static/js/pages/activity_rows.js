@@ -7,7 +7,7 @@ import { jobFailure } from '../shell/api.js';
 import { fmtDuration } from '../shell/duration.js';
 import { menuButton } from '../shell/dialogs.js';
 import { el, fill } from '../shell/dom.js';
-import { explained } from '../shell/explained.js';
+import { explained, fullName } from '../shell/explained.js';
 import { LOCALE, num, t } from '../shell/i18n.js';
 import { lineResult } from './job_result.js';
 import { percent } from '../shell/numbers.js';
@@ -133,7 +133,7 @@ function actions(name, items) {
  * @returns {HTMLElement} The list item.
  */
 export function jobRow(item, items, open) {
-  const name = el('button', { type: 'button', class: 'link-btn act-name', onclick: open }, item.name);
+  const name = fullName(el('button', { type: 'button', class: 'link-btn act-name', onclick: open }, item.name), item.name);
   return el('li', { class: `act-row st-${item.status}`, 'data-job': item.id, 'data-sig': rowSig(item), 'data-acts': actionsSig(item) },
     el('div', { class: 'act-main' }, name, el('span', { class: 'act-when muted' }, momentText(item.when))),
     el('div', { class: 'act-project' }, projectCell(item)),

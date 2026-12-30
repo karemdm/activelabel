@@ -5,6 +5,7 @@
  * picks, Esc closes and gives the focus back to the button. Typing waits a moment before asking the server, and an
  * answer to an older search is dropped. The caller says how to read a page and how to name an item. */
 import { el, fill, icon } from './dom.js';
+import { fullName } from './explained.js';
 import { num, t } from './i18n.js';
 import { onLanguage } from './language.js';
 import { readItem, writeItem } from './storage.js';
@@ -82,7 +83,7 @@ export function itemPicker(o) {
   const p = /** @type {any} */ ({ o, items: [], total: 0, query: '', gen: 0, active: -1, timer: 0, loading: false, recent: [] });
   p.empty = o.emptyText ?? o.allText ?? '';
   p.value = el('span', { class: 'ipk-value' }, p.empty);
-  p.button = el('button', { type: 'button', class: 'ipk-btn', id: `${o.id}-btn`, 'aria-haspopup': 'listbox', 'aria-expanded': 'false', onclick: () => (p.pop.hidden ? open(p) : close(p, true)) },
+  p.button = el('button', { type: 'button', class: 'ipk-btn tip-row', id: `${o.id}-btn`, 'aria-haspopup': 'listbox', 'aria-expanded': 'false', onclick: () => (p.pop.hidden ? open(p) : close(p, true)) },
     el('span', { class: 'ipk-label' }, o.label), p.value, icon('chevron', 16));
   p.input = el('input', { type: 'search', class: 'ipk-search', id: `${o.id}-search`, role: 'combobox', autocomplete: 'off', 'aria-autocomplete': 'list',
     'aria-expanded': 'true', 'aria-controls': `${o.id}-list`, 'aria-label': t('item_picker.search', { what: o.label.toLowerCase() }), placeholder: o.placeholder || t('item_picker.search', { what: o.label.toLowerCase() }) });
@@ -222,8 +223,8 @@ function draw(p) {
     if (c.group === 'recent' && (i === 0 || p.rows[i - 1].group !== 'recent')) rows.push(el('li', { class: 'ipk-group', role: 'presentation' }, t('item_picker.recent')));
     if (c.group === 'found' && i > 0 && p.rows[i - 1].group === 'recent') rows.push(el('li', { class: 'ipk-group', role: 'presentation' }, t('item_picker.results')));
     const meta = c.item ? (p.o.meta ? p.o.meta(c.item) : '') : (p.o.allMeta?.() ?? '');
-    rows.push(el('li', { role: 'option', id: `${p.o.id}-opt-${i}`, class: 'ipk-option', title: p.o.hover && c.item ? `${p.o.text(c.item)}${meta ? ` (${meta})` : ''}` : null, 'aria-selected': String(i === p.active), onclick: () => pick(p, c.item) },
-      el('span', { class: 'ipk-name', translate: c.item ? 'no' : null }, c.item ? p.o.text(c.item) : p.o.allText),
+    rows.push(el('li', { role: 'option', id: `${p.o.id}-opt-${i}`, class: 'ipk-option tip-row', title: p.o.hover && c.item ? `${p.o.text(c.item)}${meta ? ` (${meta})` : ''}` : null, 'aria-selected': String(i === p.active), onclick: () => pick(p, c.item) },
+      fullName(el('span', { class: 'ipk-name', translate: c.item ? 'no' : null }, c.item ? p.o.text(c.item) : p.o.allText), c.item ? p.o.text(c.item) : p.o.allText, null),
       meta ? el('span', { class: 'ipk-meta muted' }, meta) : null));
   });
   fill(p.list, ...rows);
@@ -241,6 +242,8 @@ function show(p, item) {
   p.value.textContent = item ? p.o.text(item) : p.empty;
   if (item) p.value.setAttribute('translate', 'no'); else p.value.removeAttribute('translate');   // the name of what is picked is the person's
   if (p.o.hover && item) p.value.title = p.o.text(item); else p.value.removeAttribute('title');
+  if (item) fullName(p.value, p.o.text(item), null);   // the button has the stop: its tip shows the name cut short
+  else { p.value.removeAttribute('data-tip'); p.value.classList.remove('is-cut'); }
 }
 
 /**

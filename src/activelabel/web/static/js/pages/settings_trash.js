@@ -7,6 +7,7 @@ import { taskName } from '../cv/common/names.js';
 import { api } from '../shell/api.js';
 import { confirmDialog, openModal } from '../shell/dialogs.js';
 import { el, fill, icon } from '../shell/dom.js';
+import { fullName } from '../shell/explained.js';
 import { fmtBytes, fmtDateTime, t, tn } from '../shell/i18n.js';
 import { onLanguage } from '../shell/language.js';
 import { pager } from '../shell/pager.js';
@@ -122,10 +123,10 @@ function trashRow(item, redraw, pick) {
     toast(t('trash.deleted', { name: item.name }), 'success');
     redraw(item.id);
   };
-  return el('li', { class: 'trash-row', 'data-trash': item.id },
+  return el('li', { class: 'trash-row tip-row', 'data-trash': item.id },
     pick ? el('input', { type: 'checkbox', class: 'trash-pick', 'aria-label': t('trash.select_one', { name: item.name }), checked: pick.on, onchange: (e) => pick.change(e.currentTarget.checked) }) : null,
     el('div', null,
-      el('strong', { translate: 'no', title: item.name }, item.name),
+      fullName(el('strong', { translate: 'no' }, item.name), item.name, null),
       el('p', { class: 'hint' }, [item.task ? taskName(item.task) : '', t('trash.deleted_at', { date: fmtDateTime(item.deleted_at) }), fmtBytes(item.bytes)].filter(Boolean).join(' · '))),
     el('div', { class: 'trash-actions' },
       el('button', { type: 'button', class: 'btn small', 'data-act': 'restore', 'aria-label': t('trash.restore_named', { name: item.name }), onclick: restore }, t('trash.restore')),

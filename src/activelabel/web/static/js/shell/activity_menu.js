@@ -3,6 +3,7 @@
  * of which project, a thin progress bar and a cancel button), "Recently finished" (up to 3) and the link to the
  * Activity page. Pure builders: the button, the reading and the cancel confirmation are in queue.js. */
 import { el, icon } from './dom.js';
+import { fullName } from './explained.js';
 import { num, t } from './i18n.js';
 import { percent } from './numbers.js';
 import { progressBar } from './widgets.js';
@@ -35,7 +36,7 @@ const titleOf = (name, project) => (project ? `${name} · ${project}` : name);
  * @param {string} href The address ('' when the line leads nowhere).
  * @returns {HTMLElement} The link or the span.
  */
-const titleNode = (text, href) => (href ? el('a', { class: 'act-menu-title', href }, text) : el('span', { class: 'act-menu-title' }, text));
+const titleNode = (text, href) => (href ? fullName(el('a', { class: 'act-menu-title', href }, text), text) : el('span', { class: 'act-menu-title' }, text));
 
 /**
  * Where a finished event leads: the place that made it, or the log of the Activity page for one that failed or was canceled.

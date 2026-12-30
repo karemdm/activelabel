@@ -9,7 +9,7 @@ import { classColour } from '../cv/common/class_colors.js';
 import { PROGRESS_STEPS } from '../cv/project/stepper.js';
 import { dataTable } from '../shell/data_table.js';
 import { el } from '../shell/dom.js';
-import { explained } from '../shell/explained.js';
+import { explained, fullName } from '../shell/explained.js';
 import { fmtDate, fmtMomentFull, fmtTime, num, t, tn } from '../shell/i18n.js';
 import { projectMenu } from './project_actions.js';
 import { can } from '../shell/capabilities.js';
@@ -130,7 +130,7 @@ export function summaryLine(p, next) {
  */
 function nameCell(p, next) {
   return el('span', { class: 'pt-name' },
-    el('a', { class: 'pt-link', translate: 'no', href: `/projects/${p.id}`, title: p.description ? `${p.name}\n${p.description}` : p.name }, p.name),
+    fullName(el('a', { class: 'pt-link', translate: 'no', href: `/projects/${p.id}`, title: p.description ? `${p.name}\n${p.description}` : p.name }, p.name), p.name),
     el('span', { class: 'pt-id' }, `#${p.id}`),
     el('span', { class: 'pt-sub' }, summaryLine(p, next)));
 }

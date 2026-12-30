@@ -5,6 +5,7 @@ import { taskName } from './task_names.js';
 import { TOOLS, isHttp, toolName } from './tools.js';
 import { api } from '../shell/api.js';
 import { el, fill, icon } from '../shell/dom.js';
+import { fullName } from '../shell/explained.js';
 import { num, t, tn, tr } from '../shell/i18n.js';
 import { toastError } from '../shell/toast.js';
 
@@ -177,11 +178,11 @@ function buildConflicts(view) {
     const l = seg('local', t('sync.keep_local'));
     const r = seg('remote', t('sync.keep_remote', { tool: view.name }));
     view.radios.push({ id: c.image_id, local: l.input, remote: r.input });
-    return el('li', { class: 'conflict' },
+    return el('li', { class: 'conflict tip-row' },
       el('button', { type: 'button', class: 'conflict-thumb', 'aria-label': c.name, onclick: () => view.block.sync.openLightbox(view.block.sync.projectId, view.items, i) },
         el('img', { src: `/api/projects/${view.block.sync.projectId}/images/${encodeURIComponent(c.image_id)}/thumb`, alt: '', loading: 'lazy' })),
       el('div', { class: 'conflict-main' },
-        el('strong', { class: 'conflict-name', title: c.name }, c.name),
+        fullName(el('strong', { class: 'conflict-name' }, c.name), c.name, null),
         el('p', { class: 'conflict-kind' }, t(`sync.kind_${c.kind in { removed_local: 1, removed_remote: 1 } ? c.kind : 'labels'}`, { tool: view.name })),
         /* the same classes and counts on both sides: what differs is where the objects are (#684) */
         !(c.kind in { removed_local: 1, removed_remote: 1 }) && perClassText(c.local) === perClassText(c.remote)

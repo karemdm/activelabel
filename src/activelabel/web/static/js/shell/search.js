@@ -5,6 +5,7 @@
  * The arrows move through the results, Enter opens one, Esc closes the window and gives the keyboard back (#3582). */
 import { api } from './api.js';
 import { el, fill, icon } from './dom.js';
+import { fullName } from './explained.js';
 import { t, tn } from './i18n.js';
 import { projectHits } from './search_remote.js';
 import { PANEL_OPEN } from './sidebar.js';
@@ -212,9 +213,9 @@ function draw(state) {
   state.items = [...searchItems(state.projects, state.input.value, state.options), ...found];
   state.active = 0;
   fill(state.list, ...state.items.map((item, i) => el('li', {
-    id: `search-opt-${i}`, role: 'option', class: `search-opt is-${item.kind}`, 'aria-selected': 'false',
+    id: `search-opt-${i}`, role: 'option', class: `search-opt tip-row is-${item.kind}`, 'aria-selected': 'false',
     onclick: () => choose(state, i), onmousemove: () => { if (state.active !== i) { state.active = i; mark(state); } },
-  }, el('span', { class: 'search-opt-label', translate: ['project', 'task', 'image'].includes(item.kind) ? 'no' : null }, item.label), el('span', { class: 'search-opt-hint' }, item.hint))));
+  }, fullName(el('span', { class: 'search-opt-label', translate: ['project', 'task', 'image'].includes(item.kind) ? 'no' : null }, item.label), item.label, null), el('span', { class: 'search-opt-hint' }, item.hint))));
   state.empty.hidden = state.items.length > 0 || state.asking;
   state.empty.textContent = state.items.length ? '' : t('search.none');
   state.count.textContent = state.items.length && state.input.value.trim() ? tn('search.count', state.items.length) : '';
