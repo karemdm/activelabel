@@ -1,5 +1,7 @@
 """Tests of the batch commands (``activelabel.batch``): the client, ``import`` and the exit codes."""
 
+import argparse
+import io
 import json
 import zipfile
 
@@ -10,6 +12,7 @@ from sample_images import make_image
 
 from activelabel import cli
 from activelabel.batch import client as batch_client
+from activelabel.batch import commands
 from activelabel.batch.client import BatchClient
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
@@ -226,3 +229,22 @@ def test_a_parameter_without_a_value_is_refused_by_the_parser(capsys):
     with pytest.raises(SystemExit):
         cli.main(["train", "1", "1", "--model", "resnet18", "--param", "epochs"])
     assert "write name=value" in capsys.readouterr().err
+
+
+def test_token_comes_from_a_file_or_the_standard_input_and_the_flag_warns(tmp_path, monkeypatch, capsys):
+    seen = []
+    monkeypatch.setattr(
+        BatchClient, "connect", classmethod(lambda cls, url, token=None: seen.append(token) or cls(None))
+    )
+    file = tmp_path / "token.txt"
+    file.write_text("FAKE-FILE-TOKEN\n", "utf-8")
+    base = argparse.Namespace(server=None, token=None, token_file=str(file))
+    commands.open_client(base)
+    base.token_file = "-"
+    monkeypatch.setattr("sys.stdin", io.StringIO("FAKE-STDIN-TOKEN\n"))
+    commands.open_client(base)
+    assert seen == ["FAKE-FILE-TOKEN", "FAKE-STDIN-TOKEN"] and capsys.readouterr().err == ""
+    commands.open_client(argparse.Namespace(server=None, token="FAKE-ARG-TOKEN", token_file=None))
+    assert seen[-1] == "FAKE-ARG-TOKEN" and "process list" in capsys.readouterr().err
+    with pytest.raises(batch_client.BatchError, match="token file"):
+        commands.open_client(argparse.Namespace(server=None, token=None, token_file=str(tmp_path / "none")))

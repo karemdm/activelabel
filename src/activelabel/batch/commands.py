@@ -24,13 +24,47 @@ def _connection(parser: argparse.ArgumentParser) -> None:
         help="The address of the server (default: ACTIVELABEL_SERVER_URL, else http://127.0.0.1:8090).",
     )
     parser.add_argument(
+        "--token-file",
+        help="A file with the access token a server open to the network prints at start (- reads it from "
+        "the standard input). Without it the token is read from ACTIVELABEL_TOKEN.",
+    )
+    parser.add_argument(
         "--token",
-        help="The access token a server open to the network prints at start (default: ACTIVELABEL_TOKEN).",
+        help="The access token itself. Other programs of this computer can see it in the list of processes: "
+        "prefer ACTIVELABEL_TOKEN or --token-file.",
     )
     parser.add_argument(
         "--no-wait", action="store_true", help="Print the job and stop; do not wait for it to finish."
     )
     parser.add_argument("--json", action="store_true", help="Print the job as JSON.")
+
+
+def open_client(args: argparse.Namespace) -> BatchClient:
+    """The client of the server a command talks to, with the token it was given.
+
+    Args:
+        args: The arguments of the command (``server``, ``token``, ``token_file``).
+
+    Returns:
+        The client. The token comes from ``--token-file``, else ``--token`` (with a warning, it is visible
+        in the process list), else ``ACTIVELABEL_TOKEN``.
+
+    Raises:
+        BatchError: The token file cannot be read.
+    """
+    token = args.token
+    if args.token_file:
+        try:
+            text = sys.stdin.read() if args.token_file == "-" else Path(args.token_file).read_text("utf-8")
+        except OSError as exc:
+            raise BatchError(f"cannot read the token file: {exc}") from exc
+        token = text.strip() or None
+    elif token:
+        print(
+            "warning: --token is visible in the process list; use ACTIVELABEL_TOKEN or --token-file",
+            file=sys.stderr,
+        )
+    return BatchClient.connect(server_url(args.server), token)
 
 
 def settle(client: BatchClient, job: dict[str, Any], args: argparse.Namespace) -> dict[str, Any]:
@@ -109,7 +143,7 @@ def run_import(args: argparse.Namespace) -> int:
     Returns:
         The exit code (see :func:`finish`).
     """
-    client = BatchClient.connect(server_url(args.server), args.token)
+    client = open_client(args)
     project = client.project_id(args.project)
     job = client.call("POST", f"/projects/{project}/images/folder", {"path": args.folder})
     return finish(client, job, args)
@@ -177,7 +211,7 @@ def run_export(args: argparse.Namespace) -> int:
     Returns:
         The exit code (see :func:`report`).
     """
-    client = BatchClient.connect(server_url(args.server), args.token)
+    client = open_client(args)
     project = client.project_id(args.project)
     number = client.version_number(project, args.version)
     body = {"format": args.format, "images": not args.labels_only}
@@ -228,7 +262,7 @@ def run_preannotate(args: argparse.Namespace) -> int:
     Returns:
         The exit code (see :func:`report`).
     """
-    client = BatchClient.connect(server_url(args.server), args.token)
+    client = open_client(args)
     project = client.project_id(args.project)
     body: dict[str, Any] = {
         "model": args.model,
@@ -310,7 +344,7 @@ def run_train(args: argparse.Namespace) -> int:
     Returns:
         The exit code (see :func:`report`).
     """
-    client = BatchClient.connect(server_url(args.server), args.token)
+    client = open_client(args)
     project = client.project_id(args.project)
     body = {
         "dataset": client.version_number(project, args.version),
