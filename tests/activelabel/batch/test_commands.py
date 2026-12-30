@@ -5,15 +5,15 @@ import io
 import json
 import zipfile
 
-import httpx
 import pytest
 from api_client import create_project, make_client, upload
+from batch_fakes import FakeRequest, FakeTransport, answer, connect_to_app
 from sample_images import make_image
 
 from activelabel import cli
 from activelabel.batch import client as batch_client
 from activelabel.batch import commands
-from activelabel.batch.client import BatchClient
+from activelabel.batch.client import BatchClient, Reply
 from activelabel.i18n import translate
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
@@ -28,7 +28,7 @@ def served(tmp_path, monkeypatch):
     http, state = make_client(tmp_path, import_root=root)
     create_project(http, "Flowers", "classification")
     monkeypatch.setattr(batch_client, "POLL_SECONDS", 0.05)
-    monkeypatch.setattr(BatchClient, "connect", classmethod(lambda cls, url, token=None: cls(http)))
+    monkeypatch.setattr(BatchClient, "connect", connect_to_app(http))
     return root / "set", http
 
 
@@ -118,7 +118,7 @@ def versioned(tmp_path, monkeypatch):
     save_annotations(state.store.dir(1), AnnotationSet(Task.CLASSIFICATION, ["rose"], labels, {}))
     assert http.post("/api/projects/1/datasets", json={"seed": 1}).status_code == 200
     monkeypatch.setattr(batch_client, "POLL_SECONDS", 0.05)
-    monkeypatch.setattr(BatchClient, "connect", classmethod(lambda cls, url, token=None: cls(http)))
+    monkeypatch.setattr(BatchClient, "connect", connect_to_app(http))
     return http
 
 
@@ -164,7 +164,7 @@ def test_export_does_not_replace_a_file_without_force(versioned, tmp_path, capsy
 def test_export_without_a_version_or_with_a_bad_one_is_said(tmp_path, monkeypatch, capsys):
     http, _ = make_client(tmp_path)
     create_project(http, "Flowers", "classification")
-    monkeypatch.setattr(BatchClient, "connect", classmethod(lambda cls, url, token=None: cls(http)))
+    monkeypatch.setattr(BatchClient, "connect", connect_to_app(http))
     assert cli.main(["export", "1", "latest", "--format", "yolo"]) == 2
     assert "Project 1 has no dataset version." in capsys.readouterr().err
     assert cli.main(["export", "1", "newest", "--format", "yolo"]) == 2
@@ -178,17 +178,15 @@ class _RunsApi:
         self.seen: list[tuple[str, str, dict]] = []
         self.states = iter(runs)
 
-    def __call__(self, request: httpx.Request) -> httpx.Response:
-        body = json.loads(request.content) if request.content else {}
-        query = "?" + request.url.query.decode() if request.url.query else ""
-        self.seen.append((request.method, request.url.path + query, body))
-        if request.url.path == "/api/projects":
-            return httpx.Response(200, json=[{"id": 4, "name": "Flowers"}])
+    def __call__(self, request: FakeRequest) -> Reply:
+        self.seen.append((request.method, request.path, request.body or {}))
+        if request.route == "/api/projects":
+            return answer(200, [{"id": 4, "name": "Flowers"}])
         if request.method == "POST":
-            return httpx.Response(200, json={"number": 7, "status": "queued", "done": 0, "total": 0})
-        if request.url.path == "/api/projects/4/preannotations/7":
-            return httpx.Response(200, json={"number": 7, **next(self.states)})
-        return httpx.Response(404, json={"detail": "not found", "code": "not_found", "params": {}})
+            return answer(200, {"number": 7, "status": "queued", "done": 0, "total": 0})
+        if request.route == "/api/projects/4/preannotations/7":
+            return answer(200, {"number": 7, **next(self.states)})
+        return answer(404, {"detail": "not found", "code": "not_found", "params": {}})
 
 
 class _TrainApi:
@@ -198,22 +196,21 @@ class _TrainApi:
         self.seen: list[tuple[str, str, dict]] = []
         self.reads = iter(reads)
 
-    def __call__(self, request: httpx.Request) -> httpx.Response:
-        body = json.loads(request.content) if request.content else {}
-        self.seen.append((request.method, request.url.path, body))
-        if request.url.path == "/api/projects":
-            return httpx.Response(200, json=[{"id": 4, "name": "Flowers"}])
-        if request.url.path == "/api/projects/4/datasets":
-            return httpx.Response(200, json={"versions": [{"version": 3}], "total": 3})
+    def __call__(self, request: FakeRequest) -> Reply:
+        self.seen.append((request.method, request.route, request.body or {}))
+        if request.route == "/api/projects":
+            return answer(200, [{"id": 4, "name": "Flowers"}])
+        if request.route == "/api/projects/4/datasets":
+            return answer(200, {"versions": [{"version": 3}], "total": 3})
         if request.method == "POST":
-            return httpx.Response(200, json={"number": 9, "status": "queued"})
-        return httpx.Response(200, json={"number": 9, **next(self.reads)})
+            return answer(200, {"number": 9, "status": "queued"})
+        return answer(200, {"number": 9, **next(self.reads)})
 
 
 def fake_server(monkeypatch, runs):
     """Point the batch client at a :class:`_RunsApi`; returns the calls it saw."""
     api = _RunsApi(runs)
-    http = httpx.Client(base_url="http://fake", transport=httpx.MockTransport(api))
+    http = FakeTransport(api)
     monkeypatch.setattr(batch_client, "POLL_SECONDS", 0)
     monkeypatch.setattr(BatchClient, "connect", classmethod(lambda cls, url, token=None: cls(http)))
     return api.seen
@@ -247,27 +244,25 @@ def test_preannotate_reads_its_own_run_and_not_the_list_of_runs(monkeypatch, cap
 
 
 def test_a_short_drop_of_the_network_while_waiting_does_not_end_the_command(monkeypatch):
-    reads = iter(
-        [httpx.ConnectError("down"), httpx.ConnectError("down"), {"status": "done", "done": 2, "total": 2}]
-    )
+    reads = iter([OSError("down"), OSError("down"), {"status": "done", "done": 2, "total": 2}])
 
-    def answer(request: httpx.Request) -> httpx.Response:
+    def read(request: FakeRequest) -> Reply:
         item = next(reads)
         if isinstance(item, Exception):
             raise item
-        return httpx.Response(200, json=item)
+        return answer(200, item)
 
-    client = BatchClient(httpx.Client(base_url="http://fake", transport=httpx.MockTransport(answer)))
+    client = BatchClient(FakeTransport(read))
     assert client.wait("/jobs/x", poll=0)["status"] == "done"
 
 
 def test_a_server_lost_for_good_while_waiting_says_the_work_goes_on(monkeypatch, capsys):
     monkeypatch.setenv("ACTIVELABEL_LANG", "pt")
 
-    def down(request: httpx.Request) -> httpx.Response:
-        raise httpx.ConnectError("down")
+    def down(request: FakeRequest) -> Reply:
+        raise OSError("down")
 
-    client = BatchClient(httpx.Client(base_url="http://fake", transport=httpx.MockTransport(down)))
+    client = BatchClient(FakeTransport(down))
     monkeypatch.setattr(batch_client, "POLL_SECONDS", 0)
     monkeypatch.setattr(BatchClient, "connect", classmethod(lambda cls, url, token=None: client))
     monkeypatch.setattr(BatchClient, "project_id", lambda self, reference: 4)
@@ -300,7 +295,7 @@ def test_train_queues_a_run_with_the_chosen_parameters_and_follows_it(monkeypatc
         [{"status": "running", "epoch": 2, "epochs": 5}, {"status": "done", "epoch": 5, "epochs": 5}]
     )
     seen = api.seen
-    http = httpx.Client(base_url="http://fake", transport=httpx.MockTransport(api))
+    http = FakeTransport(api)
     monkeypatch.setattr(batch_client, "POLL_SECONDS", 0)
     monkeypatch.setattr(BatchClient, "connect", classmethod(lambda cls, url, token=None: cls(http)))
     args = ["train", "Flowers", "latest", "--model", "resnet18", "--param", "epochs=5", "--param", "lr=0.01"]

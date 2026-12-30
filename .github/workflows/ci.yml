@@ -208,6 +208,10 @@ jobs:
         # from another folder, so the source tree cannot be imported by mistake
         working-directory: ${{ runner.temp }}
         run: clean/bin/python "$GITHUB_WORKSPACE/tests/package/smoke_server.py" 8765
+      - name: The batch commands of the installed program start (they need no package of the dev extra)
+        working-directory: ${{ runner.temp }}
+        run: |
+          for command in import export train preannotate; do clean/bin/python -m activelabel.cli "$command" --help >/dev/null; done
 
   training-workers:
     # The workers and the metrics run in the separate training environment, so the jobs above (no PyTorch)
