@@ -12,6 +12,7 @@ for (const { lang, locale, other } of LANGS) {
     test.use({ locale });
 
     test('compute the map, pick a cluster, leave and come back, keys, exclude and undo, F5 and language', async ({ page, request }) => {
+      test.setTimeout(120_000);   // the first map of the run installs the stand-in packages and computes on a slow runner
       const { id } = await makeProject(request, `Map ${lang}`);
       const ids = await addImages(request, id, 12, 'mp');   // the automatic grouping tries one group per 4 images at most (#3198): 12 give the three clusters of the stand-in worker
       await labelImages(request, id, ids);
@@ -23,6 +24,9 @@ for (const { lang, locale, other } of LANGS) {
       await expect(page.locator(`${MAP} canvas.sim-canvas`)).toBeVisible({ timeout: 60_000 });
       const clusters = page.locator(`${MAP} .sim-row-main`);
       await expect(clusters).toHaveCount(3);
+      // the map is drawn before its computation ends; the tools that pick images turn on once it ends (#3399), so the
+      // keys below wait for it, as a person sees the Box button turn on (#3926)
+      await expect(page.locator('#sim-tool-box')).toBeEnabled({ timeout: 60_000 });
 
       // pick a cluster; leaving the step and coming back keeps it
       await clusters.first().click();
