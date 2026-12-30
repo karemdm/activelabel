@@ -90,7 +90,7 @@ test('the result says how many images are not on the map yet (#3840)', async () 
     made.node.querySelector('#al-suggest').click();
     await tick(); await tick();
     assert.equal(made.node.querySelector('#al-off-map').textContent,
-      '2 images not annotated are not on the similarity map yet: compute the map again (Explore) so diversity includes them.');
+      '2 images not annotated are not on the similarity map yet: compute the map again (Curation) so diversity includes them.');
   });
   made.node.remove();
 });
