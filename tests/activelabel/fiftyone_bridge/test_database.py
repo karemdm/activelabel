@@ -125,7 +125,8 @@ def test_close_stops_the_service_this_server_started(fake_module):
 
 def test_close_does_nothing_when_fiftyone_was_never_used(monkeypatch):
     monkeypatch.delitem(sys.modules, database.FIFTYONE_DATABASE_MODULE, raising=False)
-    database.close()  # no import, no error
+    database.close()
+    assert database.FIFTYONE_DATABASE_MODULE not in sys.modules, "closing imported FiftyOne"
 
 
 def sleeper() -> subprocess.Popen[bytes]:
