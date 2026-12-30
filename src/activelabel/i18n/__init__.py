@@ -13,6 +13,9 @@ from pathlib import Path
 from typing import Any
 
 SUPPORTED = ("en", "pt")
+#: The troubleshooting guide: the ``{help}`` of the error texts that end with "Help: {help}" (an address,
+#: because the wheel of a release has no ``docs`` folder). The interface script has the same address.
+HELP_URL = "https://github.com/karemdm/activelabel/blob/main/docs/TROUBLESHOOTING.md"
 DEFAULT = "en"
 
 _DIR = Path(__file__).parent
@@ -63,9 +66,9 @@ def messages(lang: str) -> dict[str, str]:
 def translate(key: str, lang: str, **values: Any) -> str:
     """Text of ``key`` in ``lang`` with ``{name}`` placeholders replaced.
 
-    Falls back to English, then to the key itself. Unknown placeholders are left as they are. A key with
-    ``key_one`` and ``key_other`` forms takes the form of its integer ``count``, as the screens do with
-    ``tn``; ``{n}`` is that count.
+    Falls back to English, then to the key itself. Unknown placeholders are left as they are, except
+    ``{help}`` (the guide address). A key with ``key_one`` and ``key_other`` forms takes the form of its
+    integer ``count``, as the screens do with ``tn``; ``{n}`` is that count.
 
     Args:
         key: message key.
@@ -76,6 +79,7 @@ def translate(key: str, lang: str, **values: Any) -> str:
         The text.
     """
     texts = messages(lang)
+    values.setdefault("help", HELP_URL)
     count = values.get("count")
     if isinstance(count, int) and f"{key}_one" in texts:
         values.setdefault("n", count)

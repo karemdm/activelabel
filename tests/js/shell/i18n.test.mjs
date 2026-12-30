@@ -139,3 +139,9 @@ test('#2160: the time and the full moment follow the language, and are empty for
   assert.equal(fmtTime('nope'), '');
   assert.equal(fmtMomentFull('nope'), '');
 });
+
+test('{help} is the address of the troubleshooting guide unless a value is given', () => {
+  assert.equal(fmt('Help: {help}'), `Help: ${i18n.HELP_URL}`);
+  assert.equal(fmt('Help: {help}', { help: 'X' }), 'Help: X');
+  assert.equal(fmt('{other}'), '{other}');
+});

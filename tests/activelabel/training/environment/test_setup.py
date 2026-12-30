@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from activelabel import i18n
 from activelabel.training.environment import setup as envmod
 from activelabel.training.environment.licences import LicenceNotAccepted, LicenceStore
 from activelabel.training.environment.packages import (
@@ -453,7 +454,8 @@ def test_failure_messages_name_the_troubleshooting_guide(env, monkeypatch):
             "offline_wheels_missing",
             "weights_download_failed",
         ):
-            assert envmod.TROUBLESHOOTING_GUIDE in texts[f"error.{key}"]
+            assert texts[f"error.{key}"].endswith("{help}")  # the address comes from one place (#3852)
+            assert envmod.TROUBLESHOOTING_GUIDE in i18n.translate(f"error.{key}", lang)
 
 
 def test_a_failed_pip_install_has_a_code_with_the_packages_and_the_log(env, monkeypatch):

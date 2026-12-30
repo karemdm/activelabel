@@ -280,3 +280,12 @@ def test_one_key_help_does_not_list_keys_that_depend_on_the_project_type():
     """#2157: the paragraph is shared by every project type, so it names no tool key (L, V, B)."""
     for lang in ("en", "pt"):
         assert "L, V, B" not in load(lang)["hotkeys.one_key_help"], lang
+
+
+def test_the_help_address_of_the_error_texts_is_one_value_in_python_and_in_the_script():
+    """#3852: "Help: {help}" is filled with the guide address, which is written once on each side."""
+    assert i18n.translate("error.path_too_long", "en").endswith(i18n.HELP_URL)
+    assert i18n.translate("error.path_too_long", "pt", help="X").endswith("Ajuda: X")
+    script = js_source()
+    assert f"HELP_URL = '{i18n.HELP_URL}'" in script
+    assert not [k for k, v in load("en").items() if "https://github.com" in v and k.startswith("error.")]
