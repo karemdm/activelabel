@@ -105,8 +105,8 @@ export function openMapGallery(o) {
   g.node.addEventListener('keydown', (e) => keydown(g, e));
   g.reposition = () => reposition(g);
   window.addEventListener('resize', g.reposition);
-  if (o.host) o.host.setAttribute('inert', '');
   document.body.appendChild(g.node);
+  g.release = holdPage(g.node);
   reposition(g);
   g.observer = watchEnd(g);
   draw(g);
@@ -118,6 +118,21 @@ export function openMapGallery(o) {
   };
   current = g.api;
   return g.api;
+}
+
+/**
+ * Makes the rest of the page inert while the gallery is open, as it says it is a modal dialog (`aria-modal`): the top
+ * bar, the menu and the tabs cannot be reached by Tab, by a click or by a screen reader. What tells the person
+ * something (the toasts, the live regions) is left out, and so is anything that was inert already.
+ * @param {HTMLElement} node The gallery.
+ * @returns {() => void} Gives the page back as it was.
+ */
+function holdPage(node) {
+  const held = [...document.body.children].filter((child) => child !== node
+    && !child.hasAttribute('inert') && !/^(SCRIPT|LINK|STYLE)$/.test(child.tagName) && child.id !== 'toasts'
+    && !child.matches('[aria-live], [role="status"], [role="alert"], dialog[open]'));
+  for (const child of held) child.setAttribute('inert', '');
+  return () => { for (const child of held) child.removeAttribute('inert'); };
 }
 
 /** The density the person chose last (an index of DENSITIES; the medium one by default). */
@@ -333,7 +348,7 @@ function close(g) {
   window.removeEventListener('resize', g.reposition);
   if (g.observer) g.observer.disconnect();
   g.node.remove();
-  if (g.o.host) g.o.host.removeAttribute('inert');
+  g.release();   // before the focus goes back: what opened the gallery is reachable again
   if (current && current.node === g.node) current = null;
   if (g.opener && g.opener.isConnected && g.opener.focus) g.opener.focus();
 }
