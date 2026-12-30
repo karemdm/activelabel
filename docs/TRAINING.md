@@ -820,7 +820,10 @@ regression), which is then queued right after saving.
   the global queue; the `onnx` package is installed in the training environment on the first ONNX export
   (TorchScript needs only PyTorch). The network is rebuilt without its pretrained weights (a transformers
   model reads its configuration from the Hugging Face Hub, as in training), the saved weights are loaded and
-  the file is written next to them (`model.onnx`, `model.torchscript`), then offered for download.
+  the file is written next to them (`model.onnx`, `model.torchscript`), then offered for download. Each file is
+  then compared with PyTorch on one validation image of the model's version (one with labels first, so a
+  detector has objects to find) and timed; the card says *checked*, shows the difference above the tolerance,
+  or says it was *not checked* when the check could not run or a detector found nothing on both sides.
   - **ONNX**: TorchScript-based exporter, opset 17, checked with `onnx.checker`. Its metadata has `resize`,
     `image_size`, `mean` and `std` (JSON lists, empty when the network normalises the image itself), `task`
     and `outputs`.

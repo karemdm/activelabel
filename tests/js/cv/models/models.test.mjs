@@ -528,6 +528,7 @@ test('exportCheck: checked with its time, a difference as a warning, a check tha
   setMessages({
     'md.onnx_checked': '{format} checked', 'md.onnx_ms': '{ms} ms', 'md.onnx_unchecked': 'Not checked: {error}',
     'md.onnx_differs': 'Differs ({output}: {diff}, tolerance {tolerance})', 'md.onnx_differs_shape': 'Differs ({output}: count)',
+    'md.onnx_empty': '{format} not checked: nothing detected',
   }, 'en');
   assert.equal(exportCheck({ status: 'done', size: 10 }), null);
   const passed = exportCheck({ onnx_check: { passed: true, max_diff: 0.0001 }, onnx_ms: 12.345 });
@@ -538,6 +539,9 @@ test('exportCheck: checked with its time, a difference as a warning, a check tha
   assert.equal(failed.textContent, 'Differs (boxes: 0.46, tolerance 0.10)');
   assert.equal(exportCheck({ onnx_check: { passed: false, output: 'scores', max_diff: null, tolerance: 0.01 } }).textContent, 'Differs (scores: count)');
   assert.equal(exportCheck({ onnx_check: { passed: null, error: 'no onnxruntime' } }).textContent.trim(), 'Not checked: no onnxruntime');
+  const empty = exportCheck({ torchscript_check: { passed: null, empty: true, max_diff: null } }, 'torchscript');   // #3842: nothing compared is not "checked"
+  assert.equal(empty.dataset.check, 'unchecked');
+  assert.equal(empty.textContent.trim(), 'TorchScript not checked: nothing detected');
   const script = exportCheck({ torchscript_check: { passed: true }, torchscript_ms: 3.2 }, 'torchscript');   // #3179: a TorchScript file has its check too
   assert.equal(script.textContent.trim(), 'TorchScript checked · 3 ms');
   assert.equal(exportCheck({ onnx_check: { passed: true } }, 'torchscript'), null, 'the check of another format is not shown');

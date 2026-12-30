@@ -117,8 +117,21 @@ def test_the_worst_output_is_reported():
     found = onnx_check.compare(["boxes", "scores"], expected, [np.array([1.0, 2.05]), np.array([0.501])])
     assert found["output"] == "boxes" and found["passed"] is True
     assert found["max_diff"] == pytest.approx(0.05) and found["tolerance"] == 0.1
-    empty = onnx_check.compare(["scores"], [np.zeros(0)], [np.zeros(0)])
-    assert empty["passed"] is True and empty["max_diff"] == 0.0
+    # an empty output next to one that was compared does not hide it
+    some = onnx_check.compare(
+        ["boxes", "masks"], [np.ones((1, 4)), np.zeros(0)], [np.ones((1, 4)), np.zeros(0)]
+    )
+    assert some["passed"] is True and some["max_diff"] == 0.0
+
+
+def test_a_detector_that_finds_nothing_on_both_sides_compared_nothing():
+    """#3842: two empty answers are "not checked", never "passed"."""
+    names = ["boxes", "labels", "scores"]
+    nothing = [np.zeros((0, 4), np.float32), np.zeros(0, np.int64), np.zeros(0, np.float32)]
+    found = onnx_check.compare(names, nothing, [n.copy() for n in nothing])
+    assert found["passed"] is None and found["empty"] is True and found["max_diff"] is None
+    one_side = onnx_check.compare(names, nothing, [np.zeros((1, 4)), np.zeros(1), np.zeros(1)])
+    assert one_side["passed"] is False  # one side found something: another number of detections
 
 
 def test_the_validation_image_is_read_and_a_bad_one_falls_back(tmp_path):

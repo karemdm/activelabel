@@ -2571,6 +2571,7 @@
   "md.onnx_checked": "{format} checked against PyTorch",
   "md.onnx_ms": "{ms} ms/image on the CPU",
   "md.onnx_unchecked": "Not checked against PyTorch: {error}",
+  "md.onnx_empty": "{format} not checked against PyTorch: the model detected nothing on the validation image, so nothing was compared.",
   "md.onnx_differs": "The {format} output differs from PyTorch ({output}: {diff}, tolerance {tolerance}). The file was kept: check it before using it.",
   "md.onnx_differs_shape": "The {format} output differs from PyTorch ({output}: another number of values). The file was kept: check it before using it.",
   "md.installing": "Installing {pkg}…",

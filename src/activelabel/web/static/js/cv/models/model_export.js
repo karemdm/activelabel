@@ -121,7 +121,7 @@ export function exportFormats(state, m) {
 
 /**
  * How an exported file compares with PyTorch on a validation image, and its time per image (#979, #3179); older
- * exports have no check and show nothing.
+ * exports have no check and show nothing. A detector that found nothing on both sides compared nothing: not checked.
  * @param {any} e The export.
  * @param {string} [fmt] The format (`onnx` or `torchscript`): its check is `<fmt>_check`, its time `<fmt>_ms`.
  * @returns {HTMLElement|null} The note, or null without a check.
@@ -133,7 +133,8 @@ export function exportCheck(e, fmt = 'onnx') {
   const time = e[`${fmt}_ms`];
   const ms = time != null ? t('md.onnx_ms', { ms: nf.format(Math.round(time)) }) : '';   // whole milliseconds: more is noise (#2364)
   if (check.passed) return el('span', { class: 'muted md-onnx-check', 'data-check': 'passed' }, icon('check', 14), ` ${[t('md.onnx_checked', { format }), ms].filter(Boolean).join(' · ')}`);
-  if (check.passed == null) return el('span', { class: 'muted md-onnx-check', 'data-check': 'unchecked' }, icon('info', 14), ` ${t('md.onnx_unchecked', { error: check.error || '' })}`);
+  if (check.passed == null) return el('span', { class: 'muted md-onnx-check', 'data-check': 'unchecked' }, icon('info', 14),
+    ` ${check.empty ? t('md.onnx_empty', { format }) : t('md.onnx_unchecked', { error: check.error || '' })}`);   // nothing detected on either side: nothing compared (#3842)
   const text = check.max_diff == null
     ? t('md.onnx_differs_shape', { format, output: check.output })
     : t('md.onnx_differs', { format, output: check.output, diff: Number(check.max_diff).toPrecision(2), tolerance: Number(check.tolerance).toPrecision(2) });

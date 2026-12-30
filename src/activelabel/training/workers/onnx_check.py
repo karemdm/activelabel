@@ -1,12 +1,13 @@
 """Check an exported ONNX or TorchScript file against PyTorch and time it (run by ``export_onnx.py``).
 
-The same input, made from one validation image of the model's dataset version (a fixed random image when
-there is none), goes through the PyTorch module that was exported and through ONNX Runtime on the CPU (or,
-for a TorchScript file, through the file loaded again, #3179). Each
-output is compared in order (logits; boxes, labels, scores, masks and keypoints of the detections, matched
-by their order) against a tolerance of its own (``TOLERANCES``). The mean time of ``RUNS``
-runs is measured too. A difference above the tolerance does not remove the file: the check says so, and the
-model card shows a warning.
+The same input, made from one validation image of the model's dataset version (one with labels first; a
+fixed random image when there is none), goes through the PyTorch module that was exported and through
+ONNX Runtime on the CPU (or, for a TorchScript file, through the file loaded again, #3179). Each output
+is compared in order (logits; boxes, labels, scores, masks and keypoints of the detections, matched by
+their order) against a tolerance of its own (``TOLERANCES``); when a detector finds nothing on both
+sides, the check says it compared nothing (``passed`` None) instead of passing. The mean time of ``RUNS``
+runs is measured too. A difference above the tolerance does not remove the file: the check says so, and
+the model card shows a warning.
 """
 
 from __future__ import annotations
@@ -113,8 +114,14 @@ def compare(names: list[str], expected: list[np.ndarray], got: list[np.ndarray])
         got: ONNX Runtime's outputs.
 
     Returns:
-        ``{"passed", "max_diff", "tolerance", "output"}`` (``passed`` is true when every output passes).
+        ``{"passed", "max_diff", "tolerance", "output"}`` (``passed`` is true when every output passes). When
+        every output is empty on both sides (a detector that found nothing on the image), nothing was
+        compared: ``{"passed": None, "empty": True, ...}`` (not checked, instead of passed).
     """
+    if names and all(
+        np.asarray(e).size == 0 and np.asarray(g).size == 0 for e, g in zip(expected, got, strict=True)
+    ):
+        return {"passed": None, "empty": True, "max_diff": None, "tolerance": None, "output": names[0]}
     found = [difference(n, e, g) for n, e, g in zip(names, expected, got, strict=True)]
     worst = max(found, key=lambda d: (not d["passed"], (d["max_diff"] or 0.0) / max(d["tolerance"], 1e-12)))
     return {**worst, "passed": all(d["passed"] for d in found)}
