@@ -269,56 +269,30 @@ test('#1419: the conflict notice offers to read the image again', () => {
   assert.equal(reloaded, 1);
 });
 
-test('#1420: the top bar has "Label | Review (N)": the other mode is a link on the same queue, the current one is not', () => {
-  setMessages({ 'annotator.mode': 'Mode', 'annotator.mode_label': 'Label', 'annotator.mode_review': 'Review ({n})' }, 'en');
-  const base = { compare: '/c', project: 'Cats', scopes: [{ task: null, job: null }], scope: { task: null, job: null }, scopeName: () => 'All', onScope: () => {}, onQueue: () => {}, onHelp: () => {}, onRetry: () => {} };
-  const href = (review) => (review ? '/projects/1/annotate?mode=review' : '/projects/1/annotate');
-  const bar = v.topBar({ ...base, mode: 'label', pending: 48, modeHref: href });
-  const opts = () => [...bar.element.querySelectorAll('.annot-mode-opt')];
-  assert.deepEqual(opts().map((o) => o.textContent), ['Label', 'Review (48)']);
-  assert.equal(opts()[0].getAttribute('aria-current'), 'page');
-  assert.equal(opts()[1].getAttribute('href'), '/projects/1/annotate?mode=review');
-  bar.setPending(0);
-  assert.equal(opts()[1].getAttribute('href'), null, 'nothing to review: not a link');
-  assert.equal(opts()[1].getAttribute('aria-disabled'), 'true');
-  const review = v.topBar({ ...base, mode: 'review', pending: 3, modeHref: href });
-  const rOpts = [...review.element.querySelectorAll('.annot-mode-opt')];
-  assert.equal(rOpts[1].getAttribute('aria-current'), 'page');
-  assert.equal(rOpts[0].getAttribute('href'), '/projects/1/annotate');
-  assert.equal(v.topBar(base).element.querySelector('.annot-mode'), null, 'without addresses the control is left out');
-});
-
-test('#1428: the top bar has a "⋯" menu only when it is given items, and reads them when it opens', () => {
-  const base = { compare: '/c', project: 'Cats', scopes: [{ task: null, job: null }], scope: { task: null, job: null }, scopeName: () => 'All', onScope: () => {}, onQueue: () => {}, onHelp: () => {}, onRetry: () => {} };
-  assert.equal(v.topBar(base).element.querySelector('.menu-wrap'), null);
-  assert.equal(v.topBar({ ...base, menu: () => [] }).element.querySelector('.menu-wrap'), null);
+test('#1428, #3960: the top bar has the one extra action of the project type as a plain button, read when drawn and pressed; no "Label | Review" switch', () => {
+  const base = { compare: '/c', project: 'Cats', scope: { task: null, job: null }, scopeName: () => 'All', onScope: () => {}, onHelp: () => {}, onRetry: () => {} };
+  assert.equal(v.topBar(base).element.querySelector('.annot-action'), null);
+  assert.equal(v.topBar({ ...base, action: () => null }).element.querySelector('.annot-action'), null);
   let clicked = 0;
-  const one = v.topBar({ ...base, menu: () => [{ label: 'Edit in FiftyOne', onclick: () => { clicked += 1; } }] });
+  const one = v.topBar({ ...base, action: () => ({ label: 'Edit in FiftyOne', onclick: () => { clicked += 1; } }) });
   document.body.append(one.element);
-  assert.equal(one.element.querySelector('.menu-wrap'), null, 'one action is a button, not a menu of one item');
-  one.element.querySelector('.annot-more').click();
+  assert.equal(one.element.querySelector('.menu-wrap'), null, 'a button, never a menu of one item');
+  assert.equal(one.element.querySelector('.annot-mode'), null, 'the status chips are the one switch');
+  one.element.querySelector('.annot-action').click();
   assert.equal(clicked, 1);
-  assert.equal(one.element.querySelector('.annot-more').textContent, 'Edit in FiftyOne');
+  assert.equal(one.element.querySelector('.annot-action').textContent, 'Edit in FiftyOne');
   one.element.remove();
-  const bar = v.topBar({ ...base, menu: () => [{ label: 'Edit in FiftyOne', onclick: () => { clicked += 1; } }, { label: 'Suggest', onclick: () => { clicked += 10; } }] });
-  document.body.append(bar.element);
-  bar.element.querySelector('.menu-wrap button').click();
-  const item = bar.element.querySelector('[role="menuitem"]');
-  assert.equal(item.textContent, 'Edit in FiftyOne');
-  item.click();
-  assert.equal(clicked, 2);
-  bar.element.remove();
 });
 
-test('#3422: the one action of "⋯" shows whether it is on and why, again on refreshMore', () => {
+test('#3422: the action shows whether it is on and why, again on refreshAction', () => {
   const base = { compare: '/c', project: 'Cats', scope: { task: null, job: null }, scopeName: () => 'All', onScope: () => {}, onHelp: () => {}, onRetry: () => {} };
   let off = false;
-  const bar = v.topBar({ ...base, menu: () => [{ label: 'Suggest', reason: off ? 'Nothing left' : 'Hint', disabled: off, onclick: () => {} }] });
-  const button = bar.element.querySelector('.annot-more');
+  const bar = v.topBar({ ...base, action: () => ({ label: 'Suggest', reason: off ? 'Nothing left' : 'Hint', disabled: off, onclick: () => {} }) });
+  const button = bar.element.querySelector('.annot-action');
   assert.equal(button.getAttribute('aria-disabled'), 'false');
   assert.equal(button.title, 'Hint');
   off = true;
-  bar.refreshMore();
+  bar.refreshAction();
   assert.equal(button.getAttribute('aria-disabled'), 'true');
   assert.equal(button.disabled, false, '#3697: it stays focusable, so its hint shows on hover and focus');
   assert.equal(button.title, 'Nothing left');
@@ -326,11 +300,11 @@ test('#3422: the one action of "⋯" shows whether it is on and why, again on re
   assert.equal(button.textContent, 'Suggest');
 });
 
-test('#3697: the one action of "⋯" does nothing while it is off', () => {
+test('#3697: the action does nothing while it is off', () => {
   const base = { compare: '/c', project: 'Cats', scope: { task: null, job: null }, scopeName: () => 'All', onScope: () => {}, onHelp: () => {}, onRetry: () => {} };
   let clicked = 0;
-  const bar = v.topBar({ ...base, menu: () => [{ label: 'Suggest', reason: 'Nothing left', disabled: true, onclick: () => { clicked += 1; } }] });
-  bar.element.querySelector('.annot-more').click();
+  const bar = v.topBar({ ...base, action: () => ({ label: 'Suggest', reason: 'Nothing left', disabled: true, onclick: () => { clicked += 1; } }) });
+  bar.element.querySelector('.annot-action').click();
   assert.equal(clicked, 0);
 });
 
@@ -472,7 +446,7 @@ test('a tile of the queue shows its place, has the file name as its tooltip, and
 test('#1669: a status chip that keeps no image says so in the queue, and the note goes once rows come back', () => {
   const list = v.queueList({ thumb: (id) => `/t/${id}`, onPick: () => {} });
   const none = list.element.querySelector('.annot-queue-none');
-  assert.equal(list.element.querySelector('.annot-filter'), null, 'without onFilter there is no status menu');
+  assert.equal(list.element.querySelector('select'), null, 'the status chips filter it: no menu of its own');
   const items = [{ id: 'a', name: 'a', classes: [] }];
   list.render(items, [], -1, new Set());
   assert.equal(none.hidden, false);

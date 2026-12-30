@@ -3,7 +3,7 @@
  * help), the queue list, the toolbar under the canvas (the queue button, the place, zoom, full screen, undo), the
  * side panel (the tabs Classes, Shapes and Info, #1661), the conflict notice and the bottom bar of a phone. Each part is built once and updated with its own `set...`
  * functions; the page (pages/annotator.js) wires them. */
-import { menuButton, openModal } from '../../shell/dialogs.js';
+import { openModal } from '../../shell/dialogs.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { setUnavailable, whenOn } from '../../shell/unavailable.js';
 import { fullName } from '../../shell/explained.js';
@@ -12,7 +12,7 @@ import { createPositionField } from './position_field.js';
 import { nf1, num, t, tn } from '../../shell/i18n.js';
 import { oneKeySwitch } from '../../shell/hotkeys_switch.js';
 import { progressBar } from '../../shell/widgets.js';
-import { FILTERS, isLabelled } from './annotator_queue.js';
+import { isLabelled } from './annotator_queue.js';
 import { MAX_PIXEL } from './canvas_view.js';
 import { scopeControl } from './annotator_scope.js';
 
@@ -36,35 +36,32 @@ export function saveText(state) {
 }
 
 /**
- * The "⋯" control of the top bar: nothing without items, the one action itself when there is only one (a menu of one
- * item is a click more for the same thing), a menu otherwise.
- * @param {(() => {label: string, reason?: string, disabled?: boolean, onclick: () => void}[])|undefined} menu The items, read when it opens.
- * @returns {HTMLElement|null} The control, or null when there is nothing to offer.
+ * The one extra action of the top bar (Suggest by neighbors in classification, Edit in FiftyOne in detection): a plain
+ * button, since no project type has two (a menu of one item is a click more for the same thing).
+ * @param {(() => {label: string, reason?: string, disabled?: boolean, onclick: () => void}|null)|undefined} action The action, read when pressed.
+ * @returns {HTMLElement|null} The button, or null when there is nothing to offer.
  */
-function moreControl(menu) {
-  const items = menu?.() ?? [];
-  if (items.length === 0) return null;
-  if (items.length > 1) return menuButton('more', t('annotator.more'), menu, 'annot-more');
-  return el('button', { type: 'button', class: 'btn small annot-more', onclick: (/** @type {Event} */ e) => {
-    if (/** @type {HTMLElement} */ (e.currentTarget).getAttribute('aria-disabled') !== 'true') menu?.()[0]?.onclick();
+function actionButton(action) {
+  if (!action?.()) return null;
+  return el('button', { type: 'button', class: 'btn small annot-action', onclick: (/** @type {Event} */ e) => {
+    if (/** @type {HTMLElement} */ (e.currentTarget).getAttribute('aria-disabled') !== 'true') action?.()?.onclick();
   } });
 }
 
 /**
- * Shows the one action of the "⋯" control as it is now: its label, whether it is on and why not (#3422). Off, it stays
- * focusable with `aria-disabled` and says why in its hint and its name, as in Continuous Learning (#3697: a disabled
- * button shows no hint). A menu reads its items when it opens and needs nothing.
- * @param {HTMLElement|null} more The control.
- * @param {(() => {label: string, reason?: string, disabled?: boolean, onclick: () => void}[])|undefined} menu The items.
+ * Shows the action as it is now: its label, whether it is on and why not (#3422). Off, it stays focusable with
+ * `aria-disabled` and says why in its hint and its name, as in Continuous Learning (#3697: a disabled button shows no hint).
+ * @param {HTMLElement|null} button The button.
+ * @param {(() => {label: string, reason?: string, disabled?: boolean, onclick: () => void}|null)|undefined} action The action.
  */
-function drawMore(more, menu) {
-  const only = menu?.()[0];
-  if (more?.tagName !== 'BUTTON' || !only) return;   // a menu is a wrapper that reads its items when it opens
-  more.textContent = only.label;
-  more.setAttribute('aria-disabled', String(Boolean(only.disabled)));
-  more.title = only.reason || '';
-  if (only.disabled && only.reason) more.setAttribute('aria-label', `${only.label}. ${only.reason}`);
-  else more.removeAttribute('aria-label');
+function drawAction(button, action) {
+  const now = action?.();
+  if (!button || !now) return;
+  button.textContent = now.label;
+  button.setAttribute('aria-disabled', String(Boolean(now.disabled)));
+  button.title = now.reason || '';
+  if (now.disabled && now.reason) button.setAttribute('aria-label', `${now.label}. ${now.reason}`);
+  else button.removeAttribute('aria-label');
 }
 
 /**
@@ -72,17 +69,16 @@ function drawMore(more, menu) {
  * @param {{compare: string, project: string, projectId: number,
  *   scope: {task: number|null, job: number|null, round?: number|null}, scopeName: (scope: {task: number|null, job: number|null, round?: number|null}) => string,
  *   onScope: (scope: {task: number|null, job: number|null, round?: number|null}) => void, onHelp: () => void,
- *   onRetry: () => void, progress?: string, done?: string, mode?: 'label'|'review', pending?: number,
- *   modeHref?: (review: boolean) => string, menu?: () => {label: string, reason?: string, disabled?: boolean, onclick: () => void}[]}} o Where "Compare with CVAT" goes, the project name and id (the task
+ *   onRetry: () => void, progress?: string, done?: string,
+ *   action?: () => {label: string, reason?: string, disabled?: boolean, onclick: () => void}|null}} o Where "Compare with CVAT" goes, the project name and id (the task
  *   and job pickers of the queue read its tasks a page at a time, #1701), the queue now, its name and what the selector and the buttons do (`progress` and `done`: the keys of the texts
- *   of the progress bar and of the count, the labeling ones by default; `mode`, `pending` and `modeHref`: the screen
- *   now, the images waiting for review and the address of each mode, for the control "Label | Review (N)"; `menu`: the
- *   items of the "⋯" menu, read when it opens (no menu when none is given or it gives none)).
+ *   of the progress bar and of the count, the labeling ones by default; `action`: the one extra action of the project
+ *   type, read when drawn and pressed (no button when none is given or it gives none)).
  * @returns {{element: HTMLElement, setProgress: (at: number, total: number, done: number) => void,
  *   setSave: (state: import('./annotator_session.js').SaveState) => void,
  *   setUnsent: (count: number|null) => void, setScope: (scope: {task: number|null, job: number|null, round?: number|null}) => void,
- *   setPending: (count: number) => void, refreshMore: () => void}} The bar and its updates (`setUnsent`: images changed here and not sent
- *   to CVAT; null when the project is not linked; `refreshMore`: shows the one action of "⋯" as it is now). The place of the image is said once, in the toolbar (#2081).
+ *   refreshAction: () => void}} The bar and its updates (`setUnsent`: images changed here and not sent
+ *   to CVAT; null when the project is not linked; `refreshAction`: shows the extra action as it is now). The place of the image is said once, in the toolbar (#2081).
  */
 export function topBar(o) {
   const scope = scopeControl({ projectId: o.projectId, scope: o.scope, scopeName: o.scopeName, onScope: o.onScope });
@@ -93,35 +89,18 @@ export function topBar(o) {
   const saveAlert = el('span', { class: 'sr-only', role: 'alert' });
   const unsent = el('a', { class: 'annot-unsent', href: o.compare, hidden: true, title: t('annotator.unsent_compare') });
   const retry = el('button', { type: 'button', class: 'btn small annot-retry', hidden: true, onclick: o.onRetry }, t('annotator.retry'));
-  const mode = el('nav', { class: 'annot-mode', 'aria-label': t('annotator.mode') });
-  const drawMode = (/** @type {number} */ pending) => {
-    const review = o.mode === 'review';
-    const part = (/** @type {boolean} */ isReview, /** @type {string} */ text) => {
-      const on = isReview === review;
-      const off = isReview && !on && !pending; // nothing to review: not a link
-      return on || off
-        ? el('span', { class: `annot-mode-opt${on ? ' is-on' : ''}`, 'aria-current': on ? 'page' : null, 'aria-disabled': off ? 'true' : null }, text)
-        : el('a', { class: 'annot-mode-opt', href: o.modeHref?.(isReview) ?? '#' }, text);
-    };
-    fill(mode, part(false, t('annotator.mode_label')), part(true, t('annotator.mode_review', { n: num(pending) })));
-  };
-  drawMode(o.pending ?? 0);
-  const more = moreControl(o.menu);
-  drawMore(more, o.menu);
+  const action = actionButton(o.action);
+  drawAction(action, o.action);
   const element = el('header', { class: 'annot-top' },
     el('h1', { class: 'annot-title' }, t('step.annotations')),   // as Continuous Learning: the step is the title, the project is in the breadcrumb and the sidebar
     el('span', { class: 'annot-crumb' }, scope.node),
-    o.modeHref ? mode : null,   // without addresses the chips of the queue are the one switch: left out, not hidden with a stale count (#3696)
     el('div', { class: 'annot-progress' }, bar, done),
-    el('div', { class: 'annot-top-end' }, save, saveAlert, unsent, retry, tool('icon-btn small annot-help-btn', t('annotator.help'), o.onHelp, '?'), more));
-  let pendingNow = o.pending ?? 0;
+    el('div', { class: 'annot-top-end' }, save, saveAlert, unsent, retry, tool('icon-btn small annot-help-btn', t('annotator.help'), o.onHelp, '?'), action));
   return {
     element,
-    setScope: (/** @type {{task: number|null, job: number|null, round?: number|null}} */ now) => { scope.setScope(now); drawMode(pendingNow); },
-    setPending(count) { pendingNow = count; drawMode(count); },
-    refreshMore: () => drawMore(more, o.menu),
+    setScope: (/** @type {{task: number|null, job: number|null, round?: number|null}} */ now) => scope.setScope(now),
+    refreshAction: () => drawAction(action, o.action),
     setProgress(at, total, count) {
-      drawMode(pendingNow); // the address carries the image now
       fill(bar, progressBar(count, total, t(o.progress ?? 'annotator.progress')));
       done.textContent = tn(o.done ?? 'annotator.done', count, { total: num(total) });   // the share needs its whole
     },
@@ -139,29 +118,24 @@ export function topBar(o) {
 }
 
 /**
- * The queue with its filter, under a title that names the list and over the legend of its dots (#3420): a grid of two
+ * The queue, under a title that names the list and over the legend of its dots (#3420): a grid of two
  * columns of thumbnails, as in Continuous Learning (#3469), each with its place and its dot; the file name is in its
- * tooltip and its accessible name.
- * @param {{thumb: (id: string) => string, onPick: (at: number) => void, onFilter?: (filter: string) => void,
- *   filters?: string[], filterText?: (filter: string) => string, dotOf?: (item: any) => [string, string],
+ * tooltip and its accessible name. The status chips over the screen filter it (annotator_chips.js).
+ * @param {{thumb: (id: string) => string, onPick: (at: number) => void, dotOf?: (item: any) => [string, string],
  *   legend?: [string, string][]}} o The thumbnail address of an image, and what
- *   a tile and the filter do (`filters` and `filterText`: the filters of the menu and their texts,
- *   `dotOf`: the class of an image's dot and the key of its text; the labeling ones by default; `legend`: the dots
+ *   a tile does (`dotOf`: the class of an image's dot and the key of its text; the labeling ones by default; `legend`: the dots
  *   the legend explains, as `[class, key of the text]`, the labeling ones by default).
  * @returns {{element: HTMLElement, render: (items: import('./annotator_queue.js').QueueItem[], rows: number[], at: number,
  *   failed: Set<string>) => void, setTitle: (text: string) => void}} The queue, its redraw (`rows`: the places the
  *   filter keeps) and the title of the list (the chip pressed).
  */
 export function queueList(o) {
-  const onFilter = o.onFilter;   // the screens filter with the status chips (annotator_chips.js); the menu stays for a list without them
-  const select = onFilter ? el('select', { class: 'annot-filter', 'aria-label': t('annotator.filter'), onchange: () => { onFilter(select.value); select.blur(); } },
-    ...(o.filters ?? FILTERS).map((f) => el('option', { value: f }, (o.filterText ?? ((x) => t(`annotator.filter_${x}`)))(f)))) : null;
   const list = el('ol', { class: 'annot-rows' });
   const none = el('p', { class: 'annot-queue-none', hidden: true }, t('annotator.queue_none'));
   const title = el('h2', { class: 'annot-queue-title', id: 'annot-queue-title' }, t('annotator.queue'));
   const legend = el('p', { class: 'annot-queue-legend', 'aria-label': t('annotator.queue_legend') },
     ...(o.legend ?? LABEL_LEGEND).map(([dot, key]) => el('span', { class: 'annot-legend-item' }, el('span', { class: `annot-dot ${dot}`, 'aria-hidden': 'true' }), t(key))));
-  const element = el('aside', { class: 'annot-queue', id: 'annot-queue', 'aria-labelledby': 'annot-queue-title' }, title, select, none, list, legend);
+  const element = el('aside', { class: 'annot-queue', id: 'annot-queue', 'aria-labelledby': 'annot-queue-title' }, title, none, list, legend);
   /** @type {QueueView} */
   const view = { o, list, items: [], rows: [], at: -1, failed: new Set(), linePx: LINE_PX };
   list.addEventListener('scroll', () => drawWindow(view), { passive: true });

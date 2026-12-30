@@ -20,6 +20,8 @@ export const RESIZE_LIST = 'Ctrl / ⌘ + ← ↑ → ↓';
 export const NUDGE_LIST = '← ↑ → ↓';
 /** How the help lists Ctrl+D, as the other Ctrl or Command shortcuts (hotkeys.js `labelOf`). */
 export const DUPLICATE_LIST = 'Ctrl / ⌘ + D';
+/** How the help lists Delete, which Backspace does too, as in Continuous Learning ("Backspace or Delete"). */
+export const DELETE_LIST = 'Del / Backspace';
 /** How the help lists Shift + Delete (the whole pose or polygon), written as the other Shift keys (⇧H, ⇧Enter). */
 export const DELETE_WHOLE_LIST = '⇧Del';
 
@@ -114,7 +116,7 @@ export function shapeBindings(editor, { remove = true } = {}) {
   if (editor.insertVertex) out.push({ id: 'shapes.insert_vertex', codes: ['KeyI'], label: 'I', description: () => t('shapes.key_insert'), handler: () => { editor.insertVertex?.(); } });
   const parts = editor.insertVertex ? 'polygon' : 'pose';   // the polygon editor adds vertices, the keypoint one has none
   if (editor.removePose && remove) out.push({ id: 'shapes.delete_pose', codes: ['Delete', 'Backspace'], shift: true, label: DELETE_WHOLE_LIST, description: () => t(`shapes.key_delete_whole_${parts}`), handler: () => { editor.removePose?.(); } });
-  if (remove) out.push({ id: 'shapes.delete', codes: ['Delete', 'Backspace'], label: 'Del', description: () => t(editor.removePose ? `shapes.key_delete_part_${parts}` : 'shapes.key_delete'), handler: () => { editor.remove(); } });
+  if (remove) out.push({ id: 'shapes.delete', codes: ['Delete', 'Backspace'], label: DELETE_LIST, description: () => t(editor.removePose ? `shapes.key_delete_part_${parts}` : 'shapes.key_delete'), handler: () => { editor.remove(); } });
   return out;
 }
 

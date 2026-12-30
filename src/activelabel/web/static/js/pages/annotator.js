@@ -56,7 +56,7 @@ import { samApi } from '../cv/annotator/shapes/sam_api.js';
 import { createSamTool } from '../cv/annotator/shapes/sam_tool.js';
 import { createBrushTool } from '../cv/annotator/shapes/brush_tool.js';
 import { mergeSelected } from '../cv/annotator/shapes/polygon_merge.js';
-import { followSelection, shapeHelp, toolBar, toolBindings, toolsFor } from '../cv/annotator/shapes/tools.js';
+import { DELETE_LIST, followSelection, shapeHelp, toolBar, toolBindings, toolsFor } from '../cv/annotator/shapes/tools.js';
 import { createImageTune } from '../cv/annotator/image_tune.js';
 
 /** The project types the screen labels: a class per image, boxes, polygons, or poses. */
@@ -154,7 +154,7 @@ function build(root, project, queue, scope, back) {
   else addTools(a, []);   // classification: no drawing tool, the column keeps the queue and the view adjustments, as in Continuous Learning
   a.picker = createClassPicker({ classes: project.classes, counts: classCounts(items), colors: project.class_colors, recent: readRecent(String(project.id)), dark: true, onPick: (name) => pick(a, name), onCreate: (name) => { void addClass(a, name).then((made) => { if (made) pick(a, name); }); } });
   watchNoClass(a);
-  a.top = topBar({ project: project.name, projectId: project.id, scope, scopeName, onScope: (next) => switchScope(a, next), compare: `/projects/${project.id}#annotations`, onHelp: () => openHelp(a), onRetry: () => a.session.retry(), menu: () => [...neighbourItems({ projectId: project.id, task: project.task, scope: () => a.scope, onDone: () => suggested(a), waiting: () => (a.items ? todoCount(a) : null), mapped: () => a.mapped ?? null }), ...fiftyoneItems({ projectId: project.id, task: project.task, imageId: () => a.items[a.at]?.id ?? null })] });
+  a.top = topBar({ project: project.name, projectId: project.id, scope, scopeName, onScope: (next) => switchScope(a, next), compare: `/projects/${project.id}#annotations`, onHelp: () => openHelp(a), onRetry: () => a.session.retry(), action: () => [...neighbourItems({ projectId: project.id, task: project.task, scope: () => a.scope, onDone: () => suggested(a), waiting: () => (a.items ? todoCount(a) : null), mapped: () => a.mapped ?? null }), ...fiftyoneItems({ projectId: project.id, task: project.task, imageId: () => a.items[a.at]?.id ?? null })][0] ?? null });   // one per project type at most
   showShell(project, back);
   if (project.task === 'classification') void readMapped(a, project.id);
   a.chips = chipRow({ label: t('annotator.status'), onFilter: (f) => setFilter(a, f) });
@@ -566,7 +566,7 @@ async function readMapped(a, projectId) {
     const state = await api('GET', `/projects/${projectId}/curation/similarity?points=0`);
     a.mapped = Boolean(state?.points_count);
   } catch { a.mapped = null; }
-  a.top?.refreshMore();
+  a.top?.refreshAction();
 }
 
 /**
@@ -585,7 +585,7 @@ function drawChips(a) {
     ...(a.shapes ? [[chip('empty', empty)]] : []),   // a classification image always takes a class: no "no objects"
     ...(issues || a.filter === 'issues' ? [[chip('issues', issues)]] : []),   // 0 until the checks ran: no chip that says "no problem" before
   ]);
-  a.top.refreshMore();   // "Suggest by neighbors" is off once nothing is left to annotate (#3422)
+  a.top.refreshAction();   // "Suggest by neighbors" is off once nothing is left to annotate (#3422)
 }
 
 /**
@@ -937,8 +937,8 @@ function annotatorKeys(a) {
     ...viewBindings({ fit: () => a.canvas.fit(), full: () => a.toggleFull() }),
     ...a.view.bindings,
     ...zoomBindings((d) => a.canvas.zoomBy(d)),
-    ...(a.shapes ? [{ id: 'annotator.delete', codes: ['Delete', 'Backspace'], label: 'Del', description: () => t(deleteText(a.project.task)), handler: () => { a.shapes.remove(); } }] : []),   // the help lists Delete before a shape is selected
-    ...(a.shapes ? [] : [{ id: 'annotator.clear_class', codes: ['Delete', 'Backspace'], label: 'Del', description: () => t('annotator.key_clear_class'), handler: () => clearClass(a) }]),   // classification: Delete takes the class off (#3418)
+    ...(a.shapes ? [{ id: 'annotator.delete', codes: ['Delete', 'Backspace'], label: DELETE_LIST, description: () => t(deleteText(a.project.task)), handler: () => { a.shapes.remove(); } }] : []),   // the help lists Delete before a shape is selected
+    ...(a.shapes ? [] : [{ id: 'annotator.clear_class', codes: ['Delete', 'Backspace'], label: DELETE_LIST, description: () => t('annotator.key_clear_class'), handler: () => clearClass(a) }]),   // classification: Delete takes the class off (#3418)
     ...(a.canMerge ? [{ id: 'shapes.merge', codes: ['KeyJ'], label: 'J', description: () => t('shapes.key_merge'), handler: () => { mergeNow(a); } }] : []),
     ...(a.brush ? [{ id: 'shapes.holes', codes: ['KeyF'], shift: true, label: '⇧F', description: () => t('shapes.key_holes'), handler: () => { a.brush.fillHoles(); } }] : []),
     ...(a.shapes ? [{ id: 'annotator.complete', codes: ['Enter'], mod: true, description: () => t('annotator.key_complete'), handler: () => complete(a) }] : []),
@@ -968,7 +968,7 @@ export async function initAnnotator() {
   try {
     const project = await api('GET', `/projects/${projectId}`);
     showShell(project, back);   // the breadcrumb and the steps also frame a message (empty queue, regression)
-    loadFeatures(); // whether FiftyOne is installed, for the menu
+    loadFeatures(); // whether FiftyOne is installed, for Edit in FiftyOne
     const known = TYPES.includes(project.task);
     const queue = known ? await loadQueue(projectId, scope) : { items: [], total: 0 };
     if (!known || !queue.items.length) {
