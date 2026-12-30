@@ -7,8 +7,8 @@ route or of the shape of a run breaks these tests, not only the hand-written ans
 import argparse
 import json
 
-import httpx
 import pytest
+from batch_fakes import AppTransport, FakeTransport, answer, connect_to_app
 from fastapi.testclient import TestClient
 from training_fakes import FAKE_PREDICT, finished, saved_model_project, wait_for
 
@@ -37,7 +37,7 @@ def trained(tmp_path, monkeypatch):
         del annotations.images[image_id]
     save_annotations(state.store.dir(1), annotations)
     monkeypatch.setattr(batch_client, "POLL_SECONDS", 0.05)
-    monkeypatch.setattr(BatchClient, "connect", classmethod(lambda cls, url, token=None: cls(client)))
+    monkeypatch.setattr(BatchClient, "connect", connect_to_app(client))
     yield state
     runner.shutdown()
 
@@ -85,14 +85,17 @@ def test_preannotate_with_no_wait_leaves_the_run_queued_or_going(trained, capsys
     wait_for(lambda: store.get(1)["status"] in ("done", "failed", "cancelled"))
 
 
-def _remote_client(app, base_url, cookies=None, timeout=None):
-    """``httpx.Client`` of :meth:`BatchClient.connect`, as a test client of ``app`` on another machine."""
-    return TestClient(app, base_url=base_url, cookies=cookies)
+def _remote_transport(app, base_url, token=None):
+    """The transport of :meth:`BatchClient.connect`, as a test client of ``app`` on another machine."""
+    cookies = {batch_client.TOKEN_COOKIE: token} if token else None
+    return AppTransport(TestClient(app, base_url=base_url, cookies=cookies))
 
 
 def test_a_server_on_the_network_takes_the_token_and_refuses_a_call_without_it(tmp_path, monkeypatch, capsys):
     app = create_app(Settings(workspace=tmp_path / "ws", allowed_hosts=("192.168.0.5",)), access_token=TOKEN)
-    monkeypatch.setattr(batch_client.httpx, "Client", lambda **kw: _remote_client(app, **kw))
+    monkeypatch.setattr(
+        batch_client, "UrllibTransport", lambda url, token=None: _remote_transport(app, url, token)
+    )
     monkeypatch.delenv("ACTIVELABEL_TOKEN", raising=False)
     assert BatchClient.connect(REMOTE, TOKEN).call("GET", "/projects?brief=true") == []
     monkeypatch.setenv("ACTIVELABEL_LANG", "pt")
@@ -125,9 +128,7 @@ def test_the_network_dropping_for_good_while_train_waits_ends_with_the_work_goin
 
 
 def test_a_reply_that_is_not_json_is_said_with_its_status(monkeypatch, capsys):
-    http = httpx.Client(
-        base_url="http://fake", transport=httpx.MockTransport(lambda r: httpx.Response(502, text="bad"))
-    )
+    http = FakeTransport(lambda request: answer(502, text="bad"))
     monkeypatch.setattr(BatchClient, "connect", classmethod(lambda cls, url, token=None: cls(http)))
     assert cli.main(["train", "1", "1", "--model", "resnet18"]) == 2
     assert "GET /projects?brief=true: 502 bad" in capsys.readouterr().err
