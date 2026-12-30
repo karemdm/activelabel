@@ -55,9 +55,9 @@ test('#1422: the decision bar has the three decisions, and they go off when noth
   assert.deepEqual(seen, ['reject', 'change', 'accept']);
   assert.ok(bar.element.querySelector('.primary').textContent.startsWith('Accept'));
   bar.setEnabled(false, 'why');
-  assert.ok([...bar.element.querySelectorAll('button')].every((b) => b.disabled && b.title === 'why'));
+  assert.ok([...bar.element.querySelectorAll('button')].every((b) => b.getAttribute('aria-disabled') === 'true' && b.title === 'why'));
   bar.setEnabled(true);
-  assert.ok([...bar.element.querySelectorAll('button')].every((b) => !b.disabled && b.title === ''));
+  assert.ok([...bar.element.querySelectorAll('button')].every((b) => !b.hasAttribute('aria-disabled') && b.title === ''));
 });
 
 test('#1422: the list marks a prediction under the threshold, the accepted one and the selected one, and its buttons decide it', () => {
@@ -188,7 +188,7 @@ test('#1674: the decision bar has "Refine with SAM" only when the page gives it'
   bar.element.querySelector('.review-refine').click();
   assert.deepEqual(seen, ['sam']);
   bar.setEnabled(false);
-  assert.equal(bar.element.querySelector('.review-refine').disabled, true);
+  assert.equal(bar.element.querySelector('.review-refine').getAttribute('aria-disabled'), 'true');
 });
 
 test('#2489, #1669: the warning stays with the filters, the batch buttons stay together in the strip over the image; a new queue replaces the models of the filter', () => {

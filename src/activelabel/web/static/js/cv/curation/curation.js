@@ -25,6 +25,7 @@ import { api } from '../../shell/api.js';
 import { poll } from '../../shell/poll.js';
 import { confirmDialog, once } from '../../shell/dialogs.js';
 import { add, el, fill, icon, redraw } from '../../shell/dom.js';
+import { setUnavailable, whenOn } from '../../shell/unavailable.js';
 import { num, t, tn, tr } from '../../shell/i18n.js';
 import { onLanguage } from '../../shell/language.js';
 import { toast, toastError } from '../../shell/toast.js';
@@ -195,7 +196,7 @@ function buildPanel(state) {
     if (state.panel.mounted && state.analyzing !== state.kindActive('analyze')) { state.analyzing = !state.analyzing; drawNotice(state); }
   });
   state.chipsBox.addEventListener('keydown', (e) => {
-    const keys = [.../** @type {NodeListOf<HTMLElement>} */ (state.chipsBox.querySelectorAll('button:not(:disabled)'))].map((b) => b.dataset.issue);
+    const keys = [.../** @type {NodeListOf<HTMLElement>} */ (state.chipsBox.querySelectorAll('button:not(:disabled):not([aria-disabled="true"])'))].map((b) => b.dataset.issue);
     const at = document.activeElement && state.chipsBox.contains(document.activeElement) ? /** @type {HTMLElement} */ (document.activeElement).dataset.issue : chosenChip(state);
     const to = nextChip(keys, at, e.key);
     if (to == null) return;
@@ -588,12 +589,12 @@ function drawToolbar(state) {
     buttons.push(
       onMapButton(state),
       /* the suggestions come from the analysis: the button waits for it, the notice above says so (#2636) */
-      analyzed(state) ? el('button', { type: 'button', class: 'btn', 'data-act': 'suggested', disabled: state.suggestedCount === 0, title: t('cur.select_suggested'), onclick: () => selectSuggested(state.projectId, state.grid, state.selLine) }, state.suggestedCount == null ? t('cur.select_suggested') : t('cur.select_suggested_n', { n: num(state.suggestedCount) })) : null);
+      analyzed(state) ? setUnavailable(el('button', { type: 'button', class: 'btn', 'data-act': 'suggested', title: t('cur.select_suggested'), onclick: whenOn(() => selectSuggested(state.projectId, state.grid, state.selLine)) }, state.suggestedCount == null ? t('cur.select_suggested') : t('cur.select_suggested_n', { n: num(state.suggestedCount) })), state.suggestedCount === 0, t('cur.suggested_none')) : null);
     buttons.push(
       !analyzed(state) ? null
         : state.issue === KEPT   // the images kept: the way back, so they count as problems again (#2939)
-          ? el('button', { type: 'button', class: 'btn', 'data-act': 'unkeep', disabled: !n, title: t('cur.unkeep_hint'), onclick: once(() => unkeep(state)) }, t('cur.unkeep'))
-          : el('button', { type: 'button', class: 'btn', 'data-act': 'keep', disabled: !n, title: t('cur.keep_hint'), onclick: once(() => keep(state)) }, t('cur.keep')),
+          ? setUnavailable(el('button', { type: 'button', class: 'btn', 'data-act': 'unkeep', title: t('cur.unkeep_hint'), onclick: whenOn(once(() => unkeep(state))) }, t('cur.unkeep')), !n, t('cur.select_first'))
+          : setUnavailable(el('button', { type: 'button', class: 'btn', 'data-act': 'keep', title: t('cur.keep_hint'), onclick: whenOn(once(() => keep(state))) }, t('cur.keep')), !n, t('cur.select_first')),
       el('button', { type: 'button', class: n ? 'btn primary' : 'btn', 'data-act': 'exclude', disabled: !n, onclick: once(() => exclude(state)) }, t('cur.exclude')));
   } else {
     buttons.push(

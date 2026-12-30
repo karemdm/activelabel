@@ -194,13 +194,17 @@ test('trainButton: off for an incomplete version or one that cannot train (the r
   const calls = [];
   const step = { showTab: (tab) => calls.push(tab), ctx: { panels: { training: { startWith: (n) => calls.push(n) } } } };
   const ok = trainButton(step, { version: 3, sizes: { train: 10, val: 2 } });
-  assert.equal(ok.disabled, false);
+  assert.equal(ok.hasAttribute('aria-disabled'), false);
   ok.click();
   assert.deepEqual(calls, ['training', 3]);
-  assert.equal(trainButton(step, { version: 3, sizes: { train: 10, val: 2 }, incomplete: true }).disabled, true);
+  assert.equal(trainButton(step, { version: 3, sizes: { train: 10, val: 2 }, incomplete: true }).getAttribute('aria-disabled'), 'true');
   const empty = trainButton(step, { version: 4, sizes: { train: 0, val: 5 } });
-  assert.equal(empty.disabled, true);
+  assert.equal(empty.getAttribute('aria-disabled'), 'true');
   assert.equal(empty.title, trainBlockReason({ train: 0, val: 5 }));
+  assert.equal(empty.disabled, false, '#3853: it keeps the focus, so the keyboard reaches the reason');
+  assert.match(empty.getAttribute('aria-label'), new RegExp(`${en['ds.train_with']}\\. ${trainBlockReason({ train: 0, val: 5 })}`));
+  empty.click();
+  assert.deepEqual(calls, ['training', 3], 'a click on it does nothing');
   assert.ok(trainBlockReason({ train: 0, val: 5 }));
 });
 

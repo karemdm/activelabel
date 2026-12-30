@@ -12,6 +12,7 @@ import { driftReason, staleCount, sharesOf } from './split_math.js';
 import { targetPanel } from './target_stats.js';
 import { once } from '../../shell/dialogs.js';
 import { el, icon } from '../../shell/dom.js';
+import { setUnavailable, whenOn } from '../../shell/unavailable.js';
 import { num, t, tn, tr } from '../../shell/i18n.js';
 import { can } from '../../shell/capabilities.js';
 
@@ -476,14 +477,15 @@ export function warnSummary(list) {
  * @param {VersionCardStep} step The step.
  * @param {object} v The version.
  * @param {boolean} [lead] Whether it is the primary button of the screen.
- * @returns {HTMLElement} The button (off for an incomplete version or one that cannot train, with the reason as its title),
+ * @returns {HTMLElement} The button (off for an incomplete version or one that cannot train: it stays focusable and says why),
  *   with a long and a short text: a narrow table shows the short one (#3651).
  */
 export function trainButton(step, v, lead = false) {
   const noTrain = trainBlockReason(normSizes(v));
-  return el('button', { type: 'button', class: `btn small${lead ? ' primary' : ''} ds-train-with`, disabled: !!v.incomplete || !!noTrain, title: noTrain || null,
-    'aria-label': t('ds.train_with'), onclick: () => { step.showTab('training'); step.ctx.panels.training.startWith(v.version); } },
-  icon('chart', 14), el('span', { class: 'ds-train-long' }, t('ds.train_with')), el('span', { class: 'ds-train-short' }, t('ds.train_short')));
+  const why = v.incomplete ? t('ds.cannot_train_incomplete') : noTrain;
+  return setUnavailable(el('button', { type: 'button', class: `btn small${lead ? ' primary' : ''} ds-train-with`,
+    'aria-label': t('ds.train_with'), onclick: whenOn(() => { step.showTab('training'); step.ctx.panels.training.startWith(v.version); }) },
+  icon('chart', 14), el('span', { class: 'ds-train-long' }, t('ds.train_with')), el('span', { class: 'ds-train-short' }, t('ds.train_short'))), !!why, why || '');
 }
 
 /** The warnings that have their own alert on a version (a video shared between parts, leaks) instead of a badge. */

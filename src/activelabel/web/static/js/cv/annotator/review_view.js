@@ -6,6 +6,7 @@
  * dimmed under the threshold; an accepted label in a full line). Each part is built once and updated with its own
  * `set...` functions; pages/annotator_review.js wires them. */
 import { el, fill, icon } from '../../shell/dom.js';
+import { setUnavailable, whenOn } from '../../shell/unavailable.js';
 import { num, scoreNum, t, tn } from '../../shell/i18n.js';
 import { classPicker } from '../../shell/class_picker.js';
 import { classColour } from '../common/class_colors.js';
@@ -184,7 +185,7 @@ export function reviewBar(o) {
  */
 export function decisionBar(o) {
   // the button keeps the focus after a click (it went to the page): Enter on it presses it, not the shortcut too (#1807)
-  const button = (cls, text, key, onclick) => el('button', { type: 'button', class: cls, onclick }, text, ' ', el('kbd', { 'aria-hidden': 'true' }, key));
+  const button = (cls, text, key, onclick) => el('button', { type: 'button', class: cls, onclick: whenOn(onclick) }, text, ' ', el('kbd', { 'aria-hidden': 'true' }, key));
   const buttons = [
     button('btn review-reject', t('review.reject'), 'Del', o.onReject),
     button('btn review-change', t('review.change'), 'C', o.onChange),
@@ -193,7 +194,7 @@ export function decisionBar(o) {
   ];
   return {
     element: el('div', { class: 'review-decide', role: 'toolbar', 'aria-label': t('review.decide') }, ...buttons),
-    setEnabled(on, why = '') { for (const b of buttons) { b.disabled = !on; b.title = on ? '' : why; } },
+    setEnabled(on, why = '') { for (const b of buttons) setUnavailable(b, !on, why); },
   };
 }
 

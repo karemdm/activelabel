@@ -63,11 +63,11 @@ test('drawCvatSend: the compare button is off while a comparison or an apply run
   for (const kind of ['sync_plan', 'sync_apply']) {
     const block = makeBlock({ cvatSendBox: document.createElement('div'), isActive: () => true, ctx: { links: [], jobs: [{ id: 'j', kind, status: 'running' }] } });
     cvat.drawCvatSend(block);
-    assert.equal(block.cvatSendBox.querySelector('#cvat-compare').disabled, true, kind);
+    assert.equal(block.cvatSendBox.querySelector('#cvat-compare').getAttribute('aria-disabled'), 'true', kind);
   }
   const idle = makeBlock({ cvatSendBox: document.createElement('div'), isActive: () => false, ctx: { links: [], jobs: [{ id: 'j', kind: 'sync_apply', status: 'done' }] } });
   cvat.drawCvatSend(idle);
-  assert.equal(idle.cvatSendBox.querySelector('#cvat-compare').disabled, false);
+  assert.equal(idle.cvatSendBox.querySelector('#cvat-compare').hasAttribute('aria-disabled'), false);
 });
 
 test('drawCvatSend: a project known to be deleted in CVAT offers Unlink and the reason, not a comparison that would fail (#3475)', () => {

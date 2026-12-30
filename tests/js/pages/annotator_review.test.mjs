@@ -594,7 +594,7 @@ test('#3717: with the only suggestion hidden under the threshold the decisions a
   const screen = await initReview();
   await settle();
   const buttons = [...root.querySelectorAll('.review-decide button')];
-  assert.ok(buttons.length && buttons.every((b) => b.disabled && /hidden/.test(b.title)), 'off, with the reason in the hint');
+  assert.ok(buttons.length && buttons.every((b) => b.getAttribute('aria-disabled') === 'true' && /hidden/.test(b.title)), 'off, with the reason in the hint');
   press('Enter');
   press('Delete');
   press('KeyC');
@@ -603,7 +603,7 @@ test('#3717: with the only suggestion hidden under the threshold the decisions a
   const box = root.querySelector('#review-hide-low');
   box.checked = false;
   box.dispatchEvent(new window.Event('change'));
-  assert.ok(buttons.every((b) => !b.disabled && b.title === ''), 'shown again: the decisions are back');
+  assert.ok(buttons.every((b) => !b.hasAttribute('aria-disabled') && b.title === ''), 'shown again: the decisions are back');
   screen.keys.destroy();
   localStorage.clear();
 });

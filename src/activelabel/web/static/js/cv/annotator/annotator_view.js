@@ -5,6 +5,7 @@
  * functions; the page (pages/annotator.js) wires them. */
 import { menuButton, openModal } from '../../shell/dialogs.js';
 import { el, fill, icon } from '../../shell/dom.js';
+import { setUnavailable, whenOn } from '../../shell/unavailable.js';
 import { createPanelTabs } from './panel_tabs.js';
 import { createPositionField } from './position_field.js';
 import { nf1, num, t, tn } from '../../shell/i18n.js';
@@ -385,9 +386,9 @@ function editButtons(edit) {
   if (!edit.whole) { remove.title = t('annotator.delete_named'); remove.setAttribute('aria-keyshortcuts', 'Delete'); }   // in keypoints Delete takes one point
   const set = (/** @type {boolean} */ on) => { copy.disabled = !on; remove.disabled = !on; };
   set(false);
-  const merge = edit.merge ? tool('icon-btn small annot-merge', t('shapes.merge'), edit.merge, icon('mix')) : null;
-  if (merge) { merge.title = t('shapes.merge_named'); merge.setAttribute('aria-keyshortcuts', 'J'); merge.disabled = true; }
-  const setMerge = (/** @type {boolean} */ on) => { if (merge) merge.disabled = !on; };
+  const merge = edit.merge ? tool('icon-btn small annot-merge', t('shapes.merge'), whenOn(edit.merge), icon('mix')) : null;
+  if (merge) { merge.title = t('shapes.merge_named'); merge.setAttribute('aria-keyshortcuts', 'J'); setUnavailable(merge, true, t('shapes.merge_need')); }
+  const setMerge = (/** @type {boolean} */ on) => { if (merge) setUnavailable(merge, !on, t('shapes.merge_need')); };
   return { parts: [el('span', { class: 'annot-float-sep', 'aria-hidden': 'true' }), copy, remove, ...(merge ? [merge] : [])], set, setMerge };
 }
 

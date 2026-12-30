@@ -8,6 +8,7 @@
 import { api } from '../../shell/api.js';
 import { fiftyoneButton, fiftyoneError, sayFiftyoneMissing } from '../../shell/features.js';
 import { el, icon } from '../../shell/dom.js';
+import { setUnavailable, whenOn } from '../../shell/unavailable.js';
 import { fmtDateTime, fmtMetric, nf3, num, t, tn } from '../../shell/i18n.js';
 import { dropTab, reserveTab } from '../../shell/newtab.js';
 import { isActiveJob } from '../../shell/poll.js';
@@ -408,10 +409,10 @@ export function evaluateControl(m, store) {
   }
   const other = store.active() != null && store.active() !== m.number ? store.active() : null;
   const hasResult = !!s.result;
-  return el('button', {
-    type: 'button', class: 'btn small', 'data-act': 'evaluate', disabled: other != null, title: other != null ? t('md.eval_other', { n: other }) : t('md.eval_tooltip'),
-    onclick: (e) => openEvaluate({ projectId: store.projectId, model: m, imported: isImported(m), trigger: e.currentTarget, onStart: (body) => store.start(m.number, body) }),
-  }, icon('check', 14), hasResult ? t('md.eval_again') : t('md.evaluate'));
+  return setUnavailable(el('button', {
+    type: 'button', class: 'btn small', 'data-act': 'evaluate', title: t('md.eval_tooltip'),
+    onclick: whenOn((e) => openEvaluate({ projectId: store.projectId, model: m, imported: isImported(m), trigger: e.currentTarget, onStart: (body) => store.start(m.number, body) })),
+  }, icon('check', 14), hasResult ? t('md.eval_again') : t('md.evaluate')), other != null, other != null ? t('md.eval_other', { n: other }) : '');
 }
 
 /**

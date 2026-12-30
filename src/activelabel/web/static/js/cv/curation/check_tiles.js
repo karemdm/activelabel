@@ -6,6 +6,7 @@ import { KEPT, LOW } from './curation_tiles.js';
 import { ANY } from './curation_address.js';
 import { issueName } from '../common/names.js';
 import { el, icon } from '../../shell/dom.js';
+import { setUnavailable, whenOn } from '../../shell/unavailable.js';
 import { num, t, tr } from '../../shell/i18n.js';
 
 /** The figure of a check that has no count yet. */
@@ -109,17 +110,17 @@ export function checkLimits(key, thresholds) {
 export function checkTile(o) {
   const pending = o.count == null;
   const help = chipHelp(o.key);
-  return /** @type {HTMLButtonElement} */ (el('button', {
+  return /** @type {HTMLButtonElement} */ (setUnavailable(el('button', {
     type: 'button', role: 'radio', class: `cur-tile${o.count === 0 ? ' is-empty' : ''}${pending ? ' is-pending' : ''}`,
     'data-tone': tileTone(o.key, o.count), 'data-issue': o.key, 'data-act': pending ? null : o.key,
-    'aria-checked': o.chosen ? 'true' : 'false', tabindex: o.chosen ? '0' : '-1', title: help, disabled: !o.enabled,
-    onclick: pending ? null : () => o.onPick(o.key),
+    'aria-checked': o.chosen ? 'true' : 'false', tabindex: o.chosen ? '0' : '-1', title: help,
+    onclick: pending ? null : whenOn(() => o.onPick(o.key)),
   },
   el('span', { class: 'cur-tile-icon', 'aria-hidden': 'true' }, icon(tileIcon(o.key), 16)),
   el('span', { class: 'cur-tile-text' },
     el('span', { class: `cur-tile-count${pending ? ' is-pending' : ''}` }, pending ? NO_COUNT : num(o.count)),
     el('span', { class: 'cur-tile-label' }, tileName(o.key, o.info)),
-    tileFind(o.key) ? el('span', { class: 'cur-tile-find' }, tileFind(o.key)) : null)));
+    tileFind(o.key) ? el('span', { class: 'cur-tile-find' }, tileFind(o.key)) : null)), !o.enabled, pending ? t('cur.tile_pending') : t('cur.tile_none')));
 }
 
 /**

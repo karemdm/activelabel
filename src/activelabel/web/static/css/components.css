@@ -13,21 +13,22 @@
 }
 /* a button that is not available yet but still says why when pressed (a title is never seen on touch, #602) */
 .btn.is-unavailable { opacity: 0.6; cursor: help; }
-.btn:hover:not(:disabled) { background: var(--bg-surface-2); border-color: var(--border-control-hover); }
-.btn:active:not(:disabled) { transform: translateY(0.5px); }
-.btn:disabled, .btn.primary:disabled, .btn.danger:disabled, a.btn[aria-disabled="true"], .btn.annot-more[aria-disabled="true"] { background: var(--bg-sunken); color: var(--text-disabled); border-color: var(--border-subtle); box-shadow: none; cursor: not-allowed; }
+.btn:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--bg-surface-2); border-color: var(--border-control-hover); }
+.btn:active:not(:disabled):not([aria-disabled="true"]) { transform: translateY(0.5px); }
+.btn:disabled, .btn.primary:disabled, .btn.danger:disabled, .btn[aria-disabled="true"], .btn.primary[aria-disabled="true"], .btn.danger[aria-disabled="true"] { background: var(--bg-sunken); color: var(--text-disabled); border-color: var(--border-subtle); box-shadow: none; cursor: not-allowed; }
 a[aria-disabled="true"]:not(.btn) { color: var(--text-secondary); text-decoration: none; cursor: not-allowed; }   /* a saved address that is not http(s), #903 */
 .btn.primary { background: var(--accent); color: var(--text-on-accent); border-color: transparent; box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text-on-accent) 16%, transparent), var(--shadow-xs); }
-.btn.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: transparent; }
+.btn.primary:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--accent-hover); border-color: transparent; }
 .btn.danger { color: var(--danger-text); }
-.btn.danger:hover:not(:disabled) { background: var(--danger-soft); color: var(--danger-text); border-color: var(--danger-text); }
+.btn.danger:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--danger-soft); color: var(--danger-text); border-color: var(--danger-text); }
 .btn.danger-outline { color: var(--danger-text); border-color: var(--danger-text); }
-.btn.danger-outline:hover:not(:disabled) { background: var(--danger-soft); border-color: var(--danger-text); }
-.btn.danger-outline:disabled { color: var(--text-disabled); border-color: var(--border-subtle); }   /* off looks off: the red outline went on after .btn:disabled (#1689) */
+.btn.danger-outline:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--danger-soft); border-color: var(--danger-text); }
+.btn.danger-outline:disabled, .btn.danger-outline[aria-disabled="true"] { color: var(--text-disabled); border-color: var(--border-subtle); }   /* off looks off: the red outline went on after .btn:disabled (#1689) */
 .btn.big { min-height: var(--control-h-lg); font-size: var(--text-md); padding: 0 var(--space-5); }
 .btn.small { min-height: var(--control-h); padding: 0 10px; }
 .icon-btn { display: inline-flex; align-items: center; justify-content: center; width: var(--control-h); height: var(--control-h); border: 1px solid var(--border-control); background: var(--bg-surface); color: var(--text-primary); border-radius: var(--radius-sm); cursor: pointer; padding: 0; }
 .icon-btn:hover { background: var(--bg-hover); }
+.icon-btn[aria-disabled="true"] { color: var(--text-disabled); cursor: not-allowed; }   /* off but focusable: it says why (#3853) */
 .icon { display: inline-flex; flex: none; }
 
 /* ---- cards & forms ---- */

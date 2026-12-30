@@ -34,7 +34,7 @@ test('#3650: a check that found nothing steps back; one not measured has a dash 
   const empty = checkTile({ key: 'blurry', info: false, count: 0, chosen: false, enabled: false, onPick: () => {} });
   assert.ok(empty.classList.contains('is-empty'));
   assert.equal(empty.dataset.tone, 'neutral');
-  assert.equal(empty.disabled, true);
+  assert.equal(empty.getAttribute('aria-disabled'), 'true');
   assert.equal(empty.tabIndex, -1);
   const pending = checkTile({ key: 'blurry', info: false, count: null, chosen: false, enabled: false, onPick: () => {} });
   assert.ok(pending.classList.contains('is-pending') && !pending.classList.contains('is-empty'));

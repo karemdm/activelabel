@@ -497,7 +497,7 @@ test('#3337: with merge the bar has a Merge button, off until two polygons are s
   const merged = [];
   const bar = v.floatBar({ go: () => {}, zoom: () => {}, fit: () => {}, undo: () => {}, redo: () => {}, edit: { duplicate: () => {}, remove: () => {}, whole: 'polygon', merge: () => merged.push(1) } });
   const button = bar.element.querySelector('.annot-merge');
-  assert.equal(button.disabled, true);
+  assert.equal(button.getAttribute('aria-disabled'), 'true');
   assert.equal(button.getAttribute('aria-keyshortcuts'), 'J');
   bar.setMerge(true);
   button.click();

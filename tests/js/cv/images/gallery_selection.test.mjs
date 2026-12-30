@@ -104,7 +104,7 @@ test('#1678: the selection opens in the annotator (a link with those images), an
 test('#1678: more images than the address holds give a disabled button, and a project the annotator cannot label has none', () => {
   const many = makeStep(Array.from({ length: 201 }, (_, i) => `i${i}`), 300);
   drawSelection(many);
-  assert.equal(many.selActions.querySelector('#gallery-annotate').disabled, true);
+  assert.equal(many.selActions.querySelector('#gallery-annotate').getAttribute('aria-disabled'), 'true');
   const none = makeStep(['a'], 5);
   none.canAnnotate = () => false;
   drawSelection(none);

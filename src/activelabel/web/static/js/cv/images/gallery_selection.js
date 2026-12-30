@@ -6,6 +6,7 @@ import { MAX_IDS, annotatorPath } from '../annotator/annotator_queue.js';
 import { excludeIds } from './bulk_exclude.js';
 import { menuButton, once } from '../../shell/dialogs.js';
 import { el, fill } from '../../shell/dom.js';
+import { setUnavailable, whenOn } from '../../shell/unavailable.js';
 import { selectToggle } from '../../shell/select_toggle.js';
 import { t, tn } from '../../shell/i18n.js';
 
@@ -57,12 +58,12 @@ function moreMenu(actions) {
 function editAction(step, cls) {
   return el('button', { type: 'button', class: cls, id: 'gallery-edit', onclick: once(() => step.editImages([...step.grid.selected])) }, t('tasks.menu_edit_fo'));
 }
-/** "Open in annotator" on the images selected: a link while they fit in the address, else a disabled button that says why.
+/** "Open in annotator" on the images selected: a link while they fit in the address, else a button that is off and says why.
  *  @param {ImagesStep} step
  *  @param {number} n The images selected. */
 function annotateAction(step, n) {
   if (n > MAX_IDS) {
-    return el('button', { type: 'button', class: 'btn small primary', id: 'gallery-annotate', disabled: true, title: t('cur.annotate_max', { max: MAX_IDS }) }, t('lightbox.annotate'));
+    return setUnavailable(el('button', { type: 'button', class: 'btn small primary', id: 'gallery-annotate' }, t('lightbox.annotate')), true, t('cur.annotate_max', { max: MAX_IDS }));
   }
   return el('a', { class: 'btn small primary', id: 'gallery-annotate', href: annotatorPath(step.projectId, { ids: [...step.grid.selected] }, false, 'images/gallery', window.location.search) }, t('lightbox.annotate'));
 }

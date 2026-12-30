@@ -199,7 +199,7 @@ test('the zero-shot classification posts the template and its classes filter the
   assert.match(block.node.textContent, /Made with another model\./);
   const chips = [...block.node.querySelectorAll('[data-act="ts-class"]')];
   assert.deepEqual(chips.map((c) => c.dataset.class), ['cat', 'dog']);
-  assert.equal(chips[1].disabled, true);   // no image got this class
+  assert.equal(chips[1].getAttribute('aria-disabled'), 'true');   // no image got this class
   assert.equal(chips[0].title, 'Mean confidence 90%');
   chips[0].click();
   assert.deepEqual(filters.at(-1), { status: 'active', zeroShot: 'cat' });

@@ -7,6 +7,7 @@ import { jobPicker, taskPicker } from '../shell/task_picker.js';
 import { api } from '../shell/api.js';
 import { once } from '../shell/dialogs.js';
 import { el, fill, icon } from '../shell/dom.js';
+import { setUnavailable, whenOn } from '../shell/unavailable.js';
 import { fmtDateTime, num, t } from '../shell/i18n.js';
 import { toastError } from '../shell/toast.js';
 import { counts, isReady } from './external_scope.js';
@@ -264,8 +265,8 @@ export function drawCvatSend(block) {
     return;
   }
   fill(block.cvatSendBox,
-    el('button', { type: 'button', class: 'btn primary big', id: 'cvat-compare', disabled: cvatBusy(block), title: cvatBusy(block) ? t('sync.compare_busy') : null, onclick: (e) => syncCvat(block, e.currentTarget) },
-      icon('cvat', 20), t('sync.compare', { tool: toolName('cvat') })));
+    setUnavailable(el('button', { type: 'button', class: 'btn primary big', id: 'cvat-compare', onclick: whenOn((e) => syncCvat(block, e.currentTarget)) },
+      icon('cvat', 20), t('sync.compare', { tool: toolName('cvat') })), cvatBusy(block), t('sync.compare_busy')));
 }
 
 /**
