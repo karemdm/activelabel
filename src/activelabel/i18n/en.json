@@ -4921,7 +4921,7 @@
   "similar.title": "Similar images",
   "similar.intro": "Groups of images that are alike on the similarity map but are not copies: each group has a central image and only the images close to it. Copies that are almost the same are in Curation › Near duplicates.",
   "similar.cutoff": "Largest distance to the central image",
-  "similar.cutoff_help": "The default follows the map's model. Further right, larger and less alike groups. Up to {near} they are near duplicates (Curation).",
+  "similar.cutoff_help": "It starts at 0.10 (cosine 0.90), or twice the near-duplicate limit when that is larger. Further right, larger and less alike groups. Up to {near} they are near duplicates (Curation).",
   "similar.default": "Back to the default",
   "similar.images_one": "{n} image",
   "similar.images_other": "{n} images",

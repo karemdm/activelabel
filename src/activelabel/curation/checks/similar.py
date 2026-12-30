@@ -4,11 +4,12 @@ Near duplicates (:func:`.issues.flag_issues`) are images within ``Thresholds.emb
 other; they are decided in the Curation step. Similar images are listed in Explore to be looked at and, if
 wanted, thinned out by hand.
 
+The cut-off opens at cosine similarity 0.90 (:data:`SIMILAR_DISTANCE`), or at twice the near-duplicate limit
+when that is larger, so it always starts clear of the copies and shows groups without anything being moved.
 How close is "similar" depends on the network that made the embeddings (a text-image network such as SigLIP
-puts every photo of a flower close to the others, a small CNN spreads them out). So the cut-off is not a fixed
-number: by default it is a low percentile (:data:`DEFAULT_PERCENTILE`) of each image's distance to its
-nearest neighbor, and it can be moved (between :data:`MIN_PERCENTILE` and :data:`MAX_PERCENTILE`) with the
-count of groups shown at once.
+puts every photo of a flower close to the others, a small CNN spreads them out), so it can be moved between
+a low and a high percentile of each image's distance to its nearest neighbor (:data:`MIN_PERCENTILE`,
+:data:`MAX_PERCENTILE`) with the count of groups shown at once.
 
 Groups are not chains of pairs (A near B, B near C, so A with C): each group has a center image and only the
 images within the cut-off of that center, so a group never spreads over a whole class. The densest images are
@@ -31,7 +32,7 @@ from activelabel.images.curation_record import load_duplicate_of
 from activelabel.images.similarity_index import PAIR_BLOCK, SimilarityStore, unit_vectors
 
 NEIGHBOURS = 50  # nearest neighbors of each image looked at: the most images a group may have
-DEFAULT_PERCENTILE = 10  # default cut-off: this percentile of the nearest-neighbor distances
+SIMILAR_DISTANCE = 0.10  # default cut-off: cosine similarity 0.90
 MIN_PERCENTILE = 1  # the lowest cut-off offered
 MAX_PERCENTILE = 60  # the highest cut-off offered
 PAGE = 12  # groups per page
@@ -160,16 +161,17 @@ def cutoffs(hood: Neighbourhood, near: float) -> dict[str, float]:
         near: The near-duplicate limit (``Thresholds.embedding_distance``).
 
     Returns:
-        ``{"default", "min", "max"}`` cosine distances rounded up to 4 decimals (all equal to ``near`` when no
-        image has a neighbor farther than it).
+        ``{"default", "min", "max"}`` cosine distances rounded up to 4 decimals: the default is
+        :data:`SIMILAR_DISTANCE` or twice ``near``; the range is wide enough to hold it (from ``near`` to the
+        default when no image has a neighbor farther than ``near``).
     """
+    default = _up(max(SIMILAR_DISTANCE, 2 * near))
     nearest = hood.distance[:, 0] if hood.distance.size else np.zeros(0)
     apart = nearest[nearest > near]
     if not apart.size:
-        return {"default": _up(near), "min": _up(near), "max": _up(near)}
-    percentiles = (MIN_PERCENTILE, DEFAULT_PERCENTILE, MAX_PERCENTILE)
-    low, default, high = (float(np.percentile(apart, p)) for p in percentiles)
-    return {"default": _up(default), "min": _up(low), "max": _up(max(high, default))}
+        return {"default": default, "min": _up(near), "max": default}
+    low, high = (float(np.percentile(apart, p)) for p in (MIN_PERCENTILE, MAX_PERCENTILE))
+    return {"default": default, "min": min(_up(low), default), "max": max(_up(high), default)}
 
 
 def group_images(hood: Neighbourhood, cutoff: float, duplicate_of: dict[str, str]) -> list[dict[str, Any]]:
@@ -221,7 +223,8 @@ def similar_groups(
         project_dir: Folder of the project.
         near: The near-duplicate limit (``Thresholds.embedding_distance``).
         active: Ids of the active images; others are left out.
-        distance: The cut-off asked for (None: the default of the map); kept within the range offered.
+        distance: The cut-off asked for (None: :data:`SIMILAR_DISTANCE`, or twice ``near``
+            when larger); kept within the range offered.
         offset: The first group of the page.
         limit: How many groups per page.
 
