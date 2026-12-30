@@ -6,6 +6,7 @@
 import { menuButton, openModal } from '../../shell/dialogs.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { setUnavailable, whenOn } from '../../shell/unavailable.js';
+import { fullName } from '../../shell/explained.js';
 import { createPanelTabs } from './panel_tabs.js';
 import { createPositionField } from './position_field.js';
 import { nf1, num, t, tn } from '../../shell/i18n.js';
@@ -251,13 +252,13 @@ function queueTile(view, i, place) {
   const { o, items, at, failed } = view;
   const item = items[i];
   const [dot, text] = failed.has(item.id) ? ['is-failed', 'annotator.row_failed'] : (o.dotOf ?? labelDot)(item);
-  return el('li', { 'aria-posinset': String(place + 1), 'aria-setsize': String(view.rows.length) }, el('button', {
-    type: 'button', class: `annot-tile${i === at ? ' is-current' : ''}`, 'aria-current': i === at ? 'true' : null, title: item.name,
+  return el('li', { 'aria-posinset': String(place + 1), 'aria-setsize': String(view.rows.length) }, fullName(el('button', {
+    type: 'button', class: `annot-tile${i === at ? ' is-current' : ''}`, 'aria-current': i === at ? 'true' : null,
     'aria-label': `${num(i + 1)}. ${item.name}, ${t(text)}`, onclick: () => o.onPick(i),
   },
   el('img', { src: o.thumb(item.id), alt: '', loading: 'lazy', decoding: 'async', draggable: 'false' }),
   el('span', { class: 'annot-tile-n', 'aria-hidden': 'true' }, num(i + 1)),
-  el('span', { class: `annot-dot ${dot}`, 'aria-hidden': 'true' })));
+  el('span', { class: `annot-dot ${dot}`, 'aria-hidden': 'true' })), item.name));
 }
 
 /**
@@ -515,7 +516,7 @@ export function stageSection(o) {
  * @param {{name: string, width?: number, height?: number}} item The image.
  */
 export function showImageName(node, item) {
-  fill(node, el('span', { class: 'annot-name', translate: 'no', title: item.name }, item.name),
+  fill(node, fullName(el('span', { class: 'annot-name', translate: 'no' }, item.name), item.name),
     item.width ? el('span', { class: 'annot-dims muted' }, `${num(item.width)} × ${num(item.height ?? 0)} px`) : null);
 }
 

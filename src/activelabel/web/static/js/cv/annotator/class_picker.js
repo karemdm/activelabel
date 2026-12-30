@@ -11,6 +11,7 @@ import { el, fill } from '../../shell/dom.js';
 import { classColour } from '../common/class_colors.js';
 import { t, tn, num } from '../../shell/i18n.js';
 import { fold } from '../../shell/search.js';
+import { fullName } from '../../shell/explained.js';
 import { readJson, writeJson } from '../../shell/storage.js';
 
 /** How many classes have a number key (1 to 9). */
@@ -184,7 +185,7 @@ function option(s, name) {
   const { color, dashed } = chipColour(s, name);
   const count = s.counts[name] ?? 0;
   const described = tn('picker.option', count, { name });   // "name, 3 images": the number beside the name counts images, not objects (#2111)
-  return el('li', {
+  const item = el('li', {
     class: `picker-option${name === s.active ? ' is-active' : ''}${name === s.current ? ' is-current' : ''}`, role: 'option',
     id: `${s.uid}-${index}`, 'data-name': name, 'aria-selected': String(name === s.current), 'aria-label': described, title: described,
   },
@@ -192,6 +193,8 @@ function option(s, name) {
   el('span', { class: `picker-chip${dashed ? ' is-dashed' : ''}`, style: `--c: ${color}`, 'aria-hidden': 'true' }),
   el('span', { class: 'picker-name', translate: 'no' }, name),
   el('span', { class: 'picker-count', 'aria-hidden': 'true' }, t('picker.count', { n: num(count) })));   // "9 img", as in Continuous Learning
+  fullName(/** @type {HTMLElement} */ (item.querySelector('.picker-name')), name, item);   // the option in use shows the whole name in its tip
+  return item;
 }
 
 /**
@@ -235,7 +238,7 @@ function render(s) {
   const recent = s.query ? [] : recentNames(s);
   fill(s.recentList, ...recent.map((name, i) => {
     const { color, dashed } = chipColour(s, name);
-    return el('li', {}, el('button', { type: 'button', class: 'picker-recent-item', 'data-name': name, title: name, onclick: () => pick(s, name, 'recent') },
+    return el('li', {}, el('button', { type: 'button', class: 'picker-recent-item', 'data-name': name, onclick: () => pick(s, name, 'recent') },
       el('kbd', { class: 'picker-key', 'aria-hidden': 'true' }, `⇧${i + 1}`), el('span', { class: `picker-chip${dashed ? ' is-dashed' : ''}`, style: `--c: ${color}`, 'aria-hidden': 'true' }), name));
   }));
   s.recentBox.hidden = recent.length === 0; // only once a class was used: no empty band before that (#3495), as in Continuous Learning

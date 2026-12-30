@@ -8,6 +8,7 @@
 
 import { el, fill, icon } from '../../shell/dom.js';
 import { t, tn } from '../../shell/i18n.js';
+import { fullName } from '../../shell/explained.js';
 import { isPrediction } from '../common/labels.js';
 
 /** @typedef {'done'|'progress'|'todo'|'review'} ImageState */
@@ -100,7 +101,7 @@ function howParts(how) {
   const parts = [el('span', { class: 'annot-state-how' }, t(key))];
   if (how.cls) {
     parts.push(el('span', { class: 'annot-state-how annot-state-new' }, t(how.task === 'detection' ? 'annotator.new_box_gets' : 'annotator.new_shape_gets'),
-      el('span', { class: 'picker-chip', style: `--c: ${how.color}`, 'aria-hidden': 'true' }), el('span', { class: 'annot-state-cls', translate: 'no' }, how.cls)));
+      el('span', { class: 'picker-chip', style: `--c: ${how.color}`, 'aria-hidden': 'true' }), fullName(el('span', { class: 'annot-state-cls', translate: 'no' }, how.cls), how.cls)));
   }
   return parts;
 }

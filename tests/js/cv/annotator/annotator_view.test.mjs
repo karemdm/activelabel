@@ -448,6 +448,7 @@ test('the name line of the stage shows the file name and the size in pixels', ()
   const node = document.createElement('div');
   v.showImageName(node, { name: 'a.jpg', width: 640, height: 480 });
   assert.equal(node.querySelector('.annot-name').textContent, 'a.jpg');
+  assert.equal(node.querySelector('.annot-name').dataset.tip, 'a.jpg', 'a name the style sheet cuts shows whole in the focus tip (#3856)');
   assert.match(node.querySelector('.annot-dims').textContent, /640 × 480 px/);
   v.showImageName(node, { name: 'b.jpg' });
   assert.equal(node.querySelector('.annot-dims'), null);

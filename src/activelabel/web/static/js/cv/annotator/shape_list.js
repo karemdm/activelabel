@@ -8,6 +8,7 @@
  * and the eye of the header hides every shape, like H. */
 import { el, fill, icon } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
+import { fullName } from '../../shell/explained.js';
 import { isPrediction } from '../common/labels.js';
 
 /**
@@ -90,16 +91,18 @@ function rowElement(s, row, index) {
   const number = `#${num(index + 1)}`;
   const focusable = chosen || (s.selected === null && index === 0);
   const off = s.hidden.has(row.place);
-  return el('li', {
+  const item = el('li', {
     class: `annot-shape${row.suggested ? ' is-suggestion' : ''}${off ? ' is-hidden' : ''}`, role: 'option', tabindex: focusable ? '0' : '-1', 'aria-selected': String(chosen), 'data-place': String(row.place),
     'aria-label': `${row.name} ${number}, ${row.detail}${row.suggested ? `, ${t('annotator.shape_suggested')}` : ''}${off ? `, ${t('annotator.shape_hidden')}` : ''}`,
     onclick: () => s.onSelect(row.place),
   },
   eyeButton(s, row, number, off),
   el('span', { class: 'annot-shape-swatch', style: `--c:${s.colorOf(row.name)}`, 'aria-hidden': 'true' }),
-  el('span', { class: 'annot-shape-name', translate: 'no', title: row.name }, row.name),
+  el('span', { class: 'annot-shape-name', translate: 'no' }, row.name),
   el('span', { class: 'annot-shape-meta muted' }, `${number} · ${row.detail}`),
   row.suggested ? el('span', { class: 'annot-shape-tag' }, t('annotator.shape_suggested')) : null);
+  fullName(/** @type {HTMLElement} */ (item.querySelector('.annot-shape-name')), row.name, item);   // the row has the focus, the name shows in its tip
+  return item;
 }
 
 /**
