@@ -336,8 +336,8 @@ def run(
         refresh_duplicates(manifest)
         store.update(phase="fiftyone")
         store.update(fiftyone_error=_publish(project, manifest, project_dir, result))
+        parts.keep_only(project_dir)  # its embeddings are saved with the map; gone before "done" shows
         store.update(status=DONE, finished=now(), phase="")
-        parts.keep_only(project_dir)  # its embeddings are saved with the map
     except Cancelled:
         store.update(status=CANCELLED, finished=now(), phase="")
         raise
