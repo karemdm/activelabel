@@ -9,7 +9,7 @@ import { FILTERS } from './annotator_queue.js';
 
 /**
  * A chip: a filter of the queue (`pressed`), a link to another screen (`href`; null when there is nothing there) or
- * the screen on view (`current`).
+ * the screen on view (`current`; without a count it shows its name only).
  * @typedef {{id: string, text: string, count?: number|null, pressed?: boolean, href?: string|null, current?: boolean}} Chip
  */
 
@@ -20,11 +20,13 @@ import { FILTERS } from './annotator_queue.js';
  * @returns {HTMLElement} A button, a link or a span.
  */
 export function chipElement(chip, onFilter) {
-  const parts = [el('span', { class: 'annot-chip-text' }, chip.text),
+  const text = el('span', { class: 'annot-chip-text' }, chip.text);
+  const data = { 'data-chip': chip.id };
+  if (chip.current && chip.count === undefined) return el('span', { class: 'annot-chip is-on', 'aria-current': 'page', ...data }, text);   // the screen on view, named only
+  const parts = [text,
     chip.count === undefined || chip.count === null
       ? el('span', { class: 'annot-chip-n is-pending', 'aria-hidden': 'true' }, '00')   // the room of a count still being read: the row keeps its width when it comes (#3426)
       : el('span', { class: 'annot-chip-n' }, num(chip.count))];
-  const data = { 'data-chip': chip.id };
   if (chip.current) return el('span', { class: 'annot-chip is-on', 'aria-current': 'page', ...data }, ...parts);
   if (chip.href !== undefined) {
     return chip.href === null

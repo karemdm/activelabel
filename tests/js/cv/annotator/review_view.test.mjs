@@ -180,15 +180,9 @@ test('#1674: each suggestion says where it comes from (model, network, dataset v
   assert.deepEqual([...bar.element.querySelectorAll('select option')].map((o) => [o.value, o.textContent]).slice(1), [['m1', 'm1 · yolo26n · version 2']]);
 });
 
-test('#1674: the decision bar has "Refine with SAM" only when the page gives it', () => {
-  const seen = [];
-  const plain = v.decisionBar({ onReject: () => {}, onChange: () => {}, onAccept: () => {} });
-  assert.equal(plain.element.querySelector('.review-refine'), null);
-  const bar = v.decisionBar({ onReject: () => {}, onChange: () => {}, onAccept: () => {}, onRefine: () => seen.push('sam') });
-  bar.element.querySelector('.review-refine').click();
-  assert.deepEqual(seen, ['sam']);
-  bar.setEnabled(false);
-  assert.equal(bar.element.querySelector('.review-refine').getAttribute('aria-disabled'), 'true');
+test('#3961: the decision bar has no Segment by click of its own: the tool column has it (S), one control per action', () => {
+  const bar = v.decisionBar({ onReject: () => {}, onChange: () => {}, onAccept: () => {} });
+  assert.deepEqual([...bar.element.querySelectorAll('button')].map((b) => b.className), ['btn review-reject', 'btn review-change', 'btn primary review-accept']);
 });
 
 test('#2489, #1669: the warning stays with the filters, the batch buttons stay together in the strip over the image; a new queue replaces the models of the filter', () => {

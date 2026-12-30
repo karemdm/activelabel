@@ -100,7 +100,7 @@ function build(root, project, review, scope, back) {
   if (project.task === 'segmentation') addSam(a);
   if (project.task !== 'classification') addTools(a);
   guardLeave(a);
-  a.decide = decisionBar({ onReject: () => decide(a, 'reject'), onChange: () => setChanging(a, !a.changing), onAccept: () => decide(a, 'accept'), onRefine: a.sam ? () => toggleSam(a, !a.sam.state.on) : undefined });
+  a.decide = decisionBar({ onReject: () => decide(a, 'reject'), onChange: () => setChanging(a, !a.changing), onAccept: () => decide(a, 'accept') });
   a.panel = predictionsPanel({ picker: a.picker.element, onSelect: (place) => { a.selected = place; draw(a); }, onAccept: (place) => decide(a, 'accept', { places: [place] }), onReject: (place) => decide(a, 'reject', { places: [place] }), classification: project.task === 'classification' });
   if (a.sam) a.panel.element.prepend(a.sam.panel);   // the options of Segment by click head the side panel, leaving the image free
   a.notice = conflictNotice(() => reload(a));
@@ -200,7 +200,7 @@ function toggleSam(a, on) {
 
 /**
  * The tool column of the review, the one of the labeling screen (#3566): with a drawing tool a shape the model missed
- * is drawn on the image under review, and Segment by click is also the Refine of the decision bar.
+ * is drawn on the image under review; Segment by click (S) refines the suggestion selected.
  * @param {any} a The state of the screen.
  */
 function addTools(a) {
@@ -314,7 +314,7 @@ function refresh(a) {
 
 /**
  * Draws the status chips, as Continuous Learning: Not annotated and Annotated open the annotate screen with that filter,
- * Review is the screen on view; then No objects and Problems (once the curation checks flagged some image), which open
+ * Review is the screen on view (named only: its count is the one of Not reviewed); then No objects and Problems (once the curation checks flagged some image), which open
  * the annotate screen too, next to them; last, set apart by a title, the filters of this queue: Not reviewed and All suggestions (#3547). The counts of the annotate
  * screen's chips are read from the facets of the queue (`a.facets`), the same numbers that screen shows.
  * @param {any} a The state of the screen.
@@ -325,7 +325,7 @@ function drawChips(a, waiting) {
   const link = (/** @type {string} */ filter, /** @type {number|undefined} */ count) => ({ id: `label-${filter}`, text: t(`annotator.filter_${filter}`), count, href: withFilter(location.href, filter) });
   const issues = f?.issue?.any ?? 0;
   a.chips.update([
-    [link('todo', f ? f.annotated?.no ?? 0 : undefined), { id: 'review', text: t('annotator.chip_review'), count: waiting, current: true }, link('done', f?.annotated?.yes)],   // an image that waits for review is counted in Review, not here (#1806, #2921)
+    [link('todo', f ? f.annotated?.no ?? 0 : undefined), { id: 'review', text: t('annotator.chip_review'), current: true }, link('done', f?.annotated?.yes)],   // an image that waits for review is counted in Review, not here (#1806, #2921)
     ...(a.project.task === 'classification' ? [] : [[link('empty', f?.objects?.['0'])]]),   // a classification image always takes a class
     ...(issues ? [[link('issues', issues)]] : []),
     { title: t('review.filter_title'), chips: REVIEW_FILTERS.map((id) => ({ id, text: t(id === 'todo' ? 'review.filter_todo' : 'review.filter_all'), count: id === 'todo' ? waiting : a.total, pressed: a.filter === id })) },   // last: they filter this queue, the others open the annotate screen
@@ -798,10 +798,9 @@ function reviewKeys(a) {
   a.view = createViewKeys({ canvas: a.canvas, task: a.project.task, shapes: a.shapes, tool: () => a.tool ?? 'select', pickTool: (id) => pickTool(a, id), announce: (text) => { a.announce.textContent = text; }, enabled: () => keys.isEnabled() });
   keys.register('annotator', [
     { id: 'review.accept', codes: ['Enter'], label: 'Enter', description: () => t('review.accept_key'), handler: () => decide(a, 'accept') },
-    { id: 'review.reject', codes: ['Delete', 'Backspace'], label: 'Del', description: () => t('review.reject'), handler: () => removeOrReject(a) },
+    { id: 'review.reject', codes: ['Delete', 'Backspace'], label: 'Del', description: () => t('review.reject_key'), handler: () => removeOrReject(a) },
     { id: 'review.change', codes: ['KeyC'], label: 'C', description: () => t('review.change'), handler: () => setChanging(a, !a.changing) },
-    ...(a.sam ? [{ id: 'review.refine', codes: ['KeyS'], label: 'S', description: () => t('review.refine_key'), handler: () => toggleSam(a, !a.sam.state.on) },
-      { id: 'review.refine_off', codes: ['Escape'], label: 'Esc', when: () => a.sam.state.on, description: () => t('review.refine_off'), handler: () => toggleSam(a, false) }] : []),
+    ...(a.sam ? [{ id: 'review.refine_off', codes: ['Escape'], label: 'Esc', when: () => a.sam.state.on, description: () => t('review.refine_off'), handler: () => toggleSam(a, false) }] : []),
     ...stepBindings((where) => goBy(a, where)),
     ...endBindings((where) => goBy(a, where)),
     ...historyBindings((way) => travel(a, way, go)),
@@ -809,7 +808,7 @@ function reviewKeys(a) {
     ...a.view.bindings,
     ...zoomBindings((d) => a.canvas.zoomBy(d)),
     { id: 'annotator.help', codes: [], byKey: true, label: '?', description: () => t('annotator.help'), handler: () => openHelp(a) },
-    ...(a.tools ? toolBindings((id) => pickTool(a, id), toolsFor(a.project.task).filter((tool) => tool.id !== 'sam')) : []),   // S is the Refine above
+    ...(a.tools ? toolBindings((id) => pickTool(a, id), toolsFor(a.project.task)) : []),   // S picks Segment by click, as on the labeling screen
   ]);
   keys.activate('annotator');
   a.follow = followSelection(keys, a.shapes, { remove: false });

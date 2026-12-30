@@ -685,7 +685,8 @@ test('#1674: S on a selected suggestion of a segmentation project starts SAM fro
   window.HTMLCanvasElement.prototype.getContext = () => null;   // jsdom draws no canvas
   const screen = await initReview();
   await settle();
-  assert.ok(root.querySelector('.review-refine'), 'the decision bar offers it');
+  assert.equal(root.querySelector('.review-refine'), null, 'the tool column has it, not the decision bar (#3961)');
+  assert.ok(root.querySelector('.shape-tool[data-tool="sam"]'), 'Segment by click is a tool of the column');
   root.querySelector('.shape-poly').focus();
   press('KeyS');
   await settle();
@@ -722,7 +723,7 @@ test('the chips of the review keep their counts, read from the facets of the que
   const screen = await initReview();
   await settle();
   const chip = (id) => root.querySelector(`[data-chip="${id}"]`);
-  assert.deepEqual(['label-todo', 'review', 'label-done', 'label-empty', 'label-issues'].map((id) => chip(id).textContent), ['Not annotated2', 'Review2', 'Annotated5', 'No objects1', 'Problems3']);
+  assert.deepEqual(['label-todo', 'review', 'label-done', 'label-empty', 'label-issues'].map((id) => chip(id).textContent), ['Not annotated2', 'Review', 'Annotated5', 'No objects1', 'Problems3']);
   assert.match(chip('label-empty').getAttribute('href'), /filter=empty/);
   const strip = root.querySelector('.review-strip');
   assert.match(strip.textContent, /^This image:1 suggestion to review/);

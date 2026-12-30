@@ -24,6 +24,7 @@ test('#1669: a filter chip is a toggle button, a link chip a link (or a disabled
   assert.equal(row.element.querySelector('[data-chip="done"] .annot-chip-n').textContent, '1,200');
   assert.equal(row.element.querySelector('[data-chip="review"]').getAttribute('aria-disabled'), 'true');
   assert.equal(row.element.querySelector('[data-chip="here"]').getAttribute('aria-current'), 'page');
+  assert.equal(row.element.querySelector('[data-chip="here"] .annot-chip-n'), null, 'the screen on view is named only (#3961)');
   assert.equal(row.element.querySelector('[data-chip="go"]').getAttribute('href'), '/x');
   todo.focus();
   todo.click();
