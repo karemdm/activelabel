@@ -295,6 +295,7 @@ def assign(
     rest: str | None = None,
     pinned: dict[str, list[Group]] | None = None,
     closed: tuple[str, ...] = (),
+    enough: tuple[str, int] | None = None,
 ) -> dict[str, list[Group]]:
     """Give each group to a part: iterative stratification, rarest classes first.
 
@@ -319,6 +320,8 @@ def assign(
         pinned: part name -> groups already in it (the images of a previous version, #975); the other groups
             fill what the parts still lack.
         closed: parts that take no other group than their pinned ones.
+        enough: (part, count): stop as soon as this part holds this many groups, the other groups left
+            unplaced (for a caller that only needs to know whether the part reaches the count, #3274).
 
     Returns:
         Part name -> the groups it got, pinned ones first (every part of ``fractions`` and ``pinned`` is a
@@ -342,6 +345,9 @@ def assign(
             placement.put(g, part)
     for segs in sorted(by_video.values(), key=lambda s: (-sum(len(g.images) for g in s), s[0].video)):
         placement.place_video(sorted(segs, key=lambda g: g.index))
+    watched, count = enough or ("", 0)
+    if watched and len(placement.out.get(watched, ())) >= count:
+        return placement.out
 
     order = list(regular)
     rng.shuffle(order)
@@ -349,7 +355,10 @@ def assign(
     totals = placement.totals
     order.sort(key=lambda g: (min((totals[c] for c in g.classes), default=inf), -len(g.images)))
     for g in order:
-        placement.put(g, placement.pick(g, placement.roomy(g, parts)))
+        part = placement.pick(g, placement.roomy(g, parts))
+        placement.put(g, part)
+        if part == watched and len(placement.out[part]) >= count:
+            break
     return placement.out
 
 

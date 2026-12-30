@@ -18,6 +18,7 @@ VIDEO_MODES = ("auto", "whole")
 GROUP_MODES = ("none", "task", "cluster", "folder", "csv")
 MAX_GAP = 3600.0  # seconds
 MAX_SEED = 2**32 - 1  # what numpy's generators accept
+MAX_KFOLD = 10  # folds at most
 MAX_KFOLD_TEST = 90  # with K-fold, at least 10 % of the images stay for the folds
 
 
@@ -167,7 +168,7 @@ def _parse_kfold(data: dict[str, Any]) -> int | None:
     if kfold is None:
         return None
     kfold = _whole(kfold, "K")
-    if not 2 <= kfold <= 10:
+    if not 2 <= kfold <= MAX_KFOLD:
         raise CodedError("kfold_range", "K-fold needs between 2 and 10 folds.")
     return kfold
 

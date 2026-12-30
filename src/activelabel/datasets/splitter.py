@@ -16,7 +16,7 @@ from activelabel.datasets.groups import Group, build_groups, group_bonds, map_gr
 from activelabel.datasets.inherit import Base, inherit_report, load_base, pin_groups
 from activelabel.datasets.leaks import find_leaks
 from activelabel.datasets.named_groups import group_leaks, named_bonds
-from activelabel.datasets.options import PARTS, DatasetOptions
+from activelabel.datasets.options import MAX_KFOLD, PARTS, DatasetOptions
 from activelabel.datasets.pixel_stats import pixel_stats, pixel_warnings, slots_of
 from activelabel.datasets.placement import assign, flatten_groups, missing_pairs
 from activelabel.datasets.plan import Plan, part_stats, regression_strata, slot_warnings, usable_labels
@@ -103,7 +103,7 @@ class _Attempt:
     slots: list[tuple[dict[str, Any], list[str], float]]
     biggest: tuple[int, str]
     groups: int
-    foldable: int
+    foldable: int  # groups left for folds; without K-fold counted only up to MAX_KFOLD
     split: set[str]
     segment_of: dict[str, tuple[str, int]]
     left_out: list[str] = field(default_factory=list)
@@ -185,13 +185,14 @@ class _Splitter:
             closed = ("test",) if self.base.lock_test else ()
         if options.kfold is None:
             placed = assign(free, shares, rng, rest="train", pinned=pinned, closed=closed)
-            if test_share > 0:  # the groups K-fold would have left for its folds
+            if test_share > 0:  # the groups K-fold would have left for its folds (only up to the most folds)
                 foldable = len(
                     assign(
                         groups,
                         {"pool": 1 - test_share, "test": test_share},
                         random.Random(options.seed),
                         rest="pool",
+                        enough=("pool", MAX_KFOLD),
                     )["pool"]
                 )
             parts = {p: flatten_groups(placed.get(p, []), position) for p in PARTS}

@@ -181,3 +181,18 @@ def test_whole_counts_follow_the_largest_remainders():
     assert whole_counts(10, {"pool": 0.5, "test": 0.5}) == {"pool": 5, "test": 5}
     assert whole_counts(18, {"train": 0.01, "val": 0.98, "test": 0.01}) == {"train": 1, "val": 16, "test": 1}
     assert whole_counts(1, {"train": 0.5, "val": 0.5}) == {"train": 1, "val": 0}
+
+
+def _pool_and_test(groups: list[Group], **kwargs) -> dict[str, list[Group]]:
+    """The test part and the rest, as the count of the groups left for K-fold asks for them."""
+    return assign(groups, {"pool": 0.9, "test": 0.1}, random.Random(3), rest="pool", **kwargs)
+
+
+@pytest.mark.parametrize("count", [3, 40])
+def test_a_count_stops_the_placing_once_the_part_reaches_it(count):
+    """A count of the groups left for the folds places only what it needs (#3274), with the same choices."""
+    groups = [Group([f"i{k}"], Counter({f"c{k % 7}": 1})) for k in range(30)]
+    full = _pool_and_test(groups)
+    cut = _pool_and_test(groups, enough=("pool", count))
+    assert len(cut["pool"]) == min(count, len(full["pool"]))
+    assert cut["pool"] == full["pool"][: len(cut["pool"])]  # the same groups, in the same order

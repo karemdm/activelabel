@@ -10,7 +10,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
-from activelabel.datasets.options import PARTS, DatasetOptions, summary_options
+from activelabel.datasets.options import MAX_KFOLD, PARTS, DatasetOptions, summary_options
 from activelabel.labels.model import (
     BOX_INVALID,
     KEYPOINTS_COUNT_MISMATCH,
@@ -63,7 +63,7 @@ class Plan:
     duplicates_analysed: bool
     videos: list[dict[str, Any]] = field(default_factory=list)
     groups: int = 0
-    foldable: int = 0
+    foldable: int = 0  # groups left for folds; without K-fold counted only up to MAX_KFOLD
     leaks: dict[str, Any] = field(default_factory=dict)
     map_groups: int = 0
     keypoints: dict[str, Any] | None = None
@@ -90,7 +90,7 @@ class Plan:
         Returns:
             The number of folds the groups allow, at most 10.
         """
-        return min(10, self.foldable)
+        return min(MAX_KFOLD, self.foldable)
 
     def sizes(self) -> dict[str, Any]:
         """Images per part (``{test, folds: [...]}`` with K-fold).
