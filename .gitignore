@@ -26,3 +26,5 @@ test-results/
 
 # Ultralytics settings that a training worker writes when TMPDIR is not set (it was committed once by mistake)
 /yolo-config/
+coverage.xml
+lcov.info
