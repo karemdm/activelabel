@@ -239,3 +239,9 @@ def test_a_new_port_or_path_on_the_same_host_keeps_the_secret(tmp_path, fake_key
 def test_another_host_without_a_saved_secret_saves_without_one(tmp_path, fake_keyring):
     cred.save_settings(tmp_path, "cvat", "https://a.example", "u", None)
     assert cred.save_settings(tmp_path, "cvat", "http://b.example", "u", None).secret == ""
+
+
+def test_keyring_service_is_activelabel_unless_renamed():
+    assert cred.keyring_service({}) == "activelabel"
+    assert cred.keyring_service({"ACTIVELABEL_KEYRING_SERVICE": "  "}) == "activelabel"
+    assert cred.keyring_service({"ACTIVELABEL_KEYRING_SERVICE": " activelabel-test "}) == "activelabel-test"

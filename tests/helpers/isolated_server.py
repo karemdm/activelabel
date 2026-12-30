@@ -24,6 +24,8 @@ import fiftyone_isolation as isolation
 #: (the editable install of the shared ``.venv`` points at the main checkout).
 SOURCE = Path(__file__).resolve().parents[2] / "src"
 REFUSED_PORTS = {8090, 8091}  # the person's own servers
+#: Keyring service of a test server: a login saved there never replaces the person's own (``activelabel``).
+KEYRING_SERVICE = "activelabel-test"
 
 
 #: Per-user folders a server may write to, each pointed inside the workspace (``profile/<name>``): with a long
@@ -35,6 +37,7 @@ PROFILE_VARIABLES = ("LOCALAPPDATA", "APPDATA", "XDG_CACHE_HOME", "XDG_DATA_HOME
 def server_env(base: dict[str, str], workspace: Path, port: int) -> dict[str, str]:
     """The environment of the test server: its workspace, its own FiftyOne database and profile folders.
 
+    Secrets go to the keyring service :data:`KEYRING_SERVICE`, never the person's own.
     A real training needs a short workspace path on Windows: its environment then lives in
     ``profile/localappdata`` under the workspace instead of the person's ``%LOCALAPPDATA%``.
 
@@ -48,6 +51,7 @@ def server_env(base: dict[str, str], workspace: Path, port: int) -> dict[str, st
     """
     env = dict(base)
     env["ACTIVELABEL_WORKSPACE"] = str(workspace)
+    env["ACTIVELABEL_KEYRING_SERVICE"] = KEYRING_SERVICE
     isolation.apply(env, workspace / "fiftyone", port)
     for name in PROFILE_VARIABLES:  # never the person's own: always under the workspace
         env[name] = str(workspace / "profile" / name.lower())

@@ -147,6 +147,7 @@ def test_a_test_server_gets_its_own_database_and_workspace(tmp_path: Path) -> No
     env = isolated_server.server_env({"FIFTYONE_PRIVATE_DATABASE_PORT": "27017"}, tmp_path, 40003)
     assert env["ACTIVELABEL_WORKSPACE"] == str(tmp_path)
     assert env["FIFTYONE_DATABASE_URI"] == "mongodb://127.0.0.1:40003"
+    assert env["ACTIVELABEL_KEYRING_SERVICE"] == "activelabel-test"  # never the person's saved logins
     assert isolation.problem(env, "mongodb://127.0.0.1:40003", ci=False) is None
 
 
