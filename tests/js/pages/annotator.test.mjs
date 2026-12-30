@@ -25,7 +25,7 @@ setMessages({
   'shapes.point_next': 'Place {name} ({n} of {total})', 'kpedit.point_n': 'Point {n}', 'shapes.poly_vertex': 'Vertex {n} of {total}', 'shapes.poly_start': 'Start a {label}',
   'annotator.announce_place': '{n} of {total}', 'annotator.announce_class': 'class {name}', 'annotator.announce_no_class': 'no class', 'app.name': 'ActiveLabel',
   'annotator.mode_label': 'Annotate', 'annotator.mode_review': 'Review ({n})', 'annotator.mode': 'Mode', 'annotator.chip_review': 'Review', 'annotator.status': 'Image status', 'annotator.filter_all': 'All', 'annotator.filter_todo': 'Not annotated', 'annotator.filter_done': 'Annotated', 'annotator.filter_empty': 'No objects', 'annotator.filter_issues': 'Problems',
-  'annotator.state_done': 'Complete', 'annotator.state_todo': 'Not annotated', 'annotator.state_review_one': '{n} suggestion to review', 'annotator.state_review_other': '{n} suggestions to review', 'annotator.complete': 'Mark as complete', 'annotator.state_shapes_one': '{n} shape', 'annotator.state_shapes_other': '{n} shapes',
+  'annotator.state_done': 'Complete', 'annotator.state_todo': 'Not annotated', 'annotator.state_review_one': '{n} suggestion to review', 'annotator.state_review_other': '{n} suggestions to review', 'annotator.complete': 'Mark as complete', 'annotator.complete_on': 'Complete', 'annotator.state_shapes_one': '{n} shape', 'annotator.state_shapes_other': '{n} shapes',
   'annotator.unsent_one': '{n} changed here, not sent to CVAT', 'annotator.unsent_other': '{n} changed here, not sent to CVAT',
 }, 'en');
 const ITEMS = ['a', 'b', 'c'].map((id) => ({ id, name: `${id}.png`, width: 40, height: 30, classes: [], labels: 0 }));
@@ -144,6 +144,34 @@ test('#3418: in classification the trash of the bar and Delete take the class of
   assert.ok(screen.keys.list().some((k) => k.id === 'annotator.clear_class'), 'the help lists it');
   screen.keys.destroy();
   localStorage.removeItem(ADVANCE_KEY);
+});
+
+test('#4081: in classification N says the class shown is not here: the class or the suggested class goes, Undo puts it back', async () => {
+  const before = location.href;
+  localStorage.setItem(ADVANCE_KEY, 'off');
+  const server = serve(undefined, ITEMS.map((i) => (i.id === 'a' ? { ...i, classes: ['cat'], labels: 1 } : i.id === 'b' ? { ...i, suggestions: 1 } : i)));
+  server.labels.a = { labels: [{ label: 'cat' }], revision: 'r0' };
+  server.labels.b = { labels: [{ label: 'dog', score: 0.6, model: 'm1' }], revision: 'r0' };
+  const root = mount();
+  const screen = await initAnnotator();
+  await settle();
+  press('KeyN');
+  await settle();
+  assert.deepEqual(server.labels.a.labels, [], 'the class of the image is not here');
+  assert.match(root.querySelector('.annot-state').textContent, /No class yet/);
+  press('KeyZ', { ctrlKey: true, key: 'z' });
+  await settle();
+  assert.deepEqual(server.labels.a.labels, [{ label: 'cat' }], 'Undo puts it back');
+  press('ArrowRight');
+  await settle();
+  press('KeyN');
+  await settle();
+  assert.deepEqual(server.labels.b.labels, [], 'the suggested class is not here either');
+  assert.equal(root.querySelector('.annot-state').dataset.state, 'todo');
+  assert.ok(screen.keys.list().some((k) => k.id === 'annotator.not_here' && k.label === 'N'), 'the help lists N');
+  screen.keys.destroy();
+  localStorage.removeItem(ADVANCE_KEY);
+  history.replaceState(null, '', before);
 });
 
 test('#1662: End and Home go to the last and first image, the position field jumps to a typed number, and the help lists Space', async () => {
@@ -326,8 +354,8 @@ test('#1669: the strip over the image says its state; Ctrl+Enter and the last bu
   press('ArrowLeft');
   await settle();
   assert.equal(strip.dataset.state, 'done');
-  assert.equal(done.querySelector('.annot-complete-text').textContent, 'Mark as complete', 'the button names its action, pressed; the state is in the strip (#3960)');
-  assert.equal(done.disabled, false, 'marked with no objects: the button stays pressed and takes the mark off (#3522)');
+  assert.equal(done.querySelector('.annot-complete-text').textContent, 'Complete', 'pressed, the button names the state (#4081)');
+  assert.equal(done.disabled, false, 'complete with nothing to mark: the button stays pressed and takes the mark off (#3522)');
   assert.equal(done.getAttribute('aria-pressed'), 'true');
   press('Enter', { ctrlKey: true });
   await settle();

@@ -12,7 +12,7 @@ import { createPositionField } from './position_field.js';
 import { nf1, num, t, tn } from '../../shell/i18n.js';
 import { oneKeySwitch } from '../../shell/hotkeys_switch.js';
 import { progressBar } from '../../shell/widgets.js';
-import { isLabelled } from './annotator_queue.js';
+import { isEmptyDone, isLabelled } from './annotator_queue.js';
 import { MAX_PIXEL } from './canvas_view.js';
 import { scopeControl } from './annotator_scope.js';
 
@@ -236,11 +236,12 @@ function queueTile(view, i, place) {
 }
 
 /**
- * The dot of an image in the labeling queue: done once it is annotated, half while its shapes are in progress (#3563).
+ * The dot of an image in the labeling queue: done once it is annotated, an empty circle with 0 when it is complete with
+ * nothing to mark (#4081), half while its shapes are in progress (#3563).
  * @param {import('./annotator_queue.js').QueueItem} item The image.
  * @returns {[string, string]} The class of the dot and the key of its text.
  */
-const labelDot = (item) => (isLabelled(item) ? ['is-done', 'annotator.row_done'] : item.in_progress ? ['is-progress', 'annotator.row_progress'] : ['', 'annotator.row_todo']);
+const labelDot = (item) => (isEmptyDone(item) ? ['is-empty', 'annotator.row_nothing'] : isLabelled(item) ? ['is-done', 'annotator.row_done'] : item.in_progress ? ['is-progress', 'annotator.row_progress'] : ['', 'annotator.row_todo']);
 
 /**
  * How much of the image's own pixels a zoom shows (#3697): the highest zoom gives one pixel of the image MAX_PIXEL

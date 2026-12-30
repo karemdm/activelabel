@@ -44,7 +44,7 @@ import { bottomBar, conflictNotice, floatBar, helpDialog, queueList, showImageNa
 import { showShell } from '../cv/annotator/annotator_shell.js';
 import { createPointEditor } from '../cv/annotator/shapes/point_editor.js';
 import { reviewPath, withMode } from '../cv/annotator/review_queue.js';
-import { classState, completeButton, finishImage, imageState, saveShapes, stateStrip, unmarkEmpty } from '../cv/annotator/annotator_complete.js';
+import { classState, completeButton, imageState, saveShapes, stateStrip, toggleComplete } from '../cv/annotator/annotator_complete.js';
 import { chipRow, keepFilter, startFilter } from '../cv/annotator/annotator_chips.js';
 import { endNote } from '../cv/annotator/annotator_end.js';
 import { createPolygonEditor } from '../cv/annotator/shapes/polygon_editor.js';
@@ -346,30 +346,38 @@ function drawShapes(a) {
   a.now = now;   // a change of the shapes reads it: an image not annotated yet stays in progress (#3563)
   const cls = a.cls ?? a.project.classes[0] ?? null;
   a.state.set({ ...now, how: { tool: a.tool, task: a.project.task, cls, color: cls ? classColour(a.project, cls).color : '' } });
-  a.complete?.set(now.state, a.loaded === item?.id, now.state === 'done' && !now.shapes);   // not before the labels of the image are read: they could be there
+  a.complete?.set(now.state, a.loaded === item?.id);   // not before the labels of the image are read: they could be there
 }
 
 /**
- * The main action (Ctrl+Enter, the last button under the image): an image in progress is finished (#3563), one with
- * no shape is marked complete with no objects (the empty list is saved), and the next image opens when "go to the
- * next image" is on; on an annotated one the key only opens the next. On an image already marked "No objects" the
- * same button and key take the mark off, as in Continuous Learning (#3522): it goes back to "Not annotated" and the
- * screen stays on it; Ctrl+Z undoes any of them.
+ * Mark as complete (Ctrl+Enter, the last button under the image, #4081): the image is marked complete (with no shape,
+ * complete with nothing to mark) and the next one opens when "go to the next image" is on; on a complete image the
+ * same button and key take the mark off and the screen stays on it, as in Continuous Learning; Ctrl+Z undoes either.
  * @param {any} a The state of the screen.
  */
 function complete(a) {
   const item = a.items[a.at];
   if (!item || a.loaded !== item.id) return;
-  const now = imageState(item, a.shapes.labels());
-  if (now.state === 'done' && !now.shapes) { unmarkEmpty(a, item); drawShapes(a); drawQueue(a); return; }
-  if (now.state === 'review') return;
-  if (now.state === 'progress') finishImage(a, item);
-  if (now.state === 'todo') { item.reviewed = true; a.session.save(item.id, []); a.announce.textContent = t('annotator.announce_complete'); }
-  const next = a.advance ? rowFor(rows(a), a.at, 'next') : -1;
+  const done = toggleComplete(a, item, () => { void travel(a, 'undo'); });
+  if (!done) return;
+  const next = done === 'marked' && a.advance ? rowFor(rows(a), a.at, 'next') : -1;
   if (next >= 0) { go(a, next); return; }
   drawShapes(a);
   drawQueue(a);
-  if (a.advance) showEnd(a);
+  if (done === 'marked' && a.advance) showEnd(a);
+}
+
+/**
+ * N in classification (#4081): the class shown on the image is not here; the class or the suggested class is taken
+ * off and the image goes back to "Not annotated", undone by Ctrl+Z.
+ * @param {any} a The state of the screen.
+ */
+function notHere(a) {
+  const item = a.items[a.at];
+  if (!item || a.loaded !== item.id || !(item.classes?.length || item.suggestions)) return;
+  if (item.classes?.length) clearClass(a);
+  else { item.suggestions = 0; a.session.save(item.id, [], false); a.state.set(classState([])); drawQueue(a); }
+  a.announce.textContent = t('annotator.announce_not_here');
 }
 
 /**
@@ -940,7 +948,7 @@ function annotatorKeys(a) {
     ...a.view.bindings,
     ...zoomBindings((d) => a.canvas.zoomBy(d)),
     ...(a.shapes ? [{ id: 'annotator.delete', codes: ['Delete', 'Backspace'], label: DELETE_LIST, description: () => t(deleteText(a.project.task)), handler: () => { a.shapes.remove(); } }] : []),   // the help lists Delete before a shape is selected
-    ...(a.shapes ? [] : [{ id: 'annotator.clear_class', codes: ['Delete', 'Backspace'], label: DELETE_LIST, description: () => t('annotator.key_clear_class'), handler: () => clearClass(a) }]),   // classification: Delete takes the class off (#3418)
+    ...(a.shapes ? [] : [{ id: 'annotator.clear_class', codes: ['Delete', 'Backspace'], label: DELETE_LIST, description: () => t('annotator.key_clear_class'), handler: () => clearClass(a) }, { id: 'annotator.not_here', codes: ['KeyN'], label: 'N', description: () => t('annotator.key_not_here'), handler: () => notHere(a) }]),   // classification: Delete takes the class off (#3418), N says it is not here (#4081)
     ...(a.canMerge ? [{ id: 'shapes.merge', codes: ['KeyJ'], label: 'J', description: () => t('shapes.key_merge'), handler: () => { mergeNow(a); } }] : []),
     ...(a.brush ? [{ id: 'shapes.holes', codes: ['KeyF'], shift: true, label: '⇧F', description: () => t('shapes.key_holes'), handler: () => { a.brush.fillHoles(); } }] : []),
     ...(a.shapes ? [{ id: 'annotator.complete', codes: ['Enter'], mod: true, description: () => t('annotator.key_complete'), handler: () => complete(a) }] : []),
