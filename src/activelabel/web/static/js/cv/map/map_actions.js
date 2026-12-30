@@ -1,6 +1,6 @@
 // @ts-check
-/* The actions on a scope of the similarity map (#1291): "Actions" in the bar of the selection under the map, the one
- * menu of a cluster, a drawn group or the images picked with the Box or the Lasso (#2998). Each action is one the
+/* The actions on a scope of the similarity map (#1291): "Actions" in the bar of Curation (#3974), the one menu of a
+ * cluster, a drawn group or the images selected (#2998). Each action is one the
  * gallery runs on a selection, but on every image of the scope (the server reads their ids), not only the ones on
  * the page. */
 import { scopeQuery } from './cluster_scope.js';
@@ -20,19 +20,21 @@ const TAG_MAX = 50;
  *   The project, what runs after images were excluded (the step reads its counts again), what "Check labels"
  *   does with the scope and its name (it checks only the images of the scope, #1339) and the task whose map is
  *   shown (the actions then act only on its images, #1293).
- * @typedef {{scope: string, n: number, name: string, label: string, ids?: string[], after?: () => void}} ActionsOf
+ * @typedef {{scope: string, n: number, name: string, label: string, ids?: string[], after?: () => void,
+ *   save?: () => void}} ActionsOf
  *   The scope (a cluster, the images without one or a drawn group), its images, its name and the text of the button;
- *   for a selection made on the map (#1406) `ids` are its images (the actions then act on them; "Check labels" says
- *   to save them as a group first) and `after` runs once they are excluded.
+ *   for a selection (#1406) `ids` are its images (the actions then act on them; "Check labels" says to save them as a
+ *   group first) and `after` runs once they are excluded; `save` keeps a selection drawn on the map as a group.
  */
 
 /**
  * The maker of the "Actions" buttons of a step.
  * @param {ActionsEnv} env What the actions need.
+ * @param {boolean} [withExclude] Whether the menu offers Exclude (not when the bar has its own button, #3974).
  * @returns {(o: ActionsOf) => HTMLElement} A button with its menu, for one scope.
  */
-export function scopeActions(env) {
-  return (o) => menuButton('more', o.label, () => actionItems(env, o), 'scope-actions',
+export function scopeActions(env, withExclude = true) {
+  return (o) => menuButton('more', o.label, () => actionItems(env, o, withExclude), 'scope-actions',
     { text: `${o.label} ▾`, head: () => tn('scopeact.head', o.n, { name: o.name }) });
 }
 
@@ -40,19 +42,21 @@ export function scopeActions(env) {
  * The items of the menu; with no image in the scope, each one says so instead of running.
  * @param {ActionsEnv} env What the actions need.
  * @param {ActionsOf} o The scope.
+ * @param {boolean} [withExclude] Whether Exclude is one of them.
  * @returns {object[]} The items, as `menuButton` takes them.
  */
-export function actionItems(env, o) {
+export function actionItems(env, o, withExclude = true) {
   const empty = o.n ? null : t('scopeact.empty');
   const item = (label, onclick) => ({ label, onclick, disabled: !!empty, reason: empty });
   return [
+    o.save ? item(t('sel.save'), o.save) : null,
     item(t('scopeact.tag'), () => askTag(env, o)),
     item(t('scopeact.untag'), () => askTag(env, o, true)),
-    item(t('scopeact.exclude'), () => askExclude(env, o)),
+    withExclude ? item(t('scopeact.exclude'), () => excludeScope(env, o)) : null,
     { separator: true },
     o.ids ? { label: t('scopeact.check'), onclick: () => {}, disabled: true, reason: empty || t('scopeact.check_save') }
       : item(t('scopeact.check'), () => env.onCheck(o.scope, o.name)),
-  ];
+  ].filter(Boolean);
 }
 
 /**
@@ -102,8 +106,14 @@ async function scopePreview(env, o) {
   return { n: data.total || 0, ids: (data.items || []).map((x) => x.id) };
 }
 
-/** Confirms with the count and a preview of the scope, then excludes its images, with an undo (#1735). */
-async function askExclude(env, o) {
+/**
+ * Confirms with the count and a preview of the scope, then excludes its images, with an undo (#1735); a cluster or a
+ * drawn group is excluded by the server with its name as the reason (#1742).
+ * @param {ActionsEnv} env What the actions need.
+ * @param {ActionsOf} o The scope.
+ * @returns {Promise<void>}
+ */
+export async function excludeScope(env, o) {
   const done = () => { o.after?.(); env.onDone(); };
   if (o.ids) { await excludeIds({ projectId: env.projectId, ids: o.ids, reason: 'manual', done, text: 'cur.excluded_n' }); return; }
   let shown;

@@ -1,9 +1,9 @@
 // @ts-check
 /* The transient selection of the similarity map (#1406, #1407): the images picked with a box, a lasso or a click on
- * a cluster. It is not saved; it stands out on the map, a bar under the map counts it and offers
- * what to do with it, and Esc clears it. Saving it as a group of the map is optional. */
+ * a cluster. It is not saved; it stands out on the map, the bar of the actions of Curation acts on it (#3975), and
+ * Esc clears it. Saving it as a group of the map is optional. */
 import { el, icon } from '../../shell/dom.js';
-import { num, t, tn } from '../../shell/i18n.js';
+import { t } from '../../shell/i18n.js';
 
 /** The tools of the map, in the order of the segmented control, with their key and icon (as in Continuous Learning,
  *  #2251); `draws` marks the ones that pick images, which wait while the map is computed. */
@@ -112,23 +112,4 @@ export function toolSwitch(onTool) {
  */
 export function keysHint(text) {
   return el('span', { class: 'sim-keys', id: 'sim-draw-keys', title: text, tabindex: '0' }, icon('info', 16), el('span', { class: 'sr-only' }, text));
-}
-
-/**
- * The bar under the map while something is selected: `✕ N selected · View images (N) · Save as group · Actions ·
- * Annotate N`, the one place of the actions on a cluster, a drawn group or the images picked (#2998).
- * @param {number} n The images selected.
- * @param {{clear: () => void, view: () => void, save: (() => void)|null, annotate?: () => void}} on What the buttons do (`save` is null when
- *   the selection has no outline to keep: a click on a cluster; `annotate` is the primary one, absent: no button).
- * @param {HTMLElement|null} actions The menu of the actions on the images (tag, exclude, check labels).
- * @returns {HTMLElement} The bar.
- */
-export function selectionBar(n, on, actions) {
-  return el('div', { class: 'sim-selbar', id: 'sim-selbar', role: 'region', 'aria-label': t('sel.bar') },
-    el('button', { type: 'button', class: 'icon-btn small', id: 'sim-sel-clear', 'aria-label': t('sel.clear'), title: t('sel.clear_key'), onclick: on.clear }, icon('close', 16)),
-    el('span', { class: 'sim-sel-count', id: 'sim-sel-count', role: 'status' }, tn('sel.count', n, { n: num(n) })),
-    el('button', { type: 'button', class: 'btn small', id: 'sim-sel-view', onclick: on.view }, tn('sel.view', n, { n: num(n) })),
-    on.save ? el('button', { type: 'button', class: 'btn small', id: 'sim-sel-save', onclick: on.save }, t('sel.save')) : null,
-    actions,
-    on.annotate ? el('button', { type: 'button', class: 'btn small primary', id: 'sim-sel-annotate', onclick: on.annotate }, tn('sel.annotate', n, { n: num(n) })) : null);
 }

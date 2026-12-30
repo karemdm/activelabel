@@ -30,12 +30,12 @@ for (const { lang, locale, other } of LANGS) {
 
       // pick a cluster; leaving the step and coming back keeps it
       await clusters.first().click();
-      await expect(page.locator('#sim-sel-view')).toBeVisible();
+      await expect(page.locator('#panel-curation .toolbar [data-act="view"]')).toBeVisible();
       await page.locator('.step[data-step="images"]').click();
       await expect(page.locator('.step[data-step="images"]')).toHaveAttribute('aria-current', 'step');
       await page.locator('.step[data-step="curation"]').click();
       await expect(page).toHaveURL(/#curation$/);
-      await expect(page.locator('#sim-sel-view')).toBeVisible();
+      await expect(page.locator('#panel-curation .toolbar [data-act="view"]')).toBeVisible();
 
       // the keys of the map: B and V switch the tool, Esc clears the pick
       await page.locator(`${MAP} canvas.sim-canvas`).click({ position: { x: 3, y: 3 } });   // the keys work with the map in focus
@@ -44,12 +44,11 @@ for (const { lang, locale, other } of LANGS) {
       await page.keyboard.press('v');
       await expect(page.locator('#sim-tool-move')).toHaveClass(/active/);
       await page.keyboard.press('Escape');
-      await expect(page.locator('#sim-sel-view')).toBeHidden();
+      await expect(page.locator('#panel-curation .toolbar [data-act="view"]')).toBeHidden();
 
       // exclude the first cluster from the version, then undo it from the toast
       await clusters.first().click();
-      await page.locator('#panel-curation .scope-actions').filter({ hasText: tr(lang, 'scopeact.button') }).first().click();
-      await page.getByRole('menuitem', { name: tr(lang, 'scopeact.exclude') }).click();
+      await page.locator('#panel-curation .toolbar [data-act="exclude"]').click();   // the one Exclude of the bar (#3974)
       await page.locator('dialog[open] button[type="submit"]').click();
       await expect(clusters).toHaveCount(2);
       await page.locator('button[data-act="undo-exclude"]').click();

@@ -421,11 +421,6 @@ dialog.map-compute { max-width: min(480px, calc(100vw - 2rem)); }
 @media (max-width: 767px) { .map-bar-end { margin-left: 0; justify-content: flex-start; } }
 
 /* The bar of the images selected on the map (#1406), under the map so it never covers a point (#1537). */
-.sim-selhost:empty { display: none; }
-.sim-selbar { min-height: 44px; display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-2); flex-wrap: wrap; background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: var(--radius-md); box-shadow: var(--shadow-md); }
-.sim-sel-count { font-weight: var(--weight-medium); font-variant-numeric: tabular-nums; white-space: nowrap; margin-right: auto; }
-.sim-selbar .menu-wrap { flex: none; }
-.sim-selbar .menu { top: auto; bottom: calc(100% + 6px); }   /* the bar is under the map: the menu opens upwards over it */
 
 /* The suspicious labels of the label check (#1742): thumbnail and name, labels, score and the decisions. */
 .lcs { margin-top: var(--space-4); }

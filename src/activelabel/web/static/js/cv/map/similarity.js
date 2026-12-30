@@ -27,7 +27,7 @@ import { mapZoom } from './map_zoom.js';
 import { groupingLine, mapBar, modelLine } from './map_bar.js';
 import { loadStats, readOrder, rememberOrder } from './map_rank.js';
 import { colourControl, marksOf, modesFor, readClusters, readMode, rememberClusters, rememberMode } from './map_colour.js';
-import { clearSelection, hasMap, infoOf, mapPoints, pick, projectOf, scopeOf, select, selectIds, showMap, liveSelection, taskOf } from './similarity_view.js';
+import { clearSelection, hasMap, infoOf, mapPoints, pick, projectOf, scopeOf, saveSelection, select, selectIds, showMap, liveSelection, taskOf } from './similarity_view.js';
 import { computeDialog, modelLabel, regroupDialog } from './map_dialogs.js';
 import { cancelById } from '../../shell/job_cancel.js';
 import { queuedText } from '../../shell/queued.js';
@@ -47,13 +47,10 @@ const RESEND_WAIT = 80;
  * @property {() => number|null} [task] The task whose map is shown (null: every image).
  * @property {() => string} [scope] The scope in use.
  * @property {(scope: string) => void} [onScope] What a pick on the map does.
- * @property {(scope: string) => void} [onView] What "View images (N)" of the selection bar does for a scope.
  * @property {(image: Record<string, any>) => void} [onOpen] What a click on the typical image does.
- * @property {(opts: Record<string, any>) => HTMLElement} [actions] The "Actions" menu of the selection bar (#2998).
  * @property {(scope: string, name: string) => void} [onCheck] Checks the labels of a scope.
- * @property {(ids: string[]) => void} [onSelection] Shows the selected images.
- * @property {(n: number, ids: string[]) => void} [onMapSelection] Says how many images are selected on the map and which (#1739, #3975).
- * @property {(ids: string[]) => void} [onAnnotate] Annotates the selected images.
+ * @property {(n: number, ids: string[]) => void} [onMapSelection] Says how many images are selected on the map and which (#1739):
+ *   the page draws the actions on them (#3975).
  */
 
 /**
@@ -85,7 +82,6 @@ const RESEND_WAIT = 80;
  * @property {{points: *, mode: string, marks: *, colors: *, out: *, quiet: *}|null} painted The points with the color of each dot, kept while nothing they depend on changes.
  * @property {HTMLElement} legend Where the color legend is drawn.
  * @property {{ids: Set<string>, polygon: *, scope: string|null}|null} sel The images picked on the map.
- * @property {HTMLElement} selHost Where the bar of the selection is drawn.
  * @property {{ids: Set<string>, polygon: *, scope: string|null}|null} selShown The selection the bar was built for.
  * @property {HTMLElement|null} list The lists of the clusters and of the drawn groups.
  * @property {import('./cluster_scope.js').DrawnInfo[]} drawn The groups drawn on the map.
@@ -207,7 +203,7 @@ export function noiseCount(points) {
  * points, compute}: `points()` gives the points of the map (`{ids, xy, group}`), for the compact map of the step
  * (#865); `compute(button)` starts a map as its own button does (the class pairs offer it, #969), with the model `wanted` preselected when given (#1741).
  * @param {SimilarityPage} page What the Curation step gives the block.
- * @returns {{node: HTMLElement, load: () => *, ready: () => boolean, points: () => {ids: string[], xy: number[][], group: number[]}, compute: (button: HTMLElement, wanted?: string) => Promise<void>, refresh: () => void, busy: () => boolean, status: () => string, drawing: () => boolean, cancelDraw: () => void, selected: () => boolean, clearSelection: () => void, selectIds: (ids: string[]) => number}} The block's section and its operations.
+ * @returns {{node: HTMLElement, load: () => *, ready: () => boolean, points: () => {ids: string[], xy: number[][], group: number[]}, compute: (button: HTMLElement, wanted?: string) => Promise<void>, refresh: () => void, busy: () => boolean, status: () => string, drawing: () => boolean, cancelDraw: () => void, selected: () => boolean, clearSelection: () => void, selectIds: (ids: string[]) => number, canSave: () => boolean, saveSelection: () => boolean}} The block's section and its operations.
  */
 export function similarityBlock(page) {
   const project = (page.ctx && page.ctx.project) || {};
@@ -233,7 +229,6 @@ export function similarityBlock(page) {
     painted: null, // the points with the color of each dot, kept while nothing they depend on changes
     legend: el('div', { class: 'map-legend-host' }),
     sel: null, // the images picked on the map (#1406): {ids, polygon, scope}; not saved, gone with Esc
-    selHost: el('div', { class: 'sim-selhost' }),
     selShown: null, // the selection the bar was built for
     list: null, // the lists of the clusters and of the drawn groups (map_groups.js), drawn with the map
     drawn: [], // the groups drawn on the map (#1290)
@@ -244,7 +239,7 @@ export function similarityBlock(page) {
     loadFn: () => load(block), hasMapFn: () => hasMap(block), mapPointsFn: () => mapPoints(block),
   });
   mountBlock(block);
-  return { node: block.node, load: block.loadFn, ready: block.hasMapFn, points: block.mapPointsFn, compute: (button, wanted) => start(block, button, wanted), refresh: () => showMap(block), busy: () => isActiveJob(block.state) || isActiveJob(block.cluster), status: () => statusText(block.state) || clusterStatusText(block.cluster), drawing: () => block.drawTool.active(), cancelDraw: () => block.drawTool.cancel(), selected: () => !!liveSelection(block), clearSelection: () => clearSelection(block), selectIds: (ids) => selectIds(block, ids) };
+  return { node: block.node, load: block.loadFn, ready: block.hasMapFn, points: block.mapPointsFn, compute: (button, wanted) => start(block, button, wanted), refresh: () => showMap(block), busy: () => isActiveJob(block.state) || isActiveJob(block.cluster), status: () => statusText(block.state) || clusterStatusText(block.cluster), drawing: () => block.drawTool.active(), cancelDraw: () => block.drawTool.cancel(), selected: () => !!liveSelection(block), clearSelection: () => clearSelection(block), selectIds: (ids) => selectIds(block, ids), canSave: () => !!liveSelection(block)?.polygon, saveSelection: () => saveSelection(block) };
 }
 
 /**
@@ -833,7 +828,7 @@ function draw(block) {
     else if (block.state.outdated && !resumable) body.push(el('p', { class: 'sim-note' }, icon('info'), t('sim.outdated')));
     if (resumable) body.push(el('p', { class: 'sim-note sim-resume-note', id: 'sim-resume-note' }, icon('info'), el('span', { class: 'ts-why' }, statusText(block.state)), resumeButton(block)));   // a recomputation cut short (#3437)
     if (foError(block)) body.push(foNote(block));
-    body.push(el('div', { class: 'sim-stage' }, el('div', { class: 'sim-mapcol' }, block.picker.node, block.zoom.node, block.drawTool.bar, block.selHost), foldList({ list: block.list, title: t('sim.lists'), open: !!block.foldOpen, onToggle: (open) => { block.foldOpen = open; } }), block.summary.node));
+    body.push(el('div', { class: 'sim-stage' }, el('div', { class: 'sim-mapcol' }, block.picker.node, block.zoom.node, block.drawTool.bar), foldList({ list: block.list, title: t('sim.lists'), open: !!block.foldOpen, onToggle: (open) => { block.foldOpen = open; } }), block.summary.node));
   } else body.push(emptyPanel(block, status));
   fill(block.node, ...body, active || regrouping ? el('p', { class: 'sr-only', id: 'sim-regroup-reason' }, t('sim.regroup.wait')) : null);
 }
