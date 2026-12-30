@@ -101,6 +101,7 @@ def delete_for_good(
         ApiError: 400 ``confirm_required``; 404 ``trash_copy_not_found``; 409 ``project_file_in_use`` (another
             program keeps a file open: the copy stays in the trash).
     """
+    project_trash.find_copy(state.store, copy_id)  # 404 before 400: an unknown copy needs no confirmation
     if not (body and body.confirm):
         raise ApiError(400, "confirm_required", "Confirm that the project is deleted for good.")
     return {"deleted": _delete_copy(state, copy_id)}

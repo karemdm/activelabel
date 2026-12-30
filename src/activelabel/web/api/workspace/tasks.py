@@ -531,7 +531,9 @@ def task_delete_impact(project_id: int, task_id: int, state: AppState = STATE) -
 
 
 @router.delete("/projects/{project_id}/tasks/{task_id}")
-def delete_task(project_id: int, task_id: int, body: DeleteTask, state: AppState = STATE) -> dict[str, int]:
+def delete_task(
+    project_id: int, task_id: int, body: DeleteTask | None = None, state: AppState = STATE
+) -> dict[str, int]:
     """Delete a task and its images (files, thumbnails, annotations). Needs ``confirm: true``.
 
     Refused with 409 ``task_used_by_versions`` while a dataset version holds images of the task (the
@@ -543,8 +545,9 @@ def delete_task(project_id: int, task_id: int, body: DeleteTask, state: AppState
     Args:
         project_id: Id of the project.
         task_id: Id of the task.
-        body: The confirmation, ``delete_versions`` to delete the versions that use the task and
-            ``delete_video`` to delete its source video too (when no other task uses it).
+        body: The confirmation (without it, 400 ``confirm_required``), ``delete_versions`` to delete the
+            versions that use the task and ``delete_video`` to delete its source video too (when no other
+            task uses it).
         state: The shared state of the application.
 
     Returns:
@@ -552,7 +555,7 @@ def delete_task(project_id: int, task_id: int, body: DeleteTask, state: AppState
     """
     store = _store(state, project_id)
     _find(store, task_id)  # 404 before 400: an unknown task needs no confirmation
-    if not body.confirm:
+    if body is None or not body.confirm:
         raise ApiError(
             400,
             "confirm_required",

@@ -97,7 +97,7 @@ class ClassMerge(Body):
 class DeleteProject(Body):
     """Body of DELETE /projects/{id}: the project name, typed again."""
 
-    confirm_name: str
+    confirm_name: str = ""
 
 
 # -- projects -----------------------------------------------------------------
@@ -603,7 +603,9 @@ def project_busy(project_id: int, state: AppState = STATE) -> dict[str, Any]:
 
 
 @router.delete("/projects/{project_id}")
-def delete_project(project_id: int, body: DeleteProject, state: AppState = STATE) -> dict[str, Any]:
+def delete_project(
+    project_id: int, body: DeleteProject | None = None, state: AppState = STATE
+) -> dict[str, Any]:
     """Move a project to the trash, whole, and drop the zips of its exports. The name must be typed again.
 
     Nothing is removed from disk or from FiftyOne: ``POST /api/trash/{trash}/restore`` puts the project back
@@ -618,11 +620,14 @@ def delete_project(project_id: int, body: DeleteProject, state: AppState = STATE
         ``{deleted: project_id, trash}``: ``trash`` names the copy in the trash (for Undo).
 
     Raises:
-        ApiError: 400 ``name_mismatch``; 404 ``project_not_found``, also when another request deleted the
-            project meanwhile (a double click, two tabs: #989); 409 ``busy``;
+        ApiError: 404 ``project_not_found`` first, also when another request deleted the project meanwhile
+            (a double click, two tabs: #989); 400 ``confirm_required`` without the name (also without a
+            body); 400 ``name_mismatch``; 409 ``busy``;
             409 ``project_file_in_use`` (another program keeps a file open: nothing moved).
     """
-    project = state.project(project_id)
+    project = state.project(project_id)  # 404 before 400: an unknown project needs no confirmation
+    if body is None or not body.confirm_name.strip():
+        raise ApiError(400, "confirm_required", "Type the name of the project to confirm its deletion.")
     if body.confirm_name.strip() != project.name:
         raise ApiError(400, "name_mismatch", "The name does not match; nothing was deleted.")
     project_dir = state.store.dir(project_id)

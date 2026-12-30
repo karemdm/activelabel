@@ -10,6 +10,7 @@ import pytest
 from api_client import make_client, make_projects, upload
 from races import PausesHere, start, start_blocked
 from sample_images import make_image
+from training_api_cases import training_project
 
 from activelabel.core.storage import read_json, write_json
 from activelabel.fiftyone_bridge.names import record_name
@@ -21,6 +22,7 @@ from activelabel.labels.model import (
 )
 from activelabel.labels.tasks import Task
 from activelabel.training.models.store import ModelStore
+from activelabel.web.api.model import weights_cache as weights_cache_api
 from activelabel.web.api.workspace import history
 from activelabel.web.api.workspace import projects as projects_api
 from activelabel.web.core import project_overview
@@ -801,3 +803,63 @@ def test_merge_keeps_every_object_and_refuses_bad_requests(tmp_path):
     assert same.status_code == 400 and same.json()["code"] == "class_merge_same"
     unknown = client.post("/api/projects/1/classes/merge", json={"source": "bird", "target": "cat"})
     assert unknown.status_code == 404 and unknown.json()["code"] == "class_not_found"
+
+
+DELETES = (
+    "/api/projects/1/datasets/9",
+    "/api/projects/1/models/9",
+    "/api/projects/1/runs/9",
+    "/api/projects/1/tasks/9",
+    "/api/projects/999",
+    "/api/trash/zz",
+)
+
+
+@pytest.mark.parametrize("path", DELETES)
+def test_deleting_something_that_does_not_exist_is_a_404_with_or_without_a_body(tmp_path, path):
+    """#3864: the 404 comes before the confirmation on every delete, whatever the body."""
+    client, _ = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "Cats", "task": "detection", "classes": ["a"]})
+    confirmed = {"confirm_name": "Cats"} if path == "/api/projects/999" else {"confirm": True}
+    for body in (None, {}, confirmed):
+        answer = client.request("DELETE", path, json=body)
+        assert answer.status_code == 404, (path, body, answer.text)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/projects/1/datasets/1",
+        "/api/projects/1/models/1",
+        "/api/projects/1/runs/1",
+        "/api/projects/1/tasks/1",
+        "/api/projects/1",
+        "/api/trash",
+        "/api/training/weights-cache",
+    ],
+)
+def test_deleting_without_the_confirmation_is_a_400_confirm_required_on_every_route(tmp_path, path):
+    """#3864: a missing or empty body is ``confirm_required`` on every delete, never a 422."""
+    client, state = training_project(tmp_path)
+    client.app.include_router(weights_cache_api.router)
+    client.post("/api/projects/1/runs", json={"dataset": 1, "model": "fasterrcnn_resnet50_fpn"})
+    card = ModelStore(state.store.dir(1)).path(1)
+    card.mkdir(parents=True)
+    write_json(card / "model.json", {"number": 1, "model": "yolov8n", "task_kind": "detection"})
+    for body in (None, {}):
+        answer = client.request("DELETE", path, json=body)
+        assert (answer.status_code, answer.json()["code"]) == (400, "confirm_required"), (path, body)
+    assert (
+        client.request("DELETE", "/api/projects/1", json={"confirm_name": "Q"}).json()["code"]
+        == "name_mismatch"
+    )
+
+
+def test_a_copy_of_the_trash_needs_the_confirmation_too(tmp_path):
+    """#3864: ``DELETE /trash/{id}`` of a real copy is ``confirm_required`` without a body."""
+    client, _ = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "Cats", "task": "detection", "classes": ["a"]})
+    copy = client.request("DELETE", "/api/projects/1", json={"confirm_name": "Cats"}).json()["trash"]
+    for body in (None, {}):
+        answer = client.request("DELETE", f"/api/trash/{copy}", json=body)
+        assert (answer.status_code, answer.json()["code"]) == (400, "confirm_required")

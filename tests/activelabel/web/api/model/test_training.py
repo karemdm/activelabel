@@ -575,7 +575,7 @@ def test_training_and_model_errors_have_codes(tmp_path) -> None:
     assert _code(client.post(runs, json=bad_device), 400) == "device_invalid"
     assert _code(client.post(runs, json={"dataset": 7, "model": "x"}), 404) == "dataset_not_found"
     assert _code(client.get(f"{runs}/9"), 404) == "run_not_found"
-    assert _code(client.request("DELETE", f"{runs}/9"), 400) == "confirm_required"
+    assert _code(client.request("DELETE", f"{runs}/9"), 404) == "run_not_found"  # 404 before 400 (#3864)
     models = "/api/projects/1/models"
     assert _code(client.get(f"{models}/9"), 404) == "model_not_found"
     assert _code(client.post(models, json={"run": 9}), 404) == "run_not_found"
