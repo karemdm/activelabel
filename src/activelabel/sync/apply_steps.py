@@ -329,7 +329,8 @@ def send(
     """
     created: dict[str, str] = {}
     if push_ids or ids_of(run.final_action, ADD) or run.plan.get("tasks_create"):
-        created = run.remote.ensure_classes(run.settings, rid, [*run.project.classes, *unknown]) or {}
+        classes = [*run.project.classes, *unknown]
+        created = run.remote.ensure_classes(run.settings, rid, classes, run.project) or {}
     before = len(tmap)
     try:
         sent = create_tasks(run, rid, items, tmap, progress)

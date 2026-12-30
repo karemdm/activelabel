@@ -233,9 +233,10 @@ class CvatRemote(CvatMedia, CvatUpload):
         return self._info(api, api.get(f"/api/projects/{remote_id}"))
 
     def create(self, settings: ToolSettings, project: Project) -> RemoteInfo:
-        """Create the project with the classes of the ActiveLabel project (labels of type "any").
+        """Create the project with the classes of the ActiveLabel project (see :func:`label_payload`).
 
-        Each label has the attributes of the project that apply to its class (:func:`attribute_spec`).
+        A class is a label of type ``any``, or a skeleton of the points in a keypoints project. Each label
+        has the attributes of the project that apply to its class (:func:`attribute_spec`).
 
         Args:
             settings: Address and login of the CVAT server.
@@ -248,7 +249,7 @@ class CvatRemote(CvatMedia, CvatUpload):
         specs = project.attribute_specs()
         body = {
             "name": f"ActiveLabel {project.id} - {project.name}",
-            "labels": [label_payload(c, specs) for c in project.classes],
+            "labels": [label_payload(c, specs, self._pose(project)) for c in project.classes],
         }
         return self._info(api, api.request("POST", "/api/projects", json=body))
 
@@ -264,20 +265,23 @@ class CvatRemote(CvatMedia, CvatUpload):
         """
         return {str(i): n for n, i in self._labels(self._api(settings), remote_id).items()}
 
-    def ensure_classes(self, settings: ToolSettings, remote_id: str, classes: list[str]) -> dict[str, str]:
+    def ensure_classes(
+        self, settings: ToolSettings, remote_id: str, classes: list[str], project: Project | None = None
+    ) -> dict[str, str]:
         """Add the labels the project does not have yet (existing ones are not touched).
 
         Args:
             settings: Address and login of the CVAT server.
             remote_id: The CVAT project id.
             classes: The class names the project must have.
+            project: The ActiveLabel project: in a keypoints project the labels are skeletons of its points.
 
         Returns:
             ``{name: label id}`` of the labels added now.
         """
         api = self._api(settings)
         before = set(self._labels(api, remote_id).values())
-        ids = self._ensure(api, remote_id, classes)
+        ids = self._ensure(api, remote_id, classes, project)
         return {name: str(lid) for name, lid in ids.items() if lid not in before}
 
     def drop_classes(self, settings: ToolSettings, remote_id: str, created: dict[str, str]) -> None:
@@ -439,7 +443,7 @@ class CvatRemote(CvatMedia, CvatUpload):
             tid, frame = split_key(key)
             by_task.setdefault(tid, {})[frame] = labels
         wanted = [lb.label for per in by_task.values() for labels in per.values() for lb in labels]
-        ids = self._ensure(api, remote_id, wanted)
+        ids = self._ensure(api, remote_id, wanted, project)
         every = [lb for per in by_task.values() for labels in per.values() for lb in labels]
         attrs = self._attribute_map(api, remote_id, ids, project.attribute_specs(), wanted)
         pose = project.task is Task.KEYPOINTS

@@ -66,6 +66,8 @@ SPEC_FIELDS = {"id", "name", "mutable", "input_type", "default_value", "values"}
 INPUT_TYPES = {"text", "number", "checkbox", "select", "radio"}
 POINT_COUNT = {"rectangle": 4, "ellipse": 4, "cuboid": 16}
 POINT_MIN = {"polygon": 6, "polyline": 4, "points": 2, "mask": 5}
+LABEL_FIELDS = {"id", "name", "color", "type", "attributes", "sublabels", "svg", "has_parent"}
+SUBLABEL_FIELDS = {"id", "name", "color", "type", "attributes", "has_parent"}  # no svg, no sublabels
 
 
 class BadRequest(Exception):
@@ -144,6 +146,45 @@ def unknown_fields(raw: dict[str, Any], allowed: set[str], what: str) -> None:
     extra = sorted(set(raw) - allowed)
     if extra:
         raise BadRequest(f"{what}: unknown field(s) {extra}")
+
+
+def stored_svg(svg: Any, sublabels: list[dict[str, Any]]) -> str:
+    """The drawing of a skeleton label as CVAT stores it: each ``data-label-name`` becomes the sublabel id.
+
+    Args:
+        svg: the ``svg`` sent (None or "" for none).
+        sublabels: the sublabels just created (``id``, ``name``).
+
+    Returns:
+        The stored ``svg``.
+
+    Raises:
+        BadRequest: ``svg`` is not a text.
+    """
+    if not isinstance(svg, str | None):
+        raise BadRequest("label: svg must be a string")
+    out = svg or ""
+    for sub in sublabels:
+        out = out.replace(f'data-label-name="{sub["name"]}"', f'data-label-id="{sub["id"]}"')
+    return out
+
+
+def drop_label(labels: dict[int, dict[str, Any]], lid: int) -> Response:
+    """``DELETE /api/labels/{id}``: the label goes, with the sublabels of a skeleton.
+
+    Args:
+        labels: every label of the server by id (changed here).
+        lid: the label to delete.
+
+    Returns:
+        204, or 404 for an unknown label.
+    """
+    label = labels.pop(lid, None)
+    if label is None:
+        return Response(404, {"detail": "Not found."})
+    for sub in label.get("sublabels") or []:
+        labels.pop(sub["id"], None)
+    return Response(204)
 
 
 def _check_points(kind: str, points: Any, what: str) -> list[float]:

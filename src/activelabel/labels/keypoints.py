@@ -16,6 +16,8 @@ Indexes are 0-based everywhere here and in ``project.json``; the COCO ``skeleton
 
 from __future__ import annotations
 
+import html
+import math
 import re
 from typing import Any
 
@@ -407,6 +409,58 @@ def _tags(svg: str) -> list[dict[str, str]]:
     return [{"tag": tag, **dict(_ATTRIBUTE.findall(attrs))} for tag, attrs in _TAG.findall(svg)]
 
 
+def _node_label(tag: dict[str, str], by_id: dict[str, str]) -> str:
+    """The point name of a circle of a CVAT skeleton drawing.
+
+    The drawing sent names each point (``data-label-name``); CVAT stores it with the sublabel id instead
+    (``data-label-id``).
+
+    Args:
+        tag: a ``circle`` element as :func:`_tags` gives it.
+        by_id: the name of each sublabel by its id (as text).
+
+    Returns:
+        The point name, or ``""`` when the circle names none.
+    """
+    if "data-label-name" in tag:
+        return html.unescape(tag["data-label-name"]).strip()
+    return by_id.get(tag.get("data-label-id", ""), "")
+
+
+def cvat_skeleton_svg(names: list[str], edges: list[list[int]]) -> str:
+    """The drawing of a CVAT skeleton label: one circle per point and one line per edge (#4002).
+
+    It is what :func:`cvat_schema` reads back: the points sit on a circle of a 100 x 100 canvas, each named
+    by ``data-label-name`` (CVAT swaps it for the id of the sublabel it creates), and the lines join the
+    ``data-node-id`` of their two points.
+
+    Args:
+        names: the point names, in order.
+        edges: ``[a, b]`` 0-based point indexes joined by a line.
+
+    Returns:
+        The ``svg`` text of the label (elements without a root).
+    """
+    spots = [
+        (50 + 40 * math.sin(2 * math.pi * k / len(names)), 50 - 40 * math.cos(2 * math.pi * k / len(names)))
+        for k in range(len(names))
+    ]
+    lines = [
+        f'<line x1="{spots[a][0]:.1f}" y1="{spots[a][1]:.1f}" x2="{spots[b][0]:.1f}" y2="{spots[b][1]:.1f}" '
+        f'stroke="black" stroke-width="0.5" data-type="edge" data-node-from="{a + 1}" data-node-to="{b + 1}">'
+        "</line>"
+        for a, b in edges
+        if 0 <= a < len(names) and 0 <= b < len(names) and a != b
+    ]
+    circles = [
+        f'<circle r="1.5" cx="{x:.1f}" cy="{y:.1f}" stroke="black" fill="#b3b3b3" stroke-width="0.1" '
+        f'data-type="element node" data-element-id="{k + 1}" data-node-id="{k + 1}" '
+        f'data-label-name="{html.escape(name, quote=True)}"></circle>'
+        for k, (name, (x, y)) in enumerate(zip(names, spots, strict=True))
+    ]
+    return "".join(lines + circles)
+
+
 def cvat_schema(rows: list[dict[str, Any]]) -> tuple[list[str], list[list[int]]]:
     """Point names and skeleton lines from the labels of a CVAT project.
 
@@ -428,11 +482,8 @@ def cvat_schema(rows: list[dict[str, Any]]) -> tuple[list[str], list[list[int]]]
         names = [str(r["name"]).strip() for r in parts]
         index = {name: i for i, name in enumerate(names)}
         tags = _tags(str(skeleton.get("svg") or ""))
-        node_name = {
-            t["data-node-id"]: t["data-label-name"]
-            for t in tags
-            if t["tag"] == "circle" and "data-node-id" in t and "data-label-name" in t
-        }
+        by_id = {str(r["id"]): str(r["name"]).strip() for r in parts}
+        node_name = {t["data-node-id"]: _node_label(t, by_id) for t in tags if t["tag"] == "circle"}
         edges: list[list[int]] = []
         for t in tags:
             if t["tag"] != "line":

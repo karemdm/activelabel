@@ -310,13 +310,16 @@ class RemoteProject(Protocol):
         """
         ...
 
-    def ensure_classes(self, settings: ToolSettings, remote_id: str, classes: list[str]) -> dict[str, str]:
+    def ensure_classes(
+        self, settings: ToolSettings, remote_id: str, classes: list[str], project: Project | None = None
+    ) -> dict[str, str]:
         """Make sure the remote project knows these classes (adds the missing ones).
 
         Args:
             settings: Connection settings of the tool (server address and credentials).
             remote_id: Id of the remote project.
             classes: Names of the classes the remote project must know.
+            project: The ActiveLabel project (its task type and keypoint schema shape the new classes).
 
         Returns:
             ``{name: class id}`` of the classes added now (empty when none was missing).
