@@ -26,6 +26,7 @@ export async function askConflict(a, id, reload) {
     const named = a.project.task === 'classification';   // one class per image: the names tell what differs, not two counts of 1
     const classesOf = (/** @type {{labels: {label: string}[]}} */ side) => (named ? side.labels.map((l) => l.label) : null);
     const only = named ? null : { saved: listText(onlyIn(saved.labels, mine.labels)), mine: listText(onlyIn(mine.labels, saved.labels)) };
+    if (a.notice) a.notice.hidden = true;   // the question is the one message; the notice says the same (#3765)
     const choice = await conflictDialog({ name: item ? item.name : id, saved: saved.labels.length, mine: mine.labels.length, savedClasses: classesOf(saved), mineClasses: classesOf(mine), only });
     if (choice === 'mine') await a.session.keepMine();
     else if (choice === 'both') await a.session.keepMine(joined(saved.labels, mine.labels));
