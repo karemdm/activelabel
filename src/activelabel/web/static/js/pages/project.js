@@ -25,7 +25,7 @@ import { api } from '../shell/api.js';
 import { crumbsFor, setCrumbs } from '../shell/crumbs.js';
 import { dirtyDialogOpen } from '../shell/dialogs.js';
 import { add, el, fill, icon } from '../shell/dom.js';
-import { explained } from '../shell/explained.js';
+import { explained, fullName } from '../shell/explained.js';
 import { num, t } from '../shell/i18n.js';
 import { toastError } from '../shell/toast.js';
 import { emptyState, problemRow } from '../shell/widgets.js';
@@ -85,8 +85,8 @@ export function diffView(projectId, diff) {
         ? el('div', null,
             el('h4', null, t('annotate.diff_examples')),
             el('ul', { class: 'plain diff-examples' }, ...examples.map((x, i) => el('li', null,
-              el('button', { type: 'button', class: 'example-btn', translate: 'no', title: x.name, onclick: () => openLightbox(projectId, items, i) },
-                el('span', { class: 'example-name' }, x.name),
+              el('button', { type: 'button', class: 'example-btn tip-row', translate: 'no', onclick: () => openLightbox(projectId, items, i) },
+                fullName(el('span', { class: 'example-name' }, x.name), x.name, null),
                 el('span', { class: 'example-counts' },
                   tagChip(x),
                   explained(el('span', { class: 'add' }, sign(x.added || 0, '+')), t('annotate.diff_added'), false),

@@ -11,6 +11,7 @@ import { groupColour } from '../map/map_canvas.js';
 import { partName } from '../common/names.js';
 import { classColour } from '../common/class_colors.js';
 import { el, fill, icon } from '../../shell/dom.js';
+import { fullName } from '../../shell/explained.js';
 import { num, t, tn } from '../../shell/i18n.js';
 import { onLanguage } from '../../shell/language.js';
 import { can } from '../../shell/capabilities.js';
@@ -126,10 +127,10 @@ export function toggled(f, group, value, on) {
  */
 function option(o) {
   const input = el('input', { type: o.type, name: o.name, id: o.id, checked: o.checked, onchange: (e) => o.onchange(e.target.checked) });
-  return el('label', { class: `gf-opt${o.count === 0 && !o.checked ? ' is-zero' : ''}`, for: o.id },
+  return el('label', { class: `gf-opt tip-row${o.count === 0 && !o.checked ? ' is-zero' : ''}`, for: o.id },
     input,
     o.dot || (o.colour ? el('span', { class: `gf-dot ${o.chip || ''}`.trim(), style: `background:${o.colour}`, 'aria-hidden': 'true' }) : null),
-    el('span', { class: 'gf-label', title: o.label, translate: o.user ? 'no' : null }, o.label),
+    fullName(el('span', { class: 'gf-label', translate: o.user ? 'no' : null }, o.label), o.label, null),
     o.count != null ? el('span', { class: 'gf-count' }, num(o.count)) : null);
 }
 

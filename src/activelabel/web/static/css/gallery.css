@@ -88,7 +88,7 @@
 .gt-box .bars { max-width: 1120px; }
 .bars { list-style: none; padding: 0; margin: var(--space-2) 0; display: grid; gap: 0.4rem; max-width: 44rem; }   /* the number stays near its name on a wide screen (#2080) */
 .bars li { display: grid; grid-template-columns: minmax(70px, 160px) 1fr 4rem; gap: 0.6rem; align-items: center; }
-.bar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar-label { overflow-wrap: anywhere; }   /* a long name wraps: a list of bars has no stop of the keyboard to show it whole (#3856) */
 .bar-track { background: var(--bg-sunken); border-radius: 4px; height: 14px; overflow: hidden; border: 1px solid var(--border-default); }
 .bar-fill { display: block; height: 100%; background: var(--accent); }
 .bar-value { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }

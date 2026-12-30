@@ -5,7 +5,7 @@ import { breakableName, issueName, issueTag } from '../common/names.js';
 import { exclusionReason } from './exclusion_reason.js';
 import { api } from '../../shell/api.js';
 import { el, fill, icon } from '../../shell/dom.js';
-import { explained } from '../../shell/explained.js';
+import { explained, fullName } from '../../shell/explained.js';
 import { nf2, nf4, nfExact, num, parseNumber, t, tn, tr } from '../../shell/i18n.js';
 import { onLanguage } from '../../shell/language.js';
 import { pager } from '../../shell/pager.js';
@@ -303,7 +303,7 @@ function infoLine(img, project) {
       const { color, dashed } = classColour(project, c);
       return el('span', { class: `gf-dot${dashed ? ' is-repeat' : ''}`, style: `background:${color}`, title: c, translate: 'no' });
     }),
-    project.single && names.length ? el('span', { class: 'thumb-class', translate: 'no' }, names.length > 1 ? `${names[0]} +${num(names.length - 1)}` : names[0]) : null,
+    project.single && names.length ? fullName(el('span', { class: 'thumb-class', translate: 'no' }, names.length > 1 ? `${names[0]} +${num(names.length - 1)}` : names[0]), names.join(', '), null) : null,
     rest.length ? el('span', { class: 'thumb-more', title: rest.join(', '), translate: 'no' }, t('gal.more_classes', { n: num(rest.length) })) : null,   // an image with 160 boxes keeps one line (#1957)
     img.labels && !project.single ? el('span', { class: 'thumb-count' }, tn(project.values ? 'gal.values_n' : 'gal.labels_n', img.labels, { n: num(img.labels) })) : null,
     img.suggestions ? el('span', { class: 'thumb-count is-suggested' }, tn('gal.suggestions_n', img.suggestions, { n: num(img.suggestions) })) : null,   // waiting for review, apart (#1806)
@@ -540,14 +540,14 @@ function card(grid, img, index) {
         }))
     : null;
   const info = cardState(grid, img);
-  const li = el('li', { class: `thumb${grid.selected.has(img.id) ? ' is-selected' : ''}`, 'data-id': img.id },
+  const li = el('li', { class: `thumb tip-row${grid.selected.has(img.id) ? ' is-selected' : ''}`, 'data-id': img.id },
     el('button', { type: 'button', class: 'thumb-btn', title: img.name, onclick: () => grid.onOpen && grid.onOpen(grid.items, index, openingAt(grid)) },
       el('img', { src: `/api/projects/${grid.projectId}/images/${img.id}/thumb`, alt: '', loading: 'lazy', width: '160', height: '160' }),
       grid.classes ? findingIcon(img.issues) : null,
       info && info.badge),   // the state sits on the image, the same on every page that lists images (#2268, #2636)
     box,
     el('div', { class: 'thumb-meta' },
-      el('span', { class: 'thumb-name', title: img.name }, ...breakableName(img.name)),
+      fullName(el('span', { class: 'thumb-name' }, ...breakableName(img.name)), img.name, null),   // the image button has the stop: its tip shows the names cut short
       info && info.spoken,
       valueLine(grid.projectId, img, grid.targets && grid.targets(), grid.onValue),
       tagsOf(grid, img),
@@ -562,7 +562,7 @@ function card(grid, img, index) {
         ? explained(el('span', { class: 'thumb-uniq' }, t('ts.card', { label: img.zero_shot.label, confidence: `${num(Math.round(img.zero_shot.confidence * 100))}%` })), t('ts.card_help'), false)
         : null,
       img.duplicate_of_name
-        ? el('span', { class: 'thumb-dup', title: img.duplicate_of_name }, t('cur.duplicate_of', { name: img.duplicate_of_name }))
+        ? fullName(el('span', { class: 'thumb-dup' }, t('cur.duplicate_of', { name: img.duplicate_of_name })), t('cur.duplicate_of', { name: img.duplicate_of_name }), null)
         : null));
   return li;
 }
@@ -590,7 +590,7 @@ function userTags(img) {
   const tags = img.tags || [];
   if (!tags.length) return null;
   return el('span', { class: 'thumb-tags', 'aria-label': t('lightbox.tags') },
-    ...tags.slice(0, USER_TAGS_SHOWN).map((tag) => el('span', { class: 'tag tag-user', translate: 'no', title: tag }, tag)),
+    ...tags.slice(0, USER_TAGS_SHOWN).map((tag) => fullName(el('span', { class: 'tag tag-user', translate: 'no' }, tag), tag, null)),
     tags.length > USER_TAGS_SHOWN ? explained(el('span', { class: 'tag tag-user' }, `+${num(tags.length - USER_TAGS_SHOWN)}`), tags.join(', '), false) : null);
 }
 /**

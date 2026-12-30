@@ -22,7 +22,7 @@ const MANY_PARTS = 4;
 export function barList(rows, max = Math.max(1, ...rows.map((r) => r.value))) {
   return el('ul', { class: 'bars' }, ...rows.map((r) =>
     el('li', null,
-      el('span', { class: 'bar-label', title: r.title || r.label, translate: r.user ? 'no' : null }, r.label),
+      el('span', { class: 'bar-label', title: r.title || null, translate: r.user ? 'no' : null }, r.label),
       el('span', { class: 'bar-track' }, el('span', { class: 'bar-fill', style: `width:${Math.round((r.value / max) * 100)}%${r.colour ? `;background:${r.colour}` : ''}` })),
       el('span', { class: 'bar-value' }, r.text != null ? r.text : num(r.value)))));
 }
@@ -140,7 +140,7 @@ export function partBalance(items, per, names) {
     el('div', { class: 'dist-balance-head' }, el('span', null, el('span', { class: 'sr-only' }, t('dist.class'))),
       ...items.map((x) => el('span', null, el('span', { class: `ds-dot ds-${x.cls}`, 'aria-hidden': 'true' }), x.label))),
     ...names.map((c, k) => el('div', { class: 'dist-balance-row' },
-      el('span', { class: 'bar-label', title: c, translate: 'no' }, c),
+      el('span', { class: 'bar-label', translate: 'no' }, c),
       ...items.map((x, i) => explained(el('span', { class: 'dist-balance-cell' },
         el('span', { class: 'bar-track' }, el('span', { class: `bar-fill ds-${x.cls}`, style: `width:${counts[k][i] > 0 ? Math.max(3, Math.round((shares[k][i] / max) * 100)) : 0}%` })),
         el('span', { class: 'bar-value' }, `${shown(k, i)}%`)), t('dist.share_title', { class: c, part: x.label, pct: shown(k, i) }))))));
