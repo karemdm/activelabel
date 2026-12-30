@@ -1,11 +1,15 @@
 """Renaming a class reaches the files that keep class names besides the ground truth."""
 
+from api_client import make_client
+
 from activelabel.core.storage import write_json
+from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
+from activelabel.labels.tasks import Task
 from activelabel.preannotate.run import PreannotationStore
 from activelabel.training.models.store import ModelStore
 from activelabel.training.runs.config import RunConfig
 from activelabel.training.runs.store import RunStore
-from activelabel.workspace.renames import case_renames, rename_classes
+from activelabel.workspace.renames import case_renames, rename_classes, rename_project_classes
 
 
 def _model(project_dir, number, card):
@@ -63,3 +67,26 @@ def test_runs_and_preannotation_runs_follow_the_new_name(tmp_path):
     assert counts == {"models": 0, "runs": 1, "preannotations": 1}
     assert runs.get(number)["classes"] == ["felino", "cão"] and not runs.get(other).get("classes")
     assert pre.get(chosen)["classes"] == ["felino"] and pre.get(everything)["classes"] is None
+
+
+def test_renaming_the_classes_of_a_project_rewrites_labels_list_colors_and_backs_up(tmp_path):
+    client, state = make_client(tmp_path)
+    made = client.post("/api/projects", json={"name": "P", "task": "detection", "classes": ["gato", "cão"]})
+    assert made.status_code == 200, made.text
+    state.store.update(1, class_colors={"gato": "#ff0000"})
+    folder = state.store.dir(1)
+    images = {"a": [Label("gato", bbox=[0, 0, 1, 1]), Label("cão", bbox=[0, 0, 1, 1])]}
+    save_annotations(folder, AnnotationSet(Task.DETECTION, ["gato", "cão"], images, {}))
+    backup = rename_project_classes(state.store, 1, [{"from": "gato", "to": "felino"}])
+    assert backup
+    found = load_annotations(folder)
+    assert [lb.label for lb in found.images["a"]] == ["felino", "cão"] and found.classes == ["felino", "cão"]
+    project = state.store.get(1)
+    assert project.classes == ["felino", "cão"] and project.class_colors == {"felino": "#ff0000"}
+
+
+def test_renaming_the_classes_of_a_project_without_ground_truth_makes_no_backup(tmp_path):
+    client, state = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "P", "task": "detection", "classes": ["gato"]})
+    assert rename_project_classes(state.store, 1, [{"from": "gato", "to": "felino"}]) == ""
+    assert state.store.get(1).classes == ["felino"]

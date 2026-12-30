@@ -1,16 +1,17 @@
+import numpy as np
 import pytest
 
 from activelabel.core.errors import CodedError
-from activelabel.images import curation_record, query
+from activelabel.images import curation_record, filters, query
+from activelabel.images import similarity_index as similarity
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.labels.model import AnnotationSet, Label
 from activelabel.labels.tasks import Task
 
 
 def _record(name: str, **fields) -> ImageRecord:
-    return ImageRecord(
-        id=name, name=name, file=f"{name}.jpg", width=1, height=1, size_bytes=1, added="", **fields
-    )
+    fields.setdefault("added", "")
+    return ImageRecord(id=name, name=name, file=f"{name}.jpg", width=1, height=1, size_bytes=1, **fields)
 
 
 def test_flagged_keeps_a_status_a_flag_and_the_order_of_the_ids():
@@ -85,3 +86,55 @@ def test_the_kept_filter_lists_the_images_kept_with_a_problem(tmp_path):
     ]
     assert [r.id for r in query.flagged(records, "all", query.KEPT, "", reviewed)] == ["kept"]
     assert [r.id for r in query.flagged(records, "all", "any", "", reviewed)] == ["other"]
+
+
+def _facts(objects: int) -> filters.Facts:
+    return filters.Facts(objects)
+
+
+def test_sort_records_orders_by_name_date_objects_and_uniqueness():
+    one, two, three = _record("b", added="2"), _record("A", added="1"), _record("c", added="3")
+    records = [one, two, three]
+    scores = {"b": 0.2, "A": 0.9}
+    facts = {"b": _facts(1), "A": _facts(0), "c": _facts(5)}
+    assert [r.id for r in query.sort_records(records, "name", scores, facts)] == ["A", "b", "c"]
+    assert [r.id for r in query.sort_records(records, "added", scores, facts)] == ["A", "b", "c"]
+    assert [r.id for r in query.sort_records(records, "added_desc", scores, facts)] == ["c", "b", "A"]
+    assert [r.id for r in query.sort_records(records, "objects", scores, facts)] == ["c", "b", "A"]
+    assert [r.id for r in query.sort_records(records, "uniqueness_desc", scores, facts)] == ["A", "b", "c"]
+    assert [r.id for r in query.sort_records(records, "uniqueness_asc", scores, facts)] == ["b", "A", "c"]
+
+
+def test_similar_gives_the_image_first_and_refuses_one_off_the_map(tmp_path, monkeypatch):
+    vectors = np.array([[1.0, 0.0], [0.9, 0.1], [0.0, 1.0]])
+    saved = (["a", "b", "c"], vectors, "m")
+    monkeypatch.setattr(similarity.SimilarityStore, "load_map_vectors", lambda self: saved)
+    near = query.similar(tmp_path, "a", 1)
+    assert list(near) == ["a", "b"] and near["a"] == 0.0 and 0 < near["b"] < 0.1
+    with pytest.raises(CodedError) as off:
+        query.similar(tmp_path, "zzz", 1)
+    assert off.value.code == "image_not_on_map"
+
+
+def test_an_item_carries_the_values_ranks_tags_duplicate_and_task_of_its_image(tmp_path):
+    manifest = Manifest(tmp_path)
+    records = [_record("a", issues=["near_duplicate"]), _record("b", issues=["blurry"])]
+    manifest.add(records)
+    curation_record.save_duplicate_of(tmp_path, {"a": "b"})
+    curation_record.save_reviewed(tmp_path, {"b": ["blurry"]})
+    labels = {"a": [Label("age", value=30.0), Label("age", value=31.0, model="m1")]}
+    annotations = AnnotationSet(Task.REGRESSION, ["age"], labels, {})
+    ranks = query.Ranks(
+        {"a": 0.5},
+        {"a": {"label": "cat"}},
+        distance={"a": 0.1},
+        text_score={"a": 0.7},
+        tags={"a": ["t"]},
+    )
+    items = query.page_items(tmp_path, manifest, records, annotations, ranks, {"a": {"id": 1, "name": "T"}})
+    first, second = items
+    assert first["values"] == {"age": 30.0} and first["suggested"]["age"]["model"] == "m1"
+    assert first["revision"] and first["duplicate_of"] == "b" and first["duplicate_of_name"] == "b"
+    assert (first["uniqueness"], first["distance"], first["text_score"]) == (0.5, 0.1, 0.7)
+    assert first["tags"] == ["t"] and first["zero_shot"] == {"label": "cat"} and first["task"]["id"] == 1
+    assert second["issues"] == [] and second["kept"] == ["blurry"] and "classes" not in second
