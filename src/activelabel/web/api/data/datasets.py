@@ -372,8 +372,14 @@ def delete_dataset(
 
     Returns:
         ``{deleted: true}``.
+
+    Raises:
+        ApiError: 404 ``dataset_not_found``, before anything else; 400 ``confirm_required`` without the
+            confirmation (also without a body).
     """
     store = _store(state, project_id)
+    if not store.exists(number):  # 404 before 400: an unknown version needs no confirmation
+        raise DatasetNotFound(number)
     if not (body and body.confirm):
         raise ApiError(400, "confirm_required", "Confirm the deletion of this dataset version.")
     with state.starting(project_id):  # the check and the deletion are one step against a run being queued

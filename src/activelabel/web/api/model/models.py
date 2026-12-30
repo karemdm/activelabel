@@ -613,6 +613,7 @@ def delete_model(
         logs and confidence summaries (the labels they wrote stay until reviewed).
     """
     store = _store(state, project_id)
+    store.get(number)  # 404 before 400: an unknown model needs no confirmation
     if not (body and body.confirm):
         raise ApiError(400, "confirm_required", "Confirm the deletion of this model.")
     with state.starting(project_id):  # the check and the deletion are one step against a job being queued

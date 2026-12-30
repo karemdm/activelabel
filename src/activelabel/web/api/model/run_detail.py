@@ -227,10 +227,11 @@ def delete_run(
         ``{deleted: true}``.
     """
     store = run_store(state, project_id)
+    status = store.get(number)["status"]  # 404 before 400: an unknown run needs no confirmation
     if not (body and body.confirm):
         raise ApiError(400, "confirm_required", "Confirm the deletion of this run.")
     try:
-        if store.get(number)["status"] == QUEUED:  # also leave the queue of the runner
+        if status == QUEUED:  # also leave the queue of the runner
             state.runner.cancel(project_id, number)
         store.delete(number)
     except OSError:  # a file still in use (Windows): the run was left whole

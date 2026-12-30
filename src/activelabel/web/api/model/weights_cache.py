@@ -80,7 +80,7 @@ def set_weights_cache(body: CacheSetting, state: AppState = STATE) -> dict[str, 
 
 
 @router.delete("/training/weights-cache")
-def clear_weights_cache(body: ClearCache, state: AppState = STATE) -> dict[str, Any]:
+def clear_weights_cache(body: ClearCache | None = None, state: AppState = STATE) -> dict[str, Any]:
     """Delete the cached weights (the next job that needs a model downloads it again).
 
     Args:
@@ -95,7 +95,7 @@ def clear_weights_cache(body: ClearCache, state: AppState = STATE) -> dict[str, 
             run, pre-annotation, export or similarity map waits or runs (it may be using the cache); 409
             ``weights_cache_in_use`` when part of the cache stays on disk (warm workers are stopped first).
     """
-    if not body.confirm:
+    if not (body and body.confirm):
         raise ApiError(400, "confirm_required", "Confirm the removal of the cached weights.")
     refuse_while_environment_in_use(state)
     stop_warm_workers()  # they may hold weights of the cache open (#3862)

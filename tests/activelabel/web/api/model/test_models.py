@@ -70,9 +70,16 @@ def test_the_note_has_a_limit_and_unknown_fields_are_refused(own: tuple[TestClie
 
 
 def test_delete_needs_confirmation(env: tuple[TestClient, int]) -> None:
+    """#3864: an unknown model is a 404 first; a real one needs the confirmation, with or without a body."""
     client, pid = env
-    response = client.request("DELETE", f"/api/projects/{pid}/models/1", json={})
-    assert (response.status_code, response.json()["code"]) == (400, "confirm_required")
+    url = f"/api/projects/{pid}/models/1"
+    assert client.request("DELETE", url, json={}).status_code == 404
+    folder = ModelStore(client.app.state.activelabel.store.dir(pid)).path(1)
+    folder.mkdir(parents=True)
+    (folder / "model.json").write_text('{"number": 1, "model": "resnet18", "task_kind": "classification"}')
+    for body in (None, {}):
+        response = client.request("DELETE", url, json=body)
+        assert (response.status_code, response.json()["code"]) == (400, "confirm_required")
 
 
 def test_saving_the_weights_of_a_missing_run_is_a_404(env: tuple[TestClient, int]) -> None:
