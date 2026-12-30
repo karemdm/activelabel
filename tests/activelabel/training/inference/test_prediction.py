@@ -939,3 +939,17 @@ def test_a_canceled_run_that_predicted_an_image_keeps_the_weights_as_downloaded(
     one = type("Events", (), {"writer": type("Writer", (), {"totals": lambda self: {"images": 1}})()})()
     prediction._keep_weights_after_cancel(public, one, tmp)
     assert prediction.weights_pending(public, tmp_path) is False
+
+
+def test_a_run_records_the_device_the_model_really_ran_on():
+    class Store:
+        def __init__(self):
+            self.fields = {}
+
+        def update(self, number, **fields):
+            self.fields.update(fields)
+
+    store = Store()
+    events = prediction._PredictionEvents(store, 3, None, 2)
+    events({"event": "device", "used": "cpu"})
+    assert store.fields == {"device_used": "cpu"}

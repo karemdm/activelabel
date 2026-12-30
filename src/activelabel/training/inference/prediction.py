@@ -92,7 +92,7 @@ class _PredictionEvents:
         self._last = 0.0
 
     def __call__(self, event: dict[str, Any]) -> None:
-        """Take one event of the process (``prediction``, ``skipped`` or ``progress``).
+        """Take one event of the process (``prediction``, ``skipped``, ``device`` or ``progress``).
 
         Args:
             event: a JSON event of the process; other kinds are ignored.
@@ -108,6 +108,8 @@ class _PredictionEvents:
                 self.signals[str(event["id"])] = event["signals"]
         elif kind == "skipped":
             self.unreadable.append(str(event.get("id")))
+        elif kind == "device":  # the device the model really runs on, when it is not the one asked for
+            self._runs.update(self._number, device_used=str(event.get("used")))
         elif kind == "progress" and time.monotonic() - self._last >= PROGRESS_EVERY:
             self._last = time.monotonic()
             # the first image done also ends the download of the weights (WEIGHTS_MESSAGE)

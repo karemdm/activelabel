@@ -2820,6 +2820,7 @@
   "pre.images": "Imagens",
   "pre.threshold": "Confiança mínima",
   "pre.device_help": "Onde o modelo roda; o automático usa a GPU quando houver uma.",
+  "pre.device_ran_on": "rodou na {device}",
   "pre.scope_unlabeled": "Não anotadas",
   "pre.threshold_cls": "Abaixo dela a imagem fica sem rótulo.",
   "pre.threshold_det": "Objetos abaixo dela ficam de fora.",
