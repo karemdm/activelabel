@@ -7,12 +7,13 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { MIXED_FROM, ORDERS, coverageCells, coverageVaries, mixNote, orderControl, ordersOf, rankChoices, readOrder, rememberOrder, topCell } = await import('../../../../src/activelabel/web/static/js/cv/map/map_rank.js');
+const { MIXED_FROM, ORDERS, columnHead, coverageCells, coverageVaries, mixNote, orderControl, ordersOf, rankChoices, readOrder, rememberOrder, topCell } = await import('../../../../src/activelabel/web/static/js/cv/map/map_rank.js');
 
 setMessages({
   'sim.order_by': 'Order clusters by', 'sim.order.size': 'Size', 'sim.order.coverage': 'Lowest coverage',
   'sim.order.mixed': 'Most mixed', 'sim.mixed': 'Mixed classes.', 'sim.top_of': 'Dominant class: {name} ({share} of the classes annotated).', 'scopeact.check': 'Check labels',
   'sim.cov_none': 'no annotation', 'sim.cov_of_one': '{done} of {n} image annotated', 'sim.cov_of_other': '{done} of {n} images annotated',
+  'sim.col_top': 'Dominant class', 'sim.col_annotated': 'Annotated', 'sim.col_images': 'Images',
 }, 'en');
 
 const row = (n, count, kind = 'cluster') => ({ value: kind === 'none' ? 'none' : `cluster:${n}`, count, kind });
@@ -108,4 +109,12 @@ test('#1740: the coverage shows only while the clusters differ in it', () => {
   assert.equal(coverageVaries(STATS), true);
   assert.equal(coverageVaries(new Map([stat(0, 10, 10), stat(1, 5, 5), stat(2, 0, 0)])), false);   // all 100%; an empty one says nothing
   assert.equal(coverageVaries(new Map()), false);
+});
+
+test('#3768: the rows have a head that names the dominant class, the images annotated and the images, only for the columns shown', () => {
+  const withClass = new Map([[0, { group: 0, size: 4, labelled: 2, annotated: 0.5, bits: 0, top: { name: 'a', share: 1 } }]]);
+  const full = columnHead(withClass, true);
+  assert.equal(full.getAttribute('aria-hidden'), 'true');
+  assert.deepEqual([...full.children].map((c) => c.textContent), ['Dominant class', 'Annotated', 'Images']);
+  assert.deepEqual([...columnHead(STATS, false).children].map((c) => c.textContent), ['', '', 'Images']);
 });
