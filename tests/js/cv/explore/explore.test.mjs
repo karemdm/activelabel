@@ -334,10 +334,16 @@ test('#3651: the Map tab of a project with no map shows its empty state alone, n
   const panel = explorePanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView: view });
   const browse = panel.node.querySelector('.exp-browse');
   const show = (id) => { open = id; tabs.find((x) => x.id === id).onShow(); return !browse.hidden; };
+  const top = panel.node.querySelector('.sel-top');
   assert.equal(show('map'), false);
+  assert.equal(top.hidden, true, '#3760: no button to select images nobody sees');
   assert.equal(show('uniqueness'), true, 'the other tabs keep the grid');
+  assert.equal(top.hidden, false);
   ctx.map = { ready: true, clusters: 2 };
   assert.equal(show('map'), true);
+  assert.equal(top.hidden, false);
+  assert.equal(show('search'), false);
+  assert.equal(top.hidden, true, '#3760: the Search tab without a search has no grid, so no button');
 });
 
 test('#3210: a page opened on Search hides the grid although the tabs showed Search before the grid existed', () => {
