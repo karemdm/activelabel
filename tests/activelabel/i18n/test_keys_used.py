@@ -33,6 +33,12 @@ SERVER_KEYS: dict[str, str] = (
         ).split()
     }
     | {
+        f"cli.{name}": "printed by the command line (serve and the batch commands), which has no page"
+        for name in (
+            "listening starting saved ssl_pair warn_unencrypted warn_token_visible warn_token_http"
+        ).split()
+    }
+    | {
         f"{prefix}.fo_{why}": "built by publishFailure from the prefix of the result (#3453)"
         for prefix in ("sim", "uniq", "ts", "lc")
         for why in ("down", "failed")
