@@ -576,3 +576,13 @@ def test_the_lists_of_the_new_training_dialog_have_no_scroll_of_their_own():
     for selector in (r"\.tr-cmp-rows", r"\.tr-drawn-list"):
         rule = re.search(rf"^{selector} \{{[^}}]*\}}", CSS, re.M).group(0)
         assert "overflow-y" not in rule and "max-height" not in rule
+
+
+def test_the_map_and_the_bar_under_it_fit_the_window_height_from_a_small_laptop_up():
+    """#3762: the square map is limited to the window height, and from 960 px the clusters sit beside it."""
+    assert (
+        "--map-room: calc(100vh - 9rem)" in CSS
+        and "19rem" not in CSS.split(".sim-stage")[1].split(".sim-map {")[0]
+    )
+    assert re.search(r"\.sim-stage \.sim-mapbox \{ max-height: var\(--map-room\)", CSS)
+    assert "@media (min-width: 960px) and (max-width: 1679px)" in CSS
