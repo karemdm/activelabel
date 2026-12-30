@@ -108,3 +108,15 @@ def test_the_texts_do_not_name_the_equipment():
         messages = _messages(lang)
         for key in keys:
             assert not re.search(r"comput|GPU", messages[key], re.I), (lang, key)
+
+
+def test_a_stopped_run_goes_on_with_one_verb_and_no_text_is_written_twice():
+    """Pre-annotation says "Retomar"/"Resume" like the training and Activity do, and its paused and canceled
+    results have no second key with the same text (#3846)."""
+    for lang, verb, old in (("pt", "Retomar", "Continuar"), ("en", "Resume", "Continue")):
+        messages = _messages(lang)
+        for key in ("pre.resume_one", "pre.resume_other", "pre.resume_aria_one", "pre.resume_aria_other"):
+            assert verb in messages[key] and old not in messages[key], (lang, key)
+        assert verb in messages["pre.pause_hint"] and old not in messages["pre.pause_hint"]
+        assert "pre.result_paused_values" not in messages
+        assert "pre.result_cancelled_values" not in messages

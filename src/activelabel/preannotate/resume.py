@@ -1,4 +1,4 @@
-"""Continue a stopped pre-annotation run with the same number, on the images it did not reach (#3560).
+"""Resume a stopped pre-annotation run with the same number, on the images it did not reach (#3560).
 
 A run canceled, or stopped by a failure or by the app closing, already wrote the suggestions of the chunks
 it finished (:mod:`activelabel.preannotate.chunks`) and marked those images

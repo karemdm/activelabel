@@ -796,14 +796,14 @@ test('#3141: the button counts the images a run will look at, and the hint says 
 });
 
 test('#3338: after a stop the button goes on with the images left, and a stopped run that saw them all says how far it went', async () => {
-  setMessages({ 'pre.continue_one': 'Continue ({n} image left)', 'pre.continue_other': 'Continue ({n} images left)', 'pre.start_skipped_one': '{n} skipped', 'pre.start_skipped_other': '{n} skipped',
+  setMessages({ 'pre.resume_one': 'Resume ({n} image left)', 'pre.resume_other': 'Resume ({n} images left)', 'pre.start_skipped_one': '{n} skipped', 'pre.start_skipped_other': '{n} skipped',
     'pre.start_stopped_done_one': 'one: run {run} reached {reached}, found {found}', 'pre.start_stopped_done_other': '{n}: run {run} reached {reached}, found {found}', 'pre.kept_images_one': '{n} image', 'pre.kept_images_other': '{n} images' }, 'en');
   const stopped = { number: 4, status: 'cancelled', model: 1, counts: { images: 1, empty: 1 } };
   const { pre, done } = await openTab({ models: [MODEL()], runs: [stopped], left: 2 });
   try {
     const button = pre.node.querySelector('#pre-start');
     assert.equal(button.disabled, false);
-    assert.match(button.textContent, /Continue \(2 images left\)/);
+    assert.match(button.textContent, /Resume \(2 images left\)/);
   } finally { done(); }
   const all = await openTab({ models: [MODEL()], runs: [stopped], seen: true });
   try {
@@ -1014,8 +1014,8 @@ test('#3570: before the first image a run says it prepares the environment, then
   }
 });
 
-test('#3560: an interrupted run with images left has Continue in its menu, which queues the same run again', async () => {
-  setMessages({ 'pre.repeat': 'Repeat', 'pre.log': 'Log', 'pre.run_actions': 'Actions of run {n}', 'pre.continue_one': 'Continue ({n} image left)', 'pre.continue_other': 'Continue ({n} images left)' }, 'en');
+test('#3560: an interrupted run with images left has Resume in its menu, which queues the same run again', async () => {
+  setMessages({ 'pre.repeat': 'Repeat', 'pre.log': 'Log', 'pre.run_actions': 'Actions of run {n}', 'pre.resume_one': 'Resume ({n} image left)', 'pre.resume_other': 'Resume ({n} images left)' }, 'en');
   const run = { number: 4, model: 1, model_label: 'M', task: 1, scope: 'unlabeled', status: 'failed', error_code: 'server_restarted', started: '2026-01-01T00:00:00Z', threshold: 0.4, options: { confidence: 0.4 }, classes: ['a'], counts: { images: 1 }, total: 4, left: 3 };
   const posted = [];
   const real = globalThis.fetch;
@@ -1029,17 +1029,17 @@ test('#3560: an interrupted run with images left has Continue in its menu, which
   try {
     await pre.load();
     await settle();
-    assert.match(pre.node.querySelector('#pre-start').textContent, /Continue/, 'the form goes on after an interruption too');
+    assert.match(pre.node.querySelector('#pre-start').textContent, /Resume/, 'the form goes on after an interruption too');
     pre.node.querySelector('.pre-history td[data-col="menu"] button').click();
     const items = [...document.querySelectorAll('[role="menuitem"]')];
-    assert.deepEqual(items.map((x) => x.textContent), ['Continue (3 images left)', 'Log', 'Repeat']);
+    assert.deepEqual(items.map((x) => x.textContent), ['Resume (3 images left)', 'Log', 'Repeat']);
     items[0].click();
-    await until(() => posted.length > 0, { message: 'Continue is sent' });
+    await until(() => posted.length > 0, { message: 'Resume is sent' });
     assert.ok(posted[0].endsWith('/projects/77/preannotations/4/resume'));
   } finally { globalThis.fetch = real; pre.node.remove(); document.querySelectorAll('[role="menu"]').forEach((m) => m.remove()); }
 });
 
-test('#3560: a run that is not stopped, or has no image left, has no Continue', async () => {
+test('#3560: a run that is not stopped, or has no image left, has no Resume', async () => {
   setMessages({ 'pre.repeat': 'Repeat', 'pre.log': 'Log', 'pre.run_actions': 'Actions of run {n}' }, 'en');
   const run = { number: 5, model: 1, model_label: 'M', task: 1, scope: 'unlabeled', status: 'cancelled', started: '2026-01-01T00:00:00Z', threshold: 0.4, options: { confidence: 0.4 }, counts: { images: 4 }, total: 4, left: 0 };
   const { pre, done } = await openTab({ models: [MODEL()], runs: [run] });

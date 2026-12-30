@@ -296,7 +296,7 @@ async function cancel(block, run) {
   await load(block);
 }
 /**
- * Pauses a run that is going (#3435): it stops now and keeps what it wrote; Continue goes on with the images left.
+ * Pauses a run that is going (#3435): it stops now and keeps what it wrote; Resume goes on with the images left.
  * @param {PreannotateState} block
  * @param {{number: number}} run The running run.
  * @returns {Promise<void>}
@@ -397,7 +397,7 @@ function formBlock(block) {
   const count = n - skipped;
   /* after a stop, the same settings go on with the images the stopped run did not reach (#3338) */
   const stopped = !running ? stoppedRun(block) : null;
-  const go = el('button', { type: 'button', class: 'btn primary', id: 'pre-start', disabled: !n || !!running || !!blocked || seen, 'aria-describedby': (!n || seen) && !running ? 'pre-start-hint' : blocked ? 'pre-set-problem' : null, onclick: (e) => start(block, e.currentTarget) }, icon('wand', 16), tn(stopped && skipped ? 'pre.continue' : 'pre.start', count));
+  const go = el('button', { type: 'button', class: 'btn primary', id: 'pre-start', disabled: !n || !!running || !!blocked || seen, 'aria-describedby': (!n || seen) && !running ? 'pre-start-hint' : blocked ? 'pre-set-problem' : null, onclick: (e) => start(block, e.currentTarget) }, icon('wand', 16), tn(stopped && skipped ? 'pre.resume' : 'pre.start', count));
   return el('section', { class: 'pre-section', 'aria-labelledby': 'pre-h-form' },
     el('h3', { id: 'pre-h-form' }, t('pre.form_title')),
     el('p', { class: 'muted' }, t(tk(block, 'pre.form_intro'))),
@@ -610,7 +610,7 @@ function historyBlock(block) {
     }
     if (r.status === 'failed') return `${t('tr.st_failed')}: ${r.error === 'interrupted' ? t('md.interrupted') : jobFailure(r)}`;   // the failure in the language of the page, by its code
     const kept = r.counts || {};
-    const said = r.paused ? 'pre.result_paused' : 'pre.result_cancelled';   // a paused run goes on with Continue (#3435)
+    const said = r.paused ? 'pre.result_paused' : 'pre.result_cancelled';   // a paused run goes on with Resume (#3435)
     if (kept.images) return t(tk(block, said), { images: tn('pre.kept_images', kept.images), objects: tn(tk(block, 'pre.kept_labels'), kept.objects || 0) });   // what a stopped run wrote stays (#1810), said as a sentence (#3214)
     return t(r.paused ? 'tr.st_paused' : 'tr.st_cancelled');
   };
@@ -651,7 +651,7 @@ async function goHistory(block, page) {
   } catch (err) { toastError(err); }
 }
 /**
- * The actions of a run of the history (#3255): Continue (a stopped run with images left, #3560), its log and Repeat
+ * The actions of a run of the history (#3255): Resume (a stopped run with images left, #3560), its log and Repeat
  * with these settings in a menu, so the last column stays narrow at 1280 px; with only one of them a plain button,
  * as a menu of one item says nothing.
  * @param {PreannotateState} block
@@ -662,7 +662,7 @@ function runActions(block, r) {
   const usable = (block.data.models || []).some((m) => m.number === r.model && m.supported);
   const going = (block.data.runs || []).some((x) => isActiveJob(x));
   const more = usable && !going && (r.left || 0) > 0
-    ? { label: tn('pre.continue', r.left || 0), aria: tn('pre.continue_aria', r.left || 0, { run: r.number }), cls: 'btn small pre-continue', run: () => resumeRun(block, r) }
+    ? { label: tn('pre.resume', r.left || 0), aria: tn('pre.resume_aria', r.left || 0, { run: r.number }), cls: 'btn small pre-continue', run: () => resumeRun(block, r) }
     : null;
   const log = r.started ? { label: t('pre.log'), aria: t('pre.log_title', { n: r.number }), cls: 'btn small', run: (/** @type {HTMLElement} */ from) => showRunLog(block.projectId, r, from) } : null;
   const repeat = usable
