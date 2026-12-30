@@ -39,13 +39,15 @@ test('the rows of the queue keep the lane of each job, running first', async () 
   assert.deepEqual(got.map((r) => [r.id, r.device]), [['r', 'cpu'], ['l', 'cpu'], ['w', 'gpu']]);
 });
 
-test('#3329: every row has "Details and log" in its menu; a waiting one can also move and cancel', () => {
+test('#3955: the menu holds only what the name does not do; one entry is a button, none leaves no actions', () => {
   const act = { move: () => {}, cancel: () => {} };
-  assert.deepEqual(menuItems({ status: 'done' }, act, []).map((i) => i.label), ['Details and log']);
-  assert.deepEqual(menuItems({ status: 'done', kind: 'training', project_id: 1, number: 2 }, act, []).map((i) => i.label), ['View in project', 'Details and log'], '#3534: no menu of one entry');
-  const items = menuItems(rows[1], act, rows);
-  assert.deepEqual(items.filter((i) => i.label).map((i) => [i.label, !!i.disabled]), [['Details and log', false], ['Move up', true], ['Move down', false], ['Cancel', false]]);
-  assert.deepEqual(menuItems(rows[0], act, rows).map((i) => i.label).filter(Boolean), ['Details and log', 'Cancel']);
+  const labels = (row, all = []) => menuItems(row, act, all).map((i) => i.label).filter(Boolean);
+  assert.deepEqual(labels({ status: 'done' }), [], 'the name opens the details: nothing left for a menu');
+  assert.deepEqual(labels({ status: 'done', kind: 'training', project_id: 1, number: 2 }), ['Details and log'], 'the name goes to the project');
+  assert.deepEqual(labels({ status: 'failed', kind: 'training', project_id: 1, number: 2 }), ['View in project'], 'the name opens the log');
+  assert.ok(menuItems({ status: 'done', kind: 'training', project_id: 1 }, act, []).every((i) => !i.menu), 'never forced into a menu');
+  assert.deepEqual(menuItems(rows[1], act, rows).filter((i) => i.label).map((i) => [i.label, !!i.disabled]), [['Move up', true], ['Move down', false], ['Cancel', false]]);
+  assert.deepEqual(labels(rows[0], rows), ['Cancel']);
 });
 
 test('progressText gives the steps and the percentage of a running job', () => {
@@ -78,12 +80,12 @@ test('#3329: a click on a line goes to its place; a failed or canceled one, or o
 test('#3435: a running training or pre-annotation can be paused; a paused one offers Resume first', async () => {
   const act = { move: () => {}, cancel: () => {}, pause: () => {}, resume: () => {} };
   const labels = (row) => menuItems(row, act, [row]).map((i) => i.label).filter(Boolean);
-  assert.deepEqual(labels({ id: 'r', status: 'running', kind: 'training' }), ['Details and log', 'Pause', 'Cancel']);
-  assert.deepEqual(labels({ id: 'p', status: 'running', kind: 'preannotate' }), ['Details and log', 'Pause', 'Cancel']);
-  assert.deepEqual(labels({ id: 'x', status: 'running', kind: 'analyze' }), ['Details and log', 'Cancel']);
+  assert.deepEqual(labels({ id: 'r', status: 'running', kind: 'training' }), ['Pause', 'Cancel']);
+  assert.deepEqual(labels({ id: 'p', status: 'running', kind: 'preannotate' }), ['Pause', 'Cancel']);
+  assert.deepEqual(labels({ id: 'x', status: 'running', kind: 'analyze' }), ['Cancel']);
   assert.deepEqual(labels({ id: 'q', status: 'queued', kind: 'training', position: 1 }).includes('Pause'), false);
-  assert.deepEqual(labels({ status: 'cancelled', kind: 'analyze', params: { paused: true } }), ['Resume', 'Details and log']);
-  assert.deepEqual(labels({ status: 'cancelled', kind: 'analyze', params: {} }), ['Details and log']);
+  assert.deepEqual(labels({ status: 'cancelled', kind: 'analyze', params: { paused: true } }), ['Resume']);
+  assert.deepEqual(labels({ status: 'cancelled', kind: 'analyze', params: {} }), []);
   const calls = [];
   globalThis.fetch = async (url, init) => { calls.push([init && init.method, String(url)]); return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } }); };
   await pauseJob({ id: 'j 1' });

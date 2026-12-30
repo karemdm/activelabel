@@ -215,7 +215,8 @@ test('opening the pill shows the card with the progress, the message and a way t
   const row = jobsBox.querySelector('li[data-job="r1"]');
   assert.match(row.textContent, /2 \/ 8/);
   assert.ok(row.querySelector('.job-msg'));
-  assert.ok(row.querySelector('button.btn.small'), 'Stop');
+  assert.ok(row.querySelector('button.btn.small'), 'Cancel');
+  assert.equal(jobsBox.querySelector('[data-jobs="close"]'), null, '#3955: Minimize is the one way to put the card away while a job runs');
   assert.ok(jobsBox.querySelector('li[data-job="d1"]'), 'the latest finished one is there too');
   jobsBox.remove();
 });

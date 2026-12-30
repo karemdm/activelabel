@@ -353,7 +353,7 @@ function drawRun(dialog, job) {
   fill(dialog.vRun,
     el('div', { class: 'upload-line' },
       el('strong', null, t('video.creating')),
-      el('button', { type: 'button', class: 'btn small', onclick: once(async () => { try { await api('POST', `/jobs/${job.id}/cancel`); } catch (e) { toastError(e); } }) }, t('jobs.stop'))),
+      el('button', { type: 'button', class: 'btn small', onclick: once(async () => { try { await api('POST', `/jobs/${job.id}/cancel`); } catch (e) { toastError(e); } }) }, t('queue.cancel'))),
     progressBar(job.done, job.total, t('video.creating')),
     job.message ? el('p', { class: 'muted job-msg' }, jobMessage(job)) : null);
 }
