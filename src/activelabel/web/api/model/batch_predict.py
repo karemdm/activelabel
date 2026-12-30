@@ -2,20 +2,24 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import Response
 from pydantic import Field
 
+from activelabel.core.errors import CodedError
 from activelabel.i18n import pick_language
 from activelabel.training.environment import devices
 from activelabel.training.inference import batch_predict
 from activelabel.web.core.api_common import UPLOADS, Body
-from activelabel.web.core.errors import bad_request
+from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.pages import LANG_COOKIE
 from activelabel.web.core.state import AppState, get_state
+from activelabel.workspace.projects import ProjectNotFound
 
+LOG = logging.getLogger(__name__)
 router = APIRouter(prefix="/api")
 STATE = Depends(get_state)
 URL = "/projects/{project_id}/batch-predict"
@@ -95,6 +99,39 @@ def start(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str
         return batch_predict.start(
             state.runner, project, state.store.dir(project.id), body.model, body.confidence, device
         )
+
+
+@router.post(URL + "/resume")
+def resume(project_id: int, state: AppState = STATE) -> dict[str, Any]:
+    """Go on with a canceled or interrupted batch: it predicts only the images it did not reach (#3437).
+
+    Args:
+        project_id: Id of the project.
+        state: The shared state of the application.
+
+    Returns:
+        The state, queued.
+
+    Raises:
+        ApiError: 409 for a batch that is not stopped (or whose images are gone) and while a batch runs.
+    """
+    project = state.project(project_id)
+    with state.starting(project.id):
+        return batch_predict.resume(state.runner, project, state.store.dir(project.id))
+
+
+def restore_batch(state: AppState, entry: dict[str, Any]) -> None:
+    """Queue again a batch a stop of the app cut (``queue.json``), skipped when it cannot go on (#3437).
+
+    Args:
+        state: The shared state of the application.
+        entry: The saved queue entry (``project_id``).
+    """
+    try:
+        project = state.project(int(entry.get("project_id", 0)))
+        batch_predict.resume(state.runner, project, state.store.dir(project.id))
+    except (ApiError, CodedError, ProjectNotFound):
+        LOG.info("The saved batch prediction of project %s cannot go on", entry.get("project_id"))
 
 
 @router.delete(URL)

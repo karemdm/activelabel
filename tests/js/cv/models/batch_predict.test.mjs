@@ -150,3 +150,45 @@ test('images sent before a refused start are deleted when the dialog closes', as
   await settle();
   assert.equal(calls.at(-1).method, 'DELETE');
 });
+
+test('a stopped batch that kept its images says so and offers Retomar with the images left (#3437)', async () => {
+  assert.equal(mod.statusText({ status: 'cancelled', left: 2 }), en['bp.cancelled_kept']);
+  assert.equal(mod.statusText({ status: 'failed', error: 'interrupted', left: 2 }), en['bp.interrupted_kept']);
+  const calls = [];
+  fakeFetch([[200, { status: 'cancelled', model: 1, waiting: 3, left: 2 }]], calls);
+  const trigger = document.body.appendChild(document.createElement('button'));
+  const bx = mod.openBatchPredict({ projectId: 4, model: { number: 1, task_kind: 'classification' }, trigger });
+  await settle();
+  const again = bx.actions.querySelector('[data-act="resume"]');
+  assert.equal(again.textContent, 'Resume (2 images left)');
+  assert.ok(again.classList.contains('primary') && !bx.actions.querySelector('[data-act="start"]').classList.contains('primary'));
+  assert.equal(bx.actions.querySelector('[data-act="discard"]').textContent, en['bp.discard_kept']);
+  fakeFetch([[200, { status: 'queued', model: 1, job: 'j1' }]], calls);
+  again.click();
+  await settle();
+  assert.deepEqual([calls.at(-1).method, calls.at(-1).url], ['POST', '/api/projects/4/batch-predict/resume']);
+  assert.equal(bx.actions.querySelector('[data-act="resume"]'), null);
+  bx.poller.stop();
+  bx.state = { status: 'cancelled', model: 1, waiting: 3, left: 2 };
+  calls.length = 0;
+  bx.dlg.close();
+  await settle();
+  assert.deepEqual(calls, [], 'closing keeps the images of a stopped batch');
+});
+
+test('another model does not offer Retomar, and new files replace the images a stopped batch kept', async () => {
+  const calls = [];
+  fakeFetch([[200, { status: 'cancelled', model: 1, waiting: 3, left: 2 }]], calls);
+  const bx = mod.openBatchPredict({ projectId: 4, model: { number: 2, task_kind: 'classification' } });
+  await settle();
+  assert.equal(bx.actions.querySelector('[data-act="resume"]'), null);
+  choose(bx, 1);
+  fakeFetch([[200, { waiting: 0, left: 0 }], [200, { files: 1, rejected: [] }], [200, { status: 'queued', model: 2 }]], calls);
+  calls.length = 0;
+  await mod.send(bx);
+  assert.deepEqual(calls.map((c) => `${c.method} ${c.url}`), [
+    'DELETE /api/projects/4/batch-predict', 'POST /api/projects/4/batch-predict/files', 'POST /api/projects/4/batch-predict',
+  ]);
+  bx.poller.stop();
+  bx.dlg.remove();
+});

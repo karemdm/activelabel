@@ -1,7 +1,8 @@
 // @ts-check
 /* Models: predict a batch of images with a saved model and download a CSV (#970). The images (files or .zip
  * archives) are sent to the server but never added to the project; the prediction runs on the queue with the same
- * settings as the pre-annotation, and the uploaded images are deleted when it ends. One batch at a time per project. */
+ * settings as the pre-annotation, and the uploaded images are deleted when it ends. A batch canceled or cut by closing the
+ * app keeps its images and the rows already made: Retomar goes on with the images left (#3437). One batch at a time per project. */
 import { api } from '../../shell/api.js';
 import { filePicker } from '../../shell/file_picker.js';
 import { openModal } from '../../shell/dialogs.js';
@@ -9,6 +10,7 @@ import { el, fill, icon } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
 import { isActiveJob, poll } from '../../shell/poll.js';
 import { cancelById } from '../../shell/job_cancel.js';
+import { isStoppedJob } from '../../shell/job_status.js';
 import { queuedText } from '../../shell/queued.js';
 
 /** Files sent per request (the server takes them in chunks). */
@@ -28,8 +30,11 @@ export function statusText(s) {
     if (s.message && s.message.startsWith('train_env_install:')) return t('md.installing', { pkg: s.message.split(':')[1] });
     return t('bp.running', { done: num(s.done || 0), total: num(s.total || s.images || 0) });
   }
-  if (s.status === 'failed') return s.error === 'interrupted' ? t('bp.interrupted') : t('bp.failed', { error: s.error || '' });
-  if (s.status === 'cancelled') return t('bp.cancelled');
+  if (s.status === 'failed' && s.error !== 'interrupted') return t('bp.failed', { error: s.error || '' });
+  if (isStoppedJob(s)) {
+    if (s.status === 'cancelled') return t(s.left ? 'bp.cancelled_kept' : 'bp.cancelled');
+    return t(s.left ? 'bp.interrupted_kept' : 'bp.interrupted');
+  }
   return [tn('bp.done', s.images || 0, { n: num(s.images || 0), rows: num(s.rows || 0) }), s.unreadable ? tn('bp.unreadable', s.unreadable, { n: num(s.unreadable) }) : '']
     .filter(Boolean).join(' ');
 }
@@ -106,6 +111,7 @@ export async function send(bx) {
   bx.rejected = [];
   draw(bx);
   try {
+    if (bx.state && bx.state.left) bx.state = await api('DELETE', bx.path);   // new images replace those a stopped batch kept
     for (const part of chunks(files)) {
       const form = new FormData();
       for (const f of part) form.append('files', f, f.name);
@@ -121,6 +127,32 @@ export async function send(bx) {
     bx.error = String((err && err.message) || '');
   }
   bx.sending = false;
+  draw(bx);
+  if (isActiveJob(bx.state)) bx.poller.start(2000);
+}
+
+/**
+ * Whether the batch shown is a stopped one of this model that can go on with the images it did not reach.
+ * @param {object} bx The state of the dialog.
+ * @returns {boolean} True when Retomar is offered.
+ */
+export function resumable(bx) {
+  const s = bx.state;
+  return !!(s && s.left && !isActiveJob(s) && s.model === bx.model.number);
+}
+
+/**
+ * Go on with the stopped batch: only the images it did not reach are predicted (#3437).
+ * @param {object} bx The state of the dialog.
+ * @returns {Promise<void>} Resolves when queued (or when it failed, with the error shown).
+ */
+export async function resume(bx) {
+  bx.error = '';
+  try {
+    bx.state = await api('POST', `${bx.path}/resume`);
+  } catch (err) {
+    bx.error = String((err && err.message) || '');
+  }
   draw(bx);
   if (isActiveJob(bx.state)) bx.poller.start(2000);
 }
@@ -152,7 +184,7 @@ export async function discard(bx) {
  */
 export function close(bx) {
   bx.poller.stop();
-  if (bx.state && bx.state.waiting && !isActiveJob(bx.state)) api('DELETE', bx.path).catch(() => {});
+  if (bx.state && bx.state.waiting && !bx.state.left && !isActiveJob(bx.state)) api('DELETE', bx.path).catch(() => {});   // a stopped batch keeps them for Retomar
   bx.dlg.remove();
   if (bx.trigger) bx.trigger.focus();
 }
@@ -172,8 +204,9 @@ export function draw(bx) {
   fill(bx.actions,
     otherModel ? el('span', { class: 'muted' }, otherModel) : null,
     s && s.result && !active ? el('a', { class: 'btn', href: `/api${bx.path}/csv`, download: '', 'data-act': 'csv' }, icon('download', 14), t('bp.download')) : null,
-    s && s.result && !active ? el('button', { type: 'button', class: 'btn', 'data-act': 'discard', onclick: () => discard(bx) }, t('bp.discard')) : null,
+    s && (s.result || s.left) && !active ? el('button', { type: 'button', class: 'btn', 'data-act': 'discard', onclick: () => discard(bx) }, t(s.left && !s.result ? 'bp.discard_kept' : 'bp.discard')) : null,
     active ? el('button', { type: 'button', class: 'btn', 'data-act': 'cancel', onclick: () => cancel(bx) }, t('bp.cancel')) : null,
     el('button', { type: 'button', class: 'btn', onclick: () => bx.dlg.close() }, t('common.close')),
-    active ? null : el('button', { type: 'button', class: 'btn primary', 'data-act': 'start', disabled: bx.sending, onclick: () => send(bx) }, t('bp.start')));
+    active ? null : el('button', { type: 'button', class: resumable(bx) ? 'btn' : 'btn primary', 'data-act': 'start', disabled: bx.sending, onclick: () => send(bx) }, t('bp.start')),
+    resumable(bx) ? el('button', { type: 'button', class: 'btn primary', 'data-act': 'resume', disabled: bx.sending, onclick: () => resume(bx) }, tn('bp.resume', s.left, { n: num(s.left) })) : null);
 }
