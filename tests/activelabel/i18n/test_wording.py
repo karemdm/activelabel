@@ -161,3 +161,27 @@ def test_holding_a_key_is_said_with_one_verb():
         assert not re.search(r"Espaço pressionado|\(pressionado\)|enquanto pressionado", text), key
     for key, text in _messages("en").items():
         assert not re.search(r"Space held|\(held\)|only while pressed", text), key
+
+
+def test_the_limits_and_options_are_in_the_texts_that_need_them():
+    """The size limit and the list of resize policies reach the person, as the other limits do."""
+    for lang in ("pt", "en"):
+        messages = _messages(lang)
+        assert "{limit}" in messages["error.annotation_too_large"]
+        assert "{options}" in messages["error.own_model_resize"]
+
+
+def test_an_error_of_any_tool_has_one_text_with_the_tool_name_as_a_value():
+    """No text of its own for CVAT: ``error.tool_error`` takes ``{tool}``."""
+    for lang in ("pt", "en"):
+        messages = _messages(lang)
+        assert "error.cvat_error_other" not in messages
+        assert "{tool}" in messages["error.tool_error"] and "{reason}" in messages["error.tool_error"]
+
+
+def test_an_unknown_name_is_written_the_same_in_pt_and_en():
+    """ "Unknown model: 'x'" like "Modelo desconhecido: 'x'", the tool with its colon in both."""
+    assert _messages("en")["error.model_unknown"].startswith("Unknown model: ")
+    assert _messages("pt")["error.model_unknown"].startswith("Modelo desconhecido: ")
+    assert _messages("en")["error.tool_unknown"].startswith("Unknown annotation tool: ")
+    assert _messages("pt")["error.tool_unknown"].startswith("Ferramenta de anotação desconhecida: ")

@@ -106,7 +106,7 @@ def explain(err: Exception, url: str = "") -> ToolError:
     if _has_status(low, 404) or "not found" in low or "invalidurl" in name or "missingschema" in name:
         return cvat_http.not_found(url or "the server")
     reason = text.splitlines()[0] if text else type(err).__name__
-    return ToolError(f"CVAT error: {reason}", "cvat_error_other", reason=reason)
+    return ToolError(f"CVAT error: {reason}", "tool_error", tool="CVAT", reason=reason)
 
 
 def _created(item: dict[str, Any]) -> str:
