@@ -161,7 +161,7 @@ jobs:
     # A run by hand reports nothing.
     name: report
     if: ${{ always() && github.event_name == 'schedule' }}
-    needs: [perf, yolo-smoke, ui-browsers]
+    needs: [perf, yolo-smoke, fiftyone-own-database, ui-browsers]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

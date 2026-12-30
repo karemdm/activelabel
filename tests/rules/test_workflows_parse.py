@@ -22,3 +22,10 @@ def test_a_workflow_parses_and_declares_jobs(path: Path) -> None:
     assert jobs, path.name
     for name, job in jobs.items():
         assert "timeout-minutes" in job or "uses" in job, f"{path.name}: job {name} has no timeout"
+
+
+def test_the_scheduled_report_waits_for_every_other_job() -> None:
+    """A job missing from the needs of the report can fail without an issue being opened."""
+    path = next(p for p in WORKFLOWS if p.name == "scheduled-tests.yml")
+    jobs = yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"]
+    assert set(jobs["report"]["needs"]) == set(jobs) - {"report"}
