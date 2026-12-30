@@ -3356,6 +3356,7 @@
   "error.validation_error": "Algum valor enviado não é válido. Confira os campos do formulário e tente de novo.",
   "error.batch_unreachable": "Não foi possível conectar ao servidor do ActiveLabel em {url}: {reason}",
   "error.batch_token_file": "Não foi possível ler o arquivo do token: {reason}",
+  "error.batch_lost_server": "A conexão com o servidor caiu durante a espera: o trabalho continua lá; acompanhe pela interface. ({detail})",
   "error.batch_no_project": "Nenhum projeto se chama {reference}.",
   "error.batch_project_ambiguous": "{found} projetos se chamam {reference}: use o número do projeto.",
   "error.batch_version_invalid": "A versão deve ser um número ou latest, não {reference}.",

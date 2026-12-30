@@ -110,7 +110,7 @@ def settle(client: BatchClient, job: dict[str, Any], args: argparse.Namespace) -
     Returns:
         The job as it is now: finished, or still queued with ``--no-wait``.
     """
-    return job if args.no_wait else client.wait(job["id"])
+    return job if args.no_wait else client.wait(f"/jobs/{job['id']}")
 
 
 def report(job: dict[str, Any], args: argparse.Namespace) -> int:
@@ -315,7 +315,7 @@ def run_preannotate(args: argparse.Namespace) -> int:
         body["options"] = {"confidence": args.confidence}
     run = client.call("POST", f"/projects/{project}/preannotations", body)
     if not args.no_wait:
-        run = client.wait_preannotation(project, run["number"])
+        run = client.wait(f"/projects/{project}/preannotations/{run['number']}")
     return report(run, args)
 
 
@@ -396,7 +396,7 @@ def run_train(args: argparse.Namespace) -> int:
     }
     run = client.call("POST", f"/projects/{project}/runs", body)
     if not args.no_wait:
-        run = client.wait_run(project, run["number"])
+        run = client.wait(f"/projects/{project}/runs/{run['number']}")
     return report(run, args)
 
 
