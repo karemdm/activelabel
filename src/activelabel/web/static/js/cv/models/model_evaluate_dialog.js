@@ -144,7 +144,7 @@ export async function openEvaluate({ projectId, model, imported, trigger, onStar
     parts: el('fieldset', { class: 'md-eval-parts' }),
     note: el('p', { class: 'hint', 'data-testid': 'md-eval-note' }),
     tta: /** @type {HTMLInputElement} */ (el('input', { type: 'checkbox', id: 'md-eval-tta', 'data-act': 'eval-tta' })),
-    go: /** @type {HTMLButtonElement} */ (el('button', { type: 'submit', class: 'btn primary', 'data-act': 'eval-go' }, t('md.evaluate'))),
+    go: /** @type {HTMLButtonElement} */ (el('button', { type: 'submit', class: 'btn primary', 'data-act': 'eval-go' }, t('md.eval_start'))),
   };
   const dlg = el('dialog', { class: 'dialog', 'aria-labelledby': 'md-eval-t', 'data-testid': 'md-eval-dialog' },
     el('form', { class: 'dialog-body form', method: 'dialog' },

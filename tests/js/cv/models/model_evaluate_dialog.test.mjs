@@ -17,7 +17,7 @@ setMessages({
   'md.eval_version_trained_deleted': 'Split v{n} (the training one, deleted)', 'error.evaluation_version_deleted': 'v{version} was deleted',
   'md.eval_part_images_one': '{part} · {n} image', 'md.eval_part_images_other': '{part} · {n} images',
   'md.eval_no_part': 'No part', 'error.no_dataset_version': 'No version', 'md.eval_tta': 'Mirror (TTA)', 'md.eval_tta_help': 'Twice as long',
-  'md.eval_other_version': 'Trained on v{n}', 'md.eval_imported_note': 'Imported', 'md.evaluate': 'Evaluate', 'common.cancel': 'Cancel',
+  'md.eval_other_version': 'Trained on v{n}', 'md.eval_imported_note': 'Imported', 'md.eval_start': 'Start evaluation', 'common.cancel': 'Cancel',
   'ds.part_test': 'Test', 'ds.part_val': 'Val', 'ds.fold': 'Fold {n}',
 }, 'en');
 
@@ -90,6 +90,7 @@ test('without a version the dialog says so and cannot start', async () => {
   await withVersions([], () => dx.openEvaluate({ projectId: 5, model: { number: 1 }, imported: true, trigger: null, onStart: () => assert.fail('no start') }));
   const dlg = document.querySelector('[data-testid="md-eval-dialog"]');
   assert.match(dlg.textContent, /No version/);
+  assert.equal(dlg.querySelector('[data-act="eval-go"]').textContent, 'Start evaluation', 'the open button and the send button have different names');
   assert.equal(dlg.querySelector('[data-act="eval-go"]').disabled, true);
   assert.equal(dlg.querySelector('.md-eval-parts').hidden, true); // no "this version has no part" next to it
   assert.equal(dlg.querySelector('.md-eval-tta').hidden, true);

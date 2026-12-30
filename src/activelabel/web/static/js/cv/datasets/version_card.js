@@ -582,7 +582,7 @@ export function versionDetail(step, v) {
         noTrain ? el('p', { class: 'ds-block', id: `${id}-block` }, icon('warning', 14), noTrain) : null,
         stale ? el('div', { class: 'ds-stale', role: 'status' },
           el('p', null, icon('warning', 14), el('strong', null, tn('ds.stale', stale, { n: num(stale) }))),
-          el('button', { type: 'button', class: 'btn small ds-new-from', onclick: once(() => step.openNew(null, v)) }, icon('plus', 14), t('ds.new_from'))) : null,
+          el('button', { type: 'button', class: 'btn small ds-new-from', onclick: once(() => step.openNew(null, v)) }, icon('plus', 14), t('ds.new_updated'))) : null,
         el('div', { class: 'ds-view' },
           el('span', { class: 'muted' }, t('ds.see_images')),
           ...items.filter((x) => x.n > 0).map((x) => el('button', { type: 'button', class: 'btn small', 'aria-label': t('ds.see_part', { n: v.version, part: x.label }),
