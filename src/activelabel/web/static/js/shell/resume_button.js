@@ -1,3 +1,4 @@
+// @ts-check
 /* The one "Resume (N left)" button of a stopped job that kept what it had done (#3970). */
 import { el, icon } from './dom.js';
 
