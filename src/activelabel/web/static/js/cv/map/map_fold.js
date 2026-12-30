@@ -23,13 +23,14 @@ function watch() {
 
 /**
  * The lists of the map inside a fold.
- * @param {{list: HTMLElement, title: string, open: boolean, onToggle: (open: boolean) => void}} o The lists, the
- *   heading of the fold, whether the person left it open and what runs when the person opens or closes it.
+ * @param {{list: HTMLElement, title: string, open: boolean, onToggle: (open: boolean) => void, head?: HTMLElement|null}} o
+ *   The lists, the heading of the fold, whether the person left it open, what runs when the person opens or closes
+ *   it, and what goes above the lists (the selection line of Curation, #4114).
  * @returns {HTMLDetailsElement} The fold: open on a wide screen, and on a narrow one only when `open`.
  */
 export function foldList(o) {
   watch();
-  const fold = /** @type {HTMLDetailsElement} */ (el('details', { class: 'sim-fold' }, el('summary', null, o.title), o.list));
+  const fold = /** @type {HTMLDetailsElement} */ (el('details', { class: 'sim-fold' }, el('summary', null, o.title), o.head || null, o.list));
   fold.open = !isNarrow() || o.open;
   fold.addEventListener('toggle', () => { if (isNarrow()) o.onToggle(fold.open); });
   return fold;

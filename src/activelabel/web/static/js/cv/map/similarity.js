@@ -44,6 +44,7 @@ const RESEND_WAIT = 80;
  * @property {(job: {id?: string}) => Promise<void>|void} [jobStarted] Tells the step a job started.
  * @property {(info: {loaded: boolean, ready: *, noise: *, model: *, version: *, total: *, clusters: *, drawn: *}) => void} [onMap] Tells the step whether a map exists and what it holds (`loaded`: the map was read once).
  * @property {HTMLElement} [tools] A bar the step puts above the map.
+ * @property {HTMLElement} [sideSlot] What the step puts above the lists beside the map (its selection line, #4114).
  * @property {() => number|null} [task] The task whose map is shown (null: every image).
  * @property {() => string} [scope] The scope in use.
  * @property {(scope: string) => void} [onScope] What a pick on the map does.
@@ -828,7 +829,7 @@ function draw(block) {
     else if (block.state.outdated && !resumable) body.push(el('p', { class: 'sim-note' }, icon('info'), t('sim.outdated')));
     if (resumable) body.push(el('p', { class: 'sim-note sim-resume-note', id: 'sim-resume-note' }, icon('info'), el('span', { class: 'ts-why' }, statusText(block.state)), resumeButton(block)));   // a recomputation cut short (#3437)
     if (foError(block)) body.push(foNote(block));
-    body.push(el('div', { class: 'sim-stage' }, el('div', { class: 'sim-mapcol' }, block.picker.node, block.zoom.node, block.drawTool.bar), foldList({ list: block.list, title: t('sim.lists'), open: !!block.foldOpen, onToggle: (open) => { block.foldOpen = open; } }), block.summary.node));
+    body.push(el('div', { class: 'sim-stage' }, el('div', { class: 'sim-mapcol' }, block.picker.node, block.zoom.node, block.drawTool.bar), foldList({ list: block.list, head: block.page.sideSlot || null, title: t('sim.lists'), open: !!block.foldOpen, onToggle: (open) => { block.foldOpen = open; } }), block.summary.node));
   } else body.push(emptyPanel(block, status));
   fill(block.node, ...body, active || regrouping ? el('p', { class: 'sr-only', id: 'sim-regroup-reason' }, t('sim.regroup.wait')) : null);
 }

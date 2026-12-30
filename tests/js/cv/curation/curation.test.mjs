@@ -914,3 +914,48 @@ test('#4115: "Select suggested" keeps to the tile chosen, and a tile without sug
     panel.node.remove();
   }
 });
+
+test('#4114: the selection line heads the column beside the map, the bar stays in the window with a selection, the class pairs follow the grid', async () => {
+  window.HTMLElement.prototype.scrollIntoView = function scrollIntoView() {};
+  const ctx = { tab: 'curation', project: { id: 6, counts: { active: 3 } }, jobs: [], panels: {}, watchers: [], subtabs: {} };
+  const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, showTab: () => {} });
+  document.body.appendChild(panel.node);
+  const map = { status: 'done', method: 'tsne', groups: [{ group: 0, size: 2, typical: 'a' }], points_count: 3, points_version: 'v1', points: { ids: ['a', 'b', 'c'], xy: [[0, 0], [0, 1], [1, 1]], group: [0, 0, -1] } };
+  let mapBody = {};
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const path = url.split('?')[0];
+    const body = path === '/api/projects/6/images' ? { total: 2, items: [] } : path === '/api/projects/6/curation/similarity' ? mapBody
+      : path === '/api/projects/6/curation' ? { totals: { measured: 3, active: 3 }, issues: { blurry: 2 }, flagged: 2, thresholds: {} } : {};
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  const line = () => panel.node.querySelector('.sel-line');
+  const bar = () => panel.node.querySelector('.toolbar');
+  try {
+    await panel.mount();
+    panel.mounted = true;
+    await settle();
+    assert.ok(bar().contains(line()), 'no map: the line ends the row of the buttons above the grid');
+    mapBody = map;
+    await panel.loadMap(true);
+    await settle();
+    assert.ok(line().closest('.sim-fold > .sim-sel'), 'with a map the line heads the column beside it');
+    assert.equal(bar().contains(line()), false);
+    assert.equal(bar().classList.contains('has-selection'), false, 'nothing selected: the bar keeps its place above the grid');
+    await panel.showPicks(['a', 'b']);
+    await settle();
+    assert.ok(bar().classList.contains('has-selection'), 'a selection: the bar stays at the foot of the window (curation.css)');
+    const pairs = panel.node.querySelector('.cur-main > .cpair');
+    assert.ok(pairs, 'the class pairs are in the step');
+    assert.equal(bar().compareDocumentPosition(pairs) & window.Node.DOCUMENT_POSITION_FOLLOWING, window.Node.DOCUMENT_POSITION_FOLLOWING, 'they come after the bar and the grid');
+    panel.node.querySelector('[data-view="excluded"]').click();
+    await settle();
+    assert.ok(bar().contains(line()), 'the excluded images: the line goes back above their grid');
+    panel.node.querySelector('[data-view="active"]').click();
+    await settle();
+    assert.ok(line().closest('.sim-sel'));
+  } finally {
+    globalThis.fetch = real;
+    panel.node.remove();
+  }
+});

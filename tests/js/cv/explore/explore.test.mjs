@@ -208,13 +208,15 @@ test('#969: a classification project lists its confused class pairs; a pair send
   const ctx = { project: { id: 6, task: 'classification', capabilities: CAPABILITIES.classification, counts: { active: 2 } }, jobs: [], panels: {}, watchers: [], tab: 'curation' };
   const { host } = fakeHost();
   const part = explorePanel(pageOf(ctx), host);
-  document.body.append(part.node, part.filterLine);
+  document.body.append(part.node, part.filterLine, part.pairsNode);
   const pairs = { ready: true, images: 2, classes: 2, pairs: [{ a: 'cat', b: 'lynx', size_a: 1, size_b: 1, count_ab: 1, count_ba: 1, share_ab: 1, share_ba: 1, share: 1, centroid: 0.9, border: ['i1', 'i0'] }] };
   const restore = serve([], (path) => (path.endsWith('/class-pairs') ? pairs : path.includes('/similarity') ? {} : undefined));
   try {
     await part.mount();
     await settle();
-    const block = part.node.querySelector('.cpair');
+    assert.equal(part.node.querySelector('.cpair'), null, '#4114: the pairs are not between the map and the grid');
+    const block = part.pairsNode;
+    assert.ok(block.classList.contains('cpair'));
     assert.equal(block.hidden, false);
     [...block.querySelectorAll('button')].find((b) => b.textContent === 'Show border').click();
     assert.deepEqual(part.query().ids, ['i1', 'i0']);
@@ -228,11 +230,12 @@ test('#969: a classification project lists its confused class pairs; a pair send
     restore();
     part.node.remove();
     part.filterLine.remove();
+    part.pairsNode.remove();
   }
   const other = explorePanel(pageOf({ ...ctx, project: { id: 6, task: 'detection', capabilities: CAPABILITIES.detection, counts: {} } }), fakeHost().host);
   const back = serve([], () => ({}));
   try { await other.mount(); } finally { back(); }
-  assert.equal(other.node.querySelector('.cpair').hidden, true);
+  assert.equal(other.pairsNode.hidden, true);
 });
 
 test('#1541: when the map is computed again the groups of similar images are read again and their tile counts them', async () => {
