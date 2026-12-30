@@ -299,3 +299,20 @@ test('the text of a filter names what the grid shows (#1741)', () => {
   assert.equal(filterText({ zeroShot: 'cat' }), 'Images suggested as cat');
   assert.equal(filterText({ zeroShotDiverges: true }), 'Suggestion differs from the label');
 });
+
+test('Cancel stops the running search or classification by its job and reads the block again', async () => {
+  const block = textSearchBlock({ projectId: 3 });
+  document.body.append(block.node);
+  const running = { available: READY, search: { status: 'running', job: 'js', query: 'a dog' }, zero_shot: { status: 'running', job: 'jz' } };
+  const asked = await withApi(() => running, async () => {
+    await block.load();
+    const cancels = [...block.node.querySelectorAll('button')].filter((b) => b.textContent === 'Cancel');
+    assert.equal(cancels.length, 2);
+    cancels[0].click();
+    await tick(); await tick();
+    cancels[1].click();
+    await tick(); await tick();
+  });
+  const stopped = asked.filter((a) => a[0] === 'POST').map((a) => a[1]);
+  assert.deepEqual(stopped, ['/api/jobs/js/cancel', '/api/jobs/jz/cancel']);
+});

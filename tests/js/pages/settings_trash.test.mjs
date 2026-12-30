@@ -278,3 +278,23 @@ test('selecting takes the line of the count, so the list does not move, and a Tr
     assert.equal(section.querySelector('#trash-pick-all'), null);
   });
 });
+
+test('the pager takes the long Trash to another page and a Trash that cannot be read can be tried again', async () => {
+  await withApi({ 'GET /api/trash': { projects: many(45), bytes: 45000 } }, async () => {
+    const section = document.body.appendChild(s.trashSection());
+    await settle();
+    const first = section.querySelector('[data-trash] strong').textContent;
+    [...section.querySelectorAll('#trash-pager button')].find((b) => b.textContent === '2').click();
+    await settle();
+    assert.notEqual(section.querySelector('[data-trash] strong').textContent, first);
+    assert.equal(section.querySelectorAll('[data-trash]').length, 20);
+  });
+  await withApi({ 'GET /api/trash': [{ status: 500, body: { detail: 'x', code: 'x' } }, { projects: [], bytes: 0 }] }, async () => {
+    const section = document.body.appendChild(s.trashSection());
+    await settle();
+    assert.ok(section.querySelector('[role="alert"]'));
+    [...section.querySelectorAll('button')].find((b) => b.textContent === 'Try again').click();
+    await settle();
+    assert.match(section.textContent, /The Trash is empty/);
+  });
+});

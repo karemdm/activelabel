@@ -214,3 +214,16 @@ test('#1937: the help says the score is relative to the project and sends near-i
     assert.doesNotMatch(m['cur.tile.exact_duplicates'], /exact|exatas/i, lang);
   }
 });
+
+test('the low-uniqueness tile filters below its value and null shows every image again', async () => {
+  let changes = 0;
+  const block = uniquenessBlock({ projectId: 3, onChange: () => { changes += 1; } });
+  await withApi(DONE, () => block.load());
+  changes = 0;
+  block.filterBelow(0.4);
+  assert.deepEqual(block.query(), { sort: '', uniqueBelow: 0.4 });
+  assert.equal(block.controls.querySelector('#uniq-below').value, '0.40');
+  block.filterBelow(null);
+  assert.deepEqual(block.query(), { sort: '', uniqueBelow: null });
+  assert.equal(changes, 2);
+});

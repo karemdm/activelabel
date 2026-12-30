@@ -8,6 +8,16 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 window.HTMLElement.prototype.scrollIntoView = function scrollIntoView() {};
+// jsdom may not implement the modal methods of <dialog>: the smallest stand-ins that keep their contract
+const proto = window.HTMLDialogElement.prototype;
+if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
+if (!proto.close) {
+  proto.close = function close(value) {
+    if (value !== undefined) this.returnValue = value;
+    this.removeAttribute('open');
+    this.dispatchEvent(new window.Event('close'));
+  };
+}
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
 const s = await import('../../../src/activelabel/web/static/js/pages/settings.js');
 
@@ -186,4 +196,55 @@ test('an address that only changes the hash to #trash reads the Trash again, so 
   assert.equal(body.textContent, 'trash.none', 'the list was drawn from the new answer, not left as it was');
   section.remove();
   window.history.replaceState(null, '', '/settings');
+});
+
+test('revoking a licence asks first: no does nothing, yes deletes it and reads the licences again', async () => {
+  const lic = { id: 'ultralytics', name: 'AGPL-3.0', package: 'ultralytics', url: 'https://example.org/l', accepted: true, accepted_at: '2026-12-01T10:00:00+00:00' };
+  const revoked = [];
+  const row = s.licenceRow(lic, async (id) => { revoked.push(id); });
+  document.body.append(row);
+  row.querySelector('[data-act="revoke-licence"]').click();
+  await settle();
+  document.querySelector('dialog').close('cancel');
+  await settle();
+  assert.deepEqual(revoked, []);
+  row.querySelector('[data-act="revoke-licence"]').click();
+  await settle();
+  document.querySelector('dialog').close('ok');
+  await settle();
+  assert.deepEqual(revoked, ['ultralytics']);
+  row.remove();
+  const asked = await withApi({ 'GET /api/training/licences': { licences: [lic] }, 'DELETE /api/training/licences/ultralytics': {} }, async () => {
+    const node = s.licencesSection();
+    document.body.append(node);
+    await settle();
+    node.querySelector('[data-act="revoke-licence"]').click();
+    await settle();
+    document.querySelector('dialog').close('ok');
+    await settle();
+    node.remove();
+  });
+  assert.deepEqual(asked.map(([m, u]) => `${m} ${u}`), ['GET /api/training/licences', 'DELETE /api/training/licences/ultralytics', 'GET /api/training/licences']);
+});
+
+test('the one-key switch of the page is saved and the language radios follow the language of the page', async () => {
+  await withApi({ 'GET /api/training/licences': { licences: [] }, 'GET /api/features': { fiftyone: { installed: true, version: '1.4.0', provides: [] }, training_environment: { exists: false, packages: {} } } }, async () => {
+    document.getElementById('settings-root').replaceChildren();
+    s.initSettings();
+    await settle();
+  });
+  const root = document.getElementById('settings-root');
+  const box = root.querySelector('#set-one-key');
+  const before = box.checked;
+  box.checked = !before;
+  box.dispatchEvent(new window.Event('change'));
+  assert.equal(root.querySelector('#set-one-key-state').textContent.length > 0, true);
+  document.documentElement.lang = 'pt';
+  document.dispatchEvent(new window.CustomEvent('al-language', { detail: { language: 'pt' } }));
+  assert.equal(root.querySelector('input[name="set-lang"]:checked').value, 'pt');
+  document.documentElement.lang = 'en';
+  document.dispatchEvent(new window.CustomEvent('al-language', { detail: { language: 'en' } }));
+  assert.equal(root.querySelector('input[name="set-lang"]:checked').value, 'en');
+  box.checked = before;
+  box.dispatchEvent(new window.Event('change'));
 });

@@ -244,3 +244,68 @@ test('a login CVAT refuses is said as it is, not as "not set up yet"', async () 
     root.remove();
   }
 });
+
+/** Opens the page with one CVAT project, imports it and gets `job` as the answer of the start; `after` runs on the page. */
+async function importing(job, after, cancelAnswer = { ok: true, status: 200, text: async () => '{}' }) {
+  setMessages({ 'jobs.stop': 'Stop', 'import.back': 'Back to the list', 'import.cancelling': 'Stopping…', 'import.cancelled': 'Import stopped.', 'import.failed_title': 'Import failed' }, 'en');
+  const root = document.createElement('div');
+  root.id = 'import-root';
+  document.body.appendChild(root);
+  const routes = {
+    '/api/annotation-tools': [{ tool: 'cvat', configured: true }],
+    '/api/import/cvat/projects': { items: [{ id: 3, name: 'Streets', kind: 'project', images: 9, classes: ['car'] }] },
+    '/api/import': job,
+  };
+  const asked = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    asked.push(`${init.method || 'GET'} ${url}`);
+    if (String(url).endsWith('/cancel')) return cancelAnswer;
+    return { ok: true, status: 200, text: async () => JSON.stringify(routes[url] ?? {}) };
+  };
+  try {
+    initImport();
+    await settle();
+    window.matchMedia = () => ({ matches: false });
+    root.querySelector('.import-table tbody tr').click();
+    root.querySelector('#import-side form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+    await settle();
+    await after(root);
+  } finally {
+    globalThis.fetch = real;
+    root.remove();
+  }
+  return asked;
+}
+
+test('a running import can be stopped: a refusal gives the button back, an accepted stop is asked once', async () => {
+  const running = { id: 'j1', status: 'running', done: 2, total: 9 };
+  const refused = await importing(running, async (root) => {
+    assert.ok(root.querySelector('.job-progress'));
+    const stop = [...root.querySelectorAll('button')].find((b) => b.textContent === 'Stop');
+    stop.click();
+    await settle();
+    assert.equal(stop.disabled, false);
+    assert.equal(stop.textContent, 'Stop');
+  }, { ok: false, status: 500, text: async () => JSON.stringify({ detail: 'busy', code: 'x' }) });
+  assert.ok(refused.includes('POST /api/jobs/j1/cancel'));
+  const accepted = await importing(running, async (root) => {
+    const stop = [...root.querySelectorAll('button')].find((b) => b.textContent === 'Stop');
+    stop.click();
+    await settle();
+    assert.equal(stop.disabled, true);
+    assert.equal(stop.textContent, 'Stopping…');
+  });
+  assert.equal(accepted.filter((a) => a.endsWith('/cancel')).length, 1);
+});
+
+test('a cancelled or failed import says so and Back returns to the list', async () => {
+  for (const [job, text] of [[{ id: 'j2', status: 'cancelled' }, 'Import stopped.'], [{ id: 'j3', status: 'failed', error: 'boom' }, 'Import failed']]) {
+    await importing(job, async (root) => {
+      assert.match(root.textContent, new RegExp(text));
+      [...root.querySelectorAll('button')].find((b) => b.textContent === 'Back to the list').click();
+      await settle();
+      assert.ok(root.querySelector('.import-table'), 'the list is back');
+    });
+  }
+});

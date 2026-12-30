@@ -60,3 +60,11 @@ test('#1703: a sync counts images only, a task by its images', () => {
   assert.equal(jobResult({ kind: 'sync_plan', result: { plan_id: 'p', pull: 1, images_new: 12, labels_new: 5, tasks_create: [{ images: 10 }], conflicts: [] } }), 'bring 1, send 12, conflicts 0');
   assert.equal(jobResult({ kind: 'sync_apply', result: { pulled: 2, pushed: 1, images_new: 12, labels_new: 5, tasks_created: 2 } }), 'brought 2, sent 13');
 });
+
+test('a sync plan counts the images of the tasks it brings, creates and deletes, and a list of values is shown joined', () => {
+  setMessages({ 'jobs.result_sync_plan': 'bring {pull}, send {push}, conflicts {conflicts}', 'jobs.result_sync_plan_none': 'nothing to do', 'activity.param_classes': 'Classes' }, 'en');
+  const plan = { plan_id: 'p', pull: [1], tasks_new: [{ images: 4 }, { images: 2 }], add: [1, 2], tasks_create: [{ images: 3 }], tasks_delete: [{ images: 5 }], conflicts: [] };
+  assert.equal(jobResult({ kind: 'sync_plan', result: plan }), 'bring 7, send 10, conflicts 0');
+  assert.equal(jobResult({ kind: 'sync_plan', result: { plan_id: 'p', tasks_new: 'x' } }), 'nothing to do');
+  assert.deepEqual(paramFields({ classes: ['cat', 'dog'], other: { a: 1 } }), [['Classes', 'cat, dog']]);
+});
