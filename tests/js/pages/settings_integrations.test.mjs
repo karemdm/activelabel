@@ -7,6 +7,16 @@ const { window } = new JSDOM('<!doctype html><html lang="en"><body><div id="toas
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, Event: window.Event, location: window.location, localStorage: window.localStorage })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
+// jsdom may not implement the modal methods of <dialog>: the smallest stand-ins that keep their contract
+const proto = window.HTMLDialogElement.prototype;
+if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
+if (!proto.close) {
+  proto.close = function close(value) {
+    if (value !== undefined) this.returnValue = value;
+    this.removeAttribute('open');
+    this.dispatchEvent(new window.Event('close'));
+  };
+}
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
 const m = await import('../../../src/activelabel/web/static/js/pages/settings_integrations.js');
 
@@ -83,4 +93,31 @@ test('opened from the Import page the section leads back to it; opened from the 
   const back = fromImport.querySelector('#back-to-import');
   assert.equal(back.getAttribute('href'), '/projects/import');
   assert.equal(back.textContent, 'Back to the import');
+});
+
+test('removing the connection asks first; yes forgets it and draws the card again without it', async () => {
+  const card = m.cvatConnectionCard();
+  const entry = { tool: 'cvat', configured: true, url: 'https://cvat.example.org/', username: 'ana' };
+  const asked = await withApi({ 'GET /api/annotation-tools': [entry], 'DELETE /api/annotation-tools/cvat': {} }, async () => {
+    await card.load();
+    card.node.querySelector('#set-cvat-remove').click();
+    await tick();
+    document.querySelector('dialog').close('cancel');
+    await tick();
+    card.node.querySelector('#set-cvat-remove').click();
+    await tick();
+    document.querySelector('dialog').close('ok');
+    await tick();
+  });
+  assert.deepEqual(asked.filter((k) => k.startsWith('DELETE')), ['DELETE /api/annotation-tools/cvat']);
+});
+
+test('the edit button opens the setup of the connection', async () => {
+  const card = m.cvatConnectionCard();
+  await withApi({ 'GET /api/annotation-tools': [{ tool: 'cvat', configured: true, url: 'https://cvat.example.org/', username: 'ana' }] }, async () => {
+    await card.load();
+    card.node.querySelector('#set-cvat-edit').click();
+    await tick();
+  });
+  assert.ok(document.querySelector('dialog'));
 });

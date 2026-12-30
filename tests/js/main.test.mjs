@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 
 const { window } = new JSDOM('<!doctype html><html><body data-page="none"></body></html>', { url: 'http://localhost/' });
-window.I18N = { 'task.detection': 'Detection', 'annotate.tool.cvat': 'CVAT', 'annotate.status.open': 'Open' };
+window.I18N = { 'task.detection': 'Detection', 'ds.part_train': 'Train', 'ds.part_val': 'Validation', 'annotate.tool.cvat': 'CVAT', 'annotate.status.open': 'Open' };
 window.AL = { locale: 'en' };
 for (const [name, value] of Object.entries({
   window, document: window.document, Node: window.Node, localStorage: window.localStorage,
@@ -21,4 +21,9 @@ test('main.js sets the texts and the locale the server put in the page', () => {
 
 test('main.js names the error params that need task, tool and status names', () => {
   assert.deepEqual(errorParams({ task: 'detection', tool: 'cvat', status: 'open' }), { task: 'detection', tool: 'CVAT', status: 'open' });
+});
+
+test('main.js names the parts and every param that holds a task', () => {
+  assert.deepEqual(errorParams({ parts: ['train', 'val'], type: 'detection', kind: 'detection' }), { parts: 'train, validation', type: 'detection', kind: 'detection' });
+  assert.deepEqual(errorParams({ from_task: 'detection', to_task: 'detection' }), { from_task: 'detection', to_task: 'detection' });
 });

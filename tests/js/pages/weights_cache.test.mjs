@@ -7,6 +7,16 @@ const { window } = new JSDOM('<!doctype html><html><body><div id="toasts"></div>
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
+// jsdom may not implement the modal methods of <dialog>: the smallest stand-ins that keep their contract
+const proto = window.HTMLDialogElement.prototype;
+if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
+if (!proto.close) {
+  proto.close = function close(value) {
+    if (value !== undefined) this.returnValue = value;
+    this.removeAttribute('open');
+    this.dispatchEvent(new window.Event('close'));
+  };
+}
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
 const { weightsCacheCard } = await import('../../../src/activelabel/web/static/js/pages/weights_cache.js');
 
@@ -72,5 +82,46 @@ test('the switch asks the server and goes back when the server refuses', async (
     toggle.dispatchEvent(new window.Event('change'));
     await settle();
     assert.equal(toggle.checked, false);
+  });
+});
+
+test('clearing the cache asks first and does nothing when the answer is no', async () => {
+  await withApi({ 'GET /api/training/weights-cache': { enabled: true, bytes: 2048, offline: false } }, async (calls) => {
+    const card = weightsCacheCard();
+    await settle();
+    card.querySelector('#weights-cache-clear').click();
+    await settle();
+    document.querySelector('dialog').close('cancel');
+    await settle();
+    assert.deepEqual(calls, ['GET /api/training/weights-cache']);
+  });
+});
+
+test('clearing the cache deletes it after the confirmation and says how much was freed, or the error', async () => {
+  await withApi({
+    'GET /api/training/weights-cache': { enabled: true, bytes: 2048, offline: false },
+    'DELETE /api/training/weights-cache': { enabled: true, bytes: 0, offline: false, freed: 2048 },
+  }, async (calls) => {
+    const card = weightsCacheCard();
+    await settle();
+    card.querySelector('#weights-cache-clear').click();
+    await settle();
+    document.querySelector('dialog').close('ok');
+    await settle();
+    assert.equal(calls.at(-1), 'DELETE /api/training/weights-cache');
+    assert.equal(card.querySelector('#weights-cache-clear').disabled, true);
+  });
+  await withApi({
+    'GET /api/training/weights-cache': { enabled: true, bytes: 2048, offline: false },
+    'DELETE /api/training/weights-cache': new Error('busy'),
+  }, async (calls) => {
+    const card = weightsCacheCard();
+    await settle();
+    card.querySelector('#weights-cache-clear').click();
+    await settle();
+    document.querySelector('dialog').close('ok');
+    await settle();
+    assert.equal(calls.at(-1), 'DELETE /api/training/weights-cache');
+    assert.equal(card.querySelector('#weights-cache-clear').disabled, false);
   });
 });

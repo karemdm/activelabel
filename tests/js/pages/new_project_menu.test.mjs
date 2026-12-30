@@ -6,6 +6,8 @@ const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url:
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, location: window.location, sessionStorage: window.sessionStorage, localStorage: window.localStorage, FormData: window.FormData })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
+window.HTMLDialogElement.prototype.showModal ||= function showModal() { this.setAttribute('open', ''); };
+window.HTMLDialogElement.prototype.close ||= function close() { this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
 const { newProjectMenu, createExample, openExample } = await import('../../../src/activelabel/web/static/js/pages/new_project_menu.js');
 
@@ -80,4 +82,22 @@ test('#3221: the example says at once that it is being made, and a second click 
   }
   assert.equal(calls.length, 1);
   assert.deepEqual(gone, ['/projects/9']);
+});
+
+test('the package entry opens the import dialog and the example entry makes the example project', async () => {
+  const gone = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ id: 9 }) });
+  try {
+    const wrap = newProjectMenu((url) => gone.push(url));
+    document.body.appendChild(wrap);
+    const open = () => { wrap.querySelector('button').click(); return wrap.querySelectorAll('[role="menuitem"]'); };
+    open()[2].click();
+    assert.ok(document.querySelector('dialog'), 'the package dialog opens');
+    document.querySelector('dialog').close();
+    open()[3].click();
+    await new Promise((r) => setTimeout(r, 20));
+    assert.deepEqual(gone, ['/projects/9']);
+    wrap.remove();
+  } finally { globalThis.fetch = real; }
 });

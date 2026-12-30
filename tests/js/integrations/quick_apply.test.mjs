@@ -157,3 +157,14 @@ test('#807: a page with no session from the lightbox reads nothing', async () =>
     assert.deepEqual(server.calls, []);
   } finally { server.restore(); }
 });
+
+test('waiting for a job sleeps the given time between two reads when no other way to wait is given', async () => {
+  let n = 0;
+  const server = fakeServer({});
+  globalThis.fetch = async () => { n += 1; return { ok: true, status: 200, text: async () => JSON.stringify({ status: n < 2 ? 'running' : 'done' }) }; };
+  try {
+    const job = await waitJob('j 1', { every: 1 });
+    assert.equal(job.status, 'done');
+    assert.equal(n, 2);
+  } finally { server.restore(); }
+});
