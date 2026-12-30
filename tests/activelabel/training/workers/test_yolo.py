@@ -685,6 +685,7 @@ def test_an_ultralytics_onnx_file_is_checked_against_pytorch_and_timed(w, monkey
 def test_an_ultralytics_torchscript_file_is_checked_and_timed_under_its_own_keys(w, monkeypatch, tmp_path):
     same = fake_result([[10, 10, 50, 50]], [0.8], [0])
     checkpoint = check_setup(w, monkeypatch, tmp_path, same, same)
+    CheckYOLO.answers[".torchscript"] = same
     monkeypatch.setattr(w.onnx_check, "onnxruntime", None)  # TorchScript needs no onnxruntime
     checked = w.check_onnx(checkpoint, tmp_path / "model.torchscript", "detection", None, 64, "torchscript")
     assert checked["torchscript_check"]["passed"] is True and checked["torchscript_ms"] == 3.0
