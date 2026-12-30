@@ -702,6 +702,17 @@ def test_the_cvat_skeleton_label_gives_the_point_names_pairs_and_lines(cvat):
     assert ("GET", "/api/labels") in [(m, p) for m, p, _ in cvat.calls]
 
 
+def test_the_point_names_come_from_the_parts_nested_in_the_skeleton(cvat):
+    parts = [
+        {"id": 2, "name": "left_eye", "type": "points"},
+        {"id": 3, "name": "right_eye", "type": "points"},
+    ]
+    _label_rows(
+        cvat, [{"id": 1, "name": "face", "type": "skeleton", "svg": SKELETON_SVG, "sublabels": parts}]
+    )
+    assert ci._keypoint_fields(SETTINGS, "1")["keypoint_names"] == ["left_eye", "right_eye"]
+
+
 def test_a_cvat_project_without_a_usable_skeleton_gives_no_fields(cvat):
     _label_rows(cvat, [{"id": 1, "name": "car", "type": "rectangle"}])
     assert ci._keypoint_fields(SETTINGS, "1") == {}

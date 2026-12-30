@@ -35,6 +35,32 @@ def test_skeleton_parts_in_the_order_of_the_sublabels() -> None:
     assert cvat_shapes.skeleton_parts(rows) == {5: [7, 9]}
 
 
+def test_skeleton_parts_nested_in_the_skeleton_as_cvat_lists_them() -> None:
+    rows = [
+        {
+            "id": 5,
+            "name": "body",
+            "type": "skeleton",
+            "parent_id": None,
+            "sublabels": [
+                {"id": 9, "name": "tail", "type": "points", "has_parent": True},
+                {"id": 7, "name": "head", "type": "points", "has_parent": True},
+            ],
+        },
+        {"id": 8, "name": "cat", "type": "any", "parent_id": None, "sublabels": []},
+    ]
+    assert cvat_shapes.skeleton_parts(rows) == {5: [7, 9]}
+
+
+def test_flat_labels_lists_each_nested_part_once_under_its_skeleton() -> None:
+    nested = [{"id": 5, "name": "body", "type": "skeleton", "sublabels": [{"id": 7, "name": "head"}]}]
+    flat = cvat_shapes.flat_labels(nested)
+    assert [(r["id"], r.get("parent_id")) for r in flat] == [(5, None), (7, 5)]
+    both = [*nested, {"id": 7, "name": "head", "parent_id": 5}]  # a server that lists the part as a row too
+    assert [(r["id"], r.get("parent_id")) for r in cvat_shapes.flat_labels(both)] == [(5, None), (7, 5)]
+    assert cvat_shapes.flat_labels([]) == []
+
+
 def test_skeleton_to_label_and_back() -> None:
     shape = {
         "type": "skeleton",

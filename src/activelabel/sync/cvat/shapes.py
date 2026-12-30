@@ -66,15 +66,41 @@ def _mask_corners(points: list[float]) -> list[float]:
     return [left, top, right + 1, bottom + 1]
 
 
+def flat_labels(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The labels of a project with each sublabel of a skeleton as its own row, under a ``parent_id``.
+
+    ``GET /api/labels?project_id=`` lists only the top-level labels and nests the parts of a skeleton in its
+    ``sublabels``; some servers list the sublabels as rows of their own with a ``parent_id`` too. Both forms
+    give the same rows here, each label once.
+
+    Args:
+        rows: Labels as ``GET /api/labels`` lists them.
+
+    Returns:
+        The rows, followed by the nested sublabels not listed yet (each with the ``parent_id`` of its
+        skeleton).
+    """
+    out = list(rows)
+    seen = {r.get("id") for r in rows if r.get("id") is not None}
+    for row in rows:
+        for sub in row.get("sublabels") or []:
+            if isinstance(sub, dict) and sub.get("id") is not None and sub["id"] not in seen:
+                seen.add(sub["id"])
+                out.append({**sub, "parent_id": row.get("id")})
+    return out
+
+
 def skeleton_parts(rows: list[dict[str, Any]]) -> dict[int, list[int]]:
     """The sublabels of each skeleton label, in order (their ids, ascending: the order they were made in).
 
     Args:
-        rows: Labels as ``GET /api/labels`` lists them (sublabels have a ``parent_id``).
+        rows: Labels as ``GET /api/labels`` lists them (parts nested in ``sublabels`` or listed as rows
+            with a ``parent_id``).
 
     Returns:
         ``{skeleton label id: [sublabel id, ...]}``.
     """
+    rows = flat_labels(rows)
     skeletons = {int(r["id"]) for r in rows if r.get("type") == "skeleton" and not r.get("parent_id")}
     out: dict[int, list[int]] = {sid: [] for sid in skeletons}
     for r in sorted(rows, key=lambda r: int(r["id"])):
