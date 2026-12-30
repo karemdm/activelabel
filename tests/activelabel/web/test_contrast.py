@@ -181,7 +181,12 @@ def _pairs() -> list[tuple[str, str, float]]:
         ("danger", "bg-surface", 4.5),  # the error line under a field (pages/new.js)
         ("shell-text", "shell-bg", 4.5),  # the side menu
         ("shell-text-muted", "shell-bg", 4.5),  # its group titles and step counts
+        ("shell-active-text", "shell-active", 4.5),  # the current item (#4050)
+        ("shell-text", "shell-active", 4.5),  # the count of the current step
     ]
+    # the icons and the 2 px mark of the sidebar, in the colour of their part, on it and on its current row
+    parts = ("overview", "data", "label", "models", "neutral")
+    pairs += [(f"nav-{part}", bg, 3.0) for part in parts for bg in ("shell-bg", "shell-active")]
     for status in STATUS:
         pairs += [
             (f"{status}-text", "bg-surface", 4.5),

@@ -20,8 +20,8 @@ import { can } from '../../shell/capabilities.js';
 /** @type {Array<[string, string[]]>} */
 export const STEP_GROUPS = [['data', ['images', 'curation']], ['labels', ['annotations']], ['model', ['datasets', 'training', 'models']]];
 
-/** The icon of each step (#2241): the same one in every state, like the items of the main menu; the state is the
- *  fill of its ring (done), an amber ring with a dot (attention) or a pulse (busy), never a number inside it. */
+/** The icon of each step (#2241): a line icon, the same one in every state, like the items of the main menu; the
+ *  state is an amber dot on it (attention) or a pulse (busy), never a number inside it. */
 export const STEP_ICONS = { images: 'images', curation: 'filter', annotations: 'edit', datasets: 'list', training: 'chart', models: 'box' };
 
 /** The six steps of a project page, in order (they are also the addresses #images … #models). */
@@ -240,7 +240,7 @@ function renderStepper(steps) {
       title: step === 'annotations' ? `${t(`step.${step}`)} · ${t('step.optional')} · ${status}` : `${t(`step.${step}`)} · ${status}`,
       onclick: () => showTab(steps, step),
     },
-      el('span', { class: 'step-num', 'aria-hidden': 'true' }, icon(STEP_ICONS[step], 12)),
+      el('span', { class: 'step-num', 'aria-hidden': 'true' }, icon(STEP_ICONS[step], 16)),
       el('span', { class: 'step-title' }, t(`step.${step}`)),
       /* every step has its number at the right, a dash while it has nothing yet (#2241) */
       state === 'busy' ? el('span', { class: 'step-pulse', 'aria-hidden': 'true' }) : el('span', { class: `step-metric${metric ? '' : ' is-none'}`, 'aria-hidden': 'true', title: metric ? status : null }, metric || '–'),   // the number counts different things per step (images, clusters, problems...): its title says which (#2440)
@@ -253,13 +253,13 @@ function renderStepper(steps) {
     el('button', {
       type: 'button', class: `step step-overview${home ? ' current' : ''}`, 'aria-current': home ? 'page' : null,
       'data-step': OVERVIEW, 'data-act': OVERVIEW, title: t('step.overview'), onclick: () => showTab(steps, OVERVIEW),
-    }, el('span', { class: 'step-num', 'aria-hidden': 'true' }, icon('grid', 12)), el('span', { class: 'step-title' }, t('step.overview'))),
+    }, el('span', { class: 'step-num', 'aria-hidden': 'true' }, icon('grid', 16)), el('span', { class: 'step-title' }, t('step.overview'))),
     ...STEP_GROUPS.map(([group, steps]) => el('div', { class: 'step-group', role: 'group', 'aria-labelledby': `sg-${group}`, 'data-group': group },
       el('p', { class: 'step-group-title', id: `sg-${group}` }, t(`project.group_${group}`)),
       ...steps.map(item))),
     /* the settings page of the project: after a line, no number */
     p ? el('div', { class: 'step-settings' },
-      el('button', { type: 'button', class: `side-link${steps.ctx.tab === SETTINGS ? ' current' : ''}`, 'aria-current': steps.ctx.tab === SETTINGS ? 'page' : null, 'data-act': 'edit-project', onclick: () => showTab(steps, SETTINGS) }, icon('gear', 18), el('span', { class: 'side-label' }, t('project.settings')))) : null);
+      el('button', { type: 'button', class: `side-link${steps.ctx.tab === SETTINGS ? ' current' : ''}`, 'aria-current': steps.ctx.tab === SETTINGS ? 'page' : null, 'data-act': 'edit-project', onclick: () => showTab(steps, SETTINGS) }, icon('gear', 16), el('span', { class: 'side-label' }, t('project.settings')))) : null);
   /* the overview shows the same states and numbers: it follows each redraw */
   const overview = steps.ctx.panels && steps.ctx.panels[OVERVIEW];
   if (steps.ctx.tab === OVERVIEW && overview && overview.mounted && overview.refresh) overview.refresh();

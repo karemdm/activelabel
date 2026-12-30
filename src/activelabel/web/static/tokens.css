@@ -2,7 +2,7 @@
 
    This file is the only place with color values: tests/js/tokens.test.mjs fails on a hex color anywhere
    else under static/. Three layers:
-     1. primitives: raw scales (graphite grays, the Iris accent, status hues, the categorical palette);
+     1. primitives: raw scales (graphite grays, the brand blue, status hues, the categorical palette);
      2. semantic roles: what the screens use (--bg-*, --text-*, --border-*, --accent*, status, --series-*,
         --type-*); a rule never uses a primitive color directly;
      3. app tokens: class and group colors, marks on a photo, layout.
@@ -44,17 +44,17 @@
   --gray-925: #101218;
   --gray-950: #0b0c11;
 
-  /* the one accent, "Iris" */
-  --iris-50: #eef0ff;
-  --iris-100: #dfe2ff;
-  --iris-200: #c3c8ff;
-  --iris-300: #9ea4ff;
-  --iris-400: #7c80fb;
-  --iris-500: #5b5ef0;
-  --iris-600: #4744d9;
-  --iris-700: #3a35b5;
-  --iris-800: #2d2a87;
-  --iris-900: #1d1b55;
+  /* the one brand blue (the Continuous Learning's --brand): every primary action, link and selection */
+  --blue-50: #eaf0fd;
+  --blue-100: #d3e0fb;
+  --blue-200: #9dc0ff;
+  --blue-300: #9bb9ff;
+  --blue-400: #7aa2ff;
+  --blue-500: #4a78e0;
+  --blue-600: #2457d6;
+  --blue-700: #1c47b5;
+  --blue-900: #18223a;
+  --blue-ink: #0b0f17;
 
   /* signal: "running" in the shell only */
   --lime-400: #b6f24a;
@@ -156,19 +156,20 @@
   --border-strong: light-dark(var(--gray-300), #3a4050);
   --border-control: light-dark(#80879a, #6b7387);                 /* the edge of a field and of a secondary button: >= 3:1 on every ground (WCAG 1.4.11) */
   --border-control-hover: light-dark(var(--gray-500), #8a91a4);
-  --border-focus: light-dark(var(--iris-600), var(--iris-300));   /* the focus ring of every control */
+  --border-focus: light-dark(var(--blue-600), var(--blue-200));   /* the focus ring of every control */
 
   --text-primary: light-dark(var(--gray-900), #eceef3);
   --text-secondary: light-dark(var(--gray-600), #a8aebd);
   --text-tertiary: light-dark(var(--gray-550), #8a91a4);          /* >= 4.5:1 on canvas, surface, sunken and the selected tint */
   --text-disabled: light-dark(#7d8497, #6f768a);                  /* >= 3:1 on --bg-sunken */
-  --text-on-accent: var(--gray-0);
+  --text-on-accent: light-dark(var(--gray-0), var(--blue-ink));   /* dark ink on the light blue of the dark theme */
+  --control-thumb: var(--gray-0);   /* the thumb of a switch, on its gray or blue track */
 
-  --accent: light-dark(var(--iris-600), var(--iris-500));
-  --accent-hover: light-dark(var(--iris-700), var(--iris-600));   /* white text keeps AA on it */
-  --accent-soft: light-dark(var(--iris-50), rgba(124, 128, 251, 0.14));
-  --accent-text: light-dark(var(--iris-700), var(--iris-300));
-  --accent-ring: light-dark(rgba(71, 68, 217, 0.32), rgba(124, 128, 251, 0.45));
+  --accent: light-dark(var(--blue-600), var(--blue-400));
+  --accent-hover: light-dark(var(--blue-700), var(--blue-300));   /* its text keeps AA on it */
+  --accent-soft: light-dark(var(--blue-50), var(--blue-900));
+  --accent-text: light-dark(var(--blue-600), var(--blue-400));
+  --accent-ring: light-dark(rgba(36, 87, 214, 0.32), rgba(122, 162, 255, 0.45));
 
   --success: light-dark(var(--green-500), var(--green-400));
   --success-text: light-dark(#0b7a3b, #5fdc93);
@@ -180,19 +181,25 @@
   --danger-text: light-dark(#b3202d, #ff8d92);
   --danger-soft: light-dark(var(--red-50), rgba(255, 107, 114, 0.12));
 
-  /* the shell: dark "ink" in both themes */
-  --shell-bg: light-dark(var(--gray-925), #08090d);
-  --shell-border: rgba(255, 255, 255, 0.06);
-  --shell-text: #c9cdd8;
-  --shell-text-muted: light-dark(#7d8497, #767d91);
-  --shell-hover: light-dark(rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.05));
-  --shell-active: light-dark(rgba(124, 128, 251, 0.18), rgba(124, 128, 251, 0.2));
-  --shell-active-text: var(--gray-0);
-  --shell-on-active: var(--gray-0);   /* brand and hovered links, on the dark shell */
-  --shell-accent: var(--iris-300);   /* marks, focus rings and the current step on the dark shell */
-  --shell-accent-solid: var(--iris-500);   /* the filled number of a finished step */
-  --shell-busy: var(--lime-400);   /* something is running: the queue dot, the pulse of a step */
-  --shell-attention: var(--amber-400);   /* a step that needs a look */
+  /* the shell: the sidebar is a surface like the panels, light in the light theme and dark in the dark one */
+  --shell-bg: var(--bg-surface);
+  --shell-border: var(--border-default);
+  --shell-text: var(--text-secondary);
+  --shell-text-muted: var(--text-tertiary);
+  --shell-hover: light-dark(var(--gray-50), var(--gray-850));
+  --shell-active: light-dark(var(--gray-100), var(--gray-800));   /* the current item: a gray fill, never the accent */
+  --shell-active-text: var(--text-primary);
+  --shell-on-active: var(--text-primary);   /* the brand and hovered links */
+  --shell-accent: var(--accent);   /* the brand mark and the focus rings of the sidebar */
+  --shell-busy: light-dark(var(--green-500), var(--lime-400));   /* something is running: the pulse of a step */
+  --shell-attention: var(--warning);   /* a step that needs a look */
+  /* the colour of a part of the app: the icon of its items in the sidebar and the 2 px mark of the current one,
+     never a fill, a button or a title (the Continuous Learning's --area-*) */
+  --nav-overview: var(--accent);
+  --nav-data: light-dark(#0a6f7a, #4fc8d1);
+  --nav-label: light-dark(#7438c2, #c3a2ff);
+  --nav-models: light-dark(#9a4a00, #ffb067);
+  --nav-neutral: var(--text-tertiary);
 
   /* layered shadows, subtle in light; in dark the borders separate and shadows are deeper */
   --shadow-xs: 0 1px 2px light-dark(rgba(16, 18, 24, 0.06), rgba(0, 0, 0, 0.4));
@@ -214,10 +221,10 @@
   --series-8: var(--cat-8);
   --chart-grid: light-dark(var(--gray-150), #222733);
   --chart-axis: light-dark(var(--gray-300), #3a4050);
-  --chart-seq-1: light-dark(var(--iris-100), #24245a);
-  --chart-seq-2: light-dark(var(--iris-300), #3a3aa0);
-  --chart-seq-3: light-dark(var(--iris-500), var(--iris-500));
-  --chart-seq-4: light-dark(var(--iris-700), var(--iris-300));
+  --chart-seq-1: light-dark(var(--blue-100), #1f2c4d);
+  --chart-seq-2: light-dark(var(--blue-300), #2f4f9e);
+  --chart-seq-3: light-dark(var(--blue-500), var(--blue-500));
+  --chart-seq-4: light-dark(var(--blue-700), var(--blue-300));
   --heat-0: light-dark(#000080, #000080);   /* the colors the server paints a heat map with, in both themes */
   --heat-1: light-dark(#0000ff, #0000ff);
   --heat-2: light-dark(#00ffff, #00ffff);
