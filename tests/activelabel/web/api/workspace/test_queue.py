@@ -105,7 +105,8 @@ def test_queue_lists_every_project_or_one_with_names(tmp_path: Path, lane: threa
     assert by_id[blocker.id]["status"] == "running" and by_id[blocker.id]["position"] is None
     first_item = by_id[a["id"]]
     assert (first_item["status"], first_item["position"], first_item["device"]) == ("queued", 1, "cpu")
-    assert first_item["kind"] == "analyze" and first_item["params"] == {"recompute": True}
+    assert first_item["kind"] == "analyze"
+    assert first_item["params"]["recompute"] is True and first_item["params"]["since"]
     assert by_id[b["id"]]["position"] == 2 and by_id[b["id"]]["params"] == {"recompute": False}
     cpu = next(info for info in queue["lanes"] if info["device"] == "cpu")
     assert cpu["limit"] == 1 and cpu["running"] == 1 and cpu["queued"] == 3
@@ -229,7 +230,8 @@ def test_restart_queues_the_saved_analysis_again(tmp_path: Path) -> None:
             ]
         )
         assert [j["kind"] for j in jobs] == ["analyze"]
-        assert jobs[0]["params"] == {"recompute": True} and jobs[0]["device"] == "cpu"
+        assert jobs[0]["params"]["recompute"] is True and jobs[0]["params"]["since"]  # the time is kept
+        assert jobs[0]["device"] == "cpu"
         assert jobs[0]["result"]["measured"] == 1
         assert restarted.get("/api/projects/77/jobs").status_code == 404
         # the job of a kind nobody can queue again is listed, not dropped silently

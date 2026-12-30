@@ -273,7 +273,9 @@ def test_long_image_names_keep_their_end():
     """#338: a thumbnail name is cut at the start, so frame numbers and extensions stay visible."""
     assert re.search(r"^\.thumb-name \{ direction: rtl; text-align: left; \}", CSS, re.M)
     assert r'.thumb-name::before, .thumb-name::after { content: "\200E"; }' in CSS  # LTR marks
-    assert "el('span', { class: 'thumb-name', title: img.name }" in JS  # the full name stays in the title
+    # the whole name stays in the title and in the tip the keyboard focus shows (fullName)
+    thumb = "fullName(el('span', { class: 'thumb-name' }, ...breakableName(img.name)), img.name, null)"
+    assert thumb in JS
 
 
 def test_curation_histograms_fill_the_row_and_limits_show_their_state():

@@ -70,9 +70,9 @@ def test_page_modules_add_the_page_module_to_the_shell(tmp_path, monkeypatch):
 
 
 def test_page_modules_match_what_main_js_loads_on_demand():
-    """Every page module that main.js imports on demand is preloaded by its template, and each file exists."""
-    main = (JS / "main.js").read_text(encoding="utf-8")
-    loaded = set(re.findall(r"import\('\./([^']+)'\)", main))
+    """Every page module that page_start.js loads on demand is preloaded by its template and exists."""
+    starter = (JS / "page_start.js").read_text(encoding="utf-8")
+    loaded = set(re.findall(r"import\('\./([^']+)'\)", starter))
     named = {m for modules in PAGE_MODULES.values() for m in modules}
     assert loaded == named
     assert all((JS / m).is_file() for m in named)

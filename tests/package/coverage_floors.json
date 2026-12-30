@@ -27,9 +27,9 @@
   },
   "js": {
     "(root)": {
-      "lines": 76,
-      "branches": 66,
-      "functions": 27
+      "lines": 97,
+      "branches": 75,
+      "functions": 97
     },
     "cv/annotations": {
       "lines": 97,
