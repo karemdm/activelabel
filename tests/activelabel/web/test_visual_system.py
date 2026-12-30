@@ -111,7 +111,9 @@ def test_the_maps_state_of_a_model_row_stacks_under_the_name():
 def test_danger_buttons_keep_their_colour_on_hover():
     """#875: a danger button stays red when hovered (it used to turn into a neutral button)."""
     assert re.search(r"^\.btn\.danger \{ color: var\(--danger-text\); \}", CSS, re.M)
-    hover = re.search(r"^\.btn\.danger:hover:not\(:disabled\) \{([^}]*)\}", CSS, re.M)
+    hover = re.search(
+        r'^\.btn\.danger:hover:not\(:disabled\):not\(\[aria-disabled="true"\]\) \{([^}]*)\}', CSS, re.M
+    )
     assert hover and "color: var(--danger-text)" in hover.group(1)
 
 
@@ -485,7 +487,8 @@ def test_the_runs_table_folds_its_columns_by_the_room_of_its_box():
 
 def test_a_disabled_button_of_the_explore_toolbar_is_outlined_not_a_grey_block():
     """#2636: the rule of Curation covered only ``.cur-main``; the Explore toolbar kept the sunken fill."""
-    assert ":is(.cur-main, .exp-browse) .toolbar .btn:not(.primary):disabled" in CSS
+    selector = ':is(.cur-main, .exp-browse) .toolbar .btn:not(.primary):is(:disabled, [aria-disabled="true"])'
+    assert selector in CSS
 
 
 def test_the_label_check_name_wraps_inside_its_cell():
@@ -519,7 +522,11 @@ def test_fields_and_secondary_buttons_use_the_control_border():
     for selector in (r"\.btn", r"\.icon-btn", r"textarea", r"select"):
         rule = re.search(selector + r" \{[^}]*border: 1px solid var\(--border-control\)", CSS)
         assert rule, selector
-    assert re.search(r"\.btn:hover:not\(:disabled\) \{[^}]*border-color: var\(--border-control-hover\)", CSS)
+    hover = (
+        r'\.btn:hover:not\(:disabled\):not\(\[aria-disabled="true"\]\) '
+        r"\{[^}]*border-color: var\(--border-control-hover\)"
+    )
+    assert re.search(hover, CSS)
 
 
 def test_motion_forced_colors_and_the_breadcrumb_at_200_percent_zoom():
