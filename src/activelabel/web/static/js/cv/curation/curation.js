@@ -595,11 +595,11 @@ function drawToolbar(state) {
         : state.issue === KEPT   // the images kept: the way back, so they count as problems again (#2939)
           ? setUnavailable(el('button', { type: 'button', class: 'btn', 'data-act': 'unkeep', title: t('cur.unkeep_hint'), onclick: whenOn(once(() => unkeep(state))) }, t('cur.unkeep')), !n, t('cur.select_first'))
           : setUnavailable(el('button', { type: 'button', class: 'btn', 'data-act': 'keep', title: t('cur.keep_hint'), onclick: whenOn(once(() => keep(state))) }, t('cur.keep')), !n, t('cur.select_first')),
-      el('button', { type: 'button', class: n ? 'btn primary' : 'btn', 'data-act': 'exclude', disabled: !n, onclick: once(() => exclude(state)) }, t('cur.exclude')));
+      setUnavailable(el('button', { type: 'button', class: n ? 'btn primary' : 'btn', 'data-act': 'exclude', onclick: whenOn(once(() => exclude(state))) }, t('cur.exclude')), !n, t('cur.select_first')));
   } else {
     buttons.push(
-      el('button', { type: 'button', class: n ? 'btn primary' : 'btn', 'data-act': 'restore', disabled: !n, onclick: once(() => restore(state)) }, t('cur.restore')),
-      el('button', { type: 'button', class: 'btn danger-outline', 'data-act': 'delete', disabled: !n, onclick: once(() => remove(state)) }, t('cur.delete')));
+      setUnavailable(el('button', { type: 'button', class: n ? 'btn primary' : 'btn', 'data-act': 'restore', onclick: whenOn(once(() => restore(state))) }, t('cur.restore')), !n, t('cur.select_first')),
+      setUnavailable(el('button', { type: 'button', class: 'btn danger-outline', 'data-act': 'delete', onclick: whenOn(once(() => remove(state))) }, t('cur.delete')), !n, t('cur.select_first')));
   }
   /* the scope and selection line ends the row of the buttons that change it: one line above the grid, not three (#2636) */
   redraw(state.toolbar, selectToggle(state.grid, state.selLine, state.filterTotal), ...buttons, state.selLine.node);   // Select all, or Clear selection with one (#3569), first of the actions on the selection (#3771)

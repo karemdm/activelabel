@@ -663,7 +663,7 @@ async function withSelection(view) {
 }
 
 test('Exclude and Restore on a selection run once however often they are clicked (#430, #2093)', async () => {
-  setMessages({ 'cur.exclude': 'Exclude', 'cur.restore': 'Restore' }, 'en');
+  setMessages({ 'cur.exclude': 'Exclude', 'cur.restore': 'Restore', 'cur.delete': 'Delete', 'cur.select_first': 'Select images first' }, 'en');
   const real = globalThis.fetch;
   document.body.insertAdjacentHTML('beforeend', '<div id="toasts"></div>');
   try {
@@ -675,12 +675,19 @@ test('Exclude and Restore on a selection run once however often they are clicked
     assert.deepEqual(posted, ['/api/projects/8/images/exclude']);
     panel.node.querySelector('[data-act="clear"]')?.click();   // the toggle, while something is still selected (#3569)
     await wait();
-    assert.equal(panel.node.querySelector('[data-act="exclude"]').disabled, true, 'Exclude stays in the row, disabled, with nothing selected');
+    const idle = panel.node.querySelector('[data-act="exclude"]');
+    assert.equal(idle.disabled, false, 'Exclude keeps the keyboard focus (#3856)');
+    assert.equal(idle.getAttribute('aria-disabled'), 'true', 'Exclude stays in the row, off, with nothing selected');
+    assert.match(idle.getAttribute('aria-label'), /Exclude\. /, 'and its name says why');
+    idle.click();
+    await wait();
+    assert.deepEqual(posted, ['/api/projects/8/images/exclude'], 'a click while it is off does nothing');
     assert.equal(panel.node.querySelector('[data-act="clear"]'), null, 'the toggle is Select all again (#3569)');
     assert.ok(panel.node.querySelector('[data-act="all"]'));
     panel.node.remove();
     const second = await withSelection('excluded');
     const restore = second.panel.node.querySelector('[data-act="restore"]');
+    assert.equal(second.panel.node.querySelector('[data-act="delete"]').getAttribute('aria-disabled'), null, 'Delete is on with a selection');
     restore.click(); restore.click();
     await wait();
     assert.deepEqual(second.posted, ['/api/projects/8/images/restore']);
