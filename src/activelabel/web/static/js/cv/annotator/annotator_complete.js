@@ -2,11 +2,12 @@
 /* The state of the image on the annotator, as in Continuous Learning (#1669): a strip over the image says whether the
  * image is annotated, in progress, still to label or has suggestions to review, and how many shapes it has (in
  * classification, its class or what to do: picking a class is the label); the row under the image ends in the main
- * action (Ctrl+Enter). The first shape leaves the image "in progress" and Finish marks it annotated and opens the next
- * one (#3563); on an image with no shape the same button marks it with no objects: the empty list saved is what
- * "annotated with no objects" means (#2720). */
+ * action (Ctrl+Enter). The first shape leaves the image "in progress" (#3563); Mark complete marks it complete and opens
+ * the next one, and turns into the pressed Complete, which takes the mark off (#4081); on an image with no shape it is
+ * complete with nothing to mark: the empty list saved is what "annotated with no objects" means (#2720). */
 
 import { el, fill, icon } from '../../shell/dom.js';
+import { closeToast, toast } from '../../shell/toast.js';
 import { t, tn } from '../../shell/i18n.js';
 import { fullName } from '../../shell/explained.js';
 import { isPrediction } from '../common/labels.js';
@@ -74,14 +75,14 @@ const HOW = { box: 'annotator.how_box', polygon: 'annotator.how_polygon', point:
 const MAIN_TOOL = { detection: ['box', 'B'], segmentation: ['polygon', 'P'], keypoints: ['point', 'P'] };
 
 /**
- * The words of the state of an image with shapes: the state and the number of shapes; "No objects" alone when it was
- * marked complete with none (not "Complete · 0 shapes"); with no shape yet, what to do with the tool on and the class
+ * The words of the state of an image with shapes: the state and the number of shapes; "Complete" and "nothing to mark"
+ * when it was marked complete with none (#4081); with no shape yet, what to do with the tool on and the class
  * the new shape gets (#3524).
  * @param {{state: ImageState, suggestions: number, shapes: number, how?: DrawHow}} now The state.
  * @returns {HTMLElement[]} The parts after the mark.
  */
 function shapeParts(now) {
-  if (now.state === 'done' && !now.shapes) return [el('strong', {}, t('annotator.filter_empty'))];
+  if (now.state === 'done' && !now.shapes) return [el('strong', {}, t('annotator.state_done')), el('span', { class: 'annot-state-n' }, t('annotator.state_nothing'))];
   if (now.state === 'todo' && !now.shapes && now.how) return [el('strong', {}, stateText(now)), ...howParts(now.how)];
   return [el('strong', {}, stateText(now)), el('span', { class: 'annot-state-n' }, tn('annotator.state_shapes', now.shapes))];
 }
@@ -120,39 +121,67 @@ function classParts(now) {
   return [el('strong', {}, t('annotator.state_class_none'))];
 }
 
-/** The words of the main action in each state: its text and its title. The button always names its action, Mark no
- * objects or Finish image, one text at every width (#3697); the state of the image is the strip's, not the button's (#3960). */
-const BUTTON_WORDS = {
-  todo: ['annotator.complete', 'annotator.complete_named'],
-  progress: ['annotator.finish', 'annotator.finish_named'],
-  done: ['annotator.finish', 'annotator.complete_done'],
-  review: ['annotator.finish', 'annotator.complete_review'],
-};
-
 /**
- * The main action at the end of the row under the image (on a phone, in the bottom bar: `followPhone`).
- * @param {() => void} onComplete What it does (the page finishes the image, or saves it with no objects, and opens
- *   the next one).
- * @returns {{element: HTMLButtonElement, set: (state: ImageState, ready?: boolean, marked?: boolean) => void}} The button
- *   and its update: once the labels are read (`ready`) it finishes an image in progress ("Finish image", #3563) and marks
- *   one still to label with no objects ("Mark no objects"); on an annotated one it is off and says why, on one with
- *   suggestions it asks to review them first; on one marked with no objects (`marked`) it stays pressed and takes the
- *   mark off, as in Continuous Learning (#3522).
+ * The main action at the end of the row under the image (on a phone, in the bottom bar: `followPhone`), as in Continuous
+ * Learning: one primary **Mark as complete** that turns into the pressed **Complete** (#4081).
+ * @param {() => void} onComplete What it does (the page marks the image complete, with or without shapes, or takes the
+ *   mark off, and opens the next one).
+ * @returns {{element: HTMLButtonElement, set: (state: ImageState, ready?: boolean) => void}} The button and its update:
+ *   once the labels are read (`ready`) it marks an image still to label or in progress complete (with no shape, it is
+ *   complete with nothing to mark); on a complete image it stays pressed, says "Complete" and takes the mark off; on one
+ *   with suggestions it is off and asks to review them first.
  */
 export function completeButton(onComplete) {
   const text = el('span', { class: 'annot-complete-text' }, t('annotator.complete'));
-  const element = /** @type {HTMLButtonElement} */ (el('button', { type: 'button', class: 'btn small annot-complete', 'aria-keyshortcuts': 'Control+Enter', onclick: onComplete }, icon('check', 16), text));
+  const element = /** @type {HTMLButtonElement} */ (el('button', { type: 'button', class: 'btn primary small annot-complete', 'aria-keyshortcuts': 'Control+Enter', 'aria-pressed': 'false', onclick: onComplete }, icon('check', 16), text));
   return {
     element,
-    set(state, ready = true, marked = false) {
-      element.disabled = !ready || !(state === 'todo' || state === 'progress' || marked);
+    set(state, ready = true) {
+      const done = state === 'done';
+      element.disabled = !ready || state === 'review';
       element.dataset.state = state;
-      if (marked) element.setAttribute('aria-pressed', 'true'); else element.removeAttribute('aria-pressed');
-      const words = BUTTON_WORDS[marked ? 'todo' : state];   // marked: the same Mark no objects, pressed
-      text.textContent = t(words[0]);
-      element.title = t(marked ? 'annotator.complete_unmark' : words[1]);
+      element.setAttribute('aria-pressed', String(done));
+      element.classList.toggle('primary', !done);   // pressed, it is a secondary button, as in Continuous Learning
+      text.textContent = t(done ? 'annotator.complete_on' : 'annotator.complete');
+      element.title = t(done ? 'annotator.complete_unmark' : state === 'review' ? 'annotator.complete_review' : 'annotator.complete_named');
     },
   };
+}
+
+/**
+ * Mark as complete pressed (or Ctrl+Enter, #4081): an image to label or in progress is marked complete (with no shape,
+ * complete with nothing to mark, with a toast whose Undo takes it back); a complete one loses the mark (back to "Not
+ * annotated" with no shape, to "In progress" with shapes); one with suggestions waits for them.
+ * @param {any} a The state of the screen (its session, its shapes and its line for screen readers).
+ * @param {{id: string, reviewed?: boolean, in_progress?: boolean}} item The image on screen.
+ * @param {() => void} undo What the Undo of the toast does (the screen's Ctrl+Z).
+ * @returns {'marked'|'unmarked'|null} What happened: the page opens the next image only after `marked`.
+ */
+export function toggleComplete(a, item, undo) {
+  const now = imageState(item, a.shapes.labels());
+  if (now.state === 'review') return null;
+  if (now.state === 'done') {
+    if (now.shapes) reopenImage(a, item); else unmarkEmpty(a, item);
+    return 'unmarked';
+  }
+  if (now.state === 'progress') { finishImage(a, item); return 'marked'; }
+  item.reviewed = true;
+  a.session.save(item.id, []);
+  a.announce.textContent = t('annotator.announce_complete');
+  const button = el('button', { type: 'button', class: 'btn small', onclick: () => { closeToast(button); undo(); } }, t('annotator.undo'));
+  toast(el('span', { class: 'toast-undo' }, t('annotator.announce_complete'), ' ', button), 'success', 5000);   // as in Continuous Learning: undone for five seconds, also after the next image opened
+  return 'marked';
+}
+
+/**
+ * Takes the Complete mark off an image with shapes (#4081): saved as in progress, so the person goes on drawing.
+ * @param {any} a The state of the screen (its session, its shapes and its line for screen readers).
+ * @param {{id: string, in_progress?: boolean}} item The image.
+ */
+export function reopenImage(a, item) {
+  item.in_progress = true;
+  a.session.save(item.id, a.shapes.labels(), true, false);
+  a.announce.textContent = t('annotator.announce_reopened');
 }
 
 /**

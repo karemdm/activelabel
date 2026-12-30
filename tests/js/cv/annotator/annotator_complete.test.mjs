@@ -8,7 +8,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 const c = await import('../../../../src/activelabel/web/static/js/cv/annotator/annotator_complete.js');
-setMessages({ 'annotator.state_class_is': 'Annotated as', 'annotator.state_class_none': 'No class yet. Pick one.', 'annotator.state_class_pick': 'Pick the class to confirm', 'annotator.state_done': 'Complete', 'annotator.filter_empty': 'No objects', 'annotator.state_todo': 'Not annotated', 'annotator.state_review_one': '{n} suggestion to review', 'annotator.state_review_other': '{n} suggestions to review', 'annotator.state_shapes_one': '{n} shape', 'annotator.state_shapes_other': '{n} shapes', 'annotator.complete': 'Mark as complete', 'annotator.complete_named': 'Mark (Ctrl+Enter)', 'annotator.complete_done': 'Done', 'annotator.complete_review': 'Review first', 'annotator.complete_unmark': 'Press again to unmark', 'annotator.announce_unmarked': 'Mark off', 'annotator.state_progress': 'In progress', 'annotator.finish': 'Finish', 'annotator.finish_named': 'Finish (Ctrl+Enter)', 'annotator.announce_finished': 'Finished' }, 'en');
+setMessages({ 'annotator.state_class_is': 'Annotated as', 'annotator.state_class_none': 'No class yet. Pick one.', 'annotator.state_class_pick': 'Pick the class to confirm', 'annotator.state_done': 'Complete', 'annotator.filter_empty': 'No objects', 'annotator.state_todo': 'Not annotated', 'annotator.state_review_one': '{n} suggestion to review', 'annotator.state_review_other': '{n} suggestions to review', 'annotator.state_shapes_one': '{n} shape', 'annotator.state_shapes_other': '{n} shapes', 'annotator.complete': 'Mark complete', 'annotator.complete_on': 'Complete', 'annotator.complete_named': 'Mark (Ctrl+Enter)', 'annotator.state_nothing': 'nothing to mark', 'annotator.announce_complete': 'Marked, nothing to mark', 'annotator.announce_reopened': 'In progress again', 'annotator.undo': 'Undo', 'annotator.complete_review': 'Review first', 'annotator.complete_unmark': 'Press again to unmark', 'annotator.announce_unmarked': 'Mark off', 'annotator.state_progress': 'In progress', 'annotator.announce_finished': 'Finished' }, 'en');
 
 test('#1669: the state of an image comes from its shapes: a suggestion waits, a confirmed shape or "no objects" is complete', () => {
   assert.deepEqual(c.imageState({}, []), { state: 'todo', suggestions: 0, shapes: 0 });
@@ -17,7 +17,7 @@ test('#1669: the state of an image comes from its shapes: a suggestion waits, a 
   assert.deepEqual(c.imageState({ reviewed: true }, [{}, { score: 0.3, model: 'm' }]), { state: 'review', suggestions: 1, shapes: 2 });
 });
 
-test('#1669: the strip writes the state and the count; the button marks only an image still to label, once its labels are read', () => {
+test('#1669: the strip writes the state and the count; #4081: one Mark complete that turns into the pressed Complete', () => {
   const strip = c.stateStrip();
   strip.set({ state: 'review', suggestions: 2, shapes: 3 });
   assert.equal(strip.element.dataset.state, 'review');
@@ -25,27 +25,33 @@ test('#1669: the strip writes the state and the count; the button marks only an 
   strip.set({ state: 'done', suggestions: 0, shapes: 1 });
   assert.ok(strip.element.querySelector('svg'), 'a complete image gets the check');
   strip.set({ state: 'done', suggestions: 0, shapes: 0 });
-  assert.equal(strip.element.textContent, 'No objects', 'an image marked with no objects says so, not "Complete 0 shapes"');
+  assert.equal(strip.element.textContent, 'Completenothing to mark', 'complete with no shape: nothing to mark');
   let pressed = 0;
   const button = c.completeButton(() => { pressed += 1; });
+  const text = () => button.element.querySelector('.annot-complete-text').textContent;
   button.set('todo', false);
   assert.equal(button.element.disabled, true, 'not before the labels are read');
   button.set('todo');
   assert.equal(button.element.disabled, false);
+  assert.equal(text(), 'Mark complete');
+  assert.ok(button.element.classList.contains('primary'), 'the primary action of the row');
+  assert.equal(button.element.getAttribute('aria-pressed'), 'false');
   assert.equal(button.element.title, 'Mark (Ctrl+Enter)');
   assert.equal(button.element.getAttribute('aria-keyshortcuts'), 'Control+Enter');
   button.element.click();
   assert.equal(pressed, 1);
+  button.set('progress');
+  assert.equal(text(), 'Mark complete', 'the same action with shapes');
   button.set('done');
-  assert.equal(button.element.querySelector('.annot-complete-text').textContent, 'Finish', '#3960: the button names its action, never the state of the image');
-  assert.equal(button.element.querySelector('.annot-complete-short'), null, '#3697: one word at every width');
-  assert.equal(button.element.disabled, true);
-  button.set('review');
-  assert.equal(button.element.title, 'Review first');
-  assert.equal(button.element.querySelector('.annot-complete-text').textContent, 'Finish');
-  button.set('done', true, true);
-  assert.equal(button.element.querySelector('.annot-complete-text').textContent, 'Mark as complete', 'marked with no objects: the same action, pressed');
+  assert.equal(text(), 'Complete', 'pressed, it names the state');
   assert.equal(button.element.getAttribute('aria-pressed'), 'true');
+  assert.equal(button.element.classList.contains('primary'), false, 'pressed, it is secondary');
+  assert.equal(button.element.disabled, false, 'a complete image can lose its mark');
+  assert.equal(button.element.title, 'Press again to unmark');
+  button.set('review');
+  assert.equal(button.element.disabled, true);
+  assert.equal(button.element.title, 'Review first');
+  assert.equal(text(), 'Mark complete');
 });
 
 test('in classification the strip says the class of the image or what to do, as in Continuous Learning', () => {
@@ -63,25 +69,32 @@ test('in classification the strip says the class of the image or what to do, as 
   assert.equal(strip.element.textContent, 'Annotated asdog');
 });
 
-test('#3522: on an image marked "No objects" the button stays pressed and takes the mark off, saved as not annotated', () => {
-  let pressed = 0;
-  const button = c.completeButton(() => { pressed += 1; });
-  button.set('done', true, true);
-  assert.equal(button.element.disabled, false);
-  assert.equal(button.element.getAttribute('aria-pressed'), 'true');
-  assert.equal(button.element.title, 'Press again to unmark');
-  button.element.click();
-  assert.equal(pressed, 1);
-  button.set('done', true, false);
-  assert.equal(button.element.disabled, true, 'an image with shapes is complete by its shapes');
-  assert.equal(button.element.hasAttribute('aria-pressed'), false);
+test('#4081: Mark complete toggles: with no shape it is complete with nothing to mark, pressed again it goes back', () => {
   const saves = [];
-  const a = { session: { save: (...args) => saves.push(args) }, announce: { textContent: '' } };
-  const item = { id: 'x', reviewed: true };
-  c.unmarkEmpty(a, item);
+  let labels = [];
+  const a = { session: { save: (...args) => saves.push(args) }, announce: { textContent: '' }, shapes: { labels: () => labels } };
+  const item = { id: 'x' };
+  let undone = 0;
+  assert.equal(c.toggleComplete(a, item, () => { undone += 1; }), 'marked');
+  assert.equal(item.reviewed, true);
+  assert.deepEqual(saves.at(-1), ['x', []]);
+  assert.equal(a.announce.textContent, 'Marked, nothing to mark');
+  assert.equal(c.toggleComplete(a, item, () => {}), 'unmarked', 'pressed again: the mark goes');
   assert.equal(item.reviewed, false);
-  assert.deepEqual(saves, [['x', [], false]]);
+  assert.deepEqual(saves.at(-1), ['x', [], false]);
   assert.equal(a.announce.textContent, 'Mark off');
+  labels = [{ label: 'cat' }];
+  item.in_progress = true;
+  assert.equal(c.toggleComplete(a, item, () => {}), 'marked', 'with shapes: marked complete');
+  assert.equal(item.in_progress, false);
+  assert.deepEqual(saves.at(-1), ['x', [{ label: 'cat' }], true, true]);
+  assert.equal(c.toggleComplete(a, item, () => {}), 'unmarked', 'pressed again: back in progress');
+  assert.equal(item.in_progress, true);
+  assert.deepEqual(saves.at(-1), ['x', [{ label: 'cat' }], true, false]);
+  assert.equal(a.announce.textContent, 'In progress again');
+  labels = [{ label: 'cat', score: 0.4, model: 'm' }];
+  assert.equal(c.toggleComplete(a, item, () => {}), null, 'a suggestion waits: nothing marked');
+  assert.equal(undone, 0);
 });
 
 test('#3563: an image whose shapes are not finished is in progress, and the button finishes it', () => {
@@ -93,8 +106,6 @@ test('#3563: an image whose shapes are not finished is in progress, and the butt
   const button = c.completeButton(() => {});
   button.set('progress');
   assert.equal(button.element.disabled, false);
-  assert.equal(button.element.querySelector('.annot-complete-text').textContent, 'Finish');
-  assert.equal(button.element.title, 'Finish (Ctrl+Enter)');
 });
 
 test('#3563: the first shape leaves the image in progress; an annotated image stays annotated; finishing saves it complete', () => {
