@@ -15,6 +15,7 @@ import queue
 import signal
 import subprocess
 import threading
+import time
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
@@ -22,7 +23,7 @@ from typing import IO, Any, ClassVar
 
 from activelabel.core.errors import CodedError, ConflictError
 from activelabel.core.threads import cpu_threads
-from activelabel.jobs.jobs import JobManager, Progress
+from activelabel.jobs.jobs import Cancelled, JobManager, Progress
 from activelabel.preannotate import run as preannotate
 from activelabel.training.catalog.types import ModelSpec
 from activelabel.training.environment import downloads, orphans, weights_cache
@@ -50,6 +51,9 @@ FAMILY_WORKER_FILES = {"ultralytics": "yolo.py"}
 EXTRA_PACKAGES = ("pillow", "numpy")  # the workers need nothing else
 NOT_SUPPORTED = "is not supported"
 PROGRESS_EVERY = 1.0  # seconds between run.json writes for step progress
+#: Seconds a process that stopped by itself is given before its job fails (#3810): when the whole tree of the
+#: server is stopped, the worker can die an instant before the server, which must not record it as failed.
+STOP_GRACE = 3.0
 
 
 class RunnerError(CodedError):
@@ -329,6 +333,7 @@ class ProcessRunner:
     _project_lookup: Callable[[int], Any] | None
     _scripts: Callable[[str], Path]
     _poll: float
+    _closing: bool = False  # set by the runner when the app stops
     _jobs: JobManager
     _lane: Callable[[str], str]
     _lock: threading.RLock
@@ -393,6 +398,7 @@ class ProcessRunner:
             with self._lock:
                 self._export_procs.pop(key, None)
         if code != 0 and not state["error"]:
+            self._settle_stop(progress)
             detail = f" Last output: {' | '.join(state['tail'])}" if state["tail"] else ""
             raise stopped_error(what, code, detail)
         if code != 0 or state["error"] or state["results"] is None:
@@ -402,6 +408,30 @@ class ProcessRunner:
                 state.get("error_params"),
             )
         return dict(state["results"])
+
+    def _settle_stop(self, progress: Progress) -> None:
+        """Wait :data:`STOP_GRACE` seconds before a process that stopped by itself fails its job (#3810).
+
+        Stopping the whole tree of the server (a closed console, ``taskkill /T``) can end the worker an
+        instant before the server. Failing the job at once would record ``process_stopped`` and the next start
+        would not see the job as cut by the stop; waiting lets the server die first, so the job stays running
+        and the next start resumes it. A stop of the app during the wait makes the job interrupted.
+
+        Args:
+            progress: progress handle of the job (checked for cancellation).
+
+        Raises:
+            Cancelled: the job was canceled or the app is stopping.
+        """
+        deadline = time.monotonic() + STOP_GRACE
+        while True:
+            progress.check()
+            if self._closing:
+                raise Cancelled
+            left = deadline - time.monotonic()
+            if left <= 0:
+                return
+            time.sleep(min(self._poll, left))
 
     def _run_process[K](
         self,

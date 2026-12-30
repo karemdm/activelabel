@@ -155,6 +155,7 @@ class WorkerTraining(ProcessRunner):
         device = str(spec.get("device") or "")
         code = self._run_process(cmd, tmp, target.log, progress, self._procs, key, handle, device)
         if code != 0 and not state["error"]:
+            self._settle_stop(progress)
             raise stopped_error("training", code)
         if state["error"]:
             raise RunnerError(state["error"], state.get("error_code", ""), state.get("error_params"))

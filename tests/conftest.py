@@ -61,6 +61,18 @@ def _any_workspace_path(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
+@pytest.fixture(autouse=True)
+def _no_stop_grace(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Fail at once a worker that stopped by itself, instead of after the grace of a real server (#3810).
+
+    A test of the grace sets its own.
+
+    Args:
+        monkeypatch: Sets the grace to zero for this test only.
+    """
+    monkeypatch.setattr("activelabel.training.environment.processes.STOP_GRACE", 0.0)
+
+
 def pytest_sessionstart(session: pytest.Session) -> None:
     """Stop the run when FiftyOne could reach a database that is not the tests' own.
 
