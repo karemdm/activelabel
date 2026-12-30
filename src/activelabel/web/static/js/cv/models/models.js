@@ -4,7 +4,7 @@
 import { openBatchPredict } from './batch_predict.js';
 import { compareBar, compareTable, isBestFold, mapSource } from './compare.js';
 import { configFields } from './compare_config.js';
-import { evaluateControl, evaluationResult, evaluationStore, openApp } from './model_evaluation.js';
+import { evaluateControl, evaluationResult, evaluationStore, openApp, resumeControl } from './model_evaluation.js';
 import { offersMaps, openGradcam, rowState } from './model_gradcam.js';
 import { addModelMenu } from './model_add_menu.js';
 import { exportBlocks, exportMenu, exporting, exportCheck } from './model_export.js';
@@ -327,6 +327,7 @@ function modelDetail(state, m) {
       /* the current model leads on to pre-annotation: its button is the screen's one primary (#336) */
       canAct(m) ? el('button', { type: 'button', class: `btn small${m.current ? ' primary' : ''}`, 'data-act': 'preannotate', onclick: () => { state.showTab('annotations'); state.ctx.panels.annotations.preannotateWith(m.number); } }, icon('wand', 14), t('md.preannotate')) : null,
       canAct(m) ? evaluateControl(m, state.evals) : null,
+      canAct(m) ? resumeControl(m, state.evals) : null,
       m.blocker || !offersMaps(m) ? null : el('button', { type: 'button', class: 'btn small', 'data-act': 'gradcam', 'aria-label': t('md.gradcam_aria', { n: m.number }), title: t('md.gradcam_help'), onclick: (e) => openMaps(state, m, /** @type {HTMLElement} */ (e.currentTarget)) }, icon('search', 14), t('md.gradcam')),
       ...(isOwn(m) ? ownActions(state, m) : []),
       batchButton(state, m),
