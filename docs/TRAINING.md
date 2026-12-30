@@ -370,7 +370,7 @@ offer the two options (an older configuration that has them is accepted and they
 **Resume, warnings and failures.** A failed or cancelled single run that kept a checkpoint (`checkpoint_epoch` in
 `run.json` and its `last.pt`) shows **Resume** (*Retomar*): it goes on from that epoch with the same number and
 settings (`POST /api/projects/{id}/runs/{n}/resume`); it is refused when the configuration or the data changed since,
-and grid and all-folds runs cannot be resumed yet. The card and the details of a run show its warnings and its failure
+and grid and all-folds runs cannot be resumed by hand yet. The card and the details of a run show its warnings and its failure
 in the interface language, by their codes (`tr.warn.*`, `error.*`); a run made before the codes keeps the text it has.
 
 **Data augmentation.** The `augmentation` level (default `light`; `none` for regression) is a preset (`none`, `light`, `standard`,
@@ -688,6 +688,9 @@ only goes to the server log.
 children that finished, above), and it cannot be saved as a model (only a finished run can). Deleting a run that is running answers **409** ("cancel it before deleting"). A run
 that was running when ActiveLabel stopped ends as failed (`interrupted`) and can be resumed from its
 last checkpoint; queued runs, pre-annotations and exports go back in line in their old order.
+With resuming after a restart on (Settings), it goes on by itself at the next start; a grid, all-folds or
+replica run keeps the trainings that finished, the one that was cut goes on from its checkpoint and the others
+follow. It goes on by itself again only if it moved on since the last time.
 A worker that stops by itself fails its run only after a few seconds: when the whole process tree of the
 server is stopped, the worker can end an instant before the server, and its run must still count as cut by
 the stop.

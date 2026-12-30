@@ -28,3 +28,13 @@ def test_a_job_says_its_run_went_on_by_itself_only_while_its_last_resume_was_aut
     assert auto_resume.restart_note({}) == {}
     assert auto_resume.restart_note({"resumes": [{"from": 3, "auto": True}]}) == {"resumed": "restart"}
     assert auto_resume.restart_note({"resumes": [{"from": 3, "auto": True}, {"from": 5}]}) == {}
+
+
+def test_a_grid_reached_the_epochs_of_its_finished_trainings_and_the_checkpoints_of_the_others():
+    children = [
+        {"status": "done", "epoch": 3, "checkpoint_epoch": 3},
+        {"status": "failed", "epoch": 2, "checkpoint_epoch": 1},
+        {"status": "skipped"},
+    ]
+    assert auto_resume.composite_reached({"children": children}) == 4
+    assert auto_resume.composite_reached({}) == 0
