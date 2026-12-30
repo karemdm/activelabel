@@ -136,7 +136,7 @@ function canFiftyone(block) {
 /** @param {NextImagesState} block */
 async function load(block) {
   try {
-    block.data = await api('GET', `/projects/${block.projectId}/active-learning${block.roundPage ? `?rounds_offset=${block.roundPage * ROUNDS_PAGE}` : ''}`);
+    block.data = await api('GET', `/projects/${block.projectId}/active-learning${block.roundPage ? `?offset=${block.roundPage * ROUNDS_PAGE}` : ''}`);
     const last = Math.max(0, Math.ceil((block.data.rounds_total || 0) / ROUNDS_PAGE) - 1);
     if (block.roundPage > last) { block.roundPage = last; await load(block); return; }   // the rounds of the page are gone
   } catch (err) {

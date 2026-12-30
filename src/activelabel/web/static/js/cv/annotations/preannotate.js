@@ -645,7 +645,7 @@ const HISTORY_PAGE = 50;
  */
 async function goHistory(block, page) {
   try {
-    if (page) block.history.runs = (await api('GET', `/projects/${block.projectId}/preannotations?runs_only=true&runs=${HISTORY_PAGE}&runs_offset=${page * HISTORY_PAGE}`)).runs || [];
+    if (page) block.history.runs = (await api('GET', `/projects/${block.projectId}/preannotations?runs_only=true&limit=${HISTORY_PAGE}&offset=${page * HISTORY_PAGE}`)).runs || [];
     block.history.page = page;
     block.redraw();
   } catch (err) { toastError(err); }

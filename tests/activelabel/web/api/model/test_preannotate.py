@@ -36,21 +36,21 @@ def test_the_poll_of_a_run_asks_only_the_newest_runs(env: tuple[TestClient, int]
     runs = PreannotationStore(client.app.state.activelabel.store.dir(pid))
     for _ in range(3):
         runs.create(model=1, task=1, scope="unlabeled")
-    light = client.get(f"/api/projects/{pid}/preannotations?runs_only=true&runs=2").json()
+    light = client.get(f"/api/projects/{pid}/preannotations?runs_only=true&limit=2").json()
     assert set(light) == {"runs", "runs_total"}
     assert [r["number"] for r in light["runs"]] == [3, 2] and light["runs_total"] == 3
     assert len(client.get(f"/api/projects/{pid}/preannotations").json()["runs"]) == 3
 
 
 def test_the_history_is_read_a_page_at_a_time(env: tuple[TestClient, int]) -> None:
-    """#3688: ``runs_offset`` skips the newest runs, the total stays the count of every run."""
+    """#3688: ``offset`` skips the newest runs, the total stays the count of every run."""
     client, pid = env
     runs = PreannotationStore(client.app.state.activelabel.store.dir(pid))
     for _ in range(5):
         runs.create(model=1, task=1, scope="unlabeled")
-    page = client.get(f"/api/projects/{pid}/preannotations?runs_only=true&runs=2&runs_offset=2").json()
+    page = client.get(f"/api/projects/{pid}/preannotations?runs_only=true&limit=2&offset=2").json()
     assert [r["number"] for r in page["runs"]] == [3, 2] and page["runs_total"] == 5
-    last = client.get(f"/api/projects/{pid}/preannotations?runs_only=true&runs=2&runs_offset=4").json()
+    last = client.get(f"/api/projects/{pid}/preannotations?runs_only=true&limit=2&offset=4").json()
     assert [r["number"] for r in last["runs"]] == [1]
 
 

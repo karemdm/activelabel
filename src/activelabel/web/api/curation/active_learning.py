@@ -12,7 +12,7 @@ from activelabel.core.constants import ACTIVE
 from activelabel.core.errors import CodedError
 from activelabel.training.catalog.types import lower_is_better
 from activelabel.training.models.store import ModelNotFound, ModelStore
-from activelabel.web.core.api_common import QUERY_ONLY_KNOWN, STATE, Body, page_window
+from activelabel.web.core.api_common import QUERY_ONLY_KNOWN, STATE, Body
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState
 
@@ -71,12 +71,10 @@ def _run_kinds(runs: list[dict[str, Any]]) -> dict[int, str]:
 
 
 @router.get("/projects/{project_id}/active-learning", dependencies=[QUERY_ONLY_KNOWN])
-def overview(  # noqa: PLR0913 - the paging names of the list are query parameters
+def overview(
     project_id: int,
-    limit: int | None = Query(None, ge=1, le=MAX_ROUNDS),
-    offset: int | None = Query(None, ge=0),
-    rounds_limit: int | None = Query(None, ge=1, le=MAX_ROUNDS),
-    rounds_offset: int | None = Query(None, ge=0),
+    limit: int = Query(ROUNDS_SHOWN, ge=1, le=MAX_ROUNDS),
+    offset: int = Query(0, ge=0),
     state: AppState = STATE,
 ) -> dict[str, Any]:
     """What the next round can use, and a page of the rounds so far.
@@ -85,8 +83,6 @@ def overview(  # noqa: PLR0913 - the paging names of the list are query paramete
         project_id: Id of the project.
         limit: The most rounds returned (#3688), newest first (default 50).
         offset: How many of the newest rounds to skip.
-        rounds_limit: Older name of ``limit``, still accepted.
-        rounds_offset: Older name of ``offset``, still accepted.
         state: The shared state of the application.
 
     Returns:
@@ -103,8 +99,7 @@ def overview(  # noqa: PLR0913 - the paging names of the list are query paramete
     models = ModelStore(project_dir).list()
     shown = rounds.progress(rounds.RoundStore(project_dir).list(), done, models)
     total = len(shown)
-    size, start = page_window(limit, offset, rounds_limit, rounds_offset, ROUNDS_SHOWN)
-    shown = shown[start : start + size]
+    shown = shown[offset : offset + limit]
     for entry in shown:
         entry["lower_is_better"] = lower_is_better(str(entry.get("metric") or ""))
     return {
