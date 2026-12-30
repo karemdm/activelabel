@@ -1,8 +1,8 @@
 """The groups of similar images: alike on the similarity map, but not copies of each other.
 
 Near duplicates (:func:`.issues.flag_issues`) are images within ``Thresholds.embedding_distance`` of each
-other; they are decided in the Curation step. Similar images are listed in Explore to be looked at and, if
-wanted, thinned out by hand.
+other; they are decided in the Curation step. Similar images are listed beside its map to be looked at and,
+if wanted, thinned out by hand.
 
 The cut-off opens at cosine similarity 0.90 (:data:`SIMILAR_DISTANCE`), or at twice the near-duplicate limit
 when that is larger, so it always starts clear of the copies and shows groups without anything being moved.

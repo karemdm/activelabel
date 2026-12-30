@@ -1,5 +1,5 @@
 // @ts-check
-/* The groups of similar images in Explore (#1324, #1738): images that are alike on the similarity map but are not
+/* The groups of similar images in Curation (#1324, #1738): images that are alike on the similarity map but are not
  * copies of each other. The cut-off follows the network of the map (a percentile of the nearest-neighbor distances)
  * and can be moved, with the count of groups at once. Each group has a center image and only the images close to that
  * center (no chains); its card tells its size and distance and offers to show it in the grid or to keep one image
