@@ -9,7 +9,11 @@ from fastapi import APIRouter, Depends
 from activelabel.training.environment import weights_cache
 from activelabel.web.core.api_common import Body
 from activelabel.web.core.errors import ApiError
-from activelabel.web.core.features_report import refuse_while_environment_in_use
+from activelabel.web.core.features_report import (
+    refuse_leftover,
+    refuse_while_environment_in_use,
+    stop_warm_workers,
+)
 from activelabel.web.core.state import AppState, get_state
 
 router = APIRouter(prefix="/api")
@@ -88,10 +92,13 @@ def clear_weights_cache(body: ClearCache, state: AppState = STATE) -> dict[str, 
 
     Raises:
         ApiError: 400 ``confirm_required`` without the confirmation; 409 ``busy_training`` while a training
-            run, pre-annotation, export or similarity map waits or runs (it may be using the cache).
+            run, pre-annotation, export or similarity map waits or runs (it may be using the cache); 409
+            ``weights_cache_in_use`` when part of the cache stays on disk (warm workers are stopped first).
     """
     if not body.confirm:
         raise ApiError(400, "confirm_required", "Confirm the removal of the cached weights.")
     refuse_while_environment_in_use(state)
+    stop_warm_workers()  # they may hold weights of the cache open (#3862)
     freed = weights_cache.clear(state.settings.workspace)
+    refuse_leftover(weights_cache.cache_dir(state.settings.workspace), "weights_cache_in_use")
     return {**_report(state), "freed": freed}

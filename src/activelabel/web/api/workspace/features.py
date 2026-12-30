@@ -17,7 +17,9 @@ from activelabel.web.core.errors import ApiError
 from activelabel.web.core.features_report import (
     features_report,
     forget_environment,
+    refuse_leftover,
     refuse_while_environment_in_use,
+    stop_warm_workers,
 )
 from activelabel.web.core.state import AppState, get_state
 
@@ -60,12 +62,15 @@ def remove_environment(body: RemoveEnvironment, state: AppState = STATE) -> dict
 
     Raises:
         ApiError: 400 ``confirm_required`` without the confirmation; 409 ``busy_training`` while a training
-            run, pre-annotation, export or similarity map waits or runs.
+            run, pre-annotation, export or similarity map waits or runs; 409 ``environment_in_use`` when part
+            of the folder stays on disk (the warm workers of click-to-segment and text search stop first).
     """
     if not body.confirm:
         raise ApiError(400, "confirm_required", "Confirm the removal of the training environment.")
     refuse_while_environment_in_use(state)
+    stop_warm_workers()  # their Python would keep files of the environment open (#3862)
     path = TrainingEnvironment(state.settings.workspace).path
     remove_tree(path)
     forget_environment(path)
+    refuse_leftover(path, "environment_in_use")
     return features_report(state)

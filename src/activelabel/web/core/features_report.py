@@ -10,12 +10,15 @@ from typing import Any
 from activelabel.core import optional
 from activelabel.curation.similarity.job import KIND as SIMILARITY_KIND
 from activelabel.curation.text_search.job import SEARCH, ZERO_SHOT
+from activelabel.curation.text_search.warm import TEXT_HELPERS
 from activelabel.training.environment.packages import GpuInfo
 from activelabel.training.environment.setup import TrainingEnvironment
 from activelabel.training.inference.box_masks import KIND as BOX_MASKS_KIND
 from activelabel.training.inference.sam_click import KIND as SAM_KIND
+from activelabel.training.inference.sam_helper import HELPERS
 from activelabel.training.runs.spec import RUNNER_KINDS
 from activelabel.training.storage import folder_size
+from activelabel.web.core.errors import ApiError
 from activelabel.web.core.state import AppState
 
 #: Kinds of job that use the training environment (it cannot be removed while one waits or runs).
@@ -47,6 +50,45 @@ def refuse_while_environment_in_use(state: AppState) -> None:
     using = [item for item in state.scheduler.snapshot()["items"] if item["kind"] in ENVIRONMENT_KINDS]
     if using:
         raise state.busy_training_error(using)
+
+
+def stop_warm_workers() -> int:
+    """Stop the warm workers that run on the training environment: click-to-segment and the text search.
+
+    They are not jobs of the queue, so :func:`refuse_while_environment_in_use` does not see them; on Windows
+    their Python keeps files of the environment (and of the cached weights) open while they run (#3862).
+
+    Returns:
+        How many workers were running.
+    """
+    return HELPERS.close() + TEXT_HELPERS.close()
+
+
+#: What :func:`refuse_leftover` names, by the code of its error.
+LEFTOVERS = {
+    "environment_in_use": "The training environment",
+    "weights_cache_in_use": "The cache of weights",
+}
+
+
+def refuse_leftover(path: Path, code: str) -> None:
+    """HTTP 409 when a folder that was just removed is still on disk (a file of it is open elsewhere).
+
+    Args:
+        path: The folder removed.
+        code: A key of :data:`LEFTOVERS`.
+
+    Raises:
+        ApiError: 409 ``code`` with the ``path`` left.
+    """
+    if path.exists():
+        raise ApiError(
+            409,
+            code,
+            f"{LEFTOVERS[code]} was not removed whole: another program still uses its files ({path}). "
+            "Close that program, or restart ActiveLabel, then remove it again.",
+            path=str(path),
+        )
 
 
 def _signature(path: Path) -> tuple[int, ...]:
