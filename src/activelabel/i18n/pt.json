@@ -4359,6 +4359,7 @@
   "md.eval_threshold_default": "o padrão da pré-anotação",
   "job.kind.evaluation": "Avaliar modelo",
   "error.evaluation_running": "O modelo m{model} já está sendo avaliado.",
+  "error.evaluation_not_resumable": "Esta avaliação não pode ser retomada: avalie de novo.",
   "error.no_images_in_part": "Nenhuma imagem desta parte tem rótulos revisados por uma pessoa.",
   "error.evaluation_fold_only_own": "Um modelo do fold {fold} só é avaliado na validação desse fold (as outras imagens ele já viu).",
   "error.evaluation_needs_test_part": "Este modelo aprendeu com todos os folds: só dá para avaliá-lo numa parte de teste, e esta versão não tem. Crie uma versão com teste.",

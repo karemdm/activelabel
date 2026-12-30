@@ -388,10 +388,10 @@ def test_the_state_of_another_model_tells_which_one_is_running(setup):
     client, state, runner, _ = setup
     gate, _ = block(runner)
     start(state, runner)
-    assert evaluation_job.state_of(runner, state.store.dir(1), 2) == {"active": 1}
+    assert evaluation_job.state_of(runner, state.store.dir(1), 2) == {"active": 1, "left": 0}
     gate.append(True)
     wait_for(finished(state))
-    assert evaluation_job.state_of(runner, state.store.dir(1), 2) == {"active": None}
+    assert evaluation_job.state_of(runner, state.store.dir(1), 2) == {"active": None, "left": 0}
 
 
 def test_a_queued_evaluation_says_its_place_in_the_queue(setup):
@@ -499,7 +499,7 @@ def test_a_job_left_by_a_previous_start_is_interrupted(setup):
     evaluation_job._patch(state.store.dir(1), 1, status="running", job="gone")
     shown = evaluation_job.state_of(runner, state.store.dir(1), 1)
     assert shown["status"] == "failed" and shown["error"] == "interrupted" and shown["active"] is None
-    assert evaluation_job.state_of(runner, state.store.dir(2), 1) == {"active": None}
+    assert evaluation_job.state_of(runner, state.store.dir(2), 1) == {"active": None, "left": 0}
 
 
 def test_a_failure_recording_the_run_is_only_logged(setup, monkeypatch):
@@ -663,3 +663,112 @@ def test_the_boxes_of_the_worst_images_are_read_one_image_at_a_time(setup):
     assert evaluation_job.image_note(state.store.dir(1), 1, "a") == {"kind": "detection", "note": note}
     assert evaluation_job.image_note(state.store.dir(1), 1, "b") is None
     assert evaluation_job.image_note(state.store.dir(1), 2, "a") is None
+
+
+# the prediction worker without torch, with an answer that depends only on the image (as a real model's):
+# "a" for an id whose sum of characters is odd, "b" otherwise; the device "slow" waits after each image
+STEADY_PREDICT = """
+import json, sys, time
+from pathlib import Path
+
+spec = json.loads(Path(sys.argv[1]).read_text())
+(Path(spec["checkpoint"]).parent / "predict_spec.json").write_text(json.dumps(spec))
+for step, item in enumerate(spec["items"], start=1):
+    odd = sum(map(ord, item["id"])) % 2
+    labels = [{"label": "a" if odd else "b", "score": 0.9 if odd else 0.7, "model": spec["model"]}]
+    print(json.dumps({"event": "prediction", "id": item["id"], "labels": labels}), flush=True)
+    print(json.dumps({"event": "progress", "step": step, "steps": len(spec["items"])}), flush=True)
+    if spec["device"] == "slow":
+        time.sleep(60)
+print(json.dumps({"event": "done", "results": {}}), flush=True)
+"""
+
+
+class ScoredByPredictions:
+    """An evaluation whose metrics come from the predictions it gets, in their order."""
+
+    def __init__(self):
+        self.calls = []
+
+    def __call__(self, dataset, task, model, predictions, *args):
+        self.calls.append(predictions)
+        first = [labels[0].label if labels else "" for labels in predictions.values()]
+        share = first.count("a") / len(first)
+        return {
+            "kind": "classification",
+            "images": len(predictions),
+            "metrics": {"accuracy": share, "macro_f1": share / 2, "order": list(predictions)},
+            "classes": [],
+            "confusion": {"classes": [], "other": False, "missing": False, "matrix": []},
+            "worst": [],
+            "fields": [],
+        }
+
+
+def predicted_items(state):
+    spec = json.loads((state.store.dir(1) / "models" / "m1" / "predict_spec.json").read_text())
+    return [item["id"] for item in spec["items"]]
+
+
+def test_an_evaluation_cut_short_goes_on_with_the_images_left_and_gives_the_same_metrics(
+    setup, tmp_path, monkeypatch
+):
+    """#3437: what was predicted before a cancel is kept; Retomar predicts only the rest, same metrics."""
+    client, state, runner, _ = setup
+    project_dir = state.store.dir(1)
+    (tmp_path / "predict.py").write_text(STEADY_PREDICT)
+    evaluate = ScoredByPredictions()
+    monkeypatch.setattr(evaluation_job.evaluation_fiftyone, "evaluate", evaluate)
+    monkeypatch.setattr(evaluation_job.resume.done_parts, "PART_SECONDS", 0.0)
+    start(state, runner, "cpu")
+    whole = wait_for(finished(state))["result"]
+    assert whole["images"] == 2 and not evaluation_job.resume.parts_dir(project_dir, 1).exists()
+    data = start(state, runner, "slow")
+    parts = evaluation_job.resume.parts_dir(project_dir, 1)
+    wait_for(lambda: list(parts.glob("part-*.json")))
+    runner.cancel_job(data["job"])
+    assert wait_for(finished(state))["status"] == "cancelled"
+    shown = evaluation_job.state_of(runner, project_dir, 1)
+    assert shown["left"] == 1 and shown["result"]["evaluated"] == whole["evaluated"]
+    first = predicted_items(state)[0]
+    evaluation_job._patch(project_dir, 1, device="cpu")  # the fake worker is quick on this device
+    assert evaluation_job.resume_evaluation(runner, state.project(1), project_dir, 1)["status"] == "queued"
+    done = wait_for(finished(state))
+    assert done["status"] == "done", done.get("error")
+    assert first not in predicted_items(state) and len(predicted_items(state)) == 1
+    whole_run, resumed = evaluate.calls[0], evaluate.calls[-1]
+    assert resumed == whole_run and list(resumed) == list(whole_run)  # same predictions, same order
+    assert done["result"]["metrics"] == whole["metrics"]
+    assert done["result"]["unreadable"] == whole["unreadable"]
+    assert (done["done"], done["total"]) == (2, 2) and not parts.exists()
+
+
+def test_an_evaluation_the_app_lost_goes_on_and_one_never_stopped_cannot(setup):
+    client, state, runner, _ = setup
+    project_dir = state.store.dir(1)
+    with pytest.raises(CodedError) as error:
+        evaluation_job.resume_evaluation(runner, state.project(1), project_dir, 1)
+    assert error.value.code == "evaluation_not_resumable"
+    start(state, runner)
+    wait_for(finished(state))
+    with pytest.raises(CodedError):  # done: nothing to go on with
+        evaluation_job.resume_evaluation(runner, state.project(1), project_dir, 1)
+    evaluation_job._patch(project_dir, 1, status="running", job="gone")
+    assert evaluation_job.state_of(runner, project_dir, 1)["left"] == 0  # it kept nothing
+    evaluation_job.resume_evaluation(runner, state.project(1), project_dir, 1)
+    assert wait_for(finished(state))["status"] == "done"
+
+
+def test_a_new_evaluation_and_a_deleted_model_drop_the_kept_predictions(setup):
+    client, state, runner, _ = setup
+    project_dir = state.store.dir(1)
+    parts = evaluation_job.resume.parts_dir(project_dir, 1)
+    evaluation_job.resume.done_parts.save(parts, "old", {"x": []}, [])
+    gate, _ = block(runner)
+    start(state, runner)
+    assert not parts.exists()
+    evaluation_job.cancel(runner, 1, project_dir, 1)
+    gate.append(True)
+    evaluation_job.resume.done_parts.save(parts, "old", {"x": []}, [])
+    evaluation_job.forget(project_dir, 1, 1)
+    assert not parts.exists()

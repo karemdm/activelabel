@@ -46,7 +46,7 @@ def code(response, status):
 
 def test_nothing_evaluated_yet(client):
     test_client, _ = client
-    assert test_client.get(URL).json() == {"active": None}
+    assert test_client.get(URL).json() == {"active": None, "left": 0}
     assert code(test_client.get("/api/projects/1/models/9/evaluation"), 404) == "model_not_found"
     assert test_client.get("/api/projects/9/models/1/evaluation").status_code == 404
     assert test_client.post("/api/projects/9/models/1/evaluation").status_code == 404
@@ -78,7 +78,7 @@ def test_a_part_or_version_that_does_not_fit_is_refused(client):
     assert code(test_client.post(URL, json={"part": "all"}), 400) == "part_unknown"
     assert code(test_client.post(URL, json={"fold": 1}), 400) == "version_has_no_folds"
     assert code(test_client.post(URL, json={"version": 7}), 404) == "dataset_not_found"
-    assert test_client.get(URL).json() == {"active": None}
+    assert test_client.get(URL).json() == {"active": None, "left": 0}
 
 
 def test_a_model_whose_version_is_gone_is_marked_and_never_moves_to_another_version(client):
@@ -116,7 +116,7 @@ def test_a_model_says_when_the_run_it_was_saved_from_is_gone(client):
 def test_a_device_this_computer_does_not_have_is_refused(client):
     test_client, _ = client
     assert test_client.post(URL, json={"device": "tpu"}).status_code == 400
-    assert test_client.get(URL).json() == {"active": None}
+    assert test_client.get(URL).json() == {"active": None, "left": 0}
 
 
 def test_without_fiftyone_the_evaluation_is_not_offered(client, monkeypatch):
@@ -194,3 +194,22 @@ def test_the_result_on_the_test_part_carries_the_leak_alert_of_its_version(clien
     result = {**RESULT, "version": 2, "part": "test"}  # a version without near duplicates
     evaluation_job._patch(state.store.dir(1), 1, status="done", result=result)
     assert "alerts" not in test_client.get(URL).json()["result"]
+
+
+def test_a_stopped_evaluation_can_go_on_and_one_cut_by_a_restart_is_queued_again(client):
+    """#3437: Retomar queues a stopped evaluation with its part and settings; a restart does it by itself."""
+    test_client, state = client
+    assert code(test_client.post(URL + "/resume"), 409) == "evaluation_not_resumable"
+    assert code(test_client.post("/api/projects/1/models/9/evaluation/resume"), 404) == "model_not_found"
+    test_client.post(URL, json={"device": "cpu", "part": "val"})
+    wait_for(finished(test_client))
+    evaluation_job._patch(state.store.dir(1), 1, status="running", job="gone")
+    resumed = test_client.post(URL + "/resume").json()
+    assert resumed["status"] in ("queued", "running")
+    assert (resumed["part"], resumed["device"]) == ("val", "cpu")
+    assert wait_for(finished(test_client))["status"] == "done"
+    evaluation_job._patch(state.store.dir(1), 1, status="running", job="gone")
+    evaluation_api.restore_evaluation(state, {"project_id": 1, "params": {"model": 1}})
+    assert wait_for(finished(test_client))["status"] == "done"
+    evaluation_api.restore_evaluation(state, {"project_id": 1, "params": {"model": 1}})  # done: only logged
+    evaluation_api.restore_evaluation(state, {"project_id": 9, "params": {"model": 1}})

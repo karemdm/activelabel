@@ -4359,6 +4359,7 @@
   "md.eval_threshold_default": "the pre-annotation default",
   "job.kind.evaluation": "Evaluate model",
   "error.evaluation_running": "Model m{model} is already being evaluated.",
+  "error.evaluation_not_resumable": "This evaluation cannot be resumed: evaluate it again.",
   "error.no_images_in_part": "No image of this part has labels a person reviewed.",
   "error.evaluation_fold_only_own": "A model of fold {fold} is evaluated only on that fold's validation part (it has seen the other images).",
   "error.evaluation_needs_test_part": "This model learned from every fold: it can be evaluated only on a test part, and this version has none. Create a version with a test part.",
