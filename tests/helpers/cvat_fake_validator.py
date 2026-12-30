@@ -169,6 +169,25 @@ def stored_svg(svg: Any, sublabels: list[dict[str, Any]]) -> str:
     return out
 
 
+def listed_label(label: dict[str, Any]) -> dict[str, Any]:
+    """A top-level label as ``GET /api/labels?project_id=`` shows it: the parts of a skeleton nested only.
+
+    CVAT lists no sublabel as a row of its own; each one comes inside its skeleton's ``sublabels``
+    (``id``, ``name``, ``color``, ``type``, ``attributes``, ``has_parent``), without a ``parent_id``.
+
+    Args:
+        label: a top-level label of the server.
+
+    Returns:
+        A copy of it, ready to be listed.
+    """
+    keep = ("id", "name", "color", "type", "attributes")
+    subs = [
+        {**{k: copy.deepcopy(s[k]) for k in keep}, "has_parent": True} for s in label.get("sublabels") or []
+    ]
+    return {**copy.deepcopy({k: v for k, v in label.items() if k != "sublabels"}), "sublabels": subs}
+
+
 def drop_label(labels: dict[int, dict[str, Any]], lid: int) -> Response:
     """``DELETE /api/labels/{id}``: the label goes, with the sublabels of a skeleton.
 

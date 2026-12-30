@@ -6,7 +6,8 @@ process). It follows the formats of CVAT's REST API:
 
 * projects with labels ``{id, name, type, attributes, sublabels, parent_id}`` (types ``any``,
   ``rectangle``, ``polygon``, ``points``, ``skeleton``, ``tag`` ...; a skeleton keeps its ``svg`` with the
-  sublabel ids, as CVAT does) and ``DELETE /api/labels/{id}``;
+  sublabel ids, as CVAT does; ``GET /api/labels`` lists the top-level labels, the parts nested in
+  ``sublabels``) and ``DELETE /api/labels/{id}``;
 * tasks (``project_id``, ``segment_size``, ``size``, ``jobs``), their data meta (``frames``,
   ``start_frame``, ``stop_frame``, ``frame_filter``, ``deleted_frames``) and jobs whose ``start_frame`` /
   ``stop_frame`` are TASK frame numbers;
@@ -51,6 +52,7 @@ from cvat_fake_validator import (
     Validator,
     check_spec,
     drop_label,
+    listed_label,
     stored_svg,
     unknown_fields,
 )
@@ -377,9 +379,8 @@ class FakeCvatServer:
             raise BadRequest("labels: one of project_id, task_id, job_id is required")
         pid = int(params["project_id"])
         rows = sorted((x for x in self.labels.values() if x["project_id"] == pid), key=lambda x: x["id"])
-        return self._page(
-            [{k: v for k, v in x.items() if k != "sublabels"} for x in rows], params, "/api/labels"
-        )
+        tops = [listed_label(x) for x in rows if not x.get("parent_id")]  # parts come nested, like CVAT
+        return self._page(tops, params, "/api/labels")
 
     # -- tasks -------------------------------------------------------------------------------------
     def add_task(

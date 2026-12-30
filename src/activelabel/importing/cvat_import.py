@@ -44,6 +44,7 @@ from activelabel.sync import plan as sync_plan
 from activelabel.sync.contract import ToolConflict, ToolError, ToolSettings
 from activelabel.sync.cvat import http as cvat_http
 from activelabel.sync.cvat.http import Http, RemoteNotFound
+from activelabel.sync.cvat.shapes import flat_labels
 from activelabel.sync.registry import get_remote
 from activelabel.sync.remote import RemoteProject
 from activelabel.workspace.origin import ORIGIN_FILE, Origin
@@ -419,7 +420,7 @@ def _keypoint_fields(settings: ToolSettings, rid: str) -> dict[str, Any]:
         dict when the project has no usable skeleton label.
     """
     try:
-        rows = Http(settings).paged("/api/labels", {"project_id": rid}, MAX_TASKS)
+        rows = flat_labels(list(Http(settings).paged("/api/labels", {"project_id": rid}, MAX_TASKS)))
         names, edges = cvat_schema(rows)
         names, pairs, skeleton = check_schema(names, infer_pairs(names) or None, edges)
     except (ToolError, CodedError):

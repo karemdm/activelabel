@@ -17,7 +17,7 @@ from activelabel.sync.cvat.attributes import (
     visibility_specs,
 )
 from activelabel.sync.cvat.merge import label_payload
-from activelabel.sync.cvat.shapes import class_id, skeleton_parts
+from activelabel.sync.cvat.shapes import class_id, flat_labels, skeleton_parts
 from activelabel.sync.remote import RemoteInfo, RemoteJob, RemoteTask
 from activelabel.workspace.projects import Project
 
@@ -64,9 +64,10 @@ class CvatBase:
             rid: The CVAT project id.
 
         Returns:
-            The labels (``id``, ``name``, ``type``, ``attributes``, ``parent_id`` ...).
+            The labels (``id``, ``name``, ``type``, ``attributes``, ``parent_id`` ...), the sublabels of each
+            skeleton as rows of their own (:func:`~activelabel.sync.cvat.shapes.flat_labels`).
         """
-        return list(api.paged("/api/labels", {"project_id": rid}, ALL))
+        return flat_labels(list(api.paged("/api/labels", {"project_id": rid}, ALL)))
 
     def _pose_specs(self, api: Api, rid: str, ids: dict[str, int], labels: list[Label]) -> dict[int, int]:
         """The :data:`VISIBILITY` attribute of each label, added first to the labels that need it.

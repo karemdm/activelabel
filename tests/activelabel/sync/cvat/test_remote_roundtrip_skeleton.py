@@ -23,7 +23,7 @@ from cvat_roundtrip_cases import (
 from activelabel.labels.keypoints import cvat_schema
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
-from activelabel.sync.cvat.shapes import ELEMENT_FIELDS
+from activelabel.sync.cvat.shapes import ELEMENT_FIELDS, flat_labels
 
 NAMES = ["nose", "left_eye", "right_eye"]
 POSE = {"keypoint_names": NAMES, "keypoint_skeleton": [[0, 1], [0, 2]]}
@@ -38,9 +38,11 @@ def _posed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Env:
 
 
 def _label_rows(env: Env) -> list[dict[str, Any]]:
-    return env.server.request(
+    listed = env.server.request(
         "GET", "https://cvat.test/api/labels", params={"project_id": env.pid, "page_size": 100}
     ).json()["results"]
+    assert not any(r.get("parent_id") for r in listed)  # like CVAT: the parts come nested in the skeleton
+    return flat_labels(listed)
 
 
 def _parts(shape: dict[str, Any], env: Env) -> dict[str, dict[str, Any]]:
