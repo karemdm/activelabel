@@ -129,6 +129,7 @@ export function initProject() {
   view.projectId = (window.AL || {}).projectId;
   view.ctx = newContext(view.projectId);
   buildPage(view);
+  if ((window.AL || {}).gone) { showMissing(view); return; }   // the server knows it: the page asks the API for nothing (#3773)
   startPage(view);
 }
 

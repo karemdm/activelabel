@@ -355,8 +355,10 @@ def test_a_project_page_for_an_id_that_is_no_project_answers_404_with_the_in_app
     client = TestClient(create_app(Settings(workspace=tmp_path / "ws")))
     missing = client.get("/projects/987", params={"lang": "pt"})
     assert missing.status_code == 404 and 'data-project-id="987"' in missing.text
+    assert '"gone": true' in missing.text.replace('":true', '": true')
     made = client.post("/api/projects", json={"name": "P", "task": "detection", "classes": ["a"]}).json()
-    assert client.get(f"/projects/{made['id']}").status_code == 200
+    ok = client.get(f"/projects/{made['id']}")
+    assert ok.status_code == 200 and '"gone": true' not in ok.text.replace('":true', '": true')
 
 
 def test_the_annotator_of_an_id_that_is_no_project_shows_project_not_found_as_the_project_page_does(tmp_path):
