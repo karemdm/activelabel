@@ -7,6 +7,7 @@ import { api } from '../../shell/api.js';
 import { filePicker } from '../../shell/file_picker.js';
 import { openModal } from '../../shell/dialogs.js';
 import { el, fill, icon } from '../../shell/dom.js';
+import { resumeButton } from '../../shell/resume_button.js';
 import { num, t, tn } from '../../shell/i18n.js';
 import { isActiveJob, poll } from '../../shell/poll.js';
 import { cancelById } from '../../shell/job_cancel.js';
@@ -208,5 +209,5 @@ export function draw(bx) {
     active ? el('button', { type: 'button', class: 'btn', 'data-act': 'cancel', onclick: () => cancel(bx) }, t('bp.cancel')) : null,
     el('button', { type: 'button', class: 'btn', onclick: () => bx.dlg.close() }, t('common.close')),
     active ? null : el('button', { type: 'button', class: resumable(bx) ? 'btn' : 'btn primary', 'data-act': 'start', disabled: bx.sending, onclick: () => send(bx) }, t('bp.start')),
-    resumable(bx) ? el('button', { type: 'button', class: 'btn primary', 'data-act': 'resume', disabled: bx.sending, onclick: () => resume(bx) }, tn('bp.resume', s.left, { n: num(s.left) })) : null);
+    resumable(bx) ? resumeButton(tn('bp.resume', s.left, { n: num(s.left) }), { 'data-act': 'resume', disabled: bx.sending, onclick: () => resume(bx) }) : null);
 }

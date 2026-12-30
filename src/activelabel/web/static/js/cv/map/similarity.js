@@ -5,6 +5,7 @@
 import { api, jobFailure, publishFailure } from '../../shell/api.js';
 import { fiftyoneError, sayFiftyoneMissing } from '../../shell/features.js';
 import { el, fill, icon } from '../../shell/dom.js';
+import { resumeButton as sharedResume } from '../../shell/resume_button.js';
 import { durationText } from '../../shell/duration.js';
 import { emptyState, errorState } from '../../shell/widgets.js';
 import { num, t, tn, tr } from '../../shell/i18n.js';
@@ -579,14 +580,12 @@ async function resumeMap(block, button) {
 /**
  * The "Retomar (N restantes)" button of a stopped computation that kept embeddings (#3437).
  * @param {SimilarityBlock} block The block.
- * @param {boolean} primary Whether it is the panel's one primary button.
  * @returns {HTMLElement|null} The button; null when there is nothing to go on with.
  */
-export function resumeButton(block, primary) {
+export function resumeButton(block) {
   const n = block.state.left;
   if (!n || isActiveJob(block.state)) return null;
-  return el('button', { type: 'button', class: primary ? 'btn primary' : 'btn', id: 'sim-resume', title: t('sim.resume_reason'), onclick: (e) => resumeMap(block, e.currentTarget) },
-    tn('sim.resume', n, { n: num(n) }));
+  return sharedResume(tn('sim.resume', n, { n: num(n) }), { id: 'sim-resume', title: t('sim.resume_reason'), onclick: (e) => resumeMap(block, e.currentTarget) });
 }
 /**
  * Says "Starting…" beside the button at once, for the seconds the server takes to answer (#3229).
@@ -771,7 +770,7 @@ function progressLine(block) {
 function emptyPanel(block, status) {
   if (!block.loaded) return el('p', { class: 'muted sim-loading' }, t('common.loading'));
   const few = block.reqs && block.reqs.images < block.reqs.min_images;
-  const resume = resumeButton(block, true);   // a stopped computation that kept embeddings goes on first (#3437)
+  const resume = resumeButton(block);   // a stopped computation that kept embeddings goes on first (#3437)
   const compute = el('button', { type: 'button', class: resume ? 'btn' : 'btn primary', id: 'sim-compute', disabled: few, onclick: (e) => start(block, e.currentTarget) }, t('sim.compute'));
   if (isActiveJob(block.state) || isActiveJob(block.cluster)) return el('div', { class: 'sim-empty' }, progressLine(block));
   if (block.state.status === 'failed' && !resume) {
@@ -831,7 +830,7 @@ function draw(block) {
     const resumable = !active && !!block.state.left;   // its note is the one notice: no outdated or provisional note under it (#3969)
     if (block.state.provisional) body.push(resumable ? null : el('p', { class: 'sim-note', id: 'sim-provisional' }, icon('info'), t('sim.provisional')), el('p', { class: resumable ? 'sr-only' : 'hint', id: 'sim-draw-reason' }, t('groups.draw_reason')));
     else if (block.state.outdated && !resumable) body.push(el('p', { class: 'sim-note' }, icon('info'), t('sim.outdated')));
-    if (resumable) body.push(el('p', { class: 'sim-note sim-resume-note', id: 'sim-resume-note' }, icon('info'), el('span', { class: 'ts-why' }, statusText(block.state)), resumeButton(block, false)));   // a recomputation cut short (#3437)
+    if (resumable) body.push(el('p', { class: 'sim-note sim-resume-note', id: 'sim-resume-note' }, icon('info'), el('span', { class: 'ts-why' }, statusText(block.state)), resumeButton(block)));   // a recomputation cut short (#3437)
     if (foError(block)) body.push(foNote(block));
     body.push(el('div', { class: 'sim-stage' }, el('div', { class: 'sim-mapcol' }, block.picker.node, block.zoom.node, block.drawTool.bar, block.selHost), foldList({ list: block.list, title: t('sim.lists'), open: !!block.foldOpen, onToggle: (open) => { block.foldOpen = open; } }), block.summary.node));
   } else body.push(emptyPanel(block, status));

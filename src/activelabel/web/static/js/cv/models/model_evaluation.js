@@ -9,6 +9,7 @@
 import { api } from '../../shell/api.js';
 import { fiftyoneButton, fiftyoneError, sayFiftyoneMissing } from '../../shell/features.js';
 import { el, icon } from '../../shell/dom.js';
+import { resumeButton } from '../../shell/resume_button.js';
 import { setUnavailable, whenOn } from '../../shell/unavailable.js';
 import { fmtDateTime, fmtMetric, nf3, num, t, tn } from '../../shell/i18n.js';
 import { dropTab, reserveTab } from '../../shell/newtab.js';
@@ -438,10 +439,9 @@ export function resumeControl(m, store) {
   const s = store.get(m.number);
   if (!s.left || isActiveJob(s)) return null;
   const other = store.active() != null && store.active() !== m.number ? store.active() : null;
-  return setUnavailable(el('button', {
-    type: 'button', class: 'btn small', 'data-act': 'eval-resume', title: t('md.eval_resume_reason'),
-    onclick: whenOn(() => store.resume(m.number)),
-  }, tn('md.eval_resume', s.left, { n: num(s.left) })), other != null, other != null ? t('md.eval_other', { n: other }) : '');
+  return setUnavailable(resumeButton(tn('md.eval_resume', s.left, { n: num(s.left) }), {
+    'data-act': 'eval-resume', title: t('md.eval_resume_reason'), onclick: whenOn(() => store.resume(m.number)),
+  }), other != null, other != null ? t('md.eval_other', { n: other }) : '');
 }
 
 /**
