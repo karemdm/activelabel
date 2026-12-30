@@ -1,10 +1,11 @@
 // @ts-check
 /* The view keys of the annotator, as in the Continuous Learning (#1662): Space held drags the image whatever the tool,
-   H hides every shape (a tap turns them off or on, a key held shows them again when it is let go), O turns the fill of
-   the shapes on or off, Tab / Shift + Tab go through the shapes of the image and Esc goes back to the Select tool once
-   nothing is drawn or selected. The state is kept on the canvas as `data-shapes` and `data-fill`, which the style reads. */
+   H hides every shape (a tap turns them off or on, a key held shows them again when it is let go), O steps the fill of
+   the shapes (0, 20, 35, 70 and 100%, #4082), Tab / Shift + Tab go through the shapes of the image and Esc goes back
+   to the Select tool once nothing is drawn or selected. The state is kept on the canvas as `data-shapes`, `data-fill`
+   and `--fill`, which the style reads. */
 import { isTypingTarget } from '../../shell/hotkeys.js';
-import { t } from '../../shell/i18n.js';
+import { num, t } from '../../shell/i18n.js';
 
 /** @type {number} A press of H longer than this (ms) is a hold: the shapes come back when the key is let go. */
 export const HOLD_MS = 300;
@@ -33,12 +34,22 @@ export function nextPlace(count, current, back) {
   return (current + (back ? -1 : 1) + count) % count;
 }
 
+/** The steps of the fill of the shapes, in percent, as in Continuous Learning (#4082): O and the Fill button go round them. */
+export const FILL_STEPS = [0, 20, 35, 70, 100];
+
 /**
- * Whether the fill starts on for a project type: polygons are filled, boxes are not.
+ * The fill a project type starts with: polygons are filled, boxes are not.
  * @param {string} task The project type.
- * @returns {boolean} True for every type but detection.
+ * @returns {number} The step, in percent: 0 for detection, 20 for the others.
  */
-export const fillAtStart = (task) => task !== 'detection';
+export const fillAtStart = (task) => (task === 'detection' ? 0 : 20);
+
+/**
+ * The next step of the fill, back to none after the last.
+ * @param {number} value The step now, in percent.
+ * @returns {number} The next step.
+ */
+export const nextFill = (value) => FILL_STEPS.find((step) => step > value) ?? FILL_STEPS[0];
 
 /**
  * Writes the state on the canvas.
@@ -47,6 +58,8 @@ export const fillAtStart = (task) => task !== 'detection';
 function apply(s) {
   s.canvas.element.dataset.shapes = s.hidden ? 'hidden' : 'shown';
   s.canvas.element.dataset.fill = s.fill ? 'on' : 'off';
+  s.canvas.element.style.setProperty('--fill', `${s.fill}%`);   // the style mixes the class colour by it
+  s.onFill(s.fill);
 }
 
 /**
@@ -62,13 +75,13 @@ function toggleHidden(s, say = true) {
 }
 
 /**
- * Turns the fill on or off.
+ * Moves the fill to its next step (O, the Fill button).
  * @param {object} s The state.
  */
-function toggleFill(s) {
-  s.fill = !s.fill;
+function stepFill(s) {
+  s.fill = nextFill(s.fill);
   apply(s);
-  s.announce(t(s.fill ? 'annotator.fill_on' : 'annotator.fill_off'));
+  s.announce(t('annotator.fill_value', { value: num(s.fill) }));
 }
 
 /**
@@ -136,7 +149,7 @@ function shapeKeys(s) {
     { id: 'annotator.shape_prev', codes: ['Tab'], shift: true, label: '⇧Tab', listLabel: 'Tab / ⇧Tab', when: anyShape, description: () => t('annotator.key_tab'), handler: () => stepShape(s, true) },
     { id: 'annotator.tool_back', codes: ['Escape'], label: 'Esc', when: () => s.tool() !== 'select', description: () => t('annotator.key_tool_back'), handler: () => s.pickTool('select') },
   ];
-  if (s.task !== 'keypoints') out.push({ id: 'annotator.fill', codes: ['KeyO'], label: 'O', description: () => t('annotator.key_fill'), handler: () => toggleFill(s) });
+  if (s.task !== 'keypoints') out.push({ id: 'annotator.fill', codes: ['KeyO'], label: 'O', description: () => t('annotator.key_fill'), handler: () => stepFill(s) });
   return out;
 }
 
@@ -156,15 +169,16 @@ function shapeKeys(s) {
  * @param {(place: number) => boolean} [o.visible] Whether a shape is on screen (one hidden from the Shapes tab is not):
  *   Tab skips the others.
  * @param {(hidden: boolean) => void} [o.onHidden] Told when every shape is hidden or shown again (H or `toggleHidden`).
- * @returns {{bindings: import('../../shell/hotkeys.js').Binding[], hidden: () => boolean, fill: () => boolean,
- *   toggleHidden: () => void, destroy: () => void}} The bindings to register on the page, the state, the eye of the
- *   Shapes tab (as H) and a way to stop listening.
+ * @param {(value: number) => void} [o.onFill] Told the step of the fill, at the start and after each change (the Fill button).
+ * @returns {{bindings: import('../../shell/hotkeys.js').Binding[], hidden: () => boolean, fill: () => number,
+ *   stepFill: () => void, toggleHidden: () => void, destroy: () => void}} The bindings to register on the page, the
+ *   state, the next step of the fill (as O), the eye of the Shapes tab (as H) and a way to stop listening.
  */
 export function createViewKeys(o) {
   const s = {
     canvas: o.canvas, task: o.task, shapes: o.shapes, tool: o.tool || (() => 'select'), pickTool: o.pickTool || (() => {}),
     announce: o.announce || (() => {}), enabled: o.enabled || (() => true), now: o.now || Date.now,
-    visible: o.visible || (() => true), onHidden: o.onHidden || (() => {}),
+    visible: o.visible || (() => true), onHidden: o.onHidden || (() => {}), onFill: o.onFill || (() => {}),
     hidden: false, fill: fillAtStart(o.task), pressed: 0, panning: false,
   };
   const doc = o.doc || document;
@@ -183,6 +197,7 @@ export function createViewKeys(o) {
     bindings,
     hidden: () => s.hidden,
     fill: () => s.fill,
+    stepFill: () => stepFill(s),
     toggleHidden: () => toggleHidden(s),
     destroy() {
       doc.removeEventListener('keydown', down, true);

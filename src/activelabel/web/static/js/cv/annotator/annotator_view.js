@@ -254,22 +254,26 @@ const labelDot = (item) => (isEmptyDone(item) ? ['is-empty', 'annotator.row_noth
 export const realPixels = (zoom, max) => (Number.isFinite(max) && max > 1 ? Math.round((100 * zoom * MAX_PIXEL) / max) : null);
 
 /**
- * The toolbar under the canvas: the queue button; first, previous, position, next, last; zoom out, zoom, zoom in,
- * fit and full screen; undo and redo; with shapes, copy and delete the selected shape (as in Continuous Learning).
- * It stays in full screen, so the queue and the way out are always at hand.
+ * The toolbar under the canvas, in three groups as in Continuous Learning (#4082): the navigation (the queue button,
+ * first, previous, position, next, last) at the start; the view (zoom out, zoom, zoom in, fit, the Fill button with
+ * its step and full screen) in the middle; the edits (undo and redo; with shapes, copy and delete the selected shape)
+ * as outlined buttons at the end, next to the main action. It stays in full screen, so the queue and the way out are
+ * always at hand.
  * @param {{go: (where: 'first'|'prev'|'next'|'last') => void, zoom: (direction: number) => void, fit: () => void,
  *   undo: () => void, redo: () => void, onQueue?: () => void, goTo?: (at: number) => void, rail?: HTMLElement|null,
- *   edit?: {duplicate: () => void, remove: () => void, whole?: 'pose'|'polygon', merge?: () => void}, clear?: () => void}} o What the buttons do (`onQueue`: show or hide the queue, no
+ *   edit?: {duplicate: () => void, remove: () => void, whole?: 'pose'|'polygon', merge?: () => void}, clear?: () => void,
+ *   fill?: () => void}} o What the buttons do (`onQueue`: show or hide the queue, no
  *   queue button without it; `goTo`: the image of a position typed in the bar; `rail`: the tool column, where the
  *   queue button goes on top as in Continuous Learning, leaving the row its room; `edit`: copy and delete the
  *   selected shape, no such buttons without it; `whole`: what delete takes whole (`pose` or `polygon`), not one point or vertex; `merge`: merge
- *   the polygons selected, #3337; `clear`: in classification, the trash that takes the class off the image, #3418).
+ *   the polygons selected, #3337; `clear`: in classification, the trash that takes the class off the image, #3418;
+ *   `fill`: the next step of the fill of the shapes, no Fill button without it, #4082).
  * @returns {{element: HTMLElement, full: HTMLElement, setPosition: (at: number, total: number) => void, setZoom: (zoom: number, max?: number) => void,
  *   setUndo: (canUndo: boolean, canRedo: boolean) => void, setQueueOpen: (open: boolean) => void,
- *   setSelection: (on: boolean) => void, setMerge: (on: boolean) => void}} The bar, its full screen button (wired by
+ *   setSelection: (on: boolean) => void, setMerge: (on: boolean) => void, setFill: (value: number) => void}} The bar, its full screen button (wired by
  *   fullscreen.js) and its updates (`setSelection`: whether a shape is selected and can change, for copy and delete, or
  *   in classification whether the image has a class to remove;
- *   `setMerge`: whether two polygons or more are selected).
+ *   `setMerge`: whether two polygons or more are selected; `setFill`: the step of the fill, in percent).
  */
 export function floatBar(o) {
   const position = createPositionField({ onGo: (at) => o.goTo?.(at) });
@@ -299,24 +303,17 @@ export function floatBar(o) {
   redo.setAttribute('aria-keyshortcuts', 'Control+Shift+Z Control+Y');
   undo.disabled = true;   // nothing to undo or redo before the first change
   redo.disabled = true;
+  const layers = o.fill ? fillButton(o.fill) : null;
   const element = el('div', { class: 'annot-float', role: 'toolbar', 'aria-label': t('annotator.toolbar') },
-    inBar,
-    inBar ? el('span', { class: 'annot-float-sep', 'aria-hidden': 'true' }) : null,
-    tool('icon-btn small annot-first', t('annotator.first'), () => o.go('first'), '|‹'),
-    tool('icon-btn small', t('annotator.prev'), () => o.go('prev'), '‹'),
-    position.element,
-    tool('icon-btn small', t('annotator.next'), () => o.go('next'), '›'),
-    tool('icon-btn small annot-last', t('annotator.last'), () => o.go('last'), '›|'),
-    el('span', { class: 'annot-float-sep', 'aria-hidden': 'true' }),
-    zoomOut,
-    zoom,
-    zoomIn,
-    fit,
-    full,
-    el('span', { class: 'annot-float-sep', 'aria-hidden': 'true' }),
-    undo,
-    redo,
-    ...edit.parts);
+    el('span', { class: 'annot-float-group annot-float-nav' },
+      inBar,
+      tool('icon-btn small annot-first', t('annotator.first'), () => o.go('first'), '|‹'),
+      tool('icon-btn small', t('annotator.prev'), () => o.go('prev'), '‹'),
+      position.element,
+      tool('icon-btn small', t('annotator.next'), () => o.go('next'), '›'),
+      tool('icon-btn small annot-last', t('annotator.last'), () => o.go('last'), '›|')),
+    el('span', { class: 'annot-float-group annot-float-view' }, zoomOut, zoom, zoomIn, fit, layers?.element ?? null, full),
+    el('span', { class: 'annot-float-group annot-float-edit' }, undo, redo, ...edit.parts));
   return {
     element,
     full,
@@ -326,6 +323,27 @@ export function floatBar(o) {
     setUndo(canUndo, canRedo) { undo.disabled = !canUndo; redo.disabled = !canRedo; },
     setSelection: edit.set,
     setMerge: edit.setMerge,
+    setFill: (value) => layers?.set(value),
+  };
+}
+
+/**
+ * The Fill button of the bar (#4082), as in Continuous Learning: the layers icon and the step of the fill ("Fill 20%",
+ * the value alone on a narrow bar), O in its tooltip.
+ * @param {() => void} step What a press does: the next step of the fill.
+ * @returns {{element: HTMLButtonElement, set: (value: number) => void}} The button and its update.
+ */
+function fillButton(step) {
+  const words = el('span', { class: 'annot-fill-words' });
+  const value = el('span', { class: 'annot-fill-value', 'aria-hidden': 'true' });
+  const element = /** @type {HTMLButtonElement} */ (el('button', { type: 'button', class: 'icon-btn small annot-fill', 'aria-keyshortcuts': 'O', title: t('annotator.fill_named'), onclick: step }, icon('layers', 16), words, value));
+  return {
+    element,
+    set(now) {
+      words.textContent = t('annotator.fill_button', { value: num(now) });
+      value.textContent = `${num(now)}%`;
+      element.setAttribute('aria-label', words.textContent);
+    },
   };
 }
 
@@ -333,8 +351,8 @@ export function floatBar(o) {
  * The trash of a classification image (#3418), after undo and redo as in Continuous Learning: it takes the class off
  * the image (Delete does the same); off while the image has no class.
  * @param {() => void} clear What it does.
- * @returns {{parts: HTMLElement[], set: (on: boolean) => void, setMerge: (on: boolean) => void}} The separator and
- *   the button, and its switch (`setMerge` does nothing: there is no merge).
+ * @returns {{parts: HTMLElement[], set: (on: boolean) => void, setMerge: (on: boolean) => void}} The button
+ *   and its switch (`setMerge` does nothing: there is no merge).
  */
 function clearButton(clear) {
   const remove = tool('icon-btn small annot-clear', t('annotator.clear_class'), clear, icon('trash'));
@@ -342,7 +360,7 @@ function clearButton(clear) {
   remove.setAttribute('aria-keyshortcuts', 'Delete');
   const set = (/** @type {boolean} */ on) => { remove.disabled = !on; };
   set(false);
-  return { parts: [el('span', { class: 'annot-float-sep', 'aria-hidden': 'true' }), remove], set, setMerge: () => {} };
+  return { parts: [remove], set, setMerge: () => {} };
 }
 
 /**
@@ -350,7 +368,7 @@ function clearButton(clear) {
  * @param {{duplicate: () => void, remove: () => void, whole?: 'pose'|'polygon', merge?: () => void}|undefined} edit What they
  *   do (`whole`: `pose` or `polygon`, what delete takes whole; `merge`: a third button merges the polygons selected, #3337);
  *   none without it.
- * @returns {{parts: HTMLElement[], set: (on: boolean) => void, setMerge: (on: boolean) => void}} The separator and
+ * @returns {{parts: HTMLElement[], set: (on: boolean) => void, setMerge: (on: boolean) => void}} The button
  *   the buttons, and their switches.
  */
 function editButtons(edit) {
@@ -365,7 +383,7 @@ function editButtons(edit) {
   const merge = edit.merge ? tool('icon-btn small annot-merge', t('shapes.merge'), whenOn(edit.merge), icon('mix')) : null;
   if (merge) { merge.title = t('shapes.merge_named'); merge.setAttribute('aria-keyshortcuts', 'J'); setUnavailable(merge, true, t('shapes.merge_need')); }
   const setMerge = (/** @type {boolean} */ on) => { if (merge) setUnavailable(merge, !on, t('shapes.merge_need')); };
-  return { parts: [el('span', { class: 'annot-float-sep', 'aria-hidden': 'true' }), copy, remove, ...(merge ? [merge] : [])], set, setMerge };
+  return { parts: [copy, remove, ...(merge ? [merge] : [])], set, setMerge };
 }
 
 /**

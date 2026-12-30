@@ -91,7 +91,7 @@ function build(root, project, review, scope, back) {
   showShell(project, back);
   a.chips = chipRow({ label: t('annotator.status'), onFilter: (f) => { a.filter = f; drawQueue(a); } });
   a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at), dotOf: reviewDot, legend: [['is-done', 'review.row_done'], ['', 'review.row_todo'], ['is-cleared', 'annotator.row_todo']] });
-  a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo', go), redo: () => travel(a, 'redo', go), onQueue: () => toggleQueue(a), goTo: (at) => goTo(a, at), rail: a.tools?.element });
+  a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo', go), redo: () => travel(a, 'redo', go), onQueue: () => toggleQueue(a), goTo: (at) => goTo(a, at), rail: a.tools?.element, fill: a.shapes && a.project.task !== 'keypoints' ? () => a.view?.stepFill() : undefined });
   a.bar = reviewBar({ projectId: project.id, models: review.models, origins: a.origins, classes: project.classes, threshold: a.threshold, hideLow: a.hideLow, onModel: (m) => chooseModel(a, m), onClass: (c) => { a.label = c; refresh(a); }, onThreshold: (v) => setThreshold(a, v), onAcceptAll: () => batch(a, 'accept'), onRejectBelow: () => batch(a, 'reject'), onHideLow: (on) => setHideLow(a, on) });
   a.bar.setSuggested(!a.kept && Object.keys(a.suggested).length > 0);
   a.bar.setWarning(poorModels(a));
@@ -795,7 +795,7 @@ async function reload(a) {
  */
 function reviewKeys(a) {
   const keys = createHotkeys();
-  a.view = createViewKeys({ canvas: a.canvas, task: a.project.task, shapes: a.shapes, tool: () => a.tool ?? 'select', pickTool: (id) => pickTool(a, id), announce: (text) => { a.announce.textContent = text; }, enabled: () => keys.isEnabled() });
+  a.view = createViewKeys({ canvas: a.canvas, task: a.project.task, shapes: a.shapes, tool: () => a.tool ?? 'select', pickTool: (id) => pickTool(a, id), announce: (text) => { a.announce.textContent = text; }, enabled: () => keys.isEnabled(), onFill: (value) => a.float.setFill(value) });
   keys.register('annotator', [
     { id: 'review.accept', codes: ['Enter'], label: 'Enter', description: () => t('review.accept_key'), handler: () => decide(a, 'accept') },
     { id: 'review.reject', codes: ['Delete', 'Backspace'], label: DELETE_LIST, description: () => t('review.reject_key'), handler: () => removeOrReject(a) },

@@ -123,7 +123,8 @@ function classParts(now) {
 
 /**
  * The main action at the end of the row under the image (on a phone, in the bottom bar: `followPhone`), as in Continuous
- * Learning: one primary **Mark as complete** that turns into the pressed **Complete** (#4081).
+ * Learning: one primary **Mark as complete** that turns into the pressed **Complete** (#4081); a narrow bar shows the
+ * short word ("Completar", #4082).
  * @param {() => void} onComplete What it does (the page marks the image complete, with or without shapes, or takes the
  *   mark off, and opens the next one).
  * @returns {{element: HTMLButtonElement, set: (state: ImageState, ready?: boolean) => void}} The button and its update:
@@ -133,7 +134,8 @@ function classParts(now) {
  */
 export function completeButton(onComplete) {
   const text = el('span', { class: 'annot-complete-text' }, t('annotator.complete'));
-  const element = /** @type {HTMLButtonElement} */ (el('button', { type: 'button', class: 'btn primary small annot-complete', 'aria-keyshortcuts': 'Control+Enter', 'aria-pressed': 'false', onclick: onComplete }, icon('check', 16), text));
+  const short = el('span', { class: 'annot-complete-short' }, t('annotator.complete_short'));   // the word of a narrow bar, as in Continuous Learning (#4082)
+  const element = /** @type {HTMLButtonElement} */ (el('button', { type: 'button', class: 'btn primary small annot-complete', 'aria-keyshortcuts': 'Control+Enter', 'aria-pressed': 'false', onclick: onComplete }, icon('check', 16), text, short));
   return {
     element,
     set(state, ready = true) {
@@ -143,6 +145,7 @@ export function completeButton(onComplete) {
       element.setAttribute('aria-pressed', String(done));
       element.classList.toggle('primary', !done);   // pressed, it is a secondary button, as in Continuous Learning
       text.textContent = t(done ? 'annotator.complete_on' : 'annotator.complete');
+      short.textContent = t(done ? 'annotator.complete_on' : 'annotator.complete_short');
       element.title = t(done ? 'annotator.complete_unmark' : state === 'review' ? 'annotator.complete_review' : 'annotator.complete_named');
     },
   };
