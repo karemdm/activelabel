@@ -37,6 +37,8 @@ MAX_NOTE = 1000
 KEPT_DIR = "deleted"
 #: Fields of a deleted version that are kept.
 KEPT_FIELDS = ("version", "created", "type", "parts", "folds")
+#: The columns a list of versions can be ordered by (#3763).
+VERSION_SORTS = ("version", "created", "images")
 _lock_for = folder_lock_registry()
 
 
@@ -67,6 +69,22 @@ def sizes_of(data: dict[str, Any]) -> dict[str, Any]:
     if folds is not None:
         return {"test": len(data["parts"].get("test", [])), "folds": [len(f) for f in folds]}
     return {p: len(data["parts"].get(p, [])) for p in PARTS}
+
+
+def _images_of(sizes: dict[str, Any]) -> int:
+    """The images of all the parts of a version.
+
+    Args:
+        sizes: its ``sizes`` (see :func:`sizes_of`).
+
+    Returns:
+        The images in train, val and test, or in the test part and the folds.
+    """
+    return (
+        int(sizes.get("test") or 0)
+        + sum(int(sizes.get(p) or 0) for p in ("train", "val"))
+        + sum(int(n) for n in sizes.get("folds") or [])
+    )
 
 
 def _summary(data: dict[str, Any], known: set[str], stale: dict[str, int]) -> dict[str, Any]:
@@ -365,8 +383,38 @@ class DatasetStore:
         """
         return len(self._numbers())
 
-    def versions(self, offset: int = 0, limit: int | None = None, stale: bool = True) -> list[dict[str, Any]]:
-        """Summaries of the versions, newest first; only the files of the asked page are read.
+    def ordered_numbers(self, sort: str = "version", desc: bool = True) -> list[int]:
+        """Numbers of all the versions in the order of a column (the whole list, not a page, #3763).
+
+        Args:
+            sort: ``version``, ``created`` or ``images`` (the images of all its parts); a version whose file
+                cannot be read goes last in either direction.
+            desc: True for the largest, latest or newest first.
+
+        Returns:
+            The version numbers; equal values keep the order of the version numbers in the same direction.
+        """
+        numbers = self._numbers()
+        if sort not in ("created", "images"):
+            return numbers[::-1] if desc else numbers
+        keys: dict[int, Any] = {}
+        for n in numbers:
+            found = cached_read(self._file(n), _summary_in)
+            if found is not None:
+                summary = found[0]
+                keys[n] = str(summary["created"]) if sort == "created" else _images_of(summary["sizes"])
+        readable = sorted(keys, key=lambda n: (keys[n], n), reverse=desc)
+        return readable + [n for n in numbers if n not in keys]
+
+    def versions(
+        self,
+        offset: int = 0,
+        limit: int | None = None,
+        stale: bool = True,
+        sort: str = "version",
+        desc: bool = True,
+    ) -> list[dict[str, Any]]:
+        """Summaries of the versions, newest first by default; only the files of the asked page are read.
 
         A version file is read once while it does not change, and the ``stale`` counts are kept until the
         labels, the images or the version change (see :func:`versions_stale`); in a large project they are
@@ -376,15 +424,17 @@ class DatasetStore:
         with (#3119).
 
         Args:
-            offset: how many of the newest versions to skip.
+            offset: how many versions of the order asked to skip.
             limit: the most versions to return (None: all of them).
+            sort: the column the whole list is ordered by before the page is cut (:meth:`ordered_numbers`).
+            desc: the direction of the order.
             stale: False leaves the ``stale`` counts out (None) and the leak report as saved with the version,
                 for callers that only list the versions (number, date, parts).
 
         Returns:
             One summary per readable version file of the page.
         """
-        numbers = list(reversed(self._numbers()))[offset:]
+        numbers = self.ordered_numbers(sort, desc)[offset:]
         if limit is not None:
             numbers = numbers[:limit]
         known = self._manifest_ids() if numbers else set()

@@ -283,3 +283,21 @@ def test_a_new_version_is_written_once_compact_with_the_images_excluded_then(tmp
     text = (pdir / "datasets" / "v1.json").read_text(encoding="utf-8")
     assert "\n" not in text.strip()
     assert json.loads(text)["excluded_at_creation"] == ["i001", "i003"]
+
+
+def test_the_versions_are_ordered_as_a_whole_before_the_page_is_cut(tmp_path):
+    """#3763: a column orders every version, so the oldest ones are not left behind on page 2."""
+    pdir, project = build(tmp_path, balanced(30))
+    store = DatasetStore(pdir)
+    for seed in (1, 2, 3, 4):
+        store.create(plan(pdir, project, seed=seed))
+    for number, kept, created in ((1, 20, "2026-03-01"), (2, 10, "2026-01-01"), (3, 15, "2026-02-01")):
+        path = pdir / "datasets" / f"v{number}.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["parts"]["train"] = data["parts"]["train"][:kept]
+        data["created"] = created
+        path.write_text(json.dumps(data), encoding="utf-8")
+    assert store.ordered_numbers() == [4, 3, 2, 1] and store.ordered_numbers(desc=False) == [1, 2, 3, 4]
+    assert store.ordered_numbers("created", False)[:3] == [2, 3, 1]  # then v4, made after them all
+    assert store.ordered_numbers("images", True) == [4, 1, 3, 2]  # 30, 29, 24 and 19 images
+    assert [v["version"] for v in store.versions(1, 2, sort="images", desc=False)] == [3, 1]

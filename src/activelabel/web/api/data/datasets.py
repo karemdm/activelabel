@@ -8,7 +8,7 @@ import uuid
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import FileResponse
@@ -151,6 +151,8 @@ def list_datasets(
     project_id: int,
     limit: int | None = Query(None, ge=0),
     offset: int = Query(0, ge=0),
+    sort: Literal["version", "created", "images"] = "version",
+    desc: bool = True,
     state: AppState = STATE,
 ) -> dict[str, Any]:
     """The dataset versions of the project, newest first, a page at a time when ``limit`` is given.
@@ -158,14 +160,17 @@ def list_datasets(
     Args:
         project_id: Id of the project.
         limit: The most versions to return (none: all of them; 0: only the count).
-        offset: How many of the newest versions to skip.
+        offset: How many versions of the order asked to skip.
+        sort: The column the whole list is ordered by before it is cut into pages: ``version``, ``created`` or
+            ``images``.
+        desc: Largest, latest or newest first (the default); false for the smallest or oldest first.
         state: The shared state of the application.
 
     Returns:
-        ``{versions, total}``: the summaries of the page, newest first, and how many versions there are.
+        ``{versions, total}``: the summaries of the page in the order asked, and how many versions there are.
     """
     store = _store(state, project_id)
-    return {"versions": store.versions(offset, limit), "total": store.total()}
+    return {"versions": store.versions(offset, limit, sort=sort, desc=desc), "total": store.total()}
 
 
 @router.post("/projects/{project_id}/datasets/group-csv")

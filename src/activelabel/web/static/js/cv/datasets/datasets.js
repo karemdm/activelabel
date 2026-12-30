@@ -45,7 +45,7 @@ const LEAK_POLL_MS = 3000;
  * @property {number} total How many versions the project has, on every page.
  * @property {number} pageNo The page of versions shown (0-based).
  * @property {Set<number>} open The versions unfolded.
- * @property {{key: string, dir: 'ascending'|'descending'}} sort The column the table is sorted by.
+ * @property {{key: string, dir: 'ascending'|'descending'}} sort The column the whole list is sorted by (the server does it, a page at a time).
  * @property {HTMLButtonElement} newBtn The "New version" button of the header.
  * @property {(trigger: HTMLElement|null, from?: {version: number}|null) => Promise<void>} openNew Opens the dialog of a new version.
  * @property {() => Promise<void>} reload Reads the list again.
@@ -101,9 +101,16 @@ function buildPanel(state) {
 }
 
 /** @param {DatasetsState} state The step.
+ *  @returns {{version: number, [field: string]: any}|null} The newest version when it is on the screen: the first row of the first
+ *  page in the order newest first (another order, or another page, may not hold it). */
+function newestShown(state) {
+  return state.pageNo || state.sort.key !== 'version' || state.sort.dir !== 'descending' ? null : state.versions[0] || null;
+}
+
+/** @param {DatasetsState} state The step.
  * @returns {number|null} The newest version when training should start from it, else null. */
 function leadVersion(state) {
-  const v = state.pageNo ? null : state.versions[0];   // the newest is on the first page
+  const v = newestShown(state);
   return v && !state.ctx.runCount && !v.incomplete && !trainBlockReason(normSizes(v)) ? v.version : null;
 }
 
@@ -112,7 +119,7 @@ function leadVersion(state) {
  *  @param {DatasetsState} state The step.
  *  @returns {HTMLElement|null} The line, or null once the project has a run, the table has its lead button or the newest version cannot train yet. */
 function nextTraining(state) {
-  const v = state.pageNo ? null : state.versions[0];
+  const v = newestShown(state);
   if (!v || state.ctx.runCount || v.incomplete || leadVersion(state) != null) return null;
   return nextStep(t('step.training'), () => state.showTab('training', true));
 }
@@ -127,7 +134,8 @@ function draw(state) {
     ? el('div', null, versionsTable(state, state.versions, {
       open: state.open, sort: state.sort, lead,
       toggle: (n) => { if (state.open.has(n)) state.open.delete(n); else state.open.add(n); draw(state); returnFocus(state.listBox.querySelector(`.ds-toggle[data-n="${n}"]`)); },
-      onSort: (sort) => { state.sort = sort; draw(state); },
+      onSort: (sort) => { state.sort = sort; state.pageNo = 0; load(state); },   // the server orders the whole list (#3763)
+      presorted: true,
     }), versionsPager(state), nextTraining(state))
     : emptyState('images', { title: t('ds.empty_title'), text: t('ds.empty') },
       el('button', { type: 'button', class: 'btn primary', onclick: once(() => openNewVersion(state, state.newBtn)) }, icon('plus', 16), t('ds.new'))));
@@ -145,12 +153,14 @@ function versionsPager(state) {
 /** @param {DatasetsState} state The step. */
 async function load(state) {
   try {
-    let d = await api('GET', `/projects/${state.projectId}/datasets?limit=${VERSIONS_PAGE}&offset=${state.pageNo * VERSIONS_PAGE}`);
+    const order = `sort=${state.sort.key}&desc=${state.sort.dir === 'descending'}`;
+    const read = () => api('GET', `/projects/${state.projectId}/datasets?limit=${VERSIONS_PAGE}&offset=${state.pageNo * VERSIONS_PAGE}&${order}`);
+    let d = await read();
     if (!(d.versions || []).length && state.pageNo && d.total) {   // the last versions of the page were deleted: the last page that is left
       state.pageNo = Math.ceil(d.total / VERSIONS_PAGE) - 1;
-      d = await api('GET', `/projects/${state.projectId}/datasets?limit=${VERSIONS_PAGE}&offset=${state.pageNo * VERSIONS_PAGE}`);
+      d = await read();
     }
-    state.versions = (d.versions || []).slice().sort((a, b) => b.version - a.version);
+    state.versions = d.versions || [];
     state.total = d.total ?? state.versions.length;
     /* the primary depends on whether the project has a run: opened first, this step asks for the count itself */
     if (state.ctx.runCount == null && state.ctx.panels.training) await state.ctx.panels.training.count();
