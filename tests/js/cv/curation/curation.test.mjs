@@ -184,8 +184,8 @@ test('#340: limits sit under their histogram, the buttons say what they select, 
     assert.equal(panel.node.querySelector('[data-testid="cur-clean"]'), null, 'a project with problems has no "all clear" line');
     assert.notEqual(panel.node.querySelector('.cur-actions').firstElementChild, panel.node.querySelector('.cur-reset'), 'the red reset is not the first button');
     assert.equal(panel.node.querySelector('[data-act="all"]').textContent, 'Select all (4)');
-    assert.ok(panel.node.querySelector('.cur-main > .sel-top [data-act="all"]'), '#3687: the toggle is at the top, above the chips');
-    assert.equal(panel.node.querySelector('.toolbar [data-act="all"]'), null, '#3687: not in the toolbar under the chips');
+    assert.equal(panel.node.querySelector('.sel-top'), null, '#3771: no row of its own above the chips');
+    assert.equal(panel.node.querySelector('.toolbar').firstElementChild, panel.node.querySelector('.toolbar [data-act="all"]'), '#3771: the toggle leads the actions on the selection');
     assert.equal(panel.node.querySelector('[data-act="suggested"]').textContent, 'Select suggested (2)');
     const group = panel.node.querySelector('.issue-chips');
     assert.equal(group.getAttribute('role'), 'radiogroup');
