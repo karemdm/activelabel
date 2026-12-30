@@ -53,6 +53,37 @@ def test_embed_writes_one_row_per_readable_image(module, tmp_path, monkeypatch, 
     assert events == ["skipped", "progress"]  # one progress per batch, not one per image
 
 
+def test_embed_keeps_the_rows_it_made_in_parts_as_it_goes(module, tmp_path, monkeypatch, capsys):
+    """#3437: a run cut short keeps its rows; with parts, reading no image is not an error."""
+    torch = pytest.importorskip("torch")
+    monkeypatch.setattr(
+        module, "build_backbone", lambda name: torch.nn.Sequential(torch.nn.Flatten(), torch.nn.LazyLinear(4))
+    )
+    monkeypatch.setattr(module, "PART_SECONDS", 0.0)
+    paths = []
+    for k in range(3):
+        paths.append(tmp_path / f"{k}.png")
+        Image.new("RGB", (20, 20), (10 * k, 200, 30)).save(paths[-1])
+    spec = {
+        "items": [{"id": str(k), "path": str(p)} for k, p in enumerate(paths)],
+        "device": "cpu",
+        "output": str(tmp_path / "out"),
+        "parts": str(tmp_path / "parts"),
+        "batch_size": 2,
+    }
+    module.embed(spec)
+    found = {}
+    for part in sorted((tmp_path / "parts").glob("part-*.npz")):
+        with np.load(part) as data:
+            found.update(zip(data["ids"].tolist(), data["vectors"], strict=True))
+    assert sorted(found) == ["0", "1", "2"] and len(list((tmp_path / "parts").glob("*.npz"))) == 2
+    assert all(np.isclose(np.linalg.norm(row), 1) for row in found.values())
+    assert not list((tmp_path / "parts").glob("*.tmp"))
+    spec["items"] = [{"id": "x", "path": str(tmp_path / "missing.png")}]
+    assert module.embed(spec)["images"] == 0
+    assert json.loads((tmp_path / "out" / "ids.json").read_text()) == []
+
+
 def _read_image_or_bomb(real, path):
     """``read_image`` that raises a decompression bomb error for ``bomb.png``."""
     if path.endswith("bomb.png"):

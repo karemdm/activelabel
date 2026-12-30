@@ -95,12 +95,16 @@ FAKE_EMBED = textwrap.dedent(
             centre[step % 3] = 10.0
             rows.append(centre + np.random.default_rng(step).normal(0, 0.1, 8))
             ids.append(item["id"])
+            if spec.get("parts"):  # each row is kept at once, as the real worker does every few seconds
+                Path(spec["parts"]).mkdir(parents=True, exist_ok=True)
+                part = Path(spec["parts"]) / f"part-{item['id']}.npz"
+                np.savez(part, ids=np.array([item["id"]]), vectors=np.array([rows[-1]], dtype=np.float32))
         print(json.dumps({"event": "progress", "step": step, "steps": len(items)}), flush=True)
         if device == "slow":
             time.sleep(60)
     out = Path(spec["output"])
     out.mkdir(parents=True, exist_ok=True)
-    np.save(out / "vectors.npy", np.array(rows, dtype=np.float32))
+    np.save(out / "vectors.npy", np.array(rows, dtype=np.float32).reshape(len(rows), 8))
     (out / "ids.json").write_text(json.dumps(ids))
     results = {"images": len(ids), "dims": 8, "backbone": spec["backbone"]}
     print(json.dumps({"event": "done", "results": results}), flush=True)

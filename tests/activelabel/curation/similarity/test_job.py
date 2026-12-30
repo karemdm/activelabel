@@ -1,6 +1,7 @@
 from functools import partial, partialmethod
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 from api_client import make_client, upload
 from sample_images import make_image
@@ -10,7 +11,7 @@ from training_fakes import wait_for as poll
 from activelabel.core import optional
 from activelabel.core.errors import CodedError
 from activelabel.curation.checks import issues
-from activelabel.curation.similarity import embedding_models
+from activelabel.curation.similarity import embedding_models, parts
 from activelabel.curation.similarity import job as similarity_job
 from activelabel.images import similarity_index as similarity
 from activelabel.images.manifest import Manifest
@@ -108,6 +109,58 @@ def test_cancel_stops_the_worker(setup):
     wait_for(lambda: similarity.SimilarityStore(state.store.dir(1)).read().get("phase") == "embedding")
     similarity_job.cancel(runner, 1, state.store.dir(1))
     assert wait_for(finished(state))["status"] == "cancelled"
+
+
+class _Noting:
+    """Stands for ``runner.run_worker`` and notes how many images each run of the worker is given."""
+
+    def __init__(self, real, seen):
+        self.real, self.seen = real, seen
+
+    def __call__(self, project_id, worker, spec, *args):
+        self.seen.append(len(spec["items"]))
+        return self.real(project_id, worker, spec, *args)
+
+
+def _items_given(runner, seen):
+    """Wrap ``runner.run_worker`` so it notes how many images each run of the worker is given."""
+    runner.run_worker = _Noting(runner.run_worker, seen)
+
+
+def test_a_map_cut_short_goes_on_with_the_images_it_had_not_embedded(setup):
+    """#3437: the embeddings made before a cancel are kept; the next run embeds only the rest."""
+    client, state, runner, _ = setup
+    project_dir = state.store.dir(1)
+    seen: list[int] = []
+    _items_given(runner, seen)
+    similarity_job.start(runner, state.project(1), project_dir, device="slow")
+    wait_for(lambda: len(parts.kept(project_dir, embedding_models.DEFAULT, set(_ids(state)))) == 1)
+    similarity_job.cancel(runner, 1, project_dir)
+    assert wait_for(finished(state))["status"] == "cancelled"
+    similarity_job.start(runner, state.project(1), project_dir)
+    done = wait_for(lambda: (s := finished(state)()) and s["status"] != "cancelled" and s)
+    assert done["status"] == "done", done.get("error")
+    assert seen == [9, 8]  # the image of the first run is not embedded again
+    assert len(done["points"]["ids"]) == 9
+    assert not (project_dir / parts.FOLDER).exists()  # saved with the map: the parts are gone
+
+
+def test_with_every_image_kept_the_worker_does_not_run(setup):
+    client, state, runner, _ = setup
+    project_dir = state.store.dir(1)
+    folder = parts.folder(project_dir, embedding_models.DEFAULT)
+    folder.mkdir(parents=True)
+    ids = _ids(state)
+    np.savez(folder / "part-a.npz", ids=np.array(ids), vectors=np.eye(9, 8, dtype=np.float32))
+    seen: list[int] = []
+    _items_given(runner, seen)
+    similarity_job.start(runner, state.project(1), project_dir)
+    assert wait_for(finished(state))["status"] == "done" and seen == []
+    assert sorted(similarity.SimilarityStore(project_dir).load_vectors()[0]) == sorted(ids)
+
+
+def _ids(state):
+    return [r.id for r in state.manifest(1).active()]
 
 
 def test_cancel_while_queued_never_starts(setup):
