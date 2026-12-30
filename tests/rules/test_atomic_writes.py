@@ -32,7 +32,6 @@ ALLOWED = {
     "sync/cvat/media.py:CvatMedia._extract_video",
     "sync/remote_import.py:_download_frames",  # a frame at a time into a scratch folder, removed after
     "training/inference/batch_predict.py:_keep",
-    "training/inference/sam_click.py:download_file",  # checked against its SHA-256 before the rename
     "training/models/own_files.py:extract_hf_zip",
     "training/models/own_files.py:save_stream",
     "training/models/package_import.py:_unpack",

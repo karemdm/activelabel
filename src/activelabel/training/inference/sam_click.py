@@ -237,8 +237,67 @@ def weights_ready(workspace: Path, model: ClickModel) -> bool:
     )
 
 
+def _resumed(part: Path, size: int) -> int:
+    """How much of a weight file an earlier download left (#3437); a part longer than the file is dropped.
+
+    Args:
+        part: the ``.part`` file beside the target.
+        size: the size of the whole file.
+
+    Returns:
+        The bytes to keep (0: download it all).
+    """
+    have = part.stat().st_size if part.is_file() else 0
+    if have > size:
+        part.unlink()
+        return 0
+    return have
+
+
+def _fetch(item: WeightFile, part: Path, start: int, check: Any) -> None:
+    """Write the file into ``part``, from byte ``start`` when the server answers the range (``206``).
+
+    A server that sends the whole file instead (``200``) has it written from the start.
+
+    Args:
+        item: the file.
+        part: the ``.part`` file.
+        start: the bytes ``part`` already holds.
+        check: called between chunks; raises to stop (a canceled job).
+    """
+    headers = {"Range": f"bytes={start}-"} if start else {}
+    request = urllib.request.Request(item.url, headers=headers)  # noqa: S310 - pinned https URLs
+    with urllib.request.urlopen(request, timeout=60) as answer:  # noqa: S310
+        resumed = bool(start) and getattr(answer, "status", None) == 206
+        with part.open("ab" if resumed else "wb") as out:
+            while chunk := answer.read(CHUNK):
+                check()
+                out.write(chunk)
+
+
+def _sha256(path: Path) -> str:
+    """The SHA-256 of a file, read in chunks.
+
+    Args:
+        path: the file.
+
+    Returns:
+        Its hex digest.
+    """
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        while chunk := source.read(CHUNK):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def download_file(item: WeightFile, target: Path, check: Any) -> None:
     """Download one weight file, check its SHA-256 and only then keep it.
+
+    The bytes go to ``<name>.part`` beside the target (in the workspace, not in a temporary folder): a
+    download cut short (a cancel, a lost connection, a stop of the app) is kept, and the next one asks the
+    server only for the rest (an HTTP range), or for the whole file again when the server does not answer
+    ranges (#3437). A file that does not match its checksum is deleted.
 
     Args:
         item: the file.
@@ -250,22 +309,17 @@ def download_file(item: WeightFile, target: Path, check: Any) -> None:
     """
     target.parent.mkdir(parents=True, exist_ok=True)
     part = target.with_name(target.name + ".part")
-    digest = hashlib.sha256()
-    try:
-        with urllib.request.urlopen(item.url, timeout=60) as answer, part.open("wb") as out:  # noqa: S310
-            while chunk := answer.read(CHUNK):
-                check()
-                digest.update(chunk)
-                out.write(chunk)
-        if digest.hexdigest() != item.sha256:
-            raise CodedError(
-                "sam_weights_mismatch",
-                f"The download of {item.name} is not the expected file.",
-                file=item.name,
-            )
-        os.replace(part, target)
-    finally:
+    start = _resumed(part, item.size)
+    if start < item.size:
+        _fetch(item, part, start, check)
+    if _sha256(part) != item.sha256:
         part.unlink(missing_ok=True)
+        raise CodedError(
+            "sam_weights_mismatch",
+            f"The download of {item.name} is not the expected file.",
+            file=item.name,
+        )
+    os.replace(part, target)
 
 
 def download_weights(workspace: Path, model: ClickModel, check: Any) -> None:
