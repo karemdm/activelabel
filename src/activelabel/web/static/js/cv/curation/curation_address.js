@@ -6,6 +6,7 @@
  * step does not know is ignored. */
 
 import { ISSUES } from '../common/names.js';
+import { PANEL_TILES } from './curation_tiles.js';
 
 /** The parameters of the step. */
 const KEYS = ['problem', 'low', 'view', 'scope', 'tag'];
@@ -15,8 +16,9 @@ export const ANY = '*';
 const ANY_NAME = 'any';
 /** Every image, said on purpose (not the step's first look, which opens on the problems when there are any). */
 const NONE_NAME = 'none';
-/** The problems an address may name: the flags, the exact copies and the kept images (#3230). */
-const PROBLEMS = [...ISSUES, 'exact_duplicate', 'kept'];
+/** The tiles an address may name: the flags, the exact copies, the kept images (#3230) and the tiles with a panel of
+ *  their own (#3973). */
+const PROBLEMS = [...ISSUES, 'exact_duplicate', 'kept', ...PANEL_TILES];
 
 /**
  * What the step keeps in the address.

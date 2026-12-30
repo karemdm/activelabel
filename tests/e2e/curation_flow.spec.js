@@ -1,11 +1,11 @@
 'use strict';
 const { test, expect, LANGS, tr, makeProject, addImages, addDarkImage, labelImages } = require('./flow');
 
-// Explore and Curation in the browser, in Portuguese and in English (#1838): the map is computed from the screen with
+// Curation and its map in the browser, in Portuguese and in English (#1838): the map is computed from the screen with
 // the stand-in embeddings worker (three clear clusters), a cluster is picked, the pick stays when the person leaves the
 // step and comes back, the tool keys and Esc work, the cluster is excluded from the version and the toast brings it back.
 
-const MAP = '#tab-explore-map-pane';
+const MAP = '#cur-map';   // the map is a part of Curation (#3973)
 
 for (const { lang, locale, other } of LANGS) {
   test.describe(`curation flow (${lang})`, () => {
@@ -16,7 +16,7 @@ for (const { lang, locale, other } of LANGS) {
       const { id } = await makeProject(request, `Map ${lang}`);
       const ids = await addImages(request, id, 12, 'mp');   // the automatic grouping tries one group per 4 images at most (#3198): 12 give the three clusters of the stand-in worker
       await labelImages(request, id, ids);
-      await page.goto(`/projects/${id}#explore/map`);
+      await page.goto(`/projects/${id}#curation`);
       await page.locator('#sim-compute').click();
       await page.locator('dialog[open] button[type="submit"]').click();
       // the first map asks to install the packages of the training environment (the stand-in one only pretends)
@@ -31,10 +31,10 @@ for (const { lang, locale, other } of LANGS) {
       // pick a cluster; leaving the step and coming back keeps it
       await clusters.first().click();
       await expect(page.locator('#sim-sel-view')).toBeVisible();
+      await page.locator('.step[data-step="images"]').click();
+      await expect(page.locator('.step[data-step="images"]')).toHaveAttribute('aria-current', 'step');
       await page.locator('.step[data-step="curation"]').click();
-      await expect(page.locator('.step[data-step="curation"]')).toHaveAttribute('aria-current', 'step');
-      await page.locator('.step[data-step="explore"]').click();
-      await expect(page).toHaveURL(/#explore\/map$/);
+      await expect(page).toHaveURL(/#curation$/);
       await expect(page.locator('#sim-sel-view')).toBeVisible();
 
       // the keys of the map: B and V switch the tool, Esc clears the pick
@@ -48,22 +48,22 @@ for (const { lang, locale, other } of LANGS) {
 
       // exclude the first cluster from the version, then undo it from the toast
       await clusters.first().click();
-      await page.locator('#panel-explore .scope-actions').filter({ hasText: tr(lang, 'scopeact.button') }).first().click();
+      await page.locator('#panel-curation .scope-actions').filter({ hasText: tr(lang, 'scopeact.button') }).first().click();
       await page.getByRole('menuitem', { name: tr(lang, 'scopeact.exclude') }).click();
       await page.locator('dialog[open] button[type="submit"]').click();
       await expect(clusters).toHaveCount(2);
       await page.locator('button[data-act="undo-exclude"]').click();
       await expect(clusters).toHaveCount(3);
 
-      // F5 draws the map again on the same tab
+      // F5 draws the map again in the step
       await page.reload();
       await expect(page.locator(`${MAP} canvas.sim-canvas`)).toBeVisible();
-      await expect(page.locator('#tab-explore-map')).toHaveAttribute('aria-selected', 'true');
+      await expect(page).toHaveURL(/#curation$/);
 
-      // the language switch keeps the step, the tab and the map
+      // the language switch keeps the step and the map
       await page.locator(`.lang-switch a[data-lang="${other}"]`).click();
       await expect(page.locator('html')).toHaveAttribute('lang', other);
-      await expect(page).toHaveURL(/#explore\/map$/);
+      await expect(page).toHaveURL(/#curation$/);
       await expect(page.locator(`${MAP} canvas.sim-canvas`)).toBeVisible();
       await expect(clusters).toHaveCount(3);
     });

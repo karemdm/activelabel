@@ -173,7 +173,7 @@ function pickDiversity(block) {
 function diversityHint(block) {
   const reason = !block.data.embeddings ? t('al.needs_map') : !block.data.clusters ? t('al.needs_clusters') : '';
   return el('span', null, block.data.embeddings ? tr(`al.method_help.${block.form.diversity}`, '') : '', reason ? ` ${reason} ` : '',
-    reason ? el('a', { href: '#explore/map', id: 'al-go-map' }, t('al.go_map')) : null);
+    reason ? el('a', { href: '#curation', id: 'al-go-map' }, t('al.go_map')) : null);
 }
 /** What keeps the suggestion from running, or null.
  *  @param {NextImagesState} block */

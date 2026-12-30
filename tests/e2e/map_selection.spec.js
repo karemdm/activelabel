@@ -49,10 +49,10 @@ async function seededMap(request, label) {
   return { id, ids, url: `/projects/${id}` };
 }
 
-/** Opens the map of the Explore step and waits until it is drawn. */
+/** Opens the map of the Curation step and waits until it is drawn. */
 async function openMap(page, project) {
   await page.setViewportSize({ width: 1400, height: 1100 });
-  await page.goto(`${project.url}#explore`);
+  await page.goto(`${project.url}#curation`);
   const canvas = page.locator('canvas.sim-canvas');
   await expect(canvas).toBeVisible();
   await canvas.scrollIntoViewIfNeeded();

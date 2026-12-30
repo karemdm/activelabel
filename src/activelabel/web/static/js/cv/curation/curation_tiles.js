@@ -60,18 +60,45 @@ export function nextChip(keys, current, key) {
 export const LOW = 'low';
 /** The filter of the images kept as they are (#2939): reviewed, no longer problems, and the way back. */
 export const KEPT = 'kept';
+/** The tile of the text search (#3973, the Search tab of Explore before). */
+export const SEARCH = 'search';
+/** The tile of the groups of similar images (#3973, the Similar tab of Explore before). */
+export const SIMILAR = 'similar';
+/** The tile of the label check (#3973, a tab of Curation before). */
+export const LABELS = 'labelcheck';
+/** The tile of the distribution of the annotations (#3973, a tab of Curation before). */
+export const DIST = 'distribution';
+/** The tiles whose panel holds their own list: they do not filter the grid, which waits for what they send to it. */
+export const PANEL_TILES = [SEARCH, SIMILAR, LABELS, DIST];
+
+/**
+ * The tiles of one screen that do not come from the analysis (#3973): the text search, the similar images, the label
+ * check and the distribution, each with its count (null while unknown). They work before the analysis, so they are never disabled.
+ * @param {{similar: number|null, labels: number|null}} counts The groups of similar images and the annotations the
+ *   label check suspects.
+ * @returns {{key: string, count: number|null, info: boolean, panel: boolean}[]} One per tile, in order.
+ */
+export function panelChips(counts) {
+  return [
+    { key: SEARCH, count: null, info: false, panel: true },
+    { key: SIMILAR, count: counts.similar, info: false, panel: true },
+    { key: LABELS, count: counts.labels, info: false, panel: true },
+    { key: DIST, count: null, info: true, panel: true },
+  ];
+}
 
 /** The checks every analysis runs: their chips stay, at 0 disabled, so the row says what was checked (#2275). */
 const CORE = ['exact_duplicate', 'near_duplicate', 'blurry', 'dark', 'bright', 'low_contrast'];
 
 /**
  * The chips of the problems of an analysis, after "All" and "Only with issues" (#2275): the one way to filter the
- * grid by problem. The core checks always show (0 is disabled); a rarer flag, an informative one and the low
- * uniqueness show when an image has it (#1735), or when it is the filter chosen; "Kept" comes last while an image
- * is kept as it is.
+ * grid by problem. The core checks always show (0 is disabled); a rarer flag or an informative one shows when an image
+ * has it (#1735), or when it is the filter chosen; the low uniqueness always (its panel computes it, #3973); "Kept"
+ * comes last while an image is kept as it is.
  * @param {object|null} summary The curation summary (`issues`, `counts`, `kept`).
  * @param {string} current The filter chosen now (a flag, `LOW`, or keys joined by commas from an old address).
- * @returns {{key: string, count: number, info: boolean}[]} One per chip, in order; `info` for an informative check.
+ * @returns {{key: string, count: number|null, info: boolean, panel?: boolean}[]} One per chip, in order; `info` for an
+ *   informative check, `panel` for a tile pressed even without a count (its panel says what to do).
  */
 export function problemChips(summary, current) {
   const flags = (summary && summary.issues) || {};
@@ -79,21 +106,22 @@ export function problemChips(summary, current) {
   const countOf = (k) => (k === 'exact_duplicate' ? counts.exact_duplicates || 0 : k === LOW ? counts.low_uniqueness : flags[k] || 0);
   const others = ISSUES.concat(Object.keys(flags)).filter((k, i, all) => !CORE.includes(k) && all.indexOf(k) === i);
   const keys = [...CORE, ...others.filter((k) => !INFORMATIVE.includes(k)), ...others.filter((k) => INFORMATIVE.includes(k)), LOW]
-    .filter((k) => CORE.includes(k) || k === current || (k === LOW ? countOf(k) != null : countOf(k) > 0));
-  const chips = keys.map((k) => ({ key: k, count: countOf(k) || 0, info: INFORMATIVE.includes(k) }));
+    .filter((k) => CORE.includes(k) || k === current || k === LOW || countOf(k) > 0);   // low uniqueness always: its panel computes it (#3973)
+  /** @type {{key: string, count: number|null, info: boolean, panel?: boolean}[]} */
+  const chips = keys.map((k) => ({ key: k, count: k === LOW ? countOf(k) ?? null : countOf(k) || 0, info: INFORMATIVE.includes(k), panel: k === LOW }));
   const kept = (summary && summary.kept) || 0;
   if (kept || current === KEPT) chips.push({ key: KEPT, count: kept, info: false });
-  if (current && current !== '*' && current !== KEPT && !keys.includes(current)) chips.push({ key: current, count: 0, info: false });   // an old address, kept images or not (#3230)
+  if (current && current !== '*' && current !== KEPT && !keys.includes(current) && !PANEL_TILES.includes(current)) chips.push({ key: current, count: 0, info: false });   // an old address, kept images or not (#3230)
   return chips;
 }
 
 /**
  * Whether a chip can be pressed (#2249): one without images would only empty the grid, unless it is the one chosen.
- * @param {{count: number}} chip The chip.
+ * @param {{count: number|null, panel?: boolean}} chip The chip.
  * @param {boolean} chosen Whether it is the filter chosen now.
  * @returns {boolean} Whether the button is enabled.
  */
-export const chipEnabled = (chip, chosen) => chosen || chip.count > 0;
+export const chipEnabled = (chip, chosen) => chosen || !!chip.panel || chip.count > 0;
 
 /**
  * The text of why the image of a duplicate group is kept, in the language of the page.

@@ -251,13 +251,11 @@
 .sim-bar > .sim-tools { margin: 0; }
 .sim-task[hidden] { display: none; }
 /* the Select all / Clear selection button, above the map of Explore (#3687) */
-.sel-top { margin: var(--space-2) 0; }
-.sel-top:empty { display: none; }
 /* the scope and selection line above the grid of the step (#1293) */
 .sel-line { margin: var(--space-2) 0; font-size: var(--text-sm); }
 .cur-main .toolbar .sel-line { align-self: center; margin: 0 0 0 var(--space-2); }   /* ends the row of the selection buttons (#2636) */
 /* an action that waits for a selection is drawn outlined and faint, not as a gray block (#2636) */
-:is(.cur-main, .exp-browse) .toolbar .btn:not(.primary):is(:disabled, [aria-disabled="true"]), .cur-actions .btn:not(.primary):is(:disabled, [aria-disabled="true"]) { background: transparent; }   /* the Explore toolbar and the uniqueness action too: no gray block */
+.cur-main .toolbar .btn:not(.primary):is(:disabled, [aria-disabled="true"]), .cur-actions .btn:not(.primary):is(:disabled, [aria-disabled="true"]) { background: transparent; }   /* the toolbar and the uniqueness action: no gray block */
 .step-tabs-actions .cur-scope { margin: 0; }
 .sim-scope { display: inline-flex; align-items: center; gap: var(--space-2); font-weight: var(--weight-semibold); font-size: var(--text-sm); }
 .sim-scope select { min-width: 12rem; max-width: 24rem; text-overflow: ellipsis; }   /* a long group name never widens the bar of the map (#3641) */

@@ -13,7 +13,7 @@ setMessages({ 'activity.type_map': 'Map', 'activity.project_deleted': '{id} (del
 
 test('#1624: every queued kind has a translated name and the screen of its work', () => {
   const row = { project_id: 3, project_name: 'Cats' };
-  const kinds = { similarity: 'explore/map', clustering: 'explore/map', uniqueness: 'explore/map', mistakenness: 'curation', analyze: 'curation', evaluation: 'models', gradcam: 'models', batch_prediction: 'models', own_check: 'models', dataset_export: 'datasets', project_export: 'settings/package', rebuild_thumbnails: 'settings/integrity', box_masks: 'annotations' };
+  const kinds = { similarity: 'curation', clustering: 'curation', uniqueness: 'curation', mistakenness: 'curation', analyze: 'curation', evaluation: 'models', gradcam: 'models', batch_prediction: 'models', own_check: 'models', dataset_export: 'datasets', project_export: 'settings/package', rebuild_thumbnails: 'settings/integrity', box_masks: 'annotations' };
   for (const [kind, tab] of Object.entries(kinds)) {
     assert.equal(format.kindHref(kind, row), `/projects/3#${tab}`, kind);
     if (kind !== 'analyze' && kind !== 'rebuild_thumbnails') assert.notEqual(format.jobName(kind, 'other'), 'Other', kind);

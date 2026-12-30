@@ -85,5 +85,6 @@ export function clearSelection(step) {
 /** The steps that show the images (Explore, Curation) read them again once the images changed
  *  @param {ImagesStep} step */
 export function refreshDataSteps(step) {
-  for (const name of ['explore', 'curation']) { const panel = step.ctx.panels[name]; if (panel && panel.mounted) panel.refresh(); }
+  const curation = step.ctx.panels.curation;
+  if (curation && curation.mounted) curation.refresh();   // the map and the checks are one step (#3973)
 }

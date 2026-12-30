@@ -193,7 +193,7 @@ test('#1103: before the project is read no step is stacked on screen: the panels
   }
 });
 
-test('#2055: a project with a map says so in the sidebar on any entry, without opening Explore first', async () => {
+test('#2055, #3973: a project with a map says so in the overview on any entry, without opening Curation first', async () => {
   history.replaceState(null, '', '#');   // the overview, as /projects/N opens it
   const page = document.getElementById('project-root');
   if (page) page.id = '';
@@ -211,9 +211,10 @@ test('#2055: a project with a map says so in the sidebar on any entry, without o
   try {
     initProject();
     await settle();
-    const step = root.querySelector('.step[data-step="explore"]');
-    assert.equal(step.querySelector('.step-metric').textContent, '2', 'two clusters beside the step');
-    assert.ok(step.classList.contains('is-done'));
+    assert.equal(root.querySelector('.step[data-step="explore"]'), null, 'the map is a part of Curation');
+    const row = root.querySelector('.ov-check[data-item="explore"]');
+    assert.ok(row.classList.contains('is-done'), 'the map row of the overview is done');
+    assert.equal(row.querySelector('.ov-check-link').getAttribute('href'), '#curation');
   } finally {
     globalThis.fetch = real;
     root.remove();

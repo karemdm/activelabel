@@ -15,7 +15,7 @@ const { OVERVIEW, PROGRESS_STEPS, STEPS, STEP_GROUPS, STEP_ICONS, createStepper,
 
 setMessages({ 'step.images': 'Images', 'step.curation': 'Curation', 'gate.need_images': 'Add images first', 'gate.go_images': 'Go to Images' }, 'en');
 
-/** A stepper over a project with `counts`, and seven stand-in panels that record their mounts. */
+/** A stepper over a project with `counts`, and six stand-in panels that record their mounts. */
 function makeStepper(counts) {
   const mounted = [];
   const panels = Object.fromEntries(STEPS.map((s) => [s, { node: document.createElement('section'), mounted: false, mount: () => mounted.push(s) }]));
@@ -33,7 +33,7 @@ test('showTab marks the current step, mounts its panel once and hides the others
   assert.deepEqual(mounted, ['curation']);
   assert.equal(ctx.panels.curation.node.hidden, false);
   assert.equal(ctx.panels.images.node.hidden, true);
-  assert.equal(stepper.querySelectorAll('.step:not(.step-overview)').length, 7);
+  assert.equal(stepper.querySelectorAll('.step:not(.step-overview)').length, 6);
   stepper.remove();
 });
 
@@ -263,15 +263,15 @@ test('#1869: a shortcut that opens a tab writes its address once the step is ope
   history.replaceState(null, '', '/projects/1');
 });
 
-test('#1397: seven steps in three groups, Explore second and Curation before Annotations; the progress leaves Explore out', () => {
-  assert.deepEqual(STEPS, ['images', 'explore', 'curation', 'annotations', 'datasets', 'training', 'models']);
+test('#1397, #3973: six steps in three groups, Curation (with the map) second and before Annotations', () => {
+  assert.deepEqual(STEPS, ['images', 'curation', 'annotations', 'datasets', 'training', 'models']);
   assert.deepEqual(STEP_GROUPS.map(([group]) => group), ['data', 'labels', 'model']);
-  assert.deepEqual(PROGRESS_STEPS, ['images', 'curation', 'annotations', 'datasets', 'training', 'models']);
+  assert.deepEqual(PROGRESS_STEPS, STEPS);
   const { stepper, parts } = makeStepper({ active: 3 });
   parts.renderStepper();
   const order = [...stepper.querySelectorAll('.step:not(.step-overview)')].map((b) => b.dataset.step);
-  assert.deepEqual(order.slice(1, 4), ['explore', 'curation', 'annotations']);
-  assert.equal(stepper.querySelectorAll('.step-num svg').length, 8, 'every step and the overview show an icon (#2241)');
+  assert.deepEqual(order.slice(1, 3), ['curation', 'annotations']);
+  assert.equal(stepper.querySelectorAll('.step-num svg').length, 7, 'every step and the overview show an icon (#2241)');
   assert.ok([...stepper.querySelectorAll('.step-num')].every((n) => n.textContent.trim() === ''), 'no number or "!" inside an icon (#2241)');
   assert.deepEqual(Object.keys(STEP_ICONS), STEPS);
   assert.equal(stepper.querySelector('.step[data-step="images"] .step-metric').textContent, '3');
@@ -280,29 +280,21 @@ test('#1397: seven steps in three groups, Explore second and Curation before Ann
   stepper.remove();
 });
 
-test('#1397: Explore is done once a map exists, with its clusters as the number', () => {
-  setMessages({ 'status.map_none': 'No map', 'status.clusters_one': '{n} cluster', 'status.clusters_other': '{n} clusters' }, 'en');
-  const ctx = { project: { id: 1, counts: { active: 3 } } };
-  assert.equal(stepState('explore', ctx), 'todo');
-  assert.equal(stepMetric('explore', ctx), '');
-  assert.equal(stepStatus('explore', ctx), 'No map');
-  ctx.map = { ready: true, clusters: 4 };
-  assert.equal(stepState('explore', ctx), 'done');
-  assert.equal(stepMetric('explore', ctx), '4');
-  assert.equal(stepStatus('explore', ctx), '4 clusters');
-});
-
-test('#1397: the old addresses of the tabs that moved to Explore open the new ones', () => {
-  assert.deepEqual(routeOf('#curation/map'), ['explore', 'map']);
-  assert.deepEqual(routeOf('#curation/search'), ['explore', 'search']);
+test('#3973: the old addresses of Explore and of the tabs of Curation open Curation, on the tile of the old tab', () => {
+  assert.deepEqual(routeOf('#explore/map'), ['curation', '']);
+  assert.deepEqual(routeOf('#explore/search'), ['curation', '']);
+  assert.deepEqual(routeOf('#explore/similar'), ['curation', 'similar']);
+  assert.deepEqual(routeOf('#explore/uniqueness'), ['curation', 'low']);
+  assert.deepEqual(routeOf('#curation/map'), ['curation', '']);
   assert.deepEqual(routeOf('#curation/label-check'), ['curation', 'labelcheck']);   // #1742
-  assert.deepEqual(routeOf('#curation/similar'), ['explore', 'similar']);
-  assert.deepEqual(routeOf('#curation/uniqueness'), ['explore', 'uniqueness']);
-  assert.deepEqual(routeOf('#curation/problems'), ['curation', 'problems']);
+  assert.deepEqual(routeOf('#curation/labelcheck'), ['curation', 'labelcheck']);
+  assert.deepEqual(routeOf('#curation/distribution'), ['curation', 'distribution']);
+  assert.deepEqual(routeOf('#curation/problems'), ['curation', '']);
   assert.deepEqual(routeOf('#curation'), ['curation', '']);
-  history.replaceState(null, '', '/projects/1#curation/map');
-  assert.deepEqual(hashParts(), ['explore', 'map']);
-  assert.equal(location.hash, '#explore/map', 'the address is replaced, not added to the history');
+  assert.deepEqual(routeOf('#explore'), ['curation', '']);
+  history.replaceState(null, '', '/projects/1#explore/map');
+  assert.deepEqual(hashParts(), ['curation', '']);
+  assert.equal(location.hash, '#curation', 'the address is replaced, not added to the history');
   history.replaceState(null, '', '/projects/1#images');
   assert.deepEqual(hashParts(), ['images', '']);
   assert.equal(location.hash, '#images');
@@ -409,12 +401,13 @@ test('#2086: the primary action of the open tab sits at the right of the tab row
   assert.ok(box.contains(add));
 });
 
-test('opening Curation leaves the scope of the Explore map out of its address, and keeps what is its own', () => {
-  history.replaceState(null, '', '/projects/1?group=g1&cluster=2&scope=3&problem=any#explore/map');
-  const { ctx, parts } = makeStepper({ active: 3 });
-  ctx.tab = 'explore';
+test('#3973: opening Curation keeps the scope of its map and its problem; another step leaves them out', () => {
+  history.replaceState(null, '', '/projects/1?group=g1&cluster=2&scope=3&problem=any#images');
+  const { parts } = makeStepper({ active: 3 });
   parts.showTab('curation');
-  assert.equal(location.pathname + location.search + location.hash, '/projects/1?scope=3&problem=any#curation');
+  assert.equal(location.pathname + location.search + location.hash, '/projects/1?group=g1&cluster=2&scope=3&problem=any#curation');
+  parts.showTab('models');
+  assert.equal(location.search, '', 'the parameters of Curation are not those of Models');
   history.replaceState(null, '', '/projects/1');
 });
 

@@ -316,8 +316,8 @@ async function refreshProject(view) {
   view.showTab(view.ctx.tab);  // also opens a gated step once images arrive
   return true;
 }
-/** Reads whether the project has a similarity map and how many clusters it has, so the sidebar says it from any step the
- *  page opens on, not only after Explore is opened (#2055). A map that cannot be read is left for Explore to read.
+/** Reads whether the project has a similarity map and how many clusters it has, so the overview says it from any step the
+ *  page opens on, not only after Curation is opened (#2055). A map that cannot be read is left for Curation to read.
  *  @param {ProjectView} view */
 async function readMap(view) {
   try {

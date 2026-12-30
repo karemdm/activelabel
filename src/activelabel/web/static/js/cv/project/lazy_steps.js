@@ -12,7 +12,6 @@ import { toastError } from '../../shell/toast.js';
 export const STEP_MODULES = {
   overview: () => import('./overview.js').then((m) => m.overviewPanel),
   images: () => import('../images/images.js').then((m) => m.imagesPanel),
-  explore: () => import('../explore/explore.js').then((m) => m.explorePanel),
   curation: () => import('../curation/curation.js').then((m) => m.curationPanel),
   annotations: () => import('../annotations/annotations.js').then((m) => m.annotationsPanel),
   datasets: () => import('../datasets/datasets.js').then((m) => m.datasetsPanel),
@@ -24,9 +23,9 @@ export const STEP_MODULES = {
 /** What one step asks of another (each one waits for the module of the step it calls). */
 export const COMMANDS = ['showIds', 'showTask', 'showDataset', 'showClasses', 'forgetDataset', 'showExcluded', 'showPicks', 'reveal', 'openFiles', 'preannotateWith', 'startWith'];
 
-/** The steps a step reads synchronously while it is built and shown: Curation and Annotations ask Explore, which
- *  holds the similarity map, whether the map is read, and hook to its changes. They are built after it. */
-export const NEEDS = { curation: ['explore'], annotations: ['explore'] };
+/** The steps a step reads synchronously while it is built and shown: Annotations asks Curation, which holds the
+ *  similarity map, whether the map is read, and hooks to its changes. It is built after it. */
+export const NEEDS = { annotations: ['curation'] };
 
 /** The counts a step gives the step bar before it is opened, read without its module. */
 const COUNTS = { datasets: countVersions, training: (page) => countRuns(page), models: (page) => countModels(page) };

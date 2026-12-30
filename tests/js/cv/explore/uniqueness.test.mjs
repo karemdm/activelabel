@@ -209,7 +209,7 @@ test('the state is read with the light answer, without the score of each image (
 test('#1937: the help says the score is relative to the project and sends near-identical pairs to Similar', () => {
   for (const lang of ['en', 'pt']) {
     const m = JSON.parse(readFileSync(new URL(`../../../../src/activelabel/i18n/${lang}.json`, import.meta.url), 'utf8'));
-    for (const key of ['uniq.intro', 'lightbox.uniqueness_help']) assert.ok(m[key].includes(m['explore.tab.similar']), `${lang} ${key}`);
+    for (const key of ['uniq.intro', 'lightbox.uniqueness_help']) assert.ok(m[key].includes(m['cur.tile.similar']), `${lang} ${key}`);
     for (const key of ['uniq.intro', 'uniq.value_help', 'uniq.below_help', 'lightbox.uniqueness_help']) assert.doesNotMatch(m[key], /almost the same|quase igual/, `${lang} ${key}`);
     assert.doesNotMatch(m['cur.tile.exact_duplicates'], /exact|exatas/i, lang);
   }

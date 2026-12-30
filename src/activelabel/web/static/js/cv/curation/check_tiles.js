@@ -2,7 +2,7 @@
 /* Step 3, Curation: the tiles of the checks and the panel of the chosen one, as the tiles of the Continuous Learning
  * (#3650). A tile is low and of one height: an icon (the colour of a warning only when the check found something), the
  * count, the short name and one short line. The whole description and the limits are in the panel under the tiles. */
-import { KEPT, LOW } from './curation_tiles.js';
+import { DIST, KEPT, LABELS, LOW, SEARCH, SIMILAR } from './curation_tiles.js';
 import { ANY } from './curation_address.js';
 import { issueName } from '../common/names.js';
 import { el, icon } from '../../shell/dom.js';
@@ -16,10 +16,10 @@ const NO_COUNT = '\u2013';
 const ICONS = {
   '': 'images', [ANY]: 'warning', exact_duplicate: 'copy', near_duplicate: 'mix', blurry: 'eye', dark: 'moon', bright: 'sun',
   low_contrast: 'sliders', small: 'fit', odd_aspect: 'expand', grayscale: 'info', file_missing: 'error', file_changed: 'refresh',
-  [LOW]: 'grid', [KEPT]: 'check',
+  [LOW]: 'grid', [KEPT]: 'check', [SEARCH]: 'search', [SIMILAR]: 'copy', [LABELS]: 'target', [DIST]: 'chart',
 };
 /** The tone of the icon of a tile that found something; any other tile is neutral. */
-const TONES = { file_missing: 'danger', file_changed: 'danger', small: 'info', odd_aspect: 'info', grayscale: 'info', [LOW]: 'info', [KEPT]: 'success', '': 'neutral' };
+const TONES = { file_missing: 'danger', file_changed: 'danger', small: 'info', odd_aspect: 'info', grayscale: 'info', [LOW]: 'info', [KEPT]: 'success', [SIMILAR]: 'info', [SEARCH]: 'neutral', [DIST]: 'neutral', '': 'neutral' };
 /** The limits of each check, as the Limits panel names them. */
 const LIMITS = {
   dark: ['dark'], bright: ['bright'], low_contrast: ['low_contrast'], blurry: ['blur_floor', 'blur_ceiling', 'blur_relative'],
@@ -53,6 +53,10 @@ export function chipName(key, info) {
   if (key === 'exact_duplicate') return t('cur.tile.exact_duplicates');
   if (key === LOW) return t('cur.tile.low_uniqueness');
   if (key === KEPT) return t('cur.chip_kept');
+  if (key === SEARCH) return t('cur.tile.search');
+  if (key === SIMILAR) return t('cur.tile.similar');
+  if (key === LABELS) return t('cur.tile.labelcheck');
+  if (key === DIST) return t('cur.tile.distribution');
   const name = key.split(',').map(issueName).join(' / ');
   return info ? t('cur.chip_info', { name }) : name;
 }
@@ -77,6 +81,7 @@ export function chipHelp(key) {
   if (key === 'exact_duplicate') return tr('cur.tile.exact_duplicates.help', '') || null;
   if (key === LOW) return t('uniq.value_help');
   if (key === KEPT) return t('cur.chip_kept.help');
+  if (key === SEARCH || key === SIMILAR || key === LABELS || key === DIST) return t(`cur.tile.${key}.help`);
   return tr(`issue.${key}.help`, '') || null;
 }
 
@@ -102,13 +107,14 @@ export function checkLimits(key, thresholds) {
 
 /**
  * One tile of a check, in the radio group of the filters.
- * @param {{key: string, info: boolean, count: number|null, chosen: boolean, enabled: boolean, onPick: (key: string) => void}} o
+ * @param {{key: string, info: boolean, count: number|null, chosen: boolean, enabled: boolean, onPick: (key: string) => void, panel?: boolean}} o
  *   The filter, whether its check only describes the image, what it found (null before the analysis), whether it is
- *   the filter chosen, whether it can be pressed, and what runs when it is.
+ *   the filter chosen, whether it can be pressed, what runs when it is, and whether it opens a panel even without a
+ *   count (#3973: the similar images, the label check, the uniqueness and the distribution).
  * @returns {HTMLButtonElement} The button.
  */
 export function checkTile(o) {
-  const pending = o.count == null;
+  const pending = o.count == null && !o.panel;
   const help = chipHelp(o.key);
   return /** @type {HTMLButtonElement} */ (setUnavailable(el('button', {
     type: 'button', role: 'radio', class: `cur-tile${o.count === 0 ? ' is-empty' : ''}${pending ? ' is-pending' : ''}`,
@@ -118,7 +124,7 @@ export function checkTile(o) {
   },
   el('span', { class: 'cur-tile-icon', 'aria-hidden': 'true' }, icon(tileIcon(o.key), 16)),
   el('span', { class: 'cur-tile-text' },
-    el('span', { class: `cur-tile-count${pending ? ' is-pending' : ''}` }, pending ? NO_COUNT : num(o.count)),
+    el('span', { class: `cur-tile-count${o.count == null ? ' is-pending' : ''}` }, o.count == null ? NO_COUNT : num(o.count)),
     el('span', { class: 'cur-tile-label' }, tileName(o.key, o.info)),
     tileFind(o.key) ? el('span', { class: 'cur-tile-find' }, tileFind(o.key)) : null)), !o.enabled, pending ? t('cur.tile_pending') : t('cur.tile_none')));
 }

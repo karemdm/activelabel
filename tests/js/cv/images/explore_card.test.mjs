@@ -25,7 +25,7 @@ test('#1400: the notice opens the map, goes away with an annotation and stays cl
   const card = exploreCard({ projectId: 7 });
   card.update({ active: 3 }, 0);
   assert.equal(card.node.hidden, false);
-  assert.equal(card.node.querySelector('a').getAttribute('href'), '#explore/map');
+  assert.equal(card.node.querySelector('a').getAttribute('href'), '#curation');
   card.update({ active: 3, annotated: 1 }, 0);
   assert.equal(card.node.hidden, true);
   card.update({ active: 3 }, 0);

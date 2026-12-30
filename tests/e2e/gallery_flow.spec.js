@@ -91,8 +91,8 @@ for (const { lang, locale, other } of LANGS) {
       await expect(page.locator('#gallery-selection')).toContainText(tr(lang, 'cur.selected_one', { n: 1 }));
 
       // to another step and back: the page and the mark are where they were
-      await page.locator('.step[data-step="explore"]').click();
-      await expect(page.locator('.step[data-step="explore"]')).toHaveAttribute('aria-current', 'step');
+      await page.locator('.step[data-step="curation"]').click();
+      await expect(page.locator('.step[data-step="curation"]')).toHaveAttribute('aria-current', 'step');
       await page.locator('.step[data-step="images"]').click();
       await expect(info).toHaveText(tr(lang, 'grid.range', { from: 61, to: 70, total: 70 }));
       await expect(page.locator('#gallery-selection')).toContainText(tr(lang, 'cur.selected_one', { n: 1 }));

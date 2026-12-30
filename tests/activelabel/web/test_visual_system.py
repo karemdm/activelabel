@@ -487,9 +487,9 @@ def test_the_runs_table_folds_its_columns_by_the_room_of_its_box():
     assert not re.search(rf"@media[^{{]*\{{ \.rt-table :is\(th, td\):is\(\[data-col=\"({columns})", CSS)
 
 
-def test_a_disabled_button_of_the_explore_toolbar_is_outlined_not_a_grey_block():
-    """#2636: the rule of Curation covered only ``.cur-main``; the Explore toolbar kept the sunken fill."""
-    selector = ':is(.cur-main, .exp-browse) .toolbar .btn:not(.primary):is(:disabled, [aria-disabled="true"])'
+def test_a_disabled_button_of_the_curation_toolbar_is_outlined_not_a_grey_block():
+    """#2636, #3973: the toolbar of the one grid of Curation (with the map) has no sunken fill."""
+    selector = '.cur-main .toolbar .btn:not(.primary):is(:disabled, [aria-disabled="true"])'
     assert selector in CSS
 
 

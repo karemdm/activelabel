@@ -28,7 +28,7 @@ export async function suggestByNeighbours({ projectId, scope }) {
   } catch (err) {
     const e = /** @type {{code?: string|null, message: string}} */ (err);
     if (e.code === 'neighbours_no_embeddings') {
-      toast(el('span', null, `${e.message} `, el('a', { href: `/projects/${projectId}#explore/map` }, t('annotator.nb_go_map'))), 'info', 15000);   // a step still to do, not a failure: it goes by itself (#2936)
+      toast(el('span', null, `${e.message} `, el('a', { href: `/projects/${projectId}#curation` }, t('annotator.nb_go_map'))), 'info', 15000);   // a step still to do, not a failure: it goes by itself (#2936)
     } else toastError(err);
     return null;
   }

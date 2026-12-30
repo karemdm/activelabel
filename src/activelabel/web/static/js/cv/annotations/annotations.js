@@ -109,7 +109,7 @@ function createParts(view) {
   view.annotateTab = annotateTabBlock(view.page, { compare: () => view.annTabs.select('sync', true, true), preannotate: () => view.annTabs.select('preannotate', true, true) });
   view.next = nextImagesBlock(view.page, {
     openImages: (ids, text) => { view.ctx.panels.images.showIds(ids, null, text); view.page.showTab('images', true); },
-    showOnMap: (ids) => view.ctx.panels.explore.showPicks(ids),
+    showOnMap: (ids) => view.ctx.panels.curation.showPicks(ids),
     preannotate: () => view.annTabs.select('preannotate', true, true),
     train: () => view.page.showTab('training', true),
     computeMap: (button) => computeMap(view, button),
@@ -123,12 +123,10 @@ function createParts(view) {
  * @returns {void}
  */
 function computeMap(view, button) {
-  const explore = view.ctx.panels && view.ctx.panels.explore;
-  if (!explore) return;
-  explore.compute(button);
-  const tabs = view.ctx.subtabs && view.ctx.subtabs.explore;
-  if (tabs) tabs.select('map');
-  view.page.showTab('explore', true);
+  const curation = view.ctx.panels && view.ctx.panels.curation;   // the map is in Curation (#3973)
+  if (!curation || !curation.compute) return;
+  curation.compute(button);
+  view.page.showTab('curation', true);
 }
 
 /** the tabs of the step

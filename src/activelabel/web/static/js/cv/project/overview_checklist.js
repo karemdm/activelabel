@@ -9,7 +9,7 @@ import { annotationStatus } from '../common/names.js';
 import { stepStatus } from './stepper.js';
 import { can } from '../../shell/capabilities.js';
 import { el, icon } from '../../shell/dom.js';
-import { t } from '../../shell/i18n.js';
+import { t, tn } from '../../shell/i18n.js';
 
 /**
  * Whether the project is still new: no images, or no image annotated (or marked as having no objects).
@@ -32,7 +32,7 @@ export function checklistRows(ctx) {
   const values = !!ctx.project && can(ctx.project, 'numeric_targets');   // regression: the value of each image is typed on the Images step (#3573)
   return [
     { key: 'images', step: 'images', href: '#images', done: c.active > 0, optional: false, result: stepStatus('images', ctx), secondary: null },
-    { key: 'explore', step: 'explore', href: '#explore/map', done: !!(ctx.map && ctx.map.ready), optional: true, result: stepStatus('explore', ctx), secondary: null },
+    { key: 'explore', step: 'curation', href: '#curation', done: !!(ctx.map && ctx.map.ready), optional: true, result: ctx.map && ctx.map.ready ? tn('status.clusters', ctx.map.clusters || 0) : t('status.map_none'), secondary: null },   // the map is in Curation (#3973)
     /* the first round: annotating yourself in the app is the way in; the rounds (pre-annotation) are the other */
     { key: 'annotate', step: values ? 'images' : 'annotations', href: values ? '#images' : inApp ? '#annotations/annotate' : '#annotations/rounds', done: c.annotated > 0 || c.empty > 0, optional: false, result: annotationStatus(c),
       title: values ? 'overview.item_values' : undefined, hint: values ? 'overview.item_values_hint' : undefined,

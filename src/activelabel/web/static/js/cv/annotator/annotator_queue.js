@@ -30,9 +30,9 @@ function positive(text) {
 }
 
 /** The screens of the project page the annotator may be opened from, and so "Back" may return to (`#<step>/<tab>`,
- *  or a bare step that opens its last tab): the Summary (#3400), Explore and Curation (#3425) too. */
+ *  or a bare step that opens its last tab): the Summary (#3400) and Curation (#3425, one screen since #3973) too. */
 export const BACK_PLACES = ['images/gallery', 'images/tasks', 'annotations/summary', 'annotations/annotate', 'annotations/preannotate', 'annotations/rounds',
-  'explore', 'explore/map', 'explore/search', 'explore/similar', 'explore/uniqueness', 'curation', 'curation/problems', 'curation/labelcheck', 'curation/distribution'];
+  'curation'];
 
 /** The parameters of the project page that "Back" must not bring back: they open an image or an editor once. */
 const ONE_SHOT = ['image', 'edit'];
@@ -45,7 +45,17 @@ const ONE_SHOT = ['image', 'edit'];
 export function placeOf(hash) {
   const place = hash.replace(/^#/, '');
   if (place === 'images') return 'images/gallery';
-  return BACK_PLACES.includes(place) ? place : '';
+  return backPlace(place);
+}
+
+/**
+ * The place "Back" returns to for a `from` value: an old tab of Explore or Curation is the one Curation screen (#3973).
+ * @param {string} from The screen named by the address (`curation`, `explore/map`, `images/tasks`).
+ * @returns {string} One of `BACK_PLACES`, or '' for another screen.
+ */
+export function backPlace(from) {
+  if (/^(explore|curation)(\/|$)/.test(from)) return 'curation';
+  return BACK_PLACES.includes(from) ? from : '';
 }
 
 /**
@@ -69,8 +79,8 @@ export function backQuery(search) {
  */
 export function backPath(projectId, search) {
   const q = new URLSearchParams(search);
-  const from = q.get('from') || '';
-  if (!BACK_PLACES.includes(from)) return `/projects/${projectId}#images`;
+  const from = backPlace(q.get('from') || '');
+  if (!from) return `/projects/${projectId}#images`;
   return `/projects/${projectId}${backQuery(q.get('back') || '')}#${from}`;
 }
 
@@ -336,8 +346,9 @@ export function annotatorPath(projectId, scope = {}, review = false, from = '', 
   }
   if (scope.image) q.set('image', scope.image);
   if (review) q.set('mode', 'review');
-  if (BACK_PLACES.includes(from)) q.set('from', from);
-  const kept = BACK_PLACES.includes(from) ? backQuery(back).slice(1) : '';
+  const place = backPlace(from);
+  if (place) q.set('from', place);
+  const kept = place ? backQuery(back).slice(1) : '';
   if (kept) q.set('back', kept);
   const query = q.toString();
   return `/projects/${projectId}/annotate${query ? `?${query}` : ''}`;

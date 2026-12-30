@@ -28,7 +28,7 @@ setMessages({
   'search.task': 'Task', 'search.run_hint': 'Training run', 'search.page': 'Page', 'search.image': 'Image', 'search.action_of': 'Action of {project}',
   'nav.activity': 'Activity', 'nav.settings': 'Settings', 'step.settings': 'Project settings', 'tr.new': 'New run', 'pre.tab': 'Pre-annotate', 'ds.export': 'Export',
   'search.kw_activity': 'activities jobs queue', 'search.kw_settings': 'config preferences', 'search.kw_train': 'train training start',
-  'projects.new': 'New project', 'search.import': 'Import project', 'trash.title': 'Trash', 'explore.tab.map': 'Map',
+  'projects.new': 'New project', 'search.import': 'Import project', 'trash.title': 'Trash', 'sim.title': 'Similarity map',
   'search.kw_new_project': 'new project create', 'search.kw_import': 'import cvat zip', 'search.kw_trash': 'trash deleted restore', 'search.kw_map': 'map compute clusters',
   'search.kw_preannotate': 'preannotate model', 'search.kw_export': 'export download coco yolo', 'tr.run_n': 'Run {n}', 'md.saved_as': 'Model m{n}',
 }, 'en');
@@ -173,7 +173,7 @@ test('#3764: New project, Import project, Trash, Map are found, and theme and la
   assert.deepEqual(find('new project'), [['New project', '/projects/new']]);
   assert.deepEqual(find('import'), [['Import project', '/projects/import']]);
   assert.deepEqual(find('trash'), [['Trash', '/settings#trash']]);
-  assert.deepEqual(find('map'), [['Map', '/projects/7#explore/map']]);
+  assert.deepEqual(find('map'), [['Similarity map', '/projects/7#curation']]);
   assert.deepEqual(find('map', {}), [], 'the map belongs to a project on screen');
   assert.deepEqual(find('theme'), [], 'theme and language are changed in Settings, not found here (#3956)');
   assert.deepEqual(find('language'), []);
