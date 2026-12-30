@@ -521,6 +521,17 @@ def test_first_round_picks_at_most_one_image_per_near_duplicate_group(project):
     assert result["candidates"] == 4 and result["pool"] == 6
 
 
+def test_a_run_also_picks_at_most_one_image_per_near_duplicate_group(project):
+    """#3841: with a run, copies of one image rank side by side; only the most uncertain one is kept."""
+    project_dir, ids = project
+    run = add_run(project_dir, ids)
+    duplicate_of = {ids[4]: ids[1], ids[6]: ids[1]}  # 1, 4 and 6 are the three most uncertain: one image
+    write_json(curation_path(project_dir), {"duplicate_of": duplicate_of})
+    result = suggest.suggest(project_dir, run, "entropy", "none", 3)
+    assert [x["id"] for x in result["items"]] == [ids[1], ids[7], ids[3]]
+    assert result["candidates"] == 4  # the pool of 6 without the two copies
+
+
 def add_map_groups(project_dir, ids, groups=CLUSTER):
     """The clusters of the similarity map: the group of each image."""
     SimilarityStore(project_dir).update(points={"ids": ids, "xy": [[0, 0]] * len(ids), "group": list(groups)})
