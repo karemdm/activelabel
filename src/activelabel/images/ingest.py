@@ -765,7 +765,7 @@ def ingest_folder(
     try:
         for path in paths:
             name = path.relative_to(target).as_posix()
-            if path.is_symlink() and root not in path.resolve().parents:
+            if root not in path.resolve().parents:  # a link or a Windows junction may lead out of the root
                 ingester.done += 1
                 ingester.reject(name, "unsafe_path")
                 continue

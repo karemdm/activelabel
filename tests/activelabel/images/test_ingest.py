@@ -1,6 +1,7 @@
 import io
 import os
 import re
+import subprocess
 import threading
 import zipfile
 from functools import partial, partialmethod
@@ -578,3 +579,19 @@ def test_a_small_unreadable_image_leaves_no_file(manifest, tmp_path):
     report = ingest_files(manifest, [("bad.jpg", io.BytesIO(b"\xff\xd8 not really a jpeg"))])
     assert report.rejected == [{"name": "bad.jpg", "reason": "corrupt"}]
     assert not list((manifest.project_dir / "images").iterdir())
+
+
+@pytest.mark.skipif(os.name != "nt", reason="a junction exists only on Windows")
+def test_folder_import_does_not_follow_a_junction_out_of_the_root(manifest, tmp_path):
+    root = tmp_path / "root"
+    outside = tmp_path / "outside"
+    root.mkdir()
+    outside.mkdir()
+    make_image(root / "in.jpg", seed=1)
+    make_image(outside / "secret.jpg", seed=2)
+    command = ["cmd", "/c", "mklink", "/J", str(root / "link"), str(outside)]
+    link = subprocess.run(command, capture_output=True)
+    assert link.returncode == 0
+    report = ingest_folder(manifest, root, root)
+    assert report.added == 1 and {r.name for r in manifest.all()} == {"in.jpg"}
+    assert report.rejected == [{"name": "link/secret.jpg", "reason": "unsafe_path"}]
