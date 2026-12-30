@@ -4,8 +4,12 @@ import json
 import os
 import sys
 import threading
+import time
 
-from activelabel.jobs.jobs import Job, Progress
+import pytest
+
+from activelabel.jobs.jobs import Cancelled, Job, Progress
+from activelabel.training.environment import processes
 from activelabel.training.environment.licences import LICENCES, LicenceNotAccepted
 from activelabel.training.environment.processes import RunnerError
 from activelabel.training.environment.setup import TrainingEnvError
@@ -143,3 +147,36 @@ def test_a_training_on_the_cpu_does_not_see_the_gpus(tmp_path):
     on Windows; ``-1`` hides them."""
     assert _gpus_seen_by_a_training(tmp_path, "cpu") == "-1"
     assert _gpus_seen_by_a_training(tmp_path, "cuda:0") == os.environ.get("CUDA_VISIBLE_DEVICES", "unset")
+
+
+def _train_a_worker_that_stops(tmp_path, runner):
+    """Run, through ``_train``, a worker that ends by itself with code 3 and no error event."""
+    store = RunStore(tmp_path / "runs")
+    n = store.create(RunConfig(dataset=1, model="resnet18"))["number"]
+    target = runs_ranking.Target(
+        store.path(n), tmp_path / "log.txt", lambda **f: store.update(n, **f), runs_ranking.EpochClock(1)
+    )
+    progress = Progress(Job("j", 1, "training"), threading.Event())
+    cmd = [sys.executable, "-c", "raise SystemExit(3)"]
+    runner._train((1, n), target, progress, cmd, tmp_path, {"metric": "accuracy", "params": {}})
+
+
+def test_a_worker_that_stops_by_itself_fails_its_run_only_after_a_grace(tmp_path, monkeypatch):
+    """#3810: when the whole tree of the server is stopped the worker can die first; its run must still be
+    running when the server dies, so the next start resumes it instead of keeping ``process_stopped``."""
+    monkeypatch.setattr(processes, "STOP_GRACE", 1.0)
+    runner = queue_runner.TrainingRunner(tmp_path / "ws", lambda _project: tmp_path)
+    start = time.monotonic()
+    with pytest.raises(RunnerError) as stopped:
+        _train_a_worker_that_stops(tmp_path, runner)
+    assert time.monotonic() - start >= 1.0
+    assert (stopped.value.code, stopped.value.params) == ("process_stopped", {"code": 3})
+
+
+def test_a_stop_of_the_app_during_the_grace_makes_the_run_interrupted(tmp_path, monkeypatch):
+    """#3810: the app stopping while a stopped worker waits its grace ends the run as interrupted."""
+    monkeypatch.setattr(processes, "STOP_GRACE", 5.0)
+    runner = queue_runner.TrainingRunner(tmp_path / "ws", lambda _project: tmp_path)
+    threading.Timer(0.5, setattr, (runner, "_closing", True)).start()
+    with pytest.raises(Cancelled):
+        _train_a_worker_that_stops(tmp_path, runner)

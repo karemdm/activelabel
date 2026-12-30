@@ -688,6 +688,9 @@ only goes to the server log.
 children that finished, above), and it cannot be saved as a model (only a finished run can). Deleting a run that is running answers **409** ("cancel it before deleting"). A run
 that was running when ActiveLabel stopped ends as failed (`interrupted`) and can be resumed from its
 last checkpoint; queued runs, pre-annotations and exports go back in line in their old order.
+A worker that stops by itself fails its run only after a few seconds: when the whole process tree of the
+server is stopped, the worker can end an instant before the server, and its run must still count as cut by
+the stop.
 When ActiveLabel stopped abruptly (a crash, a closed console, a process killed from the task manager), its
 workers may still be running: each worker writes `worker.json` (process id and start time, and the same for
 the server that started it) in its temporary folder, and at the next start the workers found by that file or
