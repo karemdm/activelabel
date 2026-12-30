@@ -569,3 +569,29 @@ def test_a_public_mask_rcnn_runs_as_an_instance_detector(seg):
     assert spec["public"]["categories"][1] == "person"
     labels = next(iter(load_annotations(state.store.dir(2)).images.values()))
     assert [lb.label for lb in labels] == ["cat"] and labels[0].polygons
+
+
+def _public_card(public: str) -> dict:
+    """Build the card of a public model.
+
+    Args:
+        public: Key of the public model.
+
+    Returns:
+        The model card.
+    """
+    return {"source": "public", "public": public}
+
+
+def test_an_open_vocabulary_public_model_starts_from_its_calibrated_confidence() -> None:
+    card = _public_card
+    assert public_models.suggested_confidence(card("owlvit_base_patch32")) == 0.1
+    assert public_models.suggested_confidence(card("owlv2_base_patch16_ensemble")) == 0.25
+    assert public_models.suggested_confidence(card("grounding_dino_tiny")) == 0.3
+    assert public_models.suggested_confidence(card("coco_fasterrcnn_resnet50_v2")) is None
+    assert (
+        public_models.suggested_confidence(
+            {**card("owlv2_base_patch16_ensemble"), "suggested_threshold": 0.4}
+        )
+        == 0.4
+    )

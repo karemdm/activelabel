@@ -30,6 +30,7 @@ from activelabel.jobs.state_store import StateStore
 from activelabel.jobs.tool_job import JobRunning, ToolJob, tell_message
 from activelabel.preannotate import options as preannotate_options
 from activelabel.preannotate.run import decode_mask
+from activelabel.training.catalog import public_models
 from activelabel.training.environment.shell import remove_tree
 from activelabel.training.runs.csv import write_rows
 from activelabel.training.runs.runner import TrainingRunner
@@ -261,7 +262,7 @@ def start(
     options = preannotate_options.resolve(
         predictor.kind,
         given,
-        preannotate_options.suggested_confidence(predictor.card),
+        public_models.suggested_confidence(predictor.card),
         preannotate_options.trained_tiles(predictor.card),
     )
     result_file(project_dir).unlink(missing_ok=True)

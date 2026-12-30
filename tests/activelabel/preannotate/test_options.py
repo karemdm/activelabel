@@ -147,27 +147,6 @@ def test_the_range_is_checked_on_the_value_sent_like_the_form_does() -> None:
     )  # still rounded when kept
 
 
-def _public_card(public: str) -> dict:
-    """Build the card of a public model.
-
-    Args:
-        public: Key of the public model.
-
-    Returns:
-        The model card.
-    """
-    return {"source": "public", "public": public}
-
-
-def test_an_open_vocabulary_public_model_starts_from_its_calibrated_confidence() -> None:
-    card = _public_card
-    assert po.suggested_confidence(card("owlvit_base_patch32")) == 0.1
-    assert po.suggested_confidence(card("owlv2_base_patch16_ensemble")) == 0.25
-    assert po.suggested_confidence(card("grounding_dino_tiny")) == 0.3
-    assert po.suggested_confidence(card("coco_fasterrcnn_resnet50_v2")) is None
-    assert po.suggested_confidence({**card("owlv2_base_patch16_ensemble"), "suggested_threshold": 0.4}) == 0.4
-
-
 def test_the_suggested_confidence_of_a_model_card() -> None:
     assert po.suggested_confidence({"suggested_threshold": 0.4234}) == 0.423
     assert po.suggested_confidence({"suggested_threshold": 0.0}) == po.CONFIDENCE_MIN

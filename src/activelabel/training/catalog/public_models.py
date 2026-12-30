@@ -32,6 +32,7 @@ import re
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
+from activelabel.preannotate import options as preannotate_options
 from activelabel.training.catalog.category_names import coco_name, name_key
 from activelabel.training.catalog.imagenet_categories import IMAGENET_CATEGORIES
 from activelabel.training.catalog.registry import get_model
@@ -368,6 +369,23 @@ def get_public(model_id: str) -> PublicModel | None:
         The model, or ``None`` when the id is unknown.
     """
     return next((m for m in PUBLIC_MODELS if m.id == model_id), None)
+
+
+def suggested_confidence(card: dict[str, Any]) -> float | None:
+    """The confidence a model starts from: its validation's suggestion or a public model's calibrated one.
+
+    Args:
+        card: the saved model's card (``suggested_threshold`` first; a public model of the catalog with a
+            calibrated ``confidence`` gives that one when the card has no suggestion).
+
+    Returns:
+        The confidence kept within the limits of the setting, or ``None``.
+    """
+    if card.get("suggested_threshold") is None and card.get("source") == "public":
+        entry = get_public(str(card.get("public") or ""))
+        if entry is not None and entry.confidence is not None:
+            card = {**card, "suggested_threshold": entry.confidence}
+    return preannotate_options.suggested_confidence(card)
 
 
 def public_for(project_type: str | None) -> list[PublicModel]:

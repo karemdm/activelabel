@@ -43,6 +43,7 @@ from activelabel.labels.model import Label, image_values, load_annotations
 from activelabel.labels.tasks import Task
 from activelabel.preannotate import options as preannotate_options
 from activelabel.preannotate import run as preannotate
+from activelabel.training.catalog import public_models
 from activelabel.training.models.store import ModelStore
 from activelabel.training.runs.config import RunConfig
 from activelabel.training.runs.runner import TrainingRunner
@@ -90,7 +91,7 @@ def object_threshold(card: dict[str, Any]) -> tuple[float, str]:
         ``(threshold, source)``: the confidence the model's validation suggested (``validation``, the default
         of its pre-annotation), else :data:`objects.DEFAULT_THRESHOLD` (``default``).
     """
-    suggested = preannotate_options.suggested_confidence(card)
+    suggested = public_models.suggested_confidence(card)
     if suggested is None:
         return object_metrics.DEFAULT_THRESHOLD, "default"
     return suggested, "validation"

@@ -16,7 +16,7 @@ from activelabel.labels.model import load_annotations_readonly
 from activelabel.preannotate import marks, resume
 from activelabel.preannotate import options as preannotate_options
 from activelabel.preannotate import run as preannotate
-from activelabel.training.catalog.public_models import get_public
+from activelabel.training.catalog.public_models import get_public, suggested_confidence
 from activelabel.training.catalog.registry import get_model
 from activelabel.training.environment import devices, weights_cache
 from activelabel.training.models.own_models import blocker, effective
@@ -133,7 +133,7 @@ def _models(state: AppState, project_id: int) -> list[dict[str, Any]]:
         missing = entry is None if public else spec is None and not own
         reason = blocker(saved) if own else ""
         kind = card.get("task_kind") or (spec.task_kind if spec else "")
-        suggested = preannotate_options.suggested_confidence(card)
+        suggested = suggested_confidence(card)
         why_not = _why_not(missing, reason, kind, project_task)
         out.append(
             {
