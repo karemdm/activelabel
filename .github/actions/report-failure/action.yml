@@ -1,0 +1,36 @@
+# Opens one issue when a scheduled run failed, comments on it when it is still open, and closes it when the
+# run is green again (#2606). Used by the jobs "report" of the scheduled workflows; the job needs issues: write.
+name: report-failure
+description: Open, update or close the issue of a scheduled workflow
+inputs:
+  title:
+    description: Title of the issue (also how an open one is found)
+    required: true
+  failed:
+    description: "true when the run failed"
+    required: true
+  token:
+    description: "Token with issues: write"
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Open, comment or close the issue
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        TITLE: ${{ inputs.title }}
+        FAILED: ${{ inputs.failed }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      run: |
+        open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$TITLE\" in:title" --json number --jq '.[0].number // empty')
+        if [ "$FAILED" = "true" ]; then
+          body="Run: $RUN_URL"$'\n\n'"Open the run, read the failed job and fix the code, the test or the workflow."
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "$body"
+          fi
+        elif [ -n "$open" ]; then
+          gh issue close "$open" --repo "$GITHUB_REPOSITORY" --comment "The scheduled run is green again: $RUN_URL"
+        fi
