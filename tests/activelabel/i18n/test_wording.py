@@ -85,3 +85,9 @@ def test_the_texts_name_the_step_and_never_number_it():
     for lang, pattern in numbered.items():
         found = [key for key, text in _messages(lang).items() if pattern.search(text)]
         assert not found, found
+
+
+def test_the_portuguese_texts_keep_frame_grid_and_batch_in_english():
+    """No "quadros", "grade" or "lote": frames, grid and batch stay in English (#3844)."""
+    for key, text in _messages("pt").items():
+        assert not re.search(r"\b(quadros?|grade|lotes?)\b", text, re.I), key
