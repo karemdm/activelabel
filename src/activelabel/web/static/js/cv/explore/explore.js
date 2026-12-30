@@ -82,7 +82,7 @@ export function exploreQuery(o) {
  * @property {ExploreHost} host What Curation gives the map part.
  * @property {Record<string, any>} ctx The context the steps share.
  * @property {number} projectId The project.
- * @property {HTMLElement} node The map and the pairs of classes.
+ * @property {HTMLElement} node The map.
  * @property {{id?: string, name?: string, pair?: {a: string, b: string, border: string[]}, group?: string[]}|null} similar The neighbors of an image, the border of two classes or a group of similar images.
  * @property {Record<string, any>|null} textFilter A text search or the images of one zero-shot class.
  * @property {string} mapKey The map and its model: the text search and the class pairs depend on them.
@@ -95,6 +95,7 @@ export function exploreQuery(o) {
  * @property {(() => void)[]} listeners What to tell when the map changes.
  * @property {string[]} picked The images selected on the map: the one selection of the screen (#3975).
  * @property {HTMLElement} similarBox The line that says which image the neighbors are of.
+ * @property {HTMLElement} sideSlot The place above the lists beside the map where Curation puts its selection line (#4114).
  * @property {HTMLElement} filterLine The lines above the grid: the neighbors and the search.
  * @property {import('../map/map_actions.js').ActionsEnv} actionsEnv What the actions on a scope need.
  * @property {ReturnType<typeof scopeActions>} scopeActions The Actions menu of a selection, without Exclude: the bar has it (#3974).
@@ -112,7 +113,8 @@ export function exploreQuery(o) {
  * The map part of Curation.
  * @param {ExplorePage} page What the project page gives the steps.
  * @param {ExploreHost} host What Curation gives the map part.
- * @returns {{node: HTMLElement, mounted: boolean, [fn: string]: any}} The part: its `node` (the map), `searchNode`,
+ * @returns {{node: HTMLElement, mounted: boolean, [fn: string]: any}} The part: its `node` (the map), `pairsNode`
+ *   (the pairs of classes, after the grid), `sideSlot` (the place of the selection line beside the map), `searchNode`,
  *   `filterLine`, `similarNode`, `uniqNodes`, `escapeMap`, `mounted`, `mount`, `refresh`, `query`, `uniqQuery`,
  *   `clearSource`, `sourceText`, `gridLoaded`, `setTask`, `showBand`, and what the other steps use of the map:
  *   `loadMap(force)`, `mapRead()`, `mapReady()`, `mapBusy()`, `mapStatus()`, `points()`, `mapInfo()`,
@@ -133,6 +135,7 @@ export function explorePanel(page, host) {
     listeners: [],
     picked: [], // the images selected on the map, the one selection of the screen (#3975)
     similarBox: el('div', { class: 'similar-line', hidden: true, 'aria-live': 'polite' }),
+    sideSlot: el('div', { class: 'sim-sel' }), // the place of the selection line in the side column of the map (#4114)
   };
   const state = /** @type {ExploreState} */ (init);
   buildBlocks(state);
@@ -178,7 +181,7 @@ function buildBlocks(state) {
 function buildMapBlock(state) {
   state.sim = similarityBlock({
     ...state.page,
-    tools: el('div', { class: 'sim-bar' }, state.mapScope.node), task: () => state.task,
+    tools: el('div', { class: 'sim-bar' }, state.mapScope.node), task: () => state.task, sideSlot: state.sideSlot,
     onCheck: (scope, name) => state.host.checkLabels(scope, name, state.task),
     scope: () => state.scope,
     onScope: (scope) => setScope(state, scope),
@@ -194,11 +197,13 @@ function buildMapBlock(state) {
  * @param {ExploreState} state The part.
  */
 function buildPanel(state) {
-  state.node = el('div', { class: 'cur-map', id: 'cur-map' }, state.sim.node, state.pairs.node);
+  state.node = el('div', { class: 'cur-map', id: 'cur-map' }, state.sim.node);   // the pairs of classes go after the grid (#4114)
   state.filterLine = el('div', { class: 'cur-filter-lines' }, state.similarBox, state.txt.filterLine);
   onLanguage(state.filterLine, () => drawSimilar(state));   // the line names the image and the count
   state.panel = {
     node: state.node,
+    pairsNode: state.pairs.node,
+    sideSlot: state.sideSlot,
     searchNode: state.txt.node,
     filterLine: state.filterLine,
     similarNode: state.similarBand.node,

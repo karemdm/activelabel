@@ -34,6 +34,7 @@ import { toast, toastError } from '../../shell/toast.js';
 import { nextStep } from '../../shell/widgets.js';
 import { can, targetsOf } from '../../shell/capabilities.js';
 import { keepEven } from '../../shell/even.js';
+import { SMALL_QUERY } from '../../shell/breakpoints.js';
 
 /** How long the page may keep growing above the grid after the step opens, before its tabs are brought into view again. */
 const SETTLE_MS = 600;
@@ -230,8 +231,8 @@ function buildPanel(state) {
 
 /**
  * Fills the section of the step, one screen in the order of the Continuous Learning (#3973): the head (the scope, the
- * analysis), the limits, the tiles and the panel of the chosen one, the map with its side column, then the
- * grid with the lines and buttons over it.
+ * analysis), the limits, the tiles and the panel of the chosen one, the map with its side column (and the selection
+ * line, #4114), then the grid with the lines and buttons over it, and the pairs of classes the map mixes up.
  * @param {CurationState} state The step.
  */
 function layout(state) {
@@ -242,7 +243,9 @@ function layout(state) {
     state.head,
     el('div', { class: 'cur-head' }, state.noticeBox, state.actionsBar),
     state.limitsPanel,
-    el('div', { class: 'cur-main' }, state.chipsBox, state.checkBox, state.explore.node, state.browse),
+    /* the browse part has no box of its own (curation.css): the bar of the actions is then sticky in the whole step,
+       at the foot of the window while the map is looked at (#4114); the pairs of classes come after the grid */
+    el('div', { class: 'cur-main' }, state.chipsBox, state.checkBox, state.explore.node, state.browse, state.explore.pairsNode),
     state.nextBox);   // the way on closes the step, as in Training and Annotation (#3651)
 }
 
@@ -779,6 +782,16 @@ function selectionButtons(state, n) {
     n ? state.explore.actionsMenu(ids(), fromMap) : null,
   ];
 }
+/**
+ * Whether the selection line goes in the side column of the map (#4114): while the Active images are shown with a
+ * map, on a screen wide enough for the column to be open.
+ * @param {CurationState} state The step.
+ * @returns {boolean} True beside the map, false above the grid.
+ */
+export function lineBesideMap(state) {
+  const narrow = typeof window.matchMedia === 'function' && window.matchMedia(SMALL_QUERY).matches;
+  return state.view === 'active' && !narrow && !!state.explore.mapReady();
+}
 /** @param {CurationState} state The step. */
 function drawToolbar(state) {
   const n = actionIds(state).length;   // the images ticked, else the selection of the map (#3975)
@@ -798,8 +811,12 @@ function drawToolbar(state) {
       setUnavailable(el('button', { type: 'button', class: n ? 'btn primary' : 'btn', 'data-act': 'restore', onclick: whenOn(once(() => restore(state))) }, t('cur.restore')), !n, t('cur.select_first')),
       setUnavailable(el('button', { type: 'button', class: 'btn danger-outline', 'data-act': 'delete', onclick: whenOn(once(() => remove(state))) }, t('cur.delete')), !n, t('cur.select_first')));
   }
-  /* the scope and selection line ends the row of the buttons that change it: one line above the grid, not three (#2636) */
-  redraw(state.toolbar, clearOrSelect(state, n), ...buttons, state.selLine.node);   // Select all, or Clear selection with one (#3569), first of the actions on the selection (#3771)
+  /* the scope and selection line sits beside the map, as in the Continuous Learning (#4114); without a map it ends the
+     row of the buttons that change it: one line above the grid, not three (#2636) */
+  const beside = lineBesideMap(state);
+  if (beside) fill(state.explore.sideSlot, state.selLine.node);
+  redraw(state.toolbar, clearOrSelect(state, n), ...buttons, beside ? null : state.selLine.node);   // Select all, or Clear selection with one (#3569), first of the actions on the selection (#3771)
+  state.toolbar.classList.toggle('has-selection', n > 0);   // with a selection the bar stays in the window, at its foot over the map (#4114)
   keepEven(state.toolbar);
 }
 /** @param {CurationState} state The step. */

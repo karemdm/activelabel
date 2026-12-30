@@ -254,6 +254,13 @@
 /* the scope and selection line above the grid of the step (#1293) */
 .sel-line { margin: var(--space-2) 0; font-size: var(--text-sm); }
 .cur-main .toolbar .sel-line { align-self: center; margin: 0 0 0 var(--space-2); }   /* ends the row of the selection buttons (#2636) */
+/* the browse part (tabs, filters, bar, grid) has no box: the bar of the actions is sticky in the whole step, so with a
+   selection it stays at the foot of the window while the map is looked at, and at the top while the grid scrolls (#4114) */
+.cur-browse:not([hidden]) { display: contents; }
+.cur-main .toolbar.has-selection { bottom: 0; box-shadow: 0 -1px 0 var(--border-subtle); }
+/* the selection line heads the side column of the map, as in the Continuous Learning (#4114) */
+.sim-sel:empty { display: none; }
+.sim-sel .sel-line { margin: 0 0 var(--space-2); }
 /* an action that waits for a selection is drawn outlined and faint, not as a gray block (#2636) */
 .cur-main .toolbar .btn:not(.primary):is(:disabled, [aria-disabled="true"]), .cur-actions .btn:not(.primary):is(:disabled, [aria-disabled="true"]) { background: transparent; }   /* the toolbar and the uniqueness action: no gray block */
 .step-tabs-actions .cur-scope { margin: 0; }
