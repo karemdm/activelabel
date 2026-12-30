@@ -1,4 +1,4 @@
-# Weekly run (and on demand) of four checks that the normal CI leaves out because they are slow or heavy (#2095):
+# Weekly run (and on demand) of six checks that the normal CI leaves out because they are slow or heavy (#2095):
 #  - perf: the timings of the image list with a synthetic project of 50 000 images
 #    (tests/activelabel/web/api/data/test_images_perf.py, marked `perf`, skipped without ACTIVELABEL_PERF=1);
 #  - yolo-smoke: the Ultralytics worker with the real package, a tiny model trained from scratch on the CPU
@@ -6,6 +6,8 @@
 #  - ui-browsers: the Playwright flows on Firefox and WebKit (#2095; the browser download is not stable enough for push).
 #  - fiftyone-own-database: FiftyOne on Linux and Windows with the database the app starts by itself (the bundled
 #    mongod, no service container and no FIFTYONE_DATABASE_URI), which the "FiftyOne tests" job of ci.yml never uses (#3785).
+#  - ui-windows: the Playwright flows of the main path on Windows, with the runner's Google Chrome (#3836);
+#  - checks-windows-313: the unit tests on Windows with Python 3.13, which the pull request CI leaves out.
 # All use the free runners; none is triggered by push or pull_request.
 name: scheduled-tests
 
@@ -156,12 +158,77 @@ jobs:
             test-results/
           retention-days: 7
 
+  ui-windows:
+    # The main path against a real server on Windows, where the app is used: ci.yml runs it on Linux only. The
+    # runner's own Google Chrome is used, so nothing is downloaded (#3836).
+    name: ui (chrome on Windows)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install the app
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]" -c requirements-constraints.txt
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: lts/*
+          cache: npm
+      - name: Install the Node tools
+        run: npm ci --no-audit --no-fund
+      - name: Smoke tests (Playwright on the runner's Google Chrome)
+        env:
+          PW_CHANNEL: chrome
+        timeout-minutes: 15
+        run: npm run test:e2e
+      - name: Playwright report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: playwright-report-windows
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+
+  checks-windows-313:
+    # The README promises "3.12 or newer"; the pull request CI runs Windows with 3.12 only (3.13 on Linux).
+    name: unit tests (windows-latest, Python 3.13)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0  # the version comes from the git tags
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install the app
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]" -c requirements-constraints.txt
+      - name: Unit tests
+        timeout-minutes: 30
+        run: python -m pytest -q -n auto --dist loadfile -m "not integration" --durations=20
+
   report:
     # A scheduled run that fails opens one issue (or comments on the open one); a green one closes it (#2606).
     # A run by hand reports nothing.
     name: report
     if: ${{ always() && github.event_name == 'schedule' }}
-    needs: [perf, yolo-smoke, fiftyone-own-database, ui-browsers]
+    needs: [perf, yolo-smoke, fiftyone-own-database, ui-browsers, ui-windows, checks-windows-313]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
