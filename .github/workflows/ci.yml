@@ -36,7 +36,7 @@ jobs:
           - os: windows-latest
             python: "3.13"
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30  # a stuck pip would otherwise run for six hours
+    timeout-minutes: 40  # a stuck pip would otherwise run for six hours; the pull request run on Windows covers the folders that start processes
     env:
       TMPDIR: ${{ github.workspace }}/pasta temporária ção
     defaults:
@@ -92,18 +92,19 @@ jobs:
         run: python -m mypy
       - name: Unit tests (coverage must stay at or above 80%, see [tool.coverage] in pyproject.toml)
         if: matrix.os == 'ubuntu-24.04' || github.event_name != 'pull_request'
-        run: python -m pytest -q -n auto --dist loadfile -m "not integration" --cov --cov-report=term-missing --cov-report=xml
+        run: python -m pytest -q -n auto --dist loadfile -m "not integration" --durations=20 --cov --cov-report=term-missing --cov-report=xml
       - name: "Coverage floor of each package (tests/package/coverage_floors.json, a floor only goes up)"
         if: matrix.os == 'ubuntu-24.04' || github.event_name != 'pull_request'
         run: python tests/package/check_coverage_floors.py python coverage.xml
       - name: Platform tests (pull request on Windows)
         if: matrix.os == 'windows-latest' && github.event_name == 'pull_request'
         run: >-
-          python -m pytest -q -m "not integration"
+          python -m pytest -q -n auto --dist loadfile -m "not integration" --durations=20
           tests/rules tests/activelabel/test_*.py tests/activelabel/core tests/activelabel/labels tests/activelabel/workspace tests/activelabel/jobs tests/activelabel/datasets tests/activelabel/images tests/activelabel/importing
           tests/activelabel/exporting tests/activelabel/training/environment/test_setup.py
           tests/activelabel/training/environment/test_shell.py tests/activelabel/training/environment/test_packages.py
           tests/activelabel/training/workers/test_own_model.py
+          tests/activelabel/training/runs tests/activelabel/preannotate tests/activelabel/sync tests/activelabel/curation
       - name: Coverage report
         if: always() && matrix.os == 'ubuntu-24.04' && matrix.python == '3.12'
         uses: actions/upload-artifact@v7
@@ -156,7 +157,7 @@ jobs:
       - name: Tests that use FiftyOne
         # the bridge is tested only here, so its coverage is measured and has a floor of its own (#2726); the other
         # modules that need FiftyOne (annotate, curation) are listed in the report, which the checks job cannot measure (#3784)
-        run: python -m pytest -q -m integration --cov=activelabel --cov-report=term-missing:skip-covered --cov-report=xml --cov-fail-under=0
+        run: python -m pytest -q -m integration --durations=20 --cov=activelabel --cov-report=term-missing:skip-covered --cov-report=xml --cov-fail-under=0
       - name: Coverage floor of the FiftyOne bridge
         run: python tests/package/check_coverage_floors.py fiftyone coverage.xml
 
@@ -292,7 +293,7 @@ jobs:
           echo "$files"
           set -o pipefail
           # the workers are omitted from the coverage of the other jobs (pyproject.toml): measured here, in the report only
-          python -m pytest -q -rs -m "not integration" --cov=activelabel.training.workers --cov-config=tests/package/coverage_workers.rc --cov-report=term-missing:skip-covered $files | tee "$RUNNER_TEMP/pytest.log"
+          python -m pytest -q -rs -m "not integration" --durations=20 --cov=activelabel.training.workers --cov-config=tests/package/coverage_workers.rc --cov-report=term-missing:skip-covered $files | tee "$RUNNER_TEMP/pytest.log"
           if grep -E "SKIPPED.*(could not import|not installed|torch|timm|sklearn|scikit|ultralytics|transformers|onnx|segmentation.models|smp)" "$RUNNER_TEMP/pytest.log"; then
             echo "a training test was skipped for a missing package" >&2
             exit 1
