@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
-from activelabel.batch.client import BatchClient, BatchError, server_url
+from activelabel.batch.client import TOKEN_ENV, BatchClient, BatchError, server_url
 from activelabel.core.constants import DONE
 from activelabel.core.safe_paths import is_safe_name
+from activelabel.web.core.access import needs_token
 
 
 def _connection(parser: argparse.ArgumentParser) -> None:
@@ -47,7 +50,8 @@ def open_client(args: argparse.Namespace) -> BatchClient:
 
     Returns:
         The client. The token comes from ``--token-file``, else ``--token`` (with a warning, it is visible
-        in the process list), else ``ACTIVELABEL_TOKEN``.
+        in the process list), else ``ACTIVELABEL_TOKEN``. A warning says when a token goes to a server beyond
+        this computer over plain ``http://``.
 
     Raises:
         BatchError: The token file cannot be read.
@@ -64,7 +68,15 @@ def open_client(args: argparse.Namespace) -> BatchClient:
             "warning: --token is visible in the process list; use ACTIVELABEL_TOKEN or --token-file",
             file=sys.stderr,
         )
-    return BatchClient.connect(server_url(args.server), token)
+    url = server_url(args.server)
+    host = urlsplit(url).hostname or ""
+    if token or os.environ.get(TOKEN_ENV):
+        if url.lower().startswith("http://") and needs_token(host):
+            print(
+                f"warning: the access token goes unencrypted to {host}: use an https:// address",
+                file=sys.stderr,
+            )
+    return BatchClient.connect(url, token)
 
 
 def settle(client: BatchClient, job: dict[str, Any], args: argparse.Namespace) -> dict[str, Any]:

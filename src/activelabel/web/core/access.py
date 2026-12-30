@@ -136,7 +136,14 @@ class TokenGate:
             rest = urlencode([(k, v) for k, v in query if k != PARAM])
             target = scope.get("path", "/") + (f"?{rest}" if rest else "")
             redirect = RedirectResponse(target, status_code=303)
-            redirect.set_cookie(COOKIE, self.token, httponly=True, samesite="strict", path="/")
+            redirect.set_cookie(
+                COOKIE,
+                self.token,
+                httponly=True,
+                samesite="strict",
+                path="/",
+                secure=scope.get("scheme") == "https",  # the cookie never goes out over plain HTTP (#3740)
+            )
             await redirect(scope, receive, send)
             return
         if scope["type"] == "websocket":

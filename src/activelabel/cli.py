@@ -66,20 +66,29 @@ def _port_in_use(host: str, port: int) -> bool:
     return True
 
 
-def _say_token(host: str, port: int, token: str) -> None:
+def _say_token(host: str, port: int, token: str, secure: bool = False) -> None:
     """Warn that the server is reachable from the network, and give the address with the run's token.
 
     Args:
         host: The address it listens on.
         port: Its port.
         token: The access token of this run (#903).
+        secure: Whether the server speaks HTTPS (``--ssl-certfile``); without it a warning says that the token
+            and the data cross the network unencrypted (#3740).
     """
     name = socket.gethostname() if host == "0.0.0.0" else host
+    scheme = "https" if secure else "http"
     print(
         f"activelabel: listening on {host}: other machines of the network can reach it. They need the access "
-        f"token of this run; open http://{name}:{port}/?token={token} (this computer needs none).",
+        f"token of this run; open {scheme}://{name}:{port}/?token={token} (this computer needs none).",
         file=sys.stderr,
     )
+    if not secure:
+        print(
+            "activelabel: warning: without --ssl-certfile and --ssl-keyfile the token, the images and the "
+            "annotations cross the network unencrypted; use it only on a network you trust.",
+            file=sys.stderr,
+        )
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -107,6 +116,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         default="127.0.0.1",
         help="Another address than 127.0.0.1 lets other machines in with the access token printed at start.",
     )
+    serve.add_argument("--ssl-certfile", help="The certificate (PEM) that makes the server speak HTTPS.")
+    serve.add_argument("--ssl-keyfile", help="The private key (PEM) of the certificate.")
     serve.add_argument("--port", type=int, default=8090, help="The port to listen on (default: 8090).")
     serve.add_argument("--open", action="store_true", help="Open the browser")
     batch.add_import(sub)
@@ -117,7 +128,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command != "serve":
         return batch.run(args)
     if args.command == "serve":
-        url = f"http://{'127.0.0.1' if args.host == '0.0.0.0' else args.host}:{args.port}"
+        if bool(args.ssl_certfile) != bool(args.ssl_keyfile):
+            parser.error("--ssl-certfile and --ssl-keyfile go together")
+        secure = bool(args.ssl_certfile)
+        where_host = "127.0.0.1" if args.host == "0.0.0.0" else args.host
+        url = f"{'https' if secure else 'http'}://{where_host}:{args.port}"
         settings = Settings.from_env()
         try:
             lock = workspace_lock.acquire(settings.workspace, url)  # one server per workspace (#846)
@@ -139,13 +154,18 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"activelabel: starting at {url}", file=sys.stderr)  # before the start-up work
             token = new_token() if needs_token(args.host) else None
             if token:
-                _say_token(args.host, args.port, token)
+                _say_token(args.host, args.port, token, secure)
             os.environ[SERVER_URL_ENV] = url  # the FiftyOne plugin calls back this server (#703)
             if args.open:
                 where = ("127.0.0.1" if args.host == "0.0.0.0" else args.host, args.port)
                 threading.Thread(target=_open_when_listening, args=(url, *where), daemon=True).start()
             uvicorn.run(
-                create_app(settings, access_token=token), host=args.host, port=args.port, log_level="info"
+                create_app(settings, access_token=token),
+                host=args.host,
+                port=args.port,
+                log_level="info",
+                ssl_certfile=args.ssl_certfile,
+                ssl_keyfile=args.ssl_keyfile,
             )
     return 0
 
