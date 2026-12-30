@@ -4,7 +4,8 @@
  * to the worst images and to the FiftyOne App (Model Evaluation panel). The job runs in the global queue like the
  * similarity map; the result is kept per model. The button opens a dialog (#1762) that chooses the data version, its
  * part and test-time augmentation (#325: the model also predicts on the mirror image of every image, about twice as
- * long; the result says so). The worst images are listed with what the model said on each. */
+ * long; the result says so). The worst images are listed with what the model said on each. An evaluation canceled or
+ * cut by closing the app keeps what it predicted: Retomar goes on with the images left (#3437). */
 import { api } from '../../shell/api.js';
 import { fiftyoneButton, fiftyoneError, sayFiftyoneMissing } from '../../shell/features.js';
 import { el, icon } from '../../shell/dom.js';
@@ -292,7 +293,7 @@ export function worstTable(r, thumb) {
  * The state of the evaluations of a project's models: loaded once, and again while one runs. `onChange` redraws.
  * @param {number|string} projectId The project.
  * @param {() => void} onChange Redraws what shows the evaluations.
- * @returns {{projectId: number|string, get: (n: number) => Record<string, any>, active: () => number|null, setActive: (n: number|null|undefined) => void, signature: () => string, busy: () => boolean, sync: (numbers: number[]) => Promise<void>, start: (n: number, body?: object) => Promise<void>, cancel: (n: number) => Promise<void>}} The store.
+ * @returns {{projectId: number|string, get: (n: number) => Record<string, any>, active: () => number|null, setActive: (n: number|null|undefined) => void, signature: () => string, busy: () => boolean, sync: (numbers: number[]) => Promise<void>, start: (n: number, body?: object) => Promise<void>, resume: (n: number) => Promise<void>, cancel: (n: number) => Promise<void>}} The store.
  */
 export function evaluationStore(projectId, onChange) {
   /** @type {EvaluationCache} */
@@ -344,6 +345,18 @@ export function evaluationStore(projectId, onChange) {
     async start(n, body = { device: 'auto' }) {
       try {
         keep(cache, n, await api('POST', url(cache, n), { json: body }));
+        toast(t('md.eval_started'), 'info', 4000);
+      } catch (err) { toastError(err); await loadOne(cache, n); }
+      cache.onChange();
+    },
+    /**
+     * Goes on with the stopped evaluation of model `n`: only the images it did not reach are predicted (#3437).
+     * @param {number} n The model number.
+     * @returns {Promise<void>} Settles when it was asked for.
+     */
+    async resume(n) {
+      try {
+        keep(cache, n, await api('POST', `${url(cache, n)}/resume`));
         toast(t('md.eval_started'), 'info', 4000);
       } catch (err) { toastError(err); await loadOne(cache, n); }
       cache.onChange();
@@ -416,6 +429,22 @@ export function evaluateControl(m, store) {
 }
 
 /**
+ * The "Retomar (N restantes)" button of a model whose evaluation was canceled or cut by closing the app (#3437).
+ * @param {any} m The model.
+ * @param {ReturnType<typeof evaluationStore>} store The evaluations.
+ * @returns {HTMLElement|null} The button; null when there is nothing to go on with.
+ */
+export function resumeControl(m, store) {
+  const s = store.get(m.number);
+  if (!s.left || isActiveJob(s)) return null;
+  const other = store.active() != null && store.active() !== m.number ? store.active() : null;
+  return setUnavailable(el('button', {
+    type: 'button', class: 'btn small', 'data-act': 'eval-resume', title: t('md.eval_resume_reason'),
+    onclick: whenOn(() => store.resume(m.number)),
+  }, tn('md.eval_resume', s.left, { n: num(s.left) })), other != null, other != null ? t('md.eval_other', { n: other }) : '');
+}
+
+/**
  * What an evaluation left: the failure or cancellation, or the result with its metrics, tables, worst images and ways on.
  * @param {any} m The model.
  * @param {any} state Its evaluation.
@@ -426,8 +455,9 @@ export function evaluateControl(m, store) {
 export function evaluationResult(m, state, ways) {
   const r = state.result;
   const notes = [];
-  if (state.status === 'failed') notes.push(el('p', { class: 'tr-fail', role: 'alert' }, icon('error', 14), el('span', null, t('md.eval_failed', { error: state.error === 'interrupted' ? t('md.interrupted') : state.error || '' }))));
-  if (state.status === 'cancelled') notes.push(el('p', { class: 'muted' }, t('md.eval_cancelled')));
+  if (state.status === 'failed' && state.error === 'interrupted' && state.left) notes.push(el('p', { class: 'muted' }, t('md.eval_interrupted_kept')));
+  else if (state.status === 'failed') notes.push(el('p', { class: 'tr-fail', role: 'alert' }, icon('error', 14), el('span', null, t('md.eval_failed', { error: state.error === 'interrupted' ? t('md.interrupted') : state.error || '' }))));
+  if (state.status === 'cancelled') notes.push(el('p', { class: 'muted' }, t(state.left ? 'md.eval_cancelled_kept' : 'md.eval_cancelled')));
   if (!r) return notes.length ? el('div', { class: 'md-eval' }, ...notes) : null;
   const worst = r.worst || [];
   return el('div', { class: 'md-eval', 'aria-label': t('md.eval_title', { n: m.number }) },

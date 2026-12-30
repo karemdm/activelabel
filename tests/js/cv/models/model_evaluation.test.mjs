@@ -468,3 +468,27 @@ test('#2818: a result of the test part with near duplicates in other parts shows
   assert.equal(notes[0].getAttribute('role'), 'note');
   assert.deepEqual(ev.leakNotes({}), []);
 });
+
+test('a stopped evaluation that kept its predictions offers Resume with the images left (#3437)', async () => {
+  setMessages({
+    'md.eval_resume_one': 'Resume ({n} image left)', 'md.eval_resume_other': 'Resume ({n} images left)', 'md.eval_resume_reason': 'Goes on',
+    'md.eval_cancelled_kept': 'Evaluation canceled. What was already predicted is kept', 'md.eval_started': 'Started',
+    'md.eval_interrupted_kept': 'The evaluation stopped when ActiveLabel stopped.', 'md.eval_other': 'm{n} is being evaluated',
+  }, 'en');
+  const states = { 1: { status: 'cancelled', left: 3, active: null }, 2: { status: 'failed', error: 'interrupted', left: 1, active: null }, 3: { status: 'cancelled', left: 0, active: null } };
+  const store = ev.evaluationStore(5, () => {});
+  await withApi((m, url) => states[url.match(/models\/(\d+)/)[1]], () => store.sync([1, 2, 3]));
+  const resume = ev.resumeControl({ number: 1 }, store);
+  assert.equal(resume.textContent, 'Resume (3 images left)');
+  assert.equal(ev.resumeControl({ number: 2 }, store).textContent, 'Resume (1 image left)');
+  assert.equal(ev.resumeControl({ number: 3 }, store), null);
+  assert.match(text(ev.evaluationResult({ number: 1 }, states[1], {})), /What was already predicted is kept/);
+  const interrupted = ev.evaluationResult({ number: 2 }, states[2], {});
+  assert.match(text(interrupted), /stopped when ActiveLabel stopped/);
+  assert.equal(interrupted.querySelector('.tr-fail'), null);   // not a failure: it can go on
+  const asked = await withApi(() => ({ status: 'queued', job: 'j', active: 1 }), async () => { resume.click(); await tick(); });
+  assert.deepEqual(asked[0].slice(0, 2), ['POST', '/api/projects/5/models/1/evaluation/resume']);
+  assert.equal(ev.resumeControl({ number: 1 }, store), null);   // queued: the card shows its progress
+  const blocked = ev.resumeControl({ number: 2 }, store);
+  assert.equal(blocked.getAttribute('aria-disabled'), 'true');   // m1 is being evaluated
+});
