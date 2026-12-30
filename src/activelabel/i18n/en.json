@@ -3622,6 +3622,8 @@
   "error.labels_invalid_one": "{n} label cannot be saved: label {index} does not pass the checks of the project type.",
   "error.labels_invalid_other": "{n} labels cannot be saved: the first is label {index}, which does not pass the checks of the project type.",
   "error.labels_invalid": "{count} labels cannot be saved: the first is label {index}, which does not pass the checks of the project type.",
+  "error.too_many_labels": "An image holds at most {limit} labels: remove some of them, then save again.",
+  "error.label_model_unknown": "Label {index} names a model that is not in the project ({model}): remove its model and confidence, or pre-annotate again with a model of the project.",
   "error.classes_new_one": "This class is not in the project: {classes}. Add it, or pick another class.",
   "error.classes_new_other": "These {n} classes are not in the project: {classes}. Add them, or pick other classes.",
   "error.classes_new": "These classes are not in the project: {classes}. Add them, or pick other classes.",

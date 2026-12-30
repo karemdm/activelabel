@@ -3622,6 +3622,8 @@
   "error.labels_invalid_one": "{n} rótulo não pode ser salvo: o rótulo {index} não passa nas verificações do tipo de projeto.",
   "error.labels_invalid_other": "{n} rótulos não podem ser salvos: o primeiro é o rótulo {index}, que não passa nas verificações do tipo de projeto.",
   "error.labels_invalid": "{count} rótulos não podem ser salvos: o primeiro é o rótulo {index}, que não passa nas verificações do tipo de projeto.",
+  "error.too_many_labels": "Uma imagem guarda no máximo {limit} rótulos: remova alguns e salve de novo.",
+  "error.label_model_unknown": "O rótulo {index} cita um modelo que não está no projeto ({model}): tire o modelo e a confiança dele, ou pré-anote de novo com um modelo do projeto.",
   "error.classes_new_one": "Esta classe não está no projeto: {classes}. Adicione-a ou escolha outra classe.",
   "error.classes_new_other": "Estas {n} classes não estão no projeto: {classes}. Adicione-as ou escolha outras classes.",
   "error.classes_new": "Estas classes não estão no projeto: {classes}. Adicione-as ou escolha outras classes.",

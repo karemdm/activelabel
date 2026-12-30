@@ -249,6 +249,17 @@ class ModelStore:
             return []
         return sorted(int(p.name[1:]) for p in self.dir.glob("m*") if p.is_dir() and p.name[1:].isdigit())
 
+    def has(self, number: int) -> bool:
+        """Whether a model exists (its folder holds ``model.json``).
+
+        Args:
+            number: number of the model.
+
+        Returns:
+            ``True`` when the model is saved in the project.
+        """
+        return (self.path(number) / "model.json").exists()
+
     def _require(self, number: int) -> Path:
         """Folder of a model that exists.
 
@@ -261,10 +272,9 @@ class ModelStore:
         Raises:
             ModelNotFound: the model has no ``model.json``.
         """
-        folder = self.path(number)
-        if not (folder / "model.json").exists():
+        if not self.has(number):
             raise ModelNotFound(number)
-        return folder
+        return self.path(number)
 
     def _reserve(self) -> tuple[int, Path]:
         """Create the folder of the next model (call with the lock held).

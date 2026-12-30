@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import logging
+import re
 from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, Depends
+from pydantic import Field
 
 from activelabel.annotations.edit import image_labels, labels_of_images, save_image_labels
 from activelabel.core.errors import CodedError
@@ -16,6 +18,7 @@ from activelabel.fiftyone_bridge.names import recorded_name
 from activelabel.labels.attributes import clean_label
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
+from activelabel.training.models.store import ModelStore
 from activelabel.web.api.data.labels_bulk import router as bulk_router
 from activelabel.web.api.data.neighbours import router as neighbours_router
 from activelabel.web.api.data.review import router as review_router
@@ -30,6 +33,8 @@ router.include_router(review_router)
 router.include_router(neighbours_router)
 STATE = Depends(get_state)
 MAX_IMAGES = 200  # images of one GET /labels (a gallery page asks for its cards in view, 60 at a time)
+MAX_LABELS = 10_000  # labels of one image (#3859): far above a dense import, far below a runaway client
+SAVED_MODEL = re.compile(r"m(\d+)")  # the ``model`` of a pre-annotation made by a saved model (``m3``)
 log = logging.getLogger(__name__)
 
 
@@ -39,7 +44,8 @@ class LabelIn(Body):
     ``track``, ``score``, ``model``, ``tags`` and ``attributes`` are sent back as GET gave them, so a tracked
     object keeps its identity, an untouched pre-annotation stays one and a label keeps its attribute values
     (#702; cleaned with the project's attributes, see :func:`activelabel.labels.attributes.clean_label`).
-    ``box_fixed`` marks the box of a pose adjusted by hand (#3373).
+    ``box_fixed`` marks the box of a pose adjusted by hand (#3373). ``score`` is a confidence from 0 to 1
+    and ``model`` a saved model of the project or the one the stored label already named (#3859).
     """
 
     label: str
@@ -48,7 +54,7 @@ class LabelIn(Body):
     holes: list[list[list[float]]] | None = None
     keypoints: list[list[float]] | None = None
     track: int | None = None
-    score: float | None = None
+    score: float | None = Field(None, ge=0, le=1)
     model: str | None = None
     tags: list[str] | None = None
     attributes: dict[str, str | float | bool] | None = None
@@ -75,6 +81,51 @@ def _check_image(state: AppState, project_id: int, image_id: str) -> None:
     """
     if not state.manifest(project_id).has(image_id):  # no record built per image (#2141)
         raise ApiError(404, "image_not_found", "This image is not in the project.")
+
+
+def _check_labels_in(state: AppState, project_id: int, image_id: str, labels: list[LabelIn]) -> None:
+    """Refuse labels a client could not have read from the app: too many, or naming a model that is not there.
+
+    Args:
+        state: The shared state of the application.
+        project_id: Id of the project.
+        image_id: Id of the image.
+        labels: The labels of the body.
+
+    Raises:
+        ApiError: 422 ``too_many_labels`` (more than :data:`MAX_LABELS`; ``limit``) or ``label_model_unknown``
+            (a ``model`` that is neither a saved model of the project nor on a stored label of the image;
+            ``index`` counted from 1 and ``model``).
+    """
+    if len(labels) > MAX_LABELS:
+        raise ApiError(
+            422,
+            "too_many_labels",
+            f"An image holds at most {MAX_LABELS} labels: remove some of them, then save again.",
+            limit=MAX_LABELS,
+        )
+    project_dir = state.store.dir(project_id)
+    models = ModelStore(project_dir)
+    unknown = {
+        item.model
+        for item in labels
+        if item.model
+        and not ((match := SAVED_MODEL.fullmatch(item.model)) and models.has(int(match.group(1))))
+    }
+    if not unknown:
+        return
+    stored = labels_of_images(state.project(project_id), project_dir, [image_id])["images"][image_id]
+    unknown -= {lb.get("model") for lb in stored}
+    index, model = next(((i, lb.model) for i, lb in enumerate(labels, 1) if lb.model in unknown), (0, None))
+    if model is not None:
+        raise ApiError(
+            422,
+            "label_model_unknown",
+            f"Label {index} names a model that is not in the project ({model}): remove its model and "
+            "confidence, or pre-annotate again with a model of the project.",
+            index=index,
+            model=model,
+        )
 
 
 def refresh_fiftyone(
@@ -169,6 +220,7 @@ def put_labels(
     """
     project = state.project(project_id)
     _check_image(state, project_id, image_id)
+    _check_labels_in(state, project_id, image_id, body.labels)
     with state.idle(project_id):
         specs = project.attribute_specs()
         labels = [clean_label(specs, Label.from_dict(item.model_dump())) for item in body.labels]
