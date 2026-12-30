@@ -325,6 +325,20 @@ def test_a_flagged_image_kept_by_a_person_stops_counting_as_a_problem_until_undo
     assert client.get("/api/projects/1/images", params={"issue": "any"}).json()["total"] == 1
 
 
+def test_the_suggestions_stay_inside_the_check_the_grid_shows(tmp_path):
+    client, _, (first, second, alone) = duplicate_project(tmp_path)
+    url = "/api/projects/1/curation/suggested"
+    every = {i for ids in client.get(url).json()["kinds"].values() for i in ids}
+    assert every and every <= {first, second}
+    inside = client.get(url, params={"issue": "near_duplicate"}).json()["kinds"]
+    # the copy is in the tile of the near duplicates
+    assert {i for ids in inside.values() for i in ids} == every
+    elsewhere = client.get(url, params={"issue": "blurry", "count": True}).json()
+    # a tile without suggestions (#4115)
+    assert elsewhere["total"] == 0 and set(elsewhere["kinds"].values()) == {0}
+    assert client.get(url, params={"issue": "any", "count": True}).json()["total"] == len(every)
+
+
 def test_keeping_images_of_an_unknown_project_is_a_404(tmp_path):
     client, _ = setup_project(tmp_path)
     assert client.post("/api/projects/9/curation/review", json={"ids": []}).status_code == 404

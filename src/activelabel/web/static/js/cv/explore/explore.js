@@ -387,11 +387,13 @@ function setScope(state, scope) {
  * @param {ExploreState} state The part.
  * @param {string[]} ids The images of the selection.
  * @param {boolean} fromMap Whether they are the selection of the map (no image ticked in the grid).
- * @returns {{scope: string, n: number, name: string, ids?: string[], save?: () => void}} The scope of the actions.
+ * @returns {{scope: string, n: number, name: string, ids?: string[], save?: () => void, head?: () => string}} The
+ *   scope of the actions.
  */
 function actionScope(state, ids, fromMap) {
   if (fromMap && state.scope !== ALL) return { scope: state.scope, n: ids.length, name: scopeName(state.scope, state.mapInfo) };
-  return { scope: ALL, n: ids.length, name: t('sel.name'), ids, save: fromMap && state.sim.canSave() ? () => state.sim.saveSelection() : undefined };
+  const head = fromMap ? undefined : () => tn('scopeact.head_sel', ids.length, { n: num(ids.length) });   // ticked on the grid: not the map's (#4115)
+  return { scope: ALL, n: ids.length, name: t('sel.name'), ids, head, save: fromMap && state.sim.canSave() ? () => state.sim.saveSelection() : undefined };
 }
 /**
  * Exclude on the selection of the map when it is a cluster or a drawn group (#1742): the server excludes the scope

@@ -81,10 +81,12 @@ export function suggestedIds(data) {
  * @param {number} projectId The project.
  * @param {{setSelected: (ids: string[]) => void}} grid The grid.
  * @param {{from: (source: string) => void}} line The selection line.
+ * @param {string} [query] What the grid shows, as the query of the request ("?task=2&issue=blurry", #4115): only
+ *   the suggestions among those images are selected; empty for every image.
  */
-export async function selectSuggested(projectId, grid, line) {
+export async function selectSuggested(projectId, grid, line, query = '') {
   try {
-    const ids = suggestedIds(await api('GET', `/projects/${projectId}/curation/suggested`));
+    const ids = suggestedIds(await api('GET', `/projects/${projectId}/curation/suggested${query}`));
     line.from('suggested');
     grid.setSelected(ids);
     toast(ids.length ? tn('cur.suggested_n', ids.length) : t('cur.suggested_none'), 'info', 4000);

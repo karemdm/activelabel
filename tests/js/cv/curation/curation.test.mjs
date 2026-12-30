@@ -876,3 +876,41 @@ test('#3975: one selection: the images selected on the map fill the grid and the
     panel.node.remove();
   }
 });
+
+test('#4115: "Select suggested" keeps to the tile chosen, and a tile without suggestions does not offer it', async () => {
+  setMessages({ 'cur.select_suggested_n': 'Select suggested ({n})', 'cur.select_suggested': 'Select suggested' }, 'en');
+  const ctx = { project: { id: 9, counts: { active: 4 } }, jobs: [], panels: {}, watchers: [] };
+  const panel = curationPanel({ ctx, projectId: 9, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false });
+  document.body.appendChild(panel.node);
+  const asked = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const [path, query] = url.split('?');
+    const issue = new URLSearchParams(query || '').get('issue');
+    if (path.endsWith('/suggested')) asked.push(issue);
+    const suggested = { any: { total: 3, kinds: { blurry: ['a'], near_duplicate: ['b', 'c'] } }, near_duplicate: { total: 2, kinds: { near_duplicate: ['b', 'c'] } } }[issue] || { total: 0, kinds: {} };
+    const body = path.endsWith('/images') ? { total: 4, items: [] } : path.endsWith('/suggested') ? suggested
+      : path.endsWith('/curation') ? { totals: { measured: 4, active: 4 }, flagged: 3, issues: { dark: 1, near_duplicate: 2 }, thresholds: {} } : {};
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  const button = () => panel.node.querySelector('.toolbar [data-act="suggested"]');
+  try {
+    await panel.mount();
+    await wait();
+    assert.equal(asked.at(-1), 'any', 'the problems come first: the suggestions of that tile');
+    assert.equal(button().textContent, 'Select suggested (3)');
+    panel.node.querySelector('.issue-chips [data-issue="dark"]').click();
+    await wait();
+    assert.equal(asked.at(-1), 'dark');
+    assert.equal(button(), null, 'a tile with no suggestion does not offer them');
+    panel.node.querySelector('.issue-chips [data-issue="near_duplicate"]').click();
+    await wait();
+    assert.equal(button().textContent, 'Select suggested (2)', 'the count of the tile, not of every check');
+    button().click();
+    await wait();
+    assert.equal(asked.at(-1), 'near_duplicate', 'the ids asked are those of the tile');
+  } finally {
+    globalThis.fetch = real;
+    panel.node.remove();
+  }
+});

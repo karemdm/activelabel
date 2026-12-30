@@ -4207,6 +4207,8 @@
   "scopeact.button": "Actions",
   "scopeact.head_one": "On the image of {name}",
   "scopeact.head_other": "On the {n} images of {name}",
+  "scopeact.head_sel_one": "On the selected image",
+  "scopeact.head_sel_other": "On the {n} selected images",
   "scopeact.tag": "Apply tag…",
   "scopeact.exclude": "Exclude from the dataset…",
   "scopeact.check": "Check labels",

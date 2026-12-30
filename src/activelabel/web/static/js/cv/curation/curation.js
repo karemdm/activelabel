@@ -84,7 +84,8 @@ const SETTLE_MS = 600;
  * @property {HTMLElement} limitsBox Where the limits form is drawn.
  * @property {HTMLDetailsElement} limitsPanel The folded Limits panel.
  * @property {string} limitsSig What the limits form was drawn from.
- * @property {number|null} suggestedCount How many images the analysis suggests excluding.
+ * @property {number|null} suggestedCount How many images the analysis suggests excluding among those the grid shows.
+ * @property {string|null} suggestedFor The check that count is of (see suggestionIssue), null before it is read.
  * @property {HTMLElement} distBox Where the distribution is drawn.
  * @property {HTMLElement} actionsBar The actions of the step.
  * @property {HTMLElement} nextBox The way on to the next step.
@@ -141,6 +142,7 @@ export function curationPanel(page) {
     limitsPanel: el('details', { class: 'cur-limits', id: 'cur-limits', hidden: true }, el('summary', null, t('cur.limits')), limitsBox),
     limitsSig: '', // what the limits form was drawn from: it is drawn again only when that changes, so typing is kept
     suggestedCount: null,
+    suggestedFor: null,
     distBox: el('div', { class: 'dist-box' }),
     /* natural widths (#2275): five labels of very different lengths at one width would wrap beside the notice */
     actionsBar: el('div', { class: 'cur-actions cur-step-actions' }),
@@ -351,7 +353,7 @@ function takeSource(state) {
     state.firstLoad = false;
     if (state.view !== 'active') { state.view = 'active'; drawTabs(state); }
   }
-  if (state.panel.mounted) { drawChips(state); syncBrowse(state); drawToolbar(state); }
+  if (state.panel.mounted) { drawChips(state); syncBrowse(state); drawToolbar(state); loadSuggested(state); }
   state.selLine.draw();
   state.grid.reload();
 }
@@ -475,15 +477,69 @@ async function load(state) {
     state.ctx.project.counts = { ...(state.ctx.project.counts || {}), analyzed: (state.summary.totals || {}).measured || 0, with_issues: flaggedCount(state) };
     state.renderStepper();
   }
-  state.suggestedCount = null;
-  if (analyzed(state)) {
-    try { state.suggestedCount = (await api('GET', withTask(`/projects/${state.projectId}/curation/suggested?count=1`, state.task))).total; } catch { state.suggestedCount = null; }
-  }
   if (state.firstLoad && analyzed(state)) { state.firstLoad = false; if (flaggedCount(state)) state.issue = ANY; }  // problems first
   else if (state.issue === ANY && !flaggedCount(state)) state.issue = '';
+  await loadSuggested(state, false);   // of the tile chosen now (#4115)
   draw(state);
   state.tagFilter.load();   // the tags and their counts of the task
   state.grid.reload();
+}
+/**
+ * The check whose images "Select suggested" keeps (#4115): the suggestions stay inside the tile the grid shows.
+ * @param {CurationState} state The step.
+ * @returns {string|null} 'any', a flag, '' for every image, or null while the grid shows something else (a cluster,
+ *   a search, the panel of a tile, the low uniqueness): then the button is not offered.
+ */
+export function suggestionIssue(state) {
+  if (state.view !== 'active' || state.lowOn || PANEL_TILES.includes(state.issue) || state.explore.query()) return null;
+  return state.issue === ANY ? 'any' : state.issue;
+}
+/**
+ * The query of the suggestions of what the grid shows: its task and its check.
+ * @param {CurationState} state The step.
+ * @param {string} issue The check (see {@link suggestionIssue}).
+ * @returns {string} The query, '' for every image of every task.
+ */
+function suggestedQuery(state, issue) {
+  const params = new URLSearchParams();
+  if (state.task != null) params.set('task', String(state.task));
+  if (issue) params.set('issue', issue);
+  const q = params.toString();
+  return q ? `?${q}` : '';
+}
+/**
+ * Counts the suggestions of what the grid shows (the button says how many), then draws the bar again.
+ * @param {CurationState} state The step.
+ * @param {boolean} [redrawBar] Whether to draw the bar once counted (load draws the whole step itself).
+ * @returns {Promise<void>}
+ */
+async function loadSuggested(state, redrawBar = true) {
+  const issue = suggestionIssue(state);
+  state.suggestedCount = null;
+  state.suggestedFor = null;
+  if (issue == null || !analyzed(state)) return;
+  const query = suggestedQuery(state, issue);
+  try {
+    const answer = await api('GET', `/projects/${state.projectId}/curation/suggested${query ? `${query}&` : '?'}count=1`);
+    if (suggestionIssue(state) !== issue) return;   // another tile was chosen meanwhile: its own count follows
+    state.suggestedCount = answer.total;
+    state.suggestedFor = issue;
+  } catch { state.suggestedCount = null; }
+  if (redrawBar) drawToolbar(state);
+}
+/**
+ * "Select suggested" (#4115): the suggestions of the images the grid shows; inside a tile, only while it has some.
+ * @param {CurationState} state The step.
+ * @returns {HTMLElement|null} The button, or null.
+ */
+function suggestedButton(state) {
+  const issue = suggestionIssue(state);
+  if (issue == null || !analyzed(state) || state.suggestedFor !== issue) return null;
+  if (issue && !state.suggestedCount) return null;   // a tile without suggestions: nothing to offer there
+  const n = state.suggestedCount;
+  /* the suggestions come from the analysis: the button waits for it, the notice above says so (#2636) */
+  return setUnavailable(el('button', { type: 'button', class: 'btn', 'data-act': 'suggested', title: t('cur.select_suggested'), onclick: whenOn(() => selectSuggested(state.projectId, state.grid, state.selLine, suggestedQuery(state, issue))) },
+    n == null ? t('cur.select_suggested') : t('cur.select_suggested_n', { n: num(n) })), n === 0, t('cur.suggested_none'));
 }
 /* reads the map of the map part (once): the toolbar and the label check follow each of its changes, the map's own
    reads follow a map being computed (#2930) */
@@ -643,6 +699,7 @@ function choose(state, key) {
   state.firstLoad = false;
   state.explore.clearSource();   // a check replaces the cluster, the search or the similar images in the grid (#3973)
   drawChips(state); drawGroups(state); drawToolbar(state); syncBrowse(state); state.selLine.draw(); syncAddress(state); state.grid.reload();
+  loadSuggested(state);   // "Select suggested" counts the suggestions of this tile (#4115)
   const chosen = /** @type {HTMLElement|null} */ (state.chipsBox.querySelector(`[data-issue="${key}"]`));
   if (chosen && state.chipsBox.contains(document.activeElement)) chosen.focus();
 }
@@ -667,6 +724,7 @@ function openView(state, v) {
   state.selLine.draw();   // its scope names the view: the images excluded, or every image
   draw(state);
   state.grid.reload();
+  loadSuggested(state);
 }
 /** Opens the Excluded tab and brings it into view: the images excluded can be restored there. @param {CurationState} state The step. */
 function showExcluded(state) {
@@ -728,10 +786,7 @@ function drawToolbar(state) {
   /* the actions on a selection are always there, disabled until something is selected (and primary only then: one
    primary at a time, #2086): the row does not change size */
   if (state.view === 'active') {
-    buttons.push(
-      onMapButton(state),
-      /* the suggestions come from the analysis: the button waits for it, the notice above says so (#2636) */
-      analyzed(state) ? setUnavailable(el('button', { type: 'button', class: 'btn', 'data-act': 'suggested', title: t('cur.select_suggested'), onclick: whenOn(() => selectSuggested(state.projectId, state.grid, state.selLine)) }, state.suggestedCount == null ? t('cur.select_suggested') : t('cur.select_suggested_n', { n: num(state.suggestedCount) })), state.suggestedCount === 0, t('cur.suggested_none')) : null);
+    buttons.push(onMapButton(state), suggestedButton(state));
     buttons.push(...selectionButtons(state, n),
       !analyzed(state) ? null
         : state.issue === KEPT   // the images kept: the way back, so they count as problems again (#2939)

@@ -21,10 +21,11 @@ const TAG_MAX = 50;
  *   does with the scope and its name (it checks only the images of the scope, #1339) and the task whose map is
  *   shown (the actions then act only on its images, #1293).
  * @typedef {{scope: string, n: number, name: string, label: string, ids?: string[], after?: () => void,
- *   save?: () => void}} ActionsOf
+ *   save?: () => void, head?: () => string}} ActionsOf
  *   The scope (a cluster, the images without one or a drawn group), its images, its name and the text of the button;
  *   for a selection (#1406) `ids` are its images (the actions then act on them; "Check labels" says to save them as a
- *   group first) and `after` runs once they are excluded; `save` keeps a selection drawn on the map as a group.
+ *   group first) and `after` runs once they are excluded; `save` keeps a selection drawn on the map as a group;
+ *   `head` is the title of the menu when the images were not picked on the map (#4115).
  */
 
 /**
@@ -35,7 +36,7 @@ const TAG_MAX = 50;
  */
 export function scopeActions(env, withExclude = true) {
   return (o) => menuButton('more', o.label, () => actionItems(env, o, withExclude), 'scope-actions',
-    { text: `${o.label} ▾`, head: () => tn('scopeact.head', o.n, { name: o.name }) });
+    { text: `${o.label} ▾`, head: o.head || (() => tn('scopeact.head', o.n, { name: o.name })) });
 }
 
 /**

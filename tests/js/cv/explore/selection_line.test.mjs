@@ -80,6 +80,10 @@ test('selecting every image of the filter or the suggested ones names the source
   try {
     await selectSuggested(1, grid, line);
     assert.equal(line.node.textContent, 'Scope: every image. Selection: 3 images suggested by the analysis.');
+    const asked = [];
+    globalThis.fetch = async (url) => { asked.push(url); return { ok: true, status: 200, text: async () => JSON.stringify({ kinds: { blurry: ['a'] } }) }; };
+    await selectSuggested(1, grid, line, '?task=2&issue=blurry');
+    assert.match(asked[0], /\/projects\/1\/curation\/suggested\?task=2&issue=blurry$/, '#4115: only the suggestions of what the grid shows');
   } finally { globalThis.fetch = real; }
   assert.deepEqual(suggestedIds({ kinds: { blurry: ['x', 'y'], near_duplicate: ['y'] } }), ['x', 'y']);
   assert.deepEqual(suggestedIds(null), []);
