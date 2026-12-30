@@ -5,7 +5,8 @@ Usage: ``python export_onnx.py spec.json``. The spec has ``checkpoint`` (``best.
 ``worker`` (the training worker module that builds the network: ``classification``, ``detection``,
 ``segmentation`` or ``yolo``), ``task`` (kind of task) and ``build`` (the spec that worker's ``build_model``
 reads: ``model``, ``family``, ``classes``, ``params``, ``start`` and, for keypoints, ``num_keypoints``);
-``check_image``, optional, is a validation image an ONNX file is checked on against PyTorch (``onnx_check``).
+``check_image``, optional, is a validation image the exported file is checked on against PyTorch
+(``onnx_check``).
 
 The network is rebuilt without its pretrained weights (a ``transformers`` model reads its configuration
 from the Hugging Face Hub, as in training) and the saved weights are loaded into it. Inputs and outputs

@@ -1,4 +1,6 @@
+import json
 import threading
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -80,6 +82,45 @@ def test_an_onnx_file_is_checked_on_a_validation_image_of_the_model_version(tmp_
         for record in Manifest(project_dir).active():
             Manifest(project_dir).file_path(record).unlink()
         assert check_image(project_dir, config) is None
+    finally:
+        runner.shutdown()
+
+
+def test_the_check_image_is_a_validation_image_with_labels_first(tmp_path):
+    """#3842: a detector checked on a background finds nothing, and two empty answers compare nothing."""
+    client, state, runner = saved_model_project(tmp_path, images=6)
+    try:
+        project_dir = state.store.dir(1)
+        store = DatasetStore(project_dir)
+        val = store.image_ids(1, "val")
+        assert len(val) >= 2
+        version = json.loads(store._file(1).read_text(encoding="utf-8"))
+        version["labels"][val[0]] = []  # the first validation image is a background
+        store._file(1).write_text(json.dumps(version), encoding="utf-8")
+        path = check_image(project_dir, RunConfig(dataset=1, model="resnet18"))
+        manifest = Manifest(project_dir)
+        assert Path(path) == manifest.file_path(manifest.get(val[1])).resolve()
+    finally:
+        runner.shutdown()
+
+
+def record_export(seen, project_id, number, fmt, cmd, tmp, log, progress):
+    """Stands in for the export process: keeps the spec's check image and writes the file."""
+    spec = json.loads(Path(cmd[-1]).read_text(encoding="utf-8"))
+    seen.append(spec["check_image"])
+    Path(spec["output"]).write_bytes(b"file")
+    return {}
+
+
+def test_a_torchscript_file_is_checked_on_the_validation_image_too(tmp_path, monkeypatch):
+    """#3842: TorchScript is checked on the same validation image as ONNX, not on a random picture."""
+    client, state, runner = saved_model_project(tmp_path, images=6)
+    seen = []
+    try:
+        monkeypatch.setattr(runner, "_run_export", partial(record_export, seen))
+        runner._export(1, 1, "torchscript", SimpleNamespace(check=lambda: None))
+        expected = check_image(state.store.dir(1), RunConfig(dataset=1, model="resnet18"))
+        assert seen == [expected] and expected is not None
     finally:
         runner.shutdown()
 

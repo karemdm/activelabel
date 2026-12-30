@@ -38,24 +38,29 @@ EXPORT_PACKAGES: dict[str, tuple[str, ...]] = {"onnx": ("onnx", "onnxruntime"), 
 
 
 def check_image(project_dir: Path, config: RunConfig) -> str | None:
-    """A validation image of the model's dataset version, the one an ONNX file is checked on (#979).
+    """A validation image of the model's dataset version, the one an exported file is checked on (#979).
+
+    An image with labels comes first, so a detector has objects to find and the check compares its boxes
+    instead of two empty answers (#3842).
 
     Args:
         project_dir: Folder of the project.
         config: The training configuration of the model (its version and fold).
 
     Returns:
-        The path of the first validation image whose file exists, or None (the version or its images are
-        gone: the check then uses a fixed random picture).
+        The path of the first validation image with labels whose file exists, else of the first one whose
+        file exists, or None (the version or its images are gone: the check then uses a fixed random picture).
     """
     fold = config.fold if isinstance(config.fold, int) else None
+    store = DatasetStore(project_dir)
     try:
-        ids = DatasetStore(project_dir).image_ids(config.dataset, "val", fold)
+        ids = store.image_ids(config.dataset, "val", fold)
+        labels = store.read(config.dataset).get("labels") or {}
     except (KeyError, OSError, ValueError):
         return None
     manifest = Manifest(project_dir)
     active = {record.id: record for record in manifest.active()}
-    for image_id in ids:
+    for image_id in [i for i in ids if labels.get(i)] + [i for i in ids if not labels.get(i)]:
         record = active.get(image_id)
         path = manifest.file_path(record) if record is not None else None
         if path is not None and path.exists():
@@ -222,7 +227,7 @@ class ModelExports(ProcessRunner):
                     "params": config.effective_params(model),
                     "start": config.start,
                 },
-                "check_image": check_image(self._project_dir(project_id), config) if fmt == "onnx" else None,
+                "check_image": check_image(self._project_dir(project_id), config),
             }
             spec_file = tmp / RUN_SPEC_FILE
             spec_file.write_text(json.dumps(spec), encoding="utf-8")
