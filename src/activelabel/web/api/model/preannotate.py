@@ -177,7 +177,7 @@ def _listed(run: dict[str, Any]) -> dict[str, Any]:
 
     Returns:
         The run; one of a selection has ``selection`` (how many images) instead of ``images``; a stopped one
-        has ``left``, the images a Continue would still look at (#3560).
+        has ``left``, the images a Resume would still look at (#3560).
     """
     left = resume.left(run)
     if left is not None:
@@ -542,7 +542,7 @@ def cancel(project_id: int, number: int, state: AppState = STATE) -> dict[str, A
 
 @router.post("/projects/{project_id}/preannotations/{number}/pause")
 def pause(project_id: int, number: int, state: AppState = STATE) -> dict[str, Any]:
-    """Pause a running pre-annotation (#3435): it stops now and keeps what it wrote; Continue goes on.
+    """Pause a running pre-annotation (#3435): it stops now and keeps what it wrote; Resume goes on.
 
     Args:
         project_id: Id of the project.
@@ -560,7 +560,7 @@ def pause(project_id: int, number: int, state: AppState = STATE) -> dict[str, An
 
 @router.post("/projects/{project_id}/preannotations/{number}/resume")
 def resume_run(project_id: int, number: int, state: AppState = STATE) -> dict[str, Any]:
-    """Continue a canceled or interrupted pre-annotation: the same run goes on with the images left.
+    """Resume a canceled or interrupted pre-annotation: the same run goes on with the images left.
 
     Args:
         project_id: Id of the project.
