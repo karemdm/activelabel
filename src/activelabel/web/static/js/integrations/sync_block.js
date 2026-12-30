@@ -43,7 +43,7 @@ const RESULT_KEYS = ['pulled', 'pushed', 'images_new', 'labels_new', 'removed_re
  * @property {SyncHost} sync The synchronization.
  * @property {HTMLElement} node The block.
  * @property {HTMLElement} box Holds what the block shows.
- * @property {Map<string, {res: Record<string, string>, def: string|null, error: string|null, del: boolean}>} states The choices made on each plan.
+ * @property {Map<string, {res: Record<string, string>, def: string|null, error: string|null, del: boolean, ren: boolean}>} states The choices made on each plan.
  * @property {string|null} lastSig What the block showed last.
  * @property {(() => void)|null} redraw Draws the block again (set once it exists).
  */

@@ -66,6 +66,7 @@ class ApplyBody(Body):
     resolutions: dict[str, str] = {}
     default: str | None = None
     delete_tasks: bool = False  # delete in the tool the tasks deleted in ActiveLabel
+    rename_project: bool = True  # carry out the planned rename of the project (refused alone, #3941)
 
 
 def _tool(tool: str) -> str:
@@ -279,7 +280,7 @@ def _apply_job(
         settings: The saved settings (URL, user, secret) of the tool.
         remote: The remote project adapter of the tool.
         plan_id: Id of the saved comparison.
-        body: The request (resolutions, default choice and whether to delete tasks).
+        body: The request (resolutions, default choice, whether to delete tasks and to rename the project).
         progress: Where the job reports its progress.
 
     Returns:
@@ -296,6 +297,7 @@ def _apply_job(
         body.default,
         progress,
         delete_tasks=body.delete_tasks,
+        rename_project=body.rename_project,
     )
     forget_remote(project_id)  # what the apply changed in CVAT is read again
     return result

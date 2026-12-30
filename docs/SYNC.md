@@ -149,8 +149,11 @@ CVAT*), review, and click *Apply synchronisation* (*Aplicar a sincronização*).
    A name typed differently at the import stays only here (#695, product decision): the link records the
    remote name (`remote_name`) and the local one (`local_name`) at the import and after each comparison that
    settles the names, so the first comparison sees no rename on either side and offers nothing to CVAT; a
-   later rename on one side is offered as usual. A `push` always sends the local name and a `pull` always
-   takes the CVAT one. Both sides renamed to different names: both are kept and a warning is shown.
+   later rename on one side is offered as usual. A `push` sends the local name only when the project was
+   renamed here since the link (names that differ from the start are left as they are, #3941); a `pull`
+   always takes the CVAT one. The rename is its own checkbox in the review: unchecked
+   (`rename_project: false`), the rest of the comparison is applied, both names stay and the names count as
+   settled. Both sides renamed to different names: both are kept and a warning is shown.
    Renaming is never blocked while CVAT is down: the name is sent at the next
    synchronisation that can reach it. A rename that fails is a warning, tried again next time.
 
@@ -286,7 +289,7 @@ A new task (*add*) is filled with one `PUT`, since it has no annotations yet.
 | POST | `/api/projects/{id}/sync/{tool}` | `{create?, remote_id?, scope: "project"\|"task"\|"job" (default project), task?, job?, direction: "both"\|"pull"\|"push" (default both)}` | job `sync_plan` |
 | GET | `/api/cvat/audit` | | `{url, projects: [{id, name, url, linked_to: {id, name}\|null, tasks: [{id, name, size, url}]}], loose: [{pattern, tasks}], missing: ["projects"\|"tasks"]}`; read-only |
 | DELETE | `/api/projects/{id}/sync/{tool}/{plan_id}` | | `{discarded: true}`: the comparison is deleted, so no tab can apply it; 404 `plan_not_found` when it does not exist |
-| POST | `/api/projects/{id}/sync/{tool}/{plan_id}/apply` | `{resolutions, default, delete_tasks}` | job `sync_apply`; 404 when the comparison no longer exists |
+| POST | `/api/projects/{id}/sync/{tool}/{plan_id}/apply` | `{resolutions, default, delete_tasks, rename_project}` | job `sync_apply`; 404 when the comparison no longer exists |
 
 ## Remote adapters (Python)
 

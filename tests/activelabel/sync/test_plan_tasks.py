@@ -79,6 +79,37 @@ def test_a_project_imported_from_the_tool_keeps_the_plain_name_there(synced):
     assert remote_project_name(env) == "Roads"
 
 
+def test_a_push_does_not_rename_a_project_whose_names_differ_since_the_link(synced):
+    """#3941: a project linked to a CVAT project of another name is not renamed there by a push."""
+    env = synced
+    link = links.get_link(env.dir, "cvat")
+    env.remote.projects[env.rid]["name"] = "Team project"
+    links.save_link(env.dir, "cvat", {**link, "remote_name": "Team project", "local_name": env.project.name})
+    p = plan(env, direction="push")
+    assert p["project_rename"] is None and p["project_rename_conflict"] is None
+    apply(env, p["plan_id"])
+    assert remote_project_name(env) == "Team project"
+    env.store.update(env.project.id, name="Renamed here")  # a rename made here after the link is sent
+    again = plan(env, direction="push")["project_rename"]
+    assert (again["old"], again["new"], again["direction"]) == ("Team project", "Renamed here", "push")
+
+
+def test_a_refused_project_rename_keeps_both_names_and_the_rest_of_the_comparison(synced):
+    """#3941: the rename is its own choice in the review; refused, it is not offered again."""
+    env = synced
+    env.store.update(env.project.id, name="Renamed here")
+    TaskStore(env.dir).rename(1, "Alpha two")
+    p = plan(env)
+    assert p["project_rename"]["direction"] == "push"
+    result = apply(env, p["plan_id"], rename_project=False)
+    assert result["project_renamed"] is False and result["tasks_renamed"] == 1
+    assert remote_project_name(env) == f"ActiveLabel {env.project.id} - {env.project.name}"
+    assert env.store.get(env.project.id).name == "Renamed here"
+    assert not any(c[0] == "rename_project" for c in env.remote.calls)
+    again = plan(env)
+    assert again["project_rename"] is None and again["project_rename_conflict"] is None
+
+
 def test_a_name_typed_at_the_import_stays_here_and_is_not_offered_to_the_tool(synced):
     """#695: the remote project keeps its own name; the typed one is not a rename made here."""
     env = synced

@@ -20,7 +20,8 @@ def plan_project_rename(
 
     Three-way against the remote name recorded in the link at the last synchronization: only here changed
     -> sent; only there changed -> taken; both changed to different names -> kept and reported. ``push``
-    always sends the local name, ``pull`` always takes the remote one. A project made here is called
+    sends the local name only when it was renamed here since the link (names that differ from the start
+    are left as they are), ``pull`` always takes the remote one. A project made here is called
     ``ActiveLabel <id> - <name>`` in the tool; a project imported from it keeps the plain name there (the
     style is the one of the recorded remote name). A link also records the local name (``local_name``): a
     name typed in the import form differs from the remote one but is not a change made here, so it is
@@ -56,6 +57,8 @@ def plan_project_rename(
         if new == project.name:
             return None, None, info.name
         return {"old": project.name, "new": new, "direction": PULL_ONLY}, None, info.name
+    if direction == PUSH_ONLY and not here:  # names that differ since the link are not a rename (#3941)
+        return None, None, str(base) if base is not None else info.name
     if direction == PUSH_ONLY or not there:
         return {"old": info.name, "new": mine, "direction": PUSH_ONLY}, None, mine
     return None, {"local": mine, "remote": info.name}, str(base)
@@ -227,7 +230,8 @@ def apply_project_rename(
         project_id: The project.
         remote: The tool's remote adapter.
         settings: Login of the tool.
-        plan: The saved plan (``project_rename``, ``project_rename_conflict``, ``project_name``).
+        plan: The saved plan (``project_rename``, ``project_rename_conflict``, ``project_name``), with
+            ``rename_project`` False when the rename was refused in the review.
         rid: Id of the remote project.
         warnings: Receives the readable warnings.
 
@@ -238,6 +242,8 @@ def apply_project_rename(
     recorded = str(plan.get("project_name") or "")
     spec = plan.get("project_rename")
     renamed = False
+    if spec and plan.get("rename_project") is False:  # refused in the review: both names stay (#3941)
+        return str(spec["old"] if spec["direction"] == PUSH_ONLY else plan["remote"]["name"]), False
     if spec:
         try:
             if spec["direction"] == PUSH_ONLY:

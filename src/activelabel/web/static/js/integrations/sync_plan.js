@@ -16,7 +16,7 @@ import { toastError } from '../shell/toast.js';
  * @property {{ctx: {syncDismissed: Set<string>, syncTool: Record<string, string>, taskNames?: Map<number, string>}, projectId: number, diffView: (projectId: number, diff: object) => HTMLElement,
  *   jobStarted: (job: object) => Promise<void>, openLightbox: (projectId: number, items: {id: string, name: string}[], index: number) => void,
  *   planIsEmpty: (plan: object) => boolean, startSync: (tool: string, body?: object) => Promise<void>, syncJobTool: (job: object) => string|undefined}} sync The synchronization.
- * @property {Map<string, {res: Record<string, string>, def: string|null, error: string|null, del: boolean}>} states The choices made on each plan.
+ * @property {Map<string, {res: Record<string, string>, def: string|null, error: string|null, del: boolean, ren: boolean}>} states The choices made on each plan.
  * @property {() => void} redraw Draws the block again.
  */
 
@@ -33,7 +33,7 @@ import { toastError } from '../shell/toast.js';
  * @property {any[]} conflicts The images changed on both sides.
  * @property {any} only What exists only in the tool.
  * @property {string} pid The id of the comparison.
- * @property {{res: Record<string, string>, def: string|null, error: string|null, del: boolean}} st The choices made.
+ * @property {{res: Record<string, string>, def: string|null, error: string|null, del: boolean, ren: boolean}} st The choices made.
  * @property {any[]} tCreate Tasks to create in the tool.
  * @property {any[]} tSkip Tasks of the scope that are not sent: an upload still open, or no images left (`reason`).
  * @property {any[]} tNew Tasks to bring here.
@@ -57,6 +57,7 @@ import { toastError } from '../shell/toast.js';
  * @property {number} hereImages The images that exist only here.
  * @property {string} direction The direction of the comparison.
  * @property {HTMLElement} [deleteBox] The choice to delete tasks in the tool.
+ * @property {HTMLElement|null} [renameBox] The choice to carry out the rename of the project.
  * @property {HTMLElement} [dirs] What each direction does.
  * @property {HTMLButtonElement} [apply] The button that applies the comparison.
  * @property {HTMLElement} [hint] How many conflicts are left to choose.
@@ -97,7 +98,7 @@ function planFacts(block, job) {
   const plan = job.result;
   const tool = plan.tool || block.sync.syncJobTool(job);
   const pid = plan.plan_id;
-  if (!block.states.has(pid)) block.states.set(pid, { res: {}, def: null, error: null, del: false });
+  if (!block.states.has(pid)) block.states.set(pid, { res: {}, def: null, error: null, del: false, ren: true });
   /* names (#587): the tasks renamed on one side go to the other; classes renamed in the tool come here; the
      project's own name follows the same rule when the plan carries it */
   const renames = plan.tasks_rename || [];
@@ -133,12 +134,19 @@ function buildDirections(view) {
     el('span', null, t('sync.delete_in_tool', { tool: view.name })),
     el('small', { class: 'muted' }, t('sync.delete_in_tool_help', { tool: view.name })));
   view.deleteBox.querySelector('input').checked = !!view.st.del;
+  /* the project's new name is its own choice: refusing it keeps the rest of the comparison (#3941) */
+  const toTool = !!view.pRename && view.pRename.direction === 'push';
+  view.renameBox = view.pRename ? el('label', { class: 'dir-check' },
+    el('input', { type: 'checkbox', id: 'sync-rename-project', onchange: (e) => { view.st.ren = e.target.checked; } }),
+    el('span', null, toTool ? t('sync.rename_project_in_tool', { tool: view.name }) : t('sync.rename_project_here')),
+    el('small', { class: 'muted' }, t('sync.rename_project_help'))) : null;
+  if (view.renameBox) view.renameBox.querySelector('input').checked = view.st.ren !== false;
   view.dirs = el('div', { class: 'sync-dirs' },
     dir(t('sync.push', { tool: view.name }), [
       line(t('sync.row_tasks_create'), view.tCreate.length, sub(view.tCreate, taskText)),
       line(t('sync.row_tasks_skipped'), view.tSkip.length, sub(view.tSkip, skippedText)),
       line(t('sync.row_tasks_delete'), view.tDelete.length, el('div', null, sub(view.tDelete, (x) => x.name || `#${x.task}`), view.deleteBox)),
-      view.pRename && view.pRename.direction === 'push' ? line(t('sync.row_project_rename'), 1, sub([view.pRename], renameText)) : null,
+      toTool ? line(t('sync.row_project_rename'), 1, el('div', null, sub([view.pRename], renameText), view.renameBox)) : null,
       line(t('sync.row_tasks_rename'), view.tRenamePush.length, sub(view.tRenamePush, renameText)),
       /* images and labels each in their own line, with their unit (#1703); `add` is the part of `images_new` that goes to tasks already there */
       line(t('sync.row_images_new'), view.plan.images_new, Number(view.plan.add) > 0 ? el('p', { class: 'muted dir-sub' }, tn('sync.row_images_new_added', Number(view.plan.add), { tool: view.name })) : null),
@@ -148,7 +156,7 @@ function buildDirections(view) {
       line(t('sync.row_restore'), view.plan.restore_remote)]),
     dir(t('sync.pull', { tool: view.name }), [
       line(t('sync.row_tasks_new'), view.tNew.length, sub(view.tNew, taskText)),
-      view.pRename && view.pRename.direction === 'pull' ? line(t('sync.row_project_rename'), 1, sub([view.pRename], renameText)) : null,
+      view.pRename && !toTool ? line(t('sync.row_project_rename'), 1, el('div', null, sub([view.pRename], renameText), view.renameBox)) : null,
       line(t('sync.row_tasks_rename'), view.tRenamePull.length, sub(view.tRenamePull, renameText)),
       line(t('sync.row_classes_rename'), view.cRename.length, sub(view.cRename, renameText)),
       line(t('sync.row_not_converted', { tool: view.name }), view.ncTotal, sub(view.notConverted, ncText)),
@@ -239,7 +247,7 @@ function bindApply(view) {
     view.apply.disabled = true;
     view.st.error = null;
     try {
-      const job2 = await api('POST', `/projects/${view.block.sync.projectId}/sync/${view.tool}/${encodeURIComponent(view.pid)}/apply`, { json: { resolutions: view.st.res, default: view.st.def, delete_tasks: !!(view.st.del && view.tDelete.length) } });
+      const job2 = await api('POST', `/projects/${view.block.sync.projectId}/sync/${view.tool}/${encodeURIComponent(view.pid)}/apply`, { json: { resolutions: view.st.res, default: view.st.def, delete_tasks: !!(view.st.del && view.tDelete.length), rename_project: view.st.ren !== false } });
       if (job2 && job2.id) view.block.sync.ctx.syncTool[job2.id] = view.tool;
       await view.block.sync.jobStarted(job2);
       view.block.redraw();

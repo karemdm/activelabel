@@ -155,3 +155,24 @@ test('the header of the comparison says how many images the tool holds, with the
   assert.match(meta(3), /3 images in cvat/);
   assert.match(meta(1), /1 image in cvat/);
 });
+
+test('the project rename is its own checkbox: unchecked, Apply sends rename_project false (#3941)', async () => {
+  setMessages({ ...MSG, 'sync.rename_project_in_tool': 'Rename the project in {tool}', 'sync.rename_project_here': 'Rename the project here' }, 'en');
+  const { host } = makeHost();
+  const card = planCard(host, job({ push: 1, project_rename: { old: 'Team', new: 'QA', direction: 'push' } }));
+  const box = card.querySelector('#sync-rename-project');
+  assert.equal(box.checked, true, 'the rename is applied unless refused');
+  assert.match(box.parentElement.textContent, /Rename the project in CVAT/);
+  box.checked = false;
+  box.dispatchEvent(new window.Event('change'));
+  const real = globalThis.fetch;
+  const sent = [];
+  globalThis.fetch = async (url, init) => { sent.push(JSON.parse(init.body)); return { ok: true, status: 200, text: async () => '{"id":"j2"}' }; };
+  try {
+    card.querySelector('#sync-apply').click();
+    await settle();
+  } finally { globalThis.fetch = real; }
+  assert.equal(sent[0].rename_project, false);
+  const pulled = planCard(makeHost().host, job({ pull: 1, project_rename: { old: 'QA', new: 'Team', direction: 'pull' } }));
+  assert.match(pulled.querySelector('#sync-rename-project').parentElement.textContent, /Rename the project here/);
+});
