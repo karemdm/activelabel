@@ -7,6 +7,7 @@ import { modelFullName } from '../models/model_picker.js';
 import { metricName } from '../common/names.js';
 import { errorParams, jobFailure } from '../../shell/api.js';
 import { el, icon } from '../../shell/dom.js';
+import { explained } from '../../shell/explained.js';
 import { I18N, tn, tr, t } from '../../shell/i18n.js';
 import { NO_RUNS } from './runs_list.js';
 import { DEFAULT_SORT } from './runs_query.js';
@@ -166,7 +167,7 @@ export function createTrainingState(page, redraw) {
   state.lastText = new Map(); // run number -> last announced status text
   state.modelOf = (id) => ((state.catalog && state.catalog.models) || []).find((m) => m.id === id);
   /* a run whose configuration file is damaged comes without model, dataset or start, with `config_error` instead */
-  state.configError = (r) => (r.config_error ? el('p', { class: 'tr-fail', title: r.config_error }, icon('error', 16), el('span', null, t('tr.config_error'))) : null); // the technical detail (a file path) stays in the tooltip
+  state.configError = (r) => (r.config_error ? explained(el('p', { class: 'tr-fail' }, icon('error', 16), el('span', null, t('tr.config_error'))), r.config_error) : null); // the technical detail (a file path) stays in the tooltip
   /* a run's failure and warnings in the interface language, by their codes; the server's own words for a run made
      before the codes (#560) */
   state.runError = (r) => jobFailure(r);

@@ -9,6 +9,7 @@ import { isOwn } from './own_model.js';
 import { dataTable, dateCell, sortRows } from '../../shell/data_table.js';
 import { menuButton } from '../../shell/dialogs.js';
 import { el, icon } from '../../shell/dom.js';
+import { explained } from '../../shell/explained.js';
 import { fmtBytes, fmtMetric, t } from '../../shell/i18n.js';
 
 /**
@@ -65,8 +66,8 @@ export function resultHead(models) {
 function resultCell(m, mixed) {
   if (valueOf(m) == null) return '—';
   const name = metricName(m.metric);
-  return el('span', { title: isImported(m) ? `${name} · ${t('md.measured_origin')}` : name }, fmtMetric(valueOf(m)),
-    mixed ? el('span', { class: 'muted md-metric-name' }, ` ${name}`) : null);
+  return explained(el('span', null, fmtMetric(valueOf(m)),
+    mixed ? el('span', { class: 'muted md-metric-name' }, ` ${name}`) : null), isImported(m) ? `${name} · ${t('md.measured_origin')}` : name);
 }
 
 /** The name cell: the unfold button and "m3", and under them the state of the heat maps (it stacks instead of widening the column). */
@@ -126,7 +127,7 @@ function columnsOf(chosen, env, models = []) {
     { key: 'kind', label: t('md.col_kind'), secondary: true, cell: kindChip },
     { key: 'arch', label: t('md.col_arch'), value: env.arch, cell: (m) => el('span', { class: 'md-arch-cell', title: env.arch(m) }, env.arch(m)) },
     { key: 'metric', label: resultHead(models), numeric: true, value: valueOf, cell: (m) => resultCell(m, mixed) },
-    { key: 'test', label: el('span', { title: t('md.col_test_help') }, t('md.col_test')), numeric: true, secondary: true, value: testOf, cell: (m) => (testOf(m) == null ? '—' : el('span', { title: isImported(m) ? t('md.measured_origin') : null }, fmtMetric(testOf(m)))) },
+    { key: 'test', label: explained(el('span', null, t('md.col_test')), t('md.col_test_help')), numeric: true, secondary: true, value: testOf, cell: (m) => (testOf(m) == null ? '—' : explained(el('span', null, fmtMetric(testOf(m))), isImported(m) ? t('md.measured_origin') : null)) },
     { key: 'size', label: t('md.col_size'), numeric: true, secondary: true, value: (m) => m.size || 0, cell: (m) => (m.size ? fmtBytes(m.size) : '—') },
     { key: 'created', label: t('md.col_created'), secondary: true, value: (m) => String(m.created || ''), cell: (m) => dateCell(m.created) },
     { key: 'current', label: t('md.col_current'), cell: (m) => currentCell(m, env) },

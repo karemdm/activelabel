@@ -38,7 +38,7 @@ test('kindChip: trained, public or own, in the one chip', () => {
 test('modelsTable: the result of an imported model says it was measured where it came from (#1764)', () => {
   const { env, chosen } = envOf();
   const box = modelsTable(chosen, [trained(1, { source: 'imported' }), trained(2)], env);
-  const cells = (n) => box.querySelectorAll(`tr[data-key="${n}"] td.num span`);
+  const cells = (n) => box.querySelectorAll(`tr[data-key="${n}"] td.num > span`);
   assert.equal(cells(1)[0].title, `Accuracy · ${en['md.measured_origin']}`);
   assert.equal(cells(1)[1].title, en['md.measured_origin']);
   assert.equal(cells(2)[0].title, 'Accuracy');
@@ -68,7 +68,7 @@ test('modelsTable: a row has the name, kind, architecture, result and size; only
   assert.equal(row(1).querySelector('.md-name strong').textContent, 'm1');
   assert.ok(row(1).classList.contains('is-current'));
   assert.ok(row(1).querySelector('.md-current'));
-  assert.equal(row(1).querySelectorAll('td.num')[0].textContent, '0.900');
+  assert.match(row(1).querySelectorAll('td.num')[0].textContent, /^0\.900/);
   assert.ok(row(2).querySelector('.cmp-check input').checked, 'chosen for the comparison');
   assert.equal(row(3).querySelector('.cmp-check'), null);
   assert.equal(row(3).querySelectorAll('td.num')[0].textContent, '—');

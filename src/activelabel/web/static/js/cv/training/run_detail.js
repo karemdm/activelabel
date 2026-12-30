@@ -15,6 +15,7 @@ import { api, jobFailure } from '../../shell/api.js';
 import { openModal } from '../../shell/dialogs.js';
 import { onLanguage } from '../../shell/language.js';
 import { add, el, fill, icon } from '../../shell/dom.js';
+import { explained } from '../../shell/explained.js';
 import { copyText } from '../../shell/features.js';
 import { LOCALE, fmtDateTime, fmtMetric, nf1, num, t, tn } from '../../shell/i18n.js';
 import { isActiveJob, poll } from '../../shell/poll.js';
@@ -257,7 +258,7 @@ function foldsTable(d, r, row, metric) {
     const c = kids.find((x) => x.id === id) || { id };
     return el('tr', { class: id === r.best_child ? 'best' : null },
       el('th', { scope: 'row' }, c.fold != null ? t('ds.fold', { n: Number(c.fold) + 1 }) : id),
-      el('td', { class: 'num', title: c.error || null }, id in scores ? value(scores, id) : el('span', { class: 'muted' }, phaseText(c))),
+      explained(el('td', { class: 'num' }, id in scores ? value(scores, id) : el('span', { class: 'muted' }, phaseText(c))), c.error),
       hasTest ? el('td', { class: 'num' }, value(tests, id)) : null,
       el('td', null, c.status && c.status !== 'queued' ? viewButton(d, r, id, childLabel(d, c)) : null));
   });
@@ -319,8 +320,8 @@ function trainingsBlock(d, r) {
         ...names.map((k) => el('td', null, valueText(d, k, (row.values || {})[k] ?? (k === 'model' ? row.model : undefined)))),
         sized ? el('td', { class: 'num muted' }, row.params_m == null ? '—' : nf1.format(row.params_m)) : null,
         perCombo > 1 ? el('td', { class: 'muted' }, ids.map((id) => (id in scores ? fmtMetric(scores[id]) : '—')).join(' · ')) : null,
-        el('td', { class: 'num', title: failed.length ? failed.map((c) => c.error).join('\n') : null },
-          el('strong', null, mean), failed.length ? el('span', { class: 'tr-fail-note' }, ` ${tn('tr.failed_n', failed.length)}`) : null),
+        explained(el('td', { class: 'num' },
+          el('strong', null, mean), failed.length ? el('span', { class: 'tr-fail-note' }, ` ${tn('tr.failed_n', failed.length)}`) : null), failed.length ? failed.map((c) => c.error).join('\n') : null),
         hasTest ? el('td', { class: 'num' }, spreadText(row.test_mean, perCombo > 1 ? row.test_std : null)) : null,
         el('td', null, pick ? viewBtn(pick, childLabel(d, entry)) : null));
     });
@@ -329,7 +330,7 @@ function trainingsBlock(d, r) {
       el('th', { scope: 'row' }, String(i + 1)),
       ...names.map((k) => el('td', null, valueText(d, k, (c.values || {})[k]))),
       perCombo > 1 ? el('td', null, t('ds.fold', { n: Number(c.fold) + 1 })) : null,
-      el('td', { class: 'num', title: c.error || null }, c.best && c.best.value != null ? fmtMetric(c.best.value) : el('span', { class: 'muted' }, phaseText(c))),
+      explained(el('td', { class: 'num' }, c.best && c.best.value != null ? fmtMetric(c.best.value) : el('span', { class: 'muted' }, phaseText(c))), c.error),
       el('td', null, c.status !== 'queued' ? viewBtn(c.id, childLabel(d, c)) : null)));
   }
   /* a grid cut short (canceled, or stopped by a failure that would repeat in every training): the ranking is partial */
