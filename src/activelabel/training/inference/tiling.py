@@ -28,6 +28,7 @@ from typing import Any
 from PIL import Image, ImageOps
 
 from activelabel.core.errors import CodedError
+from activelabel.training.workers.rings import clip_ring
 from activelabel.training.workers.tiles import Tile, tile_grid
 
 #: Pixels a piece of an object must have on each side to stay in a tile.
@@ -83,83 +84,6 @@ def clip_box(bbox: list[float], width: int, height: int, tile: Tile) -> tuple[li
     tw, th = tx1 - tx0, ty1 - ty0
     box = [(cx1 - tx0) / tw, (cy1 - ty0) / th, (cx2 - cx1) / tw, (cy2 - cy1) / th]
     return box, (cx2 - cx1) * (cy2 - cy1) / area
-
-
-def _clip_side(
-    points: list[Point], inside: Callable[[Point], bool], cross: Callable[[Point, Point], Point]
-) -> list[Point]:
-    """One step of Sutherland-Hodgman: a ring clipped by one side of the tile.
-
-    Args:
-        points: the ring.
-        inside: whether a point is on the kept side.
-        cross: where the segment between two points crosses the side.
-
-    Returns:
-        The clipped ring (possibly empty).
-    """
-    out: list[Point] = []
-    for i, current in enumerate(points):
-        previous = points[i - 1]
-        if inside(current):
-            if not inside(previous):
-                out.append(cross(previous, current))
-            out.append(current)
-        elif inside(previous):
-            out.append(cross(previous, current))
-    return out
-
-
-def _at_x(a: Point, b: Point, x: float) -> Point:
-    """Where the segment ``a``-``b`` crosses the vertical line at ``x``.
-
-    Args:
-        a: one end.
-        b: the other end (its ``x`` differs from ``a``'s).
-        x: the line.
-
-    Returns:
-        The crossing point.
-    """
-    return x, a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0])
-
-
-def _at_y(a: Point, b: Point, y: float) -> Point:
-    """Where the segment ``a``-``b`` crosses the horizontal line at ``y``.
-
-    Args:
-        a: one end.
-        b: the other end (its ``y`` differs from ``a``'s).
-        y: the line.
-
-    Returns:
-        The crossing point.
-    """
-    return a[0] + (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]), y
-
-
-def clip_ring(points: list[Point], tile: Tile) -> list[Point]:
-    """A polygon ring clipped to a tile (Sutherland-Hodgman; the tile is convex).
-
-    Args:
-        points: the ring, in photo pixels.
-        tile: ``(x0, y0, x1, y1)`` in photo pixels.
-
-    Returns:
-        The part of the ring inside the tile, in photo pixels (empty when none).
-    """
-    x0, y0, x1, y1 = tile
-    ring = list(points)
-    for inside, cross in (
-        (lambda p: p[0] >= x0, lambda a, b: _at_x(a, b, x0)),
-        (lambda p: p[0] <= x1, lambda a, b: _at_x(a, b, x1)),
-        (lambda p: p[1] >= y0, lambda a, b: _at_y(a, b, y0)),
-        (lambda p: p[1] <= y1, lambda a, b: _at_y(a, b, y1)),
-    ):
-        if not ring:
-            break
-        ring = _clip_side(ring, inside, cross)
-    return ring
 
 
 def ring_area(points: list[Point]) -> float:
