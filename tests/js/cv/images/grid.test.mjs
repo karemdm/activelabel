@@ -455,15 +455,13 @@ test('#624: a text search and a zero-shot class go to the server, and the sugges
 });
 
 test('#851: the lightbox goes on past the page in both ways, and the grid follows it when it closes', async () => {
-  const { imageGrid: pagedGrid } = await import('../../../../src/activelabel/web/static/js/cv/images/grid.js?pages');
-  const { openLightbox: open } = await import('../../../../src/activelabel/web/static/js/cv/images/lightbox.js?pages');
-  document.querySelectorAll('dialog.lightbox').forEach((old) => old.remove());   // the ones of the modules above
+  document.querySelectorAll('dialog.lightbox').forEach((old) => old.remove());   // the one of the tests above: the window makes itself again
   setMessages({ 'lightbox.position': '{n} of {total}', 'grid.range': '{from}–{to} of {total}', 'lightbox.prev': 'Previous', 'lightbox.next': 'Next' }, 'en');
   let grid;
   let box;
   const where = () => box.querySelector('.lb-position').textContent;
   const asked = await withImages(130, async () => {
-    grid = pagedGrid({ projectId: 7, query: () => ({ status: 'active', issue: 'dark' }), onOpen: (items, i, at) => open(7, items, i, at) });
+    grid = imageGrid({ projectId: 7, query: () => ({ status: 'active', issue: 'dark' }), onOpen: (items, i, at) => openLightbox(7, items, i, at) });
     document.body.appendChild(grid.node);
     await grid.reload();
     grid.node.querySelectorAll('.thumb-btn')[59].click();

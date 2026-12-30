@@ -1,0 +1,110 @@
+{
+  "python": {
+    "elsewhere": [
+      "fiftyone_bridge"
+    ],
+    "floors": {
+      "annotate": 84,
+      "curation": 90,
+      "annotations": 93,
+      "importing": 94,
+      "sync": 95,
+      "training": 95,
+      "images": 95,
+      "web": 95,
+      "i18n": 96,
+      "(root)": 96,
+      "datasets": 96,
+      "core": 96,
+      "exporting": 97,
+      "active_learning": 98,
+      "preannotate": 98,
+      "jobs": 98,
+      "workspace": 98,
+      "labels": 98
+    }
+  },
+  "js": {
+    "(root)": {
+      "lines": 76,
+      "branches": 66,
+      "functions": 27
+    },
+    "cv/annotations": {
+      "lines": 97,
+      "branches": 85,
+      "functions": 88
+    },
+    "cv/annotator": {
+      "lines": 99,
+      "branches": 92,
+      "functions": 93
+    },
+    "cv/common": {
+      "lines": 100,
+      "branches": 96,
+      "functions": 97
+    },
+    "cv/curation": {
+      "lines": 96,
+      "branches": 90,
+      "functions": 83
+    },
+    "cv/datasets": {
+      "lines": 97,
+      "branches": 86,
+      "functions": 91
+    },
+    "cv/explore": {
+      "lines": 95,
+      "branches": 88,
+      "functions": 79
+    },
+    "cv/images": {
+      "lines": 98,
+      "branches": 88,
+      "functions": 88
+    },
+    "cv/map": {
+      "lines": 97,
+      "branches": 90,
+      "functions": 86
+    },
+    "cv/models": {
+      "lines": 97,
+      "branches": 89,
+      "functions": 90
+    },
+    "cv/project": {
+      "lines": 96,
+      "branches": 90,
+      "functions": 89
+    },
+    "cv/training": {
+      "lines": 96,
+      "branches": 86,
+      "functions": 87
+    },
+    "integrations": {
+      "lines": 94,
+      "branches": 86,
+      "functions": 79
+    },
+    "pages": {
+      "lines": 95,
+      "branches": 84,
+      "functions": 75
+    },
+    "shell": {
+      "lines": 98,
+      "branches": 93,
+      "functions": 94
+    }
+  },
+  "fiftyone": {
+    "only": true,
+    "floors": {
+      "fiftyone_bridge": 80
+    }
+  }
+}

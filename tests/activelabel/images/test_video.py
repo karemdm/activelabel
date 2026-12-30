@@ -1,9 +1,21 @@
+import cv2
+import numpy as np
 import pytest
 from make_video import make_video
 
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import write_json
-from activelabel.images.video import VideoInfo, VideoStore, extract_frames, plan, probe, resolve_selection
+from activelabel.images import video as video_module
+from activelabel.images.video import (
+    VideoInfo,
+    VideoStore,
+    check_extraction,
+    extract_frames,
+    frame_jpeg,
+    plan,
+    probe,
+    resolve_selection,
+)
 
 
 def _info(frames=60, fps=30.0):
@@ -71,3 +83,89 @@ def test_frames_are_saved_on_a_path_with_accents(tmp_path):
     target.mkdir()
     frames = extract_frames(video, 0, 5, 2, target)
     assert [i for i, _ in frames] == [0, 2, 4] and all(p.stat().st_size > 0 for _, p in frames)
+
+
+def _stored(tmp_path, video_id="v1"):
+    """A store with one real video under ``video_id``; ``(store, info, upload copy)``."""
+    store = VideoStore(tmp_path / "p")
+    store.folder.mkdir(parents=True, exist_ok=True)
+    source = make_video(tmp_path / "a.mp4")
+    tmp = store.folder / "upload.tmp"
+    tmp.write_bytes(source.read_bytes())
+    info = store.add("a.mp4", ".mp4", tmp, video_id, source.stat().st_size)
+    return store, info, source
+
+
+def test_add_moves_the_upload_into_place_and_lists_it(tmp_path):
+    store, info, _ = _stored(tmp_path)
+    assert (info.id, info.name, info.frames, info.width, info.height) == ("v1", "a.mp4", 60, 64, 48)
+    assert store.file(info).is_file() and not (store.folder / "upload.tmp").exists()
+    assert [i.id for i in store.list()] == ["v1"]
+
+
+def test_the_same_content_again_returns_the_stored_video_and_drops_the_upload(tmp_path):
+    store, info, source = _stored(tmp_path)
+    again = store.folder / "again.tmp"
+    again.write_bytes(source.read_bytes())
+    assert store.add("b.mp4", ".mp4", again, "v1", 1) == info
+    assert not again.exists() and len(store.list()) == 1
+
+
+def test_an_upload_that_is_not_a_video_is_removed_and_not_listed(tmp_path):
+    store = VideoStore(tmp_path / "p")
+    store.folder.mkdir(parents=True)
+    tmp = store.folder / "upload.tmp"
+    tmp.write_bytes(b"not a video")
+    with pytest.raises(ValueError):
+        store.add("bad.mp4", ".mp4", tmp, "bad1", 11)
+    assert not (store.folder / "bad1.mp4").exists() and store.list() == []
+
+
+def test_delete_removes_the_file_and_the_record_and_an_unknown_id_changes_nothing(tmp_path):
+    store, info, _ = _stored(tmp_path)
+    store.delete("other")
+    assert len(store.list()) == 1
+    store.delete("v1")
+    assert store.list() == [] and not store.file(info).exists()
+
+
+def test_a_video_is_dropped_only_when_no_task_uses_it(tmp_path):
+    store, info, _ = _stored(tmp_path)
+    task = type("T", (), {"source": {"video": "v1"}})()
+    assert store.drop_if_unused("v1", [task]) is False and len(store.list()) == 1
+    assert store.drop_if_unused("v1", [type("T", (), {"source": None})()]) is True
+    assert store.list() == []
+
+
+def test_check_extraction_refuses_too_many_frames_and_too_little_disk(tmp_path, monkeypatch):
+    info = _info()
+    check_extraction(info, 10, tmp_path / "frames")
+    assert (tmp_path / "frames").is_dir()
+    with pytest.raises(CodedError) as many:
+        check_extraction(info, video_module.MAX_TASK_FRAMES + 1, tmp_path)
+    assert many.value.code == "video_too_many_frames"
+    monkeypatch.setattr(video_module.shutil, "disk_usage", lambda p: type("U", (), {"free": 1})())
+    with pytest.raises(CodedError) as disk:
+        check_extraction(info, 10, tmp_path)
+    assert disk.value.code == "video_not_enough_disk"
+
+
+def test_frame_jpeg_gives_a_jpeg_shrunk_to_the_width(tmp_path):
+    video = make_video(tmp_path / "a.mp4")
+    big = frame_jpeg(video, 5, width=1000)
+    small = frame_jpeg(video, 5, width=32)
+    assert big[:2] == small[:2] == b"\xff\xd8"
+    assert cv2.imdecode(np.frombuffer(small, np.uint8), cv2.IMREAD_COLOR).shape[:2] == (24, 32)
+    assert cv2.imdecode(np.frombuffer(big, np.uint8), cv2.IMREAD_COLOR).shape[:2] == (48, 64)
+
+
+def test_frame_jpeg_of_a_frame_that_does_not_exist_is_a_readable_error(tmp_path):
+    with pytest.raises(CodedError) as caught:
+        frame_jpeg(make_video(tmp_path / "a.mp4"), 500)
+    assert caught.value.code == "frame_unreadable"
+
+
+def test_frame_jpeg_that_cannot_be_encoded_is_a_readable_error(tmp_path, monkeypatch):
+    monkeypatch.setattr(video_module.cv2, "imencode", lambda *a: (False, None))
+    with pytest.raises(CodedError, match="encoded"):
+        frame_jpeg(make_video(tmp_path / "a.mp4"), 1)

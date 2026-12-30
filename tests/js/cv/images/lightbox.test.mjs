@@ -296,9 +296,7 @@ test('#2269: the classes of the image are not repeated when the annotations list
 });
 
 test('#1483: a project of a type the annotator labels gets "Open in annotator" in the lightbox, a link to the annotator on the image shown', async () => {
-  // a module of its own: a test above took the shared lightbox out of the page
-  const { openLightbox } = await import('../../../../src/activelabel/web/static/js/cv/images/lightbox.js?annotate');
-  document.querySelectorAll('dialog.lightbox').forEach((old) => old.remove());   // the one of the module above
+  document.querySelectorAll('dialog.lightbox').forEach((old) => old.remove());   // a test above took the lightbox out of the page: the window makes itself again
   setMessages({ 'lightbox.annotate': 'Open in annotator' }, 'en');
   const real = globalThis.fetch;
   globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ labels: [], classes: [], revision: 'r', tags: [] }) });
@@ -327,7 +325,6 @@ test('#1483: a project of a type the annotator labels gets "Open in annotator" i
 });
 
 test('#2016: the open window is drawn again when the language changes (its labels name the zoom, the numbers and the tags)', async () => {
-  const { openLightbox } = await import('../../../../src/activelabel/web/static/js/cv/images/lightbox.js?language');   // a module of its own
   document.querySelectorAll('dialog.lightbox').forEach((old) => old.remove());
   setMessages({ 'lightbox.position': '{n} of {total}', 'lightbox.zoom_fit': 'Fit' }, 'en');
   globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ labels: [], classes: [], revision: 'r', tags: [] }) });

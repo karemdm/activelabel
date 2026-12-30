@@ -4,10 +4,19 @@ from types import SimpleNamespace
 
 import pytest
 from raisers import Raises
+from sample_images import make_image
 
 from activelabel.annotate import session_flow as flow
 from activelabel.fiftyone_bridge import sessions
-from activelabel.labels.model import AnnotationSet, Label, annotations_lock, save_annotations
+from activelabel.images.ingest import ingest_folder
+from activelabel.images.manifest import Manifest
+from activelabel.labels.model import (
+    AnnotationSet,
+    Label,
+    annotations_lock,
+    load_annotations,
+    save_annotations,
+)
 from activelabel.sync.contract import Pulled
 from activelabel.workspace.projects import ProjectStore
 
@@ -92,6 +101,83 @@ def test_pull_then_apply_then_undo_then_discard(tmp_path):
     assert caught.value.code == "pull_first"
     result = flow.pull_session(folder, project, tool, None, None, sessions.get(folder, sid), sid)
     assert result["diff"]["images_changed"] == 1 and sessions.get(folder, sid)["status"] == sessions.PULLED
+
+
+def _real_image(tmp_path, folder):
+    """Ingest one image into the project; its id."""
+    make_image(tmp_path / "src" / "a.png", size=(40, 30), seed=1, fmt="PNG")
+    manifest = Manifest(folder)
+    ingest_folder(manifest, tmp_path / "src", tmp_path / "src")
+    return manifest.all()[0].id
+
+
+def _pulled(tmp_path, labels):
+    """A project with one real image and a session whose pull brought ``labels`` back."""
+    store, project, folder = _setup(tmp_path)
+    image = _real_image(tmp_path, folder)
+    save_annotations(folder, AnnotationSet(project.task, ["cat"], {}, {}))
+    kwargs = {"tool_name": "fiftyone", "scope": "all", "image_ids": [image], "task": None, "job": None}
+    sid = flow.send_session(folder, project, Tool(), None, None, **kwargs)["session"]["id"]
+    flow.pull_session(folder, project, Tool({image: labels}), None, None, sessions.get(folder, sid), sid)
+    return store, project, folder, image, sid
+
+
+def test_apply_writes_the_pulled_labels_and_tells_the_tool(tmp_path):
+    store, project, folder, image, sid = _pulled(tmp_path, [Label("cat")])
+    told = []
+    counts = flow.apply_pulled(store, lambda: Manifest(folder), project.id, sid, lambda s, a: told.append(a))
+    assert counts["backup"] and told == [True]
+    session = sessions.get(folder, sid)
+    assert session["status"] == sessions.APPLIED and session["applied_file"] == flow.file_hash(folder)
+    assert [x.label for x in load_annotations(folder).images[image]] == ["cat"]
+    with pytest.raises(flow.CodedError) as caught:  # a second click: nothing to apply any more
+        flow.apply_pulled(store, lambda: Manifest(folder), project.id, sid, lambda s, a: None)
+    assert caught.value.code == "pull_first"
+
+
+def test_apply_is_refused_when_the_annotations_changed_since_the_pull(tmp_path):
+    store, project, folder, image, sid = _pulled(tmp_path, [Label("cat")])
+    with annotations_lock(folder):
+        save_annotations(folder, AnnotationSet(project.task, ["cat"], {image: [Label("cat")]}, {}))
+    with pytest.raises(flow.SessionConflict) as caught:
+        flow.apply_pulled(store, lambda: Manifest(folder), project.id, sid, lambda s, a: None)
+    assert caught.value.code == "annotations_changed" and caught.value.params == {"count": 1}
+    assert sessions.get(folder, sid)["status"] == sessions.PULLED
+
+
+def test_apply_then_undo_brings_the_annotations_and_the_session_back(tmp_path):
+    store, project, folder, image, sid = _pulled(tmp_path, [Label("cat")])
+    flow.apply_pulled(store, lambda: Manifest(folder), project.id, sid, lambda s, a: None)
+    undone = flow.undo_apply(store, project.id, sid)
+    assert undone["session"]["status"] == sessions.PULLED and undone["restored"]["backup"]
+    assert load_annotations(folder).images.get(image, []) == []
+    assert sessions.get(folder, sid)["applied"] is None
+    with pytest.raises(flow.SessionConflict) as caught:  # nothing left to undo
+        flow.undo_apply(store, project.id, sid)
+    assert caught.value.code == "undo_not_applied"
+    told = []
+    flow.discard_session(folder, sid, lambda s, a: told.append(a))  # a pulled session can be discarded
+    assert told == [False] and sessions.get(folder, sid)["status"] == sessions.DISCARDED
+
+
+def test_undo_of_the_first_apply_of_a_project_without_annotations_removes_the_file(tmp_path):
+    store, project, folder, image, sid = _pulled(tmp_path, [Label("cat")])
+    flow.apply_pulled(store, lambda: Manifest(folder), project.id, sid, lambda s, a: None)
+    sessions.update(folder, sid, applied={"backup": ""})  # no safety copy: there was no file before
+    undone = flow.undo_apply(store, project.id, sid)
+    assert undone["restored"]["restored"] == "" and not (folder / "annotations.json").exists()
+
+
+def test_undo_is_refused_when_the_annotations_changed_after_the_apply(tmp_path):
+    store, project, folder, image, sid = _pulled(tmp_path, [Label("cat")])
+    flow.apply_pulled(store, lambda: Manifest(folder), project.id, sid, lambda s, a: None)
+    with annotations_lock(folder):
+        save_annotations(
+            folder, AnnotationSet(project.task, ["cat"], {image: [Label("cat"), Label("cat")]}, {})
+        )
+    with pytest.raises(flow.SessionConflict) as caught:
+        flow.undo_apply(store, project.id, sid)
+    assert caught.value.code == "undo_changed_since"
 
 
 def test_discard_is_refused_after_an_apply_and_tells_the_tool(tmp_path):

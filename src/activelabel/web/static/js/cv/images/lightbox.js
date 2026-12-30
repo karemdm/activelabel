@@ -111,7 +111,7 @@ export function openLightbox(projectId, pageItems, index, { edit = null, similar
     reading: null, // the request for the labels of the image shown: one per image opened
     zoom: null, // the zoom of the image shown: the buttons and the keys use it
   };
-  if (!lightbox) {
+  if (!lightbox || !lightbox.isConnected) {   // made again when something took it out of the page
     lightbox = el('dialog', { class: 'lightbox', 'aria-label': t('lightbox.title') });
     document.body.appendChild(lightbox);
     lightbox.addEventListener('click', (e) => { if (e.target === lightbox) lightbox.close(); });

@@ -93,6 +93,9 @@ jobs:
       - name: Unit tests (coverage must stay at or above 80%, see [tool.coverage] in pyproject.toml)
         if: matrix.os == 'ubuntu-24.04' || github.event_name != 'pull_request'
         run: python -m pytest -q -n auto --dist loadfile -m "not integration" --cov --cov-report=term-missing --cov-report=xml
+      - name: "Coverage floor of each package (tests/package/coverage_floors.json, a floor only goes up)"
+        if: matrix.os == 'ubuntu-24.04' || github.event_name != 'pull_request'
+        run: python tests/package/check_coverage_floors.py python coverage.xml
       - name: Platform tests (pull request on Windows)
         if: matrix.os == 'windows-latest' && github.event_name == 'pull_request'
         run: >-
@@ -151,8 +154,11 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev]" -c requirements-constraints.txt
       - name: Tests that use FiftyOne
-        # the bridge is tested only here, so its coverage is measured and has a floor of its own (#2726)
-        run: python -m pytest -q -m integration --cov=activelabel.fiftyone_bridge --cov-report=term-missing --cov-report=xml --cov-fail-under=80
+        # the bridge is tested only here, so its coverage is measured and has a floor of its own (#2726); the other
+        # modules that need FiftyOne (annotate, curation) are listed in the report, which the checks job cannot measure (#3784)
+        run: python -m pytest -q -m integration --cov=activelabel --cov-report=term-missing:skip-covered --cov-report=xml --cov-fail-under=0
+      - name: Coverage floor of the FiftyOne bridge
+        run: python tests/package/check_coverage_floors.py fiftyone coverage.xml
 
   package:
     # the checks above run on an editable install, which reads the source tree: only the built package
@@ -285,7 +291,8 @@ jobs:
           fi
           echo "$files"
           set -o pipefail
-          python -m pytest -q -rs -m "not integration" $files | tee "$RUNNER_TEMP/pytest.log"
+          # the workers are omitted from the coverage of the other jobs (pyproject.toml): measured here, in the report only
+          python -m pytest -q -rs -m "not integration" --cov=activelabel.training.workers --cov-config=tests/package/coverage_workers.rc --cov-report=term-missing:skip-covered $files | tee "$RUNNER_TEMP/pytest.log"
           if grep -E "SKIPPED.*(could not import|not installed|torch|timm|sklearn|scikit|ultralytics|transformers|onnx|segmentation.models|smp)" "$RUNNER_TEMP/pytest.log"; then
             echo "a training test was skipped for a missing package" >&2
             exit 1
@@ -338,6 +345,8 @@ jobs:
         run: npm run typecheck
       - name: Unit tests with coverage of the interface scripts (node:test + jsdom; floors in package.json)
         run: npm run test:js:coverage
+      - name: "Coverage floor of each folder of the scripts (tests/package/coverage_floors.json, a floor only goes up)"
+        run: python tests/package/check_coverage_floors.py js lcov.info
       - name: Smoke tests (Playwright on the runner's Google Chrome, real server on port 8107)
         env:
           PW_CHANNEL: chrome  # preinstalled on GitHub's Ubuntu runners: no browser download (that step hung)
