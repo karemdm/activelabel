@@ -44,8 +44,8 @@ GitHub, sem git e sem conta.
 ```bash
 python -m venv .venv
 # Windows: .venv\Scripts\activate    Linux/macOS: source .venv/bin/activate
-python -m pip install https://github.com/karemdm/activelabel/releases/download/v0.8.1/activelabel-0.8.1-py3-none-any.whl
-python -m pip install "activelabel[fiftyone] @ https://github.com/karemdm/activelabel/releases/download/v0.8.1/activelabel-0.8.1-py3-none-any.whl"  # no lugar da linha acima: o núcleo mais o FiftyOne
+python -m pip install https://github.com/karemdm/activelabel/releases/download/v0.8.2/activelabel-0.8.2-py3-none-any.whl
+python -m pip install "activelabel[fiftyone] @ https://github.com/karemdm/activelabel/releases/download/v0.8.2/activelabel-0.8.2-py3-none-any.whl"  # no lugar da linha acima: o núcleo mais o FiftyOne
 activelabel serve --open
 ```
 
