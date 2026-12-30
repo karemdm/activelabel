@@ -48,7 +48,7 @@ for (const { lang, locale, other } of LANGS) {
       await expect(page.locator(`${GALLERY} .grid-info`)).toHaveText(tr(lang, 'grid.range', { from: 1, to: 2, total: 2 }));
       await expect(page).toHaveURL(/task=\d+&job=2/);
 
-      // the language switch keeps the project (the job is lost: #1917, see known_issues.spec.js)
+      // the language switch keeps the project (the job is lost: #1917)
       await page.locator(`.lang-switch a[data-lang="${other}"]`).click();
       await expect(page.locator('html')).toHaveAttribute('lang', other);
       await expect(page.locator('#crumbs')).toContainText('Tasks');

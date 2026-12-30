@@ -59,13 +59,30 @@ def test_stop_if_orphan_ends_only_a_worker_whose_server_is_gone(monkeypatch):
     assert ended == [parent_watch.EXIT_CODE]
 
 
+def _returns(wait, *args, timeout=10):
+    """Whether ``wait(*args)`` comes back within ``timeout`` seconds (an endless loop fails here)."""
+    runner = threading.Thread(target=wait, args=args, daemon=True)
+    runner.start()
+    runner.join(timeout)
+    return not runner.is_alive()
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="wait_windows uses the Windows API")
 def test_wait_windows_returns_for_an_ended_process():
-    parent_watch.wait_windows(_ended_pid())
+    assert _returns(parent_watch.wait_windows, _ended_pid())
 
 
 def test_wait_posix_returns_when_the_process_ended():
-    parent_watch.wait_posix(_ended_pid(), poll=0.01)
+    assert _returns(parent_watch.wait_posix, _ended_pid(), 0.01)
+
+
+def test_wait_posix_goes_on_while_the_process_runs():
+    server = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    try:
+        assert not _returns(parent_watch.wait_posix, server.pid, 0.01, timeout=0.3)
+    finally:
+        server.kill()
+        server.wait()
 
 
 def test_a_worker_process_stops_when_its_server_ends(tmp_path):

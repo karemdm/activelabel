@@ -4,9 +4,11 @@ import os
 import stat
 import subprocess
 import sys
+import time
 from functools import partial
 from pathlib import Path
 
+import psutil
 import pytest
 
 from activelabel.training.environment import shell
@@ -56,6 +58,37 @@ def _cancel_on_second_call(calls):
     calls.append(1)
     if len(calls) == 2:
         raise Cancelled
+
+
+#: A process that starts one of its own (as pip starts its builds) and says its id.
+GRANDCHILD = (
+    "import subprocess, sys, time\n"
+    "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+    "print(child.pid, flush=True)\n"
+    "time.sleep(60)\n"
+)
+
+
+def test_kill_tree_stops_the_process_and_the_one_it_started():
+    parent = subprocess.Popen([sys.executable, "-c", GRANDCHILD], stdout=subprocess.PIPE, text=True)
+    try:
+        child_pid = int((parent.stdout.readline() or "0").strip())
+        assert psutil.pid_exists(child_pid)
+        shell.kill_tree(parent)
+        assert parent.poll() is not None
+        deadline = time.monotonic() + 10
+        while psutil.pid_exists(child_pid) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert not psutil.pid_exists(child_pid) or psutil.Process(child_pid).status() == psutil.STATUS_ZOMBIE
+    finally:
+        parent.kill()
+        parent.stdout.close()
+
+
+def test_kill_tree_ignores_a_process_that_is_gone():
+    process = subprocess.Popen([sys.executable, "-c", "pass"])
+    process.wait()
+    shell.kill_tree(process)
 
 
 def test_cancel_kills_process_tree(tmp_path, monkeypatch):
