@@ -28,11 +28,16 @@ import { can } from '../../shell/capabilities.js';
 /** The image-text model the text search offers to compute the map with when the map cannot read text (#1741). */
 const TEXT_MODEL = 'clip_vit_b32';
 
+/** The images of a selection drawn on the map the grid shows at once: the list of images takes this many ids. */
+export const PICKED_MAX = 500;
+
 /**
  * The query of the grid for what the map part shows: the neighbors of an image, the border of a pair of classes or a
- * group of similar images first, then a text search, then a cluster or a drawn group; always within the task.
+ * group of similar images first, then a text search, then the images selected on the map (#3975: one selection, the
+ * map's is the grid's), then a cluster or a drawn group; always within the task.
  * @param {{similar: {id?: string, pair?: {a: string, b: string, border: string[]}, group?: string[]}|null, textFilter: object|null,
- *   scope: string, task: number|null}} o What the map part shows now.
+ *   scope: string, task: number|null, picked?: string[]}} o What the map part shows now (`picked`: the images selected
+ *   on the map with the Box, the Lasso or a round, outside a cluster).
  * @returns {object|null} The query of the grid (see grid.js), or null when the map part shows nothing of its own.
  */
 export function exploreQuery(o) {
@@ -40,6 +45,7 @@ export function exploreQuery(o) {
   const emptyText = t('cur.no_match');
   if (o.similar) return { status: 'active', ...within, ...(o.similar.pair ? { ids: o.similar.pair.border } : o.similar.group ? { ids: o.similar.group } : { similar: o.similar.id }), emptyText };
   if (o.textFilter) return { ...o.textFilter, ...within, emptyText };
+  if (o.scope === ALL && o.picked && o.picked.length) return { status: 'active', ...within, ids: o.picked.slice(0, PICKED_MAX), emptyText };
   if (o.scope !== ALL) return { status: 'active', ...within, emptyText };
   return null;
 }
@@ -51,7 +57,7 @@ export function exploreQuery(o) {
  * @property {() => number|null} task The task the screen is limited to (null: every image).
  * @property {() => string} taskName The name of that task ('' for every task).
  * @property {() => void} source The map part changed what the grid shows (a cluster, a search, similar images).
- * @property {(n: number) => void} mapPicked How many images are picked on the map now.
+ * @property {(n: number) => void} mapPicked How many images are selected on the map now.
  * @property {(id: string, n: number|null) => void} count The count of a tile of the map part (`similar`).
  * @property {() => Promise<void>} after The images changed (excluded, tagged): the screen reads them again.
  * @property {(scope: string, name: string, task: number|null) => void} checkLabels Opens the label check on a scope.
@@ -87,6 +93,7 @@ export function exploreQuery(o) {
  * @property {boolean} mapDone Whether the map was read.
  * @property {string} [mapMade] The map and its version at the last reading (undefined before the first).
  * @property {(() => void)[]} listeners What to tell when the map changes.
+ * @property {string[]} picked The images selected on the map: the one selection of the screen (#3975).
  * @property {HTMLElement} similarBox The line that says which image the neighbors are of.
  * @property {HTMLElement} filterLine The lines above the grid: the neighbors and the search.
  * @property {ReturnType<typeof scopeActions>} scopeActions The actions of a scope.
@@ -123,6 +130,7 @@ export function explorePanel(page, host) {
     mapPromise: null,
     mapDone: false,
     listeners: [],
+    picked: [], // the images selected on the map, the one selection of the screen (#3975)
     similarBox: el('div', { class: 'similar-line', hidden: true, 'aria-live': 'polite' }),
   };
   const state = /** @type {ExploreState} */ (init);
@@ -174,7 +182,7 @@ function buildMapBlock(state) {
     scope: () => state.scope,
     onScope: (scope) => setScope(state, scope),
     onSelection: (ids) => showGallery(state, ids, t('sel.gallery_title'), {}),
-    onMapSelection: (n) => state.host.mapPicked(n),
+    onMapSelection: (n, ids) => takePicks(state, ids || []),
     onView: (scope) => openGallery(state, scope),
     onAnnotate: (ids) => annotateSelection(state, ids),
     onOpen: (image) => openLightbox(state.projectId, [image], 0),
@@ -201,7 +209,9 @@ function buildPanel(state) {
     mounted: false,
     mount: () => Promise.allSettled([loadMap(state), state.uniq.load(), state.videoClips.load(), state.txt.load(), loadPairs(state), reloadBand(state)]),
     refresh: () => { loadMap(state, true); state.uniq.load(); state.videoClips.load(); state.txt.load(); loadPairs(state); reloadBand(state); },
-    query: () => exploreQuery({ similar: state.similar, textFilter: state.textFilter, scope: state.scope, task: state.task }),
+    query: () => exploreQuery({ similar: state.similar, textFilter: state.textFilter, scope: state.scope, task: state.task, picked: state.picked }),
+    picked: () => (state.similar || state.textFilter ? [] : state.picked.slice()),   // the selection the grid shows, if it shows it
+    dropPicks: () => { if (state.scope === ALL && state.picked.length) state.sim.clearSelection(); },
     uniqQuery: () => state.uniq.query(),
     clearSource: () => clearSource(state),
     sourceText: () => scopeLabel(state.host.taskName(), state.scope, state.mapInfo, gridFilterText(state)),
@@ -230,22 +240,37 @@ function buildPanel(state) {
  */
 function gridFilterText(state) {
   if (state.similar && state.similar.pair) return t('cpair.border_scope', { a: state.similar.pair.a, b: state.similar.pair.b });
+  if (!state.similar && !state.textFilter && state.scope === ALL && state.picked.length) return t('sel.name');
   return state.similar ? '' : filterText(state.textFilter);
 }
 
 /**
+ * The selection of the map changed (a cluster, the Box, the Lasso, a round): it is the selection of the screen, so a
+ * selection drawn outside a cluster fills the grid (#3975), and the actions of the grid count it.
+ * @param {ExploreState} state The part.
+ * @param {string[]} ids The images selected on the map (none: the selection was cleared).
+ */
+function takePicks(state, ids) {
+  const had = state.picked.length > 0;
+  state.picked = ids;
+  state.host.mapPicked(ids.length);
+  if (state.scope === ALL && (had || ids.length)) state.host.source();   // a cluster sends its scope itself
+}
+
+/**
  * A check of Curation took the grid: the cluster, the search and the similar images are let go, so the grid shows one
- * thing (#3973); the picks on the map stay.
+ * thing (#3973), and the selection of the map with them (one selection, #3975).
  * @param {ExploreState} state The part.
  * @returns {boolean} Whether the part showed something of its own.
  */
 function clearSource(state) {
-  const had = state.scope !== ALL || !!state.similar || !!state.textFilter;
+  const had = state.scope !== ALL || !!state.similar || !!state.textFilter || state.picked.length > 0;
   state.similar = null;
   state.textFilter = null;
   state.txt.clear();
   drawSimilar(state);
-  if (state.scope !== ALL) { state.scope = ALL; exploreScopeToUrl(ALL); drawScopes(state); }
+  if (state.picked.length && state.scope === ALL) { state.picked = []; state.sim.clearSelection(); }   // one selection: the check replaces it (#3975)
+  if (state.scope !== ALL) { state.scope = ALL; exploreScopeToUrl(ALL); drawScopes(state); state.sim.refresh(); }
   return had;
 }
 

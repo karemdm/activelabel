@@ -23,7 +23,7 @@ import { analyzed, excludedCount, flaggedCount } from './curation_summary.js';
 import { ANY, curationFromSearch, curationToUrl } from './curation_address.js';
 import { scopeBar, withTask } from './curation_scope.js';
 import { tagFilter } from './curation_tag.js';
-import { exclude, excludeSuggested, keep, openFiftyOne, pullExclusions, remove, restore, unkeep } from './curation_actions.js';
+import { actionIds, exclude, excludeSuggested, keep, openFiftyOne, pullExclusions, remove, restore, unkeep } from './curation_actions.js';
 import { api } from '../../shell/api.js';
 import { confirmDialog, once } from '../../shell/dialogs.js';
 import { add, el, fill, icon, redraw } from '../../shell/dom.js';
@@ -190,7 +190,7 @@ function buildMap(state) {
     task: () => state.task,
     taskName: () => state.scope.name(),
     source: () => takeSource(state),
-    mapPicked: (n) => { state.mapPicked = n; state.selLine.map(n); },
+    mapPicked: (n) => { state.mapPicked = n; state.selLine.map(n); if (state.panel.mounted) drawToolbar(state); },   // the actions count it (#3975)
     count: (id, n) => { state.partCounts[id] = n; if (state.panel.mounted) drawChips(state); },
     after: () => after(state),
     checkLabels: (scope, name, task) => { choose(state, LABELS); state.labelCheck.checkScope(scope, name, task); state.labelCheck.node.scrollIntoView({ block: 'start' }); },
@@ -347,6 +347,7 @@ function gridQuery(state) {
  */
 function takeSource(state) {
   if (!state.grid) return;   // the map part reports its first map while the step is built
+  if (state.grid.selected.size) state.grid.setSelected([]);   // the ticks of the grid before belong to other images
   if (state.explore.query()) {
     if (!PANEL_TILES.includes(state.issue)) { state.issue = ''; state.lowOn = false; }
     state.firstLoad = false;
@@ -700,7 +701,7 @@ function onMapButton(state) {
 }
 /** @param {CurationState} state The step. */
 function drawToolbar(state) {
-  const n = state.grid.selected.size;
+  const n = actionIds(state).length;   // the images ticked, else the selection of the map (#3975)
   if (state.lastSelected !== n > 0) { state.lastSelected = n > 0; drawActions(state); }   // the primary moves to the selection and back
   const buttons = [];
   /* the actions on a selection are always there, disabled until something is selected (and primary only then: one

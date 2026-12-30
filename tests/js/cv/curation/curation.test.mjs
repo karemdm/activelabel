@@ -836,3 +836,41 @@ test('#3973: the map and the tiles share the one grid of the step: a cluster, a 
     panel.node.remove();
   }
 });
+
+test('#3975: one selection: the images selected on the map fill the grid and the actions count them; a tile lets them go', async () => {
+  window.HTMLElement.prototype.scrollIntoView = function scrollIntoView() {};
+  setMessages({ 'cur.exclude': 'Exclude', 'cur.select_first': 'Select images first' }, 'en');
+  const ctx = { tab: 'curation', project: { id: 6, counts: { active: 3 } }, jobs: [], panels: {}, watchers: [], subtabs: {} };
+  const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, showTab: () => {} });
+  document.body.appendChild(panel.node);
+  const map = { status: 'done', method: 'tsne', groups: [{ group: 0, size: 2, typical: 'a' }], points_count: 3, points_version: 'v1', points: { ids: ['a', 'b', 'c'], xy: [[0, 0], [0, 1], [1, 1]], group: [0, 0, -1] } };
+  const grid = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const path = url.split('?')[0];
+    if (path === '/api/projects/6/images') grid.push(new URL(url, 'http://localhost').searchParams);
+    const body = path === '/api/projects/6/images' ? { total: 2, items: [] } : path === '/api/projects/6/curation/similarity' ? map
+      : path === '/api/projects/6/curation' ? { totals: { measured: 3, active: 3 }, issues: { blurry: 2 }, flagged: 2, thresholds: {} } : {};
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  try {
+    await panel.mount();
+    panel.mounted = true;   // as the stepper marks it
+    await settle();
+    const exclude = () => panel.node.querySelector('[data-act="exclude"]');
+    assert.equal(exclude().getAttribute('aria-disabled'), 'true', 'nothing selected yet');
+    await panel.showPicks(['a', 'b', 'z']);
+    await settle();
+    assert.equal(grid.at(-1).get('ids'), 'a,b', 'the grid shows the selection of the map (the image it lacks is left out)');
+    assert.equal(exclude().getAttribute('aria-disabled'), null, 'the actions take the selection of the map');
+    assert.match(panel.node.querySelector('.sel-line').textContent, /sel\.on_map_other/, 'the line says the map holds the selection');
+    panel.node.querySelector('.issue-chips [data-issue="blurry"]').click();
+    await settle();
+    assert.equal(grid.at(-1).get('issue'), 'blurry');
+    assert.equal(grid.at(-1).get('ids'), null, 'a tile replaces the selection');
+    assert.equal(exclude().getAttribute('aria-disabled'), 'true', 'and nothing is selected any more');
+  } finally {
+    globalThis.fetch = real;
+    panel.node.remove();
+  }
+});

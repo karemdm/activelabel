@@ -48,12 +48,12 @@ test('a selection keeps its source until the next one is picked on the grid', ()
   assert.equal(line.node.getAttribute('role'), 'status');
 });
 
-test('#1739: the images picked on the map with the Box or the Lasso are named on the line', () => {
+test('#1739, #3975: the images picked on the map with the Box or the Lasso are named on the line until some are ticked on the grid', () => {
   const line = selectionLine({ scope: () => 'every image' });
   line.map(20);
   assert.equal(line.node.textContent, 'Scope: every image. Selected on the map: 20 images.');
   line.selected(2);
-  assert.equal(line.node.textContent, 'Scope: every image. Selection: 2 images picked on the grid. Selected on the map: 20 images.');
+  assert.equal(line.node.textContent, 'Scope: every image. Selection: 2 images picked on the grid.');
   line.selected(0);
   line.map(0);
   assert.equal(line.node.textContent, 'Scope: every image. Nothing selected.');

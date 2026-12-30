@@ -14,7 +14,7 @@ const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
 if (!proto.close) proto.close = function close() { this.removeAttribute('open'); };
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { explorePanel, exploreQuery } = await import('../../../../src/activelabel/web/static/js/cv/explore/explore.js');
+const { PICKED_MAX, explorePanel, exploreQuery } = await import('../../../../src/activelabel/web/static/js/cv/explore/explore.js');
 
 const BODIES = {
   '/api/projects/6/curation': { totals: { measured: 0 }, thresholds: {} },
@@ -75,6 +75,9 @@ test('#3973: the map part has no grid of its own; it gives the grid a query only
   assert.deepEqual(exploreQuery({ ...base, similar: { group: ['c', 'd'] } }).ids, ['c', 'd'], 'a group of similar images (#1738)');
   assert.equal(exploreQuery({ ...base, textFilter: { textQuery: 'cat' } }).textQuery, 'cat');
   assert.equal(exploreQuery({ ...base, textFilter: { textQuery: 'cat' } }).sort, undefined, 'a search keeps its own order');
+  assert.deepEqual(exploreQuery({ ...base, picked: ['e', 'f'] }).ids, ['e', 'f'], 'the selection of the map is the grid\'s (#3975)');
+  assert.equal(exploreQuery({ ...base, picked: Array.from({ length: PICKED_MAX + 5 }, (_, i) => `p${i}`) }).ids.length, PICKED_MAX);
+  assert.equal(exploreQuery({ ...base, scope: 'cluster:0', picked: ['e'] }).ids, undefined, 'a cluster is its own query');
   const { host } = fakeHost();
   const part = explorePanel(pageOf({ project: { id: 6, counts: {} }, jobs: [], panels: {}, watchers: [] }), host);
   assert.equal(part.node.id, 'cur-map');
