@@ -169,7 +169,7 @@ function draw(block) {
       ...(task && task.video ? videoFields(block, task, active) : [])),
     task && task.video ? el('p', { class: 'hint', id: 'bm-video-hint' }, t('bm.video_hint')) : null,
     el('div', { class: 'pre-actions' }, go,
-      active ? el('button', { type: 'button', class: 'btn small danger-outline', onclick: () => cancel(block) }, t('jobs.stop')) : null,
+      active ? el('button', { type: 'button', class: 'btn small danger-outline', onclick: () => cancel(block) }, t('queue.cancel')) : null,
       !boxes && !active ? el('p', { class: 'hint', id: 'bm-none' }, t('bm.none')) : null),
     status ? el('p', { class: active ? 'muted' : 'hint', role: 'status' }, status) : null,
     block.live);

@@ -39,7 +39,7 @@ setMessages({
   'queue.waiting': 'Waiting', 'queue.position': 'Waiting · #{n}',
   'md.installing': 'Installing {pkg}',
   'tr.packages_note': 'Needs: {list}.',
-  'jobs.stop': 'Stop',
+  'queue.cancel': 'Stop',
   'bm.video_hint': 'Video: key frames.',
   'bm.first_frame': 'First frame',
   'bm.frames': 'Frames (limit)',

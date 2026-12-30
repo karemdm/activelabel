@@ -349,7 +349,7 @@ async function cancel(page, button) {
   } catch (err) {
     toastError(err);
     button.disabled = false;
-    button.textContent = t('jobs.stop');
+    button.textContent = t('queue.cancel');
   }
 }
 /** @param {ImportPage} page */
@@ -377,7 +377,7 @@ function drawFailed(page, message) {
 function drawJob(page, job) {
   const name = page.state.job ? page.state.job.name : '';
   if (isActiveJob(job)) {
-    const cancelBtn = el('button', { type: 'button', class: 'btn danger-outline' }, t('jobs.stop'));
+    const cancelBtn = el('button', { type: 'button', class: 'btn danger-outline' }, t('queue.cancel'));
     cancelBtn.addEventListener('click', () => cancel(page, cancelBtn));
     fill(page.jobBox,
       el('h2', null, t('import.progress_title', { name })),

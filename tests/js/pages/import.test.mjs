@@ -247,7 +247,7 @@ test('a login CVAT refuses is said as it is, not as "not set up yet"', async () 
 
 /** Opens the page with one CVAT project, imports it and gets `job` as the answer of the start; `after` runs on the page. */
 async function importing(job, after, cancelAnswer = { ok: true, status: 200, text: async () => '{}' }) {
-  setMessages({ 'jobs.stop': 'Stop', 'import.back': 'Back to the list', 'import.cancelling': 'Stopping…', 'import.cancelled': 'Import stopped.', 'import.failed_title': 'Import failed' }, 'en');
+  setMessages({ 'queue.cancel': 'Stop', 'import.back': 'Back to the list', 'import.cancelling': 'Stopping…', 'import.cancelled': 'Import stopped.', 'import.failed_title': 'Import failed' }, 'en');
   const root = document.createElement('div');
   root.id = 'import-root';
   document.body.appendChild(root);

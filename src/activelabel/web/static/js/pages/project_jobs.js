@@ -180,7 +180,7 @@ function jobRow(fm, job) {
       el('strong', null, kindText(fm, job.kind, job)),
       statusBadge(job.status, statusText(job.status)),
       el('span', { class: 'muted small' }, fmtDateTime(job.finished || job.started || job.created)),
-      active && !RUN_KINDS.has(job.kind) ? el('button', { type: 'button', class: 'btn small', onclick: () => cancelJob(fm, job) }, t('jobs.stop')) : null,
+      active && !RUN_KINDS.has(job.kind) ? el('button', { type: 'button', class: 'btn small', onclick: () => cancelJob(fm, job) }, t('queue.cancel')) : null,
       !active && job.status === 'done' && step === 'fiftyone' && url
         ? externalLink(url, { class: 'btn small' }, t('jobs.open'))
         : null,
@@ -271,7 +271,7 @@ function renderJobs(fm) {
       el('span', { class: 'muted jobs-summary' }, summary),
       finished.length > 1 ? el('button', { type: 'button', class: 'btn small', onclick: () => openHistory(fm) }, t('jobs.history', { n: num(finished.length) })) : null,
       el('button', { type: 'button', class: 'icon-btn', 'data-jobs': 'min', 'aria-expanded': 'true', 'aria-label': t('jobs.minimize'), title: t('jobs.minimize'), onclick: () => toggle(true) }, icon('chevron', 16)),
-      el('button', { type: 'button', class: 'icon-btn', 'data-jobs': 'close', 'aria-label': t('jobs.close'), title: t('jobs.close'), onclick: close }, icon('close', 16)));
+      running.length ? null : el('button', { type: 'button', class: 'icon-btn', 'data-jobs': 'close', 'aria-label': t('jobs.close'), title: t('jobs.close'), onclick: close }, icon('close', 16)));   // with a job running Minimize is the one way to put the bar away (#3955)
     fill(fm.jobsBox, head, el('ul', { class: 'jobs' }, ...shown.map((job) => jobRow(fm, job))));
   }
   if (fm.jobsFocus) { const b = fm.jobsBox.querySelector(`[data-jobs="${fm.jobsFocus}"]`); if (b) b.focus(); fm.jobsFocus = null; }

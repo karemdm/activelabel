@@ -384,7 +384,7 @@ test('#1810: while a run goes the tab asks only for the runs, and everything aga
 });
 
 test('#1809: a run that advances changes its line only, and the scope is not changed by itself when a run empties it', async () => {
-  setMessages({ 'pre.progress_of': 'Progress of pre-annotation {n}', 'pre.running': 'Pre-annotating {done} of {total}', 'jobs.stop': 'Stop', 'pre.start_none': 'No images in this scope', 'pre.scope_unreviewed_short': 'Unreviewed' }, 'en');
+  setMessages({ 'pre.progress_of': 'Progress of pre-annotation {n}', 'pre.running': 'Pre-annotating {done} of {total}', 'queue.cancel': 'Stop', 'pre.start_none': 'No images in this scope', 'pre.scope_unreviewed_short': 'Unreviewed' }, 'en');
   const model = { number: 1, supported: true, current: true, label: 'Faster R-CNN', task_kind: 'detection', options: [], classes: [{ name: 'cat', in_project: true }] };
   let task = { id: 1, name: 'T1', unlabeled: 3, unreviewed: 0 };
   let runs = [{ number: 1, status: 'running', model: 1, task: 1, scope: 'unlabeled', done: 1, total: 3 }];
@@ -966,7 +966,7 @@ test('a failed run says why in the language of the page when the failure has a c
 });
 
 test('the first run of a public model says it downloads the weights, then counts the images', async () => {
-  setMessages({ 'pre.running': 'Pre-annotating {done} of {total}', 'pre.downloading_weights': 'Downloading the weights of the model (first run only)…', 'jobs.stop': 'Stop' }, 'en');
+  setMessages({ 'pre.running': 'Pre-annotating {done} of {total}', 'pre.downloading_weights': 'Downloading the weights of the model (first run only)…', 'queue.cancel': 'Stop' }, 'en');
   const model = { number: 1, supported: true, current: true, label: 'OWL-ViT', task_kind: 'detection', options: [], classes: [{ name: 'cat', in_project: true }] };
   let runs = [{ number: 1, status: 'running', model: 1, task: 1, scope: 'unlabeled', done: 0, total: 3, message: 'weights_download' }];
   const real = globalThis.fetch;
@@ -989,7 +989,7 @@ test('the first run of a public model says it downloads the weights, then counts
 });
 
 test('#3570: before the first image a run says it prepares the environment, then loads the model, not "0 of 3"', async () => {
-  setMessages({ 'pre.running': 'Pre-annotating {done} of {total}', 'pre.preparing_environment': 'Preparing the environment', 'pre.loading_model': 'Loading the model', 'jobs.stop': 'Stop' }, 'en');
+  setMessages({ 'pre.running': 'Pre-annotating {done} of {total}', 'pre.preparing_environment': 'Preparing the environment', 'pre.loading_model': 'Loading the model', 'queue.cancel': 'Stop' }, 'en');
   const model = { number: 1, supported: true, current: true, label: 'ResNet 18', task_kind: 'classification', options: [], classes: [] };
   let runs = [{ number: 1, status: 'running', phase: 'environment', model: 1, task: 1, scope: 'unlabeled', done: 0, total: 3, message: '' }];
   const real = globalThis.fetch;
@@ -1051,7 +1051,7 @@ test('#3560: a run that is not stopped, or has no image left, has no Resume', as
 });
 
 test('#3435: a running run has Pause, which calls the pause route; a paused run says Paused and what it kept', async () => {
-  setMessages({ 'pre.running': 'Pre-annotating {done} of {total}', 'jobs.stop': 'Stop', 'tr.pause': 'Pause', 'tr.st_paused': 'Paused', 'pre.result_paused': 'Paused — kept {images} and {objects}', 'pre.kept_images_one': '{n} image', 'pre.kept_images_other': '{n} images', 'pre.kept_labels_one': '{n} label', 'pre.kept_labels_other': '{n} labels' }, 'en');
+  setMessages({ 'pre.running': 'Pre-annotating {done} of {total}', 'queue.cancel': 'Stop', 'tr.pause': 'Pause', 'tr.st_paused': 'Paused', 'pre.result_paused': 'Paused — kept {images} and {objects}', 'pre.kept_images_one': '{n} image', 'pre.kept_images_other': '{n} images', 'pre.kept_labels_one': '{n} label', 'pre.kept_labels_other': '{n} labels' }, 'en');
   const base = { model: 1, task: 1, scope: 'unlabeled', options: {} };
   const runs = [{ ...base, number: 3, status: 'running', done: 1, total: 3 }, { ...base, number: 2, status: 'cancelled', paused: true, counts: { images: 2, objects: 5 } }, { ...base, number: 1, status: 'cancelled', paused: true, counts: {} }];
   const posted = [];
