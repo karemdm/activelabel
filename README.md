@@ -349,6 +349,7 @@ More: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (architecture, data model and
 | `ACTIVELABEL_QUEUE_CPU` | `1` | Jobs that may run at the same time on the processor lane of the work queue (empty, invalid or below 1: 1) |
 | `ACTIVELABEL_QUEUE_GPU` | `1` | Jobs that may run at the same time on each GPU lane (`cuda:N`, `mps`) of the work queue (empty, invalid or below 1: 1) |
 | `ACTIVELABEL_MAX_UPLOAD_MB` | `20480` | Largest request body, in MB (an upload of images, a video, weights): a larger one gets HTTP 413 `body_too_large` before anything is written, and one larger than the free disk space HTTP 507 `not_enough_disk` (empty, invalid or below 1: 20480) |
+| `ACTIVELABEL_KEYRING_SERVICE` | `activelabel` | Name of the service the CVAT password or token is kept under in the system keyring; a second server with another name keeps its own login for the same address |
 
 The address and user of CVAT are kept in `<workspace>/tools.json`; passwords and tokens only in the
 system keyring.

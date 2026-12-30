@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
+import os
 import threading
 from pathlib import Path
 from typing import Any
@@ -20,7 +21,26 @@ from activelabel.core.storage import read_json, write_json
 from activelabel.sync.contract import TOOLS, ToolError, ToolSettings
 
 log = logging.getLogger(__name__)
-SERVICE = "activelabel"
+SERVICE_ENV = "ACTIVELABEL_KEYRING_SERVICE"
+
+
+def keyring_service(environ: dict[str, str] | None = None) -> str:
+    """Name of the keyring service the secrets are kept under.
+
+    A test server sets ``ACTIVELABEL_KEYRING_SERVICE`` (``tests/helpers/isolated_server.py``) so it never
+    reads or replaces a secret saved by the person's own server for the same address.
+
+    Args:
+        environ: the variables to read; None reads ``os.environ`` (injectable for tests).
+
+    Returns:
+        The value of ``ACTIVELABEL_KEYRING_SERVICE``, or ``activelabel`` when it is unset or empty.
+    """
+    env = os.environ if environ is None else environ
+    return env.get(SERVICE_ENV, "").strip() or "activelabel"
+
+
+SERVICE = keyring_service()
 NEEDS = {
     "fiftyone": [],
     "cvat": ["url", "username", "secret"],
