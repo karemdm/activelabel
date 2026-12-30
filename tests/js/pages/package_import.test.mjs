@@ -64,3 +64,25 @@ test('a refusal is shown, the button is free again and nothing opens', async () 
     assert.match(document.getElementById('toasts').textContent, /Newer: 9/);
   } finally { globalThis.fetch = real; }
 });
+
+test('choosing a file clears the old message, a refusal leaves the button usable and cancel closes the dialog', async () => {
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: false, status: 400, text: async () => JSON.stringify({ detail: 'bad', code: 'package_invalid' }) });
+  try {
+    const dlg = openPackageImport(() => {});
+    submit(dlg);
+    await settle();
+    assert.equal(dlg.querySelector('[role="status"]').textContent, 'Choose the zip');
+    const input = dlg.querySelector('#pk-file-input');
+    Object.defineProperty(input, 'files', { value: [new window.File(['x'], 'p.zip')], configurable: true });
+    input.dispatchEvent(new window.Event('change'));
+    assert.equal(dlg.querySelector('[role="status"]').textContent, '');
+    submit(dlg);
+    await settle();
+    assert.equal(dlg.querySelector('button[data-act="import-package"]').disabled, false);
+    assert.equal(dlg.querySelector('[role="status"]').textContent, '');
+    dlg.querySelector('.form-actions button[type="button"]').click();
+    await settle();
+    assert.equal(dlg.isConnected, false);
+  } finally { globalThis.fetch = real; }
+});

@@ -88,3 +88,15 @@ test('coming back to the window reads the count again, not more than once in a f
   await settle();
   assert.equal(calls.length, 2);
 });
+
+test('the watcher of the page itself uses the clock and the window of the page, and a hidden window is not read', async () => {
+  const calls = fakeApi(DATA);
+  const stop = watchEdited({ ctx: { editedWatchers: [] }, projectId: 1 });
+  window.dispatchEvent(new window.Event('focus'));
+  await settle();
+  assert.equal(calls.length, 1);
+  stop();
+  window.dispatchEvent(new window.Event('focus'));
+  await settle();
+  assert.equal(calls.length, 1);
+});

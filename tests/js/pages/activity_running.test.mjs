@@ -10,7 +10,7 @@ const proto = window.HTMLDialogElement.prototype;   // jsdom has no modal dialog
 proto.showModal ||= function showModal() { this.setAttribute('open', ''); };
 proto.close = function close() { if (!this.hasAttribute('open')) return; this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { menuItems, openLine, pauseJob, progressText, resumeJob, stepPosition } = await import('../../../src/activelabel/web/static/js/pages/activity_running.js');
+const { menuItems, moveJob, openLine, pauseJob, progressText, resumeJob, showJobById, stepPosition } = await import('../../../src/activelabel/web/static/js/pages/activity_running.js');
 
 setMessages({ 'activity.move_up': 'Move up', 'activity.move_down': 'Move down', 'queue.cancel': 'Cancel', 'queue.running': 'Running', 'activity.col_open': 'Open', 'activity.open_result': 'View in project', 'activity.details_log': 'Details and log', 'tr.pause': 'Pause', 'tr.resume': 'Resume' }, 'en');
 
@@ -92,4 +92,44 @@ test('#3435: a running training or pre-annotation can be paused; a paused one of
   assert.deepEqual(calls.map(([m, u]) => [m, u.replace(/^.*\/api/, '')]), [
     ['POST', '/jobs/j%201/pause'], ['POST', '/projects/3/runs/7/resume'], ['POST', '/projects/3/preannotations/2/resume'],
   ]);
+});
+
+test('each entry of the menu of a line does what its label says', () => {
+  const seen = [];
+  const act = { move: (row, to) => seen.push(['move', row.id, to]), cancel: (row) => seen.push(['cancel', row.id]), pause: (row) => seen.push(['pause', row.id]), resume: (row) => seen.push(['resume', row.id]) };
+  const running = { id: 'r', status: 'running', kind: 'training' };
+  for (const entry of menuItems(running, act, [running]).filter((i) => i.label)) entry.onclick();
+  const waiting = { id: 'b', status: 'queued', kind: 'analyze', position: 2, device: 'cpu' };
+  const both = [{ id: 'a', status: 'queued', position: 1, device: 'cpu' }, waiting, { id: 'c', status: 'queued', position: 3, device: 'cpu' }];
+  for (const entry of menuItems(waiting, act, both).filter((i) => i.label && !i.disabled)) entry.onclick();
+  const paused = { id: 'p', status: 'cancelled', kind: 'analyze', params: { paused: true } };
+  menuItems(paused, act, [paused]).find((i) => i.label === 'Resume').onclick();
+  assert.deepEqual(seen, [
+    ['pause', 'r'], ['cancel', 'r'],
+    ['move', 'b', 1], ['move', 'b', 3], ['cancel', 'b'], ['resume', 'p'],
+  ]);
+  assert.ok(document.querySelector('.act-drawer'), 'Details and log opens the drawer');
+  document.querySelector('.act-drawer').close();
+});
+
+test('moving a job asks the server for the place, and a refusal is only shown', async () => {
+  const calls = [];
+  globalThis.fetch = async (url, init) => { calls.push([init.method, String(url).replace(/^.*\/api/, ''), init.body]); return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } }); };
+  await moveJob({ id: 'j 1' }, 3);
+  assert.deepEqual(calls, [['POST', '/queue/j%201/move', JSON.stringify({ position: 3 })]]);
+  globalThis.fetch = async () => new Response(JSON.stringify({ detail: 'no', code: 'x' }), { status: 409, headers: { 'Content-Type': 'application/json' } });
+  await assert.doesNotReject(moveJob({ id: 'j' }, 1));
+});
+
+test('an address that names a job opens its drawer; a job the server does not know opens nothing', async () => {
+  document.querySelectorAll('.act-drawer').forEach((d) => d.remove());
+  const job = { id: 'j9', kind: 'training', type: 'train', status: 'done', project_id: 3, started: '2026-12-01T10:00:00Z', finished: '2026-12-01T10:01:00Z', done: 5, total: 5 };
+  globalThis.fetch = async () => new Response(JSON.stringify(job), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  await showJobById('j9', [{ id: 3, name: 'Cats' }]);
+  const drawer = document.querySelector('.act-drawer');
+  assert.ok(drawer && /Cats/.test(drawer.textContent));
+  drawer.close();
+  globalThis.fetch = async () => new Response(JSON.stringify({ detail: 'gone', code: 'x' }), { status: 404, headers: { 'Content-Type': 'application/json' } });
+  await showJobById('nope', []);
+  assert.equal(document.querySelector('.act-drawer'), null);
 });

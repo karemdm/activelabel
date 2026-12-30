@@ -6,6 +6,16 @@ const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url:
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
+// jsdom may not implement the modal methods of <dialog>: the smallest stand-ins that keep their contract
+const proto = window.HTMLDialogElement.prototype;
+if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
+if (!proto.close) {
+  proto.close = function close(value) {
+    if (value !== undefined) this.returnValue = value;
+    this.removeAttribute('open');
+    this.dispatchEvent(new window.Event('close'));
+  };
+}
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
 const JS = '../../../src/activelabel/web/static/js/';
 setMessages({ 'annotate.tool.cvat': 'CVAT', 'annotate.tool.fiftyone': 'FiftyOne' }, 'en');
@@ -73,4 +83,52 @@ test('a session button refused with 404 or 409 reads the sessions again, any oth
   assert.equal(await refusedPull(404), 1);
   assert.equal(await refusedPull(409), 1);
   assert.equal(await refusedPull(500), 0);
+});
+
+/** Clicks the button of the card named `label` with every request answered `{}` (or refused when `fail`); returns the requests. */
+async function clickWith(card, label, { fail = false, answer = async (dlg) => dlg.close('ok') } = {}) {
+  const calls = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, options = {}) => {
+    calls.push(`${options.method || 'GET'} ${url}`);
+    return fail ? { ok: false, status: 500, text: async () => JSON.stringify({ detail: 'x' }) } : { ok: true, status: 200, text: async () => '{}' };
+  };
+  try {
+    [...card.querySelectorAll('.session-actions button')].find((b) => b.textContent === label).click();
+    await new Promise((r) => setTimeout(r, 10));
+    const dlg = document.querySelector('dialog');
+    if (dlg) { await answer(dlg); await new Promise((r) => setTimeout(r, 10)); }
+  } finally {
+    globalThis.fetch = real;
+  }
+  return calls;
+}
+
+test('closing a session asks first: yes deletes it and reads the sessions again, no leaves it', async () => {
+  let reloads = 0;
+  const block = makeBlock({ ctx: { fiftyoneEdited: {} }, loadSessions: async () => { reloads += 1; } });
+  const card = () => sessionCard(block, session('open'));
+  assert.deepEqual(await clickWith(card(), 'annotate.close', { answer: async (dlg) => dlg.close('cancel') }), []);
+  assert.equal(reloads, 0);
+  assert.deepEqual(await clickWith(card(), 'annotate.close'), ['DELETE /api/projects/9/annotate/s1']);
+  assert.equal(reloads, 1);
+  assert.deepEqual(await clickWith(card(), 'annotate.close', { fail: true }), ['DELETE /api/projects/9/annotate/s1']);
+  assert.equal(reloads, 1);
+});
+
+test('a pulled session is applied, discarded and an applied one undone through the API', async () => {
+  let refreshed = 0;
+  let reloads = 0;
+  const panel = { mounted: true, refresh: () => { refreshed += 1; } };
+  const block = makeBlock({
+    ctx: { fiftyoneEdited: {}, panels: { a: panel } }, diffView: () => document.createElement('div'),
+    refreshProject: async () => {}, loadSessions: async () => { reloads += 1; },
+  });
+  const pulled = () => sessionCard(block, session('pulled', { diff: { images_changed: 2 } }));
+  assert.deepEqual(await clickWith(pulled(), 'annotate.apply'), ['POST /api/projects/9/annotate/s1/apply']);
+  assert.equal(refreshed, 1);
+  assert.deepEqual(await clickWith(pulled(), 'annotate.discard'), ['POST /api/projects/9/annotate/s1/discard']);
+  const applied = sessionCard(block, session('applied', { applied: { backup: 'b1' } }));
+  assert.deepEqual(await clickWith(applied, 'annotate.undo'), ['POST /api/projects/9/annotate/s1/undo']);
+  assert.equal(reloads, 2);
 });
