@@ -78,6 +78,7 @@ def test_the_storage_counts_the_trash_until_it_is_emptied(tmp_path):
     bare = client.request("DELETE", "/api/trash")  # no body at all: the same 400, not a 422
     assert bare.status_code == 400 and bare.json()["code"] == "confirm_required"
     assert sorted(client.request("DELETE", "/api/trash", json={"confirm": True}).json()["deleted"]) == [2, 3]
+    assert project_trash.wait_for_removals()  # the files go after the answer (#3140)
     assert client.get(f"/api/projects/{keep}/storage").json()["trash"] == 0
     assert not any(state.store.deleted_dir.iterdir())
     assert sorted(p.name for p in state.store.root.iterdir() if p.name.isdigit()) == [str(keep)]
