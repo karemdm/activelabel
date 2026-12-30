@@ -11,6 +11,7 @@ const { setMessages } = await import('../../../../src/activelabel/web/static/js/
 const { CARD_ROWS, activityCard, classBars, curationCard, curvePoints, healthCard, healthStats, modelsCard, shownRun, sparkline, stepLink, targetValues, trainingCard, leftOutImages, versionParts, versionsCard } = await import('../../../../src/activelabel/web/static/js/cv/project/overview_cards.js');
 
 setMessages({
+  'queue.position': 'Waiting in the queue · #{n}',
   'ovc.health': 'Data health', 'ovc.open_images': 'Open images', 'ovc.health_none': 'No active images yet.',
   'ovc.annotated': 'Annotated images', 'ovc.without_other': '{n} not annotated', 'ovc.without_one': '{n} not annotated', 'ovc.coverage': 'Coverage',
   'ovc.to_review_one': '{n} to review', 'ovc.to_review_other': '{n} to review', 'ovc.in_progress_one': '{n} in progress', 'ovc.in_progress_other': '{n} in progress', 'ovc.empty_other': '{n} without objects, counted as annotated', 'ovc.empty_one': '{n} without objects, counted as annotated', 'ovc.classes': 'Classes', 'ovc.with_images_other': '{n} with images',
@@ -239,7 +240,8 @@ test('#861: the training card has the run, its state, model, best value and curv
   assert.equal(card.querySelector('.ov-curve figcaption').textContent, 'Validation mAP50 per epoch');
   card.querySelector('[data-step="training"]').click();
   assert.deepEqual(opened, ['training']);
-  const bare = trainingCard([{ number: 1, status: 'queued', model: 'resnet18' }], { active: 5 }, () => {});
+  const bare = trainingCard([{ number: 1, status: 'queued', model: 'resnet18', queue_position: 2 }], { active: 5 }, () => {});
+  assert.equal(bare.querySelector('.ov-rows .status-badge').textContent, 'Waiting in the queue · #2', 'the queue text of the Training step (#3497)');
   assert.equal(bare.querySelector('.ov-name').textContent, 'resnet18');   // no catalog name yet: the id
   assert.equal(bare.querySelector('.ov-curve'), null);
   assert.equal(bare.querySelector('.ov-n'), null);

@@ -10,6 +10,7 @@ import { histBars } from '../datasets/target_stats.js';
 import { FOLD_COLOURS, INFORMATIVE, issueName, ISSUES, partName } from '../common/names.js';
 import { LOWER_IS_BETTER } from '../common/model_quality.js';
 import { isOwn } from '../models/own_model.js';
+import { phaseText } from '../training/run_format.js';
 import { classColour } from '../common/class_colors.js';
 import { jobName } from '../../shell/activity_format.js';
 import { el, icon, svgEl } from '../../shell/dom.js';
@@ -452,16 +453,6 @@ export function sparkline(points, label) {
 }
 
 /**
- * The state of a run in words, as in the Training step.
- * @param {any} r The run (`status`, `epoch`, `epochs`).
- * @returns {string} The state.
- */
-function runState(r) {
-  if (r.status === 'running') return r.epoch && r.epochs ? t('tr.ph_epoch', { e: r.epoch, n: r.epochs }) : t('tr.ph_training');
-  return tr(`tr.st_${r.status}`, String(r.status));
-}
-
-/**
  * The training card: the run going on (or the last one) with its state, its model, its best validation value
  * and a mini curve of that metric per epoch when it has two epochs or more.
  * @param {object[]} runs The newest runs of the project (at least one).
@@ -485,7 +476,7 @@ export function trainingCard(runs, counts, showTab, metrics = null, modelLabel =
   return card(
     el('ul', { class: 'ov-list ov-rows' }, el('li', null,
       el('span', { class: 'ov-key' }, t('tr.run_n', { n: r.number })),
-      statusBadge(r.status, runState(r)),
+      statusBadge(r.status, phaseText(r)),
       el('span', { class: 'ov-sub ov-name', title: modelLabel || r.model || '' }, modelLabel || r.model || ''),
       best != null ? el('span', { class: 'ov-n' }, `${name} ${fmtMetric(best)}`) : null)),
     curve ? el('figure', { class: 'ov-curve' }, curve,
