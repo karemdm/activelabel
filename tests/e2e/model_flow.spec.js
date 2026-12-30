@@ -96,7 +96,7 @@ for (const { lang, locale, other } of LANGS) {
       await page.keyboard.press('Enter');
       await expect(page.getByText(tr(other, 'review.done_one', { n: 1, total: 3 }), { exact: true })).toBeVisible();
       await expect(waiting).toBeVisible();
-      const left = page.locator('[data-chip="review"] .annot-chip-n');   // the images still waiting for review
+      const left = page.locator('[data-chip="todo"] .annot-chip-n');   // the images still waiting for review (Not reviewed; the Review chip names the screen only, #3961)
       await expect(left).toHaveText('2');
       await page.keyboard.press('Delete');
       await expect(left).toHaveText('1');   // every suggestion rejected: the image goes back to Not annotated and still counts as reviewed (#1808, #3088)
