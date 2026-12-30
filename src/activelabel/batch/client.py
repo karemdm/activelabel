@@ -12,8 +12,7 @@ from typing import Any
 
 import httpx
 
-from activelabel.core.constants import FAILED, FINISHED, SERVER_URL_ENV
-from activelabel.web.core.access import COOKIE
+from activelabel.core.constants import FAILED, FINISHED, SERVER_URL_ENV, TOKEN_COOKIE
 
 DEFAULT_SERVER = "http://127.0.0.1:8090"
 TOKEN_ENV = "ACTIVELABEL_TOKEN"
@@ -61,7 +60,7 @@ class BatchClient:
             The client.
         """
         token = token or os.environ.get(TOKEN_ENV)
-        cookies = {COOKIE: token} if token else None
+        cookies = {TOKEN_COOKIE: token} if token else None
         return cls(httpx.Client(base_url=url, cookies=cookies, timeout=60.0))
 
     def call(self, method: str, path: str, body: dict[str, Any] | None = None) -> Any:

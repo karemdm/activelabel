@@ -7,7 +7,7 @@ a random token for that run and prints the address with it (``?token=...``). :cl
 * lets through any request coming from this computer (a loopback client: the browser opened here, a script,
   the FiftyOne plugin calling back);
 * takes a matching ``token`` in the address once, answers with a redirect to the same address without it and
-  sets the cookie :data:`COOKIE` (``HttpOnly``, ``SameSite=Strict``), so the token does not stay in the
+  sets the cookie :data:`TOKEN_COOKIE` (``HttpOnly``, ``SameSite=Strict``), so the token does not stay in the
   address bar nor in the history;
 * accepts a request with that cookie;
 * refuses anything else with a coded HTTP 401 ``token_required`` (a WebSocket is closed with 1008).
@@ -26,9 +26,9 @@ from starlette.datastructures import Headers
 from starlette.responses import JSONResponse, RedirectResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from activelabel.web.core.guard import LOOPBACK
+from activelabel.core.constants import TOKEN_COOKIE
+from activelabel.core.network import LOOPBACK
 
-COOKIE = "activelabel_token"
 PARAM = "token"
 TOKEN_BYTES = 24
 
@@ -40,19 +40,6 @@ def new_token() -> str:
         32 URL-safe characters.
     """
     return secrets.token_urlsafe(TOKEN_BYTES)
-
-
-def needs_token(host: str) -> bool:
-    """Whether a listening address reaches beyond this computer.
-
-    Args:
-        host: The ``--host`` of ``serve``.
-
-    Returns:
-        False for ``127.0.0.1``, ``localhost`` and ``::1`` (any case, with or without brackets), True for any
-        other address (``0.0.0.0``, a network card, a host name).
-    """
-    return host.strip().strip("[]").lower() not in LOOPBACK
 
 
 def matches(given: str | None, token: str) -> bool:
@@ -112,7 +99,7 @@ class TokenGate:
             jar.load(Headers(scope=scope).get("cookie", ""))
         except Exception:  # a malformed Cookie header: no token
             return None
-        found = jar.get(COOKIE)
+        found = jar.get(TOKEN_COOKIE)
         return found.value if found is not None else None
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
@@ -137,7 +124,7 @@ class TokenGate:
             target = scope.get("path", "/") + (f"?{rest}" if rest else "")
             redirect = RedirectResponse(target, status_code=303)
             redirect.set_cookie(
-                COOKIE,
+                TOKEN_COOKIE,
                 self.token,
                 httponly=True,
                 samesite="strict",
