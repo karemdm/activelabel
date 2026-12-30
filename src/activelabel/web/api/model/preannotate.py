@@ -585,6 +585,25 @@ def resume_run(project_id: int, number: int, state: AppState = STATE) -> dict[st
     return _listed(queued)
 
 
+@router.get("/projects/{project_id}/preannotations/{number}")
+def get_preannotation(project_id: int, number: int, state: AppState = STATE) -> dict[str, Any]:
+    """One pre-annotation run (#3759): what ``activelabel preannotate`` reads while it waits.
+
+    Args:
+        project_id: Id of the project.
+        number: Number of the pre-annotation run.
+        state: The shared state of the application.
+
+    Returns:
+        The run as the list gives it (``status``, ``done``, ``total``, ``error``...).
+
+    Raises:
+        ApiError: 404 ``preannotation_not_found`` for an unknown run.
+    """
+    state.project(project_id)
+    return _listed(preannotate.PreannotationStore(state.store.dir(project_id)).get(number))
+
+
 @router.get("/projects/{project_id}/preannotations/{number}/log")
 def run_log(
     project_id: int, number: int, lines: int = Query(200, ge=1, le=2000), state: AppState = STATE

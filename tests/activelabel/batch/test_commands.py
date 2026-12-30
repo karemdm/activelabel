@@ -186,7 +186,9 @@ class _RunsApi:
             return httpx.Response(200, json=[{"id": 4, "name": "Flowers"}])
         if request.method == "POST":
             return httpx.Response(200, json={"number": 7, "status": "queued", "done": 0, "total": 0})
-        return httpx.Response(200, json={"runs": [{"number": 7, **next(self.states)}]})
+        if request.url.path == "/api/projects/4/preannotations/7":
+            return httpx.Response(200, json={"number": 7, **next(self.states)})
+        return httpx.Response(404, json={"detail": "not found", "code": "not_found", "params": {}})
 
 
 class _TrainApi:
@@ -233,6 +235,52 @@ def test_preannotate_queues_the_run_and_follows_it_to_the_end(monkeypatch, capsy
     }
     out, err = capsys.readouterr()
     assert "#7 done" in out and "running 3/9" in err and "done 9/9" in err
+
+
+def test_preannotate_reads_its_own_run_and_not_the_list_of_runs(monkeypatch, capsys):
+    """#3759: one read of its run each time, as import and export read their job."""
+    seen = fake_server(monkeypatch, [{"status": "running", "done": 1, "total": 2}, {"status": "done"}])
+    assert cli.main(["preannotate", "4", "--model", "2"]) == 0
+    assert [path for method, path, _ in seen if method == "GET"][1:] == [
+        "/api/projects/4/preannotations/7"
+    ] * 2
+
+
+def test_a_short_drop_of_the_network_while_waiting_does_not_end_the_command(monkeypatch):
+    reads = iter(
+        [httpx.ConnectError("down"), httpx.ConnectError("down"), {"status": "done", "done": 2, "total": 2}]
+    )
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        item = next(reads)
+        if isinstance(item, Exception):
+            raise item
+        return httpx.Response(200, json=item)
+
+    client = BatchClient(httpx.Client(base_url="http://fake", transport=httpx.MockTransport(answer)))
+    assert client.wait("/jobs/x", poll=0)["status"] == "done"
+
+
+def test_a_server_lost_for_good_while_waiting_says_the_work_goes_on(monkeypatch, capsys):
+    monkeypatch.setenv("ACTIVELABEL_LANG", "pt")
+
+    def down(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("down")
+
+    client = BatchClient(httpx.Client(base_url="http://fake", transport=httpx.MockTransport(down)))
+    monkeypatch.setattr(batch_client, "POLL_SECONDS", 0)
+    monkeypatch.setattr(BatchClient, "connect", classmethod(lambda cls, url, token=None: client))
+    monkeypatch.setattr(BatchClient, "project_id", lambda self, reference: 4)
+    monkeypatch.setattr(BatchClient, "call", _queued_then(BatchClient.call))
+    assert cli.main(["preannotate", "4", "--model", "2"]) == 2
+    assert "o trabalho continua lá" in capsys.readouterr().err
+
+
+def _queued_then(call):
+    """``BatchClient.call`` that answers the POST of a run and passes every other call on."""
+    return lambda self, method, path, body=None: (
+        {"number": 7, "status": "queued"} if method == "POST" else call(self, method, path, body)
+    )
 
 
 def test_a_preannotation_that_fails_gives_exit_code_1(monkeypatch, capsys):

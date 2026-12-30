@@ -12,12 +12,14 @@ from typing import Any
 
 import httpx
 
-from activelabel.core.constants import FAILED, FINISHED, SERVER_URL_ENV, TOKEN_COOKIE
+from activelabel.core.constants import FINISHED, SERVER_URL_ENV, TOKEN_COOKIE
 
 DEFAULT_SERVER = "http://127.0.0.1:8090"
 TOKEN_ENV = "ACTIVELABEL_TOKEN"
 POLL_SECONDS = 2.0
 UNCODED = ""  # the code of a failure the server answered without one
+UNREACHABLE = "batch_unreachable"  # the code of a call that did not reach the server
+LOST_READS = 5  # readings in a row that may miss the server while a command waits
 
 
 class BatchError(Exception):
@@ -80,6 +82,24 @@ def refusal(method: str, path: str, reply: httpx.Response) -> BatchError:
     params: dict[str, Any] = given if isinstance(given, dict) else {}
     return BatchError(
         str(data.get("code") or UNCODED), f"{method} {path}: {reply.status_code} {text}", **params
+    )
+
+
+def progress_line(item: dict[str, Any]) -> str:
+    """The line that tells the progress of a job or a run.
+
+    Args:
+        item: What was read: ``status`` and, when known, ``done``/``total`` (a job, a pre-annotation run) or
+            ``epoch``/``epochs`` (a training run), and ``message``.
+
+    Returns:
+        ``status``, then ``done/total`` when the total is known, then the message.
+    """
+    done, total = item.get("done", item.get("epoch")), item.get("total", item.get("epochs"))
+    return (
+        f"{item['status']}"
+        + (f" {done}/{total}" if total else "")
+        + (f" {item['message']}" if item.get("message") else "")
     )
 
 
@@ -223,80 +243,20 @@ class BatchClient:
         return int(versions[0]["version"])
 
     def wait(
-        self, job_id: str, say: Callable[[str], None] | None = None, poll: float | None = None
+        self, route: str, say: Callable[[str], None] | None = None, poll: float | None = None
     ) -> dict[str, Any]:
-        """Wait until a job ends.
+        """Wait until what a route reads has ended: every command waits the same way (#3759).
 
         Args:
-            job_id: The job.
-            say: Called with a line when the job's progress changes (default: standard error).
-            poll: Seconds between two readings of the job (default: :data:`POLL_SECONDS`).
+            route: The route after ``/api`` that reads it: ``/jobs/{id}`` (import, export),
+                ``/projects/{p}/preannotations/{n}`` or ``/projects/{p}/runs/{n}``.
+            say: Called with a line when its progress changes (default: standard error).
+            poll: Seconds between two readings (default: :data:`POLL_SECONDS`).
 
         Returns:
-            The finished job (``status`` ``done``, ``failed`` or ``cancelled``).
+            What was read last (``status`` ``done``, ``failed`` or ``cancelled``).
         """
-        return self.follow(lambda: self.call("GET", f"/jobs/{job_id}"), say, poll)
-
-    def wait_preannotation(
-        self, project: int, number: int, say: Callable[[str], None] | None = None, poll: float | None = None
-    ) -> dict[str, Any]:
-        """Wait until a pre-annotation run ends.
-
-        Args:
-            project: The id of the project.
-            number: The number of the run.
-            say: Called with a line when the run's progress changes (default: standard error).
-            poll: Seconds between two readings of the run (default: :data:`POLL_SECONDS`).
-
-        Returns:
-            The finished run (``status`` ``done``, ``failed`` or ``cancelled``).
-        """
-        return self.follow(partial(self._preannotation, project, number), say, poll)
-
-    def wait_run(
-        self, project: int, number: int, say: Callable[[str], None] | None = None, poll: float | None = None
-    ) -> dict[str, Any]:
-        """Wait until a training run ends.
-
-        Args:
-            project: The id of the project.
-            number: The number of the run.
-            say: Called with a line when the run's progress changes (default: standard error).
-            poll: Seconds between two readings of the run (default: :data:`POLL_SECONDS`).
-
-        Returns:
-            The finished run (``status`` ``done``, ``failed`` or ``cancelled``).
-        """
-        return self.follow(partial(self._run, project, number), say, poll)
-
-    def _preannotation(self, project: int, number: int) -> dict[str, Any]:
-        """Read a pre-annotation run.
-
-        Args:
-            project: The id of the project.
-            number: The number of the run.
-
-        Returns:
-            The run, or a failed state when the server no longer lists it.
-        """
-        runs = self.call("GET", f"/projects/{project}/preannotations?runs_only=true")["runs"]
-        return next(
-            (r for r in runs if r["number"] == number),
-            {"status": FAILED, "error": f"run {number} is gone"},
-        )
-
-    def _run(self, project: int, number: int) -> dict[str, Any]:
-        """Read a training run, with its epochs as the progress.
-
-        Args:
-            project: The id of the project.
-            number: The number of the run.
-
-        Returns:
-            The run with ``done`` and ``total`` set from its epochs.
-        """
-        run = self.call("GET", f"/projects/{project}/runs/{number}")
-        return {**run, "done": run.get("epoch"), "total": run.get("epochs")}
+        return self.follow(partial(self.call, "GET", route), say, poll)
 
     @staticmethod
     def follow(
@@ -306,23 +266,39 @@ class BatchClient:
     ) -> dict[str, Any]:
         """Read something that runs until it has a finished state, telling each change of its progress.
 
+        A reading that does not reach the server is tried again: up to :data:`LOST_READS` in a row, so a
+        short drop of the network does not end the command while the work goes on in the server.
+
         Args:
-            read: Reads it (a dict with ``status`` and, when known, ``done``, ``total`` and ``message``).
+            read: Reads it (a dict with ``status`` and, when known, ``done`` and ``total``, or ``epoch`` and
+                ``epochs`` for a training run, and ``message``).
             say: Called with a line when the progress changes (default: standard error).
             poll: Seconds between two readings (default: :data:`POLL_SECONDS`).
 
         Returns:
             What was read last: its ``status`` is ``done``, ``failed`` or ``cancelled``.
+
+        Raises:
+            BatchError: ``batch_lost_server`` after :data:`LOST_READS` readings in a row did not reach the
+                server; any other refusal of the server as it is.
         """
         say = say or (lambda line: print(line, file=sys.stderr))
-        last = ""
+        last, lost = "", 0
         while True:
-            item = read()
-            line = (
-                f"{item['status']}"
-                + (f" {item['done']}/{item['total']}" if item.get("total") else "")
-                + (f" {item['message']}" if item.get("message") else "")
-            )
+            try:
+                item = read()
+            except BatchError as exc:
+                if exc.code != UNREACHABLE:
+                    raise
+                lost += 1
+                if lost >= LOST_READS:
+                    raise BatchError(
+                        "batch_lost_server", f"lost the server while waiting: {exc.detail}", detail=exc.detail
+                    ) from exc
+                time.sleep(POLL_SECONDS if poll is None else poll)
+                continue
+            lost = 0
+            line = progress_line(item)
             if line != last:
                 say(line)
                 last = line

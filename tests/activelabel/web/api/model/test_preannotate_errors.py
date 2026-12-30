@@ -35,3 +35,20 @@ def test_the_log_of_a_run_is_read_from_its_end(tmp_path):
     log.write_text("one\ntwo\nthree\n", encoding="utf-8")
     response = client.get(f"/api/projects/1/preannotations/{run['number']}/log?lines=2")
     assert response.json() == {"lines": ["two", "three"]}
+
+
+def test_one_run_is_read_by_its_number_however_many_runs_came_after_it(tmp_path):
+    """#3759: what ``activelabel preannotate`` follows; it does not leave the page of the last 50 runs."""
+    client, state = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "P", "task": "detection", "classes": ["a"]})
+    store = preannotate.PreannotationStore(state.store.dir(1))
+    first = store.create(model=1, task=1, scope="unlabeled")
+    for _ in range(51):
+        store.create(model=1, task=1, scope="unlabeled")
+    assert first["number"] not in [
+        r["number"] for r in client.get("/api/projects/1/preannotations").json()["runs"]
+    ]
+    run = client.get(f"/api/projects/1/preannotations/{first['number']}").json()
+    assert (run["number"], run["status"], run["done"], run["total"]) == (first["number"], "queued", 0, 0)
+    missing = client.get("/api/projects/1/preannotations/999")
+    assert (missing.status_code, missing.json()["code"]) == (404, "preannotation_not_found")
