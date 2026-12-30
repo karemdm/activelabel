@@ -133,16 +133,27 @@ def test_the_summary_of_a_group_counts_only_the_images_of_the_task_asked_for(tmp
     assert in_task["size"] == 2 and in_task["share"] == 0.5
 
 
-def test_a_provisional_map_does_not_outdate_the_drawn_groups(tmp_path):
+def test_a_map_of_another_network_stays_and_keeps_the_drawn_groups(tmp_path):
+    """#3969: the finished map stays on screen, outdated, instead of a provisional layout of it."""
     test_client, state, ids = mapped(tmp_path)
     group = test_client.post(URL, json={"name": "G", "polygon": SQUARE}).json()
     similarity.SimilarityStore(state.store.dir(1)).save_vectors(ids, np.eye(4), "resnet18")
     shown = test_client.get("/api/projects/1/curation/similarity?model=dinov2").json()
-    assert shown["outdated"] is True  # another network: outdated, and the map is the instant one
-    assert shown["provisional"] is True
-    assert shown["points_version"].startswith("provisional-")
+    assert shown["outdated"] is True and not shown.get("provisional")
+    assert shown["points_version"] == "v1" and shown["points"]["ids"] == ids
     listed = {g["id"]: g for g in test_client.get(URL).json()["groups"]}
     assert listed[group["id"]]["size"] == group["size"]  # still listed, as it was
+
+
+def test_without_a_finished_map_the_kept_embeddings_give_a_provisional_one(tmp_path):
+    test_client, state, ids = mapped(tmp_path)
+    store = similarity.SimilarityStore(state.store.dir(1))
+    store.save_vectors(ids, np.eye(4), "resnet18")
+    store.state_path.write_text(json.dumps({"status": "cancelled", "backbone": "resnet18"}))
+    shown = test_client.get("/api/projects/1/curation/similarity").json()
+    assert shown["provisional"] is True and shown["method"] == "pca"
+    assert shown["points_version"].startswith("provisional-")
+    assert sorted(shown["points"]["ids"]) == sorted(ids)
 
 
 def test_excluding_an_image_keeps_the_saved_map_and_its_outline(tmp_path):

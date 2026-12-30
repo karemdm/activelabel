@@ -124,7 +124,7 @@ def project_points(vectors: np.ndarray) -> tuple[np.ndarray, str]:
 def instant_layout(key: str, vectors: np.ndarray) -> np.ndarray:
     """A quick provisional layout (PCA), remembered for the same map key.
 
-    It is what is shown while the saved map is missing or outdated and the t-SNE job runs; it is never saved.
+    It is what is shown while there is no finished map to show (its embeddings are kept); it is never saved.
     It has no groups: the clusters belong to a computed map, so none are shown on a provisional one.
 
     Args:
@@ -222,35 +222,28 @@ def points_of(state: dict[str, Any], keep: set[str]) -> tuple[dict[str, Any], li
     return points, [{**g, "size": sizes.get(int(g.get("group", -2)), 0)} for g in state.get("groups") or []]
 
 
-def without_removed(
-    state: dict[str, Any], active_ids: set[str], backbone: str | None = None
-) -> dict[str, Any] | None:
-    """The saved map without the images that left the project, when that is the only way it is outdated.
+def on_active(state: dict[str, Any], active_ids: set[str]) -> dict[str, Any] | None:
+    """The saved map restricted to the active images, kept on screen while it is outdated (#1535, #3969).
 
-    The coordinates, clusters and outlines drawn on the map stay valid, so the map keeps being shown (marked
-    outdated by the caller) until it is computed again.
+    The coordinates, clusters and outlines drawn on the map stay valid, so the finished map keeps being shown
+    (marked outdated by the caller) until a new one is ready: images added, another network chosen or a
+    computation canceled never put a provisional layout of the same embeddings in its place.
 
     Args:
         state: The saved state of a finished map.
         active_ids: Ids of the active images now.
-        backbone: The network asked for now (None: the one of the saved map).
 
     Returns:
-        The state with the points of the images still active and a ``points_version`` of its own; None when
-        an active image is not on the map (one was added), the network changed, or no image of the map is
-        left.
+        The state with the points of the images still active, and a ``points_version`` of its own when some
+        left; None when no image of the map is left.
     """
     points = state.get("points") or {}
-    made_by = str(state.get("backbone") or "")
-    if backbone not in (None, made_by):
-        return None
-    on_map = set(points.get("ids") or [])
-    if not active_ids - set(state.get("unreadable") or []) <= on_map:
-        return None
     kept, groups = points_of(state, active_ids)
     if not kept.get("ids"):
         return None
-    version = f"{state.get('points_version') or ''}:kept{len(kept['ids'])}"
+    version = str(state.get("points_version") or "")
+    if len(kept["ids"]) != len(points.get("ids") or []):
+        version = f"{version}:kept{len(kept['ids'])}"
     return {**state, "points": kept, "groups": groups, "points_version": version}
 
 
@@ -567,7 +560,7 @@ def without_images(state: dict[str, Any], gone: set[str]) -> dict[str, Any]:
     """The saved map without images deleted for good: their points, pairs and typical-image marks.
 
     The coordinates and clusters of the other images stay valid. The points get a ``points_version`` of
-    their own (the one :func:`without_removed` gives the same points), so a cached copy is read again.
+    their own (the one :func:`on_active` gives the same points), so a cached copy is read again.
 
     Args:
         state: The saved state (see :class:`SimilarityStore`).

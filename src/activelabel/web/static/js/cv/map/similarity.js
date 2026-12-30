@@ -521,7 +521,7 @@ async function ready(block) {
 async function start(block, button, wanted = null) {
   if (alreadyRunning(block, button)) return;
   /* a model tried in the dialog stays chosen only when a map is asked of it: kept after Cancel, a map of another model
-     reads as outdated and only its provisional layout shows, with no clusters and no drawing (#3343) */
+     reads as outdated (#3343) */
   const before = block.picked;
   let asked = false;
   if (wanted) block.picked = wanted;
@@ -828,9 +828,10 @@ function draw(block) {
     groupList(block);
     showMap(block);
     body.push(barOf(block), active || regrouping ? progressLine(block) : null);
-    if (block.state.provisional) body.push(el('p', { class: 'sim-note', id: 'sim-provisional' }, icon('info'), t('sim.provisional')), el('p', { class: 'hint', id: 'sim-draw-reason' }, t('groups.draw_reason')));
-    else if (block.state.outdated) body.push(el('p', { class: 'sim-note' }, icon('info'), t('sim.outdated')));
-    if (!active && block.state.left) body.push(el('p', { class: 'sim-note sim-resume-note', id: 'sim-resume-note' }, icon('info'), el('span', { class: 'ts-why' }, statusText(block.state)), resumeButton(block, false)));   // a recomputation cut short (#3437)
+    const resumable = !active && !!block.state.left;   // its note is the one notice: no outdated or provisional note under it (#3969)
+    if (block.state.provisional) body.push(resumable ? null : el('p', { class: 'sim-note', id: 'sim-provisional' }, icon('info'), t('sim.provisional')), el('p', { class: resumable ? 'sr-only' : 'hint', id: 'sim-draw-reason' }, t('groups.draw_reason')));
+    else if (block.state.outdated && !resumable) body.push(el('p', { class: 'sim-note' }, icon('info'), t('sim.outdated')));
+    if (resumable) body.push(el('p', { class: 'sim-note sim-resume-note', id: 'sim-resume-note' }, icon('info'), el('span', { class: 'ts-why' }, statusText(block.state)), resumeButton(block, false)));   // a recomputation cut short (#3437)
     if (foError(block)) body.push(foNote(block));
     body.push(el('div', { class: 'sim-stage' }, el('div', { class: 'sim-mapcol' }, block.picker.node, block.zoom.node, block.drawTool.bar, block.selHost), foldList({ list: block.list, title: t('sim.lists'), open: !!block.foldOpen, onToggle: (open) => { block.foldOpen = open; } }), block.summary.node));
   } else body.push(emptyPanel(block, status));

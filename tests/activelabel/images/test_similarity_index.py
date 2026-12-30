@@ -141,16 +141,16 @@ def saved_map():
     }
 
 
-def test_a_map_outdated_only_by_removed_images_is_kept_without_them(tmp_path):
-    """#1535: clusters, colors and outlines stay valid, so the map is shown without the excluded image."""
-    found = similarity.without_removed(saved_map(), {"a", "c", "d"})
+def test_an_outdated_map_is_kept_on_the_active_images(tmp_path):
+    """#1535, #3969: clusters, colors and outlines stay valid, so the finished map stays on screen."""
+    found = similarity.on_active(saved_map(), {"a", "c", "d"})
     assert found["points"]["ids"] == ["a", "c", "d"] and found["points"]["group"] == [0, 1, 1]
     assert found["points"]["xy"][0] == [0.1, 0.1]  # the same coordinates
     assert [g["size"] for g in found["groups"]] == [1, 2]
     assert found["points_version"] != "v1"  # the points changed: the interface reads them again
-    assert similarity.without_removed(saved_map(), {"a", "b", "c", "d", "new"}) is None  # an image was added
-    assert similarity.without_removed(saved_map(), {"a", "b"}, "dinov2") is None  # another network
-    assert similarity.without_removed(saved_map(), {"zzz"}) is None
+    added = similarity.on_active(saved_map(), {"a", "b", "c", "d", "new"})  # an image was added
+    assert added["points"] == saved_map()["points"] and added["points_version"] == "v1"
+    assert similarity.on_active(saved_map(), {"zzz"}) is None
 
 
 def test_cluster_auto_is_find_groups_with_the_atypical_images_marked():

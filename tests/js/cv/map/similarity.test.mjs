@@ -792,3 +792,17 @@ test('#3437: a recomputation cut short keeps the map and offers Resume beside it
   assert.equal(note.querySelector('button').textContent, 'Resume (2 images left)');
   assert.equal(note.querySelector('button').className, 'btn');
 });
+
+test('#3969: a canceled recomputation shows one notice, the Resume one, under the outdated or provisional map', async () => {
+  setMessages({ 'sim.resume_other': 'Resume ({n} images left)', 'sim.cancelled_kept': 'Canceled; kept', 'sim.outdated': 'Outdated', 'sim.provisional': 'Provisional map', 'groups.draw_reason': 'Compute to draw' }, 'en');
+  const points = { ids: ['a', 'b'], xy: [[0, 0], [0.1, 0.1]], group: [0, 0] };
+  const kept = similarityBlock({ projectId: 3, ctx: { openWhenDone: new Map() } });
+  await withApi({ status: 'cancelled', left: 2, outdated: true, method: 'tsne', groups: [{ group: 0, size: 2, typical: 'a' }], points }, () => kept.load());
+  assert.equal(kept.node.querySelectorAll('.sim-note').length, 1);
+  assert.doesNotMatch(kept.node.textContent, /Outdated/);
+  const provisional = similarityBlock({ projectId: 3, ctx: { openWhenDone: new Map() } });
+  await withApi({ status: 'cancelled', left: 2, outdated: true, provisional: true, method: 'pca', groups: [], points: { ...points, group: [-1, -1] } }, () => provisional.load());
+  assert.equal(provisional.node.querySelectorAll('.sim-note').length, 1);
+  assert.doesNotMatch(provisional.node.textContent.replace(provisional.node.querySelector('#sim-draw-reason').textContent, ''), /Provisional map/);
+  assert.equal(provisional.node.querySelector('#sim-draw-reason').className, 'sr-only', 'the reason stays for the draw buttons, out of sight');
+});
