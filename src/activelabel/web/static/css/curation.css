@@ -273,11 +273,11 @@
   .sim-clusters .sim-rows { flex: none; max-height: 22rem; }
   .sim-lists > .sim-drawn { overflow: visible; }
 }
-@media (max-width: 959px) {   /* the map across the whole width, the clusters and the summary under it */
+@media (max-width: 960px) {   /* the map across the whole width, the clusters and the summary under it */
   .sim-stage .sim-mapcol { grid-column: 1 / -1; max-width: none; }
   .sim-stage .sim-mapbox { max-height: none; }
 }
-@media (min-width: 960px) and (max-width: 1679px) {   /* a small laptop or a tablet: the map takes the height of the window and the lists and the summary fill the strip beside it (#3285, #3698) */
+@media (min-width: 961px) and (max-width: 1679px) {   /* a small laptop or a tablet: the map takes the height of the window and the lists and the summary fill the strip beside it (#3285, #3698) */
   .sim-stage { grid-template-columns: minmax(0, min(var(--map-room), 62%)) minmax(0, 1fr); }
   .sim-stage .sim-mapcol { grid-column: 1; grid-row: 1 / span 2; max-width: none; }
   .sim-stage > .sim-fold { grid-column: 2; grid-row: 1; }
