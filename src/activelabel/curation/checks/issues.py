@@ -490,7 +490,7 @@ def reset_curation(manifest: Manifest) -> int:
     """
     records = manifest.all()
     cleared = [r.id for r in records if r.metrics or r.issues or r.phash]
-    manifest.update({r.id: {"metrics": {}, "issues": [], "phash": ""} for r in records})
+    manifest.update({r.id: {"metrics": {}, "issues": [], "phash": "", "measured": ""} for r in records})
     data = read_json(curation_path(manifest.project_dir), {})
     data.pop("duplicate_of", None)  # "not analyzed" again: a new data split warns about it
     write_json(curation_path(manifest.project_dir), data)

@@ -431,3 +431,18 @@ def test_reset_makes_duplicates_not_analysed(tmp_path):
     path.write_text(json.dumps({"duplicate_of": {}, "thresholds": {"dark": 50}}))
     assert client.delete(f"/api/projects/{pid}/curation").status_code == 200
     assert json.loads(path.read_text()) == {"format_version": FORMAT_VERSION, "thresholds": {"dark": 50}}
+
+
+def test_reanalysing_queued_again_by_a_restart_skips_the_images_measured_since_it_was_asked(tmp_path):
+    """#3437: the time Reanalisar was asked is kept in the job, so a restart that queues it again goes on."""
+    client, state = setup_project(tmp_path)
+    first = client.post("/api/projects/1/curation/analyze", json={"recompute": True}).json()
+    assert first["params"]["recompute"] is True and first["params"]["since"]
+    assert wait_job(client, 1, first["id"])["result"]["measured"] == 2
+    curation_api.restore_analyze(
+        state, {"project_id": 1, "params": {"recompute": True, "since": "2000-01-01"}}
+    )
+    (cut,) = [j for j in state.jobs.list(1) if j.kind == "analyze" and j.id != first["id"]]
+    assert wait_job(client, 1, cut.id)["result"]["measured"] == 0  # both were measured after it was asked
+    again = client.post("/api/projects/1/curation/analyze", json={"recompute": True}).json()
+    assert wait_job(client, 1, again["id"])["result"]["measured"] == 2  # asked anew: every image
