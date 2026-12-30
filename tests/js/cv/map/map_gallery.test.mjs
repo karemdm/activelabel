@@ -110,6 +110,25 @@ test('Esc closes it, the page under it is inert meanwhile and the focus goes bac
   assert.equal(document.activeElement, opener);
 });
 
+test('#3854: all the page but the gallery is inert while it is open (not the toasts, not what was inert before), and comes back on close', () => {
+  const top = document.createElement('header');
+  const was = document.createElement('nav');
+  was.setAttribute('inert', '');
+  const live = document.createElement('div');
+  live.setAttribute('aria-live', 'polite');
+  document.body.append(top, was, live);
+  const g = open();
+  assert.equal(top.hasAttribute('inert'), true, 'the top bar cannot be reached');
+  assert.equal(document.getElementById('host').hasAttribute('inert'), true);
+  assert.equal(document.getElementById('toasts').hasAttribute('inert'), false, 'a toast is still announced');
+  assert.equal(live.hasAttribute('inert'), false);
+  assert.equal(g.node.hasAttribute('inert'), false);
+  g.close();
+  assert.equal(top.hasAttribute('inert'), false);
+  assert.equal(was.hasAttribute('inert'), true, 'what was inert stays inert');
+  top.remove(); was.remove(); live.remove();
+});
+
 test('the density sets the size of the tiles and is remembered', () => {
   const g = open();
   const select = g.node.querySelector('.mgal-density');
