@@ -204,10 +204,10 @@ def test_every_checked_token_is_defined():
 
 def test_colour_roles_set_both_themes():
     """A color role with a raw value is light-dark(), so the theme switch reaches every one (the shell's
-    text and border are the same in both themes: the shell is dark in both)."""
+    text and border, and the sides of a pose on a photo, are the same in both themes)."""
     roles = TOKENS_CSS[TOKENS_CSS.index("=== semantic roles") :]
     for name, value in DECLARATION.findall(re.sub(r"/\*.*?\*/", "", roles, flags=re.S)):
-        if name in ("shell-text", "shell-border") or not re.search(r"#|rgba\(", value):
+        if name in ("shell-text", "shell-border", "kp-left", "kp-right") or not re.search(r"#|rgba\(", value):
             continue
         assert value.startswith("light-dark(") or value.startswith("0 "), name  # "0 " starts a shadow
 

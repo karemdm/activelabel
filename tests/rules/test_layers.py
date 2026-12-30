@@ -35,6 +35,7 @@ LAYERS: dict[str, int] = {
     "exporting": 3,
     "active_learning": 3,
     "web": 4,
+    "batch": 5,
     "cli": 5,
 }
 
