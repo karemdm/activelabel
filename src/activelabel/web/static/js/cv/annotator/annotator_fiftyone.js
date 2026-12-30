@@ -1,5 +1,5 @@
 // @ts-check
-/* "Edit in FiftyOne" in the menu of the annotator (#1428): the boxes of the image now can still be edited in the
+/* "Edit in FiftyOne" in the top bar of the annotator (#1428): the boxes of the image now can still be edited in the
  * FiftyOne App, as an option beside the editor of the screen, which stays the default. It uses the edit sessions of
  * the Annotations step (POST .../annotate with the image chosen); the edits come back there. */
 import { api } from '../../shell/api.js';
@@ -69,7 +69,7 @@ export async function editInFiftyOne({ projectId, imageId, wait = POLL_MS }) {
 }
 
 /**
- * The item of the annotator's menu that edits the image now in FiftyOne: dimmed, with how to install it, while FiftyOne
+ * The action of the annotator's top bar that edits the image now in FiftyOne: dimmed, with how to install it, while FiftyOne
  * is missing (#658, #675).
  * @param {object} o The project, its type and the image now.
  * @param {number} o.projectId The project.

@@ -120,13 +120,13 @@ function classParts(now) {
   return [el('strong', {}, t('annotator.state_class_none'))];
 }
 
-/** The words of the main action in each state: its text and its title. One text at every width, so the button and the
- * "No objects" chip of the queue say the same (#3697). */
+/** The words of the main action in each state: its text and its title. The button always names its action, Mark no
+ * objects or Finish image, one text at every width (#3697); the state of the image is the strip's, not the button's (#3960). */
 const BUTTON_WORDS = {
   todo: ['annotator.complete', 'annotator.complete_named'],
   progress: ['annotator.finish', 'annotator.finish_named'],
-  done: ['annotator.state_done', 'annotator.complete_done'],
-  review: ['annotator.complete', 'annotator.complete_review'],
+  done: ['annotator.finish', 'annotator.complete_done'],
+  review: ['annotator.finish', 'annotator.complete_review'],
 };
 
 /**
@@ -134,9 +134,10 @@ const BUTTON_WORDS = {
  * @param {() => void} onComplete What it does (the page finishes the image, or saves it with no objects, and opens
  *   the next one).
  * @returns {{element: HTMLButtonElement, set: (state: ImageState, ready?: boolean, marked?: boolean) => void}} The button
- *   and its update: once the labels are read (`ready`) it finishes an image in progress ("Finish", #3563) and marks
- *   one still to label with no objects; an annotated one says so, one with suggestions asks to review them first; on
- *   one marked "No objects" (`marked`) it stays pressed and takes the mark off, as in Continuous Learning (#3522).
+ *   and its update: once the labels are read (`ready`) it finishes an image in progress ("Finish image", #3563) and marks
+ *   one still to label with no objects ("Mark no objects"); on an annotated one it is off and says why, on one with
+ *   suggestions it asks to review them first; on one marked with no objects (`marked`) it stays pressed and takes the
+ *   mark off, as in Continuous Learning (#3522).
  */
 export function completeButton(onComplete) {
   const text = el('span', { class: 'annot-complete-text' }, t('annotator.complete'));
@@ -147,7 +148,7 @@ export function completeButton(onComplete) {
       element.disabled = !ready || !(state === 'todo' || state === 'progress' || marked);
       element.dataset.state = state;
       if (marked) element.setAttribute('aria-pressed', 'true'); else element.removeAttribute('aria-pressed');
-      const words = BUTTON_WORDS[state];
+      const words = BUTTON_WORDS[marked ? 'todo' : state];   // marked: the same Mark no objects, pressed
       text.textContent = t(words[0]);
       element.title = t(marked ? 'annotator.complete_unmark' : words[1]);
     },

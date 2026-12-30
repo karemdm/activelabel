@@ -1,5 +1,5 @@
 // @ts-check
-/* "Suggest by neighbors" in the menu of the annotator (#1427): the unlabeled images of the queue get the class of
+/* "Suggest by neighbors" in the top bar of the annotator (#1427): the unlabeled images of the queue get the class of
  * their most similar labeled images as a pre-annotation with a confidence (POST .../suggest/neighbours, which reads
  * the embeddings of the similarity map and computes nothing else). The suggestions are never labels: they wait in
  * "Review". Without a similarity map, or with fewer than 5 labeled images in two classes, the server refuses and the
@@ -48,7 +48,7 @@ export function neighbourBlock(waiting, mapped) {
 }
 
 /**
- * The item of the annotator's menu that suggests classes from the neighbors (classification only).
+ * The action of the annotator's top bar that suggests classes from the neighbors (classification only).
  * @param {object} o The project, its type, the queue now and what to do when suggestions were written.
  * @param {number} o.projectId The project.
  * @param {string} o.task The type of the project.

@@ -39,7 +39,7 @@ import { createSamTool } from '../cv/annotator/shapes/sam_tool.js';
 import { imageFileUrl, imageThumbUrl } from '../cv/common/image_urls.js';
 import { segModeOf } from '../cv/common/seg_mode.js';
 import { createShapeEditor } from '../cv/annotator/shapes/shape_editor.js';
-import { followSelection, toolBar, toolBindings, toolsFor } from '../cv/annotator/shapes/tools.js';
+import { DELETE_LIST, followSelection, toolBar, toolBindings, toolsFor } from '../cv/annotator/shapes/tools.js';
 import { createBrushTool } from '../cv/annotator/shapes/brush_tool.js';
 import { message, openHelp, refreshUnsent, scopeName, suggestionAt, toggleQueue, travel } from './annotator.js';
 import { readItem, writeItem } from '../shell/storage.js';
@@ -798,7 +798,7 @@ function reviewKeys(a) {
   a.view = createViewKeys({ canvas: a.canvas, task: a.project.task, shapes: a.shapes, tool: () => a.tool ?? 'select', pickTool: (id) => pickTool(a, id), announce: (text) => { a.announce.textContent = text; }, enabled: () => keys.isEnabled() });
   keys.register('annotator', [
     { id: 'review.accept', codes: ['Enter'], label: 'Enter', description: () => t('review.accept_key'), handler: () => decide(a, 'accept') },
-    { id: 'review.reject', codes: ['Delete', 'Backspace'], label: 'Del', description: () => t('review.reject_key'), handler: () => removeOrReject(a) },
+    { id: 'review.reject', codes: ['Delete', 'Backspace'], label: DELETE_LIST, description: () => t('review.reject_key'), handler: () => removeOrReject(a) },
     { id: 'review.change', codes: ['KeyC'], label: 'C', description: () => t('review.change'), handler: () => setChanging(a, !a.changing) },
     ...(a.sam ? [{ id: 'review.refine_off', codes: ['Escape'], label: 'Esc', when: () => a.sam.state.on, description: () => t('review.refine_off'), handler: () => toggleSam(a, false) }] : []),
     ...stepBindings((where) => goBy(a, where)),

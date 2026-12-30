@@ -326,7 +326,7 @@ test('#1669: the strip over the image says its state; Ctrl+Enter and the last bu
   press('ArrowLeft');
   await settle();
   assert.equal(strip.dataset.state, 'done');
-  assert.equal(done.querySelector('.annot-complete-text').textContent, 'Complete');
+  assert.equal(done.querySelector('.annot-complete-text').textContent, 'Mark as complete', 'the button names its action, pressed; the state is in the strip (#3960)');
   assert.equal(done.disabled, false, 'marked with no objects: the button stays pressed and takes the mark off (#3522)');
   assert.equal(done.getAttribute('aria-pressed'), 'true');
   press('Enter', { ctrlKey: true });
@@ -383,7 +383,7 @@ test('#1630: in detection the shortcut list names Delete before any box is selec
   const root = mount();
   const screen = await initAnnotator();
   await settle();
-  assert.ok(screen.keys.list().some((k) => k.label === 'Del'), 'Delete is in the list with nothing selected');
+  assert.ok(screen.keys.list().some((k) => k.label === 'Del / Backspace'), 'Delete is in the list with nothing selected, and Backspace with it (#3960)');
   const listed = screen.keys.list().map((k) => k.id);
   for (const id of ['annotator.nudge', 'annotator.resize', 'annotator.duplicate']) assert.ok(listed.includes(id), `${id} is listed with nothing selected (#2792)`);
   assert.equal(screen.keys.list().filter((k) => k.label === '← ↑ → ↓').length, 1, 'the arrows are one line: moving the selected shape');

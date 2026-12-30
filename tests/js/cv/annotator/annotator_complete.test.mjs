@@ -37,11 +37,15 @@ test('#1669: the strip writes the state and the count; the button marks only an 
   button.element.click();
   assert.equal(pressed, 1);
   button.set('done');
-  assert.equal(button.element.querySelector('.annot-complete-text').textContent, 'Complete');
+  assert.equal(button.element.querySelector('.annot-complete-text').textContent, 'Finish', '#3960: the button names its action, never the state of the image');
   assert.equal(button.element.querySelector('.annot-complete-short'), null, '#3697: one word at every width');
   assert.equal(button.element.disabled, true);
   button.set('review');
   assert.equal(button.element.title, 'Review first');
+  assert.equal(button.element.querySelector('.annot-complete-text').textContent, 'Finish');
+  button.set('done', true, true);
+  assert.equal(button.element.querySelector('.annot-complete-text').textContent, 'Mark as complete', 'marked with no objects: the same action, pressed');
+  assert.equal(button.element.getAttribute('aria-pressed'), 'true');
 });
 
 test('in classification the strip says the class of the image or what to do, as in Continuous Learning', () => {
