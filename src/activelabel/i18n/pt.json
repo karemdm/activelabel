@@ -3254,6 +3254,7 @@
   "error.busy": "Uma atividade deste projeto ainda está em andamento: espere terminar ou cancele, e tente de novo.",
   "error.busy_training": "Espere \"{job}\" em {project} terminar, ou cancele.",
   "error.busy_labels": "\"{job}\" está reescrevendo os rótulos deste projeto: espere terminar, ou cancele, e salve de novo.",
+  "error.environment_not_found": "O ambiente de treino não existe. Ele pode já ter sido removido: recarregue a página.",
   "error.environment_in_use": "O ambiente de treino não foi removido por inteiro: outro programa ainda usa os arquivos dele ({path}). Feche esse programa, ou reinicie o ActiveLabel, e remova de novo.",
   "error.weights_cache_in_use": "O cache de pesos não foi removido por inteiro: outro programa ainda usa os arquivos dele ({path}). Feche esse programa, ou reinicie o ActiveLabel, e remova de novo.",
   "error.activity_not_found": "Esta atividade não existe mais: ela não está na lista de atividades.",

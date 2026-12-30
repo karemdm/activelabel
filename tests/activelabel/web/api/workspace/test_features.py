@@ -49,10 +49,18 @@ def test_features_without_fiftyone(tmp_path: Path, monkeypatch) -> None:
 def test_removing_the_environment_needs_confirmation(tmp_path: Path) -> None:
     client, state = make_client(tmp_path)
     path = _make_environment(state.settings.workspace)
-    for body in ({}, {"confirm": False}):
-        answer = client.request("DELETE", "/api/training/environment", json=body)
+    for kwargs in ({"json": {}}, {"json": {"confirm": False}}, {}):  # the last one: no body at all
+        answer = client.request("DELETE", "/api/training/environment", **kwargs)
         assert answer.status_code == 400 and answer.json()["code"] == "confirm_required"
     assert path.exists()
+
+
+def test_removing_an_environment_that_is_not_there_is_a_404_before_the_confirmation(tmp_path: Path) -> None:
+    """#3864: a missing environment needs no confirmation: 404 with or without a body."""
+    client, _ = make_client(tmp_path)
+    for kwargs in ({}, {"json": {"confirm": True}}):
+        answer = client.request("DELETE", "/api/training/environment", **kwargs)
+        assert answer.status_code == 404 and answer.json()["code"] == "environment_not_found"
 
 
 def test_removing_the_environment_deletes_the_folder(tmp_path: Path) -> None:
