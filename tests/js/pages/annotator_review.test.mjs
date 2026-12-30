@@ -608,6 +608,52 @@ test('#3717: with the only suggestion hidden under the threshold the decisions a
   localStorage.clear();
 });
 
+/** One image with a suggestion in view (0.9) and one under the minimum (0.3), the weak ones hidden. */
+async function mixed() {
+  localStorage.clear();
+  localStorage.setItem('al-review-threshold:5', '0.8');
+  const server = serve('detection', { a: { labels: [guess('cat', 0.9), guess('dog', 0.3)], revision: 'r0' } });
+  const root = mount({ hideLow: true });
+  const screen = await initReview();
+  await settle();
+  return { server, root, screen };
+}
+
+test('#3749: on an image with one suggestion in view and one hidden, Delete and Reject take away only the one in view', async () => {
+  for (const decide of [() => press('Delete'), (root) => root.querySelector('.review-decide button').click()]) {
+    const { server, root, screen } = await mixed();
+    decide(root);
+    await settle();
+    assert.deepEqual(server.labels.a.labels, [guess('dog', 0.3)], 'the hidden one was kept for later');
+    screen.keys.destroy();
+  }
+  localStorage.clear();
+});
+
+test('#3749: on an image with one suggestion in view and one hidden, a class picked in the Classes tab changes only the one in view', async () => {
+  const { server, root, screen } = await mixed();
+  root.querySelector('#annot-tabbtn-classes').click();
+  root.querySelector('.picker-option[data-name="dog"]').click();
+  await settle();
+  assert.deepEqual(server.labels.a.labels, [{ label: 'dog', bbox: BOX, score: null, model: null }, guess('dog', 0.3)]);
+  localStorage.removeItem('al-annotator-tab');
+  screen.keys.destroy();
+  localStorage.clear();
+});
+
+test('#3749: Change class turns itself off when the threshold leaves no suggestion in view', async () => {
+  const { root, screen } = await mixed();
+  press('KeyC');
+  assert.equal(root.querySelector('.review-picker').classList.contains('is-changing'), true);
+  const slider = root.querySelector('.review-slider');
+  slider.value = '0.95';
+  slider.dispatchEvent(new window.Event('input'));
+  await settle();
+  assert.equal(root.querySelector('.review-picker').classList.contains('is-changing'), false, 'nothing in view to change');
+  screen.keys.destroy();
+  localStorage.clear();
+});
+
 test('#3717: a decision without a place is for the suggestions in view', () => {
   const labels = [guess('a', 0.2), guess('b', 0.9), { label: 'c' }];
   assert.deepEqual(shownPending(labels, null, null), [0, 1]);

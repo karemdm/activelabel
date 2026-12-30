@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { JSDOM } from 'jsdom';
-import { tick } from '../../helpers/wait.mjs';
+import { tick, until } from '../../helpers/wait.mjs';
 import { CAPABILITIES } from '../../helpers/capabilities.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body><div id="toasts"></div></body></html>', { url: 'http://localhost/' });
@@ -132,10 +132,24 @@ test('#3688: the rounds have the shared pager and another page reads its rounds 
     await made.load();
     assert.equal(made.node.querySelector('#al-rounds-h').closest('section').querySelector('.pager-range').textContent, '1–50 of 60');
     [...made.node.querySelectorAll('#al-rounds-h ~ .pager .pager-pages button')].find((b) => b.textContent === '2').click();
-    await new Promise((r) => setTimeout(r, 20));
-    assert.equal(made.node.querySelector('#al-rounds-h ~ .pager .pager-range').textContent, '51–60 of 60');
+    await until(() => made.node.querySelector('#al-rounds-h ~ .pager .pager-range')?.textContent === '51–60 of 60', { message: 'the second page is shown' });
   });
   assert.ok(asked.some(([, url]) => url.endsWith('/active-learning?rounds_offset=50')));
+  made.node.remove();
+});
+
+test('#3749: when the rounds of the page were deleted the block goes back to the last page that is left', async () => {
+  const made = block();
+  const page = (from, n) => Array.from({ length: n }, (_, i) => ({ number: from - i, created: '2026-01-01T00:00:00+00:00', size: 2, annotated: 1, after: null, strategy: 'entropy', diversity: 'none' }));
+  const asked = await withApi({
+    '/active-learning': { ...OVERVIEW, rounds: page(60, 50), rounds_total: 60 },
+    'rounds_offset=50': { ...OVERVIEW, rounds: [], rounds_total: 10 },   // the second page is gone: the rounds fit in one page
+  }, async () => {
+    await made.load();
+    [...made.node.querySelectorAll('#al-rounds-h ~ .pager .pager-pages button')].find((b) => b.textContent === '2').click();
+    await tick(); await tick();
+  });
+  assert.deepEqual(asked.map(([, url]) => url.split('/active-learning')[1]), ['', '?rounds_offset=50', '']);
   made.node.remove();
 });
 
