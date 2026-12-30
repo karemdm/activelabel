@@ -22,7 +22,7 @@ from activelabel.training.environment import devices, weights_cache
 from activelabel.training.models.own_models import blocker, effective
 from activelabel.training.models.store import ModelStore
 from activelabel.web.api.model.run_detail import tail_lines
-from activelabel.web.core.api_common import QUERY_ONLY_KNOWN, Body, page_window
+from activelabel.web.core.api_common import QUERY_ONLY_KNOWN, Body
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.image_listing import filtered_ids
 from activelabel.web.core.state import AppState, get_state
@@ -191,10 +191,8 @@ def _listed(run: dict[str, Any]) -> dict[str, Any]:
 def overview(  # noqa: PLR0913 - the paging names of the list are query parameters
     project_id: int,
     runs_only: bool = False,
-    limit: int | None = Query(None, ge=1, le=MAX_RUNS),
-    offset: int | None = Query(None, ge=0),
-    runs: int | None = Query(None, ge=1, le=MAX_RUNS),
-    runs_offset: int | None = Query(None, ge=0),
+    limit: int = Query(RUNS_SHOWN, ge=1, le=MAX_RUNS),
+    offset: int = Query(0, ge=0),
     unreviewed_only: bool = False,
     state: AppState = STATE,
 ) -> dict[str, Any]:
@@ -206,8 +204,6 @@ def overview(  # noqa: PLR0913 - the paging names of the list are query paramete
             counts of every image of every task).
         limit: The most runs returned, newest first (default 50).
         offset: How many of the newest runs to skip (#3688: the page of the history).
-        runs: Older name of ``limit``, still accepted.
-        runs_offset: Older name of ``offset``, still accepted.
         unreviewed_only: Only how many images wait for review (#2583: what the Annotate step shows on each
             visit, without every task and job).
         state: The shared state of the application.
@@ -225,8 +221,7 @@ def overview(  # noqa: PLR0913 - the paging names of the list are query paramete
     if unreviewed_only:
         return {"unreviewed": sum(task["unreviewed"] for task in preannotate.task_counts(project_dir))}
     every = [_listed(r) for r in preannotate.PreannotationStore(project_dir).list()]
-    size, start = page_window(limit, offset, runs, runs_offset, RUNS_SHOWN)
-    history = {"runs": every[start : start + size], "runs_total": len(every)}
+    history = {"runs": every[offset : offset + limit], "runs_total": len(every)}
     if runs_only:
         return history
     return {

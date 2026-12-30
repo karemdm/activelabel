@@ -87,18 +87,18 @@ def test_the_lists_that_page_refuse_a_limit_of_zero_or_past_their_ceiling(lists_
     assert lists_client.get(path, params={"limit": "5", "offset": "0"}).status_code == 200
 
 
-def test_the_older_paging_names_still_work_and_the_new_ones_win(lists_client):
-    """#3857: ``runs``/``runs_offset`` and ``rounds_limit``/``rounds_offset`` are aliases of limit/offset."""
+def test_the_older_paging_names_are_refused(lists_client):
+    """#3857: the names ``runs``, ``runs_offset``, ``rounds_limit`` and ``rounds_offset`` are gone."""
     state = lists_client.app.state.activelabel
     runs = PreannotationStore(state.store.dir(1))
     for _ in range(4):
         runs.create(model=1, task=1, scope="unlabeled")
     url = "/api/projects/1/preannotations?runs_only=true"
     assert [r["number"] for r in lists_client.get(url + "&limit=2").json()["runs"]] == [4, 3]
-    assert [r["number"] for r in lists_client.get(url + "&runs=2&runs_offset=2").json()["runs"]] == [2, 1]
-    assert [r["number"] for r in lists_client.get(url + "&limit=1&runs=3&offset=1").json()["runs"]] == [3]
+    assert [r["number"] for r in lists_client.get(url + "&limit=2&offset=2").json()["runs"]] == [2, 1]
+    assert lists_client.get(url + "&runs=2&runs_offset=2").status_code == 422
     assert lists_client.get("/api/projects/1/active-learning?limit=1&offset=0").json()["rounds"] == []
-    assert lists_client.get("/api/projects/1/active-learning?rounds_limit=1").status_code == 200
+    assert lists_client.get("/api/projects/1/active-learning?rounds_limit=1").status_code == 422
 
 
 @pytest.mark.parametrize("query", ["sort=x", "progress=bogus", "ids=abc", "ids=1;2"])

@@ -101,29 +101,6 @@ def refuse_unknown_query(request: Request) -> None:
 QUERY_ONLY_KNOWN = Depends(refuse_unknown_query)
 
 
-def page_window(
-    limit: int | None, offset: int | None, older_limit: int | None, older_offset: int | None, default: int
-) -> tuple[int, int]:
-    """The size and the start of a page asked with ``limit``/``offset`` or with the older names of a route.
-
-    Every list says ``limit`` and ``offset``; a route that once used its own names (``runs``/``runs_offset``,
-    ``rounds_limit``/``rounds_offset``) still takes them, and the new names win when both come.
-
-    Args:
-        limit: The ``limit`` of the request (None when absent).
-        offset: The ``offset`` of the request (None when absent).
-        older_limit: The older name of the size (None when absent).
-        older_offset: The older name of the start (None when absent).
-        default: The size of a page when no name gives one.
-
-    Returns:
-        ``(size, start)``.
-    """
-    size = limit if limit is not None else older_limit
-    start = offset if offset is not None else older_offset
-    return (default if size is None else size), (start or 0)
-
-
 def task_image_ids(state: AppState, project_id: int, task: int) -> set[str]:
     """The images of one task.
 

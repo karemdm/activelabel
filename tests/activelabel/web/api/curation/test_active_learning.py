@@ -230,11 +230,11 @@ def test_the_same_images_again_give_the_same_round(setup):
 
 
 def test_the_rounds_come_a_page_at_a_time(setup):
-    """#3688: ``rounds_limit`` and ``rounds_offset`` page the rounds, ``rounds_total`` counts every one."""
+    """#3688: ``limit`` and ``offset`` page the rounds, ``rounds_total`` counts every one."""
     client, _, ids = setup
     for image in ids[3:6]:
         assert client.post(f"{URL}/rounds", json={"images": [image]}).status_code == 200
-    page = client.get(f"{URL}?rounds_limit=2&rounds_offset=1").json()
+    page = client.get(f"{URL}?limit=2&offset=1").json()
     assert [r["number"] for r in page["rounds"]] == [2, 1] and page["rounds_total"] == 3
     assert len(client.get(URL).json()["rounds"]) == 3
 
