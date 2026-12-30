@@ -339,7 +339,7 @@ test('#706: "Edit in FiftyOne" in the lightbox sends that one image and opens th
     document.body.append(panel.node);
     panel.mount();
     await settle();
-    panel.node.querySelector('.thumb-btn').click();
+    panel.node.querySelector('.thumb-btn').dispatchEvent(new window.MouseEvent('dblclick', { bubbles: true }));   // a click selects (#4118)
     const edit = document.querySelector('dialog.lightbox [data-action="edit-fo"]');
     assert.ok(edit, 'the lightbox offers Edit in FiftyOne');
     edit.click();
@@ -393,7 +393,7 @@ test('#706: a keypoints project gets no "Edit in FiftyOne" in the lightbox (the 
     document.body.append(panel.node);
     panel.mount();
     await settle();
-    panel.node.querySelector('.thumb-btn').click();
+    panel.node.querySelector('.thumb-btn').dispatchEvent(new window.MouseEvent('dblclick', { bubbles: true }));   // a click selects (#4118)
     const box = document.querySelector('dialog.lightbox');
     assert.ok(box.hasAttribute('open'));
     assert.equal(box.querySelector('[data-action="edit-fo"]'), null);

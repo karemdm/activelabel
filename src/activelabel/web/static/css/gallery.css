@@ -93,6 +93,7 @@
 .thumb { position: relative; background: var(--bg-surface); border: 2px solid var(--border-default); border-radius: var(--radius-sm); overflow: hidden; display: flex; flex-direction: column; }
 .thumb.is-selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
 .thumb-btn { border: 0; padding: 0; background: var(--bg-media); cursor: zoom-in; display: block; aspect-ratio: 1; overflow: hidden; width: 100%; }
+.can-select .thumb-btn { cursor: pointer; }   /* a click selects, a double click opens (#4118) */
 .thumb-btn:not(.is-loaded) { background: linear-gradient(90deg, var(--bg-media) 25%, var(--bg-hover) 50%, var(--bg-media) 75%); background-size: 200% 100%; animation: panel-skeleton 1.4s ease-in-out infinite; }   /* until the thumbnail is there (shell/image_loading.js, #3699) */
 @media (prefers-reduced-motion: reduce) { .thumb-btn:not(.is-loaded) { animation: none; } }
 .thumb-btn img { width: 100%; height: 100%; object-fit: contain; display: block; }   /* the whole image, on every page that lists images (#2636) */
