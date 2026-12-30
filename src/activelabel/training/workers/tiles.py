@@ -195,7 +195,8 @@ def merge(views: list[dict[str, Any]], iou: float, agnostic: bool = False) -> di
 
     Args:
         views: per tile, the output of :func:`shift_detections` (or :func:`whole_photo`).
-        iou: overlap from which two boxes are one object (the run's NMS IoU).
+        iou: overlap from which two boxes are one object (the run's NMS IoU). Boxes cut by different
+            tiles are compared by the intersection over the smaller box; boxes of the same tile by IoU.
         agnostic: boxes of different classes can also be one object.
 
     Returns:
@@ -211,17 +212,23 @@ def merge(views: list[dict[str, Any]], iou: float, agnostic: bool = False) -> di
         box, label, cut = list(view["boxes"][i]), int(view["labels"][i]), bool(view["cut"][i])
         match = None
         for other in kept:
-            if (agnostic or other["label"] == label) and overlap(
-                box, other["box"], cut or other["cut"]
-            ) > iou:
+            # pieces of one object come from different tiles; inside one tile it is the usual NMS by IoU
+            pieces = (cut or other["cut"]) and n not in other["views"]
+            if (agnostic or other["label"] == label) and overlap(box, other["box"], pieces) > iou:
                 match = other
                 break
         if match is None:
-            pieces = list(view["masks"][i]) if has_masks else []
             kept.append(
-                {"box": box, "label": label, "score": float(view["scores"][i]), "cut": cut, "pieces": pieces}
+                {
+                    "box": box,
+                    "label": label,
+                    "score": float(view["scores"][i]),
+                    "cut": cut,
+                    "pieces": list(view["masks"][i]) if has_masks else [],
+                    "views": {n},
+                }
             )
-        elif cut and match["cut"]:  # two pieces of an object no tile saw whole: their union
+        elif cut and match["cut"] and n not in match["views"]:  # pieces of an object no tile saw whole
             old = match["box"]
             match["box"] = [
                 min(old[0], box[0]),
@@ -229,6 +236,7 @@ def merge(views: list[dict[str, Any]], iou: float, agnostic: bool = False) -> di
                 max(old[2], box[2]),
                 max(old[3], box[3]),
             ]
+            match["views"].add(n)
             if has_masks:
                 match["pieces"].extend(view["masks"][i])
     return {
