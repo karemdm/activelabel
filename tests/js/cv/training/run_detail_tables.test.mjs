@@ -26,6 +26,16 @@ test('confusionTable: nothing for an empty matrix, the diagonal marked, empty cl
   assert.match(block.textContent, new RegExp(en['tr.hidden_classes_one'].replace('{n}', '1')));
 });
 
+test('confusionTable: the column names stay whole in an upright span and the css never splits a word (#3971)', () => {
+  const block = confusionTable([[8, 1], [1, 9]], ['person', 'bicycle']);
+  const heads = [...block.querySelectorAll('thead th.tr-conf-head')];
+  assert.deepEqual(heads.map((th) => th.querySelector('.tr-conf-name').textContent), ['person', 'bicycle']);
+  assert.equal(heads[1].getAttribute('title'), 'bicycle');
+  const css = readFileSync(new URL('../../../../src/activelabel/web/static/css/training.css', import.meta.url), 'utf8');
+  assert.doesNotMatch(css, /\.tr-confusion thead th[^{]*\{[^}]*overflow-wrap: anywhere/);
+  assert.match(css, /\.tr-conf-name \{[^}]*writing-mode: vertical-rl/);
+});
+
 test('perClassTable: nothing without classes; columns in the usual order; classes without support left out', () => {
   assert.equal(perClassTable({}), null);
   const block = perClassTable({ cat: { f1: 0.5, precision: 0.4, recall: 0.6, support: 10 }, dog: { f1: 0, precision: 0, recall: 0, support: 0 } });
