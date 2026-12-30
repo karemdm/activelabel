@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -24,8 +25,9 @@ from activelabel.web.core.api_common import STATE, Body, task_image_ids
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.features_report import installed_packages
 from activelabel.web.core.state import AppState
-from activelabel.workspace.projects import Project
+from activelabel.workspace.projects import Project, ProjectNotFound
 
+LOG = logging.getLogger(__name__)
 router = APIRouter(prefix="/api")
 
 
@@ -377,6 +379,68 @@ def start_similarity(
     active = {r.id for r in manifest.active()}
     with similarity.SimilarityStore(project_dir).lock:  # checked and queued at once (#1744)
         _refuse_running(state, project_dir, active)
+        return _queue_map(state, project, project_dir, active, body)
+
+
+@router.post("/projects/{project_id}/curation/similarity/resume")
+def resume_similarity(project_id: int, state: AppState = STATE) -> dict[str, Any]:
+    """Go on with a canceled or interrupted map, with the model, device and grouping it had (#3437).
+
+    The embeddings it kept are read again: only the images left are embedded.
+
+    Args:
+        project_id: Id of the project.
+        state: The shared state of the application.
+
+    Returns:
+        The saved state, queued.
+
+    Raises:
+        ApiError: 409 ``similarity_not_resumable`` for a map that is not stopped or kept nothing, and as
+            :func:`start_similarity` says.
+    """
+    return _queue_again(state, project_id, kept_only=True)
+
+
+def restore_similarity(state: AppState, entry: dict[str, Any]) -> None:
+    """Queue again a map a stop of the app cut (``queue.json``), skipped when it cannot go on (#3437).
+
+    Args:
+        state: The shared state of the application.
+        entry: The saved queue entry (``project_id``).
+    """
+    try:
+        _queue_again(state, int(entry.get("project_id", 0)), kept_only=False)
+    except (ApiError, CodedError, ProjectNotFound):
+        LOG.info("The saved similarity map of project %s cannot go on", entry.get("project_id"))
+
+
+def _queue_again(state: AppState, project_id: int, kept_only: bool) -> dict[str, Any]:
+    """Queue a stopped map again with what it was asked with.
+
+    Args:
+        state: The shared state of the application.
+        project_id: Id of the project.
+        kept_only: Refuse a map that kept no embedding (Retomar); a restart queues it again anyway.
+
+    Returns:
+        The saved state, queued.
+
+    Raises:
+        ApiError: 409 ``similarity_not_resumable`` and as :func:`start_similarity` says.
+    """
+    project = state.project(project_id)
+    manifest = state.manifest_with_images(project_id)
+    project_dir = state.store.dir(project_id)
+    active = {r.id for r in manifest.active()}
+    with similarity.SimilarityStore(project_dir).lock:
+        _refuse_running(state, project_dir, active)
+        data = similarity_job.state(state.runner, project_dir, active)
+        if not similarity_job.resumable(data) or (kept_only and not data.get("left")):
+            raise ApiError(
+                409, "similarity_not_resumable", "Only a stopped map that kept embeddings goes on."
+            )
+        body = StartBody.model_validate({k: v for k, v in data["asked"].items() if v})
         return _queue_map(state, project, project_dir, active, body)
 
 

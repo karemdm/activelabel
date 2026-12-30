@@ -7,7 +7,7 @@ import { fiftyoneError, sayFiftyoneMissing } from '../../shell/features.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { durationText } from '../../shell/duration.js';
 import { emptyState, errorState } from '../../shell/widgets.js';
-import { num, t, tr } from '../../shell/i18n.js';
+import { num, t, tn, tr } from '../../shell/i18n.js';
 import { onLanguage } from '../../shell/language.js';
 import { confirmDialog, returnFocus } from '../../shell/dialogs.js';
 import { dropTab, reserveTab } from '../../shell/newtab.js';
@@ -142,8 +142,9 @@ export function statusText(state) {
     }
     return tr(`sim.phase.${state.phase || 'environment'}`, t('sim.phase.environment'));
   }
+  if (state.status === 'failed' && state.error === 'interrupted' && state.left) return t('sim.interrupted_kept');   // it can go on (#3437)
   if (state.status === 'failed') return t('sim.failed', { error: failureText(state) });
-  if (state.status === 'cancelled') return t('sim.cancelled');
+  if (state.status === 'cancelled') return t(state.left ? 'sim.cancelled_kept' : 'sim.cancelled');
   return '';
 }
 
@@ -557,6 +558,37 @@ async function start(block, button, wanted = null) {
   }
 }
 /**
+ * Goes on with a stopped computation of the map, with the model it was asked with: only the images it did not embed
+ * are read (#3437).
+ * @param {SimilarityBlock} block The block.
+ * @param {HTMLElement & {disabled?: boolean}} button The button pressed (disabled meanwhile).
+ * @returns {Promise<void>} Settles when it was asked for.
+ */
+async function resumeMap(block, button) {
+  if (alreadyRunning(block, button)) return;
+  button.disabled = true;
+  try {
+    takeState(block, await api('POST', `/projects/${block.projectId}/curation/similarity/resume`));
+    showQueued(block);
+    draw(block);
+    block.poller.start(1000);
+  } catch (err) {
+    if (runningError(err)) load(block); else toastError(err);
+  } finally { button.disabled = false; }
+}
+/**
+ * The "Retomar (N restantes)" button of a stopped computation that kept embeddings (#3437).
+ * @param {SimilarityBlock} block The block.
+ * @param {boolean} primary Whether it is the panel's one primary button.
+ * @returns {HTMLElement|null} The button; null when there is nothing to go on with.
+ */
+export function resumeButton(block, primary) {
+  const n = block.state.left;
+  if (!n || isActiveJob(block.state)) return null;
+  return el('button', { type: 'button', class: primary ? 'btn primary' : 'btn', id: 'sim-resume', title: t('sim.resume_reason'), onclick: (e) => resumeMap(block, e.currentTarget) },
+    tn('sim.resume', n, { n: num(n) }));
+}
+/**
  * Says "Starting…" beside the button at once, for the seconds the server takes to answer (#3229).
  * @param {HTMLElement} button The button pressed.
  * @returns {HTMLElement} The note (call `remove()` when the answer is there).
@@ -739,13 +771,14 @@ function progressLine(block) {
 function emptyPanel(block, status) {
   if (!block.loaded) return el('p', { class: 'muted sim-loading' }, t('common.loading'));
   const few = block.reqs && block.reqs.images < block.reqs.min_images;
-  const compute = el('button', { type: 'button', class: 'btn primary', id: 'sim-compute', disabled: few, onclick: (e) => start(block, e.currentTarget) }, t('sim.compute'));
+  const resume = resumeButton(block, true);   // a stopped computation that kept embeddings goes on first (#3437)
+  const compute = el('button', { type: 'button', class: resume ? 'btn' : 'btn primary', id: 'sim-compute', disabled: few, onclick: (e) => start(block, e.currentTarget) }, t('sim.compute'));
   if (isActiveJob(block.state) || isActiveJob(block.cluster)) return el('div', { class: 'sim-empty' }, progressLine(block));
-  if (block.state.status === 'failed') {
+  if (block.state.status === 'failed' && !resume) {
     return errorState(status, el('button', { type: 'button', class: 'btn', id: 'sim-retry', onclick: (e) => start(block, e.currentTarget) }, t('sim.retry')),
       el('a', { class: 'btn', href: '/activity' }, t('sim.details')));
   }
-  const empty = emptyState('grid', { title: t('sim.empty_title'), level: 3, text: status && block.state.status === 'cancelled' ? status : t('sim.empty') }, compute);
+  const empty = emptyState('grid', { title: t('sim.empty_title'), level: 3, text: status && (block.state.status === 'cancelled' || resume) ? status : t('sim.empty') }, resume, compute);
   empty.append(el('p', { class: 'muted sim-empty-note' }, t('sim.empty_note')));   // the license comes before any download, the images stay here (#2251)
   return el('div', { class: 'sim-empty' }, empty,
     few ? el('p', { class: 'hint' }, t('sim.too_few', { min: num(block.reqs.min_images), n: num(block.reqs.images) })) : null);
@@ -797,6 +830,7 @@ function draw(block) {
     body.push(barOf(block), active || regrouping ? progressLine(block) : null);
     if (block.state.provisional) body.push(el('p', { class: 'sim-note', id: 'sim-provisional' }, icon('info'), t('sim.provisional')), el('p', { class: 'hint', id: 'sim-draw-reason' }, t('groups.draw_reason')));
     else if (block.state.outdated) body.push(el('p', { class: 'sim-note' }, icon('info'), t('sim.outdated')));
+    if (!active && block.state.left) body.push(el('p', { class: 'sim-note sim-resume-note', id: 'sim-resume-note' }, icon('info'), el('span', { class: 'ts-why' }, statusText(block.state)), resumeButton(block, false)));   // a recomputation cut short (#3437)
     if (foError(block)) body.push(foNote(block));
     body.push(el('div', { class: 'sim-stage' }, el('div', { class: 'sim-mapcol' }, block.picker.node, block.zoom.node, block.drawTool.bar, block.selHost), foldList({ list: block.list, title: t('sim.lists'), open: !!block.foldOpen, onToggle: (open) => { block.foldOpen = open; } }), block.summary.node));
   } else body.push(emptyPanel(block, status));

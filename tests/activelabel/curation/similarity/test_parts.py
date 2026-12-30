@@ -32,3 +32,12 @@ def test_keep_only_removes_the_parts_of_the_other_models_or_all_of_them(tmp_path
     parts.keep_only(tmp_path)
     assert not (tmp_path / parts.FOLDER).exists()
     parts.keep_only(tmp_path)  # nothing left: nothing to do
+
+
+def test_the_kept_ids_are_those_of_every_readable_part_of_the_model(tmp_path):
+    folder = parts.folder(tmp_path, "m")
+    _part(folder, "1", ["a", "b"])
+    (folder / "part-2.npz").write_bytes(b"not a zip")
+    _part(parts.folder(tmp_path, "other"), "1", ["d"])
+    assert parts.kept_ids(tmp_path, "m") == {"a", "b"}
+    assert parts.kept_ids(tmp_path, "") == set() and parts.kept_ids(tmp_path, "none") == set()

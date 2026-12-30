@@ -208,6 +208,7 @@ async def _running(state: AppState) -> AsyncIterator[None]:
             "video_task": partial(video_api.restore_video_task, state),
             "batch_prediction": partial(batch_predict_api.restore_batch, state),
             "evaluation": partial(evaluation_api.restore_evaluation, state),
+            "similarity": partial(similarity_api.restore_similarity, state),
         },
         auto=auto_resume.enabled(state.settings.workspace),  # work a restart cut goes on by itself (#3436)
     )
