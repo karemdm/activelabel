@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse
 from pydantic import Field
 
 from activelabel.core.constants import ACTIVE, EXCLUDED
+from activelabel.images.folder_listing import list_folders
 from activelabel.images.ingest import check_folder, ingest_folder, thumbnail
 from activelabel.images.manifest import ImageRecord, Manifest, active_among
 from activelabel.jobs.jobs import Progress
@@ -22,7 +23,7 @@ from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.fiftyone_follow import follow_images
 from activelabel.web.core.image_ops import delete_image_files, ingest_uploads
 from activelabel.web.core.state import AppState
-from activelabel.workspace.tasks_store import MAX_NAME, TaskStore
+from activelabel.workspace.tasks_store import MAX_NAME, TaskStore, check_job_size, clean_name
 
 mimetypes.add_type("image/webp", ".webp")  # a system without the type would serve the original as binary
 router = APIRouter(prefix="/api")
@@ -32,6 +33,8 @@ class FolderImport(Body):
     """Body of POST /projects/{id}/images/folder."""
 
     path: str
+    name: str = ""
+    job_size: int | None = None
 
 
 class ImageIds(Body):
@@ -70,7 +73,13 @@ def upload_images(project_id: int, files: UPLOADS, state: AppState = STATE) -> d
 
 
 def _import_folder_job(
-    manifest: Manifest, tasks: TaskStore, folder: Path, root: Path | None, progress: Progress
+    manifest: Manifest,
+    tasks: TaskStore,
+    folder: Path,
+    root: Path | None,
+    name: str | None,
+    job_size: int | None,
+    progress: Progress,
 ) -> dict[str, Any]:
     """Body of the ``import_folder`` job: ingest the folder and put its images in a task of its name.
 
@@ -79,6 +88,8 @@ def _import_folder_job(
         tasks: The task store of the project.
         folder: The folder to import (already checked).
         root: The import root the folder must be inside of (``None`` when not restricted).
+        name: The name of the task (checked); None names it after the folder.
+        job_size: Images per job (checked); None for a single job.
         progress: Where the job reports its progress.
 
     Returns:
@@ -89,8 +100,28 @@ def _import_folder_job(
         ingested = ingest_folder(manifest, folder, root, progress)
         result = ingested.as_dict()
         if ingested.ids:
-            result["task"] = tasks.create(name=folder.name.strip()[:MAX_NAME] or None, images=ingested.ids).id
+            task_name = name or folder.name.strip()[:MAX_NAME] or None
+            result["task"] = tasks.create(name=task_name, job_size=job_size, images=ingested.ids).id
         return result
+
+
+@router.get("/import-folders")
+def import_folders(path: str = "", state: AppState = STATE) -> dict[str, Any]:
+    """The sub-folders of a folder inside the import root, for the "Browse" of importing a folder by path.
+
+    Args:
+        path: The folder to list; empty for the import root.
+        state: The shared state of the application.
+
+    Returns:
+        ``{enabled: false, ...}`` when ``ACTIVELABEL_IMPORT_ROOT`` is not set;
+        otherwise the root, the folder listed, its parent (None at the root) and its folders. A path outside
+        the root (``..`` or a link that leaves it) is refused with HTTP 400.
+    """
+    try:
+        return list_folders(Path(path).expanduser() if path.strip() else None, state.settings.import_root)
+    except ValueError as exc:
+        raise bad_request(exc) from exc
 
 
 @router.post("/projects/{project_id}/images/folder")
@@ -100,9 +131,12 @@ def import_folder(project_id: int, body: FolderImport, state: AppState = STATE) 
     A folder that is off limits or missing is refused at once (HTTP 400). Asking again for a folder
     whose import has not finished (a double click, two tabs) returns the same job instead of queuing another.
 
+    The task is named ``body.name`` (the folder's name when empty) and split into jobs of ``body.job_size``
+    images (one job when empty); both are checked before anything is queued.
+
     Args:
         project_id: Id of the project.
-        body: The folder to import.
+        body: The folder to import, and optionally the name and the images per job of the task.
         state: The shared state of the application.
 
     Returns:
@@ -115,7 +149,14 @@ def import_folder(project_id: int, body: FolderImport, state: AppState = STATE) 
     except ValueError as exc:
         raise bad_request(exc) from exc
     tasks = TaskStore(state.store.dir(project_id))
-    job = partial(_import_folder_job, manifest, tasks, folder, root)
+    try:
+        size = check_job_size(body.job_size)
+        name = clean_name(body.name) if body.name.strip() else None
+        if name:
+            tasks.check_name_free(name)  # before any image is read
+    except ValueError as exc:
+        raise bad_request(exc) from exc
+    job = partial(_import_folder_job, manifest, tasks, folder, root, name, size)
     return state.jobs.submit_once(project_id, "import_folder", job, {"folder": str(folder)}).as_dict()
 
 

@@ -94,6 +94,7 @@ test('a task made from files redraws the page once, and the result card says it'
   const real = globalThis.fetch;
   const calls = [];
   globalThis.fetch = async (url, options = {}) => {
+    if (String(url).includes('/import-folders')) return { ok: true, status: 200, text: async () => JSON.stringify({ enabled: false }) };
     calls.push(`${options.method} ${url}`);
     const body = options.method === 'POST' ? { task: { id: 5 }, report: { added: 1 } } : { closed: true };
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
@@ -193,7 +194,7 @@ test('a wrong number of images per job is said under its field and nothing is se
   const { dialog } = makeDialog();
   const real = globalThis.fetch;
   let sent = 0;
-  globalThis.fetch = async () => { sent += 1; return { ok: true, status: 200, text: async () => '{}' }; };
+  globalThis.fetch = async (url) => { if (!String(url).includes('/import-folders')) sent += 1; return { ok: true, status: 200, text: async () => '{}' }; };
   try {
     dialog.open();
     document.getElementById('task-job-size').value = '0';

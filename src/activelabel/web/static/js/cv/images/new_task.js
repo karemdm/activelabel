@@ -3,6 +3,7 @@
 import { checkClassFolders, classFoldersCard, mayHaveClassFolders } from './class_folders.js';
 import { CHUNK, JOB_SIZE_MAX, SKIP_FILES, jobSizeProblem } from '../common/names.js';
 import { dropEntries, emptyReport, mergeReport, reportCard } from './upload_report.js';
+import { buildFolderForm, folderReady, importFolder, loadFolderOption } from './new_task_folder.js';
 import { POLL_LOST, buildVideoForm, createFromVideo, discardVideo, loadSavedVideos, resetVideo, showNamePlaceholder } from './new_task_video.js';
 import { api, apiUpload } from '../../shell/api.js';
 import { durationText } from '../../shell/duration.js';
@@ -28,7 +29,7 @@ import { can } from '../../shell/capabilities.js';
  * @property {boolean} uploading Whether files are being sent.
  * @property {AbortController|null} controller Stops the upload.
  * @property {Array<{file: File, name: string}>|null} staged The files chosen, waiting for Create.
- * @property {'images'|'video'} mode The tab of the form.
+ * @property {'images'|'video'|'folder'} mode The tab of the form.
  * @property {string} stageNow `form`, `uploading` or `done`.
  * @property {HTMLInputElement} fileInput The file picker.
  * @property {HTMLInputElement} folderInput The folder picker.
@@ -73,6 +74,18 @@ import { can } from '../../shell/capabilities.js';
  * @property {HTMLElement} unitSwitch Their switch.
  * @property {HTMLElement} vInfo Duration, fps, size and frames of the video.
  * @property {HTMLElement} vSummary How many frames the choice takes.
+ * @property {HTMLElement} folderBox The Import a folder tab.
+ * @property {string} fRoot The import root of the server, empty when importing by path is off.
+ * @property {HTMLInputElement} fPath The path of the folder.
+ * @property {HTMLElement} fHint The hint under the path.
+ * @property {HTMLElement} fError The message of a bad path.
+ * @property {HTMLElement} fList The list of folders of Browse.
+ * @property {*} fPoller Follows the job of the import.
+ * @property {string|null} fJobId The job of the import running.
+ * @property {number} fFails Failed reads of the job in a row.
+ * @property {(stage: string) => void} setStage Shows the form, the progress or the report.
+ * @property {(message: string) => void} showNameError Says the name is the problem.
+ * @property {(report: object, incomplete: boolean, failure: *, task: *) => void} showReport Shows the report card.
  * @property {HTMLElement} vStrip A preview of the frames.
  * @property {HTMLButtonElement} vAnother Choose another video.
  */
@@ -94,6 +107,9 @@ export function newTaskDialog(page, { onTasksChanged, onClassesApplied }) {
   const dialog = /** @type {NewTaskDialog} */ ({ page, onTasksChanged, onClassesApplied });
   dialog.syncCreate = () => syncCreate(dialog);
   dialog.readJobSize = () => readJobSize(dialog);
+  dialog.setStage = (stage) => setStage(dialog, stage);
+  dialog.showNameError = (message) => showNameError(dialog, message);
+  dialog.showReport = (report, incomplete, failure, task) => showReport(dialog, report, incomplete, failure, task);
 
   buildForm(dialog);
   buildDialog(dialog);
@@ -144,19 +160,20 @@ function buildForm(dialog) {
   dialog.stagedBox = el('div', { class: 'staged', hidden: true });
   /* the dialog's one primary, always in its foot, off until files or frames are chosen (#868) */
   dialog.createBtn = el('button', { type: 'button', class: 'btn primary', id: 'new-task-create', disabled: true,
-    onclick: () => (dialog.mode === 'video' ? createFromVideo(dialog) : startUpload(dialog, dialog.staged)) }, t('tasks.create'));
+    onclick: () => createNow(dialog) }, t('tasks.create'));
   dialog.stageNow = 'form';
   dialog.imagesBox = el('div', { class: 'nt-images' }, dialog.drop, dialog.stagedBox);
   dialog.videoBox = el('div', { class: 'nt-video', hidden: true });
+  dialog.folderBox = el('div', { class: 'nt-folder', hidden: true });
   dialog.modeBtns = {};
   dialog.modeTabs = el('div', { class: 'tabs nt-modes', role: 'group', 'aria-label': t('tasks.new_title') },
-    ...['images', 'video'].map((m) => (dialog.modeBtns[m] = el('button', { type: 'button', class: `tab${m === 'images' ? ' active' : ''}`, 'aria-pressed': m === 'images' ? 'true' : 'false', id: `nt-mode-${m}`, onclick: () => setMode(dialog, m) }, t(`video.mode_${m}`)))));
+    ...['images', 'video', 'folder'].map((m) => (dialog.modeBtns[m] = el('button', { type: 'button', hidden: m === 'folder', class: `tab${m === 'images' ? ' active' : ''}`, 'aria-pressed': m === 'images' ? 'true' : 'false', id: `nt-mode-${m}`, onclick: () => setMode(dialog, m) }, t(`video.mode_${m}`)))));
   dialog.fieldsBox = el('div', { class: 'new-task-fields' },
     el('div', { class: 'field' }, el('label', { for: 'task-name' }, t('tasks.name')), dialog.nameInput, dialog.nameLimit, dialog.nameError),
     el('div', { class: 'field' },
       el('label', { for: 'task-job-size' }, t('tasks.job_size')), dialog.jobSizeInput,
       el('p', { class: 'hint', id: 'task-job-size-hint' }, t('tasks.job_size_hint')), dialog.jobSizeError));
-  dialog.formBox = el('div', { class: 'nt-form' }, dialog.modeTabs, dialog.fieldsBox, dialog.imagesBox, dialog.videoBox);
+  dialog.formBox = el('div', { class: 'nt-form' }, dialog.modeTabs, dialog.fieldsBox, dialog.imagesBox, dialog.videoBox, dialog.folderBox);
   dialog.mode = 'images';
 }
 
@@ -164,6 +181,7 @@ function buildForm(dialog) {
  *  @param {NewTaskDialog} dialog */
 function buildDialog(dialog) {
   buildVideoForm(dialog);
+  buildFolderForm(dialog);
   dialog.closeBtn = el('button', { type: 'button', class: 'btn', id: 'new-task-close', onclick: () => requestClose(dialog.newDlg) }, t('common.cancel'));
   dialog.closeX = el('button', { type: 'button', class: 'icon-btn', 'aria-label': t('common.close'), title: t('common.close'), onclick: () => requestClose(dialog.newDlg) }, icon('close', 18));
   dialog.newDlg = el('dialog', { class: 'dialog wide new-task-dialog', 'aria-label': t('tasks.new_title') },
@@ -177,7 +195,7 @@ function buildDialog(dialog) {
  *  @param {NewTaskDialog} dialog */
 function guardClose(dialog) {
   /* a name, a job size, files or a video chosen and not sent yet: Esc, the X and Back ask first (#852) */
-  guardDialog(dialog.newDlg, () => !dialog.formBox.hidden && !dialog.uploading && !(dialog.vid.jobId && dialog.poller.running) && !!(dialog.nameInput.value.trim() || dialog.jobSizeInput.value || dialog.staged || dialog.vid.video));
+  guardDialog(dialog.newDlg, () => !dialog.formBox.hidden && !dialog.uploading && !(dialog.vid.jobId && dialog.poller.running) && !!(dialog.nameInput.value.trim() || dialog.jobSizeInput.value || dialog.staged || dialog.vid.video || dialog.fPath.value.trim()));
   dialog.newDlg.addEventListener('cancel', (e) => { // Esc must not hide a running upload: say how to stop it
     if (dialog.uploading) {
       e.preventDefault();
@@ -425,6 +443,7 @@ function setMode(dialog, m) {
   }
   dialog.imagesBox.hidden = m !== 'images';
   dialog.videoBox.hidden = m !== 'video';
+  dialog.folderBox.hidden = m !== 'folder';
   if (m === 'video') loadSavedVideos(dialog);
   syncCreate(dialog);
 }
@@ -432,9 +451,16 @@ function setMode(dialog, m) {
  *  @param {NewTaskDialog} dialog */
 function syncCreate(dialog) {
   dialog.createBtn.hidden = dialog.stageNow !== 'form' || !dialog.vRun.hidden;
-  dialog.createBtn.disabled = dialog.mode === 'video'
-    ? dialog.vid.busy || !(dialog.vid.video && dialog.vid.plan && dialog.vid.plan.frames > 0)
-    : dialog.uploading || !dialog.staged;
+  if (dialog.mode === 'video') dialog.createBtn.disabled = dialog.vid.busy || !(dialog.vid.video && dialog.vid.plan && dialog.vid.plan.frames > 0);
+  else if (dialog.mode === 'folder') dialog.createBtn.disabled = dialog.uploading || !folderReady(dialog);
+  else dialog.createBtn.disabled = dialog.uploading || !dialog.staged;
+}
+/** What Create does on the tab shown.
+ *  @param {NewTaskDialog} dialog */
+function createNow(dialog) {
+  if (dialog.mode === 'video') createFromVideo(dialog);
+  else if (dialog.mode === 'folder') importFolder(dialog);
+  else startUpload(dialog, dialog.staged);
 }
 /**
  * Shows the form, the progress of the upload or its report.
@@ -507,5 +533,6 @@ function openNewTask(dialog, entries, title) {
     showNameError(dialog, '');
   }
   if (!dialog.newDlg.open) dialog.newDlg.showModal();
+  loadFolderOption(dialog);
   dialog.nameInput.focus();
 }

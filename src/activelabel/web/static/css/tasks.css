@@ -265,6 +265,21 @@ table.dt tr.dt-sub td:first-child { max-width: 28rem; }
 .video-strip li { display: flex; flex-direction: column; align-items: center; gap: 0.2rem; font-size: var(--text-xs); }
 .video-strip img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; background: var(--bg-media); }
 .video-run .report-line { margin: 0 0 var(--space-3); }
+/* new task dialog: import a folder by path (inside the import root) */
+.nt-folder { display: flex; flex-direction: column; gap: var(--space-3); }
+.nt-folder[hidden], .nt-modes .tab[hidden] { display: none; }
+.folder-path-row { display: flex; gap: var(--space-2); align-items: center; }
+.folder-path-row .btn { flex: none; white-space: nowrap; }
+.folder-path-row input { flex: 1 1 auto; min-width: 0; font-family: var(--font-mono, monospace); }
+.folder-browser { border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface-2); padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); }
+.folder-browser[hidden] { display: none; }
+.folder-here { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.folder-current { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; font-size: var(--text-sm); }
+.folder-rows { margin: 0; max-height: 14rem; overflow-y: auto; }
+.folder-row { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: var(--control-h); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-primary); text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.folder-row .icon { flex: none; transform: rotate(-90deg); color: var(--text-secondary); }
+.folder-row:hover { background: var(--bg-hover); }
+.folder-row:focus-visible { outline: 3px solid var(--border-focus); outline-offset: -3px; }
 .task-video-icon { display: inline-flex; vertical-align: -3px; margin-right: 0.35rem; color: var(--accent-text); }
 /* the search and the progress filter over the table of tasks, and the pager under it (#1701) */
 .tasks-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-3); }
