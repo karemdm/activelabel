@@ -141,6 +141,7 @@ test('a version whose images or labels changed afterwards says so and offers a n
   const stale = card.querySelector('.ds-stale');
   assert.equal(stale.getAttribute('role'), 'status');
   assert.equal(stale.querySelector('strong').textContent, en['ds.stale_other'].replace('{n}', '3'));
+  assert.equal(stale.querySelector('.ds-new-from').textContent, en['ds.new_updated']);
   stale.querySelector('.ds-new-from').click();
   assert.deepEqual(step.calls, [['new', null, v]], 'the new version starts from this one');
 });
