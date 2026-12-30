@@ -15,7 +15,7 @@ from activelabel.core.textcheck import message_of
 from activelabel.labels.tasks import Task
 from activelabel.training.models.store import ModelStore
 from activelabel.web.api.workspace.history import forget_runs
-from activelabel.web.core.api_common import STATE, Body, project_files_free
+from activelabel.web.core.api_common import QUERY_ONLY_KNOWN, STATE, Body, project_files_free
 from activelabel.web.core.delete_impact import busy_activity, delete_impact
 from activelabel.web.core.errors import ApiError, bad_request, coded_error
 from activelabel.web.core.export_jobs import drop_project_zips
@@ -101,7 +101,7 @@ class DeleteProject(Body):
 
 
 # -- projects -----------------------------------------------------------------
-@router.get("/projects")
+@router.get("/projects", dependencies=[QUERY_ONLY_KNOWN])
 def list_projects(  # noqa: PLR0913 - the filters of the list are query parameters
     q: str = "",
     task: str = "",

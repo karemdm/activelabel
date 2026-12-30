@@ -556,7 +556,7 @@ def test_the_task_list_comes_in_pages_with_a_search(tmp_path):
     assert [
         t["name"] for t in client.get("/api/projects/1/tasks", params={"ids": "3,1,9"}).json()["tasks"]
     ] == ["Rua norte", "Rua"]
-    assert client.get("/api/projects/1/tasks", params={"sort": "colour"}).status_code == 400
+    assert client.get("/api/projects/1/tasks", params={"sort": "colour"}).status_code == 422
     assert client.get("/api/projects/1/tasks", params={"limit": 0}).status_code == 422
 
 
@@ -599,7 +599,7 @@ def test_the_cvat_state_is_read_apart_from_the_list(tmp_path, monkeypatch, remot
     assert [j["n"] for j in answer["tasks"]["1"]["remote"]["jobs"]] == [1, 2]
     jobs = client.get("/api/projects/1/tasks/1/jobs", params={"remote_state": "true"}).json()["jobs"]
     assert jobs[0]["remote"]["n"] == 1
-    assert client.get("/api/projects/1/tasks/remote", params={"ids": "x"}).status_code == 400
+    assert client.get("/api/projects/1/tasks/remote", params={"ids": "x"}).status_code == 422
 
 
 def test_closing_an_empty_task_removes_it_and_says_so(tmp_path):

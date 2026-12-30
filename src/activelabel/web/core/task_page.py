@@ -8,11 +8,16 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from typing import Any
+from typing import Any, Literal, get_args
 
 PAGE_MAX = 200  # tasks (or jobs) one request may ask for
-SORTS = ("created", "name", "images", "jobs", "progress", "edited")
-STATES = ("todo", "partial", "done", "missing")
+SortName = Literal["created", "name", "images", "jobs", "progress", "edited"]
+StateName = Literal["todo", "partial", "done", "missing"]
+SORTS = get_args(SortName)
+STATES = get_args(StateName)
+IDS_PATTERN = (
+    r"^[\d,\s]*$"  # the ``ids`` of a request: whole numbers and commas, as :func:`id_list` reads them
+)
 
 
 def folded(text: str) -> str:
