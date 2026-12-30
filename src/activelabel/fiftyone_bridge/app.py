@@ -513,15 +513,6 @@ def _start_on_free_port(dataset: fo.Dataset, target: Any, view: str | None, port
     )
 
 
-def has_session() -> bool:
-    """Whether this server started a FiftyOne App that may still be open (cheap: FiftyOne is not called).
-
-    Returns:
-        True once an App was launched and not dropped.
-    """
-    return _session is not None
-
-
 def shown_dataset() -> str | None:
     """The name of the dataset the App of this server shows.
 
