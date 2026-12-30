@@ -1,5 +1,7 @@
 """The split plan: the images placed, the gap of cut videos, the warnings and statistics."""
 
+from functools import partial
+
 import pytest
 from dataset_cases import (
     balanced,
@@ -11,7 +13,8 @@ from dataset_cases import (
 )
 
 from activelabel.core.errors import CodedError
-from activelabel.datasets.options import parse_options
+from activelabel.datasets import splitter
+from activelabel.datasets.options import MAX_KFOLD, parse_options
 from activelabel.datasets.splitter import SplitStopped, plan_split
 from activelabel.images.manifest import Manifest
 from activelabel.labels.in_progress import write_in_progress
@@ -259,3 +262,19 @@ def test_a_split_nobody_waits_for_stops_at_its_next_step(tmp_path):
             plan_split(pdir, project, options, _stop_after(steps, asked))
         assert len(asked) == steps + 1, "stopped at the first step that saw the request gone"
     assert plan_split(pdir, project, options, lambda: False).parts == plan(pdir, project).parts
+
+
+def _placed_whole(real, *args, enough=None, **kwargs):
+    """``assign`` placing every group, as before the count of the groups for K-fold stopped early."""
+    return real(*args, **kwargs)
+
+
+@pytest.mark.parametrize("n", [6, 12, 100])
+def test_the_largest_k_is_the_same_when_the_count_of_the_fold_groups_stops_early(tmp_path, monkeypatch, n):
+    """The groups left for the folds are counted only up to the most folds (#3274): same parts, same K."""
+    pdir, project = build(tmp_path, balanced(n))
+    quick = plan(pdir, project)
+    monkeypatch.setattr(splitter, "assign", partial(_placed_whole, splitter.assign))
+    whole = plan(pdir, project)
+    assert quick.parts == whole.parts
+    assert quick.max_kfold() == whole.max_kfold() == min(MAX_KFOLD, whole.foldable)
