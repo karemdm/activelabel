@@ -27,8 +27,13 @@ for (const { lang, locale } of LANGS) {
 
       await page.getByRole('link', { name: name }).first().click();
       await expect(page).toHaveURL(new RegExp(`/projects/${id}`));
+      // the project is open (its title and its overview), not only its address: going back while the page still
+      // loads its modules makes WebKit fail the import that was cut ('Importing a module script failed', #3898)
+      await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible();
+      await expect(page.locator('section.overview')).toBeVisible();
       await page.goBack();
       await expect(page).toHaveURL(/\/activity/);
+      await expect(page.locator('main').getByText(name).first()).toBeVisible();   // back on the history, with the row
     });
   });
 }
