@@ -96,3 +96,31 @@ def cancel_job(job_id: str, state: AppState = STATE) -> dict[str, Any]:
     except KeyError:
         raise ApiError(404, "activity_not_found", JOB_GONE) from None
     return job.as_dict()
+
+
+@router.post("/jobs/{job_id}/pause")
+def pause_job(job_id: str, state: AppState = STATE) -> dict[str, Any]:
+    """Pause a running training or pre-annotation from the Activity (#3435); it can be resumed later.
+
+    Args:
+        job_id: Id of the job.
+        state: The shared state of the application.
+
+    Returns:
+        The job after the request (``cancelled`` with ``params.paused`` once its process stopped).
+
+    Raises:
+        ApiError: 404 ``activity_not_found`` for an unknown id; 409 ``job_not_pausable`` for a job of
+            another kind.
+    """
+    job = state.runner.tool_job(job_id)
+    if job is None:
+        raise ApiError(404, "activity_not_found", JOB_GONE)
+    number = int(job.params.get("number", 0))
+    if job.kind == "training":
+        state.runner.pause(job.project_id, number)
+    elif job.kind == "preannotate":
+        state.runner.pause_preannotation(job.project_id, number)
+    else:
+        raise ApiError(409, "job_not_pausable", "Only a training or a pre-annotation can be paused.")
+    return job.as_dict()

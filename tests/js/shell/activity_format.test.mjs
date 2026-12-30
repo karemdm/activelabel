@@ -100,4 +100,6 @@ test('#3574: a job that failed only because the app was closed is shown as inter
   assert.equal(format.shownStatus({ status: 'failed', error_code: 'server_restarted' }), 'interrupted');
   assert.equal(format.shownStatus({ status: 'failed', error_code: 'boom' }), 'failed');
   assert.equal(format.shownStatus({ status: 'done' }), 'done');
+  assert.equal(format.shownStatus({ status: 'cancelled', params: { paused: true } }), 'paused', '#3435');
+  assert.equal(format.shownStatus({ status: 'cancelled', params: {} }), 'cancelled');
 });

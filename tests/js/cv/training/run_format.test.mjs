@@ -41,6 +41,7 @@ test('phaseText and percentOf: queue place, epoch of a running run, a child of a
   assert.equal(phaseText({ status: 'queued' }), en['queue.waiting']);
   assert.equal(phaseText({ status: 'done' }), en['tr.st_done']);
   assert.equal(phaseText({ status: 'failed', error_code: 'server_restarted' }), en['tr.st_interrupted'], 'closing the app is not a failure (#3574)');
+  assert.equal(phaseText({ status: 'cancelled', paused: true }), en['tr.st_paused'], 'a paused run says so (#3435)');
   assert.equal(phaseText({ status: 'failed' }), en['tr.st_failed']);
   assert.equal(phaseText({ status: 'running', phase: 'preparing' }), en['tr.ph_preparing']);
   assert.equal(phaseText({ status: 'running', epoch: 3, epochs: 10 }), en['tr.ph_epoch'].replace('{e}', '3').replace('{n}', '10'));

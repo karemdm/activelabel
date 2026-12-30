@@ -21,6 +21,7 @@ from activelabel.jobs.jobs import Cancelled, Job, JobFunction, JobManager, Progr
 from activelabel.jobs.scheduler import Scheduler, device_lane
 from activelabel.training.environment.processes import (
     EXTRA_PACKAGES,
+    RunConflict,
     RunnerError,
     short_tmp,
     worker_key,
@@ -196,6 +197,34 @@ class TrainingRunner(Recovery, ChildRuns, ModelExports, Predictions):
                 time.sleep(0.05)
                 run = store.get(number)
         return run
+
+    def pause(self, project_id: int, number: int) -> dict[str, Any]:
+        """Pause a running run (#3435): its process stops now and the run keeps its last checkpoint.
+
+        The run ends ``cancelled`` with ``paused`` set, and its job too, so the screens say Paused and offer
+        Resume, which goes on after the last epoch it finished (``last.pt``: weights, optimizer and random
+        state); the epoch in progress is trained again. A run paused before its first epoch ended starts again
+        from the beginning when it resumes.
+
+        Args:
+            project_id: id of the project.
+            number: number of the run.
+
+        Returns:
+            The run as it is after the call (see :meth:`cancel`).
+
+        Raises:
+            RunNotFound: unknown run.
+            RunConflict: ``run_not_pausable`` for a run that is not running, or a grid or all-folds run.
+        """
+        store = self.store(project_id)
+        if store.get(number)["status"] != RUNNING or store.config(number).is_composite():
+            raise RunConflict("Only a running single run can be paused.", "run_not_pausable")
+        store.update(number, paused=True)
+        with self._lock:
+            job_id = self._job_ids.get((project_id, number))
+        self.tag_paused(job_id)
+        return self.cancel(project_id, number)
 
     def enqueue_tool(
         self,

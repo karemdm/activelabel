@@ -16,7 +16,7 @@ setMessages(JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en
 const JS = '../../../../src/activelabel/web/static/js/';
 
 
-const { cancelButton, repeatButton, replicasButton, resumeButton, resumeRun, saveModel } = await import(JS + 'cv/training/training_actions.js');
+const { cancelButton, pauseButton, repeatButton, replicasButton, resumeButton, resumeRun, resumeText, saveModel } = await import(JS + 'cv/training/training_actions.js');
 
 const state = { projectId: 5, ctx: { weightless: new Set() }, modelOf: () => undefined, load: async () => {} };
 
@@ -149,4 +149,21 @@ test('#2350: Save as model asks before Esc or Cancel throw away the note', async
   question.close('cancel');
   await tick();
   dlg.close();
+});
+
+test('#3435: Pause is offered on a running single run only, and asks nothing before it calls the pause route', async () => {
+  assert.equal(pauseButton(state, { number: 3, status: 'queued' }, () => {}), null);
+  assert.equal(pauseButton(state, { number: 3, status: 'running', fold: 'all' }, () => {}), null);
+  let done = 0;
+  const btn = pauseButton(state, { number: 3, status: 'running' }, () => { done += 1; });
+  const calls = await recording(async () => { btn.click(); await tick(); await tick(); });
+  assert.deepEqual(calls, ['POST /api/projects/5/runs/3/pause']);
+  assert.equal(done, 1);
+  assert.equal(document.querySelector('dialog[open]'), null);
+});
+
+test('#3435: a run paused before its first epoch ended resumes from the beginning', () => {
+  const en = JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
+  assert.equal(resumeText({ status: 'cancelled', paused: true }), en['tr.resume_start']);
+  assert.notEqual(resumeText({ checkpoint_epoch: 2 }), en['tr.resume_start']);
 });

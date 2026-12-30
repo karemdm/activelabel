@@ -248,6 +248,7 @@ def _project_events(
                     run.get("finished") or run["created"],
                     RUN_STATUS[run["status"]],
                     result={"number": number},
+                    params={"paused": True} if run.get("paused") else {},  # Resume in the Activity (#3435)
                     error=run.get("error", ""),
                     error_code=run.get("error_code", ""),
                     error_params=run.get("error_params", {}),

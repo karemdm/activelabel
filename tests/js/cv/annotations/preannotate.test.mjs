@@ -1007,3 +1007,26 @@ test('#3560: a run that is not stopped, or has no image left, has no Continue', 
     assert.deepEqual([...document.querySelectorAll('[role="menuitem"]')].map((x) => x.textContent), ['Log', 'Repeat']);
   } finally { done(); document.querySelectorAll('[role="menu"]').forEach((m) => m.remove()); }
 });
+
+test('#3435: a running run has Pause, which calls the pause route; a paused run says Paused and what it kept', async () => {
+  setMessages({ 'pre.running': 'Pre-annotating {done} of {total}', 'jobs.stop': 'Stop', 'tr.pause': 'Pause', 'tr.st_paused': 'Paused', 'pre.result_paused': 'Paused — kept {images} and {objects}', 'pre.kept_images_one': '{n} image', 'pre.kept_images_other': '{n} images', 'pre.kept_labels_one': '{n} label', 'pre.kept_labels_other': '{n} labels' }, 'en');
+  const base = { model: 1, task: 1, scope: 'unlabeled', options: {} };
+  const runs = [{ ...base, number: 3, status: 'running', done: 1, total: 3 }, { ...base, number: 2, status: 'cancelled', paused: true, counts: { images: 2, objects: 5 } }, { ...base, number: 1, status: 'cancelled', paused: true, counts: {} }];
+  const posted = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    if (init.method === 'POST') posted.push(url);
+    return { ok: true, status: 200, text: async () => JSON.stringify({ models: [MODEL()], tasks: [{ id: 1, name: 'T1', unlabeled: 3, unreviewed: 0 }], runs, devices: ['auto'] }) };
+  };
+  const pre = preannotateBlock({ projectId: 9 }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {} });
+  document.body.appendChild(pre.node);
+  try {
+    await pre.load();
+    const text = pre.node.textContent;
+    assert.match(text, /Paused — kept 2 images and 5 labels/);
+    assert.match(text, /Paused(?! —)/, 'a paused run that kept nothing says only Paused');
+    pre.node.querySelector('button[data-act="pause"]').click();
+    await until(() => posted.length > 0, { message: 'Pause is sent' });
+    assert.ok(posted[0].endsWith('/projects/9/preannotations/3/pause'));
+  } finally { globalThis.fetch = real; pre.node.remove(); }
+});

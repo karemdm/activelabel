@@ -86,6 +86,7 @@ def requeue(runs: PreannotationStore, number: int) -> dict[str, Any]:
         number,
         status=QUEUED,
         resumes=resumes,
+        paused=False,
         error="",
         error_code="",
         error_params={},

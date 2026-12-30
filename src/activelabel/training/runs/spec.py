@@ -528,13 +528,16 @@ def _techniques(
 def check_resume(project_dir: Path, store: RunStore, number: int) -> dict[str, Any]:
     """Whether a run can be resumed now: a single run that stopped with a checkpoint and the same training.
 
+    A paused run (#3435) can also resume without a checkpoint (paused before its first epoch ended): it then
+    trains from the beginning, in the same run.
+
     Args:
         project_dir: folder of the project.
         store: runs of the project.
         number: number of the run.
 
     Returns:
-        The spec the resumed training gets (``resume`` set).
+        The spec the resumed training gets (``resume`` set when it goes on from a checkpoint).
 
     Raises:
         RunNotFound: unknown run.
@@ -549,7 +552,8 @@ def check_resume(project_dir: Path, store: RunStore, number: int) -> dict[str, A
     if config.is_composite():
         raise RunnerError(f"Resuming a grid or all-folds run {NOT_SUPPORTED}.", "resume_composite")
     run_dir = store.path(number)
-    if not run.get("checkpoint_epoch") or not run.get("digest") or not (run_dir / CHECKPOINT).exists():
+    kept = bool(run.get("checkpoint_epoch") and run.get("digest") and (run_dir / CHECKPOINT).exists())
+    if not kept and not run.get("paused"):
         raise RunConflict("This run has no checkpoint to resume from.", "resume_no_checkpoint")
     changed = "The configuration or the data of this run changed since it stopped: start a new run."
     model = get_model(config.model)
@@ -562,6 +566,6 @@ def check_resume(project_dir: Path, store: RunStore, number: int) -> dict[str, A
         )
     except (RunnerError, KeyError):  # DatasetNotFound is a KeyError
         raise RunConflict(changed, "resume_config_changed") from None
-    if spec["digest"] != run["digest"]:
+    if kept and spec["digest"] != run["digest"]:
         raise RunConflict(changed, "resume_config_changed")
-    return {**spec, "resume": True}
+    return {**spec, "resume": kept}

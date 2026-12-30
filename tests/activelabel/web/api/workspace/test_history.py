@@ -98,6 +98,18 @@ def test_includes_the_trainings_saved_in_a_project(tmp_path):
     assert [(e["project_id"], e["result"]) for e in events] == [(1, {"number": 1})]
 
 
+def test_a_paused_training_says_so_in_its_params(tmp_path):
+    """#3435: the Activity shows a paused run as Paused and offers Resume."""
+    client, state = _setup(tmp_path)
+    for number, paused in ((1, True), (2, False)):
+        run_dir = state.store.dir(1) / "runs" / f"r{number}"
+        run_dir.mkdir(parents=True)
+        run = {"number": number, "status": "cancelled", "created": "2020-01-01T00:00:00Z", "paused": paused}
+        (run_dir / "run.json").write_text(json.dumps(run), encoding="utf-8")
+    events = client.get("/api/activity/history?type=training").json()["items"]
+    assert sorted((e["result"]["number"], e["params"]) for e in events) == [(1, {"paused": True}), (2, {})]
+
+
 def test_a_training_lasts_from_its_start_not_from_its_place_in_the_queue(tmp_path):
     """The list of trainings counts from ``started``: so does the activity (#3264)."""
     client, state = _setup(tmp_path)

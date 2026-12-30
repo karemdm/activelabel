@@ -12,7 +12,7 @@ import logging
 import tempfile
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -20,7 +20,7 @@ from typing import Any
 from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING, UNFINISHED
 from activelabel.core.storage import RUN_CONFIG_FILE, RUN_SPEC_FILE, now
 from activelabel.images.manifest import Manifest
-from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure
+from activelabel.jobs.jobs import Cancelled, Job, Progress, RecordedFailure
 from activelabel.labels.model import Label, load_annotations_readonly
 from activelabel.preannotate import marks, resume, signals
 from activelabel.preannotate import options as preannotate_options
@@ -36,6 +36,7 @@ from activelabel.training.environment.processes import (
     PROGRESS_EVERY,
     WORKERS_DIR,
     ProcessRunner,
+    RunConflict,
     RunnerError,
     send_message,
 )
@@ -46,6 +47,7 @@ from activelabel.training.models.store import ModelNotFound, ModelStore
 from activelabel.training.runs.config import RunConfig
 
 LOG = logging.getLogger(__name__)
+JOB_FIELDS = frozenset(f.name for f in fields(Job))  # what a line of the job history gives back to a Job
 PREDICT_SCRIPT = WORKERS_DIR / "predict.py"
 WEIGHTS_MESSAGE = "weights_download"  # the run step while a public model downloads its weights (first run)
 
@@ -210,6 +212,21 @@ def _keep_weights_after_cancel(public: Any, events: _PredictionEvents | None, tm
         return
     if events.writer.totals():
         weights_cache.remember_model(weights_cache.workspace_of(tmp), weights_cache.public_key(public.id))
+
+
+def _paused_job(job: Job, project_id: int, number: int) -> bool:
+    """Whether a job is the paused job of a pre-annotation run.
+
+    Args:
+        job: a job, in memory or from the history.
+        project_id: id of the project.
+        number: number of the pre-annotation run.
+
+    Returns:
+        True for a pre-annotation job of this run whose ``params`` say it is paused.
+    """
+    same = job.kind == "preannotate" and job.project_id == project_id
+    return same and job.params.get("number") == number and bool(job.params.get("paused"))
 
 
 def _chunk_writer(
@@ -384,6 +401,63 @@ class Predictions(ProcessRunner):
             deadline = time.monotonic() + 10
             while runs.get(number)["status"] == RUNNING and time.monotonic() < deadline:
                 time.sleep(0.05)
+
+    def pause_preannotation(self, project_id: int, number: int) -> None:
+        """Pause a running pre-annotation (#3435): it stops now, writing the chunk in progress first.
+
+        It ends ``cancelled`` with ``paused`` set, and its job too, so the screens say Paused and offer
+        Resume, which goes on with the images it did not reach (:mod:`activelabel.preannotate.resume`).
+
+        Args:
+            project_id: id of the project.
+            number: number of the pre-annotation run.
+
+        Raises:
+            preannotate.RunNotFound: unknown run.
+            RunConflict: ``preannotation_not_pausable`` for a run that is not running.
+        """
+        runs = preannotate.PreannotationStore(self._project_dir(project_id))
+        if runs.get(number)["status"] != RUNNING:
+            raise RunConflict("Only a running pre-annotation can be paused.", "preannotation_not_pausable")
+        runs.update(number, paused=True)
+        with self._lock:
+            job_id = self._pre_jobs.get((project_id, number))
+        self.tag_paused(job_id)
+        self.cancel_preannotation(project_id, number)
+
+    def tag_paused(self, job_id: str | None) -> None:
+        """Mark the job of a paused run, so the Activity says Paused and offers Resume (#3435).
+
+        Args:
+            job_id: id of the job of the run (None: the run has no job in memory, nothing to mark).
+        """
+        if job_id is None:
+            return
+        try:
+            self._jobs.get(job_id).params["paused"] = True
+        except KeyError:  # the job already ended and left the memory: the run itself says it is paused
+            pass
+
+    def clear_paused(self, project_id: int, number: int) -> None:
+        """The paused job of a pre-annotation that goes on again stops saying Paused in the Activity (#3435).
+
+        Its line says it was canceled; only the line of a run that is paused now offers Resume.
+
+        Args:
+            project_id: id of the project.
+            number: number of the pre-annotation run.
+        """
+        history = self._jobs.history
+        stored = (
+            [Job(**{k: v for k, v in e.items() if k in JOB_FIELDS}) for e in history.list()]
+            if history
+            else []
+        )
+        for job in [*self._jobs.list(), *stored]:
+            if _paused_job(job, project_id, number):
+                job.params["paused"] = False
+                if history is not None:
+                    history.record(job)
 
     def _preannotate(self, project_id: int, number: int, progress: Progress) -> None:
         """Job of a pre-annotation: check the model and project, predict, then write the labels.

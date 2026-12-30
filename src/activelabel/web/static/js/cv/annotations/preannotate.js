@@ -296,6 +296,16 @@ async function cancel(block, run) {
   await load(block);
 }
 /**
+ * Pauses a run that is going (#3435): it stops now and keeps what it wrote; Continue goes on with the images left.
+ * @param {PreannotateState} block
+ * @param {{number: number}} run The running run.
+ * @returns {Promise<void>}
+ */
+async function pauseRun(block, run) {
+  try { await api('POST', `/projects/${block.projectId}/preannotations/${run.number}/pause`); } catch (err) { toastError(err); }
+  await load(block);
+}
+/**
  * Continues a stopped run with the same number: it looks only at the images it did not reach (#3560).
  * @param {PreannotateState} block
  * @param {{number: number}} run The canceled or interrupted run.
@@ -515,6 +525,7 @@ function liveLine(block, run) {
   return el('div', { class: 'pre-live' },
     el('span', { class: 'tr-dot', 'aria-hidden': 'true' }), el('span', { class: 'pre-live-text' }, liveText(run)),
     run.status === 'running' ? el('progress', { class: 'tr-progress', max: '100', value: String(pct), 'aria-label': t('common.progress') }) : null,
+    run.status === 'running' ? el('button', { type: 'button', class: 'btn small', 'data-act': 'pause', title: t('pre.pause_hint'), onclick: () => pauseRun(block, run) }, icon('pause', 14), t('tr.pause')) : null,
     el('button', { type: 'button', class: 'btn small danger-outline', onclick: () => cancel(block, run) }, t('jobs.stop')));
 }
 /** Changes the words and the bar of the line of a run that is going, and keeps its Stop button (a button drawn
@@ -599,8 +610,9 @@ function historyBlock(block) {
     }
     if (r.status === 'failed') return `${t('tr.st_failed')}: ${r.error === 'interrupted' ? t('md.interrupted') : jobFailure(r)}`;   // the failure in the language of the page, by its code
     const kept = r.counts || {};
-    if (kept.images) return t(tk(block, 'pre.result_cancelled'), { images: tn('pre.kept_images', kept.images), objects: tn(tk(block, 'pre.kept_labels'), kept.objects || 0) });   // what a stopped run wrote stays (#1810), said as a sentence (#3214)
-    return t('tr.st_cancelled');
+    const said = r.paused ? 'pre.result_paused' : 'pre.result_cancelled';   // a paused run goes on with Continue (#3435)
+    if (kept.images) return t(tk(block, said), { images: tn('pre.kept_images', kept.images), objects: tn(tk(block, 'pre.kept_labels'), kept.objects || 0) });   // what a stopped run wrote stays (#1810), said as a sentence (#3214)
+    return t(r.paused ? 'tr.st_paused' : 'tr.st_cancelled');
   };
   const total = block.data.runs_total ?? newest.length;
   return el('details', { class: 'pre-section pre-history', open: block.history.open, ontoggle: (/** @type {Event} */ e) => { block.history.open = /** @type {HTMLDetailsElement} */ (e.currentTarget).open; } },

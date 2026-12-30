@@ -532,6 +532,24 @@ def cancel(project_id: int, number: int, state: AppState = STATE) -> dict[str, A
     return _listed(store.get(number))
 
 
+@router.post("/projects/{project_id}/preannotations/{number}/pause")
+def pause(project_id: int, number: int, state: AppState = STATE) -> dict[str, Any]:
+    """Pause a running pre-annotation (#3435): it stops now and keeps what it wrote; Continue goes on.
+
+    Args:
+        project_id: Id of the project.
+        number: Number of the pre-annotation run.
+        state: The shared state of the application.
+
+    Returns:
+        The pre-annotation run (``cancelled`` with ``paused`` once its process stopped).
+    """
+    state.project(project_id)
+    store = preannotate.PreannotationStore(state.store.dir(project_id))
+    state.runner.pause_preannotation(project_id, number)
+    return _listed(store.get(number))
+
+
 @router.post("/projects/{project_id}/preannotations/{number}/resume")
 def resume_run(project_id: int, number: int, state: AppState = STATE) -> dict[str, Any]:
     """Continue a canceled or interrupted pre-annotation: the same run goes on with the images left.
@@ -562,6 +580,7 @@ def resume_run(project_id: int, number: int, state: AppState = STATE) -> dict[st
         if any(_overlaps(project_dir, r, same) for r in runs.list() if r["number"] != number):
             raise ApiError(409, "preannotation_running", "These images are already being pre-annotated.")
         queued = resume.requeue(runs, number)
+        state.runner.clear_paused(project_id, number)
         state.runner.enqueue_preannotation(project_id, number)
     return _listed(queued)
 

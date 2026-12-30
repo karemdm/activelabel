@@ -1,5 +1,5 @@
 // @ts-check
-/* Step 5, Training: what a person does with a run: resume it, cancel it, repeat it, save it as a model, delete it. */
+/* Step 5, Training: what a person does with a run: pause or resume it, cancel it, repeat it, save it as a model, delete it. */
 import { REPLICAS } from './new_run_replicas.js';
 import { MAX_MODEL_NOTE } from '../common/limits.js';
 import { api } from '../../shell/api.js';
@@ -20,16 +20,65 @@ import { isComposite } from './run_format.js';
  */
 export async function resumeRun(state, r, onDone = null) {
   const ok = await confirmDialog({
-    title: t('tr.resume_title', { n: r.number }), text: t('tr.resume_from', { epoch: num(r.checkpoint_epoch) }),
+    title: t('tr.resume_title', { n: r.number }), text: resumeText(r),
     confirmLabel: t('tr.resume'), danger: false, cancelLabel: t('tr.keep_back'),
   });
   if (!ok) return;
   try {
     await api('POST', `/projects/${state.projectId}/runs/${r.number}/resume`);
-    toast(t('tr.resumed', { n: r.number, epoch: num(r.checkpoint_epoch) }), 'success', 4000);
+    toast(r.checkpoint_epoch ? t('tr.resumed', { n: r.number, epoch: num(r.checkpoint_epoch) }) : t('tr.resumed_start', { n: r.number }), 'success', 4000);
   } catch (err) { toastError(err); }
   if (onDone) onDone();
   await state.load(true);
+}
+
+/**
+ * Where a resumed run goes on from: after the last epoch it finished, or from the beginning for a run paused before its
+ * first epoch ended (#3435).
+ *
+ * @param {object} r The run.
+ * @returns {string} The words.
+ */
+export function resumeText(r) {
+  return r.checkpoint_epoch ? t('tr.resume_from', { epoch: num(r.checkpoint_epoch) }) : t('tr.resume_start');
+}
+
+/**
+ * Whether a run can be paused (#3435): a single run that is training now; a grid or all-folds run cannot resume.
+ *
+ * @param {object} r The run.
+ * @returns {boolean} True for a running single run.
+ */
+export const pausable = (r) => r.status === 'running' && !isComposite(r);
+
+/**
+ * Pauses a running run (#3435): it stops now and keeps its last checkpoint, so Resume goes on from there. Nothing is
+ * lost, so there is no question first.
+ *
+ * @param {TrainingState} state The panel's state.
+ * @param {object} r The run.
+ * @param {() => void} [onDone] Called after the answer (the detail dialog reads the run again).
+ */
+export async function pauseRun(state, r, onDone = null) {
+  try {
+    await api('POST', `/projects/${state.projectId}/runs/${r.number}/pause`);
+    toast(t('tr.paused', { n: r.number }), 'success', 4000);
+  } catch (err) { toastError(err); }
+  if (onDone) onDone();
+  await state.load(true);
+}
+
+/**
+ * "Pause" in the detail dialog of a running single run (#3435).
+ *
+ * @param {TrainingState} state The panel's state.
+ * @param {object} r The run.
+ * @param {() => void} onDone Called after the answer.
+ * @returns {HTMLElement|null} The button; null for a run that cannot be paused.
+ */
+export function pauseButton(state, r, onDone) {
+  if (!pausable(r)) return null;
+  return el('button', { type: 'button', class: 'btn small', 'data-act': 'pause', title: t('tr.pause_hint'), onclick: () => pauseRun(state, r, onDone) }, icon('pause', 14), t('tr.pause'));
 }
 
 /**
@@ -42,7 +91,7 @@ export async function resumeRun(state, r, onDone = null) {
  */
 export function resumeButton(state, r, onDone) {
   if (!state.resumable(r)) return null;
-  return el('button', { type: 'button', class: 'btn small primary', 'data-act': 'resume', title: t('tr.resume_from', { epoch: num(r.checkpoint_epoch) }), onclick: () => resumeRun(state, r, onDone) }, t('tr.resume'));
+  return el('button', { type: 'button', class: 'btn small primary', 'data-act': 'resume', title: resumeText(r), onclick: () => resumeRun(state, r, onDone) }, t('tr.resume'));
 }
 
 /**
