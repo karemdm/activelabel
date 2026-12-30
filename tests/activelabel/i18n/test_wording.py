@@ -120,3 +120,10 @@ def test_a_stopped_run_goes_on_with_one_verb_and_no_text_is_written_twice():
         assert verb in messages["pre.pause_hint"] and old not in messages["pre.pause_hint"]
         assert "pre.result_paused_values" not in messages
         assert "pre.result_cancelled_values" not in messages
+
+
+def test_the_portuguese_texts_use_epoch_in_the_feminine():
+    """In pt the word "epoch" is feminine ("a última epoch", "da epoch"), like in the CL texts (#3847)."""
+    masculine = re.compile(r"\b(o|do|um|algum|nenhum|outro) (último |melhor )?epochs?\b", re.I)
+    found = [key for key, text in _messages("pt").items() if masculine.search(text)]
+    assert not found, found
