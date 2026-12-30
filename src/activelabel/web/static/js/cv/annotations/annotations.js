@@ -106,7 +106,7 @@ function createParts(view) {
   });
   /* masks from boxes (#626): a segmentation project only; its masks are pre-annotations, reviewed above */
   view.masks = boxMasksBlock(view.page, { changed: () => { loadGt(view); view.refreshProject(); view.pre.load(); } });
-  view.annotateTab = annotateTabBlock(view.page, { compare: () => view.annTabs.select('sync', true, true) });
+  view.annotateTab = annotateTabBlock(view.page, { compare: () => view.annTabs.select('sync', true, true), preannotate: () => view.annTabs.select('preannotate', true, true) });
   view.next = nextImagesBlock(view.page, {
     openImages: (ids, text) => { view.ctx.panels.images.showIds(ids, null, text); view.page.showTab('images', true); },
     showOnMap: (ids) => view.ctx.panels.explore.showPicks(ids),
