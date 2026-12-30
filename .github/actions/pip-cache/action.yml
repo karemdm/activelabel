@@ -1,0 +1,28 @@
+# The pip cache of the CI jobs (#3835): only a push to main saves it, a pull request only restores it, so no copy
+# is made per pull request and the cache stays far below the 10 GiB limit of the repository. One place to change
+# when the path or the key changes; the jobs of ci.yml differ only in the name.
+name: pip-cache
+description: Restore the pip cache, and save it on a push to main
+inputs:
+  name:
+    description: Part of the cache key that tells the jobs apart (for example checks-3.12)
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      with:
+        path: |
+          ~/.cache/pip
+          ~/AppData/Local/pip/Cache
+        key: pip-${{ runner.os }}-${{ inputs.name }}-${{ hashFiles('**/pyproject.toml', 'requirements-constraints.txt') }}
+        restore-keys: pip-${{ runner.os }}-${{ inputs.name }}-
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      if: github.event_name != 'push' || github.ref != 'refs/heads/main'
+      with:
+        path: |
+          ~/.cache/pip
+          ~/AppData/Local/pip/Cache
+        key: pip-${{ runner.os }}-${{ inputs.name }}-${{ hashFiles('**/pyproject.toml', 'requirements-constraints.txt') }}
+        restore-keys: pip-${{ runner.os }}-${{ inputs.name }}-
