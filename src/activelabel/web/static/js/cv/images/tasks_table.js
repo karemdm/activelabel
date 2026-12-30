@@ -9,7 +9,7 @@ import { api } from '../../shell/api.js';
 import { dataTable, dateCell } from '../../shell/data_table.js';
 import { menuButton } from '../../shell/dialogs.js';
 import { el, icon } from '../../shell/dom.js';
-import { explained } from '../../shell/explained.js';
+import { explained, fullName } from '../../shell/explained.js';
 import { fmtDateTime, nf1, num, rangeText, t, tn, tr } from '../../shell/i18n.js';
 import { nameLimitNote } from '../../shell/name_limit.js';
 import { toast, toastError } from '../../shell/toast.js';
@@ -91,8 +91,8 @@ function taskTitle(task, env, cid, filtered, src) {
     title = form;
     view.focusAfter = `#${cid}-name`;
   } else {
-    title = el('button', { type: 'button', class: 'task-title', title: t('tasks.see_images_task', { name: task.name }), 'aria-pressed': filtered ? 'true' : 'false', onclick: () => env.select(task.id, null) },
-      src ? el('span', { class: 'task-video-icon', title: t('video.mode_video') }, icon('video', 16)) : null, el('span', { translate: 'no' }, task.name));
+    title = fullName(el('button', { type: 'button', class: 'task-title', title: t('tasks.see_images_task', { name: task.name }), 'aria-pressed': filtered ? 'true' : 'false', onclick: () => env.select(task.id, null) },
+      src ? el('span', { class: 'task-video-icon', title: t('video.mode_video') }, icon('video', 16)) : null, el('span', { translate: 'no' }, task.name)), task.name);
   }
   return title;
 }

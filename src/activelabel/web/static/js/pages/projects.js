@@ -10,6 +10,7 @@ import { api } from '../shell/api.js';
 import { confirmDeleteProject } from '../shell/project_delete.js';
 import { focusNeighbour, showDeletedToast, trashLink } from '../shell/trash_undo.js';
 import { el, fill, icon } from '../shell/dom.js';
+import { fullName } from '../shell/explained.js';
 import { fmtDate, fmtMetric, num, t, tr } from '../shell/i18n.js';
 import { pager } from '../shell/pager.js';
 import { projectMenu } from './project_actions.js';
@@ -254,7 +255,7 @@ export function projectCard(p, actions = { onChange: () => {}, onDelete: () => {
       el('span', { class: 'pc-media' }), el('span', { class: 'pc-media' }), el('span', { class: 'pc-media' })),
     el('div', { class: 'pc-body' },
       el('div', { class: 'pc-title' },
-        el('h2', null, el('a', { class: 'pc-link', href, translate: 'no' }, p.name)),
+        el('h2', null, fullName(el('a', { class: 'pc-link', href, translate: 'no' }, p.name), p.name)),
         el('span', { class: 'project-id' }, `#${p.id}`),
         projectMenu(p, 'pc-menu', actions)),
       taskBadge(p.task, segModeOf(p)),

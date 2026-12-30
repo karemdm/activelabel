@@ -7,6 +7,7 @@ import { jobMessage } from '../../integrations/tools.js';
 import { api, errorMessage } from '../../shell/api.js';
 import { once } from '../../shell/dialogs.js';
 import { add, el, fill, icon } from '../../shell/dom.js';
+import { fullName } from '../../shell/explained.js';
 import { nf1, num, t, tn, tr } from '../../shell/i18n.js';
 import { poll } from '../../shell/poll.js';
 import { toast, toastError } from '../../shell/toast.js';
@@ -229,8 +230,8 @@ export async function loadSavedVideos(dialog) {
   dialog.vSaved.hidden = !videos.length || !free;
   fill(dialog.vSaved,
     el('h3', { class: 'video-saved-title' }, t('video.saved_title')),
-    el('ul', { class: 'plain video-saved-list' }, ...videos.map((v) => el('li', { class: 'video-saved-row' },
-      el('span', { class: 'video-saved-name', translate: 'no' }, v.name),
+    el('ul', { class: 'plain video-saved-list' }, ...videos.map((v) => el('li', { class: 'video-saved-row tip-row' },
+      fullName(el('span', { class: 'video-saved-name', translate: 'no' }, v.name), v.name, null),
       el('span', { class: 'muted' }, [fmtClock(v.duration), tn('video.frames_n', v.frames)].join(' · ')),
       el('button', { type: 'button', class: 'btn small', onclick: () => showVideo(dialog, v, true) }, t('video.saved_use'))))));
 }

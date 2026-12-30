@@ -2,6 +2,7 @@
 /* The breadcrumb of the top bar: Projects / project / step. The last crumb is the page itself (no link,
  * aria-current); on a phone only that one shows. */
 import { el, fill } from './dom.js';
+import { fullName } from './explained.js';
 import { t } from './i18n.js';
 import { projectSwitcher } from './project_switcher.js';
 
@@ -50,5 +51,5 @@ export function setCrumbs(crumbs, nav = document.getElementById('crumbs')) {
   const last = crumbs.length - 1;
   fill(nav, el('ol', null, ...crumbs.map((c, i) => el('li', { class: c.switcher ? 'crumb-switch' : null },
     c.switcher ? projectSwitcher(c.switcher)
-      : i === last || !c.href ? el('span', { 'aria-current': i === last ? 'page' : null }, c.label) : el('a', { href: c.href, title: c.label }, el('span', { class: 'crumb-text' }, c.label))))));
+      : i === last || !c.href ? fullName(el('span', { 'aria-current': i === last ? 'page' : null }, c.label), c.label) : el('a', { href: c.href, title: c.label, class: 'tip-row' }, fullName(el('span', { class: 'crumb-text' }, c.label), c.label, null))))));
 }

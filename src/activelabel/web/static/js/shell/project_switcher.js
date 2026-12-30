@@ -4,6 +4,7 @@
  * step of that project (the overview when the step is unknown). Arrows move, Enter opens, Esc closes. */
 import { api } from './api.js';
 import { el, fill, icon } from './dom.js';
+import { fullName } from './explained.js';
 import { t } from './i18n.js';
 import { fold } from './search.js';
 import { PANEL_OPEN } from './sidebar.js';
@@ -171,9 +172,9 @@ function draw(switcher) {
   switcher.items = switcherItems(switcher.projects, switcher.input.value, recentIds());
   switcher.active = Math.max(0, switcher.items.findIndex((p) => String(p.id) === String(switcher.o.projectId)));
   fill(switcher.list, ...switcher.items.map((p, i) => el('li', {
-    id: `proj-switch-opt-${i}`, role: 'option', class: 'switch-opt', 'aria-selected': 'false', title: p.name, translate: 'no',
+    id: `proj-switch-opt-${i}`, role: 'option', class: 'switch-opt tip-row', 'aria-selected': 'false', translate: 'no',
     onclick: () => choose(switcher, i), onmousemove: () => { if (switcher.active !== i) { switcher.active = i; mark(switcher); } },
-  }, icon(p.task || 'images', 14), el('span', { class: 'switch-opt-name' }, p.name),
+  }, icon(p.task || 'images', 14), fullName(el('span', { class: 'switch-opt-name' }, p.name), p.name, null),
   el('span', { class: 'switch-opt-count' }, String(((p.counts || {}).active) || 0)))));
   switcher.empty.hidden = switcher.items.length > 0;
   mark(switcher);

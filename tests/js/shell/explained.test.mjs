@@ -54,3 +54,10 @@ test('a cut name whose row is marked in the markup takes no stop and marks nothi
   assert.equal(name.hasAttribute('tabindex'), false);
   assert.equal(name.dataset.tip, 'A long name');
 });
+
+test('a cut name keeps the title it already has', () => {
+  const link = document.createElement('a');
+  link.title = 'See the images of the task';
+  assert.equal(fullName(link, 'Task name').title, 'See the images of the task');
+  assert.equal(link.dataset.tip, 'Task name');
+});

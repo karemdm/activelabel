@@ -43,7 +43,7 @@ const FOCUSABLE = 'a[href], button, input, select, textarea, summary, [tabindex]
  */
 export function fullName(node, name, host = node) {
   if (!name) return node;
-  node.setAttribute('title', name);
+  if (!node.hasAttribute('title')) node.setAttribute('title', name);
   node.setAttribute('data-tip', name);
   node.classList.add('is-cut');
   if (host && host !== node) host.classList.add('tip-row');
