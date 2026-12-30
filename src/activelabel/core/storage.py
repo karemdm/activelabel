@@ -187,6 +187,20 @@ def read_json_object(path: Path) -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
+def set_enabled_setting(workspace: Path, file_name: str, key: str, on: bool) -> None:
+    """Turn a switch of a settings file of the workspace on or off, leaving the rest of the file as it is.
+
+    Args:
+        workspace: The workspace folder.
+        file_name: The settings file in the workspace (``settings.json``).
+        key: The entry that holds the switch.
+        on: The new setting, kept as ``{"enabled": on}`` under ``key``.
+    """
+    path = workspace / file_name
+    data = read_json_object(path)
+    write_json(path, {**data, key: {"enabled": bool(on)}})
+
+
 def read_json(path: Path, default: Any = None) -> Any:
     """Read a JSON file, or ``default`` when it does not exist (``format_version`` left out).
 

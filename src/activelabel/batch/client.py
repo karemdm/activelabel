@@ -17,6 +17,7 @@ from types import TracebackType
 from typing import IO, Any, Protocol, cast
 
 from activelabel.core.constants import FINISHED, SERVER_URL_ENV, TOKEN_COOKIE
+from activelabel.core.errors import CodedError
 
 DEFAULT_SERVER = "http://127.0.0.1:8090"
 TOKEN_ENV = "ACTIVELABEL_TOKEN"
@@ -197,7 +198,7 @@ class UrllibTransport:
         return Reply(answer.status, cast(IO[bytes], answer))
 
 
-class BatchError(Exception):
+class BatchError(CodedError):
     """What a batch command cannot go on after: the server is not reachable, or it refuses a call (#3751).
 
     Attributes:
@@ -215,10 +216,8 @@ class BatchError(Exception):
             detail: The English text.
             **params: The values of the text.
         """
-        super().__init__(detail)
-        self.code = code
+        super().__init__(code, detail, **params)
         self.detail = detail
-        self.params = params
 
 
 def server_url(given: str | None) -> str:

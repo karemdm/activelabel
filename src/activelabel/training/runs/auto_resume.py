@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.core.constants import QUEUED
-from activelabel.core.storage import now, read_json, write_json
+from activelabel.core.storage import now, read_json, set_enabled_setting
 from activelabel.training.runs.listing import duration_ms
 from activelabel.training.runs.store import RunStore
 
@@ -42,10 +42,7 @@ def set_enabled(workspace: Path, on: bool) -> None:
         workspace: The workspace folder.
         on: The new setting.
     """
-    path = workspace / SETTINGS_FILE
-    data = read_json(path, {})
-    data = data if isinstance(data, dict) else {}
-    write_json(path, {**data, KEY: {"enabled": bool(on)}})
+    set_enabled_setting(workspace, SETTINGS_FILE, KEY, on)
 
 
 def moved_on(record: dict[str, Any], key: str, reached: int) -> bool:
