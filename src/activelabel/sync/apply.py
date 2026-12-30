@@ -60,6 +60,7 @@ def apply_plan(
     default: str | None,
     progress: Progress,
     delete_tasks: bool = False,
+    rename_project: bool = True,
 ) -> dict[str, Any]:
     """Carry out a saved plan (job ``sync_apply``).
 
@@ -78,6 +79,7 @@ def apply_plan(
         default: side for the conflicts not in ``resolutions`` (None leaves them as they are).
         progress: progress handle of the job (also checked for cancellation).
         delete_tasks: whether tasks deleted here are also deleted in the tool.
+        rename_project: whether the planned rename of the project is carried out (else not offered again).
 
     Returns:
         Counts: ``pulled``, ``pushed``, ``added``, ``images_new`` and ``labels_new`` (images and labels
@@ -98,13 +100,12 @@ def apply_plan(
     plan = saved_plan(project_dir, plan_id, tool)
     final_action, conflicts_left = final_actions(plan, resolutions, default, delete_tasks)
     run = Run(store, project_id, tool, settings, remote, plan, final_action)
-    decisions = run.decisions
     rid = str(plan["remote"]["id"])
     to_create = bool(plan.get("create")) and not rid
     progress.tag(stage="reading")  # a failed job tells the screen how far it got
     progress.update(message=f"Reading {tool}")
     check_plan_holds(run, rid, to_create)
-    dropping = _safe_drops(remote, settings, plan, decisions, final_action, delete_tasks, run.warnings)
+    dropping = _safe_drops(remote, settings, plan, run.decisions, final_action, delete_tasks, run.warnings)
 
     renames = [] if to_create else follow_class_renames(run, rid)
     pull_ids = ids_of(final_action, PULL, RESTORE_LOCAL)
@@ -124,13 +125,13 @@ def apply_plan(
     deleted_tasks = remove_and_restore(run, dropping, tmap)
 
     renamed_tasks, renamed_project, recorded_name, names_open = _apply_names(
-        store, project_id, remote, settings, plan, rid, tmap, run.warnings
+        store, project_id, remote, settings, plan, rid, tmap, run.warnings, rename_project
     )
 
     # Writing tracked objects makes the tool re-interpolate their neighboring frames (and a tool may
     # give a track a new id): read the touched tasks again and take their tracked frames as they are now
     refreshed = _refresh_tracked(
-        remote, settings, rid, run.project, decisions, push_ids, items, run.local, pull_ids, final_action
+        remote, settings, rid, run.project, run.decisions, push_ids, items, run.local, pull_ids, final_action
     )
     if refreshed:
         new_labels.update(refreshed)
@@ -179,6 +180,7 @@ def _apply_names(
     rid: str,
     tmap: dict[str, Any],
     warnings: list[str],
+    rename_project: bool,
 ) -> tuple[int, bool, str, bool]:
     """Send or take the task names and the project name planned.
 
@@ -191,6 +193,7 @@ def _apply_names(
         rid: id of the remote project.
         tmap: remote task ids by task.
         warnings: receives the warnings of the renames.
+        rename_project: whether the planned rename of the project is carried out (refused: names settled).
 
     Returns:
         The tasks renamed, whether the project was renamed, the name recorded for the link, and whether the
@@ -198,10 +201,10 @@ def _apply_names(
     """
     renamed_tasks = apply_renames(TaskStore(store.dir(project_id)), remote, settings, plan, tmap, warnings)
     recorded_name, renamed_project = apply_project_rename(
-        store, project_id, remote, settings, plan, rid, warnings
+        store, project_id, remote, settings, {**plan, "rename_project": rename_project}, rid, warnings
     )
     names_open = not recorded_name or bool(plan.get("project_rename_conflict"))
-    names_open = names_open or bool(plan.get("project_rename") and not renamed_project)
+    names_open = names_open or bool(plan.get("project_rename") and not renamed_project and rename_project)
     return renamed_tasks, renamed_project, recorded_name, names_open
 
 

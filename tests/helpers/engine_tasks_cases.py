@@ -24,7 +24,7 @@ def plan(env, **kw):
     return sync_plan.make_plan(env.store, env.project.id, "cvat", SETTINGS, env.remote, progress(), **kw)
 
 
-def apply(env, plan_id, resolutions=None, default=None, delete_tasks=False):
+def apply(env, plan_id, resolutions=None, default=None, delete_tasks=False, rename_project=True):
     return sync_apply.apply_plan(
         env.store,
         env.project.id,
@@ -36,6 +36,7 @@ def apply(env, plan_id, resolutions=None, default=None, delete_tasks=False):
         default,
         progress(),
         delete_tasks=delete_tasks,
+        rename_project=rename_project,
     )
 
 
