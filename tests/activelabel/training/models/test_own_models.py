@@ -534,3 +534,10 @@ def test_new_card_label_falls_back_to_the_hub_id_the_file_name_then_the_format()
 def test_new_card_cuts_long_texts() -> None:
     card = own_models.new_card({"format": "onnx", "file": "x"}, {"origin": "n" * 900})
     assert len(card["origin"]) == own_models.MAX_TEXT and card["note"] == ""
+
+
+def test_the_unknown_resize_policy_error_lists_the_options() -> None:
+    """The text of ``own_model_resize`` names the policies the person can use (#3851)."""
+    with pytest.raises(own_models.OwnModelError) as caught:
+        own_models.check_input({"resize": "zoom"})
+    assert caught.value.params["options"] == "stretch, letterbox, center_crop"

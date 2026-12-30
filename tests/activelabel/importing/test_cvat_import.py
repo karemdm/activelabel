@@ -465,7 +465,7 @@ def test_explain_gives_codes():
     assert ci.explain(requests.ConnectionError("x"), url).params == {"url": url}
     assert ci.explain(RuntimeError("HTTP 404"), url).code == "cvat_not_found"
     other = ci.explain(RuntimeError("something odd"), url)
-    assert (other.code, other.params) == ("cvat_error_other", {"reason": "something odd"})
+    assert (other.code, other.params) == ("tool_error", {"tool": "CVAT", "reason": "something odd"})
 
 
 def _ask_status(monkeypatch, status):

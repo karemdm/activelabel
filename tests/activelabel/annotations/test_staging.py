@@ -173,3 +173,12 @@ def test_a_zip_with_too_many_entries_is_refused_before_any_file_is_made(tmp_path
         stage(folder, [("set.zip", zip_bytes(entries))])
     assert error.value.code == "annotation_zip_too_many"
     assert not list(folder.rglob("*.jpg"))
+
+
+def test_a_staging_over_the_budget_says_the_limit_in_megabytes(monkeypatch, tmp_path):
+    """The ``annotation_too_large`` text names the limit and what to do (#3851)."""
+    monkeypatch.setattr(staging, "MAX_TOTAL_BYTES", 1024**2 + 5)
+    with pytest.raises(CodedError) as caught:
+        stage(tmp_path, [("a.json", io.BytesIO(b"x" * (2 * 1024**2)))])
+    assert caught.value.code == "annotation_too_large"
+    assert caught.value.params == {"limit": 1}

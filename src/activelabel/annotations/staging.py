@@ -65,7 +65,11 @@ def _copy(src: IO[bytes], dest: Path, budget: list[int]) -> None:
         while chunk := src.read(1 << 20):
             budget[0] -= len(chunk)
             if budget[0] < 0:
-                raise CodedError("annotation_too_large", "The annotation files are too large.")
+                raise CodedError(
+                    "annotation_too_large",
+                    "The annotation files are too large.",
+                    limit=MAX_TOTAL_BYTES // 1024**2,
+                )
             out.write(chunk)
 
 

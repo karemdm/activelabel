@@ -215,7 +215,9 @@ def check_input(value: Any) -> dict[str, Any]:
     out["std"] = _numbers(value.get("std", IMAGENET["std"]), True)
     resize = str(value.get("resize") or "stretch")
     if resize not in RESIZES:
-        raise OwnModelError("own_model_resize", "Unknown resize policy.", choices=list(RESIZES))
+        raise OwnModelError(
+            "own_model_resize", "Unknown resize policy.", choices=list(RESIZES), options=", ".join(RESIZES)
+        )
     out["resize"] = resize
     return out
 
