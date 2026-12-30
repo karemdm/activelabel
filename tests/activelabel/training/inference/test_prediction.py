@@ -969,15 +969,25 @@ def test_a_canceled_run_that_predicted_an_image_keeps_the_weights_as_downloaded(
     assert prediction.weights_pending(public, tmp_path) is False
 
 
+class _FieldStore:
+    """Run store that keeps the fields it is told to update."""
+
+    def __init__(self):
+        """Start with no fields."""
+        self.fields = {}
+
+    def update(self, number, **fields):
+        """Record the updated fields.
+
+        Args:
+            number: Run number (unused).
+            **fields: Fields to record.
+        """
+        self.fields.update(fields)
+
+
 def test_a_run_records_the_device_the_model_really_ran_on():
-    class Store:
-        def __init__(self):
-            self.fields = {}
-
-        def update(self, number, **fields):
-            self.fields.update(fields)
-
-    store = Store()
+    store = _FieldStore()
     events = prediction._PredictionEvents(store, 3, None, 2)
     events({"event": "device", "used": "cpu"})
     assert store.fields == {"device_used": "cpu"}
