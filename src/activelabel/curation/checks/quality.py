@@ -9,11 +9,14 @@ Metrics stored in ``ImageRecord.metrics``:
 * ``colorfulness``: mean absolute difference between color channels (0 for gray images).
 * ``grayscale``: 1.0 when the channels are practically equal, else 0.0.
 
-The 64-bit perceptual hash (DCT based, hex) goes to ``ImageRecord.phash``.
+The 64-bit perceptual hash (DCT based, hex) goes to ``ImageRecord.phash``, and the time of the measure to
+``ImageRecord.measured``: a measuring of every image again (*Reanalisar*) cut short goes on with the images it
+had not measured yet (#3437).
 """
 
 from __future__ import annotations
 
+import time
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from pathlib import Path
@@ -22,6 +25,7 @@ from typing import Any
 import numpy as np
 from PIL import Image, ImageOps
 
+from activelabel.core.storage import now
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.jobs.jobs import Progress
 
@@ -29,6 +33,7 @@ MAX_SIDE = 512
 GRAYSCALE_TOLERANCE = 2.0  # mean channel difference (0..255) below which an image counts as gray
 BATCH = 64  # images measured between two progress reports
 SAVE_EVERY = 1024  # images measured between two writes of the manifest (it is rewritten whole)
+SAVE_SECONDS = 15.0  # longest time measures wait before they are written: a stop loses little (#3437)
 
 _HASH_SIZE = 32
 _DCT = np.array(
@@ -119,14 +124,14 @@ def _measure_record(manifest: Manifest, record: ImageRecord) -> tuple[str, dict[
         record: the image to measure.
 
     Returns:
-        The image id and ``{"metrics": ..., "phash": ...}``, or None for the values when the file is
+        The image id and ``{"metrics", "phash", "measured"}``, or None for the values when the file is
         unreadable, damaged or too large.
     """
     try:
         metrics, phash = measure_file(manifest.file_path(record))
     except (OSError, ValueError, Image.DecompressionBombError):
         return record.id, None
-    return record.id, {"metrics": metrics, "phash": phash}
+    return record.id, {"metrics": metrics, "phash": phash, "measured": now()}
 
 
 def _save_pending(manifest: Manifest, pending: dict[str, dict[str, Any]]) -> None:
@@ -141,20 +146,42 @@ def _save_pending(manifest: Manifest, pending: dict[str, dict[str, Any]]) -> Non
         pending.clear()
 
 
+def to_measure(records: list[ImageRecord], recompute: bool = False, since: str = "") -> list[ImageRecord]:
+    """The images a measuring has to measure.
+
+    Args:
+        records: the active images.
+        recompute: measure again images that already have metrics.
+        since: with ``recompute``, when it was asked: images measured since then are not measured again
+            (a measuring cut short and queued again goes on, #3437); empty: all of them.
+
+    Returns:
+        The images without metrics or perceptual hash, or, with ``recompute``, those not measured since.
+    """
+    if recompute:
+        return [r for r in records if not since or not r.measured or r.measured < since]
+    return [r for r in records if not r.metrics or not r.phash]
+
+
 def measure_images(
-    manifest: Manifest, progress: Progress | None = None, recompute: bool = False, workers: int = 4
+    manifest: Manifest,
+    progress: Progress | None = None,
+    recompute: bool = False,
+    workers: int = 4,
+    since: str = "",
 ) -> int:
     """Measure active images that have no metrics or no perceptual hash yet (all with ``recompute``).
 
-    Results are saved every ``SAVE_EVERY`` images and when the run ends or is canceled, so a
-    canceled run keeps what it measured. Files that cannot be read (damaged, or too large to be
-    safe) are skipped and stay unmeasured.
+    Results are saved every ``SAVE_EVERY`` images or ``SAVE_SECONDS`` seconds and when the run ends or is
+    canceled, so a canceled or cut run keeps what it measured. Files that cannot be read (damaged, or too
+    large to be safe) are skipped and stay unmeasured.
 
     Args:
         manifest: images of the project.
         progress: reports progress; its ``update`` raises ``Cancelled`` when the user cancels.
         recompute: measure again images that already have metrics.
         workers: threads.
+        since: with ``recompute``, when the measuring was asked (:func:`to_measure`).
 
     Returns:
         How many images were measured.
@@ -162,12 +189,13 @@ def measure_images(
     Raises:
         Cancelled: the user canceled (after saving what was measured).
     """
-    todo = [r for r in manifest.active() if recompute or not r.metrics or not r.phash]
+    todo = to_measure(manifest.active(), recompute, since)
     if progress:
         progress.update(done=0, total=len(todo), message="Measuring images")
     measured = 0
 
     pending: dict[str, dict[str, Any]] = {}
+    saved_at = time.monotonic()
     try:
         with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="activelabel-measure") as pool:
             for start in range(0, len(todo), BATCH):
@@ -178,8 +206,9 @@ def measure_images(
                     if values is not None:
                         pending[image_id] = values
                         measured += 1
-                if len(pending) >= SAVE_EVERY:
+                if len(pending) >= SAVE_EVERY or time.monotonic() - saved_at >= SAVE_SECONDS:
                     _save_pending(manifest, pending)
+                    saved_at = time.monotonic()
                 if progress:
                     progress.update(done=min(start + BATCH, len(todo)))
     finally:

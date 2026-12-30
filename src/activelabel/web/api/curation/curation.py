@@ -13,7 +13,7 @@ from fastapi import APIRouter
 
 from activelabel.core.constants import ACTIVE
 from activelabel.core.errors import CodedError
-from activelabel.core.storage import PROJECT_FILE, cached_build
+from activelabel.core.storage import PROJECT_FILE, cached_build, now
 from activelabel.curation import summary as curation_summary
 from activelabel.curation.checks import issues, quality
 from activelabel.curation.checks.distributions import distributions
@@ -149,7 +149,7 @@ def _curation(state: AppState, project_id: int, task: int | None = None) -> dict
 
 
 def _analyze_job(
-    manifest: Manifest, project_dir: Path, recompute: bool, progress: Progress
+    manifest: Manifest, project_dir: Path, recompute: bool, since: str, progress: Progress
 ) -> dict[str, Any]:
     """Body of the ``analyze`` job: check the files, measure the images, then flag the issues.
 
@@ -157,6 +157,8 @@ def _analyze_job(
         manifest: The image manifest of the project.
         project_dir: Folder of the project (where the thresholds are saved).
         recompute: Measure every image again, also those already measured.
+        since: When a measuring of every image was asked: one cut short and queued again skips the images
+            measured since (#3437).
         progress: Where the job reports its progress.
 
     Returns:
@@ -164,7 +166,7 @@ def _analyze_job(
         images whose file is missing or changed on disk, #620).
     """
     issues.flag_files(manifest, progress)
-    measured = quality.measure_images(manifest, progress, recompute=recompute)
+    measured = quality.measure_images(manifest, progress, recompute=recompute, since=since)
     progress.update(message="Flagging issues")
     counts = issues.flag_issues(manifest, curation_record.load_thresholds(project_dir))
     return {"measured": measured, "issues": counts, "step": "curation"}
@@ -186,7 +188,9 @@ def analyze(project_id: int, body: Analyze | None = None, state: AppState = STAT
     return _queue_analysis(state, project_id, manifest, bool(body and body.recompute)).as_dict()
 
 
-def _queue_analysis(state: AppState, project_id: int, manifest: Manifest, recompute: bool) -> Job:
+def _queue_analysis(
+    state: AppState, project_id: int, manifest: Manifest, recompute: bool, since: str = ""
+) -> Job:
     """Queue the curation analysis of a project on the processor lane.
 
     Args:
@@ -194,19 +198,23 @@ def _queue_analysis(state: AppState, project_id: int, manifest: Manifest, recomp
         project_id: Id of the project.
         manifest: The image manifest of the project.
         recompute: Measure every image again, also those already measured.
+        since: When that was asked (kept in the job, so a restart that queues it again goes on, #3437); empty:
+            now.
 
     Returns:
         The queued job, or the analysis of the project already waiting or running (asking twice does not
         queue the same work twice, #603).
     """
-    job = partial(_analyze_job, manifest, state.store.dir(project_id), recompute)
+    since = (since or now()) if recompute else ""
+    job = partial(_analyze_job, manifest, state.store.dir(project_id), recompute, since)
     with state.jobs.admission(
         project_id
     ):  # the look and the queuing are one step: two requests queue one job
         waiting = [j for j in state.jobs.active(project_id) if j.kind == "analyze"]
         if waiting:
             return waiting[0]
-        return state.jobs.submit(project_id, "analyze", job, {"recompute": recompute}, device=CPU)
+        params = {"recompute": recompute, **({"since": since} if since else {})}
+        return state.jobs.submit(project_id, "analyze", job, params, device=CPU)
 
 
 def restore_analyze(state: AppState, entry: dict[str, Any]) -> None:
@@ -214,7 +222,7 @@ def restore_analyze(state: AppState, entry: dict[str, Any]) -> None:
 
     Args:
         state: The shared state of the application.
-        entry: The saved queue entry (``project_id`` and ``params`` with ``recompute``).
+        entry: The saved queue entry (``project_id`` and ``params`` with ``recompute`` and ``since``).
     """
     project_id = int(entry.get("project_id", 0))
     try:
@@ -225,8 +233,10 @@ def restore_analyze(state: AppState, entry: dict[str, Any]) -> None:
         )
         return
     params = entry.get("params")
-    recompute = bool(params.get("recompute")) if isinstance(params, dict) else False
-    _queue_analysis(state, project_id, manifest, recompute)
+    params = params if isinstance(params, dict) else {}
+    _queue_analysis(
+        state, project_id, manifest, bool(params.get("recompute")), str(params.get("since") or "")
+    )
 
 
 @router.delete("/projects/{project_id}/curation")

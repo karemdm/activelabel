@@ -126,6 +126,7 @@ class ImageRecord:
         issues: curation flags (dark, bright, low_contrast, blurry, small, odd_aspect, grayscale,
             near_duplicate).
         phash: perceptual hash (hex) for near duplicates, empty until measured.
+        measured: when the curation measured it (ISO time, UTC), empty until measured (#3437).
         excluded_reason: why it was excluded (free text or an issue name).
         video: id of the source video for a frame extracted from a video (docs/VIDEO.md), else empty.
         frame: index of the frame in that video.
@@ -148,6 +149,7 @@ class ImageRecord:
     video: str = ""
     frame: int | None = None
     time: float | None = None
+    measured: str = ""
 
     def as_dict(self) -> dict[str, Any]:
         """JSON-ready form (not ``dataclasses.asdict``: that is several times slower on 50 000 images).
