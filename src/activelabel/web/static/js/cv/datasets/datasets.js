@@ -134,7 +134,7 @@ function draw(state) {
 }
 
 /**
- * The pager under the table (shell/pager.js, #3688): the range always, the page buttons from two pages on.
+ * The pager under the table (shell/pager.js, #3688): none while the versions fit in one page (#3772).
  * @param {DatasetsState} state The step.
  * @returns {HTMLElement} The pager.
  */
