@@ -24,6 +24,7 @@ import json
 import threading
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from activelabel.core.storage import now, read_json, write_json
 from activelabel.labels.geometry import rings_box
@@ -417,22 +418,40 @@ def get_link(project_dir: Path, tool: str) -> dict[str, Any] | None:
     return link if isinstance(link, dict) else None
 
 
-def on_server(link: dict[str, Any], server: str) -> bool:
-    """Whether a link names a project of a server (its address starts with the server's).
+def _server_id(url: str) -> tuple[str, str]:
+    """The identity of a CVAT server in an address: its host and its path, without the port.
 
-    A link keeps the address of its remote project. After the server set up changes, or in a project imported
-    from another workspace, the remote id belongs to another server: on this one it names an unrelated
-    project, or none.
+    Args:
+        url: A server address, or the address of a remote project (``<server>/projects/<id>``).
+
+    Returns:
+        ``(host, path)`` in lower case; the path has no trailing slash and no ``/projects/<id>`` end.
+    """
+    parts = urlsplit(url.strip())
+    path = parts.path.rstrip("/").lower()
+    head, sep, tail = path.rpartition("/projects/")
+    if sep and tail and "/" not in tail:
+        path = head
+    return (parts.hostname or "").lower(), path
+
+
+def on_server(link: dict[str, Any], server: str) -> bool:
+    """Whether a link names a project of a server: same host and same API path, any port (#3943).
+
+    A link keeps the address of its remote project. After the server set up changes host, or in a project
+    imported from another workspace, the remote id belongs to another server: on this one it names an
+    unrelated project, or none. A new port alone (or ``http``/``https``) is the same server: the link follows
+    the new address, and a server that does not answer there is reported as unreachable.
 
     Args:
         link: The stored link record.
         server: The address of the server set up now.
 
     Returns:
-        True when the address of the linked project is on ``server`` (compared in lower case).
+        True when the linked project's host and API path (compared in lower case) are those of ``server``.
     """
-    base = server.strip().rstrip("/").lower()
-    return bool(base) and str(link.get("url", "")).lower().startswith(base + "/")
+    host, path = _server_id(server)
+    return bool(host) and _server_id(str(link.get("url", ""))) == (host, path)
 
 
 def save_link(project_dir: Path, tool: str, link: dict[str, Any]) -> None:

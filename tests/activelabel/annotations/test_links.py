@@ -293,7 +293,14 @@ def test_holes_count_in_the_hash_and_comparison_only_when_there_are_some():
         ("https://cvat.test.evil/projects/7", "https://cvat.test", False),
         ("https://other.test/projects/7", "https://cvat.test", False),
         ("https://cvat.test/projects/7", "", False),
+        ("https://cvat.test/projects/7", "https://cvat.test:9", True),
+        ("https://cvat.test:8080/projects/7", "https://cvat.test", True),
+        ("http://cvat.test:8080/projects/7", "https://cvat.test:443/", True),
+        ("https://cvat.test/sub/projects/7", "https://cvat.test:8443/sub", True),
+        ("https://cvat.test/sub/projects/7", "https://cvat.test", False),
+        ("https://cvat.test/projects/7", "https://cvat.test/sub", False),
+        ("https://cvat.test:8080/projects/7", "https://other.test:8080", False),
     ],
 )
-def test_a_link_is_on_a_server_only_when_its_address_starts_with_the_server_one(url, server, expected):
+def test_a_link_is_on_a_server_with_the_same_host_and_path_whatever_the_port(url, server, expected):
     assert links.on_server({"url": url}, server) is expected
