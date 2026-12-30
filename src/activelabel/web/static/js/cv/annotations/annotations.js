@@ -482,7 +482,7 @@ async function loadBackups(view) {
     }
   };
   const row = (copy) => el('li', { class: 'backup-row' },
-    el('span', { class: 'backup-when', title: copy.created }, fmtDateTime(copy.created)),
+    el('time', { class: 'backup-when', datetime: copy.created, title: copy.created }, fmtDateTime(copy.created)),
     el('span', { class: 'muted' }, copy.reason ? t(`ann.backup_reason_${copy.reason}`) : t('ann.backup_reason_unknown')),
     el('span', { class: 'muted' }, copy.valid ? `${tn('ann.backup_images', copy.images)}, ${tn('ann.backup_labels', copy.labels)}` : t('ann.backup_unreadable')),
     copy.valid ? el('button', { type: 'button', class: 'btn small', onclick: (e) => restore(copy, e.currentTarget) }, t('ann.backup_restore')) : null);

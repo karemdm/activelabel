@@ -13,6 +13,7 @@ import { api } from '../../shell/api.js';
 import { classPicker } from '../../shell/class_picker.js';
 import { dataTable } from '../../shell/data_table.js';
 import { el, fill } from '../../shell/dom.js';
+import { explained } from '../../shell/explained.js';
 import { nf1, num, t, tn } from '../../shell/i18n.js';
 import { pager } from '../../shell/pager.js';
 import { closeToast, toast, toastError } from '../../shell/toast.js';
@@ -158,8 +159,8 @@ function acceptAllButton(s) {
  *  @returns {HTMLElement} The cell. */
 export function scoreCell(row) {
   const other = (row.reasons || []).filter((code) => code !== 'score');
-  return el('span', { class: 'lcs-score' }, row.score == null ? '—' : scoreText(row.score), ...other.map((code) => el('span', { class: 'lcs-reason muted', title: t(`lcs.reason_${code}_help`) },
-    t(`lcs.reason_${code}`, { n: num(code === 'missing' ? row.missing : row.spurious) }))));
+  return el('span', { class: 'lcs-score' }, row.score == null ? '—' : scoreText(row.score), ...other.map((code) => explained(el('span', { class: 'lcs-reason muted' },
+    t(`lcs.reason_${code}`, { n: num(code === 'missing' ? row.missing : row.spurious) })), t(`lcs.reason_${code}_help`))));
 }
 
 /** The picker of the lowest score shown, each level with its count. @param {SuspectsList} s The list. */
@@ -277,7 +278,7 @@ function actions(s, row) {
 export function suggestionCell(row) {
   if (!row.suggested) return '—';
   return row.confidence == null ? row.suggested
-    : el('span', null, row.suggested, ' ', el('span', { class: 'muted', title: t('lcs.confidence_help') }, scoreText(row.confidence)));
+    : el('span', null, row.suggested, ' ', explained(el('span', { class: 'muted' }, scoreText(row.confidence)), t('lcs.confidence_help')));
 }
 
 /**

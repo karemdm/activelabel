@@ -111,7 +111,7 @@ test('an emptied last page falls back to the page before it', async () => {
 
 test('#1936: the suggestion shows its probability; an older check shows the class alone, none shows a dash', () => {
   const cell = suggestionCell({ suggested: 'tulip', confidence: 0.625 });
-  assert.equal(cell.textContent, `tulip ${scoreText(0.625)}`);   // #2305: the probability goes under the class
+  assert.match(cell.textContent, new RegExp(`^tulip ${scoreText(0.625)}`));   // #2305: the probability goes under the class
   assert.equal(suggestionCell({ suggested: 'tulip' }), 'tulip');
   assert.equal(suggestionCell({ suggested: null, confidence: null }), '—');
 });
@@ -156,9 +156,11 @@ test('#2305: Accept shows Undo, which puts the labels back and reads the list ag
 
 test('a row says why it is suspect; Accept all is a note when no suggestion reaches the bar', async () => {
   const cell = scoreCell({ score: 0.347, reasons: ['issue', 'missing'], missing: 2 });
-  assert.deepEqual([...cell.children].map((x) => x.textContent), ['Confident learning', 'Missing: 2']);
+  assert.deepEqual([...cell.children].map((x) => x.firstChild.textContent), ['Confident learning', 'Missing: 2']);
   assert.match(cell.textContent, /^34\.7%/);
   assert.equal(cell.children[0].getAttribute('title'), 'Another class is more likely');
+  assert.equal(cell.children[0].getAttribute('tabindex'), '0', '#3856: the keyboard reaches the reason');
+  assert.match(cell.children[0].querySelector('.sr-only').textContent, /Another class is more likely/, '#3856: a screen reader reads it');
   assert.equal(scoreCell({ score: 0.9, reasons: ['score'] }).textContent, '90%');   // the number says it
   serve(() => ({ ...page(rows), suggestions: 23, acceptable: 0, accept_confidence: 0.5 }));
   const list = suspectsList({ projectId: 3, task: () => 'classification', classification: () => true });
@@ -259,7 +261,7 @@ test('Keep shows Undo; "Kept (N)" lists the kept labels, each with Back to the l
 test('#3633: a near-duplicate pair with another class shows the other image and its class, and no score', () => {
   const row = { id: 'b', score: null, reasons: ['duplicate'], pair: 'a', pair_name: 'a.jpg', pair_labels: ['cat'] };
   const cell = scoreCell(row);
-  assert.match(cell.textContent, /^—Near duplicate$/);
+  assert.match(cell.textContent, /^—Near duplicate/);
   const note = pairNote(3, row);
   assert.equal(note.textContent, 'Almost the same as a.jpg · cat');
   assert.equal(note.querySelector('img').getAttribute('src'), '/api/projects/3/images/a/thumb');
