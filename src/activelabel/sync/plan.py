@@ -20,6 +20,7 @@ from activelabel.sync.constants import (
     ADD,
     BOTH,
     CHOICES,
+    CONFLICT,
     DIRECTIONS,
     GONE,
     MAX_EXAMPLES,
@@ -61,6 +62,7 @@ SUMMARY_LISTS = (
     "tasks_rename_conflicts",
     "project_rename",
     "project_rename_conflict",
+    "classes_new",
 )
 
 
@@ -402,6 +404,22 @@ def _summary(
     }
 
 
+def _sends(compared: Compared, adds: _Additions) -> bool:
+    """Whether applying the plan may write to the tool (then the classes it lacks are created there first).
+
+    Args:
+        compared: What the comparison found (a conflict may be resolved by sending this side).
+        adds: The tasks and images sent for the first time.
+
+    Returns:
+        True when there is a task to create, an image to add, or labels to push or restore there.
+    """
+    writes = (PUSH, ADD, RESTORE_REMOTE, CONFLICT)
+    return bool(adds.tasks_create or adds.added) or any(
+        d["action"] in writes for d in compared.decisions.values()
+    )
+
+
 def make_plan(
     store: ProjectStore,
     project_id: int,
@@ -488,6 +506,7 @@ def make_plan(
         "link": link_token(link),
         "new_items": {rt: new_task_items(remote, settings, project, rt, seen.items) for rt in new_remote},
         "renamed_classes": seen.renames,
+        "classes_new": seen.classes_new if _sends(compared, adds) else [],
     }
     write_json(plans_dir(project_dir) / f"{plan['plan_id']}.json", plan)
     prune(project_dir)

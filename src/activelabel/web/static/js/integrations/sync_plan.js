@@ -43,6 +43,7 @@ import { toastError } from '../shell/toast.js';
  * @property {any[]} tRenamePush Renames that go to the tool.
  * @property {any[]} tRenamePull Renames that come here.
  * @property {any[]} cRename Classes renamed in the tool.
+ * @property {string[]} cNew Classes created in the tool before anything is sent there (#3937).
  * @property {any|null} pRename The project's own rename.
  * @property {number} classOnly Images that change only because a class was renamed.
  * @property {any[]} renameConflicts Renames that clash.
@@ -111,7 +112,7 @@ function planFacts(block, job) {
     tCreate: plan.tasks_create || [], tSkip: plan.skipped_tasks || [], tNew: plan.tasks_new || [], tDelete: plan.tasks_delete || [],
     tGone: plan.tasks_removed_remote || [], /* tasks deleted in the tool: their images are removed here (#695) */
     renames, tRenamePush: renames.filter((x) => x.direction === 'push'), tRenamePull: renames.filter((x) => x.direction === 'pull'),
-    cRename, pRename: plan.project_rename || null,
+    cRename, cNew: plan.classes_new || [], pRename: plan.project_rename || null,
     /* images that change only because a class was renamed are not in the detailed comparison below */
     classOnly: cRename.length ? Number(plan.pull || 0) - Number((plan.diff_pull || {}).images_changed || 0) : 0,
     renameConflicts: [...(plan.project_rename_conflict ? [plan.project_rename_conflict] : []), ...(plan.tasks_rename_conflicts || [])],
@@ -145,6 +146,7 @@ function buildDirections(view) {
     dir(t('sync.push', { tool: view.name }), [
       line(t('sync.row_tasks_create'), view.tCreate.length, sub(view.tCreate, taskText)),
       line(t('sync.row_tasks_skipped'), view.tSkip.length, sub(view.tSkip, skippedText)),
+      line(t('sync.row_classes_new', { tool: view.name }), view.cNew.length, sub(view.cNew, String)),
       line(t('sync.row_tasks_delete'), view.tDelete.length, el('div', null, sub(view.tDelete, (x) => x.name || `#${x.task}`), view.deleteBox)),
       toTool ? line(t('sync.row_project_rename'), 1, el('div', null, sub([view.pRename], renameText), view.renameBox)) : null,
       line(t('sync.row_tasks_rename'), view.tRenamePush.length, sub(view.tRenamePush, renameText)),

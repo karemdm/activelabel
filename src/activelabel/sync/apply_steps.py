@@ -301,6 +301,46 @@ def create_tasks(
     return sent
 
 
+def send(
+    run: Run,
+    rid: str,
+    items: dict[str, dict[str, Any]],
+    tmap: dict[str, Any],
+    push_ids: list[str],
+    unknown: list[str],
+    progress: Progress,
+) -> _Sent:
+    """Create in the tool the classes it lacks, then the new tasks, then add and push the images.
+
+    The classes are created only when something is written there. When the apply fails before the first
+    task is created, the classes created now are removed again: the tool stays as it was (#3937).
+
+    Args:
+        run: the run.
+        rid: id of the remote project.
+        items: the ``items`` of the link, completed here.
+        tmap: the tasks of the link, completed here.
+        push_ids: images whose labels are pushed.
+        unknown: classes found in the labels pulled that the project does not have yet.
+        progress: progress handle of the job (checked for cancellation).
+
+    Returns:
+        What was sent.
+    """
+    created: dict[str, str] = {}
+    if push_ids or ids_of(run.final_action, ADD) or run.plan.get("tasks_create"):
+        created = run.remote.ensure_classes(run.settings, rid, [*run.project.classes, *unknown]) or {}
+    before = len(tmap)
+    try:
+        sent = create_tasks(run, rid, items, tmap, progress)
+    except Exception:
+        if created and len(tmap) == before:  # nothing was sent with them
+            run.remote.drop_classes(run.settings, rid, created)
+        raise
+    sent.new_keys = add_and_push(run, rid, push_ids, sent)
+    return sent
+
+
 def add_and_push(run: Run, rid: str, push_ids: list[str], sent: _Sent) -> dict[str, str]:
     """Add the new images to the tool's tasks and push the labels changed here.
 

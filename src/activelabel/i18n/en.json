@@ -1258,6 +1258,7 @@
   "sync.row_tasks_delete": "Tasks deleted here",
   "sync.row_tasks_rename": "Task names",
   "sync.row_classes_rename": "Renamed classes",
+  "sync.row_classes_new": "Classes to create in {tool}",
   "sync.row_not_converted": "Shapes kept as they are only in {tool}",
   "sync.not_converted_item": "{kind}: {n}",
   "sync.kind_geometry": "Same classes on both sides: the position or the shape of an object differs.",

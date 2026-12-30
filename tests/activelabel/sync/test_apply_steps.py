@@ -1,6 +1,10 @@
 """The steps of applying a plan that need no tool: the action of each image and the counts."""
 
 import pytest
+from engine_tasks_cases import apply as tasks_apply
+from engine_tasks_cases import build as tasks_build
+from engine_tasks_cases import plan as tasks_plan
+from raisers import Raises
 
 from activelabel.sync.apply_steps import action_counts, final_actions, ids_of
 from activelabel.sync.constants import (
@@ -14,6 +18,7 @@ from activelabel.sync.constants import (
     SAME,
     SyncError,
 )
+from activelabel.sync.contract import ToolError
 
 
 def plan_of(decisions, tasks_delete=None):
@@ -72,3 +77,40 @@ def test_ids_and_counts_by_action():
         "restored_remote": 1,
         "unchanged": 2,
     }
+
+
+class SecondFails:
+    """A remote call that works once, then fails as CVAT does at its plan limit."""
+
+    def __init__(self, real):
+        self.real, self.calls = real, 0
+
+    def __call__(self, *args, **kw):
+        self.calls += 1
+        if self.calls > 1:
+            raise ToolError("plan limit", "cvat_plan_limit")
+        return self.real(*args, **kw)
+
+
+def test_classes_created_by_an_apply_that_fails_before_any_task_are_removed_again(tmp_path, monkeypatch):
+    """#3937: the review lists them; a failure before anything is sent leaves the tool as it was."""
+    env = tasks_build(tmp_path)
+    info = env.remote.seed("Team project", classes=("cat",))
+    p = tasks_plan(env, remote_id=info.id)
+    assert p["classes_new"] == ["dog"] and len(p["tasks_create"]) == 2
+    monkeypatch.setattr(env.remote, "add_task", Raises(ToolError("plan limit", "cvat_plan_limit")))
+    with pytest.raises(ToolError):
+        tasks_apply(env, p["plan_id"])
+    assert env.remote.projects[info.id]["classes"] == ["cat"]
+    assert ("drop_classes", {"dog": "1"}) in env.remote.calls
+
+
+def test_classes_created_with_a_task_sent_stay_when_a_later_step_fails(tmp_path, monkeypatch):
+    env = tasks_build(tmp_path)
+    info = env.remote.seed("Team project", classes=("cat",))
+    p = tasks_plan(env, remote_id=info.id)
+    monkeypatch.setattr(env.remote, "add_task", SecondFails(env.remote.add_task))
+    with pytest.raises(ToolError):
+        tasks_apply(env, p["plan_id"])
+    assert env.remote.projects[info.id]["classes"] == ["cat", "dog"]
+    assert not any(c[0] == "drop_classes" for c in env.remote.calls)

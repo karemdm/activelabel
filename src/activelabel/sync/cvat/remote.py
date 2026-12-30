@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import logging
 from typing import Any
 
 from activelabel.labels.model import Label
@@ -38,6 +39,8 @@ from activelabel.sync.cvat.tracks import track_frames, track_groups, trackable, 
 from activelabel.sync.cvat.upload import CvatUpload
 from activelabel.sync.remote import RemoteInfo, RemoteItem, RemoteTask
 from activelabel.workspace.projects import Project
+
+log = logging.getLogger(__name__)
 
 
 class CvatRemote(CvatMedia, CvatUpload):
@@ -261,15 +264,39 @@ class CvatRemote(CvatMedia, CvatUpload):
         """
         return {str(i): n for n, i in self._labels(self._api(settings), remote_id).items()}
 
-    def ensure_classes(self, settings: ToolSettings, remote_id: str, classes: list[str]) -> None:
+    def ensure_classes(self, settings: ToolSettings, remote_id: str, classes: list[str]) -> dict[str, str]:
         """Add the labels the project does not have yet (existing ones are not touched).
 
         Args:
             settings: Address and login of the CVAT server.
             remote_id: The CVAT project id.
             classes: The class names the project must have.
+
+        Returns:
+            ``{name: label id}`` of the labels added now.
         """
-        self._ensure(self._api(settings), remote_id, classes)
+        api = self._api(settings)
+        before = set(self._labels(api, remote_id).values())
+        ids = self._ensure(api, remote_id, classes)
+        return {name: str(lid) for name, lid in ids.items() if lid not in before}
+
+    def drop_classes(self, settings: ToolSettings, remote_id: str, created: dict[str, str]) -> None:
+        """Delete the labels :meth:`ensure_classes` just added (``DELETE /api/labels/{id}``), best effort.
+
+        Called when the apply fails before anything was sent: the CVAT project is left as it was. A label
+        that cannot be deleted is left (the apply's own error is the one reported).
+
+        Args:
+            settings: Address and login of the CVAT server.
+            remote_id: The CVAT project id (the labels are addressed by their own id).
+            created: ``{name: label id}`` as :meth:`ensure_classes` returned it.
+        """
+        api = self._api(settings)
+        for lid in created.values():
+            try:
+                api.request("DELETE", f"/api/labels/{lid}")
+            except ToolError:
+                log.warning("The CVAT label %s of project %s could not be removed.", lid, remote_id)
 
     # -- read --
     def tasks(self, settings: ToolSettings, remote_id: str) -> list[RemoteTask]:

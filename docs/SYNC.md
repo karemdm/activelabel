@@ -113,7 +113,7 @@ CVAT*), review, and click *Apply synchronisation* (*Aplicar a sincronização*).
    tasks_new, tasks_delete, tasks_removed_remote: [{task, name, images}] (tasks deleted in the tool: their images go), tasks_rename: [{task, remote_task, old, new, direction: "push"|"pull"}],
    tasks_rename_conflicts: [{task, remote_task, local, remote}], project_rename: {old, new, direction: "push"|"pull"}|null,
    project_rename_conflict: {local, remote}|null, conflicts: [{image_id, name, local: {labels, per_class}, remote: {labels,
-   per_class}, ...}], remote_only, unchanged, renamed_classes: [{from, to}], not_converted: {kind: n},
+   per_class}, ...}], remote_only, unchanged, renamed_classes: [{from, to}], classes_new: [name], not_converted: {kind: n},
    diff_pull: <diff as in ANNOTATION.md>, diff_push:
    <same shape>}` saved in `<project>/sync/<plan_id>.json` with the remote labels it read (the last 10
    plans are kept). `images_new` and `labels_new` count what is sent to CVAT for the first time (the
@@ -158,7 +158,10 @@ CVAT*), review, and click *Apply synchronisation* (*Aplicar a sincronização*).
    synchronisation that can reach it. A rename that fails is a warning, tried again next time.
 
 Classes: classes found remotely but missing locally are added to the project; local classes
-missing in the remote project are added to it (CVAT labels). Class names are compared ignoring case,
+missing in the remote project are added to it (CVAT labels) before anything is written there; the plan
+lists them in `classes_new` and the review shows them in the side sent to CVAT. When the apply fails before
+the first task is created, the labels it created are deleted again (`DELETE /api/labels/{id}`), so CVAT
+stays as it was. Class names are compared ignoring case,
 like the project's classes: a CVAT label `Cat` is the class `cat` (no second label is created, and a
 shape of `Cat` stays on that label when its frame is pushed). A class **renamed in CVAT** keeps its
 label id there: the link remembers the ids (`classes`), so the plan lists it in `renamed_classes` and
@@ -319,7 +322,8 @@ class RemoteProject(Protocol):          # activelabel/sync/remote.py
     def frame(self, settings, task_id: str, frame: int) -> bytes
     def video_source(self, settings, task_id: str, dest_dir: Path) -> tuple[Path, dict] | None
     def classes(self, settings, remote_id: str) -> dict[str, str]      # {class id: name}
-    def ensure_classes(self, settings, remote_id: str, classes: list[str]) -> None
+    def ensure_classes(self, settings, remote_id: str, classes: list[str]) -> dict[str, str]  # {name: id} added
+    def drop_classes(self, settings, remote_id: str, created: dict[str, str]) -> None  # undo ensure_classes
 ```
 `RemoteItem = {key, file_name, width, height, labels: list[Label], not_converted: {kind: n}}` (labels
 relative 0..1).

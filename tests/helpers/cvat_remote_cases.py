@@ -150,6 +150,7 @@ class FakeCvat:
             (("GET", r"/api/projects/(\d+)"), lambda kw, i: self.get_project(int(i))),
             (("PATCH", r"/api/projects/(\d+)"), self.patch_project),
             (("GET", r"/api/labels"), self.list_labels),
+            (("DELETE", r"/api/labels/(\d+)"), self.delete_label),
             (("GET", r"/api/tasks"), self.list_tasks),
             (("POST", r"/api/tasks"), self.post_task),
             (("DELETE", r"/api/tasks/(\d+)"), self.delete_task),
@@ -190,6 +191,10 @@ class FakeCvat:
     def list_labels(self, kw: dict[str, Any]) -> Resp:
         pid = int(kw["params"]["project_id"])
         return self.page([x for x in self.labels if x["project_id"] == pid], kw)
+
+    def delete_label(self, kw: dict[str, Any], lid: str) -> Resp:
+        self.labels = [x for x in self.labels if x["id"] != int(lid)]
+        return Resp(204)
 
     def list_tasks(self, kw: dict[str, Any]) -> Resp:
         wanted = kw["params"].get("project_id")  # absent: every task of the server

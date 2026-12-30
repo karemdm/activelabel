@@ -267,7 +267,16 @@ class FakeRemote:
         self._check()
         self.calls.append(("classes", list(classes)))
         have = self.projects[remote_id]["classes"]
-        have += [c for c in classes if c not in have]
+        created = {
+            c: str(len(have) + n) for n, c in enumerate(c for c in dict.fromkeys(classes) if c not in have)
+        }
+        have += list(created)
+        return created
+
+    def drop_classes(self, settings, remote_id, created):
+        self.calls.append(("drop_classes", dict(created)))
+        have = self.projects[remote_id]["classes"]
+        have[:] = [c for c in have if c not in created]
 
 
 def make_project(tmp_path: Path, count=3, labels=None, classes=("cat", "dog"), store=None):
