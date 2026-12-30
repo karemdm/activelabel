@@ -71,7 +71,7 @@ code { font-family: var(--font-sans); font-size: 0.9em; word-break: break-all; }
 .side-link:focus-visible, .sidebar .brand:focus-visible { outline: 2px solid var(--shell-accent); outline-offset: -2px; }
 
 /* ---- top bar: breadcrumb, queue, language and theme; translucent over the page ---- */
-.topbar { background: color-mix(in srgb, var(--bg-canvas) 86%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border-subtle); position: sticky; top: 0; z-index: var(--z-sticky); }
+.topbar { background: var(--bg-canvas); border-bottom: 1px solid var(--border-subtle); position: sticky; top: 0; z-index: var(--z-sticky); }
 .topbar-inner { min-height: var(--topbar-h); padding: var(--space-1) var(--gutter); display: flex; align-items: center; gap: var(--space-4); }
 .brand { display: inline-flex; align-items: center; gap: var(--space-2); font-weight: 700; font-size: var(--text-lg); color: var(--text-primary); text-decoration: none; }
 .brand-mark { color: var(--accent-text); flex: none; }
