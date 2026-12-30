@@ -479,7 +479,6 @@ export function conflictDialog({ name, saved, mine, savedClasses = null, mineCla
       el('p', null, t('annotator.conflict_text', { name })),
       el('ul', { class: 'annot-conflict-sides' },
         el('li', null, sideText('saved', saved, savedClasses), onlyText(only?.saved)), el('li', null, sideText('mine', mine, mineClasses), onlyText(only?.mine))),
-      only && !only.saved && !only.mine ? el('p', { class: 'muted' }, t('annotator.conflict_same')) : null,
       el('div', { class: 'form-actions' }, keep, both,
         el('button', { type: 'button', class: 'btn primary', 'data-act': 'mine', onclick: () => pick('mine') }, t('annotator.conflict_use_mine')))));
     dlg.addEventListener('close', () => { dlg.remove(); resolve(choice); });

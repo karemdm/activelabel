@@ -5159,7 +5159,6 @@
   "annotator.conflict_keep_saved": "Keep the saved one",
   "annotator.conflict_use_mine": "Use mine",
   "annotator.conflict_only": "Only on this side: {list}",
-  "annotator.conflict_same": "Both sides have the same shapes.",
   "annotator.conflict_both": "Keep both",
   "annotator.conflict_both_named": "Keeps the shapes of both versions",
   "annotator.reload": "Reload the image",

@@ -8,7 +8,7 @@ import { conflictDialog } from './annotator_view.js';
 
 /**
  * A conflict: asks whether the labels saved now, the ones of this screen or both stay (#1668, #3567); one question
- * at a time.
+ * at a time. With the same shapes on both sides it asks nothing and takes the revision saved now (#3765).
  * @param {any} a The state of the screen.
  * @param {string} id The image the server refused.
  * @param {(a: any) => Promise<void>} reload Keeps the labels saved now: reads the image again and shows it.
@@ -21,6 +21,7 @@ export async function askConflict(a, id, reload) {
     const saved = await a.session.read(id, true);   // the conflict stays until the choice
     const mine = a.session.refused();
     if (!mine) return;
+    if (!onlyIn(saved.labels, mine.labels).length && !onlyIn(mine.labels, saved.labels).length) { await reload(a); return; }   // the same shapes on both sides: nothing to choose, the new revision is taken (#3765)
     const item = a.items.find((i) => i.id === id);
     const named = a.project.task === 'classification';   // one class per image: the names tell what differs, not two counts of 1
     const classesOf = (/** @type {{labels: {label: string}[]}} */ side) => (named ? side.labels.map((l) => l.label) : null);
