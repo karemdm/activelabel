@@ -72,7 +72,10 @@ test('without projects the home page invites to create or import one', async () 
   assert.equal(root.querySelector('h2').textContent, 'No projects yet');
   assert.ok(root.querySelector('.ds-empty.card'));
   assert.equal(root.querySelector('.new-project-menu').textContent, 'New project ▾');
-  assert.ok(root.querySelector('.link-btn'));
+  /* the sample project is an entry of that menu (create, import by CVAT or package, example), not a second link (#3953) */
+  assert.equal(root.querySelector('.link-btn'), null);
+  root.querySelector('.new-project-menu').click();
+  assert.deepEqual([...root.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent.length > 0), [true, true, true, true]);
   /* one primary on the page: the header's New project hides */
   assert.equal(document.getElementById('new-project-slot').hidden, true);
   document.getElementById('new-project-slot').hidden = false;
@@ -120,12 +123,12 @@ test('#862: each card links to its project and shows its numbers without repeati
   assert.equal(projectCard({ id: 3, name: 'x', task: 'detection', capabilities: CAPABILITIES.detection, description: 'About' }).querySelector('.project-desc').textContent, 'About');
 });
 
-test('#1571: the menu of a card has the same actions as the row (open, rename, description, export, settings, delete)', () => {
+test('#1571: the menu of a card has the same actions as the row (rename, description, export, settings, delete)', () => {
   const card = projectCard({ id: 4, name: 'Birds', task: 'detection', capabilities: CAPABILITIES.detection });
   document.body.appendChild(card);
   card.querySelector('.pc-title [aria-haspopup="menu"]').click();
   const items = [...card.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent);
-  assert.equal(items.length, 6);
+  assert.equal(items.length, 5);   // the card itself opens the project: no Open entry (#3953)
   assert.ok(items.includes('Rename') && items.includes('Export') && items.includes('Delete'));
   assert.ok(card.querySelector('.menu-item.is-danger'));
   card.remove();

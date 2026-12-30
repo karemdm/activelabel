@@ -37,7 +37,7 @@ test('#1571: the button opens the menu, which the keyboard reaches (ArrowDown) a
   assert.equal(button.getAttribute('aria-label'), 'Actions of Cats');
   button.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
   assert.equal(button.getAttribute('aria-expanded'), 'true');
-  assert.equal(wrap.querySelectorAll('[role="menuitem"]').length, 6);
+  assert.equal(wrap.querySelectorAll('[role="menuitem"]').length, 5);
   assert.equal(wrap.querySelector('.menu-item.is-danger').textContent, 'Delete');
   wrap.querySelector('.menu').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   assert.equal(wrap.querySelector('.menu'), null);
@@ -147,7 +147,7 @@ test('#1599: a failed job says so, with a link to its Activity, and downloads no
   assert.deepEqual(out.clicks, []);
 });
 
-test('each entry of the menu goes where it says: open and settings to the project, delete to the page, the dialogs for the texts', async () => {
+test('each entry of the menu goes where it says: settings to the project, delete to the page, the dialogs for the texts', async () => {
   const went = [];
   const real = Object.getOwnPropertyDescriptor(globalThis, 'location');
   Object.defineProperty(globalThis, 'location', { value: { assign: (url) => went.push(url) }, configurable: true, writable: true });
