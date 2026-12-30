@@ -3,7 +3,9 @@
 Usage: ``python embed.py spec.json``. The spec has ``items`` (``[{"id", "path"}]``), ``backbone`` (a key of
 ``BACKBONES``, ``HF_BACKBONES`` or ``image_text.CHECKPOINTS``), ``device`` (``auto``, ``cpu``, ``cuda:N``
 or ``mps``), ``output`` (folder that receives ``vectors.npy``, one float32 row per embedded image, and
-``ids.json``, the image id of each row) and optionally ``batch_size``. torchvision downloads the ImageNet
+``ids.json``, the image id of each row) and optionally ``batch_size`` and ``parts``: a folder that gets the
+rows already made at least every ``PART_SECONDS`` (``part-*.npz`` with ``ids`` and ``vectors``), so a run cut
+short keeps them and the next one embeds only the images left (#3437). torchvision downloads the ImageNet
 weights into ``TORCH_HOME`` and ``transformers`` the Hub weights into ``HF_HOME``: the app points both to its
 weights cache, so a model is downloaded only once.
 
@@ -24,7 +26,9 @@ from __future__ import annotations
 import json
 import os
 import sys
+import time
 import traceback
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -67,6 +71,7 @@ HF_BACKBONES = {
 DEFAULT_BACKBONE = "mobilenet_v3_small"
 SIZE = 224
 BATCH_SIZE = 32
+PART_SECONDS = 15.0  # longest time the rows made wait before they are kept in ``parts`` (#3437)
 MEAN = (0.485, 0.456, 0.406)
 STD = (0.229, 0.224, 0.225)
 
@@ -170,6 +175,22 @@ def normalise(vectors: Any) -> Any:
     return vectors / np.where(norms == 0, 1.0, norms)
 
 
+def save_part(folder: Path, ids: list[str], rows: list[Any]) -> None:
+    """Keep rows already made in a part file of their own, written beside and then moved into place.
+
+    Args:
+        folder: The ``parts`` folder of the spec.
+        ids: Image id of each row.
+        rows: The batches of features (not yet scaled to length 1).
+    """
+    folder.mkdir(parents=True, exist_ok=True)
+    name = f"part-{uuid.uuid4().hex}"
+    partial_file = folder / f"{name}.tmp"
+    with partial_file.open("wb") as out:
+        np.savez(out, ids=np.array(ids), vectors=normalise(np.concatenate(rows)).astype(np.float32))
+    os.replace(partial_file, folder / f"{name}.npz")
+
+
 def prepared(prepare: Any, item: dict[str, Any]) -> Any:
     """The network input of one item, or None when its file cannot be used (a ``skipped`` event says why).
 
@@ -200,7 +221,7 @@ def embed(spec: dict[str, Any]) -> dict[str, Any]:
         Totals ``{"images", "dims", "backbone", "unreadable"}``.
 
     Raises:
-        ValueError: No image could be read.
+        ValueError: No image could be read (without ``parts``: with them the app counts the earlier rows too).
     """
     name = str(spec.get("backbone") or DEFAULT_BACKBONE)
     model = build_backbone(name)
@@ -214,6 +235,8 @@ def embed(spec: dict[str, Any]) -> dict[str, Any]:
     batch: list[Any] = []
     batch_ids: list[str] = []
     unreadable = 0
+    parts = Path(spec["parts"]) if spec.get("parts") else None
+    kept, saved_at = (0, 0), time.monotonic()  # (ids, batches) already in a part file, and its time
     with torch.no_grad():
         for step, item in enumerate(items, start=1):
             tensor = prepared(prepare, item)
@@ -227,12 +250,15 @@ def embed(spec: dict[str, Any]) -> dict[str, Any]:
                 rows.append(features.flatten(1).cpu().numpy().astype(np.float32))
                 ids.extend(batch_ids)
                 batch, batch_ids = [], []
+                if parts is not None and time.monotonic() - saved_at >= PART_SECONDS:
+                    save_part(parts, ids[kept[0] :], rows[kept[1] :])
+                    kept, saved_at = (len(ids), len(rows)), time.monotonic()
                 emit("progress", step=step, steps=len(items))  # once per batch, not per image (#1743)
             elif step == len(items):
                 emit("progress", step=step, steps=len(items))
-    if not ids:
+    if not ids and parts is None:  # with parts, the rows of an earlier run may be all there is (#3437)
         raise run_failures.CodedValueError("None of the images could be read.", "embed_no_images")
-    vectors = normalise(np.concatenate(rows))
+    vectors = normalise(np.concatenate(rows)) if rows else np.zeros((0, 0), dtype=np.float32)
     output = Path(spec["output"])
     output.mkdir(parents=True, exist_ok=True)
     np.save(output / "vectors.npy", vectors)

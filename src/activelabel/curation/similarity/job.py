@@ -27,7 +27,7 @@ from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
 from activelabel.core.errors import CodedError, ConflictError
 from activelabel.core.storage import now, read_json
 from activelabel.curation.checks import issues
-from activelabel.curation.similarity import embedding_models
+from activelabel.curation.similarity import embedding_models, parts
 from activelabel.curation.similarity import fiftyone as similarity_fiftyone
 from activelabel.curation.similarity.weights_watch import WeightsWatch
 from activelabel.fiftyone_bridge import push
@@ -71,14 +71,16 @@ def images_to_embed(manifest: Manifest) -> list[dict[str, str]]:
 class _Events:
     """Takes the worker's events: progress (written now and then) and unreadable images."""
 
-    def __init__(self, store: similarity.SimilarityStore, progress: Progress) -> None:
+    def __init__(self, store: similarity.SimilarityStore, progress: Progress, kept: int = 0) -> None:
         """Start collecting the events of one computation.
 
         Args:
             store: The similarity files of the project.
             progress: Progress handle of the job.
+            kept: Images an earlier run already embedded (:mod:`.parts`): the counts shown add them.
         """
         self.unreadable: list[str] = []
+        self._kept = kept
         self.on_first_progress: Callable[[], None] | None = None
         self._store = store
         self._progress = progress
@@ -103,8 +105,9 @@ class _Events:
                 self.on_first_progress()  # the network is loaded, so its weights are in the cache
                 self.on_first_progress = None
                 self._store.update(read_started=now())
-            self._store.update(phase="embedding", done=event.get("step", 0), total=event.get("steps", 0))
-            self._progress.update(done=event.get("step"), total=event.get("steps"))
+            done, total = self._kept + int(event.get("step") or 0), self._kept + int(event.get("steps") or 0)
+            self._store.update(phase="embedding", done=done, total=total)
+            self._progress.update(done=done, total=total)
 
 
 def lifecycle(project_dir: Path) -> ToolJob:
@@ -270,29 +273,9 @@ def run(
         progress.check()
         runner.tmp_root.mkdir(parents=True, exist_ok=True)
         tmp = Path(tempfile.mkdtemp(prefix=weights_cache.SIMILARITY_PREFIX, dir=runner.tmp_root))
-        workspace = weights_cache.workspace_of(tmp)
-        cached = weights_cache.has_model(workspace, model)
-        # The worker loads the network (and its weights) before its first progress. With the weights cached,
-        # the count of images is known now and shows at once ("0 of 12"), not a line with no number for half a
-        # minute (#3403). Weights to download: ``done`` and ``total`` are the bytes of the download.
-        phase = "embedding" if cached else "weights"
-        store.update(phase=phase, message="", total=len(items) if cached else 0, done=0)
-        if cached:
-            progress.update(done=0, total=len(items))
-        events = _Events(store, progress)
-        events.on_first_progress = partial(
-            weights_cache.remember_model, workspace, model
-        )  # a run cut short keeps them
-        spec = {"items": items, "backbone": model, "device": device, "output": str(tmp / "out")}
-        watch = _watch_download(store, workspace, model, cached)
-        try:
-            runner.run_worker(project.id, WORKER, spec, tmp, project_dir / "similarity.log", progress, events)
-        finally:
-            if watch is not None:
-                watch.stop()
-        ids = [str(x) for x in read_json(tmp / "out" / "ids.json", [])]
-        vectors = np.load(tmp / "out" / "vectors.npy")
-        weights_cache.remember_model(workspace, model)
+        ids, vectors, unreadable = _embed(
+            runner, project.id, project_dir, items, model, device, tmp, progress
+        )
         progress.check()
         store.update(phase="map", done=len(items))
         # The images are read: the queue and Activity show no count while the map is built.
@@ -309,7 +292,7 @@ def run(
             **result,
             points_version=uuid.uuid4().hex,
             backbone=model,
-            unreadable=events.unreadable + missing,  # else the new map would be "outdated" at once
+            unreadable=unreadable + missing,  # else the new map would be "outdated" at once
             fiftyone_error="",
             clustering=clustering,  # a regrouping of the previous map no longer applies
             grouping=similarity.grouping_entry(**grouping) if grouping else similarity.grouping_entry(),
@@ -319,6 +302,7 @@ def run(
         store.update(phase="fiftyone")
         store.update(fiftyone_error=_publish(project, manifest, project_dir, result))
         store.update(status=DONE, finished=now(), phase="")
+        parts.keep_only(project_dir)  # its embeddings are saved with the map
     except Cancelled:
         store.update(status=CANCELLED, finished=now(), phase="")
         raise
@@ -329,6 +313,79 @@ def run(
     finally:
         if tmp is not None:
             remove_tree(tmp)
+
+
+def _embed(
+    runner: TrainingRunner,
+    project_id: int,
+    project_dir: Path,
+    items: list[dict[str, str]],
+    model: str,
+    device: str,
+    tmp: Path,
+    progress: Progress,
+) -> tuple[list[str], np.ndarray, list[str]]:
+    """The embeddings of the images: those an earlier run of the model kept, and the worker's for the rest.
+
+    The worker keeps what it makes in the parts of the model as it goes (:mod:`.parts`), so a run cut short
+    (a cancel, a failure, a stop of the app) loses at most a few seconds of work; the next run embeds only
+    the images left. With none left the worker does not run.
+
+    Args:
+        runner: The training runner (worker processes).
+        project_id: Id of the project.
+        project_dir: Folder of the project.
+        items: The images to embed, as the worker reads them.
+        model: The network that makes the embeddings.
+        device: Where the network runs.
+        tmp: Temporary folder of this run.
+        progress: Progress handle of the job (checked for cancellation).
+
+    Returns:
+        ``(ids, vectors, unreadable)``: the embedded images in the order of ``items``, their rows, and the
+        images the worker could not read.
+
+    Raises:
+        CodedError: ``embed_no_images``, no image could be read.
+    """
+    store = similarity.SimilarityStore(project_dir)
+    parts.keep_only(project_dir, model)  # the parts of another model are never read again
+    rows = parts.kept(project_dir, model, {i["id"] for i in items})
+    left = [i for i in items if i["id"] not in rows]
+    workspace = weights_cache.workspace_of(tmp)
+    cached = weights_cache.has_model(workspace, model) or not left
+    # The worker loads the network (and its weights) before its first progress. With the weights cached,
+    # the count of images is known now and shows at once ("0 of 12"), not a line with no number for half a
+    # minute (#3403). Weights to download: ``done`` and ``total`` are the bytes of the download.
+    phase = "embedding" if cached else "weights"
+    store.update(phase=phase, message="", total=len(items) if cached else 0, done=len(rows) if cached else 0)
+    if cached:
+        progress.update(done=len(rows), total=len(items))
+    events = _Events(store, progress, len(rows))
+    if left:
+        events.on_first_progress = partial(
+            weights_cache.remember_model, workspace, model
+        )  # a run cut short keeps them
+        spec = {
+            "items": left,
+            "backbone": model,
+            "device": device,
+            "output": str(tmp / "out"),
+            "parts": str(parts.folder(project_dir, model)),
+        }
+        watch = _watch_download(store, workspace, model, cached)
+        try:
+            runner.run_worker(project_id, WORKER, spec, tmp, project_dir / "similarity.log", progress, events)
+        finally:
+            if watch is not None:
+                watch.stop()
+        made = np.load(tmp / "out" / "vectors.npy")
+        rows.update(zip([str(x) for x in read_json(tmp / "out" / "ids.json", [])], made, strict=True))
+        weights_cache.remember_model(workspace, model)
+    ids = [i["id"] for i in items if i["id"] in rows]
+    if not ids:
+        raise CodedError("embed_no_images", "None of the images could be read.")
+    return ids, np.stack([rows[i] for i in ids]).astype(np.float32), events.unreadable
 
 
 def _report_download(store: similarity.SimilarityStore, done: int, total: int) -> None:

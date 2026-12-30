@@ -272,7 +272,8 @@ ImageNet do torchvision (padrão, BSD-3-Clause) ou o DINOv2 do Hugging Face (sma
 separa melhor quase duplicatas e grupos, mas é mais lento na CPU e precisa do pacote `transformers`, ou um
 modelo de imagem e texto, OpenCLIP ViT-B/32 (LAION, MIT) ou SigLIP base (Apache-2.0), que também lê texto. A lista
 mostra a licença e o tamanho do download de cada um; os pesos vão para a pasta temporária do cálculo e são
-removidos depois. O mapa guarda o modelo com que foi feito: calcular com outro modelo substitui o mapa, nunca
+removidos depois. Um cálculo cancelado ou interrompido guarda os embeddings já feitos, e o próximo com a
+mesma rede lê só as imagens que faltam. O mapa guarda o modelo com que foi feito: calcular com outro modelo substitui o mapa, nunca
 mistura (as notas de unicidade do modelo antigo pedem novo cálculo, e as distâncias de quase duplicata mudam
 de um modelo para outro: confira o limite "Quase duplicata pelo mapa de semelhança" ao trocar). Ele coloca as
 imagens num mapa 2-D (t-SNE, ou PCA em conjuntos muito pequenos ou grandes) e as divide em grupos
