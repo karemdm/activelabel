@@ -587,6 +587,17 @@ def test_the_lists_of_the_new_training_dialog_have_no_scroll_of_their_own():
         assert "overflow-y" not in rule and "max-height" not in rule
 
 
+def test_the_left_column_of_the_new_training_dialog_holds_while_the_comparison_scrolls():
+    """#3235: with 21 architectures to compare, the model chosen stays in view instead of an empty column."""
+    selector = ".new-run-dialog .tr-form-grid > .tr-col:first-child {"
+    rule = next((line for line in CSS.splitlines() if selector in line), "")
+    assert rule.startswith("@media (min-width: 961px) and (min-height: 760px)"), (
+        "only where the column fits the window"
+    )
+    for part in ("position: sticky", "top: 3rem", "align-self: start"):
+        assert part in rule
+
+
 def test_the_map_and_the_bar_under_it_fit_the_window_height_from_a_small_laptop_up():
     """#3762: the square map is limited to the window height, and from 961 px the clusters sit beside it."""
     assert (
