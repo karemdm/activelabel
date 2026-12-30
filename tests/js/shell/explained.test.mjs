@@ -22,3 +22,10 @@ test('without an explanation the element is left as it is', () => {
   assert.equal(node.hasAttribute('tabindex'), false);
   assert.equal(node.childNodes.length, 0);
 });
+
+test('a mark that is only read with its row is not a keyboard stop, but is still read', () => {
+  const node = explained(document.createElement('span'), 'Added', false);
+  assert.equal(node.hasAttribute('tabindex'), false);
+  assert.equal(node.title, 'Added');
+  assert.match(node.querySelector('.sr-only').textContent, /Added/);
+});

@@ -9,6 +9,7 @@ import { api } from '../../shell/api.js';
 import { dataTable, dateCell } from '../../shell/data_table.js';
 import { menuButton } from '../../shell/dialogs.js';
 import { el, icon } from '../../shell/dom.js';
+import { explained } from '../../shell/explained.js';
 import { fmtDateTime, nf1, num, rangeText, t, tn, tr } from '../../shell/i18n.js';
 import { nameLimitNote } from '../../shell/name_limit.js';
 import { toast, toastError } from '../../shell/toast.js';
@@ -148,7 +149,7 @@ function stateBadge(rj) {
  */
 function removedBadge(task) {
   return task.cvat === 'removed_remote' || task.cvat === 'remote_gone'
-    ? el('span', { class: 'job-state state-removed', title: t(task.cvat === 'remote_gone' ? 'tasks.cvat_remote_gone' : 'tasks.cvat_removed_remote') }, t('tasks.removed_badge')) : null;
+    ? explained(el('span', { class: 'job-state state-removed' }, t('tasks.removed_badge')), t(task.cvat === 'remote_gone' ? 'tasks.cvat_remote_gone' : 'tasks.cvat_removed_remote')) : null;
 }
 
 /**
@@ -345,7 +346,7 @@ function columns(env, tasks) {
   return [
     { key: 'name', label: t('tasks.col_name'), value: (x) => x.name, cell: (x) => nameCell(x, env, `task-${x.id}`, filtered(x), open(x), room) },
     { key: 'images', label: t('tasks.col_images'), numeric: true, value: (x) => x.active,
-      cell: (x) => el('span', { title: taskMeta(x), class: x.active || x.images <= x.active ? null : 'task-images-gone' }, ...imagesCell(x)) },
+      cell: (x) => explained(el('span', { class: x.active || x.images <= x.active ? null : 'task-images-gone' }, ...imagesCell(x)), taskMeta(x), false) },
     { key: 'jobs', label: t('tasks.col_jobs'), numeric: true, value: jobCount, cell: (x) => (x.active ? num(jobCount(x)) : '—') },   // a task with no image to annotate has no jobs to count (#3464)
     { key: 'progress', label: t('tasks.col_progress'), value: share, cell: progressCell },
     ...(tasks.some((x) => x.source && x.source.video)   // a project of images only has no Video column

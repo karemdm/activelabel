@@ -5,6 +5,7 @@ import { breakableName, issueName, issueTag } from '../common/names.js';
 import { exclusionReason } from './exclusion_reason.js';
 import { api } from '../../shell/api.js';
 import { el, fill, icon } from '../../shell/dom.js';
+import { explained } from '../../shell/explained.js';
 import { nf2, nf4, nfExact, num, parseNumber, t, tn, tr } from '../../shell/i18n.js';
 import { onLanguage } from '../../shell/language.js';
 import { pager } from '../../shell/pager.js';
@@ -555,10 +556,10 @@ function card(grid, img, index) {
         ? el('span', { class: 'thumb-uniq thumb-reason' }, exclusionReason(img.excluded_reason))   // why it left the dataset (#1742)
         : null,
       typeof img.uniqueness === 'number' && showUniqueness(grid)
-        ? el('span', { class: 'thumb-uniq', title: t('uniq.value_help') }, t('uniq.value', { value: score(img.uniqueness) }))
+        ? explained(el('span', { class: 'thumb-uniq' }, t('uniq.value', { value: score(img.uniqueness) })), t('uniq.value_help'), false)
         : null,
       img.zero_shot && showSuggestion(grid)
-        ? el('span', { class: 'thumb-uniq', title: t('ts.card_help') }, t('ts.card', { label: img.zero_shot.label, confidence: `${num(Math.round(img.zero_shot.confidence * 100))}%` }))
+        ? explained(el('span', { class: 'thumb-uniq' }, t('ts.card', { label: img.zero_shot.label, confidence: `${num(Math.round(img.zero_shot.confidence * 100))}%` })), t('ts.card_help'), false)
         : null,
       img.duplicate_of_name
         ? el('span', { class: 'thumb-dup', title: img.duplicate_of_name }, t('cur.duplicate_of', { name: img.duplicate_of_name }))
@@ -577,8 +578,8 @@ function tagsOf(grid, img) {
   const issues = (img.issues || []).filter((i) => !quiet.includes(i));
   const kept = /** @type {string[]} */ (img.kept || []);
   if (grid.classes || (!issues.length && !kept.length)) return null;
-  return el('span', { class: 'thumb-tags' }, ...issues.map((i) => el('span', { class: `tag tag-${i}`, title: tr(`issue.${i}.help`, '') }, issueTag(i))),
-    kept.length ? el('span', { class: 'tag tag-kept', title: t('tag.kept.help', { problems: kept.map(issueTag).join(', ') }) }, t('tag.kept')) : null);
+  return el('span', { class: 'thumb-tags' }, ...issues.map((i) => explained(el('span', { class: `tag tag-${i}` }, issueTag(i)), tr(`issue.${i}.help`, ''), false)),
+    kept.length ? explained(el('span', { class: 'tag tag-kept' }, t('tag.kept')), t('tag.kept.help', { problems: kept.map(issueTag).join(', ') }), false) : null);
 }
 /**
  * The tags the person put on an image (Apply tag…, #2520): the first few as chips, the rest said in a "+n" chip.
@@ -590,7 +591,7 @@ function userTags(img) {
   if (!tags.length) return null;
   return el('span', { class: 'thumb-tags', 'aria-label': t('lightbox.tags') },
     ...tags.slice(0, USER_TAGS_SHOWN).map((tag) => el('span', { class: 'tag tag-user', translate: 'no', title: tag }, tag)),
-    tags.length > USER_TAGS_SHOWN ? el('span', { class: 'tag tag-user', title: tags.join(', ') }, `+${num(tags.length - USER_TAGS_SHOWN)}`) : null);
+    tags.length > USER_TAGS_SHOWN ? explained(el('span', { class: 'tag tag-user' }, `+${num(tags.length - USER_TAGS_SHOWN)}`), tags.join(', '), false) : null);
 }
 /**
  * The line over the grid ("1–60 of 1,100"), in the language and number format of the page, with the name of the

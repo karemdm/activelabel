@@ -735,7 +735,7 @@ test('#2939: a card kept as it is in Curation says "Kept" instead of the problem
     const grid = imageGrid({ projectId: 1, query: () => ({}) });
     await grid.reload();
     const cards = [...grid.node.querySelectorAll('.thumb')];
-    assert.deepEqual(cards.map((li) => (li.querySelector('.thumb-tags') || {}).textContent || null), ['Kept', 'DarkKept', null]);
+    assert.deepEqual(cards.map((li) => { const box = li.querySelector('.thumb-tags'); return box ? [...box.children].map((c) => c.firstChild.textContent).join('') : null; }), ['Kept', 'DarkKept', null]);
     assert.equal(cards[0].querySelector('.tag-kept').title, 'Kept as it is: Blurry');
   } finally { globalThis.fetch = real; }
 });
