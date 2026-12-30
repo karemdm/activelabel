@@ -10,6 +10,7 @@ from typing import Any
 
 from activelabel.batch.client import BatchClient, BatchError, server_url
 from activelabel.core.constants import DONE
+from activelabel.core.safe_paths import is_safe_name
 
 
 def _connection(parser: argparse.ArgumentParser) -> None:
@@ -136,15 +137,42 @@ def add_export(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None
     parser.add_argument(
         "--output", "-o", help="The file to write (default: the name the server gives it, here)."
     )
+    parser.add_argument("--force", action="store_true", help="Replace the file when it already exists.")
     _connection(parser)
     parser.set_defaults(handler=run_export)
+
+
+def export_target(output: str | None, filename: object, force: bool) -> Path:
+    """The file an export is saved to: ``--output``, else the server's file name in the current folder.
+
+    Args:
+        output: ``--output`` (None when not given).
+        filename: The file name the server sent; used only without ``--output``.
+        force: ``--force``: an existing file may be replaced.
+
+    Returns:
+        The path to write.
+
+    Raises:
+        BatchError: The server's name is not a plain file name (a path, ``..`` or a drive), or the file exists
+            and ``--force`` was not given.
+    """
+    if output:
+        target = Path(output)
+    elif is_safe_name(filename):
+        target = Path(str(filename))
+    else:
+        raise BatchError(f"the server named the file {filename!r}: not a plain file name, use --output")
+    if target.exists() and not force:
+        raise BatchError(f"{target} already exists: use --force to replace it or --output for another file")
+    return target
 
 
 def run_export(args: argparse.Namespace) -> int:
     """``activelabel export``: queue the export of a version, wait for it and save the zip.
 
     Args:
-        args: The arguments (``project``, ``version``, ``format``, ``labels_only``, ``output``, connection).
+        args: The arguments (``project``, ``version``, ``format``, ``output``, ``force``, ...).
 
     Returns:
         The exit code (see :func:`report`).
@@ -156,7 +184,7 @@ def run_export(args: argparse.Namespace) -> int:
     job = settle(client, client.call("POST", f"/projects/{project}/datasets/{number}/export", body), args)
     code = report(job, args)
     if code == 0 and not args.no_wait:
-        target = Path(args.output or job["result"]["filename"])
+        target = export_target(args.output, job["result"]["filename"], args.force)
         client.download(f"/projects/{project}/datasets/{number}/export/{job['id']}", target)
         print(f"saved {target}", file=sys.stderr)
     return code

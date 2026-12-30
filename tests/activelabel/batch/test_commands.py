@@ -94,6 +94,30 @@ def test_export_labels_only_names_the_file_as_the_server_does(versioned, tmp_pat
     assert (tmp_path / "Flowers-v1-yolo.zip").exists()
 
 
+def test_export_refuses_a_file_name_the_server_sends_as_a_path(versioned, tmp_path, monkeypatch, capsys):
+    cwd = tmp_path / "cwd"
+    cwd.mkdir()
+    monkeypatch.chdir(cwd)
+    original = BatchClient.wait
+    monkeypatch.setattr(
+        BatchClient,
+        "wait",
+        lambda self, job_id: original(self, job_id) | {"result": {"filename": "../OUTSIDE.zip"}},
+    )
+    assert cli.main(["export", "1", "1", "--format", "yolo"]) == 2
+    assert "not a plain file name" in capsys.readouterr().err
+    assert not (tmp_path / "OUTSIDE.zip").exists()
+
+
+def test_export_does_not_replace_a_file_without_force(versioned, tmp_path, capsys):
+    target = tmp_path / "out.zip"
+    target.write_bytes(b"mine")
+    assert cli.main(["export", "1", "1", "--format", "yolo", "-o", str(target)]) == 2
+    assert "--force" in capsys.readouterr().err and target.read_bytes() == b"mine"
+    assert cli.main(["export", "1", "1", "--format", "yolo", "-o", str(target), "--force"]) == 0
+    assert target.read_bytes() != b"mine"
+
+
 def test_export_without_a_version_or_with_a_bad_one_is_said(tmp_path, monkeypatch, capsys):
     http, _ = make_client(tmp_path)
     create_project(http, "Flowers", "classification")
