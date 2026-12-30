@@ -485,6 +485,30 @@ def test_every_job_that_ends_is_recorded_in_the_history(tmp_path):
     assert saved == {waiting.id: CANCELLED, blocker.id: DONE, failed.id: FAILED}
 
 
+def _stops_when_asked(progress):
+    while True:
+        progress.check()
+        time.sleep(0.01)
+
+
+@pytest.mark.parametrize(("saved", "listed"), [(True, False), (False, True)])
+def test_a_job_the_app_stops_by_closing_stays_out_of_the_history_while_queue_json_keeps_it(
+    tmp_path, saved, listed
+):
+    """#3829: the next start goes on with it or lists it as interrupted; it was never canceled."""
+    history = JobHistory(tmp_path / "history.jsonl")
+    scheduler = Scheduler(tmp_path / "queue.json" if saved else None)
+    jobs = JobManager(scheduler=scheduler, history=history)
+    job = jobs.submit(1, "analyze", _stops_when_asked)
+    wait_until = time.monotonic() + 5
+    while job.status != RUNNING and time.monotonic() < wait_until:
+        time.sleep(0.01)
+    jobs.shutdown()
+    assert wait(job).status == CANCELLED
+    time.sleep(0.2)  # the record follows the end of the job
+    assert bool(history.list()) is listed
+
+
 def _recorded(progress):
     try:
         raise ValueError("no images to map")

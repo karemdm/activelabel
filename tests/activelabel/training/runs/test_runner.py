@@ -400,16 +400,20 @@ def test_a_run_interrupted_with_a_checkpoint_can_be_resumed(resumable):
     assert wait_for(finished(store, n))["status"] == "done"
 
 
-def test_shutdown_during_a_training_records_it_as_interrupted(setup):
+def test_shutdown_during_a_training_leaves_it_running_for_the_next_start(setup, fresh):
+    """#3829: a stop of the app leaves the run as a crash does; the next start records it interrupted."""
     _, state, runner = setup
     store = RunStore(state.store.dir(1))
     n = new_run(state, fake="sleep")
     runner.enqueue(1, n)
     wait_for(lambda: store.metrics(n))
+    (job,) = [j for j in runner._jobs.list(1) if j.kind == "training"]
     runner.shutdown()
-    run = wait_for(finished(store, n))
-    assert run["status"] == "failed" and run["error"] == "interrupted"
-    wait_for(lambda: tmp_dirs(runner) == [])
+    wait_for(lambda: job.status == CANCELLED and tmp_dirs(runner) == [])
+    assert store.get(n)["status"] == "running"
+    fresh().recover()
+    run = store.get(n)
+    assert run["status"] == "failed" and run["error_code"] == "server_restarted"
 
 
 def test_cancel_job_of_a_running_and_of_a_queued_training(setup, tmp_path):

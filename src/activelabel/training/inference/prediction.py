@@ -293,11 +293,13 @@ def _keep_written(
 ) -> None:
     """End a canceled or failed run, writing first the predictions it made (#1810: a stop loses little).
 
+    A run the app stopped by closing is left ``running`` with what it wrote, for the next start (#3829).
+
     Args:
         runs: store of the pre-annotation runs.
         number: number of the run.
         events: the events of the run (None when it stopped before the model ran).
-        status: ``cancelled`` or ``failed``.
+        status: ``cancelled``, ``failed`` or ``running`` (the app is closing).
         error: the message of a failure.
         code: the translation code of the failure (``error.<code>``), when it has one.
         params: the values the translated text names.
@@ -542,7 +544,8 @@ class Predictions(ProcessRunner):
                 key = weights_cache.public_key(predictor.public.id)
                 weights_cache.remember_model(weights_cache.workspace_of(tmp), key)
         except Cancelled:
-            _keep_written(runs, number, events, CANCELLED)
+            # the app is closing: it stays running, as after a crash, for the next start (#3829)
+            _keep_written(runs, number, events, RUNNING if self._closing else CANCELLED)
             _keep_signals(project_dir, number, events, kind, options)
             _keep_weights_after_cancel(predictor.public, events, tmp)
             raise  # the job ends canceled too, so Activity does not list it as done (#3098)

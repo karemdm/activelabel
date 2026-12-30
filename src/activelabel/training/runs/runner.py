@@ -37,7 +37,7 @@ from activelabel.training.runs.auto_resume import restart_note
 from activelabel.training.runs.children import ChildRuns
 from activelabel.training.runs.quality import quality_alerts
 from activelabel.training.runs.ranking import EpochClock, Target, finished_or_gone, report_step, run_models
-from activelabel.training.runs.recovery import RESTART_CODE, Recovery
+from activelabel.training.runs.recovery import Recovery
 from activelabel.training.runs.spec import build_spec, environment_text, recorded_packages, val_image_count
 from activelabel.training.runs.store import ENVIRONMENT_FILE, RunNotFound, RunStore
 from activelabel.training.runs.worker_run import failure_fields
@@ -402,7 +402,11 @@ class TrainingRunner(Recovery, ChildRuns, ModelExports, Predictions):
             self._jobs.cancel(job.id)
 
     def shutdown(self) -> None:
-        """Stop the running processes and the queue; what was running is recorded as interrupted."""
+        """Stop the running processes and the queue.
+
+        What was running stays running in its store, as after a crash: the next start goes on with it or
+        records it interrupted (:meth:`~activelabel.training.runs.recovery.Recovery.recover`, #3829).
+        """
         self._closing = True
         self._jobs.shutdown()
         with self._lock:
@@ -438,6 +442,9 @@ class TrainingRunner(Recovery, ChildRuns, ModelExports, Predictions):
         Args:
             key: ``(project_id, run number)``.
             progress: progress handle of the job.
+
+        Raises:
+            Cancelled: the app is closing; the run is left running for the next start (#3829).
         """
         project_id, number = key
         store = self.store(project_id)
@@ -456,17 +463,9 @@ class TrainingRunner(Recovery, ChildRuns, ModelExports, Predictions):
         try:
             self._run(key, store, progress)
         except Cancelled:
-            if self._closing:  # the app is stopping: the run was interrupted and can be resumed
-                store.update(
-                    number,
-                    status=FAILED,
-                    error="interrupted",
-                    error_code=RESTART_CODE,
-                    finished=now(),
-                    phase="",
-                )
-            else:
-                store.update(number, status=CANCELLED, finished=now(), phase="")
+            if self._closing:  # it stays running, as after a crash, for the next start (#3829)
+                raise  # its job ends canceled and stays out of the history (JobManager)
+            store.update(number, status=CANCELLED, finished=now(), phase="")
         except Exception as exc:  # noqa: BLE001 - shown to the person
             store.update(number, status=FAILED, finished=now(), phase="", **failure_fields(exc))
         else:

@@ -18,11 +18,12 @@ from runner_cases import (  # noqa: F401  (pytest fixtures)
     new_run_on,
     resumable,
 )
-from training_fakes import finished, tmp_dirs, wait_for
+from training_fakes import FAKE_PREDICT, finished, tmp_dirs, wait_for
 
 from activelabel.core.constants import QUEUED
 from activelabel.jobs.history import JobHistory
 from activelabel.jobs.scheduler import Scheduler
+from activelabel.labels.model import load_annotations, save_annotations
 from activelabel.preannotate.run import PreannotationStore
 from activelabel.training.environment import orphans
 from activelabel.training.models.store import ModelStore
@@ -410,3 +411,76 @@ def test_a_grid_cut_again_at_the_same_point_stays_interrupted_and_drops_its_chec
     again.recover({}, auto=True)
     assert calls == [] and store.get(n)["error_code"] == "server_restarted"
     assert not list(store.path(n).rglob("last.pt"))
+
+
+def _stopped_by_closing(runner, store, n):
+    """Close the app while run ``n`` holds after its first checkpoint; returns the run as it was left."""
+    wait_for(lambda: store.get(n).get("checkpoint_epoch") == 1 or _child_kept(store, n))
+    (job,) = [j for j in runner._jobs.list(1) if j.kind == "training"]
+    runner.shutdown()
+    wait_for(lambda: job.status == "cancelled" and tmp_dirs(runner) == [])
+    return store.get(n)
+
+
+def _child_kept(store, n):
+    children = store.get(n).get("children") or []
+    return bool(children) and children[0].get("checkpoint_epoch") == 1
+
+
+def test_with_auto_resume_a_run_the_app_stopped_by_closing_goes_on_at_the_next_start(resumable, fresh):
+    """#3829: Ctrl+C (a graceful stop) leaves the run as a crash does, and it goes on from its checkpoint."""
+    _, state, runner = resumable
+    store = RunStore(state.store.dir(1))
+    n = new_run(state, hold=True)
+    runner.enqueue(1, n)
+    left = _stopped_by_closing(runner, store, n)
+    assert left["status"] == "running" and not left.get("error_code")
+    again = fresh()
+    again._scripts = runner._scripts
+    again.recover({}, auto=True)
+    run = wait_for(finished(store, n))
+    assert run["status"] == "done", run
+    assert run["resumes"][-1]["auto"] is True and run["resumes"][-1]["from_epoch"] == 1
+    epochs = [json.loads(r)["epoch"] for r in (store.path(n) / "metrics.jsonl").read_text().splitlines()]
+    assert epochs == [1, 2, 3]  # the first epoch is not trained again
+
+
+def test_with_auto_resume_a_grid_the_app_stopped_by_closing_goes_on_with_all_its_trainings(resumable, fresh):
+    """#3829: closing the app no longer cancels the trainings of a grid that had not started."""
+    _, state, runner = resumable
+    store = RunStore(state.store.dir(1))
+    n = composite(state, mode="grid", grid={"score": [0.3, 0.9]}, params={"hold": True})
+    runner.enqueue(1, n)
+    left = _stopped_by_closing(runner, store, n)
+    assert left["status"] == "running"
+    assert [c["status"] for c in left["children"]] == ["running", "queued"]
+    again = fresh()
+    again.enqueue = Recorder(calls := [], "training")
+    again.recover({}, auto=True)
+    run = store.get(n)
+    assert calls == [("training", 1, n)] and run["status"] == QUEUED and run["resume"] is True
+    assert [c["status"] for c in run["children"]] == ["failed", "skipped"]
+    assert (store.path(n) / "c1" / "last.pt").exists()  # the cut training goes on from it
+
+
+def test_with_auto_resume_a_preannotation_the_app_stopped_by_closing_goes_on(setup, fresh, tmp_path):
+    """#3829: a graceful stop writes the waiting chunk and leaves the pre-annotation for the next start."""
+    client, state, runner = setup
+    (tmp_path / "predict.py").write_text(FAKE_PREDICT)
+    model = finished_model(client, state, runner)
+    annotations = load_annotations(state.store.dir(1))
+    for image_id in sorted(annotations.images)[:3]:
+        del annotations.images[image_id]
+    save_annotations(state.store.dir(1), annotations)
+    task = client.get("/api/projects/1/preannotations").json()["tasks"][0]["id"]
+    pre = PreannotationStore(state.store.dir(1))
+    n = pre.create(model=model, task=task, scope="unlabeled", threshold=0.5, device="slow")["number"]
+    runner.enqueue_preannotation(1, n)
+    wait_for(lambda: pre.get(n).get("done") == 1)
+    runner.shutdown()
+    left = wait_for(lambda: (r := pre.get(n)).get("counts") and r)
+    assert left["status"] == "running" and sum(left["counts"].get(k) or 0 for k in ("images", "empty")) == 1
+    again = fresh()
+    again.enqueue_preannotation = Recorder(calls := [], "preannotate")
+    again.recover({}, auto=True)
+    assert calls == [("preannotate", 1, n)] and pre.get(n)["status"] == QUEUED
