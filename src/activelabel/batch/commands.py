@@ -251,7 +251,13 @@ def run_export(args: argparse.Namespace) -> int:
 
     Returns:
         The exit code (see :func:`report`).
+
+    Raises:
+        BatchError: ``--output`` names a file that exists and ``--force`` was not given (before any job is
+            queued), or the file name the server gave is unsafe.
     """
+    if args.output and not args.no_wait:  # the file is known now: refuse before the job runs
+        export_target(args.output, None, args.force)
     client = open_client(args)
     project = client.project_id(args.project)
     number = client.version_number(project, args.version)

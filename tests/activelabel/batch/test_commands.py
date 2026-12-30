@@ -161,6 +161,22 @@ def test_export_does_not_replace_a_file_without_force(versioned, tmp_path, capsy
     assert target.read_bytes() != b"mine"
 
 
+def test_export_with_an_existing_output_is_refused_before_any_job_is_queued(versioned, tmp_path, monkeypatch):
+    target = tmp_path / "out.zip"
+    target.write_bytes(b"mine")
+    posted = []
+    real = BatchClient.call
+    monkeypatch.setattr(
+        BatchClient,
+        "call",
+        lambda self, method, path, body=None: posted.append(path) or real(self, method, path, body),
+    )
+    assert cli.main(["export", "1", "1", "--format", "yolo", "-o", str(target)]) == 2
+    assert posted == [] and target.read_bytes() == b"mine"
+    assert cli.main(["export", "1", "1", "--format", "yolo", "-o", str(target), "--no-wait"]) == 0
+    assert any(path.endswith("/export") for path in posted)
+
+
 def test_export_without_a_version_or_with_a_bad_one_is_said(tmp_path, monkeypatch, capsys):
     http, _ = make_client(tmp_path)
     create_project(http, "Flowers", "classification")
