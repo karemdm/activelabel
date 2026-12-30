@@ -314,8 +314,10 @@ function savedCell(state, r, lead) {
   if (r.model_number) return el('a', { class: 'btn small tr-saved', href: '#models', 'data-act': 'model' }, icon('box', 14), t('md.saved_as', { n: r.model_number }));
   return el('button', { type: 'button', class: `btn small${lead ? ' primary' : ''}`, 'data-act': 'save', disabled: noWeights(state, r), onclick: () => saveModel(state, r) }, t('md.save'));
 }
+/** Whether the model column, with its Save as model button, is on screen (it folds away on a phone). @returns {boolean} True from 768 px. */
+const SAVE_COLUMN_SHOWN = () => !window.matchMedia?.('(max-width: 767px)').matches;
 /**
- * The menu of a run's row: Details, Save as model (the button of the model column is hidden on a phone), Cancel, Resume, Repeat (and with seeds) and Delete.
+ * The menu of a run's row: Save as model (only where the model column is hidden, on a phone; the name of the run opens its details), Cancel, Resume, Repeat (and with seeds) and Delete.
  *
  * @param {TrainingState} state The panel's state.
  * @param {any} r The run.
@@ -326,8 +328,7 @@ function runMenu(state, r) {
     const trigger = /** @type {HTMLElement} */ (document.activeElement);
     const again = (change = {}) => repeatRun(state, r, trigger, change);
     return [
-      { label: t('tr.details'), onclick: () => state.openDetail(r.number) },
-      ...(savable(r) && !r.model_number ? [noWeights(state, r) ? { label: t('md.save'), disabled: true, reason: t('md.no_weights') } : { label: t('md.save'), onclick: () => saveModel(state, r) }] : []),
+      ...(savable(r) && !r.model_number && !SAVE_COLUMN_SHOWN() ? [noWeights(state, r) ? { label: t('md.save'), disabled: true, reason: t('md.no_weights') } : { label: t('md.save'), onclick: () => saveModel(state, r) }] : []),
       ...(pausable(r) ? [{ label: t('tr.pause'), reason: t('tr.pause_hint'), onclick: () => pauseRun(state, r) }] : []),
       ...(isActiveJob(r) ? [{ label: t('tr.cancel'), onclick: () => cancelRun(state, r) }] : []),
       ...(state.resumable(r) ? [{ label: t('tr.resume'), reason: resumeText(r), onclick: () => resumeRun(state, r) }] : []),

@@ -385,7 +385,7 @@ test('#341: the alerts badge of a card is a button that opens the details of tha
 });
 
 test('Repeat opens the new-run dialog filled with the configuration of the run (#327)', async () => {
-  setMessages({ 'tr.reproduce': 'Repeat', 'tr.repeat_note': 'Same as run {n}.' }, 'en');
+  setMessages({ 'tr.reproduce': 'Repeat run', 'tr.repeat_note': 'Same as run {n}.' }, 'en');
   const saved = ANSWERS['/api/training/catalog'];
   const lr = { name: 'lr', kind: 'float', default: 0.01, min: 0, max: 1, help: 'Rate' };
   const ema = { name: 'ema', kind: 'bool', default: false, help: 'EMA' };
@@ -401,9 +401,9 @@ test('Repeat opens the new-run dialog filled with the configuration of the run (
     await withApi(async () => {
       panel.mount();
       await settle();
-      assert.ok(menuLabels(panel, 3).includes('Repeat'));
+      assert.ok(menuLabels(panel, 3).includes('Repeat run'));
       openMenu(panel, 3);
-      menuItem(panel, 3, 'Repeat').click();
+      menuItem(panel, 3, 'Repeat run').click();
       await settle();
     });
     const dialog = document.querySelector('dialog[open]');
@@ -427,6 +427,7 @@ test('Repeat opens the new-run dialog filled with the configuration of the run (
 test('a finished run whose weights are gone says so and its save entry is off with the reason, also after a refused save (#2106)', async () => {
   const done = (number, extra = {}) => ({ number, status: 'done', model: 'frcnn', mode: 'single', warnings: [], ...extra });
   setMessages({ 'md.save': 'Save as model', 'md.no_weights': 'The weights went with the deleted model.' }, 'en');
+  window.matchMedia = () => ({ matches: true });   // a phone: the model column folds away, so its save entry is in the menu
   ANSWERS['/api/projects/5/runs'] = { runs: [done(3, { has_weights: false }), done(2), done(1)] };
   const weightless = new Set();
   const panel = trainingPanel({ ctx: { ...ctx, weightless }, projectId: 5, renderStepper: () => {} });
@@ -445,6 +446,20 @@ test('a finished run whose weights are gone says so and its save entry is off wi
   await withApi(async () => { panel.show(); await settle(); });
   assert.ok(note(2), 'the note appears without reading the weights again');
   assert.equal(panel.node.querySelector('tr[data-key="2"] [data-act="save"]').disabled, true);
+  ANSWERS['/api/projects/5/runs'] = { runs: [] };
+  panel.node.remove();
+  delete window.matchMedia;
+});
+
+test('#3963: the menu of a run has no Details (the name opens it) and no Save as model while the model column shows it', async () => {
+  setMessages({ 'md.save': 'Save as model', 'tr.reproduce': 'Repeat run', 'tr.delete': 'Delete run' }, 'en');
+  ANSWERS['/api/projects/5/runs'] = { runs: [{ number: 3, status: 'done', model: 'frcnn', mode: 'single', warnings: [] }] };
+  const panel = trainingPanel({ ctx, projectId: 5, renderStepper: () => {} });
+  document.body.appendChild(panel.node);
+  await withApi(async () => { panel.mount(); await settle(); });
+  const labels = menuLabels(panel, 3);
+  assert.ok(labels.includes('Repeat run') && labels.includes('Delete run'));
+  assert.ok(!labels.includes('Details') && !labels.includes('Save as model'));
   ANSWERS['/api/projects/5/runs'] = { runs: [] };
   panel.node.remove();
 });
@@ -757,7 +772,7 @@ test('#1090: a refused Start (licence not accepted) shows its reason in the bar 
 });
 
 test('#1106: the detail of a finished run has "Save as model" and "Repeat", or the link to the model it became', async () => {
-  setMessages({ 'md.save': 'Save as model', 'tr.reproduce': 'Repeat', 'md.saved_as': 'Saved as m{n}' }, 'en');
+  setMessages({ 'md.save': 'Save as model', 'tr.reproduce': 'Repeat run', 'md.saved_as': 'Saved as m{n}' }, 'en');
   const run = (number, extra = {}) => ({ number, status: 'done', model: 'frcnn', mode: 'single', warnings: [], config: { model: 'frcnn', dataset: 1 }, ...extra });
   ANSWERS['/api/projects/5/runs'] = { runs: [run(1), run(2, { model_number: 3 })] };
   ANSWERS['/api/projects/5/runs/1'] = run(1);
