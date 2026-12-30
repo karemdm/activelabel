@@ -147,6 +147,8 @@ function watchPress(block) {
 /** Whether the computer lists a GPU: the device hint, "automatic uses the GPU", is shown only then (#1811).
  *  @param {string[]|null} devices The device choices.
  *  @returns {boolean} True when a device other than automatic and CPU is listed. */
+/** The device of a run; a model that ran on the CPU although a GPU was asked says so. */
+const deviceCell = (r) => (r.device_used && r.device_used !== r.device ? `${deviceName(r.device)} · ${t('pre.device_ran_on', { device: deviceName(r.device_used) })}` : deviceName(r.device));
 const hasGpu = (devices) => (devices || []).some((d) => d !== 'auto' && d !== 'cpu');
 /** @param {PreannotateState} block */
 function loadDevices(block) {
@@ -612,7 +614,7 @@ function historyBlock(block) {
         { key: 'settings', label: t('pre.settings_col'), secondary: true, cell: (r) => el('span', { class: 'pre-wrap' }, runSettings(block, r)) },
         { key: 'outcome', label: t('pre.outcome'), cell: (r) => el('span', { class: `pre-wrap${r.status === 'failed' ? ' pre-fail' : ''}` }, status(r)) },
         { key: 'duration', label: t('tr.duration'), numeric: true, value: (r) => runMs(r), cell: (r) => (runMs(r) == null ? '—' : fmtDuration(runMs(r))) },
-        { key: 'device', label: t('tr.device_label'), secondary: true, cell: (r) => (r.device ? deviceName(r.device) : '—') },
+        { key: 'device', label: t('tr.device_label'), secondary: true, cell: (r) => (r.device ? deviceCell(r) : '—') },
         { key: 'when', label: t('pre.when'), secondary: true, cell: (r) => dateCell(r.finished || r.created) },
         { key: 'menu', menu: true, label: el('span', { class: 'sr-only' }, t('pre.actions')),
           cell: (r) => runActions(block, r) },

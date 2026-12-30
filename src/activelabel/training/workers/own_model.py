@@ -15,7 +15,9 @@ The files come from a person and are untrusted, so nothing in them is run:
   (``torch.serialization.get_unsafe_globals_in_checkpoint``) and only network layer classes of
   ``ultralytics.nn`` and ``torch.nn`` (and numpy's plain values) are allowed; any other name refuses the file,
   which is then opened with ``weights_only=True`` and those classes allowed (:mod:`safe_load`);
-- an ONNX file runs in onnxruntime with its CPU (or CUDA) provider and no custom operator library;
+- an ONNX file runs in onnxruntime with its CPU (or CUDA) provider and no custom operator library; when a
+  GPU was asked and the installed onnxruntime has no CUDA provider it runs on the CPU and ``found`` says
+  ``device_used: cpu``;
 - a Hugging Face model is read by ``transformers`` with ``use_safetensors=True`` and
   ``trust_remote_code=False``.
 
@@ -515,6 +517,8 @@ def open_onnx(own: dict[str, Any], device: str, threshold: float) -> Opened:
     outputs = session.get_outputs()
     layout = onnx_layout(outputs, meta)
     found: dict[str, Any] = {"task_kind": ONNX_LAYOUTS[layout], "input": {"size": fixed} if fixed else {}}
+    if device.startswith("cuda") and "CUDAExecutionProvider" not in session.get_providers():
+        found["device_used"] = "cpu"  # the environment's onnxruntime has no CUDA provider (#3500)
     if layout == "ultralytics":  # its task, categories, input side and keypoints
         found.update(ultralytics_metadata(meta, fixed))
     elif layout == "yolo":

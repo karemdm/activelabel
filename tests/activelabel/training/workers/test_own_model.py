@@ -397,6 +397,15 @@ def test_an_onnx_classifier_runs(own_model, tmp_path, onnx_tools):
     assert sum(ran["probabilities"]) == pytest.approx(1.0)
 
 
+def test_an_onnx_asked_for_a_gpu_says_when_it_runs_on_the_cpu(own_model, tmp_path, onnx_tools, monkeypatch):
+    net = torch.nn.Sequential(torch.nn.Conv2d(3, 3, 3), torch.nn.AdaptiveAvgPool2d(1), torch.nn.Flatten())
+    export(net.eval(), tmp_path / "m.onnx", 32, onnx_tools)
+    spec = {"format": "onnx", "path": str(tmp_path / "m.onnx"), "task": "", "categories": ["a", "b", "c"]}
+    monkeypatch.setattr(own_model.onnxruntime, "get_available_providers", lambda: ["CPUExecutionProvider"])
+    assert own_model.open_model(spec, "cuda:0", 0.1).found["device_used"] == "cpu"
+    assert "device_used" not in own_model.open_model(spec, "cpu", 0.1).found
+
+
 def test_an_ultralytics_onnx_export_is_read_from_its_metadata(own_model, tmp_path, onnx_tools):
     net = DetectionModel()
     metadata = {"names": "{0: 'cat', 1: 'dog'}", "task": "detect", "imgsz": "[64, 64]"}

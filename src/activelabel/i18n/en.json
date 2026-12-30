@@ -2820,6 +2820,7 @@
   "pre.images": "Images",
   "pre.threshold": "Minimum confidence",
   "pre.device_help": "Where the model runs; automatic takes the GPU when there is one.",
+  "pre.device_ran_on": "ran on the {device}",
   "pre.scope_unlabeled": "Not annotated",
   "pre.threshold_cls": "Below it the image stays without a label.",
   "pre.threshold_det": "Objects below it are left out.",

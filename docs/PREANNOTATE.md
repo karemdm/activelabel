@@ -428,7 +428,9 @@ ONNX), models with their own code (`trust_remote_code`) and regression.
   safetensors; an Ultralytics checkpoint holds the network object, so the names it needs are listed first and
   only network layer classes of `ultralytics.nn` and `torch.nn` (and numpy's scalar types) are allowed — any other
   name, a function for example, refuses the file — before it is opened with `weights_only=True`; ONNX runs in
-  onnxruntime (CPU, or CUDA when available) without custom operator libraries; Hugging Face models are loaded
+  onnxruntime without custom operator libraries, on the GPU only when the installed onnxruntime has the CUDA
+  provider (the training environment installs the CPU package), otherwise on the CPU, and the run history says
+  "ran on the CPU" next to the device that was chosen; Hugging Face models are loaded
   with `use_safetensors=True` and `trust_remote_code=False`, so no code of the folder or of the Hub runs;
 - the worker runs with Ultralytics offline (`YOLO_OFFLINE`, `YOLO_AUTOINSTALL=false`), and a Hub model is
   downloaded into the temporary folder of each use, removed at the end, like a public model.

@@ -621,6 +621,8 @@ def _load(spec: dict[str, Any], device: str, threshold: float) -> Loaded | None:
     if own:  # a model trained elsewhere (#728): read safely, then run by its engine or a training worker
         opened = own_model.open_model(own, device, threshold)
         emit("inspected", found=opened.found, needs=opened.needs)
+        if opened.found.get("device_used"):  # asked for a GPU, ran on the CPU (an ONNX file): say so (#3500)
+            emit("device", used=opened.found["device_used"])
         if opened.needs:  # the person must say more about the model first: nothing runs
             return None
         mapping = own.get("mapping")  # none while the model is checked: its own category names
