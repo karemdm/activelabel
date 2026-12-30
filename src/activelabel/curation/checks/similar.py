@@ -11,9 +11,11 @@ puts every photo of a flower close to the others, a small CNN spreads them out),
 a low and a high percentile of each image's distance to its nearest neighbor (:data:`MIN_PERCENTILE`,
 :data:`MAX_PERCENTILE`) with the count of groups shown at once.
 
-Groups are not chains of pairs (A near B, B near C, so A with C): each group has a center image and only the
-images within the cut-off of that center, so a group never spreads over a whole class. The densest images are
-centers first; an image belongs to one group at most; a group keeps at most :data:`NEIGHBOURS` images.
+Groups are the connected components of the images within the cut-off of each other, as in the Continuous
+Learning app: if A is near B and B is near C, the three are one group. A group needs images of at least two
+different duplicate groups; a group of more than :data:`MAX_GROUP` images is a texture chaining together, not
+a finding, so it is only counted (``skipped``) and not listed. Only the :data:`NEIGHBOURS` nearest neighbors
+of each image are looked at, which keeps every group of up to :data:`MAX_GROUP` images whole.
 """
 
 from __future__ import annotations
@@ -31,7 +33,8 @@ import numpy as np
 from activelabel.images.curation_record import load_duplicate_of
 from activelabel.images.similarity_index import PAIR_BLOCK, SimilarityStore, unit_vectors
 
-NEIGHBOURS = 50  # nearest neighbors of each image looked at: the most images a group may have
+NEIGHBOURS = 50  # nearest neighbors of each image looked at
+MAX_GROUP = 50  # the most images a listed group may have; larger ones are only counted
 SIMILAR_DISTANCE = 0.10  # default cut-off: cosine similarity 0.90
 MIN_PERCENTILE = 1  # the lowest cut-off offered
 MAX_PERCENTILE = 60  # the highest cut-off offered
@@ -174,39 +177,64 @@ def cutoffs(hood: Neighbourhood, near: float) -> dict[str, float]:
     return {"default": default, "min": min(_up(low), default), "max": max(_up(high), default)}
 
 
-def group_images(hood: Neighbourhood, cutoff: float, duplicate_of: dict[str, str]) -> list[dict[str, Any]]:
-    """Group the images around centers, each image within ``cutoff`` of its group's center.
+def _root(parent: list[int], row: int) -> int:
+    """Find the root of a row in a union-find forest, halving the path on the way.
 
-    The image with the most neighbors within the cut-off is a center first and takes those that are in no
-    group yet; then the next one. A group needs images of at least two different duplicate groups (two copies
-    of one photo are a near duplicate, not a group of similar images).
+    Args:
+        parent: The parent of each row; changed in place.
+        row: The row.
+
+    Returns:
+        Its root.
+    """
+    while parent[row] != row:
+        parent[row] = parent[parent[row]]
+        row = parent[row]
+    return row
+
+
+def group_images(
+    hood: Neighbourhood, cutoff: float, duplicate_of: dict[str, str], max_size: int = MAX_GROUP
+) -> tuple[list[dict[str, Any]], int]:
+    """Group the images that are within ``cutoff`` of each other, chains included (connected components).
+
+    A group needs images of at least two different duplicate groups (two copies of one photo are a near
+    duplicate, not a group of similar images). A group of more than ``max_size`` images is only counted.
 
     Args:
         hood: The neighborhood of the map.
-        cutoff: The largest cosine distance between an image and its group's center.
+        cutoff: The largest cosine distance between two images joined.
         duplicate_of: Duplicate id -> id of the image it repeats (:func:`load_duplicate_of`).
+        max_size: The most images a listed group may have.
 
     Returns:
-        ``[{"ids": [center, ...nearest first], "distance": farthest from the center}]``, the biggest groups
-        first, then the closest.
+        ``(groups, skipped)``: ``groups`` is ``[{"ids": [...sorted], "distance": largest distance joined}]``,
+        the biggest first, then the closest; ``skipped`` is how many groups were left out for their size.
     """
-    within = hood.distance <= cutoff
-    order = np.lexsort((np.arange(len(hood.ids)), -within.sum(axis=1)))
-    taken = np.zeros(len(hood.ids), dtype=bool)
+    parent = list(range(len(hood.ids)))
+    rows, columns = np.nonzero(hood.distance <= cutoff)
+    others = hood.near[rows, columns]
+    for row, other in zip(rows.tolist(), others.tolist(), strict=True):
+        first, second = _root(parent, row), _root(parent, other)
+        if first != second:
+            parent[max(first, second)] = min(first, second)
+    members: dict[int, list[int]] = {}
+    for row in range(len(parent)):
+        members.setdefault(_root(parent, row), []).append(row)
+    farthest = np.zeros(len(parent), dtype=np.float32)
+    np.maximum.at(farthest, rows, hood.distance[rows, columns])
     groups: list[dict[str, Any]] = []
-    for row in order:
-        if taken[row]:
-            continue
-        taken[row] = True
-        columns = np.flatnonzero(within[row])
-        columns = columns[~taken[hood.near[row, columns]]]
-        ids = [hood.ids[row], *(hood.ids[int(c)] for c in hood.near[row, columns])]
+    skipped = 0
+    for rows_of in members.values():
+        ids = sorted(hood.ids[r] for r in rows_of)
         if len(ids) < 2 or len({duplicate_of.get(i, i) for i in ids}) < 2:
             continue
-        taken[hood.near[row, columns]] = True
-        groups.append({"ids": ids, "distance": round(float(hood.distance[row, columns].max()), 4)})
+        if len(ids) > max_size:
+            skipped += 1
+            continue
+        groups.append({"ids": ids, "distance": round(float(farthest[rows_of].max()), 4)})
     groups.sort(key=lambda g: (-len(g["ids"]), g["distance"], g["ids"][0]))
-    return groups
+    return groups, skipped
 
 
 def similar_groups(
@@ -229,23 +257,25 @@ def similar_groups(
         limit: How many groups per page.
 
     Returns:
-        ``{"ready", "groups", "total", "images", "distance", "default", "min", "max", "near", "model",
-        "offset"}``: ``ready`` is False (and the rest empty) without the map's embeddings; ``groups`` is
-        the page (see :func:`group_images`), ``total`` the number of groups and ``images`` how many images
-        they hold.
+        ``{"ready", "groups", "total", "images", "skipped", "distance", "default", "min", "max", "near",
+        "model", "offset"}``: ``ready`` is False (and the rest empty) without the map's embeddings;
+        ``groups`` is the page (see :func:`group_images`), ``total`` the number of groups and ``images``
+        how many images they hold and ``skipped`` how many groups of more than :data:`MAX_GROUP`
+        images were only counted.
     """
     hood = map_neighbourhood(project_dir, active)
     if hood is None:
         return {"ready": False, "groups": [], "total": 0, "images": 0, "near": near, "offset": 0}
     offered = cutoffs(hood, near)
     cutoff = offered["default"] if distance is None else min(max(distance, offered["min"]), offered["max"])
-    groups = group_images(hood, cutoff, load_duplicate_of(project_dir))
+    groups, skipped = group_images(hood, cutoff, load_duplicate_of(project_dir))
     start = max(0, min(offset, max(0, len(groups) - 1)))
     return {
         "ready": True,
         "groups": groups[start : start + max(1, limit)],
         "total": len(groups),
         "images": sum(len(g["ids"]) for g in groups),
+        "skipped": skipped,
         "distance": round(cutoff, 4),
         **offered,
         "near": near,
