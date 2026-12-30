@@ -33,6 +33,7 @@ from activelabel.training.inference import tiling
 from activelabel.training.inference.export import ModelExports
 from activelabel.training.inference.prediction import Predictions
 from activelabel.training.models.store import ModelNotFound
+from activelabel.training.runs.auto_resume import restart_note
 from activelabel.training.runs.children import ChildRuns
 from activelabel.training.runs.quality import quality_alerts
 from activelabel.training.runs.ranking import EpochClock, Target, finished_or_gone, report_step, run_models
@@ -142,9 +143,12 @@ class TrainingRunner(Recovery, ChildRuns, ModelExports, Predictions):
         """
         key = (project_id, number)
         version: int | None = None
+        note: dict[str, str] = {}
         try:
             store = self.store(project_id)
-            device = str(store.get(number).get("device_choice") or "auto")
+            run = store.get(number)
+            device = str(run.get("device_choice") or "auto")
+            note = restart_note(run)  # resumed by itself after a restart: the Activity says so (#3436)
             version = store.config(number).dataset  # the queue says which data version the run trains on
         except RunNotFound:
             device = "auto"  # deleted meanwhile: the job ends at once
@@ -154,7 +158,7 @@ class TrainingRunner(Recovery, ChildRuns, ModelExports, Predictions):
                 project_id,
                 "training",
                 lambda p: self._execute(key, p),
-                {"number": number, "version": version},
+                {"number": number, "version": version, **note},
                 device=self._lane(device),
             )
             self._job_ids[key] = job.id

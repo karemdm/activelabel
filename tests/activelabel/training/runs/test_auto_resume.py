@@ -22,3 +22,9 @@ def test_a_run_is_resumed_by_itself_once_per_point_it_reached():
     once = {"resumes": [{"from_epoch": 3, "auto": True}]}
     assert not auto_resume.moved_on(once, "from_epoch", 3)
     assert auto_resume.moved_on(once, "from_epoch", 4)
+
+
+def test_a_job_says_its_run_went_on_by_itself_only_while_its_last_resume_was_automatic():
+    assert auto_resume.restart_note({}) == {}
+    assert auto_resume.restart_note({"resumes": [{"from": 3, "auto": True}]}) == {"resumed": "restart"}
+    assert auto_resume.restart_note({"resumes": [{"from": 3, "auto": True}, {"from": 5}]}) == {}

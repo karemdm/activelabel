@@ -110,6 +110,17 @@ def test_a_paused_training_says_so_in_its_params(tmp_path):
     assert sorted((e["result"]["number"], e["params"]) for e in events) == [(1, {"paused": True}), (2, {})]
 
 
+def test_a_training_a_restart_resumed_says_so(tmp_path):
+    """#3436: the Activity says "Resumed after a restart" on the line of the run."""
+    client, state = _setup(tmp_path)
+    run_dir = state.store.dir(1) / "runs" / "r1"
+    run_dir.mkdir(parents=True)
+    run = {"number": 1, "status": "done", "created": "2020-01-01T00:00:00Z", "resumes": [{"auto": True}]}
+    (run_dir / "run.json").write_text(json.dumps(run), encoding="utf-8")
+    (event,) = client.get("/api/activity/history?type=training").json()["items"]
+    assert event["params"] == {"resumed": "restart"}
+
+
 def test_a_training_lasts_from_its_start_not_from_its_place_in_the_queue(tmp_path):
     """The list of trainings counts from ``started``: so does the activity (#3264)."""
     client, state = _setup(tmp_path)
@@ -230,3 +241,21 @@ def test_a_run_that_changes_is_read_again_and_the_failures_count_reads_no_versio
     monkeypatch.setattr("activelabel.datasets.store.DatasetStore.versions", no_versions)
     assert _ids(client.get(url)) == ["run-1-1"]
     assert client.get("/api/activity/history?type=import").json()["total"] == 0
+
+
+def test_a_resumed_training_counts_what_it_trained_before_it_stopped(tmp_path):
+    """#3643, #3436: a pause or a restart does not shorten the run in the Activity."""
+    client, state = _setup(tmp_path)
+    run_dir = state.store.dir(1) / "runs" / "r1"
+    run_dir.mkdir(parents=True)
+    run = {
+        "number": 1,
+        "status": "done",
+        "created": "2020-01-01T00:00:00+00:00",
+        "started": "2020-01-01T01:00:00+00:00",
+        "finished": "2020-01-01T01:01:00+00:00",
+        "trained_before_ms": 240000,
+    }
+    (run_dir / "run.json").write_text(json.dumps(run), encoding="utf-8")
+    (event,) = client.get("/api/activity/history?type=training").json()["items"]
+    assert event["duration"] == 300

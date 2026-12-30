@@ -14,6 +14,8 @@ from fastapi import APIRouter, Query
 from activelabel.core.constants import DONE, FAILED, FINISHED
 from activelabel.core.storage import DamagedFile
 from activelabel.datasets.store import DatasetStore
+from activelabel.training.runs.auto_resume import restart_note
+from activelabel.training.runs.listing import duration_ms
 from activelabel.training.runs.store import RunStore
 from activelabel.web.core.api_common import STATE
 from activelabel.web.core.state import AppState
@@ -172,8 +174,8 @@ def _event(
         status: ``done``, ``failed`` or ``cancelled``.
         **extra: ``result`` (a short, structured outcome), ``params`` (what the job started with),
             ``project_name`` (the name the project had when the job ended, for when it is gone), ``error``
-            (and ``error_code`` / ``error_params``, which the interface translates), ``id`` and ``started``
-            (when it began).
+            (and ``error_code`` / ``error_params``, which the interface translates), ``id``, ``started``
+            (when it began) and ``duration`` (seconds, when it is not the time from ``started`` to ``when``).
 
     Returns:
         The event; ``project_deleted`` is true when the project no longer exists (its ``project_name`` is then
@@ -186,7 +188,7 @@ def _event(
         "type": event_type,
         "when": when,
         "started": started,
-        "duration": _seconds_between(started, when),
+        "duration": extra["duration"] if "duration" in extra else _seconds_between(started, when),
         "status": status,
         "project_id": project_id,
         "project_name": project.name if project else str(extra.get("project_name") or ""),
@@ -213,6 +215,34 @@ def _sources(event_type: str | None, status: str) -> tuple[bool, bool]:
     runs = event_type in (None, "training")
     versions = event_type in (None, "version") and status == "all"
     return runs, versions
+
+
+def _run_params(run: dict[str, Any]) -> dict[str, Any]:
+    """What the Activity reads of a run besides its status: paused (#3435) or resumed by a restart (#3436).
+
+    Args:
+        run: The run record.
+
+    Returns:
+        The ``params`` of its event.
+    """
+    return {**({"paused": True} if run.get("paused") else {}), **restart_note(run)}
+
+
+def _resumed_duration(run: dict[str, Any]) -> dict[str, float | None]:
+    """The duration of a resumed run as the list of runs says it, with the time before it stopped (#3643).
+
+    Args:
+        run: The run record.
+
+    Returns:
+        ``{"duration": seconds}`` for a resumed run; empty for any other, which counts from its
+        start (#3264).
+    """
+    if run.get("trained_before_ms") is None:
+        return {}
+    ms = duration_ms(run)
+    return {"duration": None if ms is None else ms / 1000}
 
 
 def _project_events(
@@ -248,11 +278,12 @@ def _project_events(
                     run.get("finished") or run["created"],
                     RUN_STATUS[run["status"]],
                     result={"number": number},
-                    params={"paused": True} if run.get("paused") else {},  # Resume in the Activity (#3435)
+                    params=_run_params(run),
                     error=run.get("error", ""),
                     error_code=run.get("error_code", ""),
                     error_params=run.get("error_params", {}),
                     started=run.get("started") or run["created"],  # as the list of runs counts it (#3264)
+                    **_resumed_duration(run),  # a pause or a restart does not shorten it
                     id=f"run-{project.id}-{number}",
                 )
             )

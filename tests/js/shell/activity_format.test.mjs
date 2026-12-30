@@ -9,7 +9,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
 const format = await import('../../../src/activelabel/web/static/js/shell/activity_format.js');
 
-setMessages({ 'activity.type_map': 'Map', 'activity.project_deleted': '{id} (deleted)', 'activity.project_deleted_named': '{name} (deleted)', 'activity.result_added': 'added', 'error.sam_unavailable': 'SAM could not run.' }, 'en');
+setMessages({ 'activity.type_map': 'Map', 'activity.project_deleted': '{id} (deleted)', 'activity.project_deleted_named': '{name} (deleted)', 'activity.result_added': 'added', 'error.sam_unavailable': 'SAM could not run.', 'activity.resumed_restart': 'Resumed after a restart' }, 'en');
 
 test('#1624: every queued kind has a translated name and the screen of its work', () => {
   const row = { project_id: 3, project_name: 'Cats' };
@@ -31,6 +31,7 @@ test('the result is the error of a failure, the number of a run or version, or t
   assert.equal(format.resultText({ type: 'map', status: 'failed', error: 'Out of memory', result: {} }), 'Out of memory');
   assert.equal(format.resultText({ type: 'other', status: 'failed', error: 'SAM stopped.', error_code: 'sam_unavailable', result: {} }), 'SAM could not run.', '#3523: a failure with a code is said in the language of the interface');
   assert.equal(format.resultText({ type: 'training', status: 'done', result: { number: 3 } }), '', 'the number is in the name of the line already');
+  assert.equal(format.resultText({ type: 'training', status: 'done', result: { number: 3 }, params: { resumed: 'restart' } }), 'Resumed after a restart', '#3436');
   assert.equal(format.resultText({ type: 'version', status: 'done', result: { version: 2 } }), '');
   assert.equal(format.resultText({ type: 'import', status: 'done', result: { added: 120, note: 'x' } }), '120 added');
   assert.equal(format.resultText({ type: 'other', status: 'done', result: { files: 83 } }), '', '#1693: a number without a translated name is left out');

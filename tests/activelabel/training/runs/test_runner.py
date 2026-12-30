@@ -198,6 +198,15 @@ def test_jobs_carry_the_number_and_data_version_of_their_run(setup):
     (job,) = [j for j in runner._jobs.list(1) if j.kind == "training"]
     assert job.as_dict()["params"] == {"number": n, "version": RunStore(state.store.dir(1)).config(n).dataset}
     assert runner._jobs.submit(1, "analyze", lambda progress: {}).as_dict()["params"] == {}
+    store = RunStore(state.store.dir(1))
+    again = new_run(state)
+    store.update(
+        again, resumes=[{"from_epoch": 1, "auto": True}]
+    )  # resumed by itself after a restart (#3436)
+    runner.enqueue(1, again)
+    wait_for(lambda: store_status(state, again) == "done")
+    (job,) = [j for j in runner._jobs.list(1) if j.kind == "training" and j.params["number"] == again]
+    assert job.params["resumed"] == "restart"
 
 
 def test_run_store_keeps_the_device_choice(setup):

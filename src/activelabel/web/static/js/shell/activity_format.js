@@ -31,12 +31,23 @@ export const eventName = (event) => jobName(event.kind || '', event.type);
 
 /**
  * The outcome of an event in one line: the failure in the language of the interface (its code translated, #3523), otherwise up to two numbers of the
- * job's result that the interface has a name for ("40 images"). A training or a version has none: its number is
+ * job's result that the interface has a name for ("40 images"), after "Resumed after a restart" when the work went on by
+ * itself (#3436). A training or a version has no numbers: its number is
  * already the name of the line ("Training #1"), and repeating it said nothing.
- * @param {{type: string, status: string, error?: string, error_code?: string, error_params?: *, result?: Record<string, *>}} event The event.
+ * @param {{type: string, status: string, error?: string, error_code?: string, error_params?: *, result?: Record<string, *>, params?: Record<string, *>}} event The event.
  * @returns {string} The text ('' when there is nothing to say).
  */
 export function resultText(event) {
+  const note = (event.params || {}).resumed === 'restart' ? t('activity.resumed_restart') : '';   // went on by itself (#3436)
+  return [note, outcomeText(event)].filter(Boolean).join(' · ');
+}
+
+/**
+ * The failure or the numbers of the result of an event (see :func:`resultText`).
+ * @param {{type: string, status: string, error?: string, error_code?: string, error_params?: *, result?: Record<string, *>}} event The event.
+ * @returns {string} The text ('' when there is nothing to say).
+ */
+function outcomeText(event) {
   const result = event.result || {};
   if (event.status === 'failed') return jobFailure(event) || '';
   if (event.type === 'training' || event.type === 'version') return '';
