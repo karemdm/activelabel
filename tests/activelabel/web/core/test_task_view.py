@@ -27,6 +27,9 @@ def test_a_task_and_its_jobs_count_the_images_that_wait_for_review(tmp_path):
     ids = [item["id"] for item in client.get("/api/projects/1/images").json()["items"]]
     url = f"/api/projects/1/images/{ids[0]}/labels"
     guess = {"label": "cat", "bbox": [0.1, 0.1, 0.3, 0.3], "score": 0.7, "model": "m1"}
+    card = state.store.dir(1) / "models" / "m1" / "model.json"  # a label names a saved model (#3859)
+    card.parent.mkdir(parents=True)
+    card.write_text("{}", encoding="utf-8")
     revision = client.get(url).json()["revision"]
     assert client.put(url, json={"labels": [guess], "revision": revision}).status_code == 200
     task = TaskStore(state.store.dir(1)).load()[0]

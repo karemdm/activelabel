@@ -49,6 +49,13 @@ def save(client, image_id, labels, revision=None, **extra):
     return client.put(url(image_id), json={"labels": labels, "revision": revision, **extra})
 
 
+def saved_model(state, number=1):
+    card = state.store.dir(1) / "models" / f"m{number}" / "model.json"
+    card.parent.mkdir(parents=True)
+    card.write_text("{}", encoding="utf-8")
+    return card
+
+
 def refresh(folder, labels=None):
     REAL_REFRESH(folder, 1, "img", Task.DETECTION, labels or [])
 
@@ -139,12 +146,13 @@ def test_revision_changes_when_the_labels_change(tmp_path):
 
 def test_put_detection_is_stored_and_returns_labels_revision_classes(tmp_path, refreshes):
     client, state, ids = setup(tmp_path)
-    r = save(client, ids[0], [{"label": "CAT", "bbox": BOX, "track": 3, "score": 0.8, "model": "m"}])
+    saved_model(state)
+    r = save(client, ids[0], [{"label": "CAT", "bbox": BOX, "track": 3, "score": 0.8, "model": "m1"}])
     assert r.status_code == 200, r.text
     body = r.json()
     only = body["labels"][0]
     assert (only["label"], only["bbox"], only["track"]) == ("cat", BOX, 3)
-    assert (only["score"], only["model"]) == (0.8, "m")
+    assert (only["score"], only["model"]) == (0.8, "m1")
     assert body["classes"] == ["cat", "dog"]
     assert body["revision"] == client.get(url(ids[0])).json()["revision"]
     stored = load_annotations(state.store.dir(1)).images[ids[0]]
@@ -423,3 +431,42 @@ def test_reading_and_saving_one_image_build_no_record_of_the_others(tmp_path, mo
     body = {"revision": read["revision"], "labels": [{"label": "cat", "bbox": [0.1, 0.1, 0.2, 0.2]}]}
     assert client.put(url(ids[0]), json=body).status_code == 200
     assert client.get(url("0" * 16)).status_code == 404
+
+
+@pytest.mark.parametrize("score", [7, -3, 1.01])
+def test_a_confidence_out_of_0_to_1_is_refused(tmp_path, score):
+    client, state, ids = setup(tmp_path)
+    answer = save(client, ids[0], [{"label": "cat", "bbox": BOX, "score": score}])
+    assert answer.status_code == 422 and answer.json()["code"] == "validation_error"
+    assert load_annotations(state.store.dir(1)) is None
+
+
+def test_a_label_may_name_only_a_saved_model_or_the_one_it_had(tmp_path):
+    client, state, ids = setup(tmp_path)
+    ghost = save(
+        client,
+        ids[0],
+        [{"label": "cat", "bbox": BOX}, {"label": "dog", "bbox": BOX, "score": 1, "model": "ghost-999"}],
+    )
+    assert ghost.status_code == 422
+    assert ghost.json()["code"] == "label_model_unknown" and ghost.json()["params"] == {
+        "index": 2,
+        "model": "ghost-999",
+    }
+    assert client.get("/api/projects/1/review").json()["models"] == []
+    card = saved_model(state)
+    kept = save(client, ids[0], [{"label": "cat", "bbox": BOX, "score": 0.8, "model": "m1"}])
+    assert kept.status_code == 200 and kept.json()["labels"][0]["model"] == "m1"
+    card.unlink()  # the model was deleted: its pre-annotations stay, as GET gives them
+    again = save(client, ids[0], kept.json()["labels"] + [{"label": "dog", "bbox": BOX}])
+    assert again.status_code == 200
+    assert save(client, ids[1], kept.json()["labels"]).json()["code"] == "label_model_unknown"
+
+
+def test_an_image_holds_at_most_max_labels(tmp_path, monkeypatch):
+    monkeypatch.setattr(labels_api, "MAX_LABELS", 3)
+    client, state, ids = setup(tmp_path)
+    assert save(client, ids[0], [{"label": "cat", "bbox": BOX}] * 3).status_code == 200
+    answer = save(client, ids[0], [{"label": "cat", "bbox": BOX}] * 4)
+    assert answer.status_code == 422
+    assert answer.json()["code"] == "too_many_labels" and answer.json()["params"] == {"limit": 3}

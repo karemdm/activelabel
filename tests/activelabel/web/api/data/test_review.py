@@ -1,4 +1,5 @@
 import json
+import shutil
 
 import pytest
 from api_client import make_client, upload
@@ -27,9 +28,18 @@ def setup(tmp_path):
 
 
 def put(client, image_id, labels):
+    """Save labels as a pre-annotation does: their models exist while saving and are gone after (#3859)."""
+    store = ModelStore(client.app.state.activelabel.store.dir(1))
+    numbers = {int(lb["model"][1:]) for lb in labels if lb.get("model")}
+    made = [store.path(n) for n in sorted(numbers) if not store.has(n)]
+    for folder in made:
+        folder.mkdir(parents=True)
+        (folder / "model.json").write_text("{}", encoding="utf-8")
     url = f"/api/projects/1/images/{image_id}/labels"
     revision = client.get(url).json()["revision"]
     assert client.put(url, json={"labels": labels, "revision": revision}).status_code == 200
+    for folder in made:
+        shutil.rmtree(folder)
 
 
 def guess(name, score, model="m1"):

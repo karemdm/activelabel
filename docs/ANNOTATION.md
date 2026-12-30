@@ -369,6 +369,10 @@ The save is refused, and nothing changes, when:
   `polygon_too_few_points`, `keypoints_count_mismatch` (another number of points than the other images
   of the class have), `outside_image` (a box, polygon point or labelled keypoint past the border of the image)
   and `multiple_classes` (more than one label in classification);
+- a `score` is outside 0..1 (422 `validation_error`), a `model` is neither a saved model of the project
+  (`m3`) nor the one a stored label of the image already named (422 `label_model_unknown`, with `index`
+  counted from 1 and `model`), or the image gets more than 10 000 labels (422 `too_many_labels`, with
+  `limit`);
 - a class is not in the project and `add_classes` is not true (409 `classes_new`, with `classes` and
   `count`); with `add_classes: true` they are added at the end of the class list. Class names are matched
   ignoring case and saved with the project's spelling.
@@ -436,7 +440,7 @@ a result message about an old value is cleared as soon as a field is edited.
 | POST | `/api/projects/{id}/annotate/{session}/discard` | | `{discarded: true}`; puts the session images in FiftyOne back to the project labels; 409 when already applied (apply and discard of one session take the same lock: exactly one wins) |
 | DELETE | `/api/projects/{id}/annotate/{session}` | | `{closed: true}` (a session of a discontinued tool is only forgotten) |
 | GET | `/api/projects/{id}/images/{image_id}/labels` | | `{labels, classes, revision, tags}`; 404 `image_not_found` |
-| PUT | `/api/projects/{id}/images/{image_id}/labels` | `{labels: [{label, bbox?, polygons?, keypoints?, track?, score?, model?, tags?, attributes?}], revision, add_classes?}` | `{labels, revision, classes}`; 409 `labels_changed`, 409 `classes_new`, 400 `labels_invalid`, 409 `busy` (see *Editing the labels of one image in ActiveLabel*) |
+| PUT | `/api/projects/{id}/images/{image_id}/labels` | `{labels: [{label, bbox?, polygons?, keypoints?, track?, score?, model?, tags?, attributes?}], revision, add_classes?}` | `{labels, revision, classes}`; 409 `labels_changed`, 409 `classes_new`, 400 `labels_invalid`, 422 `label_model_unknown`, 422 `too_many_labels`, 409 `busy` (see *Editing the labels of one image in ActiveLabel*) |
 
 `diff` = `{images_changed, added, removed, edited, accepted, attributes, per_class: {name: {added, removed, edited,
 accepted}}, tags: {added, removed}, unknown_classes: [...], problems: [{level, code, message, count, examples}],
