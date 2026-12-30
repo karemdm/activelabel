@@ -27,13 +27,11 @@ import { actionIds, exclude, keep, openFiftyOne, pullExclusions, remove, restore
 import { api } from '../../shell/api.js';
 import { confirmDialog, once } from '../../shell/dialogs.js';
 import { add, el, fill, icon, redraw } from '../../shell/dom.js';
-import { setUnavailable, whenOn } from '../../shell/unavailable.js';
 import { num, t, tn, tr } from '../../shell/i18n.js';
 import { onLanguage } from '../../shell/language.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { nextStep } from '../../shell/widgets.js';
 import { can, targetsOf } from '../../shell/capabilities.js';
-import { keepEven } from '../../shell/even.js';
 import { SMALL_QUERY } from '../../shell/breakpoints.js';
 
 /** How long the page may keep growing above the grid after the step opens, before its tabs are brought into view again. */
@@ -148,7 +146,7 @@ export function curationPanel(page) {
     /* natural widths (#2275): five labels of very different lengths at one width would wrap beside the notice */
     actionsBar: el('div', { class: 'cur-actions cur-step-actions' }),
     nextBox: el('div', { class: 'cur-next' }), // the way on to step 4 once the images are measured (#336)
-    toolbar: el('div', { class: 'toolbar btn-even' }),
+    toolbar: el('div', { class: 'toolbar' }),   // each button as wide as its text, one line (#4116)
     tabs: el('div', { class: 'tabs', role: 'group', 'aria-label': t('cur.view') }),
     filterTotal: 0, // the images of the filter now shown
     mapHooked: false,
@@ -538,11 +536,11 @@ async function loadSuggested(state, redrawBar = true) {
 function suggestedButton(state) {
   const issue = suggestionIssue(state);
   if (issue == null || !analyzed(state) || state.suggestedFor !== issue) return null;
-  if (issue && !state.suggestedCount) return null;   // a tile without suggestions: nothing to offer there
+  if (state.suggestedCount === 0) return null;   // no suggestion among these images: nothing to offer (#4115, #4116)
   const n = state.suggestedCount;
   /* the suggestions come from the analysis: the button waits for it, the notice above says so (#2636) */
-  return setUnavailable(el('button', { type: 'button', class: 'btn', 'data-act': 'suggested', title: t('cur.select_suggested'), onclick: whenOn(() => selectSuggested(state.projectId, state.grid, state.selLine, suggestedQuery(state, issue))) },
-    n == null ? t('cur.select_suggested') : t('cur.select_suggested_n', { n: num(n) })), n === 0, t('cur.suggested_none'));
+  return el('button', { type: 'button', class: 'btn', 'data-act': 'suggested', title: t('cur.select_suggested'), onclick: () => selectSuggested(state.projectId, state.grid, state.selLine, suggestedQuery(state, issue)) },
+    n == null ? t('cur.select_suggested') : t('cur.select_suggested_n', { n: num(n) }));
 }
 /* reads the map of the map part (once): the toolbar and the label check follow each of its changes, the map's own
    reads follow a map being computed (#2930) */
@@ -757,30 +755,51 @@ function onMapButton(state) {
 }
 /**
  * The first button of the bar (#3569, #3975): Select all, or Clear selection with one, the ticks of the grid or the
- * selection of the map (as Esc on the map).
+ * selection of the map (as Esc on the map). With no image to select there is nothing to offer (#4116).
  * @param {CurationState} state The step.
  * @param {number} n The images the actions touch.
- * @returns {HTMLElement} The button.
+ * @returns {HTMLElement|null} The button, or null.
  */
 function clearOrSelect(state, n) {
+  if (!n && !state.filterTotal) return null;
   if (state.grid.selected.size || !n) return selectToggle(state.grid, state.selLine, state.filterTotal);
   return el('button', { type: 'button', class: 'btn', 'data-act': 'clear', 'aria-pressed': 'true', 'aria-keyshortcuts': 'Escape', onclick: () => state.explore.clearPicks() }, t('gal.clear_n', { n: num(n) }));
 }
 /**
- * The actions on the selection, as in the Continuous Learning (#3974): Annotate N is the primary one, then View images
- * and the Actions menu (save as group, tag, check labels); Keep and Exclude follow in the bar.
+ * The actions on the selection of the Active images, as in the Continuous Learning (#3974): Annotate N is the primary
+ * one, then View images and the Actions menu (save as group, tag, check labels), Keep (or its way back among the images
+ * kept) and Exclude in red. They show only with a selection (#4116).
  * @param {CurationState} state The step.
- * @param {number} n The images the actions touch.
+ * @param {number} n The images the actions touch (at least one).
  * @returns {(HTMLElement|null)[]} The buttons.
  */
 function selectionButtons(state, n) {
   const ids = () => actionIds(state);
   const fromMap = !state.grid.selected.size;
   return [
-    setUnavailable(el('button', { type: 'button', class: n ? 'btn primary' : 'btn', 'data-act': 'annotate', onclick: whenOn(once(() => state.explore.annotate(ids()))) }, n ? tn('sel.annotate', n, { n: num(n) }) : t('cur.annotate')), !n, t('cur.select_first')),
-    n ? el('button', { type: 'button', class: 'btn', 'data-act': 'view', onclick: () => state.explore.view(ids(), fromMap) }, tn('sel.view', n, { n: num(n) })) : null,
-    n ? state.explore.actionsMenu(ids(), fromMap) : null,
+    el('button', { type: 'button', class: 'btn primary', 'data-act': 'annotate', onclick: once(() => state.explore.annotate(ids())) }, tn('sel.annotate', n, { n: num(n) })),
+    el('button', { type: 'button', class: 'btn', 'data-act': 'view', onclick: () => state.explore.view(ids(), fromMap) }, tn('sel.view', n, { n: num(n) })),
+    state.explore.actionsMenu(ids(), fromMap),
+    !analyzed(state) ? null
+      : state.issue === KEPT   // the images kept: the way back, so they count as problems again (#2939)
+        ? el('button', { type: 'button', class: 'btn', 'data-act': 'unkeep', title: t('cur.unkeep_hint'), onclick: once(() => unkeep(state)) }, t('cur.unkeep'))
+        : el('button', { type: 'button', class: 'btn', 'data-act': 'keep', title: t('cur.keep_hint'), onclick: once(() => keep(state)) }, t('cur.keep')),
+    el('button', { type: 'button', class: 'btn danger-outline', 'data-act': 'exclude', onclick: once(() => exclude(state)) }, t('cur.exclude')),
   ];
+}
+/**
+ * The buttons of the bar (#4116): with nothing selected only the ways to select (the problem on the map, the
+ * suggestions), with a selection only its actions; no button waits disabled for a selection.
+ * @param {CurationState} state The step.
+ * @param {number} n The images the actions touch.
+ * @returns {(HTMLElement|null)[]} The buttons after Select all or Clear selection.
+ */
+function barButtons(state, n) {
+  if (state.view === 'active') return n ? selectionButtons(state, n) : [onMapButton(state), suggestedButton(state)];
+  return n ? [
+    el('button', { type: 'button', class: 'btn primary', 'data-act': 'restore', onclick: once(() => restore(state)) }, t('cur.restore')),
+    el('button', { type: 'button', class: 'btn danger-outline', 'data-act': 'delete', onclick: once(() => remove(state)) }, t('cur.delete')),
+  ] : [];
 }
 /**
  * Whether the selection line goes in the side column of the map (#4114): while the Active images are shown with a
@@ -795,29 +814,13 @@ export function lineBesideMap(state) {
 /** @param {CurationState} state The step. */
 function drawToolbar(state) {
   const n = actionIds(state).length;   // the images ticked, else the selection of the map (#3975)
-  const buttons = [];
-  /* the actions on a selection are always there, disabled until something is selected (and primary only then: one
-   primary at a time, #2086): the row does not change size */
-  if (state.view === 'active') {
-    buttons.push(onMapButton(state), suggestedButton(state));
-    buttons.push(...selectionButtons(state, n),
-      !analyzed(state) ? null
-        : state.issue === KEPT   // the images kept: the way back, so they count as problems again (#2939)
-          ? setUnavailable(el('button', { type: 'button', class: 'btn', 'data-act': 'unkeep', title: t('cur.unkeep_hint'), onclick: whenOn(once(() => unkeep(state))) }, t('cur.unkeep')), !n, t('cur.select_first'))
-          : setUnavailable(el('button', { type: 'button', class: 'btn', 'data-act': 'keep', title: t('cur.keep_hint'), onclick: whenOn(once(() => keep(state))) }, t('cur.keep')), !n, t('cur.select_first')),
-      setUnavailable(el('button', { type: 'button', class: 'btn danger-outline', 'data-act': 'exclude', onclick: whenOn(once(() => exclude(state))) }, t('cur.exclude')), !n, t('cur.select_first')));
-  } else {
-    buttons.push(
-      setUnavailable(el('button', { type: 'button', class: n ? 'btn primary' : 'btn', 'data-act': 'restore', onclick: whenOn(once(() => restore(state))) }, t('cur.restore')), !n, t('cur.select_first')),
-      setUnavailable(el('button', { type: 'button', class: 'btn danger-outline', 'data-act': 'delete', onclick: whenOn(once(() => remove(state))) }, t('cur.delete')), !n, t('cur.select_first')));
-  }
+  const buttons = barButtons(state, n);
   /* the scope and selection line sits beside the map, as in the Continuous Learning (#4114); without a map it ends the
      row of the buttons that change it: one line above the grid, not three (#2636) */
   const beside = lineBesideMap(state);
   if (beside) fill(state.explore.sideSlot, state.selLine.node);
   redraw(state.toolbar, clearOrSelect(state, n), ...buttons, beside ? null : state.selLine.node);   // Select all, or Clear selection with one (#3569), first of the actions on the selection (#3771)
   state.toolbar.classList.toggle('has-selection', n > 0);   // with a selection the bar stays in the window, at its foot over the map (#4114)
-  keepEven(state.toolbar);
 }
 /** @param {CurationState} state The step. */
 async function after(state) {
