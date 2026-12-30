@@ -730,6 +730,24 @@ test('the chips of the review keep their counts, read from the facets of the que
   screen.keys.destroy();
 });
 
+test('#3168: a failed first read of the counts is tried again, so the chips of a first open get their numbers', async () => {
+  serve();
+  const served = globalThis.fetch;
+  let failures = 1;
+  globalThis.fetch = async (url, options) => (url.includes('facets=true') && failures-- > 0
+    ? { ok: false, status: 503, text: async () => JSON.stringify({ detail: 'busy' }) }
+    : served(url, options));
+  const root = mount();
+  const screen = await initReview();
+  await settle();
+  const counts = () => ['label-todo', 'label-done', 'label-empty'].map((id) => root.querySelector(`[data-chip="${id}"] .annot-chip-n`).textContent);
+  assert.ok(root.querySelector('[data-chip="label-todo"] .annot-chip-n.is-pending'), 'the first read failed: no number yet');
+  await new Promise((resolve) => setTimeout(resolve, 1100));
+  await settle();
+  assert.deepEqual(counts(), ['2', '5', '1'], 'the read tried again brings the numbers');
+  screen.keys.destroy();
+});
+
 test('#3421: the strip of a classification names the waiting suggestion with the highest confidence', () => {
   assert.deepEqual(topSuggestion([{ label: 'a', score: 0.2, model: 'm' }, { label: 'b', score: 0.7, model: 'm' }, { label: 'c' }]), { label: 'b', score: 0.7, model: 'm' });
   assert.equal(topSuggestion([{ label: 'c' }]), null, 'a label of a person waits for nothing');

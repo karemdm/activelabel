@@ -132,14 +132,19 @@ function build(root, project, review, scope, back) {
   return a;
 }
 
+/** The waits, in ms, before the counts of the chips are read again after a failed read (#3168). */
+const FACETS_RETRY_MS = [1000, 3000];
+
 /**
  * Reads how many images of the queue each class and each state has (the facets of the image list), for the counts
- * of the Classes tab and of the status chips, as the annotate screen shows them; a failed read keeps the counts as
- * they were.
+ * of the Classes tab and of the status chips, as the annotate screen shows them. A failed read keeps the counts as
+ * they were and is tried again a little later, so the chips of a first open (the server still busy right after a
+ * pre-annotation) get their numbers (#3168); a newer read cancels the retry.
  * @param {any} a The state of the screen.
- * @returns {Promise<void>} Once shown.
+ * @param {number} [attempt] The retries made so far.
+ * @returns {Promise<void>} Once shown, or once the read failed.
  */
-async function refreshFacets(a) {
+async function refreshFacets(a, attempt = 0) {
   const asked = (a.facetsAsked = (a.facetsAsked || 0) + 1);
   try {
     const data = await api('GET', facetsPath(a.project.id, a.scope));
@@ -147,7 +152,10 @@ async function refreshFacets(a) {
     a.facets = data.facets;
     a.picker.setCounts(data.facets?.classes ?? {});
     drawQueue(a);   // the chips show the counts
-  } catch { /* the counts stay as they were */ }
+  } catch {
+    if (asked !== a.facetsAsked || attempt >= FACETS_RETRY_MS.length) return;
+    setTimeout(() => { if (asked === a.facetsAsked) refreshFacets(a, attempt + 1); }, FACETS_RETRY_MS[attempt]);
+  }
 }
 
 /**
