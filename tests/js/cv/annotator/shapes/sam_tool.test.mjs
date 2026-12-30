@@ -1,18 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import '../../../helpers/jsdom_setup.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>');
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, HTMLElement: window.HTMLElement })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
+const proto = window.HTMLDialogElement.prototype;
+if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
+if (!proto.close) proto.close = function close(value) { if (value !== undefined) this.returnValue = value; this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
+const { setMessages } = await import('../../../../../src/activelabel/web/static/js/shell/i18n.js');
 const { createSamTool, POLL_MS, WARM_WAIT_S } = await import('../../../../../src/activelabel/web/static/js/cv/annotator/shapes/sam_tool.js');
 
 const MASKS = [1, 4, 9].map((n) => ({ mask: { size: [10, 10], counts: [0, n, 100 - n] }, score: n / 10, area: n / 100 }));
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 /** A tool on a stand-in canvas (200 × 100 px on screen) with a stand-in server. */
-function make({ ready = true, consent = false, answer = true, labels = [], target, status = 'running', warm = null, loaded } = {}) {
+function make({ masks = MASKS, packages = [], ready = true, consent = false, answer = true, labels = [], target, status = 'running', warm = null, loaded } = {}) {
   const element = document.createElement('div');
   document.body.append(element);
   const layers = { labels: document.createElement('div'), suggestions: document.createElement('div') };
@@ -24,11 +29,11 @@ function make({ ready = true, consent = false, answer = true, labels = [], targe
   const api = {
     prepare: async (images, given) => {
       calls.push(['prepare', images, given]);
-      if (asked && !given) throw Object.assign(new Error('consent'), { code: 'sam_consent_required', params: { weights_mb: 156, licence: 'Apache-2.0', packages: [] } });
+      if (asked && !given) throw Object.assign(new Error('consent'), { code: 'sam_consent_required', params: { weights_mb: 156, licence: 'Apache-2.0', packages } });
       return { ready: Object.fromEntries(images.map((id) => [id, ready])), job: ready ? {} : { status, job: 'j1' }, ...(loaded === undefined ? {} : { loaded: loaded() }) };
     },
     ...(warm ? { warm: async (wait) => { calls.push(['warm', wait]); return warm(); } } : {}),
-    decode: async (image, prompt) => { calls.push(['decode', image, structuredClone(prompt)]); return { candidates: MASKS, best: 2 }; },
+    decode: async (image, prompt) => { calls.push(['decode', image, structuredClone(prompt)]); return { candidates: masks, best: masks.length - 1 }; },
     outline: async (mask, simplify) => { calls.push(['outline', mask, simplify]); return { objects: [{ polygons: [[[0, 0], [0.1, 0], [0.1, 0.1]]], holes: [] }] }; },
     close: async () => { calls.push(['close']); },
   };
@@ -72,6 +77,112 @@ test('#1666: the tool prepares the image and the next two, a click asks for cand
   assert.equal(made.at(-1).label, 'dog');
   assert.equal(place, made.length - 1, 'the mask, one label, is selected');
   assert.equal(tool.state.points.length, 0, 'the prompt goes once kept');
+});
+
+/** The pixels the stand-in canvas was given, as [column, row] of the painted ones. */
+function painted(canvas) {
+  const { data, width } = canvas.getContext('2d').images.at(-1);
+  const out = [];
+  for (let at = 0; at < data.length; at += 4) if (data[at + 3]) out.push([(at / 4) % width, Math.floor(at / 4 / width)]);
+  return out;
+}
+
+test('#3786: the chosen mask is painted on the preview pixel by pixel, in the color of the tool', async () => {
+  const { tool, element, layers } = make();
+  tool.setOn(true);
+  await settle();
+  press(element, 'pointerdown', 100, 50);
+  press(window, 'pointerup', 100, 50);
+  await settle();
+  const preview = layers.suggestions.querySelector('.sam-preview');
+  assert.deepEqual([preview.width, preview.height], [10, 10]);
+  assert.deepEqual(painted(preview), Array.from({ length: 9 }, (_, col) => [col, 0]), 'the 9 pixels of the first row');
+  const { data } = preview.getContext('2d').images.at(-1);
+  assert.deepEqual([...data.slice(0, 4)], [37, 99, 235, 255]);
+  assert.deepEqual([...data.slice(9 * 4, 10 * 4)], [0, 0, 0, 0], 'a pixel off stays clear');
+  tool.setOn(false);
+  tool.close();
+});
+
+test('#3786: a thumbnail shows the square around the object, and what falls outside the square is cut', async () => {
+  const run = (...counts) => ({ mask: { size: [20, 20], counts }, score: 0.5, area: 0.05 });
+  // three short bars of 5 pixels at rows 10-12, ending at the right border of the image (columns 15-19)
+  const masks = [run(215, 5, 15, 5, 15, 5, 140)];
+  const { tool, element } = make({ masks });
+  tool.setOn(true);
+  await settle();
+  press(element, 'pointerdown', 100, 50);
+  press(window, 'pointerup', 100, 50);
+  await settle();
+  const thumb = tool.panel.querySelector('.sam-thumb-mask');
+  assert.deepEqual([thumb.width, thumb.height], [6, 6], 'the square is the object and a margin, not the 20 x 20 image');
+  const pixels = painted(thumb);
+  assert.equal(pixels.length, 15, 'every pixel of the object is inside the square');
+  assert.deepEqual([pixels[0], pixels.at(-1)], [[1, 1], [5, 3]], 'the object is placed from the corner of the square (14, 9)');
+  tool.setOn(false);
+  tool.close();
+});
+
+test('#3786: the thumbnails of the candidates are the same square, so they compare', async () => {
+  const { tool, element } = make();
+  tool.setOn(true);
+  await settle();
+  press(element, 'pointerdown', 100, 50);
+  press(window, 'pointerup', 100, 50);
+  await settle();
+  const thumbs = [...tool.panel.querySelectorAll('.sam-thumb-mask')];
+  assert.deepEqual(thumbs.map((c) => painted(c).length), [1, 4, 9]);
+  assert.equal(new Set(thumbs.map((c) => `${c.width}x${c.height}`)).size, 1);
+  tool.setOn(false);
+  tool.close();
+});
+
+test('#3786: without a drawing canvas the preview is an empty canvas and the tool goes on', async () => {
+  const real = window.HTMLCanvasElement.prototype.getContext;
+  window.HTMLCanvasElement.prototype.getContext = () => null;
+  try {
+    const { tool, element, layers, committed } = make();
+    tool.setOn(true);
+    await settle();
+    press(element, 'pointerdown', 100, 50);
+    press(window, 'pointerup', 100, 50);
+    await settle();
+    assert.ok(layers.suggestions.querySelector('.sam-preview'));
+    key('Enter');
+    await settle();
+    assert.equal(committed.length, 1);
+    tool.setOn(false);
+    tool.close();
+  } finally {
+    window.HTMLCanvasElement.prototype.getContext = real;
+  }
+});
+
+test('#3786: the consent says the size and license of the weights and the packages, and No downloads nothing', async () => {
+  setMessages({
+    'shapes.sam_consent_title': 'Download SAM?', 'shapes.sam_consent_weights': 'Weights {model}: {mb} MB ({licence}).',
+    'shapes.sam_consent_packages_one': 'Installs {packages}.', 'shapes.sam_consent_packages_other': 'Installs {packages}.',
+    'shapes.sam_consent_ok': 'Download', 'common.cancel': 'Cancel',
+  }, 'en');
+  try {
+    const { tool, calls } = make({ consent: true, packages: ['onnxruntime @ 1.2', 'numpy'] });
+    tool.state.o.ask = undefined;   // the real dialog
+    tool.setOn(true);
+    await settle();
+    const dialog = document.querySelector('dialog');
+    assert.match(dialog.textContent, /Download SAM\?/);
+    assert.match(dialog.textContent, /156 MB \(Apache-2\.0\)/);
+    assert.match(dialog.textContent, /Installs onnxruntime, numpy\./, 'the version after @ is not shown');
+    assert.equal(dialog.querySelector('button[type="submit"]').textContent, 'Download');
+    [...dialog.querySelectorAll('button')].find((b) => b.textContent === 'Cancel').click();
+    await settle();
+    assert.equal(document.querySelector('dialog'), null);
+    assert.equal(tool.state.phase, 'consent');
+    assert.equal(calls.length, 1, 'No: the weights are not asked for');
+    tool.close();
+  } finally {
+    setMessages({}, 'en');
+  }
 });
 
 test('#1666: right click or Alt + click is a point outside, Backspace takes the last point back and Esc lets all go', async () => {
