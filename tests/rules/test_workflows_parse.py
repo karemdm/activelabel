@@ -1,12 +1,15 @@
 """Every workflow file is valid YAML: a file that does not parse makes GitHub run no job at all, and the
 status of the branch turns red without one failing test."""
 
+import re
 from pathlib import Path
 
 import pytest
 import yaml
 
-WORKFLOWS = sorted((Path(__file__).resolve().parents[2] / ".github" / "workflows").glob("*.yml"))
+GITHUB = Path(__file__).resolve().parents[2] / ".github"
+WORKFLOWS = sorted((GITHUB / "workflows").glob("*.yml"))
+ACTIONS = sorted((GITHUB / "actions").glob("*/action.yml"))
 
 
 def test_the_workflows_are_found() -> None:
@@ -56,3 +59,13 @@ def test_the_unit_tests_dump_the_stacks_of_a_hung_test() -> None:
     """A test that hangs shows where in the log, because pytest-timeout is not a dependency."""
     text = (Path(__file__).resolve().parents[2] / "pyproject.toml").read_text(encoding="utf-8")
     assert "faulthandler_timeout" in text
+
+
+@pytest.mark.parametrize("path", WORKFLOWS + ACTIONS, ids=lambda p: p.parent.name + "/" + p.name)
+def test_a_third_party_action_is_pinned_to_a_commit(path: Path) -> None:
+    """Every action from GitHub is fixed by its commit with the version in a comment: a tag can be moved."""
+    for line in path.read_text(encoding="utf-8").splitlines():
+        match = re.search(r"uses: (?P<action>[^./\s][^@\s]*)@(?P<ref>\S+)", line)
+        if match:
+            assert re.fullmatch(r"[0-9a-f]{40}", match["ref"]), f"{path.name}: {line.strip()}"
+            assert re.search(r"# v\d+\.\d+\.\d+", line), f"{path.name}: no version comment: {line.strip()}"
