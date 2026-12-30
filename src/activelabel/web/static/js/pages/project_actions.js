@@ -173,7 +173,6 @@ export async function exportProject(p) {
 export function projectMenuItems(p, { onChange, onDelete }) {
   const href = `/projects/${p.id}`;
   return [
-    { label: t('projects.open'), onclick: () => location.assign(href) },
     { label: t('projects.rename'), onclick: () => renameProject(p, onChange) },
     { label: t('projects.edit_description'), onclick: () => editDescription(p, onChange) },
     exporting.has(p.id)

@@ -10,7 +10,7 @@ const { setMessages } = await import('../../../src/activelabel/web/static/js/she
 const { projectMenu, projectMenuItems, renameProject, exportProject, EXPORT_POLL_MS } = await import('../../../src/activelabel/web/static/js/pages/project_actions.js');
 
 setMessages({
-  'projects.open': 'Open', 'projects.rename': 'Rename', 'projects.edit_description': 'Edit description', 'projects.export': 'Export',
+  'projects.rename': 'Rename', 'projects.edit_description': 'Edit description', 'projects.export': 'Export',
   'projects.settings': 'Settings', 'projects.delete': 'Delete', 'projects.actions': 'Actions of {name}', 'projects.rename_title': 'Rename the project',
   'field.name': 'Name', 'common.save': 'Save', 'common.cancel': 'Cancel', 'project.saved': 'Project saved.', 'error.project_name_empty': 'Name it.',
   'projects.export_failed': 'Export of {name} did not finish.', 'projects.export_activity': 'See the Activity', 'projects.export_running': 'Exporting', 'package.started': 'Started', 'common.close': 'Close',
@@ -24,10 +24,10 @@ Object.defineProperty(document, 'hidden', { value: false, configurable: true });
 
 const P = { id: 7, name: 'Cats', description: 'old' };
 
-test('#1571: the menu has open, rename, description, export, settings and, after a separator, delete in the danger style', () => {
+test('#1571: the menu has rename, description, export, settings and, after a separator, delete in the danger style', () => {
   const items = projectMenuItems(P, { onChange: () => {}, onDelete: () => {} });
-  assert.deepEqual(items.map((i) => i.label || '|'), ['Open', 'Rename', 'Edit description', 'Export', 'Settings', '|', 'Delete']);
-  assert.equal(items[6].danger, true);
+  assert.deepEqual(items.map((i) => i.label || '|'), ['Rename', 'Edit description', 'Export', 'Settings', '|', 'Delete']);
+  assert.equal(items[5].danger, true);
 });
 
 test('#1571: the button opens the menu, which the keyboard reaches (ArrowDown) and Escape closes', () => {
@@ -163,10 +163,9 @@ test('each entry of the menu goes where it says: open and settings to the projec
     const p = { id: 7, name: 'Cats', description: 'old' };
     const items = projectMenuItems(p, { onChange: () => {}, onDelete: (x) => deleted.push(x.id) });
     const byLabel = (label) => items.find((i) => i.label === label);
-    byLabel('Open').onclick();
     byLabel('Settings').onclick();
     byLabel('Delete').onclick();
-    assert.deepEqual(went, ['/projects/7', '/projects/7#settings']);
+    assert.deepEqual(went, ['/projects/7#settings']);
     assert.deepEqual(deleted, [7]);
     byLabel('Rename').onclick();
     document.querySelector('dialog').close();

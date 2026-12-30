@@ -19,7 +19,7 @@ setMessages({
   'step.training': 'Training', 'step.models': 'Models', 'tr.metric.map50': 'mAP50', 'task.classification': 'Classification',
   'projects.ev_created': 'Project created', 'projects.ev_dataset': 'Data version {n} created', 'projects.ev_run_done': 'Training {n} finished',
   'projects.ev_run_failed': 'Training {n} failed', 'projects.jobs_none': 'No job is running.', 'projects.job_project_deleted': '(deleted)', 'job.kind.training': 'Training', 'queue.running': 'Running', 'queue.waiting': 'Waiting',
-  'projects.col_updated': 'Updated', 'projects.rename': 'Rename', 'projects.edit_description': 'Edit description', 'projects.export': 'Export', 'projects.delete': 'Delete', 'projects.open': 'Open', 'projects.settings': 'Settings', 'projects.all': 'All', 'projects.view_list': 'List', 'projects.view_grid': 'Blocks', 'projects.new': 'New project', 'projects.shown': '{n} of {total} projects',
+  'projects.col_updated': 'Updated', 'projects.rename': 'Rename', 'projects.edit_description': 'Edit description', 'projects.export': 'Export', 'projects.delete': 'Delete', 'projects.settings': 'Settings', 'projects.all': 'All', 'projects.view_list': 'List', 'projects.view_grid': 'Blocks', 'projects.new': 'New project', 'projects.shown': '{n} of {total} projects',
 }, 'en');
 
 const fold = (text) => String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();

@@ -304,7 +304,7 @@ folded version carry `{"part": "fold", "fold": n}`.
 ## Export (YOLO and COCO)
 
 A version can be taken to other tools as a zip: the images and the labels of the version (the label copy it
-froze, so pre-annotations are not in it), split as the version is. The version card has *Exportar* (*Export*)
+froze, so pre-annotations are not in it), split as the version is. The version card has *Exportar versão* (*Export version*)
 with one button per format. The server checks the version first and says why it cannot be exported (for
 example `export_images_missing` when images of the version left the project); otherwise an export job starts. It
 shows the images written in the activity panel and can be cancelled; when it ends, the browser downloads
@@ -372,7 +372,7 @@ from the badges.
 Each card has buttons to see the images of each part in the image grid (as a filter), *Train with this version*
 (*Treinar com esta versão*), which opens the *New run* dialog with the version chosen (it is disabled for an
 incomplete version and for one whose training part has no images, with the reason written on the card), and a
-delete button. Below them, *Export* (*Exportar*) has a button per format the version's task can have (YOLO and COCO;
+delete button. Below them, *Export version* (*Exportar versão*) has a button per format the version's task can have (YOLO and COCO;
 only YOLO for classification; none for regression), see *Export*.
 
 The *New version* form has: tasks, split percentages as number inputs (no sliders; editing one adjusts the
