@@ -21,7 +21,7 @@ setMessages({
   'tasks.job_name': 'Job {n}',
   'annotator.end_todo_one': 'End of this list. {n} image is still not annotated.', 'annotator.end_todo_other': 'End of this list. {n} images are still not annotated.', 'annotator.end_done': 'Every image is annotated. Good work.', 'annotator.end_show_todo': 'Show the not annotated images', 'review.end_back': 'Back',
   'annotator.scope_all': 'All images', 'annotator.scope_ids_one': '{n} selected image', 'annotator.scope_ids_other': '{n} selected images', 'annotator.scope_task': 'Task {n}', 'annotator.scope_job': 'Job {n}', 'annotator.done_one': '{n} labeled', 'annotator.done_other': '{n} labeled',
-  'annotator.save_saved': 'Saved', 'annotator.only_types': 'Classification, detection, polygon and keypoints only.', 'annotator.only_regression': 'Set the values in Images.', 'annotator.open_images': 'Open Images', 'annotator.empty': 'This queue has no images.', 'annotator.conflict': 'Changed elsewhere.', 'annotator.conflict_named': '{name} changed elsewhere and was not saved.',
+  'annotator.save_saved': 'Saved', 'annotator.only_types': 'Classification, detection, polygon and keypoints only.', 'annotator.only_regression': 'Set the values in Images.', 'annotator.open_images': 'Open Images', 'annotator.empty': 'This queue has no images.', 'annotator.conflict': 'Changed elsewhere.', 'annotator.conflict_text': '"{name}" was saved elsewhere.', 'annotator.conflict_named': '{name} changed elsewhere and was not saved.',
   'shapes.point_next': 'Place {name} ({n} of {total})', 'kpedit.point_n': 'Point {n}', 'shapes.poly_vertex': 'Vertex {n} of {total}', 'shapes.poly_start': 'Start a {label}',
   'annotator.announce_place': '{n} of {total}', 'annotator.announce_class': 'class {name}', 'annotator.announce_no_class': 'no class', 'app.name': 'ActiveLabel',
   'annotator.mode_label': 'Annotate', 'annotator.mode_review': 'Review ({n})', 'annotator.mode': 'Mode', 'annotator.chip_review': 'Review', 'annotator.status': 'Image status', 'annotator.filter_all': 'All', 'annotator.filter_todo': 'Not annotated', 'annotator.filter_done': 'Annotated', 'annotator.filter_empty': 'No objects', 'annotator.filter_issues': 'Problems',
@@ -204,11 +204,11 @@ test('#1419: a revision conflict shows the notice and overwrites nothing', async
   server.labels.a = { labels: [{ label: 'cat' }], revision: 'other' };
   press('Digit2');
   await settle();
-  assert.equal(root.querySelector('.annot-notice').hidden, false);
+  assert.equal(root.querySelector('.annot-notice').hidden, true, 'the question is the one message, not the notice as well (#3765)');
   assert.deepEqual(server.labels.a.labels, [{ label: 'cat' }]);
-  root.querySelector('.annot-reload').click();
+  document.querySelector('dialog.annot-conflict [data-act="saved"]').click();
   await settle();
-  assert.equal(root.querySelector('.annot-notice').hidden, true);
+  assert.equal(document.querySelector('dialog.annot-conflict'), null);
   assert.match(root.querySelector('.annot-state').textContent, /cat/);
   screen.keys.destroy();
 });
@@ -704,8 +704,11 @@ test('#2108: with "go to the next" on, a refused save names its own image, not t
   server.labels[first] = { labels: [{ label: 'cat' }], revision: 'other' };
   press('Digit2');
   await settle();
-  assert.equal(root.querySelector('.annot-notice').hidden, false);
-  assert.equal(root.querySelector('.annot-notice-text').textContent, `${first}.png changed elsewhere and was not saved.`);
+  assert.equal(root.querySelector('.annot-notice').hidden, true, 'the question is the one message (#3765)');
+  const dlg = document.querySelector('dialog.annot-conflict');
+  assert.equal(dlg.querySelector('p').textContent, `"${first}.png" was saved elsewhere.`);
+  dlg.querySelector('[data-act="saved"]').click();
+  await settle();
   localStorage.setItem(ADVANCE_KEY, 'off');
   screen.keys.destroy();
 });
