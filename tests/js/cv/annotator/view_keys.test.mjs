@@ -13,7 +13,7 @@ const v = await import('../../../../src/activelabel/web/static/js/cv/annotator/v
 setMessages({
   'annotator.key_space': 'Space (hold)', 'annotator.key_pan': 'Drag the image, with any tool', 'annotator.key_pan_image': 'Drag the image', 'annotator.key_hide': 'Hide the shapes', 'annotator.key_fill': 'Fill',
   'annotator.key_tab': 'Next shape', 'annotator.key_tool_back': 'Back to Select', 'annotator.shapes_hidden': 'Shapes hidden', 'annotator.shapes_shown': 'Shapes shown',
-  'annotator.fill_on': 'Fill on', 'annotator.fill_off': 'Fill off',
+  'annotator.fill_value': 'Fill {value}%',
 }, 'en');
 
 /** A canvas with two shapes that take the focus, and a record of the pan. */
@@ -102,16 +102,25 @@ test('#1662: H taps hide and show every shape; a hold shows them again on releas
   stop();
 });
 
-test('#1662: O turns the fill on or off; boxes start without it, polygons with it, keypoints have no O', () => {
+test('#4082: O steps the fill 0, 20, 35, 70, 100 and back to 0; boxes start at 0, polygons at 20, keypoints have no O', () => {
   const boxes = canvasWithShapes();
-  const one = mount({ canvas: boxes, task: 'detection', shapes: editor() });
+  const seen = [];
+  const one = mount({ canvas: boxes, task: 'detection', shapes: editor(), onFill: (value) => seen.push(value) });
+  assert.equal(boxes.element.dataset.fill, 'off');
+  assert.equal(boxes.element.style.getPropertyValue('--fill'), '0%');
+  for (let i = 0; i < 5; i += 1) send('keydown', { code: 'KeyO', key: 'o' });
+  assert.deepEqual(seen, [0, 20, 35, 70, 100, 0], 'the Fill button is told each step');
   assert.equal(boxes.element.dataset.fill, 'off');
   send('keydown', { code: 'KeyO', key: 'o' });
   assert.equal(boxes.element.dataset.fill, 'on');
+  assert.equal(boxes.element.style.getPropertyValue('--fill'), '20%');
   one.stop();
   const polygons = canvasWithShapes();
   const two = mount({ canvas: polygons, task: 'segmentation', shapes: editor() });
   assert.equal(polygons.element.dataset.fill, 'on');
+  assert.equal(two.view.fill(), 20);
+  two.view.stepFill();
+  assert.equal(two.view.fill(), 35, 'the Fill button steps as O');
   two.stop();
   const points = canvasWithShapes();
   const three = mount({ canvas: points, task: 'keypoints', shapes: editor() });

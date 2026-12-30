@@ -77,10 +77,10 @@
    its vertices (12 px dots) and a small dot on the middle of each edge that adds a vertex; the outline and the dots
    keep their size at any zoom */
 .shape-polys { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
-.shape-poly { fill: color-mix(in srgb, var(--c) 28%, transparent); stroke: var(--c); stroke-width: 2px; vector-effect: non-scaling-stroke; pointer-events: auto; cursor: move; outline: 0; }   /* 28%: the fill shows on light and dark photos and the hole, cut out of it, reads as a gap (#3557) */
+.shape-poly { fill: color-mix(in srgb, var(--c) var(--fill, 20%), transparent); stroke: var(--c); stroke-width: 2px; vector-effect: non-scaling-stroke; pointer-events: auto; cursor: move; outline: 0; }   /* 20% at the start, stepped by the Fill button (#4082): the fill shows on light and dark photos and the hole, cut out of it, reads as a gap (#3557) */
 .shape-poly.is-prediction { stroke-dasharray: 6 4; }
 .shape-poly.is-dim { opacity: 0.55; }
-.shape-poly.is-selected { stroke-width: 3px; fill: color-mix(in srgb, var(--c) 42%, transparent); }
+.shape-poly.is-selected { stroke-width: 3px; fill: color-mix(in srgb, var(--c) min(100%, calc(var(--fill, 20%) + 14%)), transparent); }
 .shape-poly.is-joined { stroke-width: 3px; stroke-dasharray: 6 3; fill: color-mix(in srgb, var(--c) 42%, transparent); }   /* added with Shift + click, waiting to be merged (#3337) */
 .shape-poly:focus-visible { stroke: var(--border-focus); stroke-width: 3px; }
 .shape-poly:not([tabindex]) { pointer-events: none; cursor: default; }
@@ -103,7 +103,7 @@
 
 /* the view keys (#1662): H hides the shapes, O turns their fill on or off, Space held drags the image */
 .canvas[data-shapes="hidden"] .canvas-layer:not([data-layer="image"]) { visibility: hidden; }
-.canvas[data-fill="on"] .shape-box { background: color-mix(in srgb, var(--c) 18%, transparent); }
+.canvas[data-fill="on"] .shape-box { background: color-mix(in srgb, var(--c) var(--fill, 20%), transparent); }   /* the step of the Fill button and O (#4082) */
 .canvas[data-fill="off"] .shape-poly, .canvas[data-fill="off"] .shape-poly.is-selected { fill: transparent; }
 .canvas.is-panning, .canvas.is-panning .shape-box, .canvas.is-panning .shape-poly, .canvas.is-panning .shape-handle, .canvas.is-panning .shape-point { cursor: grab; }
 

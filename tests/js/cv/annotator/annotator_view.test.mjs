@@ -16,7 +16,7 @@ setMessages({
   'annotator.save_saved': 'Saved', 'annotator.save_saving': 'Saving…', 'annotator.save_failed': 'Not saved', 'annotator.retry': 'Try again',
   'annotator.done_one': '{n} of {total} labeled', 'annotator.done_other': '{n} of {total} labeled', 'annotator.back': 'Back', 'annotator.conflict': 'This image changed somewhere else.',
   'annotator.reload': 'Reload the image', 'annotator.filter_todo': 'Not annotated', 'annotator.row_done': 'Annotated', 'annotator.row_todo': 'Not annotated', 'annotator.row_failed': 'Not saved',
-  'annotator.unsent_one': '{n} not sent', 'annotator.unsent_other': '{n} not sent', 'annotator.tab_classes': 'Classes', 'annotator.tab_info': 'Info', 'annotator.tab_shapes': 'Shapes', 'annotator.undo': 'Undo', 'annotator.redo': 'Redo', 'annotator.undo_named': 'Undo (Ctrl+Z)', 'annotator.redo_named': 'Redo (Ctrl+Shift+Z or Ctrl+Y)', 'annotator.scope': 'Queue scope',
+  'annotator.unsent_one': '{n} not sent', 'annotator.unsent_other': '{n} not sent', 'annotator.tab_classes': 'Classes', 'annotator.tab_info': 'Info', 'annotator.tab_shapes': 'Shapes', 'annotator.undo': 'Undo', 'annotator.redo': 'Redo', 'annotator.fill_button': 'Fill {value}%', 'annotator.fill_named': 'How much the shapes are filled (O)', 'annotator.undo_named': 'Undo (Ctrl+Z)', 'annotator.redo_named': 'Redo (Ctrl+Shift+Z or Ctrl+Y)', 'annotator.scope': 'Queue scope',
 }, 'en');
 
 test('#1419: the top bar shows the progress and the save state, with Try again only after a failure', () => {
@@ -191,7 +191,7 @@ test('the queue button goes on top of the tool column; copy and delete of the se
   assert.equal(bar.element.querySelector('.annot-queue-btn'), null, 'and leaves the row');
   const copy = bar.element.querySelector('.annot-duplicate');
   const remove = bar.element.querySelector('.annot-delete');
-  assert.equal(bar.element.lastElementChild, remove);
+  assert.equal(bar.element.lastElementChild.lastElementChild, remove, 'delete ends the edit group, the last of the bar');
   assert.deepEqual([copy.disabled, remove.disabled], [true, true], 'nothing selected yet');
   assert.equal(copy.title, 'Copy (Ctrl+D)');
   assert.equal(remove.getAttribute('aria-label'), 'Delete the shape');
@@ -480,4 +480,23 @@ test('#3337: with merge the bar has a Merge button, off until two polygons are s
   const plain = v.floatBar({ go: () => {}, zoom: () => {}, fit: () => {}, undo: () => {}, redo: () => {}, edit: { duplicate: () => {}, remove: () => {} } });
   assert.equal(plain.element.querySelector('.annot-merge'), null);
   plain.setMerge(true);
+});
+
+test('#4082: the bar groups go, view and edit as in Continuous Learning, and the Fill button shows the step and steps it', () => {
+  setMessages({ 'annotator.fill_button': 'Fill {value}%', 'annotator.fill_named': 'How much the shapes are filled (O)' }, 'en');
+  let pressed = 0;
+  const bar = v.floatBar({ go: () => {}, zoom: () => {}, fit: () => {}, undo: () => {}, redo: () => {}, fill: () => { pressed += 1; } });
+  const groups = [...bar.element.children].map((group) => group.className);
+  assert.deepEqual(groups, ['annot-float-group annot-float-nav', 'annot-float-group annot-float-view', 'annot-float-group annot-float-edit']);
+  assert.equal(bar.element.querySelector('.annot-float-sep'), null, 'no separators: the groups keep apart');
+  const fill = bar.element.querySelector('.annot-fill');
+  assert.equal(fill.closest('.annot-float-view') !== null, true, 'Fill sits with zoom and fit');
+  assert.equal(fill.getAttribute('aria-keyshortcuts'), 'O');
+  bar.setFill(20);
+  assert.equal(fill.querySelector('.annot-fill-words').textContent, 'Fill 20%');
+  assert.equal(fill.querySelector('.annot-fill-value').textContent, '20%');
+  assert.equal(fill.getAttribute('aria-label'), 'Fill 20%');
+  fill.click();
+  assert.equal(pressed, 1);
+  assert.equal(v.floatBar({ go: () => {}, zoom: () => {}, fit: () => {}, undo: () => {}, redo: () => {} }).element.querySelector('.annot-fill'), null, 'no shapes to fill, no button');
 });
