@@ -14,6 +14,7 @@ from activelabel import i18n
 SRC = Path(i18n.__file__).parents[1]
 CODED = {
     "ApiError": 1,
+    "BatchError": 0,
     "AugmentationError": 0,
     "CodedError": 0,
     "CodedFailure": 1,

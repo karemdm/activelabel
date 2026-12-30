@@ -11,9 +11,11 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from activelabel.batch.client import TOKEN_ENV, BatchClient, BatchError, server_url
+from activelabel.core.config import Settings
 from activelabel.core.constants import DONE
 from activelabel.core.network import needs_token
 from activelabel.core.safe_paths import is_safe_name
+from activelabel.i18n import messages, translate
 
 
 def _connection(parser: argparse.ArgumentParser) -> None:
@@ -61,7 +63,9 @@ def open_client(args: argparse.Namespace) -> BatchClient:
         try:
             text = sys.stdin.read() if args.token_file == "-" else Path(args.token_file).read_text("utf-8")
         except OSError as exc:
-            raise BatchError(f"cannot read the token file: {exc}") from exc
+            raise BatchError(
+                "batch_token_file", f"cannot read the token file: {exc}", reason=str(exc)
+            ) from exc
         token = text.strip() or None
     elif token:
         print(
@@ -77,6 +81,22 @@ def open_client(args: argparse.Namespace) -> BatchClient:
                 file=sys.stderr,
             )
     return BatchClient.connect(url, token)
+
+
+def say(code: str, params: dict[str, Any], fallback: str) -> str:
+    """The text of a failure in the language of the settings, as the screens say it (#3751).
+
+    Args:
+        code: The code of the failure (``""`` when it has none).
+        params: The values of its text.
+        fallback: The text when the code has no translation (the English text of the server or the job).
+
+    Returns:
+        ``error.<code>`` in ``ACTIVELABEL_LANG``, else ``fallback``.
+    """
+    language = Settings.from_env().language
+    key = f"error.{code}"
+    return translate(key, language, **params) if code and key in messages(language) else fallback
 
 
 def settle(client: BatchClient, job: dict[str, Any], args: argparse.Namespace) -> dict[str, Any]:
@@ -109,7 +129,8 @@ def report(job: dict[str, Any], args: argparse.Namespace) -> int:
         result = f": {json.dumps(job['result'], ensure_ascii=False)}" if job.get("result") else ""
         print(f"{job.get('id') or '#' + str(job.get('number'))} {job['status']}{result}")
     if job["status"] != DONE and not args.no_wait:
-        print(job.get("error") or job["status"], file=sys.stderr)
+        code, params = str(job.get("error_code") or ""), job.get("error_params") or {}
+        print(say(code, params, job.get("error") or job["status"]), file=sys.stderr)
         return 1
     return 0
 
@@ -208,9 +229,17 @@ def export_target(output: str | None, filename: object, force: bool) -> Path:
     elif is_safe_name(filename):
         target = Path(str(filename))
     else:
-        raise BatchError(f"the server named the file {filename!r}: not a plain file name, use --output")
+        raise BatchError(
+            "batch_file_name_unsafe",
+            f"the server named the file {filename!r}: not a plain file name, use --output",
+            name=str(filename),
+        )
     if target.exists() and not force:
-        raise BatchError(f"{target} already exists: use --force to replace it or --output for another file")
+        raise BatchError(
+            "batch_file_exists",
+            f"{target} already exists: use --force to replace it or --output for another file",
+            path=str(target),
+        )
     return target
 
 
@@ -378,10 +407,16 @@ def run(args: argparse.Namespace) -> int:
         args: The parsed arguments (``handler`` is set by the command).
 
     Returns:
-        The exit code of the command, or 2 when it could not run.
+        The exit code of the command, or 2 when it could not run: the failure is said in the language of the
+        settings, or as ``{"error": {"code", "detail", "params"}}`` with ``--json``.
     """
     try:
         return int(args.handler(args))
     except BatchError as exc:
-        print(f"activelabel: {exc}", file=sys.stderr)
+        text = say(exc.code, exc.params, exc.detail)
+        if getattr(args, "json", False):  # scripts read the code and the values
+            failure = {"code": exc.code, "detail": text, "params": exc.params}
+            print(json.dumps({"error": failure}, ensure_ascii=False), file=sys.stderr)
+        else:
+            print(f"activelabel: {text}", file=sys.stderr)
         return 2

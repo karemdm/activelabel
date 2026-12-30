@@ -14,6 +14,7 @@ from activelabel import cli
 from activelabel.batch import client as batch_client
 from activelabel.batch import commands
 from activelabel.batch.client import BatchClient
+from activelabel.i18n import translate
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
 
@@ -50,13 +51,37 @@ def test_import_prints_json_and_can_stop_after_queueing(served, capsys):
 def test_a_folder_the_server_refuses_is_said_with_exit_code_2(served, tmp_path, capsys):
     _, _ = served
     assert cli.main(["import", "1", str(tmp_path)]) == 2
-    assert "activelabel: POST /projects/1/images/folder: 400" in capsys.readouterr().err
+    assert "activelabel: The folder must be inside the import folder (" in capsys.readouterr().err
+
+
+def test_a_refusal_is_said_in_the_language_of_the_settings_as_the_screens_say_it(
+    served, tmp_path, monkeypatch, capsys
+):
+    """#3751: the code of the server's answer is translated, not its English text."""
+    folder, _ = served
+    monkeypatch.setenv("ACTIVELABEL_LANG", "pt")
+    assert cli.main(["import", "1", str(tmp_path)]) == 2
+    root = str(folder.parent)
+    assert (
+        capsys.readouterr().err
+        == f"activelabel: {translate('error.import_folder_outside_root', 'pt', root=root)}\n"
+    )
+    assert cli.main(["import", "Tulipas", str(folder)]) == 2
+    assert capsys.readouterr().err == "activelabel: Nenhum projeto se chama Tulipas.\n"
+
+
+def test_with_json_a_refusal_gives_its_code_and_values(served, tmp_path, capsys):
+    folder, _ = served
+    assert cli.main(["import", "1", str(tmp_path), "--json"]) == 2
+    error = json.loads(capsys.readouterr().err)["error"]
+    assert error["code"] == "import_folder_outside_root" and error["params"] == {"root": str(folder.parent)}
+    assert error["detail"].startswith("The folder must be inside")
 
 
 def test_a_server_that_cannot_be_reached_is_said_with_exit_code_2(capsys, monkeypatch):
     monkeypatch.delenv("ACTIVELABEL_SERVER_URL", raising=False)
     assert cli.main(["import", "1", "x", "--server", "http://127.0.0.1:9"]) == 2
-    assert "cannot reach the server at http://127.0.0.1:9" in capsys.readouterr().err
+    assert "Cannot reach the ActiveLabel server at http://127.0.0.1:9: " in capsys.readouterr().err
 
 
 def test_a_job_that_fails_gives_exit_code_1_and_its_error(served, monkeypatch, capsys):
@@ -65,6 +90,21 @@ def test_a_job_that_fails_gives_exit_code_1_and_its_error(served, monkeypatch, c
     monkeypatch.setattr(BatchClient, "wait", lambda self, job_id, say=None, poll=None: failed)
     assert cli.main(["import", "1", str(folder)]) == 1
     assert "disk full" in capsys.readouterr().err
+
+
+def test_a_job_that_fails_with_a_code_is_said_in_the_language_of_the_settings(served, monkeypatch, capsys):
+    folder, _ = served
+    monkeypatch.setenv("ACTIVELABEL_LANG", "pt")
+    failed = {
+        "id": "x",
+        "status": "failed",
+        "error": "stopped",
+        "error_code": "server_restarted",
+        "error_params": {},
+    }
+    monkeypatch.setattr(BatchClient, "wait", lambda self, job_id, say=None, poll=None: failed)
+    assert cli.main(["import", "1", str(folder)]) == 1
+    assert capsys.readouterr().err.endswith(f"{translate('error.server_restarted', 'pt')}\n")
 
 
 @pytest.fixture
@@ -126,9 +166,9 @@ def test_export_without_a_version_or_with_a_bad_one_is_said(tmp_path, monkeypatc
     create_project(http, "Flowers", "classification")
     monkeypatch.setattr(BatchClient, "connect", classmethod(lambda cls, url, token=None: cls(http)))
     assert cli.main(["export", "1", "latest", "--format", "yolo"]) == 2
-    assert "project 1 has no dataset version" in capsys.readouterr().err
+    assert "Project 1 has no dataset version." in capsys.readouterr().err
     assert cli.main(["export", "1", "newest", "--format", "yolo"]) == 2
-    assert "'latest'" in capsys.readouterr().err
+    assert "a number or latest, not newest" in capsys.readouterr().err
 
 
 class _RunsApi:
