@@ -10,7 +10,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 const { limitField, mountLimitCounts } = await import('../../../../src/activelabel/web/static/js/cv/curation/limit_counts.js');
 
-setMessages({ 'cur.limit_count_one': 'Finds {n} image', 'cur.limit_count_other': 'Finds {n} images', 'threshold.dark': 'Dark' }, 'en');
+setMessages({ 'cur.limit_count_one': 'Finds {n} image', 'cur.limit_count_other': 'Finds {n} images', 'cur.limit_needs_map': 'Compute the similarity map first', 'threshold.dark': 'Dark' }, 'en');
 
 test('#1333: a count line sits under each limit and follows the value half a second after the last change', async () => {
   const real = globalThis.fetch;
@@ -61,4 +61,18 @@ test('#2422: with a task chosen the counts are asked for that task only', async 
   } finally {
     globalThis.fetch = real;
   }
+});
+
+test('#3980: the map-based limit says it needs the map when the answer has no count for it, not "Finds 0 images"', async () => {
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ dark: 1 }) });
+  try {
+    const form = document.createElement('form');
+    form.append(limitField('dark', 40), limitField('embedding_distance', 0.02));
+    mountLimitCounts(form, 6);
+    const line = (k) => form.querySelector(`[data-limit-count="${k}"]`);
+    await until(() => line('dark').textContent !== '', { message: 'the counts are read' });
+    assert.equal(line('dark').textContent, 'Finds 1 image');
+    assert.equal(line('embedding_distance').textContent, 'Compute the similarity map first');
+  } finally { globalThis.fetch = real; }
 });

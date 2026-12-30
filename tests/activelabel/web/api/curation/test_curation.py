@@ -108,8 +108,7 @@ def test_limit_counts_try_a_limit_without_saving_it(tmp_path):
         "blur_floor",
         "blur_relative",
         "blur_ceiling",
-        "embedding_distance",
-    }
+    }  # no similarity map: the map limit has nothing to count (#3980)
     assert (
         client.get("/api/projects/1/curation/limit-counts", params={"dark": 255, "bright": 255}).json()[
             "dark"

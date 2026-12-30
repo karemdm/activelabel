@@ -875,6 +875,7 @@
   "cur.hist_count_other": "até {n} imagens por faixa",
   "cur.limit_count_one": "Encontra {n} imagem",
   "cur.limit_count_other": "Encontra {n} imagens",
+  "cur.limit_needs_map": "Calcule antes o mapa de semelhança para contar",
   "cur.hist_legend": "Cada barra é uma faixa de valores; a altura é o número de imagens nela.",
   "cur.thresholds_apply": "Aplicar limites",
   "cur.thresholds_saved": "Limites salvos.",
