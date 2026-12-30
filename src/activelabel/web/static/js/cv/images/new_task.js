@@ -164,7 +164,7 @@ function buildForm(dialog) {
  *  @param {NewTaskDialog} dialog */
 function buildDialog(dialog) {
   buildVideoForm(dialog);
-  dialog.closeBtn = el('button', { type: 'button', class: 'btn', id: 'new-task-close', onclick: () => dialog.newDlg.close() }, t('common.cancel'));
+  dialog.closeBtn = el('button', { type: 'button', class: 'btn', id: 'new-task-close', onclick: () => requestClose(dialog.newDlg) }, t('common.cancel'));
   dialog.closeX = el('button', { type: 'button', class: 'icon-btn', 'aria-label': t('common.close'), title: t('common.close'), onclick: () => requestClose(dialog.newDlg) }, icon('close', 18));
   dialog.newDlg = el('dialog', { class: 'dialog wide new-task-dialog', 'aria-label': t('tasks.new_title') },
     el('div', { class: 'dialog-body' },
@@ -335,7 +335,7 @@ function uploadBox(dialog, files) {
   dialog.progressBox.hidden = false;
   fill(dialog.progressBox,
     el('div', { class: 'upload-line' }, count, el('span', { class: 'muted', translate: 'no' }, stagedWhat(files)),
-      el('button', { type: 'button', class: 'btn small', id: 'upload-cancel', onclick: () => dialog.controller.abort() }, t('common.cancel'))),
+      el('button', { type: 'button', class: 'btn small', id: 'upload-cancel', onclick: () => dialog.controller.abort() }, t('images.upload_cancel'))),
     bytes, bar);
   const box = {
     doneBytes: 0,

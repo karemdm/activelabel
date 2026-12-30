@@ -343,10 +343,10 @@ test('a round can be annotated in the app, from the table and from a fresh sugge
   const made = block();
   await withApi({ '/active-learning': OVERVIEW, '/active-learning/suggest': SUGGESTION }, async () => {
     await made.load();
-    assert.match(made.node.querySelector('.al-table').textContent, /Annotate in the app/);
+    assert.match(made.node.querySelector('.al-table').textContent, /Open in annotator/);
     made.node.querySelector('#al-suggest').click();
     await tick(); await tick();
-    assert.equal(made.node.querySelector('#al-annotate').textContent, 'Annotate in the app');
+    assert.equal(made.node.querySelector('#al-annotate').textContent, 'Open in annotator');
   });
   made.node.remove();
 });
