@@ -485,11 +485,11 @@ def fake_export_weights(checkpoint, fmt, size, opset, output):
     }
 
 
-def fake_check_onnx(checkpoint, path, task, image, size):
+def fake_check_onnx(checkpoint, path, task, image, size, kind="onnx"):
     fake_check_onnx.calls.append((checkpoint, path, task, image, size, path.read_bytes()))
     return {
-        "onnx_check": {"passed": True, "max_diff": 0.001, "tolerance": 0.01, "output": "scores"},
-        "onnx_ms": 4.2,
+        f"{kind}_check": {"passed": True, "max_diff": 0.001, "tolerance": 0.01, "output": "scores"},
+        f"{kind}_ms": 4.2,
     }
 
 
@@ -528,6 +528,8 @@ def test_ultralytics_models_are_exported_by_the_yolo_worker(module, tmp_path, mo
     assert info["onnx_check"]["passed"] is True and info["onnx_ms"] == 4.2
     tagged = []
     monkeypatch.setattr(module, "clean_ultralytics_torchscript", lambda *args: tagged.append(args))
-    module.export({**spec, "format": "torchscript", "output": str(tmp_path / "model.torchscript")})
-    assert len(fake_check_onnx.calls) == 1, "a TorchScript file has no ONNX check"
+    scripted = module.export({**spec, "format": "torchscript", "output": str(tmp_path / "model.torchscript")})
+    assert len(fake_check_onnx.calls) == 2, "a TorchScript file is checked in place too (#3227)"
+    assert scripted["torchscript_check"]["passed"] is True and scripted["torchscript_ms"] == 4.2
+    assert "onnx_check" not in scripted
     assert tagged[0][1] == meta, "a TorchScript file gets the same metadata as the ONNX one"
