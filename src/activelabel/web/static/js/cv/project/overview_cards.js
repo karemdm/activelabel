@@ -12,10 +12,9 @@ import { LOWER_IS_BETTER } from '../common/model_quality.js';
 import { isOwn } from '../models/own_model.js';
 import { phaseText } from '../training/run_format.js';
 import { classColour } from '../common/class_colors.js';
-import { jobName } from '../../shell/activity_format.js';
 import { el, icon, svgEl } from '../../shell/dom.js';
 import { explained } from '../../shell/explained.js';
-import { fmtDateTime, fmtMetric, nf1, num, t, tn, tr } from '../../shell/i18n.js';
+import { fmtMetric, nf1, num, t, tn, tr } from '../../shell/i18n.js';
 import { isActiveJob } from '../../shell/poll.js';
 import { emptyState, statusBadge } from '../../shell/widgets.js';
 import { can } from '../../shell/capabilities.js';
@@ -323,8 +322,7 @@ function versionRow(v) {
  * @returns {HTMLElement} The card.
  */
 export function versionsCard(versions, counts, showTab) {
-  const head = cardHead(t('ovc.versions'), null,
-    counts.active > 0 ? { label: t('ovc.open_versions'), step: 'datasets' } : null, showTab);
+  const head = cardHead(t('ovc.versions'), null, null, showTab);
   const card = (...body) => el('section', { class: 'card ov-card ov-versions' }, head, ...body);
   const shown = versions.slice().sort((a, b) => b.version - a.version).slice(0, CARD_ROWS);
   const kinds = [...new Map(shown.flatMap(versionParts).filter((p) => p.n > 0).map((p) => [p.cls, p])).values()]   // the colors drawn,
@@ -390,8 +388,7 @@ function modelRow(m, labelOf) {
  * @returns {HTMLElement} The card.
  */
 export function modelsCard(models, counts, showTab, labelOf = () => '') {
-  const head = cardHead(t('step.models'), null,
-    counts.active > 0 ? { label: t('ovc.open_models'), step: 'models' } : null, showTab);
+  const head = cardHead(t('step.models'), null, null, showTab);
   const card = (...body) => el('section', { class: 'card ov-card ov-models' }, head, ...body);
   const shown = models.slice().sort(modelOrder).slice(0, CARD_ROWS);
   return card(el('ul', { class: 'ov-list ov-rows' }, ...shown.map((m) => modelRow(m, labelOf))), seeAll(models.length, 'models', showTab));
@@ -465,8 +462,7 @@ export function sparkline(points, label) {
  * @returns {HTMLElement} The card.
  */
 export function trainingCard(runs, counts, showTab, metrics = null, modelLabel = '', total = runs.length) {
-  const head = cardHead(t('step.training'), null,
-    counts.active > 0 ? { label: t('ovc.open_training'), step: 'training' } : null, showTab);
+  const head = cardHead(t('step.training'), null, null, showTab);
   const card = (...body) => el('section', { class: 'card ov-card ov-training' }, head, ...body);
   const r = shownRun(runs);
   const metric = runMetric(r);
@@ -487,17 +483,18 @@ export function trainingCard(runs, counts, showTab, metrics = null, modelLabel =
 }
 
 /**
- * The recent activity card: the newest CARD_ROWS jobs of the project with their kind, state and time.
+ * The recent activity card: only the summary, how many jobs of the project are running, waiting, failed or done
+ * (the list is the activity bar and its panel, not repeated here).
  * @param {object[]} jobs The jobs of the project (at least one).
  * @returns {HTMLElement} The card.
  */
 export function activityCard(jobs) {
   const head = cardHead(t('ovc.activity'), null, null, () => {});
-  const card = (...body) => el('section', { class: 'card ov-card ov-activity' }, head, ...body);
-  const when = (j) => j.finished || j.started || j.created || '';
-  const shown = jobs.slice().sort((a, b) => String(when(b)).localeCompare(String(when(a)))).slice(0, CARD_ROWS);
-  return card(el('ul', { class: 'ov-list ov-rows' }, ...shown.map((j) => el('li', null,
-    el('span', { class: 'ov-act-name' }, jobName(String(j.kind))),
-    statusBadge(j.status, tr(`job.status.${j.status}`, String(j.status))),
-    when(j) ? el('span', { class: 'ov-sub ov-when' }, fmtDateTime(when(j))) : null))));
+  const going = jobs.filter(isActiveJob).length;
+  /** @type {[string, number][]} */
+  const counts = [['going', going], ['failed', jobs.filter((j) => j.status === 'failed').length],
+    ['done', jobs.filter((j) => j.status === 'done').length]];
+  return el('section', { class: 'card ov-card ov-activity' }, head,
+    el('div', { class: 'ov-stats' }, ...counts.filter(([, n]) => n > 0)
+      .map(([k, n]) => stat(tr(`job.status.${k === 'going' ? 'running' : k}`, k), num(n), null))));
 }

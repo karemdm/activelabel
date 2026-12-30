@@ -21,12 +21,12 @@ setMessages({
   'ovc.no_issues': 'No problems', 'ovc.analyzed': 'Analyzed images', 'ovc.clean': 'Without problems', 'ovc.excluded_other': '{n} excluded', 'ovc.excluded_one': '{n} excluded', 'ovc.review': 'Review', 'ovc.curation_none': 'Not analyzed yet.',
   'ovc.curation_clean': 'No problem found.', 'status.issues_other': '{n} images with problems', 'step.curation': 'Curation',
   'issue.blurry': 'Blurry', 'issue.dark': 'Dark', 'common.loading': 'Loading…',
-  'ovc.versions': 'Dataset versions', 'ovc.open_versions': 'Open data split',
-  'ovc.open_models': 'Open models', 'ovc.see_all': 'See all {n}', 'step.models': 'Models',
+  'ovc.versions': 'Dataset versions',
+  'ovc.see_all': 'See all {n}', 'step.models': 'Models',
   'status.versions_other': '{n} versions', 'status.models_other': '{n} models', 'ds.fold': 'Fold {n}',
   'ds.part_train': 'Train', 'ds.part_val': 'Validation', 'ds.part_test': 'Test', 'md.current': 'Current',
   'md.trained_badge': 'Trained', 'md.public_badge': 'Public', 'md.own_badge': 'Own', 'ovc.images_one': '{n} image',
-  'step.training': 'Training', 'ovc.open_training': 'Open training',
+  'step.training': 'Training',
   'ovc.curve_label_one': 'Validation {metric} over {n} epoch', 'ovc.curve_label_other': 'Validation {metric} over {n} epochs', 'ovc.curve_caption': 'Validation {metric} per epoch',
   'ovc.activity': 'Recent activity', 'status.runs_other': '{n} runs', 'status.runs_one': '{n} run',
   'tr.run_n': 'Run {n}', 'tr.ph_epoch': 'Training, epoch {e}/{n}', 'tr.ph_training': 'Training', 'tr.st_done': 'Done',
@@ -158,7 +158,10 @@ test('#861: the versions card lists the newest versions with their split, and sa
   assert.equal(rows[0].querySelector('.ds-bar').getAttribute('aria-label'), 'Train 6, Validation 0, Test 2');
   assert.equal(rows[0].querySelectorAll('.ds-seg').length, 2);   // an empty part draws nothing
   assert.deepEqual([...card.querySelectorAll('.ov-legend li')].map((li) => li.textContent), ['Train', 'Validation', 'Test']);
-  card.querySelector('[data-step="datasets"]').click();
+  const links = card.querySelectorAll('[data-step="datasets"]');
+  assert.equal(links.length, 1, '#3954: one link to the step, "See all 4", not a second one in the head');
+  assert.equal(links[0].textContent, 'See all 4');
+  links[0].click();
   assert.deepEqual(opened, ['datasets']);
 });
 
@@ -238,8 +241,8 @@ test('#861: the training card has the run, its state, model, best value and curv
   assert.equal(card.querySelector('.ov-name').textContent, 'Faster R-CNN');
   assert.match(card.querySelector('.ov-n').textContent, /0\.457$/);
   assert.equal(card.querySelector('.ov-curve figcaption').textContent, 'Validation mAP50 per epoch');
-  card.querySelector('[data-step="training"]').click();
-  assert.deepEqual(opened, ['training']);
+  assert.equal(card.querySelector('[data-step]'), null, '#3954: one run and no second link in the head');
+  assert.deepEqual(opened, []);
   const bare = trainingCard([{ number: 1, status: 'queued', model: 'resnet18', queue_position: 2 }], { active: 5 }, () => {});
   assert.equal(bare.querySelector('.ov-rows .status-badge').textContent, 'Waiting in the queue · #2', 'the queue text of the Training step (#3497)');
   assert.equal(bare.querySelector('.ov-name').textContent, 'resnet18');   // no catalog name yet: the id
@@ -247,18 +250,16 @@ test('#861: the training card has the run, its state, model, best value and curv
   assert.equal(bare.querySelector('.ov-n'), null);
 });
 
-test('#861: the activity card lists the newest jobs with their kind, state and time', () => {
+test('#861: the activity card is the summary of the jobs by state (#3954)', () => {
   const jobs = [
     { id: 1, kind: 'analyze', status: 'done', created: '2026-12-01T10:00:00', finished: '2026-12-01T10:05:00' },
     { id: 2, kind: 'analyze', status: 'running', created: '2026-12-03T10:00:00', started: '2026-12-03T10:00:01' },
     { id: 3, kind: 'mystery', status: 'done', created: '2026-12-02T10:00:00' },
     { id: 4, kind: 'analyze', status: 'done', created: '2026-11-30T10:00:00' },
   ];
-  const rows = [...activityCard(jobs).querySelectorAll('.ov-rows li')];
-  assert.equal(rows.length, CARD_ROWS);
-  assert.deepEqual(rows.map((li) => li.querySelector('.ov-act-name').textContent), ['Analyze images', 'activity.type_other', 'Analyze images'], 'an unknown kind is never shown by its internal name (#1693)');
-  assert.equal(rows[0].querySelector('.status-badge').textContent, 'Running');
-  assert.ok(rows[0].querySelector('.ov-when').textContent);
+  const card = activityCard(jobs);
+  assert.equal(card.querySelector('.ov-rows'), null, '#3954: no list, the activity bar has it');
+  assert.deepEqual([...card.querySelectorAll('.ov-stat')].map((x) => x.textContent), ['Running1', 'Done3']);
 });
 
 test('#2159: a class with no object is not the rarest: it is counted as unused, with a link to Curation', () => {
