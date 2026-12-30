@@ -60,6 +60,28 @@ def kept(project_dir: Path, model: str, wanted: set[str]) -> dict[str, np.ndarra
     return rows
 
 
+def kept_ids(project_dir: Path, model: str) -> set[str]:
+    """The images the parts of a model hold a row for.
+
+    Args:
+        project_dir: Folder of the project.
+        model: Key of the model.
+
+    Returns:
+        Their ids; a damaged part is skipped.
+    """
+    ids: set[str] = set()
+    if not model:
+        return ids
+    for path in sorted(folder(project_dir, model).glob("part-*.npz")):
+        try:
+            with np.load(path) as data:
+                ids.update(str(x) for x in data["ids"])
+        except (OSError, ValueError, KeyError, zipfile.BadZipFile):
+            LOG.warning("Skipped the damaged embeddings part %s", path, exc_info=True)
+    return ids
+
+
 def keep_only(project_dir: Path, model: str | None = None) -> None:
     """Remove the parts of every model but one (all of them with ``model`` None).
 

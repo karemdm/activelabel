@@ -48,6 +48,7 @@ KIND = "similarity"
 PACKAGES = IMAGE_PACKAGES
 #: Fewest active images for a map (t-SNE needs 5; fewer images are easier to look at one by one).
 MIN_IMAGES = 5
+INTERRUPTED = "interrupted"  # error of a computation the queue lost (a stop of the app, see ``ToolJob``)
 PROGRESS_EVERY = 1.0  # seconds between writes of the progress to similarity.json
 
 
@@ -175,6 +176,7 @@ def start(
         read_started="",
         done=0,
         total=0,
+        asked={"model": model, "device": device, "grouping": chosen},  # what Retomar asks again (#3437)
     )
 
 
@@ -214,12 +216,45 @@ def state(
 
     Returns:
         The saved state (``{}`` without a map) with ``outdated`` (the images or the network changed since the
-        map was made).
+        map was made) and ``left``: the active images a stopped computation has still to embed when it goes
+        on (:func:`left`).
     """
     data = lifecycle(project_dir).state(runner)
     if not data:
         return {}
-    return {**data, "outdated": similarity.is_outdated(data, active_ids, model)}
+    outdated = similarity.is_outdated(data, active_ids, model)
+    return {**data, "outdated": outdated, "left": left(project_dir, data, active_ids)}
+
+
+def resumable(data: dict[str, Any]) -> bool:
+    """Whether a computation of the map can go on with what it kept: canceled, or cut by a stop of the app.
+
+    Args:
+        data: The state of the map (``asked``: the model, device and grouping it was asked with).
+
+    Returns:
+        True for such a computation.
+    """
+    status = data.get("status")
+    stopped = status == CANCELLED or (status == FAILED and data.get("error") == INTERRUPTED)
+    return stopped and isinstance(data.get("asked"), dict)
+
+
+def left(project_dir: Path, data: dict[str, Any], active_ids: set[str]) -> int:
+    """How many active images a stopped computation has still to embed (#3437).
+
+    Args:
+        project_dir: Folder of the project.
+        data: The state of the map.
+        active_ids: Ids of the active images now.
+
+    Returns:
+        The images left; 0 when it cannot go on or kept no embedding of them.
+    """
+    if not resumable(data):
+        return 0
+    kept = parts.kept_ids(project_dir, str(data["asked"].get("model") or "")) & active_ids
+    return len(active_ids - kept) if kept else 0
 
 
 #: Cancel a queued or running computation (the previous map, if any, stays).

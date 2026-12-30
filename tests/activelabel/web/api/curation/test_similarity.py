@@ -11,7 +11,7 @@ from sample_images import make_image
 from training_fakes import FAKE_EMBED, FakeEnv
 from training_fakes import wait_for as poll
 
-from activelabel.curation.similarity import clustering_job
+from activelabel.curation.similarity import clustering_job, embedding_models, parts
 from activelabel.curation.similarity import fiftyone as similarity_fiftyone
 from activelabel.curation.similarity import job as similarity_job
 from activelabel.fiftyone_bridge import datasets as bridge_datasets
@@ -534,3 +534,30 @@ def test_the_map_of_a_task_keeps_the_coordinates_and_counts_its_images(tmp_path)
     assert summary["size"] == 0 and test_client.get(f"{URL}/clusters/0").json()["size"] == 3
     missing = test_client.get(URL, params={"task": 99})
     assert missing.status_code == 404 and missing.json()["code"] == "task_not_found"
+
+
+def test_a_map_cut_short_goes_on_with_resume_and_after_a_restart(client, monkeypatch):
+    """#3437: Retomar asks the stopped map again with its model, device and grouping; so does a restart."""
+    test_client, tmp_path = client
+    fake_devices(monkeypatch)
+    add_images(test_client, tmp_path)
+    state = test_client.app.state.activelabel
+    resume = URL + "/resume"
+    assert test_client.post(resume).json()["code"] == "similarity_not_resumable"
+    test_client.post(URL, json={"device": "slow", "grouping": {"method": "kmeans", "groups": 2}})
+    project_dir = state.store.dir(1)
+    wait_for(lambda: list(parts.folder(project_dir, embedding_models.DEFAULT).glob("part-*.npz")))
+    cancel_by_job(test_client, URL)
+    stopped = wait_for(finished(test_client))
+    assert (stopped["status"], stopped["left"]) == ("cancelled", 5)
+    store = similarity.SimilarityStore(project_dir)
+    store.update(asked={**stopped["asked"], "device": "cpu"})  # the fake worker is quick on this device
+    assert test_client.post(resume).json()["status"] == "queued"
+    done = wait_for(finished(test_client))
+    assert done["status"] == "done" and done["grouping"]["method"] == "kmeans", done
+    assert test_client.post(resume).status_code == 409  # done: nothing to go on with
+    store.update(status="running", job="gone")
+    similarity_api.restore_similarity(state, {"project_id": 1})  # nothing kept: it is asked again anyway
+    assert wait_for(finished(test_client))["status"] == "done"
+    similarity_api.restore_similarity(state, {"project_id": 1})  # done: only logged
+    similarity_api.restore_similarity(state, {"project_id": 9})

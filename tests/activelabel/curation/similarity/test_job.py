@@ -137,6 +137,8 @@ def test_a_map_cut_short_goes_on_with_the_images_it_had_not_embedded(setup):
     wait_for(lambda: len(parts.kept(project_dir, embedding_models.DEFAULT, set(_ids(state)))) == 1)
     similarity_job.cancel(runner, 1, project_dir)
     assert wait_for(finished(state))["status"] == "cancelled"
+    stopped = similarity_job.state(runner, project_dir, set(_ids(state)))
+    assert stopped["left"] == 8 and stopped["asked"]["device"] == "slow"  # Retomar asks the same again
     similarity_job.start(runner, state.project(1), project_dir)
     done = wait_for(lambda: (s := finished(state)()) and s["status"] != "cancelled" and s)
     assert done["status"] == "done", done.get("error")
@@ -550,3 +552,23 @@ def test_the_new_map_is_saved_before_fiftyone_gets_it(setup, monkeypatch):
     assert (during["status"], during["phase"]) == ("running", "fiftyone")
     assert len(during["points"]["ids"]) == 9 and during["groups"]
     assert during["backbone"] == embedding_models.DEFAULT
+
+
+def test_only_a_stopped_computation_asked_with_its_settings_can_go_on(setup):
+    client, state, runner, _ = setup
+    project_dir = state.store.dir(1)
+    asked = {"model": embedding_models.DEFAULT, "device": "cpu", "grouping": {}}
+    ids = set(_ids(state))
+    folder = parts.folder(project_dir, embedding_models.DEFAULT)
+    folder.mkdir(parents=True)
+    np.savez(folder / "part-a.npz", ids=np.array(sorted(ids)[:3]), vectors=np.eye(3, 8, dtype=np.float32))
+    for data, left in (
+        ({"status": "cancelled", "asked": asked}, 6),
+        ({"status": "failed", "error": "interrupted", "asked": asked}, 6),
+        ({"status": "failed", "error": "boom", "asked": asked}, 0),
+        ({"status": "cancelled"}, 0),  # saved before Retomar existed: nothing says what to ask again
+        ({"status": "done", "asked": asked}, 0),
+    ):
+        assert similarity_job.left(project_dir, data, ids) == left, data
+    other = {"status": "cancelled", "asked": {**asked, "model": "x"}}
+    assert similarity_job.left(project_dir, other, ids) == 0

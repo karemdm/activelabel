@@ -11,6 +11,8 @@
 .sim-note { display: flex; gap: var(--space-2); align-items: flex-start; color: var(--warning-text); }
 .sim-note[data-act="ts-unavailable"] { flex-wrap: wrap; align-items: center; }   /* the button keeps one line and drops below the text when the row is short (#2955) */
 .sim-note[data-act="ts-unavailable"] > .ts-why { flex: 1 1 16rem; min-width: 0; }
+.sim-resume-note { flex-wrap: wrap; align-items: center; }   /* a map cut short: Resume drops below the text on a short row (#3437) */
+.sim-resume-note > .ts-why { flex: 1 1 16rem; min-width: 0; }
 .sim-note[data-act="ts-unavailable"] > .btn { flex: none; white-space: nowrap; }
 #sim-fo-failed { flex-wrap: wrap; align-items: center; }   /* the map that did not reach FiftyOne: its button beside the text, below it on a short row (#3453) */
 #sim-fo-failed > .sim-fo-text { flex: 1 1 20rem; min-width: 0; }

@@ -753,3 +753,42 @@ test('#3399: drawing is allowed on the new map while it is published to FiftyOne
   assert.equal(canDraw({ status: 'running', phase: 'fiftyone' }, { status: 'running' }), false, 'not while regrouping');
   assert.equal(canDraw({ status: 'done', provisional: true }), false);
 });
+
+test('#3437: a computation cut short that kept embeddings offers Resume with the images left, first', async () => {
+  setMessages({
+    'sim.resume_one': 'Resume ({n} image left)', 'sim.resume_other': 'Resume ({n} images left)', 'sim.resume_reason': 'Goes on',
+    'sim.cancelled_kept': 'Canceled; kept', 'sim.interrupted_kept': 'Stopped with the app; kept', 'sim.compute': 'Compute map',
+    'sim.empty_title': 'No map', 'sim.empty': 'Compute one', 'sim.empty_note': 'Stays here',
+  }, 'en');
+  const block = similarityBlock({ projectId: 3 });
+  await withApi({ status: 'failed', error: 'interrupted', left: 4 }, () => block.load());
+  assert.match(block.node.textContent, /Stopped with the app; kept/);
+  assert.equal(block.node.querySelector('[role="alert"]'), null);   // not a failure: it goes on
+  const resume = button(block.node, 'Resume (4 images left)');
+  assert.equal(resume.className, 'btn primary');
+  assert.equal(button(block.node, 'Compute map').className, 'btn');
+  const posted = (list) => list.some(([method, url]) => method === 'POST' && url === '/api/projects/3/curation/similarity/resume');
+  await withApi({ status: 'queued', job: 'j' }, async (asked) => { resume.click(); await until(() => posted(asked)); await settle(); });
+  assert.equal(button(block.node, 'Resume (4 images left)'), undefined);
+  const cancelled = similarityBlock({ projectId: 3 });
+  await withApi({ status: 'cancelled', left: 1 }, () => cancelled.load());
+  assert.match(cancelled.node.textContent, /Canceled; kept/);
+  assert.ok(button(cancelled.node, 'Resume (1 image left)'));
+  const none = similarityBlock({ projectId: 3 });
+  await withApi({ status: 'cancelled', left: 0 }, () => none.load());
+  assert.equal(none.node.querySelector('#sim-resume'), null);
+});
+
+test('#3437: a recomputation cut short keeps the map and offers Resume beside it', async () => {
+  setMessages({ 'sim.resume_other': 'Resume ({n} images left)', 'sim.cancelled_kept': 'Canceled; kept' }, 'en');
+  const state = {
+    status: 'cancelled', left: 2, method: 'tsne', groups: [{ group: 0, size: 2, typical: 'a' }],
+    points: { ids: ['a', 'b'], xy: [[0, 0], [0.1, 0.1]], group: [0, 0] },
+  };
+  const block = similarityBlock({ projectId: 3, ctx: { openWhenDone: new Map() } });
+  await withApi(state, () => block.load());
+  const note = block.node.querySelector('#sim-resume-note');
+  assert.match(note.textContent, /Canceled; kept/);
+  assert.equal(note.querySelector('button').textContent, 'Resume (2 images left)');
+  assert.equal(note.querySelector('button').className, 'btn');
+});
