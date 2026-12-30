@@ -23,6 +23,7 @@ from activelabel.datasets.splitter import SplitStopped, plan_split
 from activelabel.datasets.store import DatasetNotFound, DatasetStore
 from activelabel.exporting.version import check_export, drop_old_exports, export_version, exports_dir
 from activelabel.jobs.jobs import Progress
+from activelabel.web.api.data.dataset_changes import router as changes_router
 from activelabel.web.core.api_common import QUERY_ONLY_KNOWN, Body
 from activelabel.web.core.dataset_usage import models_using, prune_kept_versions, runs_using
 from activelabel.web.core.errors import ApiError, bad_request
@@ -32,6 +33,7 @@ from activelabel.workspace.tasks_store import TaskStore
 
 MAX_PAGE = 200  # the most versions one call returns
 router = APIRouter(prefix="/api")
+router.include_router(changes_router)
 STATE = Depends(get_state)
 EXPORT_KIND = "dataset_export"
 #: How often a preview under way checks that the screen still waits for it (#1951).

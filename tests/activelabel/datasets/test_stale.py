@@ -101,3 +101,24 @@ def test_the_list_without_counts_does_not_check_the_leaks_again(tmp_path, counte
     assert rechecked == []
     store.versions()
     assert rechecked == [1]
+
+
+def test_the_images_behind_the_counts_are_listed_with_their_kind(tmp_path):
+    spec = {**balanced(10), "x0": None}
+    pdir, project = build(tmp_path, spec, tasks=None)
+    store = DatasetStore(pdir)
+    store.create(plan(pdir, project))
+    annotations = load_annotations(pdir)
+    annotations.images["i000"] = [Label("rare", bbox=[0, 0, 1, 1])]
+    annotations.images["x0"] = [Label("a", bbox=[0, 0, 1, 1])]  # not in the version: annotated since
+    save_annotations(pdir, annotations)
+    Manifest(pdir).set_status(["i001"], "excluded")
+    found = stale.stale_images(pdir, store._file(1))
+    assert found == {"i000": "changed_images", "i001": "excluded", "x0": "outside"}
+    counts = store.get(1)["stale"]
+    assert {k: v for k, v in counts.items() if v} == {"changed_images": 1, "excluded": 1, "outside": 1}
+
+
+def test_a_version_file_gone_lists_nothing(tmp_path):
+    pdir, _ = build(tmp_path, balanced(4), tasks=None)
+    assert stale.stale_images(pdir, pdir / "datasets" / "v9.json") is None

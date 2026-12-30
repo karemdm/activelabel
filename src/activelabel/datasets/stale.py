@@ -209,10 +209,28 @@ def _count(frozen: Frozen, state: _Current, labels: dict[str, list[Label]]) -> d
         The counts.
     """
     counts = dict(FRESH)
+    for kind in _changes(frozen, state, labels).values():
+        counts[kind] += 1
+    return counts
+
+
+def _changes(frozen: Frozen, state: _Current, labels: dict[str, list[Label]]) -> dict[str, str]:
+    """Each image that differs from what a version froze, with how it differs.
+
+    Args:
+        frozen: what the version froze.
+        state: the project now.
+        labels: image id -> labels now.
+
+    Returns:
+        Image id -> one key of :data:`FRESH` (``changed_images``, ``added``, ``removed``, ``excluded``,
+        ``restored`` or ``outside``).
+    """
     status = state.status
+    found: dict[str, str] = {}
     gone_or_out = {i for i in frozen.ids if status.get(i) != ACTIVE}
-    counts["excluded"] = sum(1 for i in gone_or_out if i in status)
-    counts["restored"] = sum(1 for i in frozen.excluded_at_creation if status.get(i) == ACTIVE)
+    found.update((i, "excluded") for i in gone_or_out if i in status)
+    found.update((i, "restored") for i in frozen.excluded_at_creation if status.get(i) == ACTIVE)
     ids = set(frozen.ids) - gone_or_out
     task = Task(frozen.type)
     points = _expected_points(frozen, labels, ids)
@@ -223,14 +241,13 @@ def _count(frozen: Frozen, state: _Current, labels: dict[str, list[Label]]) -> d
             good = usable_items(task, _people(labels, image_id), points)
             after = hashes[image_id] = label_hash([lb.as_dict() for lb in good])
         before = frozen.hashes.get(image_id, b"")
-        if before == after:
-            continue
-        counts["added" if not before else "removed" if not after else "changed_images"] += 1
-    counts["outside"] = _outside(frozen, state, labels)
-    return counts
+        if before != after:
+            found[image_id] = "added" if not before else "removed" if not after else "changed_images"
+    found.update((i, "outside") for i in _outside(frozen, state, labels))
+    return found
 
 
-def _outside(frozen: Frozen, state: _Current, labels: dict[str, list[Label]]) -> int:
+def _outside(frozen: Frozen, state: _Current, labels: dict[str, list[Label]]) -> list[str]:
     """The active images with usable labels now that the version does not have (#2944).
 
     These are images imported after the version, or left out of it for having no labels and annotated since.
@@ -242,20 +259,37 @@ def _outside(frozen: Frozen, state: _Current, labels: dict[str, list[Label]]) ->
         labels: image id -> labels now.
 
     Returns:
-        How many such images there are.
+        Their ids.
     """
     task = Task(frozen.type)
     points = _expected_points(frozen, labels, {i for i in frozen.ids if state.status.get(i) == ACTIVE})
     skipped = frozen.ids.union(frozen.excluded_at_creation)
-    return sum(
-        1
+    return [
+        image_id
         for image_id in labels
         if state.status.get(image_id) == ACTIVE
         and image_id not in skipped
         and image_id not in state.drawing  # not complete yet: the split leaves it out (#3671)
         and not has_pending(labels[image_id])  # a suggestion waiting for review is not ground truth yet
         and usable_items(task, _people(labels, image_id), points)
-    )
+    ]
+
+
+def stale_images(project_dir: Path, path: Path) -> dict[str, str] | None:
+    """Which images make a version stale and how each differs: the images behind its ``stale`` counts (#4134).
+
+    Args:
+        project_dir: the project's folder.
+        path: the version file.
+
+    Returns:
+        Image id -> one key of :data:`FRESH` (see :func:`versions_stale`), or None when the file is gone.
+    """
+    frozen = cached_read(path, _frozen_in)
+    if frozen is None:
+        return None
+    state, labels = _current(project_dir)
+    return _changes(frozen, state, labels)
 
 
 def versions_stale(project_dir: Path, files: dict[int, Path]) -> dict[int, dict[str, int]]:
