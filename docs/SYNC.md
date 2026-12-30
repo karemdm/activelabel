@@ -38,7 +38,7 @@ than the one the tool computes).
 
 A link is created:
 - when a project is **imported** (the remote project/task it came from; every image mapped);
-- when the person chooses *Synchronise* (*Sincronizar*) for an existing remote project with the same name
+- when the person chooses *Compare with CVAT* (*Comparar com o CVAT*) for an existing remote project with the same name
   (images matched by file name; unmatched ones are reported).
 
 **After an import from CVAT.** A CVAT project, or a task that belongs to one, is imported through the
@@ -73,7 +73,7 @@ named in `missing` (`projects` or `tasks`), the rest is shown; when neither list
 
 ## A linked project that was deleted in CVAT
 
-When the person compares (*Synchronise*) with a linked project that was deleted in CVAT, nothing is
+When the person compares (*Compare with CVAT*) with a linked project that was deleted in CVAT, nothing is
 changed: the comparison fails with the code `remote_gone` and the *CVAT* tab of *Annotations* says, in the
 interface language, that the project no longer exists, with an *Unlink* (*Desvincular*) button; after
 unlinking, a new comparison creates a new project in CVAT. While the last comparison found the project

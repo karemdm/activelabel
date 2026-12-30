@@ -14,7 +14,7 @@ the view, at or above a minimum confidence, and can discard the others of those 
 
 What the last deletion or acceptance changed is kept in the dataset's execution store, so *Desfazer*
 (shown only while there is something to undo) puts the labels back with their ids. Nothing reaches the
-project before *Revisar e aplicar* (or *Enviar ao ActiveLabel*) in ActiveLabel.
+project before *Trazer as edições* (or *Enviar ao ActiveLabel*) in ActiveLabel.
 
 FiftyOne loads this folder on its own, outside the ``activelabel`` package, so it imports nothing from it;
 its modules import each other relatively: ``texts`` (the texts in both languages), ``labels`` (what the

@@ -216,12 +216,12 @@ FiftyOne, abre o App para editar; quando o projeto ainda não pode ser aberto no
   para editar só com o mouse: clique numa caixa para selecioná-la, arraste-a para mover, arraste um canto ou um
   ponto do polígono para ajustar, troque a classe em *label* à direita, apague com a tecla *Delete* (vários de uma vez com a lixeira no alto da janela, *Apagar rótulos*, que se
   desfaz com a lixeira com seta ao lado) e desfaça
-  com as setas ao lado de *Create* (ou Ctrl+Z); depois *Revisar e aplicar* lê as alterações e mostra as diferenças, e você usa *Aplicar alterações* (ou
+  com as setas ao lado de *Create* (ou Ctrl+Z); depois *Trazer as edições* lê as alterações e mostra as diferenças, e você usa *Aplicar alterações* (ou
   *Descartar estas alterações*). O esquema de rótulos que o App exige para editar é gravado pelo
   ActiveLabel; só as imagens editadas no FiftyOne trazem a versão de lá. Geometrias inválidas que voltam
   do FiftyOne são listadas como problema, nunca gravadas em silêncio.
   Enquanto o App tem edições que ainda não voltaram, a aba *FiftyOne* e o cabeçalho do projeto mostram
-  *N imagens editadas no FiftyOne, ainda não no projeto*, com *Revisar e enviar*, que leva à sessão onde elas estão
+  *N imagens editadas no FiftyOne, ainda não no projeto*, com *Ver a sessão*, que leva à sessão onde elas estão
   (cada sessão mostra a sua contagem; uma sessão já aplicada e editada de novo ganha *Trazer as edições*). A contagem
   é atualizada quando a página abre e sempre que você volta para a janela, sem ler todas as imagens: só quando algo
   foi salvo no FiftyOne desde a última vez.

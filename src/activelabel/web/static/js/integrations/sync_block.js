@@ -119,7 +119,7 @@ function linkCard(block, link) {
     : el('span', null, link.remote_name || toolName(tool));
   const run = link.supported === false ? null : setUnavailable(el('button', { type: 'button', class: 'btn primary', onclick: whenOn(once(async () => {
     try { await block.sync.startSync(tool); } catch (err) { toastError(err); }
-  })) }, t('sync.run')), planning, t('sync.compare_busy_any'));
+  })) }, t('sync.compare', { tool: toolName(tool) })), planning, t('sync.compare_busy_any'));
   const removed = link.supported === false;
   const unlink = el('button', { type: 'button', class: 'btn danger-outline', onclick: once(() => unlinkFrom(block, tool, { removed })) }, t('sync.unlink'));
   return el('li', { class: 'link-card card', 'data-tool': tool },
