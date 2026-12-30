@@ -243,8 +243,10 @@ class Gate:
     def __init__(self, log: list[str], name: str) -> None:
         self.log, self.name = log, name
         self.started, self.release = threading.Event(), threading.Event()
+        self.thread: threading.Thread | None = None
 
     def __call__(self, progress):
+        self.thread = threading.current_thread()
         self.log.append(self.name)
         self.started.set()
         self.release.wait(5)
@@ -270,8 +272,8 @@ def test_managers_that_share_a_scheduler_wait_in_the_same_lane():
     job_a = first.submit(1, "x", a, device=CPU)
     job_b = second.submit(2, "y", b, device=CPU)
     assert a.started.wait(2)
-    time.sleep(0.1)
-    assert log == ["a"] and job_b.status == QUEUED and shared.position(job_b.id) == 1
+    assert job_b.status == QUEUED and shared.position(job_b.id) == 1  # the lane is taken until a ends
+    assert log == ["a"]
     a.release.set()
     assert b.started.wait(2)
     b.release.set()
@@ -340,7 +342,8 @@ def test_shutdown_keeps_what_was_queued_in_queue_json(tmp_path):
     jobs.shutdown()
     blocker.release.set()
     wait(running)
-    time.sleep(0.1)
+    blocker.thread.join(5)  # its end, and what the queue saves after it, are done
+    assert not blocker.thread.is_alive()
     after = json.loads(path.read_text(encoding="utf-8"))
     assert after == before
     assert [(e["id"], e["status"]) for e in after["jobs"]] == [

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -11,8 +12,9 @@ import pytest
 from api_client import make_client, upload
 from raisers import Raises
 from sample_images import make_image
+from training_fakes import wait_for
 
-from activelabel.annotate import registry
+from activelabel.annotate import registry, session_flow
 from activelabel.annotations.links import label_hash
 from activelabel.core import optional
 from activelabel.fiftyone_bridge import sessions
@@ -436,13 +438,23 @@ def test_apply_refused_when_local_labels_changed_since_pull(env):
     assert env.client.post(f"{base}/apply").status_code == 200
 
 
-def test_apply_and_discard_of_the_same_session_cannot_both_succeed(env):
+def _counted_lock(asked: list[Path], project_dir: Path):
+    """``annotations_lock`` that notes each request for it."""
+    asked.append(project_dir)
+    return annotations_lock(project_dir)
+
+
+def test_apply_and_discard_of_the_same_session_cannot_both_succeed(env, monkeypatch):
     """Both wait for the annotations lock; the one that gets it first wins and the other is refused (409)."""
     base = _pulled_session(env)
+    asked: list[Path] = []
+    monkeypatch.setattr(session_flow, "annotations_lock", partial(_counted_lock, asked))
     with ThreadPoolExecutor(max_workers=2) as pool, annotations_lock(env.state.store.dir(env.pid)):
         apply = pool.submit(env.client.post, f"{base}/apply")
         discard = pool.submit(env.client.post, f"{base}/discard")
-        time.sleep(0.5)  # both requests are past their first checks and wait for the lock
+        wait_for(
+            lambda: len(asked) == 2, timeout=10
+        )  # both are past their first checks and wait for the lock
     codes = sorted([apply.result().status_code, discard.result().status_code])
     assert codes == [200, 409]
     final = env.client.get(f"/api/projects/{env.pid}/annotate").json()["sessions"][0]["status"]
