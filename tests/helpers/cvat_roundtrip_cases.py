@@ -68,6 +68,7 @@ def make_env(
     labels: dict[int, list[Label]] | None = None,
     job_size: int | None = None,
     names: list[str] | None = None,
+    schema: dict[str, Any] | None = None,
 ) -> Env:
     """A project with ``count`` 200 x 100 images in one local task, its ground truth and a fake CVAT.
 
@@ -79,6 +80,7 @@ def make_env(
         labels: ground truth ``{image index: [Label]}``.
         job_size: images per job of the local task.
         names: image file names (``img0.png`` ...).
+        schema: keypoint fields of the project (``keypoint_names``, ``keypoint_skeleton``), or None.
 
     Returns:
         The environment (not linked to CVAT yet).
@@ -86,7 +88,7 @@ def make_env(
     server = FakeCvatServer().install(monkeypatch)
     store = ProjectStore(tmp_path / "projects")
     classes = ["cat", "dog"]
-    project = store.create("Pets", "", task.value, classes)
+    project = store.create("Pets", "", task.value, classes, **(schema or {}))
     folder = tmp_path / "src"
     names = names or [f"img{i}.png" for i in range(count)]
     for i, name in enumerate(names):

@@ -5,7 +5,8 @@ every call of :class:`activelabel.sync.cvat.remote.CvatRemote` is answered from 
 process). It follows the formats of CVAT's REST API:
 
 * projects with labels ``{id, name, type, attributes, sublabels, parent_id}`` (types ``any``,
-  ``rectangle``, ``polygon``, ``points``, ``skeleton``, ``tag`` ...);
+  ``rectangle``, ``polygon``, ``points``, ``skeleton``, ``tag`` ...; a skeleton keeps its ``svg`` with the
+  sublabel ids, as CVAT does) and ``DELETE /api/labels/{id}``;
 * tasks (``project_id``, ``segment_size``, ``size``, ``jobs``), their data meta (``frames``,
   ``start_frame``, ``stop_frame``, ``frame_filter``, ``deleted_frames``) and jobs whose ``start_frame`` /
   ``stop_frame`` are TASK frame numbers;
@@ -41,12 +42,16 @@ import requests
 from cvat_fake_validator import (
     ANNOTATION_KEYS,
     HOST,
+    LABEL_FIELDS,
     LABEL_TYPES,
+    SUBLABEL_FIELDS,
     BadRequest,
     Request,
     Response,
     Validator,
     check_spec,
+    drop_label,
+    stored_svg,
     unknown_fields,
 )
 from PIL import Image
@@ -175,6 +180,7 @@ class FakeCvatServer:
             (("GET", r"/api/projects/(\d+)"), self._get_project),
             (("PATCH", r"/api/projects/(\d+)"), self._patch_project),
             (("GET", r"/api/labels"), self._list_labels),
+            (("DELETE", r"/api/labels/(\d+)"), lambda p, kw, lid: drop_label(self.labels, int(lid))),
             (("GET", r"/api/tasks"), self._list_tasks),
             (("POST", r"/api/tasks"), self._post_task),
             (("GET", r"/api/tasks/(\d+)"), self._get_task),
@@ -225,8 +231,7 @@ class FakeCvatServer:
         return copy.deepcopy(self.projects[pid])
 
     def _add_label(self, pid: int, spec: dict[str, Any], parent: int | None = None) -> dict[str, Any]:
-        allowed = {"id", "name", "color", "type", "attributes", "sublabels", "svg", "has_parent"}
-        unknown_fields(spec, allowed, "label")
+        unknown_fields(spec, SUBLABEL_FIELDS if parent else LABEL_FIELDS, "sublabel" if parent else "label")
         if not isinstance(spec.get("name"), str) or not spec["name"]:
             raise BadRequest("label: name is required")
         kind = spec.get("type", "any")
@@ -260,6 +265,8 @@ class FakeCvatServer:
             label["sublabels"].append(self._add_label(pid, sub, lid))
         if kind == "skeleton" and not spec.get("sublabels"):
             raise BadRequest("label: a skeleton needs sublabels")
+        if kind == "skeleton":  # GET /api/labels shows the drawing of a skeleton only
+            label["svg"] = stored_svg(spec.get("svg"), label["sublabels"])
         return label
 
     def label_id(self, project_id: int, name: str, parent: str | None = None) -> int:

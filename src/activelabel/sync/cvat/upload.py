@@ -52,7 +52,7 @@ class CvatUpload(CvatBase):
         """
         api = self._api(settings)
         classes = [lb.label for _, _, labels in images for lb in labels]
-        ids = self._ensure(api, remote_id, classes)
+        ids = self._ensure(api, remote_id, classes, project)
         attrs = self._attribute_map(api, remote_id, ids, project.attribute_specs(), classes)
         keys: dict[str, str] = {}
         for n, start in enumerate(range(0, len(images), BATCH), 1):
@@ -92,7 +92,7 @@ class CvatUpload(CvatBase):
         """
         api = self._api(settings)
         classes = [lb.label for _, _, labels in images for lb in labels]
-        ids = self._ensure(api, remote_id, classes)
+        ids = self._ensure(api, remote_id, classes, project)
         attrs = self._attribute_map(api, remote_id, ids, project.attribute_specs(), classes)
         tid, keys = self._create_task(api, remote_id, name, job_size, images, ids, video, attrs)
         return self._task(api, api.get(f"/api/tasks/{tid}")), keys

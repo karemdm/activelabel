@@ -161,7 +161,10 @@ Classes: classes found remotely but missing locally are added to the project; lo
 missing in the remote project are added to it (CVAT labels) before anything is written there; the plan
 lists them in `classes_new` and the review shows them in the side sent to CVAT. When the apply fails before
 the first task is created, the labels it created are deleted again (`DELETE /api/labels/{id}`), so CVAT
-stays as it was. Class names are compared ignoring case,
+stays as it was (the parts of a skeleton label go with it). A class is created as a label of type `any`,
+except in a keypoints project whose points are named: there each class is a `skeleton` label with one
+`points` sublabel per point name, in the order of the points, and the skeleton lines of the project in
+its drawing (`svg`); a label CVAT already has keeps its type. Class names are compared ignoring case,
 like the project's classes: a CVAT label `Cat` is the class `cat` (no second label is created, and a
 shape of `Cat` stays on that label when its frame is pushed). A class **renamed in CVAT** keeps its
 label id there: the link remembers the ids (`classes`), so the plan lists it in `renamed_classes` and
@@ -238,8 +241,8 @@ one track id per job.
 | rectangle | box (detection) |
 | rectangle with `rotation` | the axis-aligned box that **encloses** the turned rectangle (detection trains on axis-aligned boxes). The rectangle stays turned in CVAT: a push of its frame leaves it alone while its enclosing box is unchanged; moving the box moves the rectangle and keeps its turn; resizing it replaces the rectangle by the new box, without a turn. In tracks the turn is interpolated between keyframes, the short way round |
 | polygon | polygon and its box (segmentation). Polygons of one class that share a CVAT `group` are **one object with several parts** (rings); its box encloses all of them. An object with several parts is written back as one polygon per part, all in one CVAT group. A group that already exists in CVAT is kept (also one made by hand, with other shapes in it): a part added here joins it, and a part moved, deleted or added in CVAT changes the object here without breaking the group. Polygons of one class that a person groups in CVAT for another reason are therefore also one object here. Parts that an older version sent as loose polygons are recognised as the same object (all the rings of the object, same class) and the next sync groups them in CVAT; the plan counts that image as a push. A loose part that was also moved or reshaped in CVAT before it was grouped still counts as that ring while its box overlaps the ring's box by more than half (IoU above 0.5) and at least one other part is unchanged: the sync takes the object with the moved part, and the sync after it groups the parts. A part moved further than that is an object of its own |
-| points | one pose object (keypoints). A point at the top-left corner is *not labeled* (0). CVAT has one `occluded` flag per shape: a pose whose labeled points are all *labeled but not visible* (1) is an occluded shape; a pose that mixes 1 and 2 keeps each point's visibility in the text attribute `visibility` of its CVAT label (`"2,1,0"`; added to that label the first time a pose needs it). CVAT has no box for a pose: a pose whose points did not change keeps the box the project has (from COCO, for example), so the box alone is never a change; when the points change the box becomes the box of the points |
-| skeleton | one pose object (keypoints projects): one point per sublabel of the skeleton label, in the order of the sublabels; a missing or `outside` part is *not labeled* (0), an `occluded` one is 1. The class is the skeleton label. A pose of a skeleton class is written back as a skeleton (each part keeps its id) |
+| points | one pose object (keypoints), as poses of a class whose CVAT label is not a skeleton are written (labels made before skeletons were created, or a project whose points have no names). A point at the top-left corner is *not labeled* (0). CVAT has one `occluded` flag per shape: a pose whose labeled points are all *labeled but not visible* (1) is an occluded shape; a pose that mixes 1 and 2 keeps each point's visibility in the text attribute `visibility` of its CVAT label (`"2,1,0"`; added to that label the first time a pose needs it). CVAT has no box for a pose: a pose whose points did not change keeps the box the project has (from COCO, for example), so the box alone is never a change; when the points change the box becomes the box of the points |
+| skeleton | one pose object (keypoints projects): one point per sublabel of the skeleton label, in the order of the sublabels; a missing or `outside` part is *not labeled* (0), an `occluded` one is 1. The class is the skeleton label. A pose of a skeleton class is written as a skeleton (an edited one keeps the id of each part); a point that is not placed is an `outside` part, hidden in CVAT |
 | tag | image class (classification) |
 
 Shapes of other types (ellipse, mask, polyline, cuboid), skeletons outside a keypoints project and tracks
@@ -322,7 +325,7 @@ class RemoteProject(Protocol):          # activelabel/sync/remote.py
     def frame(self, settings, task_id: str, frame: int) -> bytes
     def video_source(self, settings, task_id: str, dest_dir: Path) -> tuple[Path, dict] | None
     def classes(self, settings, remote_id: str) -> dict[str, str]      # {class id: name}
-    def ensure_classes(self, settings, remote_id: str, classes: list[str]) -> dict[str, str]  # {name: id} added
+    def ensure_classes(self, settings, remote_id: str, classes: list[str], project=None) -> dict[str, str]  # {name: id} added
     def drop_classes(self, settings, remote_id: str, created: dict[str, str]) -> None  # undo ensure_classes
 ```
 `RemoteItem = {key, file_name, width, height, labels: list[Label], not_converted: {kind: n}}` (labels

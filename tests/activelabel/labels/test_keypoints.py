@@ -162,3 +162,19 @@ def test_sigmas_follow_the_schema_then_coco_then_the_default():
     assert kp.sigmas_for({"names": ["a", "b"], "sigmas": [0.1, 0.02]}, 2) == [0.1, 0.02]
     for wrong in ([0.1], [0.1, 0], [0.1, "x"], [0.1, True], "0.1"):
         assert kp.sigmas_for({"names": ["a", "b"], "sigmas": wrong}, 2) == [kp.DEFAULT_SIGMA] * 2
+
+
+def test_the_skeleton_drawing_sent_to_cvat_reads_back_with_names_or_with_sublabel_ids():
+    svg = kp.cvat_skeleton_svg(["nose", 'a "b"', "c"], [[0, 1], [0, 2], [1, 9]])
+    rows = [
+        {"id": 1, "name": "body", "type": "skeleton", "svg": svg},
+        {"id": 2, "name": "nose", "parent_id": 1},
+        {"id": 3, "name": 'a "b"', "parent_id": 1},
+        {"id": 4, "name": "c", "parent_id": 1},
+    ]
+    assert svg.count("<circle") == 3 and svg.count("<line") == 2  # a line to a point it lacks is left out
+    assert kp.cvat_schema(rows) == (["nose", 'a "b"', "c"], [[0, 1], [0, 2]])
+    stored = svg.replace('data-label-name="nose"', 'data-label-id="2"').replace(
+        'data-label-name="c"', 'data-label-id="4"'
+    )
+    assert kp.cvat_schema([{**rows[0], "svg": stored}, *rows[1:]])[1] == [[0, 1], [0, 2]]  # as CVAT keeps it

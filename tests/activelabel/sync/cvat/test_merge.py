@@ -171,3 +171,13 @@ def test_the_visibility_attribute_is_never_a_project_value() -> None:
     assert [a for a in edited["attributes"] if a["spec_id"] == 33] == [{"spec_id": 33, "value": "2,1"}]
     other_visibility = [{"spec_id": 33, "value": "2,2"}, {"spec_id": 31, "value": "red"}]
     assert not attrs.differs(3, old["attributes"], 3, other_visibility)  # the visibility is not compared here
+
+
+def test_a_class_of_a_named_pose_is_a_skeleton_of_its_points():
+    pose = {"names": ["head", "tail"], "skeleton": [[0, 1]]}
+    made = merge.label_payload("cat", None, pose)
+    assert made["type"] == "skeleton" and [s["name"] for s in made["sublabels"]] == ["head", "tail"]
+    assert {s["type"] for s in made["sublabels"]} == {"points"} and 'data-node-from="1"' in made["svg"]
+    assert (
+        merge.label_payload("cat", None, {"names": []})["type"] == "any" == merge.label_payload("cat")["type"]
+    )

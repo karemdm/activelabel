@@ -8,6 +8,7 @@ from typing import Any
 from activelabel.annotations import links
 from activelabel.exporting.masks import cvat_mask_fits
 from activelabel.labels.attributes import AttributeSpec, for_class
+from activelabel.labels.keypoints import cvat_skeleton_svg
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
 from activelabel.sync.contract import ToolError
@@ -514,15 +515,32 @@ def split_key(key: str) -> tuple[int, int]:
     return int(task), int(frame)
 
 
-def label_payload(name: str, specs: list[AttributeSpec] | None = None) -> dict[str, Any]:
-    """A CVAT label of type ``any`` with the attributes of the project that apply to its class.
+def label_payload(
+    name: str, specs: list[AttributeSpec] | None = None, pose: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    """A CVAT label with the attributes of the project that apply to its class.
+
+    A class of a keypoints project whose points are named is a ``skeleton`` label (#4002): one ``points``
+    sublabel per point name, in order, and the lines of the project skeleton in its drawing
+    (:func:`cvat_skeleton_svg`); any other class is a label of type ``any``.
 
     Args:
         name: The class name.
         specs: The attributes of the project (None for none).
+        pose: The keypoint schema of the project (``names``, ``skeleton``, see
+            :meth:`Project.keypoint_schema`), or None for a project that is not of keypoints.
 
     Returns:
         The label as CVAT takes it when creating or patching a project.
     """
     mine = [attribute_spec(s) for s in for_class(specs or [], name)]
-    return {"name": name, "type": "any", "attributes": mine}
+    names = list((pose or {}).get("names") or [])
+    if not names:
+        return {"name": name, "type": "any", "attributes": mine}
+    return {
+        "name": name,
+        "type": "skeleton",
+        "attributes": mine,
+        "sublabels": [{"name": n, "type": "points", "attributes": []} for n in names],
+        "svg": cvat_skeleton_svg(names, list((pose or {}).get("skeleton") or [])),
+    }

@@ -263,7 +263,7 @@ class FakeRemote:
         self._check()
         return {str(n): name for n, name in enumerate(self.projects[remote_id]["classes"])}
 
-    def ensure_classes(self, settings, remote_id, classes):
+    def ensure_classes(self, settings, remote_id, classes, project=None):
         self._check()
         self.calls.append(("classes", list(classes)))
         have = self.projects[remote_id]["classes"]

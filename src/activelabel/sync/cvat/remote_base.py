@@ -6,6 +6,7 @@ from typing import Any
 
 from activelabel.labels.attributes import AttributeSpec, for_class
 from activelabel.labels.model import Label
+from activelabel.labels.tasks import Task
 from activelabel.sync.contract import ToolSettings
 from activelabel.sync.cvat.api import ALL, Api, meta_frames
 from activelabel.sync.cvat.attributes import (
@@ -16,8 +17,9 @@ from activelabel.sync.cvat.attributes import (
     visibility_specs,
 )
 from activelabel.sync.cvat.merge import label_payload
-from activelabel.sync.cvat.shapes import class_id
+from activelabel.sync.cvat.shapes import class_id, skeleton_parts
 from activelabel.sync.remote import RemoteInfo, RemoteJob, RemoteTask
+from activelabel.workspace.projects import Project
 
 
 class CvatBase:
@@ -69,8 +71,9 @@ class CvatBase:
     def _pose_specs(self, api: Api, rid: str, ids: dict[str, int], labels: list[Label]) -> dict[int, int]:
         """The :data:`VISIBILITY` attribute of each label, added first to the labels that need it.
 
-        A label needs it when one of ``labels`` of its class mixes visibilities 1 and 2 (the attribute is
-        added to that CVAT label with ``PATCH /api/projects/{id}``; the others are not touched).
+        A label needs it when one of ``labels`` of its class mixes visibilities 1 and 2 and it is not a
+        skeleton (the attribute is added to that CVAT label with ``PATCH /api/projects/{id}``; the others are
+        not touched).
 
         Args:
             api: The REST client.
@@ -87,7 +90,8 @@ class CvatBase:
         specs = visibility_specs(rows)
         names = {int(r["id"]): str(r.get("name", "")) for r in rows}
         wanted = {class_id(ids, lb.label) for lb in labels if has_mixed_visibility(lb)}
-        need = sorted({lid for lid in wanted if lid is not None} - set(specs))
+        skeletons = set(skeleton_parts(rows))  # a skeleton marks each part occluded or outside
+        need = sorted({lid for lid in wanted if lid is not None} - set(specs) - skeletons)
         if need:
             body = [
                 {"id": lid, "name": names.get(lid, ""), "attributes": [visibility_spec()]} for lid in need
@@ -154,13 +158,31 @@ class CvatBase:
                 out.setdefault(str(x["name"]), int(x["id"]))
         return out
 
-    def _ensure(self, api: Api, rid: str, names: list[str]) -> dict[str, int]:
+    @staticmethod
+    def _pose(project: Project | None) -> dict[str, Any] | None:
+        """The keypoint schema the labels of a project are created with (see :func:`label_payload`).
+
+        Args:
+            project: The ActiveLabel project, or None when not known.
+
+        Returns:
+            :meth:`Project.keypoint_schema` for a keypoints project, else None.
+        """
+        if project is None or project.task is not Task.KEYPOINTS:
+            return None
+        return project.keypoint_schema()
+
+    def _ensure(self, api: Api, rid: str, names: list[str], project: Project | None = None) -> dict[str, int]:
         """Make sure the project has a label for each name (a label that differs only in case counts).
+
+        In a keypoints project the missing labels are created as skeletons of its points (#4002); a label
+        CVAT already has keeps its type.
 
         Args:
             api: The REST client.
             rid: The CVAT project id.
             names: The class names that must exist.
+            project: The ActiveLabel project, or None to create labels of type ``any``.
 
         Returns:
             The CVAT label id of each label name of the project (not only of ``names``).
@@ -168,7 +190,9 @@ class CvatBase:
         ids = self._labels(api, rid)
         missing = [n for n in dict.fromkeys(names) if class_id(ids, n) is None]
         if missing:
-            api.request("PATCH", f"/api/projects/{rid}", json={"labels": [label_payload(n) for n in missing]})
+            pose = self._pose(project)
+            body = {"labels": [label_payload(n, None, pose) for n in missing]}
+            api.request("PATCH", f"/api/projects/{rid}", json=body)
             ids = self._labels(api, rid)
         return ids
 
