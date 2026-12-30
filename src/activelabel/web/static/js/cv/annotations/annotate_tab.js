@@ -165,9 +165,21 @@ async function inviteToCompare(count, href, compare) {
 }
 
 /**
+ * The pointer to the review of the pre-annotations: the review is on Pre-annotate (#3958), so this only leads there; without that way it opens the review itself.
+ * @param {number|string} projectId The project.
+ * @param {number} waiting The images waiting for review.
+ * @param {(() => void)|undefined} open Opens the Pre-annotate tab.
+ * @returns {HTMLElement} The link or the button.
+ */
+function reviewWaiting(projectId, waiting, open) {
+  if (open) return el('button', { type: 'button', class: 'link-btn', id: 'annotate-review', onclick: open }, tn('annot_tab.review', waiting));
+  return el('a', { id: 'annotate-review', href: annotatorPath(projectId, {}, true, 'annotations/annotate') }, tn('annot_tab.review', waiting));
+}
+
+/**
  * The block of the tab.
  * @param {{ctx: any, projectId: number}} page The project page (its project and counts).
- * @param {{compare?: () => void}} [ways] `compare` opens Import and sync, where the comparison with CVAT is.
+ * @param {{compare?: () => void, preannotate?: () => void}} [ways] `compare` opens Import and sync, where the comparison with CVAT is; `preannotate` opens Pre-annotate, where the review of the pre-annotations is (#3958).
  * @returns {{node: HTMLElement, load: () => Promise<void>}} The block and the read of its tasks, run when the tab shows.
  */
 export function annotateTabBlock(page, ways = {}) {
@@ -226,7 +238,7 @@ export function annotateTabBlock(page, ways = {}) {
     fill(top,
       el('div', { class: 'annot-tab-head' }, el('p', { class: 'muted' }, t('annot_tab.intro')), s.where ? continueLink(page.projectId, s.where) : null),
       s.unsent && ways.compare ? unsentNotice(s.unsent, compare) : null,
-      waiting ? el('p', { class: 'annot-review-link' }, el('a', { id: 'annotate-review', href: annotatorPath(page.projectId, {}, true, 'annotations/annotate') }, tn('annot_tab.review', waiting))) : null);
+      waiting ? el('p', { class: 'annot-review-link' }, reviewWaiting(page.projectId, waiting, ways.preannotate)) : null);
     hideTwin();
   };
   const drawBody = () => {

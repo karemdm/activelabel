@@ -92,7 +92,13 @@ test('#3541: with no task to unfold the names start at the edge of the header; w
   assert.equal(mixed.querySelectorAll('.task-toggle-spacer').length, 2, 'Task 2 and the empty one keep the room of the arrow Task 1 has');
 });
 
-test('#1420: the review link shows the images waiting, and goes to review mode; none, no link', async () => {
+test('#3958: the pointer to the review opens Pre-annotate; without that way it links to the review mode; none waiting, nothing', async () => {
+  const opened = [];
+  const lead = await mount({ task: 'detection', counts: { active: 13, preannotated: 1 } }, undefined, { preannotate: () => opened.push('preannotate') });
+  const pointer = lead.querySelector('#annotate-review');
+  assert.equal(pointer.tagName, 'BUTTON');
+  pointer.click();
+  assert.deepEqual(opened, ['preannotate']);
   let node = await mount({ task: 'detection', counts: { active: 13, preannotated: 1 } });
   assert.equal(node.querySelector('#annotate-review').getAttribute('href'), '/projects/7/annotate?mode=review&from=annotations%2Fannotate');
   assert.match(node.querySelector('#annotate-review').textContent, /1 image\)/);

@@ -56,7 +56,7 @@ test('#712: a regression project pre-annotates values: targets, no confidence, r
   setMessages({
     'pre.form_intro_values': 'Suggests values', 'pre.classes_title_values': 'Targets of the model', 'pre.scope_unlabeled_values': 'Without values',
     'pre.pending_values_one': '{n} image with values by {models}', 'pre.pending_values_other': '{n} images with values by {models}',
-    'pre.review_images': 'Review suggestions', 'pre.accept': 'Accept', 'pre.reject': 'Reject', 'pre.review_cvat': 'Review in CVAT',
+    'pre.review_images': 'Review suggested values in Images', 'pre.accept': 'Accept', 'pre.reject': 'Reject', 'pre.review_cvat': 'Review in CVAT',
     'pre.result_values': 'Images: {images}, values: {objects}', 'pre.set_default': 'default',
   }, 'en');
   assert.equal(textKey('pre.pending', true), 'pre.pending_values');
@@ -76,7 +76,7 @@ test('#712: a regression project pre-annotates values: targets, no confidence, r
   assert.match(text, /Images: 2, values: 4/);
   assert.equal(pre.node.querySelector('#pre-opt-confidence'), null);   // no confidence for a value
   assert.doesNotMatch(text, /Review in CVAT/);
-  const button = [...pre.node.querySelectorAll('button')].find((x) => x.textContent === 'Review suggestions');
+  const button = [...pre.node.querySelectorAll('button')].find((x) => x.textContent === 'Review suggested values in Images');
   button.click();
   assert.deepEqual(reviewed, [1]);
   assert.ok([...pre.node.querySelectorAll('button')].some((x) => x.textContent === 'Reject'));

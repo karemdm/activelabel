@@ -195,7 +195,7 @@ test('#3638: a valid count typed in the field keeps the Suggest button in place,
   made.node.remove();
 });
 
-test('the review leads to the annotator in review mode, and the rounds show the model after with its gain', async () => {
+test('the review leads to Pre-annotate, and the rounds show the model after with its gain', async () => {
   const opened = [];
   const made = block(opened);
   await withApi({ '/active-learning': OVERVIEW, '/active-learning/review': { items: [{ id: 'x', confidence: 0.2 }, { id: 'y', confidence: 0.6 }] } }, async () => {
@@ -203,9 +203,10 @@ test('the review leads to the annotator in review mode, and the rounds show the 
     assert.ok(made.node.querySelector('#al-review').closest('section.card'), '#2636: the review is a card, not loose text');
   });
   const review = made.node.querySelector('#al-review');
-  assert.equal(review.tagName, 'A');
-  assert.equal(review.textContent, 'Review suggestions', '#3269: one name for the review, the one of Pre-annotate');
-  assert.match(review.getAttribute('href'), /^\/projects\/\d+\/annotate\?mode=review&from=annotations%2Frounds$/, '#3390: Back returns to Rounds');
+  assert.equal(review.tagName, 'BUTTON');
+  assert.equal(review.textContent, EN['al.review_go'], '#3958: the review is on Pre-annotate; here the button only leads there');
+  review.click();
+  assert.deepEqual(opened, [['preannotate']]);
   const row = made.node.querySelector('.al-table tbody tr');
   assert.match(row.textContent, /1 \/ 2/);
   assert.match(row.textContent, /m3/);

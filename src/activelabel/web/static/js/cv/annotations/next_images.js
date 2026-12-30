@@ -368,7 +368,7 @@ function formNode(block) {
       emptySel ? field('al-empty', t('al.empty_share'), emptySel, t('al.empty_share_help')) : null,
       field('al-count', t('al.count'), countInput, null)),
     !block.data.runs.length ? el('p', { class: 'hint' }, needsTraining(block)
-      ? el('button', { type: 'button', class: 'pre-reset', onclick: block.ways.train }, t('al.go_train'))
+      ? el('button', { type: 'button', class: 'pre-reset', onclick: block.ways.train }, t('al.train'))
       : el('button', { type: 'button', class: 'pre-reset', onclick: block.ways.preannotate }, t('al.go_preannotate'))) : null,
     el('div', { class: 'pre-actions' },
       el('button', { type: 'button', class: 'btn primary', id: 'al-suggest', disabled: block.busy || !!stop, 'aria-describedby': stop ? 'al-stop' : null, onclick: () => suggest(block) }, icon('target', 16), t('al.suggest')),
@@ -414,7 +414,7 @@ function reviewNode(block) {
     /* the same way and the same name as the review of Pre-annotate (#3269) */
     el('div', { class: 'cur-actions' },
       el('span', null, tn('al.review_text', block.data.review)),
-      el('a', { class: 'btn', id: 'al-review', href: annotatorPath(block.projectId, {}, true, 'annotations/rounds') }, t('pre.review_app'))));   // Back returns to Rounds (#3390)
+      el('button', { type: 'button', class: 'btn', id: 'al-review', onclick: block.ways.preannotate }, t('al.review_go'))));   /* the review is on Pre-annotate (#3958) */
 }
 /**
  * A metric as its name and value, a dash when it has no value.
@@ -450,7 +450,7 @@ function roundActions(block, r) {
       { label: t('al.round_open_images'), onclick: () => openRound(block, r) },
       { label: t('al.on_map'), onclick: () => openRoundOnMap(block, r) },
     ])
-    : el('button', { type: 'button', class: 'btn small', 'aria-label': t('al.round_open_aria', { n: r.number }), onclick: () => openRound(block, r) }, t('al.round_open'));
+    : el('button', { type: 'button', class: 'btn small', 'aria-label': t('al.round_open_aria', { n: r.number }), onclick: () => openRound(block, r) }, t('al.round_open_images'));
   return el('span', { class: 'row-actions' }, annotate, others);
 }
 /** The rounds as the table of the collections (#1433): sorted by a head, the images of a round open from its row.
@@ -466,7 +466,7 @@ function roundsTable(block, list) {
     { key: 'model', label: t('al.col_model'), secondary: true, cell: (r) => (r.model != null ? `m${r.model} · ${metricText(r.metric, r.value)}` : '—') },
     { key: 'annotated', label: t('al.col_annotated'), numeric: true, value: (r) => r.annotated, cell: (r) => `${num(r.annotated)} / ${num(r.size)}` },
     { key: 'after', label: t('al.col_after'), secondary: true, cell: afterCell },
-    { key: 'open', menu: true, label: el('span', { class: 'sr-only' }, t('al.round_open')), cell: (r) => roundActions(block, r) },
+    { key: 'open', menu: true, label: el('span', { class: 'sr-only' }, t('tasks.col_actions')), cell: (r) => roundActions(block, r) },
   ];
   return dataTable({ columns, rows: list, sort: block.roundSort, onSort: (sort) => { block.roundSort = sort; draw(block); },
     rowKey: (r) => String(r.number), caption: t('al.rounds_title'), className: 'al-table' });
