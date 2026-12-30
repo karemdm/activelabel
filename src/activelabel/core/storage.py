@@ -21,6 +21,8 @@ from functools import lru_cache, partial
 from pathlib import Path
 from typing import Any
 
+from activelabel.core.locks import folder_lock_registry
+
 RETRIES = 8
 RETRY_DELAY = 0.02  # seconds, growing with each attempt (0.02 + 0.04 + ... + 0.14 = about 0.6 s in all)
 #: The file of a project folder that holds its name, task and classes.
@@ -47,6 +49,8 @@ MAX_CACHED_READS = 64  # results of :func:`cached_read` and :func:`cached_build`
 #: same tick of the file clock, of the same size, would look unchanged.
 RACY_NANOSECONDS = 2_000_000_000
 _READS_LOCK = threading.Lock()
+#: One lock per JSON object file changed in place (``settings.json``): see :func:`update_json_object`.
+_object_file_lock = folder_lock_registry()
 _READS: dict[tuple[tuple[Path, ...], str], tuple[tuple[tuple[int, int] | None, ...], Any]] = {}
 
 
@@ -196,9 +200,32 @@ def set_enabled_setting(workspace: Path, file_name: str, key: str, on: bool) -> 
         key: The entry that holds the switch.
         on: The new setting, kept as ``{"enabled": on}`` under ``key``.
     """
-    path = workspace / file_name
-    data = read_json_object(path)
-    write_json(path, {**data, key: {"enabled": bool(on)}})
+    update_json_object(workspace / file_name, lambda data: {**data, key: {"enabled": bool(on)}})
+
+
+def update_json_object(
+    path: Path, change: Callable[[dict[str, Any]], dict[str, Any] | None]
+) -> dict[str, Any]:
+    """Read a JSON object file, change it and write it back, holding the lock of that file the whole time.
+
+    Several modules keep their entries in the same file (``settings.json``: the automatic resume, the cache
+    of weights, the accepted licenses), each from a request thread of its own; every one of them changes the
+    file through here, so two changes at the same time both stay (one waits for the other).
+
+    Args:
+        path: The file (read as :func:`read_json_object`; written atomically, as :func:`write_json`).
+        change: Gets the current object and gives the new one, or ``None`` to leave the file as it is.
+
+    Returns:
+        The object the file holds after the call.
+    """
+    with _object_file_lock(path):
+        data = read_json_object(path)
+        changed = change(dict(data))
+        if changed is None:
+            return data
+        write_json(path, changed)
+        return changed
 
 
 def read_json(path: Path, default: Any = None) -> Any:

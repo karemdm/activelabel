@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os as _os
+import threading
 import time
 from dataclasses import dataclass
 from functools import partial
@@ -11,6 +12,8 @@ import pytest
 from raisers import Raises
 
 from activelabel.core import storage
+from activelabel.training.environment import weights_cache
+from activelabel.training.runs import auto_resume
 
 
 def _flaky_replace(real, calls, src, dst):
@@ -252,3 +255,35 @@ def test_set_enabled_setting_keeps_the_rest_of_the_file(tmp_path):
     assert storage.read_json(tmp_path / "settings.json") == {"other": 1, "switch": {"enabled": True}}
     storage.set_enabled_setting(tmp_path, "settings.json", "switch", False)
     assert storage.read_json(tmp_path / "settings.json")["switch"] == {"enabled": False}
+
+
+def _slow_read_json_object(real, path):
+    """Read as the real function does, then wait, so two changes read the file before either writes."""
+    data = real(path)
+    time.sleep(0.2)
+    return data
+
+
+def test_two_settings_changed_at_the_same_time_both_stay_in_the_file(tmp_path, monkeypatch):
+    # #3858: the automatic resume off and the cache of weights on, from two request threads
+    monkeypatch.setattr(
+        storage, "read_json_object", partial(_slow_read_json_object, storage.read_json_object)
+    )
+    barrier = threading.Barrier(2)
+    changes = [
+        threading.Thread(target=lambda: (barrier.wait(), auto_resume.set_enabled(tmp_path, False))),
+        threading.Thread(target=lambda: (barrier.wait(), weights_cache.set_enabled(tmp_path, True))),
+    ]
+    for thread in changes:
+        thread.start()
+    for thread in changes:
+        thread.join()
+    data = storage.read_json(tmp_path / "settings.json")
+    assert data == {"auto_resume": {"enabled": False}, "weights_cache": {"enabled": True}}
+
+
+def test_update_json_object_leaves_the_file_alone_when_the_change_gives_nothing(tmp_path):
+    path = tmp_path / "settings.json"
+    assert storage.update_json_object(path, lambda data: None) == {} and not path.exists()
+    assert storage.update_json_object(path, lambda data: {**data, "a": 1}) == {"a": 1}
+    assert storage.read_json(path) == {"a": 1}
