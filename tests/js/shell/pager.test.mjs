@@ -34,22 +34,24 @@ test('pager: the range, the current page marked and a click asks for that page',
   assert.deepEqual(asked, [0, 2, 3]);
 });
 
-test('pager: the first and last pages disable previous and next; one page shows only the range', () => {
+test('pager: the first and last pages disable previous and next; one page shows no pager (#3772)', () => {
   const first = pager({ page: 0, size: 50, total: 120, onGo: () => {} });
   assert.equal(first.querySelector('[aria-label="Previous page"]').disabled, true);
   const last = pager({ page: 2, size: 50, total: 120, onGo: () => {} });
   assert.equal(last.querySelector('[aria-label="Next page"]').disabled, true);
-  const one = pager({ page: 0, size: 50, total: 7, onGo: () => {} });
-  assert.equal(one.querySelector('button'), null);
-  assert.equal(one.textContent, '1–7 of 7');
-  assert.equal(pager({ page: 0, size: 50, total: 0, onGo: () => {} }).textContent, '0–0 of 0');
+  assert.equal(pager({ page: 0, size: 50, total: 7, onGo: () => {} }), null);
+  assert.equal(pager({ page: 0, size: 50, total: 50, onGo: () => {} }), null);
+  assert.equal(pager({ page: 0, size: 50, total: 0, onGo: () => {} }), null);
 });
 
 test('#3688: the page size select shows once the list is longer than the smallest size, and tells the size chosen', () => {
   const sizes = [];
   setMessages({ 'grid.range': '{from}–{to} of {total}', 'grid.pages': 'Pages', 'grid.per_page': 'Per page' }, 'en');
   const none = pager({ page: 0, size: 60, total: 50, onGo: () => {}, sizes: [60, 120], onSize: (n) => sizes.push(n) });
-  assert.equal(none.querySelector('.pager-size'), null, 'a list that fits the smallest size has no select');
+  assert.equal(none, null, 'a list that fits the smallest size has no pager and no select');
+  const one = pager({ page: 0, size: 120, total: 100, onGo: () => {}, sizes: [60, 120], onSize: (n) => sizes.push(n) });
+  assert.equal(one.querySelector('button'), null, 'one page of a longer list keeps the select, not the page buttons');
+  assert.ok(one.querySelector('.pager-size select'));
   const node = pager({ page: 0, size: 60, total: 130, onGo: () => {}, sizes: [60, 120], onSize: (n) => sizes.push(n) });
   const select = node.querySelector('.pager-size select');
   assert.equal(select.value, '60');
