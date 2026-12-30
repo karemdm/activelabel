@@ -21,7 +21,8 @@
      max-width 960   the sidebar is a drawer (min-width 961 above it)
      max-width 1279  not yet wide (min-width 1280 above it)
    The projects table only: max-width 1439 drops its model-steps column and min-width 1680 gives the columns the
-   widths of the design. */
+   widths of the design. Curation only: max-width 1679 (the map and one column beside it, three columns from 1680) and
+   min-width 1440 (one row of chips). */
 
 :root {
   /* ---------- primitives: cool "graphite" grays ---------- */

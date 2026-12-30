@@ -6,6 +6,7 @@ import os
 import sys
 import time
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -105,9 +106,11 @@ class BatchClient:
                 if reply.status_code >= 400:
                     reply.read()
                     raise BatchError(f"GET {path}: {reply.status_code} {reply.text}")
-                with target.open("wb") as out:
+                temporary = target.with_name(target.name + ".part")
+                with temporary.open("wb") as out:
                     for chunk in reply.iter_bytes():
                         out.write(chunk)
+                temporary.replace(target)
         except httpx.HTTPError as exc:
             raise BatchError(f"cannot reach the server at {self._http.base_url}: {exc}") from exc
 
@@ -186,15 +189,7 @@ class BatchClient:
         Returns:
             The finished run (``status`` ``done``, ``failed`` or ``cancelled``).
         """
-
-        def read() -> dict[str, Any]:
-            runs = self.call("GET", f"/projects/{project}/preannotations?runs_only=true")["runs"]
-            return next(
-                (r for r in runs if r["number"] == number),
-                {"status": FAILED, "error": f"run {number} is gone"},
-            )
-
-        return self.follow(read, say, poll)
+        return self.follow(partial(self._preannotation, project, number), say, poll)
 
     def wait_run(
         self, project: int, number: int, say: Callable[[str], None] | None = None, poll: float | None = None
@@ -210,12 +205,36 @@ class BatchClient:
         Returns:
             The finished run (``status`` ``done``, ``failed`` or ``cancelled``).
         """
+        return self.follow(partial(self._run, project, number), say, poll)
 
-        def read() -> dict[str, Any]:
-            run = self.call("GET", f"/projects/{project}/runs/{number}")
-            return {**run, "done": run.get("epoch"), "total": run.get("epochs")}
+    def _preannotation(self, project: int, number: int) -> dict[str, Any]:
+        """Read a pre-annotation run.
 
-        return self.follow(read, say, poll)
+        Args:
+            project: The id of the project.
+            number: The number of the run.
+
+        Returns:
+            The run, or a failed state when the server no longer lists it.
+        """
+        runs = self.call("GET", f"/projects/{project}/preannotations?runs_only=true")["runs"]
+        return next(
+            (r for r in runs if r["number"] == number),
+            {"status": FAILED, "error": f"run {number} is gone"},
+        )
+
+    def _run(self, project: int, number: int) -> dict[str, Any]:
+        """Read a training run, with its epochs as the progress.
+
+        Args:
+            project: The id of the project.
+            number: The number of the run.
+
+        Returns:
+            The run with ``done`` and ``total`` set from its epochs.
+        """
+        run = self.call("GET", f"/projects/{project}/runs/{number}")
+        return {**run, "done": run.get("epoch"), "total": run.get("epochs")}
 
     @staticmethod
     def follow(

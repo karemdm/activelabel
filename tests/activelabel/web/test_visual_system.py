@@ -497,7 +497,7 @@ def test_the_runs_table_columns_shrink_on_a_laptop():
 
 def test_media_queries_use_only_the_documented_breakpoints():
     """Every media query width is a breakpoint listed in tokens.css, app.css included (#1603, #1900)."""
-    allowed = {"480", "767", "768", "960", "961", "1279", "1280", "1439", "1680"}
+    allowed = {"480", "767", "768", "960", "961", "1279", "1280", "1439", "1440", "1679", "1680"}
     static = Path(__file__).resolve().parents[3] / "src/activelabel/web/static"
     found = {
         (path.name, width)
