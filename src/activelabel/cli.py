@@ -12,6 +12,7 @@ from collections.abc import Sequence
 
 from activelabel import __version__
 from activelabel.batch import commands as batch
+from activelabel.batch import terminal
 
 SERVE_MODULE = "activelabel.serve"
 
@@ -36,7 +37,7 @@ def _add_serve(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None
     serve.add_argument("--ssl-certfile", help="The certificate (PEM) that makes the server speak HTTPS.")
     serve.add_argument("--ssl-keyfile", help="The private key (PEM) of the certificate.")
     serve.add_argument("--port", type=int, default=8090, help="The port to listen on (default: 8090).")
-    serve.add_argument("--open", action="store_true", help="Open the browser")
+    serve.add_argument("--open", action="store_true", help="Open the browser.")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -61,7 +62,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command != "serve":
         return batch.run(args)
     if bool(args.ssl_certfile) != bool(args.ssl_keyfile):
-        parser.error("--ssl-certfile and --ssl-keyfile go together")
+        parser.error(terminal.text("cli.ssl_pair"))
     code: int = importlib.import_module(SERVE_MODULE).run(args)
     return code
 

@@ -5700,5 +5700,12 @@
   "shapes.merge_pick": "Selecione um polígono e use Shift + clique nos outros para juntar",
   "shapes.merge_apart": "Estes polígonos não se tocam nem se sobrepõem: nada foi juntado",
   "shapes.merge_class_title": "Qual classe o polígono juntado mantém?",
-  "shapes.merge_class_text": "Os polígonos selecionados têm classes diferentes."
+  "shapes.merge_class_text": "Os polígonos selecionados têm classes diferentes.",
+  "cli.listening": "escutando em {host}: outras máquinas da rede podem acessar. Elas precisam do token de acesso desta execução; abra {url} (em localhost não precisa).",
+  "cli.starting": "iniciando em {url}",
+  "cli.saved": "salvo em {target}",
+  "cli.ssl_pair": "--ssl-certfile e --ssl-keyfile vão juntos: informe os dois para servir por HTTPS, ou nenhum para servir por HTTP.",
+  "cli.warn_unencrypted": "sem --ssl-certfile e --ssl-keyfile o token, as imagens e as anotações trafegam sem criptografia pela rede. Acrescente --ssl-certfile cert.pem --ssl-keyfile key.pem para servir por HTTPS, ou use só numa rede em que você confia.",
+  "cli.warn_token_visible": "--token aparece na lista de processos: use ACTIVELABEL_TOKEN ou --token-file.",
+  "cli.warn_token_http": "o token de acesso vai sem criptografia para {host}: inicie esse servidor com --ssl-certfile e --ssl-keyfile e use o endereço https:// dele."
 }
