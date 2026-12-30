@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 from functools import partial
 from typing import Any
 
+from activelabel.core.constants import RUNNING
 from activelabel.core.storage import now
 from activelabel.jobs.scheduler import (
     CPU,
@@ -67,9 +68,15 @@ class Probe:
         raise AssertionError(f"only {self.started} started")
 
     def settle(self) -> list[str]:
-        time.sleep(0.1)  # nothing else is expected to start
-        with self.lock:
-            return list(self.started)
+        """The jobs that started, once every job the scheduler let go has started (it starts no other)."""
+        going = {item["id"] for item in self.scheduler.snapshot()["items"] if item["status"] == RUNNING}
+        end = time.monotonic() + 5
+        while time.monotonic() < end:
+            with self.lock:
+                if going <= set(self.started):
+                    return list(self.started)
+            time.sleep(0.01)
+        raise AssertionError(f"{going} were let go, only {self.started} started")
 
 
 def boom() -> None:

@@ -2,7 +2,6 @@
 
 import json
 import sys
-import time
 from functools import partial
 from types import SimpleNamespace
 
@@ -63,7 +62,8 @@ def test_the_summary_takes_the_value_of_the_final_evaluation_when_it_measures_an
 def _slow_install(original, installed, packages, check, step):
     """``ensure`` that takes a while and notes when it ended."""
     have = original(packages, check, step)
-    time.sleep(1.2)
+    before = now()
+    wait_for(lambda: now() > before, timeout=5)  # the install ends in a later second than it began
     installed.append(now())
     return have
 
@@ -312,8 +312,7 @@ def test_two_runs_on_the_same_lane_never_overlap(setup, tmp_path):
         runner.enqueue(1, n)
     store = RunStore(state.store.dir(1))
     wait_for(lambda: store.get(first)["status"] == "running" and store.metrics(first))
-    time.sleep(0.2)
-    assert store.get(second)["status"] == "queued"
+    assert store.get(second)["status"] == "queued"  # the gate holds the first: the lane is taken
     gate.write_text("go")
     wait_for(finished(store, second))
     assert times_of(store, first)[1] <= times_of(store, second)[0]
