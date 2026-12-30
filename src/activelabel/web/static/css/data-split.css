@@ -12,7 +12,7 @@
 .ds-toggle .icon { transition: transform 0.15s; }
 .ds-toggle[aria-expanded="true"] .icon { transform: rotate(180deg); }
 .versions-table td .ds-badge { white-space: nowrap; }
-.ds-note-cell { display: block; max-width: 7rem; overflow: hidden; text-overflow: ellipsis; }
+.ds-note-cell { display: block; max-width: 12rem; overflow-wrap: anywhere; }   /* a long note wraps: the cell takes no stop of the keyboard to show it whole (#3856) */
 .ds-detail { display: flex; flex-direction: column; gap: 0.6rem; min-width: 0; }
 .ds-detail-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
 .ds-detail-main, .ds-detail-side { display: flex; flex-direction: column; gap: 0.6rem; min-width: 0; }

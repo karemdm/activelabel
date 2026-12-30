@@ -52,7 +52,7 @@ export function perClassTable(per) {
     el('h4', null, t('tr.per_class')),
     el('div', { class: 'tr-table-wrap' }, el('table', { class: 'tr-table' },
       el('thead', null, el('tr', null, el('th', { scope: 'col' }, t('tr.class')), ...keys.map((k) => el('th', { scope: 'col' }, k === 'support' ? t(keys.includes('iou') ? 'tr.support.pixels' : keys.includes('ap50') ? 'tr.support.objects' : 'tr.metric.support') : metricName(k))))),
-      el('tbody', null, ...shown.map(([name, v]) => el('tr', null, el('th', { scope: 'row', title: name }, name), ...keys.map((k) => el('td', null, v[k] == null ? '' : fmtCell(k, v[k])))))))));
+      el('tbody', null, ...shown.map(([name, v]) => el('tr', null, el('th', { scope: 'row' }, name), ...keys.map((k) => el('td', null, v[k] == null ? '' : fmtCell(k, v[k])))))))));
 }
 
 /**

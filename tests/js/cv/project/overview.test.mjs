@@ -52,6 +52,8 @@ test('#1394: the panel has no step strip and no meta line, and one primary: Cont
   assert.equal(panel.node.querySelector('.ov-pipeline'), null);
   assert.equal(panel.node.querySelector('.ov-checklist'), null);
   assert.equal(panel.node.querySelector('.ov-desc').textContent, 'Cats and dogs');
+  assert.equal(panel.node.querySelector('.ov-desc').dataset.tip, 'Cats and dogs', '#3856: the description cut to one line shows whole when the keyboard stops on it');
+  assert.equal(panel.node.querySelector('.ov-desc').getAttribute('tabindex'), '0');
   const primary = panel.node.querySelectorAll('.btn.primary');
   assert.equal(primary.length, 1);
   assert.equal(primary[0].textContent, 'Continue: Curation');   // Explore is optional: "continue" passes it
