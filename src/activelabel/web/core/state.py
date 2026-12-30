@@ -20,6 +20,9 @@ from activelabel.workspace.projects import Project, ProjectNotFound, ProjectStor
 #: Jobs that leave the project as it is (an export writes a zip, a thumbnail rebuild only touches the cache):
 #: finishing one does not move "Updated".
 READ_ONLY_JOBS = frozenset({"project_export", "dataset_export", "rebuild_thumbnails"})
+#: Jobs that rewrite the labels of the project (a synchronization or an annotation session applied): the
+#: annotator waits for them (#3860); any other job (analysis, import, video to task...) lets it save.
+LABEL_WRITING_JOBS = frozenset({"sync_apply", "annotate_pull"})
 
 
 class AppState:
@@ -186,6 +189,34 @@ class AppState:
         """
         with self.jobs.admission(project_id):
             self.busy(project_id, training)
+            yield
+
+    @contextmanager
+    def labels_free(self, project_id: int) -> Iterator[None]:
+        """Hold the project's admission lock and check no job rewrites its labels, then act inside the block.
+
+        Saving labels in the annotator only waits for the jobs of :data:`LABEL_WRITING_JOBS`; the revision of
+        each image already protects a label from two writers (#3860).
+
+        Args:
+            project_id: Id of the project.
+
+        Yields:
+            Nothing: the block runs with the lock held.
+
+        Raises:
+            ApiError: 409 ``busy_labels`` naming the job (``job``: its kind).
+        """
+        with self.jobs.admission(project_id):
+            writer = next((j for j in self.jobs.active(project_id) if j.kind in LABEL_WRITING_JOBS), None)
+            if writer is not None:
+                raise ApiError(
+                    409,
+                    "busy_labels",
+                    f"The job '{writer.kind}' is rewriting the labels of this project: wait for it to "
+                    "finish, or cancel it, then save again.",
+                    job=writer.kind,
+                )
             yield
 
     @contextmanager

@@ -1,8 +1,10 @@
 import logging
+import threading
+from functools import partial
 from types import SimpleNamespace
 
 import pytest
-from api_client import make_client, upload
+from api_client import make_client, upload, wait_job
 from sample_images import make_image
 
 from activelabel.annotations import edit, links
@@ -320,12 +322,45 @@ def test_keypoint_count_must_match_the_other_images(tmp_path):
     assert r.status_code == 400 and r.json()["params"]["problem"] == "keypoints_count_mismatch"
 
 
-def test_put_waits_for_a_running_activity(tmp_path):
+def _held(release, progress):
+    """A job that runs until ``release`` is set."""
+    release.wait(10)
+
+
+@pytest.mark.parametrize("kind", ["sync_apply", "annotate_pull"])
+def test_put_waits_for_a_job_that_rewrites_the_labels(tmp_path, kind):
     client, state, ids = setup(tmp_path)
-    state.jobs.active = lambda project_id: True  # type: ignore[method-assign]
-    r = save(client, ids[0], [{"label": "cat", "bbox": BOX}])
-    assert r.status_code == 409 and r.json()["code"] == "busy"
-    assert load_annotations(state.store.dir(1)) is None
+    release = threading.Event()
+    job = state.jobs.submit(1, kind, partial(_held, release))
+    try:
+        r = save(client, ids[0], [{"label": "cat", "bbox": BOX}])
+        assert (
+            r.status_code == 409 and r.json()["code"] == "busy_labels" and r.json()["params"] == {"job": kind}
+        )
+        bulk = client.post(
+            "/api/projects/1/labels/bulk", json={"ids": [ids[0]], "label": "dog", "mode": "replace"}
+        )
+        assert bulk.status_code == 409 and bulk.json()["code"] == "busy_labels"
+        assert load_annotations(state.store.dir(1)) is None
+    finally:
+        release.set()
+        wait_job(client, 1, job.id)
+
+
+@pytest.mark.parametrize("kind", ["analyze", "import_folder", "video_task", "sync_plan", "annotate_send"])
+def test_put_saves_while_a_job_that_keeps_the_labels_runs(tmp_path, kind):
+    # #3860: an analysis of Curation, an import or a video turned into a task do not stop the annotator
+    client, state, ids = setup(tmp_path)
+    release = threading.Event()
+    job = state.jobs.submit(1, kind, partial(_held, release))
+    try:
+        r = save(client, ids[0], [{"label": "cat", "bbox": BOX}])
+        assert r.status_code == 200, r.text
+        assert [lb.label for lb in load_annotations(state.store.dir(1)).images[ids[0]]] == ["cat"]
+        assert [j.id for j in state.jobs.active(1)] == [job.id]
+    finally:
+        release.set()
+        wait_job(client, 1, job.id)
 
 
 def test_a_put_marks_the_image_in_a_linked_project(tmp_path):

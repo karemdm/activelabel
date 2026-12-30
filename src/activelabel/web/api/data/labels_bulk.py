@@ -85,7 +85,7 @@ def post_bulk(project_id: int, body: BulkBody, state: AppState = STATE) -> dict[
         except CodedError as exc:
             raise bad_request(exc) from None
         return {"changed": counted.changed, "unchanged": counted.unchanged}
-    with state.idle(project_id):
+    with state.labels_free(project_id):
         try:
             result = bulk.bulk_set_class(
                 state.store,
@@ -126,7 +126,7 @@ def post_undo(project_id: int, body: UndoBody, state: AppState = STATE) -> dict[
         ApiError: 404 ``undo_not_found``, 409 ``bulk_conflicts`` (nothing written).
     """
     state.project(project_id)
-    with state.idle(project_id):
+    with state.labels_free(project_id):
         try:
             return bulk.undo_bulk(state.store, project_id, body.token)
         except CodedError as exc:

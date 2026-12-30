@@ -377,8 +377,10 @@ The save is refused, and nothing changes, when:
   `count`); with `add_classes: true` they are added at the end of the class list. Class names are matched
   ignoring case and saved with the project's spelling.
 
-It waits for the project's running activities like any change (409 `busy`). No safety copy is made for one
-image. The edit is a local change for the other ways of editing:
+It waits only for an activity that rewrites the labels, a synchronization or an annotation session being
+applied (409 `busy_labels`, naming it); an analysis, an import or a video turned into a task lets it save, as
+the revision already guards each image. No safety copy is made for one image. The edit is a local change for
+the other ways of editing:
 
 - **CVAT**: every link that holds the image marks it as edited here (docs/SYNC.md, *Link*), so the next
   comparison sends it even when the change is smaller than the comparison's tolerance.
@@ -440,7 +442,7 @@ a result message about an old value is cleared as soon as a field is edited.
 | POST | `/api/projects/{id}/annotate/{session}/discard` | | `{discarded: true}`; puts the session images in FiftyOne back to the project labels; 409 when already applied (apply and discard of one session take the same lock: exactly one wins) |
 | DELETE | `/api/projects/{id}/annotate/{session}` | | `{closed: true}` (a session of a discontinued tool is only forgotten) |
 | GET | `/api/projects/{id}/images/{image_id}/labels` | | `{labels, classes, revision, tags}`; 404 `image_not_found` |
-| PUT | `/api/projects/{id}/images/{image_id}/labels` | `{labels: [{label, bbox?, polygons?, keypoints?, track?, score?, model?, tags?, attributes?}], revision, add_classes?}` | `{labels, revision, classes}`; 409 `labels_changed`, 409 `classes_new`, 400 `labels_invalid`, 422 `label_model_unknown`, 422 `too_many_labels`, 409 `busy` (see *Editing the labels of one image in ActiveLabel*) |
+| PUT | `/api/projects/{id}/images/{image_id}/labels` | `{labels: [{label, bbox?, polygons?, keypoints?, track?, score?, model?, tags?, attributes?}], revision, add_classes?}` | `{labels, revision, classes}`; 409 `labels_changed`, 409 `classes_new`, 400 `labels_invalid`, 422 `label_model_unknown`, 422 `too_many_labels`, 409 `busy_labels` while a synchronization or an annotation session is applied (any other job lets it save) (see *Editing the labels of one image in ActiveLabel*) |
 
 `diff` = `{images_changed, added, removed, edited, accepted, attributes, per_class: {name: {added, removed, edited,
 accepted}}, tags: {added, removed}, unknown_classes: [...], problems: [{level, code, message, count, examples}],
