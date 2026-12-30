@@ -8,6 +8,7 @@ from typing import Any
 
 from activelabel.core.constants import FAILED, QUEUED, RUNNING
 from activelabel.core.storage import now
+from activelabel.datasets.store import DatasetStore
 from activelabel.jobs.jobs import Job
 from activelabel.preannotate import resume as preannotate_resume
 from activelabel.preannotate import run as preannotate
@@ -15,7 +16,7 @@ from activelabel.training.environment import orphans
 from activelabel.training.environment.processes import ProcessRunner, RunnerError
 from activelabel.training.environment.shell import remove_tree
 from activelabel.training.models.store import ModelStore
-from activelabel.training.runs.auto_resume import moved_on, queue_resume
+from activelabel.training.runs.auto_resume import composite_reached, moved_on, queue_resume
 from activelabel.training.runs.children import SKIPPED
 from activelabel.training.runs.ranking import saved_key
 from activelabel.training.runs.spec import QueueKey, check_resume
@@ -78,7 +79,8 @@ class Recovery(ProcessRunner):
         its last checkpoint, a pre-annotation with the images it had not written, and the saved jobs the
         ``others`` can queue again (an analysis, a video extraction) from the start. A run is resumed by
         itself once per point it reached (:func:`~activelabel.training.runs.auto_resume.moved_on`); one that
-        cannot resume (no checkpoint, a changed configuration, a grid or all-folds run) stays interrupted.
+        cannot resume (no checkpoint, a changed configuration) stays interrupted. A grid, all-folds or replica
+        run keeps its finished children and goes on with the others (:meth:`_resume_children`).
 
         Args:
             others: how to queue again the saved jobs of the rest of the app, by kind (``analyze``,
@@ -221,7 +223,6 @@ class Recovery(ProcessRunner):
             fields: dict[str, Any] = {}
             if run.get("children"):  # a composite run: its unfinished children were interrupted too
                 fields["children"] = [_interrupted_child(c, now()) for c in run["children"]]
-                store.drop_checkpoints(number)  # it is never resumed: its checkpoints only take disk (#1934)
             store.update(
                 number,
                 status=FAILED,
@@ -233,7 +234,11 @@ class Recovery(ProcessRunner):
                 queue_position=None,
                 **fields,
             )
-            if auto and not run.get("children") and self._resume_by_itself(store, project_id, number):
+            if run.get("children"):
+                if auto and self._resume_children(store, project_id, number):
+                    return [("training", project_id, number, "")]
+                store.drop_checkpoints(number)  # not resumed: its checkpoints only take disk (#1934)
+            elif auto and self._resume_by_itself(store, project_id, number):
                 return [("training", project_id, number, "")]
         elif run["status"] == QUEUED:
             return [("training", project_id, number, "")]
@@ -260,6 +265,35 @@ class Recovery(ProcessRunner):
             return False
         queue_resume(store, number, True, auto=True)
         LOG.info("Run %s of project %s goes on after the restart", number, project_id)
+        return True
+
+    def _resume_children(self, store: RunStore, project_id: int, number: int) -> bool:
+        """Queue again a grid, all-folds or replica run a restart interrupted, to go on (#3436).
+
+        Its finished children stay; the one that was cut goes on from its checkpoint and the others train
+        (:meth:`~activelabel.training.runs.children.ChildRuns._run_children`).
+
+        Args:
+            store: runs of the project.
+            project_id: id of the project.
+            number: number of the run, already failed with ``server_restarted``.
+
+        Returns:
+            True when it was marked queued; False when its data split version is gone, or a restart already
+            resumed it by itself from the same point.
+        """
+        run = store.get(number)
+        try:
+            DatasetStore(self._project_dir(project_id)).read(store.config(number).dataset)
+        except (KeyError, OSError, ValueError):  # DatasetNotFound is a KeyError
+            return False
+        reached = composite_reached(run)
+        if not moved_on(run, "from_epoch", reached):
+            return False
+        queue_resume(store, number, True, auto=True, reached=reached)
+        LOG.info(
+            "Run %s of project %s goes on after the restart, with its finished trainings", number, project_id
+        )
         return True
 
     def _recover_tools(self, project_id: int, auto: bool = False) -> list[QueueKey]:

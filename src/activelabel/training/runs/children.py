@@ -9,7 +9,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from activelabel.core.constants import CANCELLED, DONE, FAILED, RUNNING
+from activelabel.core.constants import CANCELLED, CHECKPOINT, DONE, FAILED, RUNNING
 from activelabel.core.storage import (
     RUN_CONFIG_FILE,
     RUN_LOG_FILE,
@@ -78,6 +78,36 @@ def _fold_spread(summary: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _resumed_entries(run: dict[str, Any], count: int) -> list[dict[str, Any]] | None:
+    """The children a run queued again to go on keeps (#3436).
+
+    Args:
+        run: the run as stored.
+        count: how many children its configuration makes.
+
+    Returns:
+        Its ``children`` when it goes on (``resume``) with as many of them, else None (it starts anew).
+    """
+    entries = run.get("children") or []
+    return list(entries) if run.get("resume") and len(entries) == count else None
+
+
+def _goes_on(entry: dict[str, Any], child_dir: Path, digest: str) -> bool:
+    """Whether a child a restart cut goes on from its checkpoint: it has one, of the same training.
+
+    Args:
+        entry: the child in ``run.json``.
+        child_dir: folder of the child.
+        digest: digest of the child's spec now.
+
+    Returns:
+        True when its ``last.pt`` is there and its training did not change.
+    """
+    return bool(
+        entry.get("checkpoint_epoch") and entry.get("digest") == digest and (child_dir / CHECKPOINT).exists()
+    )
+
+
 class ChildRuns(WorkerTraining):
     """Trains the children of a composite run and ranks them (a base of the runner)."""
 
@@ -104,6 +134,9 @@ class ChildRuns(WorkerTraining):
         code. A cancellation marks the remaining children canceled and propagates. Either way the children
         that finished are ranked (a partial ranking, :meth:`_finish_partial`) first.
 
+        A run queued again to go on (``resume``, after a restart cut it, #3436) keeps its children that
+        finished; the one that was cut goes on from its checkpoint (:meth:`_child_spec`) and the others train.
+
         Args:
             key: ``(project_id, run number)``.
             store: runs of the project.
@@ -126,13 +159,18 @@ class ChildRuns(WorkerTraining):
         metric = config.metric or models[config.model].default_metric()
         n_folds = len(version.get("folds") or []) if config.fold == "all" else 1
         children = config.children(len(version.get("folds") or []))
-        entries = [child_entry(config, child, i, n_folds) for i, child in enumerate(children)]
-        store.update(number, children=entries, trainings=len(entries), phase="training")
+        entries = _resumed_entries(store.get(number), len(children))
+        if entries is None:
+            entries = [child_entry(config, child, i, n_folds) for i, child in enumerate(children)]
+        store.update(number, children=entries, trainings=len(entries), phase="training", resume=False)
         planned = [int(child.effective_params(models[child.model])["epochs"]) for child in children]
-        clock = EpochClock(sum(planned))
+        kept = {i for i, entry in enumerate(entries) if entry.get("status") == DONE}
+        clock = EpochClock(sum(n for i, n in enumerate(planned) if i not in kept))
         clock.report(progress)
         log_file = run_dir / RUN_LOG_FILE
         for i, child in enumerate(children):
+            if i in kept:  # finished before a restart cut the run: it stays as it was
+                continue
             try:
                 progress.check()
             except Cancelled:  # canceled between two children: the rest never start
@@ -205,10 +243,13 @@ class ChildRuns(WorkerTraining):
         Returns:
             The spec file and the spec.
         """
-        cid = store.get(number)["children"][index]["id"]
+        entry = store.get(number)["children"][index]
+        cid = entry["id"]
         spec = build_spec(
             self._project_dir(project_id), child, model, store.path(number) / cid, version, device
         )
+        if _goes_on(entry, store.path(number) / cid, spec["digest"]):
+            spec["resume"] = True  # cut by a restart: it goes on from its checkpoint (#3436)
         spec_dir = tmp / cid
         spec_dir.mkdir(parents=True, exist_ok=True)
         spec = tiling.cut(spec, spec_dir / "tiles", progress.check)
@@ -222,6 +263,11 @@ class ChildRuns(WorkerTraining):
             top=top,
             status=RUNNING,
             started=now(),
+            finished=None,
+            error="",
+            error_code="",
+            error_params={},
+            digest=spec["digest"],
             epochs=epochs,
             augmentations=spec["augmentations"],
             resize=spec["params"]["resize"],

@@ -18,7 +18,7 @@ from runner_cases import (  # noqa: F401  (pytest fixtures)
     new_run_on,
     resumable,
 )
-from training_fakes import tmp_dirs
+from training_fakes import finished, tmp_dirs, wait_for
 
 from activelabel.core.constants import QUEUED
 from activelabel.jobs.history import JobHistory
@@ -363,3 +363,50 @@ def test_with_auto_resume_a_preannotation_and_an_analysis_left_running_go_on(set
     run = pre.get(running_pre)
     assert run["status"] == QUEUED and run["resumes"] == [{**run["resumes"][0], "from": 0, "auto": True}]
     assert history.list() == []  # nothing was lost: no interrupted line in the Activity
+
+
+def _grid_cut_in_its_second_training(state, runner):
+    """A grid of two trainings as a restart leaves it: c1 finished, c2 cut after its epoch 2."""
+    store = RunStore(state.store.dir(1))
+    n = composite(state, mode="grid", grid={"score": [0.3, 0.9]})
+    runner.enqueue(1, n)
+    assert wait_for(finished(store, n))["status"] == "done"
+    c2 = store.path(n) / "c2"
+    (c2 / "last.pt").write_text(json.dumps({"epoch": 2}))
+    rows = (c2 / "metrics.jsonl").read_text().splitlines()
+    (c2 / "metrics.jsonl").write_text("\n".join(rows[:2]) + "\n")
+    store.update_child(n, 1, status="running", checkpoint_epoch=2, epoch=2, finished=None)
+    store.update(n, status="running")
+    return store, n
+
+
+def test_with_auto_resume_a_grid_keeps_its_finished_trainings_and_the_cut_one_goes_on(resumable):
+    """#3436: after a restart, a grid's finished child stays as it was and the cut one goes on from its
+    checkpoint, once per point the grid reached."""
+    _, state, runner = resumable
+    store, n = _grid_cut_in_its_second_training(state, runner)
+    c1 = store.get(n)["children"][0]
+    runner.recover({}, auto=True)
+    run = wait_for(finished(store, n))
+    assert run["status"] == "done", run
+    assert run["resumes"][-1] == {**run["resumes"][-1], "auto": True, "from_epoch": 5}  # 3 of c1 + 2 of c2
+    assert run["children"][0] == c1  # not trained again
+    assert run["children"][1]["status"] == "done" and run["children"][1]["error_code"] == ""
+    log = (store.path(n) / "log.txt").read_text()
+    assert log.count("== c1") == 1 and "resumed after epoch 2" in log
+    epochs = [
+        json.loads(r)["epoch"] for r in (store.path(n) / "c2" / "metrics.jsonl").read_text().splitlines()
+    ]
+    assert epochs == [1, 2, 3]
+
+
+def test_a_grid_cut_again_at_the_same_point_stays_interrupted_and_drops_its_checkpoints(resumable, fresh):
+    """#3436: a grid that stops the server each time is resumed by itself once per point it reached."""
+    _, state, runner = resumable
+    store, n = _grid_cut_in_its_second_training(state, runner)
+    store.update(n, resumes=[{"auto": True, "from_epoch": 5}])
+    again = fresh()
+    again.enqueue = Recorder(calls := [], "training")
+    again.recover({}, auto=True)
+    assert calls == [] and store.get(n)["error_code"] == "server_restarted"
+    assert not list(store.path(n).rglob("last.pt"))

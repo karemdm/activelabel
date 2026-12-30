@@ -12,7 +12,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from activelabel.core.constants import QUEUED
+from activelabel.core.constants import DONE, QUEUED
 from activelabel.core.storage import now, read_json, set_enabled_setting
 from activelabel.training.runs.listing import duration_ms
 from activelabel.training.runs.store import RunStore
@@ -74,7 +74,25 @@ def restart_note(record: dict[str, Any]) -> dict[str, str]:
     return {"resumed": "restart"} if isinstance(last, dict) and last.get("auto") else {}
 
 
-def queue_resume(store: RunStore, number: int, kept: bool, auto: bool = False) -> None:
+def composite_reached(run: dict[str, Any]) -> int:
+    """How far a grid, all-folds or replica run went: the epochs its children trained and kept (#3436).
+
+    Args:
+        run: The run with its ``children``.
+
+    Returns:
+        The epochs of its finished children plus those the checkpoints of the others hold.
+    """
+    total = 0
+    for child in run.get("children") or []:
+        field = "epoch" if child.get("status") == DONE else "checkpoint_epoch"
+        total += int(child.get(field) or 0)
+    return total
+
+
+def queue_resume(
+    store: RunStore, number: int, kept: bool, auto: bool = False, reached: int | None = None
+) -> None:
     """Put a stopped training back in the queue, to go on in the same run.
 
     Args:
@@ -82,9 +100,12 @@ def queue_resume(store: RunStore, number: int, kept: bool, auto: bool = False) -
         number: The number of the run.
         kept: Whether it goes on from its checkpoint (False: it starts again, paused before its first epoch).
         auto: Whether a restart of the server resumed it by itself (said in its ``resumes``).
+        reached: Where it goes on from, kept in its ``resumes`` (by default its checkpoint epoch; a run with
+            children gives :func:`composite_reached`).
     """
     run = store.get(number)
-    entry: dict[str, Any] = {"at": now(), "from_epoch": run.get("checkpoint_epoch")}
+    start = run.get("checkpoint_epoch") if reached is None else reached
+    entry: dict[str, Any] = {"at": now(), "from_epoch": start}
     if auto:
         entry["auto"] = True
     store.update(
