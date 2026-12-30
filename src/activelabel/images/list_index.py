@@ -44,7 +44,7 @@ _WRITING = threading.Lock()
 INDEX_DIR = "index"
 INDEX_FILE = "list.sqlite"
 #: Bumped when the rows change meaning: an index of another version is made again.
-VERSION = "1"
+VERSION = "2"
 #: Seconds a reader or writer waits for the lock of the database file.
 BUSY_SECONDS = 10.0
 
@@ -55,7 +55,14 @@ _SCHEMA = (
     " issues TEXT NOT NULL, record TEXT NOT NULL, labels TEXT, facts TEXT NOT NULL, drawn INTEGER NOT NULL)",
     "CREATE TABLE IF NOT EXISTS counts (key TEXT PRIMARY KEY, signature TEXT NOT NULL, body TEXT NOT NULL)",
 )
-#: Facet counts kept in the index (the last written), so a start of the server does not count them again.
+#: Covering indexes, made by :func:`rebuild` once the table is empty (never on the rows of an older index):
+#: a read of every image (light records, ids, facts) then skips the record and labels of each row (#3940).
+_COVERING = (
+    "CREATE INDEX IF NOT EXISTS light ON images (pos, id, status, name, aliases, added, issues)",
+    "CREATE INDEX IF NOT EXISTS facts ON images (id, facts, drawn)",
+)
+#: Facet counts kept in the index (the last written), so a start of the server does not count them again; the
+#: summary and the distributions of the project are kept there too (#3940).
 MAX_COUNTS = 64
 
 
@@ -190,6 +197,8 @@ def rebuild(project_dir: Path) -> bool:
         try:
             with connection:
                 connection.execute("DELETE FROM images")
+                for statement in _COVERING:
+                    connection.execute(statement)
                 connection.executemany("INSERT INTO images VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", rows)
                 _set_meta(connection, _head(annotations, stamps))
         finally:

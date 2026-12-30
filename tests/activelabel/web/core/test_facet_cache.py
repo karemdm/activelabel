@@ -8,9 +8,9 @@ from functools import partial
 from pathlib import Path
 
 from api_client import make_client
-from list_index_cases import built
+from list_index_cases import built, forget_memory
 
-from activelabel.images import list_index
+from activelabel.images import list_index, list_snapshot
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.images.tags import set_tags
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
@@ -123,6 +123,30 @@ def test_counts_kept_in_the_index_of_the_list_outlive_the_memory(tmp_path, monke
         facet_cache._KEPT.clear()  # as after a start of the server
         assert client.get(URL, params={"facets": 1, "limit": 1}).json()["facets"] == first
         assert len(calls) == 1
+    finally:
+        list_index.uninstall()
+        list_index.wait_idle(30)
+
+
+def _not_read(*_args, **_kwargs):
+    """Stand in for a read of every image, which a plain page with saved counts must not need."""
+    raise AssertionError("every image was read")
+
+
+def test_a_plain_page_with_saved_counts_reads_only_its_window_of_the_index(tmp_path, monkeypatch):
+    """#3940: after a start, the first page of the gallery with its counts does not read every image."""
+    client, _, folder, _ = _project(tmp_path)
+    monkeypatch.setattr(list_index, "DELAY_SECONDS", 0.0)
+    list_index.install()
+    try:
+        built(folder)
+        params = {"facets": 1, "limit": 2, "offset": 1}
+        first = client.get(URL, params=params).json()
+        facet_cache._KEPT.clear()  # as after a start of the server
+        forget_memory()
+        monkeypatch.setattr(list_snapshot.Snapshot, "light_records", _not_read)
+        assert client.get(URL, params=params).json() == first
+        assert first["total"] == 4 and len(first["items"]) == 2
     finally:
         list_index.uninstall()
         list_index.wait_idle(30)

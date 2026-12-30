@@ -9,17 +9,19 @@ import pytest
 from api_client import create_project, make_client, upload, wait_job
 from sample_images import make_image
 
+from activelabel.core import storage
 from activelabel.core.storage import FORMAT_VERSION, read_json, write_json
 from activelabel.curation.checks import quality
 from activelabel.curation.checks.issues import KEEP_REASON_LABELS, flag_issues
 from activelabel.curation.label_check import job as label_job
 from activelabel.curation.uniqueness import scores as uniqueness
-from activelabel.images import curation_record
+from activelabel.images import curation_record, list_index
 from activelabel.images.curation_record import Thresholds, curation_path, load_thresholds, save_thresholds
 from activelabel.images.similarity_index import SimilarityStore
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
 from activelabel.web.api.curation import curation as curation_api
+from activelabel.web.core import facet_cache
 
 
 def setup_project(tmp_path, task="detection"):
@@ -223,6 +225,33 @@ def test_the_summary_and_the_distributions_are_kept_until_the_labels_change(tmp_
     assert client.get("/api/projects/1/summary").json()["annotated"] == 1
     _settle(project_dir)
     assert client.get("/api/projects/1/summary").json()["annotated"] == 1
+
+
+def test_the_summary_and_the_distributions_outlive_a_start_of_the_server_in_the_index(tmp_path, monkeypatch):
+    """#3940: after a start the summary is read from the index of the list, not made from the JSON files."""
+    client, state = setup_project(tmp_path)
+    project_dir = state.store.dir(1)
+    first = state.manifest(1).all()[0].id
+    labels = {first: [Label("cat", bbox=[0, 0, 0.1, 0.1])]}
+    save_annotations(project_dir, AnnotationSet(Task.DETECTION, ["cat"], labels, {}))
+    _settle(project_dir)
+    monkeypatch.setattr(list_index, "DELAY_SECONDS", 0.0)
+    list_index.install()
+    try:
+        assert list_index.rebuild(project_dir)
+        urls = ("/api/projects/1/summary", "/api/projects/1/curation/distributions")
+        before = [client.get(url).json() for url in urls]
+        monkeypatch.setattr(storage, "_READS", {})  # as after a start of the server
+        facet_cache._KEPT.clear()
+        made = []
+        monkeypatch.setattr(curation_api, "_summary", lambda *args: made.append(args) or {})
+        monkeypatch.setattr(curation_api, "_distributions", lambda *args: made.append(args) or {})
+        assert [client.get(url).json() for url in urls] == before and not made
+        save_annotations(project_dir, AnnotationSet(Task.DETECTION, ["cat"], {}, {}))
+        assert client.get(urls[0]).json() == {} and len(made) == 1  # other files: made again
+    finally:
+        list_index.uninstall()
+        list_index.wait_idle(30)
 
 
 def _settle(project_dir):

@@ -8,7 +8,8 @@ curation, map, rounds and versions all live there, so any write of one of them c
 :func:`~activelabel.core.storage.cached_read`, nothing is kept while a file changed in the last two seconds (a
 second write in the same tick of the file clock, of the same size, would look unchanged). The counts are also
 saved in the index of the image list (:mod:`activelabel.images.list_index`), so the first request after a
-start of the server finds the counts of the same files there instead of reading every label (#3646).
+start of the server finds the counts of the same files there instead of reading every label (#3646). The
+summary and the distributions of a project are kept the same way, under keys of their own (#3940).
 """
 
 from __future__ import annotations

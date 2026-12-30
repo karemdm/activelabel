@@ -5,7 +5,7 @@ Shared by the image list endpoint and by the endpoints that act on "every image 
 
 from __future__ import annotations
 
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, replace
 from functools import cache
 from pathlib import Path
 from typing import Any, get_type_hints
@@ -147,7 +147,9 @@ def list_page(state: AppState, project_id: int, query: ImageQuery) -> dict[str, 
         source = open_source(project_dir, state.manifest(project_id), _index_ok(query))
         scores = uniqueness.saved_scores(project_dir)
         suggested = text_search.suggestions(project_dir)
-        if source.snapshot is not None and _plain(query):  # the first page of the gallery (#3646)
+        # the first page of the gallery (#3646), with its facet counts when they were saved (#3940)
+        counted = _saved_plain_counts(project_dir, source, query)
+        if source.snapshot is not None and (_plain(query) or counted is not None):
             ranks = images_query.Ranks(scores, suggested, tags=image_tags.load_tags(project_dir))
             return _answer(
                 state,
@@ -155,7 +157,7 @@ def list_page(state: AppState, project_id: int, query: ImageQuery) -> dict[str, 
                 source.snapshot.window(query.status, query.offset, query.limit),
                 ranks,
                 source,
-                None,
+                counted,
             )
         records = _restricted(state, project_id, query, source)
         if query.unique_below is not None:
@@ -223,6 +225,25 @@ def _plain(query: ImageQuery) -> bool:
         True when every field but the status and the page keeps its default.
     """
     return all(getattr(query, name) == default for name, default in _PLAIN_DEFAULTS.items())
+
+
+def _saved_plain_counts(project_dir: Path, source: ListSource, query: ImageQuery) -> dict[str, Any] | None:
+    """The saved facet counts of a plain page that asks for them, read from the index (#3940).
+
+    Such a page is then a window of the index, as without counts: every image of the project is not read.
+
+    Args:
+        project_dir: Folder of the project.
+        source: Where the images are read.
+        query: The query.
+
+    Returns:
+        The counts, or None when the query is not plain, does not ask for counts, the list reads the files, or
+        no counts were kept for the files as they are now.
+    """
+    if source.snapshot is None or not query.facets or not _plain(replace(query, facets=False)):
+        return None
+    return facet_cache.lookup(project_dir, _facet_key(query))[1]
 
 
 def _defaults() -> dict[str, Any]:
