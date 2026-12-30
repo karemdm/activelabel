@@ -663,6 +663,47 @@ test('#3688: the history has the shared pager: the range of every run, and anoth
   }
 });
 
+test('#3749: the history goes back to the first page without a read, a failed read keeps the page shown, and a new run does not replace the page open', async () => {
+  setMessages({ 'grid.range': '{from}–{to} of {total}', 'pre.history': 'History ({n})' }, 'en');
+  const model = { number: 1, supported: true, current: true, label: 'Faster R-CNN', task_kind: 'detection', options: [], classes: [{ name: 'cat', in_project: true }] };
+  const many = (top, n) => Array.from({ length: n }, (_, i) => ({ number: top - i, status: 'done', model: 1, task: 1, scope: 'unlabeled', counts: { images: 1, objects: 1 } }));
+  const asked = [];
+  let failing = false;
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    asked.push(url);
+    if (failing && url.includes('runs_offset=50')) return { ok: false, status: 500, text: async () => JSON.stringify({ message: 'boom' }) };
+    const body = url.includes('runs_offset=50') ? { runs: many(10, 10), runs_total: 60 } : { models: [model], tasks: [], runs: many(60, 50), runs_total: 60 };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  const pre = preannotateBlock({ projectId: 6 }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {} });
+  const range = () => pre.node.querySelector('.pre-history .pager-range').textContent;
+  const go = async (label) => { [...pre.node.querySelectorAll('.pre-history .pager-pages button')].find((b) => b.textContent === label).click(); await settle(); };
+  try {
+    await pre.load();
+    await settle();
+    await go('2');
+    assert.equal(range(), '51–60 of 60');
+    const reads = asked.length;
+    await go('1');
+    assert.equal(range(), '1–50 of 60');
+    assert.equal(asked.length, reads, 'the first page is the newest runs the tab already has: no read');
+    failing = true;
+    await go('2');
+    assert.equal(range(), '1–50 of 60', 'the read failed: the page shown stays');
+    failing = false;
+    await go('2');
+    assert.equal(range(), '51–60 of 60');
+    const first = pre.node.querySelector('.pre-history tbody tr td').textContent;
+    await pre.load();
+    await settle();
+    assert.equal(range(), '51–60 of 60', 'a new read of the tab keeps the page open');
+    assert.equal(pre.node.querySelector('.pre-history tbody tr td').textContent, first);
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
 test('#1810: a cancelled run says what it kept, and says only "Cancelled" when it kept nothing', async () => {
   setMessages({
     'pre.history': 'History', 'pre.none_supported': 'No model', 'tr.st_cancelled': 'Cancelled',

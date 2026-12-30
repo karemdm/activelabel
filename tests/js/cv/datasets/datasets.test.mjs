@@ -56,9 +56,40 @@ test('#3688: the versions come a page at a time, with the shared pager, and a de
     await panel.mount();
     assert.equal(panel.node.querySelector('#ds-pager .pager-range').textContent, '1–50 of 120');
     [...panel.node.querySelectorAll('#ds-pager .pager-pages button')].find((b) => b.textContent === '3').click();
-    await new Promise((r) => setTimeout(r, 20));
-    assert.ok(asked.at(-1).includes('limit=50&offset=100&sort=version&desc=true'));
+    await until(() => asked.at(-1).includes('limit=50&offset=100'), { message: 'the third page is asked' });
+    await settle();
     assert.equal(panel.node.querySelector('#ds-pager .pager-range').textContent, '101–120 of 120');
+    assert.equal(ctx.versions[0].version, 120, 'a page after the first does not replace the versions the overview lists');
+    assert.equal(panel.node.querySelector('[data-act="next-step"]'), null, 'no way on to training from a page that is not the newest');
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
+test('#3749: when the last page was deleted the list goes back to the last page that is left', async () => {
+  const ctx = { project: { id: 3, task: 'detection' }, jobs: [], panels: { training: { count: async () => {} } }, watchers: [] };
+  const panel = datasetsPanel({ ctx, projectId: 3, renderStepper: () => {}, showTab: () => {} });
+  setMessages({ 'step.datasets': 'Data split', 'grid.range': '{from}–{to} of {total}' }, 'en');
+  let total = 120;
+  const asked = [];
+  const real = globalThis.fetch;
+  const many = (from, n) => Array.from({ length: n }, (_, i) => ({ version: from - i, created: '2026-01-01T00:00:00+00:00', options: {}, sizes: {} }));
+  globalThis.fetch = async (url) => {
+    asked.push(url);
+    const offset = Number(new URL(url, 'http://x').searchParams.get('offset') || 0);
+    const left = Math.max(0, Math.min(50, total - offset));
+    return { ok: true, status: 200, text: async () => JSON.stringify({ versions: many(total - offset, left), total }) };
+  };
+  try {
+    await panel.mount();
+    [...panel.node.querySelectorAll('#ds-pager .pager-pages button')].find((b) => b.textContent === '3').click();
+    await until(() => asked.at(-1).includes('offset=100'), { message: 'the third page is asked' });
+    await settle();
+    total = 60;   // the versions of the third page are deleted elsewhere
+    asked.length = 0;
+    await panel.refresh();
+    assert.deepEqual(asked.map((u) => new URL(u, 'http://x').searchParams.get('offset')), ['100', '50'], 'the empty page, then the last one left');
+    assert.equal(panel.node.querySelector('#ds-pager .pager-range').textContent, '51–60 of 60');
   } finally {
     globalThis.fetch = real;
   }
