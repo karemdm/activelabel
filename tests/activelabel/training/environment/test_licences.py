@@ -1,9 +1,14 @@
 import json
+import threading
+import time
+from functools import partial
 
 import pytest
 
+from activelabel.core import storage
 from activelabel.core.errors import CodedError
 from activelabel.training.catalog.registry import get_model
+from activelabel.training.environment import licences, weights_cache
 from activelabel.training.environment.licences import (
     LICENCES,
     LicenceNotAccepted,
@@ -92,3 +97,34 @@ def test_revoking_takes_the_acceptance_back_and_keeps_the_other_settings(tmp_pat
     with pytest.raises(KeyError):
         store.revoke("unknown")
     assert store.accept("ultralytics")  # it can be accepted again, with a new date
+
+
+def _slow_read_json_object(real, path):
+    """Read as the real function does, then wait, so two changes read the file before either writes."""
+    data = real(path)
+    time.sleep(0.2)
+    return data
+
+
+def test_a_licence_accepted_while_a_switch_changes_stays_with_the_switch(tmp_path, monkeypatch):
+    # #3858: accepting a license and turning on the cache of weights at the same time keep both
+    slow = partial(_slow_read_json_object, storage.read_json_object)
+    monkeypatch.setattr(storage, "read_json_object", slow)
+    monkeypatch.setattr(licences, "read_json_object", slow)
+    barrier = threading.Barrier(2)
+    changes = [
+        threading.Thread(target=lambda: (barrier.wait(), LicenceStore(tmp_path).accept("ultralytics"))),
+        threading.Thread(target=lambda: (barrier.wait(), weights_cache.set_enabled(tmp_path, True))),
+    ]
+    for thread in changes:
+        thread.start()
+    for thread in changes:
+        thread.join()
+    assert LicenceStore(tmp_path).is_accepted("ultralytics") and weights_cache.enabled(tmp_path)
+
+
+def test_revoke_says_whether_there_was_an_acceptance(tmp_path):
+    store = LicenceStore(tmp_path)
+    assert store.revoke("ultralytics") is False
+    store.accept("ultralytics")
+    assert store.revoke("ultralytics") is True and not store.is_accepted("ultralytics")

@@ -11,11 +11,12 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Any
 
 from activelabel.core.errors import CodedError
-from activelabel.core.storage import now, read_json_object, write_json
+from activelabel.core.storage import now, read_json_object, update_json_object
 from activelabel.training.catalog.types import ModelSpec
 
 SETTINGS_FILE = "settings.json"
@@ -94,6 +95,43 @@ def licences_of_packages(packages: Iterable[str]) -> list[Licence]:
     return list(found.values())
 
 
+def _with_acceptance(licence: Licence, date: str, data: dict[str, Any]) -> dict[str, Any] | None:
+    """The settings with the acceptance of a license added (for :func:`update_json_object`).
+
+    Args:
+        licence: The license accepted.
+        date: The date of the acceptance.
+        data: The settings as they are.
+
+    Returns:
+        The new settings, or ``None`` when the license was accepted before (its first date is kept).
+    """
+    entries = dict(data.get("licences") or {})
+    entry = entries.get(licence.id)
+    if isinstance(entry, dict) and entry.get("accepted_at"):
+        return None
+    entries[licence.id] = {"accepted_at": date, "name": licence.name}
+    return {**data, "licences": entries}
+
+
+def _without_acceptance(licence_id: str, removed: list[str], data: dict[str, Any]) -> dict[str, Any] | None:
+    """The settings without the acceptance of a license (for :func:`update_json_object`).
+
+    Args:
+        licence_id: The license taken back.
+        removed: Gets ``licence_id`` appended when there was an acceptance to take back.
+        data: The settings as they are.
+
+    Returns:
+        The new settings, or ``None`` when the license was not accepted.
+    """
+    entries = dict(data.get("licences") or {})
+    if entries.pop(licence_id, None) is None:
+        return None
+    removed.append(licence_id)
+    return {**data, "licences": entries}
+
+
 class LicenceStore:
     """The license acceptances of a workspace."""
 
@@ -149,18 +187,9 @@ class LicenceStore:
             KeyError: unknown license.
         """
         licence = LICENCES[licence_id]
-        existing = self.accepted_at(licence_id)
-        if existing:
-            return existing
-        data = self._read()
         date = now()
-        entries = dict(data.get("licences") or {})
-        entries[licence_id] = {
-            "accepted_at": date,
-            "name": licence.name,
-        }
-        write_json(self.path, {**data, "licences": entries})
-        return date
+        data = update_json_object(self.path, partial(_with_acceptance, licence, date))
+        return str(data["licences"][licence_id]["accepted_at"])
 
     def revoke(self, licence_id: str) -> bool:
         """Take back the acceptance of a license (the package asks for it again before its next use).
@@ -176,12 +205,9 @@ class LicenceStore:
         """
         if licence_id not in LICENCES:
             raise KeyError(licence_id)
-        data = self._read()
-        entries = dict(data.get("licences") or {})
-        if entries.pop(licence_id, None) is None:
-            return False
-        write_json(self.path, {**data, "licences": entries})
-        return True
+        removed: list[str] = []
+        update_json_object(self.path, partial(_without_acceptance, licence_id, removed))
+        return bool(removed)
 
     def require(self, licences: Iterable[Licence]) -> None:
         """Check that every license was accepted.
