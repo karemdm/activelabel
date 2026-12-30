@@ -111,17 +111,33 @@ def test_a_parameter_takes_json_values_and_keeps_any_other_text():
         commands._param("=x")
 
 
+REAL_CALL = BatchClient.call
+
+
+def _drop_reads(self, method, path, body=None):
+    """``BatchClient.call`` that fails every read of a run as unreachable and passes the rest on.
+
+    Args:
+        self: The client.
+        method: HTTP method.
+        path: Request path.
+        body: Optional JSON body.
+
+    Returns:
+        What the real call returns, for anything but a read of a run.
+
+    Raises:
+        BatchError: For a ``GET`` of a run.
+    """
+    if method == "GET" and "/runs/" in path:
+        raise batch_client.BatchError(batch_client.UNREACHABLE, "down", url=REMOTE, reason="down")
+    return REAL_CALL(self, method, path, body)
+
+
 def test_the_network_dropping_for_good_while_train_waits_ends_with_the_work_going_on(
     trained, monkeypatch, capsys
 ):
-    real = BatchClient.call
-
-    def drop_reads(self, method, path, body=None):
-        if method == "GET" and "/runs/" in path:
-            raise batch_client.BatchError(batch_client.UNREACHABLE, "down", url=REMOTE, reason="down")
-        return real(self, method, path, body)
-
-    monkeypatch.setattr(BatchClient, "call", drop_reads)
+    monkeypatch.setattr(BatchClient, "call", _drop_reads)
     assert cli.main(["train", "P", "1", "--model", "resnet18", "--param", "epochs=1"]) == 2
     assert "the work goes on there" in capsys.readouterr().err
     assert wait_for(finished(RunStore(trained.store.dir(1)), 2))["status"] == "done"

@@ -37,6 +37,7 @@ LAYERS: dict[str, int] = {
     "web": 4,
     "batch": 5,
     "cli": 5,
+    "serve": 5,
 }
 
 #: Imports that go up a layer, each with the reason it stays: (package of the importer, file name, package

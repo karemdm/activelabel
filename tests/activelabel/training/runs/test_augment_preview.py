@@ -1,5 +1,6 @@
 import base64
 import json
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -47,22 +48,33 @@ def test_no_labelled_training_image_is_refused(tmp_path):
     assert raised.value.code == "augment_preview_no_image"
 
 
+def _run_worker(calls, answer, cmd, timeout):
+    """The preview worker: records the spec, writes its pictures and prints ``done`` (or ``answer``, failing).
+
+    Args:
+        calls: List that receives ``(cmd, spec)``.
+        answer: Output to fail with, or None to succeed.
+        cmd: The command line; its third item is the spec file.
+        timeout: Ignored.
+
+    Returns:
+        ``(exit code, stdout)``.
+    """
+    spec = json.loads(Path(cmd[2]).read_text(encoding="utf-8"))
+    calls.append((cmd, spec))
+    if answer is not None:
+        return 1, answer
+    out = Path(spec["output_dir"])
+    out.mkdir(parents=True)
+    files = [f"variant_{i}.jpg" for i in range(spec["count"] + 1)]
+    for name in files:
+        (out / name).write_bytes(b"jpeg")
+    return 0, "noise\n" + json.dumps({"event": "done", "results": {"files": files, "objects": [1] * 7}})
+
+
 def _worker(calls, answer=None):
-    """A stand-in for the preview worker: records the spec, writes its pictures, prints ``done``."""
-
-    def run(cmd, timeout):
-        spec = json.loads(Path(cmd[2]).read_text(encoding="utf-8"))
-        calls.append((cmd, spec))
-        if answer is not None:
-            return 1, answer
-        out = Path(spec["output_dir"])
-        out.mkdir(parents=True)
-        files = [f"variant_{i}.jpg" for i in range(spec["count"] + 1)]
-        for name in files:
-            (out / name).write_bytes(b"jpeg")
-        return 0, "noise\n" + json.dumps({"event": "done", "results": {"files": files, "objects": [1] * 7}})
-
-    return run
+    """A stand-in for the preview worker, ready to replace ``shell.capture``."""
+    return partial(_run_worker, calls, answer)
 
 
 def _version(tmp_path):
