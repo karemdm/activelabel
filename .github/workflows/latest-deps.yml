@@ -1,7 +1,7 @@
 # Weekly run of the whole test suite with the NEWEST versions of the dependencies (no constraints file), to learn
 # about a breaking release before a person installs it (#894). The normal CI installs the versions of
-# requirements-constraints.txt. When this run fails it opens an issue (or comments on the one still open), and
-# says which packages differ from the tested versions. It is not triggered by push or pull_request.
+# requirements-constraints.txt. When a scheduled run fails the job "report" opens an issue (or comments on the
+# one still open) that says which packages differ from the tested versions; a green run closes it (#2606). It is not triggered by push or pull_request.
 name: latest-deps
 
 on:
@@ -21,9 +21,6 @@ jobs:
         python: ["3.12", "3.13"]  # the oldest and the newest Python the README promises
     runs-on: ubuntu-24.04
     timeout-minutes: 40
-    permissions:
-      contents: read
-      issues: write
     services:
       mongo:
         image: mongo:7
@@ -73,17 +70,49 @@ jobs:
       - name: Tests (all, FiftyOne included)
         if: ${{ !cancelled() }}
         run: python -m pytest -q
-      - name: Open an issue when the run failed
-        if: failure()
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      - name: Keep the list of changed packages for the report
+        if: ${{ always() && matrix.python == '3.12' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: changed-packages
+          path: ${{ runner.temp }}/changed.md
+          if-no-files-found: ignore
+          retention-days: 7
+
+  report:
+    # One issue for both Python versions; a run by hand reports nothing.
+    name: report
+    if: ${{ always() && github.event_name == 'schedule' }}
+    needs: [latest]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/actions
+      - name: Download the list of changed packages
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: changed-packages
+          path: changed
+      - name: Text of the issue
+        id: details
         run: |
-          title="The weekly run with the newest dependencies failed"  # one issue for both Python versions
-          body="$(printf 'Run: %s\n\n%s\n\nRun the tests with the same install (`pip install -e ".[dev]"` without the constraints file) to see the failure; then either fix the code or add an upper bound in pyproject.toml for the release that broke it.' "$RUN_URL" "$(cat "$RUNNER_TEMP/changed.md" 2>/dev/null)")"
-          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
-          if [ -n "$open" ]; then
-            gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body "$body"
-          else
-            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body"
-          fi
+          {
+            echo 'text<<END_OF_TEXT'
+            cat changed/changed.md 2>/dev/null || true
+            echo
+            echo 'Run the tests with the same install (`pip install -e ".[dev]"` without the constraints file) to see the failure; then either fix the code or add an upper bound in pyproject.toml for the release that broke it.'
+            echo 'END_OF_TEXT'
+          } >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/report-failure
+        with:
+          title: "The weekly run with the newest dependencies failed"
+          failed: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'timed_out') }}
+          details: ${{ steps.details.outputs.text }}
+          token: ${{ github.token }}

@@ -12,6 +12,10 @@ inputs:
   token:
     description: "Token with issues: write"
     required: true
+  details:
+    description: "Text added to the body of the issue after the run link (optional)"
+    required: false
+    default: ""
 runs:
   using: composite
   steps:
@@ -21,11 +25,13 @@ runs:
         GH_TOKEN: ${{ inputs.token }}
         TITLE: ${{ inputs.title }}
         FAILED: ${{ inputs.failed }}
+        DETAILS: ${{ inputs.details }}
         RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       run: |
         open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$TITLE\" in:title" --json number --jq '.[0].number // empty')
         if [ "$FAILED" = "true" ]; then
           body="Run: $RUN_URL"$'\n\n'"Open the run, read the failed job and fix the code, the test or the workflow."
+          if [ -n "$DETAILS" ]; then body="$body"$'\n\n'"$DETAILS"; fi
           if [ -n "$open" ]; then
             gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body "$body"
           else
