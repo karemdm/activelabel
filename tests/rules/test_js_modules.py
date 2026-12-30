@@ -2,8 +2,9 @@
 
 The rules: every relative import names a file that exists; every module is reachable from an entry point
 (``main.js``, or a module that a template loads on its own, like the annotator page); a module imports only
-from its own layer or the layers below it (``shell`` < ``integrations`` < ``cv`` < ``pages``; ``main.js`` may
-import anything); and every module has a mirror test ``tests/js/<same path>.test.mjs``.
+from its own layer or the layers below it (``shell`` < ``integrations`` < ``cv`` < ``pages``;
+``main.js`` and ``page_start.js`` may import anything); and every module has a mirror test
+``tests/js/<same path>.test.mjs``.
 
 ``BASELINE`` lists the modules without a mirror test, as paths relative to ``static/js``. It may only shrink:
 a new module without a test fails, and so does an entry whose test now exists.
@@ -19,6 +20,9 @@ TESTS = ROOT / "tests" / "js"
 TEMPLATES = ROOT / "src" / "activelabel" / "web" / "templates"
 
 BASELINE: set[str] = set()  # every module has its mirror test; keep it empty
+
+# the modules beside the folders, at the top: the entry and the one that starts the page
+ROOT_MODULES = {"main.js", "page_start.js"}
 
 # the folders each layer may import from (main.js, at the top, may import from all of them)
 ALLOWED = {
@@ -103,7 +107,7 @@ def test_modules_import_only_from_their_layer_or_below():
     for module in modules():
         layer = module.split("/")[0]
         if layer not in ALLOWED:
-            assert module == "main.js", f"{module} is outside the folders {sorted(ALLOWED)}"
+            assert module in ROOT_MODULES, f"{module} is outside the folders {sorted(ALLOWED)}"
             continue
         wrong += [(module, t) for t in imports(module) if t.split("/")[0] not in ALLOWED[layer]]
     assert wrong == []

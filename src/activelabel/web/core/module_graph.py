@@ -1,11 +1,11 @@
 """Which JavaScript modules a page needs, read from the static ``import`` lines of the modules.
 
-``main.js`` imports the shell statically and the module of each page with ``import()`` (only on that
-page). The page preloads (``<link rel="modulepreload">``) the static graph of ``main.js`` and of its own
-page module, so the browser asks for all of them at once instead of discovering them one import level at a
-time, and asks for none of the modules of the other pages. The project page loads each of its steps the
-same way (``cv/project/lazy_steps.js``): the page gets the list of each step's modules
-(:func:`step_modules`) and preloads the list of a step when the step is first needed (#2463).
+``main.js`` imports the shell statically and (through ``page_start.js``) the module of each page with
+``import()`` (only on that page). The page preloads (``<link rel="modulepreload">``) the static graph of
+``main.js`` and of its own page module, so the browser asks for all of them at once instead of discovering
+them one import level at a time, and asks for none of the modules of the other pages. The project page
+loads each of its steps the same way (``cv/project/lazy_steps.js``): the page gets the list of each step's
+modules (:func:`step_modules`) and preloads the list of a step when the step is first needed (#2463).
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from pathlib import Path
 #: (not ``import('...')``, which loads a module only when it runs).
 STATIC_IMPORT = re.compile(r"""^\s*(?:import|export)\s*(?:[^'";(]*?\bfrom\s*)?(['"])([^'"\n]+)\1""", re.M)
 
-#: The page module(s) that ``main.js`` loads with ``import()`` for each template; a template that is not here
+#: The page module(s) that ``page_start.js`` loads with ``import()`` for each template; a template not here
 #: (the 404 page) needs only the shell. The annotator page opens either the annotator or the review queue.
 PAGE_MODULES: dict[str, tuple[str, ...]] = {
     "projects.html": ("pages/projects.js",),

@@ -21,6 +21,7 @@ const BROWSER = {
   window: dom.window,
   document: dom.window.document,
   localStorage: dom.window.localStorage,
+  location: dom.window.location,
   HTMLElement: dom.window.HTMLElement,
   Element: dom.window.Element,
   Node: dom.window.Node,

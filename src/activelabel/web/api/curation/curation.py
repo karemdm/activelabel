@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Collection
 from dataclasses import asdict
+from datetime import UTC, datetime, timedelta
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -13,7 +14,7 @@ from fastapi import APIRouter
 
 from activelabel.core.constants import ACTIVE
 from activelabel.core.errors import CodedError
-from activelabel.core.storage import PROJECT_FILE, cached_build, now
+from activelabel.core.storage import PROJECT_FILE, cached_build
 from activelabel.curation import summary as curation_summary
 from activelabel.curation.checks import issues, quality
 from activelabel.curation.checks.distributions import distributions
@@ -188,6 +189,15 @@ def analyze(project_id: int, body: Analyze | None = None, state: AppState = STAT
     return _queue_analysis(state, project_id, manifest, bool(body and body.recompute)).as_dict()
 
 
+def _next_second() -> str:
+    """The start of the next second, in the format of the times kept in the manifest.
+
+    Returns:
+        ISO 8601 UTC time to the second, after the current time.
+    """
+    return (datetime.now(UTC) + timedelta(seconds=1)).isoformat(timespec="seconds")
+
+
 def _queue_analysis(
     state: AppState, project_id: int, manifest: Manifest, recompute: bool, since: str = ""
 ) -> Job:
@@ -199,13 +209,14 @@ def _queue_analysis(
         manifest: The image manifest of the project.
         recompute: Measure every image again, also those already measured.
         since: When that was asked (kept in the job, so a restart that queues it again goes on, #3437); empty:
-            now.
+            the next second, because the time an image was measured has no fraction: an image measured in the
+            second this was asked is measured again, never skipped.
 
     Returns:
         The queued job, or the analysis of the project already waiting or running (asking twice does not
         queue the same work twice, #603).
     """
-    since = (since or now()) if recompute else ""
+    since = (since or _next_second()) if recompute else ""
     job = partial(_analyze_job, manifest, state.store.dir(project_id), recompute, since)
     with state.jobs.admission(
         project_id
