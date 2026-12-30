@@ -451,9 +451,10 @@ def project_page(request: Request, project_id: str) -> HTMLResponse:
     if not (project_id.isascii() and project_id.isdigit()):
         return render(request, "notfound.html", status_code=404)
     number = int(project_id)
-    status = 404 if _is_gone(request, number) else 200
-    # each step preloads its own modules when it is first needed (#2463)
-    vl = {"projectId": number, "stepModules": cached_step_modules(asset_version())}
+    gone = _is_gone(request, number)
+    status = 404 if gone else 200
+    # each step preloads its own modules when it is first needed (#2463); none for a missing project
+    vl = {"projectId": number, "stepModules": cached_step_modules(asset_version()), "gone": gone}
     return render(request, "project.html", status_code=status, project_id=number, vl=vl)
 
 
