@@ -137,6 +137,57 @@ def test_folder_import_is_a_job(tmp_path):
     assert len(client.get("/api/projects/1/jobs").json()) == 1
 
 
+def test_the_folders_to_browse_are_only_those_inside_the_root(tmp_path):
+    root = tmp_path / "data"
+    make_image(root / "set/a.png")
+    (root / "set/inner").mkdir()
+    client, _ = make_client(tmp_path, import_root=root)
+    top = client.get("/api/import-folders").json()
+    assert top["enabled"] and top["root"] == str(root.resolve()) and top["parent"] is None
+    assert [f["name"] for f in top["folders"]] == ["set"]
+    inner = client.get("/api/import-folders", params={"path": top["folders"][0]["path"]}).json()
+    assert [f["name"] for f in inner["folders"]] == ["inner"] and inner["parent"] == top["path"]
+    for path in (str(tmp_path), str(root / "set" / ".." / ".."), str(root / "set" / "a.png")):
+        refused = client.get("/api/import-folders", params={"path": path})
+        assert refused.status_code == 400 and refused.json()["code"].startswith("import_")
+
+
+def test_the_folders_to_browse_say_import_by_path_is_off_without_a_root(tmp_path):
+    client, _ = make_client(tmp_path)
+    answer = client.get("/api/import-folders")
+    assert answer.status_code == 200 and answer.json()["enabled"] is False and answer.json()["folders"] == []
+
+
+def test_folder_import_takes_the_name_and_the_images_per_job(tmp_path):
+    root = tmp_path / "data"
+    for index in range(3):
+        make_image(root / f"set/{index}.png", seed=index)
+    client, _ = make_client(tmp_path, import_root=root)
+    client.post("/api/projects", json={"name": "P", "task": "detection"})
+    body = {"path": str(root / "set"), "name": " Street ", "job_size": 2}
+    done = wait_job(client, 1, client.post("/api/projects/1/images/folder", json=body).json()["id"])
+    assert done["status"] == "done" and done["result"]["added"] == 3
+    task = next(
+        t for t in client.get("/api/projects/1/tasks").json()["tasks"] if t["id"] == done["result"]["task"]
+    )
+    assert task["name"] == "Street" and task["job_size"] == 2
+
+
+def test_folder_import_refuses_a_taken_name_or_a_wrong_job_size_before_queuing(tmp_path):
+    root = tmp_path / "data"
+    make_image(root / "set/a.png")
+    client, _ = make_client(tmp_path, import_root=root)
+    client.post("/api/projects", json={"name": "P", "task": "detection"})
+    taken = client.post("/api/projects/1/images/folder", json={"path": str(root / "set"), "name": "set"})
+    assert taken.status_code == 200  # nothing called "set" yet
+    wait_job(client, 1, taken.json()["id"])
+    again = client.post("/api/projects/1/images/folder", json={"path": str(root / "set"), "name": "SET"})
+    assert again.status_code == 409 and again.json()["code"] == "task_name_taken"
+    wrong = client.post("/api/projects/1/images/folder", json={"path": str(root / "set"), "job_size": 0})
+    assert wrong.status_code == 400 and wrong.json()["code"] == "job_size_invalid"
+    assert len(client.get("/api/projects/1/jobs").json()) == 1
+
+
 def test_folder_import_asked_twice_queues_one_job(tmp_path, monkeypatch):
     root = tmp_path / "data"
     make_image(root / "set/a.png")
