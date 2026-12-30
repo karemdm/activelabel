@@ -101,6 +101,9 @@ dialog.new-run-dialog { height: min(46rem, 92vh); }   /* the form and its review
 .tr-form h2, .tr-detail h2 { margin-top: 0; }
 .tr-form-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 var(--space-6); }
 @media (min-width: 961px) { .tr-form-grid { grid-template-columns: minmax(300px, 420px) minmax(0, 1fr); } }
+/* the model chosen stays in view beside a long list of models to compare: the left column holds under the sticky
+   title while the dialog scrolls, once (#3235); a low window lets it scroll, so its end is never out of reach */
+@media (min-width: 961px) and (min-height: 760px) { .new-run-dialog .tr-form-grid > .tr-col:first-child { position: sticky; top: 3rem; align-self: start; } }
 .tr-select { width: 100%; }
 /* the size (or variant) of the model (#632): one row of equal buttons, a radio group; on a phone at most four
    per row (EfficientNet B0-B7 in two rows), never the tall column of .seg. The scale under it names both ends. */
