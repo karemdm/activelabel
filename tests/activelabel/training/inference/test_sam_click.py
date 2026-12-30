@@ -1,5 +1,8 @@
 import hashlib
+import http.server
 import os
+import threading
+from functools import partial
 
 import pytest
 from api_client import make_client, upload
@@ -7,6 +10,7 @@ from sample_images import make_image
 from training_fakes import FakeEnv, wait_for
 
 from activelabel.core.errors import CodedError
+from activelabel.jobs.jobs import Cancelled
 from activelabel.training.inference import sam_click
 from activelabel.training.inference.sam_helper import DECODER, ENCODER, HELPERS
 from activelabel.training.runs.runner import TrainingRunner
@@ -241,3 +245,73 @@ def test_closing_the_annotator_while_images_are_prepared_cancels_the_job(setup, 
         sam_click.encode_images(
             runner, state.project(1), state.store.dir(1), ws, ids, TINY, "cpu", True, Steps()
         )
+
+
+class _Ranged(http.server.BaseHTTPRequestHandler):
+    """Serves ``DATA``, answering a range with 206 unless ``RANGES`` is off; notes the ranges asked."""
+
+    DATA = b"0123456789"
+    RANGES = True
+    asked: list = []
+
+    def do_GET(self):  # noqa: N802 - the name http.server calls
+        wanted = self.headers.get("Range")
+        type(self).asked.append(wanted)
+        start = int(wanted.split("=")[1].rstrip("-")) if wanted and self.RANGES else 0
+        body = self.DATA[start:]
+        self.send_response(206 if start else 200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
+@pytest.fixture
+def ranged():
+    _Ranged.asked, _Ranged.RANGES = [], True
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Ranged)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    item = sam_click.WeightFile(
+        "w.bin", f"http://127.0.0.1:{server.server_port}/w.bin", hashlib.sha256(_Ranged.DATA).hexdigest(), 10
+    )
+    yield item
+    server.shutdown()
+
+
+def _stop_after(calls):
+    calls.append(1)
+    if len(calls) > 1:
+        raise Cancelled
+
+
+def test_a_download_cut_short_goes_on_from_the_bytes_it_kept(ranged, tmp_path, monkeypatch):
+    """#3437: the part stays beside the target and the next download asks only for the rest."""
+    monkeypatch.setattr(sam_click, "CHUNK", 4)
+    target = tmp_path / "m" / "w.bin"
+    with pytest.raises(Cancelled):
+        sam_click.download_file(ranged, target, partial(_stop_after, []))
+    assert target.with_name("w.bin.part").read_bytes() == b"0123"
+    sam_click.download_file(ranged, target, lambda: None)
+    assert target.read_bytes() == _Ranged.DATA and not target.with_name("w.bin.part").exists()
+    assert _Ranged.asked == [None, "bytes=4-"]
+
+
+def test_a_server_without_ranges_sends_the_whole_file_again(ranged, tmp_path):
+    _Ranged.RANGES = False
+    target = tmp_path / "w.bin"
+    target.with_name("w.bin.part").write_bytes(b"0123")
+    sam_click.download_file(ranged, target, lambda: None)
+    assert target.read_bytes() == _Ranged.DATA
+
+
+def test_a_whole_part_is_kept_without_asking_again_and_a_wrong_one_is_dropped(ranged, tmp_path):
+    target = tmp_path / "w.bin"
+    target.with_name("w.bin.part").write_bytes(_Ranged.DATA)  # a stop before the rename
+    sam_click.download_file(ranged, target, lambda: None)
+    assert target.read_bytes() == _Ranged.DATA and _Ranged.asked == []
+    other = tmp_path / "v.bin"
+    other.with_name("v.bin.part").write_bytes(b"x" * 20)  # longer than the file: not kept
+    sam_click.download_file(ranged, other, lambda: None)
+    assert other.read_bytes() == _Ranged.DATA and _Ranged.asked == [None]
