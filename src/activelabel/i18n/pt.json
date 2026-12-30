@@ -3575,6 +3575,7 @@
   "error.job_not_pausable": "Só um treino ou uma pré-anotação pode ser pausado.",
   "error.preannotation_not_pausable": "Só uma pré-anotação em andamento pode ser pausada.",
   "error.run_not_pausable": "Só um treino simples em andamento pode ser pausado.",
+  "error.preannotation_not_active": "Só uma pré-anotação na fila ou em andamento pode ser cancelada.",
   "error.preannotation_not_resumable": "Só uma pré-anotação cancelada ou interrompida pode continuar.",
   "error.option_unknown": "Este modelo não tem estes ajustes: {options}.",
   "error.option_range": "O ajuste {option} deve ficar entre {min} e {max}.",

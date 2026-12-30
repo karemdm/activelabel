@@ -3575,6 +3575,7 @@
   "error.job_not_pausable": "Only a training or a pre-annotation can be paused.",
   "error.preannotation_not_pausable": "Only a running pre-annotation can be paused.",
   "error.run_not_pausable": "Only a running single run can be paused.",
+  "error.preannotation_not_active": "Only a queued or running pre-annotation can be canceled.",
   "error.preannotation_not_resumable": "Only a canceled or interrupted pre-annotation can be continued.",
   "error.option_unknown": "This model does not have these settings: {options}.",
   "error.option_range": "The setting {option} must be between {min} and {max}.",

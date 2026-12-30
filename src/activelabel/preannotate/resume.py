@@ -62,6 +62,21 @@ def earlier_counts(run: dict[str, Any]) -> dict[str, int]:
     return {k: int(v) for k, v in counts.items() if k not in NOT_SUMMED and isinstance(v, int)}
 
 
+def ensure_resumable(run: dict[str, Any]) -> None:
+    """Refuse a run that is not stopped.
+
+    Args:
+        run: the stored run.
+
+    Raises:
+        ConflictError: ``preannotation_not_resumable`` for a run that is not canceled or failed.
+    """
+    if run["status"] not in STOPPED:
+        raise ConflictError(
+            "preannotation_not_resumable", "Only a canceled or interrupted pre-annotation can be continued."
+        )
+
+
 def requeue(runs: PreannotationStore, number: int, auto: bool = False) -> dict[str, Any]:
     """Mark a stopped run as waiting again; the caller queues it.
 
@@ -78,10 +93,7 @@ def requeue(runs: PreannotationStore, number: int, auto: bool = False) -> dict[s
         ConflictError: ``preannotation_not_resumable`` for a run that is not canceled or failed.
     """
     run = runs.get(number)
-    if run["status"] not in STOPPED:
-        raise ConflictError(
-            "preannotation_not_resumable", "Only a canceled or interrupted pre-annotation can be continued."
-        )
+    ensure_resumable(run)
     entry: dict[str, Any] = {"at": now(), "from": written(run), **({"auto": True} if auto else {})}
     resumes = [*(run.get("resumes") or []), entry]
     return runs.update(
