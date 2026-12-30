@@ -138,7 +138,7 @@ test('#861: the activity card follows the job polls, and the training card the r
   assert.equal(ctx.watchers.length, 1);
   ctx.jobs = [{ id: 7, kind: 'analyze', status: 'running', created: '2026-12-01T10:00:00' }];
   ctx.watchers.forEach((watch) => watch());
-  assert.equal(panel.node.querySelectorAll('.ov-activity .ov-rows li').length, 1);
+  assert.equal(panel.node.querySelectorAll('.ov-activity .ov-stat').length, 1);
   ctx.runs = [{ number: 1, status: 'done', model: 'resnet18' }];
   panel.refresh();
   await settle();
