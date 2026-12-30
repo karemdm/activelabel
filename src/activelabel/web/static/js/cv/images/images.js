@@ -17,11 +17,11 @@ import { newTaskDialog } from './new_task.js';
 import { drawTasks, initTasksTab, loadTasks } from './tasks_tab.js';
 import { toastTaskChanged } from './tasks_table.js';
 import { taskOpening } from './task_open.js';
-import { drawSelection, refreshDataSteps, toggleSelection } from './gallery_selection.js';
+import { drawSelection, refreshDataSteps } from './gallery_selection.js';
 import { drawFilter, filterFromUrl, setFilter } from './task_filter.js';
 import { galleryFromSearch, galleryToUrl } from './gallery_address.js';
 import { api, errorParams } from '../../shell/api.js';
-import { confirmDialog, once } from '../../shell/dialogs.js';
+import { confirmDialog } from '../../shell/dialogs.js';
 import { add, el, fill, icon } from '../../shell/dom.js';
 import { refuseTaskWhileBusy } from '../../shell/project_delete.js';
 import { fmtBytes, num, t, tn } from '../../shell/i18n.js';
@@ -98,7 +98,7 @@ import { can, targetsOf } from '../../shell/capabilities.js';
  * @property {HTMLElement} selLead The start of the selection bar.
  * @property {HTMLElement} selActions What can be done with the selection.
  * @property {HTMLElement} selBar The selection bar.
- * @property {HTMLButtonElement} selToggle Select all (N) or Clear selection (n), at the top of the gallery.
+ * @property {HTMLElement} selToggle Select all (N) or Clear selection (n), at the top of the gallery.
  * @property {*} bulk The class of the selected images.
  * @property {*} tasksEnv What the table of the tasks needs of the step.
  * @property {*} imageTabs The tabs of the step.
@@ -221,7 +221,7 @@ function buildGallery(step) {
   });
   step.columns = columnsControl(step.grid.node);
   /* one button for the whole selection, always at the top (#3569): Select all (N) or Clear selection (n) */
-  step.selToggle = el('button', { type: 'button', class: 'btn small', id: 'gallery-select-toggle', hidden: true, 'aria-pressed': 'false', onclick: once(() => toggleSelection(step)) });
+  step.selToggle = el('span', { class: 'sel-toggle-slot', id: 'gallery-select-toggle' });   // holds the shared Select all / Clear selection button (#3754)
   step.tools = el('div', { class: 'gf-tools' }, step.selToggle, step.excludedLink, step.labelsButton, step.columns.node,
     el('label', { class: 'sr-only', for: 'gallery-sort' }, t('gal.sort')), step.sortSelect);
   /* the side filters (#863): status, classes, size and objects per image, with the counts of the server */
