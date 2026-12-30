@@ -29,3 +29,12 @@ def test_the_scheduled_report_waits_for_every_other_job() -> None:
     path = next(p for p in WORKFLOWS if p.name == "scheduled-tests.yml")
     jobs = yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"]
     assert set(jobs["report"]["needs"]) == set(jobs) - {"report"}
+
+
+@pytest.mark.parametrize("path", [p for p in WORKFLOWS if p.name != "ci.yml"], ids=lambda p: p.name)
+def test_a_scheduled_workflow_opens_issues_only_through_the_report_action(path: Path) -> None:
+    """The issue of a scheduled run is opened, updated and closed by one action, not per file.
+
+    The red-main report of ci.yml is per commit and lists the failing jobs, so it keeps its own step.
+    """
+    assert "gh issue create" not in path.read_text(encoding="utf-8"), path.name
