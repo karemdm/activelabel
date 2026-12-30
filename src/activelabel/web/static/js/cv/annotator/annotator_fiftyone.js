@@ -8,6 +8,7 @@ import { t } from '../../shell/i18n.js';
 import { dropTab, reserveTab, showInTab } from '../../shell/newtab.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { isHttp, toolName } from '../../integrations/tools.js';
+import { isActiveJob } from '../../shell/job_status.js';
 
 /** How often the job that opens the App is read, in milliseconds. */
 const POLL_MS = 1500;
@@ -35,7 +36,7 @@ export function appUrl(job) {
 async function waitJob(id, wait = POLL_MS) {
   for (;;) {
     const job = await api('GET', `/jobs/${encodeURIComponent(id)}`);
-    if (job.status !== 'queued' && job.status !== 'running') return job;
+    if (!isActiveJob(job)) return job;
     await new Promise((resolve) => setTimeout(resolve, wait));
   }
 }

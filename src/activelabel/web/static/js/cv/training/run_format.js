@@ -4,6 +4,7 @@
 import { fmtDuration } from '../../shell/duration.js';
 import { fmtBytes, fmtMetric, nf3, nf3fixed, nfExact, num, t, tr } from '../../shell/i18n.js';
 import { queuedText } from '../../shell/queued.js';
+import { isStoppedJob } from '../../shell/job_status.js';
 
 /**
  * The name of a hyperparameter, translated (the key with spaces when it has no text).
@@ -99,7 +100,7 @@ export const isComposite = (r) => ['grid', 'random', 'replicas'].includes(r.mode
  * @param {{status?: string, best_child?: string|null}} r The run.
  * @returns {boolean} True when "Save as model" applies.
  */
-export const savable = (r) => r.status === 'done' || ((r.status === 'cancelled' || r.status === 'failed') && !!r.best_child);
+export const savable = (r) => r.status === 'done' || (isStoppedJob(r) && !!r.best_child);
 
 /**
  * How long a run has trained (so far, while it runs): from its start to its end or to now, plus what it trained

@@ -12,6 +12,7 @@ import { NO_RUNS } from './runs_list.js';
 import { DEFAULT_SORT } from './runs_query.js';
 import { watchRunColumns } from './runs_table.js';
 import { durationMs, isComposite } from './run_format.js';
+import { isStoppedJob } from '../../shell/job_status.js';
 
 /** How long the filter field waits after the last key before the runs are read again (ms). */
 const TYPING_PAUSE = 300;
@@ -179,7 +180,7 @@ export function createTrainingState(page, redraw) {
   state.alertsOf = (r) => (r.status === 'done' ? groupAlerts(r.alerts || []) : []);
   /* a failed or canceled single run with a checkpoint goes on from it (same number); grids and all-folds runs later */
   /* the same rule as `check_resume` (`training/runs/spec.py`), which the server applies again on the resume */
-  state.resumable = (r) => (r.status === 'failed' || r.status === 'cancelled') && !isComposite(r)
+  state.resumable = (r) => isStoppedJob(r) && !isComposite(r)
     && ((!!r.checkpoint_epoch && r.has_checkpoint !== false) || (r.status === 'cancelled' && !!r.paused));   // paused before its first epoch: starts again (#3435)
   // ---------------------------------------------------------------- the runs as a table (#866)
   /** @type {{key: string, dir: 'ascending'|'descending'}} */

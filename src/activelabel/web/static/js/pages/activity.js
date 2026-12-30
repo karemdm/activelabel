@@ -19,6 +19,7 @@ import { onLanguage } from '../shell/language.js';
 import { menuItems, moveJob, openLine, pauseJob, resumeJob, showJobById } from './activity_running.js';
 import { jobInAddress } from './activity_detail.js';
 import { endedTotal, followQueue, refreshQueue } from '../shell/queue_indicator.js';
+import { isActiveJob } from '../shell/job_status.js';
 
 /** What the rows of the menu do; each one reads the queue again afterwards. */
 const act = { move: async (_row, _to) => {}, cancel: async (_row) => {}, pause: async (_row) => {}, resume: async (_row) => {} };
@@ -87,7 +88,7 @@ function drawList(s) {
   const lines = [...live, ...done.map(fromEvent)];
   s.byId = new Map(lines.map((line) => [line.id, line]));
   if (!s.list) { s.list = newList(); fill(s.body, s.list, moreRow(s)); }
-  syncList(s.list, lines, (line) => () => menuItems(s.byId.get(line.id) || line, act, line.status === 'running' || line.status === 'queued' ? queueLines(s) : []), (line) => () => openLine(s.byId.get(line.id) || line));
+  syncList(s.list, lines, (line) => () => menuItems(s.byId.get(line.id) || line, act, isActiveJob(line) ? queueLines(s) : []), (line) => () => openLine(s.byId.get(line.id) || line));
   moreRow(s);
 }
 

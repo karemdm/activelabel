@@ -97,6 +97,21 @@ def test_the_devices_have_one_shared_namer():
     assert len(declared) == 1, declared
 
 
+def test_the_status_of_a_job_is_read_only_by_the_shared_helpers():
+    """Whether a job is going, over or stopped is asked of ``shell/job_status.js`` (#3753), so a new status is
+    added in one place: no other module lists ``queued`` and ``running``, or ``failed`` and ``cancelled``."""
+    either = r"'(?:{0})'\s*(?:\|\||&&|,)\s*(?:[\w.]+\s*[!=]==\s*)?'(?:{0})'"
+    going = re.compile(either.format("queued|running"))
+    stopped = re.compile(either.format("failed|cancelled"))
+    listing = re.compile(r"'done',\s*'failed',\s*'cancelled'")
+    found = [
+        name
+        for name, text in modules().items()
+        if name != "shell/job_status.js" and any(rule.search(text) for rule in (going, stopped, listing))
+    ]
+    assert found == []
+
+
 def test_numbers_dates_and_run_names_use_the_shared_helpers():
     """Number formats live in ``shell/i18n.js`` (#548); versions and models show the time; runs are ``#n``."""
     for name, code in CODE.items():

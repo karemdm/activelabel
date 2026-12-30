@@ -8,6 +8,7 @@ import { downloadFile } from '../../shell/download.js';
 import { el, icon } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
+import { isActiveJob } from '../../shell/job_status.js';
 
 /**
  * Where the zip of a finished export job is served.
@@ -26,7 +27,7 @@ const waiting = new Map();
  *  @param {{id: number, status: string}[]} jobs The jobs the server lists. */
 export function downloadPackages(projectId, jobs) {
   for (const job of jobs) {
-    if (!waiting.has(job.id) || job.status === 'queued' || job.status === 'running') continue;
+    if (!waiting.has(job.id) || isActiveJob(job)) continue;
     const progress = waiting.get(job.id);
     if (progress) progress.remove();
     waiting.delete(job.id);

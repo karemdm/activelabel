@@ -3,14 +3,12 @@
    queue): it never has two requests in flight, waits while the browser tab is hidden and asks once when the person
    comes back, reads at once when the server answers again after being away, and stops by itself when the work is
    over, the node left the page or the server keeps failing. */
+import { isActiveJob } from './job_status.js';
 import { onConnection } from './online.js';
 
 const FAILED = Symbol('failed');
 
-/** Whether a job (or a run, a search, an analysis) is waiting or going: its `status` is `queued` or `running`.
- *  @param {{status?: string}|null|undefined} job What the server reports; nothing counts as not active.
- *  @returns {boolean} True while there is work to follow. */
-export const isActiveJob = (job) => !!job && (job.status === 'queued' || job.status === 'running');
+export { isActiveJob };
 
 /**
  * @typedef {object} PollState What one poller keeps while it runs.

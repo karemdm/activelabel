@@ -9,10 +9,10 @@ import { api } from '../shell/api.js';
 import { el } from '../shell/dom.js';
 import { t, tn } from '../shell/i18n.js';
 import { toast, toastError } from '../shell/toast.js';
+import { isFinishedJob } from '../shell/job_status.js';
 
 /** Sessions that can be brought back by themselves: still open, or applied and edited again in the App. */
 const LIVE = ['open', 'applied'];
-const FINISHED = ['done', 'failed', 'cancelled'];
 
 /**
  * The sessions made by the jobs `jobIds` (a job of `jobs` that is done and has `result.session.id`).
@@ -61,7 +61,7 @@ export function appliedMessage(applied) {
 export async function waitJob(id, { every = 1000, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
   for (;;) {
     const job = await api('GET', `/jobs/${encodeURIComponent(id)}`);
-    if (FINISHED.includes(job.status)) return job;
+    if (isFinishedJob(job)) return job;
     await sleep(every);
   }
 }
