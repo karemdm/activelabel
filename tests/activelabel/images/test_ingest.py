@@ -12,6 +12,7 @@ import pytest
 from PIL import Image
 from sample_images import make_corrupt, make_image
 
+from activelabel.core.errors import CodedError
 from activelabel.images.ingest import IngestReport, ingest_files, ingest_folder, ingest_frames, thumbnail
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.jobs.jobs import Cancelled, Job, Progress
@@ -500,6 +501,18 @@ def test_the_frames_of_a_video_end_the_progress_at_n_of_n(manifest, tmp_path):
     ids = ingest_frames(manifest, items, progress)
     assert len(ids) == 4
     assert reports[-1] == (4, 4)
+
+
+def test_frames_an_earlier_cut_attempt_stored_are_taken_again_not_stored_twice(manifest, tmp_path):
+    """#3436: an extraction cut after storing 2 of its 4 frames, run again with the same salt, takes them."""
+    paths = [make_image(tmp_path / f"f{i}.jpg", seed=i) for i in range(4)]
+    items = [(f"v/frame_{i}.jpg", path, "vid", i, i / 30) for i, path in enumerate(paths)]
+    cut = ingest_frames(manifest, items[:2], salt="t1")
+    with pytest.raises(CodedError):  # without reuse, a frame already there is refused as before
+        ingest_frames(manifest, items, salt="t1")
+    ids = ingest_frames(manifest, items, salt="t1", reuse=True)
+    assert ids[:2] == cut and len(set(ids)) == 4
+    assert len(manifest.load()) == 4
 
 
 def test_thumbnail_of_an_id_that_is_a_path_is_refused(manifest):

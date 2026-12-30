@@ -392,16 +392,23 @@ class TaskStore:
                 return task
         raise TaskNotFound(task_id)
 
-    def task_of(self, image_id: str) -> ImageTask | None:
+    def task_of(self, image_id: str, registering: Iterable[str] = ()) -> ImageTask | None:
         """The task that holds an image, or None.
 
         Args:
             image_id: the image.
+            registering: image ids the caller is about to place in a task itself: read under the lock,
+                they are not put in a new task as images in no task would be.
 
         Returns:
             The task, or None when no task holds it.
         """
-        return next((t for t in self.load() if image_id in t.images), None)
+        if registering:
+            with self._lock:
+                tasks = self._read(registering)[1]
+        else:
+            tasks = self.load()
+        return next((t for t in tasks if image_id in t.images), None)
 
     def check_name_free(self, name: str, own_id: int | None = None) -> None:
         """Refuse a name another task of the project already has (case does not matter).

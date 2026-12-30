@@ -14,6 +14,7 @@ from sample_images import make_image
 import activelabel.images.video as video_module
 from activelabel.images import ingest
 from activelabel.labels.model import load_annotations
+from activelabel.web.api.data import video as video_api
 from activelabel.workspace.tasks_store import TaskStore
 
 
@@ -120,6 +121,38 @@ def test_task_from_video(tmp_path):
     assert [p for p in (state.store.dir(1) / "videos").iterdir() if p.name.startswith(".")] == []
     listed = client.get("/api/projects/1/tasks").json()["tasks"][0]
     assert listed["source"] == task["source"]
+
+
+def _queue_again(client, state, params):
+    """Queue a saved video task again as a restart does; returns the finished job."""
+    before = {j["id"] for j in client.get("/api/projects/1/jobs").json()}
+    video_api.restore_video_task(state, {"project_id": 1, "params": params})
+    again = next(j for j in client.get("/api/projects/1/jobs").json() if j["id"] not in before)
+    return _wait(client, again)
+
+
+def test_an_extraction_queued_again_after_a_restart_does_not_bring_its_frames_in_twice(tmp_path):
+    """#3436: a video task cut by a stop after it created its task, or after it stored its frames (which the
+    next reading of the tasks puts in a plain task), is queued again at the next start under the same token:
+    it takes what it had and makes no second task."""
+    client, state, path = _setup(tmp_path)
+    vid = _upload(client, path).json()["id"]
+    first = _make_task(client, video=vid, name="Clip", job_size=4, start=10, stop=50, step=10)
+    params = state.jobs.get(first["id"]).params
+    tasks = TaskStore(state.store.dir(1))
+    frames = tasks.get(first["result"]["task"]["id"]).images
+    images = len(state.manifest(1).load())
+    second = _queue_again(client, state, params)  # cut after its task was made
+    assert second["status"] == "done", second
+    assert second["result"]["task"]["id"] == first["result"]["task"]["id"]
+    assert len(tasks.load()) == 1 and len(state.manifest(1).load()) == images
+    tasks.remove_images(frames)  # cut before its task was made: the frames are in no task
+    assert [t.source for t in tasks.load()] == [None]  # the next reading put them in a plain task
+    third = _queue_again(client, state, params)
+    assert third["status"] == "done", third
+    made = tasks.load()
+    assert len(made) == 1 and made[0].source["video"] == vid and made[0].images == frames
+    assert len(state.manifest(1).load()) == images
 
 
 def test_default_name_and_every_seconds(tmp_path):
