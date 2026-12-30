@@ -52,7 +52,7 @@ def test_a_card_counts_reviewed_labels_and_suggestions_apart(tmp_path):
     labels = {"half": [Label("a", bbox=[0, 0, 1, 1]), suggested, suggested], "pre": [suggested]}
     annotations = AnnotationSet(Task.DETECTION, ["a"], labels, {})
     page = [_record("half"), _record("pre"), _record("none")]
-    items = query.page_items(tmp_path, Manifest(tmp_path), page, annotations, query.Ranks({}, {}), {})
+    items = query.page_items(tmp_path, Manifest(tmp_path).names, page, annotations, query.Ranks({}, {}), {})
     assert [(i["labels"], i["suggestions"], i["classes"]) for i in items] == [
         (1, 2, ["a"]),
         (0, 1, []),
@@ -72,7 +72,7 @@ def test_a_card_kept_in_curation_lists_its_kept_problems_apart(tmp_path):
     """#2939: an image kept as it is still showed "Blurry" on its card, as if it were still a problem."""
     curation_record.save_reviewed(tmp_path, {"kept": ["blurry"]})
     page = [_record("kept", issues=["blurry", "dark"]), _record("other", issues=["blurry"])]
-    items = query.page_items(tmp_path, Manifest(tmp_path), page, None, query.Ranks({}, {}), {})
+    items = query.page_items(tmp_path, Manifest(tmp_path).names, page, None, query.Ranks({}, {}), {})
     assert [(i["issues"], i.get("kept")) for i in items] == [(["dark"], ["blurry"]), (["blurry"], None)]
 
 
@@ -131,7 +131,9 @@ def test_an_item_carries_the_values_ranks_tags_duplicate_and_task_of_its_image(t
         text_score={"a": 0.7},
         tags={"a": ["t"]},
     )
-    items = query.page_items(tmp_path, manifest, records, annotations, ranks, {"a": {"id": 1, "name": "T"}})
+    items = query.page_items(
+        tmp_path, manifest.names, records, annotations, ranks, {"a": {"id": 1, "name": "T"}}
+    )
     first, second = items
     assert first["values"] == {"age": 30.0} and first["suggested"]["age"]["model"] == "m1"
     assert first["revision"] and first["duplicate_of"] == "b" and first["duplicate_of_name"] == "b"

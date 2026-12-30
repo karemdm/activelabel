@@ -12,6 +12,7 @@ import hashlib
 import os
 import threading
 import time
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -36,6 +37,11 @@ MAX_HASHED = 500_000  # stored files whose content was found to be the imported 
 _HASHED_LOCK = threading.Lock()
 # stored file -> (mtime, size, image id) when its content hash last matched the id: not hashed again unchanged
 _HASHED: dict[Path, tuple[int, int, str]] = {}
+#: Called with the project folder after each save of ``images.json`` (the index of the image list, #3646).
+SAVE_LISTENERS: list[Callable[[Path], None]] = []
+#: Give the ids of a project's images without parsing ``images.json`` (None when they cannot): the index of
+#: the image list, while it matches the file (#3646).
+IDS_READERS: list[Callable[[Path], list[str] | None]] = []
 
 
 def _index(data: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -228,6 +234,37 @@ class Manifest:
         """
         return self._parsed()[0]
 
+    def items_readonly(self) -> list[dict[str, Any]]:
+        """The items of ``images.json`` as parsed, without building the records (shared: do not change them).
+
+        Returns:
+            The items, in the order they were added.
+        """
+        return self._items()
+
+    def names(self, ids: Iterable[str]) -> dict[str, str]:
+        """The file names of some images, from the index of the parsed list (no record built).
+
+        Args:
+            ids: The images.
+
+        Returns:
+            Image id to its name, for the images of the project.
+        """
+        index = self._parsed()[1]
+        return {i: index[i]["name"] for i in ids if i in index}
+
+    def records_kept(self) -> bool:
+        """Whether :meth:`all_readonly` answers from memory now (the file was read since it last changed).
+
+        Returns:
+            True when the shared records of the current file are kept.
+        """
+        key, stamp = self.path.resolve(), file_stamp(self.path)
+        with _PARSED_LOCK:
+            cached = _RECORDS.get(key)
+        return stamp is not None and cached is not None and cached[0] == stamp
+
     def load(self) -> dict[str, ImageRecord]:
         """Every image by id, in the order they were added (new objects: change them freely).
 
@@ -248,6 +285,8 @@ class Manifest:
             stamp = file_stamp(self.path)
             if stamp is not None:
                 _remember(self.path.resolve(), stamp, data)
+        for listener in SAVE_LISTENERS:
+            listener(self.project_dir)
 
     def ids(self) -> list[str]:
         """The id of every image, without building the records.
@@ -255,6 +294,14 @@ class Manifest:
         Returns:
             The ids, in the order they were added.
         """
+        key, stamp = self.path.resolve(), file_stamp(self.path)
+        with _PARSED_LOCK:
+            cached = _PARSED.get(key)
+        if stamp is None or cached is None or cached[0] != stamp:  # not parsed yet: a reader may know them
+            for reader in IDS_READERS:
+                found = reader(self.project_dir)
+                if found is not None:
+                    return found
         return [item["id"] for item in self._items()]
 
     def active_ids(self) -> list[str]:

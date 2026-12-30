@@ -15,7 +15,7 @@ import json
 import math
 import threading
 from collections import Counter, OrderedDict
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -526,6 +526,11 @@ _CACHE_GUARD = threading.Lock()
 # made from (#1957): a save of one image writes the text of the others again without making it (nor the
 # quoted id, #2141) again
 _TEXTS: dict[Path, dict[str, tuple[list[Label], str]]] = {}
+#: Called after each save of ``annotations.json`` with the project folder, the stamp of the file before the
+#: save, the set saved (only to read) and the images it changed (empty when unknown): the index of the image
+#: list (#3646).
+SaveListener = Callable[[Path, "tuple[int, int] | None", "AnnotationSet", Collection[str]], None]
+SAVE_LISTENERS: list[SaveListener] = []
 
 
 def _signature(path: Path) -> tuple[int, int] | None:
@@ -611,6 +616,24 @@ def _cached(project_dir: Path) -> AnnotationSet | None:
     with _CACHE_GUARD:
         _TEXTS.pop(key, None)  # made from lists that are gone
     return found
+
+
+def annotations_kept(project_dir: Path) -> bool:
+    """Whether :func:`load_annotations_readonly` answers from memory now (no parse of the file).
+
+    Args:
+        project_dir: the project's folder.
+
+    Returns:
+        True when the parsed set of the current file is kept (or there is no file).
+    """
+    path = annotations_path(project_dir)
+    signature = _signature(path)
+    if signature is None:
+        return True
+    with _CACHE_GUARD:
+        hit = _CACHE.get(path.resolve())
+    return hit is not None and hit[:2] == signature
 
 
 def invalidate_annotations(project_dir: Path) -> None:
@@ -706,6 +729,7 @@ def save_annotations(
     annotations.source = {**annotations.source, "saved": now()}
     path = annotations_path(project_dir)
     key = path.resolve()
+    before = _signature(path)
     texts: dict[str, tuple[list[Label], str]] = {}
     data: dict[str, Any] = {}
     try:
@@ -730,6 +754,8 @@ def save_annotations(
     _remember(key, signature, kept)
     with _CACHE_GUARD:
         _TEXTS[key] = texts  # none after a save of a set the caller keeps: its lists may still change
+    for listener in SAVE_LISTENERS:
+        listener(project_dir, before, kept, changed if handed_over else ())
 
 
 def _texts_of(

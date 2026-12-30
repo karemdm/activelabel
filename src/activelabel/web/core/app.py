@@ -25,6 +25,7 @@ from activelabel.core.config import Settings
 from activelabel.curation.text_search.warm import TEXT_HELPERS
 from activelabel.exporting.version import clear_exports
 from activelabel.fiftyone_bridge import database as fiftyone_database
+from activelabel.images import list_index
 from activelabel.training.inference.sam_helper import HELPERS
 from activelabel.training.runs import auto_resume
 from activelabel.web.api.curation import active_learning as active_learning_api
@@ -216,6 +217,9 @@ async def _running(state: AppState) -> AsyncIterator[None]:
     clear_exports(state.settings.workspace)  # zips of exports a previous server left behind
     clear_imports(state.settings.workspace)  # and the unpacking of a project import that was cut short
     threading.Thread(target=features_report.warm_up, args=(state.settings.workspace,), daemon=True).start()
+    list_index.install()  # the index of the image list follows every save from now on (#3646)
+    for project in state.store.list():  # and is made again where the files changed while the server was off
+        list_index.open_fresh(state.store.dir(project.id))
     await asyncio.to_thread(pages.warm_up)  # hashing the static files takes seconds: not in the first request
     yield
     HELPERS.close()  # the warm workers of click-to-segment
@@ -223,6 +227,7 @@ async def _running(state: AppState) -> AsyncIterator[None]:
     state.jobs.shutdown()
     state.runner.shutdown()
     fiftyone_database.close()  # the mongod this server started ends with it
+    list_index.uninstall()
 
 
 def create_app(

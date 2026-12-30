@@ -1,5 +1,7 @@
 import json
+import os
 import threading
+import time
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -96,6 +98,31 @@ def test_migration_creates_task_one(tmp_path):
     assert (tasks[0].id, tasks[0].name, tasks[0].job_size) == (1, "Task 1", None)
     assert tasks[0].images == ["id3", "id1", "id2"]
     assert (tmp_path / "tasks.json").exists() and store.next_id() == 2
+
+
+def _settle(folder) -> None:
+    """Move the files of a project a minute back, as in a project in use."""
+    then = time.time() - 60
+    for file in folder.glob("*.json"):
+        os.utime(file, (then, then))
+
+
+def _no_listing(_self):
+    """Stand in for the list of every image of the project, which a known placing does not need."""
+    raise AssertionError("every image was listed again")
+
+
+def test_a_read_of_the_tasks_lists_the_images_again_only_after_a_change(tmp_path, monkeypatch):
+    manifest = Manifest(tmp_path)
+    manifest.add([ImageRecord(f"id{k}", f"{k}.jpg", f"images/id{k}.jpg", 8, 8, 1, "t") for k in range(3)])
+    TaskStore(tmp_path).load()  # task 1 takes the images
+    _settle(tmp_path)
+    assert TaskStore(tmp_path).load()[0].images == ["id0", "id1", "id2"]  # no orphan: placing known
+    with monkeypatch.context() as patch:
+        patch.setattr(Manifest, "ids", _no_listing)
+        assert TaskStore(tmp_path).load()[0].images == ["id0", "id1", "id2"]
+    manifest.add([ImageRecord("id9", "9.jpg", "images/id9.jpg", 8, 8, 1, "t")])
+    assert [t.images for t in TaskStore(tmp_path).load()] == [["id0", "id1", "id2"], ["id9"]]
 
 
 def test_no_images_no_file(tmp_path):

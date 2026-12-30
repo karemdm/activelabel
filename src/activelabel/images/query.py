@@ -7,7 +7,7 @@ it here; the filters of the labels are in :mod:`activelabel.images.filters`. Err
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -15,7 +15,7 @@ from typing import Any
 from activelabel.core.errors import ConflictError, NotFoundError
 from activelabel.images import curation_record, filters
 from activelabel.images import similarity_index as similarity
-from activelabel.images.manifest import ImageRecord, Manifest
+from activelabel.images.manifest import ImageRecord
 from activelabel.labels.in_progress import is_in_progress, load_in_progress
 from activelabel.labels.model import AnnotationSet, image_values, is_preannotation, revision
 from activelabel.labels.tasks import Task
@@ -143,7 +143,7 @@ class Ranks:
 
 def page_items(
     project_dir: Path,
-    manifest: Manifest,
+    names_of: Callable[[Iterable[str]], Mapping[str, str]],
     page: list[ImageRecord],
     annotations: AnnotationSet | None,
     ranks: Ranks,
@@ -153,7 +153,8 @@ def page_items(
 
     Args:
         project_dir: Folder of the project.
-        manifest: The images of the project (a duplicate is named after its original).
+        names_of: The file names of some images of the project (a duplicate is named after its original):
+            :meth:`~activelabel.images.manifest.Manifest.names`, or the index of the list.
         page: the images of the page.
         annotations: the labels of the project (None when it has none).
         ranks: the per-image values to show.
@@ -168,7 +169,8 @@ def page_items(
     named = annotations is not None and annotations.task != Task.REGRESSION  # classes of the labels, any type
     measured = annotations is not None and annotations.task == Task.REGRESSION
     duplicate_of = curation_record.load_duplicate_of(project_dir)
-    names = {r.id: r.name for r in manifest.all_readonly()} if duplicate_of else {}
+    originals = {duplicate_of[r.id] for r in page if r.id in duplicate_of}
+    names = names_of(originals) if originals else {}
     reviewed = curation_record.load_reviewed(project_dir)
     drawing = load_in_progress(project_dir)
     items = []

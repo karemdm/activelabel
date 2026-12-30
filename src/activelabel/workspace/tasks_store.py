@@ -8,6 +8,7 @@ order and its ``job_size``. Named ``tasks_store`` to avoid confusion with :mod:`
 from __future__ import annotations
 
 import re
+import time
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field, replace
@@ -18,9 +19,11 @@ from typing import Any
 from activelabel.core.errors import CodedError, ConflictError, RecordNotFound
 from activelabel.core.locks import folder_lock_registry
 from activelabel.core.storage import (
+    RACY_NANOSECONDS,
     cached_read,
     check_shape,
     damaged,
+    file_stamp,
     known_fields,
     now,
     read_json,
@@ -35,6 +38,11 @@ STALE_UPLOAD_SECONDS = 1800  # an open task with no new chunk for this long was 
 _DEFAULT_NAME = re.compile(r"task (\d+)", re.IGNORECASE)
 
 _lock_for = folder_lock_registry()
+# (tasks.json, its stamp, the stamp of images.json) found with no image outside a task: not looked at again
+# while neither file changes (and not while one just changed), so a read of the tasks does not list every
+# image each time (#3646)
+_PLACED: set[tuple[Path, tuple[int, int], tuple[int, int]]] = set()
+MAX_PLACED = 64
 
 
 class TaskNotFound(RecordNotFound):
@@ -324,8 +332,17 @@ class TaskStore:
             next_id, tasks = int(data["next_id"]), [_task(t) for t in data["tasks"]]
         except (KeyError, TypeError, ValueError) as exc:  # a task without its fields, a next_id not a number
             raise damaged(self.path, repr(exc)) from exc
+        tasks_stamp, images_stamp = file_stamp(self.path), file_stamp(self.project_dir / "images.json")
+        known = (self.path.resolve(), tasks_stamp, images_stamp) if tasks_stamp and images_stamp else None
+        if known is not None and known in _PLACED:
+            return next_id, tasks
         placed = {i for t in tasks for i in t.images} | set(registering)
         orphans = [i for i in Manifest(self.project_dir).ids() if i not in placed]
+        settled = known is not None and time.time_ns() - max(known[1][0], known[2][0]) >= RACY_NANOSECONDS
+        if not orphans and known is not None and settled:
+            if len(_PLACED) >= MAX_PLACED:
+                _PLACED.clear()
+            _PLACED.add(known)
         if orphans:  # images added by code that does not know about tasks
             tasks.append(ImageTask(next_id, default_name(tasks), now(), None, orphans))
             next_id += 1
