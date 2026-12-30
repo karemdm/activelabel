@@ -5,7 +5,7 @@
  * The arrows move through the results, Enter opens one, Esc closes the window and gives the keyboard back (#3582). */
 import { api } from './api.js';
 import { el, fill, icon } from './dom.js';
-import { t } from './i18n.js';
+import { t, tn } from './i18n.js';
 import { projectHits } from './search_remote.js';
 import { PANEL_OPEN } from './sidebar.js';
 import { TRASH_HREF } from './trash_undo.js';
@@ -113,7 +113,8 @@ function goTo(href) {
  * @property {HTMLElement} button The Buscar button.
  * @property {HTMLInputElement} input The field where the name is typed.
  * @property {HTMLElement} list The list of results.
- * @property {HTMLElement} empty The line shown when nothing was found.
+ * @property {HTMLElement} empty The line shown when nothing was found (a status, so a screen reader says it).
+ * @property {HTMLElement} count What a screen reader hears when there are results: how many (not shown).
  * @property {HTMLDialogElement} palette The window.
  * @property {Array<{id: number|string, name: string, task: string}>} projects The projects read from the server.
  * @property {SearchItem[]} items The results on screen.
@@ -140,14 +141,15 @@ export function initSearch(options = {}) {
     'aria-expanded': 'true', 'aria-controls': 'search-list', 'aria-autocomplete': 'list', 'aria-label': t('search.label'), placeholder: t('search.placeholder'),
   });
   const list = el('ul', { class: 'plain search-list', id: 'search-list', role: 'listbox', 'aria-label': t('search.results') });
-  const empty = el('p', { class: 'muted search-empty', hidden: true });
+  const empty = el('p', { class: 'muted search-empty', role: 'status', hidden: true });
+  const count = el('p', { class: 'sr-only', role: 'status' });
   const palette = /** @type {HTMLDialogElement} */ (el('dialog', { class: 'search-dialog', 'aria-label': t('search.title') },
     el('div', { class: 'search-field' }, icon('search', 18), input, el('kbd', { class: 'search-esc' }, 'Esc')),
-    list, empty));
+    list, empty, count));
   document.body.appendChild(palette);
   /** @type {SearchState} */
   const state = {
-    options, button, input, list, empty, palette,
+    options, button, input, list, empty, count, palette,
     projects: [],
     items: [],
     hits: [],
@@ -215,6 +217,7 @@ function draw(state) {
   }, el('span', { class: 'search-opt-label', translate: ['project', 'task', 'image'].includes(item.kind) ? 'no' : null }, item.label), el('span', { class: 'search-opt-hint' }, item.hint))));
   state.empty.hidden = state.items.length > 0 || state.asking;
   state.empty.textContent = state.items.length ? '' : t('search.none');
+  state.count.textContent = state.items.length && state.input.value.trim() ? tn('search.count', state.items.length) : '';
   mark(state);
 }
 /** Asks the server, after a short wait for the next key, for the tasks and runs of the project that answer what is

@@ -524,7 +524,7 @@ function liveLine(block, run) {
   const pct = percent(run.done, run.total);
   return el('div', { class: 'pre-live' },
     el('span', { class: 'tr-dot', 'aria-hidden': 'true' }), el('span', { class: 'pre-live-text' }, liveText(run)),
-    run.status === 'running' ? el('progress', { class: 'tr-progress', max: '100', value: String(pct), 'aria-label': t('common.progress') }) : null,
+    run.status === 'running' ? el('progress', { class: 'tr-progress', max: '100', value: String(pct), 'aria-label': t('pre.progress_of', { n: run.number }) }) : null,
     run.status === 'running' ? el('button', { type: 'button', class: 'btn small', 'data-act': 'pause', title: t('pre.pause_hint'), onclick: () => pauseRun(block, run) }, icon('pause', 14), t('tr.pause')) : null,
     el('button', { type: 'button', class: 'btn small danger-outline', onclick: () => cancel(block, run) }, t('jobs.stop')));
 }
