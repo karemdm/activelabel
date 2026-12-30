@@ -1,6 +1,6 @@
 // @ts-check
 /* The search of the top bar (#860): Ctrl K (Cmd K on a Mac) or the Buscar button opens a window that finds a
- * project by its name, #id or type, the pages of the side menu (Activity, Settings), and a step, the settings, an action
+ * project by its name, #id or type, the pages of the side menu (Activity, Settings), the new and imported project, the Trash, the theme and the language, and a step, the settings, an action
  * (new training run, pre-annotate, export), an image, a task or a training run of the project on screen by its name.
  * The arrows move through the results, Enter opens one, Esc closes the window and gives the keyboard back (#3582). */
 import { api } from './api.js';
@@ -8,6 +8,7 @@ import { el, fill, icon } from './dom.js';
 import { t } from './i18n.js';
 import { projectHits } from './search_remote.js';
 import { PANEL_OPEN } from './sidebar.js';
+import { TRASH_HREF } from './trash_undo.js';
 
 /** How long the search waits after the last key before it asks the server for tasks and runs (ms). */
 export const ASK_DELAY = 200;
@@ -23,7 +24,7 @@ export const SEARCH_LIMIT = 8;
 export const fold = (text) => String(text || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 
 /** @typedef {'step'|'project'|'task'|'run'|'image'|'page'|'action'} SearchKind */
-/** @typedef {{kind: SearchKind, label: string, hint: string, href: string, keywords?: string}} SearchItem */
+/** @typedef {{kind: SearchKind, label: string, hint: string, href: string, keywords?: string, run?: () => void}} SearchItem */
 
 /**
  * The pages and actions the window finds besides the steps and the projects (#3582): the pages of the side menu, and,
@@ -37,6 +38,11 @@ function extraItems(here) {
   const pages = [
     { kind: 'page', label: t('nav.activity'), hint: t('search.page'), href: '/activity', keywords: t('search.kw_activity') },
     { kind: 'page', label: t('nav.settings'), hint: t('search.page'), href: '/settings', keywords: t('search.kw_settings') },
+    { kind: 'page', label: t('projects.new'), hint: t('search.page'), href: '/projects/new', keywords: t('search.kw_new_project') },
+    { kind: 'page', label: t('search.import'), hint: t('search.page'), href: '/projects/import', keywords: t('search.kw_import') },
+    { kind: 'page', label: t('trash.title'), hint: t('search.page'), href: TRASH_HREF, keywords: t('search.kw_trash') },
+    { kind: 'action', label: t('search.theme'), hint: t('search.setting'), href: '', keywords: t('search.kw_theme'), run: () => document.getElementById('theme-toggle')?.click() },
+    { kind: 'action', label: t('nav.language'), hint: t('search.setting'), href: '', keywords: t('search.kw_language'), run: () => /** @type {HTMLElement|null} */ (document.querySelector('.lang-switch a:not([aria-current])'))?.click() },
   ];
   if (!here) return pages;
   const of = t('search.step_of', { project: here.name });
@@ -46,6 +52,7 @@ function extraItems(here) {
     action('tr.new', 'search.kw_train', 'training'),
     action('pre.tab', 'search.kw_preannotate', 'annotations/preannotate'),
     action('ds.export', 'search.kw_export', 'datasets'),
+    action('explore.tab.map', 'search.kw_map', 'explore/map'),
     ...pages,
   ];
 }
@@ -235,7 +242,8 @@ function choose(state, i) {
   const item = state.items[i];
   if (!item) return;
   state.palette.close();
-  goTo(item.href);
+  if (item.run) item.run();
+  else goTo(item.href);
 }
 /** Opens the window and reads the projects.
  *  @param {SearchState} state The search.
