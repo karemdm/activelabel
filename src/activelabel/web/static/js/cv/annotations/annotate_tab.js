@@ -3,7 +3,8 @@
  * the task or job opened last, else the next one with images left (#2296). The list is a page of tasks at a time, with a
  * search and a filter for what is left to annotate; the jobs of a task show when it unfolds (all folded at first), each
  * with the progress (images with a confirmed label; a model's guess waits for review and does not count) and one "Annotate"
- * control per row, which opens the queue of that task or job (#2085), and "Review" opens the review of the
+ * control per row, which opens the queue of that task or job (#2085); the row that "Continue" opens points to that button
+ * instead of repeating it (#3958), and "Review" opens the review of the
  * pre-annotations of that task or job when some wait there. Above the list, a link opens the review of the whole
  * project when there are pre-annotations. In a project linked to CVAT a notice counts the images changed here and not
  * sent (read locally; nothing is sent), with a link to compare, and opening a task or job first offers that comparison
@@ -31,6 +32,19 @@ import { emptyState, progressBar } from '../../shell/widgets.js';
 export function annotateHere(projectId, task, job = null, from = 'annotations/annotate') {
   const label = job ? t('annot_tab.here_job', { n: job, name: task.name }) : t('annot_tab.here_task', { name: task.name });
   return /** @type {HTMLAnchorElement} */ (el('a', { class: 'btn small annotate-here', href: annotatorPath(projectId, { task: task.id, job }, false, from), 'aria-label': label, 'data-task': String(task.id), 'data-job': job ? String(job) : null, onclick: () => writeLast(projectId, { task: task.id, job, name: task.name }) }, t('annot_tab.here')));
+}
+
+/**
+ * The control of a row: "Annotate", or a note pointing to "Continue" when that button already opens the same queue (#3958).
+ * @param {ListState} list The state of the list.
+ * @param {{id: number, name: string}} task The task.
+ * @param {number|null} job The job (1-based), or null for the whole task.
+ * @returns {HTMLElement} The link, or the note.
+ */
+function openHere(list, task, job = null) {
+  const link = annotateHere(list.projectId, task, job);
+  if (!list.continueHref || link.getAttribute('href') !== list.continueHref) return link;
+  return el('span', { class: 'muted small annotate-above', 'data-task': String(task.id), 'data-job': job ? String(job) : null }, t('annot_tab.open_above'));
 }
 
 /**
@@ -66,6 +80,7 @@ function progressCell(x) {
  * @property {number|string} projectId The project.
  * @property {Set<number>} expanded The tasks whose jobs are shown.
  * @property {Map<number, {jobs: any[], total: number}|null>} jobs The jobs read of each unfolded task (null while they come).
+ * @property {string} continueHref Where "Continue" opens, or '' without it.
  * @property {(task: any) => void} toggle Folds or unfolds a task.
  * @property {(task: any) => void} more Reads the next page of the jobs of a task.
  */
@@ -83,7 +98,7 @@ function jobsList(list, task) {
     el('span', { class: 'job-name' }, t('tasks.job_name', { n: j.n })),
     el('span', { class: 'job-range muted' }, rangeText(j.first, j.last)),
     progressCell(j),
-    el('span', { class: 'annot-job-actions' }, reviewHere(list.projectId, task, j.waiting || 0, j.n), annotateHere(list.projectId, task, j.n))));
+    el('span', { class: 'annot-job-actions' }, reviewHere(list.projectId, task, j.waiting || 0, j.n), openHere(list, task, j.n))));
   return el('div', null, el('ul', { class: 'plain annot-jobs', id: `annot-jobs-${task.id}` }, ...rows),
     read.jobs.length < read.total ? el('button', { type: 'button', class: 'btn small annot-more-jobs', onclick: () => list.more(task) }, t('tasks.more_jobs')) : null);
 }
@@ -119,7 +134,7 @@ function annotateTable(tasks, list) {
       { key: 'name', label: t('tasks.col_name'), cell: (x) => nameCell(list, x, room) },
       { key: 'images', label: t('tasks.col_images'), numeric: true, cell: (x) => num(x.active) },
       { key: 'progress', label: t('tasks.col_progress'), cell: progressCell },
-      { key: 'menu', menu: true, label: el('span', { class: 'sr-only' }, t('tasks.col_actions')), cell: (x) => (x.active ? el('span', { class: 'annot-job-actions' }, reviewHere(list.projectId, x, x.waiting || 0), annotateHere(list.projectId, x)) : null) },
+      { key: 'menu', menu: true, label: el('span', { class: 'sr-only' }, t('tasks.col_actions')), cell: (x) => (x.active ? el('span', { class: 'annot-job-actions' }, reviewHere(list.projectId, x, x.waiting || 0), openHere(list, x)) : null) },
     ],
     rowDetail: (x) => (list.expanded.has(x.id) && x.job_count > 1 ? jobsList(list, x) : null),
   });
@@ -186,7 +201,7 @@ export function annotateTabBlock(page, ways = {}) {
   const node = el('div', { class: 'annot-list' });
   const compare = () => ways.compare?.();
   const s = { unsent: 0, query: readAnnotQuery(), tasks: /** @type {any[]} */ ([]), total: 0, count: 0, gen: 0, where: /** @type {(import('./annotate_list.js').Resume & {again: boolean})|null} */ (null), focus: '' };
-  const list = /** @type {ListState} */ ({ projectId: page.projectId, expanded: new Set(), jobs: new Map(), toggle: (task) => toggleTask(task), more: (task) => readMore(task) });
+  const list = /** @type {ListState} */ ({ projectId: page.projectId, expanded: new Set(), jobs: new Map(), continueHref: '', toggle: (task) => toggleTask(task), more: (task) => readMore(task) });
   const top = el('div', { class: 'annot-tab-top' });
   const body = el('div', { class: 'annot-tab-body' });
   const toolbar = annotToolbar(s.query, (change) => changeQuery(change));
@@ -224,22 +239,16 @@ export function annotateTabBlock(page, ways = {}) {
     } catch (err) { toastError(err); }
     drawBody();
   };
-  /** The row link that opens what the "Continue" button above opens stays for the mouse only: one link per address for a screen reader. */
-  const hideTwin = () => {
-    for (const a of node.querySelectorAll('a.annotate-here')) {
-      const twin = !!s.where && a.getAttribute('href') === node.querySelector('#annotate-continue')?.getAttribute('href');
-      if (twin) { a.setAttribute('aria-hidden', 'true'); a.setAttribute('tabindex', '-1'); } else { a.removeAttribute('aria-hidden'); a.removeAttribute('tabindex'); }
-    }
-  };
   const drawTop = () => {
     const counts = project().counts || {};
     const waiting = counts.preannotated || 0;
     if (!ANNOTATOR_TYPES.includes(project().task)) { fill(top); return; }
+    const resume = s.where ? continueLink(page.projectId, s.where) : null;
+    list.continueHref = resume?.getAttribute('href') || '';
     fill(top,
-      el('div', { class: 'annot-tab-head' }, el('p', { class: 'muted' }, t('annot_tab.intro')), s.where ? continueLink(page.projectId, s.where) : null),
+      el('div', { class: 'annot-tab-head' }, el('p', { class: 'muted' }, t('annot_tab.intro')), resume),
       s.unsent && ways.compare ? unsentNotice(s.unsent, compare) : null,
       waiting ? el('p', { class: 'annot-review-link' }, reviewWaiting(page.projectId, waiting, ways.preannotate)) : null);
-    hideTwin();
   };
   const drawBody = () => {
     toolbar.hidden = !s.count || !ANNOTATOR_TYPES.includes(project().task);
@@ -253,7 +262,6 @@ export function annotateTabBlock(page, ways = {}) {
     fill(body,
       s.tasks.length ? annotateTable(s.tasks, list) : el('p', { class: 'muted' }, t(s.count ? 'tasks.no_match' : 'annot_tab.no_tasks')),
       s.total > ANNOT_PAGE ? pager({ page: s.query.page, size: ANNOT_PAGE, total: s.total, id: 'annot-pager', onGo: (p) => changeQuery({ page: p }) }) : null);
-    hideTwin();
     if (s.focus) { /** @type {HTMLElement|null} */ (body.querySelector(s.focus))?.focus(); s.focus = ''; }
   };
   /** Changes the query, writes it in the address and reads the page again. */
@@ -294,6 +302,7 @@ export function annotateTabBlock(page, ways = {}) {
     list.jobs.clear();
     await Promise.all([readUnsent(), readResume(), readTasks()]);
     drawTop();
+    drawBody();   // the row that "Continue" opens is known only now
   };
   onLanguage(node, () => { if (s.gen) { drawTop(); drawBody(); } });   // the texts that carry a name or a count are written again
   return { node, load };

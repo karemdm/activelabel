@@ -339,6 +339,21 @@ test('#2358: a regression project without a model is led to Train, not to a Pre-
   trained.node.remove();
 });
 
+test('#3958: a regression project without a model has one Train control, with or without the map', async () => {
+  const regression = { task: 'regression', capabilities: CAPABILITIES.regression };
+  for (const embeddings of [false, true]) {
+    const opened = [];
+    const made = block(opened, regression, 0);
+    await withApi({ '/active-learning': { ...OVERVIEW, runs: [], embeddings } }, () => made.load());
+    const trains = [...made.node.querySelectorAll('button')].filter((b) => b.textContent === EN['al.train']);
+    assert.equal(trains.length, 1, `one Train control (map ${embeddings})`);
+    assert.equal(trains[0].id, 'al-go-train');
+    trains[0].click();
+    assert.deepEqual(opened, [['train']]);
+    made.node.remove();
+  }
+});
+
 test('a round can be annotated in the app, from the table and from a fresh suggestion', async () => {
   const made = block();
   await withApi({ '/active-learning': OVERVIEW, '/active-learning/suggest': SUGGESTION }, async () => {

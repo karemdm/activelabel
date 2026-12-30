@@ -80,35 +80,30 @@ export function tasksSummary(page, env) {
  */
 
 /**
- * One row of the panel: the name, the number and, when given, the link that opens those images.
+ * One row of the panel: the name and the number (the review opens from the summary's one button, #3958).
  * @param {string} kind The row (`person`, `review`, `todo`).
  * @param {string} name What the number counts.
  * @param {number} count The number.
- * @param {(() => void)|null} open Opens those images, or null.
  * @returns {HTMLElement} The row.
  */
-function labelsRow(kind, name, count, open) {
-  const value = open && count
-    ? el('button', { type: 'button', class: 'link-btn', 'data-act': `labels-${kind}`, onclick: open }, num(count))
-    : el('span', null, num(count));
-  return el('div', { class: 'labels-row', 'data-kind': kind }, el('dt', null, name), el('dd', null, value));
+function labelsRow(kind, name, count) {
+  return el('div', { class: 'labels-row', 'data-kind': kind }, el('dt', null, name), el('dd', null, el('span', null, num(count))));
 }
 
 /**
  * The panel "Labels" (#3318): what a person labeled, what a model suggests and waits for review (never added
  * together), and the images still to label.
  * @param {LabelCounts} counts The numbers.
- * @param {(() => void)|null} review Opens the review of the pre-annotations, or null.
  * @returns {HTMLElement} The panel.
  */
-export function labelsPanel(counts, review) {
+export function labelsPanel(counts) {
   const todo = counts.total == null ? null : Math.max(0, counts.total - counts.person - counts.review);
   return el('section', { class: 'sum-labels', id: 'ann-sum-labels', 'aria-labelledby': 'ann-sum-labels-title' },
     el('h4', { id: 'ann-sum-labels-title' }, t('ann.sum_labels')),
     el('dl', { class: 'labels-list' },
-      labelsRow('person', t('ann.sum_by_person'), counts.person, null),
-      labelsRow('review', t('ann.sum_to_review'), counts.review, review),
-      todo == null ? null : labelsRow('todo', t('ann.sum_to_label'), todo, null)));
+      labelsRow('person', t('ann.sum_by_person'), counts.person),
+      labelsRow('review', t('ann.sum_to_review'), counts.review),
+      todo == null ? null : labelsRow('todo', t('ann.sum_to_label'), todo)));
 }
 
 /**

@@ -511,11 +511,12 @@ async function loadGt(view) {
   const emptyImages = data.images_empty || 0;   // reviewed with no objects: annotated too
   const waitingReview = data.images_preannotated || 0;   // pre-annotations are counted apart until reviewed
   const drawing = data.images_in_progress || 0;   // in progress in the annotator: neither annotated nor not annotated (#3671)
-  /* pre-annotations waiting for review are the step's next action (#336): the one primary button, and the tile opens it too */
-  const review = () => view.annTabs.select('preannotate', true, true);
+  /* pre-annotations waiting for review are the step's next action (#336): one primary button opens Pre-annotate, the tile
+     and the Labels panel only count them (#3958) */
   const waitingNote = waitingReview ? el('div', { class: 'review-line' },
     el('p', { class: 'report-line' }, icon('info'), tn('ann.to_review', waitingReview)),
-    el('button', { type: 'button', class: 'btn primary', 'data-act': 'review', onclick: review }, tn('ann.review_n', waitingReview))) : null;
+    el('button', { type: 'button', class: 'btn primary', 'data-act': 'review', onclick: () => view.annTabs.select('preannotate', true, true) },
+      tn('ann.review_n', waitingReview))) : null;
   if (!images && !labels && !emptyImages && !drawing) {
     /* the blocked state (#868): annotating in the app leads for the types it labels (#3552), else importing files (the one primary,
        unless reviews wait); the other ways follow, and pre-annotation only when the project has a model to use */
@@ -530,22 +531,20 @@ async function loadGt(view) {
     return;
   }
   const tasks = await reading;
-  const tile = (label, value, extra = '', open = null) => el('div', { class: `stat-tile${extra}${open ? ' is-link' : ''}` },
-    el('dd', null, open ? el('button', { type: 'button', class: 'stat-link', 'aria-label': t('ann.tile_review_open', { n: num(value) }), onclick: open }, num(value)) : num(value)),
-    el('dt', null, label));
+  const tile = (label, value, extra = '') => el('div', { class: `stat-tile${extra}` }, el('dd', null, num(value)), el('dt', null, label));
   fill(view.gtBox,
     el('h3', null, t('ann.current')),
     el('dl', { class: 'stat-tiles' },
       tile(t('ann.tile_images'), images + emptyImages), drawing ? tile(t('ann.tile_in_progress'), drawing) : null,
       tile(t('ann.tile_labels'), labels), tile(t('ann.tile_classes'), classes.length),
-      waitingReview ? tile(t('ann.tile_review'), waitingReview, ' is-attention', review) : null),
+      waitingReview ? tile(t('ann.tile_review'), waitingReview, ' is-attention') : null),
     goalLine(view, data),
     emptyImages ? el('p', { class: 'muted', id: 'ann-no-objects' }, tn('ann.images_no_objects', emptyImages)) : null,   /* the annotated images count as the header and the Overview do (#3015) */
     waitingNote,
     tasksBlock(view, tasks),
     el('div', { class: 'sum-split' },
       classes.length ? classBars(classes, t('ann.classes_title'), (name) => classColour(view.ctx.project, name).color) : el('span'),
-      labelsPanel({ person: images + emptyImages, review: waitingReview, total: tasks ? taskImages(tasks) : null }, waitingReview ? review : null)),
+      labelsPanel({ person: images + emptyImages, review: waitingReview, total: tasks ? taskImages(tasks) : null })),
     attributeBars(view, data.attribute_counts || {}),
     waitingReview ? null : nextStep(t('step.datasets'), () => view.page.showTab('datasets', true)));
 }

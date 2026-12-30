@@ -60,19 +60,16 @@ test('#3318: a project without tasks has no table, and one with more tasks than 
 });
 
 test('#3318: the Labels panel keeps a person and the model apart, and what is left to annotate', () => {
-  let opened = 0;
-  const panel = labelsPanel({ person: 81, review: 10, total: 92 }, () => { opened += 1; });
+  const panel = labelsPanel({ person: 81, review: 10, total: 92 });
   const rows = Object.fromEntries([...panel.querySelectorAll('.labels-row')].map((r) => [r.dataset.kind, r.querySelector('dd').textContent]));
   assert.deepEqual(rows, { person: '81', review: '10', todo: '1' });
-  panel.querySelector('[data-act=labels-review]').click();
-  assert.equal(opened, 1);
+  assert.equal(panel.querySelector('button'), null, '#3958: the review opens from the summary\'s one button, the panel only counts');
 });
 
 test('#3318: nothing to review is a plain number, and an unknown total leaves "To annotate" out', () => {
-  const panel = labelsPanel({ person: 5, review: 0, total: null }, null);
-  assert.equal(panel.querySelector('[data-act=labels-review]'), null);
+  const panel = labelsPanel({ person: 5, review: 0, total: null });
   assert.equal(panel.querySelector('[data-kind=todo]'), null);
-  assert.equal(labelsPanel({ person: 9, review: 4, total: 10 }, null).querySelector('[data-kind=todo] dd').textContent, '0', 'never below zero');
+  assert.equal(labelsPanel({ person: 9, review: 4, total: 10 }).querySelector('[data-kind=todo] dd').textContent, '0', 'never below zero');
 });
 
 test('#3318: the images of the tasks add the active ones, unknown when the page misses tasks', () => {
