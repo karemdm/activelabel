@@ -21,7 +21,7 @@ from activelabel.fiftyone_bridge import pending_drops
 from activelabel.jobs.jobs import Progress
 from activelabel.training.inference import sam_click
 from activelabel.web.core import project_trash
-from activelabel.web.core.api_common import STATE, Body, project_files_free
+from activelabel.web.core.api_common import QUERY_ONLY_KNOWN, STATE, Body, project_files_free
 from activelabel.web.core.errors import ApiError
 from activelabel.web.core.state import AppState
 
@@ -43,7 +43,7 @@ class ConfirmDelete(Body):
     confirm: bool = False
 
 
-@router.get("/trash")
+@router.get("/trash", dependencies=[QUERY_ONLY_KNOWN])
 def list_trash(sizes: bool = True, state: AppState = STATE) -> dict[str, Any]:
     """The deleted projects, the last deleted first.
 

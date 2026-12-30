@@ -283,7 +283,7 @@ blocks training. A version that was just created has all zeros.
 
 | Method | Path | Body | Returns |
 | --- | --- | --- | --- |
-| GET | `/api/projects/{id}/datasets?limit=&offset=` | | `{versions: [summary], total}` (newest first; without `limit` every version, `limit=0` only the count) |
+| GET | `/api/projects/{id}/datasets?limit=&offset=` | | `{versions: [summary], total}` (newest first; without `limit` every version; `limit` is 1 to 200) |
 | POST | `/api/projects/{id}/datasets/group-csv` | `{text}` | `{token, images}`: the CSV of groups read once; the options then send `group_csv_upload: token` (400 `group_csv_expired` once the server no longer has it), or `group_csv_version: n` to keep the groups of version n |
 | POST | `/api/projects/{id}/datasets/preview` | options | `{type, options, sizes, stats, warnings, duplicates_analysed, videos, empty_parts, groups, max_kfold, leaks, map_groups}` (nothing saved); `empty_parts`: parts asked to have images that have none (`train`, `val`, `test`, or `fold`); `max_kfold`: the largest K the images allow (at most 10; below 2 K-fold is not possible) |
 | POST | `/api/projects/{id}/datasets` | options + `note` + `allow_empty` (default false) | the new version (summary); 409 `dataset_part_empty` when the training or validation part would be empty |

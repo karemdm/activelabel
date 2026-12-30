@@ -58,7 +58,7 @@ def test_preview_writes_nothing_and_create_returns_summary(tmp_path):
     assert [v["version"] for v in client.get(BASE).json()["versions"]] == [2, 1]
     page = client.get(BASE, params={"limit": 1, "offset": 1}).json()  # #1775: a page of the versions
     assert [v["version"] for v in page["versions"]] == [1] and page["total"] == 2
-    assert client.get(BASE, params={"limit": 0}).json() == {"versions": [], "total": 2}
+    assert client.get(BASE, params={"limit": 0}).status_code == 422  # #3857: a page has at least one version
     oldest = client.get(BASE, params={"sort": "version", "desc": False, "limit": 1}).json()  # #3763
     assert [v["version"] for v in oldest["versions"]] == [1] and oldest["total"] == 2
     assert client.get(BASE, params={"sort": "created", "desc": False}).json()["versions"][0]["version"] == 1

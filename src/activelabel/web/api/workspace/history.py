@@ -17,7 +17,7 @@ from activelabel.datasets.store import DatasetStore
 from activelabel.training.runs.auto_resume import restart_note
 from activelabel.training.runs.listing import duration_ms
 from activelabel.training.runs.store import RunStore
-from activelabel.web.core.api_common import STATE
+from activelabel.web.core.api_common import QUERY_ONLY_KNOWN, STATE
 from activelabel.web.core.state import AppState
 from activelabel.workspace.projects import Project, ProjectNotFound
 
@@ -384,7 +384,7 @@ def event_of(state: AppState, event_id: str) -> dict[str, Any] | None:
     return next((e for e in _project_events(state, owner) if e["id"] == event_id), None)
 
 
-@router.get("/activity/history")
+@router.get("/activity/history", dependencies=[QUERY_ONLY_KNOWN])
 def activity_history(
     project: int | None = None,
     event_type: Annotated[EventType | None, Query(alias="type")] = None,

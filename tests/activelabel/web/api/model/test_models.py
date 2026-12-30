@@ -523,7 +523,7 @@ def test_the_list_can_read_only_some_models(own: tuple[TestClient, AppState, int
     add_onnx(client, pid)
     url = f"/api/projects/{pid}/models"
     assert {m["number"] for m in client.get(url).json()["models"]} == {1, 2}
-    assert [m["number"] for m in client.get(url, params={"numbers": "2,x"}).json()["models"]] == [2]
+    assert [m["number"] for m in client.get(url, params={"numbers": "2"}).json()["models"]] == [2]
     assert all(m["evaluation"] == {} for m in client.get(url).json()["models"])
 
 

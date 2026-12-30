@@ -7,7 +7,7 @@ import tempfile
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, File, Form, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
@@ -38,7 +38,7 @@ from activelabel.training.models.store import (
 )
 from activelabel.training.runs.config import ConfigError, RunConfig
 from activelabel.training.runs.store import RunStore
-from activelabel.web.core.api_common import Body
+from activelabel.web.core.api_common import QUERY_ONLY_KNOWN, Body
 from activelabel.web.core.dataset_usage import prune_kept_versions
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState, get_state
@@ -136,8 +136,12 @@ def _dataset_view(versions: DatasetStore, card: dict[str, Any]) -> dict[str, Any
     return {"dataset_deleted": True, "dataset_kept": kept}
 
 
-@router.get("/projects/{project_id}/models")
-def list_models(project_id: int, numbers: str | None = None, state: AppState = STATE) -> dict[str, Any]:
+@router.get("/projects/{project_id}/models", dependencies=[QUERY_ONLY_KNOWN])
+def list_models(
+    project_id: int,
+    numbers: Annotated[str | None, Query(pattern=r"^\d+(,\d+)*$")] = None,
+    state: AppState = STATE,
+) -> dict[str, Any]:
     """The saved models of the project (newest first) with their results and evaluation, and the current one.
 
     Args:

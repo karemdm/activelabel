@@ -5,7 +5,7 @@ from __future__ import annotations
 import contextlib
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 
@@ -23,7 +23,16 @@ from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.image_ops import delete_image_files, ingest_uploads
 from activelabel.web.core.remote_status import remote_status
 from activelabel.web.core.state import AppState, get_state
-from activelabel.web.core.task_page import PAGE_MAX, id_list, job_page, task_page, without_jobs
+from activelabel.web.core.task_page import (
+    IDS_PATTERN,
+    PAGE_MAX,
+    SortName,
+    StateName,
+    id_list,
+    job_page,
+    task_page,
+    without_jobs,
+)
 from activelabel.web.core.task_view import task_for_ui, task_sets, task_view
 from activelabel.workspace import annotator_edits
 from activelabel.workspace.tasks_store import (
@@ -92,13 +101,13 @@ def list_tasks(
     refresh: bool = False,
     remote_state: bool = True,
     q: str = "",
-    progress: str = "",
-    sort: str = "",
+    progress: StateName | Literal[""] = "",
+    sort: SortName | Literal[""] = "",
     desc: bool = False,
     offset: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int | None, Query(ge=1, le=PAGE_MAX)] = None,
     jobs: bool = True,
-    ids: str = "",
+    ids: Annotated[str, Query(pattern=IDS_PATTERN)] = "",
     state: AppState = STATE,
 ) -> dict[str, Any]:
     """The tasks of the project, or one page of them (#1701).
@@ -135,17 +144,14 @@ def list_tasks(
     # nothing (#903), the next change does
     views = [task_view(as_shown(t, STALE_UPLOAD_SECONDS), active, annotated, waiting) for t in loaded]
     _add_sessions(state.store.dir(project_id), views)
-    try:
-        if ids:
-            by_id = {v["id"]: v for v in views}
-            page = [by_id[i] for i in id_list(ids) if i in by_id]
-            total = len(page)
-        else:
-            page, total = task_page(
-                views, query=q, state=progress, sort=sort, desc=desc, offset=offset, limit=limit
-            )
-    except ValueError as exc:
-        raise bad_request(exc) from None
+    if ids:
+        by_id = {v["id"]: v for v in views}
+        page = [by_id[i] for i in id_list(ids) if i in by_id]
+        total = len(page)
+    else:
+        page, total = task_page(
+            views, query=q, state=progress, sort=sort, desc=desc, offset=offset, limit=limit
+        )
     if remote_state:
         _add_remote(state, project_id, page, refresh)
     if not jobs:
@@ -159,9 +165,12 @@ def list_tasks(
     }
 
 
-@router.get("/projects/{project_id}/tasks/remote")
+@router.get("/projects/{project_id}/tasks/remote", dependencies=[QUERY_ONLY_KNOWN])
 def tasks_remote(
-    project_id: int, ids: str = "", refresh: bool = False, state: AppState = STATE
+    project_id: int,
+    ids: Annotated[str, Query(pattern=IDS_PATTERN)] = "",
+    refresh: bool = False,
+    state: AppState = STATE,
 ) -> dict[str, Any]:
     """What CVAT says about some tasks, read apart from the list so a slow CVAT never holds it (#1701).
 
@@ -177,10 +186,7 @@ def tasks_remote(
         jobs when CVAT answered, and whether any task is linked with CVAT.
     """
     store = _store(state, project_id)
-    try:
-        wanted = set(id_list(ids))
-    except ValueError as exc:
-        raise bad_request(exc) from None
+    wanted = set(id_list(ids))
     views: list[dict[str, Any]] = [{"id": t.id} for t in store.load() if not wanted or t.id in wanted]
     _add_remote(state, project_id, views, refresh)
     link = links.get_link(state.store.dir(project_id), "cvat")
@@ -190,12 +196,12 @@ def tasks_remote(
     }
 
 
-@router.get("/projects/{project_id}/tasks/{task_id}/jobs")
+@router.get("/projects/{project_id}/tasks/{task_id}/jobs", dependencies=[QUERY_ONLY_KNOWN])
 def task_jobs(
     project_id: int,
     task_id: int,
     q: str = "",
-    progress: str = "",
+    progress: StateName | Literal[""] = "",
     offset: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int | None, Query(ge=1, le=PAGE_MAX)] = None,
     remote_state: bool = False,
@@ -220,10 +226,7 @@ def task_jobs(
     """
     store = _store(state, project_id)
     view = task_view(as_shown(_find(store, task_id), STALE_UPLOAD_SECONDS), *task_sets(state, project_id))
-    try:
-        page, total = job_page(view["jobs"], query=q, state=progress, offset=offset, limit=limit)
-    except ValueError as exc:
-        raise bad_request(exc) from None
+    page, total = job_page(view["jobs"], query=q, state=progress, offset=offset, limit=limit)
     if remote_state:
         found = remote_status(state, project_id).get(str(task_id)) or {}
         remote_jobs = {j["n"]: j for j in found.get("jobs") or []}
