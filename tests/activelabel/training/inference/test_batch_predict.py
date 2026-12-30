@@ -7,7 +7,8 @@ import pytest
 from sample_images import make_image
 from training_fakes import saved_model_project, wait_for
 
-from activelabel.core.errors import CodedError
+from activelabel.core.errors import CodedError, ConflictError
+from activelabel.jobs import done_parts
 from activelabel.training.inference import batch_predict
 
 FINISHED = ("done", "failed", "cancelled")
@@ -161,8 +162,8 @@ def test_a_running_batch_refuses_changes_and_can_be_cancelled(project, tmp_path)
     assert batch_predict.state_of(runner, project_dir)["waiting"] == 0
     batch_predict.cancel(runner, 1, project_dir)
     wait_for(finished(project_dir))
-    assert batch_predict.store(project_dir).read()["status"] == "cancelled"
-    wait_for(lambda: not batch_predict.input_dir(project_dir).exists())
+    data = batch_predict.state_of(runner, project_dir)
+    assert data["status"] == "cancelled" and data["waiting"] == 2  # kept, so it can go on (#3437)
 
 
 def test_a_queued_batch_cancelled_never_runs(project, tmp_path):
@@ -172,7 +173,7 @@ def test_a_queued_batch_cancelled_never_runs(project, tmp_path):
     upload(tmp_path, project_dir, runner, count=1)
     assert batch_predict.start(runner, state.project(1), project_dir, 1)["status"] == "queued"
     assert batch_predict.cancel(runner, 1, project_dir)["status"] == "cancelled"
-    assert not batch_predict.input_dir(project_dir).exists()
+    assert batch_predict.state_of(runner, project_dir)["left"] == 1  # it can go on with its image (#3437)
     gate.append(True)
     assert not batch_predict.result_file(project_dir).exists()
 
@@ -192,6 +193,66 @@ def test_images_left_by_a_job_that_ended_are_deleted_when_read(project, tmp_path
     batch_predict.store(project_dir).update(status="done", uploading=False)
     assert batch_predict.state_of(runner, project_dir)["waiting"] == 0
     assert not batch_predict.input_dir(project_dir).exists()
+
+
+def predicted_items(project_dir):
+    """Ids of the images the last run of the fake worker was given."""
+    spec = json.loads((project_dir / "models" / "m1" / "predict_spec.json").read_text())
+    return [item["id"] for item in spec["items"]]
+
+
+def test_a_batch_cut_short_goes_on_with_the_images_it_had_not_predicted(project, tmp_path, monkeypatch):
+    """#3437: the rows made before a cancel are kept; going on predicts only the rest, in the same order."""
+    state, runner, project_dir = project
+    monkeypatch.setattr(done_parts, "PART_SECONDS", 0.0)
+    upload(tmp_path, project_dir, runner, count=3)
+    batch_predict.start(runner, state.project(1), project_dir, 1, device="slow")
+    parts = batch_predict.parts_dir(project_dir)
+    wait_for(lambda: list(parts.glob("part-*.json")))
+    batch_predict.cancel(runner, 1, project_dir)
+    wait_for(finished(project_dir))
+    data = batch_predict.state_of(runner, project_dir)
+    assert (data["status"], data["waiting"], data["left"]) == ("cancelled", 3, 2)
+    batch_predict.store(project_dir).update(device="cpu")  # the fake worker is quick on this device
+    assert batch_predict.resume(runner, state.project(1), project_dir)["status"] in ("queued", "running")
+    wait_for(finished(project_dir))
+    data = batch_predict.state_of(runner, project_dir)
+    assert (data["status"], data["rows"], data["done"], data["total"]) == ("done", 3, 3, 3), data
+    assert predicted_items(project_dir) == ["1", "2"]  # the first image is not predicted again
+    rows = json.loads(batch_predict.result_file(project_dir).read_text())["rows"]
+    assert [r["file"] for r in rows] == ["photo 0.png", "photo 1.png", "photo 2.png"]
+    assert not batch_predict.input_dir(project_dir).exists()
+
+
+def test_a_batch_the_app_lost_keeps_its_images_and_goes_on(project, tmp_path):
+    """#3437: a batch left running by a stop of the app is interrupted, keeps its images and can go on."""
+    state, runner, project_dir = project
+    upload(tmp_path, project_dir, runner, count=2)
+    options = {"confidence": 0.5}
+    sig = done_parts.signature(1, options)
+    done_parts.save(batch_predict.parts_dir(project_dir), sig, {}, ["0"])
+    batch_predict.store(project_dir).update(
+        status="running", job="gone", model=1, kind="classification", options=options, device="cpu"
+    )
+    data = batch_predict.state_of(runner, project_dir)
+    assert (data["status"], data["error"], data["waiting"], data["left"]) == ("failed", "interrupted", 2, 1)
+    batch_predict.resume(runner, state.project(1), project_dir)
+    wait_for(finished(project_dir))
+    data = batch_predict.state_of(runner, project_dir)
+    assert (data["status"], data["rows"], data["unreadable"]) == ("done", 1, 1)
+    assert predicted_items(project_dir) == ["1"]
+
+
+def test_only_a_stopped_batch_with_its_images_can_go_on(project, tmp_path):
+    state, runner, project_dir = project
+    with pytest.raises(ConflictError) as error:
+        batch_predict.resume(runner, state.project(1), project_dir)
+    assert error.value.code == "batch_prediction_not_resumable"
+    upload(tmp_path, project_dir, runner, count=1)
+    batch_predict.store(project_dir).update(status="failed", error="too strict", model=1, options={})
+    with pytest.raises(ConflictError):
+        batch_predict.resume(runner, state.project(1), project_dir)
+    assert batch_predict.state_of(runner, project_dir)["left"] == 0
 
 
 def test_a_classifier_row_without_logits_has_the_one_label():

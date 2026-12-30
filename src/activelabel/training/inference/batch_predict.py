@@ -3,8 +3,10 @@
 The images (files or ``.zip`` archives) are uploaded to a folder of the project, outside its images: they are
 never added to it. A job of the global queue runs the model on them with the same worker as the
 pre-annotation (``workers/predict.py``: the same resize, tiles and test-time augmentation), keeps one row per
-image or per object, and deletes the uploaded images when it ends, also when it fails or is canceled. The
-CSV is written when it is downloaded, in the language of the person (:mod:`activelabel.training.runs.csv`).
+image or per object, and deletes the uploaded images when it ends or fails. A batch canceled, or cut by a stop
+of the app, keeps its images and the rows already made (:mod:`activelabel.jobs.done_parts`): it goes on with
+the images left (:func:`resume`) or is discarded. The CSV is written when it is downloaded, in the language
+of the person (:mod:`activelabel.training.runs.csv`).
 
 One batch at a time per project; its state is ``batch_predictions.json``.
 """
@@ -15,16 +17,18 @@ import json
 import logging
 import math
 import shutil
+import time
 import zipfile
 from functools import partial
 from pathlib import Path
 from typing import IO, Any
 
 from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING, UNFINISHED
-from activelabel.core.errors import CodedError, NotFoundError
+from activelabel.core.errors import CodedError, ConflictError, NotFoundError
 from activelabel.core.storage import now, write_text
 from activelabel.i18n import translate
 from activelabel.images.ingest import IMAGE_EXTENSIONS, MAX_ZIP_BYTES, MAX_ZIP_ENTRIES, read_image
+from activelabel.jobs import done_parts
 from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, readable_error
 from activelabel.jobs.state_store import StateStore
 from activelabel.jobs.tool_job import JobRunning, ToolJob, tell_message
@@ -37,6 +41,7 @@ from activelabel.training.runs.runner import TrainingRunner
 from activelabel.workspace.projects import Project
 
 LOG = logging.getLogger(__name__)
+INTERRUPTED = "interrupted"  # error of a batch the queue lost (a stop of the app, see ``ToolJob``)
 KIND = "batch_prediction"
 WORKER = "batch_predict"  # name of the worker process (what canceling kills)
 STATE_FILE = "batch_predictions.json"
@@ -88,6 +93,18 @@ def result_file(project_dir: Path) -> Path:
         The path of ``result.json``.
     """
     return project_dir / FOLDER / "result.json"
+
+
+def parts_dir(project_dir: Path) -> Path:
+    """Folder of the rows already made (:mod:`activelabel.jobs.done_parts`), deleted with the images.
+
+    Args:
+        project_dir: Folder of the project.
+
+    Returns:
+        The folder.
+    """
+    return input_dir(project_dir) / "done"
 
 
 def _index(project_dir: Path) -> list[dict[str, Any]]:
@@ -266,6 +283,37 @@ def start(
         preannotate_options.trained_tiles(predictor.card),
     )
     result_file(project_dir).unlink(missing_ok=True)
+    return _queue(runner, project, project_dir, model, predictor.kind, options, device, waiting)
+
+
+def _queue(
+    runner: TrainingRunner,
+    project: Project,
+    project_dir: Path,
+    model: int,
+    kind: str,
+    options: dict[str, Any],
+    device: str,
+    waiting: int,
+) -> dict[str, Any]:
+    """Save the batch as queued and put it in the global queue.
+
+    Args:
+        runner: The training runner.
+        project: The project.
+        project_dir: Folder of the project.
+        model: Number of the saved model.
+        kind: Kind of task of the model.
+        options: The resolved settings.
+        device: Where the model runs.
+        waiting: The uploaded images.
+
+    Returns:
+        The state, queued.
+
+    Raises:
+        JobRunning: ``batch_prediction_running``.
+    """
     enqueue = partial(
         runner.enqueue_tool,
         project.id,
@@ -279,7 +327,7 @@ def start(
         runner,
         enqueue,
         model=model,
-        kind=predictor.kind,
+        kind=kind,
         options=options,
         device=device,
         images=waiting,
@@ -296,6 +344,63 @@ def start(
     )
 
 
+def resumable(data: dict[str, Any]) -> bool:
+    """Whether a batch can go on with the images it did not reach: canceled, or cut by a stop of the app.
+
+    Args:
+        data: The state of the batch.
+
+    Returns:
+        True for such a batch (its images are kept until it goes on or is discarded).
+    """
+    status = data.get("status")
+    return status == CANCELLED or (status == FAILED and data.get("error") == INTERRUPTED)
+
+
+def left(project_dir: Path, data: dict[str, Any]) -> int:
+    """How many uploaded images a stopped batch has not predicted yet.
+
+    Args:
+        project_dir: Folder of the project.
+        data: The state of the batch.
+
+    Returns:
+        The images left (0 for a batch that cannot go on).
+    """
+    if not resumable(data) or not data.get("model"):
+        return 0
+    sig = done_parts.signature(int(data["model"]), dict(data.get("options") or {}))
+    waiting = len(_index(project_dir))
+    return max(waiting - done_parts.count(parts_dir(project_dir), sig), 0) if waiting else 0
+
+
+def resume(runner: TrainingRunner, project: Project, project_dir: Path) -> dict[str, Any]:
+    """Queue again a stopped batch, with its model and settings: it predicts only the images left.
+
+    Args:
+        runner: The training runner.
+        project: The project.
+        project_dir: Folder of the project.
+
+    Returns:
+        The state, queued.
+
+    Raises:
+        ConflictError: ``batch_prediction_not_resumable`` for a batch that is not stopped or whose images
+            are gone.
+        JobRunning: ``batch_prediction_running``.
+    """
+    data = lifecycle(project_dir).state(runner)
+    waiting = len(_index(project_dir))
+    if not resumable(data) or not waiting or not data.get("model"):
+        raise ConflictError(
+            "batch_prediction_not_resumable", "Only a canceled or interrupted batch can be continued."
+        )
+    kind, options = str(data.get("kind") or ""), dict(data.get("options") or {})
+    device = str(data.get("device") or "auto")
+    return _queue(runner, project, project_dir, int(data["model"]), kind, options, device, waiting)
+
+
 def state_of(runner: TrainingRunner, project_dir: Path) -> dict[str, Any]:
     """The state as the interface shows it; images left by a job that ended without its cleanup are deleted.
 
@@ -304,18 +409,19 @@ def state_of(runner: TrainingRunner, project_dir: Path) -> dict[str, Any]:
         project_dir: Folder of the project.
 
     Returns:
-        The state (``waiting``: images uploaded and not predicted yet; ``result``: whether a CSV can be
-        downloaded).
+        The state (``waiting``: images uploaded and not predicted yet; ``left``: those a stopped batch can
+        still predict when it goes on; ``result``: whether a CSV can be downloaded).
     """
     data = lifecycle(project_dir).state(runner)
-    if data.get("status") in (DONE, FAILED, CANCELLED) and not data.get("uploading"):
-        remove_tree(input_dir(project_dir))  # a job interrupted by a restart never cleaned up
+    if data.get("status") in (DONE, FAILED) and not data.get("uploading") and not resumable(data):
+        remove_tree(input_dir(project_dir))  # a job that ended without its cleanup
     waiting = len(_index(project_dir)) if data.get("status") not in UNFINISHED else 0
-    return {**data, "waiting": waiting, "result": result_file(project_dir).exists()}
+    result = result_file(project_dir).exists()
+    return {**data, "waiting": waiting, "left": left(project_dir, data), "result": result}
 
 
 def cancel(runner: TrainingRunner, project_id: int, project_dir: Path) -> dict[str, Any]:
-    """Cancel the batch (a queued one deletes its images now; a running one when its worker stops).
+    """Cancel the batch; its images and the rows already made are kept, so it can go on (:func:`resume`).
 
     Args:
         runner: The training runner.
@@ -325,10 +431,7 @@ def cancel(runner: TrainingRunner, project_id: int, project_dir: Path) -> dict[s
     Returns:
         The state.
     """
-    data = lifecycle(project_dir).cancel(runner, project_id)
-    if data.get("status") == CANCELLED:
-        remove_tree(input_dir(project_dir))
-    return data
+    return lifecycle(project_dir).cancel(runner, project_id)
 
 
 def softmax(values: list[float]) -> list[float]:
@@ -450,7 +553,12 @@ def rows_of(
 
 
 class _Collector:
-    """Takes the worker's events: the rows of each predicted image, the unreadable ones and the progress."""
+    """Takes the worker's events: the rows of each predicted image, the unreadable ones and the progress.
+
+    The rows are kept by image and written into the parts of the batch (:mod:`activelabel.jobs.done_parts`)
+    at least every :data:`~activelabel.jobs.done_parts.PART_SECONDS`, so a batch cut short loses little;
+    those an earlier attempt kept count from the start.
+    """
 
     def __init__(
         self,
@@ -459,8 +567,9 @@ class _Collector:
         index: list[dict[str, Any]],
         classes: list[str],
         progress: Progress,
+        sig: str,
     ) -> None:
-        """Start collecting.
+        """Start collecting, from what the parts of the batch already hold.
 
         Args:
             project_dir: Folder of the project.
@@ -468,9 +577,15 @@ class _Collector:
             index: The uploaded images (the item id is the position).
             classes: The model's classes.
             progress: Progress handle of the job.
+            sig: The signature of the batch (:func:`activelabel.jobs.done_parts.signature`).
         """
-        self.rows: list[dict[str, Any]] = []
-        self.unreadable = 0
+        self.parts = parts_dir(project_dir)
+        self.sig = sig
+        self.done, self.unreadable = done_parts.kept(self.parts, sig)
+        self.kept = len(set(self.done) | self.unreadable)
+        self._fresh: dict[str, list[dict[str, Any]]] = {}
+        self._fresh_unreadable: list[str] = []
+        self._saved_at = time.monotonic()
         self._dir, self._kind, self._index, self._classes, self._progress = (
             project_dir,
             kind,
@@ -478,6 +593,15 @@ class _Collector:
             classes,
             progress,
         )
+
+    def left(self) -> list[int]:
+        """The positions of the uploaded images no attempt settled yet.
+
+        Returns:
+            The positions, in upload order.
+        """
+        settled = set(self.done) | self.unreadable
+        return [i for i in range(len(self._index)) if str(i) not in settled]
 
     def __call__(self, event: dict[str, Any]) -> None:
         """Take one event (``prediction``, ``skipped`` or ``progress``; others are ignored).
@@ -487,16 +611,41 @@ class _Collector:
         """
         kind = event.get("event")
         if kind == "prediction":
-            self.rows += rows_of(self._kind, self._index[int(event["id"])], event, self._classes)
+            image_id = str(event["id"])
+            self._fresh[image_id] = self.done[image_id] = rows_of(
+                self._kind, self._index[int(image_id)], event, self._classes
+            )
         elif kind == "skipped":
-            self.unreadable += 1
+            self.unreadable.add(str(event["id"]))
+            self._fresh_unreadable.append(str(event["id"]))
         elif kind == "progress":
-            store(self._dir).update(done=event.get("step", 0), total=event.get("steps", 0))
-            self._progress.update(done=event.get("step"), total=event.get("steps"))
+            done = self.kept + int(event.get("step") or 0)
+            total = self.kept + int(event.get("steps") or 0)
+            store(self._dir).update(done=done, total=total)
+            self._progress.update(done=done, total=total)
+        if time.monotonic() - self._saved_at >= done_parts.PART_SECONDS:
+            self.save()
+
+    def save(self) -> None:
+        """Write the rows not kept yet into a part of the batch."""
+        done_parts.save(self.parts, self.sig, self._fresh, self._fresh_unreadable)
+        self._fresh, self._fresh_unreadable = {}, []
+        self._saved_at = time.monotonic()
+
+    def rows(self) -> list[dict[str, Any]]:
+        """The rows of every predicted image, in upload order (as a batch never cut gives them).
+
+        Returns:
+            The rows.
+        """
+        return [row for i in range(len(self._index)) for row in self.done.get(str(i), [])]
 
 
 def run(runner: TrainingRunner, project: Project, project_dir: Path, progress: Progress) -> None:
-    """Body of the job: predict the uploaded images, keep the rows, delete the images.
+    """Body of the job: predict the uploaded images not predicted yet, keep the rows, delete the images.
+
+    A cancel (also by closing the app) keeps the images and the rows already made, so the batch can go on
+    with the rest (:func:`resume`); a finished or failed batch deletes them.
 
     Args:
         runner: The training runner (environment, worker processes).
@@ -510,47 +659,54 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, progress: P
         if entry.get("status") != QUEUED:  # canceled while waiting
             return
         state.update(status=RUNNING, started=now())
+    collector: _Collector | None = None
     try:
         predictor = runner.predictor(project.id, int(entry["model"]))
         index = _index(project_dir)
         folder = input_dir(project_dir)
-        items = [{"id": str(i), "path": str(folder / image["file"])} for i, image in enumerate(index)]
         classes = list(predictor.card.get("classes") or [])
-        collector = _Collector(project_dir, predictor.kind, index, classes, progress)
-        runner.predict(
-            project.id,
-            predictor,
-            items,
-            dict(entry["options"]),
-            str(entry.get("device") or "auto"),
-            progress,
-            collector,
-            project_dir / FOLDER / "predict.log",
-            partial(tell_message, state),
-            logits=predictor.kind == "classification",
-            worker=WORKER,
-        )
+        sig = done_parts.signature(int(entry["model"]), dict(entry["options"]))
+        collector = _Collector(project_dir, predictor.kind, index, classes, progress, sig)
+        items = [{"id": str(i), "path": str(folder / index[i]["file"])} for i in collector.left()]
+        state.update(done=collector.kept, total=len(index))
+        if items:
+            runner.predict(
+                project.id,
+                predictor,
+                items,
+                dict(entry["options"]),
+                str(entry.get("device") or "auto"),
+                progress,
+                collector,
+                project_dir / FOLDER / "predict.log",
+                partial(tell_message, state),
+                logits=predictor.kind == "classification",
+                worker=WORKER,
+            )
         progress.check()
         targets = classes if predictor.kind == "regression" else []
-        result = {
-            "kind": predictor.kind,
-            "model": int(entry["model"]),
-            "targets": targets,
-            "rows": collector.rows,
-        }
+        rows = collector.rows()
+        result = {"kind": predictor.kind, "model": int(entry["model"]), "targets": targets, "rows": rows}
         write_text(result_file(project_dir), json.dumps(result))
         state.update(
-            status=DONE, finished=now(), rows=len(collector.rows), unreadable=collector.unreadable, message=""
+            status=DONE,
+            finished=now(),
+            rows=len(rows),
+            unreadable=len(collector.unreadable),
+            message="",
+            done=len(index),
         )
+        remove_tree(input_dir(project_dir))
     except Cancelled:
+        if collector is not None:
+            collector.save()
         state.update(status=CANCELLED, finished=now(), message="")
         raise
     except Exception as exc:  # noqa: BLE001 - shown to the person
         LOG.exception("The batch prediction of project %s failed", project.id)
         state.update(status=FAILED, error=readable_error(exc), finished=now(), message="")
-        raise RecordedFailure from exc
-    finally:
         remove_tree(input_dir(project_dir))
+        raise RecordedFailure from exc
 
 
 def columns(result: dict[str, Any]) -> list[str]:

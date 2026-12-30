@@ -5,6 +5,8 @@ from training_fakes import saved_model_project, wait_for
 
 from activelabel.training.environment import devices
 from activelabel.training.environment.processes import RunnerError
+from activelabel.training.inference import batch_predict
+from activelabel.web.api.model import batch_predict as batch_api
 
 URL = "/api/projects/1/batch-predict"
 
@@ -93,3 +95,26 @@ def test_a_running_batch_is_left_alone_until_cancelled(project, tmp_path):
     cancel_by_job(client, URL)
     wait_for(finished(client))
     assert client.get(URL).json()["status"] == "cancelled"
+
+
+def test_a_cancelled_batch_goes_on_and_a_restart_queues_a_cut_one_again(project, tmp_path):
+    """#3437: POST .../resume goes on with a stopped batch; the restorer of a restart does the same."""
+    client, state, runner = project
+    assert client.post(URL + "/resume").json()["code"] == "batch_prediction_not_resumable"
+    send(client, tmp_path)
+    client.post(URL, json={"model": 1, "device": "slow"})
+    wait_for(lambda: client.get(URL).json().get("done") == 1)
+    cancel_by_job(client, URL)
+    wait_for(finished(client))
+    assert client.get(URL).json()["left"] == 1  # the cancel kept the row of the first image
+    batch_predict.store(state.store.dir(1)).update(device="cpu")
+    assert client.post(URL + "/resume").status_code == 200
+    wait_for(finished(client))
+    assert client.get(URL).json()["status"] == "done"
+    batch_api.restore_batch(state, {"project_id": 1})  # finished: nothing to go on with, only logged
+    batch_api.restore_batch(state, {"project_id": 99})
+    send(client, tmp_path)
+    batch_predict.store(state.store.dir(1)).update(status="running", job="gone", model=1, options={})
+    batch_api.restore_batch(state, {"project_id": 1})
+    wait_for(finished(client))
+    assert client.get(URL).json()["status"] == "done"
