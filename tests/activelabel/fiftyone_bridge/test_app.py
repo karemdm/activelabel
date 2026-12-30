@@ -277,14 +277,14 @@ def test_a_session_that_cannot_be_closed_is_left_behind_with_a_warning(caplog):
 
 def test_the_shown_dataset_is_named_only_while_a_working_session_exists(monkeypatch):
     monkeypatch.setattr(app, "_session", None)
-    assert app.has_session() is False and app.shown_dataset() is None
+    assert app.shown_dataset() is None
     for session, name in [
         (SimpleNamespace(dataset=SimpleNamespace(name="cats")), "cats"),
         (SimpleNamespace(dataset=None), None),
         (_ClosedSession(), None),
     ]:
         monkeypatch.setattr(app, "_session", session)
-        assert app.has_session() is True and app.shown_dataset() == name
+        assert app.shown_dataset() == name
 
 
 def test_port_free_is_false_for_a_port_that_is_taken():

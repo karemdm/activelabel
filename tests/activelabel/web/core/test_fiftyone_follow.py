@@ -24,7 +24,6 @@ def test_a_project_with_a_dataset_follows_without_an_app(tmp_path, monkeypatch):
     pid = state.store.create("P", "", "detection", ["a"]).id
     record_name(state.store.dir(pid), "ds")
     started = []
-    monkeypatch.setattr(fiftyone_follow.app, "has_session", lambda: False)
     monkeypatch.setattr(fiftyone_follow, "update_dataset", lambda *args: started.append(args[1]))
     assert fiftyone_follow.follow_images(state, pid) is True
     for thread in fiftyone_follow.threading.enumerate():
