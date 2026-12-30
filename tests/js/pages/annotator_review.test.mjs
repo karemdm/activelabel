@@ -764,3 +764,37 @@ test('#3566: the review keeps the tool column; B picks the box, and a shape of t
   assert.deepEqual(server.labels.a.labels, [guess('cat', 0.9)], 'only the shape drawn went; the suggestion still waits');
   screen.keys.destroy();
 });
+
+/** Whether the page asks before it goes (a `beforeunload` that the screen cancels). */
+const asksBeforeLeaving = () => {
+  const event = new window.Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(event);
+  return event.defaultPrevented;
+};
+
+test('#3896: while a decision is still saving, F5 asks first; once saved it does not, and after the page goes the next save is sent with keepalive', async () => {
+  serve();
+  const served = globalThis.fetch;
+  let release = () => {};
+  const held = new Promise((resolve) => { release = resolve; });
+  const puts = [];
+  globalThis.fetch = async (url, options = {}) => {
+    if (options.method === 'PUT') { puts.push(Boolean(options.keepalive)); await held; }
+    return served(url, options);
+  };
+  mount();
+  const screen = await initReview();
+  await settle();
+  assert.equal(asksBeforeLeaving(), false, 'nothing decided yet');
+  press('Enter');
+  await settle();
+  assert.equal(asksBeforeLeaving(), true, 'the acceptance is still on its way to the server');
+  release();
+  await settle();
+  assert.equal(asksBeforeLeaving(), false, 'saved: F5 goes at once');
+  window.dispatchEvent(new window.Event('pagehide'));
+  press('Delete');
+  await settle();
+  assert.deepEqual(puts, [false, true], 'the save made after the page went outlives it');
+  screen.keys.destroy();
+});
