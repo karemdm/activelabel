@@ -765,7 +765,7 @@ test('#3437: a computation cut short that kept embeddings offers Resume with the
   assert.match(block.node.textContent, /Stopped with the app; kept/);
   assert.equal(block.node.querySelector('[role="alert"]'), null);   // not a failure: it goes on
   const resume = button(block.node, 'Resume (4 images left)');
-  assert.equal(resume.className, 'btn primary');
+  assert.equal(resume.className, 'btn primary small');
   assert.equal(button(block.node, 'Compute map').className, 'btn');
   const posted = (list) => list.some(([method, url]) => method === 'POST' && url === '/api/projects/3/curation/similarity/resume');
   await withApi({ status: 'queued', job: 'j' }, async (asked) => { resume.click(); await until(() => posted(asked)); await settle(); });
@@ -790,7 +790,7 @@ test('#3437: a recomputation cut short keeps the map and offers Resume beside it
   const note = block.node.querySelector('#sim-resume-note');
   assert.match(note.textContent, /Canceled; kept/);
   assert.equal(note.querySelector('button').textContent, 'Resume (2 images left)');
-  assert.equal(note.querySelector('button').className, 'btn');
+  assert.equal(note.querySelector('button').className, 'btn primary small');
 });
 
 test('#3969: a canceled recomputation shows one notice, the Resume one, under the outdated or provisional map', async () => {
