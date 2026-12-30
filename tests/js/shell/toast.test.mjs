@@ -103,6 +103,43 @@ test('inside an open modal dialog a toast is shown in that dialog, and the topmo
   }
 });
 
+test('#4069: the toasts of a dialog move to the page when it closes, so the message of its save stays', () => {
+  clear();
+  const open = [];
+  const real = window.document.querySelectorAll;
+  window.document.querySelectorAll = (selector) => (selector === 'dialog:modal' ? open : real(selector));
+  try {
+    const dlg = document.createElement('dialog');
+    document.body.append(dlg);
+    open.push(dlg);
+    toast('Saved', 'success', 0);
+    assert.equal(dlg.querySelectorAll('.toast').length, 1);
+    open.length = 0;
+    dlg.dispatchEvent(new window.Event('close'));
+    assert.equal(dlg.querySelectorAll('.toast').length, 0);
+    assert.equal(box().querySelector('.toast .toast-text').textContent, 'Saved');
+  } finally {
+    window.document.querySelectorAll = real;
+    cleanUpDialogs();
+  }
+});
+
+test('#4069: a toast stays 5 s by default', async () => {
+  clear();
+  const { mock } = test;
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    toast('Short', 'info');
+    mock.timers.tick(4900);
+    assert.equal(box().children.length, 1);
+    mock.timers.tick(200);
+    assert.equal(box().children.length, 0);
+  } finally {
+    mock.timers.reset();
+    clear();
+  }
+});
+
 function cleanUpDialogs() {
   for (const dlg of document.querySelectorAll('dialog')) dlg.remove();
   clear();

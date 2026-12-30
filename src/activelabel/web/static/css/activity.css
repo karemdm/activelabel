@@ -2,10 +2,6 @@
 .activity { display: flex; flex-direction: column; gap: var(--space-4); }
 .act-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
 .act-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-/* the status chips look like the type chips of Projects and the filter chips of Curation: one filter chip in the app */
-.act-chip { display: inline-flex; align-items: center; gap: 6px; min-height: var(--control-h-sm); padding: 0 10px; border: 1px solid var(--border-default); border-radius: var(--radius-full); background: var(--bg-surface); color: var(--text-secondary); font: inherit; font-size: var(--text-xs); font-weight: var(--weight-medium); cursor: pointer; }
-.act-chip:hover { background: var(--bg-hover); }
-.act-chip[aria-pressed="true"], .act-chip[aria-pressed="true"]:hover { background: var(--text-primary); border-color: var(--text-primary); color: var(--bg-surface); }
 .act-filter { display: inline-flex; align-items: center; gap: var(--space-2); max-width: 100%; font-size: var(--text-sm); }
 .act-panel { background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: var(--radius-md); overflow: hidden; }
 .act-panel:has(.menu) { overflow: visible; }   /* the menu of the last row opens over the panel (#1634) */

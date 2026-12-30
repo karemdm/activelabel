@@ -16,8 +16,22 @@ function toastBox() {
   if (!box) {
     box = el('div', { class: 'toasts' });   // not a live region: each toast is one (role status or alert), so nothing is read twice (#2064)
     dialog.appendChild(box);
+    dialog.addEventListener('close', keepToasts);
   }
   return box;
+}
+
+/**
+ * Moves the toasts of a dialog that closes to the page, so a message shown as it saves stays to be read (the
+ * "Saved" of a rename was shown inside the dialog and went away with it, #4069).
+ * @param {Event} event The close event of the dialog.
+ * @returns {void}
+ */
+function keepToasts(event) {
+  const dialog = /** @type {Element} */ (event.currentTarget);
+  const box = dialog.querySelector(':scope > .toasts');
+  const page = document.getElementById('toasts');
+  if (box && page) page.append(...box.children);
 }
 
 /**
@@ -34,10 +48,10 @@ function linked(message) {
  * Shows a message for a while; the same message is shown once, and inside an open dialog it appears in the dialog.
  * @param {string|Node} message The text (or a node).
  * @param {string} [kind] The look of the toast: info, success, warning or error (default 'info').
- * @param {number} [ms] How long it stays, in milliseconds; 0 keeps it (default 7000).
+ * @param {number} [ms] How long it stays, in milliseconds; 0 keeps it (default 5000).
  * @returns {HTMLElement|null} The toast (so a progress message can be closed when its action ends), or null when there is no box.
  */
-export function toast(message, kind = 'info', ms = 7000) {
+export function toast(message, kind = 'info', ms = 5000) {
   const box = toastBox();
   if (!box) return null;
   /** @type {(HTMLElement & {timer?: *})|null|undefined} */
