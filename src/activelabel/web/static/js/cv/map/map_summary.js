@@ -190,7 +190,7 @@ function stats(pairs) {
 /** One bar of the class mix. */
 function mixRow(name, share, colour, extra = '') {
   return el('li', { class: extra },
-    el('span', { class: 'mix-name', title: name, translate: 'no' }, name),
+    el('span', { class: 'mix-name', translate: 'no' }, name),
     el('span', { class: 'mix-bar', 'aria-hidden': 'true' }, el('i', { style: `--w:${(share || 0) * 100}%;--c:${colour}` })),
     el('span', { class: 'mix-pct' }, pct(share)));
 }
@@ -226,7 +226,7 @@ export function classMix(mix, colour, note = null) {
 /** The range of each target of a regression project. */
 function valueRanges(values) {
   return el('div', null, el('h3', null, t('sim.sum.values')),
-    el('ul', { class: 'sim-values' }, ...values.map((v) => el('li', null, el('span', { class: 'mix-name', title: v.name }, v.name), ' ',
+    el('ul', { class: 'sim-values' }, ...values.map((v) => el('li', null, el('span', { class: 'mix-name' }, v.name), ' ',
       t('sim.sum.range', { min: nf1.format(v.min), mean: nf1.format(v.mean), max: nf1.format(v.max) })))));
 }
 

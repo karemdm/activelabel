@@ -94,6 +94,8 @@ test('#1290: the drawn groups list their name, images and state, and a row picks
   assert.equal(panel.querySelector('h2').textContent, 'Drawn groups');
   assert.ok(rows.every((r) => !r.querySelector('.badge, .sim-row-fix')), 'no state to fix on any row');
   assert.equal(rows[0].querySelector('.sim-row-name').getAttribute('title'), 'Night');
+  assert.equal(rows[0].querySelector('.sim-row-name').dataset.tip, 'Night', '#3856: the name cut short shows whole in the tip of the row button');
+  assert.ok(rows[0].querySelector('.sim-row-main').classList.contains('tip-row'));
   assert.equal(panel.querySelector('.sim-filter'), null);   // few groups: no filter
   rows[0].querySelector('button').click();
   assert.deepEqual(picked, ['group:g1']);

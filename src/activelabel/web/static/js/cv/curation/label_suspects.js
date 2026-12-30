@@ -291,7 +291,7 @@ export function suggestionCell(row) {
 export function pairNote(projectId, row) {
   if (!row.pair) return null;
   const name = row.pair_name || row.pair;
-  return el('span', { class: 'lcs-pair muted', title: name },
+  return el('span', { class: 'lcs-pair muted' },
     el('img', { src: `/api/projects/${projectId}/images/${row.pair}/thumb`, alt: '', loading: 'lazy', width: '32', height: '32' }),
     el('span', null, t('lcs.pair', { name, labels: labelsText(row.pair_labels || []) })));
 }
@@ -301,7 +301,7 @@ function columns(s) {
   return [
     { key: 'image', label: t('lcs.image'), cell: (row) => el('span', { class: 'lcs-image' },
       el('img', { src: `/api/projects/${s.projectId}/images/${row.id}/thumb`, alt: '', loading: 'lazy', width: '64', height: '64' }),
-      el('span', { class: 'lcs-name', title: row.name }, ...breakableName(row.name), pairNote(s.projectId, row))) },
+      el('span', { class: 'lcs-name' }, ...breakableName(row.name), pairNote(s.projectId, row))) },
     { key: 'labels', label: t('lcs.label'), cell: (row) => labelsText(row.labels) },
     { key: 'suggested', label: t('lcs.suggested'), cell: suggestionCell },
     { key: 'score', label: t('lcs.score'), numeric: true, cell: scoreCell },

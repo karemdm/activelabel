@@ -11,6 +11,7 @@ import { api } from '../../shell/api.js';
 import { confirmDialog, menuButton } from '../../shell/dialogs.js';
 import { pager } from '../../shell/pager.js';
 import { el, icon } from '../../shell/dom.js';
+import { fullName } from '../../shell/explained.js';
 import { num, t, tn } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
 
@@ -66,13 +67,13 @@ export function clusterList(o) {
     shown.length ? columnHead(o.stats, coverage) : null,
     ...shown.map((c) => el('li', { class: `sim-row${c.count === 0 ? ' is-zero' : ''}`, 'data-scope': c.value },
       el('button', {
-        type: 'button', class: 'sim-row-main', 'aria-pressed': 'false', tabindex: '-1',
+        type: 'button', class: 'sim-row-main tip-row', 'aria-pressed': 'false', tabindex: '-1',
         'aria-label': `${c.label}, ${tn('sim.images_n', c.count)}`,
         onclick: (e) => o.onPick(e.currentTarget.getAttribute('aria-pressed') === 'true' ? ALL : c.value),
       },
       scopeSwatch(c.value) || slot(),
       thumb(o, c.value) || slot(),
-      el('span', { class: 'sim-row-name', title: c.label }, c.label),
+      fullName(el('span', { class: 'sim-row-name' }, c.label), c.label, null),
       topCell(statOf(o, c.value)) || slot(),
       (coverage ? coverageCells(statOf(o, c.value)).find(Boolean) : null) || slot(),
       el('span', { class: 'sim-row-count' }, num(c.count))))));
@@ -163,13 +164,13 @@ function drawnRow(o, g) {
   const value = drawnScope(g.id);
   const li = el('li', { class: 'sim-row', 'data-scope': value });
   li.append(el('button', {
-    type: 'button', class: 'sim-row-main', 'aria-pressed': 'false', tabindex: '-1',
+    type: 'button', class: 'sim-row-main tip-row', 'aria-pressed': 'false', tabindex: '-1',
     'aria-label': `${g.name}, ${tn('sim.images_n', g.size)}`,
     onclick: (e) => o.onPick(e.currentTarget.getAttribute('aria-pressed') === 'true' ? ALL : value),
     onkeydown: (e) => { if (e.key === 'F2') { e.preventDefault(); startRename(o, g, li); } },
   },
   scopeSwatch(value, o.info),
-  el('span', { class: 'sim-row-name', title: g.name, translate: 'no' }, g.name),
+  fullName(el('span', { class: 'sim-row-name', translate: 'no' }, g.name), g.name, null),
   el('span', { class: 'sim-row-count' }, num(g.size))),
   menuButton('more', t('groups.actions', { name: g.name }), () => groupActions(o, g, li), 'sim-row-menu'));
   return li;
