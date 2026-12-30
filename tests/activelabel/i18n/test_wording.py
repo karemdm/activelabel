@@ -91,3 +91,20 @@ def test_the_portuguese_texts_keep_frame_grid_and_batch_in_english():
     """No "quadros", "grade" or "lote": frames, grid and batch stay in English (#3844)."""
     for key, text in _messages("pt").items():
         assert not re.search(r"\b(quadros?|grade|lotes?)\b", text, re.I), key
+
+
+def test_the_texts_do_not_name_the_equipment():
+    """The recommended model, the public models and the memory and restart texts do not talk about the
+    computer or the GPU (#3845)."""
+    keys = [
+        "tr.recommended_why",
+        "md.pub.coco_fasterrcnn_mobilenet_v3",
+        "md.pub.imagenet_mobilenet_v3_large",
+        "md.pub.voc_lraspp_mobilenet_v3_large",
+        "error.host_out_of_memory",
+        "settings.auto_resume_help",
+    ]
+    for lang in ("pt", "en"):
+        messages = _messages(lang)
+        for key in keys:
+            assert not re.search(r"comput|GPU", messages[key], re.I), (lang, key)
