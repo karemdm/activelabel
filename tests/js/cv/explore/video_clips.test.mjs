@@ -287,3 +287,14 @@ test('the list of clips with objects stays open when the block is drawn again', 
     assert.equal(block.node.querySelector('.vclip-objects').open, true);
   }, { overview: { videos: [{ ...VIDEO, objects: OBJECTS }], scored: true } });
 });
+
+test('the frames button opens the video of every frame in FiftyOne', async () => {
+  const asked = await withApi(async () => {
+    const block = videoClipsBlock({ projectId: 1, openImages: () => {} });
+    await block.load();
+    [...block.node.querySelectorAll('.vclip-controls button')][0].click();
+    await tick();
+  });
+  const posts = asked.filter(([method]) => method === 'POST').map(([, url, body]) => [url, body.view]);
+  assert.deepEqual(posts, [['/api/projects/1/curation/video/fiftyone', 'video - frames']]);
+});

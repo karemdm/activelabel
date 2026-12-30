@@ -146,3 +146,43 @@ test('#1599: a failed job says so, with a link to its Activity, and downloads no
   assert.ok(document.querySelector('#toasts a').getAttribute('href').includes('project=34'));
   assert.deepEqual(out.clicks, []);
 });
+
+test('each entry of the menu goes where it says: open and settings to the project, delete to the page, the dialogs for the texts', async () => {
+  const went = [];
+  const real = Object.getOwnPropertyDescriptor(globalThis, 'location');
+  Object.defineProperty(globalThis, 'location', { value: { assign: (url) => went.push(url) }, configurable: true, writable: true });
+  const deleted = [];
+  const calls = [];
+  const fetchReal = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    calls.push([init.method, String(url), init.body]);
+    const body = JSON.stringify({ id: 7, name: 'Cats', description: 'new' });
+    return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => JSON.parse(body), text: async () => body };
+  };
+  try {
+    const p = { id: 7, name: 'Cats', description: 'old' };
+    const items = projectMenuItems(p, { onChange: () => {}, onDelete: (x) => deleted.push(x.id) });
+    const byLabel = (label) => items.find((i) => i.label === label);
+    byLabel('Open').onclick();
+    byLabel('Settings').onclick();
+    byLabel('Delete').onclick();
+    assert.deepEqual(went, ['/projects/7', '/projects/7#settings']);
+    assert.deepEqual(deleted, [7]);
+    byLabel('Rename').onclick();
+    document.querySelector('dialog').close();
+    const saved = byLabel('Edit description').onclick();
+    const field = document.getElementById('pa-field');
+    assert.equal(field.value, 'old');
+    field.value = 'new';
+    field.form.dispatchEvent(new window.Event('submit', { cancelable: true }));
+    assert.equal(await saved, true);
+    assert.deepEqual(calls.map((c) => [c[0], c[1], c[2]]), [['PATCH', '/api/projects/7', JSON.stringify({ description: 'new' })]]);
+    const same = byLabel('Edit description').onclick();
+    document.getElementById('pa-field').form.dispatchEvent(new window.Event('submit', { cancelable: true }));
+    assert.equal(await same, true);
+    assert.equal(calls.length, 1, 'an unchanged description is not sent');
+  } finally {
+    globalThis.fetch = fetchReal;
+    Object.defineProperty(globalThis, 'location', real);
+  }
+});
