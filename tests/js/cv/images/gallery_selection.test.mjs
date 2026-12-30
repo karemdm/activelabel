@@ -83,11 +83,14 @@ test('clearing empties the selection and focuses the title of the grid', () => {
   assert.equal(document.activeElement, step.gridTitle);
 });
 
-test('refreshDataSteps reads Explore and Curation again only when they are mounted', () => {
+test('refreshDataSteps reads Curation (and its map) again only when it is mounted', () => {
   const seen = [];
   const panel = (name, mounted) => ({ mounted, refresh: () => seen.push(name) });
-  refreshDataSteps({ ctx: { panels: { explore: panel('explore', true), curation: panel('curation', false) } } });
-  assert.deepEqual(seen, ['explore']);
+  refreshDataSteps({ ctx: { panels: { curation: panel('curation', false) } } });
+  refreshDataSteps({ ctx: { panels: {} } });
+  assert.deepEqual(seen, []);
+  refreshDataSteps({ ctx: { panels: { curation: panel('curation', true) } } });
+  assert.deepEqual(seen, ['curation']);
 });
 
 test('#1678: the selection opens in the annotator (a link with those images), and FiftyOne is the secondary action', () => {

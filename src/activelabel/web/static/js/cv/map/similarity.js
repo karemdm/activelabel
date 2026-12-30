@@ -761,8 +761,9 @@ function progressLine(block) {
     el('button', { type: 'button', class: 'btn small', onclick: regrouping ? block.cancelRegroupFn : block.cancelFn }, regrouping ? t('sim.regroup.cancel') : t('sim.cancel')));
 }
 /**
- * What the panel shows without a map (#1398): a sentence and the one primary button, the progress of a computation,
- * or why the last one failed; nothing but "Loading" before the first read.
+ * What the panel shows without a map (#1398): a sentence and its button (a plain one: the primary of the screen is the
+ * action of Curation, #3973), the progress of a computation, or why the last one failed; nothing but "Loading" before
+ * the first read.
  * @param {SimilarityBlock} block The block.
  * @param {string} status Where the last computation is, or why it ended.
  * @returns {HTMLElement} The panel.
@@ -771,7 +772,7 @@ function emptyPanel(block, status) {
   if (!block.loaded) return el('p', { class: 'muted sim-loading' }, t('common.loading'));
   const few = block.reqs && block.reqs.images < block.reqs.min_images;
   const resume = resumeButton(block);   // a stopped computation that kept embeddings goes on first (#3437)
-  const compute = el('button', { type: 'button', class: resume ? 'btn' : 'btn primary', id: 'sim-compute', disabled: few, onclick: (e) => start(block, e.currentTarget) }, t('sim.compute'));
+  const compute = el('button', { type: 'button', class: 'btn', id: 'sim-compute', disabled: few, onclick: (e) => start(block, e.currentTarget) }, t('sim.compute'));
   if (isActiveJob(block.state) || isActiveJob(block.cluster)) return el('div', { class: 'sim-empty' }, progressLine(block));
   if (block.state.status === 'failed' && !resume) {
     return errorState(status, el('button', { type: 'button', class: 'btn', id: 'sim-retry', onclick: (e) => start(block, e.currentTarget) }, t('sim.retry')),

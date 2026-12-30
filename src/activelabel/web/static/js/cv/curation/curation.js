@@ -1,8 +1,9 @@
 // @ts-check
-/* Step 3, Curation: the quality of the images and their labels. Measure the images, flag the ones that may hurt
- * the dataset, exclude or restore them, the thresholds of the checks, the label check and the distribution. The map
- * and what is made from it (search, similar images, uniqueness) are in step 2, Explore (#1397). */
-import { KEPT, LOW, chipEnabled, nextChip, problemChips } from './curation_tiles.js';
+/* Step 2, Curation: the images and their labels on one screen, as in the Continuous Learning (#3973). The head has the
+ * scope; a tile per check (the problems of the analysis, the text search, the similar images, the label check, the
+ * uniqueness and the distribution) opens its panel; the similarity map with its side column; and one grid, of the
+ * images of the chosen check or of what the map part sends (a cluster, a search, the neighbors of an image). */
+import { DIST, KEPT, LABELS, LOW, PANEL_TILES, SEARCH, SIMILAR, chipEnabled, nextChip, panelChips, problemChips } from './curation_tiles.js';
 import { checkPanel, checkTile, chipName } from './check_tiles.js';
 import { limitsForm, limitsSig } from './curation_limits.js';
 import { distributionPanel } from './dist_empty.js';
@@ -10,6 +11,8 @@ import { imageGrid } from '../images/grid.js';
 import { openLightbox } from '../images/lightbox.js';
 import { fiftyoneButton } from '../../shell/features.js';
 import { ALL } from '../map/cluster_scope.js';
+import { explorePanel } from '../explore/explore.js';
+import { changeTask } from '../map/map_task.js';
 import { classColour } from '../common/class_colors.js';
 import { clearOnEscape } from './clear_key.js';
 import { scopeLabel, selectSuggested, selectionLine } from '../explore/selection_line.js';
@@ -22,7 +25,6 @@ import { scopeBar, withTask } from './curation_scope.js';
 import { tagFilter } from './curation_tag.js';
 import { exclude, excludeSuggested, keep, openFiftyOne, pullExclusions, remove, restore, unkeep } from './curation_actions.js';
 import { api } from '../../shell/api.js';
-import { poll } from '../../shell/poll.js';
 import { confirmDialog, once } from '../../shell/dialogs.js';
 import { add, el, fill, icon, redraw } from '../../shell/dom.js';
 import { setUnavailable, whenOn } from '../../shell/unavailable.js';
@@ -33,7 +35,7 @@ import { nextStep } from '../../shell/widgets.js';
 import { can, targetsOf } from '../../shell/capabilities.js';
 import { keepEven } from '../../shell/even.js';
 
-/** How long the page may keep growing above the tabs after the step opens, before they are brought into view again. */
+/** How long the page may keep growing above the grid after the step opens, before its tabs are brought into view again. */
 const SETTLE_MS = 600;
 
 /**
@@ -47,7 +49,6 @@ const SETTLE_MS = 600;
  * @property {() => Promise<void>} refreshCounts Reads the project again and redraws the step bar, without reopening a step.
  * @property {() => void} renderStepper Draws the step bar again.
  * @property {(tab: string, keep?: boolean) => void} showTab Opens another step.
- * @property {(id: string, label: string, tabs: {id: string, label: string, nodes: HTMLElement[], onShow?: () => void, primary?: Node[]}[], first: string) => {node: HTMLElement, select: (id: string, focus?: boolean, address?: boolean) => void, setCount: (id: string, count: number|null) => void, current: () => string|null}} tabsView Makes a step's tabs.
  */
 
 /**
@@ -61,7 +62,6 @@ const SETTLE_MS = 600;
  * @property {CurationPage['refreshProject']} refreshProject Reads the project again.
  * @property {CurationPage['refreshCounts']} refreshCounts Reads the project again without reopening a step.
  * @property {CurationPage['renderStepper']} renderStepper Draws the step bar again.
- * @property {CurationPage['tabsView']} tabsView Makes the tabs of the step.
  * @property {HTMLElement} node The step's section.
  * @property {{node: HTMLElement, mounted: boolean, [fn: string]: any}} panel What the page calls.
  * @property {Record<string, any>|null} summary The answer of the Curation endpoint.
@@ -92,8 +92,12 @@ const SETTLE_MS = 600;
  * @property {HTMLElement} toolbar The toolbar over the grid.
  * @property {HTMLElement} tabs The Active and Excluded tabs.
  * @property {number} filterTotal The images of the filter now shown.
- * @property {boolean} mapHooked Whether the map preview follows the map.
- * @property {ReturnType<typeof poll>|null} mapFollow Reads the map again while it is computed and Explore is closed (its own reads stop then).
+ * @property {boolean} mapHooked Whether the step follows the map.
+ * @property {ReturnType<typeof explorePanel>} explore The map part: the map, the search, the similar images and the uniqueness.
+ * @property {HTMLElement} head The head of the screen: the scope.
+ * @property {HTMLElement} browse The grid and the lines and buttons over it.
+ * @property {{similar: number|null}} partCounts The counts of the tiles of the map part.
+ * @property {number} mapPicked How many images are picked on the map.
  * @property {() => Promise<void>} after Reads the project and the step again after a change.
  * @property {() => void} draw Draws the step again.
  * @property {ReturnType<typeof selectionLine>} selLine The selection line.
@@ -102,12 +106,11 @@ const SETTLE_MS = 600;
  * @property {boolean} analyzing Whether an analysis is running.
  * @property {HTMLButtonElement} openFoBtn The button that opens FiftyOne.
  * @property {HTMLButtonElement} pullFoBtn The button that pulls the exclusions of FiftyOne.
- * @property {ReturnType<CurationPage['tabsView']>} sections The tabs.
  */
 
 /**
- * The Curation step: the tiles of the problems, the grid with its filters, the groups of duplicates, the preview of
- * the map, the limits of the checks, the label check and the distribution.
+ * The Curation step: the tiles of the checks and the panel of the chosen one, the map, the limits of the checks and one
+ * grid with its filters.
  * @param {CurationPage} page What the project page gives the step.
  * @returns {object} The panel: its `node` (the section of the step), `mounted`, and the functions the page calls
  *   (`mount` when the step opens, `refresh`, `showExcluded`, `checkScope`...).
@@ -116,7 +119,7 @@ export function curationPanel(page) {
   const limitsBox = el('div', { class: 'cur-limits-box' });
   const state = /** @type {CurationState} */ (/** @type {Partial<CurationState>} */ ({
     page, ctx: page.ctx, jobStarted: page.jobStarted, kindActive: page.kindActive, projectId: page.projectId,
-    refreshProject: page.refreshProject, refreshCounts: page.refreshCounts, renderStepper: page.renderStepper, tabsView: page.tabsView,
+    refreshProject: page.refreshProject, refreshCounts: page.refreshCounts, renderStepper: page.renderStepper,
     node: el('section', { class: 'panel', id: 'panel-curation', hidden: true, 'aria-labelledby': 'h-curation' }),
     summary: null,
     dists: null,
@@ -148,13 +151,16 @@ export function curationPanel(page) {
     tabs: el('div', { class: 'tabs', role: 'group', 'aria-label': t('cur.view') }),
     filterTotal: 0, // the images of the filter now shown
     mapHooked: false,
-    mapFollow: null,
+    head: el('div', { class: 'cur-top' }),
+    partCounts: { similar: null },
+    mapPicked: 0,
     after: () => after(state),
     draw: () => draw(state),
   }));
   state.panel = { node: state.node, mounted: false };
   state.scope = scopeBar({ projectId: page.projectId, onChange: (task) => scopeTo(state, task) });
   buildParts(state);
+  buildMap(state);
   buildPanel(state);
   return state.panel;
 }
@@ -164,13 +170,31 @@ export function curationPanel(page) {
  * @param {CurationState} state The step.
  */
 function buildParts(state) {
-  state.selLine = selectionLine({ scope: () => (state.view === 'excluded' ? t('sel.excluded') : scopeLabel('', ALL, null)) }); // above the grid (#1293)
+  state.selLine = selectionLine({ scope: () => (state.view === 'excluded' ? t('sel.excluded') : state.explore && state.explore.query() ? state.explore.sourceText() : scopeLabel(state.scope.name(), ALL, null)) }); // above the grid (#1293)
   state.labelCheck = labelCheckBlock({
     projectId: state.projectId, onChange: () => load(state), classification: () => !state.ctx.project || can(state.ctx.project, 'single_class'),
     task: () => (state.ctx.project ? state.ctx.project.task : ''),
-    mapReady: () => { const map = exploreOf(state); return map && map.mapRead() ? map.mapReady() : null; },
-    mapStatus: () => { const map = exploreOf(state); return map && map.mapRead() && map.mapBusy() ? map.mapStatus() || t('sim.phase.environment') : ''; },
-    compute: async (button) => { const map = exploreOf(state); if (map) { await map.compute(button); followMap(state, map); } },
+    mapReady: () => (state.explore && state.explore.mapRead() ? state.explore.mapReady() : null),
+    mapStatus: () => (state.explore && state.explore.mapRead() && state.explore.mapBusy() ? state.explore.mapStatus() || t('sim.phase.environment') : ''),
+    compute: (button) => state.explore.compute(button),
+  });
+}
+
+/**
+ * Makes the map part (#3973): the map, the search, the similar images and the uniqueness, sharing the grid of the step.
+ * @param {CurationState} state The step.
+ */
+function buildMap(state) {
+  state.explore = explorePanel(state.page, {
+    grid: () => state.grid,
+    task: () => state.task,
+    taskName: () => state.scope.name(),
+    source: () => takeSource(state),
+    mapPicked: (n) => { state.mapPicked = n; state.selLine.map(n); },
+    count: (id, n) => { state.partCounts[id] = n; if (state.panel.mounted) drawChips(state); },
+    after: () => after(state),
+    checkLabels: (scope, name, task) => { choose(state, LABELS); state.labelCheck.checkScope(scope, name, task); state.labelCheck.node.scrollIntoView({ block: 'start' }); },
+    below: () => state.head,
   });
 }
 
@@ -179,9 +203,9 @@ function buildPanel(state) {
   state.grid = imageGrid({
     projectId: state.projectId,
     selectable: true,
-    query: () => ({ task: state.task, uniqueBelow: state.lowOn && state.view === 'active' && state.summary ? state.summary.low_uniqueness_below : null, status: state.view, tags: state.view === 'active' && state.tag ? [state.tag] : [], issue: state.view === 'active' ? (state.issue === ANY ? 'any' : state.issue) : '', label: filterName(state), emptyText: state.view === 'excluded' ? t('cur.no_excluded') : t('cur.no_match') }),
+    query: () => gridQuery(state),
     onSelect: (sel) => { state.selLine.selected(sel.size); drawToolbar(state); },
-    onLoad: (total) => { state.filterTotal = total; drawToolbar(state); syncAddress(state); },
+    onLoad: (total) => { state.filterTotal = total; state.explore.gridLoaded(total); drawToolbar(state); syncAddress(state); },
     onOpen: (items, i, where) => openLightbox(state.projectId, items, i, { ...where, similar: similarIn(state), changed: () => after(state) }),
     targets: () => targetsOf(state.ctx.project),
     cardInfo: () => ({ classes: state.ctx.project ? state.ctx.project.classes : [], class_colors: state.ctx.project ? state.ctx.project.class_colors : {}, single: can(state.ctx.project, 'single_class') }),
@@ -190,59 +214,158 @@ function buildPanel(state) {
   });
   state.tagFilter = tagFilter({ projectId: state.projectId, task: () => state.task, onChange: (tag) => { state.tag = tag; drawToolbar(state); syncAddress(state); state.grid.reload(); } });
   state.ctx.curationSelected = () => [...state.grid.selected];
-  clearOnEscape({ node: state.node, grid: state.grid });   // Esc clears the selection (#1334)
+  clearOnEscape({ node: state.node, grid: state.grid, map: state.explore.escapeMap });   // Esc: the drawing first, then the picks on the map, then the selection (#1334)
   state.analyzing = false;
   state.ctx.watchers.push(() => {
     if (state.panel.mounted && state.analyzing !== state.kindActive('analyze')) { state.analyzing = !state.analyzing; drawNotice(state); }
   });
-  state.chipsBox.addEventListener('keydown', (e) => {
-    const keys = [.../** @type {NodeListOf<HTMLElement>} */ (state.chipsBox.querySelectorAll('button:not(:disabled):not([aria-disabled="true"])'))].map((b) => b.dataset.issue);
-    const at = document.activeElement && state.chipsBox.contains(document.activeElement) ? /** @type {HTMLElement} */ (document.activeElement).dataset.issue : chosenChip(state);
-    const to = nextChip(keys, at, e.key);
-    if (to == null) return;
-    e.preventDefault();
-    choose(state, to);
-  });
+  state.chipsBox.addEventListener('keydown', (e) => chipKey(state, e));
   state.openFoBtn = fiftyoneButton(el('button', { type: 'button', class: 'btn', onclick: once(() => openFiftyOne(state), () => state.kindActive('fiftyone')) }, t('cur.open_fo')));
   state.ctx.watchers.push(() => { state.openFoBtn.disabled = state.kindActive('fiftyone'); });
   state.pullFoBtn = fiftyoneButton(el('button', { type: 'button', class: 'btn', title: t('cur.fo_hint'), onclick: once(() => pullExclusions(state)) }, t('cur.pull_fo')));
-  /* one subject per tab under the tiles (#865): the problems and their images first; the map is in Explore (#1397) */
-  state.sections = state.tabsView('curation', t('cur.sections'), [
-    /* the limits take the whole width above the problems, their histograms side by side; the grid takes the rest:
-       one map only, in Explore (#2248, #2251), which "Show on the map" opens with the images of the problem */
-    /* the actions of the analysis are about the problems: they share a line with the notice, in this tab only (#2275) */
-    /* the task picker scopes every tab: it sits at the right of the tabs, as the gallery's sits on its own bar (#2636) */
-    { id: 'problems', label: t('cur.tab.problems'), primary: [state.scope.node], onShow: () => syncAddress(state), nodes: [el('div', { class: 'cur-head' }, state.noticeBox, state.actionsBar), state.limitsPanel,
-      el('div', { class: 'cur-main' }, state.tabs, state.chipsBox, state.checkBox, state.tagFilter.node, state.groupsBox, state.toolbar, state.grid.node)] },
-    { id: 'labelcheck', label: t('cur.tab.labelcheck'), primary: [state.scope.node], onShow: () => syncAddress(state), nodes: [state.labelCheck.node] },
-    { id: 'distribution', label: t('cur.tab.distribution'), primary: [state.scope.node], onShow: () => syncAddress(state), nodes: [state.distBox] },
-  ], 'problems');
-  add(state.node,
-    el('span', { id: 'h-curation', class: 'sr-only' }, t('step.curation')),
-    state.sections.node,
-    state.nextBox);   // the way on closes the step, as in Training and Annotation (#3651)
+  layout(state);
   onLanguage(state.node, () => { if (state.panel.mounted) { state.limitsSig = ''; draw(state); } });   // chips, tabs and buttons name counts and scopes
-  /** The Images step sends the person here when every image is excluded. */
-  state.panel.showExcluded = () => showExcluded(state);
-  /** "Check labels" on a scope of the map (#1291): Explore sends it here. */
-  state.panel.checkScope = (scope, name, task) => state.labelCheck.checkScope(scope, name, task);
-  state.panel.mount = () => {
-    const asked = curationFromSearch(window.location.search);   // a reload, Back or a link keeps the chip chosen (the problem, low uniqueness or Excluded)
-    if (asked) { Object.assign(state, { issue: asked.issue, lowOn: asked.low, view: asked.view, tag: asked.tag || '', task: asked.task ?? null, firstLoad: asked.decided ? false : state.firstLoad }); state.tagFilter.set(state.tag); state.selLine.draw(); }
-    state.addressRead = true;
-    state.scope.set(state.task);
-    reserve(state);
-    return Promise.allSettled([load(state), state.labelCheck.load(), loadMap(state), state.scope.load()]);   // a skeleton shows meanwhile (#1103)
-  };
-  /** Coming back to the step: images excluded or restored elsewhere meanwhile change the tab count and the grid. */
-  state.panel.show = async () => {
-    const before = excludedCount(state);
-    await state.refreshCounts();   // not refreshProject: that one ends by opening this step again (#2053)
-    if (excludedCount(state) !== before) after(state);   // reads the step again with the new counts
-    else drawTabs(state);
-    syncAddress(state);   // the address was cleared on leaving the step (#2281)
-  };
-  state.panel.refresh = () => { load(state); state.labelCheck.load(); loadMap(state); };
+  panelCalls(state);
+}
+
+/**
+ * Fills the section of the step, one screen in the order of the Continuous Learning (#3973): the head (the scope, the
+ * analysis), the limits, the tiles and the panel of the chosen one, the map with its side column, then the
+ * grid with the lines and buttons over it.
+ * @param {CurationState} state The step.
+ */
+function layout(state) {
+  fill(state.head, state.scope.node);
+  state.browse = el('div', { class: 'cur-browse' }, state.tabs, state.tagFilter.node, state.explore.filterLine, state.groupsBox, state.toolbar, state.grid.node);
+  add(state.node,
+    el('h2', { id: 'h-curation', class: 'sr-only' }, t('step.curation')),
+    state.head,
+    el('div', { class: 'cur-head' }, state.noticeBox, state.actionsBar),
+    state.limitsPanel,
+    el('div', { class: 'cur-main' }, state.chipsBox, state.checkBox, state.explore.node, state.browse),
+    state.nextBox);   // the way on closes the step, as in Training and Annotation (#3651)
+}
+
+/**
+ * What the page and the other steps call: the mount, the way back to the step, and the map (#3973: the map is here).
+ * @param {CurationState} state The step.
+ */
+function panelCalls(state) {
+  const map = state.explore;
+  Object.assign(state.panel, {
+    /** The Images step sends the person here when every image is excluded. */
+    showExcluded: () => showExcluded(state),
+    /** "Check labels" on a scope of the map (#1291). */
+    checkScope: (scope, name, task) => { choose(state, LABELS); state.labelCheck.checkScope(scope, name, task); },
+    mount: () => mount(state),
+    show: () => show(state),
+    refresh: () => { load(state); state.labelCheck.load(); loadMap(state); if (map.mounted) map.refresh(); },
+    loadMap: (force = false) => map.loadMap(force),
+    mapRead: () => map.mapRead(),
+    mapReady: () => map.mapReady(),
+    mapBusy: () => map.mapBusy(),
+    mapStatus: () => map.mapStatus(),
+    points: () => map.points(),
+    mapInfo: () => map.mapInfo(),
+    compute: (button) => map.compute(button),
+    onMap: (fn) => map.onMap(fn),
+    showSimilar: (img) => map.showSimilar(img),
+    showPicks: (ids) => map.showPicks(ids),
+  });
+}
+
+/**
+ * Opens the step: the address chooses the tile (`?problem=`, or `#curation/<tile>` of an old tab, #3973), then the
+ * summary, the label check, the map and the tasks are read.
+ * @param {CurationState} state The step.
+ * @returns {Promise<PromiseSettledResult<unknown>[]>} Settles when everything was read.
+ */
+function mount(state) {
+  const asked = curationFromSearch(window.location.search);   // a reload, Back or a link keeps the chip chosen (the problem, low uniqueness or Excluded)
+  if (asked) { Object.assign(state, { issue: asked.issue, lowOn: asked.low, view: asked.view, tag: asked.tag || '', task: asked.task ?? null, firstLoad: asked.decided ? false : state.firstLoad }); state.tagFilter.set(state.tag); state.selLine.draw(); }
+  const { location: here, history: past } = window;
+  const oldTab = here.hash.split('/')[1] || '';
+  if (oldTab) {   // an old address of a tab: its tile, and the address of the step
+    if (oldTab === LOW) Object.assign(state, { issue: '', lowOn: true, firstLoad: false });
+    else if (PANEL_TILES.includes(oldTab)) Object.assign(state, { issue: oldTab, lowOn: false, firstLoad: false });
+    past.replaceState(past.state, '', `${here.pathname}${here.search}#curation`);
+  }
+  state.addressRead = true;
+  state.scope.set(state.task);
+  state.explore.setTask(state.task);
+  reserve(state);
+  state.explore.mounted = true;
+  return Promise.allSettled([load(state), state.labelCheck.load(), loadMap(state), state.scope.load(), state.explore.mount()]);   // a skeleton shows meanwhile (#1103)
+}
+
+/**
+ * Coming back to the step: images excluded or restored elsewhere meanwhile change the tab count and the grid.
+ * @param {CurationState} state The step.
+ * @returns {Promise<void>}
+ */
+async function show(state) {
+  const before = excludedCount(state);
+  await state.refreshCounts();   // not refreshProject: that one ends by opening this step again (#2053)
+  if (excludedCount(state) !== before) after(state);   // reads the step again with the new counts
+  else drawTabs(state);
+  syncAddress(state);   // the address was cleared on leaving the step (#2281)
+}
+
+/**
+ * The arrow keys on the tiles: one radio group, a single Tab stop (the chosen tile), the arrows move between them (#340).
+ * @param {CurationState} state The step.
+ * @param {KeyboardEvent} e The key.
+ */
+function chipKey(state, e) {
+  const keys = [.../** @type {NodeListOf<HTMLElement>} */ (state.chipsBox.querySelectorAll('button:not(:disabled):not([aria-disabled="true"])'))].map((b) => b.dataset.issue);
+  const at = document.activeElement && state.chipsBox.contains(document.activeElement) ? /** @type {HTMLElement} */ (document.activeElement).dataset.issue : chosenChip(state);
+  const to = nextChip(keys, at, e.key);
+  if (to == null) return;
+  e.preventDefault();
+  choose(state, to);
+}
+
+/**
+ * The query of the one grid: what the map part sends (a cluster, a search, similar images) while the Active images are
+ * shown, else the images of the chosen tile, within the task and the tag.
+ * @param {CurationState} state The step.
+ * @returns {object} The query of the grid (see grid.js).
+ */
+function gridQuery(state) {
+  const fromMap = state.view === 'active' ? state.explore.query() : null;
+  if (fromMap) return { ...fromMap, tags: state.tag ? [state.tag] : [], label: state.explore.sourceText() };
+  const issue = state.view !== 'active' || PANEL_TILES.includes(state.issue) ? '' : state.issue === ANY ? 'any' : state.issue;
+  const uniq = state.lowOn && state.view === 'active' ? state.explore.uniqQuery() : { sort: '', uniqueBelow: null };
+  const below = state.lowOn && state.view === 'active' && state.summary ? state.summary.low_uniqueness_below : null;
+  return { task: state.task, sort: uniq.sort, uniqueBelow: uniq.uniqueBelow ?? below, status: state.view, tags: state.view === 'active' && state.tag ? [state.tag] : [], issue, label: filterName(state), emptyText: state.view === 'excluded' ? t('cur.no_excluded') : t('cur.no_match') };
+}
+
+/**
+ * The map part changed what the grid shows (a cluster, a search, the neighbors of an image): a tile that filters the
+ * grid lets go, so the grid shows one thing; a tile with its own panel (the similar images) stays open (#3973).
+ * @param {CurationState} state The step.
+ */
+function takeSource(state) {
+  if (!state.grid) return;   // the map part reports its first map while the step is built
+  if (state.explore.query()) {
+    if (!PANEL_TILES.includes(state.issue)) { state.issue = ''; state.lowOn = false; }
+    state.firstLoad = false;
+    if (state.view !== 'active') { state.view = 'active'; drawTabs(state); }
+  }
+  if (state.panel.mounted) { drawChips(state); syncBrowse(state); drawToolbar(state); }
+  state.selLine.draw();
+  state.grid.reload();
+}
+
+/**
+ * Hides the grid while the chosen tile is a panel with its own list (the label check, the distribution, the groups of
+ * similar images) and the map part sends nothing: the grid would only repeat every image under it.
+ * @param {CurationState} state The step.
+ */
+function syncBrowse(state) {
+  const own = state.view === 'active' && PANEL_TILES.includes(state.issue) && !state.explore.query();
+  state.browse.hidden = own;
+  if (own && state.grid.selected.size) state.grid.setSelected([]);   // images nobody sees are not selected (#3760)
 }
 
 /**
@@ -256,13 +379,11 @@ function syncAddress(state) {
 }
 
 /**
- * What the step keeps in the address: the filter of the problems only while the Problems tab is open (Label check and
- * Distribution have none), the task always.
+ * What the step keeps in the address: the tile chosen, the Excluded tab, the tag and the task.
  * @param {CurationState} state The step.
  * @returns {import('./curation_address.js').CurationAddress} The address state.
  */
 function addressOf(state) {
-  if (state.sections && state.sections.current() !== 'problems') return { issue: '', low: false, view: 'active', decided: false, task: state.task };
   return { issue: state.issue, low: state.lowOn, view: state.view, decided: !state.firstLoad, task: state.task, tag: state.tag };
 }
 /**
@@ -270,26 +391,26 @@ function addressOf(state) {
  * @param {CurationState} state The step.
  * @param {number|null} task The task, or null for the whole project.
  */
-function scopeTo(state, task) {
-  state.task = task;
+async function scopeTo(state, task) {
   state.limitsSig = '';
-  load(state);
-}
-/** The Explore step, owner of the map (#1397); null on a page without it. @param {CurationState} state The step. */
-function exploreOf(state) { return (state.ctx.panels && state.ctx.panels.explore) || null; }
-/** "Show similar" of the lightbox: the neighbors of an image are shown in Explore, once a map exists. @param {CurationState} state The step. */
-function similarIn(state) {
-  const map = exploreOf(state);
-  return map && map.mapReady() ? (img) => map.showSimilar(img) : null;
+  await changeTask({ projectId: state.projectId, grid: state.grid, setTask: (k) => { state.task = k; state.explore.setTask(k); }, reload: () => load(state), onKept: (n) => state.selLine.from('task', n) }, task);   // the map, the checks and the grid follow; the selection keeps the images of the task
 }
 /**
- * "Show on the map" (#2251): the images of the chosen problem become the selection of the one map, in Explore.
+ * "Show similar" of the lightbox: the neighbors of an image go to the grid, once a map exists.
  * @param {CurationState} state The step.
- * @returns {Promise<void>} Resolves once Explore was asked.
+ * @returns {((img: {id: string, name: string}) => void)|null} What shows them, or null without a map.
+ */
+function similarIn(state) {
+  return state.explore.mapReady() ? (img) => state.explore.showSimilar(img) : null;
+}
+/**
+ * "Show on the map" (#2251): the images of the chosen problem become the selection of the map, on this screen.
+ * @param {CurationState} state The step.
+ * @returns {Promise<void>} Resolves once the map was asked.
  */
 async function showOnMap(state) {
-  const map = exploreOf(state);
-  if (!map || !state.issue) return;
+  const map = state.explore;
+  if (!state.issue || PANEL_TILES.includes(state.issue)) return;
   const params = new URLSearchParams({ status: 'active', issue: state.issue === ANY ? 'any' : state.issue, ids_only: 'true', limit: '1' });
   if (state.task != null) params.set('task', String(state.task));
   try {
@@ -365,25 +486,13 @@ async function load(state) {
   state.tagFilter.load();   // the tags and their counts of the task
   state.grid.reload();
 }
-/* asks Explore for the map (read once there): the preview and the label check follow each of its changes */
+/* reads the map of the map part (once): the toolbar and the label check follow each of its changes, the map's own
+   reads follow a map being computed (#2930) */
 /** @param {CurationState} state The step. */
 async function loadMap(state) {
-  const map = exploreOf(state);
-  if (!map) return;
+  const map = state.explore;
   if (!state.mapHooked) { state.mapHooked = true; map.onMap(() => { drawToolbar(state); state.labelCheck.refresh(); }); }
   try { await map.loadMap(); } finally { drawToolbar(state); state.labelCheck.refresh(); }
-  followMap(state, map);
-}
-/**
- * Follows a map being computed while Explore is closed (#2930: the label check said "Not computed yet" all along):
- * reads it again every 2 s until it is done; each read redraws the preview and the label check through `onMap`.
- * @param {CurationState} state The step.
- * @param {*} map The Explore panel.
- */
-function followMap(state, map) {
-  if (!map.mapBusy() || (state.mapFollow && state.mapFollow.running)) return;
-  state.mapFollow = poll(async () => { await map.loadMap(true); return map.mapBusy(); }, { every: 2000, node: state.labelCheck.node });
-  state.mapFollow.start(2000);
 }
 /** @param {CurationState} state The step. */
 function draw(state) {
@@ -398,6 +507,7 @@ function draw(state) {
   state.chipsBox.hidden = state.view !== 'active';   // before the analysis the checks show what they look for (#3319)
   state.checkBox.hidden = state.view !== 'active';
   state.tagFilter.hide(state.view !== 'active');
+  syncBrowse(state);
 }
 /**
  * The line of what was measured, only when images wait for the analysis (#2275): "50 of 50 measured" says nothing.
@@ -480,19 +590,40 @@ function filterName(state) {
 function drawChips(state) {
   const totals = (state.summary && state.summary.totals) || {};
   const counts = (state.summary && state.summary.counts) || {};
-  if (!analyzed(state)) { drawPendingChecks(state); return; }
-  const current = chosenChip(state);
+  const fromMap = !!state.explore.query() && !PANEL_TILES.includes(state.issue);   // the map fills the grid: no tile is chosen (#3973)
+  const current = fromMap ? '' : chosenChip(state);
+  const isChosen = (key) => !fromMap && current === key;
   const flagged = flaggedCount(state);
   /* a tile per check, as the tiles of the Continuous Learning (#3650): the icon, the count, the name and one short line */
-  const tile = (key, info, count, enabled) => checkTile({ key, info, count, chosen: current === key, enabled, onPick: () => choose(state, key) });
+  const tile = (c, enabled) => checkTile({ key: c.key, info: c.info, count: c.count, chosen: isChosen(c.key), enabled, panel: c.panel, onPick: () => choose(state, c.key) });
+  /* before the analysis its checks say what they look for, disabled (#3319); the others work without it (#3973) */
+  const done = analyzed(state);
+  const problems = problemChips(done ? state.summary : null, done ? current : '')
+    .map((c) => (done || c.panel ? tile(c, chipEnabled(c, isChosen(c.key))) : tile({ ...c, count: null }, false)));
+  const parts = panelChips({ similar: state.partCounts.similar, labels: counts.suspicious_annotations ?? null }).map((c) => tile(c, true));
   redraw(state.chipsBox,
-    tile('', false, totals.active || 0, true),
-    tile(ANY, false, flagged, flagged > 0 || current === ANY),
-    ...problemChips(state.summary, current).map((c) => tile(c.key, c.info, c.count, chipEnabled(c, current === c.key))));
+    done ? tile({ key: '', info: false, count: totals.active || 0 }, true) : null,
+    done ? tile({ key: ANY, info: false, count: flagged }, flagged > 0 || isChosen(ANY)) : null,
+    ...problems, ...parts);
+  if (fromMap) { const first = /** @type {HTMLElement|null} */ (state.chipsBox.querySelector('[role="radio"]:not([aria-disabled="true"])')); if (first) first.tabIndex = 0; }   // the group keeps one Tab stop
   const chosen = problemChips(state.summary, current).find((c) => c.key === current);
-  fill(state.checkBox, checkPanel({ key: current, info: !!(chosen && chosen.info), thresholds: state.summary.thresholds, onLimits: () => openLimits(state) }));
-  state.sections.setCount('problems', flagged || null);
-  state.sections.setCount('labelcheck', counts.suspicious_annotations || null);   // the label check has its own tab
+  fill(state.checkBox, !fromMap && (done || PANEL_TILES.includes(current) || current === LOW) ? checkPanel({ key: current, info: !!(chosen && chosen.info), thresholds: state.summary ? state.summary.thresholds : null, onLimits: () => openLimits(state) }) : null, ...(fromMap ? [] : panelNodes(state, current)));
+}
+
+/**
+ * The block a tile with its own panel shows under the description (#3973): the groups of similar images, the label
+ * check, the uniqueness, the distribution or the text search; nothing for a tile that only filters the grid.
+ * @param {CurationState} state The step.
+ * @param {string} key The tile chosen.
+ * @returns {HTMLElement[]} The nodes of the panel.
+ */
+function panelNodes(state, key) {
+  if (key === SEARCH) return [state.explore.searchNode];
+  if (key === SIMILAR) { state.explore.showBand(); return [state.explore.similarNode]; }   // its thumbnails only once open
+  if (key === LABELS) return [state.labelCheck.node];
+  if (key === DIST) return [state.distBox];
+  if (key === LOW) return state.explore.uniqNodes;
+  return [];
 }
 /**
  * Opens the folded Limits panel and brings it into view: "Change limits" of the panel of a check.
@@ -504,17 +635,6 @@ function openLimits(state) {
   /** @type {HTMLElement} */ (state.limitsPanel.querySelector('summary')).focus({ preventScroll: true });   // the keyboard goes on from there
 }
 /**
- * The checks before the analysis (#3319): every check the analysis runs, with what it looks for and a dash for the
- * count, so the person sees what will be looked for before pressing Analyze, as in the Continuous Learning. None says
- * "Not run" (#3539): the banner above already says nothing was analyzed.
- * @param {CurationState} state The step.
- */
-function drawPendingChecks(state) {
-  redraw(state.chipsBox, ...problemChips(null, '').map((c) => checkTile({ key: c.key, info: c.info, count: null, chosen: false, enabled: false, onPick: () => {} })));
-  fill(state.checkBox);
-  state.sections.setCount('problems', null);
-}
-/**
  * Shows the images of one issue (or the low-quality ones) and updates chips, groups and toolbar.
  * @param {CurationState} state The step.
  * @param {string} key The issue, or the key of the low-quality filter.
@@ -524,7 +644,9 @@ function choose(state, key) {
   if (state.view !== 'active') { state.view = 'active'; draw(state); }
   state.lowOn = key === LOW;
   state.issue = key === LOW ? '' : key;
-  drawChips(state); drawGroups(state); drawToolbar(state); state.grid.reload();
+  state.firstLoad = false;
+  state.explore.clearSource();   // a check replaces the cluster, the search or the similar images in the grid (#3973)
+  drawChips(state); drawGroups(state); drawToolbar(state); syncBrowse(state); state.selLine.draw(); syncAddress(state); state.grid.reload();
   const chosen = /** @type {HTMLElement|null} */ (state.chipsBox.querySelector(`[data-issue="${key}"]`));
   if (chosen && state.chipsBox.contains(document.activeElement)) chosen.focus();
 }
@@ -552,7 +674,6 @@ function openView(state, v) {
 }
 /** Opens the Excluded tab and brings it into view: the images excluded can be restored there. @param {CurationState} state The step. */
 function showExcluded(state) {
-  state.sections.select('problems', false, true);
   openView(state, 'excluded');
   const bring = () => state.tabs.scrollIntoView({ block: 'start' });
   bring();
@@ -574,8 +695,7 @@ function drawTabs(state) {
  * @returns {HTMLElement|null} The button, or null.
  */
 function onMapButton(state) {
-  const map = exploreOf(state);
-  if (!state.issue || !state.filterTotal || !map || !map.mapReady()) return null;
+  if (!state.issue || PANEL_TILES.includes(state.issue) || !state.filterTotal || !state.explore.mapReady()) return null;
   return el('button', { type: 'button', class: 'btn', 'data-act': 'on-map', title: t('cur.on_map_hint'), onclick: once(() => showOnMap(state)) }, t('cur.on_map'));
 }
 /** @param {CurationState} state The step. */
@@ -609,6 +729,5 @@ function drawToolbar(state) {
 async function after(state) {
   await state.refreshProject();
   await load(state);
-  const map = exploreOf(state);
-  if (map && map.mounted) map.refresh();   // its grid shows the active images
+  if (state.explore.mounted) state.explore.refresh();   // the map, its clusters and the groups of similar images lose the images that went
 }

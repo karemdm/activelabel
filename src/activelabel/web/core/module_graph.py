@@ -35,7 +35,6 @@ PAGE_MODULES: dict[str, tuple[str, ...]] = {
 PROJECT_STEPS: dict[str, str] = {
     "overview": "cv/project/overview.js",
     "images": "cv/images/images.js",
-    "explore": "cv/explore/explore.js",
     "curation": "cv/curation/curation.js",
     "annotations": "cv/annotations/annotations.js",
     "datasets": "cv/datasets/datasets.js",

@@ -142,11 +142,14 @@ test('"Back" to the gallery keeps its filters, order and page, without what open
   assert.equal(q.placeOf('#settings'), '');
 });
 
-test('#3400 #3425: Back returns to the Summary, Explore and Curation', () => {
+test('#3400 #3425 #3973: Back returns to the Summary and to Curation, also from an old tab of Explore or Curation', () => {
   assert.equal(q.backPath(3, `?${q.annotatorPath(3, { task: 2 }, false, 'annotations/summary').split('?')[1]}`), '/projects/3#annotations/summary');
-  const explore = q.annotatorPath(3, { round: 4 }, false, q.placeOf('#explore/map'), '?scope=c2');
-  assert.equal(q.backPath(3, `?${explore.split('?')[1]}`), '/projects/3?scope=c2#explore/map');
-  assert.equal(q.backPath(3, '?image=a&from=curation%2Flabelcheck'), '/projects/3#curation/labelcheck');
+  const curation = q.annotatorPath(3, { round: 4 }, false, q.placeOf('#curation'), '?scope=c2');
+  assert.equal(q.backPath(3, `?${curation.split('?')[1]}`), '/projects/3?scope=c2#curation');
+  assert.equal(q.placeOf('#explore/map'), 'curation');
+  assert.equal(q.backPath(3, '?image=a&from=explore%2Fmap'), '/projects/3#curation');
+  assert.equal(q.backPath(3, '?image=a&from=curation%2Flabelcheck'), '/projects/3#curation');
+  assert.equal(q.backPath(3, '?image=a&from=curationx'), '/projects/3#images');
 });
 
 test('#1806: an image with a suggestion still to review is not labelled, even with an accepted class', () => {

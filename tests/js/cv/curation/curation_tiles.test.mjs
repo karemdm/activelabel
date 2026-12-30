@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { KEPT, LOW, chipEnabled, contradictoryLimits, keepReason, limitMarkers, nextChip, problemChips, HIST_LIMITS } from '../../../../src/activelabel/web/static/js/cv/curation/curation_tiles.js';
+import { DIST, KEPT, LABELS, LOW, PANEL_TILES, SEARCH, SIMILAR, chipEnabled, contradictoryLimits, keepReason, limitMarkers, nextChip, panelChips, problemChips, HIST_LIMITS } from '../../../../src/activelabel/web/static/js/cv/curation/curation_tiles.js';
 
 test('#340: limits that contradict each other are found', () => {
   assert.deepEqual(contradictoryLimits({ dark: 200, bright: 10, blur_floor: 1, blur_ceiling: 5 }), ['dark', 'bright']);
@@ -41,10 +41,13 @@ test('#2275: one row of chips filters by problem: the core checks always, the ot
   assert.deepEqual(chips.map((x) => x.key), ['exact_duplicate', 'near_duplicate', 'blurry', 'dark', 'bright', 'low_contrast', 'small', LOW]);
   assert.deepEqual(chips.map((x) => x.count), [1, 4, 1, 2, 0, 0, 10, 5]);
   assert.deepEqual(chips.filter((x) => x.info).map((x) => x.key), ['small']);
-  /* no uniqueness computed: no chip for it; a filter chosen with no image keeps its chip */
+  assert.deepEqual(chips.filter((x) => x.panel).map((x) => x.key), [LOW], 'the low uniqueness opens its panel (#3973)');
+  /* no uniqueness computed: its tile stays, without a number, for its panel computes it; a filter chosen with no image keeps its chip */
   const fewer = problemChips({ ...summary, counts: { exact_duplicates: 0, low_uniqueness: null } }, 'file_missing');
-  assert.deepEqual(fewer.map((x) => x.key), ['exact_duplicate', 'near_duplicate', 'blurry', 'dark', 'bright', 'low_contrast', 'file_missing', 'small']);
-  assert.equal(problemChips(null, '').length, 6);
+  assert.deepEqual(fewer.map((x) => x.key), ['exact_duplicate', 'near_duplicate', 'blurry', 'dark', 'bright', 'low_contrast', 'file_missing', 'small', LOW]);
+  assert.equal(fewer.at(-1).count, null);
+  assert.equal(problemChips(null, '').length, 7);
+  assert.equal(problemChips(summary, SIMILAR).some((x) => x.key === SIMILAR), false, 'a panel tile is no old address');
   /* an old address with two problems at once still has its pressed chip */
   assert.deepEqual(problemChips(summary, 'dark,bright').at(-1), { key: 'dark,bright', count: 0, info: false });
 });
@@ -54,6 +57,15 @@ test('#865: the reason a duplicate is kept reads in the language of the page', (
   assert.equal(keepReason(summary, 'area', 'pt-BR'), 'maior área');
   assert.equal(keepReason(summary, 'area', 'fr'), 'larger area');
   assert.equal(keepReason(summary, 'manual', 'en'), 'manual');
+});
+
+test('#3973: the tiles of the panels (text search, similar images, possible mislabels, distribution) always open', () => {
+  const chips = panelChips({ similar: 2, labels: undefined });
+  assert.deepEqual(chips.map((x) => x.key), PANEL_TILES);
+  assert.deepEqual(PANEL_TILES, [SEARCH, SIMILAR, LABELS, DIST]);
+  assert.equal(chips[1].count, 2);
+  assert.ok(chips.every((x) => x.panel && chipEnabled({ ...x, count: 0 }, false)));
+  assert.deepEqual(chips.filter((x) => x.info).map((x) => x.key), [DIST]);
 });
 
 test('#2249: a chip without images is disabled, unless it is the one chosen', () => {

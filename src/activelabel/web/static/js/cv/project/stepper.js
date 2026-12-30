@@ -1,5 +1,5 @@
 // @ts-check
-/* The steps of the project page in the sidebar (seven steps in three groups, each with its icon, its state and a
+/* The steps of the project page in the sidebar (six steps in three groups, each with its icon, its state and a
  * short number), the tabs inside a step, and showing a step (or the card that says what it still needs). */
 import { annotationStatus } from '../common/names.js';
 import { withoutCuration } from '../curation/curation_address.js';
@@ -15,23 +15,24 @@ import { markOverflow } from './tab_overflow.js';
 import { syncPageTitle } from './page_title.js';
 import { can } from '../../shell/capabilities.js';
 
-/** The steps in their groups: the data (1-3), its labels (4) and the model made from them (5-7). */
+/** The steps in their groups: the data (1-2), its labels (3) and the model made from them (4-6). Curation holds the
+ *  map, the search and every check on one screen (#3973). */
 /** @type {Array<[string, string[]]>} */
-export const STEP_GROUPS = [['data', ['images', 'explore', 'curation']], ['labels', ['annotations']], ['model', ['datasets', 'training', 'models']]];
+export const STEP_GROUPS = [['data', ['images', 'curation']], ['labels', ['annotations']], ['model', ['datasets', 'training', 'models']]];
 
 /** The icon of each step (#2241): the same one in every state, like the items of the main menu; the state is the
  *  fill of its ring (done), an amber ring with a dot (attention) or a pulse (busy), never a number inside it. */
-export const STEP_ICONS = { images: 'images', explore: 'search', curation: 'filter', annotations: 'edit', datasets: 'list', training: 'chart', models: 'box' };
+export const STEP_ICONS = { images: 'images', curation: 'filter', annotations: 'edit', datasets: 'list', training: 'chart', models: 'box' };
 
-/** The seven steps of a project page, in order (they are also the addresses #images … #models). */
+/** The six steps of a project page, in order (they are also the addresses #images … #models). */
 export const STEPS = STEP_GROUPS.flatMap(([, steps]) => steps);
 
-/** The steps whose progress the project's counts tell (Explore is optional and its map is read only on the page):
- *  the ones "continue" and the progress of a project follow. */
-export const PROGRESS_STEPS = STEPS.filter((step) => step !== 'explore');
+/** The steps whose progress the project's counts tell: the ones "continue" and the progress of a project follow. */
+export const PROGRESS_STEPS = STEPS;
 
-/** The tabs that moved from Curation to Explore (#1397): their old addresses (#curation/map) open the new ones. */
-const MOVED_TABS = ['map', 'search', 'similar', 'uniqueness'];
+/** The tiles of Curation an old address of a tab opens (#3973): Explore and the tabs of Curation are one screen;
+ *  a tab with no tile of its own (the map, the search, the problems) opens the screen as it is. */
+const OLD_TABS = { similar: 'similar', uniqueness: 'low', labelcheck: 'labelcheck', 'label-check': 'labelcheck', distribution: 'distribution' };
 
 /** The tabs of Annotations that were merged (#1401): next images is Rounds; files, CVAT and FiftyOne are one tab. */
 const ANNOTATION_TABS = { next: 'rounds', files: 'sync', cvat: 'sync', fiftyone: 'sync' };
@@ -61,7 +62,8 @@ const countsOf = (ctx) => (ctx.project && ctx.project.counts) || {};
 const tabStore = (projectId, key) => `al.tab.${projectId}.${key}`;
 
 /**
- * The step and the tab of an address, with the old addresses of the tabs that moved to Explore (or merged in Annotations) taken to the new ones.
+ * The step and the tab of an address, with the old addresses taken to the new ones: Explore and the tabs of Curation
+ * open Curation (on the tile of the old tab, #3973), the merged tabs of Annotations open the tab they joined.
  * @param {string} hash The address after '#' (`images/tasks`).
  * @returns {[string, string]} The step and the tab (`['images', 'tasks']`); the tab is '' when there is none.
  */
@@ -69,13 +71,13 @@ export function routeOf(hash) {
   const [step, tab = ''] = hash.replace('#', '').split('/');
   if ((SETTINGS_TABS[step] || []).includes(tab)) return ['settings', tab];
   if (step === 'annotations' && ANNOTATION_TABS[tab]) return [step, ANNOTATION_TABS[tab]];
-  if (step === 'curation' && tab === 'label-check') return [step, 'labelcheck'];   // the spelling people guess (#1742)
-  return step === 'curation' && MOVED_TABS.includes(tab) ? ['explore', tab] : [step, tab];
+  if (step === 'explore' || step === 'curation') return ['curation', OLD_TABS[tab] || ''];   // one screen (#3973): an old tab opens its tile
+  return [step, tab];
 }
 
 /**
  * The step and the tab of the address (`#images/tasks`): `['images', 'tasks']`; the tab is '' when there is none.
- * An old address (#curation/map) is replaced by the new one (#explore/map).
+ * An old address (#explore/map) is replaced by the new one (#curation).
  * @returns {[string, string]} The step and the tab.
  */
 export function hashParts() {
@@ -96,7 +98,6 @@ export function hashParts() {
 export function stepState(step, ctx) {
   const c = countsOf(ctx);
   if (step === 'images') return c.active > 0 ? 'done' : 'todo';
-  if (step === 'explore') return ctx.map && ctx.map.ready ? 'done' : 'todo';
   if (step === 'annotations') return c.preannotated > 0 ? 'attention' : (c.annotated > 0 || c.empty > 0 || c.in_progress > 0) ? 'done' : 'todo';
   if (step === 'curation') return c.analyzed > 0 ? (c.with_issues > 0 ? 'attention' : 'done') : 'todo';
   if (step === 'datasets') return ctx.datasetCount ? 'done' : 'todo';
@@ -105,7 +106,7 @@ export function stepState(step, ctx) {
 }
 
 /**
- * The short number beside a step in the sidebar: active images, clusters of the map, annotated images, images with problems,
+ * The short number beside a step in the sidebar: active images, annotated images, images with problems,
  * versions, trainings or models; empty while the step has nothing yet.
  * @param {string} step The step.
  * @param {object} ctx The page context.
@@ -115,7 +116,6 @@ export function stepMetric(step, ctx) {
   const c = countsOf(ctx);
   const n = {
     images: c.active,
-    explore: ctx.map && ctx.map.ready ? ctx.map.clusters : null,
     annotations: c.annotated,
     curation: c.analyzed > 0 ? c.with_issues || 0 : null,
     datasets: ctx.datasetCount,
@@ -134,7 +134,7 @@ export function stepMetric(step, ctx) {
 const unread = (ctx, list) => Boolean(ctx.unread?.[list]);
 
 /**
- * What a step holds, in words (its summary in the sidebar and on the overview): images, clusters, annotations, problems,
+ * What a step holds, in words (its summary in the sidebar and on the overview): images, annotations, problems,
  * versions, trainings or models, or what is still missing.
  * @param {string} step The step.
  * @param {object} ctx The page context (the project, datasetCount, runCount, runActive, modelCount, currentModel, unread: the lists that could not be read).
@@ -146,7 +146,6 @@ export function stepStatus(step, ctx) {
     if (!(c.active || c.excluded)) return t('status.images_none');
     return `${tn('status.images_active', c.active || 0)}${c.excluded ? ` · ${tn('status.excluded', c.excluded)}` : ''}`;
   }
-  if (step === 'explore') return ctx.map && ctx.map.ready ? tn('status.clusters', ctx.map.clusters || 0) : t('status.map_none');
   if (step === 'annotations') {
     const waiting = c.preannotated ? ` · ${tn('status.to_review', c.preannotated)}` : '';
     const none = c.empty ? ` · ${tn('status.empty', c.empty)}` : '';
@@ -422,7 +421,7 @@ function showTab(steps, step, scrollToPanel = false, fromAddress = false) {
   const sub = steps.ctx.subtabs[step] ? steps.ctx.subtabs[step].current() : null;
   const address = sub ? `#${step}/${sub}` : `#${step}`;
   const inside = location.hash.startsWith(`${address}/`);   // #settings/classes is already this page
-  if (location.hash !== address && !inside) history[steps.ctx.shown && !fromAddress ? 'pushState' : 'replaceState'](null, '', `${location.pathname}${fromAddress ? location.search : step === 'curation' ? withoutExplore(location.search) : step === 'explore' ? withoutCuration(location.search) : withoutExplore(withoutCuration(location.search))}${address}`);   // each step keeps only its own parameters out of the others' address (#2281)
+  if (location.hash !== address && !inside) history[steps.ctx.shown && !fromAddress ? 'pushState' : 'replaceState'](null, '', `${location.pathname}${fromAddress || step === 'curation' ? location.search : withoutExplore(withoutCuration(location.search))}${address}`);   // each step keeps only its own parameters out of the others' address (#2281)
   const first = !steps.ctx.shown;
   steps.ctx.shown = true;
   const noImages = step !== 'images' && step !== OVERVIEW && step !== SETTINGS && step !== 'models' && !hasImages(steps);

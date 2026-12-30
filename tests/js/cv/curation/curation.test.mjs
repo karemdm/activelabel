@@ -18,22 +18,12 @@ const { curationPanel } = await import('../../../../src/activelabel/web/static/j
 
 setMessages({ 'step.curation': 'Curation', 'cur.not_analyzed': 'The images have not been analyzed yet.' }, 'en');
 
-/** The tabs of a step, as the stepper makes them: every pane in one node; the ids shown and the selected one are kept. */
-const SECTIONS = { ids: [], selected: [], counts: {}, tabs: [], open: 'problems' };
-function tabsView(key, label, tabs) {
-  SECTIONS.ids = tabs.map((x) => x.id);
-  SECTIONS.tabs = tabs;
-  const node = document.createElement('div');
-  tabs.forEach((x) => node.append(...x.nodes));
-  return { node, select: (id) => SECTIONS.selected.push(id), setCount: (id, n) => { SECTIONS.counts[id] = n; }, hide: () => {}, current: () => SECTIONS.open };
-}
-
 test('the Curation step loads the analysis, updates the step bar and draws the not-analyzed notice', async () => {
   let stepper = 0;
   const ctx = { project: { id: 6, counts: { active: 2 } }, jobs: [], panels: {}, watchers: [] };
   const page = {
     ctx, projectId: 6, renderStepper: () => { stepper += 1; }, refreshProject: async () => true,
-    jobStarted: async () => {}, kindActive: () => false, tabsView,
+    jobStarted: async () => {}, kindActive: () => false,
   };
   const panel = curationPanel(page);
   assert.equal(panel.node.id, 'panel-curation');
@@ -54,11 +44,11 @@ test('the Curation step loads the analysis, updates the step bar and draws the n
   assert.ok(asked.includes('/api/projects/6/curation'));
   assert.ok(asked.includes('/api/projects/6/curation/distributions'));
   assert.ok(asked.includes('/api/projects/6/images'));
-  assert.equal(stepper, 1);
+  assert.ok(stepper >= 1, 'the step bar knows the analysis (and the map read by the step, #3973)');
   assert.equal(ctx.project.counts.analyzed, 0);
   assert.match(panel.node.textContent, /not been analyzed/);
   const notice = panel.node.querySelector('.cur-notice');
-  assert.notEqual(notice.parentElement, panel.node, '#1399: the notice is inside the Problems tab, not above the tabs');
+  assert.ok(notice.closest('.cur-head'), '#1399: the notice sits beside the actions of the step');
   panel.node.remove();
 });
 test('the Curation step shows the distribution of the annotations, also before the analysis, and an empty state without them (#1378)', async () => {
@@ -70,13 +60,15 @@ test('the Curation step shows the distribution of the annotations, also before t
     return { ok: path !== '/api/projects/7/curation/distributions' || !!distributions, status: distributions ? 200 : 500, text: async () => JSON.stringify(body) };
   };
   const ctx = { project: { id: 7, counts: {} }, jobs: [], panels: {}, watchers: [] };
-  const panel = curationPanel({ ctx, projectId: 7, renderStepper() {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
+  const panel = curationPanel({ ctx, projectId: 7, renderStepper() {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false });
   document.body.appendChild(panel.node);
   try {
     globalThis.fetch = answer({ task: 'detection', images: 3, annotated: 2, without_annotations: 1, boxes: 0, classes: [{ name: 'car', objects: 2, images: 2 }], objects_per_image: [], box_area: [] });
     await panel.mount();
     await settle();
-    const box = panel.node.querySelector('.dist-box');
+    panel.node.querySelector('.issue-chips [data-issue="distribution"]').click();   // its tile opens its panel (#3973)
+    await settle();
+    const box = panel.node.querySelector('.cur-main .dist-box');
     assert.equal(box.hidden, false);
     assert.match(box.textContent, /Distribution/);
     globalThis.fetch = answer(null);
@@ -92,7 +84,7 @@ test('the Curation step shows the distribution of the annotations, also before t
 
 test('#340, #1735, #2275: after the analysis a rare check with no image is left out, a core one is disabled, and Limits refuses a contradiction', async () => {
   const ctx = { project: { id: 6, counts: { active: 4 } }, jobs: [], panels: {}, watchers: [] };
-  const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
+  const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false });
   document.body.appendChild(panel.node);
   const sent = [];
   const real = globalThis.fetch;
@@ -135,7 +127,7 @@ test('#340: limits sit under their histogram, the buttons say what they select, 
     'cur.pull_fo': 'Pull', 'cur.open_fo': 'Open', 'cur.limits': 'Thresholds', 'threshold.dark': 'Dark', 'threshold.min_side': 'Small',
   }, 'en');
   const ctx = { project: { id: 6, counts: { active: 4 } }, jobs: [], panels: {}, watchers: [] };
-  const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
+  const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false });
   document.body.appendChild(panel.node);
   let measured = 0;
   let flagged = 2;
@@ -164,7 +156,7 @@ test('#340: limits sit under their histogram, the buttons say what they select, 
     assert.equal(panel.node.querySelector('.issue-chips').hidden, false);
     assert.equal(panel.node.querySelector('[data-act="suggested"]'), null, '#2636: no Select suggested before the analysis');
     assert.ok(panel.node.querySelector('.toolbar .sel-line'), '#2636: the scope line ends the row of the selection buttons');
-    for (const tab of SECTIONS.tabs) assert.ok(tab.primary && tab.primary[0].classList.contains('cur-scope'), `#2636: the task picker sits at the right of the tabs on ${tab.id}`);
+    assert.ok(panel.node.querySelector('.cur-top .cur-scope'), '#2636, #3973: the task picker heads the one screen');
     assert.equal(panel.node.querySelector('#cur-limits').hidden, true);   // nor thresholds
     measured = 4;
     await panel.refresh();
@@ -195,7 +187,7 @@ test('#340: limits sit under their histogram, the buttons say what they select, 
     assert.equal(group.querySelector('[data-issue="blurry"]').dataset.tone, 'neutral');
     assert.equal(group.querySelector('.cur-tile-bar, .cur-check-bar'), null, '#3650: no share bar');
     assert.equal(panel.node.querySelector('.cur-check-panel').dataset.issue, '*', '#3650: the panel of the chosen check under the tiles');
-    assert.equal(group.querySelectorAll('.is-pending').length, 0, 'no "Not run" once analyzed');
+    assert.equal(group.querySelectorAll('.cur-tile.is-pending').length, 0, 'no "Not run" once analyzed');
     assert.ok(group.querySelector('[data-issue="blurry"]').classList.contains('is-empty'));
     assert.deepEqual([...group.querySelectorAll('button')].filter((b) => b.tabIndex === 0).map((b) => b.dataset.issue), ['*']);   // one Tab stop: the chosen chip
     group.querySelector('[data-issue="*"]').focus();
@@ -222,7 +214,7 @@ test('#336, #1735: once analysed, "Exclude suggested (N)" is the one primary and
   setMessages({ 'cur.exclude_suggested': 'Exclude suggested ({n})', 'cur.reanalyze': 'Analyze again', 'cur.reset': 'Reset analysis', 'cur.more': 'More', 'next.go': 'Go to {step}', 'step.annotations': 'Annotations' }, 'en');
   const shown = [];
   const ctx = { project: { id: 6, counts: { active: 3 } }, jobs: [], panels: {}, watchers: [] };
-  const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView, showTab: (step) => shown.push(step) });
+  const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, showTab: (step) => shown.push(step) });
   document.body.appendChild(panel.node);
   const posted = [];
   const real = globalThis.fetch;
@@ -241,7 +233,7 @@ test('#336, #1735: once analysed, "Exclude suggested (N)" is the one primary and
   try {
     await panel.mount();
     await wait();
-    const filled = [...panel.node.querySelectorAll('.btn.primary')];
+    const filled = [...panel.node.querySelectorAll('.btn.primary')];   // the map without points offers a plain button (#3973)
     assert.deepEqual(filled.map((b) => b.textContent), ['Exclude suggested (2)']);
     assert.equal(panel.node.querySelector('.quiet-danger'), null, 'no red "reset" next to the safe actions');
     const reset = panel.node.querySelector('.cur-actions .cur-reset');
@@ -271,10 +263,10 @@ test('#336, #1735: once analysed, "Exclude suggested (N)" is the one primary and
   }
 });
 
-test('#2275, #1397: one row of chips filters by problem, the actions share the line of the Problems tab, three tabs', async () => {
+test('#2275, #3973: one row of tiles filters by problem and opens the panels of the other checks; the actions share the line of the notice', async () => {
   setMessages({ 'cur.tile.exact_duplicates': 'Same image (equal hash)', 'cur.tile.exact_duplicates.short': 'Same image', 'cur.find.exact_duplicate': 'Same hash as another', 'issue.blurry': 'Blurry' }, 'en');
   const ctx = { project: { id: 6, counts: { active: 4 } }, jobs: [], panels: {}, watchers: [] };
-  const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
+  const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false });
   document.body.appendChild(panel.node);
   const asked = [];
   const real = globalThis.fetch;
@@ -287,13 +279,16 @@ test('#2275, #1397: one row of chips filters by problem, the actions share the l
   };
   const chip = (key) => panel.node.querySelector(`.issue-chips [data-issue="${key}"]`);
   try {
-    assert.deepEqual(SECTIONS.ids, ['problems', 'labelcheck', 'distribution']);
     await panel.mount();
     await wait();
     assert.equal(panel.node.querySelector('.cur-tiles'), null, 'no second filter above the tabs');
     const head = panel.node.querySelector('.cur-head');
     assert.ok(head.contains(panel.node.querySelector('.cur-step-actions')), 'the actions are in the Problems tab, beside the notice');
-    assert.deepEqual([SECTIONS.counts.problems, SECTIONS.counts.labelcheck], [2, 3]);   // the suspicious annotations count on their tab
+    const keys = [...panel.node.querySelectorAll('.issue-chips [data-issue]')].map((b) => b.dataset.issue);
+    assert.deepEqual(keys.slice(-4), ['search', 'similar', 'labelcheck', 'distribution'], 'no tabs: the other checks are tiles too');
+    assert.equal(panel.node.querySelector('.tabs [data-tab]'), null);
+    assert.equal(chip('labelcheck').querySelector('.cur-tile-count').textContent, '3', 'the suspicious annotations count on their tile');
+    assert.equal(chip('*').querySelector('.cur-tile-count').textContent, '2');
     assert.equal(chip('exact_duplicate').textContent, '1Same imageSame hash as another', '#3650: the short name on the tile, its line says the hash is equal');
     assert.equal(chip('dark').getAttribute('aria-disabled'), 'true', 'a core check with no image says 0 and is disabled');
     chip('blurry').click();
@@ -315,7 +310,7 @@ test('#2275, #1397: one row of chips filters by problem, the actions share the l
 
 test('#2318: before the summary comes, an analyzed project already has the row of the chips and the limits', async () => {
   const ctx = { project: { id: 6, counts: { active: 4, analyzed: 4 }, steps: { curation: 'analyzed' } }, jobs: [], panels: {}, watchers: [] };
-  const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
+  const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false });
   document.body.appendChild(panel.node);
   const real = globalThis.fetch;
   globalThis.fetch = () => new Promise(() => {});   // the summary never comes
@@ -339,7 +334,7 @@ test('#1049: the toast after excluding offers "View excluded", which opens the E
   toasts.id = 'toasts';
   document.body.appendChild(toasts);
   const ctx = { project: { id: 7, counts: { active: 2, excluded: 0 } }, jobs: [], panels: {}, watchers: [] };
-  const panel = curationPanel({ ctx, projectId: 7, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
+  const panel = curationPanel({ ctx, projectId: 7, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false });
   document.body.appendChild(panel.node);
   const statuses = [];
   const real = globalThis.fetch;
@@ -364,12 +359,10 @@ test('#1049: the toast after excluding offers "View excluded", which opens the E
     const action = toasts.querySelector('[data-act="view-excluded"]');
     assert.ok(action, 'the toast has the action');
     assert.equal(action.textContent, 'View excluded');
-    SECTIONS.selected.length = 0;
     action.click();
     await wait();
     assert.equal(panel.node.querySelector('[data-view="excluded"]').getAttribute('aria-pressed'), 'true');
-    assert.equal(SECTIONS.selected.at(-1), 'problems');
-    assert.equal(panel.node.querySelector('.tabs').dataset.scrolled, 'yes');
+    assert.equal(panel.node.querySelector('[data-view="excluded"]').parentElement.dataset.scrolled, 'yes');
     assert.equal(statuses.at(-1), 'excluded');
     assert.match(panel.node.querySelector('.sel-line').textContent, /Scope: the excluded images/, '#1829: the scope names the view, not every image');
     panel.node.querySelector('[data-view="active"]').click();
@@ -386,7 +379,7 @@ test('#1049: the toast after excluding offers "View excluded", which opens the E
 test('#865: the near duplicates show their groups, the image kept and why, and "keep this one" swaps it', async () => {
   setMessages({ 'cur.kept_reason': 'Kept: {reason}', 'cur.keep_this': 'Keep this one', 'cur.groups_count_one': '{n} group', 'cur.groups_count_other': '{n} groups' }, 'en');
   const ctx = { project: { id: 6, counts: { active: 4 } }, jobs: [], panels: {}, watchers: [] };
-  const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
+  const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false });
   document.body.appendChild(panel.node);
   const summary = (kept, reason) => ({
     totals: { measured: 4, active: 4 }, issues: { near_duplicate: 1 }, flagged: 1, thresholds: {},
@@ -435,7 +428,7 @@ test('#865: the near duplicates show their groups, the image kept and why, and "
 
 test('#865: the low-uniqueness chip keeps the images below the limit the server gives, alone', async () => {
   const ctx = { project: { id: 6, counts: { active: 4 } }, jobs: [], panels: {}, watchers: [] };
-  const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
+  const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false });
   document.body.appendChild(panel.node);
   const asked = [];
   const real = globalThis.fetch;
@@ -472,7 +465,7 @@ test('#865: the low-uniqueness chip keeps the images below the limit the server 
 test('#2249: a chip without images cannot empty the grid, and the filter of an old address has its own pressed chip after F5', async () => {
   const ctx = { project: { id: 6, counts: { active: 4 } }, jobs: [], panels: {}, watchers: [] };
   window.history.replaceState(null, '', '/?problem=dark,bright');
-  const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
+  const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false });
   document.body.appendChild(panel.node);
   const asked = [];
   const real = globalThis.fetch;
@@ -501,46 +494,46 @@ test('#2249: a chip without images cannot empty the grid, and the filter of an o
   }
 });
 
-test('#2251: one map only: no preview beside the problems, and "Show on the map" sends the images of the problem to Explore', async () => {
+test('#2251, #3973: one map only, in the step: "Show on the map" selects the images of the problem on it', async () => {
   setMessages({ 'cur.on_map': 'Show on the map' }, 'en');
-  const loads = [];
-  const listeners = [];
-  const picks = [];
-  let ready = false;
-  const explore = {
-    mounted: false, mapRead: () => true, mapReady: () => ready, points: () => ({ ids: ['a', 'b'], xy: [[0, 0], [1, 1]], group: [0, 0] }),
-    mapInfo: () => ({ total: 2, clusters: [{ group: 0, size: 2 }], noise: 0 }), compute: () => {}, showSimilar: () => {},
-    loadMap: async () => { loads.push('map'); }, onMap: (fn) => listeners.push(fn), showPicks: async (ids) => { picks.push(ids); },
-  };
-  const ctx = { project: { id: 6, counts: { active: 3 } }, jobs: [], panels: { explore }, watchers: [], subtabs: {} };
-  const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
+  window.HTMLElement.prototype.scrollIntoView = function scrollIntoView() {};
+  const toasts = document.createElement('div');
+  toasts.id = 'toasts';
+  document.body.appendChild(toasts);
+  const shown = [];
+  const ctx = { tab: 'curation', project: { id: 6, counts: { active: 3 } }, jobs: [], panels: {}, watchers: [], subtabs: {} };
+  const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, showTab: (step) => shown.push(step) });
   document.body.appendChild(panel.node);
+  let points = 0;
   const asked = [];
   const real = globalThis.fetch;
+  const map = { status: 'done', method: 'tsne', groups: [{ group: 0, size: 3, typical: 'a' }], points_count: 3, points_version: 'v1', points: { ids: ['a', 'b', 'c'], xy: [[0, 0], [0, 1], [1, 1]], group: [0, 0, 0] } };
   globalThis.fetch = async (url) => {
     asked.push(url);
-    const ids = url.includes('ids_only=true');
-    const body = ids ? { total: 2, ids: ['a', 'c'] } : url.includes('/images') ? { total: 2, items: [] } : { totals: { measured: 3, active: 3 }, issues: { blurry: 2 }, flagged: 2, thresholds: {} };
+    const path = url.split('?')[0];
+    if (path === '/api/projects/6/curation/similarity') points = map.points_count;
+    const body = url.includes('ids_only=true') ? { total: 2, ids: ['a', 'c'] } : path.endsWith('/images') ? { total: 2, items: [] }
+      : path === '/api/projects/6/curation/similarity' ? (points ? map : {}) : path === '/api/projects/6/curation' ? { totals: { measured: 3, active: 3 }, issues: { blurry: 2 }, flagged: 2, thresholds: {} } : {};
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
   try {
     await panel.mount();
     await settle();
-    assert.deepEqual(loads, ['map'], 'the map is asked of Explore, not read again here');
-    assert.equal(panel.node.querySelector('.cur-side, .sim-canvas'), null, 'no second map beside the problems');
-    assert.equal(panel.node.querySelector('[data-act="on-map"]'), null, 'no map yet: no button');
-    ready = true;
-    listeners[0]();   // Explore computed a map
+    assert.equal(panel.node.querySelectorAll('section.sim:not(.cpair, .cur-similar)').length, 1, 'one map, in the step');
+    assert.equal(panel.node.querySelector('.cur-side'), null, 'no second map beside the problems');
+    assert.equal(panel.mapReady(), true);
     const show = panel.node.querySelector('[data-act="on-map"]');
     assert.equal(show.textContent, 'Show on the map');
     assert.equal(asked.filter((u) => u.includes('ids_only=true')).length, 0, 'the ids are read on the click only');
     show.click();
     await settle();
     assert.match(asked.find((u) => u.includes('ids_only=true')), /status=active&issue=any&ids_only=true/);   // the problems are chosen first
-    assert.deepEqual(picks, [['a', 'c']]);
+    assert.deepEqual(shown, ['curation']);
+    assert.doesNotMatch(toasts.textContent, /sel.round_none/, 'the images were found on the map');
   } finally {
     globalThis.fetch = real;
     panel.node.remove();
+    toasts.remove();
   }
 });
 
@@ -556,7 +549,7 @@ test('#1870: a chip chosen goes into the address, and opening the step on that a
   };
   const open = async () => {
     const ctx = { tab: 'curation', project: { id: 6, counts: { active: 4 } }, jobs: [], panels: {}, watchers: [] };
-    const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
+    const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false });
     document.body.appendChild(panel.node);
     await panel.mount();
     await wait();
@@ -596,12 +589,10 @@ test('#1870: the tab shown by the stepper just before the mount does not erase t
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
   const ctx = { tab: 'curation', project: { id: 6, counts: { active: 4 } }, jobs: [], panels: {}, watchers: [] };
-  const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
+  const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false });
   document.body.appendChild(panel.node);
   try {
     window.history.replaceState(null, '', '/projects/6?problem=dark#curation');
-    SECTIONS.tabs[0].onShow();   // the stepper runs the onShow of the open tab, then mounts the step
-    assert.equal(window.location.search, '?problem=dark');
     await panel.mount();
     await wait();
     assert.equal(panel.node.querySelector('[data-issue="dark"]').getAttribute('aria-checked'), 'true');
@@ -618,7 +609,7 @@ test('#2053: coming back to the step reads the counts once and does not reopen t
   const calls = { project: 0, counts: 0 };
   let panel = null;
   const page = {
-    ctx, projectId: 6, renderStepper: () => {}, jobStarted: async () => {}, kindActive: () => false, tabsView,
+    ctx, projectId: 6, renderStepper: () => {}, jobStarted: async () => {}, kindActive: () => false,
     /* the real refreshProject ends with showTab(), which calls panel.show() again of the step that is open */
     refreshProject: async () => { calls.project += 1; if (calls.project < 50) await panel.show(); return true; },
     refreshCounts: async () => { calls.counts += 1; },
@@ -642,7 +633,7 @@ test('#2053: coming back to the step reads the counts once and does not reopen t
 /** Mounts the step on a project of one image, in the `view` tab, with that image selected; returns the panel and the POSTs made. */
 async function withSelection(view) {
   const ctx = { project: { id: 8, counts: { active: 1 } }, jobs: [], panels: {}, watchers: [] };
-  const panel = curationPanel({ ctx, projectId: 8, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView, showTab: () => {} });
+  const panel = curationPanel({ ctx, projectId: 8, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, showTab: () => {} });
   document.body.appendChild(panel.node);
   const posted = [];
   globalThis.fetch = async (url, init) => {
@@ -708,7 +699,7 @@ test('#2298: the FiftyOne buttons follow the language switch, also the one left 
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
   const ctx = { project: { id: 9, counts: {} }, jobs: [], panels: {}, watchers: [] };
-  const panel = curationPanel({ ctx, projectId: 9, renderStepper() {}, refreshProject: async () => true, refreshCounts: async () => {}, jobStarted: async () => {}, kindActive: () => false, tabsView });
+  const panel = curationPanel({ ctx, projectId: 9, renderStepper() {}, refreshProject: async () => true, refreshCounts: async () => {}, jobStarted: async () => {}, kindActive: () => false });
   document.body.appendChild(panel.node);
   const texts = () => [...panel.node.querySelectorAll('.cur-step-actions button, .cur-callout-actions button')].map((b) => b.textContent).filter((x) => x !== 'cur.analyze');
   try {
@@ -729,7 +720,7 @@ test('#2298: the FiftyOne buttons follow the language switch, also the one left 
   }
 });
 
-test('#2520 and the address: the problem filter and the tag go in the address only while Problems is the open tab, and come back with it', async () => {
+test('#2520, #3973 and the address: the tile chosen and the tag go in the address while the step is on screen, a panel tile too', async () => {
   const real = globalThis.fetch;
   const asked = [];
   globalThis.fetch = async (url) => {
@@ -742,27 +733,106 @@ test('#2520 and the address: the problem filter and the tag go in the address on
   try {
     window.history.replaceState(null, '', '/projects/6?tag=night#curation/problems');
     const ctx = { tab: 'curation', project: { id: 6, counts: { active: 4 } }, jobs: [], panels: {}, watchers: [] };
-    const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
+    const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false });
     document.body.appendChild(panel.node);
     await panel.mount();
     await wait();
+    assert.equal(window.location.hash, '#curation', 'the old tab of the address is the step');
     assert.equal(window.location.search, '?tag=night&problem=any');
     assert.ok(asked.some((q) => q.get('tags') === 'night' && q.get('issue') === 'any'), 'the grid asks for the images with the tag and the problems');
     assert.equal(panel.node.querySelector('#cur-tag').value, 'night');
-    SECTIONS.open = 'labelcheck';   // Label check and Distribution have neither
-    SECTIONS.tabs.find((x) => x.id === 'labelcheck').onShow();
-    assert.equal(window.location.search, '');
-    SECTIONS.open = 'problems';
-    SECTIONS.tabs.find((x) => x.id === 'problems').onShow();
+    panel.node.querySelector('.issue-chips [data-issue="labelcheck"]').click();
+    await wait();
+    assert.match(window.location.search, /problem=labelcheck/, 'the panel tile chosen comes back after F5');
+    assert.equal(panel.node.querySelector('.cur-browse').hidden, true, 'its panel stands alone, without the grid of every image');
+    panel.node.querySelector('.issue-chips [data-issue="*"]').click();
+    await wait();
     assert.equal(window.location.search, '?tag=night&problem=any');
+    assert.equal(panel.node.querySelector('.cur-browse').hidden, false);
     ctx.tab = 'images';   // on another step the filter of Curation stays out of the address
     window.history.replaceState(null, '', '/projects/6#images');
-    SECTIONS.tabs.find((x) => x.id === 'problems').onShow();
+    panel.node.querySelector('.issue-chips [data-issue="blurry"]').click();
+    await wait();
     assert.equal(window.location.search, '');
     panel.node.remove();
   } finally {
-    SECTIONS.open = 'problems';
     globalThis.fetch = real;
     window.history.replaceState(null, '', '/');
+  }
+});
+
+test('#3973: an old address of a tab of Explore or Curation opens its tile', async () => {
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const path = url.split('?')[0];
+    const body = path.endsWith('/images') ? { total: 0, items: [] } : path.endsWith('/curation') ? { totals: { measured: 4, active: 4 }, issues: {}, flagged: 0, thresholds: {} } : {};
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  try {
+    for (const [hash, tile] of [['#curation/similar', 'similar'], ['#curation/low', 'low'], ['#curation/distribution', 'distribution']]) {
+      window.history.replaceState(null, '', `/projects/6${hash}`);
+      const ctx = { tab: 'curation', project: { id: 6, counts: { active: 4 } }, jobs: [], panels: {}, watchers: [] };
+      const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false });
+      document.body.appendChild(panel.node);
+      await panel.mount();
+      await wait();
+      assert.equal(panel.node.querySelector('.issue-chips [aria-checked="true"]').dataset.issue, tile, hash);
+      assert.equal(window.location.hash, '#curation');
+      panel.node.remove();
+    }
+  } finally {
+    globalThis.fetch = real;
+    window.history.replaceState(null, '', '/');
+  }
+});
+
+test('#3973: the map and the tiles share the one grid of the step: a cluster, a similar image or a tile is what it shows', async () => {
+  window.HTMLElement.prototype.scrollIntoView = function scrollIntoView() {};
+  const ctx = { tab: 'curation', project: { id: 6, counts: { active: 3 } }, jobs: [], panels: {}, watchers: [], subtabs: {} };
+  const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, showTab: () => {} });
+  document.body.appendChild(panel.node);
+  const map = { status: 'done', method: 'tsne', groups: [{ group: 0, size: 2, typical: 'a' }], points_count: 3, points_version: 'v1', points: { ids: ['a', 'b', 'c'], xy: [[0, 0], [0, 1], [1, 1]], group: [0, 0, -1] } };
+  const grid = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const path = url.split('?')[0];
+    if (path === '/api/projects/6/images') grid.push(new URL(url, 'http://localhost').searchParams);
+    const body = path === '/api/projects/6/images' ? { total: 2, items: [] } : path === '/api/projects/6/curation/similarity' ? map
+      : path === '/api/projects/6/curation' ? { totals: { measured: 3, active: 3 }, issues: { blurry: 2 }, flagged: 2, thresholds: {} } : {};
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  const heard = [];
+  try {
+    await panel.mount();
+    panel.mounted = true;   // as the stepper marks it
+    await settle();
+    panel.onMap(() => heard.push('map'));
+    assert.equal(panel.mapRead(), true);
+    assert.equal(panel.mapBusy(), false);
+    assert.equal(typeof panel.mapStatus(), 'string');
+    assert.deepEqual(panel.points().ids, ['a', 'b', 'c']);
+    assert.ok(panel.mapInfo());
+    await panel.loadMap(true);
+    const bar = panel.node.querySelector('#sim-scope');
+    bar.value = 'cluster:0';
+    bar.dispatchEvent(new window.Event('change'));
+    await settle();
+    assert.equal(grid.at(-1).get('group'), '0', 'the cluster chosen on the map fills the grid');
+    assert.equal(panel.node.querySelector('.issue-chips [aria-checked="true"]'), null, 'no tile is chosen meanwhile');
+    panel.node.querySelector('.issue-chips [data-issue="blurry"]').click();
+    await settle();
+    assert.equal(grid.at(-1).get('issue'), 'blurry', 'a tile takes the grid back');
+    assert.equal(grid.at(-1).get('group'), null);
+    panel.showSimilar({ id: 'a', name: 'a.png' });
+    await settle();
+    assert.equal(grid.at(-1).get('similar_to'), 'a');
+    panel.checkScope('cluster:0', 'Cluster 1', null);
+    await settle();
+    assert.equal(panel.node.querySelector('.issue-chips [aria-checked="true"]').dataset.issue, 'labelcheck', '"Check labels" of the map opens its tile');
+    await panel.showPicks(['a']);
+    assert.ok(heard.length >= 1, 'a step that listens hears of the map read again');
+  } finally {
+    globalThis.fetch = real;
+    panel.node.remove();
   }
 });

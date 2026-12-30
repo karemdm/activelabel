@@ -38,7 +38,7 @@ export function exploreCard(o) {
     draw();
   };
   node.append(icon('info'), el('strong', null, t('explore_card.title')),
-    el('a', { class: 'btn', href: '#explore/map', 'data-act': 'open-map' }, t('explore_card.open')),
+    el('a', { class: 'btn', href: '#curation', 'data-act': 'open-map' }, t('explore_card.open')),
     el('button', { type: 'button', class: 'icon-btn small', 'aria-label': t('explore_card.close'), title: t('explore_card.close'), onclick: close }, icon('close', 14)));
   return { node, update: (counts, mapTotal) => { state.counts = counts || {}; state.mapTotal = mapTotal || 0; draw(); } };
 }

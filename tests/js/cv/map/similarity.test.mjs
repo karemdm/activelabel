@@ -206,7 +206,7 @@ async function openCompute(block, reqs = READY, state = {}, label = 'Compute map
 }
 const startBtn = (dialog) => button(dialog, 'Compute');
 
-test('#1398: without a map the panel says what the map is and offers the one primary button', async () => {
+test('#1398: without a map the panel says what the map is and offers its button, a plain one beside the primary of Curation (#3973)', async () => {
   const block = similarityBlock({ projectId: 3 });
   assert.match(block.node.textContent, /Loading/);   // nothing to offer before the first read
   assert.equal(button(block.node, 'Compute map'), undefined);
@@ -214,7 +214,7 @@ test('#1398: without a map the panel says what the map is and offers the one pri
   assert.match(block.node.textContent, /The map groups similar images\./);
   assert.match(block.node.querySelector('.sim-empty-note').textContent, /not sent anywhere/, '#2251: the images stay here, the licence comes first');
   assert.equal(block.node.querySelector('.sim-empty .ds-empty-title').textContent, 'No map yet', '#2636: the empty map has a title');
-  assert.ok(button(block.node, 'Compute map').classList.contains('primary'));
+  assert.equal(button(block.node, 'Compute map').classList.contains('primary'), false);
   assert.equal(block.node.querySelector('.map-bar'), null);
   assert.doesNotMatch(block.node.textContent, /FiftyOne|Regroup/);
 });

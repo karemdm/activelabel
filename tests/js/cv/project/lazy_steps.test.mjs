@@ -90,19 +90,19 @@ test('#2463: a module that cannot be loaded says so, and the step asks again the
   assert.deepEqual(real.calls, [['showIds', [3]]]);
 });
 
-test('#2463: Curation is built after Explore, whose map it reads while it is built, and the build errors are said', async () => {
-  assert.deepEqual(NEEDS.curation, ['explore']);
+test('#2463, #3973: Annotations is built after Curation, whose map it reads while it is built, and the build errors are said', async () => {
+  assert.deepEqual(NEEDS, { annotations: ['curation'] });
   const order = [];
   const page = { projectId: 5, ctx: { panels: {}, subtabs: {} }, renderStepper: () => {} };
-  const explore = { node: document.createElement('section'), mapRead: () => false };
-  page.ctx.panels.explore = lazyPanel('explore', page, async () => () => { order.push('explore'); return explore; });
-  page.ctx.panels.curation = lazyPanel('curation', page, async () => (p) => {
-    order.push(`curation sees ${typeof p.ctx.panels.explore.mapRead}`);
+  const curation = { node: document.createElement('section'), mapRead: () => false };
+  page.ctx.panels.curation = lazyPanel('curation', page, async () => () => { order.push('curation'); return curation; });
+  page.ctx.panels.annotations = lazyPanel('annotations', page, async () => (p) => {
+    order.push(`annotations sees ${typeof p.ctx.panels.curation.mapRead}`);
     return { node: document.createElement('section') };
   });
-  document.body.append(page.ctx.panels.explore.node, page.ctx.panels.curation.node);
-  await page.ctx.panels.curation.ready();
-  assert.deepEqual(order, ['explore', 'curation sees function']);
+  document.body.append(page.ctx.panels.curation.node, page.ctx.panels.annotations.node);
+  await page.ctx.panels.annotations.ready();
+  assert.deepEqual(order, ['curation', 'annotations sees function']);
   const broken = lazyPanel('images', page, async () => () => { throw new Error('cannot build'); });
   await assert.rejects(broken.ready());
   assert.match(document.getElementById('toasts').textContent, /cannot build/);
@@ -127,10 +127,10 @@ test('#2463: the counts of Datasets, Training and Models are read without their 
 });
 
 test('#2463: a step\'s modules are named to the browser at once, from the list the server wrote, once per step', () => {
-  window.AL = { stepModules: { explore: ['cv/explore/explore.js', 'cv/map/map.js'] } };
+  window.AL = { stepModules: { curation: ['cv/explore/explore.js', 'cv/map/map.js'] } };
   try {
-    preloadStep('explore');
-    preloadStep('explore');
+    preloadStep('curation');
+    preloadStep('curation');
     preloadStep('settings');   // a step the list does not name adds nothing
     const links = [...document.head.querySelectorAll('link[rel="modulepreload"]')].map((l) => l.getAttribute('href'));
     assert.equal(links.length, 2);

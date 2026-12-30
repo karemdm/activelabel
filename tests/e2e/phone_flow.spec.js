@@ -31,9 +31,9 @@ for (const { lang, locale } of LANGS) {
       await expect(menu).toHaveAttribute('aria-expanded', 'false');
       await menu.tap();
       await expect(menu).toHaveAttribute('aria-expanded', 'true');
-      await page.locator('.step[data-step="explore"]').tap();
-      await expect(page.locator('.step[data-step="explore"]')).toHaveAttribute('aria-current', 'step');
-      await expect(page).toHaveURL(/#explore/);
+      await page.locator('.step[data-step="curation"]').tap();
+      await expect(page.locator('.step[data-step="curation"]')).toHaveAttribute('aria-current', 'step');
+      await expect(page).toHaveURL(/#curation/);
 
       // back to the images through the drawer: the three cards are still there
       await menu.tap();

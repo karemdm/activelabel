@@ -32,27 +32,31 @@ export function withTask(path, task) {
  * @param {object} o
  * @param {number} o.projectId The project.
  * @param {(task: number|null) => void} o.onChange Called with the task picked (null: all tasks).
- * @returns {{node: HTMLElement, set: (task: number|null) => Promise<void>, load: () => Promise<void>}} The bar: `set`
- *   shows a task chosen from the address (and reads its name), `load` reads how many tasks there are.
+ * @returns {{node: HTMLElement, set: (task: number|null) => Promise<void>, load: () => Promise<void>, name: () => string}} The
+ *   bar: `set` shows a task chosen from the address (and reads its name), `load` reads how many tasks there are, `name`
+ *   gives the name of the task chosen ('' for every task).
  */
 export function scopeBar({ projectId, onChange }) {
   const node = el('div', { class: 'cur-scope task-pickers', role: 'group', 'aria-label': t('tasks.filter_task'), hidden: true });
   let chosen = null;
+  let chosenName = '';
   let count = 0;
   const picker = taskPicker({ projectId, id: 'cur-scope-task', allText: t('tasks.filter_all_tasks'),
-    onPick: (task) => { chosen = task ? task.id : null; onChange(chosen); show(); } });
+    onPick: (task) => { chosen = task ? task.id : null; chosenName = task ? task.name : ''; onChange(chosen); show(); } });
   node.append(picker.node);
   const show = () => { node.hidden = count < 2 && chosen == null; };
   return {
     node,
+    name: () => chosenName,
     async set(task) {
       chosen = task;
+      chosenName = task == null ? '' : `#${task}`;
       picker.setValue(task == null ? null : { name: `#${task}` });
       show();
       if (task == null) return;
       try {
         const [found] = await tasksById(projectId, [task]);
-        if (chosen === task) picker.setValue(found || { name: `#${task}` });
+        if (chosen === task) { picker.setValue(found || { name: `#${task}` }); if (found) chosenName = found.name; }
       } catch { /* the picker shows the task by its id */ }
     },
     async load() {

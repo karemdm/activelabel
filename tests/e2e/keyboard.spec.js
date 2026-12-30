@@ -69,8 +69,6 @@ test.describe('keyboard', () => {
     await expect(page.locator('.step[data-step="images"]')).toBeVisible();
     await page.locator('.step[data-step="images"]').focus();
     await page.keyboard.press('Tab');
-    await expect(page.locator('.step[data-step="explore"]')).toBeFocused();
-    await page.keyboard.press('Tab');
     await expect(page.locator('.step[data-step="curation"]')).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(page.locator('.step[data-step="curation"]')).toHaveAttribute('aria-current', 'step');

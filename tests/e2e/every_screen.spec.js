@@ -7,7 +7,7 @@ const { test, expect, makeProject, addImages, labelImages } = require('./flow');
 
 const APP_SCREENS = ['/', '/projects/new', '/projects/import', '/activity', '/settings'];
 const SETTINGS_SECTIONS = ['general', 'parts', 'weights', 'licences', 'integrations', 'workspace', 'trash'];
-const PROJECT_STEPS = ['overview', 'images', 'explore', 'curation', 'annotations', 'datasets', 'training', 'models', 'settings'];
+const PROJECT_STEPS = ['overview', 'images', 'curation', 'annotations', 'datasets', 'training', 'models', 'settings'];
 
 /** Collects the requests the server answered with an error and those that failed (not the ones a navigation abandons). */
 function watchRequests(page) {

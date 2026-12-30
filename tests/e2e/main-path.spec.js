@@ -14,10 +14,9 @@ async function expectNoRawKeys(page) {
   expect(text).not.toMatch(RAW_KEY);
 }
 
-// The seven steps of a project and their names in Portuguese and in English.
+// The six steps of a project and their names in Portuguese and in English.
 const STEPS = [
   ['images', 'Imagens', 'Images'],
-  ['explore', 'Explorar', 'Explore'],
   ['curation', 'Curadoria', 'Curation'],
   ['annotations', 'Anotar', 'Annotate'],
   ['datasets', 'Divisão dos dados', 'Data split'],

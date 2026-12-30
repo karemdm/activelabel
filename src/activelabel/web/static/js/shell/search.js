@@ -51,7 +51,7 @@ function extraItems(here) {
     action('tr.new', 'search.kw_train', 'training'),
     action('pre.tab', 'search.kw_preannotate', 'annotations/preannotate'),
     action('ds.export', 'search.kw_export', 'datasets'),
-    action('explore.tab.map', 'search.kw_map', 'explore/map'),
+    action('sim.title', 'search.kw_map', 'curation'),
     ...pages,
   ];
 }

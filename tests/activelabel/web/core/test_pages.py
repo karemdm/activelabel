@@ -172,7 +172,8 @@ def test_a_page_preloads_only_its_own_modules(client):
     block = re.search(r'<script type="application/json" id="al-boot">(.*?)</script>', html, re.S)
     boot = json.loads(block.group(1))
     steps = boot["vl"]["stepModules"]
-    assert "cv/explore/explore.js" in steps["explore"]
+    assert "explore" not in steps, "the map is a part of Curation (#3973)"
+    assert "cv/explore/explore.js" in steps["curation"]
     assert not any(f"/static/v/{version}/js/{m}" in project for modules in steps.values() for m in modules)
 
 
