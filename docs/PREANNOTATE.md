@@ -277,7 +277,8 @@ round of labels to review, not to replace a model trained on the project's own i
   queries (the others are not even looked for). OWL-ViT and OWLv2 score each query on its own; Grounding DINO
   reads them as one text, `"class one. class two."`, and scores a class by the best of its tokens (it reads at
   most 256 tokens: with many classes, pre-annotate fewer at a time). English names work best; an open-vocabulary
-  model usually needs a lower minimum confidence than a trained one (about 0.1 for OWL-ViT). Test-time
+  model has its own scale of scores, so each starts from the confidence calibrated for it (best F1 on COCO 128:
+  0.1 for OWL-ViT, 0.25 for OWLv2, 0.3 for Grounding DINO), shown in the form as the suggested value. Test-time
   augmentation and tiles work as with any detector. Each run downloads the checkpoint from the Hugging Face Hub
   into its temporary folder (removed at the end) and needs `torch`, `torchvision` and `transformers` in the
   training environment (installed first when missing; `transformers` needs Python 3.11 or newer, and the run

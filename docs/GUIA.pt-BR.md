@@ -516,8 +516,8 @@ como mais um modelo e pode ser usado em *Pré-anotar* (o modelo salvo ou o model
 Os pesos são baixados a cada uso, numa pasta temporária apagada no fim; é preciso internet.
 Para detecção há também modelos de **vocabulário aberto** (OWL-ViT, OWLv2 e Grounding DINO): eles procuram as
 classes do projeto pelo nome, como estão escritas, sem treino e sem ligar categorias. As classes escolhidas em
-*Pré-anotar* são o texto procurado; nomes em inglês funcionam melhor, e costuma valer baixar a confiança mínima
-(cerca de 0,1 no OWL-ViT). TTA e tiles funcionam como nos outros detectores. Os pesos vêm do Hugging Face Hub só
+*Pré-anotar* são o texto procurado; nomes em inglês funcionam melhor, e cada um começa da confiança calibrada para ele
+(0,1 no OWL-ViT, 0,25 no OWLv2 e 0,3 no Grounding DINO), mostrada no formulário como valor sugerido. TTA e tiles funcionam como nos outros detectores. Os pesos vêm do Hugging Face Hub só
 quando a pré-anotação começa, e o `transformers` é instalado no ambiente de treino no primeiro uso.
 Nos ajustes de *Pré-anotar*, um modelo de vocabulário aberto tem um **texto de busca** para cada classe escolhida,
 o nome dela por padrão. Dá para descrever melhor o que procurar (`traffic light` → `a traffic light on a pole`)

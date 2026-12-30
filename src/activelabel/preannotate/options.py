@@ -25,7 +25,8 @@ model asking for them is refused with ``tiles_kind_unsupported`` (:func:`resolve
 
 A saved model whose validation suggested a confidence threshold (the best F1, #323: ``suggested_threshold`` on
 its card) starts from that confidence instead of the kind's default (:func:`suggested_confidence`); the person
-can still change it. An open-vocabulary model without one starts from a lower confidence
+can still change it. An open-vocabulary model of the catalog starts from the confidence calibrated for it
+(``PublicModel.confidence``, #3207); one without any starts from a lower confidence
 (:data:`CONFIDENCE_OPEN_VOCABULARY`).
 
 An open-vocabulary model (#625) looks for each class by a text: the class name by default, or the texts the
@@ -43,6 +44,7 @@ from typing import Any
 from activelabel.core.errors import CodedError
 from activelabel.labels.keypoints import schema_for
 from activelabel.labels.tasks import TILE_KINDS
+from activelabel.training.catalog.public_models import get_public
 
 DETECTION_KINDS = ("detection", "keypoints", "instance", "obb")
 MASK_KINDS = ("instance", "semantic")
@@ -114,12 +116,16 @@ def suggested_confidence(card: dict[str, Any]) -> float | None:
     """The confidence a saved model's validation suggested, inside the range the confidence accepts.
 
     Args:
-        card: the saved model's card (``suggested_threshold``, absent on older models and public ones).
+        card: the saved model's card (``suggested_threshold``, absent on older models and public ones; a
+            public model of the catalog with a calibrated ``confidence`` gives that one).
 
     Returns:
         The suggestion rounded to 3 decimals and kept within the confidence's limits, or ``None``.
     """
     value = card.get("suggested_threshold")
+    if value is None and card.get("source") == "public":
+        entry = get_public(str(card.get("public") or ""))
+        value = entry.confidence if entry else None
     if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
         return None
     return min(max(round(float(value), 3), CONFIDENCE_MIN), CONFIDENCE_MAX)

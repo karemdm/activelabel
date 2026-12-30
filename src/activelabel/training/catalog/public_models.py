@@ -112,6 +112,8 @@ class PublicModel:
         mask_map: COCO mask mAP torchvision reports for an instance segmentation model; None otherwise.
         miou: mean IoU (%) torchvision reports for the weights of a semantic segmentation network; None
             otherwise.
+        confidence: the minimum confidence its pre-annotation starts from when it has a scale of its own (an
+            open-vocabulary model, calibrated for the best F1 on COCO 128, #3207); None: the kind's default.
     """
 
     id: str
@@ -129,6 +131,7 @@ class PublicModel:
     top1: float | None = None
     mask_map: float | None = None
     miou: float | None = None
+    confidence: float | None = None
 
     def classes(self) -> list[str]:
         """Categories a project class can be mapped from (no background, no unused indexes).
@@ -287,6 +290,7 @@ PUBLIC_MODELS: tuple[PublicModel, ...] = (
         open_vocabulary=True,
         packages=OPEN_PACKAGES,
         source=OPEN_SOURCE,
+        confidence=0.1,
     ),
     PublicModel(
         "owlv2_base_patch16_ensemble",
@@ -300,6 +304,7 @@ PUBLIC_MODELS: tuple[PublicModel, ...] = (
         open_vocabulary=True,
         packages=OPEN_PACKAGES,
         source=OPEN_SOURCE,
+        confidence=0.25,
     ),
     PublicModel(
         "grounding_dino_tiny",
@@ -313,6 +318,7 @@ PUBLIC_MODELS: tuple[PublicModel, ...] = (
         open_vocabulary=True,
         packages=OPEN_PACKAGES,
         source=OPEN_SOURCE,
+        confidence=0.3,
     ),
     _imagenet(
         "mobilenet_v3_large", "Light and fast; good to start, also on a computer without a GPU.", 75.274
