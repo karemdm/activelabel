@@ -133,11 +133,11 @@ def similarity_state(
     The interface polls this while a map is computed; with ``points=0`` the answer leaves the (large) points
     out and says which version of them the map has, so the points are read once per map (#814).
 
-    When the map is outdated only because images left the project, it is shown without them (clusters and
-    drawn outlines stay valid). While the saved map is missing, or outdated by new images or another
-    network, and embeddings are kept, the points are an instant layout (PCA, no clusters) marked
-    ``provisional``; the job replaces it when it is done. It is never saved and its ``points_version`` is
-    its map key, so the groups drawn on the saved map are not outdated by it.
+    An outdated map (images added or left, another network chosen, a computation canceled) stays on screen,
+    without the images that left the project: its clusters and drawn outlines stay valid (#1535, #3969).
+    Only while there is no finished map to show and embeddings are kept, the points are an instant layout
+    (PCA, no clusters) marked ``provisional``; the job replaces it when it is done. It is never saved and
+    its ``points_version`` is its map key, so the groups drawn on the saved map are not outdated by it.
 
     Args:
         project_id: Id of the project.
@@ -161,13 +161,13 @@ def similarity_state(
     data = similarity_job.state(state.runner, project_dir, active, model)
     version = str(data.get("points_version") or "")
     shown = data.get("points") or {}
-    instant_wanted = not shown.get("ids") or bool(data.get("outdated"))
+    instant_wanted = not shown.get("ids")
     if shown.get("ids") and data.get("outdated"):
-        kept = similarity.without_removed(
-            data, active, model
-        )  # only images left: the map stays, without them
-        if kept is not None:
-            data, shown, version, instant_wanted = kept, kept["points"], kept["points_version"], False
+        kept = similarity.on_active(data, active)  # the finished map stays, without the images that left
+        if kept is None:
+            instant_wanted = True
+        else:
+            data, shown, version = kept, kept["points"], kept["points_version"]
     if instant_wanted:
         instant = similarity.provisional_map(similarity.SimilarityStore(project_dir), active)
         if instant is not None:

@@ -117,9 +117,9 @@ def test_the_map_reaches_the_interface_and_fiftyone(client, monkeypatch):
         extra = make_image(tmp_path / "more" / "new.png", seed=99, fmt="PNG")
         assert upload(test_client, 1, [extra]).status_code == 200  # a new image: the map is outdated
         shown = test_client.get(URL).json()
-        assert shown["outdated"] is True and shown["provisional"] is True and shown["method"] == "pca"
-        assert shown["points_version"].startswith("provisional-")
-        assert len(shown["points"]["ids"]) == 6  # the embedded images; the new one has no embedding yet
+        assert shown["outdated"] is True and not shown.get("provisional")  # the finished map stays (#3969)
+        assert shown["points_version"] == done["points_version"] and shown["method"] == done["method"]
+        assert len(shown["points"]["ids"]) == 6  # the mapped images; the new one has no embedding yet
     finally:
         if fo.dataset_exists(name):
             fo.delete_dataset(name)
