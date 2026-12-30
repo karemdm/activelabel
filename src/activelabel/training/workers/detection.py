@@ -34,7 +34,14 @@ from torchvision.models.detection.keypoint_rcnn import KeypointRCNNPredictor
 from torchvision.models.detection.mask_rcnn import MaskRCNNPredictor
 
 try:
-    from activelabel.training.workers import augment, hf_models, metric_ci, options, parent_watch
+    from activelabel.training.workers import (
+        augment,
+        hf_models,
+        hub_download,
+        metric_ci,
+        options,
+        parent_watch,
+    )
     from activelabel.training.workers.coco_metrics import oks_convention
     from activelabel.training.workers.common import (
         SpecError,
@@ -52,6 +59,7 @@ try:
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
     import augment  # type: ignore[no-redef]
     import hf_models  # type: ignore[no-redef]
+    import hub_download  # type: ignore[no-redef]
     import metric_ci  # type: ignore[no-redef]
     import options  # type: ignore[no-redef]
     import parent_watch  # type: ignore[no-redef]
@@ -647,4 +655,5 @@ def main(argv: list[str]) -> int:
 if __name__ == "__main__":
     os.environ.setdefault("PYTHONIOENCODING", "utf-8")
     parent_watch.start()
+    hub_download.install(torch.hub)  # a cut download of pretrained weights goes on (#3437)
     sys.exit(main(sys.argv))

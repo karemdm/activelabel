@@ -27,6 +27,7 @@ from typing import Any
 
 from activelabel.core.storage import TRAINING_DIR, read_json, set_enabled_setting, write_json, write_text
 from activelabel.training.environment.downloads import WEIGHT_SUFFIXES
+from activelabel.training.workers.hub_download import FOLDER_VAR as DOWNLOADS_VAR
 
 SETTINGS_FILE = "settings.json"
 KEY = "weights_cache"
@@ -46,6 +47,8 @@ PUBLIC_PREFIX = "pub-"
 ALWAYS_CACHED = (SIMILARITY_PREFIX, TEXT_PREFIX, PUBLIC_PREFIX)
 #: In the cache folder: the models whose weights a finished job left there.
 MODELS_FILE = "models.json"
+#: In the cache folder: the parts of the torch.hub downloads cut short (``workers/hub_download.py``).
+PARTS_DIR = "parts"
 
 
 def cache_dir(workspace: Path) -> Path:
@@ -172,9 +175,10 @@ def env(tmp: Path) -> dict[str, str]:
         tmp: The temporary folder of the job (``<workspace>/training/tmp/<job>``).
 
     Returns:
-        With the cache on (always for the jobs of :data:`ALWAYS_CACHED`), ``TORCH_HOME``, ``HF_HOME`` and
-        ``HF_HUB_CACHE`` in the cache folder (the list of its weights at this moment is kept in ``tmp``, to
-        tell later what the job added); in offline mode the variables that stop the libraries from going to
+        With the cache on (always for the jobs of :data:`ALWAYS_CACHED`), ``TORCH_HOME``, ``HF_HOME``,
+        ``HF_HUB_CACHE`` and the folder of the partial ``torch.hub`` downloads in the cache folder (the list
+        of its weights at this moment is kept in ``tmp``, to tell later what the job added); in offline mode
+        the variables that stop the libraries from going to
         the network. Empty when neither is set.
     """
     workspace = workspace_of(tmp)
@@ -184,6 +188,7 @@ def env(tmp: Path) -> dict[str, str]:
         out.update(
             {"TORCH_HOME": str(cache / "t"), "HF_HOME": str(cache / "h"), "HF_HUB_CACHE": str(cache / "h")}
         )
+        out[DOWNLOADS_VAR] = str(cache / PARTS_DIR)  # a cut download goes on from its part (#3437)
         _remember(tmp, cache)
     if offline():
         out.update({"HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1", "YOLO_OFFLINE": "1"})
