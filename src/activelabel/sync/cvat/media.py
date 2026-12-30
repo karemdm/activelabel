@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from activelabel.core.safe_paths import normalise_relative
 from activelabel.images.video import VIDEO_EXTENSIONS
 from activelabel.jobs.jobs import check_cancelled
 from activelabel.sync.contract import ToolError, ToolSettings
@@ -202,7 +203,10 @@ class CvatMedia(CvatBase):
                     raise ToolError(
                         "The task backup does not contain the original video.", "cvat_backup_invalid"
                     )
-                target = dest_dir / Path(pick).name  # the name only: nothing is written outside dest_dir
+                plain = normalise_relative(pick)  # a drive or stream (``Z:x``) would leave dest_dir
+                if plain is None:
+                    raise ToolError("The task backup holds an unsafe video name.", "cvat_backup_invalid")
+                target = dest_dir / Path(plain).name  # the name only: nothing is written outside dest_dir
                 with zf.open(pick) as src, target.open("wb") as out:
                     shutil.copyfileobj(src, out)
         except zipfile.BadZipFile:
