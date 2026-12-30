@@ -74,6 +74,8 @@ class OutOfMemory(CodedFailure, RuntimeError):
 
 #: Code of a failure when the computer's own memory (RAM, or the Windows paging file) is not enough.
 HOST_OUT_OF_MEMORY = "host_out_of_memory"
+#: Code of the GPU running out of memory outside the batch fit (a later epoch, or a lost CUDA context).
+GPU_OUT_OF_MEMORY = "gpu_out_of_memory"
 #: What the memory of the computer running out looks like in a message: PyTorch's CPU allocator, numpy's
 #: ``Unable to allocate`` and the Windows error 1455 (the GPU's own ``out of memory`` is another failure).
 HOST_MEMORY_MESSAGES = ("not enough memory", "unable to allocate", "paging file is too small")
@@ -211,8 +213,9 @@ def coded(exc: BaseException, download: str = DOWNLOAD_FAILED) -> dict[str, Any]
         batch of one image (#998), ``path_too_long`` for a path Windows refuses as too long
         (:func:`long_path_failure`), ``{"code": download}`` for a network failure
         (:func:`network_failure`), ``host_out_of_memory`` for the computer's memory running out
-        (:func:`host_memory_failure`), ``train_package_missing`` with the ``package`` for a package missing
-        from the environment (:func:`missing_package`), else an empty dict (the message alone).
+        (:func:`host_memory_failure`), ``gpu_out_of_memory`` for the GPU running out of memory without a batch
+        fit to retry (:func:`is_out_of_memory`), ``train_package_missing`` with the ``package`` for a
+        package missing from the environment (:func:`missing_package`), else an empty dict (message only).
     """
     if isinstance(exc, CodedFailure):
         return {"code": exc.code, "params": dict(exc.params)}
@@ -224,6 +227,8 @@ def coded(exc: BaseException, download: str = DOWNLOAD_FAILED) -> dict[str, Any]
         return {"code": download, "params": {}}
     if host_memory_failure(exc):
         return {"code": HOST_OUT_OF_MEMORY, "params": {}}
+    if is_out_of_memory(exc):
+        return {"code": GPU_OUT_OF_MEMORY, "params": {}}
     package = missing_package(exc)
     if package:
         return {"code": PACKAGE_MISSING, "params": {"package": package}}
