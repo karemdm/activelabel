@@ -77,11 +77,17 @@ def finished(state, kind):
     return lambda: (s := store.read()).get("status") in FINISHED and s
 
 
+def published(state, kind):
+    """Like ``finished``, but waits for the last phase: the status is ``done`` before the FiftyOne write."""
+    store = text_search_job.store_of(kind, state.store.dir(1))
+    return lambda: (s := store.read()).get("status") in FINISHED and not s.get("phase") and s
+
+
 def test_a_search_ranks_the_images_by_the_description(setup):
     state, runner, ids, written = setup
     queued = text_search_job.start_search(runner, state.project(1), state.store.dir(1), "  a photo of 2 ")
     assert queued["status"] == "queued" and queued["asked"] == "a photo of 2" and "query" not in queued
-    done = wait_for(finished(state, text_search_job.SEARCH))
+    done = wait_for(published(state, text_search_job.SEARCH))
     assert done["status"] == "done", done.get("error")
     assert list(done["scores"])[0] == ids[2]  # the only image along the axis of the description
     assert done["scores"][ids[2]] == pytest.approx(1.0) and done["scores"][ids[0]] == 0.0
@@ -131,7 +137,7 @@ def test_zero_shot_suggests_a_class_per_image_with_its_confidence(setup):
     state, runner, ids, written = setup
     queued = text_search_job.start_zero_shot(runner, state.project(1), state.store.dir(1), "class {}")
     assert queued["asked"] == "class {}"
-    done = wait_for(finished(state, text_search_job.ZERO_SHOT))
+    done = wait_for(published(state, text_search_job.ZERO_SHOT))
     assert done["status"] == "done", done.get("error")
     assert done["classes"] == ["c0", "c1", "c2"] and done["template"] == "class {}"
     label, confidence = done["predictions"][ids[1]]
