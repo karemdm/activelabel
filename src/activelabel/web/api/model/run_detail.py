@@ -255,7 +255,7 @@ def resume_run(project_id: int, number: int, state: AppState = STATE) -> dict[st
     store = run_store(state, project_id)
     with state.starting(project_id):  # the check and the queueing are one step: a second click is refused
         try:
-            check_resume(state.store.dir(project_id), store, number)
+            spec = check_resume(state.store.dir(project_id), store, number)
             run = store.get(number)
         except (NotFoundError, RunnerError):
             raise  # an unknown run is 404, a run that cannot resume 409: the central handler answers
@@ -270,7 +270,8 @@ def resume_run(project_id: int, number: int, state: AppState = STATE) -> dict[st
         store.update(
             number,
             status=QUEUED,
-            resume=True,
+            resume=bool(spec["resume"]),  # a run paused before its first epoch starts again (#3435)
+            paused=False,
             resumes=resumes,
             trained_before_ms=trained,
             error="",
@@ -280,6 +281,27 @@ def resume_run(project_id: int, number: int, state: AppState = STATE) -> dict[st
             phase="",
         )
         start_run(state, project_id, number)
+    return run_summary(store, store.get(number))
+
+
+@router.post("/projects/{project_id}/runs/{number}/pause")
+def pause_run(project_id: int, number: int, state: AppState = STATE) -> dict[str, Any]:
+    """Pause a running run (#3435): it stops now, keeps its last checkpoint and can be resumed.
+
+    Args:
+        project_id: Id of the project.
+        number: Number of the run.
+        state: The shared state of the application.
+
+    Returns:
+        The run (``cancelled`` with ``paused`` once its process stopped).
+
+    Raises:
+        RunNotFound: unknown run (404).
+        RunConflict: ``run_not_pausable`` (409) for a run that is not running, or a grid or all-folds run.
+    """
+    store = run_store(state, project_id)
+    state.runner.pause(project_id, number)
     return run_summary(store, store.get(number))
 
 

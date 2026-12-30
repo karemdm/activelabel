@@ -10,9 +10,9 @@ const proto = window.HTMLDialogElement.prototype;   // jsdom has no modal dialog
 proto.showModal ||= function showModal() { this.setAttribute('open', ''); };
 proto.close = function close() { if (!this.hasAttribute('open')) return; this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { menuItems, openLine, progressText, stepPosition } = await import('../../../src/activelabel/web/static/js/pages/activity_running.js');
+const { menuItems, openLine, pauseJob, progressText, resumeJob, stepPosition } = await import('../../../src/activelabel/web/static/js/pages/activity_running.js');
 
-setMessages({ 'activity.move_up': 'Move up', 'activity.move_down': 'Move down', 'queue.cancel': 'Cancel', 'queue.running': 'Running', 'activity.col_open': 'Open', 'activity.open_result': 'View in project', 'activity.details_log': 'Details and log' }, 'en');
+setMessages({ 'activity.move_up': 'Move up', 'activity.move_down': 'Move down', 'queue.cancel': 'Cancel', 'queue.running': 'Running', 'activity.col_open': 'Open', 'activity.open_result': 'View in project', 'activity.details_log': 'Details and log', 'tr.pause': 'Pause', 'tr.resume': 'Resume' }, 'en');
 
 const rows = [
   { id: 'a', status: 'running', position: null, device: 'cpu' },
@@ -73,4 +73,23 @@ test('#3329: a click on a line goes to its place; a failed or canceled one, or o
   openLine({ id: 'z', kind: 'training', status: 'cancelled', project_id: 4, when: '2026-01-01T00:00:00Z' }, go);
   assert.equal(went.length, 1, 'a failure or a cancel does not leave the page');
   assert.ok(document.querySelector('dialog'), 'the drawer with the log opens');
+});
+
+test('#3435: a running training or pre-annotation can be paused; a paused one offers Resume first', async () => {
+  const act = { move: () => {}, cancel: () => {}, pause: () => {}, resume: () => {} };
+  const labels = (row) => menuItems(row, act, [row]).map((i) => i.label).filter(Boolean);
+  assert.deepEqual(labels({ id: 'r', status: 'running', kind: 'training' }), ['Details and log', 'Pause', 'Cancel']);
+  assert.deepEqual(labels({ id: 'p', status: 'running', kind: 'preannotate' }), ['Details and log', 'Pause', 'Cancel']);
+  assert.deepEqual(labels({ id: 'x', status: 'running', kind: 'analyze' }), ['Details and log', 'Cancel']);
+  assert.deepEqual(labels({ id: 'q', status: 'queued', kind: 'training', position: 1 }).includes('Pause'), false);
+  assert.deepEqual(labels({ status: 'cancelled', kind: 'analyze', params: { paused: true } }), ['Resume', 'Details and log']);
+  assert.deepEqual(labels({ status: 'cancelled', kind: 'analyze', params: {} }), ['Details and log']);
+  const calls = [];
+  globalThis.fetch = async (url, init) => { calls.push([init && init.method, String(url)]); return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } }); };
+  await pauseJob({ id: 'j 1' });
+  await resumeJob({ kind: 'training', project_id: 3, result: { number: 7 } });
+  await resumeJob({ kind: 'preannotate', project_id: 3, params: { number: 2 } });
+  assert.deepEqual(calls.map(([m, u]) => [m, u.replace(/^.*\/api/, '')]), [
+    ['POST', '/jobs/j%201/pause'], ['POST', '/projects/3/runs/7/resume'], ['POST', '/projects/3/preannotations/2/resume'],
+  ]);
 });

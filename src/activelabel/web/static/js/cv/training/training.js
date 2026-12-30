@@ -27,7 +27,7 @@ import { LOCALE, decimalSign, listSeparator, runName, num, t, tn } from '../../s
 import { isActiveJob, poll } from '../../shell/poll.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { emptyState, nextStep } from '../../shell/widgets.js';
-import { cancelButton, cancelRun, removeRun, repeatButton, repeatRun, replicasButton, resumeButton, resumeRun, saveModel } from './training_actions.js';
+import { cancelButton, cancelRun, pauseButton, pausable, pauseRun, removeRun, repeatButton, repeatRun, replicasButton, resumeButton, resumeRun, resumeText, saveModel } from './training_actions.js';
 import { createTrainingState } from './training_state.js';
 
 /** @typedef {import('./training_state.js').TrainingState} TrainingState */
@@ -104,7 +104,7 @@ function assemblePanel(state) {
   // ---------------------------------------------------------------- run detail
   /* `section`: the id of the heading to show first (the alerts badge of a card opens the details at the alerts) */
   state.openDetail = (number, section = '') => openRunDetail({
-    ctx: state.ctx, projectId: state.projectId, modelOf: state.modelOf, load: state.load, configError: state.configError, warningsBlock: (r) => warningsBlock(state, r), alertsBlock: (r) => alertsBlock(state, r), runError: state.runError, repeatButton: (r) => repeatButton(state, r), replicasButton: (r) => replicasButton(state, r), cancelButton: (r, onDone) => cancelButton(state, r, onDone), resumeButton: (r, onDone) => resumeButton(state, r, onDone), saveModel: (r, onSaved) => saveModel(state, r, onSaved), badge: (r) => badge(state, r), keepFocus: (container, redraw) => keepFocus(state, container, redraw),
+    ctx: state.ctx, projectId: state.projectId, modelOf: state.modelOf, load: state.load, configError: state.configError, warningsBlock: (r) => warningsBlock(state, r), alertsBlock: (r) => alertsBlock(state, r), runError: state.runError, repeatButton: (r) => repeatButton(state, r), replicasButton: (r) => replicasButton(state, r), cancelButton: (r, onDone) => cancelButton(state, r, onDone), pauseButton: (r, onDone) => pauseButton(state, r, onDone), resumeButton: (r, onDone) => resumeButton(state, r, onDone), saveModel: (r, onSaved) => saveModel(state, r, onSaved), badge: (r) => badge(state, r), keepFocus: (container, redraw) => keepFocus(state, container, redraw),
   }, number, section);
   // ---------------------------------------------------------------- assemble
   state.newBtn = el('button', { type: 'button', class: 'btn primary', id: 'tr-new', onclick: once(() => state.openNew(state.newBtn)) }, icon('plus', 16), t('tr.new'));
@@ -184,7 +184,7 @@ async function ensureCatalog(state) {
  */
 function badge(state, r) {
   const partial = r.status === 'done' && failedChildren(r) > 0;   // some folds or trainings failed (#1947)
-  const glyph = partial ? icon('warning', 14) : r.status === 'done' ? icon('check', 14) : r.status === 'failed' ? icon('error', 14) : r.status === 'cancelled' ? icon('close', 14) : el('span', { class: 'tr-dot', 'aria-hidden': 'true' });
+  const glyph = partial ? icon('warning', 14) : r.status === 'done' ? icon('check', 14) : r.status === 'failed' ? icon('error', 14) : r.status === 'cancelled' ? icon(r.paused ? 'pause' : 'close', 14) : el('span', { class: 'tr-dot', 'aria-hidden': 'true' });
   return el('span', { class: `tr-badge ${partial ? 'alert' : r.status === 'failed' && r.error_code === 'server_restarted' ? 'interrupted' : r.status}` }, glyph, phaseText(r));
 }
 /**
@@ -328,8 +328,9 @@ function runMenu(state, r) {
     return [
       { label: t('tr.details'), onclick: () => state.openDetail(r.number) },
       ...(savable(r) && !r.model_number ? [noWeights(state, r) ? { label: t('md.save'), disabled: true, reason: t('md.no_weights') } : { label: t('md.save'), onclick: () => saveModel(state, r) }] : []),
+      ...(pausable(r) ? [{ label: t('tr.pause'), reason: t('tr.pause_hint'), onclick: () => pauseRun(state, r) }] : []),
       ...(isActiveJob(r) ? [{ label: t('tr.cancel'), onclick: () => cancelRun(state, r) }] : []),
-      ...(state.resumable(r) ? [{ label: t('tr.resume'), reason: t('tr.resume_from', { epoch: num(r.checkpoint_epoch) }), onclick: () => resumeRun(state, r) }] : []),
+      ...(state.resumable(r) ? [{ label: t('tr.resume'), reason: resumeText(r), onclick: () => resumeRun(state, r) }] : []),
       ...(r.config_error ? [] : [{ label: t('tr.reproduce'), onclick: () => again() }]),
       ...(r.status === 'done' && !r.config_error && r.mode === 'single' ? [{ label: tn('tr.replicas_repeat', REPLICAS.preset), onclick: () => again({ mode: 'replicas', replicas: REPLICAS.preset }) }] : []),
       ...(isActiveJob(r) ? [] : [{ separator: true }, { label: t('tr.delete'), onclick: () => removeRun(state, r) }]),

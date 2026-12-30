@@ -77,15 +77,19 @@ export const statusDot = (status, text) => el('span', { class: `act-status st-${
 
 /**
  * The status of a finished line as it is shown: a job that failed only because the ActiveLabel was closed is
- * `interrupted`, a neutral state, not a failure of the person or the model (#3574).
- * @param {{status: string, error_code?: string}} row An event or a queue line.
- * @returns {string} `interrupted` for such a job, else its own status.
+ * `interrupted`, a neutral state, not a failure of the person or the model (#3574); a training or pre-annotation
+ * that was paused (canceled with its work kept, #3435) is `paused`.
+ * @param {{status: string, error_code?: string, params?: {paused?: boolean}}} row An event or a queue line.
+ * @returns {string} `interrupted` or `paused` for such a job, else its own status.
  */
-export const shownStatus = (row) => (row.status === 'failed' && row.error_code === 'server_restarted' ? 'interrupted' : row.status);
+export const shownStatus = (row) => {
+  if (row.status === 'failed' && row.error_code === 'server_restarted') return 'interrupted';
+  return row.status === 'cancelled' && row.params && row.params.paused ? 'paused' : row.status;
+};
 
 /**
  * The word of a finished event's status.
- * @param {string} status `done`, `failed`, `cancelled` or `interrupted`.
+ * @param {string} status `done`, `failed`, `cancelled`, `interrupted` or `paused`.
  * @returns {string} The word.
  */
 export const statusWord = (status) => t(`activity.status_${status}`);

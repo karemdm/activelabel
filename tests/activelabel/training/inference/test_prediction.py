@@ -280,6 +280,34 @@ def test_a_stopped_run_continues_with_the_same_number_on_the_images_left(pre):
     assert again.status_code == 409 and again.json()["code"] == "preannotation_not_resumable"
 
 
+def test_a_paused_run_says_paused_and_continues_from_the_activity(pre):
+    """#3435: Pause from the Activity stops the run with its predictions; Resume goes on in the same run."""
+    client, state, runner, empty = pre
+    task_id = client.get("/api/projects/1/preannotations").json()["tasks"][0]["id"]
+    store = preannotate.PreannotationStore(state.store.dir(1))
+    n = store.create(
+        model=1, task=task_id, scope="unlabeled", threshold=0.5, device="slow", total=len(empty)
+    )["number"]
+    runner.enqueue_preannotation(1, n)
+    wait_for(lambda: store.get(n).get("done") == 1)
+    job_id = next(j.id for j in runner._jobs.list(1) if j.kind == "preannotate")
+    assert client.post(f"/api/jobs/{job_id}/pause").status_code == 200
+    run = store.get(n)
+    assert run["status"] == "cancelled" and run["paused"] is True and run["counts"]["empty"] == 1
+    job = wait_for(lambda: (j := _job_of(state, n))["status"] == "cancelled" and j)
+    assert job["params"]["paused"] is True
+    again = client.post(f"/api/projects/1/preannotations/{n}/pause")
+    assert again.status_code == 409 and again.json()["code"] == "preannotation_not_pausable"
+    store.update(n, device="auto")
+    assert client.post(f"/api/projects/1/preannotations/{n}/resume").status_code == 200
+    run = wait_for(lambda: (r := store.get(n))["status"] == "done" and r)
+    assert run["paused"] is False and run["done"] == len(empty)
+    assert not any(j["params"].get("paused") for j in state.job_records() if j["kind"] == "preannotate")
+    assert client.post("/api/jobs/nope/pause").json()["code"] == "activity_not_found"
+    other = runner._jobs.submit(1, "analyze", lambda progress: {})
+    assert client.post(f"/api/jobs/{other.id}/pause").json()["code"] == "job_not_pausable"
+
+
 def test_review_fixes(pre):
     """Regressions found in review: empty reviews, deleted images, project type, duplicates, counts."""
     client, state, runner, empty = pre

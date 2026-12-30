@@ -106,10 +106,10 @@ export async function showJobById(jobId, projects) {
 
 /**
  * The entries of the menu of a line: for a finished one the place that made it ("View in project") and its details and
- * log (#3329, so the menu never holds a single entry, #3534); for a job that runs or waits, its details and log, moving
- * and canceling it.
+ * log (#3329, so the menu never holds a single entry, #3534), with Resume first when it is paused (#3435); for a job that
+ * runs or waits, its details and log, moving it, pausing a running training or pre-annotation, and canceling it.
  * @param {object} item A line of the list.
- * @param {{move: (row: object, to: number) => void, cancel: (row: object) => void}} act What the entries do.
+ * @param {{move: (row: object, to: number) => void, cancel: (row: object) => void, pause: (row: object) => void, resume: (row: object) => void}} act What the entries do.
  * @param {object[]} rows The lines of the queue (to know the places).
  * @returns {{label?: string, onclick?: () => void, disabled?: boolean, separator?: boolean, menu?: boolean}[]} The entries.
  */
@@ -117,8 +117,10 @@ export function menuItems(item, act, rows) {
   const details = { label: t('activity.details_log'), onclick: () => showDetails(item), menu: true };   // always in the menu, never as a button of its own
   if (item.status !== 'running' && item.status !== 'queued') {
     const place = kindHref(item.kind, item);
-    return place ? [{ label: t('activity.open_result'), onclick: () => window.location.assign(place), menu: true }, details] : [details];
+    const resume = shownStatus(item) === 'paused' ? [{ label: t('tr.resume'), onclick: () => act.resume(item), menu: true }] : [];   // #3435
+    return [...resume, ...(place ? [{ label: t('activity.open_result'), onclick: () => window.location.assign(place), menu: true }] : []), details];
   }
+  const pause = item.status === 'running' && PAUSABLE.has(item.kind) ? [{ label: t('tr.pause'), onclick: () => act.pause(item) }] : [];   // #3435
   const up = stepPosition(item, -1, rows);
   const down = stepPosition(item, 1, rows);
   return [
@@ -129,8 +131,32 @@ export function menuItems(item, act, rows) {
       { label: t('activity.move_down'), disabled: !down, onclick: () => act.move(item, /** @type {number} */ (down)) },
       { separator: true },
     ] : []),
+    ...pause,
     { label: t('queue.cancel'), onclick: () => act.cancel(item) },
   ];
+}
+
+/** The kinds of work that can be paused and resumed from the Activity (#3435). */
+const PAUSABLE = new Set(['training', 'preannotate']);
+
+/**
+ * Pauses a running training or pre-annotation (#3435): it stops now and keeps its work.
+ * @param {{id: string}} row The job.
+ * @returns {Promise<void>} Resolves when the server answered (an error is shown as a toast).
+ */
+export async function pauseJob(row) {
+  try { await api('POST', `/jobs/${encodeURIComponent(row.id)}/pause`); } catch (err) { toastError(err); }
+}
+
+/**
+ * Resumes a paused training or pre-annotation from where it stopped (#3435).
+ * @param {{kind: string, project_id: number, result?: {number?: number}, params?: {number?: number}}} row The event.
+ * @returns {Promise<void>} Resolves when the server answered (an error is shown as a toast).
+ */
+export async function resumeJob(row) {
+  const number = row.kind === 'training' ? (row.result || {}).number : (row.params || {}).number;
+  const path = row.kind === 'training' ? 'runs' : 'preannotations';
+  try { await api('POST', `/projects/${row.project_id}/${path}/${number}/resume`); } catch (err) { toastError(err); }
 }
 
 /**

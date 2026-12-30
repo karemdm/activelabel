@@ -35,7 +35,7 @@ from activelabel.datasets.store import DatasetStore
 from activelabel.preannotate.run import PreannotationStore
 from activelabel.training.catalog.registry import get_model
 from activelabel.training.environment.licences import LicenceStore
-from activelabel.training.environment.processes import RunnerError
+from activelabel.training.environment.processes import RunConflict, RunnerError
 from activelabel.training.models.own_models import new_card
 from activelabel.training.models.store import ModelStore
 from activelabel.training.runs import runner as queue_runner
@@ -771,3 +771,55 @@ def test_delete_queued_run_leaves_the_queue(setup, tmp_path):
     wait_for(lambda: store.get(first)["status"] == "done")
     wait_for(lambda: not runner.has_active(1))
     assert runner._job_ids == {}
+
+
+def test_a_paused_run_resumes_after_its_last_epoch(resumable):
+    """#3435: Pause stops the process now; Resume goes on in the same run after the last finished epoch."""
+    client, state, runner = resumable
+    store = RunStore(state.store.dir(1))
+    n = new_run(state, hold=True)
+    queued = new_run(state)
+    runner.enqueue(1, n)
+    runner.enqueue(1, queued)
+    wait_for(lambda: store.get(n)["status"] == "running" and store.metrics(n))
+    refused = client.post(f"/api/projects/1/runs/{queued}/pause")
+    assert refused.status_code == 409 and refused.json()["code"] == "run_not_pausable"
+    answer = client.post(f"/api/projects/1/runs/{n}/pause")
+    assert answer.status_code == 200, answer.text
+    run = wait_for(finished(store, n))
+    assert run["status"] == CANCELLED and run["paused"] is True and run["checkpoint_epoch"] == 1
+    (job,) = [j for j in runner._jobs.list(1) if j.kind == "training" and j.params["number"] == n]
+    assert job.params["paused"] is True
+    wait_for(lambda: store.get(queued)["status"] == "done")
+    resumed = client.post(f"/api/projects/1/runs/{n}/resume")
+    assert resumed.status_code == 200, resumed.text
+    assert resumed.json()["paused"] is False and resumed.json()["resumes"][0]["from_epoch"] == 1
+    run = wait_for(finished(store, n))
+    assert run["status"] == "done" and [m["epoch"] for m in store.metrics(n)] == [1, 2, 3]
+    assert client.post("/api/projects/1/runs/99/pause").status_code == 404
+
+
+def test_a_run_paused_before_its_first_checkpoint_starts_again(setup, tmp_path):
+    """#3435: without a checkpoint, Resume of a paused run trains from the beginning in the same run."""
+    client, state, runner = setup
+    gate = tmp_path / "gate"
+    store = RunStore(state.store.dir(1))
+    n = new_run(state, gate=str(gate))
+    runner.enqueue(1, n)
+    wait_for(lambda: store.get(n)["status"] == "running" and store.metrics(n))
+    runner.pause(1, n)
+    assert wait_for(finished(store, n))["paused"] is True
+    gate.write_text("go")
+    resumed = client.post(f"/api/projects/1/runs/{n}/resume")
+    assert resumed.status_code == 200, resumed.text
+    run = wait_for(finished(store, n))
+    assert run["status"] == "done" and run["resume"] is False and run["paused"] is False
+
+
+def test_a_grid_run_cannot_be_paused(setup):
+    _, state, runner = setup
+    folds = composite(state, fold="all")
+    RunStore(state.store.dir(1)).update(folds, status="running")
+    with pytest.raises(RunConflict) as caught:
+        runner.pause(1, folds)
+    assert caught.value.code == "run_not_pausable"

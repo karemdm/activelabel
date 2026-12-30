@@ -72,7 +72,7 @@ def record_devices(monkeypatch):
 
 
 FAKE_RESUMABLE = """
-import json, sys
+import json, sys, time
 from pathlib import Path
 
 spec = json.loads(Path(sys.argv[1]).read_text())
@@ -88,6 +88,8 @@ for epoch in range(start, 4):
     if epoch == 2 and not spec.get("resume") and spec["params"].get("fake") == "crash":
         print(json.dumps({"event": "error", "message": "crashed"}), flush=True)
         sys.exit(1)
+    while epoch == 1 and not spec.get("resume") and spec["params"].get("hold"):  # paused here (#3435)
+        time.sleep(0.05)
 (out / "best.pt").write_text("w")
 results = {"best_epoch": 3, "val": {"accuracy": 0.3}, "test": None}
 print(json.dumps({"event": "done", "results": results}), flush=True)

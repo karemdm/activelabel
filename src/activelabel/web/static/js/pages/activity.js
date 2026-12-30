@@ -16,12 +16,12 @@ import { bulkLabel, cancelWaiting, waitingIds } from './activity_bulk.js';
 import { itemPicker } from '../shell/item_picker.js';
 import { jobName } from '../shell/activity_format.js';
 import { onLanguage } from '../shell/language.js';
-import { menuItems, moveJob, openLine, showJobById } from './activity_running.js';
+import { menuItems, moveJob, openLine, pauseJob, resumeJob, showJobById } from './activity_running.js';
 import { jobInAddress } from './activity_detail.js';
 import { endedTotal, followQueue, refreshQueue } from '../shell/queue_indicator.js';
 
 /** What the rows of the menu do; each one reads the queue again afterwards. */
-const act = { move: async (_row, _to) => {}, cancel: async (_row) => {} };
+const act = { move: async (_row, _to) => {}, cancel: async (_row) => {}, pause: async (_row) => {}, resume: async (_row) => {} };
 
 /**
  * The lines of the queue the filters keep.
@@ -244,6 +244,8 @@ export function initActivity() {
   drawChips(s);
   act.move = async (row, to) => { await moveJob(row, to); refreshQueue(); };
   act.cancel = async (row) => { await cancelJob(row, row.name); refreshQueue(); };
+  act.pause = async (row) => { await pauseJob(row); refreshQueue(); };
+  act.resume = async (row) => { await resumeJob(row); refreshQueue(); loadEvents(s, false); };
   if (jobId) api('GET', '/projects?brief=true').then((list) => showJobById(jobId, list), () => showJobById(jobId, []));   // the drawer names the project of the job
   onLanguage(root, () => { drawChips(s); s.list = null; drawList(s); });   // the names and the dates of the lines are built from the language
   loadEvents(s, false);
