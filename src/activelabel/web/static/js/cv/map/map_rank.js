@@ -6,6 +6,7 @@
  * row says nothing). The order is kept for each project. */
 import { api } from '../../shell/api.js';
 import { el, icon } from '../../shell/dom.js';
+import { fullName } from '../../shell/explained.js';
 import { num, t, tn } from '../../shell/i18n.js';
 import { readItem, writeItem } from '../../shell/storage.js';
 import { taskParam } from './map_task.js';
@@ -128,7 +129,7 @@ export function topCell(stat) {
   const share = `${num(percent)}%`;
   const mixed = stat.bits != null && stat.bits >= MIXED_FROM;
   return el('span', { class: `sim-row-top${mixed ? ' is-mixed' : ''}`, title: t('sim.top_of', { name: top.name, share }) },
-    el('span', { class: 'sim-row-top-name' }, top.name), el('span', { class: 'sim-row-top-pct' }, percent < 100 ? share : ''));
+    fullName(el('span', { class: 'sim-row-top-name' }, top.name), top.name, null), el('span', { class: 'sim-row-top-pct' }, percent < 100 ? share : ''));
 }
 
 /**
