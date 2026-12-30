@@ -23,6 +23,7 @@ from activelabel.curation.label_check import suspects
 from activelabel.curation.uniqueness import scores as uniqueness
 from activelabel.datasets.store import DatasetStore
 from activelabel.images import curation_record
+from activelabel.images import query as image_query
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Job, Progress
 from activelabel.jobs.scheduler import CPU
@@ -594,7 +595,7 @@ def curation_limit_counts(
 
 @router.get("/projects/{project_id}/curation/suggested")
 def suggested(
-    project_id: int, count: bool = False, task: int | None = None, state: AppState = STATE
+    project_id: int, count: bool = False, task: int | None = None, issue: str = "", state: AppState = STATE
 ) -> dict[str, Any]:
     """Images that are probably worth excluding (never excluded automatically).
 
@@ -602,6 +603,8 @@ def suggested(
         project_id: Id of the project.
         count: Only the numbers (the step shows how many; the ids are read when the person acts, #1743).
         task: Only the images of this task (#2422).
+        issue: Only the images of the check chosen in the step, as the grid filters them (``any``, a flag or
+            several separated by commas; empty for every image): the suggestions stay inside the tile (#4115).
         state: The shared state of the application.
 
     Returns:
@@ -609,7 +612,13 @@ def suggested(
         ``near_duplicate``, ``blurry``) so each kind can be chosen apart; with ``count``, ``{total, kinds}``
         with how many images in all (each once) and in each kind.
     """
-    kinds = curation_summary.suggest_exclusions(state.manifest(project_id), _scope(state, project_id, task))
+    manifest = state.manifest(project_id)
+    members = _scope(state, project_id, task)
+    if issue:
+        reviewed = curation_record.load_reviewed(manifest.project_dir)
+        shown = {r.id for r in image_query.flagged(manifest.active(), ACTIVE, issue, "", reviewed)}
+        members = shown if members is None else shown & set(members)
+    kinds = curation_summary.suggest_exclusions(manifest, members)
     if count:
         total = len({i for ids in kinds.values() for i in ids})
         return {"total": total, "kinds": {kind: len(ids) for kind, ids in kinds.items()}}

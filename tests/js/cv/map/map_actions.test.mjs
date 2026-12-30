@@ -49,6 +49,14 @@ test('the menu is headed by the size of the scope, has a separator and opens wit
   wrap.remove();
 });
 
+test('#4115: images ticked on the grid head the menu with their own title, not the name of a map scope', () => {
+  const wrap = scopeActions(ENV)({ scope: 'all', n: 3, name: 'map selection', label: 'Actions', ids: ['a', 'b', 'c'], head: () => 'On the 3 selected images' });
+  document.body.appendChild(wrap);
+  wrap.querySelector('button').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+  assert.equal(wrap.querySelector('[role="menu"] .menu-head').textContent, 'On the 3 selected images');
+  wrap.remove();
+});
+
 test('every item of an empty scope says why it cannot run', () => {
   const items = actionItems(ENV, { scope: 'group:g1', n: 0, name: 'Night', label: 'Group actions' }).filter((i) => !i.separator);
   assert.ok(items.every((i) => i.disabled && i.reason === 'No image in this scope.'));
