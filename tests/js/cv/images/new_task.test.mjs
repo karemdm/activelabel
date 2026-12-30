@@ -45,6 +45,23 @@ test('the dialog opens empty, with the name hint the page gives, and Create is o
   } finally { clean(); }
 });
 
+test('#3957: Cancel closes like the X: with a name typed it asks before closing, and with nothing typed it just closes', async () => {
+  const { dialog } = makeDialog();
+  try {
+    dialog.open();
+    const form = document.querySelector('dialog.new-task-dialog');
+    document.getElementById('new-task-close').click();
+    assert.equal(form.open, false, 'nothing typed: Cancel closes at once');
+    dialog.open();
+    const name = /** @type {HTMLInputElement} */ (document.getElementById('task-name'));
+    name.value = 'x';
+    name.dispatchEvent(new window.Event('input', { bubbles: true }));
+    document.getElementById('new-task-close').click();
+    assert.equal(form.open, true, 'a name typed: Cancel asks first, as the X does');
+    assert.equal(document.querySelectorAll('dialog[open]').length, 2, 'the question is open over the form');
+  } finally { clean(); }
+});
+
 test('#3699: on the Video tab "Add images" reads "Add video" and the name hint is the one the video gives the task', () => {
   const { dialog } = makeDialog();
   try {
