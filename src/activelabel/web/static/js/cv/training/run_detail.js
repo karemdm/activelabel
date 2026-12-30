@@ -473,7 +473,8 @@ function render(d) {
       d.badge(r),
       actionsBlock(d, r),   // the actions of the run sit in its header, not under its labels (#2273)
       el('button', { type: 'button', class: 'icon-btn', 'data-act': 'close', 'aria-label': t('common.close'), onclick: () => d.dlg.close() }, icon('close', 18))),
-    d.labels.node, progressBlock(d, r), d.alertsBlock(r), trainingsBlock(d, r), replicasTable((r.results || {}).replicas), viewingNote(d, r), own ? chartsBlock(d, view) : null, own ? resultsBlock(d, view) : null, setupBlock(view), configBlock(d, r)));
+    d.labels.node, progressBlock(d, r), d.alertsBlock(r), trainingsBlock(d, r), replicasTable((r.results || {}).replicas), viewingNote(d, r), own ? chartsBlock(d, view) : null, own ? resultsBlock(d, view) : null, setupBlock(view), configBlock(d, r),
+    el('div', { class: 'form-actions' }, el('button', { type: 'button', class: 'btn', 'data-act': 'close-text', onclick: () => d.dlg.close() }, t('common.close')))));
   d.body.scrollTop = top;
   const text = phaseText(r);
   if (text !== d.lastLive) { d.lastLive = text; d.live.textContent = text; }

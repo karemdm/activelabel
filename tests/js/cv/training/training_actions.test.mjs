@@ -23,7 +23,7 @@ const state = { projectId: 5, ctx: { weightless: new Set() }, modelOf: () => und
 test('repeatButton: the button of a run opens the new-run dialog filled with it', () => {
   const button = repeatButton(state, { number: 3 });
   assert.equal(button.dataset.act, 'again');
-  assert.equal(button.textContent, 'Repeat');
+  assert.equal(button.textContent, 'Repeat run');
 });
 
 test('resumeButton: only a failed or cancelled single run with a checkpoint offers to go on, and its epoch is the hint', () => {
