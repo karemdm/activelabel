@@ -147,10 +147,20 @@ def test_the_range_is_checked_on_the_value_sent_like_the_form_does() -> None:
     )  # still rounded when kept
 
 
-def test_an_open_vocabulary_public_model_starts_from_its_calibrated_confidence() -> None:
-    def card(public: str) -> dict:
-        return {"source": "public", "public": public}
+def _public_card(public: str) -> dict:
+    """Build the card of a public model.
 
+    Args:
+        public: Key of the public model.
+
+    Returns:
+        The model card.
+    """
+    return {"source": "public", "public": public}
+
+
+def test_an_open_vocabulary_public_model_starts_from_its_calibrated_confidence() -> None:
+    card = _public_card
     assert po.suggested_confidence(card("owlvit_base_patch32")) == 0.1
     assert po.suggested_confidence(card("owlv2_base_patch16_ensemble")) == 0.25
     assert po.suggested_confidence(card("grounding_dino_tiny")) == 0.3
