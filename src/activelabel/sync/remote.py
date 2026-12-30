@@ -310,13 +310,26 @@ class RemoteProject(Protocol):
         """
         ...
 
-    def ensure_classes(self, settings: ToolSettings, remote_id: str, classes: list[str]) -> None:
+    def ensure_classes(self, settings: ToolSettings, remote_id: str, classes: list[str]) -> dict[str, str]:
         """Make sure the remote project knows these classes (adds the missing ones).
 
         Args:
             settings: Connection settings of the tool (server address and credentials).
             remote_id: Id of the remote project.
             classes: Names of the classes the remote project must know.
+
+        Returns:
+            ``{name: class id}`` of the classes added now (empty when none was missing).
+        """
+        ...
+
+    def drop_classes(self, settings: ToolSettings, remote_id: str, created: dict[str, str]) -> None:
+        """Remove classes :meth:`ensure_classes` just added, when nothing was sent with them (#3937).
+
+        Args:
+            settings: Connection settings of the tool (server address and credentials).
+            remote_id: Id of the remote project.
+            created: ``{name: class id}`` as :meth:`ensure_classes` returned it.
         """
         ...
 

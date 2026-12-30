@@ -44,3 +44,14 @@ def test_ensure_does_not_create_a_class_that_differs_only_in_case(cvat: FakeCvat
     pid, _ = seeded(cvat)
     CvatRemote().ensure_classes(SETTINGS, str(pid), ["Cat", "DOG"])
     assert not [c for c in cvat.calls if c[0] == "PATCH"]
+
+
+def test_the_labels_ensure_classes_adds_are_returned_and_can_be_removed_again(cvat: FakeCvat) -> None:
+    """#3937: an apply that fails before anything is sent leaves the CVAT project as it was."""
+    pid, _ = seeded(cvat)
+    before = [x["name"] for x in cvat.labels if x["project_id"] == pid]
+    created = CvatRemote().ensure_classes(SETTINGS, str(pid), ["cat", "bird"])
+    assert list(created) == ["bird"] and created["bird"] == str(cvat.label_id(pid, "bird"))
+    CvatRemote().drop_classes(SETTINGS, str(pid), created)
+    assert [x["name"] for x in cvat.labels if x["project_id"] == pid] == before
+    assert ("DELETE", f"/api/labels/{created['bird']}") in [c[:2] for c in cvat.calls]

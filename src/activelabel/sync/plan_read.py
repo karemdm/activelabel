@@ -158,6 +158,7 @@ class Seen:
     read: set[str] | None  # the remote tasks read (None: all of them)
     items: list[RemoteItem]
     kept_remote: set[str]  # tasks deleted here that the person chose to keep in the tool
+    classes_new: list[str]  # classes of the project the remote project has no label for (#3937)
 
     @property
     def link_items(self) -> dict[str, dict[str, Any]]:
@@ -243,11 +244,8 @@ def read_remote(
     tmap: dict[str, Any] = (link or {}).get("tasks", {})
     info = _find_remote(remote, settings, project, link, req.remote_id, req.create)
     rtasks = remote.tasks(settings, info.id) if info else []
-    renames = (
-        renamed_classes(project, link.get("classes"), remote.classes(settings, info.id))
-        if link and info
-        else []
-    )
+    have = remote.classes(settings, info.id) if info else {}
+    renames = renamed_classes(project, link.get("classes"), have) if link and info else []
     rtask_ids = {rt.id for rt in rtasks}
     mapping = _task_mapping(local_tasks, tmap, link_items)
     read = _tasks_to_read(req, scoped_tasks, scope_ids, mapping, link_items, rtask_ids)
@@ -257,7 +255,26 @@ def read_remote(
     # tasks deleted here that the person chose to keep in the tool: left alone, not offered again (#684)
     kept_remote = {str((m or {}).get("remote_task")) for m in tmap.values() if (m or {}).get("kept_remote")}
     items = [it for it in items if key_task(it.key) not in kept_remote]
-    return Seen(link, info, rtasks, renames, mapping, read, items, kept_remote)
+    new_classes = missing_classes(project, have, renames) if info else []
+    return Seen(link, info, rtasks, renames, mapping, read, items, kept_remote, new_classes)
+
+
+def missing_classes(project: Project, have: dict[str, str], renames: list[dict[str, str]]) -> list[str]:
+    """The classes of the project the remote project has no label for (compared ignoring case).
+
+    Sending anything to the tool creates them there first (``ensure_classes``), so the review lists them.
+    A class renamed in the tool is renamed here first, so it is not among them.
+
+    Args:
+        project: The project (its classes).
+        have: ``{class id: name}`` of the remote project.
+        renames: The classes renamed in the tool (``[{from, to}]``).
+
+    Returns:
+        The missing classes, in the order of the project.
+    """
+    names = {n.casefold() for n in have.values()} | {r["from"].casefold() for r in renames}
+    return [c for c in project.classes if c.casefold() not in names]
 
 
 def scoped_known_tasks(

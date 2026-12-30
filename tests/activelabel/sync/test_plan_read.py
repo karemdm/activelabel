@@ -1,7 +1,7 @@
 """What a plan reads before comparing: the scope, the remote tasks to read and the task mapping."""
 
 import pytest
-from engine_cases import env, plan  # noqa: F401  (pytest fixtures)
+from engine_cases import CAT2, env, plan, set_local  # noqa: F401  (pytest fixtures)
 
 from activelabel.annotations import links
 from activelabel.labels.tasks import Task
@@ -64,3 +64,17 @@ def test_a_link_made_on_another_port_of_the_same_server_still_compares(env):
     link = links.get_link(env.dir, "cvat")
     links.save_link(env.dir, "cvat", {**link, "url": f"http://remote:8080/projects/{env.rid}"})
     assert plan(env)["unchanged"] == 3
+
+
+def test_the_classes_missing_in_the_tool_ignore_case_and_classes_renamed_there():
+    project = Project(3, "Pets", "", Task.DETECTION, classes=["cat", "dog", "bird", "fish"])
+    have = {"1": "Cat", "2": "kitten"}
+    renames = [{"from": "bird", "to": "kitten"}]
+    assert plan_read.missing_classes(project, have, renames) == ["dog", "fish"]
+
+
+def test_a_plan_lists_the_classes_it_creates_in_the_tool_only_when_it_sends_something(env):
+    """#3937: the remote project of ``env`` has only ``cat``; ``dog`` is created there by a push."""
+    assert plan(env)["classes_new"] == []
+    set_local(env, 0, CAT2)
+    assert plan(env)["classes_new"] == ["dog"]

@@ -11,9 +11,7 @@ from activelabel.sync import diff as diffing
 from activelabel.sync.apply_steps import (
     Run,
     action_counts,
-    add_and_push,
     check_plan_holds,
-    create_tasks,
     final_actions,
     follow_class_renames,
     ids_of,
@@ -23,12 +21,12 @@ from activelabel.sync.apply_steps import (
     pulled_labels,
     remove_and_restore,
     saved_plan,
+    send,
     update_here,
     write_link,
 )
 from activelabel.sync.compare import their_labels
 from activelabel.sync.constants import (
-    ADD,
     GONE,
     PULL,
     PUSH,
@@ -118,10 +116,7 @@ def apply_plan(
     rid = info.id if to_create else rid
     kept, items, tmap = kept_link(run, rid)
     push_ids = ids_of(final_action, PUSH, RESTORE_REMOTE)
-    if push_ids or ids_of(final_action, ADD) or plan.get("tasks_create"):
-        remote.ensure_classes(settings, rid, [*run.project.classes, *found.get("unknown_classes", [])])
-    sent = create_tasks(run, rid, items, tmap, progress)
-    sent.new_keys = add_and_push(run, rid, push_ids, sent)
+    sent = send(run, rid, items, tmap, push_ids, found.get("unknown_classes", []), progress)
     deleted_tasks = remove_and_restore(run, dropping, tmap)
 
     renamed_tasks, renamed_project, recorded_name, names_open = _apply_names(

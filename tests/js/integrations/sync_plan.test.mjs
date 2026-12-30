@@ -176,3 +176,13 @@ test('the project rename is its own checkbox: unchecked, Apply sends rename_proj
   const pulled = planCard(makeHost().host, job({ pull: 1, project_rename: { old: 'QA', new: 'Team', direction: 'pull' } }));
   assert.match(pulled.querySelector('#sync-rename-project').parentElement.textContent, /Rename the project here/);
 });
+
+test('the review lists the classes the apply creates in the tool (#3937)', () => {
+  setMessages({ ...MSG, 'sync.row_classes_new': 'Classes to create in {tool}' }, 'en');
+  const { host } = makeHost();
+  const card = planCard(host, job({ push: 1, classes_new: ['dog', 'bird'] }));
+  const row = [...card.querySelectorAll('.dir-line')].find((n) => n.textContent.startsWith('Classes to create in CVAT'));
+  assert.ok(row, 'a line of its own in the side sent to the tool');
+  assert.deepEqual([...row.querySelectorAll('li')].map((n) => n.textContent), ['dog', 'bird']);
+  assert.equal(planCard(makeHost().host, job({ push: 1 })).textContent.includes('Classes to create'), false);
+});

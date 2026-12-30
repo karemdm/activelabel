@@ -1258,6 +1258,7 @@
   "sync.row_tasks_delete": "Tasks apagadas aqui",
   "sync.row_tasks_rename": "Nomes de tasks",
   "sync.row_classes_rename": "Classes renomeadas",
+  "sync.row_classes_new": "Classes a criar no {tool}",
   "sync.row_not_converted": "Formas que só o {tool} guarda como estão",
   "sync.not_converted_item": "{kind}: {n}",
   "sync.kind_geometry": "As classes são as mesmas dos dois lados: muda a posição ou a forma de algum objeto.",
