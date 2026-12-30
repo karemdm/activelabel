@@ -4,6 +4,7 @@ import argparse
 import io
 import json
 import zipfile
+from functools import partial
 
 import pytest
 from api_client import create_project, make_client, upload
@@ -259,26 +260,43 @@ def test_preannotate_reads_its_own_run_and_not_the_list_of_runs(monkeypatch, cap
     ] * 2
 
 
+def _next_read(reads, request: FakeRequest) -> Reply:
+    """Answer ``request`` with the next item of ``reads``: raise it when it is an error, else reply with it.
+
+    Args:
+        reads: Iterator of replies (dicts) and errors.
+        request: The request being answered.
+
+    Returns:
+        A 200 reply carrying the next item.
+    """
+    item = next(reads)
+    if isinstance(item, Exception):
+        raise item
+    return answer(200, item)
+
+
 def test_a_short_drop_of_the_network_while_waiting_does_not_end_the_command(monkeypatch):
     reads = iter([OSError("down"), OSError("down"), {"status": "done", "done": 2, "total": 2}])
-
-    def read(request: FakeRequest) -> Reply:
-        item = next(reads)
-        if isinstance(item, Exception):
-            raise item
-        return answer(200, item)
-
-    client = BatchClient(FakeTransport(read))
+    client = BatchClient(FakeTransport(partial(_next_read, reads)))
     assert client.wait("/jobs/x", poll=0)["status"] == "done"
+
+
+def _down(request: FakeRequest) -> Reply:
+    """A server that is gone: every request fails with a network error.
+
+    Args:
+        request: The request being answered.
+
+    Raises:
+        OSError: Always.
+    """
+    raise OSError("down")
 
 
 def test_a_server_lost_for_good_while_waiting_says_the_work_goes_on(monkeypatch, capsys):
     monkeypatch.setenv("ACTIVELABEL_LANG", "pt")
-
-    def down(request: FakeRequest) -> Reply:
-        raise OSError("down")
-
-    client = BatchClient(FakeTransport(down))
+    client = BatchClient(FakeTransport(_down))
     monkeypatch.setattr(batch_client, "POLL_SECONDS", 0)
     monkeypatch.setattr(BatchClient, "connect", classmethod(lambda cls, url, token=None: client))
     monkeypatch.setattr(BatchClient, "project_id", lambda self, reference: 4)
