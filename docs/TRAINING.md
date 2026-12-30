@@ -686,8 +686,8 @@ only goes to the server log.
 **Cancel** kills the worker process: the run gets the status `cancelled` and keeps its partial curves
 (`metrics.jsonl`) and its log, but not usable results (a grid or all-folds run: the partial ranking of the
 children that finished, above), and it cannot be saved as a model (only a finished run can). Deleting a run that is running answers **409** ("cancel it before deleting"). A run
-that was running when ActiveLabel stopped ends as failed (`interrupted`) and can be resumed from its
-last checkpoint; queued runs, pre-annotations and exports go back in line in their old order.
+that was running when ActiveLabel stopped, closed normally (Ctrl+C) or not, ends as failed (`interrupted`) and
+can be resumed from its last checkpoint; queued runs, pre-annotations and exports go back in line in their old order.
 With resuming after a restart on (Settings), it goes on by itself at the next start; a grid, all-folds or
 replica run keeps the trainings that finished, the one that was cut goes on from its checkpoint and the others
 follow. It goes on by itself again only if it moved on since the last time.

@@ -296,6 +296,7 @@ class JobManager:
         self._lock = threading.Lock()
         self._admission = KeyLockRegistry()
         self._keep = keep
+        self._closing = False  # set by shutdown: a job it stops is kept in queue.json, not in the history
 
     def admission(self, project_id: int) -> threading.RLock:
         """The admission lock of a project: held while checking that it is idle and acting on it.
@@ -432,8 +433,24 @@ class JobManager:
         try:
             self._execute(job, cancel, function)
         finally:
-            self._record(job)
+            if not self._stopped_by_closing(job):
+                self._record(job)
             self.scheduler.finished(job)
+
+    def _stopped_by_closing(self, job: Job) -> bool:
+        """Whether the app stopped a job by closing, with the job kept in ``queue.json`` (#3829).
+
+        Such a job is not ended: the next start goes on with it or lists it as interrupted
+        (:meth:`~activelabel.training.runs.recovery.Recovery.recover`), so the history does not list it as
+        canceled.
+
+        Args:
+            job: the job that ended.
+
+        Returns:
+            True when it was canceled by :meth:`shutdown` and the queue is saved to a file.
+        """
+        return self._closing and job.status == CANCELLED and self.scheduler.path is not None
 
     def _record(self, job: Job) -> None:
         """Keep a job that ended in the history (when the manager has one).
@@ -582,7 +599,8 @@ class JobManager:
             self._cancel.pop(job.id, None)
 
     def shutdown(self) -> None:
-        """Close the queue (what waits stays in ``queue.json`` for the restart); cancel what runs."""
+        """Close the queue (what waits or runs stays in ``queue.json`` for the restart); cancel what runs."""
+        self._closing = True
         self.scheduler.close()
         with self._lock:
             events = list(self._cancel.values())

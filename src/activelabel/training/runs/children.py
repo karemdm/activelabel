@@ -202,6 +202,9 @@ class ChildRuns(WorkerTraining):
     def _cancel_rest(self, store: RunStore, number: int, index: int, metric: str, n_folds: int) -> None:
         """Mark the children from ``index`` on as canceled and rank those that finished.
 
+        When the app is stopping nothing changes: the children stay as they are, as after a crash, so the
+        next start goes on with the run (#3829).
+
         Args:
             store: runs of the project.
             number: number of the run.
@@ -209,6 +212,8 @@ class ChildRuns(WorkerTraining):
             metric: selection metric.
             n_folds: folds per combination.
         """
+        if self._closing:
+            return
         for j in range(index, len(store.get(number).get("children") or [])):
             store.update_child(number, j, status=CANCELLED, finished=now())
         self._finish_partial(store, number, metric, n_folds)
