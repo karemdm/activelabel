@@ -7,14 +7,14 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { clearSelection, drawSelection, rareActions, refreshDataSteps, toggleSelection } = await import('../../../../src/activelabel/web/static/js/cv/images/gallery_selection.js');
+const { clearSelection, drawSelection, rareActions, refreshDataSteps } = await import('../../../../src/activelabel/web/static/js/cv/images/gallery_selection.js');
 
 /** A step whose grid has `ids` selected out of `total` images. */
 function makeStep(ids, total) {
   const step = {
     selBar: document.createElement('div'), selCount: document.createElement('span'),
     selLead: document.createElement('div'), selActions: document.createElement('div'),
-    selToggle: document.createElement('button'),
+    selToggle: document.createElement('span'),
     gridTitle: document.createElement('h2'), galleryTotal: total,
     bulk: { node: document.createElement('div'), update: () => {} },
     canEditInApp: () => true, canAnnotate: () => true, projectId: 3, editImages: () => {},
@@ -44,26 +44,24 @@ test('#3569: a selection shows the count, the primary action and the others behi
   more.click();
 });
 
-test('#3569: the toggle at the top reads Select all (N) with nothing selected and Clear selection (n) with a selection', () => {
+test('#3569, #3754: the toggle at the top is the shared button: Select all (N), Clear selection (n), disabled with no image', () => {
   setMessages({ 'cur.select_all_n': 'Select all ({n})', 'gal.clear_n': 'Clear selection ({n})' }, 'en');
   const step = makeStep([], 10);
   drawSelection(step);
-  assert.equal(step.selToggle.hidden, false);
-  assert.equal(step.selToggle.textContent, 'Select all (10)');
-  assert.equal(step.selToggle.getAttribute('aria-pressed'), 'false');
+  const all = step.selToggle.querySelector('button');
+  assert.equal(all.textContent, 'Select all (10)');
+  assert.equal(all.dataset.act, 'all');
+  assert.equal(all.disabled, false);
   step.grid.selected = new Set(['a', 'b']);
   drawSelection(step);
-  assert.equal(step.selToggle.textContent, 'Clear selection (2)');
-  assert.equal(step.selToggle.getAttribute('aria-pressed'), 'true');
+  assert.equal(step.selToggle.querySelectorAll('button').length, 1);
+  assert.equal(step.selToggle.querySelector('button').textContent, 'Clear selection (2)');
+  assert.equal(step.selToggle.querySelector('button').dataset.act, 'clear');
+  step.selToggle.querySelector('button').click();
+  assert.equal(step.grid.selected.size, 0);
   const empty = makeStep([], 0);
   drawSelection(empty);
-  assert.equal(empty.selToggle.hidden, true, 'an empty gallery has nothing to select');
-});
-
-test('#3569: the toggle clears a selection', async () => {
-  const step = makeStep(['a'], 3);
-  await toggleSelection(step);
-  assert.equal(step.grid.selected.size, 0);
+  assert.equal(empty.selToggle.querySelector('button').disabled, true, 'an empty gallery has nothing to select');
 });
 
 test('#3569, #1635: with one action besides the primary one it is a button, never a menu of one item', () => {

@@ -7,7 +7,8 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { lineText, scopeLabel, selectAll, selectSuggested, selectToggle, selectionLine, suggestedIds } = await import('../../../../src/activelabel/web/static/js/cv/explore/selection_line.js');
+const { selectAll } = await import('../../../../src/activelabel/web/static/js/shell/select_toggle.js');
+const { lineText, scopeLabel, selectSuggested, selectionLine, suggestedIds } = await import('../../../../src/activelabel/web/static/js/cv/explore/selection_line.js');
 
 setMessages({
   'scope.cluster': 'Cluster {n}', 'scope.none': 'No group', 'scope.group_unknown': 'Group',
@@ -94,25 +95,4 @@ test('#2013: the line is drawn again in the new language, with the name of the s
   document.dispatchEvent(new window.CustomEvent('al-language', { detail: { language: 'pt' } }));
   assert.equal(line.node.textContent, 'Escopo: todas as imagens. Nada selecionado.');
   line.node.remove();
-});
-
-test('#3569: one button selects every image of the filter and, with a selection, clears it', async () => {
-  setMessages({ 'cur.select_all_n': 'Select all ({n})', 'gal.clear_n': 'Clear selection ({n})' }, 'en');
-  const froms = [];
-  const grid = { selected: new Set(), allIds: async () => ['a', 'b', 'c'], setSelected: (ids) => { grid.selected = new Set(ids); } };
-  const line = { from: (source) => froms.push(source) };
-  const all = selectToggle(grid, line, 3);
-  assert.equal(all.dataset.act, 'all');
-  assert.equal(all.textContent, 'Select all (3)');
-  all.click();
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.deepEqual([...grid.selected], ['a', 'b', 'c']);
-  assert.deepEqual(froms, ['all']);
-  const clear = selectToggle(grid, line, 3);
-  assert.equal(clear.dataset.act, 'clear');
-  assert.equal(clear.textContent, 'Clear selection (3)');
-  assert.equal(clear.getAttribute('aria-pressed'), 'true');
-  clear.click();
-  assert.equal(grid.selected.size, 0);
-  assert.equal(selectToggle(grid, line, 0).disabled, true, 'an empty filter has nothing to select');
 });

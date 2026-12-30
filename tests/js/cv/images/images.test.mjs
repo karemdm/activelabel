@@ -577,18 +577,18 @@ test('#853: selecting images shows the bar; Select all asks for the ids of the f
     tick(panel.node.querySelectorAll('.thumb-check input')[0]);
     assert.equal(bar.hidden, false);
     assert.equal(bar.querySelector('.sel-count').textContent, '1 selected');
-    const toggle = panel.node.querySelector('.gf-tools #gallery-select-toggle');
-    assert.equal(toggle.textContent, 'Clear selection (1)', 'the toggle sits at the top, in the controls row (#3569)');
-    toggle.click();
+    const toggle = () => panel.node.querySelector('.gf-tools #gallery-select-toggle button');
+    assert.equal(toggle().textContent, 'Clear selection (1)', 'the toggle sits at the top, in the controls row (#3569)');
+    toggle().click();
     await settle();
     assert.equal(bar.hidden, true);
-    assert.equal(toggle.textContent, 'Select all (3)');
-    toggle.click();
+    assert.equal(toggle().textContent, 'Select all (3)');
+    toggle().click();
     await settle();
     assert.ok(seen.some(([, url]) => url.includes('ids_only=true')));
     assert.equal(bar.querySelector('.sel-count').textContent, '3 selected');
     assert.ok(bar.compareDocumentPosition(panel.node.querySelector('.thumb-grid')) & window.Node.DOCUMENT_POSITION_FOLLOWING, 'the bar comes before the grid');
-    toggle.click();
+    toggle().click();
     await settle();
     assert.equal(bar.hidden, true);
   } finally { done(); }

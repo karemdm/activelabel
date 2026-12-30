@@ -6,8 +6,8 @@ import { MAX_IDS, annotatorPath } from '../annotator/annotator_queue.js';
 import { excludeIds } from './bulk_exclude.js';
 import { menuButton, once } from '../../shell/dialogs.js';
 import { el, fill } from '../../shell/dom.js';
-import { num, t, tn } from '../../shell/i18n.js';
-import { toastError } from '../../shell/toast.js';
+import { selectToggle } from '../../shell/select_toggle.js';
+import { t, tn } from '../../shell/i18n.js';
 
 /** @typedef {import('./images.js').ImagesStep} ImagesStep */
 
@@ -15,7 +15,7 @@ import { toastError } from '../../shell/toast.js';
  *  @param {ImagesStep} step */
 export function drawSelection(step) {
   const n = step.grid.selected.size;
-  drawToggle(step, n);
+  fill(step.selToggle, selectToggle(step.grid, null, step.galleryTotal));
   step.selBar.hidden = !n;
   step.selCount.textContent = n ? tn('cur.selected', n) : '';
   if (!n) { fill(step.selActions); fill(step.selLead); return; }
@@ -31,23 +31,6 @@ export function drawSelection(step) {
       rare.length === 1 ? el('button', { type: 'button', class: 'btn small', id: rare[0].id, onclick: once(rare[0].onclick) }, rare[0].label) : null,
       primary,
       rare.length > 1 ? moreMenu(rare) : null));
-}
-/** The one button of the top of the gallery: "Select all (N)", N the images of the filter on every page, while
- *  nothing is selected, else "Clear selection (n)"; hidden while the filter keeps no image.
- *  @param {ImagesStep} step
- *  @param {number} n The images selected. */
-function drawToggle(step, n) {
-  const button = step.selToggle;
-  button.hidden = !n && !step.galleryTotal;
-  button.textContent = n ? t('gal.clear_n', { n: num(n) }) : t('cur.select_all_n', { n: num(step.galleryTotal) });
-  button.setAttribute('aria-pressed', String(n > 0));
-}
-/** What the button of the top does: clears the selection, or selects every image of the filter.
- *  @param {ImagesStep} step
- *  @returns {Promise<void>} Once done. */
-export async function toggleSelection(step) {
-  if (step.grid.selected.size) { step.grid.setSelected([]); return; }
-  await selectAllImages(step);
 }
 /** The actions of the selection that are not the primary one: edit the images in the FiftyOne App (when opening them
  *  in the annotator is the primary one) and exclude them.
@@ -82,14 +65,6 @@ function annotateAction(step, n) {
     return el('button', { type: 'button', class: 'btn small primary', id: 'gallery-annotate', disabled: true, title: t('cur.annotate_max', { max: MAX_IDS }) }, t('lightbox.annotate'));
   }
   return el('a', { class: 'btn small primary', id: 'gallery-annotate', href: annotatorPath(step.projectId, { ids: [...step.grid.selected] }, false, 'images/gallery', window.location.search) }, t('lightbox.annotate'));
-}
-/** Selects every image of the gallery filter, on every page (one request for the ids, #855).
- *  @param {ImagesStep} step */
-async function selectAllImages(step) {
-  try {
-    const ids = await step.grid.allIds();
-    if (ids) step.grid.setSelected(ids);
-  } catch (err) { toastError(err); }
 }
 /** Excludes the images selected (the Excluded tab of Curation can restore them).
  *  @param {ImagesStep} step */
