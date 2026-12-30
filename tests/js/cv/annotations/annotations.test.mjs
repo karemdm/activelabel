@@ -337,8 +337,8 @@ function summaryPage(selected) {
   };
 }
 
-test('#336: pre-annotations waiting for review are the summary\'s one primary action, and the tile opens them too', async () => {
-  setMessages({ 'ann.review_n_other': 'Review {n} pre-annotated images', 'ann.tile_review_open': 'To review: {n}. Opens the Pre-annotate tab', 'next.go': 'Go to {step}', 'step.datasets': 'Datasets' }, 'en');
+test('#336 #3958: pre-annotations waiting for review are the summary\'s one control, the tile and the Labels panel only count them', async () => {
+  setMessages({ 'ann.review_n_other': 'Review {n} pre-annotated images', 'next.go': 'Go to {step}', 'step.datasets': 'Datasets' }, 'en');
   const selected = [];
   const real = globalThis.fetch;
   let waiting = 23;
@@ -357,10 +357,11 @@ test('#336: pre-annotations waiting for review are the summary\'s one primary ac
     assert.equal(primary.length, 1);
     assert.equal(primary[0].textContent, 'Review 23 pre-annotated images');
     primary[0].click();
-    const tile = panel.node.querySelector('.stat-tile.is-link .stat-link');
-    assert.equal(tile.getAttribute('aria-label'), 'To review: 23. Opens the Pre-annotate tab');
-    tile.click();
-    assert.deepEqual(selected.filter((x) => x === 'preannotate').length, 2);
+    assert.deepEqual(selected.filter((x) => x === 'preannotate').length, 1);
+    assert.equal(panel.node.querySelector('.stat-tile.is-attention button'), null, 'the tile is a number, not a second way');
+    assert.equal(panel.node.querySelector('#ann-sum-labels button'), null, 'the Labels panel is numbers only');
+    const opens = [...panel.node.querySelectorAll('button')].filter((b) => /Review/.test(b.textContent));
+    assert.equal(opens.length, 1, 'one control opens the review');
     assert.equal(panel.node.querySelector('[data-act="next-step"]'), null, 'the review comes first');
     waiting = 0;   // nothing to review: the way on to Datasets, outlined
     panel.refresh();

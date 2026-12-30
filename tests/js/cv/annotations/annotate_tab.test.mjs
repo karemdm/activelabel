@@ -222,6 +222,22 @@ test('#2296: "Continue" leads to the task or job opened last, else to the next w
   localStorage.clear();
 });
 
+test('#3958: the row that "Continue" opens points to that button instead of a second link to the same place', async () => {
+  localStorage.clear();
+  const node = await mount({ task: 'detection', counts: {} });
+  await unfold(node, 1);
+  const href = node.querySelector('#annotate-continue').getAttribute('href');
+  const same = [...node.querySelectorAll('a')].filter((a) => a.getAttribute('href') === href);
+  assert.equal(same.length, 1, 'one control per place');
+  const note = node.querySelector('.annot-job[data-job="1"] .annotate-above');
+  assert.equal(note.textContent, 'Use the button above');
+  assert.equal(note.tagName, 'SPAN');
+  assert.equal(node.querySelector('[aria-hidden="true"].annotate-here'), null, 'nothing hidden from a screen reader');
+  assert.ok(node.querySelector('.annot-job[data-job="2"] a.annotate-here'), 'the other job keeps its link');
+  assert.ok(node.querySelector('tr[data-key="1"] a.annotate-here'), 'the whole task is another queue');
+  localStorage.clear();
+});
+
 test('#2296: the language switch writes "Continue" again and keeps the unfolded jobs', async () => {
   localStorage.clear();
   const english = JSON.parse(fs.readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));

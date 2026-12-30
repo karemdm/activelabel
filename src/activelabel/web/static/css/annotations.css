@@ -154,7 +154,8 @@ table.dt.al-table td.dt-menu { width: auto; padding: 0 12px; text-align: right; 
 .al-table tr:hover td.dt-menu { background: var(--bg-hover); }
 @media (max-width: 1279px) { .al-table th:nth-child(3), .al-table td:nth-child(3) { display: none; } }   /* the strategy text (the long one) gives way before the actions of the round do */
 .al-table td:nth-child(3), .al-table td:nth-child(6) { white-space: normal; min-width: 7rem; }   /* the choice and the model after wrap instead of making the table scroll sideways at 1280 */
-.annot-job-actions { display: inline-flex; gap: var(--space-2); justify-content: flex-end; flex-wrap: wrap; }
+.annot-job-actions { display: inline-flex; gap: var(--space-2); justify-content: flex-end; align-items: center; flex-wrap: wrap; }
+.annotate-above { white-space: nowrap; }   /* the row "Continue" opens points to that button (#3958) */
 .annot-jobs { margin: 0; padding: var(--space-1) 0 var(--space-2) var(--space-4); display: grid; gap: var(--space-1); }
 .annot-job { display: grid; grid-template-columns: 4rem 6rem minmax(8rem, 20rem) auto; align-items: center; gap: var(--space-3); font-size: var(--text-sm); }
 @media (max-width: 767px) {

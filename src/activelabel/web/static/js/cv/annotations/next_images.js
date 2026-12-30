@@ -308,14 +308,20 @@ function missingText(block) {
 function needsTraining(block) {
   return can(block.ctx.project, 'numeric_targets') && block.ctx.modelCount === 0;
 }
+/** The one control that opens Training, for a regression project with no model (#2358); the empty state and the form
+ *  use this same button, never two of them (#3958).
+ *  @param {NextImagesState} block
+ *  @returns {HTMLElement} The button. */
+function trainButton(block) {
+  return el('button', { type: 'button', class: 'btn', id: 'al-go-train', onclick: block.ways.train }, t('al.train'));
+}
 /** The button that fixes it: compute the map (the primary one) and, when a regression project has no model, train one.
  *  Pre-annotating and annotating in the app are tabs just above: the text names them, no button repeats them (#3542).
  *  @param {NextImagesState} block */
 function prerequisiteButtons(block) {
-  const train = needsTraining(block);
   return [
     el('button', { type: 'button', class: 'btn primary', id: 'al-compute-map', onclick: (e) => block.ways.computeMap(e.currentTarget) }, t('al.compute_map')),
-    train ? el('button', { type: 'button', class: 'btn', id: 'al-go-train', onclick: block.ways.train }, t('al.train')) : null,
+    needsTraining(block) ? trainButton(block) : null,
   ].filter(Boolean);
 }
 /**
@@ -368,7 +374,7 @@ function formNode(block) {
       emptySel ? field('al-empty', t('al.empty_share'), emptySel, t('al.empty_share_help')) : null,
       field('al-count', t('al.count'), countInput, null)),
     !block.data.runs.length ? el('p', { class: 'hint' }, needsTraining(block)
-      ? el('button', { type: 'button', class: 'pre-reset', onclick: block.ways.train }, t('al.train'))
+      ? trainButton(block)
       : el('button', { type: 'button', class: 'pre-reset', onclick: block.ways.preannotate }, t('al.go_preannotate'))) : null,
     el('div', { class: 'pre-actions' },
       el('button', { type: 'button', class: 'btn primary', id: 'al-suggest', disabled: block.busy || !!stop, 'aria-describedby': stop ? 'al-stop' : null, onclick: () => suggest(block) }, icon('target', 16), t('al.suggest')),
