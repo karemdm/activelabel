@@ -9,14 +9,15 @@ from __future__ import annotations
 import argparse
 import os
 import socket
-import sys
 import threading
 import time
 import webbrowser
 from pathlib import Path
+from typing import Any
 
 import uvicorn
 
+from activelabel.batch import terminal
 from activelabel.core import workspace_lock
 from activelabel.core.config import Settings
 from activelabel.core.constants import SERVER_CERT_ENV, SERVER_URL_ENV
@@ -81,17 +82,20 @@ def say_token(host: str, port: int, token: str, secure: bool = False) -> None:
     """
     name = socket.gethostname() if host == "0.0.0.0" else host
     scheme = "https" if secure else "http"
-    print(
-        f"activelabel: listening on {host}: other machines of the network can reach it. They need the access "
-        f"token of this run; open {scheme}://{name}:{port}/?token={token} (localhost needs none).",
-        file=sys.stderr,
-    )
+    terminal.note("cli.listening", host=host, url=f"{scheme}://{name}:{port}/?token={token}")
     if not secure:
-        print(
-            "activelabel: warning: without --ssl-certfile and --ssl-keyfile the token, the images and the "
-            "annotations cross the network unencrypted; use it only on a network you trust.",
-            file=sys.stderr,
-        )
+        terminal.warn("cli.warn_unencrypted")
+
+
+def refuse(code: str, params: dict[str, Any]) -> None:
+    """Say why the server does not start, in the language of the settings.
+
+    Args:
+        code: The code of the failure (``error.<code>`` is its text).
+        params: The values of the text.
+    """
+    text = translate(f"error.{code}", Settings.from_env().language, **params)
+    terminal.emit("error", code, text, params, False)
 
 
 def run(args: argparse.Namespace) -> int:
@@ -111,21 +115,18 @@ def run(args: argparse.Namespace) -> int:
     try:
         lock = workspace_lock.acquire(settings.workspace, url)  # one server per workspace (#846)
     except workspace_lock.WorkspaceInUse as exc:
-        print(translate(f"error.{exc.code}", settings.language, **exc.params), file=sys.stderr)
+        refuse(exc.code, exc.params)
         return 1
     with lock:
         if port_in_use(args.host, args.port):  # before the start-up work, not after it
-            print(
-                translate("error.port_in_use", settings.language, port=args.port, other=args.port + 1),
-                file=sys.stderr,
-            )
+            refuse("port_in_use", {"port": args.port, "other": args.port + 1})
             return 1
         try:
             migrations.refuse_newer(settings.workspace)  # its first write would drop the newer fields
         except migrations.WorkspaceNewer as exc:
-            print(translate(f"error.{exc.code}", settings.language, **exc.params), file=sys.stderr)
+            refuse(exc.code, exc.params)
             return 1
-        print(f"activelabel: starting at {url}", file=sys.stderr)  # before the start-up work
+        terminal.note("cli.starting", url=url)  # before the start-up work
         token = new_token() if needs_token(args.host) else None
         if token:
             say_token(args.host, args.port, token, secure)

@@ -5700,5 +5700,12 @@
   "shapes.merge_pick": "Select a polygon, then Shift + click the others to merge with it",
   "shapes.merge_apart": "These polygons neither touch nor overlap: nothing was merged",
   "shapes.merge_class_title": "Which class does the merged polygon keep?",
-  "shapes.merge_class_text": "The selected polygons have different classes."
+  "shapes.merge_class_text": "The selected polygons have different classes.",
+  "cli.listening": "listening on {host}: other machines of the network can reach it. They need the access token of this run; open {url} (localhost needs none).",
+  "cli.starting": "starting at {url}",
+  "cli.saved": "saved {target}",
+  "cli.ssl_pair": "--ssl-certfile and --ssl-keyfile go together: give both to serve over HTTPS, or neither to serve over HTTP.",
+  "cli.warn_unencrypted": "without --ssl-certfile and --ssl-keyfile the token, the images and the annotations cross the network unencrypted. Add --ssl-certfile cert.pem --ssl-keyfile key.pem to serve over HTTPS, or use it only on a network you trust.",
+  "cli.warn_token_visible": "--token is visible in the process list: use ACTIVELABEL_TOKEN or --token-file instead.",
+  "cli.warn_token_http": "the access token goes unencrypted to {host}: start that server with --ssl-certfile and --ssl-keyfile, and use its https:// address."
 }

@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from activelabel.batch import terminal
 from activelabel.batch.client import TOKEN_ENV, BatchClient, BatchError, server_url
 from activelabel.core.config import Settings
 from activelabel.core.constants import DONE
@@ -68,18 +69,12 @@ def open_client(args: argparse.Namespace) -> BatchClient:
             ) from exc
         token = text.strip() or None
     elif token:
-        print(
-            "warning: --token is visible in the process list; use ACTIVELABEL_TOKEN or --token-file",
-            file=sys.stderr,
-        )
+        terminal.warn("cli.warn_token_visible", getattr(args, "json", False))
     url = server_url(args.server)
     host = urlsplit(url).hostname or ""
     if token or os.environ.get(TOKEN_ENV):
         if url.lower().startswith("http://") and needs_token(host):
-            print(
-                f"warning: the access token goes unencrypted to {host}: use an https:// address",
-                file=sys.stderr,
-            )
+            terminal.warn("cli.warn_token_http", getattr(args, "json", False), host=host)
     return BatchClient.connect(url, token)
 
 
@@ -130,7 +125,8 @@ def report(job: dict[str, Any], args: argparse.Namespace) -> int:
         print(f"{job.get('id') or '#' + str(job.get('number'))} {job['status']}{result}")
     if job["status"] != DONE and not args.no_wait:
         code, params = str(job.get("error_code") or ""), job.get("error_params") or {}
-        print(say(code, params, job.get("error") or job["status"]), file=sys.stderr)
+        detail = say(code, params, job.get("error") or job["status"])
+        terminal.emit("error", code, detail, params, bool(args.json))
         return 1
     return 0
 
@@ -267,7 +263,7 @@ def run_export(args: argparse.Namespace) -> int:
     if code == 0 and not args.no_wait:
         target = export_target(args.output, job["result"]["filename"], args.force)
         client.download(f"/projects/{project}/datasets/{number}/export/{job['id']}", target)
-        print(f"saved {target}", file=sys.stderr)
+        terminal.note("cli.saved", bool(args.json), target=str(target))
     return code
 
 
@@ -420,9 +416,7 @@ def run(args: argparse.Namespace) -> int:
         return int(args.handler(args))
     except BatchError as exc:
         text = say(exc.code, exc.params, exc.detail)
-        if getattr(args, "json", False):  # scripts read the code and the values
-            failure = {"code": exc.code, "detail": text, "params": exc.params}
-            print(json.dumps({"error": failure}, ensure_ascii=False), file=sys.stderr)
-        else:
-            print(f"activelabel: {text}", file=sys.stderr)
+        terminal.emit(
+            "error", exc.code, text, exc.params, getattr(args, "json", False)
+        )  # scripts read the code
         return 2
