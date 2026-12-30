@@ -82,8 +82,12 @@ The most uncertain images are often alike (the same hard scene many times). Dive
 With a run, diversity chooses among the **3 × N** most uncertain candidates (N = the images wanted): the batch
 stays uncertain and becomes varied. Without a run (*None: diversity only*), it chooses among the whole pool, which
 suits the first round, before any model exists. Embeddings with more than 50 dimensions are reduced with PCA
-first; k-means and PCA use a fixed seed, so the same choice gives the same batch. When fewer candidates have
-embeddings than wanted, the ranking fills the batch. A batch has at most 500 images (they are opened by their ids).
+first; k-means and PCA use a fixed seed, so the same choice gives the same batch. Diversity places only the images
+on the map (with an embedding; for the typical images of the clusters, also in a cluster): with a run, an image it
+cannot place (imported after the map, or left out of every cluster) keeps the seat the ranking alone gives it, so
+the most uncertain images are never dropped, and the result says how many images are not on the map yet. When
+fewer candidates have embeddings than wanted, the ranking fills the batch. A batch has at most 500 images (they are
+opened by their ids).
 
 ## Rounds
 
@@ -107,7 +111,7 @@ the two shows whether the round helped.
 | Method | Path | Body / query | Returns |
 | --- | --- | --- | --- |
 | GET | `/api/projects/{id}/active-learning` | | `pool`, `annotated`, `runs` (finished runs with confidences: `number`, `model`, `model_label`, `task_name`, `finished`, `kind`, `strategies`, `scored`), `embeddings`, `methods`, `default_count`, `max_count`, `review` (images waiting for review), `rounds` (newest first, with `size`, `annotated`, `after` and `lower_is_better`) |
-| POST | `/api/projects/{id}/active-learning/suggest` | `{run, strategy, diversity, count, empty_share}` (`run` null: diversity only; empty `strategy`: the default of the run's kind; `empty_share` 0..1, default 0) | `{items: [{id, name, uncertainty}], pool, candidates, kind, strategy, empty_share, empty}`; 404 `al_run_not_found`, 409 `similarity_map_needed`, 400 `al_strategy_invalid`, `al_diversity_invalid`, `al_count_invalid`, `al_empty_share_invalid`, `al_needs_scores`, `al_nothing_to_suggest` |
+| POST | `/api/projects/{id}/active-learning/suggest` | `{run, strategy, diversity, count, empty_share}` (`run` null: diversity only; empty `strategy`: the default of the run's kind; `empty_share` 0..1, default 0) | `{items: [{id, name, uncertainty}], pool, candidates, kind, strategy, empty_share, empty, off_map}` (`off_map`: images still to annotate that the map does not have yet); 404 `al_run_not_found`, 409 `similarity_map_needed`, 400 `al_strategy_invalid`, `al_diversity_invalid`, `al_count_invalid`, `al_empty_share_invalid`, `al_needs_scores`, `al_nothing_to_suggest` |
 | POST | `/api/projects/{id}/active-learning/rounds` | `{images, run, strategy, diversity, empty_share}` | `{round, new}`; 400 `al_images_invalid`, 404 `al_run_not_found` |
 | GET | `/api/projects/{id}/active-learning/rounds/{n}` | | the round with its images; 404 `al_round_not_found` |
 | GET | `/api/projects/{id}/active-learning/review` | | `{items: [{id, confidence}]}`, the least confident first (images without a confidence last) |

@@ -272,9 +272,42 @@ def test_choose_fills_up_from_the_ranking_when_few_candidates_have_embeddings():
     order = ["a", "b", "c", "d"]
     scores = {"a": 0.9, "b": 0.8, "c": 0.7, "d": 0.6}
     vectors = {"b": np.array([1.0, 0.0]), "d": np.array([0.0, 1.0])}
-    # diversity can only pick b and d: "a", the most uncertain image without embedding, takes the third place
-    assert suggest.choose(order, scores, 3, "kcenter", vectors, []) == ["a", "b", "d"]
-    assert suggest.choose(order, scores, 3, "clusters", vectors, []) == ["a", "b", "d"]
+    # "a" and "c" have no embedding: they keep the seats the ranking gives them and diversity picks the third
+    assert suggest.choose(order, scores, 3, "kcenter", vectors, []) == ["a", "b", "c"]
+    assert suggest.choose(order, scores, 3, "clusters", vectors, []) == ["a", "b", "c"]
+    # with more seats than the ranking gives them, diversity fills the rest among the images on the map
+    assert suggest.choose(order, scores, 4, "kcenter", vectors, []) == ["a", "b", "c", "d"]
+
+
+def test_choose_keeps_the_most_uncertain_images_off_the_map_in_typical_and_kcenter():
+    """#3840: images imported after the map, or in its noise, keep the seats their uncertainty gives them."""
+    mapped = [f"m{k}" for k in range(6)]
+    order = ["new1", "new2", *mapped]
+    scores = {"new1": 0.99, "new2": 0.95, **dict.fromkeys(mapped, 0.1)}
+    vectors = {m: np.array([np.cos(k), np.sin(k)]) for k, m in enumerate(mapped)}
+    groups = {m: k % 2 for k, m in enumerate(mapped)}
+    typical = suggest.choose(order, scores, 3, "typical", vectors, [], groups=groups)
+    assert typical[:2] == ["new1", "new2"] and typical[2] in mapped
+    kcenter = suggest.choose(order, scores, 3, "kcenter", vectors, [])
+    assert kcenter[:2] == ["new1", "new2"] and kcenter[2] in mapped
+    # the noise of HDBSCAN is on the map but in no cluster: typical gives it its seat by uncertainty too
+    noisy = {**groups, "new1": suggest.NOISE, "new2": suggest.NOISE}
+    vectors_all = {**vectors, "new1": np.array([1.0, 1.0]), "new2": np.array([-1.0, 1.0])}
+    assert suggest.choose(order, scores, 3, "typical", vectors_all, [], groups=noisy)[:2] == ["new1", "new2"]
+    # an image off the map below the seats of the ranking waits: diversity picks among the images on the map
+    low = {**scores, "new1": 0.01, "new2": 0.01}
+    picked = suggest.choose(suggest.ranked(order, low), low, 2, "typical", vectors, [], groups=groups)
+    assert set(picked) <= set(mapped)
+
+
+def test_suggest_tells_how_many_images_are_not_on_the_map(project):
+    project_dir, ids = project
+    add_embeddings(project_dir, ids[:6], CLUSTER[:6])  # the last two were imported after the map
+    add_map_groups(project_dir, ids[:6], CLUSTER[:6])
+    assert suggest.suggest(project_dir, None, "", "typical", 3)["off_map"] == 2
+    assert suggest.suggest(project_dir, None, "", "kcenter", 3)["off_map"] == 2
+    run = add_run(project_dir, ids)
+    assert suggest.suggest(project_dir, run, "entropy", "none", 3)["off_map"] == 0  # no map used
 
 
 def test_ranked_sorts_by_uncertainty_and_keeps_the_order_of_ties():

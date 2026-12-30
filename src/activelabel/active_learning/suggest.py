@@ -223,6 +223,21 @@ def ranked(candidates: list[str], scores: dict[str, float] | None) -> list[str]:
     return sorted(candidates, key=lambda i: (-scores[i], position[i]))
 
 
+def on_map(image_id: str, method: str, vectors: dict[str, np.ndarray], groups: dict[str, int]) -> bool:
+    """Whether the diversity method can place an image: it has an embedding (and, for ``typical``, a cluster).
+
+    Args:
+        image_id: The image.
+        method: ``typical``, ``kcenter`` or ``clusters``.
+        vectors: Embedding per image id (the map's).
+        groups: Cluster of each image on the map (``-1``: noise of HDBSCAN).
+
+    Returns:
+        True when diversity can choose the image.
+    """
+    return image_id in vectors and (method != "typical" or groups.get(image_id, NOISE) != NOISE)
+
+
 def choose(
     order: list[str],
     scores: dict[str, float] | None,
@@ -235,9 +250,11 @@ def choose(
 ) -> list[str]:
     """Pick the batch: the shortlist by uncertainty, then the diversity method on the embeddings.
 
-    Candidates without an embedding can only be picked by the ranking: when diversity leaves the batch short
-    (fewer candidates with embeddings than wanted, or k-means groups left empty), the next ones in ``order``
-    fill it.
+    Diversity places only the images on the map (with an embedding; for ``typical``, in a cluster, not in the
+    noise of HDBSCAN). With uncertainty, an image it cannot place keeps the seat the ranking alone gives it
+    (among the ``count`` most uncertain), so the most uncertain images are never dropped for lack of a place
+    on the map (an image imported after the map, or an atypical one). When diversity leaves the batch short,
+    the next ones in ``order`` fill it.
 
     Args:
         order: The candidates, most uncertain first (:func:`ranked`).
@@ -247,32 +264,55 @@ def choose(
         vectors: Embedding per image id (the map's), or None.
         covered: Ids of the annotated images (centers of k-center greedy).
         seed: Seed of the PCA and k-means.
-        groups: Cluster of each image on the map (for ``typical``; ``-1`` noise is left out of the batch).
+        groups: Cluster of each image on the map (for ``typical``).
 
     Returns:
         The picked ids, the most uncertain first (without scores: in the order diversity picked them).
     """
-    if method == "typical":
-        groups = groups or {}
-        order = [i for i in order if groups.get(i, NOISE) != NOISE]
+    groups = groups or {}
     shortlist = order[: SHORTLIST * count] if scores is not None else order
-    placed = [i for i in shortlist if vectors is not None and i in vectors]
+    placed = [i for i in shortlist if vectors is not None and on_map(i, method, vectors, groups)]
     if method == "none" or vectors is None or not placed:
         return order[:count]
-    centers = [i for i in covered if i in vectors] if method == "kcenter" else []
-    reduced = diversity.reduce(np.stack([vectors[i] for i in placed + centers]), seed)
-    points, known = reduced[: len(placed)], reduced[len(placed) :]
-    if method == "typical":
-        picked = diversity.typical_by_cluster(points, np.array([(groups or {})[i] for i in placed]), count)
-    elif method == "kcenter":
-        picked = diversity.k_center_greedy(points, count, known if len(known) else None)
-    else:
-        weights = None if scores is None else np.array([scores[i] for i in placed])
-        picked = diversity.cluster_balanced(points, count, weights, seed)
-    chosen = [placed[k] for k in picked]
+    chosen = (
+        [i for i in order[:count] if not on_map(i, method, vectors, groups)] if scores is not None else []
+    )
+    wanted = count - len(chosen)
+    if wanted > 0:
+        centers = [i for i in covered if i in vectors] if method == "kcenter" else []
+        reduced = diversity.reduce(np.stack([vectors[i] for i in placed + centers]), seed)
+        points, known = reduced[: len(placed)], reduced[len(placed) :]
+        if method == "typical":
+            picked = diversity.typical_by_cluster(points, np.array([groups[i] for i in placed]), wanted)
+        elif method == "kcenter":
+            picked = diversity.k_center_greedy(points, wanted, known if len(known) else None)
+        else:
+            weights = None if scores is None else np.array([scores[i] for i in placed])
+            picked = diversity.cluster_balanced(points, wanted, weights, seed)
+        chosen += [placed[k] for k in picked]
     taken = set(chosen)
     chosen += [i for i in order if i not in taken][: count - len(chosen)]
     return ranked(chosen, scores) if scores is not None else chosen
+
+
+def off_map(
+    candidates: list[str], method: str, vectors: dict[str, np.ndarray] | None, groups: dict[str, int] | None
+) -> int:
+    """How many candidates the similarity map does not have yet (imported or changed after it was computed).
+
+    Args:
+        candidates: Image ids.
+        method: The diversity method (``none`` uses no map).
+        vectors: Embedding per image id (the map's), or None.
+        groups: Cluster of each image on the map (for ``typical``), or None.
+
+    Returns:
+        The number of candidates without an embedding (for ``typical``, also without a point on the map);
+        0 with ``none`` or without a map.
+    """
+    if method == "none" or vectors is None:
+        return 0
+    return sum(1 for i in candidates if i not in vectors or (groups is not None and i not in groups))
 
 
 def run_scores(kept: dict[str, Any], kind: str, strategy: str, todo: list[str]) -> dict[str, float]:
@@ -353,11 +393,12 @@ def suggest(
             too few, more of them fill the batch.
 
     Returns:
-        ``{"items": [{"id", "uncertainty"}], "pool", "candidates", "kind", "empty_share", "empty"}``: the
-        batch (``uncertainty`` None without a run), how many images are still to annotate, how many could be
-        ranked (with a summary of the run, or with an embedding without a run), the kind of the run's model
-        (None without a run), the share used (0 when it does not apply) and how many images of the batch
-        have no detection.
+        ``{"items": [{"id", "uncertainty"}], "pool", "candidates", "kind", "empty_share", "empty",
+        "off_map"}``: the batch (``uncertainty`` None without a run), how many images are still to annotate,
+        how many could be ranked (with a summary of the run, or with an embedding without a run), the kind of
+        the run's model (None without a run), the share used (0 when it does not apply), how many images of
+        the batch have no detection and how many images still to annotate are not on the similarity map yet
+        (:func:`off_map`: recompute the map to place them).
 
     Raises:
         CodedError: ``al_run_not_found`` (unknown run, or one that kept no summaries),
@@ -417,6 +458,7 @@ def suggest(
         "kind": kind,
         "empty_share": share,
         "empty": sum(1 for i in picked if i in reserved),
+        "off_map": off_map(todo, method, vectors, groups),
     }
 
 

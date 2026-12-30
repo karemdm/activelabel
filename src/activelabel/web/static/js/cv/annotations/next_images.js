@@ -380,6 +380,7 @@ function resultNode(block) {
   return el('div', { class: 'al-result' },
     el('p', { class: 'report-line ok' }, icon('check'), tn(block.result.kind ? 'al.result' : 'al.result_diversity', block.result.items.length, { pool: num(block.result.pool) })),
     block.result.empty_share > 0 ? el('p', { class: 'hint', id: 'al-empty-count' }, t('al.empty_count', { n: num(block.result.empty || 0) })) : null,
+    block.result.off_map > 0 ? el('p', { class: 'hint', id: 'al-off-map' }, tn('al.off_map', block.result.off_map)) : null,
     el('div', { class: 'cur-actions' },
       el('button', { type: 'button', class: 'btn primary', id: 'al-annotate', onclick: () => annotateInApp(block) }, t('al.annotate_app')),
       el('button', { type: 'button', class: 'btn', id: 'al-open', onclick: () => openInImages(block) }, t('al.open_images')),

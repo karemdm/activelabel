@@ -4502,6 +4502,8 @@
   "al.annotate_round_aria": "Annotate the images of round {n} in the app",
   "al.result_one": "{n} image suggested out of {pool} not annotated, from the most uncertain to the least.",
   "al.result_other": "{n} images suggested out of {pool} not annotated, from the most uncertain to the least.",
+  "al.off_map_one": "{n} image not annotated is not on the similarity map yet: compute the map again (Explore) so diversity includes it.",
+  "al.off_map_other": "{n} images not annotated are not on the similarity map yet: compute the map again (Explore) so diversity includes them.",
   "al.result_diversity_one": "{n} image suggested out of {pool} not annotated, spread over the similarity map.",
   "al.result_diversity_other": "{n} images suggested out of {pool} not annotated, spread over the similarity map.",
   "al.result_list": "Suggested images",
