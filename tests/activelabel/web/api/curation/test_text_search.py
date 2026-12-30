@@ -1,3 +1,5 @@
+import time
+
 import numpy as np
 import pytest
 from api_client import cancel_by_job, make_client, upload
@@ -6,7 +8,9 @@ from training_fakes import FAKE_EMBED_TEXT, FakeEnv, wait_for
 
 from activelabel.curation.text_search import job as text_search_job
 from activelabel.curation.text_search import search as text_search
+from activelabel.curation.text_search import warm
 from activelabel.images import similarity_index as similarity
+from activelabel.training.inference.sam_helper import HELPERS
 from activelabel.training.runs.runner import TrainingRunner
 
 URL = "/api/projects/1/curation/text-search"
@@ -49,6 +53,8 @@ def client(tmp_path, monkeypatch):
     )
     monkeypatch.setattr(text_search_job, "_publish", lambda *args: "")
     yield test_client, state
+    warm.TEXT_HELPERS.close()  # make_client has no lifespan: nothing else stops the warm workers
+    HELPERS.close()
     state.runner.shutdown()
 
 
@@ -66,6 +72,20 @@ def save_map(state, backbone="clip_vit_b32"):
 
 def finished(test_client, part):
     return lambda: (s := test_client.get(URL).json()[part]).get("status") in FINISHED and s
+
+
+def test_opening_the_tab_warms_the_text_worker_once_and_it_stops_when_idle(client, tmp_path):
+    """#3642: the GET with a ready map starts one worker; the next GETs reuse it; idle, it stops."""
+    test_client, state = client
+    save_map(state)
+    served = tmp_path / "served.txt"
+    assert test_client.get(URL).json()["available"]["ready"] is True
+    assert wait_for(served.exists)
+    assert test_client.get(URL).status_code == 200
+    assert served.read_text().split() == ["clip_vit_b32"]
+    assert len(warm.TEXT_HELPERS.helpers) == 1
+    assert warm.TEXT_HELPERS.stop_idle(now=time.monotonic() + 100000) == 1
+    assert warm.TEXT_HELPERS.helpers == {}
 
 
 def test_before_a_map_nothing_can_be_searched(client):
