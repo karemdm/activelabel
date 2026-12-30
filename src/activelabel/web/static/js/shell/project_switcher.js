@@ -92,7 +92,7 @@ export function projectSwitcher(o) {
   /** @type {SwitcherState} */
   const switcher = /** @type {*} */ ({ o, projects: [], items: [], active: 0 });
   /* the name is a link to the Overview of the project; the arrow beside it opens the switcher (#3342) */
-  const link = o.name && o.projectId !== '' ? el('a', { class: 'crumb-switch-link', id: 'crumb-switch-name', href: `/projects/${encodeURIComponent(o.projectId)}` }, o.name) : null;
+  const link = o.name && o.projectId !== '' ? fullName(el('a', { class: 'crumb-switch-link', id: 'crumb-switch-name', href: `/projects/${encodeURIComponent(o.projectId)}` }, o.name), o.name) : null;
   switcher.button = el('button', {
     type: 'button', class: 'crumb-switch-btn', 'aria-haspopup': 'listbox', 'aria-expanded': 'false', 'aria-controls': 'proj-switch-panel',
     /* the name starts with the project name the button shows (WCAG 2.5.3), then says what the button does; the second part is

@@ -92,7 +92,7 @@ select { max-width: 100%; min-height: var(--control-h); font: inherit; font-size
   background-position: calc(100% - 14px) 50%, calc(100% - 10px) 50%; background-size: 4px 4px; background-repeat: no-repeat; }
 .ann-task select { width: 100%; max-width: 28rem; }
 .file-picker { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
-.file-picker .file-picker-name { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }   /* a long name is cut at the end, not in the middle */
+.file-picker .file-picker-name { margin: 0; min-width: 0; overflow-wrap: anywhere; }   /* a long file name wraps: it is whole, nothing to reach by keyboard (#3856) */
 .form-actions { display: flex; gap: 0.6rem; flex-wrap: wrap; margin-top: var(--space-4); }
 
 .task-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: var(--space-3); }
