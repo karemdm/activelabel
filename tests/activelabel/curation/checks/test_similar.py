@@ -35,21 +35,36 @@ def test_neighbourhood_lists_the_nearest_first():
     assert neighbourhood(["a"], np.array([[1.0, 0.0]]), "m").near.shape == (1, 0)
 
 
-def test_groups_do_not_chain_pairs():
+def test_groups_join_chains_of_pairs():
+    """A near B and B near C: the three are one group, even though A and C are not near each other."""
     hood = _hood()
     cutoff = 1 - np.cos(np.radians(9))  # one step of the chain, not two
-    groups = group_images(hood, cutoff, {})
-    assert all(len(g["ids"]) <= 3 for g in groups)  # a center and its two neighbors at most
+    groups, skipped = group_images(hood, cutoff, {})
     together = [set(g["ids"]) for g in groups]
-    assert not any({"a", "d"} <= g for g in together)  # the ends of the chain never meet
-    assert {"x", "y"} in together
-    assert all(g["distance"] <= cutoff + 1e-4 for g in groups)
+    assert {"a", "b", "c", "d"} in together and {"x", "y"} in together
+    assert skipped == 0 and all(g["distance"] <= cutoff + 1e-4 for g in groups)
+    assert groups[0]["ids"] == ["a", "b", "c", "d"]  # the biggest first
+
+
+def test_groups_over_the_limit_are_only_counted():
+    names = {f"i{n:02d}": n for n in range(6)} | {"x": 90, "y": 92}
+    hood = _hood(names)
+    cutoff = 1 - np.cos(np.radians(2.5))
+    groups, skipped = group_images(hood, cutoff, {}, max_size=5)
+    assert [g["ids"] for g in groups] == [["x", "y"]] and skipped == 1
+    assert group_images(hood, cutoff, {}, max_size=6)[1] == 0
+
+
+def test_similar_groups_count_the_skipped_ones(tmp_path):
+    _save(tmp_path, {f"i{n:02d}": n for n in range(60)} | {"x": 150, "y": 152})
+    found = similar_groups(tmp_path, 0.0, {f"i{n:02d}" for n in range(60)} | {"x", "y"}, distance=0.01)
+    assert found["skipped"] == 1 and [g["ids"] for g in found["groups"]] == [["x", "y"]]
 
 
 def test_groups_need_two_different_duplicate_groups():
     hood = _hood({"x": 90, "y": 92, "w": 180})
-    assert group_images(hood, 0.01, {"y": "x"}) == []
-    assert [g["ids"] for g in group_images(hood, 0.01, {})] == [["x", "y"]]
+    assert group_images(hood, 0.01, {"y": "x"}) == ([], 0)
+    assert [g["ids"] for g in group_images(hood, 0.01, {})[0]] == [["x", "y"]]
 
 
 def test_cutoffs_open_clear_of_the_near_duplicate_limit():
