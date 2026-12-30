@@ -38,3 +38,21 @@ def test_a_scheduled_workflow_opens_issues_only_through_the_report_action(path: 
     The red-main report of ci.yml is per commit and lists the failing jobs, so it keeps its own step.
     """
     assert "gh issue create" not in path.read_text(encoding="utf-8"), path.name
+
+
+@pytest.mark.parametrize("path", WORKFLOWS, ids=lambda p: p.name)
+def test_a_step_timeout_is_shorter_than_the_one_of_its_job(path: Path) -> None:
+    """An equal timeout never fires first: the job is cancelled and the steps that run on failure skip."""
+    jobs = yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"]
+    for name, job in jobs.items():
+        for step in job.get("steps", []):
+            if "timeout-minutes" in step and "timeout-minutes" in job:
+                assert step["timeout-minutes"] < job["timeout-minutes"], (
+                    f"{path.name}: {name}: {step.get('name')}"
+                )
+
+
+def test_the_unit_tests_dump_the_stacks_of_a_hung_test() -> None:
+    """A test that hangs shows where in the log, because pytest-timeout is not a dependency."""
+    text = (Path(__file__).resolve().parents[2] / "pyproject.toml").read_text(encoding="utf-8")
+    assert "faulthandler_timeout" in text
