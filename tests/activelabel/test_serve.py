@@ -6,6 +6,7 @@ from functools import partial
 import pytest
 
 from activelabel import cli, serve
+from activelabel.core.constants import SERVER_CERT_ENV, SERVER_URL_ENV
 from activelabel.core.workspace_lock import acquire, holder
 
 
@@ -168,3 +169,16 @@ def test_a_certificate_without_its_key_is_refused(served, capsys):
     with pytest.raises(SystemExit):
         cli.main(["serve", "--ssl-certfile", "c.pem"])
     assert "go together" in capsys.readouterr().err
+
+
+def test_https_hands_its_certificate_to_the_fiftyone_plugin_and_http_does_not(served, monkeypatch, tmp_path):
+    """#3802: the plugin calls the server back over HTTPS and trusts exactly this certificate."""
+    monkeypatch.delenv(SERVER_CERT_ENV, raising=False)  # restored by monkeypatch at the end
+    monkeypatch.delenv(SERVER_URL_ENV, raising=False)
+    cert = tmp_path / "c.pem"
+    serve_args = ["serve", "--host", "0.0.0.0", "--ssl-certfile", str(cert), "--ssl-keyfile", "k.pem"]
+    cli.main(serve_args)
+    assert os.environ[SERVER_URL_ENV].startswith("https://127.0.0.1:")
+    assert os.environ[SERVER_CERT_ENV] == str(cert.resolve())
+    cli.main(["serve"])
+    assert SERVER_CERT_ENV not in os.environ

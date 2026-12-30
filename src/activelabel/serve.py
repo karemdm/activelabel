@@ -13,12 +13,13 @@ import sys
 import threading
 import time
 import webbrowser
+from pathlib import Path
 
 import uvicorn
 
 from activelabel.core import workspace_lock
 from activelabel.core.config import Settings
-from activelabel.core.constants import SERVER_URL_ENV
+from activelabel.core.constants import SERVER_CERT_ENV, SERVER_URL_ENV
 from activelabel.core.network import needs_token
 from activelabel.i18n import translate
 from activelabel.web.core.access import new_token
@@ -129,6 +130,10 @@ def run(args: argparse.Namespace) -> int:
         if token:
             say_token(args.host, args.port, token, secure)
         os.environ[SERVER_URL_ENV] = url  # the FiftyOne plugin calls back this server (#703)
+        if secure:  # and trusts its certificate, often self-signed and not named 127.0.0.1 (#3802)
+            os.environ[SERVER_CERT_ENV] = str(Path(args.ssl_certfile).resolve())
+        else:
+            os.environ.pop(SERVER_CERT_ENV, None)
         if args.open:
             where = ("127.0.0.1" if args.host == "0.0.0.0" else args.host, args.port)
             threading.Thread(target=open_when_listening, args=(url, *where), daemon=True).start()

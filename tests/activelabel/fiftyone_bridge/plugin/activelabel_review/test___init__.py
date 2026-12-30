@@ -1,9 +1,15 @@
+import datetime
 import json
+import ssl
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from types import SimpleNamespace
 
 import pytest
+from cryptography import x509  # FiftyOne brings it (eta, paramiko)
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.x509.oid import NameOID
 
 from activelabel.fiftyone_bridge.plugin import activelabel_review as plugin
 
@@ -100,7 +106,9 @@ def warning_label(prop):
     return prop.type.properties["warning"].view.label
 
 
-@pytest.mark.parametrize("raw", ["http://127.0.0.1:8167", "http://localhost:8167/", "http://[::1]:8167"])
+@pytest.mark.parametrize(
+    "raw", ["http://127.0.0.1:8167", "http://localhost:8167/", "http://[::1]:8167", "https://127.0.0.1:8167"]
+)
 def test_a_local_server_address_is_accepted(raw):
     assert plugin.server_url({plugin.URL_KEY: raw}) is not None
 
@@ -111,7 +119,8 @@ def test_a_local_server_address_is_accepted(raw):
         None,
         42,
         "",
-        "https://127.0.0.1:8167",
+        "https://example.com:8167",
+        "ftp://127.0.0.1:8167",
         "http://example.com:8167",
         "http://192.168.1.5:8090",
         "http://127.0.0.1",
@@ -460,3 +469,69 @@ def test_edit_in_activelabel_needs_a_local_server():
     ctx = Context({**keypoints_info(), plugin.URL_KEY: "http://example.com:80"}, current_sample="s1")
     assert plugin.EditInActiveLabel().execute(ctx) == {}
     assert ctx.triggered == [] and ctx.ops.notes[0][0] == "error"
+
+
+def _self_signed(folder):
+    """A self-signed certificate named after a network address (not 127.0.0.1) and its key, as PEM files."""
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "my-pc.local")])
+    start = datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=1)
+    cert = (
+        x509.CertificateBuilder()
+        .subject_name(name)
+        .issuer_name(name)
+        .public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(start)
+        .not_valid_after(start + datetime.timedelta(days=30))
+        .add_extension(x509.SubjectAlternativeName([x509.DNSName("my-pc.local")]), critical=False)
+        .sign(key, hashes.SHA256())
+    )
+    cert_file, key_file = folder / "cert.pem", folder / "key.pem"
+    cert_file.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
+    key_file.write_bytes(
+        key.private_bytes(
+            serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+        )
+    )
+    return cert_file, key_file
+
+
+@pytest.fixture
+def secure_server(tmp_path):
+    """The fake ActiveLabel server over HTTPS with a self-signed certificate; also gives the certificate."""
+    cert_file, key_file = _self_signed(tmp_path)
+    httpd = HTTPServer(("127.0.0.1", 0), _Handler)
+    httpd.routes, httpd.seen = {("GET", "/api/x"): (200, {"ok": True})}, []  # type: ignore[attr-defined]
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(cert_file, key_file)
+    httpd.socket = context.wrap_socket(httpd.socket, server_side=True)
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    yield f"https://127.0.0.1:{httpd.server_port}", cert_file
+    httpd.shutdown()
+    httpd.server_close()
+
+
+def test_a_server_with_a_self_signed_certificate_is_called_back_trusting_that_certificate(
+    secure_server, monkeypatch
+):
+    """#3802: ``serve --ssl-certfile`` hands its certificate down; its name is not 127.0.0.1."""
+    base, cert_file = secure_server
+    monkeypatch.setenv(plugin.CERT_ENV, str(cert_file))
+    assert plugin.server_url({plugin.URL_KEY: base}) == base
+    assert plugin.call(base, "GET", "/api/x") == {"ok": True}
+
+
+def test_without_the_certificate_of_the_server_its_https_is_not_trusted(secure_server, monkeypatch):
+    base, _ = secure_server
+    monkeypatch.delenv(plugin.CERT_ENV, raising=False)
+    with pytest.raises(plugin.ServerError, match="CERTIFICATE_VERIFY_FAILED"):
+        plugin.call(base, "GET", "/api/x")
+
+
+def test_a_certificate_that_cannot_be_read_is_a_server_error(secure_server, monkeypatch, tmp_path):
+    base, _ = secure_server
+    monkeypatch.setenv(plugin.CERT_ENV, str(tmp_path / "missing.pem"))
+    with pytest.raises(plugin.ServerError):
+        plugin.call(base, "GET", "/api/x")
