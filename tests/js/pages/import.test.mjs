@@ -11,7 +11,7 @@ const { setMessages } = await import('../../../src/activelabel/web/static/js/she
 const { initImport } = await import('../../../src/activelabel/web/static/js/pages/import.js');
 
 setMessages({
-  'annotate.tool.cvat': 'CVAT', 'annotate.ready': 'Ready', 'annotate.not_ready': 'Not set up', 'annotate.setup': 'Set up',
+  'annotate.tool.cvat': 'CVAT', 'annotate.ready': 'Ready', 'annotate.not_ready': 'Not set up', 'annotate.setup': 'Set up {tool} connection',
   'annotate.not_connected': 'Not connected', 'annotate.checking': 'Checking…', 'import.no_images.project': 'No images in {tool}', 'import.row_empty': 'No images in {tool} yet',
   'import.row_linked': 'Already here as "{name}"', 'import.already': 'Already in ActiveLabel as "{name}".', 'import.open_existing': 'Open the project',
 }, 'en');
@@ -47,7 +47,7 @@ test('without a CVAT login the page offers the setup and does not ask CVAT for p
   assert.ok(root.querySelector('.import-main .import-list.is-waiting h2'), 'step 2 stays in sight, waiting for the setup (#3699)');
   assert.equal(card.querySelector('.ready-badge').textContent, 'Not set up');
   const link = card.querySelector('a');
-  assert.equal(link.textContent, 'Set up');
+  assert.equal(link.textContent, 'Set up CVAT connection');
   assert.equal(link.getAttribute('href'), '/settings?from=import#integrations', 'the connection is set up in the settings of the app, which leads back here (#1432, #3465)');
   assert.equal(card.querySelector('button'), null, 'no second form of the connection here');
 });
@@ -71,7 +71,7 @@ test('until the list of tools answers the line says Checking, not Set up', async
     answer();
     await settle();
     assert.equal(root.querySelector('.ready-badge').textContent, 'Not set up');
-    assert.equal(root.querySelector('.import-source-line a').textContent, 'Set up');
+    assert.equal(root.querySelector('.import-source-line a').textContent, 'Set up CVAT connection');
   } finally {
     globalThis.fetch = real;
     root.remove();

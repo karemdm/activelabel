@@ -21,7 +21,7 @@ const { setMessages } = await import('../../../src/activelabel/web/static/js/she
 const { weightsCacheCard } = await import('../../../src/activelabel/web/static/js/pages/weights_cache.js');
 
 setMessages({
-  'weights.title': 'Weights', 'weights.size': 'Takes {size}.', 'weights.clear': 'Clear', 'weights.offline': 'Offline', 'weights.keep': 'Keep',
+  'weights.title': 'Weights', 'weights.size': 'Takes {size}.', 'weights.size_unknown': 'Size unknown.', 'weights.clear': 'Clear', 'weights.offline': 'Offline', 'weights.keep': 'Keep',
 }, 'en');
 
 
@@ -54,6 +54,15 @@ test('the card shows the setting, the size and the offline note; clear is off fo
     assert.equal(card.querySelector('#weights-cache-on').checked, false);
     assert.equal(card.querySelector('#weights-cache-clear').disabled, true);
     assert.equal(card.querySelector('.hint').hidden, true);
+  });
+});
+
+test('a cache whose size cannot be read says so instead of a disabled button with no reason (#3956)', async () => {
+  await withApi({ 'GET /api/training/weights-cache': { enabled: true, offline: false } }, async () => {
+    const card = weightsCacheCard();
+    await settle();
+    assert.equal(card.querySelector('[role="status"]').textContent, 'Size unknown.');
+    assert.equal(card.querySelector('#weights-cache-clear').disabled, true);
   });
 });
 

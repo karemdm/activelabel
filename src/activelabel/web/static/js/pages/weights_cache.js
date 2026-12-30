@@ -15,7 +15,8 @@ import { toast, toastError } from '../shell/toast.js';
 function draw(box, state) {
   box.state = state;
   box.toggle.checked = !!state.enabled;
-  box.size.textContent = t('weights.size', { size: fmtBytes(state.bytes || 0) });
+  const known = Number.isFinite(state.bytes);
+  box.size.textContent = known ? t('weights.size', { size: fmtBytes(state.bytes || 0) }) : t('weights.size_unknown');
   box.clear.disabled = !state.bytes;
   box.offline.hidden = !state.offline;
 }

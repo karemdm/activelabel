@@ -21,9 +21,9 @@ const { setMessages } = await import('../../../src/activelabel/web/static/js/she
 const m = await import('../../../src/activelabel/web/static/js/pages/settings_integrations.js');
 
 setMessages({
-  'annotate.tool.cvat': 'CVAT', 'settings.cvat_saved': 'Set up', 'settings.cvat_test': 'Test connection', 'settings.cvat_edit': 'Edit',
+  'annotate.tool.cvat': 'CVAT', 'settings.cvat_saved': 'Set up', 'settings.cvat_test': 'Test connection', 'settings.cvat_edit': 'Edit {tool} connection',
   'settings.cvat_remove': 'Remove', 'settings.cvat_none': 'No connection yet.', 'settings.cvat_secret': 'Saved in the keychain',
-  'sync.cta': 'Set up {tool}', 'annotate.test_connected': 'Connected to {url} as {user}.', 'annotate.field_url': 'Address',
+  'sync.cta': 'Set up {tool} connection', 'annotate.test_connected': 'Connected to {url} as {user}.', 'annotate.field_url': 'Address',
   'annotate.field_username': 'Username', 'annotate.field_password': 'Password', 'settings.integrations_title': 'Integrations', 'settings.back_to_import': 'Back to the import',
 }, 'en');
 
@@ -44,7 +44,7 @@ async function withApi(answers, fn) {
 test('without a connection the card offers the setup and nothing else (#1432)', async () => {
   const card = m.cvatConnectionCard();
   await withApi({ 'GET /api/annotation-tools': [{ tool: 'cvat', configured: false }] }, () => card.load());
-  assert.equal(card.node.querySelector('#set-cvat-edit').textContent, 'Set up CVAT');
+  assert.equal(card.node.querySelector('#set-cvat-edit').textContent, 'Set up CVAT connection');
   assert.equal(card.node.querySelector('#set-cvat-test'), null);
   assert.equal(card.node.querySelector('#set-cvat-remove'), null);
 });
@@ -64,7 +64,7 @@ test('with a connection the card shows the server and user, never a secret, and 
   assert.match(text, /cvat\.example\.org/);
   assert.match(text, /ana/);
   assert.match(text, /Saved in the keychain/);
-  assert.equal(card.node.querySelector('#set-cvat-edit').textContent, 'Edit');
+  assert.equal(card.node.querySelector('#set-cvat-edit').textContent, 'Edit CVAT connection');
   assert.ok(asked.includes('POST /api/annotation-tools/cvat/test'));
   assert.equal(card.node.querySelector('#set-cvat-result').textContent, 'Connected to https://cvat.example.org as ana.');
 });

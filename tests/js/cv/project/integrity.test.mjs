@@ -69,7 +69,7 @@ function stubFetch(report, asked) {
   };
 }
 
-test('the card reads nothing until "Check now", then shows the report and the date of the check', async () => {
+test('the card reads nothing until "Check integrity", then shows the report and the date of the check', async () => {
   const asked = [];
   const real = globalThis.fetch;
   stubFetch(BROKEN, asked);
@@ -162,7 +162,7 @@ test('poses whose number of points is not the project\'s get their own list (#99
   assert.equal(reportNodes(BROKEN).filter((n) => n && n.tagName === 'DETAILS').length, 3);   // an older report has no such field
 });
 
-test('the Integrity section has its own heading and the id of the anchor, and "Check now" is its card', async () => {
+test('the Integrity section has its own heading and the id of the anchor, and "Check integrity" is its card', async () => {
   const real = globalThis.fetch;
   const asked = [];
   stubFetch(SOUND, asked);

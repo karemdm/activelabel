@@ -94,8 +94,8 @@ function drawSource(page) {
         icon(tool, 22), el('strong', null, toolName(tool)),
         el('span', { class: `ready-badge ${kind}` }, icon(mark, 14), label),
         page.state.tools[tool]
-          ? el('a', { class: 'btn small', href: INTEGRATIONS_FROM_IMPORT_URL, 'aria-label': t('annotate.setup_for', { tool: toolName(tool) }) },
-            ready(page, tool) ? t('annotate.settings') : t('annotate.setup'))
+          ? el('a', { class: 'btn small', href: INTEGRATIONS_FROM_IMPORT_URL },
+            ready(page, tool) ? t('annotate.settings', { tool: toolName(tool) }) : t('annotate.setup', { tool: toolName(tool) }))
           : null);
     }));
 }

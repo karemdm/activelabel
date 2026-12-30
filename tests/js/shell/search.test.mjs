@@ -28,8 +28,8 @@ setMessages({
   'search.task': 'Task', 'search.run_hint': 'Training run', 'search.page': 'Page', 'search.image': 'Image', 'search.action_of': 'Action of {project}',
   'nav.activity': 'Activity', 'nav.settings': 'Settings', 'step.settings': 'Project settings', 'tr.new': 'New run', 'pre.tab': 'Pre-annotate', 'ds.export': 'Export',
   'search.kw_activity': 'activities jobs queue', 'search.kw_settings': 'config preferences', 'search.kw_train': 'train training start',
-  'projects.new': 'New project', 'search.import': 'Import project', 'trash.title': 'Trash', 'search.theme': 'Light or dark theme', 'nav.language': 'Language', 'explore.tab.map': 'Map', 'search.setting': 'Setting',
-  'search.kw_new_project': 'new project create', 'search.kw_import': 'import cvat zip', 'search.kw_trash': 'trash deleted restore', 'search.kw_theme': 'theme light dark', 'search.kw_language': 'language english', 'search.kw_map': 'map compute clusters',
+  'projects.new': 'New project', 'search.import': 'Import project', 'trash.title': 'Trash', 'explore.tab.map': 'Map',
+  'search.kw_new_project': 'new project create', 'search.kw_import': 'import cvat zip', 'search.kw_trash': 'trash deleted restore', 'search.kw_map': 'map compute clusters',
   'search.kw_preannotate': 'preannotate model', 'search.kw_export': 'export download coco yolo', 'tr.run_n': 'Run {n}', 'md.saved_as': 'Model m{n}',
 }, 'en');
 
@@ -168,27 +168,13 @@ test('the tasks and runs of the project on screen are found by the server after 
   search.palette.close();
 });
 
-test('#3764: New project, Import project, Trash, Map, theme and language are found by their name and words', () => {
+test('#3764: New project, Import project, Trash, Map are found, and theme and language are not by their name and words', () => {
   const find = (text, options = OPTIONS) => searchItems(PROJECTS, text, options).map((i) => [i.label, i.href]);
   assert.deepEqual(find('new project'), [['New project', '/projects/new']]);
   assert.deepEqual(find('import'), [['Import project', '/projects/import']]);
   assert.deepEqual(find('trash'), [['Trash', '/settings#trash']]);
   assert.deepEqual(find('map'), [['Map', '/projects/7#explore/map']]);
   assert.deepEqual(find('map', {}), [], 'the map belongs to a project on screen');
-  assert.deepEqual(find('theme').map(([label]) => label), ['Light or dark theme']);
-  assert.deepEqual(find('language').map(([label]) => label), ['Language']);
-});
-
-test('#3764: theme and language run the header controls instead of opening a page', () => {
-  document.body.insertAdjacentHTML('beforeend', '<button id="theme-toggle"></button><div class="lang-switch"><a href="?lang=pt" aria-current="true">PT</a><a href="?lang=en" id="other-lang">EN</a></div>');
-  let clicks = 0;
-  document.getElementById('theme-toggle').addEventListener('click', () => { clicks += 1; });
-  let lang = 0;
-  document.getElementById('other-lang').addEventListener('click', (e) => { e.preventDefault(); lang += 1; });
-  for (const word of ['theme', 'language']) {
-    const item = searchItems(PROJECTS, word).find((i) => i.run);
-    item.run();
-  }
-  assert.equal(clicks, 1);
-  assert.equal(lang, 1, 'the language that is not on is the one switched to');
+  assert.deepEqual(find('theme'), [], 'theme and language are changed in Settings, not found here (#3956)');
+  assert.deepEqual(find('language'), []);
 });
