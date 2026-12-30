@@ -244,3 +244,11 @@ def test_cached_read_resolves_an_absolute_path_once(tmp_path, monkeypatch):
     assert storage.cached_read(storage.Path("state.json"), storage.read_json, "once") is first
     assert storage.cached_read(storage.Path("state.json"), storage.read_json, "once") is first
     assert len(calls) == 3  # a relative path is resolved each time: it follows the working folder
+
+
+def test_set_enabled_setting_keeps_the_rest_of_the_file(tmp_path):
+    (tmp_path / "settings.json").write_text('{"other": 1}', encoding="utf-8")
+    storage.set_enabled_setting(tmp_path, "settings.json", "switch", True)
+    assert storage.read_json(tmp_path / "settings.json") == {"other": 1, "switch": {"enabled": True}}
+    storage.set_enabled_setting(tmp_path, "settings.json", "switch", False)
+    assert storage.read_json(tmp_path / "settings.json")["switch"] == {"enabled": False}
