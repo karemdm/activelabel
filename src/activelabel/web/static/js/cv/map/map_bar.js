@@ -1,8 +1,9 @@
 // @ts-check
 /* The one bar above the similarity map (#1398, #2251): on the left the tools, the scope of the map and "Color by",
- * on the right "Compute again", "Regroup", FiftyOne and a menu with what the map was made with (the model and its
- * date, the grouping in use and the license of the weights), so the bar is one row of controls of one style, as in
- * Continuous Learning. The computation itself is asked in a dialog (map_dialogs.js). */
+ * on the right "Compute again", "Regroup" and FiftyOne, so the bar is one row of controls of one style, as in
+ * Continuous Learning; what the map was made with (the model and its date, the grouping in use and the license of the
+ * weights) is one line of text under them, not a menu of lines that do nothing (#3770). The computation itself is
+ * asked in a dialog (map_dialogs.js). */
 import { menuButton } from '../../shell/dialogs.js';
 import { el } from '../../shell/dom.js';
 import { fiftyoneButton } from '../../shell/features.js';
@@ -38,24 +39,25 @@ export function groupingLine(grouping, clusters) {
  * @param {boolean} o.busy A map or a regrouping is being computed: they wait.
  * @param {boolean} o.few The project has too few images to compute a map.
  * @param {string} [o.licence] The line with the license of the model's weights.
- * @param {{label: string, reason?: string, disabled?: boolean, onclick?: () => void}[]} [o.items] Items of the
- *   menu, after the license.
+ * @param {{label: string, reason?: string, disabled?: boolean, onclick?: () => void}[]} [o.items] Actions of the
+ *   menu (none: no menu).
  * @param {{compute: (button: HTMLElement) => void, regroup: (button: HTMLElement) => void,
  *   openApp: () => void}} o.on What the buttons do.
  * @returns {HTMLElement} The bar.
  */
 export function mapBar(o) {
-  const about = [   // what the map was made with: read in the menu, not as small lines on the bar (#2251)
-    o.model ? { label: t('sim.menu.model'), reason: o.model, disabled: true } : null,
-    o.grouping ? { label: t('sim.grouping_label'), reason: o.grouping, disabled: true } : null,
-    o.licence ? { label: t('sim.menu.licence'), reason: o.licence, disabled: true } : null,
-  ];
-  const items = [...about.filter((item) => item !== null), ...(o.items || [])];
+  const about = [   // what the map was made with: one line of text, nothing to click (#3770)
+    o.model ? `${t('sim.about_model')}: ${o.model}` : '',
+    o.grouping ? `${t('sim.grouping_label')}: ${o.grouping}` : '',
+    o.licence ? o.licence.replace(/\.$/, '') : '',   // already says what it is ("License of the weights: MIT.")
+  ].filter(Boolean);
+  const items = o.items || [];
   return el('div', { class: 'map-bar' },
     el('div', { class: 'map-bar-tools' }, ...(o.left || [])),
     el('div', { class: 'map-bar-end' },
       el('button', { type: 'button', class: 'btn', id: 'sim-recompute', disabled: o.busy || o.few, onclick: (e) => o.on.compute(e.currentTarget) }, t('sim.recompute')),
       el('button', { type: 'button', class: 'btn', id: 'sim-regroup', disabled: o.busy, 'aria-describedby': o.busy ? 'sim-regroup-reason' : null, onclick: (e) => o.on.regroup(e.currentTarget) }, t('sim.regroup')),
       o.busy ? null : fiftyoneButton(el('button', { type: 'button', class: 'btn', id: 'sim-fiftyone', onclick: o.on.openApp }, t('sim.open_fo'))),
-      items.length ? menuButton('more', t('sim.menu'), () => items, 'map-bar-menu') : null));
+      items.length ? menuButton('more', t('sim.menu'), () => items, 'map-bar-menu') : null),
+    about.length ? el('p', { class: 'map-bar-about muted', id: 'sim-about' }, about.join(' · ')) : null);
 }

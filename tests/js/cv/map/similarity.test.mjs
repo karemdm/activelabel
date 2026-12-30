@@ -24,7 +24,7 @@ setMessages({
   'sim.title': 'Similarity map',
   'sim.compute': 'Compute map', 'sim.compute_start': 'Compute', 'sim.advanced': 'Advanced',
   'sim.empty': 'The map groups similar images.', 'sim.empty_note': 'Your images are not sent anywhere.', 'sim.empty_title': 'No map yet', 'sim.retry': 'Try again', 'sim.details': 'See details', 'common.loading': 'Loading',
-  'sim.menu': 'More options of the map', 'sim.menu.licence': 'Licence of the model', 'sim.model_facts': '{licence} · ~{size} MB',
+  'sim.menu': 'More options of the map', 'sim.about_licence': 'Licence of the model', 'sim.model_facts': '{licence} · ~{size} MB',
   'sim.recompute': 'Recompute',
   'sim.colour_by': 'Colour by', 'sim.colour.cluster': 'Cluster', 'sim.colour.annotated': 'Annotated × not', 'sim.colour.class': 'Class', 'sim.show_clusters': 'Show clusters',
   'sim.order_by': 'Order clusters by', 'sim.order.size': 'Size', 'sim.order.coverage': 'Lowest coverage', 'sim.order.mixed': 'Most mixed', 'sim.mixed': 'Mixed classes.', 'sim.top_of': 'Dominant class: {name} ({share} of the classes annotated).', 'sim.cov_none': 'no annotation', 'sim.cov_of_one': '{done} of {n} image annotated', 'sim.cov_of_other': '{done} of {n} images annotated',
@@ -520,10 +520,10 @@ test('#1398: the bar shows the model of the map with its date and its licence', 
   await withApi({ ...MAP, finished: '2026-12-13T14:05:00' }, () => block.load(), WITH_MODELS);
   const bar = block.node.querySelector('.map-bar');
   assert.deepEqual([...bar.querySelectorAll('.map-bar-end > .btn')].map((b) => b.textContent), ['Recompute', 'Regroup', 'FiftyOne ↗']);
-  bar.querySelector('.map-bar-menu').click();
-  const reasons = [...bar.querySelectorAll('[role=menuitem] .menu-reason')].map((x) => x.textContent);
-  assert.match(reasons[0], /^MobileNetV3 small · Dec 13, 2026, 2:05 PM$/);
-  assert.match(reasons[reasons.length - 1], /Licence of the weights: BSD-3-Clause/);
+  assert.equal(bar.querySelector('.map-bar-menu'), null, '#3770: no menu of lines that do nothing');
+  const line = bar.querySelector('.map-bar-about').textContent;   // one line of text under the controls
+  assert.match(line, /^sim.about_model: MobileNetV3 small · Dec 13, 2026, 2:05 PM · /);
+  assert.match(line, /Licence of the weights: BSD-3-Clause$/);
   assert.doesNotMatch(block.node.textContent, /Embeddings by|Similarity map/);   // no paragraph about the license or the model
 });
 

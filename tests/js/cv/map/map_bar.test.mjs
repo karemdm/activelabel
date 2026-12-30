@@ -12,7 +12,7 @@ if (!proto.close) proto.close = function close(value) { this.returnValue = value
 const { fmtDateTime, setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 const { groupingLine, mapBar, modelLine } = await import('../../../../src/activelabel/web/static/js/cv/map/map_bar.js');
 
-setMessages({ 'sim.recompute': 'Recompute', 'sim.regroup': 'Regroup', 'sim.open_fo': 'FiftyOne ↗', 'sim.menu': 'More', 'sim.menu.licence': 'Licence of the model', 'sim.menu.model': 'Model of the map',
+setMessages({ 'sim.recompute': 'Recompute', 'sim.regroup': 'Regroup', 'sim.open_fo': 'FiftyOne ↗', 'sim.menu': 'More', 'sim.about_licence': 'Licence of the model', 'sim.about_model': 'Model of the map',
   'sim.grouping.auto': 'Automatic · {clusters}', 'sim.grouping.kmeans': 'k-means · {clusters}', 'sim.grouping.hdbscan': 'HDBSCAN, at least {min} · {clusters}',
   'sim.clusters_n_one': '{n} cluster', 'sim.clusters_n_other': '{n} clusters', 'sim.grouping_label': 'Grouping in use' }, 'en');
 
@@ -25,17 +25,15 @@ test('#2160: the date of the model of the map is written as every other screen w
   assert.match(modelLine('DINOv2 ViT-S', '2026-12-13T14:05:00'), /Dec 13, 2026, 2:05 PM$/);
 });
 
-test('#2251: one bar of controls of one style; the model, the grouping and the licence are read in its menu', () => {
+test('#3770: one bar of controls of one style; the model, the grouping and the licence are one line of text, with no menu', () => {
   const tool = document.createElement('span');
   tool.className = 'left-tool';
-  const bar = mapBar({ left: [tool, null], model: 'DINOv2 · 13/12', grouping: 'k-means · 5 clusters', busy: false, few: false, licence: 'Licence: MIT', on: on() });
+  const bar = mapBar({ left: [tool, null], model: 'DINOv2 · 13/12', grouping: 'k-means · 5 clusters', busy: false, few: false, licence: 'Licence: MIT.', on: on() });
   assert.ok(bar.querySelector('.map-bar-tools .left-tool'));
   assert.deepEqual(labels(bar), ['Recompute', 'Regroup', 'FiftyOne ↗']);
   assert.ok([...bar.querySelectorAll('.map-bar-end > .btn')].every((b) => b.className === 'btn'), 'no button of another style');
-  assert.equal(bar.querySelector('.map-bar-model, #sim-model-line, #sim-licence-line'), null, 'no small grey lines on the bar');
-  bar.querySelector('.map-bar-menu').click();
-  const items = [...bar.querySelectorAll('[role=menuitem]')].map((x) => [x.querySelector('.menu-label').textContent, x.querySelector('.menu-reason').textContent]);
-  assert.deepEqual(items, [['Model of the map', 'DINOv2 · 13/12'], ['Grouping in use', 'k-means · 5 clusters'], ['Licence of the model', 'Licence: MIT']]);
+    assert.equal(bar.querySelector('.map-bar-menu'), null, 'a menu of lines that do nothing is not a menu');
+  assert.equal(bar.querySelector('.map-bar-about').textContent, 'Model of the map: DINOv2 · 13/12 · Grouping in use: k-means · 5 clusters · Licence: MIT');
 });
 
 test('#1398: the buttons call back; while something computes Recompute and Regroup are off and FiftyOne is gone', () => {
@@ -51,10 +49,10 @@ test('#1398: the buttons call back; while something computes Recompute and Regro
   assert.equal(mapBar({ busy: false, few: true, on: on() }).querySelector('#sim-recompute').disabled, true);
 });
 
-test('#1398: items added by other parts of the map go after the licence in the menu', () => {
+test('#1398: the actions added by other parts of the map are the items of the menu', () => {
   const bar = mapBar({ busy: false, few: false, licence: 'MIT', items: [{ label: 'Export', onclick: () => {} }], on: on() });
-  bar.querySelector('.map-bar-menu').click();   // the license first, then the items
-  assert.deepEqual([...bar.querySelectorAll('[role=menuitem] .menu-label')].map((x) => x.textContent), ['Licence of the model', 'Export']);
+  bar.querySelector('.map-bar-menu').click();
+  assert.deepEqual([...bar.querySelectorAll('[role=menuitem] .menu-label')].map((x) => x.textContent), ['Export']);
 });
 
 test('#1739: the bar says which grouping made the clusters', () => {
