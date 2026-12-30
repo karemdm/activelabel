@@ -6,6 +6,8 @@ import json
 import re
 from pathlib import Path
 
+import pytest
+
 from activelabel import i18n
 
 I18N = Path(i18n.__file__).parent
@@ -142,3 +144,20 @@ def test_the_portuguese_texts_say_apagar_and_apagar_de_vez_like_the_cl():
     assert not found, found
     assert messages["trash.delete"] == "Apagar de vez" and messages["cur.delete"] == "Apagar de vez"
     assert not re.search(r"definitivamente", " ".join(messages.values()))
+
+
+@pytest.mark.parametrize("lang", ["pt", "en"])
+def test_the_delete_key_is_called_del_and_the_space_key_is_not_abbreviated(lang):
+    """ "Del" (never "Delete" for the key) and "Espaço"/"Space" in full, in both languages."""
+    for key, text in _messages(lang).items():
+        assert not re.search(r"\((Delete)\)|tecla Delete|Delete key|Esp\.", text), key
+    assert _messages("pt")["shapes.tool_pan_key"] == "Espaço"
+    assert _messages("en")["annotator.delete_named"].endswith("(Del)")
+
+
+def test_holding_a_key_is_said_with_one_verb():
+    """ "segurar" in pt and "hold" in en: no "pressionado", "pressed" or "held" for a key kept down."""
+    for key, text in _messages("pt").items():
+        assert not re.search(r"Espaço pressionado|\(pressionado\)|enquanto pressionado", text), key
+    for key, text in _messages("en").items():
+        assert not re.search(r"Space held|\(held\)|only while pressed", text), key
