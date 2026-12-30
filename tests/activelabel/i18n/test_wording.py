@@ -127,3 +127,18 @@ def test_the_portuguese_texts_use_epoch_in_the_feminine():
     masculine = re.compile(r"\b(o|do|um|algum|nenhum|outro) (último |melhor )?epochs?\b", re.I)
     found = [key for key, text in _messages("pt").items() if masculine.search(text)]
     assert not found, found
+
+
+def test_the_portuguese_texts_say_apagar_and_apagar_de_vez_like_the_cl():
+    """One verb deletes ("Apagar", never "Excluir") and "de vez" means without a way back; leaving an image
+    out of the training is "Ignorar" (#3848)."""
+    messages = _messages("pt")
+    found = [
+        key
+        for key, text in messages.items()
+        if key != "search.kw_trash"
+        and re.search(r"\bexclu(ir|i|a|indo|íd[oa]s?|í-\w+)\b|exclusão", text, re.I)
+    ]
+    assert not found, found
+    assert messages["trash.delete"] == "Apagar de vez" and messages["cur.delete"] == "Apagar de vez"
+    assert not re.search(r"definitivamente", " ".join(messages.values()))

@@ -21,12 +21,12 @@ REMOVAL_KEYS = (
 )
 
 
-def test_removal_in_portuguese_says_excluir_never_apagar() -> None:
-    """Models, runs, versions, groups and projects say "Excluir"; "Apagar" is for the permanent one."""
+def test_removal_in_portuguese_says_apagar_never_excluir() -> None:
+    """Models, runs, versions, groups and projects say "Apagar", like the CL (#3848)."""
     pt = messages("pt")
     for key in REMOVAL_KEYS:
-        assert "pagar" not in pt[key] and "pagad" not in pt[key], key
-        assert "xclu" in pt[key], key
+        assert "xclu" not in pt[key], key
+        assert "pagar" in pt[key] or "pagad" in pt[key] or "Apag" in pt[key], key
 
 
 def test_job_name_of_a_training_is_the_one_of_the_activity_filter() -> None:
@@ -51,8 +51,8 @@ def test_outdated_notes_do_not_promise_new_images() -> None:
             assert "novas" not in texts[key] and "new ones" not in texts[key]
 
 
-def test_leaving_the_dataset_is_ignorar_and_deleting_is_excluir() -> None:
-    """In pt "Excluir" only deletes; taking an image out of the dataset is "Ignorar" (#2626)."""
+def test_leaving_the_dataset_is_ignorar_and_deleting_is_apagar() -> None:
+    """In pt "Apagar" only deletes; taking an image out of the dataset is "Ignorar" (#2626)."""
     pt = messages("pt")
     for key in ("lightbox.exclude", "cur.exclude", "bulk.confirm_one", "mgal.exclude", "scopeact.exclude"):
         assert "Ignorar" in pt[key] and "xclu" not in pt[key], key

@@ -33,7 +33,7 @@ def test_placeholders_match_between_languages():
 def test_translate_and_placeholders():
     assert i18n.translate("projects.title", "pt") == "Projetos"
     assert i18n.translate("classes.remove", "en", name="car") == "Remove class car"
-    assert i18n.translate("classes.remove", "pt", name="car") == "Remover a classe car"
+    assert i18n.translate("classes.remove", "pt", name="car") == "Apagar a classe car"
     assert "{name}" in i18n.translate("classes.remove", "en")  # unknown placeholder stays
 
 
@@ -252,10 +252,10 @@ def test_help_texts_state_what_the_code_does():
 
 
 def test_deleting_a_dataset_version_uses_one_verb_in_portuguese():
-    """#548, #1637: the version is "excluída" in every text of its deletion, as are projects and models."""
+    """#548, #3848: the version is "apagada" in every text of its deletion, as are projects and models."""
     texts = load("pt")
     keys = [k for k in texts if k.startswith("ds.delete") or k == "error.dataset_used_by_runs"]
-    assert keys and not [k for k in keys if "apag" in texts[k].lower()]
+    assert keys and not [k for k in keys if "xclu" in texts[k].lower()]
 
 
 def test_unlabeled_count_says_it_counts_what_the_file_leaves_out():

@@ -162,7 +162,7 @@ test('the rows are drawn again in the new language: their date and the type join
     setMessages(pt, 'pt');
     document.dispatchEvent(new window.CustomEvent('al-language', { detail: { language: 'pt' } }));
     await settle();
-    assert.match(section.querySelector('.trash-row').textContent, /Excluído em /);
+    assert.match(section.querySelector('.trash-row').textContent, /Apagado em /);
     assert.match(section.querySelector('[role="status"]').textContent, /1 projeto/);
     setMessages(en, 'en');
   });
