@@ -2,8 +2,8 @@
 
 There are two kinds of import:
 
-- **A project (or task) from CVAT**, on the *Import a project* page (*Importar um projeto*, reached by the *Import project* button of the project
-  list and by *Import from CVAT* when the list is empty): it brings the images and their annotations and creates a normal ActiveLabel
+- **A project (or task) from CVAT**, on the *Import from CVAT* page (*Importar do CVAT*, reached by *Import from CVAT* in the *New project* menu of the project
+  list and when the list is empty): it brings the images and their annotations and creates a normal ActiveLabel
   project: everything works the same afterwards (curation, annotation sessions, editing, task change, ...).
   The origin is only recorded for information. CVAT is the only source (`tool` must be `cvat`; any other name
   answers 404 `tool_unknown`); Label Studio is no longer supported (see [CHANGELOG.md](../CHANGELOG.md)).

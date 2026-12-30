@@ -16,7 +16,7 @@ import { pager } from '../shell/pager.js';
 import { projectMenu } from './project_actions.js';
 import { projectsTable } from './projects_table.js';
 import { toastError } from '../shell/toast.js';
-import { newProjectMenu, openExample } from './new_project_menu.js';
+import { newProjectMenu } from './new_project_menu.js';
 import { emptyState, errorState } from '../shell/widgets.js';
 import { DIR_KEY, PAGE_SIZE, SORT_KEY, VIEW_KEY, lastPage, listQuery, readAddress, remember, remembered, rememberedOrder, tableSort, writeAddress } from './projects_query.js';
 import { VIEWS, projectToolbar } from './projects_toolbar.js';
@@ -54,7 +54,7 @@ export async function initProjects() {
     if (head) head.hidden = true;
     fill(root,
       emptyState('images', { title: t('projects.empty_title'), text: t('projects.empty_text'), card: true },
-        newProjectMenu(), el('button', { type: 'button', class: 'link-btn', onclick: () => openExample() }, t('projects.open_example')), trashLink()));
+        newProjectMenu(), trashLink()));
     return;
   }
   const list = projectList(root, state, first, () => trash.refresh && trash.refresh());

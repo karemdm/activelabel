@@ -5,8 +5,6 @@ from __future__ import annotations
 from activelabel.i18n import messages
 
 REMOVAL_KEYS = (
-    "projects.delete",
-    "project.danger_text",
     "ds.delete",
     "ds.delete_title",
     "ds.deleted",
@@ -16,7 +14,6 @@ REMOVAL_KEYS = (
     "groups.delete_title",
     "groups.deleted",
     "ps.delete",
-    "ps.nav_delete",
     "shapes.key_delete",
 )
 
@@ -27,6 +24,22 @@ def test_removal_in_portuguese_says_apagar_never_excluir() -> None:
     for key in REMOVAL_KEYS:
         assert "xclu" not in pt[key], key
         assert "pagar" in pt[key] or "pagad" in pt[key] or "Apag" in pt[key], key
+
+
+def test_a_project_goes_to_the_trash_in_every_word_of_its_removal() -> None:
+    """The project menu, the settings section and the dialog say "Move to Trash", never Delete (#3953)."""
+    expected = {"pt": "Lixeira", "en": "Trash"}
+    for lang, word in expected.items():
+        texts = messages(lang)
+        for key in (
+            "projects.delete",
+            "project.danger_text",
+            "ps.nav_delete",
+            "delete.title",
+            "delete.confirm",
+        ):
+            assert word in texts[key], (lang, key)
+        assert texts["projects.delete"].startswith(("Mover", "Move"))
 
 
 def test_job_name_of_a_training_is_the_one_of_the_activity_filter() -> None:
