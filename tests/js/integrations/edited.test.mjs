@@ -14,7 +14,7 @@ const { REFRESH_GAP, editedCount, editedNotice, editedSession, refreshEdited, se
 setMessages({
   'annotate.edited_n_one': '{n} image edited in FiftyOne, not in the project yet',
   'annotate.edited_n_other': '{n} images edited in FiftyOne, not in the project yet',
-  'annotate.edited_review': 'Review and send',
+  'annotate.edited_review': 'Show the session',
 }, 'en');
 
 const DATA = { edited_count: 3, edited: { a: 1, b: 2 }, sessions: [{ id: 'a' }, { id: 'b' }, { id: 'c' }] };

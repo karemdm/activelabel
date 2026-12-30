@@ -106,7 +106,7 @@ are saved in the dataset as you make them; review and apply them from the *Fifty
 (`activelabel_annotate/__init__.py`). The deletion is done on the server, so the App's own Ctrl+Z does not
 see it: the labels deleted last are kept in the dataset's execution store (`activelabel_annotate`,
 `last_deleted`) for *Undo the deletion*, and the page reloads after each of them (the image window comes
-back in Annotate mode) so the App shows the change. Nothing reaches the project before *Review and apply*.
+back in Annotate mode) so the App shows the change. Nothing reaches the project before *Bring the edits*.
 
 **Why the window opens in Annotate.** The App's own default is *Explore*, where the labels are only shown
 (hovering a box shows its class and id, nothing moves), and it remembers the tab per dataset in the
@@ -161,7 +161,7 @@ confidence.
   therefore three clicks: the box, the button, *Execute*.
 - **Undo in the App.** The acceptance (or deletion) done last is kept in the dataset's execution store and
   *Desfazer a aceitação* puts the labels back in `predictions` with their confidence and model.
-- **Back to the project.** *Enviar ao ActiveLabel* or *Review and apply* reads both fields: `ground_truth` as
+- **Back to the project.** *Enviar ao ActiveLabel* or *Bring the edits* reads both fields: `ground_truth` as
   reviewed labels and `predictions` as pre-annotations (score and model kept). The fingerprint of a sample
   covers both fields, so a moved, deleted or accepted pre-annotation makes the image *edited in FiftyOne*.
   The review counts the **accepted** pre-annotations (`accepted` in the summary, per class and per example
@@ -229,7 +229,7 @@ for review ([PREANNOTATE.md](PREANNOTATE.md)).
    (`kept_fiftyone_edits`). Every other image shows the project's current labels, so a project edit made
    meanwhile (re-import, CVAT sync, accepted pre-annotations) reaches FiftyOne. A dataset written by an
    earlier version has no fingerprints: its session images count as edited (nothing is lost).
-3. **Read the changes** (the first half of *Review and apply*, a job): read the `ground_truth` and
+3. **Read the changes** (*Bring the edits*, a job): read the `ground_truth` and
    `predictions` fields of those samples, convert them to the internal format (`activelabel.labels`) and
    **diff** them against the project ground truth for the session images: per image, labels added / removed /
    edited (class change, geometry change) and pre-annotations accepted. Also validate against the type and
@@ -258,7 +258,7 @@ for review ([PREANNOTATE.md](PREANNOTATE.md)).
    label (the fingerprint of a `ground_truth` with tags covers them), so the image brings FiftyOne's
    version. The review shows the tags gained and lost as one more figure next to the counts, and a small
    `Tags +n −m` chip on each example image that changed its tags.
-4. **Review and apply**: the session card has one main button, *Review and apply*, that reads the changes
+4. **Review and apply**: the session card has one main button, *Bring the edits*, that reads the changes
    (step 3) and shows the summary (counts per class, images changed, problems) on the card; it can be clicked
    again to read the changes again. Applying stays a separate step, because it writes to the project: the
    person chooses *Apply changes* (the project ground truth for those images becomes the tool's version, label
@@ -279,12 +279,12 @@ for review ([PREANNOTATE.md](PREANNOTATE.md)).
    Each task card in *Tasks and jobs* shows the newest edit session made for that task (or one of its
    jobs): the tool, when it started and how it stands (open, ready to review, applied, discarded);
    `GET /projects/{id}/tasks` gives it as `last_session: {tool, at, status}`.
-5. **Close** a session (*Close session*): forget it.
+5. **Remove** a session (*Remove session*): forget it.
 
 ### Edits not in the project yet (#700)
 
 The *FiftyOne* tab, and the project header, say "N images edited in FiftyOne, not in the project yet" while
-the App holds edits that were not brought back, with *Review and send*, which goes to the session that holds
+the App holds edits that were not brought back, with *Show the session*, which goes to the session that holds
 most of them. Each session card repeats its own count; an applied session that was edited again also gets
 *Bring the edits* (the same read as the App's button, applying at once when nothing needs a look).
 
@@ -302,7 +302,7 @@ until a session that holds them brings them back.
 The App that ActiveLabel starts loads a small FiftyOne plugin (`src/activelabel/fiftyone_plugin/`, operator
 `send_to_activelabel`; button in the samples grid toolbar and in the operator browser, key `` ` ``). Run it after
 editing: it asks the ActiveLabel server to read the edits of the open session back (step 3, the same call as
-*Review and apply*) and opens the ActiveLabel review page (`/projects/{id}?review=<session>#annotations`, which opens the session card), where the summary is
+*Bring the edits*) and opens the ActiveLabel review page (`/projects/{id}?review=<session>#annotations`, which opens the session card), where the summary is
 checked and applied or discarded. Applying stays in ActiveLabel; the button never applies anything. With several
 open sessions it asks which one to read (the session of the open view is the default). Its texts follow
 `ACTIVELABEL_LANG` (English by default, as the app; `pt` for Portuguese).
@@ -416,13 +416,13 @@ Only CVAT needs them. Set in the interface: the *Settings* (*Ajustes*) button of
 (docs/IMPORT.md). The form starts with the address empty and an example of one as its placeholder (the address of CVAT
 online); the password or token is one field, called *Password or token* (*Senha ou token*), and when one is
 already saved the field says so and leaving it empty keeps it, also when only the address changes (the secret
-moves to the keyring key of the new address). When *Save and test* saved the address but the test then failed, the
+moves to the keyring key of the new address). When *Save and test the connection* saved the address but the test then failed, the
 page still shows the new address. Once CVAT is set up, the *CVAT* tab shows
 "Connected to <server> as <user>". URL and username are stored in
 `<workspace>/tools.json`; the password / token **only** in the system keyring (service
 `activelabel`, key `<tool>:<url>`). They are never written to a file, never returned by the API
 and never logged. The URL is trimmed and must start with `http://` or `https://`, name a server and have no
-spaces (400 `url_invalid`), and one with a user or password in it (400 `url_has_credentials`: they go in their own fields). *Save and test connection* (*Salvar e testar conexão*) saves them and checks the login;
+spaces (400 `url_invalid`), and one with a user or password in it (400 `url_has_credentials`: they go in their own fields). *Save and test the connection* (*Salvar e testar a conexão*) saves them and checks the login;
 a result message about an old value is cleared as soon as a field is edited.
 
 ## HTTP API

@@ -4,7 +4,7 @@ In a keypoints dataset, which the App cannot edit, the image window has "Editar 
 opens the same image in ActiveLabel's own point editor (#807).
 
 The operator "Enviar ao ActiveLabel" (grid toolbar and operator browser, key ``) reads the edit session
-of the dataset open in the App ("Revisar e aplicar" of ActiveLabel): it asks the ActiveLabel server to
+of the dataset open in the App ("Trazer as edições" of ActiveLabel): it asks the ActiveLabel server to
 read the edits back (the "pull" of the session) and opens the review page in the browser.
 
 Safety: it only works for datasets made by ActiveLabel and only calls the server address ActiveLabel

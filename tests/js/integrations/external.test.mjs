@@ -267,7 +267,7 @@ test('#700: the FiftyOne tab says how many images were edited in the App and lea
     'annotate.tool.fiftyone': 'FiftyOne',
     'annotate.edited_n_one': '{n} image edited in FiftyOne, not in the project yet',
     'annotate.edited_n_other': '{n} images edited in FiftyOne, not in the project yet',
-    'annotate.edited_review': 'Review and send',
+    'annotate.edited_review': 'Show the session',
     'annotate.edited_pull': 'Bring the edits',
   }, 'en');
   const ctx = { project: { id: 2, task: 'detection', classes: ['cat'], counts: { active: 3 } }, jobs: [], links: [], panels: {}, watchers: [], syncDismissed: new Set(), syncTool: {} };
