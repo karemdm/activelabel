@@ -83,7 +83,7 @@ def say_token(host: str, port: int, token: str, secure: bool = False) -> None:
     scheme = "https" if secure else "http"
     print(
         f"activelabel: listening on {host}: other machines of the network can reach it. They need the access "
-        f"token of this run; open {scheme}://{name}:{port}/?token={token} (this computer needs none).",
+        f"token of this run; open {scheme}://{name}:{port}/?token={token} (localhost needs none).",
         file=sys.stderr,
     )
     if not secure:
