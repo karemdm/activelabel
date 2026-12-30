@@ -106,7 +106,9 @@ for (const { lang, locale, other } of LANGS) {
       await expect(page.getByText(REVIEW_COUNT(other, 3), { exact: true })).toBeVisible();
       await expect(left).toHaveText('0');
 
-      // F5 in the middle of the review keeps the mode and the image
+      // F5 in the middle of the review keeps the mode and the image; it comes once the screen says every decision is
+      // saved, as a person sees it (a decision still saving makes the browser ask first, #3896)
+      await expect(page.locator('.annot-save')).toHaveText(tr(other, 'annotator.save_saved'));
       const here = page.url();
       await page.reload();
       await expect(page).toHaveURL(here);

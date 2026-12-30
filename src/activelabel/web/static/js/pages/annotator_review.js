@@ -99,6 +99,7 @@ function build(root, project, review, scope, back) {
   a.top.element.append(el('div', { class: 'annot-chipline' }, a.chips.element, a.bar.element));   // the filters on the line of the chips, as in Continuous Learning
   if (project.task === 'segmentation') addSam(a);
   if (project.task !== 'classification') addTools(a);
+  guardLeave(a);
   a.decide = decisionBar({ onReject: () => decide(a, 'reject'), onChange: () => setChanging(a, !a.changing), onAccept: () => decide(a, 'accept'), onRefine: a.sam ? () => toggleSam(a, !a.sam.state.on) : undefined });
   a.panel = predictionsPanel({ picker: a.picker.element, onSelect: (place) => { a.selected = place; draw(a); }, onAccept: (place) => decide(a, 'accept', { places: [place] }), onReject: (place) => decide(a, 'reject', { places: [place] }), classification: project.task === 'classification' });
   if (a.sam) a.panel.element.prepend(a.sam.panel);   // the options of Segment by click head the side panel, leaving the image free
@@ -147,6 +148,17 @@ async function refreshFacets(a) {
     a.picker.setCounts(data.facets?.classes ?? {});
     drawQueue(a);   // the chips show the counts
   } catch { /* the counts stay as they were */ }
+}
+
+/**
+ * The page goes (F5, a link, the tab closed) as in the editor: the shape being moved is saved and the saves still
+ * waiting are sent so that they finish without the page; while a decision is still saving the browser asks first,
+ * so F5 never drops one (#3896).
+ * @param {any} a The state of the screen.
+ */
+function guardLeave(a) {
+  window.addEventListener('pagehide', () => { a.session.leave(); a.shapes?.flush(); });
+  window.addEventListener('beforeunload', (event) => { if (a.session.unsaved()) event.preventDefault(); });
 }
 
 /**
