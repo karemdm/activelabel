@@ -17,7 +17,6 @@ least recently used go.
 
 from __future__ import annotations
 
-import hashlib
 import logging
 import os
 import shutil
@@ -38,6 +37,7 @@ from activelabel.jobs.tool_job import ToolJob, tell_message, tool_state
 from activelabel.training.environment.packages import IMAGE_PACKAGES
 from activelabel.training.inference.sam_helper import DECODER, ENCODER, HELPERS, SamHelper, helper_threads
 from activelabel.training.runs.runner import TrainingRunner
+from activelabel.training.workers.hub_download import sha256
 from activelabel.workspace.projects import Project
 
 LOG = logging.getLogger(__name__)
@@ -275,22 +275,6 @@ def _fetch(item: WeightFile, part: Path, start: int, check: Any) -> None:
                 out.write(chunk)
 
 
-def _sha256(path: Path) -> str:
-    """The SHA-256 of a file, read in chunks.
-
-    Args:
-        path: the file.
-
-    Returns:
-        Its hex digest.
-    """
-    digest = hashlib.sha256()
-    with path.open("rb") as source:
-        while chunk := source.read(CHUNK):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
 def download_file(item: WeightFile, target: Path, check: Any) -> None:
     """Download one weight file, check its SHA-256 and only then keep it.
 
@@ -312,7 +296,7 @@ def download_file(item: WeightFile, target: Path, check: Any) -> None:
     start = _resumed(part, item.size)
     if start < item.size:
         _fetch(item, part, start, check)
-    if _sha256(part) != item.sha256:
+    if sha256(part) != item.sha256:
         part.unlink(missing_ok=True)
         raise CodedError(
             "sam_weights_mismatch",

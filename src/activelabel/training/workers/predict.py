@@ -81,6 +81,7 @@ from torchvision.transforms.functional import pil_to_tensor
 try:
     from activelabel.training.workers import (
         common,
+        hub_download,
         open_vocab,
         options,
         own_model,
@@ -92,6 +93,7 @@ try:
     from activelabel.training.workers.scores import DETECTION_KINDS
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
     import common  # type: ignore[no-redef]
+    import hub_download  # type: ignore[no-redef]
     import open_vocab  # type: ignore[no-redef]
     import options  # type: ignore[no-redef]
     import own_model  # type: ignore[no-redef]
@@ -807,4 +809,5 @@ def main(argv: list[str]) -> int:
 if __name__ == "__main__":
     os.environ.setdefault("PYTHONIOENCODING", "utf-8")
     parent_watch.start()
+    hub_download.install(torch.hub)  # a cut download of pretrained weights goes on (#3437)
     sys.exit(main(sys.argv))

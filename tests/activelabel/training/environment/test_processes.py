@@ -50,6 +50,12 @@ def test_download_env_uses_the_plain_hugging_face_downloader_so_the_size_grows(t
     assert download_env(tmp_path)["HF_HUB_DISABLE_XET"] == "1"
 
 
+def test_download_env_keeps_the_parts_of_cut_downloads_outside_the_job_folder(tmp_path):
+    """#3437: the job folder goes away with the job; the parts stay in ``<workspace>/training/downloads``."""
+    job = tmp_path / "training" / "tmp" / "r1"
+    assert download_env(job)["ACTIVELABEL_DOWNLOADS"] == str(tmp_path / "training" / "downloads")
+
+
 def test_download_env_sends_ultralytics_settings_inside(tmp_path):
     assert download_env(tmp_path)["YOLO_CONFIG_DIR"] == str(tmp_path / "yolo-config")
 

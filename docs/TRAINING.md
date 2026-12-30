@@ -42,7 +42,10 @@ configuration is saved as YAML so it can be reproduced, on this or any other mac
   caches outside ActiveLabel are never read nor removed. The price is that every run, pre-annotation and
   resumed run (#321) downloads its pretrained weights again (from tens to a few hundred MB, depending on
   the model). Folders left by a process that was killed are removed when ActiveLabel starts. Only the
-  run's results stay.
+  run's results stay. A `torch.hub` download (torchvision weights) cut short is the exception: its bytes go
+  to `<workspace>/training/downloads/<file>.part` (`weights-cache/parts` with the cache on), and the next
+  download asks the server only for the rest (an HTTP range; the whole file when the server does not answer
+  ranges); the file is checked against the hash in its name before it is moved into place (#3437).
 - **One heavy job per device.** Training runs, pre-annotations (docs/PREANNOTATE.md), the embeddings of
   the similarity map, its regrouping, uniqueness scores, text searches and zero-shot classifications, label checks and evaluations with a saved model, ONNX exports, Grad-CAM heat maps (always in the CPU lane: their worker computes on the CPU), curation analyses and video extractions of every
   project wait in one global queue with a lane per

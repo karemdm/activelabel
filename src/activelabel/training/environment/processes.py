@@ -31,12 +31,14 @@ from activelabel.training.environment.log_text import BarLog, LogSink, split_lin
 from activelabel.training.environment.setup import TrainingEnvironment
 from activelabel.training.environment.shell import kill_tree, remove_tree
 from activelabel.training.runs.store import RunNotFound
+from activelabel.training.workers.hub_download import FOLDER_VAR as DOWNLOADS_VAR
 from activelabel.training.workers.parent_watch import PARENT_VAR
 from activelabel.training.workers.thread_cap import THREADS_VAR
 from activelabel.workspace.projects import ProjectStore
 
 LOG = logging.getLogger(__name__)
 WORKERS_DIR = Path(__file__).parents[1] / "workers"
+DOWNLOADS_DIR = "downloads"  # in ``<workspace>/training``: the parts of the cut torch.hub downloads (#3437)
 #: Worker script (a file of ``workers/``) of each kind of task.
 WORKER_FILES = {
     "classification": "classification.py",
@@ -202,7 +204,8 @@ def download_env(tmp: Path) -> dict[str, str]:
 
     Returns:
         Variable names and values (cache folders inside ``tmp``, unbuffered UTF-8 output, no Hugging Face
-        notices that are not errors, the plain Hugging Face downloader so the size of the download grows).
+        notices that are not errors, the plain Hugging Face downloader so the size of the download grows, and
+        the folder of the partial downloads of ``torch.hub``, beside ``tmp``'s parent).
     """
     cache = {
         "TORCH_HOME": tmp / "t",
@@ -223,6 +226,9 @@ def download_env(tmp: Path) -> dict[str, str]:
     # the Xet downloader keeps the data in its own chunk cache and writes the file at the end: the size of the
     # cache folder stays flat for minutes, then jumps (#3640); the plain one grows the file as it downloads
     out["HF_HUB_DISABLE_XET"] = "1"
+    # a cut download of pretrained weights through torch.hub goes on from its part, kept outside the job's
+    # temporary folder (``workers/hub_download.py``, #3437): ``<workspace>/training/downloads``
+    out[DOWNLOADS_VAR] = str(tmp.parent.parent / DOWNLOADS_DIR)
     return out
 
 

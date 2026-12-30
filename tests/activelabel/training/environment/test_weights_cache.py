@@ -60,6 +60,7 @@ def test_with_the_cache_on_the_downloads_go_to_the_cache_and_the_job_reports_wha
         "TORCH_HOME": str(cache / "t"),
         "HF_HOME": str(cache / "h"),
         "HF_HUB_CACHE": str(cache / "h"),
+        "ACTIVELABEL_DOWNLOADS": str(cache / "parts"),  # a cut download goes on from its part (#3437)
     }
     (cache / "t" / "hub" / "new.pth").write_bytes(b"n" * 9)
     weights_cache.env(tmp)  # a second process of the same job does not move the starting point
