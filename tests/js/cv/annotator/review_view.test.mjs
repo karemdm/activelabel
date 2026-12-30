@@ -13,7 +13,7 @@ const v = await import('../../../../src/activelabel/web/static/js/cv/annotator/r
 
 setMessages({
   'review.above_one': '{n} above', 'review.above_other': '{n} above', 'review.accept_all': 'Accept all above {score} ({n})', 'review.accepted': 'accepted',
-  'review.reject': 'Reject', 'review.reject_row': 'Reject suggestion {n} of {total}: {label}, confidence {score}', 'review.accept_row': 'Accept suggestion {n} of {total}: {label}, confidence {score}', 'common.loading': 'Loading…', 'review.accept': 'Accept', 'review.change': 'Change class', 'review.none': 'No labels', 'review.threshold': 'Threshold', 'review.class': 'Class', 'review.class_all': 'All classes', 'review.origin_version': 'version {version}',
+  'review.reject': 'Reject', 'review.reject_row': 'Reject suggestion {n} of {total}: {label}, {score}', 'review.accept_row': 'Accept suggestion {n} of {total}: {label}, {score}', 'review.level_likely': 'Likely', 'review.level_uncertain': 'Uncertain', 'review.level_dont_know': "Don't know", 'review.score_tip': 'The model score, not a probability', 'common.loading': 'Loading…', 'review.accept': 'Accept', 'review.change': 'Change class', 'review.none': 'No labels', 'review.threshold': 'Threshold', 'review.class': 'Class', 'review.class_all': 'All classes', 'review.origin_version': 'version {version}',
   'review.hidden_low_one': '{n} hidden', 'review.hidden_low_other': '{n} hidden',
 }, 'en');
 
@@ -71,7 +71,7 @@ test('#1422: the list marks a prediction under the threshold, the accepted one a
   const note = panel.element.querySelector('.review-hidden-note');
   assert.equal(note.hidden, false, 'the panel counts the suggestions under the threshold (#3339)');
   assert.equal(note.textContent, '1 hidden');
-  assert.equal(rows[0].querySelector('.icon-btn').getAttribute('aria-label'), 'Reject suggestion 1 of 3: cat, confidence 0.91', 'the buttons say which suggestion they decide');
+  assert.equal(rows[0].querySelector('.icon-btn').getAttribute('aria-label'), 'Reject suggestion 1 of 3: cat, Likely · 0.91', 'the buttons say which suggestion they decide, with its level beside the score (#4071)');
   assert.match(rows[2].textContent, /accepted/);
   assert.equal(rows[2].querySelectorAll('.icon-btn').length, 0);
   const [reject, accept] = rows[1].querySelectorAll('.icon-btn');
@@ -200,7 +200,7 @@ test('#2489, #1669: the warning stays with the filters, the batch buttons stay t
   bar.setImage(2);
   assert.equal(bar.strip.dataset.state, 'review');
   bar.setImage(1, { label: 'petunia', score: 0.28 });
-  assert.equal(bar.strip.querySelector('.review-waiting').textContent, 'review.suggested_class', '#3421: a classification names the class suggested (the text has the class and the score)');
+  assert.equal(bar.strip.querySelector('.review-waiting').textContent, 'review.suggested_class review.level_dont_know · 0.28', '#3421, #4071: a classification names the class suggested, its level and its score');
   bar.setImage(1, null, 1);
   assert.match(bar.strip.querySelector('.review-waiting').textContent, /^review\.hidden_low/, '#3696: the one waiting is hidden, so the image says so instead of naming it');
   bar.setImage(2, null, 1);
@@ -270,4 +270,19 @@ test('#3467: the batch buttons of the strip wrap inside it when it is narrow, ne
   const rule = css.match(/\.review-actions \{([^}]*)\}/)[1];
   assert.match(rule, /flex-wrap: wrap/);
   assert.match(rule, /max-width: 100%/);
+});
+
+test('#4071: a suggestion shows its level in words beside its score, never in percent, with the tooltip of the score', () => {
+  setMessages({ 'review.level_likely': 'Likely', 'review.level_uncertain': 'Uncertain', 'review.level_dont_know': "Don't know", 'review.score_tip': 'The model score, not a probability' }, 'en');
+  assert.deepEqual([0.95, 0.7, 0.69, 0.4, 0.39, 0, null].map((s) => v.levelOf(s)), ['likely', 'likely', 'uncertain', 'uncertain', 'dont_know', 'dont_know', 'dont_know']);
+  const chip = v.levelChip(0.82);
+  assert.equal(chip.textContent, 'Likely · 0.82');
+  assert.equal(chip.className, 'review-level is-likely');
+  assert.equal(chip.title, 'The model score, not a probability');
+  assert.doesNotMatch(chip.textContent, /%/);
+  assert.equal(v.levelChip(0.5).querySelector('.review-level-word').textContent, 'Uncertain');
+  assert.equal(v.levelText(0.299), "Don't know · 0.299", 'the third decimal stays when it tells two apart');
+  const panel = v.predictionsPanel({ picker: document.createElement('div'), onSelect: () => {}, onAccept: () => {}, onReject: () => {} });
+  panel.render([{ label: 'tulip', score: 0.82, model: 'm1' }], ['tulip'], 0.5, null);
+  assert.equal(panel.element.querySelector('.review-row .review-level').textContent, 'Likely · 0.82', 'the Suggestions tab has the level beside the number');
 });
