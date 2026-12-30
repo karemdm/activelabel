@@ -244,6 +244,8 @@ def fit_batch(try_batch: Any, batch: int, emit: Any, smallest: int = 1, clear: A
 
     Raises:
         OutOfMemory: not even ``smallest`` fits.
+        Exception: the memory error itself when ``clear`` fails too (the CUDA context is unusable, so no
+            smaller batch can run); the run ends with the ``gpu_out_of_memory`` code.
     """
     while True:
         try:
@@ -253,7 +255,10 @@ def fit_batch(try_batch: Any, batch: int, emit: Any, smallest: int = 1, clear: A
             if not is_out_of_memory(exc):
                 raise
             if clear is not None:
-                clear()
+                try:
+                    clear()
+                except Exception:  # noqa: BLE001 - a lost CUDA context: no smaller batch can be tried
+                    raise exc from None
             if batch <= smallest:
                 raise OutOfMemory(
                     f"Not even a batch of {smallest} image(s) fits in the GPU memory: lower the image size "

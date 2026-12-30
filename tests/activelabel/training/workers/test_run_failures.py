@@ -103,6 +103,22 @@ def test_no_batch_fits_or_another_error(options):
     ) and not run_failures.is_out_of_memory(ValueError("x"))
 
 
+def test_a_lost_cuda_context_ends_with_the_gpu_memory_code(options):
+    sticky = RuntimeError("CUDA error: out of memory. Sticky error detected")
+
+    def step(_batch):
+        raise sticky
+
+    def clear():
+        raise RuntimeError("CUDA error: out of memory (empty_cache)")
+
+    with pytest.raises(RuntimeError) as caught:
+        options.fit_batch(step, 8, _Events(), clear=clear)
+    assert caught.value is sticky
+    assert run_failures.coded(caught.value) == {"code": "gpu_out_of_memory", "params": {}}
+    assert run_failures.coded(ValueError("out of memory")) == {}
+
+
 def test_failures_carry_a_code_and_params(options):
     with pytest.raises(run_failures.OutOfMemory) as caught:
         options.fit_batch(_Gpu(fits=0).step, 2, _Events())
