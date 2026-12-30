@@ -54,7 +54,7 @@ test('the section lists the deleted projects with type, date and size, or says i
     assert.equal(section.id, 'trash');
     const rows = [...section.querySelectorAll('[data-trash]')];
     assert.deepEqual(rows.map((r) => r.querySelector('strong').textContent), ['Dogs', 'Cats']);
-    assert.match(rows[1].textContent, /Detection · Deleted .* · 2\.0 kB/);
+    assert.match(rows[1].textContent, /Detection · Moved to the Trash on .* · 2\.0 kB/);
     assert.match(section.querySelector('[role="status"]').textContent, /2 projects · 3\.1 kB/);
     await s.drawTrash(section.querySelector('.trash-body'));
     assert.match(section.textContent, /The Trash is empty/);
@@ -158,11 +158,11 @@ test('the rows are drawn again in the new language: their date and the type join
   await withApi({ 'GET /api/trash': { projects: [CATS], bytes: 2048 } }, async () => {
     const section = document.body.appendChild(s.trashSection());
     await settle();
-    assert.match(section.querySelector('.trash-row').textContent, /Deleted /);
+    assert.match(section.querySelector('.trash-row').textContent, /Moved to the Trash on /);
     setMessages(pt, 'pt');
     document.dispatchEvent(new window.CustomEvent('al-language', { detail: { language: 'pt' } }));
     await settle();
-    assert.match(section.querySelector('.trash-row').textContent, /Apagado em /);
+    assert.match(section.querySelector('.trash-row').textContent, /Movido para a Lixeira em /);
     assert.match(section.querySelector('[role="status"]').textContent, /1 projeto/);
     setMessages(en, 'en');
   });
@@ -192,7 +192,7 @@ test('a long Trash has a search, pages and a select box on each row (#2367)', as
     assert.deepEqual([...section.querySelectorAll('[data-trash] strong')].map((n) => n.textContent), ['Cats 10', 'Cats 12', 'Cats 14', 'Cats 16', 'Cats 18']);
     search.value = 'zebra';
     search.dispatchEvent(new window.Event('input'));
-    assert.match(section.querySelector('[data-trash-none]').textContent, /No deleted project matches "zebra"/);
+    assert.match(section.querySelector('[data-trash-none]').textContent, /No project in the Trash matches "zebra"/);
     section.querySelector('[data-act="search-clear"]').click();
     assert.equal(section.querySelectorAll('[data-trash]').length, 20);
   });
