@@ -86,6 +86,7 @@ export function exploreQuery(o) {
  * @property {string} [mapMade] The map and its version at the last reading (undefined before the first).
  * @property {(() => void)[]} listeners What to tell when the map changes.
  * @property {number} filterTotal The images of the filter now shown.
+ * @property {number} mapPicked The images picked on the map now; the button at the top counts and clears them (#3761).
  * @property {HTMLElement} selTop The row at the top with the Select all / Clear selection button.
  * @property {HTMLElement} toolbar The toolbar over the grid.
  * @property {HTMLElement} similarBox The line that says which image the neighbors are of.
@@ -128,6 +129,7 @@ export function explorePanel(page) {
     mapDone: false,
     listeners: [],
     filterTotal: 0,
+    mapPicked: 0,   // the images picked on the map with the Box or the Lasso (#1739)
     selTop: el('div', { class: 'sel-top' }),   // the Select all / Clear selection button, above the map (#3687)
     toolbar: el('div', { class: 'toolbar' }),
     similarBox: el('div', { class: 'similar-line', hidden: true, 'aria-live': 'polite' }),
@@ -177,7 +179,7 @@ function buildBlocks(state) {
     scope: () => state.scope,
     onScope: (scope) => setScope(state, scope),
     onSelection: (ids) => openSelection(state, ids),
-    onMapSelection: (n) => state.selLine.map(n),
+    onMapSelection: (n) => { state.mapPicked = n; state.selLine.map(n); if (state.grid) { drawToolbar(state); syncBrowse(state); } },
     onView: (scope) => openGallery(state, scope),
     onAnnotate: (ids) => annotateSelection(state, ids),
     onOpen: (image) => openLightbox(state.projectId, [image], 0),
@@ -454,6 +456,8 @@ function syncBrowse(state) {
   const tab = state.sections.current();
   const noMap = tab === 'map' && !!state.ctx.map && !state.ctx.map.ready;   // unknown until the map is read: the grid stays
   state.browse.hidden = noMap || (tab === 'search' && !state.textFilter) || (tab === 'similar' && !state.similar);
+  if (state.browse.hidden && state.grid && state.grid.selected.size) state.grid.setSelected([]);   // images nobody sees are not selected (#3760)
+  state.selTop.hidden = (state.browse.hidden && !state.mapPicked) || (tab === 'map' && !state.ctx.map);   // the button follows what it selects: the grid, or the images picked on the map (#3760, #3761)
 }
 /** @param {ExploreState} state The step. */
 function drawSimilar(state) {
@@ -485,10 +489,18 @@ export async function checkLabels(state, scope, name) {
   state.page.showTab('curation');
   curation.checkScope(scope, name, state.task);
 }
+/**
+ * The button of the top while images are picked on the map: one selection, so it counts and clears those (#3761).
+ * @param {ExploreState} state The step.
+ * @returns {HTMLButtonElement} The "Clear selection (n)" button.
+ */
+function mapSelectionToggle(state) {
+  return /** @type {HTMLButtonElement} */ (el('button', { type: 'button', class: 'btn', 'data-act': 'clear', 'aria-pressed': 'true', onclick: () => { state.sim.clearSelection(); state.grid.setSelected([]); } }, t('gal.clear_n', { n: num(state.mapPicked) })));
+}
 /** @param {ExploreState} state The step. */
 function drawToolbar(state) {
   const n = state.grid.selected.size;
-  redraw(state.selTop, selectToggle(state.grid, state.selLine, state.filterTotal));   // Select all, or Clear selection with one (#3569), above the map (#3687)
+  redraw(state.selTop, state.mapPicked ? mapSelectionToggle(state) : selectToggle(state.grid, state.selLine, state.filterTotal));   // Select all, or Clear selection with one (#3569), above the map (#3687)
   redraw(state.toolbar,
     el('button', { type: 'button', class: n ? 'btn primary' : 'btn', 'data-act': 'exclude', disabled: !n, onclick: once(() => exclude(state)) }, t('cur.exclude')));
 }
