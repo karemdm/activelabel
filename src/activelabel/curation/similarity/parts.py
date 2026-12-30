@@ -1,7 +1,8 @@
 """The embeddings a computation of the map already made, kept so a run cut short goes on from them (#3437).
 
-The worker (``workers/embed.py``) writes the rows it made into ``similarity_parts/<model>/part-*.npz`` at
-least every few seconds. A map computed again with the same model reads them and embeds only the images
+The worker (``workers/embed.py``) writes the rows of each batch into ``similarity_parts/<model>/part-*.npz``
+as soon as it makes them, so a cancel (which kills the worker) keeps them too (#3968). A map computed again
+with the same model gathers them into one part (:func:`compact`), reads them and embeds only the images
 left: an image id is the hash of its content, so a kept row stays right for its image. A finished map
 saves all its embeddings with the map and the parts are removed; a computation with another model removes
 those of the others (they would never be read again).
@@ -10,6 +11,8 @@ those of the others (they would never be read again).
 from __future__ import annotations
 
 import logging
+import os
+import uuid
 import zipfile
 from pathlib import Path
 
@@ -58,6 +61,30 @@ def kept(project_dir: Path, model: str, wanted: set[str]) -> dict[str, np.ndarra
             continue
         rows.update((image_id, row) for image_id, row in zip(ids, vectors, strict=True) if image_id in wanted)
     return rows
+
+
+def compact(project_dir: Path, model: str) -> None:
+    """Gather the parts of a model into one, so their number stays small across runs cut short (#3968).
+
+    The new part is written beside and moved into place before the old ones are removed: a stop in between
+    leaves rows twice, never none. A damaged part is skipped (its images are embedded again).
+
+    Args:
+        project_dir: Folder of the project.
+        model: Key of the model.
+    """
+    found = sorted(folder(project_dir, model).glob("part-*.npz"))
+    if len(found) < 2:
+        return
+    rows = kept(project_dir, model, kept_ids(project_dir, model))
+    if rows:
+        name = f"part-{uuid.uuid4().hex}"
+        partial_file = folder(project_dir, model) / f"{name}.tmp"
+        with partial_file.open("wb") as out:
+            np.savez(out, ids=np.array(list(rows)), vectors=np.stack(list(rows.values())).astype(np.float32))
+        os.replace(partial_file, folder(project_dir, model) / f"{name}.npz")
+    for path in found:
+        path.unlink(missing_ok=True)
 
 
 def kept_ids(project_dir: Path, model: str) -> set[str]:

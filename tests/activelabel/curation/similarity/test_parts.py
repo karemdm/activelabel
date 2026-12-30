@@ -41,3 +41,25 @@ def test_the_kept_ids_are_those_of_every_readable_part_of_the_model(tmp_path):
     _part(parts.folder(tmp_path, "other"), "1", ["d"])
     assert parts.kept_ids(tmp_path, "m") == {"a", "b"}
     assert parts.kept_ids(tmp_path, "") == set() and parts.kept_ids(tmp_path, "none") == set()
+
+
+def test_compact_gathers_the_parts_of_a_model_into_one(tmp_path):
+    """#3968: one part per batch of each run cut short becomes a single part."""
+    folder = parts.folder(tmp_path, "m")
+    _part(folder, "1", ["a", "b"])
+    _part(folder, "2", ["c"])
+    (folder / "part-3.npz").write_bytes(b"not a zip")
+    parts.compact(tmp_path, "m")
+    assert len(list(folder.glob("part-*.npz"))) == 1 and not list(folder.glob("*.tmp"))
+    assert sorted(parts.kept(tmp_path, "m", {"a", "b", "c"})) == ["a", "b", "c"]
+    parts.compact(tmp_path, "m")  # a single part stays as it is
+    parts.compact(tmp_path, "none")  # no folder: nothing to do
+
+
+def test_compact_with_only_damaged_parts_removes_them(tmp_path):
+    folder = parts.folder(tmp_path, "m")
+    folder.mkdir(parents=True)
+    (folder / "part-1.npz").write_bytes(b"not a zip")
+    (folder / "part-2.npz").write_bytes(b"not a zip")
+    parts.compact(tmp_path, "m")
+    assert not list(folder.glob("part-*"))

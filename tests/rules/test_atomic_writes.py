@@ -24,6 +24,7 @@ ALLOWED = {
     # streams of uploads and downloads into a temporary file, renamed or unpacked when complete
     "annotations/staging.py:_copy",
     "batch/client.py:BatchClient.download",  # the zip of an export streamed into a .part file, then renamed
+    "curation/similarity/parts.py:compact",  # numpy into a temporary file, then os.replace
     "images/ingest.py:_Ingester._receive",  # a large image streamed into a temporary file
     "images/ingest.py:_write_new",  # a new image, not in the manifest yet; removed if it fails
     "images/similarity_index.py:SimilarityStore.save_vectors",  # numpy into a temporary file, then os.replace
