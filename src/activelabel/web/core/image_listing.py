@@ -23,8 +23,8 @@ from activelabel.datasets.store import DatasetStore
 from activelabel.images import curation_record, filters
 from activelabel.images import query as images_query
 from activelabel.images import tags as image_tags
+from activelabel.images.list_source import ListSource, open_source
 from activelabel.images.manifest import ImageRecord
-from activelabel.labels.in_progress import in_progress_ids
 from activelabel.labels.model import AnnotationSet, is_preannotation, load_annotations_readonly
 from activelabel.labels.tasks import Task
 from activelabel.web.core import facet_cache
@@ -144,11 +144,22 @@ def list_page(state: AppState, project_id: int, query: ImageQuery) -> dict[str, 
         wanted = filters.parse(
             query.annotated, query.classes, query.objects_min, query.objects_max, query.size, query.tags
         )
-        records = _restricted(state, project_id, query)
+        source = open_source(project_dir, state.manifest(project_id), _index_ok(query))
         scores = uniqueness.saved_scores(project_dir)
+        suggested = text_search.suggestions(project_dir)
+        if source.snapshot is not None and _plain(query):  # the first page of the gallery (#3646)
+            ranks = images_query.Ranks(scores, suggested, tags=image_tags.load_tags(project_dir))
+            return _answer(
+                state,
+                project_id,
+                source.snapshot.window(query.status, query.offset, query.limit),
+                ranks,
+                source,
+                None,
+            )
+        records = _restricted(state, project_id, query, source)
         if query.unique_below is not None:
             records = [r for r in records if r.id in scores and scores[r.id] < query.unique_below]
-        suggested = text_search.suggestions(project_dir)
         if query.zero_shot or query.zero_shot_diverges:  # the most confident first (a sort below still wins)
             keep = _zero_shot_kept(project_dir, suggested, query)
             records = sorted(
@@ -161,6 +172,7 @@ def list_page(state: AppState, project_id: int, query: ImageQuery) -> dict[str, 
             wanted,
             (_in_scope(project_dir, records, query), records),
             images_query.Ranks(scores, suggested, tags=image_tags.load_tags(project_dir)),
+            source,
         )
     except CodedError as error:
         raise coded_error(error) from None
@@ -201,13 +213,56 @@ def reviewed_classes(project_dir: Path) -> dict[str, set[str]]:
     return {i: names for i, names in found.items() if names}
 
 
-def _restricted(state: AppState, project_id: int, query: ImageQuery) -> list[ImageRecord]:
+def _plain(query: ImageQuery) -> bool:
+    """Whether a query asks only for a page of one status, in the order of the project (no filter, no count).
+
+    Args:
+        query: The query.
+
+    Returns:
+        True when every field but the status and the page keeps its default.
+    """
+    return all(getattr(query, name) == default for name, default in _PLAIN_DEFAULTS.items())
+
+
+def _defaults() -> dict[str, Any]:
+    """The default of every field of :class:`ImageQuery` that :func:`_plain` looks at.
+
+    Returns:
+        Field name to its default.
+    """
+    out = {}
+    for item in fields(ImageQuery):
+        if item.name not in {"status", "offset", "limit", "similar_count", "text_count"}:
+            out[item.name] = item.default.default if isinstance(item.default, QueryInfo) else item.default
+    return out
+
+
+#: The fields a plain page leaves at their default (see :func:`_plain`).
+_PLAIN_DEFAULTS = _defaults()
+
+
+def _index_ok(query: ImageQuery) -> bool:
+    """Whether a query can read the index of the list (#3646): not when it needs every full record or label.
+
+    Args:
+        query: The query.
+
+    Returns:
+        False for the exact copies (their sizes and hashes) and the zero-shot classes that differ from the
+        labels (every label).
+    """
+    return query.issue != curation_record.EXACT_DUPLICATE and not query.zero_shot_diverges
+
+
+def _restricted(state: AppState, project_id: int, query: ImageQuery, source: ListSource) -> list[ImageRecord]:
     """The images of the project that the scope filters of a query keep (task, round, dataset, status, name).
 
     Args:
         state: The shared state of the application.
         project_id: Id of the project.
         query: The query.
+        source: Where the images are read (the files or the index).
 
     Returns:
         The images kept, in the order the filters give.
@@ -217,8 +272,8 @@ def _restricted(state: AppState, project_id: int, query: ImageQuery) -> list[Ima
         CodedError: The errors of :func:`activelabel.images.query.in_task`.
     """
     project_dir = state.store.dir(project_id)
-    # only read here, built once while the file does not change (#1009)
-    records = state.manifest(project_id).all_readonly()
+    # only read here, built once while the file does not change (#1009), or from the index (#3646)
+    records = source.records()
     records = task_images.in_task(project_dir, records, query.task, query.job)
     if query.round is not None:
         found = next((r for r in RoundStore(project_dir).list() if r["number"] == query.round), None)
@@ -269,6 +324,7 @@ def _ranked(
     wanted: filters.ImageFilter,
     scoped: tuple[list[ImageRecord], list[ImageRecord]],
     ranks: images_query.Ranks,
+    source: ListSource,
 ) -> dict[str, Any]:
     """Apply the label filters and the order, then answer the ids or the requested page.
 
@@ -280,13 +336,13 @@ def _ranked(
         scoped: The images the scope filters keep, and the same before the scope of the similarity map (its
             facet counts the images of every scope).
         ranks: The scores and suggestions to show.
+        source: Where the images and labels are read (the files or the index).
 
     Returns:
         The answer of :func:`list_images`.
     """
     records, unscoped = scoped
     project_dir = state.store.dir(project_id)
-    annotations = load_annotations_readonly(project_dir)
     facts: dict[str, filters.Facts] = {}
     counted = None
     if query.facets:  # the counts of the same filters, kept while no file of the project changed (#3243)
@@ -294,10 +350,8 @@ def _ranked(
     to_count = query.facets and counted is None
     if wanted.active or to_count or query.sort == "objects":  # one pass over the labels of the images kept
         # worked out once per version (#1009); with facets, also for the images of the other scopes
-        facts = filters.facts_for(annotations, (r.id for r in (unscoped if to_count else records)))
-        facts = filters.with_tags(facts, ranks.tags)
-        if annotations is not None:  # in progress: neither annotated nor not annotated (#3671)
-            facts = filters.with_drawing(facts, in_progress_ids(project_dir, annotations.images, facts))
+        # in progress: neither annotated nor not annotated (#3671)
+        facts = filters.with_tags(source.facts(r.id for r in (unscoped if to_count else records)), ranks.tags)
     if to_count:
         counted = _counted(state, project_id, wanted, facts, scoped)
         facet_cache.keep(project_dir, _facet_key(query), stamps, counted)
@@ -316,20 +370,53 @@ def _ranked(
         records = images_query.sort_records(records, query.sort, ranks.scores, facts)
     if query.ids_only:  # every id of the filter in one answer, a few bytes each (#855)
         return {"total": len(records), "ids": [r.id for r in records]}
-    page = records[query.offset : query.offset + query.limit]
+    return _answer(
+        state,
+        project_id,
+        (len(records), records[query.offset : query.offset + query.limit]),
+        ranks,
+        source,
+        counted,
+    )
+
+
+def _answer(
+    state: AppState,
+    project_id: int,
+    window: tuple[int, list[ImageRecord]],
+    ranks: images_query.Ranks,
+    source: ListSource,
+    counted: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """The answer of a page: the items of its images, the total and the facet counts.
+
+    Args:
+        state: The shared state of the application.
+        project_id: Id of the project.
+        window: How many images the filters keep, and the images of the page (light ones from the index).
+        ranks: The scores and suggestions to show.
+        source: Where the images and labels are read (the files or the index).
+        counted: The facet counts, or None when not asked.
+
+    Returns:
+        ``{total, items}``, plus ``facets`` with the counts.
+    """
+    project_dir = state.store.dir(project_id)
+    total, page = window
+    page, annotations = source.page(page)
     if annotations is None and state.project(project_id).task is Task.REGRESSION:
         annotations = AnnotationSet(
             Task.REGRESSION, [], {}, {}
         )  # no value yet: the cards still get a revision (#2643)
     items = images_query.page_items(
         project_dir,
-        state.manifest(project_id),
+        source.names,
         page,
         annotations,
         ranks,
         task_images.task_of(project_dir, {r.id for r in page}),
     )
-    answer: dict[str, Any] = {"total": len(records), "items": items}
+    answer: dict[str, Any] = {"total": total, "items": items}
     if counted is not None:
         answer["facets"] = counted
     return answer

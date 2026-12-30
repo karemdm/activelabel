@@ -6,11 +6,14 @@ with nothing changed. The counts of a query are kept under the stamp (modificati
 file at the top of the project folder and of its ``datasets`` folder: the labels, images, tags, tasks,
 curation, map, rounds and versions all live there, so any write of one of them counts again. As with
 :func:`~activelabel.core.storage.cached_read`, nothing is kept while a file changed in the last two seconds (a
-second write in the same tick of the file clock, of the same size, would look unchanged).
+second write in the same tick of the file clock, of the same size, would look unchanged). The counts are also
+saved in the index of the image list (:mod:`activelabel.images.list_index`), so the first request after a
+start of the server finds the counts of the same files there instead of reading every label (#3646).
 """
 
 from __future__ import annotations
 
+import json
 import os
 import threading
 import time
@@ -20,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.core.storage import RACY_NANOSECONDS
+from activelabel.images import list_index
 
 #: Queries kept, over every project (the last used).
 MAX_KEPT = 32
@@ -97,10 +101,14 @@ def lookup(project_dir: Path, key: Hashable) -> tuple[Signature, dict[str, Any] 
     now = signature(project_dir)
     with _GUARD:
         kept = _KEPT.get((project_dir, key))
-        if kept is None or kept[0] != now:
-            return now, None
-        _KEPT.move_to_end((project_dir, key))
-        return now, _copy(kept[1])
+        if kept is not None and kept[0] == now:
+            _KEPT.move_to_end((project_dir, key))
+            return now, _copy(kept[1])
+    saved = list_index.saved_counts(project_dir, _text(key), _text(now))  # counted before a restart (#3646)
+    if saved is not None:
+        with _GUARD:
+            _KEPT[(project_dir, key)] = (now, _copy(saved))
+    return now, saved
 
 
 def keep(project_dir: Path, key: Hashable, stamps: Signature, counts: dict[str, Any]) -> None:
@@ -120,3 +128,16 @@ def keep(project_dir: Path, key: Hashable, stamps: Signature, counts: dict[str, 
         _KEPT.move_to_end((project_dir, key))
         while len(_KEPT) > MAX_KEPT:
             _KEPT.popitem(last=False)
+    list_index.keep_counts(project_dir, _text(key), _text(stamps), counts)
+
+
+def _text(value: Hashable) -> str:
+    """A query key or a signature as the index saves it.
+
+    Args:
+        value: A tuple of plain values (texts, numbers, booleans, None, tuples).
+
+    Returns:
+        Its JSON text.
+    """
+    return json.dumps(value, ensure_ascii=False, default=str)

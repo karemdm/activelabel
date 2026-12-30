@@ -2,8 +2,14 @@
 
 import pytest
 from api_client import make_client, upload
+from list_index_cases import built, forget_memory, write_project
 from sample_images import make_image
 
+from activelabel.core import storage
+from activelabel.images import filters, list_index
+from activelabel.images.manifest import Manifest
+from activelabel.labels import model as labels_model
+from activelabel.web.core import facet_cache
 from activelabel.web.core.errors import ApiError
 from activelabel.web.core.image_listing import filtered_ids
 
@@ -37,3 +43,70 @@ def test_filtered_ids_refuse_a_value_the_list_would_refuse(tmp_path):
             filtered_ids(state, 1, wanted)
         assert bad.value.code == "filter_invalid"
     assert filtered_ids(state, 1, {"ids": ["nope"], "status": "all", "classes": ["a", "b"]}) == []
+
+
+QUERIES = [
+    {},
+    {"status": "excluded"},
+    {"facets": 1},
+    {"classes": "cat", "facets": 1},
+    {"annotated": "no"},
+    {"sort": "objects"},
+    {"task": 1, "job": 2},
+    {"tags": "look", "ids_only": 1},
+    {"offset": 2, "limit": 3},
+]
+
+
+def _listed(client, query: dict) -> dict:
+    """The answer of the image list after the process forgot what it kept of the files."""
+    list_index.wait_idle(30)
+    forget_memory()
+    facet_cache._KEPT.clear()
+    filters._MEMO.clear()
+    storage._READS.clear()
+    return client.get("/api/projects/1/images", params=query).json()
+
+
+def _indexed_project(tmp_path, monkeypatch):
+    """A project of the image list cases, served by a client with the index of the list in use."""
+    client, state = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "P", "task": "detection", "classes": ["cat", "dog"]})
+    folder = state.store.dir(1)
+    write_project(folder)
+    monkeypatch.setattr(list_index, "DELAY_SECONDS", 0.0)
+    list_index.install()
+    built(folder)
+    return client, folder
+
+
+@pytest.mark.parametrize("query", QUERIES)
+def test_the_list_answers_the_same_from_the_index_and_from_the_files(tmp_path, monkeypatch, query):
+    client, _ = _indexed_project(tmp_path, monkeypatch)
+    try:
+        indexed = _listed(client, query)
+        assert indexed["total"] > 0, indexed
+        list_index.uninstall()
+        assert indexed == _listed(client, query)
+    finally:
+        list_index.uninstall()
+
+
+def _no_parse(*_args, **_kwargs):
+    """Stand in for a parse of a big project file, which a fresh process must not need."""
+    raise AssertionError("images.json or annotations.json was parsed")
+
+
+def test_a_fresh_process_lists_a_page_without_parsing_the_big_files(tmp_path, monkeypatch):
+    client, _ = _indexed_project(tmp_path, monkeypatch)
+    try:
+        expected = _listed(client, {})
+        assert expected["total"] == 7
+        list_index.wait_idle(30)
+        forget_memory()
+        storage._READS.clear()
+        monkeypatch.setattr(Manifest, "_parsed", _no_parse)
+        monkeypatch.setattr(labels_model, "_parsed_set", _no_parse)
+        assert client.get("/api/projects/1/images").json() == expected
+    finally:
+        list_index.uninstall()

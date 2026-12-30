@@ -8,7 +8,9 @@ from functools import partial
 from pathlib import Path
 
 from api_client import make_client
+from list_index_cases import built
 
+from activelabel.images import list_index
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.images.tags import set_tags
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
@@ -108,3 +110,19 @@ def test_the_kept_counts_are_a_copy_and_their_number_is_bounded(tmp_path, monkey
     facet_cache.keep(tmp_path, "b", stamps, {})
     facet_cache.keep(tmp_path, "c", stamps, {})
     assert facet_cache.lookup(tmp_path, "a")[1] is None and facet_cache.lookup(tmp_path, "c")[1] == {}
+
+
+def test_counts_kept_in_the_index_of_the_list_outlive_the_memory(tmp_path, monkeypatch):
+    client, _, folder, _ = _project(tmp_path)
+    monkeypatch.setattr(list_index, "DELAY_SECONDS", 0.0)
+    list_index.install()
+    try:
+        built(folder)
+        calls = _counting(monkeypatch)
+        first = client.get(URL, params={"facets": 1, "limit": 1}).json()["facets"]
+        facet_cache._KEPT.clear()  # as after a start of the server
+        assert client.get(URL, params={"facets": 1, "limit": 1}).json()["facets"] == first
+        assert len(calls) == 1
+    finally:
+        list_index.uninstall()
+        list_index.wait_idle(30)
