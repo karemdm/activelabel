@@ -1,5 +1,6 @@
 """media"""
 
+import zipfile
 from typing import Any
 
 import pytest
@@ -15,7 +16,7 @@ from cvat_remote_cases import (
 )
 
 from activelabel.sync.contract import ToolError
-from activelabel.sync.cvat.media import on_server
+from activelabel.sync.cvat.media import CvatMedia, on_server
 from activelabel.sync.cvat.remote import CvatRemote
 
 
@@ -80,3 +81,15 @@ def test_on_server_keeps_path_and_query_on_the_set_up_host() -> None:
     assert on_server(server, "/api/x?a=1") == "https://cvat.test:8443/cvat/api/x?a=1"
     assert on_server(server, "http://evil.test/api/b.zip?t=2") == "https://cvat.test:8443/api/b.zip?t=2"
     assert on_server(server, "https://user:pw@evil.test") == "https://cvat.test:8443/"
+
+
+def test_extract_video_refuses_a_backup_entry_named_with_a_drive(tmp_path: Any) -> None:
+    archive = tmp_path / "b.zip"
+    with zipfile.ZipFile(archive, "w") as zf:
+        zf.writestr("data/Z:evil.mp4", b"x")
+    dest = tmp_path / "dest"
+    dest.mkdir()
+    with pytest.raises(ToolError) as caught:
+        CvatMedia._extract_video(archive, dest, [{"name": "Z:evil.mp4"}], (0, 1, 1))
+    assert caught.value.code == "cvat_backup_invalid"
+    assert list(dest.iterdir()) == []
