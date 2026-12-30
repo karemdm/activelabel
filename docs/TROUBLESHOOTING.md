@@ -197,7 +197,8 @@ time (or the [offline mode](#offline-mode)).
 - **Situation:** the environment is broken, a package is at the wrong version, or the space is needed.
 - **Fix:** *Settings*, *Components*, *Training environment*, *Remove the environment* (the API:
   `DELETE /api/training/environment` with `{"confirm": true}`; without it, 400 `confirm_required`; while a training,
-  pre-annotation, export or similarity map waits or runs, 409 `busy_training`: wait or cancel it). Runs, models and
+  pre-annotation, export or similarity map waits or runs, 409 `busy_training`: wait or cancel it; the warm workers of click-to-segment and text search are stopped first,
+  and a folder another program still holds gives 409 `environment_in_use`: close it or restart, then remove again). Runs, models and
   projects are not deleted; the next training, pre-annotation or export creates the environment again and installs the
   packages it needs. Removing the folder by hand also works, with the server stopped.
 

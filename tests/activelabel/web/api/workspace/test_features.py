@@ -8,8 +8,11 @@ from api_client import make_client
 from training_fakes import wait_for
 
 from activelabel.core import optional
+from activelabel.curation.text_search.warm import TEXT_HELPERS
 from activelabel.training.environment.setup import TrainingEnvironment
+from activelabel.training.inference.sam_helper import HELPERS
 from activelabel.training.storage import folder_size
+from activelabel.web.api.workspace import features as features_api
 
 
 def _make_environment(workspace: Path) -> Path:
@@ -80,3 +83,25 @@ def test_removing_the_environment_is_refused_while_a_job_uses_it(tmp_path: Path)
     finally:
         gate.append(True)
         wait_for(lambda: state.runner.tool_job(job_id).status == "done")
+
+
+def test_removing_the_environment_stops_the_warm_workers_first(tmp_path: Path, monkeypatch) -> None:
+    # #3862: the Python of click-to-segment and of the text search holds files of the environment
+    client, state = make_client(tmp_path)
+    path = _make_environment(state.settings.workspace)
+    steps: list[str] = []
+    monkeypatch.setattr(HELPERS, "close", lambda: steps.append("sam") or 1)
+    monkeypatch.setattr(TEXT_HELPERS, "close", lambda: steps.append("text") or 0)
+    real = features_api.remove_tree
+    monkeypatch.setattr(features_api, "remove_tree", lambda folder: steps.append("remove") or real(folder))
+    answer = client.request("DELETE", "/api/training/environment", json={"confirm": True})
+    assert answer.status_code == 200 and steps == ["sam", "text", "remove"] and not path.exists()
+
+
+def test_an_environment_left_on_disk_is_refused_not_reported_missing(tmp_path: Path, monkeypatch) -> None:
+    client, state = make_client(tmp_path)
+    path = _make_environment(state.settings.workspace)
+    monkeypatch.setattr(features_api, "remove_tree", lambda folder: None)  # a file held by another program
+    answer = client.request("DELETE", "/api/training/environment", json={"confirm": True})
+    assert answer.status_code == 409 and answer.json()["code"] == "environment_in_use"
+    assert answer.json()["params"] == {"path": str(path)} and path.exists()

@@ -2,7 +2,9 @@
 
 from api_client import make_client
 
+from activelabel.curation.text_search.warm import TEXT_HELPERS
 from activelabel.training.environment import weights_cache
+from activelabel.training.inference.sam_helper import HELPERS
 from activelabel.web.api.model import weights_cache as weights_cache_api
 from activelabel.web.core import features_report
 
@@ -50,3 +52,21 @@ def test_clearing_is_refused_while_a_job_may_use_the_cache(tmp_path, monkeypatch
     monkeypatch.setattr(features_report, "ENVIRONMENT_KINDS", ("train",))
     busy = client.request("DELETE", "/api/training/weights-cache", json={"confirm": True})
     assert busy.status_code == 409 and busy.json()["code"] == "busy_training"
+
+
+def test_clearing_stops_the_warm_workers_and_refuses_a_cache_left_on_disk(tmp_path, monkeypatch):
+    # #3862: a warm worker may hold weights of the cache open; what stays is not reported as cleared
+    client, state = _client(tmp_path)
+    folder = weights_cache.cache_dir(state.settings.workspace) / "t"
+    folder.mkdir(parents=True)
+    (folder / "a.pth").write_bytes(b"x" * 8)
+    steps: list[str] = []
+    monkeypatch.setattr(HELPERS, "close", lambda: steps.append("sam") or 0)
+    monkeypatch.setattr(TEXT_HELPERS, "close", lambda: steps.append("text") or 0)
+    real = weights_cache.clear
+    monkeypatch.setattr(weights_cache, "clear", lambda workspace: steps.append("clear") or 0)
+    held = client.request("DELETE", "/api/training/weights-cache", json={"confirm": True})
+    assert held.status_code == 409 and held.json()["code"] == "weights_cache_in_use"
+    assert steps == ["sam", "text", "clear"] and folder.exists()
+    monkeypatch.setattr(weights_cache, "clear", real)
+    assert client.request("DELETE", "/api/training/weights-cache", json={"confirm": True}).status_code == 200
