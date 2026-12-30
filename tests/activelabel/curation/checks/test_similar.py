@@ -52,13 +52,24 @@ def test_groups_need_two_different_duplicate_groups():
     assert [g["ids"] for g in group_images(hood, 0.01, {})] == [["x", "y"]]
 
 
-def test_cutoffs_follow_the_spread_of_the_map():
+def test_cutoffs_open_clear_of_the_near_duplicate_limit():
+    """ "Parecidas" opened at the near-duplicate limit (0.02) and showed 0 groups (#3983)."""
     tight = _hood({k: v / 10 for k, v in ANGLES.items()})
     wide = _hood()
-    assert cutoffs(tight, 0.0)["default"] < cutoffs(wide, 0.0)["default"]
-    offered = cutoffs(wide, 0.0)
-    assert offered["min"] <= offered["default"] <= offered["max"]
-    assert cutoffs(wide, 5.0) == {"default": 5.0, "min": 5.0, "max": 5.0}  # every neighbor is a copy
+    for hood in (tight, wide):
+        offered = cutoffs(hood, 0.02)
+        assert offered["default"] == 0.1 and offered["min"] <= offered["default"] <= offered["max"]
+    spread = _hood({"a": 0, "b": 40, "c": 80, "d": 120})
+    assert cutoffs(spread, 0.02)["max"] > 0.2  # the range still follows the spread of the map
+    assert cutoffs(wide, 0.3)["default"] == 0.6  # twice a large near-duplicate limit
+    every_neighbor_is_a_copy = cutoffs(wide, 5.0)
+    assert every_neighbor_is_a_copy == {"default": 10.0, "min": 5.0, "max": 10.0}
+
+
+def test_similar_groups_open_with_groups_at_the_default_cut_off(tmp_path):
+    _save(tmp_path, {"x": 90, "y": 100, "z": 110, "w": 180})
+    found = similar_groups(tmp_path, 0.02, {"x", "y", "z", "w"})
+    assert found["distance"] == 0.1 and found["total"] == 1 and found["images"] == 3
 
 
 def test_similar_groups_page_and_clamp_the_cut_off(tmp_path):

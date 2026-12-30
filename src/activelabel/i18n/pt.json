@@ -4921,7 +4921,7 @@
   "similar.title": "Imagens parecidas",
   "similar.intro": "Grupos de imagens parecidas no mapa de semelhança, mas que não são cópias: cada grupo tem uma imagem central e só as imagens próximas dela. As cópias quase iguais ficam em Curadoria › Quase duplicatas.",
   "similar.cutoff": "Distância máxima até a imagem central",
-  "similar.cutoff_help": "O padrão segue o modelo do mapa. Mais à direita, grupos maiores e menos parecidos. Até {near} são quase duplicatas (Curadoria).",
+  "similar.cutoff_help": "Começa em 0,10 (cosseno 0,90), ou o dobro do limite de quase duplicata se for maior. Mais à direita, grupos maiores e menos parecidos. Até {near} são quase duplicatas (Curadoria).",
   "similar.default": "Voltar ao padrão",
   "similar.images_one": "{n} imagem",
   "similar.images_other": "{n} imagens",
