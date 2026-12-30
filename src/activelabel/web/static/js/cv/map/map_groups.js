@@ -6,7 +6,7 @@ import { ALL, NONE, clusterScope, drawnScope, scopeChoices, scopeGroup, scopeSwa
 import { GROUP_COLOURS, NO_GROUP, groupColour } from './map_canvas.js';
 import { NAME_MAX, nameProblem } from './map_draw.js';
 import { nameLimitNote } from '../../shell/name_limit.js';
-import { coverageCells, coverageVaries, orderControl, ordersOf, rankChoices, topCell } from './map_rank.js';
+import { columnHead, coverageCells, coverageVaries, orderControl, ordersOf, rankChoices, topCell } from './map_rank.js';
 import { api } from '../../shell/api.js';
 import { confirmDialog, menuButton } from '../../shell/dialogs.js';
 import { pager } from '../../shell/pager.js';
@@ -63,6 +63,7 @@ export function clusterList(o) {
   const shown = choices.slice(page * CLUSTER_PAGE, (page + 1) * CLUSTER_PAGE);
   const coverage = coverageVaries(o.stats);
   const list = el('ul', { class: 'sim-rows', 'aria-label': t('scope.clusters'), onkeydown: moveFocus },
+    shown.length ? columnHead(o.stats, coverage) : null,
     ...shown.map((c) => el('li', { class: `sim-row${c.count === 0 ? ' is-zero' : ''}`, 'data-scope': c.value },
       el('button', {
         type: 'button', class: 'sim-row-main', 'aria-pressed': 'false', tabindex: '-1',

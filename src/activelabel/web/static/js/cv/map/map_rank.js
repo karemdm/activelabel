@@ -149,6 +149,21 @@ export function coverageCells(stat) {
 }
 
 /**
+ * The line over the rows that names their columns, so two percentages side by side are not read as one (#3768):
+ * the dominant class (with its share), the images annotated and the images of the cluster. A column nothing is
+ * shown in has no name.
+ * @param {Map<number, ClusterStat>} stats How much of each cluster is annotated, and its classes.
+ * @param {boolean} coverage Whether the rows show their coverage (see coverageVaries).
+ * @returns {HTMLElement} The head, hidden from the screen readers (each row says all of this in its own label).
+ */
+export function columnHead(stats, coverage) {
+  const withClass = [...stats.values()].some((c) => c.top);
+  const cell = (text, place) => el('span', { class: `sim-rows-head-${place}` }, text);
+  return el('li', { class: 'sim-rows-head', 'aria-hidden': 'true' },
+    cell(withClass ? t('sim.col_top') : '', 'top'), cell(coverage ? t('sim.col_annotated') : '', 'cov'), cell(t('sim.col_images'), 'count'));
+}
+
+/**
  * The note of a mixed cluster with the way to check its labels.
  * @param {number|null|undefined} bits The entropy of its classes (the summary of the server).
  * @param {(() => void)|null} onCheck What "Check labels" does for the scope (none: no button).

@@ -68,6 +68,12 @@
 .sim-clusters .sim-row-name { min-width: 9ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
 .sim-clusters .sim-row-count { justify-self: end; min-width: 2ch; text-align: right; }
 .sim-clusters .sim-cov, .sim-clusters .sim-row-none { justify-self: end; }
+/* the names of the columns, on the same six columns as the rows (#3768) */
+.sim-rows-head { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; column-gap: var(--space-2); padding: 0 var(--space-2); font-size: var(--text-xs); color: var(--text-tertiary); }
+.sim-rows-head > span { white-space: nowrap; }
+.sim-rows-head-top { grid-column: 4; justify-self: end; }
+.sim-rows-head-cov { grid-column: 5; justify-self: end; }
+.sim-rows-head-count { grid-column: 6; justify-self: end; }
 @container (max-width: 320px) {  /* a narrow column: the bar alone shows the coverage (its title and the hidden label say it) */
   .sim-clusters .sim-cov-pct { display: none; }
   .sim-clusters .sim-cov-bar { width: 36px; }
