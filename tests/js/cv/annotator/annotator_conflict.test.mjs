@@ -58,6 +58,16 @@ test('#1668: the question names the image, counts both sides, and "Use mine" kee
   assert.equal(document.querySelector('dialog.annot-conflict'), null);
 });
 
+test('#3765: while the question is open the yellow notice is not shown too', async () => {
+  const { a } = screen({ saved: [], mine: { labels: [{ label: 'x' }] } });
+  a.notice = document.createElement('div');
+  const done = askConflict(a, 'a', async () => {});
+  await settle();
+  assert.equal(a.notice.hidden, true);
+  document.querySelector('dialog.annot-conflict [data-act="saved"]').click();
+  await done;
+});
+
 test('#1668: "Keep the saved one" reloads the image and sends nothing', async () => {
   const { a, calls } = screen({ saved: [], mine: { labels: [{ label: 'x' }] } });
   const reloaded = [];
