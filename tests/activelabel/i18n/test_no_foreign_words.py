@@ -89,6 +89,7 @@ ALLOWED_IN_KEY = {
     "error.fold_invalid": frozenset({"all"}),
     "error.start_in_params": frozenset({"start"}),
     "error.direction_invalid": frozenset({"both", "pull", "push"}),
+    "cli.warn_token_visible": frozenset({"file"}),  # the name of the option --token-file
     # the names of the FiftyOne screen, which is in English
     "annotate.fo_mouse_hint": frozenset({"create", "delete"}),
     "annotate.fo_mouse_hint_semantic": frozenset({"create", "delete"}),
