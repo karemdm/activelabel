@@ -41,6 +41,11 @@ def test_one_accent_and_the_task_colour_is_the_identity_of_a_project():
     assert re.search(r"^  --accent: light-dark\(var\(--iris-600\), var\(--iris-500\)\);", TOKENS, re.M)
     assert "'data-group': group" in JS
     assert re.search(r"\.topbar \{[^}]*border-bottom: 1px solid var\(--border-subtle\)", CSS)
+    # #3767: opaque, so a button scrolling under it is not a purple smudge behind the title
+    assert (
+        re.search(r"\.topbar \{ background: var\(--bg-canvas\);", CSS)
+        and "backdrop-filter" not in CSS.split(".topbar {")[1].split("}")[0]
+    )
 
 
 def test_every_task_type_has_its_colour_its_icon_and_its_badge():
