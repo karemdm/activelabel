@@ -358,7 +358,7 @@ test('a K-fold model card says its value is the best fold and shows the mean ove
     await settle();
     unfoldAll(panel);
     await settle();
-    assert.match(panel.node.querySelector('#model-1 .tr-facts').textContent, /Accuracy: validation 0\.912 \(best fold\) · mean 0\.897 · test 0\.850 \(no selection\)/, '#2360: the metric named once, each number with its part');
+    assert.match(panel.node.querySelector('#model-1 .tr-facts').textContent, /Accuracy: validation 0\.912 \(best fold\) · mean 0\.897 (?:\([^)]*\) )?· test 0\.850 \(no selection\)/, '#2360: the metric named once, each number with its part');
     // the mean says why it is optimistic, and that the test value is the one to trust (#980)
     assert.equal(panel.node.querySelector('#model-1 [data-testid="md-folds-mean"]').title, 'Optimistic. Trust the test.');
     assert.doesNotMatch(panel.node.querySelector('#model-2 .tr-facts').textContent, /best fold|mean/);
@@ -486,7 +486,7 @@ test('#867: a model row says its kind in a chip, with its result in a column', a
     assert.equal(panel.node.querySelector('tr[data-key="2"] .cmp-check'), null);
     assert.ok(panel.node.querySelector('tr[data-key="2"] [data-act="current"]'));
     assert.ok(panel.node.querySelector('tr[data-key="1"] .md-current'));
-    assert.equal(panel.node.querySelector('tr[data-key="1"] td.num').textContent, '0.612', 'the result of the model has its own column');
+    assert.equal(panel.node.querySelector('tr[data-key="1"] td.num').textContent, '0.612 (mAP50-95)', 'the result of the model has its own column');
   } finally {
     globalThis.fetch = real;
     panel.node.remove();

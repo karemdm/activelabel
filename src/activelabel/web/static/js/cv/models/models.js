@@ -22,6 +22,7 @@ import { countModels, firstRead } from '../project/step_counts.js';
 import { api, readOnce } from '../../shell/api.js';
 import { confirmDialog, once, openModal, dialogCancelButton, returnFocus } from '../../shell/dialogs.js';
 import { add, el, fill, icon } from '../../shell/dom.js';
+import { explained } from '../../shell/explained.js';
 import { fmtBytes, fmtDateTime, fmtMetric, t, tn } from '../../shell/i18n.js';
 import { onLanguage } from '../../shell/language.js';
 import { isActiveJob, poll } from '../../shell/poll.js';
@@ -314,7 +315,7 @@ function modelDetail(state, m) {
         val != null && isImported(m) ? el('span', { class: 'muted', 'data-testid': 'md-measured-origin' }, ` (${t('md.measured_origin')})`) : null,
         val != null && isBestFold(m) ? el('span', { class: 'muted' }, ` (${t('md.best_fold')})`) : null,
         val != null && replicaText(res.replicas, m.metric) ? el('span', { class: 'muted' }, ` (${t('md.best_seed')})`) : null,
-        isBestFold(m) && typeof m.value === 'number' ? el('span', { class: 'muted', title: foldsNote(test != null, res.fold_epoch === 'last'), 'data-testid': 'md-folds-mean' }, ` · ${t('md.mean_folds_value', { v: fmtMetric(m.value) })}`) : null,
+        isBestFold(m) && typeof m.value === 'number' ? explained(el('span', { class: 'muted', 'data-testid': 'md-folds-mean' }, ` · ${t('md.mean_folds_value', { v: fmtMetric(m.value) })}`), foldsNote(test != null, res.fold_epoch === 'last')) : null,
         replicaText(res.replicas, m.metric) ? el('span', { class: 'muted', 'data-testid': 'md-replicas' }, ` · ${replicaText(res.replicas, m.metric)}`) : null,
         test != null ? el('span', { class: qualified ? null : 'md-phone-only' }, ` · ${t('md.test_value', { v: fmtMetric(test) })}`, isBestFold(m) ? el('span', { class: 'muted' }, ` (${t('md.test_no_selection')})`) : null) : null,
         el('span', { class: 'muted md-phone-only' }, ` · ${fmtBytes(m.size || 0)}`),   // the Size column has it, except on a phone (#2087)
