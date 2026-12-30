@@ -1,0 +1,7 @@
+# Build tools of the wheel and the sdist: the build-system requires of pyproject.toml and their dependencies, pinned, so
+# the same commit builds the same wheel (pip applies it to its build environment through PIP_CONSTRAINT; the release
+# workflow and the package job of ci.yml set it). Raise them together, after a build and the package checks pass.
+setuptools==84.2.1
+setuptools-scm==10.3.4
+packaging==26.4
+vcs-versioning==2.6.0
