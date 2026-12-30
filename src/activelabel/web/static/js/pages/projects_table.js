@@ -9,6 +9,7 @@ import { classColour } from '../cv/common/class_colors.js';
 import { PROGRESS_STEPS } from '../cv/project/stepper.js';
 import { dataTable } from '../shell/data_table.js';
 import { el } from '../shell/dom.js';
+import { explained } from '../shell/explained.js';
 import { fmtDate, fmtMomentFull, fmtTime, num, t, tn } from '../shell/i18n.js';
 import { projectMenu } from './project_actions.js';
 import { can } from '../shell/capabilities.js';
@@ -50,7 +51,7 @@ export function classesCell(p) {
   const names = p.classes || [];
   const total = p.class_count ?? names.length;   // the list gives the first classes and how many there are
   if (!total) return '—';
-  if (can(p, 'numeric_targets')) return el('span', { class: 'pt-targets', title: names.join(', ') }, tn('ps.targets_heading', total));
+  if (can(p, 'numeric_targets')) return explained(el('span', { class: 'pt-targets' }, tn('ps.targets_heading', total)), names.join(', '), false);
   const dots = names.slice(0, DOTS_SHOWN).map((name) => {
     const dot = classSquare(p, name);
     dot.setAttribute('title', name);
@@ -171,5 +172,5 @@ export function projectsTable({ projects, sort, onSort, detailsOf, actions }) {
  */
 function updatedCell(p) {
   const { date, time, full } = updatedParts(p.updated || p.created);
-  return el('span', { class: 'pt-updated', title: full || null }, date, time ? el('span', { class: 'pt-time' }, `, ${time}`) : null);
+  return explained(el('span', { class: 'pt-updated' }, date, time ? el('span', { class: 'pt-time' }, `, ${time}`) : null), full, false);
 }

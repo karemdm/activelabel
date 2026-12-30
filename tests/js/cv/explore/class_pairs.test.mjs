@@ -64,7 +64,7 @@ test('#1740: the table cells are short, with the whole sentence in the tooltip; 
   const block = classPairsBlock({ projectId: 3, onPair: () => {} });
   await withAnswer({ ready: true, images: 7, classes: 2, pairs: [PAIR] }, () => block.load());
   const cell = block.node.querySelector('.cpair-shares div');
-  assert.equal(cell.textContent, 'cat → lynx: 66.7% (2 of 3)');
+  assert.match(cell.textContent, /^cat → lynx: 66\.7% \(2 of 3\)/);
   assert.equal(cell.title, '66.7% of cat (2 of 3) near lynx');
   assert.equal(block.node.querySelector('.tr-table-wrap'), null, 'no sideways scroll');
   let cleared = 0;

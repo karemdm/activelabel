@@ -50,7 +50,7 @@ test('tasksTable: a row has the name, the numbers and the progress; the name fil
   const table = tasksTable([task()], env);
   assert.ok(table.querySelector('table.dt.tasks-table'));
   const row = rowOf(table);
-  assert.equal(row.querySelectorAll('td')[1].textContent, '10');
+  assert.equal(row.querySelectorAll('td')[1].textContent.replace(/ \(.*\)$/, ''), '10');
   assert.equal(row.querySelectorAll('td')[2].textContent, '2');
   assert.match(row.querySelector('.task-progress-text').textContent, /4\/10/);
   assert.equal(table.querySelector('tr.dt-sub'), null, 'folded: no rows under the row');
@@ -64,7 +64,8 @@ test('tasksTable: a row has the name, the numbers and the progress; the name fil
 test('tasksTable: a task CVAT no longer has wears a "Deleted in CVAT" badge, one whose project is gone too', () => {
   const { env } = envOf();
   const badge = (cvat) => rowOf(tasksTable([task({ cvat })], env)).querySelector('.state-removed');
-  assert.equal(badge('removed_remote').textContent, en['tasks.removed_badge']);
+  assert.equal(badge('removed_remote').firstChild.textContent, en['tasks.removed_badge']);
+  assert.equal(badge('removed_remote').getAttribute('tabindex'), '0', '#3856: the keyboard reaches the reason');
   assert.equal(badge('removed_remote').title, en['tasks.cvat_removed_remote']);
   assert.equal(badge('remote_gone').title, en['tasks.cvat_remote_gone']);
   assert.equal(badge('ready'), null);
@@ -208,14 +209,14 @@ test('tasksTable: a task cut off midway and the excluded images say so on the ro
   const { env } = envOf();
   const table = tasksTable([task({ incomplete: true, images: 12 })], env);
   assert.ok(table.querySelector('.task-incomplete'));
-  assert.equal(rowOf(table).querySelectorAll('td')[1].textContent, '10 / 12');
+  assert.equal(rowOf(table).querySelectorAll('td')[1].textContent.replace(/ \(.*\)$/, ''), '10 / 12');
 });
 
 test('#3464: a task whose every image left reads as one fact, with no jobs or progress of nothing', () => {
   const { env } = envOf();
   const gone = task({ images: 5, active: 0, annotated: 0 });
   const cells = [...rowOf(tasksTable([gone], env)).querySelectorAll('td')].map((td) => td.textContent);
-  assert.equal(cells[1], '05 excluded');   // the 0, and under it "5 excluded"
+  assert.equal(cells[1].replace(/ \(.*\)$/, ''), '05 excluded');   // the 0, and under it "5 excluded"
   assert.equal(cells[2], '—');
   assert.equal(cells[3], '—');
 });

@@ -6,6 +6,7 @@
  * Classification projects only. */
 import { api } from '../../shell/api.js';
 import { el, fill, icon } from '../../shell/dom.js';
+import { explained } from '../../shell/explained.js';
 import { nf1, num, t } from '../../shell/i18n.js';
 import { toastError } from '../../shell/toast.js';
 
@@ -108,7 +109,7 @@ async function load(state) {
  * @returns {HTMLElement} The cell content.
  */
 function shareCell(pair, from) {
-  return el('div', { title: shareText(pair, from) }, shareText(pair, from, true));
+  return explained(el('div', null, shareText(pair, from, true)), shareText(pair, from), false);
 }
 
 /**

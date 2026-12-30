@@ -57,7 +57,7 @@ test('#2636: classes tied for the lowest count are all the rarest: the first is 
   const classes = [{ name: 'car', images: 6, objects: 24 }, { name: 'cone', images: 3, objects: 6 }, { name: 'bus', images: 3, objects: 6 }];
   const rarest = healthStats(summary({ classes }), detection)[2];
   assert.equal(rarest.querySelector('.ov-stat-l').textContent, 'Rarest classes');
-  assert.equal(rarest.querySelector('.ov-stat-v').textContent, 'cone +1');
+  assert.equal(rarest.querySelector('.ov-stat-v').textContent, 'cone +1 (cone, bus)');
   assert.equal(rarest.querySelector('.ov-stat-name').title, 'cone, bus');
   assert.equal(rarest.querySelector('.ov-stat-d').textContent, '6 objects · 16.7% each');
 });

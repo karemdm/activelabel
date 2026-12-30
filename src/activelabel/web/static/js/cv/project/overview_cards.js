@@ -14,6 +14,7 @@ import { phaseText } from '../training/run_format.js';
 import { classColour } from '../common/class_colors.js';
 import { jobName } from '../../shell/activity_format.js';
 import { el, icon, svgEl } from '../../shell/dom.js';
+import { explained } from '../../shell/explained.js';
 import { fmtDateTime, fmtMetric, nf1, num, t, tn, tr } from '../../shell/i18n.js';
 import { isActiveJob } from '../../shell/poll.js';
 import { emptyState, statusBadge } from '../../shell/widgets.js';
@@ -145,7 +146,7 @@ export function healthStats(s, project) {
       out.push(stat(t('ovc.balanced_title'), t('ovc.balanced'), `${tn(`ovc.${unit}`, rarest[unit])} ${t('ovc.each')}`));
       return out;
     }
-    out.push(stat(tied.length > 1 ? t('ovc.rarest_tied') : t('ovc.rarest'), el('span', { class: 'ov-stat-name', translate: 'no', title: tied.map((c) => c.name).join(', ') }, name), note));
+    out.push(stat(tied.length > 1 ? t('ovc.rarest_tied') : t('ovc.rarest'), explained(el('span', { class: 'ov-stat-name', translate: 'no' }, name), tied.map((c) => c.name).join(', ')), note));
   }
   return out;
 }

@@ -3,6 +3,7 @@
    on the right in tabular figures, a star on the cell of the row the caller names best, and the secondary columns hidden on a
    phone. The rows are given; the caller keeps the sort and draws the table again when it changes. */
 import { add, el, icon } from './dom.js';
+import { explained } from './explained.js';
 import { fmtDateTime, fmtMomentFull, t } from './i18n.js';
 
 /**
@@ -33,7 +34,7 @@ import { fmtDateTime, fmtMomentFull, t } from './i18n.js';
  */
 export function dateCell(iso) {
   const text = fmtDateTime(iso || '');
-  return text ? el('span', { class: 'dt-date', title: fmtMomentFull(iso || '') }, text) : '—';
+  return text ? explained(el('span', { class: 'dt-date' }, text), fmtMomentFull(iso || ''), false) : '—';
 }
 
 /**

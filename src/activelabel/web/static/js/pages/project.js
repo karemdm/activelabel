@@ -25,6 +25,7 @@ import { api } from '../shell/api.js';
 import { crumbsFor, setCrumbs } from '../shell/crumbs.js';
 import { dirtyDialogOpen } from '../shell/dialogs.js';
 import { add, el, fill, icon } from '../shell/dom.js';
+import { explained } from '../shell/explained.js';
 import { num, t } from '../shell/i18n.js';
 import { toastError } from '../shell/toast.js';
 import { emptyState, problemRow } from '../shell/widgets.js';
@@ -88,11 +89,11 @@ export function diffView(projectId, diff) {
                 el('span', { class: 'example-name' }, x.name),
                 el('span', { class: 'example-counts' },
                   tagChip(x),
-                  el('span', { class: 'add', title: t('annotate.diff_added') }, sign(x.added || 0, '+')),
-                  el('span', { class: 'edit', title: t('annotate.diff_edited') }, sign(x.edited || 0, '~')),
-                  el('span', { class: 'del', title: t('annotate.diff_removed') }, sign(x.removed || 0, '−')),
-                  x.accepted ? el('span', { class: 'accept', title: t('annotate.diff_accepted') }, sign(x.accepted, '✓')) : null,
-                  x.attributes ? el('span', { class: 'attrs', title: t('annotate.diff_attributes') }, sign(x.attributes, '≈')) : null))))))
+                  explained(el('span', { class: 'add' }, sign(x.added || 0, '+')), t('annotate.diff_added'), false),
+                  explained(el('span', { class: 'edit' }, sign(x.edited || 0, '~')), t('annotate.diff_edited'), false),
+                  explained(el('span', { class: 'del' }, sign(x.removed || 0, '−')), t('annotate.diff_removed'), false),
+                  x.accepted ? explained(el('span', { class: 'accept' }, sign(x.accepted, '✓')), t('annotate.diff_accepted'), false) : null,
+                  x.attributes ? explained(el('span', { class: 'attrs' }, sign(x.attributes, '≈')), t('annotate.diff_attributes'), false) : null))))))
         : null),
     unknown.length
       ? el('div', null,

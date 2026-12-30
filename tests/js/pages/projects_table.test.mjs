@@ -42,7 +42,7 @@ test('#1572: classesCell draws up to eight colour dots with their names and the 
   assert.equal(cell.querySelector('.pt-total').getAttribute('title'), 'a, b, c, d, e');
   assert.equal(cell.querySelector('.sr-only').textContent, 'a, b, c, d, e', 'the names are text too: a tooltip is out of reach of keyboard and touch');
   const targets = classesCell({ task: 'regression', capabilities: CAPABILITIES.regression, classes: ['age', 'size'] });
-  assert.equal(targets.textContent, '2 targets');
+  assert.equal(targets.textContent, '2 targets (age, size)');
   assert.equal(targets.getAttribute('title'), 'age, size');
   assert.equal(classesCell({ task: 'regression', capabilities: CAPABILITIES.regression, classes: [] }), '—');
   assert.equal(classesCell({ task: 'detection', capabilities: CAPABILITIES.detection, classes: [] }), '—');

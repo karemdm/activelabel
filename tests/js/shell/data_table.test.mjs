@@ -49,8 +49,8 @@ test('#866: the table says its sort with aria-sort, sorts on a click of the head
 test('#1433, #2160: dateCell writes the moment as fmtDateTime does, with the full date as the tooltip, and a dash for a bad date', () => {
   const iso = new Date(2026, 11, 13, 14, 5).toISOString();
   const cell = dateCell(iso);
-  assert.equal(cell.textContent, fmtDateTime(iso));
-  assert.match(cell.textContent, /^Dec 13, 2026, 2:05 PM$/);
+  assert.ok(cell.textContent.startsWith(fmtDateTime(iso)));
+  assert.match(cell.textContent, /^Dec 13, 2026, 2:05 PM(?= \()/);
   assert.ok(cell.title.includes('2:05:00'));
   assert.equal(dateCell('nope'), '—');
   assert.equal(dateCell(null), '—');
