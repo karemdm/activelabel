@@ -8,7 +8,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from activelabel.core.config import Settings
-from activelabel.web.core.access import COOKIE, TokenGate, matches, needs_token, new_token
+from activelabel.core.constants import TOKEN_COOKIE
+from activelabel.web.core.access import TokenGate, matches, new_token
 from activelabel.web.core.app import create_app
 
 TOKEN = "fixed-test-token-0001"
@@ -22,13 +23,6 @@ def remote(tmp_path: Path) -> TestClient:
     return TestClient(app, base_url=BASE, follow_redirects=False)
 
 
-def test_only_loopback_addresses_need_no_token() -> None:
-    for host in ("127.0.0.1", "localhost", "LOCALHOST", "::1", "[::1]"):
-        assert not needs_token(host), host
-    for host in ("0.0.0.0", "192.168.0.5", "my-pc.local"):
-        assert needs_token(host), host
-
-
 def test_tokens_are_random_and_compared_exactly() -> None:
     assert new_token() != new_token() and len(new_token()) >= 32
     assert matches(TOKEN, TOKEN) and not matches("other", TOKEN) and not matches(None, TOKEN)
@@ -38,15 +32,15 @@ def test_without_the_token_another_machine_gets_401(remote: TestClient) -> None:
     response = remote.get("/api/projects")
     assert response.status_code == 401 and response.json()["code"] == "token_required"
     assert remote.get("/api/projects?token=wrong").status_code == 401
-    assert remote.get("/api/projects", cookies={COOKIE: "wrong"}).status_code == 401
+    assert remote.get("/api/projects", cookies={TOKEN_COOKIE: "wrong"}).status_code == 401
 
 
 def test_the_token_in_the_address_becomes_a_cookie_and_leaves_the_address(remote: TestClient) -> None:
     first = remote.get(f"/?token={TOKEN}&x=1")
     assert first.status_code == 303 and first.headers["location"] == "/?x=1"
     cookie = first.headers["set-cookie"].lower()
-    assert "httponly" in cookie and "samesite=strict" in cookie and COOKIE in cookie
-    assert remote.get("/api/projects", cookies={COOKIE: TOKEN}).status_code == 200
+    assert "httponly" in cookie and "samesite=strict" in cookie and TOKEN_COOKIE in cookie
+    assert remote.get("/api/projects", cookies={TOKEN_COOKIE: TOKEN}).status_code == 200
 
 
 def test_requests_from_this_computer_need_no_token(tmp_path: Path) -> None:

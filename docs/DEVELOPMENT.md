@@ -84,7 +84,8 @@ run them. Do not start real trainings from tests.
 
 ```
 src/activelabel/
-  cli.py                 `activelabel serve`
+  cli.py                 the command line: `serve` and the batch commands (`batch/`, HTTP clients only)
+  serve.py               `activelabel serve` (the only command that loads the app)
   config.py              Settings from environment variables
   storage.py             atomic JSON read/write helpers, FORMAT_VERSION
   migrations.py          start-up migration of stored data to the current format version

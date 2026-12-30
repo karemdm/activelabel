@@ -12,8 +12,8 @@ from urllib.parse import urlsplit
 
 from activelabel.batch.client import TOKEN_ENV, BatchClient, BatchError, server_url
 from activelabel.core.constants import DONE
+from activelabel.core.network import needs_token
 from activelabel.core.safe_paths import is_safe_name
-from activelabel.web.core.access import needs_token
 
 
 def _connection(parser: argparse.ArgumentParser) -> None:
