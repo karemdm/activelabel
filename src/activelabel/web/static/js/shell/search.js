@@ -42,8 +42,6 @@ function extraItems(here) {
     { kind: 'page', label: t('projects.new'), hint: t('search.page'), href: '/projects/new', keywords: t('search.kw_new_project') },
     { kind: 'page', label: t('search.import'), hint: t('search.page'), href: '/projects/import', keywords: t('search.kw_import') },
     { kind: 'page', label: t('trash.title'), hint: t('search.page'), href: TRASH_HREF, keywords: t('search.kw_trash') },
-    { kind: 'action', label: t('search.theme'), hint: t('search.setting'), href: '', keywords: t('search.kw_theme'), run: () => document.getElementById('theme-toggle')?.click() },
-    { kind: 'action', label: t('nav.language'), hint: t('search.setting'), href: '', keywords: t('search.kw_language'), run: () => /** @type {HTMLElement|null} */ (document.querySelector('.lang-switch a:not([aria-current])'))?.click() },
   ];
   if (!here) return pages;
   const of = t('search.step_of', { project: here.name });

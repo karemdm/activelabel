@@ -63,7 +63,7 @@ export function cvatConnectionCard() {
       el('div', { class: 'form-actions' },
         saved ? el('button', { type: 'button', class: 'btn danger-outline', id: 'set-cvat-remove', onclick: remove }, t('settings.cvat_remove')) : null,
         saved ? el('button', { type: 'button', class: 'btn', id: 'set-cvat-test', onclick: test }, t('settings.cvat_test')) : null,
-        el('button', { type: 'button', class: saved ? 'btn' : 'btn primary', id: 'set-cvat-edit', onclick: setup }, saved ? t('settings.cvat_edit') : t('sync.cta', { tool: name }))));
+        el('button', { type: 'button', class: saved ? 'btn' : 'btn primary', id: 'set-cvat-edit', onclick: setup }, saved ? t('settings.cvat_edit', { tool: name }) : t('sync.cta', { tool: name }))));
   };
   const load = async () => {
     try {

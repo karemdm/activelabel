@@ -203,7 +203,7 @@ function drawCvatInfo(block) {
     keepEven(el('div', { class: 'cvat-head-actions btn-even' },
       ready ? el('button', { type: 'button', class: 'btn small', id: 'cvat-audit', onclick: openCvatAudit }, t('audit.button')) : null,
       link && !gone ? unlinkButton(block, 'btn small') : null,   // a project gone from CVAT has the primary Unlink under the card (#3475)
-      el('button', { type: 'button', class: 'btn small', id: 'cvat-connection', 'aria-label': t('annotate.setup_for', { tool: name }), onclick: () => openToolSetup('cvat', block.state.tools.cvat, () => block.loadTools()) }, t('annotate.settings')))));
+      el('button', { type: 'button', class: 'btn small', id: 'cvat-connection', onclick: () => openToolSetup('cvat', block.state.tools.cvat, () => block.loadTools()) }, t('annotate.settings', { tool: name })))));
   const entry = block.state.tools.cvat || {};
   /* only the task list asks CVAT: "connected" when it answered, "did not answer" when it did not, and plainly "set up"
      while nothing has been asked yet (a project not in CVAT, no task): a saved login is not a proven connection (#602) */
