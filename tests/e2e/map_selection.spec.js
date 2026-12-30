@@ -96,7 +96,7 @@ test.describe('map selection', () => {
     await dragBox(page, canvas, [0.05, 0.05], [0.4, 0.4]);
     await expect(page.locator('#sim-sel-count')).toHaveText('3 selecionadas');
 
-    await page.locator('#sim-selbar').getByRole('button', { name: 'Mais ações da seleção' }).click();
+    await page.locator('#sim-selbar').getByRole('button', { name: 'Ações', exact: true }).click();
     await page.getByRole('menuitem', { name: /Aplicar tag/ }).click();
     await page.locator('#scope-tag').fill('e2e-box');
     await page.getByRole('button', { name: 'Aplicar tag', exact: true }).click();
@@ -143,7 +143,7 @@ test.describe('map selection', () => {
     await page.mouse.click(dot.x, dot.y);
     await expect(page.locator('#sim-sel-count')).toHaveText('4 selecionadas');
 
-    await page.getByRole('button', { name: 'Ver as 4 imagens' }).click();
+    await page.getByRole('button', { name: 'Ver imagens (4)' }).click();
     const gallery = page.locator('#map-gallery');
     await expect(gallery).toBeVisible();
     await expect(gallery.locator('.mgal-tile')).toHaveCount(4);

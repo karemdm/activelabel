@@ -13,7 +13,7 @@ for (const { lang, locale, other } of LANGS) {
 
     test('compute the map, pick a cluster, leave and come back, keys, exclude and undo, F5 and language', async ({ page, request }) => {
       const { id } = await makeProject(request, `Map ${lang}`);
-      const ids = await addImages(request, id, 9, 'mp');
+      const ids = await addImages(request, id, 12, 'mp');   // the automatic grouping tries one group per 4 images at most (#3198): 12 give the three clusters of the stand-in worker
       await labelImages(request, id, ids);
       await page.goto(`/projects/${id}#explore/map`);
       await page.locator('#sim-compute').click();
