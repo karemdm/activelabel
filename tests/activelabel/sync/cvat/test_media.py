@@ -4,6 +4,8 @@ import zipfile
 from typing import Any
 
 import pytest
+import requests
+from cvat_fake import FakeCvatServer
 from cvat_remote_cases import (
     SETTINGS,
     FakeCvat,
@@ -11,11 +13,14 @@ from cvat_remote_cases import (
     broken_stream,
     cancelled_stream,
     cvat,  # noqa: F401  (pytest fixtures)
+    make_images,
+    project,
     seeded,
     video_task,
 )
 
 from activelabel.sync.contract import ToolError
+from activelabel.sync.cvat import upload
 from activelabel.sync.cvat.media import CvatMedia, on_server
 from activelabel.sync.cvat.remote import CvatRemote
 
@@ -93,3 +98,57 @@ def test_extract_video_refuses_a_backup_entry_named_with_a_drive(tmp_path: Any) 
         CvatMedia._extract_video(archive, dest, [{"name": "Z:evil.mp4"}], (0, 1, 1))
     assert caught.value.code == "cvat_backup_invalid"
     assert list(dest.iterdir()) == []
+
+
+def _video_task(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> tuple[FakeCvatServer, str]:
+    """A strict fake CVAT with a video task of 3 frames (made by the uploader) and its task id."""
+    monkeypatch.setattr(upload, "wait_between_checks", lambda s: None)
+    server = FakeCvatServer().install(monkeypatch)
+    pid = server.add_project("P", ["cat"])["id"]
+    video = tmp_path / "clip.mp4"
+    video.write_bytes(b"x")
+    images = make_images(tmp_path, ["a.jpg", "b.jpg", "c.jpg"])
+    task, _ = CvatRemote().add_task(SETTINGS, str(pid), project(), "clip", None, images, (video, {"stop": 2}))
+    return server, str(task.id)
+
+
+def test_frame_downloads_the_original_image_of_one_frame(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    server, tid = _video_task(monkeypatch, tmp_path)
+    data = CvatMedia().frame(SETTINGS, tid, 1)
+    assert data[:8] == b"\x89PNG\r\n\x1a\n"
+    asked = server.calls("GET", f"/api/tasks/{tid}/data")[-1]
+    assert asked.params == {"type": "frame", "number": "1", "quality": "original"}
+
+
+def test_frame_of_a_frame_the_task_does_not_have_is_a_readable_error(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    _, tid = _video_task(monkeypatch, tmp_path)
+    with pytest.raises(ToolError, match=f"error 400 while downloading frame 9 of task {tid}") as caught:
+        CvatMedia().frame(SETTINGS, tid, 9)
+    assert (caught.value.code, caught.value.params) == ("cvat_download_failed", {"http": 400})
+
+
+def test_frame_of_a_task_that_is_gone_is_a_404(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> None:
+    server, tid = _video_task(monkeypatch, tmp_path)
+    server.fail[("GET", f"/api/tasks/{tid}/data")] = 404
+    with pytest.raises(ToolError) as caught:
+        CvatMedia().frame(SETTINGS, tid, 0)
+    assert caught.value.params == {"http": 404}
+
+
+class _Dead:
+    """A session whose every request fails to connect."""
+
+    def get(self, *args: Any, **kwargs: Any) -> Any:
+        """Fail like a network that is down."""
+        raise requests.ConnectionError("pw-secret leaked?")
+
+
+def test_frame_without_a_network_does_not_repeat_the_exception(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(requests, "Session", _Dead)
+    with pytest.raises(ToolError) as caught:
+        CvatMedia().frame(SETTINGS, "7", 0)
+    assert caught.value.code == "cvat_unreachable" and "pw-secret" not in str(caught.value)

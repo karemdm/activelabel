@@ -25,6 +25,7 @@ from typing import Any
 
 import pytest
 import requests
+from make_video import make_video
 from sample_images import make_image
 from sync_fakes import progress
 
@@ -37,6 +38,7 @@ from activelabel.labels.tasks import Task
 from activelabel.sync import apply as sync_apply
 from activelabel.sync import plan as sync_plan
 from activelabel.sync.contract import ToolSettings
+from activelabel.sync.cvat.media import CvatMedia
 from activelabel.sync.cvat.remote import CvatRemote
 from activelabel.workspace.projects import Project, ProjectStore
 from activelabel.workspace.tasks_store import ImageTask
@@ -544,3 +546,24 @@ def test_label_renamed_in_cvat_is_renamed_here(tmp_path: Path, tokens: list[str]
     sync(env)
     names = api("GET", "/api/labels", params={"project_id": env.rid, "page_size": 100}).json()["results"]
     assert sorted(x["name"] for x in names if not x.get("parent_id")) == ["dog", "kitten"]
+
+
+def test_video_task_keeps_the_frame_order_and_frames_download(tmp_path: Path, tokens: list[str]) -> None:
+    """A task made from a video: frame i is image i, with its box, and CVAT gives the frame back (#3776)."""
+    env = make_live(tmp_path, tokens)
+    info = env.remote.create(env.settings, env.project)
+    env.rid = info.id
+    video = make_video(tmp_path / "clip.mp4", frames=30)
+    images = [
+        (r, video, [rel_box("cat", 20, 20, 40, 40)] if i == 1 else [])
+        for i, r in enumerate(Manifest(env.dir).all()[:3])
+    ]
+    selection = {"start": 0, "stop": 20, "step": 10, "name": "clip.mp4"}
+    task, keys = env.remote.add_task(
+        env.settings, env.rid, env.project, "clip", None, images, (video, selection)
+    )
+    env.tid = int(task.id)
+    assert list(keys.values()) == [f"{env.tid}:0", f"{env.tid}:1", f"{env.tid}:2"]
+    assert [s["frame"] for s in cvat_shapes(env)] == [1]
+    frame = CvatMedia().frame(env.settings, str(env.tid), 2)
+    assert frame[:2] in (b"\xff\xd8", b"\x89P")  # a JPEG or a PNG, the original quality of the frame

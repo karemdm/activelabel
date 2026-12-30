@@ -16,6 +16,8 @@ from cvat_remote_cases import (
 )
 
 from activelabel.sync.contract import ToolError
+from activelabel.sync.cvat import api as cvat_api
+from activelabel.sync.cvat import upload
 from activelabel.sync.cvat.remote import CvatRemote
 
 
@@ -94,3 +96,72 @@ def test_the_strict_fake_makes_a_video_task_of_an_uploaded_video(monkeypatch: py
     meta = server.get(f"{base}/tasks/{made['id']}/data/meta").json()
     assert [f["name"] for f in meta["frames"]] == ["car.mp4"] and meta["frame_filter"] == "step=30"
     assert server.get(f"{base}/tasks/{made['id']}").json()["size"] == 5
+
+
+def _video_images(tmp_path: Any, count: int) -> list[Any]:
+    """Images of a video project: one per selected frame, the first and the third with a box."""
+    return make_images(tmp_path, [f"clip_frame_{i * 30:06d}.jpg" for i in range(count)])
+
+
+def _strict_server(monkeypatch: pytest.MonkeyPatch) -> tuple[FakeCvatServer, int]:
+    """A strict fake CVAT with one project with the class ``cat`` and no waiting between checks."""
+    monkeypatch.setattr(upload, "wait_between_checks", lambda s: None)
+    monkeypatch.setattr(cvat_api, "wait_between_checks", lambda s: None)
+    server = FakeCvatServer().install(monkeypatch)
+    return server, int(server.add_project("P", ["cat"])["id"])
+
+
+def test_add_task_of_a_video_sends_the_video_and_maps_frame_to_image(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    server, pid = _strict_server(monkeypatch)
+    video = tmp_path / "content-id.mp4"
+    video.write_bytes(b"not decoded")
+    selection = {"start": 0, "stop": 120, "step": 30, "name": "sub/car.mp4"}
+    task, keys = CvatRemote().add_task(
+        SETTINGS, str(pid), project(), "clip", 2, _video_images(tmp_path, 5), (video, selection)
+    )
+    tid = int(task.id)
+    assert keys == {f"id{i}": f"{tid}:{i}" for i in range(5)}  # frame i is image i, in order
+    assert any(r.method == "POST" and r.path.endswith(f"/tasks/{tid}/data") for r in server.requests)
+    meta = server.get(f"https://cvat.test/api/tasks/{tid}/data/meta").json()
+    assert [f["name"] for f in meta["frames"]] == ["car.mp4"]  # the original name, not the content id
+    assert meta["size"] == 5 and meta["frame_filter"] == "step=30"
+    shapes = server.annotations(tid)["shapes"]
+    assert sorted(s["frame"] for s in shapes) == [0, 2, 4]  # the labels of images 0, 2 and 4
+    assert shapes[0]["points"] == [0.0, 0.0, 32.0, 48.0]  # relative box on the 64x48 video frames
+
+
+def test_add_task_of_a_video_without_a_selection_name_uses_the_file_name(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    server, pid = _strict_server(monkeypatch)
+    video = tmp_path / "walk.mp4"
+    video.write_bytes(b"x")
+    task, keys = CvatRemote().add_task(
+        SETTINGS, str(pid), project(), "walk", None, _video_images(tmp_path, 2), (video, {"stop": 1})
+    )
+    meta = server.get(f"https://cvat.test/api/tasks/{task.id}/data/meta").json()
+    assert [f["name"] for f in meta["frames"]] == ["walk.mp4"] and meta["frame_filter"] == ""
+    assert list(keys.values()) == [f"{task.id}:0", f"{task.id}:1"]
+
+
+def test_add_task_of_a_video_refuses_a_different_number_of_frames(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    """CVAT makes 5 frames of the selection but the task has 3 images: its jobs would not match."""
+    _, pid = _strict_server(monkeypatch)
+    video = tmp_path / "car.mp4"
+    video.write_bytes(b"x")
+    with pytest.raises(ToolError, match="made 5 frames .* the task has 3") as raised:
+        CvatRemote().add_task(
+            SETTINGS,
+            str(pid),
+            project(),
+            "clip",
+            None,
+            _video_images(tmp_path, 3),
+            (video, {"start": 0, "stop": 120, "step": 30}),
+        )
+    assert raised.value.code == "cvat_frames_mismatch"
+    assert raised.value.params == {"frames": 5, "expected": 3}
