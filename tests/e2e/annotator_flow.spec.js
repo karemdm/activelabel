@@ -85,7 +85,10 @@ for (const { lang, locale, other } of LANGS) {
 
       // F5 draws the box again (once the server has it); Delete removes it and undo puts it back
       await expect
-        .poll(async () => (await (await request.get(`/api/projects/${id}`)).json()).counts.annotated)
+        .poll(async () => {   // the first shape leaves the image In progress, not annotated (#3555)
+          const listed = await (await request.get(`/api/projects/${id}/images?status=active&limit=500`)).json();
+          return listed.items.filter((img) => img.in_progress).length;
+        })
         .toBe(1);
       await page.reload();
       await expect(page.locator('.shape-box')).toHaveCount(1);
