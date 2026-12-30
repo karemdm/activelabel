@@ -8,8 +8,8 @@ from fastapi import APIRouter, Query
 
 from activelabel.annotations import review
 from activelabel.labels.model import is_preannotation, load_annotations_readonly
-from activelabel.preannotate import options as preannotate_options
 from activelabel.preannotate import run as preannotate
+from activelabel.training.catalog import public_models
 from activelabel.training.catalog.registry import get_model
 from activelabel.training.models.store import ModelStore
 from activelabel.web.core.api_common import STATE
@@ -61,7 +61,7 @@ def _suggested(state: AppState, project_id: int, models: list[str]) -> dict[str,
             out[name] = float(used)
     for card in ModelStore(project_dir).list():
         name = f"m{card['number']}"
-        value = preannotate_options.suggested_confidence(card)
+        value = public_models.suggested_confidence(card)
         if name in models and name not in out and value is not None:
             out[name] = value
     return out
