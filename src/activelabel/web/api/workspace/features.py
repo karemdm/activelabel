@@ -50,26 +50,29 @@ class RemoveEnvironment(Body):
 
 
 @router.delete("/training/environment")
-def remove_environment(body: RemoveEnvironment, state: AppState = STATE) -> dict[str, Any]:
+def remove_environment(body: RemoveEnvironment | None = None, state: AppState = STATE) -> dict[str, Any]:
     """Remove the training environment (its packages are installed again by the next run that needs them).
 
     Args:
-        body: ``{"confirm": true}``.
+        body: ``{"confirm": true}``; without it (also without a body) 400 ``confirm_required``.
         state: The shared state of the application.
 
     Returns:
         What is installed afterwards (as :func:`features`).
 
     Raises:
-        ApiError: 400 ``confirm_required`` without the confirmation; 409 ``busy_training`` while a training
+        ApiError: 404 ``environment_not_found``, before anything else; 400 ``confirm_required`` without the
+            confirmation (also without a body); 409 ``busy_training`` while a training
             run, pre-annotation, export or similarity map waits or runs; 409 ``environment_in_use`` when part
             of the folder stays on disk (the warm workers of click-to-segment and text search stop first).
     """
-    if not body.confirm:
+    path = TrainingEnvironment(state.settings.workspace).path
+    if not path.exists():  # 404 before 400: an environment that is not there needs no confirmation
+        raise ApiError(404, "environment_not_found", "The training environment does not exist.")
+    if not (body and body.confirm):
         raise ApiError(400, "confirm_required", "Confirm the removal of the training environment.")
     refuse_while_environment_in_use(state)
     stop_warm_workers()  # their Python would keep files of the environment open (#3862)
-    path = TrainingEnvironment(state.settings.workspace).path
     remove_tree(path)
     forget_environment(path)
     refuse_leftover(path, "environment_in_use")
