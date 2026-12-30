@@ -369,7 +369,10 @@ class BatchClient:
             temporary.replace(target)
 
     def project_id(self, reference: str) -> int:
-        """The id of a project given by its number or its exact name.
+        """The id of a project given by its number or its name.
+
+        The name is compared as the server compares them when it refuses a second project with the same
+        name: capitals and the spaces at the ends do not matter.
 
         Args:
             reference: ``7`` or the name of the project.
@@ -378,12 +381,14 @@ class BatchClient:
             The id.
 
         Raises:
-            BatchError: No project, or more than one, has that name.
+            BatchError: No project, or more than one (a workspace made before the server refused names that
+                differ only in capitals), has that name.
         """
         projects = self.call("GET", "/projects?brief=true")
         if reference.isdigit() and any(p["id"] == int(reference) for p in projects):
             return int(reference)
-        named = [p["id"] for p in projects if p["name"] == reference]
+        wanted = reference.strip().casefold()
+        named = [p["id"] for p in projects if p["name"].strip().casefold() == wanted]
         if not named:
             raise BatchError("batch_no_project", f"no project {reference!r}", reference=reference)
         if len(named) > 1:

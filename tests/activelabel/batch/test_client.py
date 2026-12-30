@@ -24,8 +24,15 @@ def test_the_server_address_comes_from_the_option_then_the_environment(monkeypat
     assert batch_client.server_url(None) == batch_client.DEFAULT_SERVER
 
 
+def test_a_project_is_found_by_its_number_or_its_name_in_any_case():
+    """#3863: the server refuses names that differ only in capitals, so the CLI matches them the same way."""
+    projects = [{"id": 1, "name": "Flowers"}, {"id": 2, "name": "Roses "}]
+    client = _client(lambda request: answer(200, projects))
+    assert [client.project_id(r) for r in ("flowers", "FLOWERS", " Flowers ", "roses")] == [1, 1, 1, 2]
+
+
 def test_a_project_is_found_by_its_number_or_its_exact_name():
-    projects = [{"id": 1, "name": "Flowers"}, {"id": 2, "name": "Roses"}, {"id": 3, "name": "Roses"}]
+    projects = [{"id": 1, "name": "Flowers"}, {"id": 2, "name": "Roses"}, {"id": 3, "name": "roses"}]
     client = _client(lambda request: answer(200, projects))
     assert client.project_id("1") == 1 and client.project_id("Flowers") == 1
     with pytest.raises(BatchError, match="2 projects are named 'Roses'"):

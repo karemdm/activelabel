@@ -161,7 +161,7 @@ def add_import(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None
         description="Import a folder of this computer as a new task of a project. The server must have been "
         "started with ACTIVELABEL_IMPORT_ROOT, and the folder must be inside it.",
     )
-    parser.add_argument("project", help="The number or the exact name of the project.")
+    parser.add_argument("project", help="The number or the name of the project (capitals do not matter).")
     parser.add_argument("folder", help="The folder to import, as the server sees it.")
     _connection(parser)
     parser.set_defaults(handler=run_import)
@@ -193,7 +193,7 @@ def add_export(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None
         help="Export a dataset version as a zip (COCO, YOLO or CSV)",
         description="Write a dataset version as a zip in the format of the task and download it.",
     )
-    parser.add_argument("project", help="The number or the exact name of the project.")
+    parser.add_argument("project", help="The number or the name of the project (capitals do not matter).")
     parser.add_argument("version", help="The number of the version, or latest.")
     parser.add_argument(
         "--format", required=True, choices=("coco", "yolo", "csv"), help="The format of the zip."
@@ -283,7 +283,7 @@ def add_preannotate(sub: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         description="Queue a pre-annotation run with a saved model and wait for it. The suggestions "
         "wait for review in the interface; a label a person made is never changed.",
     )
-    parser.add_argument("project", help="The number or the exact name of the project.")
+    parser.add_argument("project", help="The number or the name of the project (capitals do not matter).")
     parser.add_argument("--model", type=int, required=True, help="The number of the saved model.")
     parser.add_argument("--task", type=int, help="Only the images of this task (default: every task).")
     parser.add_argument(
@@ -358,7 +358,7 @@ def add_train(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
         description="Queue a training run on a dataset version and wait for it. The model is saved from the "
         "interface, as for a run started there.",
     )
-    parser.add_argument("project", help="The number or the exact name of the project.")
+    parser.add_argument("project", help="The number or the name of the project (capitals do not matter).")
     parser.add_argument("version", help="The number of the dataset version, or latest.")
     parser.add_argument(
         "--model", required=True, help="The catalog id of the network (as in the new-run dialog)."
