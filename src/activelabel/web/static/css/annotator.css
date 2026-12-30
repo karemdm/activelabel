@@ -241,7 +241,7 @@ a.annot-mode-opt:hover { background: var(--bg-hover); color: var(--text-primary)
 .annot-pose-fixed .btn { white-space: nowrap; }
 .annot-pose-fixed { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-top: var(--space-2); font-size: var(--text-sm); color: var(--text-secondary); }
 .annot-attr.is-bool input { margin: 0; justify-self: start; }
-.annot-attr-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.annot-attr-name { overflow-wrap: anywhere; }   /* a long attribute name wraps: it is the label of its field, never cut */
 .annot-attr input:not([type="checkbox"]), .annot-attr select { min-width: 0; }
 
 /* the view adjustments (brightness and contrast), as in Continuous Learning: a panel over the corner of the image,
