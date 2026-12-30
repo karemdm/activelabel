@@ -41,6 +41,7 @@ async function explainBusy(busy, what = 'project') {
     title: t('delete.busy_title'),
     text: t(what === 'task' ? 'delete.busy_task_text' : 'delete.busy_text', { job: jobName(busy.kind) }),
     choices: [{ value: 'activity', label: t('delete.busy_open'), primary: true }],
+    leaveLabel: t('common.close'),
   });
   if (choice === 'activity') location.href = '/activity';
 }

@@ -524,3 +524,63 @@ test('menuButton: a text button draws its icon before the text only when asked, 
   assert.ok(withIcon.firstElementChild.matches('.icon-download'), 'the icon comes first');
   assert.equal(withIcon.textContent, 'Export ▾');
 });
+
+function infoDialog(...parts) {
+  const dlg = document.createElement('dialog');
+  const body = document.createElement('div');
+  body.className = 'dialog-body';
+  body.append(...parts);
+  dlg.append(body);
+  document.body.append(dlg);
+  return dlg;
+}
+
+test('a dialog that only shows something gets a Close button in its foot, next to the X (#3966)', () => {
+  const h2 = document.createElement('h2');
+  h2.textContent = 'Shortcuts';
+  const dlg = infoDialog(h2);
+  openModal(dlg);
+  const leave = dlg.querySelector('.form-actions button[data-leave="close"]');
+  assert.equal(leave.textContent, 'Close');
+  assert.ok(dlg.querySelector('.dlg-head [data-act="close"]'));
+  leave.click();
+  assert.equal(dlg.open, false);
+  dlg.remove();
+});
+
+test('a dialog that asks for a choice and has no way out gets Cancel, first in its foot (#3966)', () => {
+  const pick = document.createElement('button');
+  pick.className = 'btn primary';
+  pick.textContent = 'Keep';
+  const foot = document.createElement('div');
+  foot.className = 'form-actions';
+  foot.append(pick);
+  const dlg = infoDialog(foot);
+  openModal(dlg);
+  const buttons = [...dlg.querySelectorAll('.form-actions button')];
+  assert.deepEqual(buttons.map((b) => b.textContent), ['Cancel', 'Keep']);
+  dlg.remove();
+});
+
+test('a dialog that already has Close or Cancel gets no second one (#3966)', () => {
+  for (const word of ['Close', 'Cancel']) {
+    const own = document.createElement('button');
+    own.textContent = word;
+    const foot = document.createElement('div');
+    foot.className = 'form-actions';
+    foot.append(own);
+    const dlg = infoDialog(foot);
+    openModal(dlg);
+    assert.equal(dlg.querySelectorAll('.form-actions button').length, 1);
+    dlg.remove();
+  }
+});
+
+test('a notice that only offers a way on leaves with the word it is given, not Cancel (#3966)', async () => {
+  const answer = choiceDialog({ title: 'Wait', text: 'Busy', choices: [{ value: 'go', label: 'Open Activity', primary: true }], leaveLabel: 'Close' });
+  const dlg = document.querySelector('dialog[aria-label="Wait"]');
+  const labels = [...dlg.querySelectorAll('.form-actions button')].map((b) => b.textContent);
+  assert.deepEqual(labels, ['Close']);
+  dlg.querySelector('.form-actions button').click();
+  assert.equal(await answer, null);
+});

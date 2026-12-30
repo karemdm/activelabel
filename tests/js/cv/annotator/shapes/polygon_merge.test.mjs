@@ -12,7 +12,7 @@ window.HTMLDialogElement.prototype.close = function close() { this.open = false;
 const { setMessages } = await import('../../../../../src/activelabel/web/static/js/shell/i18n.js');
 const m = await import('../../../../../src/activelabel/web/static/js/cv/annotator/shapes/polygon_merge.js');
 
-setMessages({ 'shapes.merge_pick': 'Pick two', 'shapes.merge_apart': 'Apart', 'shapes.merge_class_title': 'Which class?', 'shapes.merge_class_text': 'Different classes' }, 'en');
+setMessages({ 'common.cancel': 'Cancel', 'shapes.merge_pick': 'Pick two', 'shapes.merge_apart': 'Apart', 'shapes.merge_class_title': 'Which class?', 'shapes.merge_class_text': 'Different classes' }, 'en');
 
 const A = { label: 'cat', polygons: [[[0.1, 0.1], [0.3, 0.1], [0.3, 0.3]]], bbox: [0.1, 0.1, 0.2, 0.2], note: 'kept' };
 const B = { label: 'dog', polygons: [[[0.2, 0.2], [0.4, 0.2], [0.4, 0.4]]], bbox: [0.2, 0.2, 0.2, 0.2] };
@@ -65,8 +65,14 @@ test('#3337: the class dialog offers each class, the selected one first, and say
   const answer = m.askClass(['dog', 'cat']);
   const dlg = document.querySelector('dialog.merge-class');
   const buttons = [...dlg.querySelectorAll('.form-actions .btn')];
-  assert.deepEqual(buttons.map((b) => b.textContent), ['dog', 'cat']);
-  buttons[1].click();
+  assert.deepEqual(buttons.map((b) => b.textContent), ['Cancel', 'dog', 'cat']);   // a way out first (#3966)
+  buttons[2].click();
   assert.equal(await answer, 'cat');
   assert.equal(document.querySelector('dialog.merge-class'), null);
+});
+
+test('#3966: the class dialog has Cancel, which leaves without a class', async () => {
+  const answer = m.askClass(['dog', 'cat']);
+  document.querySelector('dialog.merge-class [data-leave="cancel"]').click();
+  assert.equal(await answer, null);
 });

@@ -95,7 +95,7 @@ export function dialogCancelButton() {
     const dlg = /** @type {HTMLDialogElement|null} */ (/** @type {HTMLElement} */ (e.currentTarget).closest('dialog'));
     if (dlg) requestClose(dlg);
   };
-  return /** @type {HTMLButtonElement} */ (el('button', { type: 'button', class: 'btn', onclick }, t('common.cancel')));
+  return /** @type {HTMLButtonElement} */ (el('button', { type: 'button', class: 'btn', 'data-leave': 'cancel', onclick }, t('common.cancel')));
 }
 
 /** Closes every open dialog, except one that refuses to be canceled (an upload in progress); a form dialog with
@@ -284,10 +284,31 @@ export function openModal(dlg, { dirty = null } = {}) {
     title.replaceWith(head);
     head.append(title, el('button', { type: 'button', class: 'icon-btn', 'data-act': 'close', 'aria-label': t('common.close'), title: t('common.close'), onclick: () => requestClose(dlg) }, icon('close', 18)));
   }
+  addLeaveButton(dlg);
   dlg.showModal();
   focusFirstField(dlg);
   closeOnEscape(dlg);
   if (dirty) guardDialog(dlg, dirty);
+}
+
+/**
+ * Gives a dialog that has no word to leave it one in its foot (#3966): "Close" on a dialog that only shows
+ * something, "Cancel" on one that asks for a choice. A dialog that already has Close or Cancel, or a button marked
+ * `data-leave`, is left alone.
+ * @param {HTMLDialogElement} dlg The dialog, not yet shown.
+ */
+function addLeaveButton(dlg) {
+  const words = new Set([t('common.close'), t('common.cancel')]);
+  const buttons = /** @type {HTMLElement[]} */ ([...dlg.querySelectorAll('button:not(.icon-btn)')]);
+  if (buttons.some((b) => b.hasAttribute('data-leave') || words.has((b.textContent || '').trim()))) return;
+  let foot = /** @type {HTMLElement|null} */ (dlg.querySelector('.form-actions'));
+  const decides = !!foot && foot.querySelector('button') !== null;
+  if (!foot) {
+    foot = el('div', { class: 'form-actions' });
+    (dlg.querySelector('.dialog-body') || dlg).append(foot);
+  }
+  const leave = el('button', { type: 'button', class: 'btn', 'data-leave': decides ? 'cancel' : 'close', onclick: () => requestClose(dlg) }, t(decides ? 'common.cancel' : 'common.close'));
+  foot.prepend(leave);
 }
 
 /**
@@ -345,12 +366,14 @@ export function guardDialog(dlg, dirty) {
  * @param {string} options.title The heading.
  * @param {string} options.text The explanation.
  * @param {Array<{value: *, label: string, help?: string, danger?: boolean, primary?: boolean}>} options.choices The answers.
+ * @param {string|null} [options.leaveLabel] The word of the button that leaves without choosing (default Cancel; a notice
+ *   that only offers a way to go on says Close, #3966).
  * @returns {Promise<*>} The `value` of the answer chosen, or null.
  */
-export function choiceDialog({ title, text, choices }) {
+export function choiceDialog({ title, text, choices, leaveLabel = null }) {
   return new Promise((resolve) => {
     const dlg = el('dialog', { class: 'dialog wide', 'aria-label': title });
-    const cancelBtn = el('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, t('common.cancel'));
+    const cancelBtn = el('button', { type: 'button', class: 'btn', 'data-leave': 'cancel', onclick: () => dlg.close() }, leaveLabel || t('common.cancel'));
     let value = null;
     add(dlg, el('div', { class: 'dialog-body' },
       el('h2', null, title),
@@ -422,7 +445,7 @@ export function confirmDialog({ title, text, lines = [], warning = '', confirmLa
         if (option.required) okBtn.disabled = !box.checked;
       });
     }
-    const cancelBtn = el('button', { type: 'button', class: 'btn', onclick: () => dlg.close('cancel') }, cancelLabel || t('common.cancel'));   // a different word when the action is itself a cancel (#603)
+    const cancelBtn = el('button', { type: 'button', class: 'btn', 'data-leave': 'cancel', onclick: () => dlg.close('cancel') }, cancelLabel || t('common.cancel'));   // a different word when the action is itself a cancel (#603)
     const form = el('form', { method: 'dialog', class: 'dialog-body' },
       el('h2', null, title),
       el('p', null, text),
