@@ -28,7 +28,7 @@ test('the menu of the first and of the last row opens whole and Rename updates t
     const button = row.locator('.pt-menu');
     await button.click();
     const menu = row.locator('.menu');
-    await expect(menu.getByRole('menuitem')).toHaveCount(6);
+    await expect(menu.getByRole('menuitem')).toHaveCount(5);
     await expect(menu.getByRole('menuitem').last()).toBeInViewport();
     await expect(button).toBeVisible();
     await page.keyboard.press('Escape');
