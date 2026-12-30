@@ -645,7 +645,7 @@ async function withSelection(view) {
 }
 
 test('Exclude and Restore on a selection run once however often they are clicked (#430, #2093)', async () => {
-  setMessages({ 'cur.exclude': 'Exclude', 'cur.restore': 'Restore', 'cur.delete': 'Delete', 'cur.select_first': 'Select images first' }, 'en');
+  setMessages({ 'cur.exclude': 'Exclude', 'cur.restore': 'Restore', 'cur.delete': 'Delete' }, 'en');
   const real = globalThis.fetch;
   document.body.insertAdjacentHTML('beforeend', '<div id="toasts"></div>');
   try {
@@ -657,13 +657,10 @@ test('Exclude and Restore on a selection run once however often they are clicked
     assert.deepEqual(posted, ['/api/projects/8/images/exclude']);
     panel.node.querySelector('[data-act="clear"]')?.click();   // the toggle, while something is still selected (#3569)
     await wait();
-    const idle = panel.node.querySelector('[data-act="exclude"]');
-    assert.equal(idle.disabled, false, 'Exclude keeps the keyboard focus (#3856)');
-    assert.equal(idle.getAttribute('aria-disabled'), 'true', 'Exclude stays in the row, off, with nothing selected');
-    assert.match(idle.getAttribute('aria-label'), /Exclude\. /, 'and its name says why');
-    idle.click();
-    await wait();
-    assert.deepEqual(posted, ['/api/projects/8/images/exclude'], 'a click while it is off does nothing');
+    assert.equal(panel.node.querySelector('[data-act="exclude"]'), null, 'with nothing selected Exclude leaves the bar, no button waits disabled (#4116)');
+    assert.equal(panel.node.querySelector('[data-act="annotate"]'), null, 'nor Annotate');
+    assert.ok(!panel.node.querySelector('.toolbar').classList.contains('btn-even'), 'each button as wide as its text (#4116)');
+    assert.deepEqual(posted, ['/api/projects/8/images/exclude']);
     assert.equal(panel.node.querySelector('[data-act="clear"]'), null, 'the toggle is Select all again (#3569)');
     assert.ok(panel.node.querySelector('[data-act="all"]'));
     panel.node.remove();
@@ -830,7 +827,7 @@ test('#3973: the map and the tiles share the one grid of the step: a cluster, a 
 
 test('#3975: one selection: the images selected on the map fill the grid and the actions count them; a tile lets them go', async () => {
   window.HTMLElement.prototype.scrollIntoView = function scrollIntoView() {};
-  setMessages({ 'cur.exclude': 'Exclude', 'cur.select_first': 'Select images first' }, 'en');
+  setMessages({ 'cur.exclude': 'Exclude' }, 'en');
   const ctx = { tab: 'curation', project: { id: 6, counts: { active: 3 } }, jobs: [], panels: {}, watchers: [], subtabs: {} };
   const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, showTab: () => {} });
   document.body.appendChild(panel.node);
@@ -849,7 +846,7 @@ test('#3975: one selection: the images selected on the map fill the grid and the
     panel.mounted = true;   // as the stepper marks it
     await settle();
     const exclude = () => panel.node.querySelector('[data-act="exclude"]');
-    assert.equal(exclude().getAttribute('aria-disabled'), 'true', 'nothing selected yet');
+    assert.equal(exclude(), null, 'nothing selected yet: the actions are not in the bar (#4116)');
     await panel.showPicks(['a', 'b', 'z']);
     await settle();
     assert.equal(grid.at(-1).get('ids'), 'a,b', 'the grid shows the selection of the map (the image it lacks is left out)');
@@ -870,7 +867,7 @@ test('#3975: one selection: the images selected on the map fill the grid and the
     await settle();
     assert.equal(grid.at(-1).get('issue'), 'blurry');
     assert.equal(grid.at(-1).get('ids'), null, 'a tile replaces the selection');
-    assert.equal(exclude().getAttribute('aria-disabled'), 'true', 'and nothing is selected any more');
+    assert.equal(exclude(), null, 'and nothing is selected any more');
   } finally {
     globalThis.fetch = real;
     panel.node.remove();
