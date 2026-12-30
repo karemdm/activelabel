@@ -9,7 +9,9 @@ read the edits back (the "pull" of the session) and opens the review page in the
 
 Safety: it only works for datasets made by ActiveLabel and only calls the server address ActiveLabel
 recorded in ``dataset.info`` itself, and only when that address is on this machine (127.0.0.1, localhost
-or ::1). It never calls any other address.
+or ::1). It never calls any other address. A server started with ``--ssl-certfile`` is called over HTTPS,
+trusting exactly its own certificate (``ACTIVELABEL_SERVER_CERT``, inherited from ActiveLabel like the
+language).
 
 FiftyOne loads this file on its own, outside the ``activelabel`` package, so it imports nothing from it.
 """
@@ -18,6 +20,7 @@ from __future__ import annotations
 
 import json
 import os
+import ssl
 import time
 import webbrowser
 from typing import Any
@@ -34,6 +37,8 @@ IMAGE_FIELD = "image_id"  # the ActiveLabel id of the image of a sample
 OPEN_URL = "@activelabel/annotate/open_url"  # the App-side operator that opens a page (dist/index.umd.js)
 VIEW_PREFIX = "annotate - session "  # saved view of a session (annotate.fiftyone_tool.view_name)
 LOOPBACK = frozenset({"127.0.0.1", "localhost", "::1"})
+SCHEMES = ("http", "https")
+CERT_ENV = "ACTIVELABEL_SERVER_CERT"  # set by ``activelabel serve --ssl-certfile`` (core.constants)
 LIVE = ("open", "pulled")  # sessions that can be pulled
 TIMEOUT = 10.0  # seconds for one call to the server
 PULL_WAIT = 300.0  # seconds to wait for the pull job
@@ -140,8 +145,9 @@ def server_url(info: dict[str, Any]) -> str | None:
         info: ``dataset.info``.
 
     Returns:
-        ``http://host:port`` without a path; None when nothing is recorded, or the address is not ``http``,
-        not on this machine, has no port, or carries anything besides host and port.
+        ``http://host:port`` (or ``https://``) without a path; None when nothing is recorded, or the address
+        is not ``http`` or ``https``, not on this machine, has no port, or carries anything besides host and
+        port.
     """
     raw = info.get(URL_KEY)
     if not isinstance(raw, str):
@@ -152,9 +158,9 @@ def server_url(info: dict[str, Any]) -> str | None:
     except ValueError:
         return None
     bare = parts.path in ("", "/") and not (parts.query or parts.fragment or parts.username or parts.password)
-    if parts.scheme != "http" or host not in LOOPBACK or port is None or not bare:
+    if parts.scheme not in SCHEMES or host not in LOOPBACK or port is None or not bare:
         return None
-    return f"http://[{host}]:{port}" if ":" in host else f"http://{host}:{port}"
+    return f"{parts.scheme}://[{host}]:{port}" if ":" in host else f"{parts.scheme}://{host}:{port}"
 
 
 def project_of(info: dict[str, Any]) -> int | None:
@@ -210,6 +216,29 @@ def session_of_view(name: str | None) -> str | None:
     return None
 
 
+def tls_context() -> ssl.SSLContext | None:
+    """How a call checks an ActiveLabel server that speaks HTTPS (#3802).
+
+    The server is on this machine (:func:`server_url` gives only loopback addresses) and its certificate,
+    often self-signed, names its network address: the call trusts exactly the certificate the server was
+    started with, whoever signed it, and does not compare its name with ``127.0.0.1``.
+
+    Returns:
+        The context; None when ActiveLabel gave no certificate (the trusted authorities of the system check
+        the server).
+
+    Raises:
+        OSError: The certificate cannot be read (``ssl.SSLError`` is one).
+    """
+    path = os.environ.get(CERT_ENV, "").strip()
+    if not path:
+        return None
+    context = ssl.create_default_context(cafile=path)
+    context.check_hostname = False
+    context.verify_flags |= ssl.VERIFY_X509_PARTIAL_CHAIN  # the server's own certificate is the anchor
+    return context
+
+
 def call(base: str, method: str, path: str) -> Any:
     """One call to the ActiveLabel server (never through a proxy).
 
@@ -224,9 +253,9 @@ def call(base: str, method: str, path: str) -> Any:
     Raises:
         ServerError: the server did not answer, or answered with an error (its message is kept).
     """
-    opener = request.build_opener(request.ProxyHandler({}))
     req = request.Request(f"{base}{path}", method=method, data=b"" if method == "POST" else None)
     try:
+        opener = request.build_opener(request.ProxyHandler({}), request.HTTPSHandler(context=tls_context()))
         with opener.open(req, timeout=TIMEOUT) as answer:
             return json.loads(answer.read().decode("utf-8"))
     except error.HTTPError as exc:

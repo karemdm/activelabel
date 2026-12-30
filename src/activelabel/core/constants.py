@@ -24,6 +24,10 @@ EXCLUDED = "excluded"
 #: Environment variable ``activelabel serve`` sets to its own address: the FiftyOne plugin calls back there.
 SERVER_URL_ENV = "ACTIVELABEL_SERVER_URL"
 
+#: Environment variable ``activelabel serve --ssl-certfile`` sets to its certificate: the FiftyOne plugin,
+#: which calls the server back over HTTPS on this computer, trusts exactly that certificate (#3802).
+SERVER_CERT_ENV = "ACTIVELABEL_SERVER_CERT"
+
 #: The cookie that carries the access token of a server open to the network (#903): the server sets it, the
 #: batch commands send it.
 TOKEN_COOKIE = "activelabel_token"
