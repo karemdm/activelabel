@@ -248,3 +248,16 @@ def test_token_comes_from_a_file_or_the_standard_input_and_the_flag_warns(tmp_pa
     assert seen[-1] == "FAKE-ARG-TOKEN" and "process list" in capsys.readouterr().err
     with pytest.raises(batch_client.BatchError, match="token file"):
         commands.open_client(argparse.Namespace(server=None, token=None, token_file=str(tmp_path / "none")))
+
+
+def test_a_token_sent_over_http_beyond_this_computer_warns(monkeypatch, capsys):
+    monkeypatch.setattr(BatchClient, "connect", classmethod(lambda cls, url, token=None: cls(None)))
+    token = "FAKE-ENV-TOKEN"
+    monkeypatch.setenv("ACTIVELABEL_TOKEN", token)
+    for server, warns in (
+        ("http://10.0.0.5:8090", True),
+        ("https://10.0.0.5:8090", False),
+        ("http://127.0.0.1:8090", False),
+    ):
+        commands.open_client(argparse.Namespace(server=server, token=None, token_file=None))
+        assert ("unencrypted" in capsys.readouterr().err) is warns, server

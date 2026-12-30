@@ -61,3 +61,11 @@ def test_requests_from_this_computer_need_no_token(tmp_path: Path) -> None:
 def test_without_a_token_the_server_asks_none(tmp_path: Path) -> None:
     client = TestClient(create_app(Settings(workspace=tmp_path / "ws")), base_url="http://127.0.0.1:8090")
     assert client.get("/api/projects").status_code == 200
+
+
+def test_the_cookie_is_secure_only_under_https(tmp_path: Path) -> None:
+    app = create_app(Settings(workspace=tmp_path / "ws", allowed_hosts=("192.168.0.5",)), access_token=TOKEN)
+    plain = TestClient(app, base_url=BASE, follow_redirects=False).get(f"/?token={TOKEN}")
+    assert "secure" not in plain.headers["set-cookie"].lower()
+    secure = TestClient(app, base_url=BASE.replace("http", "https"), follow_redirects=False)
+    assert "secure" in secure.get(f"/?token={TOKEN}").headers["set-cookie"].lower()

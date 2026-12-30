@@ -181,3 +181,21 @@ def test_starting_the_server_does_not_import_fiftyone_or_scikit_learn():
     )
     assert done.returncode == 0, done.stderr
     assert done.stdout.strip() == "[]"
+
+
+def test_a_server_on_the_network_warns_when_it_has_no_certificate(served, capsys):
+    cli.main(["serve", "--host", "192.168.1.5"])
+    assert "unencrypted" in capsys.readouterr().err
+
+
+def test_a_certificate_and_key_make_the_server_speak_https(served, capsys):
+    cli.main(["serve", "--host", "192.168.1.5", "--ssl-certfile", "c.pem", "--ssl-keyfile", "k.pem"])
+    assert (served["ssl_certfile"], served["ssl_keyfile"]) == ("c.pem", "k.pem")
+    err = capsys.readouterr().err
+    assert "https://192.168.1.5:8090/?token=fixed-test-token-0001" in err and "unencrypted" not in err
+
+
+def test_a_certificate_without_its_key_is_refused(served, capsys):
+    with pytest.raises(SystemExit):
+        cli.main(["serve", "--ssl-certfile", "c.pem"])
+    assert "go together" in capsys.readouterr().err
