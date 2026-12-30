@@ -8,6 +8,7 @@ import { openLightbox } from '../images/lightbox.js';
 import { api } from '../../shell/api.js';
 import { dataTable, dateCell } from '../../shell/data_table.js';
 import { el, fill, icon } from '../../shell/dom.js';
+import { explained } from '../../shell/explained.js';
 import { fiftyoneError, fiftyoneMissing, sayFiftyoneMissing } from '../../shell/features.js';
 import { fmtMetric, nf2, num, t, tn, tr } from '../../shell/i18n.js';
 import { menuButton } from '../../shell/dialogs.js';
@@ -392,7 +393,7 @@ function resultNode(block) {
         el('img', { src: `/api/projects/${block.projectId}/images/${x.id}/thumb`, alt: '', loading: 'lazy', width: '160', height: '160' })),
       el('div', { class: 'thumb-meta' },
         el('span', { class: 'thumb-name', title: x.name }, `${i + 1}. ${x.name}`),
-        typeof x.uncertainty === 'number' ? el('span', { class: 'al-score', title: t('al.uncertainty_help') }, t('al.uncertainty', { v: nf2.format(x.uncertainty) })) : null)))));
+        typeof x.uncertainty === 'number' ? explained(el('span', { class: 'al-score' }, t('al.uncertainty', { v: nf2.format(x.uncertainty) })), t('al.uncertainty_help')) : null)))));
 }
 /** @param {NextImagesState} block */
 function reviewNode(block) {
