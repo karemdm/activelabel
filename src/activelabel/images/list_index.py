@@ -38,6 +38,9 @@ from activelabel.labels.tasks import Task
 
 LOGGER = logging.getLogger(__name__)
 
+# held while rows are written, so the worker's rebuild and the update of a save never interleave
+_WRITING = threading.Lock()
+
 INDEX_DIR = "index"
 INDEX_FILE = "list.sqlite"
 #: Bumped when the rows change meaning: an index of another version is made again.
@@ -179,17 +182,18 @@ def rebuild(project_dir: Path) -> bool:
         return False
     records = manifest.items_readonly()
     annotations = labels_model.load_annotations_readonly(project_dir)
-    if (file_stamp(manifest.path), file_stamp(labels_file)) != stamps:
-        return False
     rows = _rows(records, annotations)
-    connection = _connect(index_path(project_dir))
-    try:
-        with connection:
-            connection.execute("DELETE FROM images")
-            connection.executemany("INSERT INTO images VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", rows)
-            _set_meta(connection, _head(annotations, stamps))
-    finally:
-        connection.close()
+    with _WRITING:  # a save of labels cannot update the rows between the last look at the files and the write
+        if (file_stamp(manifest.path), file_stamp(labels_file)) != stamps:
+            return False
+        connection = _connect(index_path(project_dir))
+        try:
+            with connection:
+                connection.execute("DELETE FROM images")
+                connection.executemany("INSERT INTO images VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", rows)
+                _set_meta(connection, _head(annotations, stamps))
+        finally:
+            connection.close()
     return True
 
 
@@ -281,6 +285,29 @@ def _update_labels(
     changed: Collection[str],
 ) -> bool:
     """Write again the rows of the changed images, when the index matched the file before the save.
+
+    Args:
+        path: The index file.
+        project_dir: Folder of the project.
+        before: The stamp of ``annotations.json`` before the save.
+        annotations: The set just saved.
+        changed: The images whose labels may have changed.
+
+    Returns:
+        True when the rows were written and the index matches the file again.
+    """
+    with _WRITING:  # not while the worker writes rows made from the labels as they were before this save
+        return _write_rows(path, project_dir, before, annotations, changed)
+
+
+def _write_rows(
+    path: Path,
+    project_dir: Path,
+    before: tuple[int, int] | None,
+    annotations: AnnotationSet,
+    changed: Collection[str],
+) -> bool:
+    """Write again the rows of the changed images (the body of :func:`_update_labels`, under its lock).
 
     Args:
         path: The index file.
