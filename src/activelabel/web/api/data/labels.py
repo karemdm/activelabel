@@ -221,7 +221,7 @@ def put_labels(
     project = state.project(project_id)
     _check_image(state, project_id, image_id)
     _check_labels_in(state, project_id, image_id, body.labels)
-    with state.idle(project_id):
+    with state.labels_free(project_id):  # an analysis or an import does not stop the annotator (#3860)
         specs = project.attribute_specs()
         labels = [clean_label(specs, Label.from_dict(item.model_dump())) for item in body.labels]
         try:
