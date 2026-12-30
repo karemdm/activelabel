@@ -10,6 +10,7 @@ import { openDetails } from './activity_detail.js';
 import { durationText, fromEvent } from './activity_rows.js';
 import { lineResult } from './job_result.js';
 import { jobLabel, kindHref, projectCell, shownStatus, statusWord } from '../shell/activity_format.js';
+import { isActiveJob, isStoppedJob } from '../shell/job_status.js';
 
 /**
  * The place a waiting job takes after a move.
@@ -50,7 +51,7 @@ export function progressText(item) {
  * @returns {void}
  */
 export function openLine(item, go = (href) => window.location.assign(href)) {
-  const href = item.status === 'failed' || item.status === 'cancelled' ? '' : kindHref(item.kind, item);
+  const href = isStoppedJob(item) ? '' : kindHref(item.kind, item);
   if (href) go(href); else showDetails(item);
 }
 
@@ -62,7 +63,7 @@ export function openLine(item, go = (href) => window.location.assign(href)) {
 export function showDetails(item) {
   /* what the drawer says, built again when the language changes (the line keeps its data, not its words) */
   const describe = () => {
-    const finished = item.status !== 'running' && item.status !== 'queued';
+    const finished = !isActiveJob(item);
     /** @type {[string, Node|string][]} */
     const fields = [[t('activity.col_status'), statusOf(item)], [t('activity.col_when'), fmtDateTime(item.when)], [t('activity.col_project'), projectCell(item)]];
     const screen = kindHref(item.kind, item);
@@ -115,7 +116,7 @@ export async function showJobById(jobId, projects) {
  */
 export function menuItems(item, act, rows) {
   const details = { label: t('activity.details_log'), onclick: () => showDetails(item), menu: true };   // always in the menu, never as a button of its own
-  if (item.status !== 'running' && item.status !== 'queued') {
+  if (!isActiveJob(item)) {
     const place = kindHref(item.kind, item);
     const resume = shownStatus(item) === 'paused' ? [{ label: t('tr.resume'), onclick: () => act.resume(item), menu: true }] : [];   // #3435
     return [...resume, ...(place ? [{ label: t('activity.open_result'), onclick: () => window.location.assign(place), menu: true }] : []), details];

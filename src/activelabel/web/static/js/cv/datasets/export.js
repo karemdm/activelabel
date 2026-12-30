@@ -8,6 +8,7 @@ import { el, icon } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { downloadFile } from '../../shell/download.js';
+import { isActiveJob } from '../../shell/job_status.js';
 
 /** Kind of the job that writes the zip of a version. */
 export const EXPORT_KIND = 'dataset_export';
@@ -45,7 +46,7 @@ const waiting = new Set();
  *  @param {{id: number, status: string, params: {number: number}}[]} jobs The jobs the server lists. */
 export function downloadFinished(projectId, jobs) {
   for (const job of jobs) {
-    if (!waiting.has(job.id) || job.status === 'queued' || job.status === 'running') continue;
+    if (!waiting.has(job.id) || isActiveJob(job)) continue;
     waiting.delete(job.id);
     if (job.status !== 'done') continue;
     downloadFile(exportUrl(projectId, job.params.number, job.id));

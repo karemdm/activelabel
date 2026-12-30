@@ -11,6 +11,7 @@ import { scrollToNode } from '../shell/motion.js';
 import { poll } from '../shell/poll.js';
 import { toastError } from '../shell/toast.js';
 import { classList, emptyState, errorState, fieldError, problemRow, progressBar } from '../shell/widgets.js';
+import { isActiveJob } from '../shell/job_status.js';
 
 const SOURCES = ['cvat'];
 
@@ -321,7 +322,7 @@ function startJob(page, job, name) {
 async function readJob(page) {
   const job = await api('GET', `/jobs/${encodeURIComponent(page.state.job.id)}`);
   drawJob(page, job);
-  return job.status === 'queued' || job.status === 'running';
+  return isActiveJob(job);
 }
 /**
  * A 404 means the job is gone; any other failure is shown and tried again after 4 s.
@@ -375,7 +376,7 @@ function drawFailed(page, message) {
  */
 function drawJob(page, job) {
   const name = page.state.job ? page.state.job.name : '';
-  if (job.status === 'queued' || job.status === 'running') {
+  if (isActiveJob(job)) {
     const cancelBtn = el('button', { type: 'button', class: 'btn danger-outline' }, t('jobs.stop'));
     cancelBtn.addEventListener('click', () => cancel(page, cancelBtn));
     fill(page.jobBox,

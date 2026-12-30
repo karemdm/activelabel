@@ -8,6 +8,7 @@ import { el, icon } from '../../shell/dom.js';
 import { menuButton } from '../../shell/dialogs.js';
 import { api, jobFailure } from '../../shell/api.js';
 import { toastError } from '../../shell/toast.js';
+import { isActiveJob, isActiveStatus } from '../../shell/job_status.js';
 
 /** @typedef {import('./models.js').ModelsState} ModelsState */
 
@@ -67,7 +68,7 @@ async function cancelExport(state, m, fmt, block) {
   try {
     const card = await api('POST', `/projects/${state.projectId}/models/${m.number}/export/${fmt}/cancel`);
     const left = card?.exports?.[fmt]?.status;
-    const key = left === 'queued' || left === 'running' ? 'md.export_cancelling' : 'md.export_cancelled';
+    const key = isActiveStatus(left) ? 'md.export_cancelling' : 'md.export_cancelled';
     state.announcer.textContent = t(key, { format: FORMAT_NAMES[fmt] || fmt });
   } catch (err) { toastError(err); }
   state.quiet = true;
@@ -81,7 +82,7 @@ async function cancelExport(state, m, fmt, block) {
  * @returns {boolean} Whether one is.
  */
 export function exporting(m) {
-  return Object.values(m.exports || {}).some((e) => e && (e.status === 'queued' || e.status === 'running'));
+  return Object.values(m.exports || {}).some((e) => isActiveJob(e));
 }
 
 /**
@@ -161,8 +162,8 @@ function cancellingBlock(m, fmt) {
 function exportBlock(state, m, fmt) {
   const e = (m.exports || {})[fmt] || {};
   const format = FORMAT_NAMES[fmt] || fmt;
-  if ((e.status === 'queued' || e.status === 'running') && e.cancelling) return cancellingBlock(m, fmt);
-  if (e.status === 'queued' || e.status === 'running') {
+  if (isActiveJob(e) && e.cancelling) return cancellingBlock(m, fmt);
+  if (isActiveJob(e)) {
     const block = el('span', { class: 'md-export busy', 'data-format': fmt }, el('span', { class: 'tr-dot', 'aria-hidden': 'true' }), busyText(e, format));
     block.append(el('button', { type: 'button', class: 'btn small', 'data-act': `export-cancel-${fmt}`, 'aria-label': t('md.export_cancel_aria', { format, n: m.number }), onclick: () => cancelExport(state, m, fmt, block) }, t('common.cancel')));
     return block;
@@ -207,7 +208,7 @@ export function exportItems(state, m) {
   const formats = exportFormats(state, m).map((fmt) => {
     const e = (m.exports || {})[fmt] || {};
     const format = FORMAT_NAMES[fmt] || fmt;
-    if (e.status === 'queued' || e.status === 'running') return { act: `export-${fmt}`, label: t('md.exporting', { format }), disabled: true };
+    if (isActiveJob(e)) return { act: `export-${fmt}`, label: t('md.exporting', { format }), disabled: true };
     if (e.status === 'done') {
       const hash = e.sha256 ? { reason: t('md.sha256', { hash: shortHash(e.sha256) }), title: t('md.sha256', { hash: e.sha256 }) } : {};
       return { act: fmt, label: `${format} · ${fmtBytes(e.size || 0)}`, ...hash, onclick: () => fetchFile(download(state, m, fmt)) };

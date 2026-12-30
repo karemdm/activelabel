@@ -7,6 +7,7 @@ import { num, t } from './i18n.js';
 import { percent } from './numbers.js';
 import { progressBar } from './widgets.js';
 import { deletedProject, eventName, jobLabel, kindHref, relativeTime, shownStatus, statusDot, statusWord } from './activity_format.js';
+import { isStoppedJob } from './job_status.js';
 
 /** Running or waiting jobs the popover lists. */
 export const MAX_RUNNING = 5;
@@ -42,7 +43,7 @@ const titleNode = (text, href) => (href ? el('a', { class: 'act-menu-title', hre
  * @returns {string} The address ('' when it leads nowhere).
  */
 export function eventHref(event) {
-  if (event.status === 'failed' || event.status === 'cancelled') return event.id ? `/activity?job=${encodeURIComponent(event.id)}` : '';
+  if (isStoppedJob(event)) return event.id ? `/activity?job=${encodeURIComponent(event.id)}` : '';
   return kindHref(event.kind || '', event);
 }
 

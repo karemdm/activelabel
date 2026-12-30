@@ -12,6 +12,7 @@ import { lineResult } from './job_result.js';
 import { percent } from '../shell/numbers.js';
 import { progressBar } from '../shell/widgets.js';
 import { jobLabel, projectCell, shownStatus, statusDot, statusWord } from '../shell/activity_format.js';
+import { isActiveJob } from '../shell/job_status.js';
 
 /**
  * A row of the queue as a line of the list.
@@ -44,14 +45,14 @@ export const momentText = (iso) => {
  * @param {any} item A line of the list (fromQueue or fromEvent).
  * @returns {string} The text of the result.
  */
-const resultOf = (item) => (item.status === 'running' || item.status === 'queued' ? '' : lineResult(item));
+const resultOf = (item) => (isActiveJob(item) ? '' : lineResult(item));
 
 /**
  * How long a finished line took ('' while it runs or waits, or when unknown).
  * @param {any} item A line of the list (fromQueue or fromEvent).
  * @returns {string} The duration as text.
  */
-const tookOf = (item) => (item.status === 'running' || item.status === 'queued' || item.duration == null ? '' : durationText(item));
+const tookOf = (item) => (isActiveJob(item) || item.duration == null ? '' : durationText(item));
 
 /**
  * The status of a line: the dot and its word, and for a running job the bar and the percentage.

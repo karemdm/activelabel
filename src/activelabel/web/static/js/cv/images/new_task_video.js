@@ -11,6 +11,7 @@ import { nf1, num, t, tn, tr } from '../../shell/i18n.js';
 import { poll } from '../../shell/poll.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { dropZone, progressBar } from '../../shell/widgets.js';
+import { isActiveJob } from '../../shell/job_status.js';
 
 /** @typedef {import('./new_task.js').NewTaskDialog} NewTaskDialog */
 
@@ -374,7 +375,7 @@ async function readJob(dialog) {
   const id = dialog.vid.jobId;
   const job = await api('GET', `/jobs/${id}`);
   if (dialog.vid.jobId !== id) return false;
-  if (job.status === 'queued' || job.status === 'running') {
+  if (isActiveJob(job)) {
     if (dialog.vid.pollFails >= POLL_LOST) { dialog.closeBtn.hidden = true; dialog.closeX.hidden = true; }
     dialog.vid.pollFails = 0;
     drawRun(dialog, job);

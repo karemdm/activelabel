@@ -15,18 +15,12 @@ import { PANEL_OPEN, focusBackTo } from '../shell/sidebar.js';
 import { toastError } from '../shell/toast.js';
 import { MAX_RECENT, menuBody } from './activity_menu.js';
 import { jobName } from './activity_format.js';
+import { isActiveJob } from './job_status.js';
 
 /** The event sent on the document after each read of the queue, with `detail.rows` (as rowsFromQueue gives
  *  them) and `detail.ended` (jobs ended per project id): the projects list follows it instead of reading the queue
  *  itself (#862), and a project page reads its steps again when one of its jobs ended (#1737). */
 export const QUEUE_ROWS = 'queue:rows';
-
-/**
- * Whether a status is of a job that waits or runs.
- * @param {string} status The status.
- * @returns {boolean} True when it is queued or running.
- */
-const isActive = (status) => status === 'queued' || status === 'running';
 
 /**
  * The rows of the panel from the scheduler's snapshot (`{items}`): every job that runs or waits, running first, then waiting
@@ -36,7 +30,7 @@ const isActive = (status) => status === 'queued' || status === 'running';
  * @returns {Array<Record<string, any>>} The rows.
  */
 export function rowsFromQueue(snapshot) {
-  const items = ((snapshot && snapshot.items) || []).filter((i) => isActive(i.status));
+  const items = ((snapshot && snapshot.items) || []).filter(isActiveJob);
   return items
     .map((i) => ({ ...pick(i), project_name: i.project_name || '', position: i.position ?? null, cancel: `/jobs/${encodeURIComponent(i.id)}/cancel` }))
     .sort(order);

@@ -16,6 +16,7 @@ import { toast, toastError } from '../shell/toast.js';
 import { progressBar, statusBadge } from '../shell/widgets.js';
 import { EXPORT_KIND, exportUrl } from '../cv/datasets/export.js';
 import { QUEUE_ROWS, holdQueue } from '../shell/queue_indicator.js';
+import { isActiveStatus } from '../shell/job_status.js';
 
 const STALE_CODES = new Set(['plan_not_found', 'sync_remote_changed', 'sync_local_changed', 'sync_link_changed', 'sync_task_has_new_images']);
 const RUN_KINDS = new Set(['training', 'export', 'preannotate']);
@@ -356,7 +357,7 @@ async function readJobs(fm) {
   for (const job of jobs) {
     const before = fm.ctx.jobStatus.get(job.id);
     fm.ctx.jobStatus.set(job.id, job.status);
-    if (before && (before === 'queued' || before === 'running') && !isActiveJob(job)) {
+    if (isActiveStatus(before) && !isActiveJob(job)) {
       finished = true;
       const reason = jobFailure(job) || statusText('failed');
       const hasCard = job.kind.startsWith('sync_') && fm.ctx.panels?.annotations?.mounted;   // the sync block shows it and stays
