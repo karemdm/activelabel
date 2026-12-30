@@ -150,3 +150,16 @@ test('#3164: anchored toasts stay above the bar, over the panel beside it, and g
   window.dispatchEvent(new window.Event('resize'));
   assert.ok(!region.classList.contains('toasts-anchored'));
 });
+
+test('a web address in a message is a link that opens in another tab', () => {
+  clear();
+  toast('Could not install. Help: https://example.org/guide.md.', 'error', 0);
+  const text = box().lastElementChild.querySelector('.toast-text');
+  const link = text.querySelector('a');
+  assert.equal(link.getAttribute('href'), 'https://example.org/guide.md');
+  assert.equal(link.getAttribute('target'), '_blank');
+  assert.equal(link.getAttribute('rel'), 'noopener noreferrer');
+  assert.equal(text.textContent, 'Could not install. Help: https://example.org/guide.md.');
+  assert.equal(text.lastChild.textContent, '.');
+  clear();
+});

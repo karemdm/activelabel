@@ -49,14 +49,18 @@ export function setMessages(messages, locale) {
   nfExact = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 20, useGrouping: false });
 }
 
+/** The troubleshooting guide, the `{help}` of the error texts that end with "Help: {help}" (the server has the same address). */
+export const HELP_URL = 'https://github.com/karemdm/activelabel/blob/main/docs/TROUBLESHOOTING.md';
+
 /**
  * Fills the `{name}` placeholders of a text.
  * @param {string} text The text with placeholders.
- * @param {Record<string, *>} [vars] The values by name; a placeholder without a value stays as it is.
+ * @param {Record<string, *>} [vars] The values by name; a placeholder without a value stays as it is, except
+ *   `{help}`, which is the address of the troubleshooting guide.
  * @returns {string} The text.
  */
 export const fmt = (text, vars) =>
-  String(text).replace(/\{(\w+)\}/g, (m, k) => (vars && k in vars ? vars[k] : m));
+  String(text).replace(/\{(\w+)\}/g, (m, k) => (vars && k in vars ? vars[k] : k === 'help' ? HELP_URL : m));
 /**
  * The text of a key in the interface language (the key itself when it has no text).
  * @param {string} key The key.

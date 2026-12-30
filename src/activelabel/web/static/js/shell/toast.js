@@ -21,6 +21,16 @@ function toastBox() {
 }
 
 /**
+ * The text of a message with each web address as a link that opens in another tab (the "Help: ..." of an error).
+ * @param {string|Node} message The text (or a node, which is returned as it is).
+ * @returns {Array<string|Node>} The pieces: text and links.
+ */
+function linked(message) {
+  if (typeof message !== 'string') return [message];
+  return message.split(/(https?:\/\/[^\s)]*[^\s).,;])/).map((part, i) => (i % 2 ? el('a', { href: part, target: '_blank', rel: 'noopener noreferrer' }, part) : part));
+}
+
+/**
  * Shows a message for a while; the same message is shown once, and inside an open dialog it appears in the dialog.
  * @param {string|Node} message The text (or a node).
  * @param {string} [kind] The look of the toast: info, success, warning or error (default 'info').
@@ -37,7 +47,7 @@ export function toast(message, kind = 'info', ms = 7000) {
     'div',
     { class: `toast toast-${kind}`, 'data-kind': kind, 'data-text': typeof message === 'string' ? message : '', role: kind === 'error' ? 'alert' : 'status' },
     icon(kind === 'error' ? 'error' : kind === 'success' ? 'check' : 'info'),
-    el('div', { class: 'toast-text' }, message),
+    el('div', { class: 'toast-text' }, ...linked(message)),
     el('button', { type: 'button', class: 'icon-btn', 'aria-label': t('common.close'), onclick: () => node.remove() }, icon('close', 16)),
   );
   box.appendChild(node);

@@ -22,6 +22,7 @@ from typing import Any, ClassVar
 
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import TRAINING_DIR, write_text
+from activelabel.i18n import HELP_URL
 from activelabel.training.environment import weights_cache
 from activelabel.training.environment.licences import LicenceStore, licences_of_packages
 from activelabel.training.environment.packages import (
@@ -40,9 +41,8 @@ from activelabel.training.environment.packages import (
 )
 from activelabel.training.environment.shell import IS_WINDOWS, CheckFn, capture, remove_tree, run_logged
 
-#: The troubleshooting guide, named in the errors of the environment: an address, because the wheel of a
-#: release does not carry the ``docs`` folder.
-TROUBLESHOOTING_GUIDE = "https://github.com/karemdm/activelabel/blob/main/docs/TROUBLESHOOTING.md"
+#: The troubleshooting guide, named in the errors of the environment (see :data:`activelabel.i18n.HELP_URL`).
+TROUBLESHOOTING_GUIDE = HELP_URL
 MAX_PATH_LENGTH = 90  # longer environment paths break the 260-character limit on Windows
 
 #: Ends with code 0 when the Python of the environment finds pip (without importing it).
