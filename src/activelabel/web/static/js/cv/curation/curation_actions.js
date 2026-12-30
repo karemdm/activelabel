@@ -1,7 +1,7 @@
 // @ts-check
 /* Step 3, Curation: what the buttons of the grid do on the server: exclude, restore and delete images, and the
  * FiftyOne view of the problems. Each one asks the step to read itself again when it is done. */
-import { askExclusion, excludeIds, excludeWithUndo } from '../images/bulk_exclude.js';
+import { excludeIds } from '../images/bulk_exclude.js';
 import { api, errorParams } from '../../shell/api.js';
 import { confirmDialog, once } from '../../shell/dialogs.js';
 import { el } from '../../shell/dom.js';
@@ -19,29 +19,6 @@ const DELETE_CHUNK = 200;
 
 /** The button of the toast that opens the Excluded tab. @param {CurationState} state The step. */
 const viewExcluded = (state) => el('button', { type: 'button', class: 'btn small', 'data-act': 'view-excluded', onclick: () => state.panel.showExcluded() }, t('cur.view_excluded'));
-/**
- * The kinds of the suggestions of the analysis (#1735), each with its images, as the confirmation shows them.
- * @param {{kinds?: Record<string, string[]>}} data The answer of the suggestions.
- * @returns {import('../images/bulk_exclude.js').ExcludeKind[]} The kinds, in the order of the server.
- */
-export function suggestionKinds(data) {
-  return Object.entries((data && data.kinds) || {}).map(([key, ids]) => ({ key, label: t(`cur.suggest_kind.${key}`), n: ids.length, ids }));
-}
-/** Excludes the suggestions of the analysis (#336) the person keeps in the confirmation: per kind, with a preview
- *  and an undo (#1735). @param {CurationState} state The step. */
-export async function excludeSuggested(state) {
-  let kinds;
-  try { kinds = suggestionKinds(await api('GET', withTask(`/projects/${state.projectId}/curation/suggested`, state.task))); } catch (err) { toastError(err); return; }
-  const total = kinds.reduce((sum, k) => sum + k.n, 0);
-  if (!total) { toast(t('cur.suggested_none'), 'info', 4000); return; }
-  const chosen = await askExclusion({ projectId: state.projectId, title: tn('cur.suggested_title', total, { n: num(total) }), kinds });
-  if (!chosen) return;
-  const ids = kinds.filter((k) => chosen.includes(k.key)).flatMap((k) => k.ids);
-  await excludeWithUndo({
-    projectId: state.projectId, done: () => state.after(), extra: viewExcluded(state), text: 'cur.excluded_n',
-    send: () => api('POST', `/projects/${state.projectId}/images/exclude`, { json: { ids, reason: 'suggested' } }),
-  });
-}
 /**
  * The images the actions on the selection touch (#3975, as in the Continuous Learning): the ones ticked in the grid,
  * else the whole selection of the map the grid shows (a cluster, a drawn group, the images picked with the Box).
@@ -65,6 +42,7 @@ function dropSelection(state) {
  * @param {CurationState} state The step.
  */
 export async function exclude(state) {
+  if (!state.grid.selected.size && await state.explore.excludeScope()) return;   // a cluster or a drawn group of the map (#1742)
   await excludeIds({ projectId: state.projectId, ids: actionIds(state), reason: state.issue && state.issue !== ANY ? state.issue : 'manual', done: () => { dropSelection(state); return state.after(); }, extra: viewExcluded(state), text: 'cur.excluded_n' });
 }
 /**

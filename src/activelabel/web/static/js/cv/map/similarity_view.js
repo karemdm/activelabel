@@ -4,10 +4,10 @@
 import { fill } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
 import { toast } from '../../shell/toast.js';
-import { ALL, NONE, drawnOf, scopeCluster, scopeGroup, scopeInfo, scopeName } from './cluster_scope.js';
+import { ALL, NONE, drawnOf, scopeCluster, scopeGroup, scopeInfo } from './cluster_scope.js';
 import { drawnInTask } from './map_task.js';
 import { markRows } from './map_groups.js';
-import { idsInScope, idsOfCluster, selectionBar } from './map_select.js';
+import { idsInScope, idsOfCluster } from './map_select.js';
 import { legendBox, legendOf, paintOf } from './map_colour.js';
 
 /** @typedef {import('./similarity.js').SimilarityBlock} SimilarityBlock */
@@ -160,7 +160,8 @@ export function clearSelection(block) {
   showMap(block);
 }
 /**
- * The bar of the selection under the map, built again only when the selection changes.
+ * Tells the page the selection of the map when it changes (#3975): the page draws the one bar of the actions on it,
+ * above its grid, as in the Continuous Learning.
  * @param {SimilarityBlock} block The block.
  * @param {{ids: Set<string>, polygon: *, scope: string|null}|null} picked The selection, or null for none.
  */
@@ -168,17 +169,15 @@ export function drawSelection(block, picked) {
   if (block.selShown === picked) return;
   block.selShown = picked;
   block.page.onMapSelection?.(picked ? picked.ids.size : 0, picked ? [...picked.ids] : []);
-  if (!picked) { fill(block.selHost); return; }
-  const ids = [...picked.ids];
-  const scope = picked.scope;
-  const actions = block.page.actions ? block.page.actions(scope == null
-    ? { scope: ALL, n: ids.length, name: t('sel.name'), label: t('scopeact.button'), ids, after: () => clearSelection(block) }
-    : { scope, n: ids.length, name: scopeName(scope, infoOf(block)), label: t('scopeact.button') }) : null;
-  const polygon = picked.polygon;
-  fill(block.selHost, selectionBar(ids.length, {
-    clear: () => clearSelection(block),
-    view: () => (scope == null ? block.page.onSelection?.(ids) : block.page.onView?.(scope)),
-    save: polygon ? () => block.drawTool.saveAs(polygon, ids) : null,
-    annotate: block.page.onAnnotate ? () => block.page.onAnnotate(ids) : undefined,
-  }, actions));
+}
+/**
+ * Saves the images drawn on the map with the Lasso or the Box as a group.
+ * @param {SimilarityBlock} block The block.
+ * @returns {boolean} Whether there was a drawn selection to save.
+ */
+export function saveSelection(block) {
+  const picked = liveSelection(block);
+  if (!picked || !picked.polygon) return false;
+  block.drawTool.saveAs(picked.polygon, [...picked.ids]);
+  return true;
 }

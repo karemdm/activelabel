@@ -210,8 +210,8 @@ test('#340: limits sit under their histogram, the buttons say what they select, 
 });
 
 
-test('#336, #1735: once analysed, "Exclude suggested (N)" is the one primary and asks first, per kind; "reset" waits in the menu', async () => {
-  setMessages({ 'cur.exclude_suggested': 'Exclude suggested ({n})', 'cur.reanalyze': 'Analyze again', 'cur.reset': 'Reset analysis', 'cur.more': 'More', 'next.go': 'Go to {step}', 'step.annotations': 'Annotations' }, 'en');
+test('#336, #3974: once analysed, the top holds no primary: the suggestions are selected, then excluded in the bar; "reset" is last', async () => {
+  setMessages({ 'cur.reanalyze': 'Analyze again', 'cur.reset': 'Reset analysis', 'cur.more': 'More', 'next.go': 'Go to {step}', 'step.annotations': 'Annotations' }, 'en');
   const shown = [];
   const ctx = { project: { id: 6, counts: { active: 3 } }, jobs: [], panels: {}, watchers: [] };
   const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, showTab: (step) => shown.push(step) });
@@ -233,29 +233,18 @@ test('#336, #1735: once analysed, "Exclude suggested (N)" is the one primary and
   try {
     await panel.mount();
     await wait();
-    const filled = [...panel.node.querySelectorAll('.btn.primary')];   // the map without points offers a plain button (#3973)
-    assert.deepEqual(filled.map((b) => b.textContent), ['Exclude suggested (2)']);
+    assert.equal(panel.node.querySelector('.btn.primary'), null, 'nothing is excluded from the top (the map without points offers a plain button, #3973)');
+    assert.equal(panel.node.querySelector('[data-act="exclude-suggested"]'), null);
+    assert.ok(panel.node.querySelector('.toolbar [data-act="suggested"]'), 'Select suggested, then Exclude, in the bar');
     assert.equal(panel.node.querySelector('.quiet-danger'), null, 'no red "reset" next to the safe actions');
     const reset = panel.node.querySelector('.cur-actions .cur-reset');
     assert.ok(reset && reset.tagName === 'BUTTON' && reset.classList.contains('danger-outline'));
-    assert.equal(reset.previousElementSibling.textContent, 'Analyze again');   // after the safe actions, before the primary
+    assert.equal(reset.previousElementSibling.textContent, 'Analyze again');   // after the safe actions
     assert.equal(panel.node.querySelector('.cur-actions [aria-label="More"]'), null, 'no "…" menu for one item');
     const next = panel.node.querySelector('[data-act="next-step"]');
     assert.ok(next && !next.classList.contains('primary'));
     next.click();
     assert.deepEqual(shown, ['annotations']);   // step 3 leads to step 4 (#1397)
-    filled[0].click();
-    await wait();
-    assert.deepEqual(posted, [], 'nothing is excluded before the confirmation');
-    const dlg = document.querySelector('dialog:has([data-act="confirm-exclude"])');
-    assert.deepEqual([...dlg.querySelectorAll('[data-kind]')].map((x) => x.dataset.kind), ['near_duplicate', 'blurry']);
-    const blurry = dlg.querySelector('[data-kind="blurry"]');
-    blurry.checked = false;
-    blurry.dispatchEvent(new window.Event('change'));
-    dlg.close('ok');
-    await wait();
-    assert.deepEqual(posted.at(-1), ['/api/projects/6/images/exclude', { ids: ['a'], reason: 'suggested' }]);
-    assert.ok(document.querySelector('[data-act="undo-exclude"]'), 'the toast can undo it');
   } finally {
     globalThis.fetch = real;
     panel.node.remove();
@@ -328,7 +317,7 @@ test('#2318: before the summary comes, an analyzed project already has the row o
 });
 
 test('#1049: the toast after excluding offers "View excluded", which opens the Excluded tab', async () => {
-  setMessages({ 'cur.excluded_n_one': '{n} excluded.', 'cur.excluded_n_other': '{n} excluded.', 'cur.view_excluded': 'View excluded', 'cur.tab_excluded': 'Excluded', 'cur.tab_active': 'Active', 'cur.exclude_suggested': 'Exclude suggested ({n})', 'sel.scope': 'Scope: {scope}.', 'sel.excluded': 'the excluded images', 'sel.everything': 'every image' }, 'en');
+  setMessages({ 'cur.excluded_n_one': '{n} excluded.', 'cur.excluded_n_other': '{n} excluded.', 'cur.view_excluded': 'View excluded', 'cur.tab_excluded': 'Excluded', 'cur.tab_active': 'Active', 'sel.scope': 'Scope: {scope}.', 'sel.excluded': 'the excluded images', 'sel.everything': 'every image' }, 'en');
   window.HTMLElement.prototype.scrollIntoView = function scrollIntoView() { this.dataset.scrolled = 'yes'; };
   const toasts = document.createElement('div');
   toasts.id = 'toasts';
@@ -352,7 +341,9 @@ test('#1049: the toast after excluding offers "View excluded", which opens the E
   try {
     await panel.mount();
     await wait();
-    panel.node.querySelector('.cur-actions .btn.primary').click();
+    panel.node.querySelector('.toolbar [data-act="suggested"]').click();   // Select suggested, then Exclude (#3974)
+    await wait();
+    panel.node.querySelector('.toolbar [data-act="exclude"]').click();
     await wait();
     document.querySelector('dialog').close('ok');
     await wait();
@@ -864,6 +855,17 @@ test('#3975: one selection: the images selected on the map fill the grid and the
     assert.equal(grid.at(-1).get('ids'), 'a,b', 'the grid shows the selection of the map (the image it lacks is left out)');
     assert.equal(exclude().getAttribute('aria-disabled'), null, 'the actions take the selection of the map');
     assert.match(panel.node.querySelector('.sel-line').textContent, /sel\.on_map_other/, 'the line says the map holds the selection');
+    assert.ok(panel.node.querySelector('.toolbar [data-act="annotate"]').classList.contains('primary'), 'Annotate N leads the bar (#3974)');
+    assert.equal(panel.node.querySelectorAll('.toolbar .btn.primary').length, 1, 'the one primary');
+    assert.ok(panel.node.querySelector('.toolbar [data-act="view"]'));
+    assert.ok(panel.node.querySelector('.toolbar .scope-actions'), 'the Actions menu (save, tag, check labels)');
+    assert.ok(exclude().classList.contains('danger-outline'), 'Exclude is red, never the primary');
+    panel.node.querySelector('.toolbar [data-act="clear"]').click();   // the one Clear: the map's ✕ is gone
+    await settle();
+    assert.equal(grid.at(-1).get('ids'), null, 'clearing ends the selection of the map');
+    assert.equal(panel.node.querySelector('#sim-selbar'), null);
+    await panel.showPicks(['a', 'b']);
+    await settle();
     panel.node.querySelector('.issue-chips [data-issue="blurry"]').click();
     await settle();
     assert.equal(grid.at(-1).get('issue'), 'blurry');

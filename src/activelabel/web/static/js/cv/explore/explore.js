@@ -6,7 +6,7 @@
 import { borderChip, borderText, classPairsBlock } from './class_pairs.js';
 import { ALL, NONE, clusterScope, scopeCluster, scopeExists, scopeName, scopeRow } from '../map/cluster_scope.js';
 import { exploreScopeFromSearch, exploreScopeToUrl } from './explore_address.js';
-import { scopeActions } from '../map/map_actions.js';
+import { excludeScope, scopeActions } from '../map/map_actions.js';
 import { annotateImages } from '../annotations/annotate_selection.js';
 import { placeOf } from '../annotator/annotator_queue.js';
 import { openMapGallery, scopeImageIds } from '../map/map_gallery.js';
@@ -96,7 +96,8 @@ export function exploreQuery(o) {
  * @property {string[]} picked The images selected on the map: the one selection of the screen (#3975).
  * @property {HTMLElement} similarBox The line that says which image the neighbors are of.
  * @property {HTMLElement} filterLine The lines above the grid: the neighbors and the search.
- * @property {ReturnType<typeof scopeActions>} scopeActions The actions of a scope.
+ * @property {import('../map/map_actions.js').ActionsEnv} actionsEnv What the actions on a scope need.
+ * @property {ReturnType<typeof scopeActions>} scopeActions The Actions menu of a selection, without Exclude: the bar has it (#3974).
  * @property {ReturnType<typeof scopeRow>} mapScope The scope picker in the bar of the map.
  * @property {ReturnType<typeof uniquenessBlock>} uniq The uniqueness block.
  * @property {ReturnType<typeof similarBandBlock>} similarBand The block of similar images.
@@ -145,7 +146,8 @@ export function explorePanel(page, host) {
  * @param {ExploreState} state The part.
  */
 function buildBlocks(state) {
-  state.scopeActions = scopeActions({ projectId: state.projectId, task: () => state.task, onDone: () => state.host.after(), onCheck: (scope, name) => state.host.checkLabels(scope, name, state.task) });
+  state.actionsEnv = { projectId: state.projectId, task: () => state.task, onDone: () => state.host.after(), onCheck: (scope, name) => state.host.checkLabels(scope, name, state.task) };
+  state.scopeActions = scopeActions(state.actionsEnv, false);
   state.mapScope = scopeRow({ id: 'sim-scope', bar: true, onChange: (scope) => setScope(state, scope) }); // the scope, in the bar of the map
   state.uniq = uniquenessBlock({ projectId: state.projectId, compute: (button) => state.sim.compute(button), onChange: () => { state.host.grid().reload(); state.videoClips.load(); } });
   state.similarBand = similarBandBlock({
@@ -177,14 +179,10 @@ function buildMapBlock(state) {
   state.sim = similarityBlock({
     ...state.page,
     tools: el('div', { class: 'sim-bar' }, state.mapScope.node), task: () => state.task,
-    actions: state.scopeActions,
     onCheck: (scope, name) => state.host.checkLabels(scope, name, state.task),
     scope: () => state.scope,
     onScope: (scope) => setScope(state, scope),
-    onSelection: (ids) => showGallery(state, ids, t('sel.gallery_title'), {}),
     onMapSelection: (n, ids) => takePicks(state, ids || []),
-    onView: (scope) => openGallery(state, scope),
-    onAnnotate: (ids) => annotateSelection(state, ids),
     onOpen: (image) => openLightbox(state.projectId, [image], 0),
     onMap: (info) => takeMap(state, info),
   });
@@ -212,6 +210,11 @@ function buildPanel(state) {
     query: () => exploreQuery({ similar: state.similar, textFilter: state.textFilter, scope: state.scope, task: state.task, picked: state.picked }),
     picked: () => (state.similar || state.textFilter ? [] : state.picked.slice()),   // the selection the grid shows, if it shows it
     dropPicks: () => { if (state.scope === ALL && state.picked.length) state.sim.clearSelection(); },
+    clearPicks: () => state.sim.clearSelection(),   // the × of the bar, as Esc on the map (a cluster leaves its scope)
+    actionsMenu: (ids, fromMap) => state.scopeActions({ ...actionScope(state, ids, fromMap), label: t('scopeact.button') }),
+    excludeScope: () => excludeMapScope(state),
+    view: (ids, fromMap) => (fromMap && state.scope !== ALL ? openGallery(state, state.scope) : showGallery(state, ids, t('sel.gallery_title'), {})),
+    annotate: (ids) => annotateSelection(state, ids),
     uniqQuery: () => state.uniq.query(),
     clearSource: () => clearSource(state),
     sourceText: () => scopeLabel(state.host.taskName(), state.scope, state.mapInfo, gridFilterText(state)),
@@ -377,6 +380,29 @@ function setScope(state, scope) {
   exploreScopeToUrl(scope);
   drawScopes(state);
   state.host.source();
+}
+/**
+ * What the actions of the bar take (#3974): the cluster or the drawn group selected on the map, by its scope (the
+ * server reads its images); else the images, with Save as group when they were drawn with the Box or the Lasso.
+ * @param {ExploreState} state The part.
+ * @param {string[]} ids The images of the selection.
+ * @param {boolean} fromMap Whether they are the selection of the map (no image ticked in the grid).
+ * @returns {{scope: string, n: number, name: string, ids?: string[], save?: () => void}} The scope of the actions.
+ */
+function actionScope(state, ids, fromMap) {
+  if (fromMap && state.scope !== ALL) return { scope: state.scope, n: ids.length, name: scopeName(state.scope, state.mapInfo) };
+  return { scope: ALL, n: ids.length, name: t('sel.name'), ids, save: fromMap && state.sim.canSave() ? () => state.sim.saveSelection() : undefined };
+}
+/**
+ * Exclude on the selection of the map when it is a cluster or a drawn group (#1742): the server excludes the scope
+ * and writes its name as the reason.
+ * @param {ExploreState} state The part.
+ * @returns {Promise<boolean>} Whether the selection was such a scope (false: the step excludes the images itself).
+ */
+async function excludeMapScope(state) {
+  if (state.scope === ALL || state.similar || state.textFilter) return false;
+  await excludeScope(state.actionsEnv, { ...actionScope(state, state.picked, true), label: '' });
+  return true;
 }
 /**
  * The gallery over the map (#1408): the images of a scope, all marked; `[` and `]` go to the previous and next cluster.

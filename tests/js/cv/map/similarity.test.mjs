@@ -648,13 +648,18 @@ test('#1412, #1740: "Most mixed" puts the cluster with two classes in equal part
   kept.clear();
 });
 
-test('#1409: selectIds makes the images of a round the selection, the bar counts the ones the map has, and clearing ends it', async () => {
-  const block = similarityBlock({ projectId: 3 });
+test('#1409, #3975: selectIds makes the images of a round the selection, the page hears the ones the map has, and clearing ends it', async () => {
+  const told = [];
+  const block = similarityBlock({ projectId: 3, onMapSelection: (n, ids) => told.push([n, ids]) });
   await withApi(DONE, () => block.load());
   assert.equal(block.selectIds(['a', 'c', 'zzz']), 2);
   assert.ok(block.selected());
-  assert.equal(block.node.querySelector('#sim-sel-count').textContent, '2 selected');
+  assert.deepEqual(told.at(-1), [2, ['a', 'c']]);
+  assert.equal(block.node.querySelector('#sim-selbar'), null, 'the map has no bar of its own: Curation draws the actions');
+  assert.equal(block.canSave(), false, 'a round has no outline to save');
+  assert.equal(block.saveSelection(), false);
   block.clearSelection();
+  assert.deepEqual(told.at(-1), [0, []]);
   assert.ok(!block.selected());
   assert.equal(block.selectIds(['zzz']), 0);
   assert.ok(!block.selected());

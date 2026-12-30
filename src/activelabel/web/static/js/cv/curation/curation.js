@@ -23,7 +23,7 @@ import { analyzed, excludedCount, flaggedCount } from './curation_summary.js';
 import { ANY, curationFromSearch, curationToUrl } from './curation_address.js';
 import { scopeBar, withTask } from './curation_scope.js';
 import { tagFilter } from './curation_tag.js';
-import { actionIds, exclude, excludeSuggested, keep, openFiftyOne, pullExclusions, remove, restore, unkeep } from './curation_actions.js';
+import { actionIds, exclude, keep, openFiftyOne, pullExclusions, remove, restore, unkeep } from './curation_actions.js';
 import { api } from '../../shell/api.js';
 import { confirmDialog, once } from '../../shell/dialogs.js';
 import { add, el, fill, icon, redraw } from '../../shell/dom.js';
@@ -88,7 +88,6 @@ const SETTLE_MS = 600;
  * @property {HTMLElement} distBox Where the distribution is drawn.
  * @property {HTMLElement} actionsBar The actions of the step.
  * @property {HTMLElement} nextBox The way on to the next step.
- * @property {boolean} lastSelected Whether the toolbar had a selection when the actions were drawn.
  * @property {HTMLElement} toolbar The toolbar over the grid.
  * @property {HTMLElement} tabs The Active and Excluded tabs.
  * @property {number} filterTotal The images of the filter now shown.
@@ -146,7 +145,6 @@ export function curationPanel(page) {
     /* natural widths (#2275): five labels of very different lengths at one width would wrap beside the notice */
     actionsBar: el('div', { class: 'cur-actions cur-step-actions' }),
     nextBox: el('div', { class: 'cur-next' }), // the way on to step 4 once the images are measured (#336)
-    lastSelected: false, // whether the toolbar had a selection when the actions were drawn
     toolbar: el('div', { class: 'toolbar btn-even' }),
     tabs: el('div', { class: 'tabs', role: 'group', 'aria-label': t('cur.view') }),
     filterTotal: 0, // the images of the filter now shown
@@ -539,14 +537,11 @@ function drawNotice(state) {
    (a selection has its own primary in the toolbar) and ends the row; the safe ones are outlined and "reset" (asks first) comes last of them */
 /** @param {CurationState} state The step. */
 function drawActions(state) {
-  const lead = analyzed(state) && state.view === 'active' && !state.grid.selected.size && state.suggestedCount > 0
-    ? el('button', { type: 'button', class: 'btn primary', 'data-act': 'exclude-suggested', onclick: once(() => excludeSuggested(state)) }, t('cur.exclude_suggested', { n: num(state.suggestedCount) }))
-    : null;
   labelFiftyOne(state);
   /* before the analysis only what works without it is offered (#340), in the notice (#2636) */
   redraw(state.actionsBar,
     analyzed(state) ? state.pullFoBtn : null, analyzed(state) ? state.openFoBtn : null, analyzed(state) ? analyzeBtn(state, true) : null,
-    analyzed(state) ? el('button', { type: 'button', class: 'btn danger-outline cur-reset', 'data-act': 'reset-analysis', onclick: () => resetAnalysis(state) }, t('cur.reset')) : null, lead);   // the step's primary is the last, at the right (#2086)
+    analyzed(state) ? el('button', { type: 'button', class: 'btn danger-outline cur-reset', 'data-act': 'reset-analysis', onclick: () => resetAnalysis(state) }, t('cur.reset')) : null);   // the step's primary is the last, at the right (#2086)
   fill(state.nextBox, analyzed(state) ? nextStep(t('step.annotations'), () => state.page.showTab('annotations', true)) : null);
 }
 /**
@@ -699,10 +694,36 @@ function onMapButton(state) {
   if (!state.issue || PANEL_TILES.includes(state.issue) || !state.filterTotal || !state.explore.mapReady()) return null;
   return el('button', { type: 'button', class: 'btn', 'data-act': 'on-map', title: t('cur.on_map_hint'), onclick: once(() => showOnMap(state)) }, t('cur.on_map'));
 }
+/**
+ * The first button of the bar (#3569, #3975): Select all, or Clear selection with one, the ticks of the grid or the
+ * selection of the map (as Esc on the map).
+ * @param {CurationState} state The step.
+ * @param {number} n The images the actions touch.
+ * @returns {HTMLElement} The button.
+ */
+function clearOrSelect(state, n) {
+  if (state.grid.selected.size || !n) return selectToggle(state.grid, state.selLine, state.filterTotal);
+  return el('button', { type: 'button', class: 'btn', 'data-act': 'clear', 'aria-pressed': 'true', 'aria-keyshortcuts': 'Escape', onclick: () => state.explore.clearPicks() }, t('gal.clear_n', { n: num(n) }));
+}
+/**
+ * The actions on the selection, as in the Continuous Learning (#3974): Annotate N is the primary one, then View images
+ * and the Actions menu (save as group, tag, check labels); Keep and Exclude follow in the bar.
+ * @param {CurationState} state The step.
+ * @param {number} n The images the actions touch.
+ * @returns {(HTMLElement|null)[]} The buttons.
+ */
+function selectionButtons(state, n) {
+  const ids = () => actionIds(state);
+  const fromMap = !state.grid.selected.size;
+  return [
+    setUnavailable(el('button', { type: 'button', class: n ? 'btn primary' : 'btn', 'data-act': 'annotate', onclick: whenOn(once(() => state.explore.annotate(ids()))) }, n ? tn('sel.annotate', n, { n: num(n) }) : t('cur.annotate')), !n, t('cur.select_first')),
+    n ? el('button', { type: 'button', class: 'btn', 'data-act': 'view', onclick: () => state.explore.view(ids(), fromMap) }, tn('sel.view', n, { n: num(n) })) : null,
+    n ? state.explore.actionsMenu(ids(), fromMap) : null,
+  ];
+}
 /** @param {CurationState} state The step. */
 function drawToolbar(state) {
   const n = actionIds(state).length;   // the images ticked, else the selection of the map (#3975)
-  if (state.lastSelected !== n > 0) { state.lastSelected = n > 0; drawActions(state); }   // the primary moves to the selection and back
   const buttons = [];
   /* the actions on a selection are always there, disabled until something is selected (and primary only then: one
    primary at a time, #2086): the row does not change size */
@@ -711,19 +732,19 @@ function drawToolbar(state) {
       onMapButton(state),
       /* the suggestions come from the analysis: the button waits for it, the notice above says so (#2636) */
       analyzed(state) ? setUnavailable(el('button', { type: 'button', class: 'btn', 'data-act': 'suggested', title: t('cur.select_suggested'), onclick: whenOn(() => selectSuggested(state.projectId, state.grid, state.selLine)) }, state.suggestedCount == null ? t('cur.select_suggested') : t('cur.select_suggested_n', { n: num(state.suggestedCount) })), state.suggestedCount === 0, t('cur.suggested_none')) : null);
-    buttons.push(
+    buttons.push(...selectionButtons(state, n),
       !analyzed(state) ? null
         : state.issue === KEPT   // the images kept: the way back, so they count as problems again (#2939)
           ? setUnavailable(el('button', { type: 'button', class: 'btn', 'data-act': 'unkeep', title: t('cur.unkeep_hint'), onclick: whenOn(once(() => unkeep(state))) }, t('cur.unkeep')), !n, t('cur.select_first'))
           : setUnavailable(el('button', { type: 'button', class: 'btn', 'data-act': 'keep', title: t('cur.keep_hint'), onclick: whenOn(once(() => keep(state))) }, t('cur.keep')), !n, t('cur.select_first')),
-      setUnavailable(el('button', { type: 'button', class: n ? 'btn primary' : 'btn', 'data-act': 'exclude', onclick: whenOn(once(() => exclude(state))) }, t('cur.exclude')), !n, t('cur.select_first')));
+      setUnavailable(el('button', { type: 'button', class: 'btn danger-outline', 'data-act': 'exclude', onclick: whenOn(once(() => exclude(state))) }, t('cur.exclude')), !n, t('cur.select_first')));
   } else {
     buttons.push(
       setUnavailable(el('button', { type: 'button', class: n ? 'btn primary' : 'btn', 'data-act': 'restore', onclick: whenOn(once(() => restore(state))) }, t('cur.restore')), !n, t('cur.select_first')),
       setUnavailable(el('button', { type: 'button', class: 'btn danger-outline', 'data-act': 'delete', onclick: whenOn(once(() => remove(state))) }, t('cur.delete')), !n, t('cur.select_first')));
   }
   /* the scope and selection line ends the row of the buttons that change it: one line above the grid, not three (#2636) */
-  redraw(state.toolbar, selectToggle(state.grid, state.selLine, state.filterTotal), ...buttons, state.selLine.node);   // Select all, or Clear selection with one (#3569), first of the actions on the selection (#3771)
+  redraw(state.toolbar, clearOrSelect(state, n), ...buttons, state.selLine.node);   // Select all, or Clear selection with one (#3569), first of the actions on the selection (#3771)
   keepEven(state.toolbar);
 }
 /** @param {CurationState} state The step. */

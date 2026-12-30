@@ -7,7 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { boxPolygon, idsInBox, idsInScope, idsOfCluster, keysHint, selectionBar, toolOfKey, toolSwitch } = await import('../../../../src/activelabel/web/static/js/cv/map/map_select.js');
+const { boxPolygon, idsInBox, idsInScope, idsOfCluster, keysHint, toolOfKey, toolSwitch } = await import('../../../../src/activelabel/web/static/js/cv/map/map_select.js');
 
 setMessages({
   'sel.box_hint': 'Drag a box over the points', 'groups.draw_keys': 'Click to add a corner; Enter finishes',
@@ -51,29 +51,6 @@ test('#1406: the segmented control marks the tool in use and turns Box and Lasso
   assert.equal(sw.node.querySelector('[aria-pressed="true"]').getAttribute('aria-label'), 'Box');
   sw.disable(true);
   assert.deepEqual([...sw.node.querySelectorAll('button')].map((b) => b.disabled), [false, true, true, false], 'Pan only moves the view: never off');
-});
-
-test('#1406: the bar counts the images and offers clear, view and save (no save without an outline)', () => {
-  const calls = [];
-  const on = { clear: () => calls.push('clear'), view: () => calls.push('view'), save: () => calls.push('save') };
-  const bar = selectionBar(12, on, null);
-  assert.equal(bar.querySelector('#sim-sel-count').textContent, '12 selected');
-  assert.equal(bar.querySelector('#sim-sel-view').textContent, 'View images (12)', 'one name, with the count (#2998)');
-  for (const id of ['clear', 'view', 'save']) bar.querySelector(`#sim-sel-${id}`).click();
-  assert.deepEqual(calls, ['clear', 'view', 'save']);
-  assert.equal(selectionBar(3, { ...on, save: null }, null).querySelector('#sim-sel-save'), null);
-});
-
-test('#1410: the bar ends with the primary "Annotate N", only when the page can do it', () => {
-  const calls = [];
-  const bar = selectionBar(8, { clear() {}, view() {}, save: null, annotate: () => calls.push('annotate') }, null);
-  const button = bar.querySelector('#sim-sel-annotate');
-  assert.equal(button.textContent, 'Annotate 8');
-  assert.ok(button.classList.contains('primary'));
-  assert.equal(bar.lastElementChild, button);
-  button.click();
-  assert.deepEqual(calls, ['annotate']);
-  assert.equal(selectionBar(8, { clear() {}, view() {}, save: null }, null).querySelector('#sim-sel-annotate'), null);
 });
 
 test('#2247: the tools say what they do on hover and the keys are an info mark, not a line that pushes the bar', () => {

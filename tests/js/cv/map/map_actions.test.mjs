@@ -57,6 +57,15 @@ test('every item of an empty scope says why it cannot run', () => {
   assert.ok(!full.some((i) => /task/i.test(i.label || '')));  // no "Send to a task" (#1339)
 });
 
+test('#3974: in the bar of Curation the menu leaves Exclude to its button and saves a drawn selection as a group', () => {
+  const saved = [];
+  const items = actionItems(ENV, { scope: 'all', n: 2, name: 'Selection', label: 'Actions', ids: ['a', 'b'], save: () => saved.push('save') }, false).filter((i) => !i.separator);
+  assert.deepEqual(items.map((i) => i.label), ['sel.save', 'Apply tag…', 'Remove tag…', 'Check labels']);
+  items[0].onclick();
+  assert.deepEqual(saved, ['save']);
+  assert.ok(items[3].disabled, 'a selection is saved as a group before its labels are checked');
+});
+
 test('the body names the cluster, the images without one or the drawn group', () => {
   assert.deepEqual(scopeBody('cluster:3'), { group: 3, drawn: '' });
   assert.deepEqual(scopeBody('none'), { group: -1, drawn: '' });

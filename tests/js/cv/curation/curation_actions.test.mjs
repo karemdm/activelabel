@@ -14,7 +14,7 @@ proto.close = function close(value) { this.returnValue = value ?? ''; this.remov
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 setMessages(JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8')), 'en');
 
-const { actionIds, deleteText, exclude, keep, remove, restore, suggestionKinds, unkeep } = await import('../../../../src/activelabel/web/static/js/cv/curation/curation_actions.js');
+const { actionIds, deleteText, exclude, keep, remove, restore, unkeep } = await import('../../../../src/activelabel/web/static/js/cv/curation/curation_actions.js');
 
 /** Runs `fn` with fetch answering `answer`, and returns the calls it made as `[url, body]`. */
 async function withFetch(answer, fn) {
@@ -60,13 +60,6 @@ test('restore sends the selected images of the Excluded tab', async () => {
   const calls = await withFetch({ changed: 1 }, () => restore(state));
   assert.deepEqual(calls[0][1], { ids: ['c'] });
   assert.equal(after, 1);
-});
-
-test('#1735: the suggestions come by kind, each with its name and its images', () => {
-  const kinds = suggestionKinds({ kinds: { exact_duplicate: ['a'], blurry: ['b'] } });
-  assert.deepEqual(kinds.map((k) => [k.key, k.n, k.ids]), [['exact_duplicate', 1, ['a']], ['blurry', 1, ['b']]]);
-  assert.equal(kinds[0].label, 'Visually identical copies');   // the same perceptual hash, not the same bytes (#1937)
-  assert.deepEqual(suggestionKinds(null), []);
 });
 
 test('deleting many images goes in parts and the button counts them', async () => {
