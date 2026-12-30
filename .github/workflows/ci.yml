@@ -91,12 +91,14 @@ jobs:
         if: matrix.os == 'ubuntu-24.04' || github.event_name != 'pull_request'
         run: python -m mypy
       - name: Unit tests (coverage must stay at or above 80%, see [tool.coverage] in pyproject.toml)
+        timeout-minutes: 30  # a hung test ends the step with its stack trace (faulthandler_timeout), not the job at 40
         if: matrix.os == 'ubuntu-24.04' || github.event_name != 'pull_request'
         run: python -m pytest -q -n auto --dist loadfile -m "not integration" --durations=20 --cov --cov-report=term-missing --cov-report=xml
       - name: "Coverage floor of each package (tests/package/coverage_floors.json, a floor only goes up)"
         if: matrix.os == 'ubuntu-24.04' || github.event_name != 'pull_request'
         run: python tests/package/check_coverage_floors.py python coverage.xml
       - name: Platform tests (pull request on Windows)
+        timeout-minutes: 30
         if: matrix.os == 'windows-latest' && github.event_name == 'pull_request'
         run: >-
           python -m pytest -q -n auto --dist loadfile -m "not integration" --durations=20
@@ -155,6 +157,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev]" -c requirements-constraints.txt
       - name: Tests that use FiftyOne
+        timeout-minutes: 15
         # the bridge is tested only here, so its coverage is measured and has a floor of its own (#2726); the other
         # modules that need FiftyOne (annotate, curation) are listed in the report, which the checks job cannot measure (#3784)
         run: python -m pytest -q -m integration --durations=20 --cov=activelabel --cov-report=term-missing:skip-covered --cov-report=xml --cov-fail-under=0
@@ -273,6 +276,7 @@ jobs:
           python -m pip install $(pinned timm ultralytics transformers scipy onnx segmentation-models-pytorch) onnxruntime==1.32.0 scikit-learn
           python -c "import torch, torchvision, timm, sklearn, ultralytics, transformers, onnx, onnxruntime, segmentation_models_pytorch as smp; print(torch.__version__, torchvision.__version__, timm.__version__, sklearn.__version__, ultralytics.__version__, transformers.__version__, onnx.__version__, onnxruntime.__version__, smp.__version__)"
       - name: Worker and metric tests (none may be skipped for a missing package)
+        timeout-minutes: 30
         # only the files that need torch, torchvision, timm, scikit-learn, Ultralytics, transformers, onnx,
         # onnxruntime or segmentation-models-pytorch: the checks job already runs the rest. Nothing may be
         # downloaded: the tests build tiny networks from configurations.
@@ -351,7 +355,7 @@ jobs:
       - name: Smoke tests (Playwright on the runner's Google Chrome, real server on port 8107)
         env:
           PW_CHANNEL: chrome  # preinstalled on GitHub's Ubuntu runners: no browser download (that step hung)
-        timeout-minutes: 20
+        timeout-minutes: 12  # shorter than the job, so the Playwright report below is still uploaded
         run: npm run test:e2e
       - name: Playwright report
         if: failure()

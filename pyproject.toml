@@ -156,3 +156,5 @@ testpaths = ["tests"]
 pythonpath = ["src", "tests/helpers"]
 markers = ["integration: needs FiftyOne (its database starts on first use)", "cvat_live: needs a real CVAT server (nightly workflow cvat-live.yml only)", "perf: timings of a large synthetic project (runs only with ACTIVELABEL_PERF=1)"]
 addopts = "-p no:cacheprovider --import-mode=importlib"
+# a test that runs longer than five minutes prints the stack of every thread (no plugin: pytest-timeout is not a dependency)
+faulthandler_timeout = 300
