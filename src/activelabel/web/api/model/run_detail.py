@@ -11,11 +11,11 @@ from fastapi.responses import FileResponse, Response
 
 from activelabel.core.constants import QUEUED, UNFINISHED
 from activelabel.core.errors import NotFoundError
-from activelabel.core.storage import RUN_LOG_FILE, now
+from activelabel.core.storage import RUN_LOG_FILE
 from activelabel.training.environment.processes import RunnerError
 from activelabel.training.models.store import WEIGHTS, ModelStore
+from activelabel.training.runs.auto_resume import queue_resume
 from activelabel.training.runs.compare_paired import compare_runs
-from activelabel.training.runs.listing import duration_ms
 from activelabel.training.runs.spec import check_resume
 from activelabel.training.runs.store import ChildNotFound, RunNotFound
 from activelabel.web.core.api_common import Body
@@ -256,30 +256,13 @@ def resume_run(project_id: int, number: int, state: AppState = STATE) -> dict[st
     with state.starting(project_id):  # the check and the queueing are one step: a second click is refused
         try:
             spec = check_resume(state.store.dir(project_id), store, number)
-            run = store.get(number)
         except (NotFoundError, RunnerError):
             raise  # an unknown run is 404, a run that cannot resume 409: the central handler answers
         except (OSError, ValueError):
             raise ApiError(
                 409, "run_config_damaged", "The configuration of this run is missing or damaged."
             ) from None
-        resumes = [*(run.get("resumes") or []), {"at": now(), "from_epoch": run.get("checkpoint_epoch")}]
-        trained = (
-            duration_ms(run) or 0
-        )  # the part trained so far stays in the duration of the resumed run (#3643)
-        store.update(
-            number,
-            status=QUEUED,
-            resume=bool(spec["resume"]),  # a run paused before its first epoch starts again (#3435)
-            paused=False,
-            resumes=resumes,
-            trained_before_ms=trained,
-            error="",
-            error_code="",
-            error_params={},
-            finished=None,
-            phase="",
-        )
+        queue_resume(store, number, bool(spec["resume"]))  # a run paused before its first epoch starts again
         start_run(state, project_id, number)
     return run_summary(store, store.get(number))
 

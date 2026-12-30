@@ -9,14 +9,16 @@ from typing import Any
 from activelabel.core.constants import FAILED, QUEUED, RUNNING
 from activelabel.core.storage import now
 from activelabel.jobs.jobs import Job
+from activelabel.preannotate import resume as preannotate_resume
 from activelabel.preannotate import run as preannotate
 from activelabel.training.environment import orphans
-from activelabel.training.environment.processes import ProcessRunner
+from activelabel.training.environment.processes import ProcessRunner, RunnerError
 from activelabel.training.environment.shell import remove_tree
 from activelabel.training.models.store import ModelStore
+from activelabel.training.runs.auto_resume import moved_on, queue_resume
 from activelabel.training.runs.children import SKIPPED
 from activelabel.training.runs.ranking import saved_key
-from activelabel.training.runs.spec import QueueKey
+from activelabel.training.runs.spec import QueueKey, check_resume
 from activelabel.training.runs.store import RunStore
 
 LOG = logging.getLogger(__name__)
@@ -60,7 +62,7 @@ class Recovery(ProcessRunner):
     enqueue_preannotation: Callable[[int, int], None]
     _submit_export: Callable[[int, int, str], Any]
 
-    def recover(self, others: Mapping[str, Restorer] | None = None) -> None:
+    def recover(self, others: Mapping[str, Restorer] | None = None, auto: bool = False) -> None:
         """At startup: what was waiting goes back in line in its old order; what was running was interrupted.
 
         The order is the one ``queue.json`` kept (:meth:`Scheduler.saved`), across projects and kinds of
@@ -72,9 +74,16 @@ class Recovery(ProcessRunner):
         they left are removed (a folder whose worker could not be stopped is kept). A failing step is
         logged and skipped: it never stops the app from starting.
 
+        With ``auto`` (#3436), what was running goes on by itself, first in line as it was: a single run from
+        its last checkpoint, a pre-annotation with the images it had not written, and the saved jobs the
+        ``others`` can queue again (an analysis, a video extraction) from the start. A run is resumed by
+        itself once per point it reached (:func:`~activelabel.training.runs.auto_resume.moved_on`); one that
+        cannot resume (no checkpoint, a changed configuration, a grid or all-folds run) stays interrupted.
+
         Args:
             others: how to queue again the saved jobs of the rest of the app, by kind (``analyze``,
                 ``video_task``...); saved jobs of other kinds are logged and listed as interrupted.
+            auto: whether the work a restart cut goes on by itself (the setting of the workspace).
         """
         try:
             if self.tmp_root.exists():
@@ -90,44 +99,60 @@ class Recovery(ProcessRunner):
             return
         pending: list[QueueKey] = []
         for project_id in project_ids:
-            pending.extend(self._recover_tools(project_id))
+            pending.extend(self._recover_tools(project_id, auto))
         for project_id in project_ids:
             try:
                 store = self.store(project_id)
                 for number in store.numbers():  # oldest first
                     try:
-                        pending.extend(self._recover_run(store, project_id, store.get(number)))
+                        pending.extend(self._recover_run(store, project_id, store.get(number), auto))
                     except Exception:  # noqa: BLE001 - one broken run must not stop the others
                         LOG.exception("Could not recover run %s of project %s", number, project_id)
             except Exception:  # noqa: BLE001
                 LOG.exception("Could not recover the runs of project %s", project_id)
-        restorers = dict(others or {})
-        for entry in self._jobs.scheduler.saved():
-            if entry.get("status") == RUNNING:
-                self._record_interrupted(entry)
-            if entry.get("status") != QUEUED:
-                continue
-            key = saved_key(entry)
-            try:
-                if key is not None and key in pending:
-                    pending.remove(key)
-                    self._requeue(key)
-                elif key is None and str(entry.get("kind")) in restorers:
-                    restorers[str(entry.get("kind"))](entry)
-                elif key is None:
-                    LOG.warning(
-                        "Saved job %s (%s) cannot be queued again; listed as interrupted",
-                        entry.get("id"),
-                        entry.get("kind"),
-                    )
-                    self._jobs.scheduler.mark_interrupted(entry)
-            except Exception:  # noqa: BLE001 - one job must not stop the others
-                LOG.exception("Could not queue the saved job %s again", entry.get("id"))
+        self._restore_saved(pending, dict(others or {}), auto)
         for key in pending:
             try:
                 self._requeue(key)
             except Exception:  # noqa: BLE001
                 LOG.exception("Could not queue %s again", key)
+
+    def _restore_saved(self, pending: list[QueueKey], restorers: Mapping[str, Restorer], auto: bool) -> None:
+        """Queue again the jobs ``queue.json`` kept, in its order; the ones queued are taken off ``pending``.
+
+        A job that was running goes back first when its run was resumed by itself (it is in ``pending``), or,
+        with ``auto``, when a restorer can queue it again; otherwise it is listed as interrupted.
+
+        Args:
+            pending: the runs, pre-annotations and exports to queue again.
+            restorers: how to queue again the saved jobs of the rest of the app, by kind.
+            auto: whether the work a restart cut goes on by itself.
+        """
+        for entry in self._jobs.scheduler.saved():
+            key = saved_key(entry)
+            kind = str(entry.get("kind"))
+            if entry.get("status") == RUNNING:
+                resumed = auto and (key in pending if key is not None else kind in restorers)
+                if not resumed:
+                    self._record_interrupted(entry)
+                    continue
+            elif entry.get("status") != QUEUED:
+                continue
+            try:
+                if key is not None and key in pending:
+                    pending.remove(key)
+                    self._requeue(key)
+                elif key is None and kind in restorers:
+                    restorers[kind](entry)
+                elif key is None:
+                    LOG.warning(
+                        "Saved job %s (%s) cannot be queued again; listed as interrupted",
+                        entry.get("id"),
+                        kind,
+                    )
+                    self._jobs.scheduler.mark_interrupted(entry)
+            except Exception:  # noqa: BLE001 - one job must not stop the others
+                LOG.exception("Could not queue the saved job %s again", entry.get("id"))
 
     def _record_interrupted(self, entry: dict[str, Any]) -> None:
         """Keep a job a stop of the server interrupted in the job history, as a failure (#3559).
@@ -175,16 +200,21 @@ class Recovery(ProcessRunner):
         else:
             self._submit_export(project_id, number, fmt)
 
-    def _recover_run(self, store: RunStore, project_id: int, run: dict[str, Any]) -> list[QueueKey]:
+    def _recover_run(
+        self, store: RunStore, project_id: int, run: dict[str, Any], auto: bool = False
+    ) -> list[QueueKey]:
         """Fail a run left running (and its unfinished children); report a queued one to be queued again.
+
+        With ``auto``, a single run left running is queued again to go on from its checkpoint (#3436).
 
         Args:
             store: runs of the project.
             project_id: id of the project.
             run: the run as stored.
+            auto: whether the work a restart cut goes on by itself.
 
         Returns:
-            ``[("training", project_id, number, "")]`` when the run was queued, otherwise an empty list.
+            ``[("training", project_id, number, "")]`` when the run was queued or resumed, otherwise empty.
         """
         number = run["number"]
         if run["status"] == RUNNING:
@@ -203,15 +233,44 @@ class Recovery(ProcessRunner):
                 queue_position=None,
                 **fields,
             )
+            if auto and not run.get("children") and self._resume_by_itself(store, project_id, number):
+                return [("training", project_id, number, "")]
         elif run["status"] == QUEUED:
             return [("training", project_id, number, "")]
         return []
 
-    def _recover_tools(self, project_id: int) -> list[QueueKey]:
+    def _resume_by_itself(self, store: RunStore, project_id: int, number: int) -> bool:
+        """Queue again a run a restart interrupted, to go on from its checkpoint (#3436).
+
+        Args:
+            store: runs of the project.
+            project_id: id of the project.
+            number: number of the run, already failed with ``server_restarted``.
+
+        Returns:
+            True when it was marked queued; False when it has no checkpoint, its training changed, or a
+            restart already resumed it by itself from the same epoch.
+        """
+        run = store.get(number)
+        try:
+            spec = check_resume(self._project_dir(project_id), store, number)
+        except (RunnerError, KeyError, OSError, ValueError):
+            return False
+        if not spec["resume"] or not moved_on(run, "from_epoch", int(run.get("checkpoint_epoch") or 0)):
+            return False
+        queue_resume(store, number, True, auto=True)
+        LOG.info("Run %s of project %s goes on after the restart", number, project_id)
+        return True
+
+    def _recover_tools(self, project_id: int, auto: bool = False) -> list[QueueKey]:
         """Pre-annotations and exports left running were interrupted; the queued ones are reported.
+
+        With ``auto``, a pre-annotation left running goes on with the images it had not written (#3436), once
+        per point it reached.
 
         Args:
             project_id: id of the project.
+            auto: whether the work a restart cut goes on by itself.
 
         Returns:
             The queued pre-annotations and exports, to be queued again (pre-annotations first, oldest first).
@@ -221,13 +280,16 @@ class Recovery(ProcessRunner):
             pre = preannotate.PreannotationStore(self._project_dir(project_id))
             for run in sorted(pre.list(), key=lambda r: int(r["number"])):
                 if run["status"] == RUNNING:
-                    pre.update(
+                    stopped = pre.update(
                         run["number"],
                         status=FAILED,
                         error="interrupted",
                         error_code=RESTART_CODE,
                         finished=now(),
                     )
+                    if auto and moved_on(stopped, "from", preannotate_resume.written(stopped)):
+                        preannotate_resume.requeue(pre, int(run["number"]), auto=True)
+                        queued.append(("preannotate", project_id, int(run["number"]), ""))
                 elif run["status"] == QUEUED:
                     queued.append(("preannotate", project_id, int(run["number"]), ""))
         except Exception:  # noqa: BLE001

@@ -39,12 +39,12 @@ def test_lifespan_recovers_cleans_and_shuts_down(tmp_path: Path) -> None:
     trash = state.store.root / ".trash-9-abc"
     trash.mkdir()
     calls: list[str] = []
-    state.runner.recover = lambda others=None: calls.append("recover")  # type: ignore[method-assign]
+    state.runner.recover = lambda others=None, auto=False: calls.append(f"recover auto={auto}")  # type: ignore[method-assign]
     state.runner.shutdown = lambda: calls.append("runner")  # type: ignore[method-assign]
     state.jobs.shutdown = lambda: calls.append("jobs")  # type: ignore[method-assign]
     with TestClient(create_app(state=state)):
-        assert calls == ["recover"]
-    assert calls == ["recover", "jobs", "runner"]
+        assert calls == ["recover auto=True"]  # on by default (#3436)
+    assert calls == ["recover auto=True", "jobs", "runner"]
     assert not staging.exists() or not any(staging.iterdir())
     assert not old_export.exists()
     assert not trash.exists()
