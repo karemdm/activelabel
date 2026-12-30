@@ -6,9 +6,9 @@ the summaries of :mod:`.signals`), keeps the :data:`SHORTLIST` times more uncert
 and picks the batch among them with a diversity method (:mod:`.diversity`) on the embeddings of the similarity
 map; the annotated images count as already covered. Without a run, diversity alone chooses among the whole
 pool (useful for the first round, before any model: the default ``typical`` picks the most typical images of
-the clusters of the map, never from HDBSCAN noise), with at most one image of each group of near duplicates.
-The batch is shown from the most uncertain image to
-the least.
+the clusters of the map, never from HDBSCAN noise). With or without a run, a batch has at most one image of
+each group of near duplicates in Curation (with a run, the most uncertain of them). The batch is shown from
+the most uncertain image to the least.
 
 Images where a detection run saw no candidate at all score 0 with every strategy, so the ranking never picks
 them, although they are often what the model misses (an object it never saw, a new scene). An *empty share*
@@ -429,13 +429,17 @@ def suggest(
         )
     vectors = None if loaded is None else dict(zip(loaded[0], loaded[1], strict=True))
     scores = None if kept is None or kind is None else run_scores(kept, kind, strategy, todo)
-    if scores is not None:
-        candidates = [i for i in todo if i in scores]
+    duplicate_of = load_duplicate_of(project_dir)
+    if scores is not None:  # of each group of near duplicates, only its most uncertain image
+        kept_ids = set(
+            diversity.one_per_group(ranked([i for i in todo if i in scores], scores), duplicate_of)
+        )
+        candidates = [i for i in todo if i in kept_ids]
     else:
         placed = [i for i in todo if vectors is not None and i in vectors]
         if groups is not None:  # the noise of the map's clusters is not a candidate
             placed = [i for i in placed if groups.get(i, NOISE) != NOISE]
-        candidates = diversity.one_per_group(placed, load_duplicate_of(project_dir))
+        candidates = diversity.one_per_group(placed, duplicate_of)
     if not candidates:
         raise CodedError("al_nothing_to_suggest", "No image still to annotate can be ranked this way.")
     empty = empty_images(kept, kind, candidates) if kept is not None and kind and empty_share > 0 else []

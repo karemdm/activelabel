@@ -81,13 +81,14 @@ The most uncertain images are often alike (the same hard scene many times). Dive
 
 With a run, diversity chooses among the **3 × N** most uncertain candidates (N = the images wanted): the batch
 stays uncertain and becomes varied. Without a run (*None: diversity only*), it chooses among the whole pool, which
-suits the first round, before any model exists. Embeddings with more than 50 dimensions are reduced with PCA
-first; k-means and PCA use a fixed seed, so the same choice gives the same batch. Diversity places only the images
-on the map (with an embedding; for the typical images of the clusters, also in a cluster): with a run, an image it
-cannot place (imported after the map, or left out of every cluster) keeps the seat the ranking alone gives it, so
-the most uncertain images are never dropped, and the result says how many images are not on the map yet. When
-fewer candidates have embeddings than wanted, the ranking fills the batch. A batch has at most 500 images (they are
-opened by their ids).
+suits the first round, before any model exists. Either way, a batch has at most one image of each group of near
+duplicates found in Curation (with a run, the most uncertain of them). Embeddings with more than 50 dimensions are
+reduced with PCA first; k-means and PCA use a fixed seed, so the same choice gives the same batch. Diversity
+places only the images on the map (with an embedding; for the typical images of the clusters, also in a cluster):
+with a run, an image it cannot place (imported after the map, or left out of every cluster) keeps the seat the
+ranking alone gives it, so the most uncertain images are never dropped, and the result says how many images are
+not on the map yet. When fewer candidates have embeddings than wanted, the ranking fills the batch. A batch has at
+most 500 images (they are opened by their ids).
 
 ## Rounds
 
