@@ -301,3 +301,14 @@ def test_the_versions_are_ordered_as_a_whole_before_the_page_is_cut(tmp_path):
     assert store.ordered_numbers("created", False)[:3] == [2, 3, 1]  # then v4, made after them all
     assert store.ordered_numbers("images", True) == [4, 1, 3, 2]  # 30, 29, 24 and 19 images
     assert [v["version"] for v in store.versions(1, 2, sort="images", desc=False)] == [3, 1]
+
+
+def test_changes_lists_the_images_behind_the_stale_counts(tmp_path):
+    pdir, project = build(tmp_path, balanced(10), tasks=None)
+    store = DatasetStore(pdir)
+    store.create(plan(pdir, project))
+    assert store.changes(1) == {}
+    Manifest(pdir).set_status(["i002"], "excluded")
+    assert store.changes(1) == {"i002": "excluded"}
+    with pytest.raises(DatasetNotFound):
+        store.changes(9)

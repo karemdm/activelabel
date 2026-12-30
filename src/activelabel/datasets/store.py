@@ -24,7 +24,7 @@ from activelabel.datasets.left_out import with_split_left_out
 from activelabel.datasets.options import PARTS, summary_options
 from activelabel.datasets.plan import Plan
 from activelabel.datasets.size_stats import size_stats
-from activelabel.datasets.stale import FRESH, version_ids, versions_stale
+from activelabel.datasets.stale import FRESH, stale_images, version_ids, versions_stale
 from activelabel.datasets.stale_background import forget_saved as forget_counts
 from activelabel.datasets.stale_background import stale_now
 from activelabel.datasets.version_digest import forget_digest, read_digest
@@ -601,6 +601,23 @@ class DatasetStore:
             if folder.is_dir() and not any(folder.iterdir()):
                 folder.rmdir()
         return gone
+
+    def changes(self, number: int) -> dict[str, str]:
+        """The images behind the ``stale`` counts of a version, each with how it differs (#4134).
+
+        Args:
+            number: the version number.
+
+        Returns:
+            Image id -> one key of :data:`~activelabel.datasets.stale.FRESH`.
+
+        Raises:
+            DatasetNotFound: unknown number.
+        """
+        found = stale_images(self.project_dir, self._file(number))
+        if found is None:
+            raise DatasetNotFound(number)
+        return found
 
     def exists(self, number: int) -> bool:
         """Whether a version exists (a deleted one does not, even with its parts kept).
