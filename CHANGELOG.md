@@ -11,6 +11,30 @@ section of its version in this file.
 
 ## Unreleased
 
+## 0.8.2 - 2026-12-30
+
+### Added
+- Curation: Explore and Curation are one screen, with a tile for each check, the panel of the chosen check, the similarity map and one grid; the images selected on the map fill the grid, and one bar of actions applies to the selection (Annotate, View images, Actions, Keep and a red Exclude). Images kept as they are are listed under *Kept*.
+- Resume: a training (including grid, all-folds and replica runs), pre-annotation, analysis or video extraction cut by a restart goes on at the next start, and this can be turned off in Settings; a running training or pre-annotation can be paused from its row, its detail or the Activity and resumed from where it stopped; an interrupted pre-annotation keeps what it predicted; a similarity map and an evaluation cut short show *Retomar (N restantes)*.
+- Command line: `activelabel import`, `export`, `train` and `preannotate` run a batch through the API and follow it to the end; the token is read from `--token-file` or `ACTIVELABEL_TOKEN`; a server on the network can speak HTTPS with `--ssl-certfile` and `--ssl-keyfile`.
+- Annotator: the queue is a two-column grid of thumbnails; it opens on the first image to annotate; Fill holes (Shift+F), merging touching polygons (J), adjusting the box of a pose by its handles and fitting it again (Shift+B); in classification a trash and Delete take the class off the image; click-to-segment starts loading as the annotator opens.
+- Annotations and import: the summary lists the tasks with their progress, a Labels panel and the classes under the goal of 10 images; a CSV of a classification project is read as classes per image; an annotation import is listed in the Activity.
+- Training and models: each project type recommends a light model in New training; OWL-ViT, OWLv2 and Grounding DINO start from their calibrated confidence; a TorchScript export is checked against the PyTorch weights, like ONNX.
+- Data versions: the export has an *Annotations only* option; versions, the pre-annotation history and the active-learning rounds are paged with the shared pager.
+- Interface: Ctrl+K finds more screens, settings, actions and images by file name; one *Select all* / *Clear selection* button in Images, Curation and Explore; thumbnails show a placeholder until loaded; the Activity describes an evaluation and opens any training run on a click.
+
+### Changed
+- Performance: after a start, the project list, the version list, the summary and the image grid of a 50k-image project answer in a fraction of a second; imports of small images are several times faster; creating a data version, the export check and the leak check do less work; the batch commands load only an HTTP client.
+- Storage: *Remove checkpoints* asks first and keeps the resume point of failed and canceled runs; deleting a task made from a video keeps the source video unless asked.
+
+### Fixed
+- Training: a cut download of pretrained weights goes on from where it stopped; YOLO segmentation labels of a center-cropped photo keep only the part of each polygon inside the crop.
+- Curation and Explore: the map and evaluation show *Concluído* only after their saved parts are removed; texts that pointed to Explore name Curation.
+- Annotator: a brush stroke beside the selected shape no longer splits it; messages no longer cover *Mark as complete* or *Accept*; SAM candidates, the decoder load and the cancel on leaving behave consistently.
+- Accessibility: names cut short in the grid, filters and class bars show whole in a tip by keyboard; the checks of a split version, the shift of a target and the balance of a class can be reached by keyboard and read by screen readers.
+- Language: one term per concept in Portuguese and English across the screens, messages and the command line.
+- Many smaller fixes to layout, wording and flows of the gallery, tasks, datasets, Activity, Settings and the annotator.
+
 ## 0.8.1 - 2026-12-27
 
 ### Added
