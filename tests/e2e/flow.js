@@ -34,17 +34,33 @@ function tr(lang, key, params = {}) {
 /** WebKit reports a fetch that the page abandons (a navigation or F5 with requests in flight) as an uncaught error. */
 const WEBKIT_ABORTED_FETCH = /due to access control checks\.?$/;
 
+/**
+ * Runs in every page before its own scripts: a violation of the Content-Security-Policy is also logged with what the
+ * browser refused and where (WebKit's own console line says neither, #3774).
+ */
+function reportPolicyViolations() {
+  document.addEventListener('securitypolicyviolation', (e) => {
+    const where = e.sourceFile ? ` at ${e.sourceFile}:${e.lineNumber}:${e.columnNumber}` : '';
+    const what = e.blockedURI ? ` blocked ${e.blockedURI}` : '';
+    const sample = e.sample ? ` sample "${String(e.sample).slice(0, 120)}"` : '';
+    console.error(`policy violation: ${e.violatedDirective}${what}${where}${sample} on ${location.pathname}${location.hash}`);
+  });
+}
+
 /** Every test fails when the page throws or logs a console error (a missing import shows up only like this). */
 const test = base.test.extend({
   consoleGuard: [
     async ({ page, browserName }, use) => {
       const errors = [];
+      await page.addInitScript(reportPolicyViolations);
       page.on('pageerror', (err) => {
         if (browserName === 'webkit' && WEBKIT_ABORTED_FETCH.test(err.message)) return;
         errors.push(`page error: ${err.message}`);
       });
       page.on('console', (msg) => {
-        if (msg.type() === 'error') errors.push(`console error: ${msg.text()}`);
+        if (msg.type() !== 'error') return;
+        const { url, lineNumber } = msg.location();
+        errors.push(`console error: ${msg.text()}${url ? ` (${url}:${lineNumber})` : ''}`);
       });
       await use(errors);
       base.expect(errors, 'the page must run without console errors').toEqual([]);
