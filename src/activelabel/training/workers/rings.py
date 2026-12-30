@@ -6,7 +6,8 @@ bridge between the closest points of each new ring and the rings already joined:
 bridge, around the new ring and back along the same bridge. The bridge has no area, so the joined ring fills
 the same pixels as the separate rings when they do not overlap (each crossing of a bridge is undone on the way
 back). :func:`merge_shape` joins the holes of an object too, each wound against its rings, so the joined ring
-leaves the holes empty by the even-odd and by the non-zero fill rule alike.
+leaves the holes empty by the even-odd and by the non-zero fill rule alike. :func:`clip_ring` cuts a ring to a
+rectangle (a tile, or the square input of a center crop).
 
 Standalone like the workers, with the standard library only, so ActiveLabel itself (the YOLO export) and the
 training environment (the YOLO worker) share it.
@@ -14,7 +15,10 @@ training environment (the YOLO worker) share it.
 
 from __future__ import annotations
 
+from collections.abc import Callable, Sequence
+
 Ring = list[list[float]]
+Point = tuple[float, float]
 
 
 def closest_points(first: Ring, second: Ring) -> tuple[int, int]:
@@ -92,3 +96,82 @@ def merge_shape(rings: list[list[list[float]]], holes: list[list[list[float]]] |
     cut = [[[float(p[0]), float(p[1])] for p in ring] for ring in holes if len(ring) >= 3]
     turned = [ring[::-1] if (signed_area(ring) > 0) == sign else ring for ring in cut]
     return merge_rings(usable + turned)
+
+
+def _clip_side(
+    points: list[Point], inside: Callable[[Point], bool], cross: Callable[[Point, Point], Point]
+) -> list[Point]:
+    """One step of Sutherland-Hodgman: a ring clipped by one side of a rectangle.
+
+    Args:
+        points: the ring.
+        inside: whether a point is on the kept side.
+        cross: where the segment between two points crosses the side.
+
+    Returns:
+        The clipped ring (possibly empty).
+    """
+    out: list[Point] = []
+    for i, current in enumerate(points):
+        previous = points[i - 1]
+        if inside(current):
+            if not inside(previous):
+                out.append(cross(previous, current))
+            out.append(current)
+        elif inside(previous):
+            out.append(cross(previous, current))
+    return out
+
+
+def _at_x(a: Point, b: Point, x: float) -> Point:
+    """Where the segment ``a``-``b`` crosses the vertical line at ``x``.
+
+    Args:
+        a: one end.
+        b: the other end (its ``x`` differs from ``a``'s).
+        x: the line.
+
+    Returns:
+        The crossing point.
+    """
+    return x, a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0])
+
+
+def _at_y(a: Point, b: Point, y: float) -> Point:
+    """Where the segment ``a``-``b`` crosses the horizontal line at ``y``.
+
+    Args:
+        a: one end.
+        b: the other end (its ``y`` differs from ``a``'s).
+        y: the line.
+
+    Returns:
+        The crossing point.
+    """
+    return a[0] + (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]), y
+
+
+def clip_ring(points: Sequence[Sequence[float]], box: tuple[float, float, float, float]) -> list[Point]:
+    """A polygon ring clipped to a rectangle (Sutherland-Hodgman; the rectangle is convex).
+
+    Used for a tile of a large photo (#331) and for the square input of a center crop (#3839).
+
+    Args:
+        points: the ring, ``[x, y]`` points (extra values per point are dropped).
+        box: ``(x0, y0, x1, y1)``, in the units of the points.
+
+    Returns:
+        The part of the ring inside the rectangle (empty when none).
+    """
+    x0, y0, x1, y1 = box
+    ring: list[Point] = [(float(p[0]), float(p[1])) for p in points]
+    for inside, cross in (
+        (lambda p: p[0] >= x0, lambda a, b: _at_x(a, b, x0)),
+        (lambda p: p[0] <= x1, lambda a, b: _at_x(a, b, x1)),
+        (lambda p: p[1] >= y0, lambda a, b: _at_y(a, b, y0)),
+        (lambda p: p[1] <= y1, lambda a, b: _at_y(a, b, y1)),
+    ):
+        if not ring:
+            break
+        ring = _clip_side(ring, inside, cross)
+    return ring

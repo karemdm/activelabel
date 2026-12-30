@@ -4,7 +4,13 @@ import numpy as np
 import pytest
 from worker_loader import load_worker
 
-from activelabel.training.workers.rings import closest_points, merge_rings, merge_shape, signed_area
+from activelabel.training.workers.rings import (
+    clip_ring,
+    closest_points,
+    merge_rings,
+    merge_shape,
+    signed_area,
+)
 
 LEFT = [[0.1, 0.1], [0.3, 0.1], [0.3, 0.3], [0.1, 0.3]]
 RIGHT = [[0.6, 0.5], [0.9, 0.5], [0.9, 0.9], [0.6, 0.9]]
@@ -48,3 +54,12 @@ def test_merge_shape_keeps_the_hole_empty_by_both_fill_rules():
     assert abs(signed_area(joined)) == pytest.approx(15.0)
     assert merge_shape([outer], [hole[::-1]]) == merge_shape([outer], [hole])
     assert merge_shape([], [hole]) == []
+
+
+def test_clip_ring_cuts_the_shape_at_the_side_instead_of_moving_its_points():
+    """#3839: a triangle half outside the unit square keeps only its inside part."""
+    triangle = [[0.5, 0.5], [1.5, 0.5], [1.5, 1.0]]  # the issue's triangle after a center crop
+    clipped = clip_ring(triangle, (0.0, 0.0, 1.0, 1.0))
+    assert abs(signed_area([list(p) for p in clipped])) == pytest.approx(0.0625)
+    assert all(0.0 <= v <= 1.0 for p in clipped for v in p)
+    assert clip_ring([[2.0, 2.0, 1.0], [3.0, 2.0, 1.0], [3.0, 3.0, 1.0]], (0.0, 0.0, 1.0, 1.0)) == []

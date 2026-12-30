@@ -14,9 +14,13 @@ from typing import Any
 from PIL import Image, ImageOps
 
 try:
+    from activelabel.training.workers.rings import clip_ring
     from activelabel.training.workers.yolo_lines import clip_unit, label_lines
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
+    from rings import clip_ring  # type: ignore[no-redef]
     from yolo_lines import clip_unit, label_lines  # type: ignore[no-redef]
+
+UNIT = (0.0, 0.0, 1.0, 1.0)  # the square input, in coordinates relative to it
 
 try:
     from activelabel.training.workers import fitting
@@ -50,8 +54,10 @@ def move_object(obj: dict[str, Any], layout: tuple[int, int, int, int] | None, s
         size: side of the square input.
 
     Returns:
-        A copy whose ``bbox``, ``polygons``, ``holes`` and ``keypoints`` are relative to the input; a point
-        the fit puts outside the input is clipped (a keypoint becomes not labeled).
+        A copy whose ``bbox``, ``polygons``, ``holes`` and ``keypoints`` are relative to the input. The fit
+        may cut part of an object away: the box is limited to the input, each ring (and hole) is clipped to
+        it like the mask (a ring left with fewer than 3 points is dropped) and a keypoint outside becomes not
+        labeled.
     """
     if layout is None:
         return obj
@@ -67,10 +73,10 @@ def move_object(obj: dict[str, Any], layout: tuple[int, int, int, int] | None, s
         ]
     for key in ("polygons", "holes"):
         if obj.get(key):
-            moved[key] = [
-                [[clip_unit(a) for a in move_point(p[0], p[1], layout, size)] for p in ring]
-                for ring in obj[key]
+            clipped = [
+                clip_ring([move_point(p[0], p[1], layout, size) for p in ring], UNIT) for ring in obj[key]
             ]
+            moved[key] = [[list(p) for p in ring] for ring in clipped if len(ring) >= 3]
     if obj.get("keypoints"):
         points = []
         for p in obj["keypoints"]:

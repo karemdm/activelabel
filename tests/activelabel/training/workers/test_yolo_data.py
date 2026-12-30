@@ -6,6 +6,8 @@ from raisers import Raises
 from worker_loader import load_worker
 from yolo_cases import make_spec
 
+from activelabel.training.workers.rings import signed_area
+
 torch = pytest.importorskip("torch", reason="the YOLO worker needs torch (CI job 'training workers')")
 
 
@@ -109,3 +111,17 @@ def test_instance_line_keeps_the_hole_and_the_fit_moves_it(yolo_data):
     assert len(line.split()) == 1 + 2 * 10  # 4 + 4 points and the two ends of the bridge
     moved = yolo_data.move_object(obj, (50, 100, 25, 0), 100)
     assert moved["holes"][0][0] == pytest.approx([0.25 + 0.4 * 0.5, 0.4])
+
+
+def test_center_crop_clips_polygons_and_holes_instead_of_moving_their_points(yolo_data):
+    """#3839: the part the crop cuts away is left out, like the mask; a ring left outside is dropped."""
+    layout = (1000, 500, -250, 0)  # a 1000x500 photo center-cropped to 500
+    obj = {
+        "label": 0,
+        "polygons": [[[0.5, 0.5], [1.0, 0.5], [1.0, 1.0]], [[0.9, 0.0], [1.0, 0.0], [1.0, 0.1]]],
+        "holes": [[[0.6, 0.6], [0.9, 0.6], [0.9, 0.9]]],
+    }
+    moved = yolo_data.move_object(obj, layout, 500)
+    (ring,) = moved["polygons"]  # the second ring lies wholly outside the crop
+    assert abs(signed_area(ring)) == pytest.approx(0.0625)  # the visible part, not 0.125
+    assert abs(signed_area(moved["holes"][0])) == pytest.approx(0.3 * 0.15 / 2)
