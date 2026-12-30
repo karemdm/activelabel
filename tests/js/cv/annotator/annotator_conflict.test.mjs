@@ -17,7 +17,7 @@ setMessages({
   'annotator.conflict_mine_one': 'On this screen: {n} label', 'annotator.conflict_mine_other': 'On this screen: {n} labels',
   'annotator.conflict_saved_class': 'Saved now: {name}', 'annotator.conflict_mine_class': 'On this screen: {name}', 'annotator.conflict_no_class': 'no class',
   'annotator.conflict_keep_saved': 'Keep the saved one', 'annotator.conflict_use_mine': 'Use mine', 'common.close': 'Close',
-  'annotator.conflict_only': 'Only on this side: {list}', 'annotator.conflict_same': 'Both sides have the same shapes.', 'annotator.conflict_both': 'Keep both', 'annotator.conflict_both_named': 'Keeps both',
+  'annotator.conflict_only': 'Only on this side: {list}', 'annotator.conflict_both': 'Keep both', 'annotator.conflict_both_named': 'Keeps both',
 }, 'en');
 
 /** A screen state whose session holds the saved labels and, when `mine` is given, the refused ones. */
@@ -99,7 +99,7 @@ test('#1668: when nothing was refused any more there is no question', async () =
 });
 
 test('#1668: an image not in the list is named by its id', async () => {
-  const { a } = screen({ items: [], mine: { labels: [] } });
+  const { a } = screen({ items: [], mine: { labels: [{ label: 'x' }] } });
   const done = askConflict(a, 'zz9', async () => {});
   await settle();
   const dlg = document.querySelector('dialog.annot-conflict');
@@ -131,19 +131,13 @@ test('#3567: each side names the shapes only it has, and "Keep both" sends the s
   assert.deepEqual(calls.sent, [base, theirs, ours], 'the shape both sides have is kept once');
 });
 
-test('#3567: classification has no "Keep both" (one class per image); equal sides say so', async () => {
+test('#3567: classification has no "Keep both" (one class per image)', async () => {
   const cls = screen({ task: 'classification', saved: [{ label: 'rose' }], mine: { labels: [{ label: 'tulip' }] } });
   const first = askConflict(cls.a, 'a', async () => {});
   await settle();
   assert.equal(document.querySelector('dialog.annot-conflict [data-act="both"]'), null);
   document.querySelector('dialog.annot-conflict [data-act="saved"]').click();
   await first;
-  const same = screen({ saved: [{ label: 'cat', bbox: [0, 0, 1, 1] }], mine: { labels: [{ label: 'cat', bbox: [0, 0, 1, 1] }] } });
-  const second = askConflict(same.a, 'a', async () => {});
-  await settle();
-  assert.match(document.querySelector('dialog.annot-conflict').textContent, /Both sides have the same shapes/);
-  document.querySelector('dialog.annot-conflict [data-act="saved"]').click();
-  await second;
 });
 
 test('#3567: shapes are compared by class and geometry, each copy once', () => {
@@ -154,4 +148,15 @@ test('#3567: shapes are compared by class and geometry, each copy once', () => {
   assert.deepEqual(joined([box], [box]), [box]);
   assert.equal(listText([box, box, { label: 'dog' }]), '2 cat, 1 dog');
   assert.equal(listText([]), '');
+});
+
+test('#3765: with the same shapes on both sides nothing is asked: the saved revision is taken', async () => {
+  const shape = { label: 'x', bbox: [1, 2, 3, 4] };
+  const { a, calls } = screen({ saved: [shape, { label: 'y', bbox: [5, 6, 7, 8] }], mine: { labels: [{ ...shape }, { label: 'y', bbox: [5, 6, 7, 8] }] } });
+  const reloaded = [];
+  await askConflict(a, 'a', async (state) => { reloaded.push(state); });
+  assert.equal(document.querySelector('dialog.annot-conflict'), null, 'no dialog');
+  assert.deepEqual(reloaded, [a]);
+  assert.equal(calls.keepMine, 0);
+  assert.equal(a.asking, false);
 });
