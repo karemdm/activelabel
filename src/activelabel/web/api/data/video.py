@@ -32,7 +32,7 @@ from activelabel.web.core.api_common import STATE, Body
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState
 from activelabel.web.core.task_view import task_for_ui
-from activelabel.workspace.tasks_store import TaskStore, check_job_size, clean_name
+from activelabel.workspace.tasks_store import ImageTask, TaskStore, check_job_size, clean_name
 
 LOG = logging.getLogger(__name__)
 router = APIRouter(prefix="/api")
@@ -282,9 +282,14 @@ def _video_task_job(
     task_name: str | None,
     stem: str,
     planned: int,
+    token: str,
     progress: Progress,
 ) -> dict[str, Any]:
     """Body of the ``video_task`` job: extract the frames, ingest them and create the task.
+
+    ``token`` names the extraction and goes into the ids of its frames, so a job a stop of the app cut and
+    the next start queued again (#3436) takes the frames it had stored instead of storing them twice, and
+    returns the task it had created instead of creating a second one.
 
     Args:
         state: The shared state of the application.
@@ -298,6 +303,7 @@ def _video_task_job(
         task_name: Name of the task (the video name when ``None``).
         stem: Name of the video without extension, used in the image names.
         planned: How many frames the selection should give.
+        token: Name of the extraction, kept when a restart queues it again.
         progress: Where the job reports its progress.
 
     Returns:
@@ -320,13 +326,15 @@ def _video_task_job(
                 (f"{stem}/frame_{index:06d}.jpg", path, info.id, index, index / info.fps)
                 for index, path in frames
             ]
-            ids = ingest_frames(manifest, items, progress, salt=str(tasks.next_id()))
+            ids = ingest_frames(manifest, items, progress, salt=token, reuse=True)
             source = {"video": info.id, "start": start, "stop": real_stop, "step": step, "fps": info.fps}
-            try:
-                task = tasks.create(task_name or stem[:100], size, ids, source=source)
-            except Exception:
-                manifest.delete(ids)
-                raise
+            task = _earlier_task(tasks, ids, info.id)
+            if task is None:
+                try:
+                    task = tasks.create(task_name or stem[:100], size, ids, source=source)
+                except Exception:
+                    manifest.delete(ids)
+                    raise
         return {
             "task": task_for_ui(state, project_id, task),
             "frames": len(ids),
@@ -336,6 +344,28 @@ def _video_task_job(
         }
     finally:
         shutil.rmtree(temp, ignore_errors=True)
+
+
+def _earlier_task(tasks: TaskStore, ids: list[str], video: str) -> ImageTask | None:
+    """The task an earlier attempt of the same extraction created before a stop cut its job (#3436).
+
+    Frames that attempt stored without making its task were put in a plain task by the next reading of the
+    tasks (images in no task are); they are taken out of it, so the extraction makes its own task with them.
+
+    Args:
+        tasks: The task store of the project (its lock held).
+        ids: The ids of the frames, unique to the extraction.
+        video: Id of the video.
+
+    Returns:
+        The task of the video that holds the frames, or None when the extraction still has to make it.
+    """
+    held = tasks.task_of(ids[0], registering=ids)
+    if held is not None and (held.source or {}).get("video") == video:
+        return held
+    if held is not None:
+        tasks.remove_images(ids)
+    return None
 
 
 @router.post("/projects/{project_id}/tasks/from-video")
@@ -357,13 +387,15 @@ def task_from_video(project_id: int, body: VideoTask, state: AppState = STATE) -
     return _queue_video_task(state, project_id, body).as_dict()
 
 
-def _queue_video_task(state: AppState, project_id: int, body: VideoTask) -> Job:
+def _queue_video_task(state: AppState, project_id: int, body: VideoTask, token: str = "") -> Job:
     """Check a video task request and queue its extraction on the processor lane.
 
     Args:
         project_id: Id of the project.
         body: The video, the selection, the task name and the job size.
         state: The shared state of the application.
+        token: Name of the extraction (:func:`_video_task_job`): the saved one when a restart queues it
+            again, a new one otherwise.
 
     Returns:
         The queued job; its ``params`` hold the request, so a restart can queue it again.
@@ -384,6 +416,7 @@ def _queue_video_task(state: AppState, project_id: int, body: VideoTask) -> Job:
     except ValueError as exc:
         raise bad_request(exc) from None
     stem = (Path(info.name).stem or "video").replace("/", "_").replace("\\", "_")
+    token = token or uuid.uuid4().hex
     job = partial(
         _video_task_job,
         state,
@@ -397,8 +430,9 @@ def _queue_video_task(state: AppState, project_id: int, body: VideoTask) -> Job:
         task_name,
         stem,
         planned,
+        token,
     )
-    params = {"video": body.video, "request": body.model_dump()}
+    params = {"video": body.video, "request": body.model_dump(), "token": token}
     return state.jobs.submit(project_id, "video_task", job, params, device=CPU)
 
 
@@ -411,9 +445,9 @@ def restore_video_task(state: AppState, entry: dict[str, Any]) -> None:
     """
     project_id = int(entry.get("project_id", 0))
     params = entry.get("params")
-    request = params.get("request") if isinstance(params, dict) else None
+    params = params if isinstance(params, dict) else {}
     try:
-        body = VideoTask.model_validate(request)
-        _queue_video_task(state, project_id, body)
+        body = VideoTask.model_validate(params.get("request"))
+        _queue_video_task(state, project_id, body, str(params.get("token") or ""))
     except (ApiError, CodedError, HTTPException, ValidationError) as exc:
         LOG.info("The saved video task of project %s was dropped: %s", project_id, exc)

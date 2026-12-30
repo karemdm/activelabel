@@ -28,6 +28,8 @@ task will have**, and a strip of thumbnails at the chosen step.
   (index in the video) and `time` (seconds).
 - The task records its source: `{"video": id, "start": 0, "stop": 8999, "step": 30, "fps": 30.0}`.
   (`stop` is the last frame really read, which may be before the planned one when the file ends early.)
+- An extraction cut by a stop of the app goes on at the next start (when resuming is on in Settings): it
+  takes the frames it had already stored, and the task it had already created, instead of bringing them in twice.
 - Long image names are cut at the start in the image grid, so the frame number and the extension stay
   visible; the full name is in the tooltip.
 

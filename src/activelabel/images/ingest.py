@@ -308,6 +308,7 @@ class _Ingester:
         self.pending: list[ImageRecord] = []
         self.aliases: dict[str, list[str]] = {}  # names of repeated files, by the id of the image they repeat
         self.last_id: str | None = None  # image of the file just stored (also when it was a duplicate)
+        self.reuse = False  # a known id is taken as it is, not reported as a duplicate (video frames)
         self.done = 0
         self.total = 0
         self.images_dir = manifest.project_dir / "images"
@@ -425,6 +426,8 @@ class _Ingester:
             image_id = digest.hexdigest()[:16]
             self.last_id = image_id
             if image_id in self.known:
+                if self.reuse:  # a video frame an earlier, cut attempt stored: taken as it is (#3436)
+                    return size
                 self.report.duplicates.append(name)
                 self.report.duplicate_of.append(self.names.get(image_id, ""))
                 self.aliases.setdefault(image_id, []).append(name)
@@ -640,33 +643,40 @@ def ingest_frames(
     frames: Iterable[tuple[str, Path, str, int, float]],
     progress: Progress | None = None,
     salt: str = "",
+    reuse: bool = False,
 ) -> list[str]:
     """Store JPEG frames taken from a video, in order, every one of them (docs/VIDEO.md).
 
     Unlike :func:`ingest_files`, identical frames are not skipped: the id hashes the content plus
-    the video id, the frame index and ``salt`` (the task), so every selected frame is stored.
+    the video id, the frame index and ``salt`` (the extraction), so every selected frame is stored. With
+    ``reuse``, a frame whose id is already in the project was stored by an earlier attempt of the same
+    extraction, cut by a stop of the app (#3436): it is taken as it is, not stored twice.
 
     Args:
         manifest: images of the project.
         frames: ``(name, jpeg path, video id, frame index, seconds)`` in the order wanted.
         progress: optional progress/cancellation handle.
-        salt: more text mixed into the ids (the id of the task being created).
+        salt: more text mixed into the ids (the extraction being made).
+        reuse: whether a frame already stored with the same id is taken again.
 
     Returns:
-        Ids of the images stored, in order.
+        Ids of the frames, in order (those taken again included).
 
     Raises:
         ValueError: a frame could not be stored (unreadable or already present).
         Cancelled: the user canceled; the frames stored so far are removed again.
     """
     ingester = _Ingester(manifest, progress)
+    ingester.reuse = reuse
     items = list(frames)
     ingester.total = len(items)
+    ids: list[str] = []
     try:
         for name, path, video, index, seconds in items:
             ingester.tick(name)
             ingester.done += 1
             before = len(ingester.report.ids)
+            ingester.last_id = None
             with path.open("rb") as stream:
                 ingester._store_image(
                     name,
@@ -674,7 +684,11 @@ def ingest_frames(
                     salt=f"{video}:{index}:{salt}".encode(),
                     extra={"video": video, "frame": index, "time": seconds},
                 )
-            if len(ingester.report.ids) == before:
+            if len(ingester.report.ids) > before:
+                ids.append(ingester.report.ids[-1])
+            elif reuse and ingester.last_id is not None:  # stored by an earlier, cut attempt
+                ids.append(ingester.last_id)
+            else:
                 reason = ingester.report.rejected[-1]["reason"] if ingester.report.rejected else "duplicate"
                 raise CodedError(
                     "frame_not_stored",
@@ -689,7 +703,7 @@ def ingest_frames(
         manifest.delete(ingester.report.ids)
         raise
     ingester.flush()
-    return ingester.report.ids
+    return ids
 
 
 def _walk(folder: Path) -> Iterator[Path]:
