@@ -16,6 +16,7 @@ from activelabel.core.config import Settings
 from activelabel.core.storage import write_json
 from activelabel.jobs.jobs import Job, Progress
 from activelabel.jobs.scheduler import CPU
+from activelabel.training.runs import auto_resume
 from activelabel.web.api.curation import curation as curation_api
 from activelabel.web.api.data import video as video_api
 from activelabel.web.core.app import create_app
@@ -236,8 +237,10 @@ def test_restart_queues_the_saved_analysis_again(tmp_path: Path) -> None:
 
 
 def test_restart_lists_what_was_running_as_interrupted(tmp_path: Path) -> None:
+    """With the automatic resume off (#3436), what was running is listed as interrupted."""
     client, state = make_client(tmp_path)
     project = add_project(client, tmp_path, "Cats", 1)
+    auto_resume.set_enabled(state.settings.workspace, False)
     write_json(
         state.scheduler.path,
         {"jobs": [saved(project, "analyze", "running", {"recompute": False}, "gone1")]},
@@ -249,6 +252,20 @@ def test_restart_lists_what_was_running_as_interrupted(tmp_path: Path) -> None:
             ("gone1", "interrupted", "Cats")
         ]
         assert restarted.get("/api/queue", params={"project": project + 1}).json()["interrupted"] == []
+
+
+def test_restart_queues_again_an_analysis_that_was_running(tmp_path: Path) -> None:
+    """#3436: with the automatic resume on (the default), the analysis goes back in the queue."""
+    client, state = make_client(tmp_path)
+    project = add_project(client, tmp_path, "Cats", 1)
+    write_json(
+        state.scheduler.path,
+        {"jobs": [saved(project, "analyze", "running", {"recompute": False}, "gone1")]},
+    )
+    with TestClient(create_app(Settings(workspace=tmp_path / "ws"))) as restarted:
+        assert restarted.get("/api/queue").json()["interrupted"] == []
+        kinds = [j.kind for j in restarted.app.state.activelabel.jobs.list(project)]
+        assert kinds == ["analyze"]
 
 
 def test_restore_analyze_skips_a_project_without_images(tmp_path: Path) -> None:

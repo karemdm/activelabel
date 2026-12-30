@@ -63,6 +63,20 @@ def moved_on(record: dict[str, Any], key: str, reached: int) -> bool:
     return not autos or int(autos[-1].get(key) or 0) < reached
 
 
+def restart_note(record: dict[str, Any]) -> dict[str, str]:
+    """The note a job carries when a restart resumed its run by itself, so the Activity says so (#3436).
+
+    Args:
+        record: The run (training or pre-annotation) with its ``resumes``.
+
+    Returns:
+        ``{"resumed": "restart"}`` when its last resume was automatic, otherwise an empty dict.
+    """
+    resumes = record.get("resumes") or []
+    last = resumes[-1] if resumes else None
+    return {"resumed": "restart"} if isinstance(last, dict) and last.get("auto") else {}
+
+
 def queue_resume(store: RunStore, number: int, kept: bool, auto: bool = False) -> None:
     """Put a stopped training back in the queue, to go on in the same run.
 

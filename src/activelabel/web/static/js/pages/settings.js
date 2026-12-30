@@ -17,6 +17,7 @@ import { holdSection, subnav } from '../shell/subnav.js';
 import { statusBadge } from '../shell/widgets.js';
 import { integrationsSection } from './settings_integrations.js';
 import { drawTrash, trashSection } from './settings_trash.js';
+import { autoResumeCard } from './auto_resume.js';
 import { weightsCacheCard } from './weights_cache.js';
 
 /** The languages of the interface, each named in itself. */
@@ -269,14 +270,15 @@ async function run(card) {
 }
 
 /**
- * The workspace section: the diagnostics package and the integrity check of every project.
+ * The workspace section: the automatic resume after a restart, the diagnostics package and the integrity check of
+ * every project.
  * @returns {HTMLElement} The section.
  */
 function workspaceSection() {
   return el('section', { class: 'settings-section', id: 'workspace', 'aria-labelledby': 'workspace-title' },
     el('h2', { id: 'workspace-title' }, t('settings.workspace_title')),
     el('p', { class: 'muted' }, t('settings.workspace_help')),
-    el('div', { class: 'feature-cards' }, diagnosticsCard({ wide: true }), integrityCard().node));   // both full width: a half-width card left its text broken beside empty space (#2636)
+    el('div', { class: 'feature-cards' }, autoResumeCard(), diagnosticsCard({ wide: true }), integrityCard().node));   // both full width: a half-width card left its text broken beside empty space (#2636)
 }
 
 /** The sections of the page, in order, with the text of their links in the subnavigation. */

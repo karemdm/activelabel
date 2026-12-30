@@ -44,6 +44,7 @@ from activelabel.training.environment.shell import kill_tree, remove_tree
 from activelabel.training.models.own_models import blocker, effective, input_defaults
 from activelabel.training.models.own_models import packages as own_packages
 from activelabel.training.models.store import ModelNotFound, ModelStore
+from activelabel.training.runs.auto_resume import restart_note
 from activelabel.training.runs.config import RunConfig
 
 LOG = logging.getLogger(__name__)
@@ -360,13 +361,14 @@ class Predictions(ProcessRunner):
         try:
             run = preannotate.PreannotationStore(self._project_dir(project_id)).get(number)
             device = str(run.get("device") or "auto")
+            note = restart_note(run)  # resumed by itself after a restart: the Activity says so (#3436)
         except preannotate.RunNotFound:
-            device = "auto"  # deleted meanwhile: the job ends at once
+            device, note = "auto", {}  # deleted meanwhile: the job ends at once
         job = self._jobs.submit(
             project_id,
             "preannotate",
             lambda p: self._preannotate(project_id, number, p),
-            {"number": number},
+            {"number": number, **note},
             device=self._lane(device),
         )
         with self._lock:
