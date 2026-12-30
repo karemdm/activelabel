@@ -57,3 +57,10 @@ def test_a_link_of_another_server_is_refused_before_anything_is_read(env):
     with pytest.raises(SyncError) as refused:
         plan(env)
     assert refused.value.code == "link_other_server"
+
+
+def test_a_link_made_on_another_port_of_the_same_server_still_compares(env):
+    """The server is its host and API path: a new port alone keeps the link (#3943)."""
+    link = links.get_link(env.dir, "cvat")
+    links.save_link(env.dir, "cvat", {**link, "url": f"http://remote:8080/projects/{env.rid}"})
+    assert plan(env)["unchanged"] == 3
