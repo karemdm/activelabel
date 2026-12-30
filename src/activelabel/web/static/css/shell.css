@@ -55,7 +55,7 @@ code { font-family: var(--font-sans); font-size: 0.9em; word-break: break-all; }
 .skip-link:focus { left: 0; }
 #main:focus { outline: none; }   /* the skip link lands here: the whole page is not a control to ring (#2062) */
 
-/* ---- app shell: the sidebar (always dark) and the column with the top bar and the page (#860) ---- */
+/* ---- app shell: the sidebar (a surface, light or dark with the theme, as in the Continuous Learning) and the column with the top bar and the page (#860) ---- */
 .app { min-height: 100vh; padding-left: var(--sidebar-w); }
 .app-main { min-width: 0; display: flex; flex-direction: column; min-height: 100vh; }
 .app-main > .page { width: 100%; }
@@ -63,11 +63,13 @@ code { font-family: var(--font-sans); font-size: 0.9em; word-break: break-all; }
 .sidebar .brand { padding: var(--space-2) var(--space-2) var(--space-4); color: var(--shell-on-active); font-size: var(--text-md); }
 .sidebar .brand-mark { color: var(--shell-accent); }
 .side-nav { display: flex; flex-direction: column; gap: 2px; }
-.side-link { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 32px; padding: 0 var(--space-2); border: 0; border-radius: var(--radius-sm); background: none; color: var(--shell-text); font: inherit; font-size: var(--text-sm); text-align: left; text-decoration: none; cursor: pointer; }
-.side-link .side-icon { flex: none; color: var(--shell-text-muted); }
+.side-link { --nav: var(--nav-neutral); display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 32px; padding: 0 var(--space-2); border: 0; border-left: 2px solid transparent; border-radius: var(--radius-sm); background: none; color: var(--shell-text); font: inherit; font-size: var(--text-sm); font-weight: var(--weight-medium); text-align: left; text-decoration: none; cursor: pointer; }
+/* each item has the line icon of 16 px in the colour of its part of the app; the current one a gray fill and a 2 px mark in that colour */
+.side-link[data-nav="overview"] { --nav: var(--nav-overview); }
+.side-link .side-icon, .side-link > .icon { flex: none; display: inline-flex; width: 16px; height: 16px; color: var(--nav); }
+.side-link > .icon svg { width: 16px; height: 16px; }
 .side-link:hover { background: var(--shell-hover); color: var(--shell-on-active); }
-.side-link[aria-current="page"] { background: var(--shell-active); color: var(--shell-active-text); }
-.side-link[aria-current="page"] .side-icon { color: var(--shell-accent); }
+.side-link[aria-current="page"] { background: var(--shell-active); border-left-color: var(--nav); color: var(--shell-active-text); font-weight: var(--weight-semibold); }
 .side-link:focus-visible, .sidebar .brand:focus-visible { outline: 2px solid var(--shell-accent); outline-offset: -2px; }
 
 /* ---- top bar: breadcrumb, queue, language and theme; translucent over the page ---- */

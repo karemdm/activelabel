@@ -26,7 +26,7 @@ Principles (from what went wrong in the previous tool):
 (`--bg-*`, `--text-*`, `--border-*`, `--accent*`, status, `--series-*`, `--type-*`);
 `tests/js/tokens.test.mjs` fails on a hex colour anywhere else under `web/static/`. Every drop zone is built by `dropZone()` in `shell/widgets.js`.
 
-- **One accent** (Iris) for actions, selection and focus, on every page. **The task type is the identity of a
+- **One accent** (the brand blue) for actions, selection and focus, on every page. **The task type is the identity of a
   project**: classification violet, detection blue, instance segmentation aqua, semantic segmentation green,
   keypoints orange, regression pink (tokens `--type-<type>`). The type badge, the project card's steps bar and the
   type picker card use it; the colour never stands alone: the badge always carries the icon and the name.
@@ -230,7 +230,7 @@ The look of the app, as `static/tokens.css` and `static/app.css` define it. `tok
 
 ### Principles
 
-- A lab instrument: precise, calm and dense, data first. The sidebar is dark "ink" in both themes, numbers are mono with tabular figures, and there is one accent, Iris; data colours (classes, series, annotation types) never borrow it.
+- A lab instrument: precise, calm and dense, data first. The sidebar is a surface like the panels (light in the light theme, dark in the dark one), numbers are mono with tabular figures, and there is one accent, the brand blue; data colours (classes, series, annotation types) never borrow it.
 - Light and dark are finished to the same level: every colour role is `light-dark(light, dark)`; the theme button sets `data-theme` on `<html>`, otherwise the system preference decides.
 - Contrast: text roles keep AA on the surfaces they sit on and type colours stay apart (CIELAB); `tests/activelabel/web/test_contrast.py` checks the pairs.
 - No uppercase anywhere (it breaks Portuguese accents and names like mAP50-95); the layout uses the whole width.
@@ -260,7 +260,7 @@ Every role, resolved for each theme (`light-dark()` and `var()` unfolded to thei
 | `--border-strong` | `#c2c8d4` | `#3a4050` | strong dividers |
 | `--border-control` | `#80879a` | `#6b7387` | edge of an input, select, secondary button and switch track (3:1 on every ground) |
 | `--border-control-hover` | `#6a7185` | `#8a91a4` | hover of those controls |
-| `--border-focus` | `#4744d9` | `#9ea4ff` | the 3 px focus ring of every control |
+| `--border-focus` | `#2457d6` | `#9dc0ff` | the 3 px focus ring of every control |
 
 **Text**
 
@@ -270,17 +270,18 @@ Every role, resolved for each theme (`light-dark()` and `var()` unfolded to thei
 | `--text-secondary` | `#4f5668` | `#a8aebd` | labels, meta, inactive tabs |
 | `--text-tertiary` | `#616880` | `#8a91a4` | units, hints, axis values |
 | `--text-disabled` | `#7d8497` | `#6f768a` | text of a disabled control (3:1 on bg-sunken) |
-| `--text-on-accent` | `#ffffff` | `#ffffff` | text on a primary button or an accent fill |
+| `--text-on-accent` | `#ffffff` | `#0b0f17` | text on a primary button or an accent fill |
+| `--control-thumb` | `#ffffff` | `#ffffff` | the thumb of a switch, on its gray or blue track |
 
 **Accent**
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
-| `--accent` | `#4744d9` | `#5b5ef0` | the primary button, the selected tab, the active tile edge |
-| `--accent-hover` | `#3a35b5` | `#4744d9` | hover of the primary button |
-| `--accent-soft` | `#eef0ff` | `rgba(124, 128, 251, 0.14)` | selected row, filter chip, callout background |
-| `--accent-text` | `#3a35b5` | `#9ea4ff` | links and accent text on the surfaces |
-| `--accent-ring` | `rgba(71, 68, 217, 0.32)` | `rgba(124, 128, 251, 0.45)` | the halo of the focus shadow |
+| `--accent` | `#2457d6` | `#7aa2ff` | the primary button, the selected tab, the active tile edge |
+| `--accent-hover` | `#1c47b5` | `#9bb9ff` | hover of the primary button |
+| `--accent-soft` | `#eaf0fd` | `#18223a` | selected row, filter chip, callout background |
+| `--accent-text` | `#2457d6` | `#7aa2ff` | links and accent text on the surfaces |
+| `--accent-ring` | `rgba(36, 87, 214, 0.32)` | `rgba(122, 162, 255, 0.45)` | the halo of the focus shadow |
 
 **Status**
 
@@ -300,18 +301,22 @@ Every role, resolved for each theme (`light-dark()` and `var()` unfolded to thei
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
-| `--shell-bg` | `#101218` | `#08090d` | the sidebar, dark in both themes |
-| `--shell-border` | `rgba(255, 255, 255, 0.06)` | `rgba(255, 255, 255, 0.06)` | dividers in the sidebar |
-| `--shell-text` | `#c9cdd8` | `#c9cdd8` | sidebar links |
-| `--shell-text-muted` | `#7d8497` | `#6f768a` | sidebar group names and footer |
-| `--shell-hover` | `rgba(255, 255, 255, 0.06)` | `rgba(255, 255, 255, 0.05)` | hover of a sidebar link |
-| `--shell-active` | `rgba(124, 128, 251, 0.18)` | `rgba(124, 128, 251, 0.2)` | the current page or step in the sidebar |
-| `--shell-active-text` | `#ffffff` | `#ffffff` | text of the current sidebar link |
-| `--shell-on-active` | `#ffffff` | `#ffffff` | the brand and the hovered links of the sidebar |
-| `--shell-accent` | `#9ea4ff` | `#9ea4ff` | marks, focus rings and the current step in the sidebar |
-| `--shell-accent-solid` | `#5b5ef0` | `#5b5ef0` | the filled number of a finished step |
-| `--shell-busy` | `#b6f24a` | `#b6f24a` | something is running: the queue dot and the pulse of a step |
-| `--shell-attention` | `#f0b43b` | `#f0b43b` | a step that needs a look |
+| `--shell-bg` | `#ffffff` | `#14171e` | the sidebar: the surface of the panels, light or dark with the theme |
+| `--shell-border` | `#d9dde6` | `#2a2f3b` | dividers in the sidebar |
+| `--shell-text` | `#4f5668` | `#a8aebd` | sidebar links |
+| `--shell-text-muted` | `#616880` | `#8a91a4` | sidebar group names and footer |
+| `--shell-hover` | `#f4f5f8` | `#1b1f28` | hover of a sidebar link |
+| `--shell-active` | `#eceef3` | `#252a35` | the current page or step in the sidebar: a gray fill |
+| `--shell-active-text` | `#14171e` | `#eceef3` | text of the current sidebar link |
+| `--shell-on-active` | `#14171e` | `#eceef3` | the brand and the hovered links of the sidebar |
+| `--shell-accent` | `#2457d6` | `#7aa2ff` | the brand mark and the focus rings of the sidebar |
+| `--shell-busy` | `#12a150` | `#b6f24a` | something is running: the pulse of a step |
+| `--shell-attention` | `#b26b00` | `#f0b43b` | a step that needs a look |
+| `--nav-overview` | `#2457d6` | `#7aa2ff` | Projects and the overview of a project: the icon in the sidebar and the 2 px mark of the current item |
+| `--nav-data` | `#0a6f7a` | `#4fc8d1` | the Data steps (Images, Curation): icon and mark |
+| `--nav-label` | `#7438c2` | `#c3a2ff` | the Annotations step: icon and mark |
+| `--nav-models` | `#9a4a00` | `#ffb067` | the Model steps (Data split, Training, Models): icon and mark |
+| `--nav-neutral` | `#616880` | `#8a91a4` | Activity and the settings: icon and mark |
 
 **Charts**
 
@@ -327,10 +332,10 @@ Every role, resolved for each theme (`light-dark()` and `var()` unfolded to thei
 | `--series-8` | `#ec4647` | `#eb6263` | chart series 8 (the class colour in charts) |
 | `--chart-grid` | `#e4e7ee` | `#222733` | grid lines of a chart |
 | `--chart-axis` | `#c2c8d4` | `#3a4050` | axis lines of a chart |
-| `--chart-seq-1` | `#dfe2ff` | `#24245a` | sequential scale, lowest step (heat, density) |
-| `--chart-seq-2` | `#9ea4ff` | `#3a3aa0` | sequential scale, second step |
-| `--chart-seq-3` | `#5b5ef0` | `#5b5ef0` | sequential scale, third step |
-| `--chart-seq-4` | `#3a35b5` | `#9ea4ff` | sequential scale, highest step |
+| `--chart-seq-1` | `#d3e0fb` | `#1f2c4d` | sequential scale, lowest step (heat, density) |
+| `--chart-seq-2` | `#9bb9ff` | `#2f4f9e` | sequential scale, second step |
+| `--chart-seq-3` | `#4a78e0` | `#4a78e0` | sequential scale, third step |
+| `--chart-seq-4` | `#1c47b5` | `#9bb9ff` | sequential scale, highest step |
 | `--heat-0` | `#000080` | `#000080` | colour scale of the heat maps, step 1 of 6 (the server paints the maps with it; the legend repeats it) |
 | `--heat-1` | `#0000ff` | `#0000ff` | colour scale of the heat maps, step 2 of 6 (the server paints the maps with it; the legend repeats it) |
 | `--heat-2` | `#00ffff` | `#00ffff` | colour scale of the heat maps, step 3 of 6 (the server paints the maps with it; the legend repeats it) |
@@ -402,8 +407,8 @@ Every role, resolved for each theme (`light-dark()` and `var()` unfolded to thei
 Raw scales the roles are built from; a screen never uses them directly.
 
 - **gray** (cool "graphite" greys, the neutrals of every role): `--gray-0` #ffffff, `--gray-25` #fafbfc, `--gray-50` #f4f5f8, `--gray-100` #eceef3, `--gray-150` #e4e7ee, `--gray-200` #d9dde6, `--gray-300` #c2c8d4, `--gray-400` #949bad, `--gray-500` #6a7185, `--gray-550` #616880, `--gray-600` #4f5668, `--gray-700` #373d4c, `--gray-800` #252a35, `--gray-850` #1b1f28, `--gray-900` #14171e, `--gray-925` #101218, `--gray-950` #0b0c11.
-- **iris** (the one accent, Iris): `--iris-50` #eef0ff, `--iris-100` #dfe2ff, `--iris-200` #c3c8ff, `--iris-300` #9ea4ff, `--iris-400` #7c80fb, `--iris-500` #5b5ef0, `--iris-600` #4744d9, `--iris-700` #3a35b5, `--iris-800` #2d2a87, `--iris-900` #1d1b55.
-- **lime** (signal: "running" in the shell only): `--lime-400` #b6f24a, `--lime-500` #8fd61c.
+- **blue** (the one accent, the brand blue): `--blue-50` #eaf0fd, `--blue-100` #d3e0fb, `--blue-200` #9dc0ff, `--blue-300` #9bb9ff, `--blue-400` #7aa2ff, `--blue-500` #4a78e0, `--blue-600` #2457d6, `--blue-700` #1c47b5, `--blue-900` #18223a, `--blue-ink` #0b0f17.
+- **lime** (signal: "running" in the sidebar of the dark theme only): `--lime-400` #b6f24a, `--lime-500` #8fd61c.
 - **green** (success hues): `--green-500` #12a150, `--green-400` #3ccf7a, `--green-50` #e7f7ee, `--green-950` #0d2a1b.
 - **amber** (warning hues): `--amber-600` #b26b00, `--amber-400` #f0b43b, `--amber-50` #fff5e0, `--amber-950` #2e2208.
 - **red** (danger hues): `--red-600` #d42f3d, `--red-400` #ff6b72, `--red-50` #ffeced, `--red-950` #33121a.

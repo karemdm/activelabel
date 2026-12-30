@@ -259,7 +259,7 @@ def test_every_page_has_the_sidebar_and_the_breadcrumb(client):
     """#860: the sidebar leads to the projects (current on their page) and the top bar has the breadcrumb."""
     home = client.get("/").text
     assert '<aside class="sidebar" id="sidebar">' in home
-    assert re.search(r'<a class="side-link" href="/" aria-current="page">', home)
+    assert re.search(r'<a class="side-link" href="/" aria-current="page" data-nav="overview">', home)
     assert '<nav class="crumbs" id="crumbs"' in home
     new = client.get("/projects/new").text
     assert '<aside class="sidebar" id="sidebar">' in new

@@ -34,11 +34,13 @@ def test_every_style_file_is_linked_between_the_tokens_and_app_css():
 
 
 def test_one_accent_and_the_task_colour_is_the_identity_of_a_project():
-    """#859: one accent (Iris) for actions, selection and focus on every page; the project page keeps
-    ``data-task`` on <html> but it no longer remaps the accent; the top bar has a quiet 1px line."""
+    """#859, #4050: one accent (the brand blue) for actions, selection and focus on every page; the project
+    page keeps ``data-task`` on <html> but it no longer remaps the accent; the top bar has a quiet
+    1px line."""
     assert "document.documentElement.dataset.task = p.task" in JS
     assert "--area" not in CSS and ":root[data-task" not in CSS and "--primary" not in CSS
-    assert re.search(r"^  --accent: light-dark\(var\(--iris-600\), var\(--iris-500\)\);", TOKENS, re.M)
+    assert re.search(r"^  --accent: light-dark\(var\(--blue-600\), var\(--blue-400\)\);", TOKENS, re.M)
+    assert re.search(r"^  --blue-600: #2457d6;", TOKENS, re.M) and "--iris-" not in TOKENS
     assert "'data-group': group" in JS
     assert re.search(r"\.topbar \{[^}]*border-bottom: 1px solid var\(--border-subtle\)", CSS)
     # #3767: opaque, so a button scrolling under it is not a purple smudge behind the title
@@ -140,16 +142,19 @@ def test_a_step_is_the_page_and_not_a_card():
 
 
 def test_step_markers_carry_the_state_in_the_shape():
-    """Each step keeps its own icon (#2241): done fills its ring, to do is an outlined ring, attention an
-    amber ring with a dot, busy a pulsing dot; the current step is the highlighted row of the sidebar."""
-    assert re.search(r"^\.step-num \{[^}]*background: transparent", CSS, re.M)
-    assert re.search(r"^\.step\.is-done \.step-num \{[^}]*background: var\(--shell-accent-solid\)", CSS, re.M)
-    assert re.search(r"^\.step\.current \{[^}]*background: var\(--shell-active\)", CSS, re.M)
+    """Each step keeps its own line icon (#2241, #4050): no ring nor fill, in the colour of its group;
+    attention is an amber dot on it, busy a pulsing dot; the current step is the gray row with a 2 px mark in
+    that colour."""
+    assert re.search(r"^\.step-num \{[^}]*background: transparent; color: var\(--nav\)", CSS, re.M)
+    assert not re.search(r"^\.step-num \{[^}]*border", CSS, re.M) and "is-done .step-num" not in CSS
+    current = r"^\.step\.current \{[^}]*background: var\(--shell-active\); border-left-color: var\(--nav\)"
+    assert re.search(current, CSS, re.M)
+    assert re.search(r'^\.step-group\[data-group="labels"\] \{ --nav: var\(--nav-label\); \}', CSS, re.M)
     assert re.search(r"^\.step-pulse \{[^}]*animation: step-pulse", CSS, re.M)
     assert re.search(
         r"^\.step\.is-attention \.step-num::after \{[^}]*background: var\(--shell-attention\)", CSS, re.M
     )
-    assert "el('span', { class: 'step-num', 'aria-hidden': 'true' }, icon(STEP_ICONS[step], 12))" in JS
+    assert "el('span', { class: 'step-num', 'aria-hidden': 'true' }, icon(STEP_ICONS[step], 16))" in JS
     assert "state === 'attention' ? '!'" not in JS  # no number nor "!" inside a step icon
     assert "t(`step.state_${state}`)" in JS  # the state as hidden text for screen readers
 
