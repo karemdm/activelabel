@@ -247,6 +247,7 @@ Every role, resolved for each theme (`light-dark()` and `var()` unfolded to thei
 | `--bg-surface` | `#ffffff` | `#14171e` | card, table, dialog, input |
 | `--bg-surface-2` | `#fafbfc` | `#1b1f28` | table head, inset area, hover of a secondary button |
 | `--bg-sunken` | `#eceef3` | `#0f1117` | bar track, well, disabled control |
+| `--bg-pressed` | `#eceef3` | `#252a35` | the chosen segment of a segmented control, a neutral badge, the count of a chip |
 | `--bg-hover` | `rgba(20, 23, 30, 0.045)` | `rgba(255, 255, 255, 0.05)` | hover of a row or a quiet control |
 | `--bg-overlay` | `rgba(11, 12, 17, 0.48)` | `rgba(0, 0, 0, 0.6)` | the scrim behind a dialog or the drawer |
 | `--bg-media` | `#e9ebf0` | `#1a1d25` | neutral behind images (thumbnails, viewer) |
@@ -306,7 +307,7 @@ Every role, resolved for each theme (`light-dark()` and `var()` unfolded to thei
 | `--shell-text` | `#4f5668` | `#a8aebd` | sidebar links |
 | `--shell-text-muted` | `#616880` | `#8a91a4` | sidebar group names and footer |
 | `--shell-hover` | `#f4f5f8` | `#1b1f28` | hover of a sidebar link |
-| `--shell-active` | `#eceef3` | `#252a35` | the current page or step in the sidebar: a gray fill |
+| `--shell-active` | `#eceef3` | `#252a35` | the current page or step in the sidebar: a gray fill (`--bg-pressed`) |
 | `--shell-active-text` | `#14171e` | `#eceef3` | text of the current sidebar link |
 | `--shell-on-active` | `#14171e` | `#eceef3` | the brand and the hovered links of the sidebar |
 | `--shell-accent` | `#2457d6` | `#7aa2ff` | the brand mark and the focus rings of the sidebar |
@@ -450,7 +451,8 @@ Space has a base of 4.
 | `--space-6` | `24px` | between sections |
 | `--space-8` | `32px` | between page blocks |
 | `--space-10` | `40px` | larger gaps |
-| `--radius-xs` | `4px` | badge, checkbox |
+| `--radius-2xs` | `3px` | badge (a status or a type), the count of a chip |
+| `--radius-xs` | `4px` | filter chip, checkbox |
 | `--radius-sm` | `6px` | button, input |
 | `--radius-md` | `8px` | menu, thumbnail, tile |
 | `--radius-lg` | `12px` | card, panel |
@@ -494,10 +496,11 @@ Rules every screen follows (classes of `app.css`):
 - **Folded panels**: every `details` shows the same caret before its summary, turning when open.
 - **Cards** (`.card`): `--bg-surface`, `--border-default`, `--radius-lg`; a head with the title and its actions on the right. **Stat tiles** (`.stat-tile`) carry a mono number over a short label; the curation tiles (`.cur-tile`) add an icon on a status tint and a bar of their share, and act as filters (`aria-pressed`).
 - **Tabs**: the step tabs (`.step-tab`) underline the chosen one in the accent and carry a mono count; they scroll sideways when they do not fit, fading out at the side that has more tabs (a bar that fits has no fade). The small view switch (`.tabs`/`.tab`) is a segmented pair.
-- **Chips** (`.chip-btn`): filters with a count; the chosen one is solid, a chip with no image is disabled; one radio group, so one Tab stop and the arrow keys move between them. Removable chips (`.chip`) sit on the accent tint with a ×.
-- **Badges** (`.badge`): 20 px, `--radius-xs`, a dot or icon with the label. A status is never the colour alone: it always has an icon or a word. The annotation-type badge (`.task-badge`) shows the type icon in its `--type-*` colour and the name in the text colour.
+- **Chips** (`.chip-btn`, `.act-chip`): filters of 28 px with a 4 px radius, a 3:1 border and a count in a small gray box; the chosen one is the accent tint with a check mark, a chip with no image is disabled; one radio group, so one Tab stop and the arrow keys move between them. Removable chips (`.chip`) sit on the accent tint with a ×.
+- **Badges** (`.badge`): 20 px, `--radius-2xs`, a soft fill and no border, a dot or icon with the label. A status is never the colour alone: it always has an icon or a word. The annotation-type badge (`.task-badge`) shows the type icon in its `--type-*` colour and the name in the text colour.
 - **Callouts and empty states**: `.callout` on the accent tint with an icon, one sentence and at most one primary; an empty list says what is missing and offers the next step.
-- **Toasts** (`.toast`): success, info or error, with an icon; an action in a toast is a small button.
+- **Toasts** (`.toast`): 360 px at the bottom right, success, info, warning or error, with an icon and a 3 px bar in the colour of the kind; 5 s on screen, paused while hovered or focused; an action in a toast (Undo) is a small button.
+- **Segmented controls** (`.seg`, `.pl-view`, `.lang-switch`): the options in one 3:1 border; the chosen one is `--bg-pressed`, heavier and has a check mark (the language of the top bar has none).
 - **Tables**: a sticky head with `aria-sort`, numbers right-aligned in mono, the chosen row on the accent tint.
 - **Thumbnails** (`.thumb`): the image on `--bg-media`, the name cut at its start so the end stays, a checkbox, and issue tags (`.tag`) that say the issue in words.
 - **Colour follows the entity**: a class keeps its colour (`--cls-*`, `--series-*`) on every screen, whatever its rank; an annotation type keeps its `--type-*`; the accent stays for the interface.

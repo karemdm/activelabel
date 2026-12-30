@@ -113,7 +113,8 @@
   --space-5: 20px; --space-6: 24px; --space-8: 32px; --space-10: 40px;
 
   /* ---------- radius ---------- */
-  --radius-xs: 4px;   /* badge, checkbox */
+  --radius-2xs: 3px;  /* badge (a status or a type) */
+  --radius-xs: 4px;   /* filter chip, checkbox */
   --radius-sm: 6px;   /* button, input */
   --radius-md: 8px;   /* menu, thumbnail */
   --radius-lg: 12px;  /* card, panel */
@@ -187,7 +188,8 @@
   --shell-text: var(--text-secondary);
   --shell-text-muted: var(--text-tertiary);
   --shell-hover: light-dark(var(--gray-50), var(--gray-850));
-  --shell-active: light-dark(var(--gray-100), var(--gray-800));   /* the current item: a gray fill, never the accent */
+  --bg-pressed: light-dark(var(--gray-100), var(--gray-800));   /* the chosen segment of a segmented control, a neutral badge */
+  --shell-active: var(--bg-pressed);   /* the current item: a gray fill, never the accent */
   --shell-active-text: var(--text-primary);
   --shell-on-active: var(--text-primary);   /* the brand and hovered links */
   --shell-accent: var(--accent);   /* the brand mark and the focus rings of the sidebar */

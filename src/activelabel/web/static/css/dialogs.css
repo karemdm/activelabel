@@ -93,19 +93,23 @@ dialog::backdrop { background: var(--bg-overlay); }
 .conn-banner .conn-text { flex: 1; }
 .conn-banner .btn { flex: none; }
 /* one stack at the bottom right, above the activity strip (--jobs-h, set while it shows), never over it (#868) */
-.toasts { position: fixed; bottom: calc(1rem + var(--jobs-h, 0px)); right: 1rem; z-index: 200; display: flex; flex-direction: column; gap: var(--space-2); width: min(380px, calc(100vw - 2rem)); }
+.toasts { position: fixed; bottom: calc(1rem + var(--jobs-h, 0px)); right: 1rem; z-index: 200; display: flex; flex-direction: column; gap: var(--space-2); width: min(360px, calc(100vw - 2rem)); }
 /* a workspace keeps them above the bar under its image, over the side panel when there is one (see anchorToasts, #3164) */
 .toasts.toasts-anchored { bottom: var(--toast-bottom, 1rem); left: var(--toast-left, 1rem); right: auto; }
-.toasts.toasts-anchored.toasts-beside { left: auto; right: var(--toast-right, 1rem); width: var(--toast-width, min(380px, calc(100vw - 2rem))); }
-.toast { display: flex; gap: 0.6rem; align-items: flex-start; padding: 0.7rem 0.8rem; border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text-primary); border: 1px solid var(--border-default); border-left-width: 6px; box-shadow: var(--shadow-lg); }
-.toast-text { flex: 1; overflow-wrap: anywhere; }
+.toasts.toasts-anchored.toasts-beside { left: auto; right: var(--toast-right, 1rem); width: var(--toast-width, min(360px, calc(100vw - 2rem))); }
+/* a toast (#4069): 360 px, 13 px text, a 3 px bar in the colour of its kind at the left */
+.toast { display: flex; gap: var(--space-2); align-items: flex-start; padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--bg-surface); color: var(--text-primary); border: 1px solid var(--border-default); border-left: 3px solid var(--text-secondary); box-shadow: var(--shadow-md); font-size: var(--text-sm); line-height: 20px; }
+.toast-text { flex: 1; min-width: 0; padding-top: 4px; overflow-wrap: anywhere; }
+.toast > .icon { flex: none; padding-top: 5px; }
 .toast-lines { display: grid; gap: var(--space-2); }
 .toast-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .toast-error { border-left-color: var(--danger-text); }
 .toast-error .icon-error { color: var(--danger-text); }
 .toast-success { border-left-color: var(--success-text); }
 .toast-success .icon-check { color: var(--success-text); }
-.toast-info { border-left-color: var(--text-secondary); }
+.toast-info { border-left-color: var(--text-secondary); }   /* information is neutral: the accent is for actions and place */
+.toast-warning { border-left-color: var(--warning); }
+.toast-warning .icon-info { color: var(--warning-text); }
 .toast .icon-btn { width: 28px; height: 28px; border: 0; background: transparent; }
 /* inside a dialog the messages sit in a strip under the body, in the flow, so they never cover the dialog's
    buttons (#790): the dialog is a column, the body shrinks to make room and keeps its sticky head and foot */
