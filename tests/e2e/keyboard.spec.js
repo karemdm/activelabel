@@ -181,7 +181,7 @@ test.describe('keyboard', () => {
     const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
     await expect(page.locator('.gallery-grid .thumb-btn').first()).toBeVisible();
     expect(await fits()).toBe(true);
-    await page.locator('.gallery-grid .thumb-btn').first().click();
+    await page.locator('.gallery-grid .thumb-btn').first().dblclick();   // a click selects, a double click opens (#4118)
     const box = page.locator('dialog.lightbox[open]');
     await expect(box).toBeVisible();
     expect(await fits()).toBe(true);

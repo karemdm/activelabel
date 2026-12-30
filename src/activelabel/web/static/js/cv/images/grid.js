@@ -347,8 +347,9 @@ function infoLine(img, project) {
 
 /**
  * Paged grid of thumbnails. `query()` returns {status, issue, sort, uniqueBelow, group}. With `selectable`, every card
- * has a checkbox and `selected` (a Set of ids) is kept up to date; Shift+click marks every card from the one marked
- * last, and space marks the card in focus (#863). The arrow keys move between the cards. In a regression project `targets()` names its targets and
+ * has a checkbox and `selected` (a Set of ids) is kept up to date; a click on the image selects it, Ctrl+click adds it,
+ * Shift+click marks every card from the one marked last, space marks the card in focus (#863, #4118), and a double
+ * click or Enter opens it (without `selectable`, a click opens it). The arrow keys move between the cards. In a regression project `targets()` names its targets and
  * every card shows an editable value for each (#619); `onValue()` is called after one is saved; `onLoad(total,
  * facets)` after a page is drawn, with the number of images of the filter and its facets when the query asks (#863);
  * `decorate(card, image)` after each card is in the grid (the gallery draws the labels over it). Given the classes of
@@ -376,7 +377,7 @@ export function imageGrid({ projectId, query, selectable = false, onSelect, onOp
   /** @type {ImageGrid} */
   const grid = /** @type {*} */ ({ projectId, query, selectable, onSelect, onOpen, targets, onValue, onLoad, decorate, classes, colors, single, quiet, cardInfo });
   buildGrid(grid);
-  return { node: grid.node, reload: (page = 0) => load(grid, true, page), facets: () => readFacets(grid), page: () => grid.page, selected: grid.selected, allIds: () => allIds(grid), setSelected: (ids) => setSelected(grid, ids), items: () => grid.items, open: (index) => grid.onOpen && grid.onOpen(grid.items, index, openingAt(grid)) };
+  return { node: grid.node, reload: (page = 0) => load(grid, true, page), facets: () => readFacets(grid), page: () => grid.page, selected: grid.selected, allIds: () => allIds(grid), setSelected: (ids) => setSelected(grid, ids), items: () => grid.items, open: (index) => openCard(grid, index) };
 }
 
 /** the list, its line of facts and its pager, the page size remembered, and the keys of the cards
@@ -387,7 +388,7 @@ function buildGrid(grid) {
   grid.total = 0;
   grid.facets = null; // images per value of each side filter, when the query asks (#863)
   grid.token = 0; // only the latest request may draw: a filter change while one is in flight wins
-  grid.list = el('ul', { class: 'thumb-grid' });
+  grid.list = el('ul', { class: `thumb-grid${grid.selectable ? ' can-select' : ''}` });
   grid.info = el('p', { class: 'muted grid-info', 'aria-live': 'polite' });
   grid.pager = el('div', { class: 'grid-pager' });
   grid.node = el('div', { class: 'grid-wrap' }, grid.info, grid.list, grid.pager);
@@ -399,8 +400,8 @@ function buildGrid(grid) {
   grid.page = 0;
   grid.anchor = null; // the card marked last on this page: Shift+click marks from there (#863)
   grid.shiftNext = false; // the click that changes a checkbox was made with Shift
-  /* the arrow keys move between the cards; space marks the card in focus, Enter opens it; Ctrl+A marks every image of
-     the filter, Esc clears the selection (#3569) */
+  /* the arrow keys move between the cards; space marks the card in focus, Enter opens it (#4118: a click selects); Ctrl+A
+     marks every image of the filter, Esc clears the selection (#3569) */
   grid.list.addEventListener('keydown', (e) => {
     if (grid.selectable && (e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'a' && !typing(e.target)) {
       e.preventDefault();
@@ -417,6 +418,11 @@ function buildGrid(grid) {
     if (!button) return;
     const cards = [...grid.list.children];
     const index = cards.indexOf(button.closest('.thumb'));
+    if (e.key === 'Enter') {
+      e.preventDefault();   // the button would turn Enter into a click, which selects
+      openCard(grid, index);
+      return;
+    }
     if (e.key === ' ' && grid.selectable) {
       e.preventDefault();
       pick(grid, index, !grid.selected.has(/** @type {HTMLElement} */ (cards[index]).dataset.id), e.shiftKey);
@@ -474,6 +480,42 @@ function pick(grid, index, on, range) {
   }
   grid.anchor = index;
   grid.list.classList.toggle('selecting', grid.selected.size > 0);
+  fire(grid);
+}
+/**
+ * Opens the image of a card in the lightbox.
+ * @param {ImageGrid} grid
+ * @param {number} index The card.
+ * @returns {*} What `onOpen` returns, or undefined without one.
+ */
+function openCard(grid, index) {
+  return grid.onOpen && grid.onOpen(grid.items, index, openingAt(grid));
+}
+/**
+ * A click on the image of a card, as in the Continuous Learning (#4118). In a grid that selects, a click selects that
+ * image alone (a second click on it clears it), Ctrl or Command+click adds or removes it, Shift+click selects from the
+ * card clicked last (Ctrl+Shift keeps the others); a double click or Enter opens it. A grid that does not select opens it.
+ * @param {ImageGrid} grid
+ * @param {number} index The card.
+ * @param {MouseEvent} e The click.
+ */
+function clickCard(grid, index, e) {
+  if (!grid.selectable) { openCard(grid, index); return; }
+  if (e.detail > 1) return;   // the second click of a double click only opens the image
+  const ids = /** @type {HTMLElement[]} */ ([...grid.list.children]).map((li) => li.dataset.id || '');
+  const id = ids[index];
+  const add = e.ctrlKey || e.metaKey;
+  if (e.shiftKey) {
+    const from = grid.anchor ?? index;
+    if (!add) grid.selected.clear();
+    ids.slice(Math.min(from, index), Math.max(from, index) + 1).forEach((one) => grid.selected.add(one));
+  } else {
+    const on = add ? !grid.selected.has(id) : !(grid.selected.size === 1 && grid.selected.has(id));
+    if (!add) grid.selected.clear();
+    if (on) grid.selected.add(id); else grid.selected.delete(id);
+    grid.anchor = index;
+  }
+  paintMarks(grid);
   fire(grid);
 }
 /**
@@ -541,7 +583,7 @@ function card(grid, img, index) {
     : null;
   const info = cardState(grid, img);
   const li = el('li', { class: `thumb tip-row${grid.selected.has(img.id) ? ' is-selected' : ''}`, 'data-id': img.id },
-    el('button', { type: 'button', class: 'thumb-btn', title: img.name, onclick: () => grid.onOpen && grid.onOpen(grid.items, index, openingAt(grid)) },
+    el('button', { type: 'button', class: 'thumb-btn', title: img.name, onclick: (e) => clickCard(grid, index, e), ondblclick: () => grid.selectable && openCard(grid, index) },
       el('img', { src: `/api/projects/${grid.projectId}/images/${img.id}/thumb`, alt: '', loading: 'lazy', width: '160', height: '160' }),
       grid.classes ? findingIcon(img.issues) : null,
       info && info.badge),   // the state sits on the image, the same on every page that lists images (#2268, #2636)
@@ -722,6 +764,14 @@ function setSelected(grid, ids) {
   grid.selected.clear();
   ids.forEach((id) => grid.selected.add(id));
   grid.anchor = null;
+  paintMarks(grid);
+  fire(grid);
+}
+/**
+ * Shows on the cards of the page which images are marked.
+ * @param {ImageGrid} grid
+ */
+function paintMarks(grid) {
   grid.list.classList.toggle('selecting', grid.selected.size > 0);
   /** @type {NodeListOf<HTMLElement>} */ (grid.list.querySelectorAll('.thumb')).forEach((li) => {
     const on = grid.selected.has(li.dataset.id);
@@ -729,5 +779,4 @@ function setSelected(grid, ids) {
     const cb = /** @type {HTMLInputElement|null} */ (li.querySelector('input[type=checkbox]'));
     if (cb) cb.checked = on;
   });
-  fire(grid);
 }

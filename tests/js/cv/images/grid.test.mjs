@@ -125,6 +125,56 @@ test('#863: Shift+click marks the cards from the one marked last; space marks th
   });
 });
 
+test('#4118: a click on the image selects it, Ctrl adds, Shift takes the range, a double click and Enter open it', async () => {
+  let seen = [];
+  const opened = [];
+  await withImages(6, async () => {
+    const grid = imageGrid({ projectId: 1, query: () => ({}), selectable: true, onSelect: (s) => { seen = [...s]; }, onOpen: (items, i) => opened.push(i) });
+    document.body.append(grid.node);
+    await grid.reload();
+    const buttons = [...grid.node.querySelectorAll('.thumb-btn')];
+    const click = (i, keys = {}) => buttons[i].dispatchEvent(new window.MouseEvent('click', { detail: 1, bubbles: true, cancelable: true, ...keys }));
+    click(1);
+    assert.deepEqual(seen, ['i1']);
+    assert.ok(grid.node.querySelectorAll('.thumb')[1].classList.contains('is-selected'));
+    assert.ok(grid.node.querySelectorAll('.thumb-check input')[1].checked);
+    click(3);
+    assert.deepEqual(seen, ['i3'], 'a plain click selects that image alone');
+    click(3);
+    assert.deepEqual(seen, [], 'a second click clears it');
+    click(1);
+    click(4, { shiftKey: true });
+    assert.deepEqual(seen.sort(), ['i1', 'i2', 'i3', 'i4']);
+    click(0, { ctrlKey: true });
+    click(2, { metaKey: true });
+    assert.deepEqual(seen.sort(), ['i0', 'i1', 'i3', 'i4']);
+    click(5, { shiftKey: true });
+    assert.deepEqual(seen.sort(), ['i2', 'i3', 'i4', 'i5'], 'Shift goes from the card clicked last and replaces the rest');
+    click(0, { shiftKey: true, ctrlKey: true });
+    assert.deepEqual(seen.sort(), ['i0', 'i1', 'i2', 'i3', 'i4', 'i5'], 'Ctrl+Shift keeps the others');
+    assert.deepEqual(opened, [], 'no click opened the lightbox');
+    buttons[2].dispatchEvent(new window.MouseEvent('click', { detail: 2, bubbles: true }));
+    buttons[2].dispatchEvent(new window.MouseEvent('dblclick', { bubbles: true }));
+    assert.deepEqual(opened, [2], 'the second click of a double click only opens');
+    buttons[4].dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    assert.deepEqual(opened, [2, 4]);
+    assert.ok(grid.node.querySelector('.thumb-grid').classList.contains('can-select'));
+    grid.node.remove();
+  });
+});
+
+test('#4118: a grid that does not select opens the image with one click', async () => {
+  const opened = [];
+  await withImages(2, async () => {
+    const grid = imageGrid({ projectId: 1, query: () => ({}), onOpen: (items, i) => opened.push(i) });
+    await grid.reload();
+    grid.node.querySelectorAll('.thumb-btn')[1].click();
+    grid.node.querySelectorAll('.thumb-btn')[0].dispatchEvent(new window.MouseEvent('dblclick', { bubbles: true }));
+    assert.deepEqual(opened, [1]);
+    assert.equal(grid.node.querySelector('.thumb-grid').classList.contains('can-select'), false);
+  });
+});
+
 test('#3569: Ctrl+A marks every image of the filter, on every page, and Esc clears the selection', async () => {
   let seen = [];
   await withImages(70, async () => {
