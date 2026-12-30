@@ -8,6 +8,7 @@ import pytest
 from api_client import make_client
 from fastapi.testclient import TestClient
 
+from activelabel.core.errors import NotFoundError
 from activelabel.preannotate.run import PreannotationStore
 from activelabel.training.environment import weights_cache
 from activelabel.training.environment.setup import TrainingEnvironment
@@ -67,6 +68,33 @@ def test_cancelling_a_missing_run_is_a_404(env: tuple[TestClient, int]) -> None:
     client, pid = env
     response = client.post(f"/api/projects/{pid}/preannotations/5/cancel")
     assert (response.status_code, response.json()["code"]) == (404, "preannotation_not_found")
+
+
+def test_cancelling_a_finished_run_is_a_409_like_a_training_run(env: tuple[TestClient, int]) -> None:
+    """#3861: a run that is done has nothing to cancel; the answer says so instead of a silent 200."""
+    client, pid = env
+    runs = PreannotationStore(client.app.state.activelabel.store.dir(pid))
+    run = runs.create(model=1, task=1, scope="unlabeled")
+    runs.update(run["number"], status="done")
+    response = client.post(f"/api/projects/{pid}/preannotations/{run['number']}/cancel")
+    assert (response.status_code, response.json()["code"]) == (409, "preannotation_not_active")
+    assert runs.get(run["number"])["status"] == "done"
+
+
+def test_continuing_checks_the_status_first_then_the_model_and_the_task(env: tuple[TestClient, int]) -> None:
+    """#3861: a done run is not resumable even with another run on its images; a gone model is a 404."""
+    client, pid = env
+    runs = PreannotationStore(client.app.state.activelabel.store.dir(pid))
+    done = runs.create(model=42, task=99, scope="unlabeled")
+    runs.update(done["number"], status="done")
+    runs.create(model=42, task=99, scope="unlabeled")  # queued on the same images
+    refused = client.post(f"/api/projects/{pid}/preannotations/{done['number']}/resume")
+    assert (refused.status_code, refused.json()["code"]) == (409, "preannotation_not_resumable")
+    paused = runs.create(model=42, task=99, scope="unlabeled")
+    runs.update(paused["number"], status="cancelled", paused=True)
+    no_model = client.post(f"/api/projects/{pid}/preannotations/{paused['number']}/resume")
+    assert (no_model.status_code, no_model.json()["code"]) == (404, "model_not_found")
+    assert runs.get(paused["number"])["status"] == "cancelled"
 
 
 def test_starting_with_a_model_that_does_not_exist_is_refused(env: tuple[TestClient, int]) -> None:
@@ -458,9 +486,9 @@ def test_check_counts_only_the_images_a_run_would_really_look_at(
     assert client.post(url, json={"task": 1, "model": 1}).json() == {"already_done": False, "left": 1}
 
 
-def test_a_stopped_run_is_not_continued_while_another_takes_its_images(env: tuple[TestClient, int]) -> None:
+def test_a_stopped_run_is_not_continued_while_another_takes_its_images(ready: tuple[TestClient, int]) -> None:
     """#3560: Continue is refused, as a new run would be, while a run goes on the same task and scope."""
-    client, pid = env
+    client, pid = ready
     runs = PreannotationStore(client.app.state.activelabel.store.dir(pid))
     stopped = runs.create(model=1, task=1, scope="unlabeled", total=4)["number"]
     runs.update(stopped, status="cancelled", counts={"images": 1})
@@ -469,3 +497,22 @@ def test_a_stopped_run_is_not_continued_while_another_takes_its_images(env: tupl
     assert answer.status_code == 409 and answer.json()["code"] == "preannotation_running"
     assert runs.get(stopped)["status"] == "cancelled"
     assert client.post(f"/api/projects/{pid}/preannotations/9/resume").status_code == 404
+
+
+def _gone(project_dir, task, scope, job=None, images=None):
+    raise NotFoundError("task_not_found", "This task does not exist.", task=task)
+
+
+def test_continuing_a_run_whose_task_was_deleted_is_a_404(
+    ready: tuple[TestClient, int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#3861: the task is checked on Continue, as on Start, instead of failing later in the worker."""
+    client, pid = ready
+    runs = PreannotationStore(client.app.state.activelabel.store.dir(pid))
+    stopped = runs.create(model=1, task=99, scope="unlabeled")["number"]
+    runs.update(stopped, status="cancelled", paused=True)
+
+    monkeypatch.setattr(preannotate_api.preannotate, "targets", _gone)
+    answer = client.post(f"/api/projects/{pid}/preannotations/{stopped}/resume")
+    assert (answer.status_code, answer.json()["code"]) == (404, "task_not_found")
+    assert runs.get(stopped)["status"] == "cancelled"

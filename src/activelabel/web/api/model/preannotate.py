@@ -525,9 +525,17 @@ def cancel(project_id: int, number: int, state: AppState = STATE) -> dict[str, A
 
     Returns:
         The pre-annotation run.
+
+    Raises:
+        ApiError: 404 ``preannotation_not_found`` for an unknown run; 409 ``preannotation_not_active`` for
+            a run that is neither queued nor running (as for a training run).
     """
     state.project(project_id)
     store = preannotate.PreannotationStore(state.store.dir(project_id))
+    if store.get(number)["status"] not in UNFINISHED:
+        raise ApiError(
+            409, "preannotation_not_active", "Only a queued or running pre-annotation can be canceled."
+        )
     state.runner.cancel_preannotation(project_id, number)
     return _listed(store.get(number))
 
@@ -563,13 +571,18 @@ def resume_run(project_id: int, number: int, state: AppState = STATE) -> dict[st
         The run, queued again (the suggestions it already wrote stay, and its counts go on adding up).
 
     Raises:
-        ApiError: 409 ``preannotation_running`` when another run is already going on these images.
+        ApiError: 409 ``preannotation_not_resumable`` for a run that is not canceled or failed; 404
+            ``model_not_found`` or ``task_not_found`` when the model or the task is gone (as a new run
+            would say); 409 ``preannotation_running`` when another run is already going on these images.
     """
     state.project(project_id)
     project_dir = state.store.dir(project_id)
     with state.starting(project_id):  # the check and the queueing are one step: a second click is refused
         runs = preannotate.PreannotationStore(project_dir)
         run = runs.get(number)
+        resume.ensure_resumable(run)
+        _usable_model(state, project_id, int(run["model"]))
+        preannotate.targets(project_dir, run["task"], str(run["scope"]), run.get("job"), run.get("images"))
         same = StartBody(
             model=int(run["model"]),
             task=run["task"],
