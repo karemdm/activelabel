@@ -12,7 +12,7 @@
  * queue every time. The side panel has the tabs Classes, Shapes (the shapes of the image, for the types with shapes)
  * and Info, with a divider to make it wider; F enters full screen and 0 fits the image (#1661). Nothing is sent to CVAT here; the top bar only says how
  * many images changed here are not sent yet. main.js starts it on the page templates/annotate.html. */
-import { MEDIUM_QUERY } from '../shell/breakpoints.js';
+import { MEDIUM_QUERY, SMALL_QUERY } from '../shell/breakpoints.js';
 import { api } from '../shell/api.js';
 import { setPageTitle } from '../shell/language.js';
 import { openModal } from '../shell/dialogs.js';
@@ -26,7 +26,7 @@ import { anchorToasts, toast, toastError } from '../shell/toast.js';
 import { createClassPicker, readRecent, rememberClass } from '../cv/annotator/class_picker.js';
 import { addClass, watchNoClass } from '../cv/annotator/class_create.js';
 import { createLabelCanvas } from '../cv/annotator/label_canvas.js';
-import { endBindings, followWidth, historyBindings, queueOpenAtStart, setQueueOpen, stepBindings, viewBindings, zoomBindings } from '../cv/annotator/annotator_layout.js';
+import { endBindings, followPhone, followWidth, historyBindings, queueOpenAtStart, setQueueOpen, stepBindings, viewBindings, zoomBindings } from '../cv/annotator/annotator_layout.js';
 import { mountFullscreen } from '../cv/annotator/fullscreen.js';
 import { createShapeList, shapeRows } from '../cv/annotator/shape_list.js';
 import { createShapeVisibility } from '../cv/annotator/shape_visibility.js';
@@ -177,7 +177,9 @@ function build(root, project, queue, scope, back) {
   a.splitter = createSplitter({ layout: body });
   fill(body, a.queue.element, stage, a.splitter.element, a.panel.element);
   root.removeAttribute('aria-busy');
-  fill(root, a.top.element, a.notice, body, bottomBar((where) => goBy(a, where)));
+  const bottom = bottomBar((where) => goBy(a, where));
+  fill(root, a.top.element, a.notice, body, bottom);
+  followPhone(a.complete?.element, /** @type {HTMLElement} */ (stage.querySelector('.annot-toolbar')), bottom, window.matchMedia?.(SMALL_QUERY));   // on a phone the main action sits in the bottom bar (#4001)
   a.toggleFull = mountFullscreen({ root, button: a.float.full });
   anchorToasts(/** @type {HTMLElement} */ (stage.querySelector('.annot-toolbar')), a.panel.element);   // the messages never cover Mark as complete or Accept (#3164)
   a.float.setUndo(false, false);
