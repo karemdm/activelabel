@@ -4,10 +4,10 @@ Usage: ``python embed.py spec.json``. The spec has ``items`` (``[{"id", "path"}]
 ``BACKBONES``, ``HF_BACKBONES`` or ``image_text.CHECKPOINTS``), ``device`` (``auto``, ``cpu``, ``cuda:N``
 or ``mps``), ``output`` (folder that receives ``vectors.npy``, one float32 row per embedded image, and
 ``ids.json``, the image id of each row) and optionally ``batch_size`` and ``parts``: a folder that gets the
-rows already made at least every ``PART_SECONDS`` (``part-*.npz`` with ``ids`` and ``vectors``), so a run cut
-short keeps them and the next one embeds only the images left (#3437). torchvision downloads the ImageNet
-weights into ``TORCH_HOME`` and ``transformers`` the Hub weights into ``HF_HOME``: the app points both to its
-weights cache, so a model is downloaded only once.
+rows of each batch as soon as it is made (``part-*.npz`` with ``ids`` and ``vectors``), so a run cut short,
+a cancel included, keeps them and the next one embeds only the images left (#3437, #3968). torchvision
+downloads the ImageNet weights into ``TORCH_HOME`` and ``transformers`` the Hub weights into ``HF_HOME``: the
+app points both to its weights cache, so a model is downloaded only once.
 
 The backbone is a small ImageNet network without its classifier, or DINOv2 (Hugging Face, #627): the image is
 resized to ``SIZE`` x ``SIZE`` (stretched, as only the content matters here), normalized with the ImageNet
@@ -26,7 +26,6 @@ from __future__ import annotations
 import json
 import os
 import sys
-import time
 import traceback
 import uuid
 from pathlib import Path
@@ -73,7 +72,6 @@ HF_BACKBONES = {
 DEFAULT_BACKBONE = "mobilenet_v3_small"
 SIZE = 224
 BATCH_SIZE = 32
-PART_SECONDS = 15.0  # longest time the rows made wait before they are kept in ``parts`` (#3437)
 MEAN = (0.485, 0.456, 0.406)
 STD = (0.229, 0.224, 0.225)
 
@@ -238,7 +236,6 @@ def embed(spec: dict[str, Any]) -> dict[str, Any]:
     batch_ids: list[str] = []
     unreadable = 0
     parts = Path(spec["parts"]) if spec.get("parts") else None
-    kept, saved_at = (0, 0), time.monotonic()  # (ids, batches) already in a part file, and its time
     with torch.no_grad():
         for step, item in enumerate(items, start=1):
             tensor = prepared(prepare, item)
@@ -251,10 +248,9 @@ def embed(spec: dict[str, Any]) -> dict[str, Any]:
                 features = model(torch.stack(batch).to(device))
                 rows.append(features.flatten(1).cpu().numpy().astype(np.float32))
                 ids.extend(batch_ids)
+                if parts is not None:  # a cancel kills the worker: each batch is kept at once (#3968)
+                    save_part(parts, batch_ids, rows[-1:])
                 batch, batch_ids = [], []
-                if parts is not None and time.monotonic() - saved_at >= PART_SECONDS:
-                    save_part(parts, ids[kept[0] :], rows[kept[1] :])
-                    kept, saved_at = (len(ids), len(rows)), time.monotonic()
                 emit("progress", step=step, steps=len(items))  # once per batch, not per image (#1743)
             elif step == len(items):
                 emit("progress", step=step, steps=len(items))

@@ -362,9 +362,9 @@ def _embed(
 ) -> tuple[list[str], np.ndarray, list[str]]:
     """The embeddings of the images: those an earlier run of the model kept, and the worker's for the rest.
 
-    The worker keeps what it makes in the parts of the model as it goes (:mod:`.parts`), so a run cut short
-    (a cancel, a failure, a stop of the app) loses at most a few seconds of work; the next run embeds only
-    the images left. With none left the worker does not run.
+    The worker keeps each batch it makes in the parts of the model at once (:mod:`.parts`), so a run cut
+    short (a cancel, a failure, a stop of the app) loses at most the batch it was making; the next run
+    embeds only the images left. With none left the worker does not run.
 
     Args:
         runner: The training runner (worker processes).
@@ -385,6 +385,7 @@ def _embed(
     """
     store = similarity.SimilarityStore(project_dir)
     parts.keep_only(project_dir, model)  # the parts of another model are never read again
+    parts.compact(project_dir, model)  # one part per batch of each earlier run becomes one
     rows = parts.kept(project_dir, model, {i["id"] for i in items})
     left = [i for i in items if i["id"] not in rows]
     workspace = weights_cache.workspace_of(tmp)

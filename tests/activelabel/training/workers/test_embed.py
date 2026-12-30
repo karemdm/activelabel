@@ -53,13 +53,12 @@ def test_embed_writes_one_row_per_readable_image(module, tmp_path, monkeypatch, 
     assert events == ["skipped", "progress"]  # one progress per batch, not one per image
 
 
-def test_embed_keeps_the_rows_it_made_in_parts_as_it_goes(module, tmp_path, monkeypatch, capsys):
-    """#3437: a run cut short keeps its rows; with parts, reading no image is not an error."""
+def test_embed_keeps_the_rows_of_each_batch_in_parts_at_once(module, tmp_path, monkeypatch, capsys):
+    """#3437, #3968: a run cut short (a cancel kills it) keeps its rows; with parts, none read is no error."""
     torch = pytest.importorskip("torch")
     monkeypatch.setattr(
         module, "build_backbone", lambda name: torch.nn.Sequential(torch.nn.Flatten(), torch.nn.LazyLinear(4))
     )
-    monkeypatch.setattr(module, "PART_SECONDS", 0.0)
     paths = []
     for k in range(3):
         paths.append(tmp_path / f"{k}.png")
