@@ -69,7 +69,7 @@ class CvatMedia(CvatBase):
                 f"{api.url}/api/tasks/{task_id}/data",
                 params={"type": "frame", "number": str(int(frame)), "quality": "original"},
                 auth=api._auth,  # noqa: SLF001
-                timeout=UPLOAD_TIMEOUT,
+                timeout=cvat_http.timeouts(UPLOAD_TIMEOUT),
             )
         except Exception:  # noqa: BLE001 - never echo the exception text
             raise cvat_http.unreachable(api.url) from None
@@ -150,7 +150,13 @@ class CvatMedia(CvatBase):
             ToolError: CVAT cannot be reached (also in the middle of the download) or answers with an error.
         """
         try:
-            r = api._http.request("GET", url, auth=api._auth, timeout=UPLOAD_TIMEOUT, stream=True)  # noqa: SLF001
+            r = api._http.request(  # noqa: SLF001
+                "GET",
+                url,
+                auth=api._auth,  # noqa: SLF001
+                timeout=cvat_http.timeouts(UPLOAD_TIMEOUT),
+                stream=True,
+            )
         except Exception:  # noqa: BLE001 - never echo the exception text
             raise cvat_http.unreachable(api.url) from None
         try:

@@ -13,7 +13,24 @@ import requests
 from activelabel.sync.contract import ToolError, ToolNotFound, ToolSettings
 
 TIMEOUT = 30
+CONNECT_TIMEOUT = 5  # seconds to open the connection: a wrong address or port fails fast (#3936)
 PAGE = 100
+
+
+def timeouts(read: float) -> tuple[float, float]:
+    """The ``(connect, read)`` timeouts of a call to CVAT.
+
+    Opening the connection gets :data:`CONNECT_TIMEOUT`: a server that does not answer (a wrong port, a
+    host that drops the packets) is reported in a few seconds. Reading the answer keeps the long timeout
+    a slow CVAT may need.
+
+    Args:
+        read: Seconds to wait for the answer once connected.
+
+    Returns:
+        The pair given to ``requests`` as ``timeout``.
+    """
+    return CONNECT_TIMEOUT, read
 
 
 class RemoteNotFound(ToolNotFound):
@@ -171,7 +188,7 @@ class Http:
                 or the answer is not JSON.
         """
         try:
-            r = self._http.get(f"{self.url}{path}", params=params, auth=self._auth, timeout=TIMEOUT)
+            r = self._http.get(f"{self.url}{path}", params=params, auth=self._auth, timeout=timeouts(TIMEOUT))
         except requests.RequestException:
             raise unreachable(self.url) from None
         if r.status_code in (401, 403):
