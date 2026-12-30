@@ -8,7 +8,7 @@ import { openLightbox } from '../images/lightbox.js';
 import { api } from '../../shell/api.js';
 import { dataTable, dateCell } from '../../shell/data_table.js';
 import { el, fill, icon } from '../../shell/dom.js';
-import { explained } from '../../shell/explained.js';
+import { explained, fullName } from '../../shell/explained.js';
 import { fiftyoneError, fiftyoneMissing, sayFiftyoneMissing } from '../../shell/features.js';
 import { fmtMetric, nf2, num, t, tn, tr } from '../../shell/i18n.js';
 import { menuButton } from '../../shell/dialogs.js';
@@ -374,6 +374,22 @@ function formNode(block) {
       el('button', { type: 'button', class: 'btn primary', id: 'al-suggest', disabled: block.busy || !!stop, 'aria-describedby': stop ? 'al-stop' : null, onclick: () => suggest(block) }, icon('target', 16), t('al.suggest')),
       stop ? el('span', { class: 'hint', id: 'al-stop' }, stop) : null));
 }
+/**
+ * The card of one image of the result.
+ * @param {NextImagesState} block The block.
+ * @param {{id: string, name: string}[]} items The images of the result, for the viewer.
+ * @param {*} x The image (`uncertainty`: how unsure the model is).
+ * @param {number} i Its place in the result.
+ * @returns {HTMLElement} The card.
+ */
+function resultCard(block, items, x, i) {
+  return el('li', { class: 'thumb tip-row', 'data-id': x.id },
+    el('button', { type: 'button', class: 'thumb-btn', title: x.name, onclick: () => openLightbox(block.projectId, items, i) },
+      el('img', { src: `/api/projects/${block.projectId}/images/${x.id}/thumb`, alt: '', loading: 'lazy', width: '160', height: '160' })),
+    el('div', { class: 'thumb-meta' },
+      fullName(el('span', { class: 'thumb-name' }, `${i + 1}. ${x.name}`), `${i + 1}. ${x.name}`, null),   // the image button has the stop
+      typeof x.uncertainty === 'number' ? explained(el('span', { class: 'al-score' }, t('al.uncertainty', { v: nf2.format(x.uncertainty) })), t('al.uncertainty_help')) : null));
+}
 /** @param {NextImagesState} block */
 function resultNode(block) {
   if (!block.result) return null;
@@ -388,12 +404,7 @@ function resultNode(block) {
       block.data.embeddings ? el('button', { type: 'button', class: 'btn', id: 'al-on-map', onclick: () => showOnMap(block, items.map((x) => x.id)) }, t('al.on_map')) : null,
       canFiftyone(block) ? el('button', { type: 'button', class: 'btn', id: 'al-fiftyone', onclick: () => sendToFiftyone(block) }, t('al.open_fiftyone')) : null),
     el('p', { class: 'hint' }, t('al.round_hint')),
-    el('ul', { class: 'thumb-grid al-grid', 'aria-label': t('al.result_list') }, ...block.result.items.map((x, i) => el('li', { class: 'thumb', 'data-id': x.id },
-      el('button', { type: 'button', class: 'thumb-btn', title: x.name, onclick: () => openLightbox(block.projectId, items, i) },
-        el('img', { src: `/api/projects/${block.projectId}/images/${x.id}/thumb`, alt: '', loading: 'lazy', width: '160', height: '160' })),
-      el('div', { class: 'thumb-meta' },
-        el('span', { class: 'thumb-name', title: x.name }, `${i + 1}. ${x.name}`),
-        typeof x.uncertainty === 'number' ? explained(el('span', { class: 'al-score' }, t('al.uncertainty', { v: nf2.format(x.uncertainty) })), t('al.uncertainty_help')) : null)))));
+    el('ul', { class: 'thumb-grid al-grid', 'aria-label': t('al.result_list') }, ...block.result.items.map((x, i) => resultCard(block, items, x, i))));
 }
 /** @param {NextImagesState} block */
 function reviewNode(block) {

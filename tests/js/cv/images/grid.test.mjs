@@ -57,6 +57,9 @@ test('the grid asks for one page with the filter and draws a card per image', as
   const name = grid.node.querySelector('.thumb-name');
   assert.equal(name.textContent, 'img0.png');
   assert.ok(name.querySelector('wbr'), '#3645: a name may wrap after a separator, never inside the number');
+  assert.equal(name.dataset.tip, 'img0.png', '#3856: a name cut short shows whole in the tip of the card, which takes no extra stop');
+  assert.equal(name.hasAttribute('tabindex'), false);
+  assert.ok(name.closest('.thumb').classList.contains('tip-row'));
 });
 
 test('a selectable grid keeps the selected ids, and allIds asks for every id of the filter at once (#855)', async () => {
