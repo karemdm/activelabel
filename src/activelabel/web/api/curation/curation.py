@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from functools import partial
@@ -27,6 +27,7 @@ from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Job, Progress
 from activelabel.jobs.scheduler import CPU
 from activelabel.labels.model import annotations_path, load_annotations_readonly
+from activelabel.web.core import facet_cache
 from activelabel.web.core.api_common import STATE, Body
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState
@@ -367,7 +368,7 @@ def project_summary(project_id: int, state: AppState = STATE) -> dict[str, Any]:
     Returns:
         See :func:`activelabel.curation.summary.project_summary`.
     """
-    return cached_build(_health_files(state, project_id), partial(_summary, state, project_id), "summary")
+    return _health_value(state, project_id, partial(_summary, state, project_id), "summary")
 
 
 @router.get("/projects/{project_id}/curation/distributions")
@@ -410,9 +411,7 @@ def curation_distributions(
         members = scope if members is None else scope & set(members)
     if members is not None:
         return _distributions(state, project_id, members)
-    return cached_build(
-        _health_files(state, project_id), partial(_distributions, state, project_id), "distributions"
-    )
+    return _health_value(state, project_id, partial(_distributions, state, project_id), "distributions")
 
 
 def _health_files(state: AppState, project_id: int) -> tuple[Path, ...]:
@@ -427,6 +426,50 @@ def _health_files(state: AppState, project_id: int) -> tuple[Path, ...]:
     """
     project_dir = state.store.dir(project_id)
     return project_dir / PROJECT_FILE, Manifest(project_dir).path, annotations_path(project_dir)
+
+
+def _health_value(
+    state: AppState, project_id: int, build: Callable[[], dict[str, Any]], name: str
+) -> dict[str, Any]:
+    """The summary or the distributions of a whole project: kept in memory, and in the index of the list.
+
+    In memory the value is kept until one of :func:`_health_files` changes (#1959). It is also saved with the
+    facet counts in the index of the image list, under the stamps of every file of the project, so the first
+    request after a start of the server reads it there instead of parsing both JSON files (#3940).
+
+    Args:
+        state: The shared state of the application.
+        project_id: Id of the project.
+        build: Makes the value from the files.
+        name: ``summary`` or ``distributions``.
+
+    Returns:
+        The value (shared: do not change it).
+    """
+    return cached_build(
+        _health_files(state, project_id),
+        partial(_saved_or_built, state.store.dir(project_id), build, name),
+        name,
+    )
+
+
+def _saved_or_built(project_dir: Path, build: Callable[[], dict[str, Any]], name: str) -> dict[str, Any]:
+    """A value saved in the index for the files of the project as they are now, or made and saved.
+
+    Args:
+        project_dir: Folder of the project.
+        build: Makes the value from the files.
+        name: What the value is (its key among the saved counts).
+
+    Returns:
+        The value.
+    """
+    stamps, saved = facet_cache.lookup(project_dir, (name,))
+    if saved is not None:
+        return saved
+    value = build()
+    facet_cache.keep(project_dir, (name,), stamps, value)
+    return value
 
 
 def _summary(state: AppState, project_id: int) -> dict[str, Any]:

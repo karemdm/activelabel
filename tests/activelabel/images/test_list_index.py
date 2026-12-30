@@ -4,7 +4,7 @@ import pytest
 from list_index_cases import IDS, built, forget_memory, settle, write_project
 
 from activelabel.core.storage import write_json
-from activelabel.images import filters, list_index
+from activelabel.images import filters, list_index, list_snapshot
 from activelabel.images.manifest import Manifest
 from activelabel.labels.model import Label, load_annotations, load_annotations_readonly, save_annotations
 
@@ -92,3 +92,17 @@ def test_facet_counts_saved_in_the_index_answer_only_the_same_files(tmp_path):
     assert list_index.saved_counts(tmp_path, "q", "s1") == {"classes": {"cat": 2}}
     assert list_index.saved_counts(tmp_path, "q", "s2") is None
     assert list_index.saved_counts(tmp_path, "other", "s1") is None
+
+
+def test_a_read_of_every_image_uses_a_covering_index(tmp_path):
+    """#3940: the light records, the ids and the facts are read without the record and labels of each row."""
+    write_project(tmp_path)
+    built(tmp_path)
+    with list_snapshot.Closing(list_index.index_path(tmp_path)) as connection:
+        for query in (
+            "SELECT id FROM images ORDER BY pos",
+            "SELECT id, status, name, aliases, added, issues FROM images ORDER BY pos",
+            "SELECT id, facts, drawn FROM images",
+        ):
+            plan = " ".join(str(row[-1]) for row in connection.execute(f"EXPLAIN QUERY PLAN {query}"))
+            assert "COVERING INDEX" in plan, (query, plan)
