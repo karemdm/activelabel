@@ -17,10 +17,31 @@ from activelabel.core.constants import FAILED, FINISHED, SERVER_URL_ENV, TOKEN_C
 DEFAULT_SERVER = "http://127.0.0.1:8090"
 TOKEN_ENV = "ACTIVELABEL_TOKEN"
 POLL_SECONDS = 2.0
+UNCODED = ""  # the code of a failure the server answered without one
 
 
 class BatchError(Exception):
-    """What a batch command cannot go on after: the server is not reachable, or it refuses a call."""
+    """What a batch command cannot go on after: the server is not reachable, or it refuses a call (#3751).
+
+    Attributes:
+        code: The stable code of the failure: the terminal says ``error.<code>`` in the language of the
+            settings, as the screens do. Empty (:data:`UNCODED`) when the server answered without one.
+        detail: The English text, for logs and as the text of a failure without a code.
+        params: The values of the text.
+    """
+
+    def __init__(self, code: str, detail: str, /, **params: Any) -> None:
+        """Keep the code, the English text and the values.
+
+        Args:
+            code: The stable code (:data:`UNCODED` when there is none).
+            detail: The English text.
+            **params: The values of the text.
+        """
+        super().__init__(detail)
+        self.code = code
+        self.detail = detail
+        self.params = params
 
 
 def server_url(given: str | None) -> str:
@@ -34,6 +55,32 @@ def server_url(given: str | None) -> str:
         port on this computer.
     """
     return (given or os.environ.get(SERVER_URL_ENV) or DEFAULT_SERVER).rstrip("/")
+
+
+def refusal(method: str, path: str, reply: httpx.Response) -> BatchError:
+    """The failure of a call the server refused, with the code and the values it answered.
+
+    Args:
+        method: The method of the call.
+        path: The route after ``/api``.
+        reply: The answer (status 400 or more; its body already read).
+
+    Returns:
+        The failure: the code and params of a coded answer (``{detail, code, params}``), else no code and the
+        status with the text of the answer.
+    """
+    try:
+        data = reply.json()
+    except ValueError:
+        data = None
+    if not isinstance(data, dict):
+        return BatchError(UNCODED, f"{method} {path}: {reply.status_code} {reply.text}")
+    text = str(data.get("detail") or data.get("message") or reply.text)
+    given = data.get("params")
+    params: dict[str, Any] = given if isinstance(given, dict) else {}
+    return BatchError(
+        str(data.get("code") or UNCODED), f"{method} {path}: {reply.status_code} {text}", **params
+    )
 
 
 class BatchClient:
@@ -75,20 +122,29 @@ class BatchClient:
             The JSON the server answered.
 
         Raises:
-            BatchError: The server cannot be reached, or answered an error (its text is the message).
+            BatchError: The server cannot be reached, or answered an error (with its code and params).
         """
         try:
             reply = self._http.request(method, f"/api{path}", json=body)
         except httpx.HTTPError as exc:
-            raise BatchError(f"cannot reach the server at {self._http.base_url}: {exc}") from exc
+            raise self._unreachable(exc) from exc
         if reply.status_code >= 400:
-            try:
-                data = reply.json()
-                text = str(data.get("detail") or data.get("message") or reply.text)
-            except ValueError:
-                text = reply.text
-            raise BatchError(f"{method} {path}: {reply.status_code} {text}")
+            raise refusal(method, path, reply)
         return reply.json()
+
+    def _unreachable(self, exc: Exception) -> BatchError:
+        """The failure of a call that did not reach the server.
+
+        Args:
+            exc: What the HTTP library raised.
+
+        Returns:
+            The coded failure.
+        """
+        url = str(self._http.base_url).rstrip("/")
+        return BatchError(
+            "batch_unreachable", f"cannot reach the server at {url}: {exc}", url=url, reason=str(exc)
+        )
 
     def download(self, path: str, target: Path) -> None:
         """Save a file the API serves (the zip of an export).
@@ -104,14 +160,14 @@ class BatchClient:
             with self._http.stream("GET", f"/api{path}") as reply:
                 if reply.status_code >= 400:
                     reply.read()
-                    raise BatchError(f"GET {path}: {reply.status_code} {reply.text}")
+                    raise refusal("GET", path, reply)
                 temporary = target.with_name(target.name + ".part")
                 with temporary.open("wb") as out:
                     for chunk in reply.iter_bytes():
                         out.write(chunk)
                 temporary.replace(target)
         except httpx.HTTPError as exc:
-            raise BatchError(f"cannot reach the server at {self._http.base_url}: {exc}") from exc
+            raise self._unreachable(exc) from exc
 
     def project_id(self, reference: str) -> int:
         """The id of a project given by its number or its exact name.
@@ -129,11 +185,14 @@ class BatchClient:
         if reference.isdigit() and any(p["id"] == int(reference) for p in projects):
             return int(reference)
         named = [p["id"] for p in projects if p["name"] == reference]
-        if len(named) != 1:
+        if not named:
+            raise BatchError("batch_no_project", f"no project {reference!r}", reference=reference)
+        if len(named) > 1:
             raise BatchError(
-                f"no project {reference!r}"
-                if not named
-                else f"{len(named)} projects are named {reference!r}: use the number"
+                "batch_project_ambiguous",
+                f"{len(named)} projects are named {reference!r}: use the number",
+                reference=reference,
+                found=len(named),
             )
         return int(named[0])
 
@@ -153,10 +212,14 @@ class BatchClient:
         if reference.isdigit():
             return int(reference)
         if reference != "latest":
-            raise BatchError(f"the version must be a number or 'latest', not {reference!r}")
+            raise BatchError(
+                "batch_version_invalid",
+                f"the version must be a number or 'latest', not {reference!r}",
+                reference=reference,
+            )
         versions = self.call("GET", f"/projects/{project}/datasets?limit=1")["versions"]
         if not versions:
-            raise BatchError(f"project {project} has no dataset version")
+            raise BatchError("batch_no_version", f"project {project} has no dataset version", project=project)
         return int(versions[0]["version"])
 
     def wait(
