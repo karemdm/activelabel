@@ -110,6 +110,31 @@ def test_two_pieces_of_an_object_no_tile_saw_whole_become_their_union():
     assert merged["boxes"] == [[300.0, 10.0, 480.0, 50.0]] and merged["scores"] == [0.9]
 
 
+def test_two_objects_cut_by_the_same_side_of_one_tile_are_both_kept():
+    """#3838: inside one tile the boxes are compared by IoU, so the smaller object is not swallowed."""
+    tile = (0, 0, 640, 640)
+    view = tiles.shift_detections(
+        {
+            "boxes": [[400.0, 100.0, 640.0, 500.0], [500.0, 200.0, 640.0, 260.0]],
+            "labels": [1, 1],
+            "scores": [0.9, 0.8],
+        },
+        tile,
+        1280,
+        640,
+    )
+    assert view["cut"] == [True, True]
+    merged = tiles.merge([view], 0.5)
+    assert merged["boxes"] == [[400.0, 100.0, 640.0, 500.0], [500.0, 200.0, 640.0, 260.0]]
+    assert merged["scores"] == [0.9, 0.8]
+
+
+def test_a_duplicate_cut_box_of_the_same_tile_is_dropped_not_joined():
+    view = _view([[300.0, 10.0, 400.0, 50.0], [302.0, 10.0, 400.0, 52.0]], [1, 1], [0.9, 0.6], [True, True])
+    merged = tiles.merge([view], 0.5)
+    assert merged["boxes"] == [[300.0, 10.0, 400.0, 50.0]] and merged["scores"] == [0.9]
+
+
 def test_the_whole_photo_pass_keeps_a_large_object_the_tiles_cut():
     photo = tiles.whole_photo(
         {"boxes": [[50.0, 50.0, 700.0, 350.0]], "labels": [1], "scores": [0.5]}, 720, 400

@@ -139,9 +139,10 @@ a photo, and its boxes and masks are taken back to the image. With `tile_full_im
 on the whole image, which finds the large objects the tiles cut; an image no larger than a tile is run once. The
 answers are merged class by class (across classes with `class_agnostic_nms`), best score first
 (`training/workers/tiles.py`): a box that touches a side of its tile inside the image was **cut** by the tile.
-Whole boxes go first and become one when their IoU is above `nms_iou`; a cut box is compared by the
-intersection over the smaller box, so a piece lying inside a whole box of its class is dropped (an object on the
-border of two tiles is not duplicated), and two pieces of an object no tile saw whole become their union. Masks
+Whole boxes go first and become one when their IoU is above `nms_iou`; a cut box is compared with the boxes of
+other tiles by the intersection over the smaller box, so a piece lying inside a whole box of its class is dropped
+(an object on the border of two tiles is not duplicated), and two pieces of an object no tile saw whole become
+their union. Boxes of the same tile are always compared by IoU, so two objects cut by the same side stay two. Masks
 stay in their tiles until the objects are chosen and are then drawn on the image. The usual confidence, NMS,
 smallest object and objects per image apply to the merged answer, and the confidence summary of active learning
 is computed from it. Keep some overlap: without it no tile sees an object on a border whole, and only the
