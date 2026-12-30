@@ -12,6 +12,7 @@ import { driftReason, staleCount, sharesOf } from './split_math.js';
 import { targetPanel } from './target_stats.js';
 import { once } from '../../shell/dialogs.js';
 import { el, icon } from '../../shell/dom.js';
+import { explained } from '../../shell/explained.js';
 import { setUnavailable, whenOn } from '../../shell/unavailable.js';
 import { num, t, tn, tr } from '../../shell/i18n.js';
 import { can } from '../../shell/capabilities.js';
@@ -545,22 +546,22 @@ export function versionDetail(step, v) {
     const reasons = classReasons(w);
     return [warnText(w, items, false, reasons.length > 0), ...reasons.map(([c, why]) => `${c}: ${why}`)].join('\n');
   };
-  const warns = cleaned.map((w) => el('li', { class: 'ds-badge warn', title: titleOf(w) }, icon('warning', 14), warnText(w, items, true)));
-  const infoBadges = videoInfos(v.warnings).map((w) => el('li', { class: 'ds-badge', title: videoText(w, v.videos) }, icon('video', 14), tn('ds.b_video_split', w.segments)));
+  const warns = cleaned.map((w) => explained(el('li', { class: 'ds-badge warn' }, icon('warning', 14), warnText(w, items, true)), titleOf(w)));
+  const infoBadges = videoInfos(v.warnings).map((w) => explained(el('li', { class: 'ds-badge' }, icon('video', 14), tn('ds.b_video_split', w.segments)), videoText(w, v.videos)));
   const grouping = (v.options || {}).group_by;
   if (grouping && grouping !== 'none') infoBadges.push(el('li', { class: 'ds-badge' }, t(`ds.b_group_${grouping}`)));
-  if (v.inherit) infoBadges.push(el('li', { class: 'ds-badge', title: inheritText(v.inherit) }, inheritBadge(v.inherit)));
+  if (v.inherit) infoBadges.push(explained(el('li', { class: 'ds-badge' }, inheritBadge(v.inherit)), inheritText(v.inherit)));
   if ((v.options || {}).balance_map) infoBadges.push(el('li', { class: 'ds-badge' }, t('ds.b_balance_map')));
   /* "no leakage" only when the perceptual hashes were compared too: with only identical copies compared, the
      duplicates are "not checked" and a "none found" next to that contradicts it (#2522) */
   if (v.leaks && !(v.leaks.pairs > 0) && !((v.leaks.groups || {}).count > 0) && (v.leaks.checked || []).includes('phash')) {
-    infoBadges.push(el('li', { class: 'ds-badge', title: t('leaks.checked', { list: checkedText(v.leaks) }) }, icon('check', 14), t('leaks.badge_none')));
+    infoBadges.push(explained(el('li', { class: 'ds-badge' }, icon('check', 14), t('leaks.badge_none')), t('leaks.checked', { list: checkedText(v.leaks) })));
   }
   const id = `ds-v${v.version}`;
   const noTrain = trainBlockReason(sizes);
   const stale = staleCount(v);
   return el('div', { class: 'ds-detail', id },
-    v.incomplete ? el('p', { class: 'ds-badge bad', title: t('ds.incomplete_help') }, icon('error', 14), t('ds.incomplete')) : null,
+    v.incomplete ? explained(el('p', { class: 'ds-badge bad' }, icon('error', 14), t('ds.incomplete')), t('ds.incomplete_help')) : null,
     v.note ? el('p', { class: 'ds-note', translate: 'no' }, v.note) : null,
     /* the parts and the balance on the left; what to know and do about the version on the right (#2271) */
     el('div', { class: 'ds-detail-cols' },

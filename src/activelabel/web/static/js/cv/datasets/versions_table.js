@@ -6,6 +6,7 @@ import { checkWarnings, normSizes, partItems, curationRan, totalOf, trainButton,
 import { dataTable, dateCell } from '../../shell/data_table.js';
 import { menuButton } from '../../shell/dialogs.js';
 import { el, icon } from '../../shell/dom.js';
+import { explained } from '../../shell/explained.js';
 import { num, t } from '../../shell/i18n.js';
 
 /** The version cell: the button that unfolds the details and "v3". */
@@ -30,11 +31,11 @@ function splitCell(v) {
 
 /** What the checks found: an incomplete version, the number of warnings with the leak alerts (the groups as the tooltip), an ellipsis while the leaks are checked again, or a dash. */
 function checksCell(v, analysed) {
-  if (v.incomplete) return el('span', { class: 'ds-badge bad', title: t('ds.incomplete_help') }, icon('error', 14), t('ds.incomplete'));
+  if (v.incomplete) return explained(el('span', { class: 'ds-badge bad' }, icon('error', 14), t('ds.incomplete')), t('ds.incomplete_help'));
   const warnings = checkWarnings(v, analysed);
-  if (warnings.length) return el('span', { class: 'ds-badge warn', title: warnSummary(warnings) }, icon('warning', 14), num(warnings.length));
+  if (warnings.length) return explained(el('span', { class: 'ds-badge warn' }, icon('warning', 14), num(warnings.length)), warnSummary(warnings));
   /* no "checks ok" while the leaks are checked again in the background (#3124) */
-  return v.leaks_checking ? el('span', { class: 'muted', title: t('leaks.checking') }, '…') : el('span', { class: 'muted', title: t('ds.checks_ok') }, '—');
+  return v.leaks_checking ? explained(el('span', { class: 'muted' }, '…'), t('leaks.checking')) : explained(el('span', { class: 'muted' }, '—'), t('ds.checks_ok'));
 }
 
 /**
@@ -77,7 +78,7 @@ export function versionsTable(step, versions, env) {
     { key: 'created', label: t('ds.col_created'), value: (v) => String(v.created || ''), cell: (v) => dateCell(v.created) },
     { key: 'split', label: t('ds.col_split_asked'), cell: splitCell },
     { key: 'images', label: t('ds.col_images'), numeric: true, value: (v) => totalOf(partItems(normSizes(v), v.options)), cell: (v) => num(totalOf(partItems(normSizes(v), v.options))) },
-    { key: 'checks', label: el('span', { title: t('ds.col_checks_help') }, t('ds.col_checks')), cell: (v) => checksCell(v, curationRan(step)) },
+    { key: 'checks', label: explained(el('span', null, t('ds.col_checks')), t('ds.col_checks_help')), cell: (v) => checksCell(v, curationRan(step)) },
     { key: 'note', label: t('ds.col_note'), cell: (v) => (v.note ? el('span', { class: 'ds-note-cell', title: v.note, translate: 'no' }, v.note) : '—') },
     { key: 'train', label: el('span', { class: 'sr-only' }, t('ds.train_with')), cell: (v) => trainButton(step, v, v.version === env.lead) },
     { key: 'menu', menu: true, label: el('span', { class: 'sr-only' }, t('ds.col_actions')), cell: (v) => rowMenu(step, v) },

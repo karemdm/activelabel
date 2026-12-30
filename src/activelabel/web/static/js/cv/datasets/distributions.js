@@ -3,6 +3,7 @@
  * image, box sizes) and the class balance of the parts of a split. The numbers come from
  * GET /projects/{id}/curation/distributions and from the split preview. */
 import { el, fill } from '../../shell/dom.js';
+import { explained } from '../../shell/explained.js';
 import { num, t, tn, tr } from '../../shell/i18n.js';
 import { percent } from '../../shell/numbers.js';
 
@@ -140,7 +141,7 @@ export function partBalance(items, per, names) {
       ...items.map((x) => el('span', null, el('span', { class: `ds-dot ds-${x.cls}`, 'aria-hidden': 'true' }), x.label))),
     ...names.map((c, k) => el('div', { class: 'dist-balance-row' },
       el('span', { class: 'bar-label', title: c, translate: 'no' }, c),
-      ...items.map((x, i) => el('span', { class: 'dist-balance-cell', title: t('dist.share_title', { class: c, part: x.label, pct: shown(k, i) }) },
+      ...items.map((x, i) => explained(el('span', { class: 'dist-balance-cell' },
         el('span', { class: 'bar-track' }, el('span', { class: `bar-fill ds-${x.cls}`, style: `width:${counts[k][i] > 0 ? Math.max(3, Math.round((shares[k][i] / max) * 100)) : 0}%` })),
-        el('span', { class: 'bar-value' }, `${shown(k, i)}%`))))));
+        el('span', { class: 'bar-value' }, `${shown(k, i)}%`)), t('dist.share_title', { class: c, part: x.label, pct: shown(k, i) }))))));
 }

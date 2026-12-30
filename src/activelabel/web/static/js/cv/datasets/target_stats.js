@@ -6,6 +6,7 @@
 import { leakPartName } from './leaks.js';
 import { openModal } from '../../shell/dialogs.js';
 import { el, icon } from '../../shell/dom.js';
+import { explained } from '../../shell/explained.js';
 import { num, t, tn } from '../../shell/i18n.js';
 
 /** A shift of the mean beyond this many standard deviations of the training data is marked. */
@@ -54,7 +55,7 @@ export function targetTable(item, items) {
         el('td', null, num(p.count)),
         el('td', null, p.mean == null ? '—' : `${num(p.mean)} ± ${figure(p.std)}`),
         el('td', null, p.min == null ? '—' : `${num(p.min)} – ${num(p.max)}`),
-        el('td', { class: far ? 'tg-far' : '', title: t('tg.shift_help') }, p.shift == null ? '—' : `${p.shift > 0 ? '+' : ''}${num(p.shift)} σ`),
+        explained(el('td', { class: far ? 'tg-far' : '' }, p.shift == null ? '—' : `${p.shift > 0 ? '+' : ''}${num(p.shift)} σ`), t('tg.shift_help')),
         el('td', { class: p.outside ? 'tg-far' : '' }, num(p.outside)),
         el('td', null, histBars(p.hist || [], x.cls, item.edges || [])));
     }))));
