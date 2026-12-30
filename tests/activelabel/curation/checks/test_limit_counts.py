@@ -45,6 +45,14 @@ def test_the_near_duplicate_distance_counts_the_images_paired_on_the_map(tmp_pat
     assert limit_counts(manifest, Thresholds(embedding_distance=0))["embedding_distance"] == 0
 
 
+def test_the_map_limit_is_not_counted_before_a_similarity_map_exists(tmp_path):
+    """Without a map the limit gave no count, where it used to say it finds 0 images (#3980)."""
+    manifest = build(tmp_path)
+    assert "embedding_distance" not in limit_counts(manifest, Thresholds(embedding_distance=0.02))
+    SimilarityStore(manifest.project_dir).update(near_pairs=[])
+    assert limit_counts(manifest, Thresholds(embedding_distance=0.02))["embedding_distance"] == 0
+
+
 def test_trying_limits_reads_the_shared_records_and_copies_none(tmp_path, monkeypatch):
     """#3140: each pause in typing built every record twice (active images, then all for the median)."""
     manifest = build(tmp_path)

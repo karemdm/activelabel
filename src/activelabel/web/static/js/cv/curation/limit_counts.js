@@ -54,7 +54,10 @@ export function mountLimitCounts(form, projectId, task = null) {
     try {
       const counts = await api('GET', `/projects/${projectId}/curation/limit-counts?${query}`);
       if (turn !== latest) return; /* a later change already asked again */
-      for (const [name, line] of lines) line.textContent = tn('cur.limit_count', counts[name] || 0);
+      for (const [name, line] of lines) {
+        /* a limit with no count in the answer cannot be counted yet: the map-based one waits for the similarity map (#3980) */
+        line.textContent = counts[name] === undefined ? tr('cur.limit_needs_map', '') : tn('cur.limit_count', counts[name]);
+      }
     } catch {
       if (turn === latest) for (const line of lines.values()) line.textContent = ''; /* a refused value: the form explains it on Apply */
     }
