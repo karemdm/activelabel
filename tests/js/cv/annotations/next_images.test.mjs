@@ -82,6 +82,19 @@ test('a detection run offers a share for images without detections and sends it'
   made.node.remove();
 });
 
+test('the result says how many images are not on the map yet (#3840)', async () => {
+  const made = block();
+  await withApi({ '/active-learning': OVERVIEW, '/active-learning/suggest': { ...SUGGESTION, off_map: 2 } }, async () => {
+    await made.load();
+    assert.equal(made.node.querySelector('#al-off-map'), null);
+    made.node.querySelector('#al-suggest').click();
+    await tick(); await tick();
+    assert.equal(made.node.querySelector('#al-off-map').textContent,
+      '2 images not annotated are not on the similarity map yet: compute the map again (Explore) so diversity includes them.');
+  });
+  made.node.remove();
+});
+
 test('a classification run has no share for images without detections', async () => {
   const made = block();
   await withApi({ '/active-learning': OVERVIEW }, () => made.load());

@@ -4502,6 +4502,8 @@
   "al.annotate_round_aria": "Anotar no app as imagens da rodada {n}",
   "al.result_one": "{n} imagem sugerida de {pool} não anotada, da mais incerta à menos incerta.",
   "al.result_other": "{n} imagens sugeridas de {pool} não anotadas, da mais incerta à menos incerta.",
+  "al.off_map_one": "{n} imagem não anotada ainda não está no mapa de semelhança: recalcule o mapa (Explorar) para a diversidade incluí-la.",
+  "al.off_map_other": "{n} imagens não anotadas ainda não estão no mapa de semelhança: recalcule o mapa (Explorar) para a diversidade incluí-las.",
   "al.result_diversity_one": "{n} imagem sugerida de {pool} não anotada, espalhada pelo mapa de semelhança.",
   "al.result_diversity_other": "{n} imagens sugeridas de {pool} não anotadas, espalhadas pelo mapa de semelhança.",
   "al.result_list": "Imagens sugeridas",
