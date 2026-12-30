@@ -438,7 +438,7 @@ function tableParts(state, shown, metrics, slots, lead) {
       if (state.deleting.has(r.number)) return el('span', { class: 'tr-badge running' }, el('span', { class: 'tr-dot', 'aria-hidden': 'true' }), t('tr.deleting'));
       const pct = percentOf(r);
       return el('span', { class: 'rt-status' }, badge(state, r),
-        pct != null ? el('progress', { class: 'tr-progress rt-progress', max: '100', value: String(pct), 'aria-label': t('common.progress') }) : null);
+        pct != null ? el('progress', { class: 'tr-progress rt-progress', max: '100', value: String(pct), 'aria-label': t('tr.progress_of', { n: r.number }) }) : null);
     },
     bestNumber: starredRun(state),
     modelText: state.modelText, warning: (r) => warningMark(state, r), metricLabel: metrics.size === 1 ? metricName([...metrics][0]) : '', metricText: (r) => metricName(state.runMetric(r)), fmtVal: fmtScore, durationMs: state.durationMs, fmtDuration,

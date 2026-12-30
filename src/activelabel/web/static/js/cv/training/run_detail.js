@@ -175,7 +175,7 @@ function progressBlock(d, r) {
   const pct = percentOf(r);
   return el('div', { class: 'tr-live' },
     el('p', { class: 'tr-live-line' }, el('strong', null, phaseText(r)), r.message ? el('span', { class: 'muted' }, ` · ${jobMessage(r)}`) : null),
-    pct != null ? el('progress', { class: 'tr-progress', max: '100', value: String(pct), 'aria-label': t('common.progress') }) : null);
+    pct != null ? el('progress', { class: 'tr-progress', max: '100', value: String(pct), 'aria-label': t('tr.progress_of', { n: r.number }) }) : null);
 }
 
 /** The name of a model by its id (the id itself when it left the catalog). */

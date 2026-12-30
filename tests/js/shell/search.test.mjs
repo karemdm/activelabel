@@ -24,7 +24,7 @@ const { PANEL_OPEN } = await import('../../../src/activelabel/web/static/js/shel
 
 setMessages({
   'step.images': 'Images', 'step.annotations': 'Annotations', 'step.curation': 'Curation', 'step.datasets': 'Datasets',
-  'step.training': 'Training', 'step.models': 'Models', 'search.step_of': 'Step of {project}', 'search.none': 'Nothing found with that name.',
+  'step.training': 'Training', 'step.models': 'Models', 'search.step_of': 'Step of {project}', 'search.none': 'Nothing found with that name.', 'search.count_one': '{n} result', 'search.count_other': '{n} results',
   'search.task': 'Task', 'search.run_hint': 'Training run', 'search.page': 'Page', 'search.image': 'Image', 'search.action_of': 'Action of {project}',
   'nav.activity': 'Activity', 'nav.settings': 'Settings', 'step.settings': 'Project settings', 'tr.new': 'New run', 'pre.tab': 'Pre-annotate', 'ds.export': 'Export',
   'search.kw_activity': 'activities jobs queue', 'search.kw_settings': 'config preferences', 'search.kw_train': 'train training start',
@@ -130,6 +130,7 @@ test('the arrows go round the results and a name with no match says so', async (
   input.dispatchEvent(new window.Event('input'));
   const count = search.palette.querySelectorAll('[role="option"]').length;
   assert.ok(count > 1);
+  assert.equal(search.palette.querySelector('.sr-only[role="status"]').textContent, `${count} results`, '#3855: the number of results is said');
   input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowUp' }));
   assert.equal(search.palette.querySelector('[aria-selected="true"]').id, `search-opt-${count - 1}`);
   input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown' }));
@@ -137,6 +138,8 @@ test('the arrows go round the results and a name with no match says so', async (
   input.value = 'zebra';
   input.dispatchEvent(new window.Event('input'));
   assert.equal(search.palette.querySelector('.search-empty').textContent, 'Nothing found with that name.');
+  assert.equal(search.palette.querySelector('.search-empty').getAttribute('role'), 'status', '#3855: a screen reader says it');
+  assert.equal(search.palette.querySelector('.sr-only[role="status"]').textContent, '', 'no count when nothing was found');
   search.palette.close();
 });
 

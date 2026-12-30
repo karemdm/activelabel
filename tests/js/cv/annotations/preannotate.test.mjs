@@ -384,7 +384,7 @@ test('#1810: while a run goes the tab asks only for the runs, and everything aga
 });
 
 test('#1809: a run that advances changes its line only, and the scope is not changed by itself when a run empties it', async () => {
-  setMessages({ 'pre.running': 'Pre-annotating {done} of {total}', 'jobs.stop': 'Stop', 'pre.start_none': 'No images in this scope', 'pre.scope_unreviewed_short': 'Unreviewed' }, 'en');
+  setMessages({ 'pre.progress_of': 'Progress of pre-annotation {n}', 'pre.running': 'Pre-annotating {done} of {total}', 'jobs.stop': 'Stop', 'pre.start_none': 'No images in this scope', 'pre.scope_unreviewed_short': 'Unreviewed' }, 'en');
   const model = { number: 1, supported: true, current: true, label: 'Faster R-CNN', task_kind: 'detection', options: [], classes: [{ name: 'cat', in_project: true }] };
   let task = { id: 1, name: 'T1', unlabeled: 3, unreviewed: 0 };
   let runs = [{ number: 1, status: 'running', model: 1, task: 1, scope: 'unlabeled', done: 1, total: 3 }];
@@ -404,6 +404,7 @@ test('#1809: a run that advances changes its line only, and the scope is not cha
     assert.match(pre.node.querySelector('.pre-live').textContent, /Pre-annotating 2 of 3/);
     assert.ok(stop.isConnected, 'the Stop button is the same one, so the keyboard focus stays on it');
     assert.equal(pre.node.querySelector('progress').value, 67);
+    assert.equal(pre.node.querySelector('progress').getAttribute('aria-label'), 'Progress of pre-annotation 1', '#3855: each bar has the number of its run');
     runs = [{ ...runs[0], status: 'done', counts: { images: 3, objects: 3 } }];
     task = { ...task, unlabeled: 0, unreviewed: 3 };
     await pre.load();
