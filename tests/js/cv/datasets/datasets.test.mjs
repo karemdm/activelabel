@@ -57,8 +57,32 @@ test('#3688: the versions come a page at a time, with the shared pager, and a de
     assert.equal(panel.node.querySelector('#ds-pager .pager-range').textContent, '1–50 of 120');
     [...panel.node.querySelectorAll('#ds-pager .pager-pages button')].find((b) => b.textContent === '3').click();
     await new Promise((r) => setTimeout(r, 20));
-    assert.ok(asked.at(-1).endsWith('limit=50&offset=100'));
+    assert.ok(asked.at(-1).includes('limit=50&offset=100&sort=version&desc=true'));
     assert.equal(panel.node.querySelector('#ds-pager .pager-range').textContent, '101–120 of 120');
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
+test('#3763: a click on a column head asks the server for the order of the whole list, from the first page', async () => {
+  const ctx = { project: { id: 3, task: 'detection' }, jobs: [], panels: { training: { count: async () => {} } }, watchers: [] };
+  const panel = datasetsPanel({ ctx, projectId: 3, renderStepper: () => {}, showTab: () => {} });
+  setMessages({ 'step.datasets': 'Data split', 'grid.range': '{from}–{to} of {total}' }, 'en');
+  const asked = [];
+  const real = globalThis.fetch;
+  const many = (n) => Array.from({ length: n }, (_, i) => ({ version: n - i, created: '2026-01-01T00:00:00+00:00', options: {}, sizes: {} }));
+  globalThis.fetch = async (url) => {
+    asked.push(url);
+    return { ok: true, status: 200, text: async () => JSON.stringify({ versions: many(50), total: 120 }) };
+  };
+  try {
+    await panel.mount();
+    assert.ok(asked.at(-1).endsWith('limit=50&offset=0&sort=version&desc=true'));
+    [...panel.node.querySelectorAll('#ds-pager .pager-pages button')].find((b) => b.textContent === '2').click();
+    await new Promise((r) => setTimeout(r, 20));
+    panel.node.querySelector('[data-sort="version"]').click();
+    await new Promise((r) => setTimeout(r, 20));
+    assert.ok(asked.at(-1).endsWith('limit=50&offset=0&sort=version&desc=false'), asked.at(-1));
   } finally {
     globalThis.fetch = real;
   }
@@ -263,7 +287,7 @@ test('#336: the newest version leads on to training until the project has a run;
   const panel = datasetsPanel({ ctx, projectId: 6, renderStepper: () => {}, showTab: () => {} });
   const version = (n) => ({ version: n, created: '2026-11-28T10:00:00Z', type: 'detection', sizes: { train: 30, val: 15, test: 15 }, options: { split: { train: 50, val: 25, test: 25 } }, stats: {}, warnings: [] });
   const real = globalThis.fetch;
-  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ versions: [version(1), version(2)] }) });
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ versions: [version(2), version(1)] }) });
   try {
     await panel.mount();
   } finally {

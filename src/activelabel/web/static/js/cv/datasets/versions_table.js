@@ -67,6 +67,7 @@ function rowMenu(step, v) {
  * @param {number|null} env.lead The version whose "Train" is the primary button of the screen (#336), if any.
  * @param {(version: number) => void} env.toggle Unfolds or folds a version.
  * @param {(sort: {key: string, dir: 'ascending'|'descending'}) => void} env.onSort Called when a head is clicked.
+ * @param {boolean} [env.presorted] The versions come in the order of `sort` (the server orders the whole list).
  * @returns {HTMLElement} The table in its scrolling box.
  */
 export function versionsTable(step, versions, env) {
@@ -76,13 +77,13 @@ export function versionsTable(step, versions, env) {
     { key: 'created', label: t('ds.col_created'), value: (v) => String(v.created || ''), cell: (v) => dateCell(v.created) },
     { key: 'split', label: t('ds.col_split_asked'), cell: splitCell },
     { key: 'images', label: t('ds.col_images'), numeric: true, value: (v) => totalOf(partItems(normSizes(v), v.options)), cell: (v) => num(totalOf(partItems(normSizes(v), v.options))) },
-    { key: 'checks', label: el('span', { title: t('ds.col_checks_help') }, t('ds.col_checks')), value: (v) => (v.incomplete ? 1e6 : checkWarnings(v, curationRan(step)).length), cell: (v) => checksCell(v, curationRan(step)) },
+    { key: 'checks', label: el('span', { title: t('ds.col_checks_help') }, t('ds.col_checks')), cell: (v) => checksCell(v, curationRan(step)) },
     { key: 'note', label: t('ds.col_note'), cell: (v) => (v.note ? el('span', { class: 'ds-note-cell', title: v.note, translate: 'no' }, v.note) : '—') },
     { key: 'train', label: el('span', { class: 'sr-only' }, t('ds.train_with')), cell: (v) => trainButton(step, v, v.version === env.lead) },
     { key: 'menu', menu: true, label: el('span', { class: 'sr-only' }, t('ds.col_actions')), cell: (v) => rowMenu(step, v) },
   ];
   return dataTable({
-    columns, rows: versions, sort: env.sort, onSort: env.onSort, rowKey: (v) => String(v.version), caption: t('ds.caption'), className: 'versions-table',
+    columns, rows: versions, sort: env.sort, onSort: env.onSort, presorted: env.presorted, rowKey: (v) => String(v.version), caption: t('ds.caption'), className: 'versions-table',
     rowDetail: (v) => (env.open.has(v.version) ? versionDetail(step, v) : null),
   });
 }
