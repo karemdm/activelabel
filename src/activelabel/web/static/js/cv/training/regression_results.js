@@ -140,7 +140,7 @@ export function regressionBlock(part, selection = '') {
     el('caption', { class: 'sr-only' }, t('tr.reg_targets')),
     el('thead', null, el('tr', null, ...heads.map((k) => el('th', { scope: 'col' }, t(k))))),
     el('tbody', null, ...rows.map((r) => el('tr', null,
-      el('th', { scope: 'row', title: r.name }, r.name),
+      el('th', { scope: 'row' }, r.name),
       cell(r.rmse, sig.format), cell(r.mae, sig.format), cell(r.r2, (v) => sig.format(Math.round(v * 1000) / 1000)),
       cell(r.count, num), el('td', null, range(r)))))));
   const drawn = rows.slice(0, MAX_CHARTS).map((r) => scatterChart(r.name, pairsOf(part, r.name), r.r2)).filter(Boolean);

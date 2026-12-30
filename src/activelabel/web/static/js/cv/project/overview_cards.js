@@ -376,7 +376,7 @@ function modelRow(m, labelOf) {
   return el('li', null,
     el('span', { class: 'ov-key' }, `m${m.number}`),
     el('span', { class: `md-kind kind-${kind}` }, t(`md.${kind}_badge`)),
-    el('span', { class: 'ov-sub ov-name', title: label }, label),
+    el('span', { class: 'ov-sub ov-name' }, label),
     m.current ? statusBadge('ok', t('md.current')) : null,
     typeof val === 'number' ? el('span', { class: 'ov-n' }, `${tr(`tr.metric.${m.metric}`, String(m.metric))} ${fmtMetric(val)}`) : null);
 }
@@ -478,7 +478,7 @@ export function trainingCard(runs, counts, showTab, metrics = null, modelLabel =
     el('ul', { class: 'ov-list ov-rows' }, el('li', null,
       el('span', { class: 'ov-key' }, t('tr.run_n', { n: r.number })),
       statusBadge(r.status, phaseText(r)),
-      el('span', { class: 'ov-sub ov-name', title: modelLabel || r.model || '' }, modelLabel || r.model || ''),
+      el('span', { class: 'ov-sub ov-name' }, modelLabel || r.model || ''),
       best != null ? el('span', { class: 'ov-n' }, `${name} ${fmtMetric(best)}`) : null)),
     curve ? el('figure', { class: 'ov-curve' }, curve,
       el('figcaption', { class: 'ov-sub' }, t('ovc.curve_caption', { metric: name }))) : null,

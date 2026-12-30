@@ -325,7 +325,7 @@ circle.tr-dot { fill: var(--accent); fill-opacity: 0.55; stroke: var(--bg-surfac
   .rt-table :is(th, td):nth-last-child(2), .rt-table :is(th, td)[data-col="model"] { display: none; }
   table.rt-table thead th { white-space: normal; }
 }
-.tr-table th[scope="row"], .tr-confusion thead th { max-width: 16ch; overflow: hidden; text-overflow: ellipsis; }
+.tr-table th[scope="row"], .tr-confusion thead th { max-width: 16ch; white-space: normal; overflow-wrap: anywhere; }   /* a long class name wraps in its cell: the cells of a table take no stop of the keyboard to show it whole (#3856) */
 .tr-confusion thead th.corner { max-width: none; overflow: visible; text-overflow: clip; white-space: normal; }   /* "Actual / Predicted" wraps in two lines instead of being cut (#3263) */
 .tr-by-size .tr-table th[scope="row"] { max-width: none; overflow: visible; }   /* "Tiny (under 1%)" is a text of the app, not a class name: never cut it */
 .tr-confusion td, .tr-confusion th { text-align: center; }
@@ -481,7 +481,7 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 .ov-more { margin: 0; font-size: var(--text-xs); }
 .ov-target { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px var(--space-3); padding: var(--space-2) 0; }   /* the target's name and numbers on the left, its histogram on the right */
 .ov-target + .ov-target { border-top: 1px solid var(--border-subtle); }
-.ov-target-name { grid-column: 1; font-weight: var(--weight-semibold); font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ov-target-name { grid-column: 1; font-weight: var(--weight-semibold); font-size: var(--text-sm); overflow-wrap: anywhere; }
 .ov-target-figures { grid-column: 1; font-size: var(--text-xs); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .ov-target .tg-hist { grid-column: 2; grid-row: 1 / span 2; min-width: 6rem; height: 2.2rem; }
 .ov-target-gap { grid-column: 1 / -1; font-size: var(--text-xs); }
@@ -492,7 +492,7 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 .ov-rows li { align-items: center; justify-content: flex-start; flex-wrap: wrap; }
 .ov-key { font: var(--weight-semibold) var(--text-sm)/1.4 var(--font-sans); }
 .ov-sub { color: var(--text-secondary); font-size: var(--text-xs); }
-.ov-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ov-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .ov-split { flex: 1 1 8rem; height: 8px; margin-left: auto; }
 .ov-legend { font-size: var(--text-xs); color: var(--text-secondary); }
 .ov-rows .ov-n { margin-left: auto; }

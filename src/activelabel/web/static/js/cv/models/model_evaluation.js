@@ -176,7 +176,7 @@ export function pixelTable(rows) {
       el('thead', null, el('tr', null, ...heads.map((h) => el('th', { scope: 'col' }, h)))),
       el('tbody', null, ...rows.map((r) => {
         const name = r.class === 'background' ? t('px.background') : r.class;
-        return el('tr', null, el('th', { scope: 'row', title: name }, name),
+        return el('tr', null, el('th', { scope: 'row' }, name),
           el('td', null, fmtMetric(r.iou)), el('td', null, fmtMetric(r.dice)), el('td', null, num(r.support)));
       })))));
 }

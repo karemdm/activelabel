@@ -12,6 +12,7 @@ import { checklistPanel, isNewProject } from './overview_checklist.js';
 import { OVERVIEW, PROGRESS_STEPS, stepState } from './stepper.js';
 import { api } from '../../shell/api.js';
 import { el, fill, icon } from '../../shell/dom.js';
+import { fullName } from '../../shell/explained.js';
 import { t } from '../../shell/i18n.js';
 import { errorState } from '../../shell/widgets.js';
 
@@ -189,7 +190,7 @@ export function overviewPanel(page) {
     fill(node,
       el('span', { id: 'ov-title', class: 'sr-only' }, t('step.overview')),
       p.description || (next && !slot) ? el('div', { class: 'ov-head' },
-        p.description ? el('p', { class: 'ov-desc', title: p.description, translate: 'no' }, p.description) : null,
+        p.description ? fullName(el('p', { class: 'ov-desc', translate: 'no' }, p.description), p.description) : null,
         slot ? null : next) : null,
       isNewProject(ctx) ? checklistPanel(ctx) : null,
       cards);

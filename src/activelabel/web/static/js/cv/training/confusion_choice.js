@@ -3,6 +3,7 @@
  * the matrix has more classes than fit, the choice of the classes drawn (the busiest ones first). */
 import { confusionGrid } from './confusion_grid.js';
 import { el, fill } from '../../shell/dom.js';
+import { fullName } from '../../shell/explained.js';
 import { num, t } from '../../shell/i18n.js';
 
 /** The most classes the grid draws at once. */
@@ -86,8 +87,8 @@ export function classPicker(names, matrix, keep) {
   const picker = el('details', { class: 'tr-confusion-pick' },
     el('summary', null, t('tr.confusion_choose')),
     el('p', { class: 'muted tr-note' }, t('tr.confusion_choose_help', { limit: num(GRID_LIMIT) })),
-    el('div', { class: 'tr-confusion-classes' }, ...keep.map((i) => el('label', { class: 'check' },
-      el('input', { type: 'checkbox', value: String(i), checked: first.has(i) }), ' ', names[i]))));
+    el('div', { class: 'tr-confusion-classes' }, ...keep.map((i) => fullName(el('label', { class: 'check' },
+      el('input', { type: 'checkbox', value: String(i), checked: first.has(i) }), ' ', names[i]), names[i], null))));
   picker.addEventListener('change', () => drawChosen(picker, box, names, matrix));
   drawChosen(picker, box, names, matrix);
   return [picker, box];
