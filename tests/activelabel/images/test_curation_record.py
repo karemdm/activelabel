@@ -24,6 +24,11 @@ def test_thresholds_roundtrip(tmp_path):
     assert loaded.min_side == 100 and loaded.dark == 30.0 and loaded.bright == Thresholds().bright
 
 
+def test_small_images_default_to_64_pixels_not_a_network_input_size():
+    """224 px (a network input size) flagged 38 of 40 example images as small (#3981)."""
+    assert Thresholds().min_side == 64
+
+
 def test_a_threshold_out_of_its_limits_is_a_coded_error():
     """The Limits panel showed "dark must be between 0 and 255." in English inside the pt interface."""
     with pytest.raises(CodedError) as caught:

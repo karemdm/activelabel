@@ -87,7 +87,7 @@ class Thresholds:
     blur_relative: float = 0.3
     blur_ceiling: float = 150.0
     blur_floor: float = 10.0
-    min_side: int = 224
+    min_side: int = 64
     max_aspect: float = 3.0
     phash_distance: int = 6
     embedding_distance: float = 0.02
