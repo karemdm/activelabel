@@ -328,7 +328,10 @@ circle.tr-dot { fill: var(--accent); fill-opacity: 0.55; stroke: var(--bg-surfac
   .rt-table :is(th, td):nth-last-child(2), .rt-table :is(th, td)[data-col="model"] { display: none; }
   table.rt-table thead th { white-space: normal; }
 }
-.tr-table th[scope="row"], .tr-confusion thead th { max-width: 16ch; white-space: normal; overflow-wrap: anywhere; }   /* a long class name wraps in its cell: the cells of a table take no stop of the keyboard to show it whole (#3856) */
+.tr-table th[scope="row"] { max-width: 16ch; white-space: normal; overflow-wrap: anywhere; }   /* a long class name wraps in its cell: the cells of a table take no stop of the keyboard to show it whole (#3856) */
+/* the class names of the columns are written upright and read from the bottom, as in the evaluation of the Continuous Learning: a word is never split, a long name ends in an ellipsis and the cell title shows it whole (#3971) */
+.tr-confusion thead th.tr-conf-head { vertical-align: bottom; max-width: none; white-space: nowrap; }
+.tr-conf-name { display: inline-block; writing-mode: vertical-rl; transform: rotate(180deg); max-block-size: 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tr-confusion thead th.corner { max-width: none; overflow: visible; text-overflow: clip; white-space: normal; }   /* "Actual / Predicted" wraps in two lines instead of being cut (#3263) */
 .tr-by-size .tr-table th[scope="row"] { max-width: none; overflow: visible; }   /* "Tiny (under 1%)" is a text of the app, not a class name: never cut it */
 .tr-confusion td, .tr-confusion th { text-align: center; }
