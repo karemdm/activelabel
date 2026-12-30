@@ -2,19 +2,23 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from fastapi import APIRouter
 
 from activelabel.core.errors import CodedError
 from activelabel.curation.evaluation import job as evaluation_job
+from activelabel.datasets.store import DatasetNotFound
 from activelabel.training.environment import devices
-from activelabel.training.models.store import ModelStore
+from activelabel.training.models.store import ModelNotFound, ModelStore
 from activelabel.web.core.api_common import STATE, Body
 from activelabel.web.core.errors import ApiError, bad_request, need_fiftyone
 from activelabel.web.core.state import AppState
 from activelabel.web.core.training_runs import leak_alerts
+from activelabel.workspace.projects import ProjectNotFound
 
+LOG = logging.getLogger(__name__)
 router = APIRouter(prefix="/api")
 
 
@@ -151,3 +155,42 @@ def start_evaluation(
             )
     except CodedError as error:
         raise bad_request(error) from None
+
+
+@router.post("/projects/{project_id}/models/{model}/evaluation/resume")
+def resume_evaluation(project_id: int, model: int, state: AppState = STATE) -> dict[str, Any]:
+    """Go on with a canceled or interrupted evaluation: it predicts only the images it did not reach (#3437).
+
+    Args:
+        project_id: Id of the project.
+        model: Number of the saved model.
+        state: The shared state of the application.
+
+    Returns:
+        The model's saved entry, queued.
+
+    Raises:
+        ApiError: 404 ``model_not_found``; 409 ``evaluation_not_resumable`` for an evaluation that is not
+            canceled or interrupted, and ``evaluation_running``; 501 ``fiftyone_not_installed``.
+    """
+    project = state.project(project_id)
+    need_fiftyone()
+    project_dir = _model_dir(state, project_id, model)
+    with state.starting(project.id):
+        return evaluation_job.resume_evaluation(state.runner, project, project_dir, model)
+
+
+def restore_evaluation(state: AppState, entry: dict[str, Any]) -> None:
+    """Queue again an evaluation a stop of the app cut (``queue.json``), skipped when it cannot go on (#3437).
+
+    Args:
+        state: The shared state of the application.
+        entry: The saved queue entry (``project_id`` and ``params`` with ``model``).
+    """
+    params = entry.get("params")
+    model = int((params if isinstance(params, dict) else {}).get("model") or 0)
+    try:
+        project = state.project(int(entry.get("project_id", 0)))
+        evaluation_job.resume_evaluation(state.runner, project, state.store.dir(project.id), model)
+    except (ApiError, CodedError, ModelNotFound, ProjectNotFound, DatasetNotFound):
+        LOG.info("The saved evaluation of m%s of project %s cannot go on", model, entry.get("project_id"))

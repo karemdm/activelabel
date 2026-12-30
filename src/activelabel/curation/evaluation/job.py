@@ -13,13 +13,14 @@ leaves the previous ``result``. Only one evaluation runs at a time in a project.
 augmentation, #325; off by default and absent from older entries) the model also predicts on the mirror image
 of every image and the answers are merged, as in a pre-annotation; the result records it. A model trained on
 tiles (#331) predicts on tiles of the same size and overlap, as its pre-annotation does by default; the result
-records the tile size (``tiles``, 0 for whole images).
+records the tile size (``tiles``, 0 for whole images). An evaluation canceled, or cut by a stop of the app,
+keeps what it predicted (:mod:`activelabel.curation.evaluation.resume`): :func:`resume` goes on with the
+images left and gives the same metrics as an evaluation never cut.
 """
 
 from __future__ import annotations
 
 import logging
-import time
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -30,12 +31,13 @@ from activelabel.core.errors import ConflictError
 from activelabel.core.storage import RUN_CONFIG_FILE, now
 from activelabel.curation.evaluation import fiftyone as evaluation_fiftyone
 from activelabel.curation.evaluation import objects as object_metrics
-from activelabel.curation.evaluation import parts, regression, semantic
+from activelabel.curation.evaluation import parts, regression, resume, semantic
 from activelabel.curation.runs import fiftyone_runs
 from activelabel.datasets.store import DatasetStore
 from activelabel.fiftyone_bridge import datasets as bridge_datasets
 from activelabel.fiftyone_bridge import push
 from activelabel.images.manifest import Manifest
+from activelabel.jobs import done_parts
 from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, readable_error
 from activelabel.jobs.state_store import StateStore
 from activelabel.jobs.tool_job import JobRunning, ToolJob, cancel_tool
@@ -44,6 +46,7 @@ from activelabel.labels.tasks import Task
 from activelabel.preannotate import options as preannotate_options
 from activelabel.preannotate import run as preannotate
 from activelabel.training.catalog import public_models
+from activelabel.training.environment.shell import remove_tree
 from activelabel.training.models.store import ModelStore
 from activelabel.training.runs.config import RunConfig
 from activelabel.training.runs.runner import TrainingRunner
@@ -57,7 +60,6 @@ WORKER = "evaluate"  # name of the worker process (what canceling kills; the lab
 #: Lowest confidence of a prediction kept for a model with one answer per image: low, so the metrics see the
 #: doubtful predictions too. A detector keeps every one (``EVAL_SCORE_THRESH``, as in its training).
 CONFIDENCE = 0.05
-PROGRESS_EVERY = 1.0  # seconds between writes of the progress to the state file
 #: The metric each kind of evaluation puts in its Activity line (its key in ``result["metrics"]``).
 HEADLINE_METRIC = {
     "classification": "accuracy",
@@ -294,52 +296,6 @@ def evaluable(project_dir: Path, task: Task, ids: list[str]) -> list[dict[str, s
     return items
 
 
-class _Events:
-    """Takes the worker's events: the labels predicted per image, unreadable images and the progress."""
-
-    def __init__(
-        self,
-        project_dir: Path,
-        model: int,
-        progress: Progress,
-        pixels: semantic.PixelScores | None = None,
-    ) -> None:
-        """Start collecting the events of one evaluation.
-
-        Args:
-            project_dir: Folder of the project.
-            model: Number of the saved model.
-            progress: Progress handle of the job.
-            pixels: For a semantic segmentation model, where the pixels of each image are counted as its
-                prediction arrives (#1760).
-        """
-        self.predictions: dict[str, list[Label]] = {}
-        self.pixels = pixels
-        self.unreadable: list[str] = []
-        self._project_dir = project_dir
-        self._model = model
-        self._progress = progress
-        self._last = 0.0
-
-    def __call__(self, event: dict[str, Any]) -> None:
-        """Take one event of the worker (``prediction``, ``skipped`` or ``progress``; others are ignored).
-
-        Args:
-            event: A JSON event of the worker.
-        """
-        kind = event.get("event")
-        if kind == "prediction":
-            if self.pixels is not None:
-                self.pixels.add(str(event["id"]), event.get("labels") or [])
-            self.predictions[str(event["id"])] = preannotate.mask_labels(event.get("labels") or [])
-        elif kind == "skipped":
-            self.unreadable.append(str(event.get("id")))
-        elif kind == "progress" and time.monotonic() - self._last >= PROGRESS_EVERY:
-            self._last = time.monotonic()
-            _patch(self._project_dir, self._model, done=event.get("step", 0), total=event.get("steps", 0))
-            self._progress.update(done=event.get("step"), total=event.get("steps"))
-
-
 def start(
     runner: TrainingRunner,
     project: Project,
@@ -387,6 +343,44 @@ def start(
             version=version,
             part=part,
         )
+    remove_tree(resume.parts_dir(project_dir, model))  # a new evaluation predicts every image again
+    return _queue(runner, project, project_dir, model, device, version, part, fold, tta, images, left_out)
+
+
+def _queue(
+    runner: TrainingRunner,
+    project: Project,
+    project_dir: Path,
+    model: int,
+    device: str,
+    version: int,
+    part: str,
+    fold: int | None,
+    tta: bool,
+    images: int,
+    left_out: int,
+) -> dict[str, Any]:
+    """Save the evaluation as queued and put it in the global queue.
+
+    Args:
+        runner: The training runner.
+        project: The project.
+        project_dir: Folder of the project.
+        model: Number of the saved model.
+        device: Where the model runs: the job's lane.
+        version: The dataset version to evaluate on.
+        part: ``train``, ``val`` or ``test``.
+        fold: The fold of a K-fold version, or None.
+        tta: Predict with test-time augmentation.
+        images: How many images can be evaluated.
+        left_out: Images left out because the model learned from them.
+
+    Returns:
+        The model's entry, queued.
+
+    Raises:
+        JobRunning: ``evaluation_running``.
+    """
     state = store(project_dir)
     with state.lock:  # the job starts only after its id is saved (it reads the state first)
         busy = active_model(project_dir)
@@ -422,6 +416,44 @@ def start(
         )
 
 
+def resume_evaluation(
+    runner: TrainingRunner, project: Project, project_dir: Path, model: int
+) -> dict[str, Any]:
+    """Queue again a stopped evaluation, with its part and settings: it predicts only the images left.
+
+    One stopped before it kept anything predicts every image again.
+
+    Args:
+        runner: The training runner.
+        project: The project.
+        project_dir: Folder of the project.
+        model: Number of the saved model.
+
+    Returns:
+        The model's entry, queued.
+
+    Raises:
+        ConflictError: ``evaluation_not_resumable`` for an evaluation that is not canceled or interrupted;
+            ``no_images_in_part`` and the errors of :func:`target` when its part changed.
+        JobRunning: ``evaluation_running``.
+        ModelNotFound: unknown model.
+    """
+    entry = lifecycle(project_dir, model).state(runner)
+    if not resume.resumable(entry) or "version" not in entry:
+        raise ConflictError(
+            "evaluation_not_resumable", "Only a canceled or interrupted evaluation can be continued."
+        )
+    card = ModelStore(project_dir).get(model)
+    version, part, fold, ids, left_out = target(
+        project_dir, card, int(entry["version"]), str(entry["part"]), entry.get("fold")
+    )
+    images = len(evaluable(project_dir, project.task, ids))
+    if not images:
+        raise ConflictError("no_images_in_part", "No image of this part has labels a person reviewed.")
+    device, tta = str(entry.get("device") or "auto"), bool(entry.get("tta"))
+    return _queue(runner, project, project_dir, model, device, version, part, fold, tta, images, left_out)
+
+
 def state_of(runner: TrainingRunner, project_dir: Path, model: int) -> dict[str, Any]:
     """The entry as the interface shows it (one left queued or running by a previous start is interrupted).
 
@@ -435,7 +467,8 @@ def state_of(runner: TrainingRunner, project_dir: Path, model: int) -> dict[str,
         now (any), or None; a queued one also has ``queue_position`` (1 for the next job of its lane); its
         ``result`` has ``version_deleted`` when it names a version (#1827); the ``boxes`` of the worst images
         are left out (:func:`image_note` gives them one image at a time, #2545) and each note has the ``name``
-        of its image while the project still has it.
+        of its image while the project still has it; ``left`` is how many images a stopped evaluation
+        can still predict when it goes on (0 when it cannot, #3437).
     """
     entry = lifecycle(project_dir, model).state(runner)
     if entry.get("status") == QUEUED and entry.get("job"):
@@ -454,7 +487,7 @@ def state_of(runner: TrainingRunner, project_dir: Path, model: int) -> dict[str,
                 for i, n in result["worst_notes"].items()
             }
         entry = {**entry, "result": shown}
-    return {**entry, "active": active_model(project_dir)}
+    return {**entry, "active": active_model(project_dir), "left": resume.left(project_dir, model, entry)}
 
 
 def worst_names(project_dir: Path, ids: list[str]) -> dict[str, str]:
@@ -536,6 +569,7 @@ def run(
         if entry.get("status") != QUEUED:  # canceled while waiting
             return None
         _patch(project_dir, model, status=RUNNING, started=now(), phase="environment", done=0, total=0)
+    events: resume.Events | None = None
     try:
         predictor = runner.predictor(project.id, model)
         version, part, fold = int(entry["version"]), str(entry["part"]), entry.get("fold")
@@ -543,7 +577,6 @@ def run(
         items = evaluable(project_dir, project.task, ids)
         if not items:
             raise ConflictError("no_images_in_part", "No image of this part has labels a person reviewed.")
-        events = _Events(project_dir, model, progress, _pixel_scores(project, project_dir, predictor.kind))
         tta = bool(entry.get("tta"))
         given = {"tta": True} if tta else None  # an entry saved before #325 has none: no augmentation
         # a model trained on tiles (#331) is evaluated on tiles of the same size, like it pre-annotates
@@ -556,20 +589,28 @@ def run(
             "point_threshold" in options
         ):  # every predicted point keeps its position, as COCO's OKS counts them
             options["point_threshold"] = 0.0
-        runner.predict(
-            project.id,
-            predictor,
-            items,
-            options,
-            str(entry.get("device") or "auto"),
-            progress,
-            partial(_phase_then, project_dir, model, events),
-            project_dir / "evaluation.log",
-            partial(_tell, project_dir, model),
-            worker=WORKER,
-        )
+        sig = done_parts.signature(model, options)
+        folder = resume.parts_dir(project_dir, model)
+        events = resume.Events(partial(_patch, project_dir, model), progress, folder, sig)
+        _patch(project_dir, model, signature=sig, done=events.kept, total=len(items))
+        todo = events.left(items)
+        if todo:
+            runner.predict(
+                project.id,
+                predictor,
+                todo,
+                options,
+                str(entry.get("device") or "auto"),
+                progress,
+                partial(_phase_then, project_dir, model, events),
+                project_dir / "evaluation.log",
+                partial(_tell, project_dir, model),
+                worker=WORKER,
+            )
         progress.check()
         _patch(project_dir, model, phase="fiftyone", done=len(items))
+        pixels = _pixel_scores(project, project_dir, predictor.kind)
+        predictions, unreadable = events.replay(items, pixels)
         annotations = load_annotations(project_dir)
         dataset = push.sync_dataset(project, Manifest(project_dir), annotations)
         drawn = annotations.images if annotations and project.task is Task.KEYPOINTS else None  # poses (#960)
@@ -584,10 +625,10 @@ def run(
             dataset,
             project.task,
             model,
-            events.predictions,
+            predictions,
             drawn,
             threshold,
-            events.pixels,
+            pixels,
             target_spreads,
             sizes,
         )
@@ -601,13 +642,16 @@ def run(
             confidence=float(options["confidence"]),
             tiles=int(options.get("tile_size") or 0),
             evaluated=now(),
-            unreadable=events.unreadable,
+            unreadable=unreadable,
             left_out=left_out,
         )
         _record(dataset, model, entry, result)
         _patch(project_dir, model, status=DONE, finished=now(), phase="", result=result)
+        remove_tree(resume.parts_dir(project_dir, model))
         return summary(result)
     except Cancelled:
+        if events is not None:
+            events.save()
         _patch(project_dir, model, status=CANCELLED, finished=now(), phase="")
         raise
     except Exception as exc:  # noqa: BLE001 - shown to the person
@@ -627,6 +671,7 @@ def forget(project_dir: Path, project_id: int, model: int) -> None:
         project_id: Id of the project (names its FiftyOne dataset).
         model: Number of the deleted model.
     """
+    remove_tree(resume.parts_dir(project_dir, model))
     state = store(project_dir)
     with state.lock:
         models = dict(state.read().get("models", {}))
@@ -687,7 +732,7 @@ def _record(dataset: Any, model: int, entry: dict[str, Any], result: dict[str, A
         LOG.exception("Could not record the evaluation as a FiftyOne run")
 
 
-def _phase_then(project_dir: Path, model: int, events: _Events, event: dict[str, Any]) -> None:
+def _phase_then(project_dir: Path, model: int, events: resume.Events, event: dict[str, Any]) -> None:
     """Pass a worker event on, marking the ``predicting`` phase at the first one.
 
     Args:
@@ -696,11 +741,7 @@ def _phase_then(project_dir: Path, model: int, events: _Events, event: dict[str,
         events: The collector of the events.
         event: A JSON event of the worker.
     """
-    if (
-        not events.predictions
-        and not events.unreadable
-        and entry_of(project_dir, model).get("phase") != "predicting"
-    ):
+    if not events.seen and entry_of(project_dir, model).get("phase") != "predicting":
         _patch(project_dir, model, phase="predicting", message="")
     events(event)
 
