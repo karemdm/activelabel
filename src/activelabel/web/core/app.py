@@ -26,6 +26,7 @@ from activelabel.curation.text_search.warm import TEXT_HELPERS
 from activelabel.exporting.version import clear_exports
 from activelabel.fiftyone_bridge import database as fiftyone_database
 from activelabel.training.inference.sam_helper import HELPERS
+from activelabel.training.runs import auto_resume
 from activelabel.web.api.curation import active_learning as active_learning_api
 from activelabel.web.api.curation import curation as curation_api
 from activelabel.web.api.curation import fiftyone_runs as fiftyone_runs_api
@@ -50,6 +51,7 @@ from activelabel.web.api.data import sync as sync_api
 from activelabel.web.api.data import values as values_api
 from activelabel.web.api.data import video as video_api
 from activelabel.web.api.model import augment_preview as augment_preview_api
+from activelabel.web.api.model import auto_resume as auto_resume_api
 from activelabel.web.api.model import batch_predict as batch_predict_api
 from activelabel.web.api.model import box_masks as box_masks_api
 from activelabel.web.api.model import evaluation as evaluation_api
@@ -203,7 +205,8 @@ async def _running(state: AppState) -> AsyncIterator[None]:
         {
             "analyze": partial(curation_api.restore_analyze, state),
             "video_task": partial(video_api.restore_video_task, state),
-        }
+        },
+        auto=auto_resume.enabled(state.settings.workspace),  # work a restart cut goes on by itself (#3436)
     )
     for project in state.store.list():  # staged annotation files nobody applied or discarded
         cleanup_staging(state.store.dir(project.id))
@@ -299,6 +302,7 @@ def create_app(
     app.include_router(history_api.router)
     app.include_router(features_api.router)
     app.include_router(weights_cache_api.router)
+    app.include_router(auto_resume_api.router)
     app.include_router(storage_api.router)
     app.include_router(client_errors_api.router)
     app.include_router(diagnostics_api.router)

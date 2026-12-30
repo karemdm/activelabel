@@ -11,10 +11,12 @@ from runner_cases import (  # noqa: F401  (pytest fixtures)
     Hold,
     Recorder,
     composite,
+    crashed_run,
     finished_model,
     fresh,
     new_run,
     new_run_on,
+    resumable,
 )
 from training_fakes import tmp_dirs
 
@@ -286,3 +288,78 @@ def test_recover_survives_failing_cleanup(setup, monkeypatch):
     monkeypatch.setattr(type(runner.tmp_root), "iterdir", Raises(PermissionError("denied")))
     runner.recover()
     assert store.get(n)["status"] == "failed"
+
+
+def test_with_auto_resume_a_single_run_goes_on_first_and_once_per_epoch_it_reached(
+    resumable, fresh, tmp_path
+):
+    """#3436: a run a restart cut goes on from its checkpoint, in its place in the saved queue.
+
+    A second cut at the same epoch leaves it interrupted, and a run with nothing to go on from stays so too.
+    """
+    _, state, runner = resumable
+    store, n = crashed_run(state, runner)
+    bare = new_run(state)
+    waiting = new_run(state)
+    for number in (n, bare):
+        store.update(number, status="running")
+    saved = [
+        {"id": "w", "project_id": 1, "kind": "training", "status": "queued", "params": {"number": waiting}},
+        {"id": "r", "project_id": 1, "kind": "training", "status": "running", "params": {"number": n}},
+    ]
+    queue = tmp_path / "queue.json"
+    queue.write_text(json.dumps({"jobs": saved}), encoding="utf-8")
+    again = fresh(Scheduler(queue))
+    calls: list = []
+    again.enqueue = Recorder(calls, "training")
+    again.recover({}, auto=True)
+    assert calls == [("training", 1, waiting), ("training", 1, n)]
+    run = store.get(n)
+    assert run["status"] == QUEUED and run["resume"] is True and run["error_code"] == ""
+    assert run["resumes"][-1]["auto"] is True and run["resumes"][-1]["from_epoch"] == 2
+    assert store.get(bare)["error_code"] == "server_restarted"  # no checkpoint: Resume by hand only
+    store.update(n, status="running")  # cut again before it finished another epoch
+    third = fresh()
+    third.enqueue = Recorder(calls := [], "training")
+    third.recover({}, auto=True)
+    assert calls == [("training", 1, waiting)] and store.get(n)["status"] == "failed"
+
+
+def test_without_auto_resume_a_run_left_running_stays_interrupted(resumable, fresh):
+    _, state, runner = resumable
+    store, n = crashed_run(state, runner)
+    store.update(n, status="running")
+    again = fresh()
+    again.enqueue = Recorder(calls := [], "training")
+    again.recover()
+    assert calls == [] and store.get(n)["error_code"] == "server_restarted"
+
+
+def test_with_auto_resume_a_preannotation_and_an_analysis_left_running_go_on(setup, fresh, tmp_path):
+    """#3436: the pre-annotation goes on with the images left; the analysis is queued again."""
+    client, state, runner = setup
+    model = finished_model(client, state, runner)
+    pre = PreannotationStore(state.store.dir(1))
+    running_pre = pre.create(model=model, task=1, device="cpu", status="running")["number"]
+    saved = [
+        {
+            "id": "p",
+            "project_id": 1,
+            "kind": "preannotate",
+            "status": "running",
+            "params": {"number": running_pre},
+        },
+        {"id": "a", "project_id": 1, "kind": "analyze", "status": "running", "params": {"recompute": True}},
+    ]
+    queue = tmp_path / "queue.json"
+    queue.write_text(json.dumps({"jobs": saved}), encoding="utf-8")
+    history = JobHistory(tmp_path / "history.jsonl")
+    again = fresh(Scheduler(queue))
+    again._jobs.history = history
+    again.enqueue_preannotation = Recorder(calls := [], "preannotate")
+    restored: list = []
+    again.recover({"analyze": restored.append}, auto=True)
+    assert calls == [("preannotate", 1, running_pre)] and [e["id"] for e in restored] == ["a"]
+    run = pre.get(running_pre)
+    assert run["status"] == QUEUED and run["resumes"] == [{**run["resumes"][0], "from": 0, "auto": True}]
+    assert history.list() == []  # nothing was lost: no interrupted line in the Activity

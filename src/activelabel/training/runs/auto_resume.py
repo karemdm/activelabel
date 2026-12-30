@@ -1,0 +1,93 @@
+"""Automatic resume after a restart (#3436): work a stop of the server cut goes on at the next start.
+
+A single training goes on from its last checkpoint and a pre-annotation from the images it had not written.
+The setting is kept in the ``settings.json`` of the workspace, under ``auto_resume``; it is on by default. A
+run that a restart already resumed by itself is resumed again only when it moved on since then, so work that
+stops the server each time it runs (a crash of the machine, of the driver) is left interrupted after one
+attempt and can still be resumed by hand.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+from activelabel.core.constants import QUEUED
+from activelabel.core.storage import now, read_json, write_json
+from activelabel.training.runs.listing import duration_ms
+from activelabel.training.runs.store import RunStore
+
+SETTINGS_FILE = "settings.json"
+KEY = "auto_resume"
+
+
+def enabled(workspace: Path) -> bool:
+    """Whether the work a restart cut goes on by itself.
+
+    Args:
+        workspace: The workspace folder.
+
+    Returns:
+        False only when the settings of the workspace turned it off (it is on by default).
+    """
+    data = read_json(workspace / SETTINGS_FILE, {})
+    entry = data.get(KEY) if isinstance(data, dict) else None
+    return not (isinstance(entry, dict) and entry.get("enabled") is False)
+
+
+def set_enabled(workspace: Path, on: bool) -> None:
+    """Turn the automatic resume on or off.
+
+    Args:
+        workspace: The workspace folder.
+        on: The new setting.
+    """
+    path = workspace / SETTINGS_FILE
+    data = read_json(path, {})
+    data = data if isinstance(data, dict) else {}
+    write_json(path, {**data, KEY: {"enabled": bool(on)}})
+
+
+def moved_on(record: dict[str, Any], key: str, reached: int) -> bool:
+    """Whether a run may be resumed by itself again: never was, or went further since the last time.
+
+    Args:
+        record: The run (training or pre-annotation) with its ``resumes``.
+        key: The field of a resume that says where it went on from (``from_epoch`` or ``from``).
+        reached: Where the run is now (its checkpoint epoch, or the images it wrote).
+
+    Returns:
+        True when the last automatic resume, if any, started before ``reached``.
+    """
+    autos = [r for r in record.get("resumes") or [] if isinstance(r, dict) and r.get("auto")]
+    return not autos or int(autos[-1].get(key) or 0) < reached
+
+
+def queue_resume(store: RunStore, number: int, kept: bool, auto: bool = False) -> None:
+    """Put a stopped training back in the queue, to go on in the same run.
+
+    Args:
+        store: The runs of the project.
+        number: The number of the run.
+        kept: Whether it goes on from its checkpoint (False: it starts again, paused before its first epoch).
+        auto: Whether a restart of the server resumed it by itself (said in its ``resumes``).
+    """
+    run = store.get(number)
+    entry: dict[str, Any] = {"at": now(), "from_epoch": run.get("checkpoint_epoch")}
+    if auto:
+        entry["auto"] = True
+    store.update(
+        number,
+        status=QUEUED,
+        resume=kept,
+        paused=False,
+        resumes=[*(run.get("resumes") or []), entry],
+        trained_before_ms=duration_ms(run) or 0,  # the part trained so far stays in its duration (#3643)
+        error="",
+        error_code="",
+        error_params={},
+        finished=None,
+        phase="",
+        current=None,
+        queue_position=None,
+    )

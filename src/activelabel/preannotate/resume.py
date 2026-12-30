@@ -62,12 +62,13 @@ def earlier_counts(run: dict[str, Any]) -> dict[str, int]:
     return {k: int(v) for k, v in counts.items() if k not in NOT_SUMMED and isinstance(v, int)}
 
 
-def requeue(runs: PreannotationStore, number: int) -> dict[str, Any]:
+def requeue(runs: PreannotationStore, number: int, auto: bool = False) -> dict[str, Any]:
     """Mark a stopped run as waiting again; the caller queues it.
 
     Args:
         runs: the pre-annotation runs of the project.
         number: number of the run.
+        auto: whether a restart of the server resumed it by itself (#3436), said in its ``resumes``.
 
     Returns:
         The run, queued, with ``resumes`` (``{at, from}``: the time and the images already written).
@@ -81,7 +82,8 @@ def requeue(runs: PreannotationStore, number: int) -> dict[str, Any]:
         raise ConflictError(
             "preannotation_not_resumable", "Only a canceled or interrupted pre-annotation can be continued."
         )
-    resumes = [*(run.get("resumes") or []), {"at": now(), "from": written(run)}]
+    entry: dict[str, Any] = {"at": now(), "from": written(run), **({"auto": True} if auto else {})}
+    resumes = [*(run.get("resumes") or []), entry]
     return runs.update(
         number,
         status=QUEUED,
