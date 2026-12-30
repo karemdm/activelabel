@@ -59,6 +59,25 @@ export function followWidth(queue, float, media, storage = undefined) {
 }
 
 /**
+ * Puts the main action of the image (Finish image, Mark no objects) where the thumb reaches it: on a phone, between
+ * previous and next in the bottom bar, as Mark complete in the bottom bar of Continuous Learning; wider, back at the
+ * end of the row under the image. One button moves, so the action never shows twice (#4001).
+ * @param {HTMLElement|null|undefined} button The main action (none on a classification screen).
+ * @param {HTMLElement} toolbar The row under the image.
+ * @param {HTMLElement} bar The bottom bar of a phone (previous, then next).
+ * @param {MediaQueryList|undefined} media The query of a phone (SMALL_QUERY).
+ */
+export function followPhone(button, toolbar, bar, media) {
+  if (!button) return;
+  const place = (/** @type {boolean} */ phone) => {
+    if (phone) bar.insertBefore(button, bar.lastElementChild);
+    else toolbar.append(button);
+  };
+  place(Boolean(media?.matches));
+  media?.addEventListener?.('change', (e) => place(e.matches));
+}
+
+/**
  * The keys of the view: 0 fits the image, F enters or leaves full screen.
  * @param {object} o What they do.
  * @param {() => void} o.fit Fits the image to the canvas.

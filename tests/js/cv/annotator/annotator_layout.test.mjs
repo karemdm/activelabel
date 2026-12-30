@@ -77,6 +77,28 @@ test('area8 r2: narrowing the window closes the queue that would cover the canva
   localStorage.clear();
 });
 
+test('#4001: on a phone the main action moves between previous and next in the bottom bar, and back wider: one button, never two', () => {
+  const toolbar = document.createElement('div');
+  toolbar.append(document.createElement('span'));
+  const bar = document.createElement('nav');
+  const prev = document.createElement('button');
+  const next = document.createElement('button');
+  bar.append(prev, next);
+  const button = document.createElement('button');
+  toolbar.append(button);
+  const media = Object.assign(new window.EventTarget(), { matches: true });
+  l.followPhone(button, toolbar, bar, /** @type {any} */ (media));
+  assert.deepEqual([...bar.children], [prev, button, next]);
+  assert.equal(toolbar.contains(button), false);
+  media.dispatchEvent(Object.assign(new window.Event('change'), { matches: false }));
+  assert.equal(toolbar.lastElementChild, button);
+  assert.deepEqual([...bar.children], [prev, next]);
+  media.dispatchEvent(Object.assign(new window.Event('change'), { matches: true }));
+  assert.deepEqual([...bar.children], [prev, button, next]);
+  l.followPhone(null, toolbar, bar, /** @type {any} */ (media));   // a classification screen has no main action
+  assert.equal(document.querySelectorAll('button').length, 0);
+});
+
 test('area8 r2: → / D and ← / A step through the queue and repeat when held', () => {
   const went = [];
   const [next, prev] = l.stepBindings((where) => went.push(where));

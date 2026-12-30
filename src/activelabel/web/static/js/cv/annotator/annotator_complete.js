@@ -130,7 +130,7 @@ const BUTTON_WORDS = {
 };
 
 /**
- * The main action at the end of the row under the image.
+ * The main action at the end of the row under the image (on a phone, in the bottom bar: `followPhone`).
  * @param {() => void} onComplete What it does (the page finishes the image, or saves it with no objects, and opens
  *   the next one).
  * @returns {{element: HTMLButtonElement, set: (state: ImageState, ready?: boolean, marked?: boolean) => void}} The button
