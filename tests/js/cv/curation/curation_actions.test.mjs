@@ -14,7 +14,7 @@ proto.close = function close(value) { this.returnValue = value ?? ''; this.remov
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 setMessages(JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8')), 'en');
 
-const { deleteText, exclude, keep, remove, restore, suggestionKinds, unkeep } = await import('../../../../src/activelabel/web/static/js/cv/curation/curation_actions.js');
+const { actionIds, deleteText, exclude, keep, remove, restore, suggestionKinds, unkeep } = await import('../../../../src/activelabel/web/static/js/cv/curation/curation_actions.js');
 
 /** Runs `fn` with fetch answering `answer`, and returns the calls it made as `[url, body]`. */
 async function withFetch(answer, fn) {
@@ -30,7 +30,7 @@ async function withFetch(answer, fn) {
 
 test('exclude asks first, then sends the selected images with the problem as the reason and reads the step again', async () => {
   let after = 0;
-  const state = { projectId: 4, issue: 'blur', grid: { selected: new Set(['a', 'b']) }, after: async () => { after += 1; }, panel: { showExcluded() {} } };
+  const state = { projectId: 4, issue: 'blur', grid: { selected: new Set(['a', 'b']), setSelected() {} }, explore: { dropPicks() {} }, after: async () => { after += 1; }, panel: { showExcluded() {} } };
   const calls = await withFetch({ changed: 2, ids: ['a', 'b'] }, async () => {
     const run = exclude(state);
     const dlg = document.querySelector('dialog');
@@ -44,7 +44,7 @@ test('exclude asks first, then sends the selected images with the problem as the
 });
 
 test('#3637: excluding with the filter "only with issues" saves the reason "manual", never the internal "*"', async () => {
-  const state = { projectId: 4, issue: '*', grid: { selected: new Set(['a']) }, after: async () => {}, panel: { showExcluded() {} } };
+  const state = { projectId: 4, issue: '*', grid: { selected: new Set(['a']), setSelected() {} }, explore: { dropPicks() {} }, after: async () => {}, panel: { showExcluded() {} } };
   const calls = await withFetch({ changed: 1, ids: ['a'] }, async () => {
     const run = exclude(state);
     const dlg = document.querySelector('dialog');
@@ -130,7 +130,7 @@ test('#1826: Delete permanently reads what the images hold up before it asks', a
 
 test('keep sends the selected images to the review endpoint, says how many were kept and undoes it from the toast (#2939)', async () => {
   let after = 0;
-  const state = { projectId: 4, task: null, grid: { selected: new Set(['a', 'b']), setSelected() {} }, after: async () => { after += 1; } };
+  const state = { projectId: 4, task: null, grid: { selected: new Set(['a', 'b']), setSelected() {} }, explore: { dropPicks() {} }, after: async () => { after += 1; } };
   const calls = await withFetch({ changed: 2 }, () => keep(state));
   assert.equal(calls[0][0].split('/api')[1], '/projects/4/curation/review');
   assert.deepEqual(calls[0][1], { ids: ['a', 'b'], kept: true });
@@ -143,7 +143,7 @@ test('keep sends the selected images to the review endpoint, says how many were 
 });
 
 test('keep says so when no selected image had a problem', async () => {
-  const state = { projectId: 4, task: null, grid: { selected: new Set(['a']), setSelected() {} }, after: async () => { throw new Error('not read'); } };
+  const state = { projectId: 4, task: null, grid: { selected: new Set(['a']), setSelected() {} }, explore: { dropPicks() {} }, after: async () => { throw new Error('not read'); } };
   await withFetch({ changed: 0 }, () => keep(state));
   assert.match(document.querySelector('#toasts').textContent, /None of the selected images has a problem/);
 });
@@ -151,11 +151,27 @@ test('keep says so when no selected image had a problem', async () => {
 test('"Count as problems again" sends the kept images back to the review endpoint and says how many (#2939)', async () => {
   let after = 0;
   let cleared = null;
-  const state = { projectId: 4, task: 2, grid: { selected: new Set(['a', 'b']), setSelected(ids) { cleared = ids; } }, after: async () => { after += 1; } };
+  const state = { projectId: 4, task: 2, grid: { selected: new Set(['a', 'b']), setSelected(ids) { cleared = ids; } }, explore: { dropPicks() {} }, after: async () => { after += 1; } };
   const calls = await withFetch({ changed: 2 }, () => unkeep(state));
   assert.equal(calls[0][0].split('/api')[1], '/projects/4/curation/review?task=2');
   assert.deepEqual(calls[0][1], { ids: ['a', 'b'], kept: false });
   assert.deepEqual(cleared, []);
   assert.equal(after, 1);
   assert.match(document.querySelector('#toasts').textContent, /2 images count as problems again/);
+});
+
+test('#3975: the actions touch the images ticked in the grid, else the selection of the map the grid shows', () => {
+  const explore = (query, picked) => ({ query: () => query, picked: () => picked });
+  assert.deepEqual(actionIds({ view: 'active', grid: { selected: new Set(['a']) }, explore: explore({ ids: ['m'] }, ['m']) }), ['a'], 'the ticks win');
+  assert.deepEqual(actionIds({ view: 'active', grid: { selected: new Set() }, explore: explore({ ids: ['m'] }, ['m']) }), ['m']);
+  assert.deepEqual(actionIds({ view: 'active', grid: { selected: new Set() }, explore: explore(null, ['m']) }), [], 'a tile shows the grid: the map holds no selection of it');
+  assert.deepEqual(actionIds({ view: 'excluded', grid: { selected: new Set() }, explore: explore({ ids: ['m'] }, ['m']) }), [], 'the Excluded tab has no map');
+});
+
+test('#3975: keeping the selection of the map clears it on the map too', async () => {
+  let dropped = 0;
+  const state = { projectId: 4, task: null, view: 'active', grid: { selected: new Set(), setSelected() {} }, explore: { query: () => ({ ids: ['m'] }), picked: () => ['m'], dropPicks() { dropped += 1; } }, after: async () => {} };
+  const calls = await withFetch({ changed: 1 }, () => keep(state));
+  assert.deepEqual(calls[0][1], { ids: ['m'], kept: true });
+  assert.equal(dropped, 1);
 });

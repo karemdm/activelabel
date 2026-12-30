@@ -52,7 +52,7 @@ const RESEND_WAIT = 80;
  * @property {(opts: Record<string, any>) => HTMLElement} [actions] The "Actions" menu of the selection bar (#2998).
  * @property {(scope: string, name: string) => void} [onCheck] Checks the labels of a scope.
  * @property {(ids: string[]) => void} [onSelection] Shows the selected images.
- * @property {(n: number) => void} [onMapSelection] Says how many images are picked on the map (#1739).
+ * @property {(n: number, ids: string[]) => void} [onMapSelection] Says how many images are selected on the map and which (#1739, #3975).
  * @property {(ids: string[]) => void} [onAnnotate] Annotates the selected images.
  */
 

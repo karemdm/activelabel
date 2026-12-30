@@ -43,19 +43,37 @@ export async function excludeSuggested(state) {
   });
 }
 /**
- * Excludes the images selected in the grid (with more than one, after a confirmation).
+ * The images the actions on the selection touch (#3975, as in the Continuous Learning): the ones ticked in the grid,
+ * else the whole selection of the map the grid shows (a cluster, a drawn group, the images picked with the Box).
+ * @param {CurationState} state The step.
+ * @returns {string[]} Their ids (none: nothing is selected).
+ */
+export function actionIds(state) {
+  if (state.grid.selected.size) return [...state.grid.selected];
+  return state.view === 'active' && state.explore.query() ? state.explore.picked() : [];
+}
+/**
+ * The images of the selection were excluded or kept: no image stays selected, neither in the grid nor on the map.
+ * @param {CurationState} state The step.
+ */
+function dropSelection(state) {
+  state.grid.setSelected([]);
+  state.explore.dropPicks();
+}
+/**
+ * Excludes the images of the selection (with more than one, after a confirmation).
  * @param {CurationState} state The step.
  */
 export async function exclude(state) {
-  await excludeIds({ projectId: state.projectId, ids: [...state.grid.selected], reason: state.issue && state.issue !== ANY ? state.issue : 'manual', done: () => state.after(), extra: viewExcluded(state), text: 'cur.excluded_n' });
+  await excludeIds({ projectId: state.projectId, ids: actionIds(state), reason: state.issue && state.issue !== ANY ? state.issue : 'manual', done: () => { dropSelection(state); return state.after(); }, extra: viewExcluded(state), text: 'cur.excluded_n' });
 }
 /**
- * Keeps the flagged images selected in the grid as they are (#2939): they are reviewed, so they no longer count
- * as problems; the toast can undo it.
+ * Keeps the flagged images of the selection as they are (#2939): they are reviewed, so they no longer count as
+ * problems; the toast can undo it.
  * @param {CurationState} state The step.
  */
 export async function keep(state) {
-  const ids = [...state.grid.selected];
+  const ids = actionIds(state);
   const url = withTask(`/projects/${state.projectId}/curation/review`, state.task);
   try {
     const r = await api('POST', url, { json: { ids, kept: true } });
@@ -67,24 +85,24 @@ export async function keep(state) {
       await state.after();
     }) }, t('bulk.undo'));
     toast(el('span', null, tn('cur.kept_n', n, { n: num(n) }), ' ', undo), 'success', 12000);
-    state.grid.setSelected([]);
+    dropSelection(state);
     await state.after();
   } catch (err) { toastError(err); }
 }
 
 /**
- * Counts the kept images selected in the grid as problems again (#2939): the way back from "Keep selected" once
- * its toast is gone.
+ * Counts the kept images of the selection as problems again (#2939): the way back from "Keep selected" once its
+ * toast is gone.
  * @param {CurationState} state The step.
  */
 export async function unkeep(state) {
-  const ids = [...state.grid.selected];
+  const ids = actionIds(state);
   const url = withTask(`/projects/${state.projectId}/curation/review`, state.task);
   try {
     const r = await api('POST', url, { json: { ids, kept: false } });
     const n = (r && r.changed) || 0;
     toast(tn('cur.unkept_n', n, { n: num(n) }), 'success', 5000);
-    state.grid.setSelected([]);
+    dropSelection(state);
     await state.after();
   } catch (err) { toastError(err); }
 }

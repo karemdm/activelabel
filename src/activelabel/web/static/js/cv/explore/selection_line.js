@@ -31,7 +31,7 @@ export function scopeLabel(task, scope, info, within = '') {
  * The text of the line.
  * @param {{scope: string, n: number, source: string, dropped: number, onMap?: number}} o What the grid shows, the
  *   images selected, where they came from, how many left the selection at the last change of task and how many are
- *   picked on the map (#1739).
+ *   picked on the map (#1739); the grid ticks win over the map, as in the actions (#3975).
  * @returns {string} The line.
  */
 export function lineText(o) {
@@ -39,7 +39,7 @@ export function lineText(o) {
   const onMap = o.onMap ? tn('sel.on_map', o.onMap) : '';
   const chosen = o.n ? tn(`sel.from.${o.source}`, o.n) : onMap ? '' : t('sel.none');
   const left = o.source === 'task' && o.dropped ? ` ${tn('maptask.dropped', o.dropped)}` : '';
-  return [head, `${chosen}${left}`, onMap].filter(Boolean).join(' ');
+  return [head, `${chosen}${left}`, o.n ? '' : onMap].filter(Boolean).join(' ');
 }
 
 /**

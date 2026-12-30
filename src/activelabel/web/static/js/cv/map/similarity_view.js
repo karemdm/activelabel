@@ -167,7 +167,7 @@ export function clearSelection(block) {
 export function drawSelection(block, picked) {
   if (block.selShown === picked) return;
   block.selShown = picked;
-  block.page.onMapSelection?.(picked ? picked.ids.size : 0);
+  block.page.onMapSelection?.(picked ? picked.ids.size : 0, picked ? [...picked.ids] : []);
   if (!picked) { fill(block.selHost); return; }
   const ids = [...picked.ids];
   const scope = picked.scope;
