@@ -118,3 +118,26 @@ test('#2294: the preview lists why each class is missing from the test part', ()
   const line = list.closest('.ds-warn').textContent;
   assert.ok(!line.includes(en['ds.w_unavoidable_some_one'].replace('{n} of {total} ', '')), 'the line does not sum the reasons up as well');
 });
+
+test('a class with 1 or 2 images in a part is flagged in the table and listed in a warning box (#4108)', () => {
+  const box = previewOf({ train: { images: 30, objects: { a: 20, b: 2 } }, val: { images: 15, objects: { a: 8, b: 1 } }, test: { images: 15, objects: { a: 2, b: 12 } } });
+  assert.equal(box.querySelectorAll('td.ds-few').length, 3);
+  const warn = box.querySelector('details.ds-few-box');
+  assert.match(warn.querySelector('summary').textContent, /fewer than 3 images in a part/);
+  assert.equal(warn.querySelectorAll('li').length, 2);
+  assert.match(warn.textContent, /b: 2 in train, 1 in validation/);
+  assert.match(warn.textContent, /a: 2 in test/);
+});
+
+test('no warning box when every class has 3 or more images, or none, in each part (#4108)', () => {
+  const box = previewOf({ train: { images: 30, objects: { a: 20, b: 3 } }, val: { images: 15, objects: { a: 8 } }, test: { images: 15, objects: { a: 5, b: 0 } } });
+  assert.equal(box.querySelector('.ds-few-box'), null);
+  assert.equal(box.querySelectorAll('td.ds-few').length, 0);
+});
+
+test('the warning box folds the classes past the fourth (#4108)', () => {
+  const objects = Object.fromEntries(['a', 'b', 'c', 'd', 'e', 'f'].map((k) => [k, 1]));
+  const box = previewOf({ train: { images: 30, objects }, val: { images: 15, objects: {} }, test: { images: 15, objects: {} } });
+  assert.equal(box.querySelectorAll('.ds-few-box > ul > li').length, 4);
+  assert.match(box.querySelector('.ds-few-more summary').textContent, /2 more classes/);
+});

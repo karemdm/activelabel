@@ -30,6 +30,7 @@ import { can } from '../../shell/capabilities.js';
  * @property {{images?: number, background?: number, objects?: Record<string, number>}[]} per The statistics of each part.
  * @property {{inherit?: any}} d The answer of the preview (its `inherit` report).
  * @property {number} bgTotal The background images of all the parts.
+ * @property {{c: string, cells: number[], zero: boolean, sum: number}[]} ranked The classes with their counts per part, the rarest first.
  * @property {string[]} classList The classes, the rarest first.
  * @property {HTMLElement[]} classRows The rows of the classes.
  * @property {boolean} all Whether every class is shown, not the first few.
@@ -37,6 +38,11 @@ import { can } from '../../shell/capabilities.js';
  * @property {HTMLElement} balanceBox Where the balance chart is drawn.
  * @property {HTMLButtonElement} more The button that shows all the classes or fewer.
  */
+
+/** A class with fewer images than this in a part is too few to learn from or to be measured on (#4108). */
+export const FEW_MIN = 3;
+/** The classes with few images listed in the warning before the rest is folded. */
+const FEW_SHOWN = 4;
 
 /**
  * The parts that cannot be empty (training and validation) and are, as the preview says.
@@ -72,7 +78,9 @@ function classRow(items, c, cells, zero) {
   return el('tr', { class: zero ? 'ds-rare' : '' }, el('th', { scope: 'row' }, c),
     ...cells.map((n, i) => (n === 0 && items[i].n > 0
       ? el('td', { class: 'ds-zero', title: t('ds.zero_help', { class: c, part: items[i].label }) }, icon('warning', 12), el('strong', null, '0'), el('span', { class: 'sr-only' }, ` ${t('ds.zero_sr')}`))
-      : el('td', { title: sum ? t('ds.class_share', { pct: shares[i] }) : null }, num(n), el('small', { class: 'ds-share' }, sum ? `${shares[i]}%` : '')))));
+      : n > 0 && n < FEW_MIN
+        ? el('td', { class: 'ds-few', title: t('ds.few_help', { class: c, part: items[i].label, minimum: FEW_MIN }) }, icon('warning', 12), num(n), el('small', { class: 'ds-share' }, sum ? `${shares[i]}%` : ''), el('span', { class: 'sr-only' }, ` ${t('ds.few_sr')}`))
+        : el('td', { title: sum ? t('ds.class_share', { pct: shares[i] }) : null }, num(n), el('small', { class: 'ds-share' }, sum ? `${shares[i]}%` : '')))));
 }
 
 /**
@@ -114,6 +122,23 @@ function rankClasses(per, items) {
 }
 
 /**
+ * The warning box of the classes that have a few images (fewer than `FEW_MIN`, not none) in a part: one line per class
+ * with its parts, the rest folded, closed until opened (as in the Continuous Learning export).
+ * @param {{c: string, cells: number[]}[]} ranked The classes with their counts per part.
+ * @param {ClassTable['items']} items The parts shown.
+ * @returns {HTMLElement|null} The box, or null when every class has enough.
+ */
+export function fewWarning(ranked, items) {
+  const lines = ranked.map(({ c, cells }) => ({
+    c, parts: cells.map((n, i) => (n > 0 && n < FEW_MIN && items[i].n > 0 ? t('ds.few_part', { count: num(n), part: lower(items[i].label) }) : null)).filter(Boolean),
+  })).filter((x) => x.parts.length).map((x) => el('li', null, t('ds.few_item', { name: x.c, parts: x.parts.join(', ') })));
+  if (!lines.length) return null;
+  const rest = lines.splice(FEW_SHOWN);
+  const more = rest.length ? el('details', { class: 'ds-few-more' }, el('summary', null, tn('ds.few_more', rest.length, { n: num(rest.length) })), el('ul', null, ...rest)) : null;
+  return el('details', { class: 'ds-few-box', role: 'note' }, el('summary', null, icon('warning'), t('ds.few_title', { minimum: FEW_MIN })), el('ul', null, ...lines), more);
+}
+
+/**
  * Makes the class table of a preview and draws it once.
  * @param {boolean} cls Whether the project is a classification one.
  * @param {ClassTable['items']} items The parts shown.
@@ -126,7 +151,7 @@ function buildClassTable(cls, items, d, stats, regression = false) {
   const per = items.map((x) => statFor(stats, x));
   const ranked = regression ? [] : rankClasses(per, items); // the values of the targets have their own panel (#2234)
   const table = /** @type {ClassTable} */ ({
-    cls, items, per, d,
+    cls, items, per, d, ranked,
     bgTotal: per.reduce((a, s) => a + (Number(s.background) || 0), 0),
     classList: ranked.map((r) => r.c),
     classRows: ranked.map((r) => classRow(items, r.c, r.cells, r.zero)),
@@ -202,6 +227,7 @@ export function drawReport(host, d, sizes, items, driftSaid = false) {
   const blocked = blockedParts(d);
   const emptyNote = emptyPartNote(host, blocked, trainBlockReason(sizes));
   const { table, head } = buildClassTable(host.cls, items, d, d.stats || {}, can(host.step.ctx.project, 'numeric_targets'));
+  const few = fewWarning(table.ranked, items);
   const { warns, infos } = warningLines(host, d, items, blocked, driftSaid);
   const leftOut = (d.warnings || []).filter((w) => ['unlabelled_left_out', 'unreviewed_left_out', 'in_progress_left_out'].includes(w.code)).reduce((a, w) => a + (w.images || 0), 0);
   const backgroundOut = (d.warnings || []).filter((w) => w.code === 'background_left_out').reduce((a, w) => a + (w.images || 0), 0);
@@ -212,6 +238,7 @@ export function drawReport(host, d, sizes, items, driftSaid = false) {
     partsBar(items, barLabel(items)),
     el('div', { class: 'ds-table-wrap' }, el('table', { class: 'ds-table' }, el('thead', null, head), table.body)),
     table.more,
+    few,
     table.balanceBox,
     targetPanel(d.stats && d.stats.targets, items, host.step.projectId),
     pixelPanel(d.stats && d.stats.pixels, items),
