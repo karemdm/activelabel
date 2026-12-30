@@ -29,8 +29,8 @@ def _path(workspace: Path) -> Path:
     return workspace / PENDING_FILE
 
 
-def pending(workspace: Path) -> dict[str, int]:
-    """The datasets still to drop.
+def _listed(workspace: Path) -> dict[str, int]:
+    """Read the list (the caller holds the lock).
 
     Args:
         workspace: The workspace folder.
@@ -44,6 +44,19 @@ def pending(workspace: Path) -> dict[str, int]:
     return {str(name): int(pid) for name, pid in data.items() if isinstance(pid, int) and name != FORMAT_KEY}
 
 
+def pending(workspace: Path) -> dict[str, int]:
+    """The datasets still to drop (read between the writes, as Windows cannot open a file being replaced).
+
+    Args:
+        workspace: The workspace folder.
+
+    Returns:
+        Dataset name to the id the project had (empty when there is none or the file is unreadable).
+    """
+    with _lock:
+        return _listed(workspace)
+
+
 def add(workspace: Path, name: str, project_id: int) -> None:
     """List a dataset to drop.
 
@@ -53,7 +66,7 @@ def add(workspace: Path, name: str, project_id: int) -> None:
         project_id: The id the project had.
     """
     with _lock:
-        listed = pending(workspace)
+        listed = _listed(workspace)
         listed[name] = project_id
         write_json(_path(workspace), listed)
 
@@ -66,7 +79,7 @@ def done(workspace: Path, name: str) -> None:
         name: The dataset.
     """
     with _lock:
-        listed = pending(workspace)
+        listed = _listed(workspace)
         if listed.pop(name, None) is None:
             return
         if listed:
