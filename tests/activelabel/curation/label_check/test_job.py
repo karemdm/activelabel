@@ -106,6 +106,7 @@ def test_the_check_predicts_then_scores_the_labelled_images(setup):
         "issue",
         "suggested",
         "confidence",
+        "own",
         "part",
     }
     assert {r["part"] for r in done["scores"].values()} <= {"train", "val", "test"}

@@ -2,7 +2,8 @@
 /* The label check in the Curation step (#881, #900): a saved model (or, without one, an initial estimate) predicts on the labeled images and the
  * predictions are compared with the labels, which marks the images whose labels may be wrong (the "Suspicious
  * annotations" tile counts them). The block starts the check (a job of the global queue), offers the
- * out-of-fold mode when the model's data split has a model for every fold, and says how many images were checked,
+ * out-of-fold mode (cross-validation, on by default, #3991) when the model's data split has a model for every fold,
+ * names the model it uses (the selector stays under "More options") and says how many images were checked,
  * how many look wrong and how many the model had learnt from (their numbers are too good). The images under suspicion
  * are listed below it (label_suspects.js), to accept the suggested class or keep the label (#1742). */
 import { modelFullName } from '../models/model_picker.js';
@@ -44,8 +45,9 @@ export const modelLabel = (m, names = {}) => {
 const canCheck = (m) => !m.blocker;
 
 /** @typedef {object} CheckBlock What the block keeps: the page's `projectId` and `onChange`, its nodes, the server's
- *  `state`, the saved `models` and the number chosen (`model`, null: automatic, no model chosen), the out-of-fold `offer`, whether it is
- *  `outOfFold`, and the `list` of the images under suspicion. */
+ *  `state`, the saved `models` and the number chosen (`model`, null: automatic, no model chosen), the out-of-fold `offer` (with the
+ *  `model` the check uses), whether it is `outOfFold` and whether the person ticked or unticked it (`foldChosen`, null: never),
+ *  whether "More options" is open (`moreOpen`), and the `list` of the images under suspicion. */
 
 /** Whether the check would use the initial estimate (no saved model) before the similarity map's embeddings exist:
  *  then it cannot run and the block offers to compute them. */
@@ -59,12 +61,24 @@ const needsModel = (models, classification = true) => !classification && !models
  *  the similarity map exists; until then it says it is loading and not that the map is missing (#1358). */
 export const isLoading = (loaded, models, mapReady, classification = true) => !loaded || (classification && !models.length && mapReady == null);
 
-/** Asks whether the out-of-fold mode is possible with the model chosen. */
+/** Asks which model the check uses (the one chosen, or the best available one in the automatic mode) and whether
+ *  cross-validation is possible with it; until the person unticks it, cross-validation is on whenever it is (#3991).
+ *  @param {*} lc The block. */
 async function readOffer(lc) {
-  lc.offer = { available: false, folds: 0 };
-  if (lc.model == null) return;
-  try { lc.offer = await api('GET', `/projects/${lc.projectId}/curation/mistakenness/out-of-fold?model=${lc.model}`); } catch (err) { /* the mode is just not offered */ }
-  if (!lc.offer.available) lc.outOfFold = false;
+  lc.offer = { model: null, available: false, folds: 0 };
+  const query = lc.model == null ? '' : `?model=${lc.model}`;
+  try { lc.offer = await api('GET', `/projects/${lc.projectId}/curation/mistakenness/out-of-fold${query}`); } catch (err) { /* the mode is just not offered */ }
+  lc.outOfFold = !!lc.offer.available && (lc.foldChosen == null ? true : lc.foldChosen);
+}
+
+/** The model the check uses, as text: "m2 · YOLO26 n", or the initial estimate when there is no model (#3991).
+ *  @param {{offer: {model?: number|null}, models: Array<{number: number}>, names: Object<string, string>}} lc The block.
+ *  @returns {string} The text. */
+export function usedText(lc) {
+  const number = lc.offer ? lc.offer.model : null;
+  if (number == null) return t('lc.model_used_estimate');
+  const used = lc.models.find((m) => m.number === number);
+  return t('lc.model_used', { model: used ? modelLabel(used, lc.names) : `m${number}` });
 }
 
 /** A label was accepted, kept or put back: the summary of the check counts again, and so do the step's counts.
@@ -116,15 +130,16 @@ async function load(lc) {
 }
 
 /**
- * The body that queues the check: the model chosen, or nothing in the automatic mode (the server uses the trained
- * model if there is one, else the initial estimate); with a scope of the map, only its images are checked (#1339).
+ * The body that queues the check: the model chosen, or in the automatic mode only whether to cross-validate (the
+ * server uses the trained model if there is one, else the initial estimate); with a scope of the map, only its images are checked (#1339).
  * @param {{model: number|null, outOfFold: boolean}} lc The model chosen and the out-of-fold mode.
  * @param {{scope: string, name: string, task?: number|null}|null} [scope] The cluster or drawn group, its name and
  *   the task whose images count (#1293); none: the project.
  * @returns {object} The body of the request.
  */
 export function startBody(lc, scope = null) {
-  const model = lc.model == null ? {} : { model: lc.model, device: 'auto', out_of_fold: lc.outOfFold };
+  const auto = lc.outOfFold ? { out_of_fold: true } : {};   // the best model available, by cross-validation when it can (#3991)
+  const model = lc.model == null ? auto : { model: lc.model, device: 'auto', out_of_fold: lc.outOfFold };
   return scope ? { ...model, ...scopeBody(scope.scope, scope.task), scope_name: scope.name } : model;
 }
 
@@ -157,20 +172,25 @@ async function choose(lc, value) {
   draw(lc);
 }
 
-/** The model list and the out-of-fold box. */
-function controls(lc, active) {
+/** The model in use as text and, under "More options", the model list and the cross-validation box (#3991): nothing
+ *  of the check is gone, the choices are only out of the way. */
+function controls(lc, active, noModel) {
   const select = el('select', { id: 'lc-model', class: 'tr-select', disabled: active, onchange: (e) => choose(lc, e.target.value) },
     el('option', { value: '', selected: lc.model == null }, t('lc.model_auto')),
     ...lc.models.map((m) => el('option', { value: String(m.number), selected: m.number === lc.model, disabled: !canCheck(m) }, modelLabel(m, lc.names))));
   const fold = el('input', {
     id: 'lc-fold', type: 'checkbox', checked: lc.outOfFold, disabled: active || !lc.offer.available, 'aria-describedby': 'lc-fold-help',
-    onchange: (e) => { lc.outOfFold = e.target.checked; },
+    onchange: (e) => { lc.outOfFold = e.target.checked; lc.foldChosen = e.target.checked; draw(lc); },
   });
+  const cross = lc.outOfFold ? t('lc.cross_on') : lc.offer.available ? t('lc.cross_unticked') : '';
   return [
-    el('div', { class: 'uniq-row' },
-      el('label', { class: 'uniq-sort', for: 'lc-model' }, t('lc.model'), ' ', select),
-      el('label', { class: 'uniq-sort', for: 'lc-fold' }, fold, ' ', t('lc.out_of_fold'))),
-    el('p', { class: 'hint', id: 'lc-fold-help' }, lc.offer.available ? t('lc.out_of_fold_help') : t('lc.out_of_fold_off')),
+    noModel ? null : el('p', { id: 'lc-model-used' }, usedText(lc), cross ? el('span', { class: 'muted' }, ` · ${cross}`) : null),
+    el('details', { class: 'lc-more', open: lc.moreOpen, ontoggle: (e) => { lc.moreOpen = e.currentTarget.open; } },
+      el('summary', null, t('lc.more')),
+      el('div', { class: 'uniq-row' },
+        el('label', { class: 'uniq-sort', for: 'lc-model' }, t('lc.model'), ' ', select),
+        el('label', { class: 'uniq-sort', for: 'lc-fold' }, fold, ' ', t('lc.out_of_fold'))),
+      el('p', { class: 'hint', id: 'lc-fold-help' }, lc.offer.available ? t('lc.out_of_fold_help') : t('lc.out_of_fold_off'))),
   ];
 }
 
@@ -212,7 +232,7 @@ function draw(lc) {
   fill(lc.node,
     el('h3', { id: 'h-lc' }, t('lc.title')),
     el('p', { class: 'muted' }, t('lc.intro')),
-    el('div', { class: 'uniq-controls' }, ...controls(lc, active)),
+    el('div', { class: 'uniq-controls' }, ...controls(lc, active, noModel)),
     models.length || waiting ? null : el('p', { class: 'hint', id: 'lc-no-models' }, noModel ? t(lc.models.length ? 'lc.cannot_predict' : 'lc.needs_model') : t('lc.no_models')),
     building ? el('p', { class: 'hint', id: 'lc-map-building', role: 'status' }, building) : null,
     waiting && !building ? el('p', { class: 'hint', id: 'lc-not-computed' }, el('strong', null, t('sim.not_computed')), ' ', t('lc.needs_embeddings')) : null,
@@ -234,7 +254,7 @@ function draw(lc) {
 export function labelCheckBlock(page) {
   /** @type {CheckBlock} */
   const lc = {
-    page, projectId: page.projectId, onChange: page.onChange, state: {}, loaded: false, models: [], names: {}, namesTask: '', model: null, offer: { available: false, folds: 0 }, outOfFold: false,
+    page, projectId: page.projectId, onChange: page.onChange, state: {}, loaded: false, models: [], names: {}, namesTask: '', model: null, offer: { model: null, available: false, folds: 0 }, outOfFold: false, foldChosen: null, moreOpen: false,
     node: el('section', { class: 'lc', 'aria-labelledby': 'h-lc' }), live: el('p', { class: 'sr-only', 'aria-live': 'polite' }), poller: null, list: null,
   };
   lc.poller = poll(() => read(lc), { every: 2000, node: lc.node });

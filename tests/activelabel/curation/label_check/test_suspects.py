@@ -24,7 +24,7 @@ def test_a_row_is_suspect_by_its_score_its_issue_or_its_objects(row, expected):
 def test_the_open_rows_leave_out_kept_accepted_excluded_and_clean_images_and_sort_by_score():
     scores = {
         "a": {"mistakenness": 0.6, "suggested": "cat"},
-        "b": {"mistakenness": 0.9, "suggested": "dog", "confidence": 0.7},
+        "b": {"mistakenness": 0.9, "suggested": "dog", "confidence": 0.7, "own": 0.2},
         "c": {"mistakenness": 0.7, "suggested": "cat"},  # accepted: its label is the suggestion now
         "d": {"mistakenness": 0.8},  # kept
         "e": {"mistakenness": 0.95},  # excluded: not among the images
@@ -39,13 +39,14 @@ def test_the_open_rows_leave_out_kept_accepted_excluded_and_clean_images_and_sor
         "labels": ["cat"],
         "suggested": "dog",
         "confidence": 0.7,
+        "own": 0.2,
         "score": 0.9,
         "missing": 0,
         "spurious": 0,
         "reasons": ["score"],
     }
     assert rows[2]["suggested"] is None and rows[2]["confidence"] is None and rows[2]["missing"] == 2
-    assert rows[1]["confidence"] is None  # a check saved before the confidence
+    assert rows[1]["confidence"] is None and rows[1]["own"] is None  # a check saved before them
 
 
 def test_a_row_says_why_it_is_suspect_and_accept_all_takes_only_confident_suggestions():

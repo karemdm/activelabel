@@ -10,7 +10,7 @@ for (const [name, value] of Object.entries({
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { PAGE_SIZE, labelsText, levelText, pageQuery, pairNote, scoreCell, scoreText, suggestionCell, suspectsList } = await import('../../../../src/activelabel/web/static/js/cv/curation/label_suspects.js');
+const { PAGE_SIZE, labelsText, levelText, pageQuery, pairNote, reasonText, scoreCell, scoreText, suggestionCell, suspectsList } = await import('../../../../src/activelabel/web/static/js/cv/curation/label_suspects.js');
 
 setMessages({
   'lcs.title_one': '{n} suspicious label', 'lcs.title_other': '{n} suspicious labels', 'lcs.accept': 'Accept', 'lcs.keep': 'Keep',
@@ -22,6 +22,10 @@ setMessages({
   'lcs.kept_toggle_one': 'Kept ({n})', 'lcs.kept_toggle_other': 'Kept ({n})', 'lcs.kept_title_one': '{n} kept label', 'lcs.kept_title_other': '{n} kept labels',
   'lcs.unkeep': 'Back to the list', 'lcs.unkeep_name': 'Put {name} back', 'lcs.unkept': '{name}: back', 'lcs.none': 'Nothing left',
   'lcs.reason_duplicate': 'Near duplicate', 'lcs.pair': 'Almost the same as {name} · {labels}',
+  'lcs.more': 'Load more', 'lcs.shown': 'Showing {shown} of {total}', 'lcs.why_shares': 'The check gives {suggested} {share} and {label} {own}',
+  'lcs.why_suggested': 'The check gives {suggested} {share}', 'lcs.why_prefers': 'The check prefers {suggested}', 'lcs.why_own': 'The check gives {label} only {own}',
+  'lcs.why_score': 'The check disagrees ({score})', 'lcs.why_missing_one': '{n} object not annotated', 'lcs.why_missing_other': '{n} objects not annotated',
+  'lcs.why_spurious_one': '{n} object not found', 'lcs.why_spurious_other': '{n} objects not found', 'lcs.why_duplicate': 'Almost {name}, another class',
   'lcs.accept_name': 'Accept {label} for {name}', 'lcs.keep_name': 'Keep the label of {name}', 'lcs.open_name': 'Open {name}',
 }, 'en');
 
@@ -67,7 +71,18 @@ test('the list shows each suspect with its thumbnail, labels, suggestion and sco
   assert.ok(first.querySelector('a[data-act="open"]').getAttribute('href').includes('image=a'));
   const second = list.node.querySelectorAll('tbody tr')[1];
   assert.equal(second.querySelector('[data-act="accept"]'), null);   // nothing to accept without a suggestion
-  assert.ok(list.node.querySelector('#lcs-pager'));
+  assert.match(first.textContent, /The check prefers tulip/);   // why it is on the list
+  assert.match(list.node.querySelector('.lcs-more').textContent, /Showing 2 of 120/);
+  assert.ok(list.node.querySelector('#lcs-more'));
+});
+
+test('each row says why it is under suspicion', () => {
+  assert.equal(reasonText({ labels: ['rose'], suggested: 'tulip', confidence: 0.72, own: 0.12 }), 'The check gives tulip 72% and rose 12%');
+  assert.equal(reasonText({ labels: ['rose'], suggested: 'tulip', confidence: 0.72 }), 'The check gives tulip 72%');   // an older check
+  assert.equal(reasonText({ labels: ['rose'], own: 0.1, score: 0.6 }), 'The check gives rose only 10%');
+  assert.equal(reasonText({ labels: ['rose'], score: 0.6 }), 'The check disagrees (60%)');
+  assert.equal(reasonText({ labels: ['car'], missing: 2, spurious: 1, score: 0.4 }), '2 objects not annotated; 1 object not found');
+  assert.equal(reasonText({ labels: ['rose'], suggested: 'tulip', reasons: ['duplicate'], pair_name: 'b.jpg' }), 'Almost b.jpg, another class');
 });
 
 test('Accept relabels the image, Keep keeps it, and both read the list and the counts again', async () => {
@@ -97,16 +112,27 @@ test('a project the annotator cannot open has no Open, and other types cannot ac
   assert.equal(list.node.querySelectorAll('[data-act="keep"]').length, 2);
 });
 
-test('an emptied last page falls back to the page before it', async () => {
-  const calls = serve((url) => (url.includes(`offset=${PAGE_SIZE}`) ? page([]) : page(rows)));
+test('Load more joins the next page, a decision reads every page shown again, and an emptied page reads the list again', async () => {
+  const full = Array.from({ length: PAGE_SIZE }, (_, n) => ({ id: `r${n}`, name: `r${n}.jpg`, labels: ['rose'], suggested: null, score: 0.9 }));
+  let second = rows;
+  const calls = serve((url) => (url.includes('offset=0') ? page(full) : page(second)));
   const list = suspectsList({ projectId: 3, task: () => 'classification', classification: () => true });
   await list.load();
-  list.node.querySelector('#lcs-pager button[data-page="1"], #lcs-pager [aria-label*="ext"], #lcs-pager button:last-child').click();
+  list.node.querySelector('#lcs-more').click();
+  await wait();
+  assert.equal(list.node.querySelectorAll('tbody tr').length, PAGE_SIZE + 2);
+  assert.match(list.node.querySelector('.lcs-more').textContent, new RegExp(`Showing ${PAGE_SIZE + 2} of 120`));
+  list.node.querySelectorAll('[data-act="keep"]')[0].click();
   await wait();
   const reads = calls.filter((c) => c[1].includes('/suspects')).map((c) => c[1]);
-  assert.ok(reads.some((u) => u.includes(`offset=${PAGE_SIZE}`)));
-  assert.ok(reads.at(-1).includes('offset=0'));
-  assert.equal(list.node.querySelectorAll('tbody tr').length, 2);
+  assert.ok(reads.at(-2).includes('offset=0') && reads.at(-1).includes(`offset=${PAGE_SIZE}`));   // both pages again
+  assert.equal(list.node.querySelectorAll('tbody tr').length, PAGE_SIZE + 2);
+  second = [];
+  list.node.querySelector('#lcs-more').click();
+  await wait();
+  const after = calls.filter((c) => c[1].includes('/suspects')).map((c) => c[1]).slice(reads.length);
+  assert.ok(after[0].includes(`offset=${2 * PAGE_SIZE}`) && after[1].includes('offset=0'));   // nothing there: the list again
+  assert.equal(list.node.querySelectorAll('tbody tr').length, PAGE_SIZE);
 });
 
 test('#1936: the suggestion shows its probability; an older check shows the class alone, none shows a dash', () => {

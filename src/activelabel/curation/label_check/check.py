@@ -11,8 +11,8 @@ matching). The row of an image, as saved in ``mistakenness.json``:
 - ``hardness``: how undecided the model is, only with the model's logits (else None);
 - ``issue``, ``suggested`` and ``confidence`` (classification): whether confident learning finds the label to
   be an error, the class to suggest instead (its confident class, else the likeliest one when it is not the
-  labeled one, #1936) and the probability of that class; ``issue`` is None when it was not computed (no
-  logits);
+  labeled one, #1936) and the probability of that class; ``own`` is the probability of the labeled class
+  (#3991, None when the model does not have it); ``issue`` is None when it was not computed (no logits);
 - ``wrong_class`` and ``objects`` (objects): the count of wrong-class labels and the flagged objects
   (``label_objects.check_image``).
 
@@ -71,7 +71,9 @@ def classification_rows(
     given = _given(truth, ids, classes)
     mistakes = label_scores.mistakenness_from_logits(values, given)
     hard = label_scores.hardness(values)
-    flagged, suggested, confidence = label_scores.suggestions(label_scores.softmax(values), given)
+    probs = label_scores.softmax(values)
+    flagged, suggested, confidence = label_scores.suggestions(probs, given)
+    own = label_scores.labeled_shares(probs, given)
     best = values.argmax(axis=1)
     return {
         i: {
@@ -82,6 +84,7 @@ def classification_rows(
             "issue": bool(flagged[n]),
             "suggested": classes[suggested[n]] if suggested[n] >= 0 else None,
             "confidence": round(float(confidence[n]), DIGITS),
+            "own": own[n],
         }
         for n, i in enumerate(ids)
         if classes[best[n]] is not None  # a best class the project no longer has says nothing of its labels

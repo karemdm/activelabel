@@ -1,6 +1,7 @@
 // @ts-check
-/* The images the label check put under suspicion (#1742), a page at a time and the highest score first: each with its
- * thumbnail, its labels now, the class the check suggests and its score. A row is fixed in place: "Accept" gives the
+/* The images the label check put under suspicion (#1742), the highest score first and "Load more" for the next ones
+ * (#3991): each with its thumbnail, its labels now, the class the check suggests, why it is under suspicion (the
+ * share the check gives each class, the objects, or the near duplicate with another class) and its score. A row is fixed in place: "Accept" gives the
  * image the suggested class, "Keep" says its label is right (both take it out of the list, with Undo in the toast),
  * and "Open" shows it in the annotator. "Kept (N)" lists the kept labels, each with "Back to the list", the way back
  * once the toast is gone (as "Kept" in Curation, #2939). The list can keep the images of one class only (the class picker) and starts from a lowest score
@@ -15,7 +16,6 @@ import { dataTable } from '../../shell/data_table.js';
 import { el, fill } from '../../shell/dom.js';
 import { explained } from '../../shell/explained.js';
 import { nf1, num, t, tn } from '../../shell/i18n.js';
-import { pager } from '../../shell/pager.js';
 import { closeToast, toast, toastError } from '../../shell/toast.js';
 
 /** Rows per page. */
@@ -63,18 +63,57 @@ export function levelText([score, count]) {
 }
 
 /** @typedef {object} SuspectsList What the list keeps: the page's `projectId`, `task()`, `classification()` and `onChange()`,
- *  its `node`, the class picker, the `page`, the class (`label`) and the lowest score (`minScore`) shown, whether
- *  the kept labels are listed (`showKept`) and the server's answer (`data`). */
+ *  its `node`, the class picker, the last `page` loaded (0: the first one), the class (`label`) and the lowest score
+ *  (`minScore`) shown, whether the kept labels are listed (`showKept`) and the server's answer (`data`, with the
+ *  `items` of every page loaded). */
 
-/** Reads the page shown, and the page before it when a decision emptied the last one. @param {SuspectsList} s The list. */
+/** Reads one page of the list. @param {SuspectsList} s The list. @param {number} page The page (0: the first one).
+ *  @returns {Promise<*>} The server's answer. */
+const readPage = (s, page) => api('GET', `/projects/${s.projectId}/curation/mistakenness/suspects?${pageQuery({ ...s, page })}`);
+
+/** Reads the pages loaded again (after a decision the rows move up), from the first one: a page that comes back
+ *  empty ends the list. @param {SuspectsList} s The list. */
 async function load(s) {
+  let data;
   try {
-    s.data = await api('GET', `/projects/${s.projectId}/curation/mistakenness/suspects?${pageQuery(s)}`);
+    data = await readPage(s, 0);
+    if (data.min_score != null) s.minScore = data.min_score;   // the next pages keep the level the first one started from
+    for (let page = 1; page <= s.page && (data.items || []).length === page * PAGE_SIZE; page += 1) {
+      const next = await readPage(s, page);
+      data = { ...next, items: [...data.items, ...(next.items || [])] };
+    }
   } catch (err) { toastError(err); return; }
-  if (!(s.data.items || []).length && s.page > 0) { s.page -= 1; await load(s); return; }
-  if (s.data.min_score != null) s.minScore = s.data.min_score;
+  s.data = data;
+  s.page = Math.max(0, Math.ceil((data.items || []).length / PAGE_SIZE) - 1);
   if (s.showKept && !s.data.kept) { switchView(s, false); return; }   // the last kept label went back: the list again
   draw(s);
+}
+
+/** "Load more": the next page joins the rows shown. @param {SuspectsList} s The list.
+ *  @param {HTMLButtonElement} button The button, disabled while it reads. */
+async function loadMore(s, button) {
+  button.disabled = true;
+  try {
+    const next = await readPage(s, s.page + 1);
+    if (!(next.items || []).length) { await load(s); return; }   // decisions emptied it meanwhile: the list as it is now
+    s.page += 1;
+    s.data = { ...next, items: [...s.data.items, ...(next.items || [])] };
+    draw(s);
+    const rows = s.node.querySelectorAll('tbody tr');
+    const first = /** @type {HTMLElement|undefined} */ (rows[s.page * PAGE_SIZE]);
+    const target = /** @type {HTMLElement|null} */ (first ? first.querySelector('button, a') : null);
+    if (target) target.focus({ preventScroll: true });   // the keyboard goes on from the first new row
+  } catch (err) { button.disabled = false; toastError(err); }
+}
+
+/** Under the table: how many rows are shown and "Load more" while some are left. @param {SuspectsList} s The list.
+ *  @returns {HTMLElement|null} The row, or null when every row is shown. */
+function moreRow(s) {
+  const d = s.data;
+  const shown = d.items.length;
+  if (shown >= d.total) return null;
+  const button = el('button', { type: 'button', class: 'btn small', id: 'lcs-more', onclick: () => loadMore(s, button) }, t('lcs.more'));
+  return el('div', { class: 'lcs-more' }, el('span', { class: 'muted' }, t('lcs.shown', { shown: num(shown), total: num(d.total) })), button);
 }
 
 /** After a decision on rows: the list, and the counts of the step, are read again. @param {SuspectsList} s The list. */
@@ -296,6 +335,30 @@ export function pairNote(projectId, row) {
     el('span', null, t('lcs.pair', { name, labels: labelsText(row.pair_labels || []) })));
 }
 
+/**
+ * Why a row is under suspicion, in words (#3991): the share the check gives the suggested class and the labeled one,
+ * the objects the model and the labels do not agree on, or the near duplicate with another class.
+ * @param {{labels?: string[], suggested?: string|null, confidence?: number|null, own?: number|null, score?: number|null,
+ *   missing?: number, spurious?: number, reasons?: string[], pair_name?: string}} row The row.
+ * @returns {string} The text.
+ */
+export function reasonText(row) {
+  const label = labelsText(row.labels || []);
+  if ((row.reasons || []).includes('duplicate')) return t('lcs.why_duplicate', { name: row.pair_name || '' });
+  const objects = [
+    row.missing ? tn('lcs.why_missing', row.missing, { n: num(row.missing) }) : '',
+    row.spurious ? tn('lcs.why_spurious', row.spurious, { n: num(row.spurious) }) : '',
+  ].filter(Boolean);
+  if (objects.length) return objects.join('; ');
+  if (row.suggested && row.confidence != null && row.own != null) {
+    return t('lcs.why_shares', { suggested: row.suggested, share: scoreText(row.confidence), label, own: scoreText(row.own) });
+  }
+  if (row.suggested && row.confidence != null) return t('lcs.why_suggested', { suggested: row.suggested, share: scoreText(row.confidence) });
+  if (row.suggested) return t('lcs.why_prefers', { suggested: row.suggested });
+  if (row.own != null) return t('lcs.why_own', { label, own: scoreText(row.own) });
+  return t('lcs.why_score', { score: scoreText(row.score || 0) });
+}
+
 /** The columns of the table. @param {SuspectsList} s The list. */
 function columns(s) {
   return [
@@ -304,6 +367,7 @@ function columns(s) {
       el('span', { class: 'lcs-name' }, ...breakableName(row.name), pairNote(s.projectId, row))) },
     { key: 'labels', label: t('lcs.label'), cell: (row) => labelsText(row.labels) },
     { key: 'suggested', label: t('lcs.suggested'), cell: suggestionCell },
+    { key: 'reason', label: t('lcs.reason'), cell: (row) => el('span', { class: 'lcs-why' }, reasonText(row)) },
     { key: 'score', label: t('lcs.score'), numeric: true, cell: scoreCell },
     { key: 'actions', label: el('span', { class: 'sr-only' }, t('lcs.actions')), cell: (row) => actions(s, row) },
   ];
@@ -314,7 +378,6 @@ function draw(s) {
   const d = s.data;
   if (!d || !d.items || (!d.all && !d.kept)) { fill(s.node); s.node.hidden = true; return; }
   s.node.hidden = false;
-  const go = (page) => { s.page = page; load(s); };
   const kept = s.showKept;
   const empty = kept ? 'lcs.kept_none' : d.all ? 'lcs.none_of_class' : 'lcs.none';
   fill(s.node,
@@ -325,7 +388,7 @@ function draw(s) {
     d.items.length
       ? dataTable({ columns: columns(s), rows: d.items, rowKey: (row) => row.id, caption: t(kept ? 'lcs.kept_caption' : 'lcs.caption'), className: 'lcs-table', presorted: true })
       : el('p', { class: 'muted', id: 'lcs-empty' }, t(empty)),
-    pager({ page: s.page, size: PAGE_SIZE, total: d.total, onGo: go, id: 'lcs-pager' }));
+    moreRow(s));
 }
 
 /**
