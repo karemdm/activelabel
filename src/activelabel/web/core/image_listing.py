@@ -148,14 +148,15 @@ def list_page(state: AppState, project_id: int, query: ImageQuery) -> dict[str, 
         source = open_source(project_dir, state.manifest(project_id), _index_ok(query))
         scores = uniqueness.saved_scores(project_dir)
         suggested = text_search.suggestions(project_dir)
-        # the first page of the gallery (#3646), with its facet counts when they were saved (#3940)
+        # the first page of the gallery (#3646), with its facet counts when they were saved (#3940), or of
+        # some classes alone (#4044)
         counted = _saved_plain_counts(project_dir, source, query)
-        if source.snapshot is not None and (_plain(query) or counted is not None):
+        if source.snapshot is not None and _windowed(query) and (not query.facets or counted is not None):
             ranks = images_query.Ranks(scores, suggested, tags=image_tags.load_tags(project_dir))
             return _answer(
                 state,
                 project_id,
-                source.snapshot.window(query.status, query.offset, query.limit),
+                source.snapshot.window(query.status, query.offset, query.limit, wanted.classes),
                 ranks,
                 source,
                 counted,
@@ -228,10 +229,23 @@ def _plain(query: ImageQuery) -> bool:
     return all(getattr(query, name) == default for name, default in _PLAIN_DEFAULTS.items())
 
 
+def _windowed(query: ImageQuery) -> bool:
+    """Whether the index can answer a query with a window of its rows (#3940, #4044).
+
+    Args:
+        query: The query.
+
+    Returns:
+        True when the query is plain (see :func:`_plain`) but for its facet counts and its classes.
+    """
+    return _plain(replace(query, facets=False, classes=""))
+
+
 def _saved_plain_counts(project_dir: Path, source: ListSource, query: ImageQuery) -> dict[str, Any] | None:
     """The saved facet counts of a plain page that asks for them, read from the index (#3940).
 
-    Such a page is then a window of the index, as without counts: every image of the project is not read.
+    Such a page, also with some classes picked (#4044), is then a window of the index, as without counts:
+    every image of the project is not read.
 
     Args:
         project_dir: Folder of the project.
@@ -239,10 +253,10 @@ def _saved_plain_counts(project_dir: Path, source: ListSource, query: ImageQuery
         query: The query.
 
     Returns:
-        The counts, or None when the query is not plain, does not ask for counts, the list reads the files, or
-        no counts were kept for the files as they are now.
+        The counts, or None when the query is not plain but for its classes, does not ask for counts, the
+        list reads the files, or no counts were kept for the files as they are now.
     """
-    if source.snapshot is None or not query.facets or not _plain(replace(query, facets=False)):
+    if source.snapshot is None or not query.facets or not _windowed(query):
         return None
     return facet_cache.lookup(project_dir, _facet_key(query))[1]
 

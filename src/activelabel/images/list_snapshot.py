@@ -132,6 +132,30 @@ def labels_updated(path: Path, before: str, after: str, changes: Mapping[str, tu
         _keep(_FACTS, path, (after, facts, frozenset(drawn)))
 
 
+def _window_conditions(status: str, classes: frozenset[str]) -> tuple[list[str], tuple[str, ...]]:
+    """The SQL conditions of a window of the index and the values of their marks.
+
+    Args:
+        status: ``active``, ``excluded`` or ``all``.
+        classes: The classes picked (any of them; none: no condition).
+
+    Returns:
+        The conditions (joined with ``AND``) and the values of their marks, in order.
+    """
+    conditions: list[str] = []
+    args: tuple[str, ...] = ()
+    if status != "all":
+        conditions.append("status = ?")
+        args = (status,)
+    if classes:
+        names = sorted(classes)
+        marks = ",".join("?" * len(names))
+        # the classes are the 4th item of the stored facts (see decode_facts)
+        conditions.append(f"EXISTS (SELECT 1 FROM json_each(facts, '$[3]') WHERE value IN ({marks}))")
+        args = (*args, *names)
+    return conditions, args
+
+
 @dataclass
 class Snapshot:
     """An index that matches the JSON files of its project.
@@ -213,24 +237,34 @@ class Snapshot:
         """
         return self._facts()[1]
 
-    def window(self, status: str, offset: int, limit: int) -> tuple[int, list[ImageRecord]]:
+    def window(
+        self, status: str, offset: int, limit: int, classes: frozenset[str] = frozenset()
+    ) -> tuple[int, list[ImageRecord]]:
         """The images of one status and a slice of them, without reading every row.
+
+        With classes, only the images that have one of them (as :func:`filters.keeps` with only classes
+        picked): SQLite reads the classes of each row from its facts, so the facts of every image are not
+        decoded in Python (#4044).
 
         Args:
             status: ``active``, ``excluded`` or ``all``.
             offset: Images to skip.
             limit: Images to give.
+            classes: The classes picked (none: every image of the status).
 
         Returns:
-            How many images have the status, and the light records of the slice (see :meth:`page`).
+            How many images are kept, and the light records of the slice (see :meth:`page`).
         """
-        where, args = ("", ()) if status == "all" else ("WHERE status = ?", (status,))
+        conditions, args = _window_conditions(status, classes)
+        where = f"WHERE {' AND '.join(conditions)}" if conditions else ""
+        light = f"SELECT id, status, name, added FROM images {where} ORDER BY pos"  # noqa: S608
         with Closing(self.path) as connection:
-            total = connection.execute(f"SELECT COUNT(*) FROM images {where}", args).fetchone()[0]  # noqa: S608
-            rows = connection.execute(
-                f"SELECT id, status, name, added FROM images {where} ORDER BY pos LIMIT ? OFFSET ?",  # noqa: S608
-                (*args, limit, offset),
-            ).fetchall()
+            if classes:  # one pass over the facts: every kept row (a few fields), the slice taken here
+                kept = connection.execute(light, args).fetchall()
+                total, rows = len(kept), kept[offset : offset + limit]
+            else:
+                total = connection.execute(f"SELECT COUNT(*) FROM images {where}", args).fetchone()[0]  # noqa: S608
+                rows = connection.execute(f"{light} LIMIT ? OFFSET ?", (*args, limit, offset)).fetchall()
         return total, [ImageRecord(i, name, "", 0, 0, 0, added, state) for i, state, name, added in rows]
 
     def page(self, ids: list[str]) -> tuple[list[ImageRecord], AnnotationSet | None]:
