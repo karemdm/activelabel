@@ -24,7 +24,7 @@ setMessages({
   'sim.title': 'Similarity map',
   'sim.compute': 'Compute map', 'sim.compute_start': 'Compute', 'sim.advanced': 'Advanced',
   'sim.empty': 'The map groups similar images.', 'sim.empty_note': 'Your images are not sent anywhere.', 'sim.empty_title': 'No map yet', 'sim.retry': 'Try again', 'sim.details': 'See details', 'common.loading': 'Loading',
-  'sim.menu': 'More options of the map', 'sim.about_licence': 'Licence of the model', 'sim.model_facts': '{licence} · ~{size} MB',
+  'sim.options': 'Map options', 'sim.about_licence': 'Licence of the model', 'sim.model_facts': '{licence} · ~{size} MB',
   'sim.recompute': 'Recompute',
   'sim.colour_by': 'Colour by', 'sim.colour.cluster': 'Cluster', 'sim.colour.annotated': 'Annotated × not', 'sim.colour.class': 'Class', 'sim.show_clusters': 'Show clusters', 'sim.clusters_hidden': 'Clusters hidden: draw a group on the clean map.',
   'sim.order_by': 'Order clusters by', 'sim.order.size': 'Size', 'sim.order.coverage': 'Lowest coverage', 'sim.order.mixed': 'Most mixed', 'sim.mixed': 'Mixed classes.', 'sim.top_of': 'Dominant class: {name} ({share} of the classes annotated).', 'sim.cov_none': 'no annotation', 'sim.cov_of_one': '{done} of {n} image annotated', 'sim.cov_of_other': '{done} of {n} images annotated',
@@ -165,7 +165,7 @@ test('a finished map shows its bar, groups and the lists', async () => {
   const text = block.node.textContent;
   assert.match(text, /Outdated/);
   assert.match(text, /Cluster 1\s*2/);
-  assert.match(text, /Recompute/);
+  assert.match(text, /Map options/);   // Recompute is in it (#3987)
   assert.match(text, /FiftyOne ↗/);
   assert.doesNotMatch(text, /Similarity map|groups: 2/);   // no title, no explaining paragraph (#1398)
   assert.equal(block.node.firstElementChild.className, 'map-bar');   // the bar is the first thing above the map
@@ -201,7 +201,7 @@ test('#1535: a provisional map lists no clusters, reads no coverage and reports 
 async function openCompute(block, reqs = READY, state = {}, label = 'Compute map') {
   await withApi(state, () => block.load(), reqs);
   document.querySelectorAll('dialog').forEach((d) => d.remove());
-  button(block.node, label).click();
+  (button(block.node, label) || option(block.node, label)).click();
   await until(() => document.querySelector('dialog'));
   return document.querySelector('dialog');
 }
@@ -343,6 +343,14 @@ const DONE = {
   points: { ids: ['a', 'b', 'c'], xy: [[0, 0], [0.1, 0.1], [1, 1]], group: [0, 0, -1] },
 };
 const button = (root, label) => [...root.querySelectorAll('button')].find((b) => b.textContent === label);
+/* Recompute and Regroup are items of Map options (#3987): opens the menu and gives the item, `disabled` as a button has it */
+const option = (root, label) => {
+  const trigger = root.querySelector('#sim-options');
+  if (!trigger) return undefined;
+  if (trigger.getAttribute('aria-expanded') !== 'true') trigger.click();
+  const item = [...root.querySelectorAll('[role=menuitem]')].find((x) => x.querySelector('.menu-label').textContent === label);
+  return item && { disabled: item.getAttribute('aria-disabled') === 'true', click: () => item.click() };
+};
 
 test('#667: the images without a group have a neutral colour, a row of their own and are counted', async () => {
   assert.equal(groupColour(NO_GROUP), 'var(--group-none)');
@@ -363,21 +371,21 @@ test('#667: the images without a group have a neutral colour, a row of their own
 test('#667: the regroup button appears with a map, is off while the map computes, and Cancel replaces it while regrouping', async () => {
   const none = similarityBlock({ projectId: 3 });
   await withApi({}, () => none.load());
-  assert.equal(button(none.node, 'Regroup'), undefined);  // no map: nothing to regroup
+  assert.equal(option(none.node, 'Regroup'), undefined);  // no map: nothing to regroup
 
   const block = similarityBlock({ projectId: 3 });
   await withApi(DONE, () => block.load());
-  assert.equal(button(block.node, 'Regroup').disabled, false);
+  assert.equal(option(block.node, 'Regroup').disabled, false);
 
   const busy = similarityBlock({ projectId: 3 });
   await withApi({ ...DONE, status: 'running' }, () => busy.load());
-  assert.equal(button(busy.node, 'Regroup').disabled, true);
+  assert.equal(option(busy.node, 'Regroup').disabled, true);
   assert.match(busy.node.textContent, /Wait for the map to finish/);
 
   const regrouping = similarityBlock({ projectId: 3 });
   const asked = await withApi(DONE, async () => {
     await regrouping.load();
-    assert.equal(button(regrouping.node, 'Regroup').disabled, true);   // the bar stays; the cancel is on the progress line
+    assert.equal(option(regrouping.node, 'Regroup').disabled, true);   // the bar stays; the cancel is on the progress line
     assert.match(regrouping.node.textContent, /Regrouping/);
     button(regrouping.node, 'Cancel regrouping').click();
     await tick(); await tick();
@@ -397,7 +405,7 @@ async function inDialog(fn, { state = DONE, cluster = {}, refuse = null, posted 
   document.getElementById('toasts').replaceChildren();
   return withApi(state, async (asked) => {
     await block.load();
-    button(block.node, 'Regroup').click();
+    option(block.node, 'Regroup').click();
     const dialog = document.querySelector('dialog');
     await fn(dialog);
     if (posted) await until(() => asked.some((a) => a[0] === 'POST'));
@@ -516,15 +524,18 @@ test('the model is chosen in the dialog, with its licence and size, and the requ
   assert.deepEqual(asked.find((a) => a[0] === 'POST')[2], { device: 'auto', model: 'dinov2_small', grouping: { method: 'auto', groups: 0, min_size: 5 } });
 });
 
-test('#1398: the bar shows the model of the map with its date and its licence', async () => {
+test('#3987: Map options shows the model of the map with its date, the grouping and the licence, above Recompute and Regroup', async () => {
   const block = similarityBlock({ projectId: 3 });
   await withApi({ ...MAP, finished: '2026-12-13T14:05:00' }, () => block.load(), WITH_MODELS);
   const bar = block.node.querySelector('.map-bar');
-  assert.deepEqual([...bar.querySelectorAll('.map-bar-end > .btn')].map((b) => b.textContent), ['Recompute', 'Regroup', 'FiftyOne ↗']);
-  assert.equal(bar.querySelector('.map-bar-menu'), null, '#3770: no menu of lines that do nothing');
-  const line = bar.querySelector('.map-bar-about').textContent;   // one line of text under the controls
-  assert.match(line, /^sim.about_model: MobileNetV3 small · Dec 13, 2026, 2:05 PM · /);
-  assert.match(line, /Licence of the weights: BSD-3-Clause$/);
+  assert.deepEqual([...bar.querySelectorAll('.map-bar-end > .btn')].map((b) => b.textContent), ['FiftyOne ↗']);
+  assert.equal(bar.querySelector('.map-bar-about'), null, 'no line of text under the bar');
+  bar.querySelector('#sim-options').click();
+  const lines = bar.querySelector('.menu-head').textContent.split('\n');
+  assert.match(lines[0], /^sim.about_model: MobileNetV3 small · Dec 13, 2026, 2:05 PM$/);
+  assert.match(lines.at(-1), /^Licence of the weights: BSD-3-Clause$/);
+  assert.deepEqual([...bar.querySelectorAll('[role=menuitem] .menu-label')].map((x) => x.textContent), ['Recompute', 'Regroup']);
+  bar.querySelector('#sim-options').click();
   assert.doesNotMatch(block.node.textContent, /Embeddings by|Similarity map/);   // no paragraph about the license or the model
 });
 
@@ -729,9 +740,9 @@ test('#1629: while the map regroups, the lists show it is busy and nothing new i
     assert.match(block.node.querySelector('#sim-progress').textContent, /Regrouping/);
     assert.equal(block.node.textContent.split('Regrouping').length - 1, 1);   // #3640: the status is in the page once, the line is the live region
     assert.equal(block.node.querySelector('#sim-progress [role=status]').textContent, 'Regrouping');
-    assert.equal(button(block.node, 'Regroup').disabled, true);
-    assert.equal(button(block.node, 'Recompute').disabled, true);
-    block.compute(button(block.node, 'Recompute'));   // the second "Compute map" of the step
+    assert.equal(option(block.node, 'Regroup').disabled, true);
+    assert.equal(option(block.node, 'Recompute').disabled, true);
+    block.compute(block.node.querySelector('#sim-options'));   // the second "Compute map" of the step
     await tick();
     assert.match(document.getElementById('toasts').textContent, /already being regrouped/);
     assert.equal(calls.filter((a) => a[0] === 'POST').length, 0);
@@ -744,7 +755,7 @@ test('#1629: a running map refuses another start with a message; a 409 from the 
   await withApi({ ...DONE, status: 'running', phase: 'map' }, async (calls) => {
     await block.load();
     document.getElementById('toasts').replaceChildren();
-    block.compute(button(block.node, 'Recompute'));
+    block.compute(block.node.querySelector('#sim-options'));
     await tick();
     assert.match(document.getElementById('toasts').textContent, /already being computed/);
     assert.equal(calls.filter((a) => a[0] === 'POST').length, 0);
@@ -755,7 +766,7 @@ test('#1629: a running map refuses another start with a message; a 409 from the 
     await idle.load();
     document.getElementById('toasts').replaceChildren();
     // another tab started the map: this page's state is old, so the dialog opens and the server answers 409
-    idle.compute(button(idle.node, 'Recompute'));
+    idle.compute(idle.node.querySelector('#sim-options'));
     await until(() => document.querySelector('dialog'));
     const dialog = document.querySelector('dialog');
     dialog.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
@@ -787,7 +798,7 @@ test('#3343: a model tried in the dialog and canceled leaves the map as it was, 
   const block = similarityBlock({ projectId: 3 });
   document.body.appendChild(block.node);
   await withApi(MAP, () => block.load(), WITH_MODELS);
-  const opened = withApi(MAP, () => block.compute(block.node.querySelector('#sim-recompute'), 'dinov2_small'), WITH_MODELS);   // as "Recompute the map with OpenCLIP" of the text search
+  const opened = withApi(MAP, () => block.compute(block.node.querySelector('#sim-options'), 'dinov2_small'), WITH_MODELS);   // as "Recompute the map with OpenCLIP" of the text search
   await until(() => document.querySelector('dialog'));
   const dialog = document.querySelector('dialog');
   assert.equal(dialog.querySelector('input[name="sim-model"]:checked').value, 'dinov2_small');   // the dialog opens on the model asked for
