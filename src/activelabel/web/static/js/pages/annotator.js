@@ -48,6 +48,7 @@ import { infoRows } from '../cv/annotator/annotator_info.js';
 import { classStamp, forgetShown, historySections } from '../cv/annotator/annotator_history.js';
 import { chipRow, keepFilter, nextFilter, startFilter, stateSaid, statusGroups } from '../cv/annotator/annotator_chips.js';
 import { endNote } from '../cv/annotator/annotator_end.js';
+import { createOrderMenu } from '../cv/annotator/annotator_order.js';
 import { restoreScope } from '../cv/annotator/annotator_scope.js';
 import { createPolygonEditor } from '../cv/annotator/shapes/polygon_editor.js';
 import { imageFileUrl, imageThumbUrl } from '../cv/common/image_urls.js';
@@ -161,9 +162,10 @@ function build(root, project, queue, scope, back) {
   a.top = topBar({ project: project.name, projectId: project.id, scope, scopeName, onScope: (next) => switchScope(a, next), compare: `/projects/${project.id}#annotations`, onHelp: () => openHelp(a), onRetry: () => a.session.retry(), saveInLine: true, action: () => [...neighbourItems({ projectId: project.id, task: project.task, scope: () => a.scope, onDone: () => suggested(a), waiting: () => (a.items ? todoCount(a) : null), mapped: () => a.mapped ?? null }), ...fiftyoneItems({ projectId: project.id, task: project.task, imageId: () => a.items[a.at]?.id ?? null })][0] ?? null });   // one per project type at most
   showShell(project, back);
   if (project.task === 'classification') void readMapped(a, project.id);
-  a.chips = chipRow({ label: t('annotator.status'), onFilter: (f) => setFilter(a, f) });
+  a.order = createOrderMenu({ projectId: project.id, task: project.task, onChange: (user) => (user || (!scope.image && a.at === a.slice.rows[0]) ? go(a, rows(a)[0] ?? a.at) : drawQueue(a)) });   // read at the opening: the first image follows the order unless one was named or another opened (#4075)
+  a.chips = chipRow({ label: t('annotator.status'), onFilter: (f) => setFilter(a, f), extra: a.order.element });
   a.top.element.append(a.chips.element);
-  a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at), classes: project.classes, shapes: Boolean(a.shapes), onClass: (name) => setFilter(a, a.filter, name) });
+  a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at), classes: project.classes, shapes: Boolean(a.shapes), onClass: (name) => setFilter(a, a.filter, name), reasonOf: (item) => a.order.reasonOf(item) });
   a.copy = a.shapes ? createShapeCopy({ items: () => a.items, at: () => a.at, item: () => a.items[a.at] ?? null, loaded: () => a.loaded === a.items[a.at]?.id, read: (id) => a.session.read(id), shapes: a.shapes, warn: (text) => toast(text, 'info'), announce: (text) => { a.announce.textContent = text; } }) : null;   // Copy previous (#4080)
   a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo'), redo: () => travel(a, 'redo'), onQueue: () => toggleQueue(a), goTo: (at) => goTo(a, at), rail: a.tools?.element, copy: a.copy?.element, edit: a.shapes ? { duplicate: () => { a.shapes.duplicate(); }, remove: () => removeSelected(a), whole: a.shapes.removePose ? (a.shapes.insertVertex ? 'polygon' : 'pose') : undefined, merge: a.canMerge ? () => { mergeNow(a); } : undefined } : undefined, clear: a.shapes ? undefined : () => clearClass(a), fill: a.shapes && project.task !== 'keypoints' ? () => a.view?.stepFill() : undefined });
   a.list = a.shapes ? createShapeList({ colorOf: (name) => classColour(project, name).color, onSelect: (place) => selectRow(a, place), onDelete: (place) => { a.shapes.select(place); removeSelected(a); }, onEye: (place, alone) => pressEye(a, place, alone), onEyeAll: () => a.view?.toggleHidden(), onDuplicate: (place) => { a.shapes.select(place); a.shapes.duplicate(); }, boxes: project.task === 'detection' }) : null;
@@ -451,11 +453,12 @@ const NEW_SLICE = Object.freeze({ rows: [], seen: 0 });
 /**
  * The places of the queue the chip pressed keeps: the arrows, the position and "next image" go through them only.
  * They are taken when the chip is pressed or the page opens and stay until then (#3440, as Continuous Learning): an
- * image annotated under "Not annotated" stays in them with its mark; the pages read later are added.
+ * image annotated under "Not annotated" stays in them with its mark; the pages read later are added. The menu Order
+ * may put the images of the newest round first (#4075).
  * @param {any} a The state of the screen.
- * @returns {number[]} The places, in queue order.
+ * @returns {number[]} The places, in queue order or in the order chosen.
  */
-const rows = (a) => (a.slice = grownSlice(a.slice, a.items, a.filter, a.queueClass)).rows;
+const rows = (a) => a.order.apply((a.slice = grownSlice(a.slice, a.items, a.filter, a.queueClass)).rows, a.items, a.filter);
 
 /**
  * Whether the screen goes through a part of the queue: a chip other than "Show all" pressed, or a class chosen in the queue (#4092).
@@ -557,6 +560,7 @@ function suggested(a) {
 function drawQueue(a) {
   const { done } = progressOf(a.items);
   const total = a.total ?? a.items.length;   // the whole queue, also while its last pages are still being read
+  a.order.show(a.filter);
   a.queue.render(a.items, rows(a), a.at, a.failed, (item) => keeps(item, a.filter, a.queueClass));   // an image that no longer fits the list fades (#4092)
   a.queue.setTitle(t(`annotator.queue_title_${a.filter}`));
   a.top.setProgress(a.at, total, done);

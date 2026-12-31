@@ -418,3 +418,43 @@ def test_an_offset_above_the_bound_is_refused_with_422_and_the_bound_itself_is_n
     assert client.get(url, params={"offset": OFFSET_MAX + 1}).status_code == 422
     assert client.get(url, params={"offset": 99999999999}).status_code == 422
     assert client.get(url, params={"offset": OFFSET_MAX}).status_code != 422
+
+
+def test_suggest_items_say_why_each_image_is_useful(setup):
+    """#4075: ranked by a run, every image of the batch is unsure (the run saw something on each)."""
+    client, project_dir, ids = setup
+    run = add_run(project_dir, ids)
+    items = client.post(f"{URL}/suggest", json={"run": run, "diversity": "none", "count": 2}).json()["items"]
+    assert [i["reason"] for i in items] == ["unsure", "unsure"]
+
+
+def test_useful_order_without_rounds_is_empty(setup):
+    client, _, _ = setup
+    assert client.get(f"{URL}/useful").json() == {"round": None, "items": []}
+
+
+def test_useful_order_is_the_newest_round_with_its_reasons(setup):
+    """#4075: the reasons sent with the round come back; an annotated image leaves the order."""
+    client, _, ids = setup
+    body = {
+        "images": [ids[3], ids[0], ids[4]],
+        "reasons": ["looks_new", "unsure", None],
+        "diversity": "kcenter",
+    }
+    entry = client.post(f"{URL}/rounds", json=body).json()["round"]
+    assert entry["reasons"] == ["looks_new", "unsure", None]
+    assert client.get(f"{URL}/useful").json() == {
+        "round": 1,
+        "items": [{"id": ids[3], "reason": "looks_new"}, {"id": ids[4], "reason": "variety"}],
+    }
+
+
+def test_a_round_with_an_unknown_reason_is_a_bad_request(setup):
+    client, _, ids = setup
+    response = client.post(f"{URL}/rounds", json={"images": [ids[3]], "reasons": ["because"]})
+    assert response.status_code in (400, 422)
+
+
+def test_useful_order_of_an_unknown_project_is_not_found(setup):
+    client, _, _ = setup
+    assert client.get("/api/projects/9/active-learning/useful").status_code == 404

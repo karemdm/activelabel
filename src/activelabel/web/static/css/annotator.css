@@ -97,6 +97,14 @@ body:has(.annot[data-full]) .app { padding-left: 0; }
 .annot-tile-count { position: absolute; left: 2px; bottom: 2px; padding: 0 var(--space-1); border-radius: var(--radius-xs); background: color-mix(in srgb, var(--bg-surface) 90%, transparent); color: var(--text-primary); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
 .annot-queue-filter { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3) 0; font-size: var(--text-sm); color: var(--text-secondary); }
 .annot-queue-filter .annot-queue-class { flex: 1 1 auto; min-width: 0; }
+.annot-order { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--text-secondary); }   /* the menu Order, under "Not annotated", after the chips (#4075, as Continuous Learning) */
+.annot-order[hidden] { display: none; }
+.annot-order .annot-order-select { width: auto; min-width: 0; }
+.annot-order-help { left: 0; right: auto; gap: var(--space-2); padding: var(--space-3); font-size: var(--text-sm); color: var(--text-primary); }
+.annot-order-help p { margin: 0; }
+.annot-order-info.is-marked { color: var(--warning-text); }   /* the order chosen is not ready: its explanation says when */
+.annot-tile-reason { position: absolute; top: 2px; right: 2px; display: grid; place-items: center; width: 1.25rem; height: 1.25rem; border-radius: var(--radius-xs); background: color-mix(in srgb, var(--bg-surface) 90%, transparent); color: var(--text-secondary); }   /* why the image is useful, in words in its title */
+.annot-tile-reason.is-unsure { color: var(--warning-text); }
 .annot-frame { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--text-secondary); border-radius: var(--radius-xs); }
 .annot-frame.is-suggested { border-style: dashed; border-color: var(--accent); }
 .annot-tile .annot-dot { position: absolute; right: 4px; bottom: 4px; width: 10px; height: 10px; background: var(--bg-surface); box-shadow: 0 0 0 1px var(--bg-surface); }

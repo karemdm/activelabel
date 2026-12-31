@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Query
 from pydantic import Field
@@ -45,6 +45,7 @@ class RoundBody(Body):
 
     Attributes:
         images: The image ids of the batch, in its order.
+        reasons: Why each image is useful, in the order of ``images`` (``reason`` of the suggestion, #4075).
         run: The pre-annotation run that ranked them (None: diversity only).
         strategy: The uncertainty strategy used (empty without a run).
         diversity: The diversity method used.
@@ -52,6 +53,7 @@ class RoundBody(Body):
     """
 
     images: list[str]
+    reasons: list[Literal["unsure", "looks_new", "variety"] | None] | None = None
     run: int | None = None
     strategy: str = ""
     diversity: str = "none"
@@ -176,6 +178,7 @@ def start_round(project_id: int, body: RoundBody, state: AppState = STATE) -> di
     project_dir = state.store.dir(project_id)
     records = {r.id: r for r in state.manifest(project_id).all_readonly()}
     images = list(dict.fromkeys(body.images))
+    said = dict(zip(body.images, body.reasons, strict=False)) if body.reasons else {}
     if not images or len(images) > suggest.MAX_COUNT:
         raise ApiError(400, "al_images_invalid", "Give the images of the batch.", most=suggest.MAX_COUNT)
     if any(i not in records or records[i].status != ACTIVE for i in images):
@@ -203,6 +206,8 @@ def start_round(project_id: int, body: RoundBody, state: AppState = STATE) -> di
     fields: dict[str, Any] = {"run": body.run, "strategy": strategy, "diversity": body.diversity}
     if body.empty_share > 0:  # rounds without it stay as before
         fields["empty_share"] = body.empty_share
+    if said:  # the reasons of the "Most useful first" order of the annotator (#4075)
+        fields["reasons"] = [said.get(i) for i in images]
     if run is not None:
         fields.update(model=run["model"], model_label=run["model_label"], metric="", value=None)
         try:
@@ -236,6 +241,23 @@ def get_round(project_id: int, number: int, state: AppState = STATE) -> dict[str
     if found is None:
         raise ApiError(404, "al_round_not_found", "This round does not exist.", number=number)
     return found
+
+
+@router.get("/projects/{project_id}/active-learning/useful")
+def useful(project_id: int, state: AppState = STATE) -> dict[str, Any]:
+    """The "Most useful first" order of the annotator: the newest round, its images still to annotate (#4075).
+
+    Args:
+        project_id: Id of the project.
+        state: The shared state of the application.
+
+    Returns:
+        ``{round, items: [{id, reason}]}`` (see :func:`activelabel.active_learning.rounds.useful_order`).
+    """
+    state.project(project_id)
+    project_dir = state.store.dir(project_id)
+    todo, _ = suggest.pool(project_dir)
+    return rounds.useful_order(rounds.RoundStore(project_dir).list(), todo)
 
 
 @router.get("/projects/{project_id}/active-learning/review")

@@ -64,7 +64,8 @@ function groupElement(group, onFilter) {
 
 /**
  * Makes the row of chips.
- * @param {{label: string, onFilter: (id: string) => void}} o The name of the row and what a filter chip does.
+ * @param {{label: string, onFilter: (id: string) => void, extra?: HTMLElement}} o The name of the row, what a filter chip
+ *   does and a control kept at each redraw before the last group, the action that ends the row (the menu Order, #4075).
  * @returns {{element: HTMLElement, update: (groups: (Chip[]|TitledGroup)[]) => void, say: (text: string) => void}} The
  *   row, its redraw (groups of chips, each group drawn as one joined control; a titled group is set apart by its title)
  *   and what it says to a screen reader ("Complete, 45 images.").
@@ -77,7 +78,9 @@ export function chipRow(o) {
     say(text) { live.textContent = text; },
     update(groups) {
       const focused = /** @type {HTMLElement|null} */ (element.contains(document.activeElement) ? document.activeElement : null)?.dataset?.chip ?? null;
-      fill(element, ...groups.map((group) => groupElement(group, o.onFilter)), live);
+      const drawn = groups.map((group) => groupElement(group, o.onFilter));
+      if (o.extra) drawn.splice(Math.max(1, drawn.length - 1), 0, o.extra);
+      fill(element, ...drawn, live);
       if (focused) /** @type {HTMLElement|null} */ (element.querySelector(`[data-chip="${focused}"]`))?.focus({ preventScroll: true });   // a redraw keeps the chip in use
     },
   };

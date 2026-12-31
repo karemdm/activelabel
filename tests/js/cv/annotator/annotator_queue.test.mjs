@@ -239,3 +239,12 @@ test('#4092: the class of the queue combines with the chip', () => {
   assert.equal(q.keeps(items[0], 'done', 'cat'), true);
   assert.equal(q.keeps(items[2], 'todo'), true);
 });
+
+test('#4075: inside rows in another order than the queue a step goes to the row beside it', () => {
+  const rows = [5, 2, 8];
+  assert.equal(q.rowFor(rows, 2, 'next'), 8);
+  assert.equal(q.rowFor(rows, 2, 'prev'), 5);
+  assert.equal(q.rowFor(rows, 8, 'next'), -1, 'the last row: nowhere to go');
+  assert.equal(q.rowFor(rows, 5, 'first'), -1);
+  assert.equal(q.rowFor(rows, 2, 'last'), 8);
+});

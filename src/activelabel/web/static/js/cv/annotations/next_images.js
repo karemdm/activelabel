@@ -205,8 +205,8 @@ async function suggest(block) {
  *  @param {NextImagesState} block */
 async function startRound(block) {
   const answer = await api('POST', `/projects/${block.projectId}/active-learning/rounds`, { json: {
-    images: block.result.items.map((x) => x.id), ...block.result.choice,
-  } });
+    images: block.result.items.map((x) => x.id), reasons: block.result.items.map((x) => x.reason ?? null), ...block.result.choice,
+  } });   // the reasons mark the tiles of "Most useful first" in the annotator (#4075)
   if (answer.new) toast(t('al.round_started', { n: answer.round.number }), 'success', 4000);
   load(block);
   return answer.round;

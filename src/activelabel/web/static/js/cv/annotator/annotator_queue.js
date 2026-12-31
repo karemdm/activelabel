@@ -232,14 +232,18 @@ export function grownSlice(slice, items, filter, cls = null) {
 /**
  * The place a move goes to inside the rows a status chip keeps (#3089): the image now may be outside them (the
  * chip was pressed on another image), so "next" is the first row after it and "previous" the
- * last row before it.
- * @param {number[]} rows The places kept, in queue order (`visibleRows`).
+ * last row before it. Inside them a step goes to the row beside it, also when the rows are in another order than the
+ * queue ("Most useful first", #4075).
+ * @param {number[]} rows The places kept, in queue order (`visibleRows`) or in the order chosen.
  * @param {number} at The place now.
  * @param {'first'|'prev'|'next'|'last'} where The move.
  * @returns {number} The place, or -1 when there is none or it is the one now.
  */
 export function rowFor(rows, at, where) {
-  const to = { first: rows[0], last: rows[rows.length - 1], next: rows.find((r) => r > at), prev: rows.findLast((r) => r < at) }[where];
+  const i = rows.indexOf(at);
+  const next = i >= 0 ? rows[i + 1] : rows.find((r) => r > at);
+  const prev = i >= 0 ? rows[i - 1] : rows.findLast((r) => r < at);
+  const to = { first: rows[0], last: rows[rows.length - 1], next, prev }[where];
   return to === undefined || to === at ? -1 : to;
 }
 
