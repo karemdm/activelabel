@@ -208,8 +208,8 @@ test('#2296: "Continue" leads to the task or job opened last, else to the next w
   assert.equal(next.getAttribute('href'), '/projects/7/annotate?task=1&job=1&from=annotations%2Fannotate', 'the first job with images left');
   assert.match(next.textContent, /Next to annotate: Task 1 · Job 1/);
   await unfold(node, 1);
-  node.querySelector('.annot-job[data-job="2"] .annotate-here').addEventListener('click', (e) => e.preventDefault(), { once: true });
-  node.querySelector('.annot-job[data-job="2"] .annotate-here').click();
+  node.querySelector('.annot-job[data-sub="2"] .annotate-here').addEventListener('click', (e) => e.preventDefault(), { once: true });
+  node.querySelector('.annot-job[data-sub="2"] .annotate-here').click();
   node = await mount(project);
   const again = node.querySelector('#annotate-continue');
   assert.equal(again.getAttribute('href'), '/projects/7/annotate?task=1&job=2&from=annotations%2Fannotate');
@@ -229,11 +229,11 @@ test('#3958: the row that "Continue" opens points to that button instead of a se
   const href = node.querySelector('#annotate-continue').getAttribute('href');
   const same = [...node.querySelectorAll('a')].filter((a) => a.getAttribute('href') === href);
   assert.equal(same.length, 1, 'one control per place');
-  const note = node.querySelector('.annot-job[data-job="1"] .annotate-above');
+  const note = node.querySelector('.annot-job[data-sub="1"] .annotate-above');
   assert.equal(note.textContent, 'Use the button above');
   assert.equal(note.tagName, 'SPAN');
   assert.equal(node.querySelector('[aria-hidden="true"].annotate-here'), null, 'nothing hidden from a screen reader');
-  assert.ok(node.querySelector('.annot-job[data-job="2"] a.annotate-here'), 'the other job keeps its link');
+  assert.ok(node.querySelector('.annot-job[data-sub="2"] a.annotate-here'), 'the other job keeps its link');
   assert.ok(node.querySelector('tr[data-key="1"] a.annotate-here'), 'the whole task is another queue');
   localStorage.clear();
 });
@@ -248,4 +248,48 @@ test('#2296: the language switch writes "Continue" again and keeps the unfolded 
   assert.match(node.querySelector('#annotate-continue').textContent, /Próximo: Task 1 · Job 1/);
   assert.equal(node.querySelectorAll('.annot-job').length, 2);
   setMessages(english, 'en');
+});
+
+test('#4094: the jobs are rows of the table, under the columns of their task, with "Show images" and a check on a done job', async () => {
+  const shown = [];
+  const done = [{ ...TASKS[0], jobs: [job(1, 1, 5, 5), job(2, 6, 10, 0)] }, TASKS[1]];
+  const node = await mount({ task: 'detection', counts: {} }, undefined, { showImages: (task, n) => shown.push([task, n]) }, done);
+  assert.deepEqual([...node.querySelectorAll('thead th')].map((th) => th.dataset.col), ['name', 'images', 'jobs', 'progress', 'menu']);
+  assert.equal(node.querySelector('tr[data-key="1"] td[data-col="jobs"]').textContent, '2');
+  await unfold(node, 1);
+  const rows = [...node.querySelectorAll('tr.annot-job')];
+  assert.deepEqual(rows.map((r) => r.dataset.sub), ['1', '2']);
+  assert.match(rows[0].querySelector('td[data-col="name"]').textContent, /Job 1/);
+  assert.equal(rows[0].querySelector('td[data-col="images"]').textContent, '5');
+  assert.match(rows[0].querySelector('.job-done').textContent, /Done/, 'every image annotated: a check and "Done"');
+  assert.ok(rows[1].querySelector('[role="progressbar"]'), 'the other job keeps its bar');
+  assert.equal(node.querySelector('.task-toggle').getAttribute('aria-controls'), 'annot-jobs-1');
+  assert.ok(node.querySelector('#annot-jobs-1'), 'the arrow names a node that exists');
+  rows[1].querySelector('[data-act="show-task"]').click();
+  node.querySelector('tr[data-key="2"] [data-act="show-task"]').click();
+  assert.deepEqual(shown, [[1, 2], [2, null]]);
+});
+
+test('#4094: without a way to the gallery there is no "Show images"', async () => {
+  const node = await mount({ task: 'detection', counts: {} });
+  assert.equal(node.querySelector('[data-act="show-task"]'), null);
+});
+
+test('#4094: in the Summary the block has a title, its own ids, Back to the Summary, and no second review link', async () => {
+  const node = await mount({ task: 'detection', counts: { preannotated: 3 } }, { linked: true, count: 2 }, { place: 'summary', compare: () => {}, showImages: () => {} });
+  assert.equal(node.querySelector('h4').textContent, 'Tasks');
+  assert.ok(node.querySelector('#summary-annot-search') && node.querySelector('#summary-annot-progress'));
+  assert.equal(node.querySelector('#annot-search'), null, 'no id the tab already uses');
+  assert.match(node.querySelector('#summary-annotate-continue').getAttribute('href'), /from=annotations%2Fsummary/);
+  assert.match(node.querySelector('tr[data-key="1"] a.annotate-here').getAttribute('href'), /from=annotations%2Fsummary/);
+  assert.ok(node.querySelector('.annot-unsent-notice'), 'the CVAT notice is on top of the Summary too');
+  assert.equal(node.querySelector('#annotate-review'), null, 'the Summary has its own review button');
+});
+
+test('#4094: the Summary lists the tasks of a type the annotator does not label, without Annotate nor Continue', async () => {
+  const node = await mount({ task: 'regression', counts: {} }, undefined, { place: 'summary', showImages: () => {} });
+  assert.equal(node.querySelectorAll('tbody tr[data-key]').length, 3);
+  assert.equal(node.querySelector('a.annotate-here'), null);
+  assert.equal(node.querySelector('.annotate-continue'), null);
+  assert.ok(node.querySelector('[data-act="show-task"]'));
 });

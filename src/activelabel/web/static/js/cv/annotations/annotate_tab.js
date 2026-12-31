@@ -1,12 +1,14 @@
 // @ts-check
-/* "Annotate in the app", a tab of the Annotations step (#1420): the way into the full-screen annotator. "Continue" opens
- * the task or job opened last, else the next one with images left (#2296). The list is a page of tasks at a time, with a
- * search and a filter for what is left to annotate; the jobs of a task show when it unfolds (all folded at first), each
- * with the progress (images with a confirmed label; a model's guess waits for review and does not count) and one "Annotate"
- * control per row, which opens the queue of that task or job (#2085); the row that "Continue" opens points to that button
- * instead of repeating it (#3958), and "Review" opens the review of the
- * pre-annotations of that task or job when some wait there. Above the list, a link opens the review of the whole
- * project when there are pre-annotations. In a project linked to CVAT a notice counts the images changed here and not
+/* The table of the tasks and jobs of the Annotations step (#1420, #4094), shown by the Summary and by the "Tasks and
+ * jobs" tab: the way into the full-screen annotator. "Continue" opens the task or job opened last, else the next one
+ * with images left (#2296). The list is a page of tasks at a time, with a search and a filter for what is left to
+ * annotate; the jobs of a task show as rows under it when it unfolds (all folded at first), as in the Tasks table of
+ * Continuous Learning (components/task-list.js): "Job k" with its images, the progress (images with a confirmed label; a
+ * model's guess waits for review and does not count) or a check with "Done", "Show images" and one "Annotate" control
+ * per row, which opens the queue of that task or job (#2085). The row that "Continue" opens points to that button
+ * instead of repeating it (#3958), and "Review" opens the review of the pre-annotations of that task or job when some
+ * wait there. On the tab, a link above the list opens the review of the whole project when there are pre-annotations
+ * (the Summary has its own button for it). In a project linked to CVAT a notice counts the images changed here and not
  * sent (read locally; nothing is sent), with a link to compare, and opening a task or job first offers that comparison
  * (#1485). */
 import { ANNOTATOR_TYPES, annotatorPath } from '../annotator/annotator_queue.js';
@@ -35,6 +37,21 @@ export function annotateHere(projectId, task, job = null, from = 'annotations/an
 }
 
 /**
+ * What the list shares with the block: the tasks of the page, the ones unfolded and the jobs read of them.
+ * @typedef {object} ListState
+ * @property {number|string} projectId The project.
+ * @property {string} from Where the annotator's "Back" returns to (`annotations/summary` or `annotations/annotate`).
+ * @property {string} prefix Put before the ids of the block, so the Summary and the tab can each hold one.
+ * @property {boolean} canAnnotate Whether the annotator of the application labels this project's type.
+ * @property {((taskId: number, job: number|null) => void)|undefined} showImages Shows the images of a task or a job in the gallery.
+ * @property {Set<number>} expanded The tasks whose jobs are shown.
+ * @property {Map<number, {jobs: any[], total: number}|null>} jobs The jobs read of each unfolded task (null while they come).
+ * @property {string} continueHref Where "Continue" opens, or '' without it.
+ * @property {(task: any) => void} toggle Folds or unfolds a task.
+ * @property {(task: any) => void} more Reads the next page of the jobs of a task.
+ */
+
+/**
  * The control of a row: "Annotate", or a note pointing to "Continue" when that button already opens the same queue (#3958).
  * @param {ListState} list The state of the list.
  * @param {{id: number, name: string}} task The task.
@@ -42,7 +59,7 @@ export function annotateHere(projectId, task, job = null, from = 'annotations/an
  * @returns {HTMLElement} The link, or the note.
  */
 function openHere(list, task, job = null) {
-  const link = annotateHere(list.projectId, task, job);
+  const link = annotateHere(list.projectId, task, job, list.from);
   if (!list.continueHref || link.getAttribute('href') !== list.continueHref) return link;
   return el('span', { class: 'muted small annotate-above', 'data-task': String(task.id), 'data-job': job ? String(job) : null }, t('annot_tab.open_above'));
 }
@@ -53,21 +70,54 @@ function openHere(list, task, job = null) {
  * @param {{id: number, name: string}} task The task.
  * @param {number} waiting The images of it with a pre-annotation to review.
  * @param {number|null} job The job (1-based), or null for the whole task.
+ * @param {string} [from] The screen it is shown on (one of `BACK_PLACES`), where the annotator's "Back" returns to.
  * @returns {HTMLAnchorElement|null} A small link, or null when nothing waits.
  */
-export function reviewHere(projectId, task, waiting, job = null) {
+export function reviewHere(projectId, task, waiting, job = null, from = 'annotations/annotate') {
   if (!waiting) return null;
   const label = job ? tn('annot_tab.review_here_job', waiting, { job, name: task.name }) : tn('annot_tab.review_here_task', waiting, { name: task.name });
-  return /** @type {HTMLAnchorElement} */ (el('a', { class: 'btn small review-here', href: annotatorPath(projectId, { task: task.id, job }, true, 'annotations/annotate'), 'aria-label': label, 'data-task': String(task.id), 'data-job': job ? String(job) : null }, tn('annot_tab.review_here', waiting)));
+  return /** @type {HTMLAnchorElement} */ (el('a', { class: 'btn small review-here', href: annotatorPath(projectId, { task: task.id, job }, true, from), 'aria-label': label, 'data-task': String(task.id), 'data-job': job ? String(job) : null }, tn('annot_tab.review_here', waiting)));
 }
 
 /**
- * The progress of a task or job: a thin bar and "annotated/active".
- * @param {{annotated: number, active: number}} x The task or job.
+ * "Show images" of a task or a job: its images in the gallery (#3318), only when the step gives that way.
+ * @param {ListState} list The state of the list.
+ * @param {{id: number, name: string}} task The task.
+ * @param {number|null} job The job (1-based), or null for the whole task.
+ * @returns {HTMLElement|null} The button, or null.
+ */
+function showHere(list, task, job = null) {
+  if (!list.showImages) return null;
+  const label = job ? t('tasks.see_images_job', { n: job, name: task.name }) : t('ann.sum_show_task', { name: task.name });
+  return el('button', { type: 'button', class: 'link-btn show-here', 'data-act': 'show-task', 'data-task': String(task.id), 'data-job': job ? String(job) : null,
+    'aria-label': label, onclick: () => list.showImages?.(task.id, job) }, t('ann.sum_show'));
+}
+
+/**
+ * The controls of a task or job row: "Show images", then "Review" and "Annotate" where the annotator labels the type.
+ * @param {ListState} list The state of the list.
+ * @param {any} task The task.
+ * @param {{active: number, waiting?: number}} x The task or the job.
+ * @param {number|null} job The job (1-based), or null for the whole task.
  * @returns {HTMLElement} The cell.
  */
-function progressCell(x) {
+function actionsCell(list, task, x, job = null) {
+  const annotate = list.canAnnotate && x.active > 0;
+  return el('span', { class: 'annot-job-actions' }, showHere(list, task, job),
+    annotate ? reviewHere(list.projectId, task, x.waiting || 0, job, list.from) : null,
+    annotate ? openHere(list, task, job) : null);
+}
+
+/**
+ * The progress of a task or job: a thin bar and "annotated/active"; a job with every image annotated shows a check and
+ * "Done" instead, as the job rows of Continuous Learning (#4094).
+ * @param {{annotated: number, active: number}} x The task or job.
+ * @param {boolean} [job] Whether it is a job.
+ * @returns {HTMLElement} The cell.
+ */
+function progressCell(x, job = false) {
   if (!x.active) return el('span', { class: 'muted' }, '—');   // no image to annotate (all left): "0/0" says nothing (#3464)
+  if (job && x.annotated >= x.active) return el('span', { class: 'job-done' }, icon('check', 16), t('annot_tab.done'));
   const text = t('tasks.progress', { done: num(x.annotated), total: num(x.active) });
   const bar = progressBar(x.annotated, x.active, text);
   bar.classList.add('thin');
@@ -75,32 +125,27 @@ function progressCell(x) {
 }
 
 /**
- * What the list shares with the block: the tasks of the page, the ones unfolded and the jobs read of them.
- * @typedef {object} ListState
- * @property {number|string} projectId The project.
- * @property {Set<number>} expanded The tasks whose jobs are shown.
- * @property {Map<number, {jobs: any[], total: number}|null>} jobs The jobs read of each unfolded task (null while they come).
- * @property {string} continueHref Where "Continue" opens, or '' without it.
- * @property {(task: any) => void} toggle Folds or unfolds a task.
- * @property {(task: any) => void} more Reads the next page of the jobs of a task.
- */
-
-/**
- * The jobs of a task under its row, each with its progress and "Annotate".
+ * The jobs of an unfolded task, as rows under it in the columns of the table (Continuous Learning, task-list.js).
  * @param {ListState} list The state of the list.
- * @param {{id: number, name: string}} task The task.
- * @returns {HTMLElement} The jobs read so far, or a line while they are read.
+ * @param {any} task The task.
+ * @returns {import('../../shell/data_table.js').SubRow[]|null} The rows, or null for a folded task or one with one job.
  */
-function jobsList(list, task) {
+function jobRows(list, task) {
+  if (!list.expanded.has(task.id) || !(task.job_count > 1)) return null;
   const read = list.jobs.get(task.id);
-  if (!read) return el('p', { class: 'muted small annot-jobs-loading', role: 'status' }, t('common.loading'));
-  const rows = read.jobs.map((j) => el('li', { class: 'annot-job', 'data-job': String(j.n) },
-    el('span', { class: 'job-name' }, t('tasks.job_name', { n: j.n })),
-    el('span', { class: 'job-range muted' }, rangeText(j.first, j.last)),
-    progressCell(j),
-    el('span', { class: 'annot-job-actions' }, reviewHere(list.projectId, task, j.waiting || 0, j.n), openHere(list, task, j.n))));
-  return el('div', null, el('ul', { class: 'plain annot-jobs', id: `annot-jobs-${task.id}` }, ...rows),
-    read.jobs.length < read.total ? el('button', { type: 'button', class: 'btn small annot-more-jobs', onclick: () => list.more(task) }, t('tasks.more_jobs')) : null);
+  if (!read) return [{ key: 'loading', className: 'annot-job-note', full: el('span', { class: 'muted small annot-jobs-loading', role: 'status' }, t('common.loading')) }];
+  /** @type {import('../../shell/data_table.js').SubRow[]} */
+  const rows = read.jobs.map((j, i) => ({ key: String(j.n), className: 'annot-job', cells: {
+    name: el('span', { class: 'job-name-cell', id: i === 0 ? `${list.prefix}annot-jobs-${task.id}` : null },
+      el('span', { class: 'job-name' }, t('tasks.job_name', { n: j.n })), ' ', el('span', { class: 'job-range muted' }, rangeText(j.first, j.last))),
+    images: num(j.active),
+    progress: progressCell(j, true),
+    menu: actionsCell(list, task, j, j.n),
+  } }));
+  if (read.jobs.length < read.total) {
+    rows.push({ key: 'more', className: 'annot-job-note', full: el('button', { type: 'button', class: 'btn small annot-more-jobs', onclick: () => list.more(task) }, t('tasks.more_jobs')) });
+  }
+  return rows;
 }
 
 /**
@@ -113,7 +158,7 @@ function jobsList(list, task) {
 function nameCell(list, task, room) {
   const open = list.expanded.has(task.id);
   const toggle = task.job_count > 1
-    ? el('button', { type: 'button', class: 'icon-btn small task-toggle', 'aria-expanded': open ? 'true' : 'false', 'aria-controls': open ? `annot-jobs-${task.id}` : null,   // only while the list it unfolds exists
+    ? el('button', { type: 'button', class: 'icon-btn small task-toggle', 'aria-expanded': open ? 'true' : 'false', 'aria-controls': open ? `${list.prefix}annot-jobs-${task.id}` : null,   // only while the rows it unfolds exist
       'aria-label': `${open ? t('tasks.hide_jobs') : t('tasks.show_jobs')}: ${task.name}`, title: open ? t('tasks.hide_jobs') : t('tasks.show_jobs'),
       onclick: () => list.toggle(task) }, icon('chevron', 16))
     : room ? el('span', { class: 'task-toggle-spacer', 'aria-hidden': 'true' }) : null;   // the room of the arrow, only when another task has one: every name starts at the same place
@@ -121,7 +166,7 @@ function nameCell(list, task, room) {
 }
 
 /**
- * The table of the tasks of the page.
+ * The table of the tasks of the page, with the jobs of the unfolded ones under them.
  * @param {any[]} tasks The tasks of the page, as the server lists them (without their jobs).
  * @param {ListState} list The state of the list.
  * @returns {HTMLElement} The table.
@@ -133,22 +178,24 @@ function annotateTable(tasks, list) {
     columns: [
       { key: 'name', label: t('tasks.col_name'), cell: (x) => nameCell(list, x, room) },
       { key: 'images', label: t('tasks.col_images'), numeric: true, cell: (x) => num(x.active) },
-      { key: 'progress', label: t('tasks.col_progress'), cell: progressCell },
-      { key: 'menu', menu: true, label: el('span', { class: 'sr-only' }, t('tasks.col_actions')), cell: (x) => (x.active ? el('span', { class: 'annot-job-actions' }, reviewHere(list.projectId, x, x.waiting || 0), openHere(list, x)) : null) },
+      { key: 'jobs', label: t('tasks.col_jobs'), numeric: true, cell: (x) => num(x.job_count || 1) },
+      { key: 'progress', label: t('tasks.col_progress'), cell: (x) => progressCell(x) },
+      { key: 'menu', menu: true, label: el('span', { class: 'sr-only' }, t('tasks.col_actions')), cell: (x) => actionsCell(list, x, x) },
     ],
-    rowDetail: (x) => (list.expanded.has(x.id) && x.job_count > 1 ? jobsList(list, x) : null),
+    subRows: (x) => jobRows(list, x),
   });
 }
 
 /**
  * "Continue": the task or job opened last, or else the next one with images left.
- * @param {number|string} projectId The project.
+ * @param {ListState} list The state of the list (the project, where "Back" returns, the prefix of the ids).
  * @param {import('./annotate_list.js').Resume & {again: boolean}} where The place.
  * @returns {HTMLAnchorElement} The button, a link.
  */
-function continueLink(projectId, where) {
+function continueLink(list, where) {
+  const { projectId } = list;
   const place = where.job ? `${where.name} · ${t('tasks.job_name', { n: where.job })}` : where.name;
-  return /** @type {HTMLAnchorElement} */ (el('a', { class: 'btn primary', id: 'annotate-continue', href: annotatorPath(projectId, { task: where.task, job: where.job }, false, 'annotations/annotate'),
+  return /** @type {HTMLAnchorElement} */ (el('a', { class: 'btn primary annotate-continue', id: `${list.prefix}annotate-continue`, href: annotatorPath(projectId, { task: where.task, job: where.job }, false, list.from),
     onclick: () => writeLast(projectId, { task: where.task, job: where.job, name: where.name }) }, icon('edit', 16), t(where.again ? 'annot_tab.continue' : 'annot_tab.next', { where: place })));
 }
 
@@ -192,28 +239,62 @@ function reviewWaiting(projectId, waiting, open) {
 }
 
 /**
- * The block of the tab.
+ * The ways the block gets from the step.
+ * @typedef {object} TabWays
+ * @property {() => void} [compare] Opens Import and sync, where the comparison with CVAT is.
+ * @property {() => void} [preannotate] Opens Pre-annotate, where the review of the pre-annotations is (#3958).
+ * @property {(taskId: number, job: number|null) => void} [showImages] Shows the images of a task or a job in the gallery.
+ * @property {'annotate'|'summary'} [place] The tab that holds the block: the Summary has a title instead of the
+ *   intro, leaves the review of the project to its own button and lists the tasks of every type (#4094).
+ */
+
+/**
+ * The top of the block: the title (Summary) or the intro (tab), "Continue", the CVAT notice and the review link.
+ * @param {ListState} list The state of the list.
+ * @param {{project: any, where: any, unsent: number, place: string}} s What the block read.
+ * @param {TabWays} ways The ways of the step.
+ * @returns {Node[]} The nodes.
+ */
+function topNodes(list, s, ways) {
+  const waiting = (s.project.counts || {}).preannotated || 0;
+  const resume = list.canAnnotate && s.where ? continueLink(list, s.where) : null;
+  list.continueHref = resume?.getAttribute('href') || '';
+  const summary = s.place === 'summary';
+  const lead = summary ? el('h4', { id: `${list.prefix}annot-title` }, t('ann.sum_tasks')) : el('p', { class: 'muted' }, t('annot_tab.intro'));
+  return [
+    el('div', { class: 'annot-tab-head' }, lead, resume),
+    summary && list.canAnnotate ? el('p', { class: 'muted annot-tab-intro' }, t('annot_tab.intro')) : null,
+    list.canAnnotate && s.unsent && ways.compare ? unsentNotice(s.unsent, () => ways.compare?.()) : null,
+    !summary && waiting ? el('p', { class: 'annot-review-link' }, reviewWaiting(list.projectId, waiting, ways.preannotate)) : null,
+  ];
+}
+
+/**
+ * The block of the tasks and jobs.
  * @param {{ctx: any, projectId: number}} page The project page (its project and counts).
- * @param {{compare?: () => void, preannotate?: () => void}} [ways] `compare` opens Import and sync, where the comparison with CVAT is; `preannotate` opens Pre-annotate, where the review of the pre-annotations is (#3958).
- * @returns {{node: HTMLElement, load: () => Promise<void>}} The block and the read of its tasks, run when the tab shows.
+ * @param {TabWays} [ways] The ways of the step.
+ * @returns {{node: HTMLElement, load: () => Promise<void>}} The block and the read of its tasks, run when it shows.
  */
 export function annotateTabBlock(page, ways = {}) {
-  const node = el('div', { class: 'annot-list' });
+  const place = ways.place || 'annotate';
+  const prefix = place === 'annotate' ? '' : `${place}-`;
+  const node = el('div', { class: `annot-list annot-list-${place}` });
   const compare = () => ways.compare?.();
   const s = { unsent: 0, query: readAnnotQuery(), tasks: /** @type {any[]} */ ([]), total: 0, count: 0, gen: 0, where: /** @type {(import('./annotate_list.js').Resume & {again: boolean})|null} */ (null), focus: '' };
-  const list = /** @type {ListState} */ ({ projectId: page.projectId, expanded: new Set(), jobs: new Map(), continueHref: '', toggle: (task) => toggleTask(task), more: (task) => readMore(task) });
+  const list = /** @type {ListState} */ ({ projectId: page.projectId, from: `annotations/${place}`, prefix, canAnnotate: false, showImages: ways.showImages, expanded: new Set(), jobs: new Map(), continueHref: '', toggle: (task) => toggleTask(task), more: (task) => readMore(task) });
   const top = el('div', { class: 'annot-tab-top' });
   const body = el('div', { class: 'annot-tab-body' });
-  const toolbar = annotToolbar(s.query, (change) => changeQuery(change));
+  const toolbar = annotToolbar(s.query, (change) => changeQuery(change), prefix);
   toolbar.hidden = true;   // until the tasks are known
   fill(node, top, toolbar, body);
   node.addEventListener('click', (e) => {
-    const link = s.unsent && ways.compare ? /** @type {HTMLAnchorElement|null} */ ((/** @type {Element} */ (e.target)).closest?.('a.annotate-here, a#annotate-continue')) : null;
+    const link = s.unsent && ways.compare ? /** @type {HTMLAnchorElement|null} */ ((/** @type {Element} */ (e.target)).closest?.('a.annotate-here, a.annotate-continue')) : null;
     if (!link) return;
     e.preventDefault();
     inviteToCompare(s.unsent, link.getAttribute('href') || '', compare);
   });
   const project = () => page.ctx.project || {};
+  const annotates = () => ANNOTATOR_TYPES.includes(project().task);
   /** Folds or unfolds a task; its jobs are read the first time. */
   const toggleTask = (/** @type {any} */ task) => {
     if (list.expanded.has(task.id)) list.expanded.delete(task.id);
@@ -235,24 +316,20 @@ export function annotateTabBlock(page, ways = {}) {
     try {
       const more = await readJobs(page.projectId, task.id, read.jobs.length);
       list.jobs.set(task.id, { jobs: [...read.jobs, ...more.jobs], total: more.total });
-      s.focus = `#annot-jobs-${task.id} li:nth-child(${read.jobs.length + 1}) a`;
+      if (more.jobs.length) s.focus = `.annot-job-actions [data-task="${task.id}"][data-job="${more.jobs[0].n}"]`;   // the first control of the first new job
     } catch (err) { toastError(err); }
     drawBody();
   };
   const drawTop = () => {
-    const counts = project().counts || {};
-    const waiting = counts.preannotated || 0;
-    if (!ANNOTATOR_TYPES.includes(project().task)) { fill(top); return; }
-    const resume = s.where ? continueLink(page.projectId, s.where) : null;
-    list.continueHref = resume?.getAttribute('href') || '';
-    fill(top,
-      el('div', { class: 'annot-tab-head' }, el('p', { class: 'muted' }, t('annot_tab.intro')), resume),
-      s.unsent && ways.compare ? unsentNotice(s.unsent, compare) : null,
-      waiting ? el('p', { class: 'annot-review-link' }, reviewWaiting(page.projectId, waiting, ways.preannotate)) : null);
+    list.canAnnotate = annotates();
+    if (place === 'annotate' && !list.canAnnotate) { fill(top); return; }
+    fill(top, ...topNodes(list, { project: project(), where: s.where, unsent: s.unsent, place }, ways));
   };
   const drawBody = () => {
-    toolbar.hidden = !s.count || !ANNOTATOR_TYPES.includes(project().task);
-    if (!ANNOTATOR_TYPES.includes(project().task)) {
+    list.canAnnotate = annotates();
+    const shown = list.canAnnotate || place !== 'annotate';   // the Summary lists the tasks of every type
+    toolbar.hidden = !s.count || !shown;
+    if (!shown) {
       fill(body, emptyState('info', { text: t('annotator.only_types'), compact: true }));
       return;
     }
@@ -261,7 +338,7 @@ export function annotateTabBlock(page, ways = {}) {
     if (row && !s.focus) s.focus = `tr[data-key="${/** @type {HTMLElement} */ (row).dataset.key}"] .task-toggle`;   // the arrow keeps the focus through every redraw
     fill(body,
       s.tasks.length ? annotateTable(s.tasks, list) : el('p', { class: 'muted' }, t(s.count ? 'tasks.no_match' : 'annot_tab.no_tasks')),
-      s.total > ANNOT_PAGE ? pager({ page: s.query.page, size: ANNOT_PAGE, total: s.total, id: 'annot-pager', onGo: (p) => changeQuery({ page: p }) }) : null);
+      s.total > ANNOT_PAGE ? pager({ page: s.query.page, size: ANNOT_PAGE, total: s.total, id: `${prefix}annot-pager`, onGo: (p) => changeQuery({ page: p }) }) : null);
     if (s.focus) { /** @type {HTMLElement|null} */ (body.querySelector(s.focus))?.focus(); s.focus = ''; }
   };
   /** Changes the query, writes it in the address and reads the page again. */
@@ -295,7 +372,7 @@ export function annotateTabBlock(page, ways = {}) {
   };
   const readResume = async () => {
     try {
-      s.where = ANNOTATOR_TYPES.includes(project().task) ? await continueTarget(page.projectId) : null;
+      s.where = annotates() ? await continueTarget(page.projectId) : null;
     } catch { s.where = null; }   // without it the list still works
   };
   const load = async () => {

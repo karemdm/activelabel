@@ -8,7 +8,7 @@ import { CLASS_GOAL, classBars, classesUnderGoal } from './class_bars.js';
 import { taskName } from '../common/names.js';
 import { nextImagesBlock } from './next_images.js';
 import { preannotateBlock } from './preannotate.js';
-import { SUMMARY_TASKS, labelsPanel, taskImages, tasksSummary } from './summary_tasks.js';
+import { SUMMARY_TASKS, labelsPanel, taskImages } from './summary_tasks.js';
 import { importCount, modeChooser, modeSummary, replaceImpact } from './import_modes.js';
 import { targetMapBlock } from './target_map.js';
 import { classMapBlock, foundChips } from './class_map.js';
@@ -50,7 +50,8 @@ import { can } from '../../shell/capabilities.js';
  * @property {string} lastKey The key of the last report kept in this browser.
  * @property {*} pre The pre-annotation block.
  * @property {*} masks The Masks from boxes block.
- * @property {*} annotateTab The way into the annotator.
+ * @property {*} annotateTab The way into the annotator (the Tasks and jobs tab).
+ * @property {*} summaryTasks The same table of tasks and jobs, in the Summary (#4094).
  * @property {*} next The Next images block.
  * @property {*} [annTabs] The tabs of the step, once built.
  * @property {HTMLElement} [cvatPanel] The CVAT panel of the ways in, once built.
@@ -106,7 +107,10 @@ function createParts(view) {
   });
   /* masks from boxes (#626): a segmentation project only; its masks are pre-annotations, reviewed above */
   view.masks = boxMasksBlock(view.page, { changed: () => { loadGt(view); view.refreshProject(); view.pre.load(); } });
-  view.annotateTab = annotateTabBlock(view.page, { compare: () => view.annTabs.select('sync', true, true), preannotate: () => view.annTabs.select('preannotate', true, true) });
+  const showImages = (taskId, job) => { view.ctx.panels.images.showTask(taskId, job); view.page.showTab('images', true); };
+  view.annotateTab = annotateTabBlock(view.page, { compare: () => view.annTabs.select('sync', true, true), preannotate: () => view.annTabs.select('preannotate', true, true), showImages });
+  /* the Summary holds the table of the tab too, with its search, filter, pages, jobs and Continue (#4094) */
+  view.summaryTasks = annotateTabBlock(view.page, { compare: () => view.annTabs.select('sync', true, true), showImages, place: 'summary' });
   view.next = nextImagesBlock(view.page, {
     openImages: (ids, text) => { view.ctx.panels.images.showIds(ids, null, text); view.page.showTab('images', true); },
     showOnMap: (ids) => view.ctx.panels.curation.showPicks(ids),
@@ -560,7 +564,7 @@ async function hasModels(view) {
   }
 }
 /**
- * Reads the first page of the tasks for the summary (#3318); a failure only leaves the table out.
+ * Reads the first page of the tasks, to count the images to label in the panel "Labels" (#3318); a failure leaves that row out.
  * @param {AnnotationsView} view
  * @returns {Promise<{tasks: object[], total: number}|null>} The tasks, or null when they could not be read.
  */
@@ -573,20 +577,15 @@ async function readTasks(view) {
   }
 }
 /**
- * The table of the tasks of the summary, with the links to their images and to the list of every task.
+ * The table of the tasks and jobs of the Summary (#4094): the block of the Tasks and jobs tab, read again each time the summary is drawn.
  * @param {AnnotationsView} view
- * @param {{tasks: object[], total: number}|null} page The tasks read, or null when they could not be read.
- * @returns {HTMLElement|null} The block, or null without tasks.
+ * @param {{tasks: object[], total: number}|null} page The first tasks read, or null when they could not be read (then no table).
+ * @returns {HTMLElement|null} The block, or null.
  */
 function tasksBlock(view, page) {
   if (!page) return null;
-  const project = view.ctx.project;
-  return tasksSummary(page, {
-    projectId: view.projectId,
-    canAnnotate: Boolean(project && ANNOTATOR_TYPES.includes(project.task)),
-    showTask: (taskId) => { view.ctx.panels.images.showTask(taskId); view.page.showTab('images', true); },
-    showAll: () => { view.ctx.subtabs?.images?.select?.('tasks'); view.page.showTab('images', true); },
-  });
+  view.summaryTasks.load();
+  return el('section', { class: 'sum-tasks', id: 'ann-sum-tasks', 'aria-labelledby': 'summary-annot-title' }, view.summaryTasks.node);
 }
 /**
  * The line of the classes with fewer images than the goal, with the link that shows their images (#3224).
