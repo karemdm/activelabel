@@ -447,7 +447,11 @@ function showTab(steps, step, scrollToPanel = false, fromAddress = false) {
   const sub = steps.ctx.subtabs[step] ? steps.ctx.subtabs[step].current() : null;
   const address = sub ? `#${step}/${sub}` : `#${step}`;
   const inside = location.hash.startsWith(`${address}/`);   // #settings/classes is already this page
-  if (location.hash !== address && !inside) history[steps.ctx.shown && !fromAddress ? 'pushState' : 'replaceState'](null, '', `${location.pathname}${fromAddress || step === 'curation' ? location.search : withoutExplore(withoutCuration(location.search))}${address}`);   // each step keeps only its own parameters out of the others' address (#2281)
+  /* each step keeps only its own parameters out of the others' address (#2281); the same step named without its tab
+     (a link to #images) keeps them all: the filters and the saved filter of the gallery (#3993) */
+  const same = location.hash === `#${step}` || location.hash.startsWith(`#${step}/`);
+  const search = fromAddress || same || step === 'curation' ? location.search : withoutExplore(withoutCuration(location.search));
+  if (location.hash !== address && !inside) history[steps.ctx.shown && !fromAddress ? 'pushState' : 'replaceState'](null, '', `${location.pathname}${search}${address}`);
   const first = !steps.ctx.shown;
   steps.ctx.shown = true;
   const noImages = step !== 'images' && step !== OVERVIEW && step !== SETTINGS && step !== 'models' && !hasImages(steps);
