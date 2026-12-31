@@ -23,9 +23,9 @@ test('the recent projects keep the last five, newest first, without repeats', ()
   assert.deepEqual(recentIds(), [], 'a broken value is ignored');
 });
 
-test('without a search the popover lists the recent ones; with one, the names that have it, the starts first', () => {
-  assert.deepEqual(switcherItems(PROJECTS, '', ['3', '1', '99']).map((p) => p.name), ['Birds', 'Cats']);
-  assert.equal(switcherItems(PROJECTS, '', []).length, 5, 'nothing stored: the first five');
+test('without a search the popover lists the recent ones, then the newest; with one, the names that have it, the starts first', () => {
+  assert.deepEqual(switcherItems(PROJECTS, '', ['3', '1', '99']).map((p) => p.name), ['Birds', 'Cats', 'Catfish', 'Lions', 'Horses'], '#4051');
+  assert.deepEqual(switcherItems(PROJECTS, '', []).map((p) => p.name), ['Catfish', 'Lions', 'Horses', 'Fish', 'Birds'], 'nothing stored: the five newest');
   assert.deepEqual(switcherItems(PROJECTS, 'cat', []).map((p) => p.name), ['Cats', 'Catfish']);
   assert.deepEqual(switcherItems(PROJECTS, 'ISH', []).map((p) => p.name), ['Fish', 'Catfish']);
 });
@@ -38,12 +38,13 @@ test('a project opens on the same step; an unknown step opens the overview', () 
 
 test('the switcher shows the name, a skeleton while it is read, and opens a popover and Esc closes it', async () => {
   const loading = projectSwitcher({ projectId: '1', name: '', step: null, steps: [] });
-  assert.ok(loading.querySelector('.crumb-skeleton'));
+  assert.ok(loading.querySelector('.side-switch-skeleton'));
   const node = projectSwitcher({ projectId: '1', name: 'Cats', step: 'training', steps: ['training'] });
   document.body.append(node);
   globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify(PROJECTS) });
   const button = node.querySelector('button');
-  assert.equal(button.textContent, ''); assert.equal(node.querySelector('.crumb-switch-link').textContent, 'Cats');   // #3342: the name is the link, the button the arrow
+  assert.equal(button.querySelector('.side-switch-name').textContent, 'Cats');   // #4051: one button with the initial, the name and the arrow
+  assert.equal(button.querySelector('.side-switch-dot').textContent, 'C');
   assert.equal(button.getAttribute('aria-expanded'), 'false');
   button.click();
   await settle();
@@ -70,7 +71,7 @@ test('#2054: drawing the header again does not add listeners to the document, an
     document.addEventListener = real;
   }
   assert.ok(added.length <= 2, `the document got ${added.length} listeners from 20 redraws`);
-  live.querySelector('.crumb-switch-btn').click();
+  live.querySelector('.side-switch-btn').click();
   assert.equal(live.querySelector('.switch-panel').hidden, false, 'the popover opens');
   document.body.click();
   assert.equal(live.querySelector('.switch-panel').hidden, true, 'a click outside closes it');
@@ -92,25 +93,25 @@ test('#2201: the name of the project is marked as a name the person wrote, the s
 test('a11y round 2: the button is named by the project name it shows, then what it does (WCAG 2.5.3)', () => {
   const live = projectSwitcher({ projectId: '1', name: 'Cats', step: null, steps: [] });
   document.body.append(live);
-  const button = live.querySelector('.crumb-switch-btn');
+  const button = live.querySelector('.side-switch-btn');
   const text = (id) => document.getElementById(id).textContent;
   assert.deepEqual(button.getAttribute('aria-labelledby').split(' ').map(text), ['Cats', 'Switch project']);
   live.remove();
   const loading = projectSwitcher({ projectId: '1', name: '', step: null, steps: [] });
   document.body.append(loading);
-  assert.equal(loading.querySelector('.crumb-switch-btn').getAttribute('aria-labelledby'), 'crumb-switch-act', 'before the name is read: what it does');
+  assert.equal(loading.querySelector('.side-switch-btn').getAttribute('aria-labelledby'), 'side-switch-act', 'before the name is read: what it does');
   loading.remove();
 });
 
-test('#3342: the project name is a link to the Overview and the arrow beside it opens the switcher', () => {
-  const live = projectSwitcher({ projectId: '4', name: 'Cats', step: 'training', steps: [] });
+test('#4051: in the sidebar the switcher is one button; its popover lists the projects and ends with All projects', async () => {
+  const live = projectSwitcher({ projectId: '4', name: 'Cats', step: 'training', steps: ['training'] });
   document.body.append(live);
-  const link = live.querySelector('a.crumb-switch-link');
-  assert.equal(link.getAttribute('href'), '/projects/4');
-  assert.equal(link.textContent, 'Cats');
-  const button = live.querySelector('.crumb-switch-btn');
-  assert.equal(button.textContent, '', 'the button is the arrow only');
-  button.click();
+  assert.equal(live.className, 'side-switch');
+  assert.equal(live.querySelector('a'), live.querySelector('.switch-all'), 'no link but All projects: the overview is the item under it');
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify(PROJECTS) });
+  live.querySelector('.side-switch-btn').click();
+  await settle();
   assert.equal(live.querySelector('#proj-switch-panel').hidden, false);
+  assert.equal(live.querySelector('.switch-panel').lastElementChild.textContent, 'All projects');
   live.remove();
 });

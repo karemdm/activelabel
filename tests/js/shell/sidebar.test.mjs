@@ -55,6 +55,13 @@ test('#860: a panel that opens over the page (the queue, the search) closes the 
   assert.equal(button.getAttribute('aria-expanded'), 'false');
 });
 
+test('#4051: the switcher of projects opens inside the drawer and leaves it open', () => {
+  drawer.open();
+  document.dispatchEvent(new window.CustomEvent(PANEL_OPEN, { detail: { panel: 'switcher' } }));
+  assert.ok(isOpen());
+  drawer.close();
+});
+
 test('#860: a panel opened from the closed drawer gives the keyboard back to the menu button', () => {
   const queueButton = document.getElementById('queue-toggle');
   narrow = true;
@@ -100,6 +107,9 @@ test('#860: folded, each item names itself in a tooltip on hover or focus, and o
   document.querySelector('#sidebar a').dispatchEvent(new window.FocusEvent('focusin', { bubbles: true }));
   assert.equal(tip.textContent, 'Projects');
   /* expanded, or in the drawer, the names are on screen and no tooltip shows */
+  /* #4051: a popover that opens hides the tip, so the name never covers it */
+  document.dispatchEvent(new window.CustomEvent(PANEL_OPEN, { detail: { panel: 'switcher' } }));
+  assert.equal(tip.hidden, true);
   collapse.set(false);
   step.dispatchEvent(new window.MouseEvent('mouseover', { bubbles: true }));
   assert.equal(tip.hidden, true);

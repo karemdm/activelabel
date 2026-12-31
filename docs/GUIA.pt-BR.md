@@ -79,7 +79,7 @@ instalação, e o resto funciona. *GET /api/features* mostra o que está instala
 de treino ocupa; *DELETE /api/training/environment* remove esse ambiente (o próximo treino instala de novo o
 que precisar).
 
-*Configurações*, na barra lateral, reúne o idioma e o tema (claro, escuro ou o do sistema), os *Componentes*
+*Configurações do app*, no rodapé da barra lateral, reúne o idioma e o tema (claro, escuro ou o do sistema), os *Componentes*
 e as ferramentas do workspace. O log do servidor fica em `<workspace>/logs/activelabel.log`; *Baixar
 diagnóstico* gera um zip com o log, as versões, a fila, as atividades, a verificação de integridade dos projetos
 e o ambiente de treino, para anexar a um relato de problema (senhas, tokens e a pasta pessoal ficam de fora).

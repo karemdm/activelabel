@@ -1,7 +1,8 @@
 // @ts-check
-/* The project switcher of the breadcrumb (#1381): a button with the name of the project that opens a 320 px
- * popover with a search, the five projects opened last and a link to all of them. Choosing one opens the same
- * step of that project (the overview when the step is unknown). Arrows move, Enter opens, Esc closes. */
+/* The project switcher (#1381), the first item of the project in the sidebar (#4051): a button with the initial and
+ * the name of the project that opens a 320 px popover with a search, the five projects opened last and a link to all
+ * of them. Choosing one opens the same step of that project (the overview when the step is unknown). Arrows move,
+ * Enter opens, Esc closes. */
 import { api } from './api.js';
 import { el, fill, icon } from './dom.js';
 import { fullName } from './explained.js';
@@ -37,8 +38,8 @@ export function rememberProject(id) {
 }
 
 /**
- * The projects the popover lists: without a search the recent ones (the first of the list when none is stored yet),
- * with one the projects whose name has it, the ones that start with it first.
+ * The projects the popover lists: without a search the ones opened last, then the newest of the others (#4051), with
+ * one the projects whose name has it, the ones that start with it first.
  * @param {Array<{id: number|string, name: string}>} projects The projects (GET /api/projects).
  * @param {string} query What was typed.
  * @param {string[]} recent The ids opened last, newest first.
@@ -48,7 +49,8 @@ export function switcherItems(projects, query, recent) {
   const q = fold(query);
   if (!q) {
     const known = recent.map((id) => projects.find((p) => String(p.id) === id)).filter((p) => p !== undefined);
-    return (known.length ? known : projects).slice(0, RECENT_LIMIT);
+    const newest = projects.filter((p) => !recent.includes(String(p.id))).sort((a, b) => Number(b.id) - Number(a.id));
+    return [...known, ...newest].slice(0, RECENT_LIMIT);
   }
   const rank = (p) => (fold(p.name).startsWith(q) ? 0 : fold(p.name).includes(q) ? 1 : 2);
   return projects.filter((p) => rank(p) < 2).sort((a, b) => rank(a) - rank(b)).slice(0, MATCH_LIMIT);
@@ -74,33 +76,34 @@ export function switchHref(id, step, steps) {
  * @property {Array<{id: number|string, name: string, task?: string, counts?: {active?: number}}>} items The projects
  *   listed now.
  * @property {number} active The option the arrows are on.
- * @property {HTMLElement} button The button of the crumb.
+ * @property {HTMLElement} button The button that opens the popover.
  * @property {HTMLInputElement} input The search.
  * @property {HTMLElement} list The options.
  * @property {HTMLElement} empty "Nothing found".
  * @property {HTMLElement} panel The popover.
- * @property {HTMLElement} node The span with the button and the popover.
+ * @property {HTMLElement} node The div with the button and the popover.
  */
 
 /**
- * The switcher: a button and its popover, for the crumb of the project.
+ * The switcher: a button and its popover, at the head of the project in the sidebar.
  * @param {{ projectId: number|string, name: string, step: string | null, steps: string[] }} o The project on
- *   screen, its name once read (empty while loading), the step on screen and the steps a project has.
- * @returns {HTMLElement} A span with the button and the popover.
+ *   screen, its name once read (empty while loading), the step on screen and the steps a project has. The step is
+ *   read when a project is chosen, so the caller may change it while the switcher is on the page.
+ * @returns {HTMLElement} A div with the button and the popover.
  */
 export function projectSwitcher(o) {
   /** @type {SwitcherState} */
   const switcher = /** @type {*} */ ({ o, projects: [], items: [], active: 0 });
-  /* the name is a link to the Overview of the project; the arrow beside it opens the switcher (#3342) */
-  const link = o.name && o.projectId !== '' ? fullName(el('a', { class: 'crumb-switch-link', id: 'crumb-switch-name', href: `/projects/${encodeURIComponent(o.projectId)}` }, o.name), o.name) : null;
   switcher.button = el('button', {
-    type: 'button', class: 'crumb-switch-btn', 'aria-haspopup': 'listbox', 'aria-expanded': 'false', 'aria-controls': 'proj-switch-panel',
+    type: 'button', class: 'side-switch-btn', 'aria-haspopup': 'listbox', 'aria-expanded': 'false', 'aria-controls': 'proj-switch-panel',
     /* the name starts with the project name the button shows (WCAG 2.5.3), then says what the button does; the second part is
        text of its own, so the swap of language in place translates it */
-    'aria-labelledby': o.name ? 'crumb-switch-name crumb-switch-act' : 'crumb-switch-act', title: o.name || t('switcher.label'), translate: o.name ? 'no' : null,
+    'aria-labelledby': o.name ? 'side-switch-name side-switch-act' : 'side-switch-act', title: o.name || t('switcher.label'), translate: o.name ? 'no' : null,
     onclick: () => (switcher.panel.hidden ? open(switcher) : close(switcher, true)),
-  }, ...(link ? [] : [o.name ? el('span', { class: 'crumb-switch-name', id: 'crumb-switch-name' }, o.name) : el('span', { class: 'skeleton crumb-skeleton', 'aria-busy': 'true' })]),
-  icon('chevron', 14));
+  },
+  el('span', { class: 'side-switch-dot', 'aria-hidden': 'true' }, o.name ? [...o.name][0].toUpperCase() : ''),
+  o.name ? el('span', { class: 'side-switch-name', id: 'side-switch-name' }, o.name) : el('span', { class: 'skeleton side-switch-skeleton', 'aria-busy': 'true' }),
+  el('span', { class: 'side-switch-chevron', 'aria-hidden': 'true' }, icon('chevron', 14)));
   switcher.input = el('input', {
     type: 'search', class: 'switch-input', role: 'combobox', autocomplete: 'off', spellcheck: 'false', 'aria-expanded': 'true',
     'aria-controls': 'proj-switch-list', 'aria-autocomplete': 'list', 'aria-label': t('switcher.search'), placeholder: t('switcher.search'),
@@ -111,13 +114,13 @@ export function projectSwitcher(o) {
     switcher.input, switcher.list, switcher.empty, el('a', { class: 'switch-all', href: '/' }, t('switcher.all')));
   switcher.input.addEventListener('input', () => draw(switcher));
   switcher.input.addEventListener('keydown', (e) => keys(switcher, e));
-  switcher.node = el('span', { class: link ? 'proj-switch linked' : 'proj-switch' }, ...(link ? [link] : []), switcher.button, el('span', { class: 'sr-only', id: 'crumb-switch-act' }, t('switcher.label')), switcher.panel);
+  switcher.node = el('div', { class: 'side-switch' }, switcher.button, el('span', { class: 'sr-only', id: 'side-switch-act' }, t('switcher.label')), switcher.panel);
   switcher.node.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !switcher.panel.hidden) { e.stopPropagation(); close(switcher, true); } });
   watch(switcher);
   return switcher.node;
 }
 
-/** The switchers on the page: the header is drawn again often, so the two listeners of the document are shared. */
+/** The switchers on the page: the sidebar is drawn again often, so the two listeners of the document are shared. */
 const LIVE = /** @type {Set<SwitcherState>} */ (new Set());
 let wired = /** @type {Document|null} */ (null);
 /** Drops the switchers whose header was drawn again and left the page. @param {SwitcherState} [keep] A switcher not on the page yet. */
@@ -177,6 +180,8 @@ function draw(switcher) {
   }, icon(p.task || 'images', 14), fullName(el('span', { class: 'switch-opt-name' }, p.name), p.name, null),
   el('span', { class: 'switch-opt-count' }, String(((p.counts || {}).active) || 0)))));
   switcher.empty.hidden = switcher.items.length > 0;
+  /* a name that fits needs no tip: under the option in use it would cover the next one (#4051) */
+  for (const n of switcher.list.querySelectorAll('.switch-opt-name.is-cut')) if (n.scrollWidth <= n.clientWidth) n.classList.remove('is-cut');
   mark(switcher);
 }
 /**
@@ -197,6 +202,9 @@ async function open(switcher) {
   document.dispatchEvent(new CustomEvent(PANEL_OPEN, { detail: { panel: 'switcher' } }));
   switcher.input.value = '';
   draw(switcher);
+  /* beside the folded sidebar the popover is fixed at its right: it starts at the height of the button */
+  const fixed = window.getComputedStyle(switcher.panel).position === 'fixed';
+  switcher.panel.style.top = fixed ? `${switcher.button.getBoundingClientRect().bottom + 4}px` : '';
   openInView(switcher.panel, switcher.input);   // inside the window, without scrolling the page (#2245)
   try {
     switcher.projects = await api('GET', '/projects');

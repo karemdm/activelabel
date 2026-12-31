@@ -96,7 +96,7 @@ it needs again). See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), *Light install*
 If the install or the training environment fails (a Python below 3.12, a proxy, a busy port, no GPU, a long path on
 Windows), see [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
-*Settings*, in the sidebar, holds the language and the theme (light, dark or the system's), *Components*
+*App settings*, at the foot of the sidebar, holds the language and the theme (light, dark or the system's), *Components*
 and the workspace tools. The server log is in `<workspace>/logs/activelabel.log`; *Download diagnostics* gives a
 zip with the log, the versions, the queue, the jobs, the integrity check of the projects and the training
 environment, to attach to a problem report (passwords, tokens and the home folder are left out). *Check

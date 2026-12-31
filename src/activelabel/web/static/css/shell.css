@@ -82,10 +82,9 @@ code { font-family: var(--font-sans); font-size: 0.9em; word-break: break-all; }
 .crumbs ol { display: flex; align-items: center; gap: 6px; min-width: 0; margin: 0; padding: 0; list-style: none; font-size: var(--text-sm); color: var(--text-secondary); }
 .crumbs ol > li { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .crumbs ol > li:not(:last-child) { flex: none; max-width: 40%; }
-.crumbs ol > li.crumb-switch ~ li:last-child { flex: none; max-width: 45%; }   /* the page after the project select keeps its words: the select gives way (a long project name left "Confi…") */
 .crumbs ol > li + li::before { content: "›"; margin-right: 6px; color: var(--text-tertiary); }
 .crumbs a { display: inline-flex; align-items: center; min-height: 24px; color: inherit; text-decoration: none; }   /* a 24px target (WCAG 2.5.8) */
-.crumbs ol > li:not(.crumb-switch) { display: flex; align-items: center; }   /* the separator and the text share the width: an inline link wider than it made the ellipsis replace all of it (#2948) */
+.crumbs ol > li { display: flex; align-items: center; }   /* the separator and the text share the width: an inline link wider than it made the ellipsis replace all of it (#2948) */
 .crumbs ol > li::before { flex: none; }
 .crumbs ol > li > a, .crumbs ol > li > span { min-width: 0; max-width: 100%; }
 .crumb-text, .crumbs ol > li > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }   /* a long project name is cut with an ellipsis (#2948) */
@@ -111,10 +110,11 @@ code { font-family: var(--font-sans); font-size: 0.9em; word-break: break-all; }
   .topbar-brand { display: inline-flex; }
   .side-link, .step { min-height: 44px; }
 }
-/* the footer of the sidebar: "Recolher menu" folds it into a column of icons (#860); never in the drawer */
-.side-foot { margin-top: auto; padding-top: var(--space-3); border-top: 1px solid var(--shell-border); }
+/* the footer of the sidebar (#4051): the settings of the app, then "Recolher menu", which folds it into a column of
+   icons (#860) and is never in the drawer */
+.side-foot { display: flex; flex-direction: column; gap: 2px; margin-top: auto; padding-top: var(--space-3); border-top: 1px solid var(--shell-border); }
 .side-collapse[aria-expanded="false"] .side-icon { transform: scaleX(-1); }
-@media (max-width: 960px) { .side-foot { display: none; } }
+@media (max-width: 960px) { .side-collapse { display: none; } }
 @media (min-width: 961px) {
   .side-collapsed { --sidebar-w: 64px; }
   .side-collapsed .sidebar { padding-left: var(--space-2); padding-right: var(--space-2); overflow-x: hidden; }
@@ -124,6 +124,9 @@ code { font-family: var(--font-sans); font-size: 0.9em; word-break: break-all; }
   .side-collapsed .side-link, .side-collapsed .step { position: relative; justify-content: center; padding: 0; min-height: var(--control-h); }
   .side-collapsed .step-group + .step-group { padding-top: var(--space-3); border-top: 1px solid var(--shell-border); }
   .side-collapsed .step-metric, .side-collapsed .step-pulse { display: none; }
+  .side-collapsed .side-switch-btn { justify-content: center; padding: 0; }
+  .side-collapsed .side-switch-name, .side-collapsed .side-switch-chevron, .side-collapsed .side-switch-skeleton { display: none; }
+  .side-collapsed .side-switch .switch-panel { position: fixed; left: calc(var(--sidebar-w) + var(--space-1)); right: auto; width: min(320px, calc(100vw - var(--sidebar-w) - 2rem)); }   /* top stays where the button is */
 }
 .side-tip { position: fixed; z-index: var(--z-toast); transform: translateY(-50%); padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); border: 1px solid var(--shell-border); background: var(--gray-900); color: var(--gray-0); font-size: var(--text-xs); white-space: nowrap; box-shadow: var(--shadow-lg); pointer-events: none; }
 .side-tip[hidden] { display: none; }
@@ -154,16 +157,8 @@ dialog.search-dialog { align-self: start; margin-top: 12vh; max-width: min(560px
 /* on a phone the breadcrumb names only the page itself, with the room of the logo (the drawer has it) */
 @media (max-width: 480px) {
   .topbar .topbar-brand { display: none; }
-  .crumbs ol > li:not(:last-child):not(.crumb-switch) { display: none; }
+  .crumbs ol > li:not(:last-child) { display: none; }
   .crumbs ol > li + li::before { content: none; }
-}
-/* inside a project the project select takes a row of its own under the buttons (up to 200% zoom of a laptop window, #2063): the name stays readable and the buttons whole (#1688); the bar is taller, so is what hangs under it */
-@media (max-width: 767px) {
-  body:has(.crumb-switch) { --topbar-h: 94px; }
-  .topbar-inner:has(.crumb-switch) { flex-wrap: wrap; align-content: center; row-gap: var(--space-1); }
-  .topbar-inner:has(.crumb-switch) .crumbs { order: 3; flex: 1 0 100%; }
-  .topbar-inner:has(.crumb-switch) .topbar-tools { margin-left: auto; }
-  .topbar-inner:has(.crumb-switch) .crumbs ol > li.crumb-switch { max-width: 68%; }   /* the step crumb after it keeps its room */
 }
 .topbar-tools { display: flex; align-items: center; gap: var(--space-2); }
 /* the installed parts (#658): two cards side by side, a command in a box with Copy */

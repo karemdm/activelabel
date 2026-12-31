@@ -507,7 +507,7 @@ Rules every screen follows (classes of `app.css`):
 
 ### Shell and navigation
 
-- The **sidebar** (`--sidebar-w`, `--shell-*`) holds the brand, the global places (projects, jobs, settings) and, inside a project, its steps in two groups, Data and Model, each with its state and count. "Recolher menu" folds it into a column of icons (remembered), with the name in a tooltip.
+- The **sidebar** (`--sidebar-w`, `--shell-*`) holds the brand, the global places (projects, activity) and, inside a project, the block *Project*: the project switcher (the initial and the name of the open project; a popover with a search, the projects opened last and *All projects*; choosing one keeps the step), the overview and the steps in groups, each with its state and count. Its footer has *App settings* and "Recolher menu", which folds it into a column of icons (remembered), with the name in a tooltip.
 - Up to 960 px the sidebar is a **drawer**: the menu button of the top bar opens it over a scrim; Esc, the scrim or choosing a place closes it.
 - The **top bar** (`--topbar-h`, translucent, sticky) shows the breadcrumb (Projects / project / step; on a phone only the page itself), the search (`Ctrl K`), the language and the theme.
 - Breakpoints: 1100 px (side columns drop under the content), 960 px (drawer), 760 px (two-column bodies stack) and 560 px (phone: tiles in two columns, dense paddings).
@@ -523,9 +523,10 @@ Rules every screen follows (classes of `app.css`):
 
 ## Screens
 
-Every page shares one frame: a **sidebar** on the left with *Projects*, *Job queue* (Alt+Q opens the same
-panel; a count of the heavy jobs and a dot while one runs) and, on a project page, the project's six steps;
-and a 52 px **top bar** with the breadcrumb, the search, the language and the theme. The search (Ctrl K, or
+Every page shares one frame: a **sidebar** on the left with *Projects*, *Activity*, on a project page the
+project switcher and the project's steps, and in its footer *App settings* and *Collapse menu*; and a 52 px
+**top bar** with the breadcrumb (text and links only), the queue (Alt+Q; a count of the heavy jobs and a dot
+while one runs), the search, the language and the theme. The search (Ctrl K, or
 Cmd K on a Mac) finds a project by its name and a step of the project on screen; the arrows move, Enter opens,
 Esc closes. *Collapse menu* in the sidebar footer folds it into a 64 px column of icons whose names show in a
 tooltip on hover or keyboard focus; the choice is kept in the browser (`localStorage`, `vl-sidebar`). Below

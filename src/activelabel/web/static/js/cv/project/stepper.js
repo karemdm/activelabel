@@ -14,6 +14,7 @@ import { readItem, writeItem } from '../../shell/storage.js';
 import { markOverflow } from './tab_overflow.js';
 import { syncPageTitle } from './page_title.js';
 import { can } from '../../shell/capabilities.js';
+import { projectSwitcher } from '../../shell/project_switcher.js';
 
 /** The steps in their groups: the data (1-2), its labels (3) and the model made from them (4-6). Curation holds the
  *  map, the search and every check on one screen (#3973). */
@@ -175,6 +176,8 @@ export function stepStatus(step, ctx) {
  * @property {HTMLElement} stepper The element of the step bar.
  * @property {HTMLElement} gateNode The blocked state of a step that needs images.
  * @property {HTMLElement} gateDatasetNode The blocked state of Training without a dataset version.
+ * @property {{key: string, o: {projectId: string, name: string, step: string|null, steps: string[]}, node: HTMLElement}} [switcher]
+ *   The switcher of projects at the head of the sidebar, kept while the name and the language stay the same.
  */
 
 /**
@@ -220,7 +223,29 @@ export function createStepper(page) {
 }
 
 /**
- * Draws the overview button, the groups of steps and the settings link in the step bar.
+ * Puts the switcher of projects at the head of the project in the sidebar (#4051), under the heading "Project",
+ * just before the step bar. It is made again only when the name or the language changes and is never moved by a
+ * redraw of the steps, so its popover stays open and its search keeps the keyboard while the counts refresh.
+ * @param {Stepper} steps The step bar.
+ * @returns {void}
+ */
+function placeSwitcher(steps) {
+  const parent = steps.stepper.parentNode;
+  if (!parent) return;
+  const name = steps.ctx.project ? steps.ctx.project.name : '';
+  const key = `${document.documentElement.lang}|${name}`;
+  if (!steps.switcher || steps.switcher.key !== key) {
+    const o = { projectId: String(steps.projectId), name, step: null, steps: [OVERVIEW, ...steps.STEPS, SETTINGS] };
+    const node = steps.switcher ? steps.switcher.node : el('div', { class: 'side-switch-block' });
+    fill(node, el('p', { class: 'step-group-title side-switch-title' }, t('nav.project')), projectSwitcher(o));
+    steps.switcher = { key, o, node };
+  }
+  steps.switcher.o.step = steps.ctx.tab || null;   // a project chosen opens on the step on screen
+  if (steps.switcher.node.nextSibling !== steps.stepper) parent.insertBefore(steps.switcher.node, steps.stepper);
+}
+
+/**
+ * Draws the switcher of projects (before the bar), the overview button, the groups of steps and the settings link in the step bar.
  * @param {Stepper} steps The step bar.
  * @returns {void}
  */
@@ -248,6 +273,7 @@ function renderStepper(steps) {
   };
   const p = steps.ctx.project;
   const home = steps.ctx.tab === OVERVIEW;
+  placeSwitcher(steps);
   redraw(steps.stepper,
     /* the overview of the project (#861), above the groups of steps */
     el('button', {
@@ -259,7 +285,7 @@ function renderStepper(steps) {
       ...steps.map(item))),
     /* the settings page of the project: after a line, no number */
     p ? el('div', { class: 'step-settings' },
-      el('button', { type: 'button', class: `side-link${steps.ctx.tab === SETTINGS ? ' current' : ''}`, 'aria-current': steps.ctx.tab === SETTINGS ? 'page' : null, 'data-act': 'edit-project', onclick: () => showTab(steps, SETTINGS) }, icon('gear', 16), el('span', { class: 'side-label' }, t('project.settings')))) : null);
+      el('button', { type: 'button', class: `side-link${steps.ctx.tab === SETTINGS ? ' current' : ''}`, 'aria-current': steps.ctx.tab === SETTINGS ? 'page' : null, 'data-act': 'edit-project', onclick: () => showTab(steps, SETTINGS) }, icon('sliders', 16), el('span', { class: 'side-label' }, t('project.settings')))) : null);
   /* the overview shows the same states and numbers: it follows each redraw */
   const overview = steps.ctx.panels && steps.ctx.panels[OVERVIEW];
   if (steps.ctx.tab === OVERVIEW && overview && overview.mounted && overview.refresh) overview.refresh();
