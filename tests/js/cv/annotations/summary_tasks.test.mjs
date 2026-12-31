@@ -37,3 +37,17 @@ test('#3318: the images of the tasks add the active ones, unknown when the page 
   assert.equal(taskImages({ tasks: TASKS, total: 2 }), 92);
   assert.equal(taskImages({ tasks: TASKS, total: 3 }), null);
 });
+
+test('#4094: each row of the Labels panel links to its images, none when the count is 0', () => {
+  setMessages({ 'ann.sum_link_person': 'Show annotated', 'ann.sum_link_review': 'Review', 'ann.sum_link_todo': 'Show to annotate' }, 'en');
+  const asked = [];
+  const ways = { showStatus: (s) => asked.push(s), review: () => asked.push('review') };
+  const panel = labelsPanel({ person: 81, review: 10, total: 92 }, ways);
+  const links = [...panel.querySelectorAll('.labels-link button')];
+  assert.deepEqual(links.map((b) => b.textContent), ['Show annotated', 'Review', 'Show to annotate']);
+  links.forEach((b) => b.click());
+  assert.deepEqual(asked, [['yes'], 'review', ['no', 'progress']]);
+  const none = labelsPanel({ person: 5, review: 0, total: 5 }, ways);
+  assert.equal(none.querySelector('[data-kind=review] button'), null, 'nothing to review: no link to an empty list');
+  assert.equal(none.querySelector('[data-kind=todo] button'), null);
+});
