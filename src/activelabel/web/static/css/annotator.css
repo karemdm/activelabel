@@ -296,7 +296,7 @@ dialog.annot-help { max-width: min(880px, calc(100vw - 2rem)); }
 .annot-attr-name { overflow-wrap: anywhere; }   /* a long attribute name wraps: it is the label of its field, never cut */
 .annot-attr input:not([type="checkbox"]), .annot-attr select { min-width: 0; }
 
-/* the view adjustments (brightness and contrast), as in Continuous Learning: a panel over the corner of the image,
+/* the view adjustments (brightness, contrast and gamma), as in Continuous Learning: a panel over the corner of the image,
    not a modal, and a badge on the line of the file name while the view is adjusted, never over the shapes (#3163);
    only the picture takes the filter */
 .annot-canvas .canvas-img { filter: var(--tune-filter, none); }
@@ -309,6 +309,8 @@ dialog.annot-help { max-width: min(880px, calc(100vw - 2rem)); }
 .annot-tune .tune-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); font-size: var(--text-sm); font-weight: 500; }
 .annot-tune .tune-value { font-variant-numeric: tabular-nums; font-weight: 400; }
 .annot-tune .tune-range { width: 100%; accent-color: var(--accent); }
+.annot-tune .tune-close { border-color: var(--border-control); background: var(--bg-surface); color: var(--text-primary); }   /* Close is seen as a button, as in Continuous Learning (#4090) */
+.annot-canvas .tune-defs { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }   /* the SVG filter of the gamma */
 .annot-tune-badge { flex: 0 1 auto; margin-inline-start: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 28px; padding: 0 var(--space-3); border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text-primary); font: inherit; font-size: var(--text-sm); font-weight: 500; cursor: pointer; }
 .annot-tune-badge:hover { background: var(--bg-hover); }
 .annot-tune-btn[aria-pressed="true"] { box-shadow: none; }   /* a panel switch, not a tool */

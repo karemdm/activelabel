@@ -1,36 +1,44 @@
 // @ts-check
-/* The "Adjust the view" panel of the annotator, as in Continuous Learning: brightness and contrast sliders, a button
- * back to the original and a badge by the file name while the view is adjusted, so nobody forgets the picture is not as
- * the camera made it. The values are kept per project in the browser and change only how the image is drawn, never
+/* The "Adjust the view" panel of the annotator, as in Continuous Learning (components/image-tune.js,
+ * shell/image-tune.js): brightness, contrast and gamma sliders, a button back to the original, a Close (X) drawn as
+ * a button, and a badge by the file name while the view is adjusted, so nobody forgets the picture is not as the
+ * camera made it. The values are kept per project in the browser and change only how the image is drawn, never
  * the file, the thumbnails or the labels. The panel is not a modal: the image stays usable behind it, and Esc or its X
- * closes it. */
+ * closes it. Gamma has no CSS filter function: a hidden SVG filter in the canvas does it (label-canvas.js
+ * `gammaFilter` in Continuous Learning). */
 import { el, icon } from '../../shell/dom.js';
-import { num, t } from '../../shell/i18n.js';
+import { nf2, num, t } from '../../shell/i18n.js';
 import { readItem, writeItem, removeItem } from '../../shell/storage.js';
 
-/** The image as it is (percent). */
-export const ORIGINAL = Object.freeze({ brightness: 100, contrast: 100 });
+/** The image as it is (brightness and contrast in percent, gamma as a factor). */
+export const ORIGINAL = Object.freeze({ brightness: 100, contrast: 100, gamma: 1 });
 
-/** Range and step of each value, in percent. */
-export const LIMITS = Object.freeze({ brightness: { min: 40, max: 250, step: 5 }, contrast: { min: 40, max: 400, step: 5 } });
+/** Range and step of each value (brightness and contrast in percent, gamma as a factor), as in Continuous Learning. */
+export const LIMITS = Object.freeze({ brightness: { min: 40, max: 250, step: 5 }, contrast: { min: 40, max: 400, step: 5 }, gamma: { min: 0.4, max: 3, step: 0.05 } });
 
-/** @typedef {{brightness: number, contrast: number}} Tune */
+/** The id of the SVG filter of the gamma (one annotator per page). */
+export const GAMMA_FILTER = 'annot-tune-gamma-filter';
 
-/** @type {Array<'brightness'|'contrast'>} */
-const NAMES = ['brightness', 'contrast'];
+/** @typedef {{brightness: number, contrast: number, gamma: number}} Tune */
+/** @typedef {'brightness'|'contrast'|'gamma'} TuneName */
+
+/** @type {TuneName[]} */
+const NAMES = ['brightness', 'contrast', 'gamma'];
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
 
 const keyOf = (/** @type {string|number} */ projectId) => `al-annotator-tune-${projectId}`;
 
 /**
  * Whether the values leave the image as it is.
  * @param {Tune} tune The values.
- * @returns {boolean} True when both are the original ones.
+ * @returns {boolean} True when all three are the original ones.
  */
-export const isOriginal = (tune) => tune.brightness === ORIGINAL.brightness && tune.contrast === ORIGINAL.contrast;
+export const isOriginal = (tune) => NAMES.every((name) => tune[name] === ORIGINAL[name]);
 
 /**
  * Keeps a value inside its range; the original one when it is not a number.
- * @param {'brightness'|'contrast'} name The value.
+ * @param {TuneName} name The value.
  * @param {unknown} value What was read.
  * @returns {number} The value inside its range.
  */
@@ -48,7 +56,7 @@ function clamp(name, value) {
 export function readTune(projectId) {
   try {
     const saved = JSON.parse(readItem(keyOf(projectId)) ?? '{}');
-    return { brightness: clamp('brightness', saved?.brightness), contrast: clamp('contrast', saved?.contrast) };
+    return { brightness: clamp('brightness', saved?.brightness), contrast: clamp('contrast', saved?.contrast), gamma: clamp('gamma', saved?.gamma) };
   } catch {
     return { ...ORIGINAL };
   }
@@ -65,21 +73,56 @@ export function writeTune(projectId, tune) {
 }
 
 /**
- * The CSS filter of the values.
+ * The CSS filter of the values: the SVG filter of the gamma first when the gamma is not 1, as in Continuous Learning.
  * @param {Tune} tune The values.
  * @returns {string} The filter, `none` for the original image.
  */
-export const filterOf = (tune) => (isOriginal(tune) ? 'none' : `brightness(${tune.brightness}%) contrast(${tune.contrast}%)`);
+export function filterOf(tune) {
+  if (isOriginal(tune)) return 'none';
+  const gamma = (tune.gamma ?? ORIGINAL.gamma) === ORIGINAL.gamma ? '' : `url(#${GAMMA_FILTER}) `;
+  return `${gamma}brightness(${tune.brightness}%) contrast(${tune.contrast}%)`;
+}
+
+/**
+ * The text of a value: a percent, or the gamma with two decimals.
+ * @param {TuneName} name The value.
+ * @param {number} value Its number.
+ * @returns {string} The text.
+ */
+export const valueText = (name, value) => (name === 'gamma' ? nf2.format(value) : `${num(value)}%`);
+
+/**
+ * The hidden SVG with the filter of the gamma: one transfer function per channel whose exponent is 1 / gamma.
+ * @returns {{svg: SVGElement, funcs: SVGElement[]}} The SVG and the functions of the three channels.
+ */
+function gammaFilter() {
+  const funcs = [...'RGB'].map((channel) => {
+    const func = document.createElementNS(SVG_NS, `feFunc${channel}`);
+    for (const [name, value] of [['type', 'gamma'], ['amplitude', '1'], ['offset', '0'], ['exponent', '1']]) func.setAttribute(name, value);
+    return func;
+  });
+  const transfer = document.createElementNS(SVG_NS, 'feComponentTransfer');
+  transfer.append(...funcs);
+  const filter = document.createElementNS(SVG_NS, 'filter');
+  filter.setAttribute('id', GAMMA_FILTER);
+  filter.setAttribute('color-interpolation-filters', 'sRGB');
+  filter.append(transfer);
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  for (const [name, value] of [['class', 'tune-defs'], ['aria-hidden', 'true'], ['focusable', 'false'], ['width', '0'], ['height', '0']]) svg.setAttribute(name, value);
+  svg.append(filter);
+  return { svg, funcs };
+}
 
 /**
  * Draws the values: the image, the sliders, their numbers, the reset and the badge.
  * @param {object} s The state of the panel.
  */
 function paint(s) {
+  for (const func of s.gamma) func.setAttribute('exponent', String(1 / s.tune.gamma));
   s.target.style.setProperty('--tune-filter', filterOf(s.tune));
   for (const name of NAMES) {
     s.inputs[name].value = String(s.tune[name]);
-    s.outputs[name].textContent = `${num(s.tune[name])}%`;
+    s.outputs[name].textContent = valueText(name, s.tune[name]);
   }
   s.reset.disabled = isOriginal(s.tune);
   s.badge.hidden = isOriginal(s.tune);
@@ -115,7 +158,7 @@ function setOpen(s, open) {
 /**
  * The slider of one value.
  * @param {object} s The state of the panel.
- * @param {'brightness'|'contrast'} name The value.
+ * @param {TuneName} name The value.
  * @returns {HTMLElement} Its row: the name, the number and the slider.
  */
 function tuneRow(s, name) {
@@ -143,8 +186,11 @@ function tuneRow(s, name) {
  */
 export function createImageTune({ projectId, target, onToggle = () => {}, onAdjusted = () => {} }) {
   const s = /** @type {any} */ ({ projectId, target, onToggle, onAdjusted, tune: readTune(projectId), inputs: {}, outputs: {} });
+  const defs = gammaFilter();
+  s.gamma = defs.funcs;
+  target.append(defs.svg);
   s.reset = el('button', { type: 'button', class: 'btn small', onclick: () => apply(s, { ...ORIGINAL }) }, t('annotator.tune_reset'));
-  const close = el('button', { type: 'button', class: 'icon-btn small', 'aria-label': t('annotator.tune_close'), title: t('annotator.tune_close'), onclick: () => setOpen(s, false) }, icon('close', 16));
+  const close = el('button', { type: 'button', class: 'icon-btn small tune-close', 'aria-label': t('annotator.tune_close'), title: t('annotator.tune_close'), onclick: () => setOpen(s, false) }, icon('close', 16));
   s.element = el('section', { class: 'annot-tune', hidden: true, 'aria-labelledby': 'annot-tune-title' },
     el('div', { class: 'tune-bar' }, el('h3', { class: 'tune-title', id: 'annot-tune-title' }, t('annotator.tune_title')), close),
     el('p', { class: 'muted tune-note' }, t('annotator.tune_note')),
