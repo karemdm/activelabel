@@ -2,12 +2,14 @@
 /* The sidebar (#860). Below 960 px it is a drawer: the menu button of the top bar opens it over the page, and the
  * overlay, Esc, choosing a place in it or a panel that opens over it (the queue, the search) close it again. On a
  * wider screen it is always there, and "Recolher menu" in its footer folds it into a column of icons (remembered
- * in localStorage), where each name shows in a tooltip on hover or keyboard focus. */
+ * in localStorage), where each name shows in a tooltip on hover or keyboard focus. Under 1280 px and in the annotator
+ * it starts folded whatever was chosen (shell/theme_init.js, #3531, #4083): there the button opens it for as long as
+ * the page stays and leaves the choice of the other pages as it was. */
 import { el } from './dom.js';
 import { t } from './i18n.js';
 import { writeItem } from './storage.js';
 
-import { DRAWER_QUERY } from './breakpoints.js';
+import { DRAWER_QUERY, MEDIUM_QUERY } from './breakpoints.js';
 
 /** The key in localStorage that keeps the sidebar folded ('collapsed') or not (read early by base.html). */
 export const COLLAPSE_KEY = 'al-sidebar';
@@ -20,6 +22,12 @@ export const PANEL_OPEN = 'shell:panel-open';
  * @returns {boolean} True when it is.
  */
 const isDrawer = () => Boolean(window.matchMedia && window.matchMedia(DRAWER_QUERY).matches);
+
+/**
+ * Whether the sidebar starts folded whatever was chosen: under 1280 px, and in the annotator (#4083).
+ * @returns {boolean} True when it does.
+ */
+export const autoCollapsed = () => Boolean(window.matchMedia && window.matchMedia(MEDIUM_QUERY).matches) || document.body.dataset.page === 'annotate';
 
 /**
  * Where the keyboard goes back to when a panel opened from the sidebar closes: the button that opened it, or
@@ -195,7 +203,8 @@ function showTip(state, node) {
  *  @param {boolean} collapsed The new state. */
 function set(state, collapsed) {
   state.root.classList.toggle('side-collapsed', collapsed);
-  writeItem(COLLAPSE_KEY, collapsed ? 'collapsed' : 'expanded');   // blocked storage: the choice lasts for this page only
+  /* where it folds by itself the button opens it for this page only; blocked storage: the choice lasts for this page only */
+  if (!autoCollapsed()) writeItem(COLLAPSE_KEY, collapsed ? 'collapsed' : 'expanded');
   hideTip(state);
   paint(state);
 }
