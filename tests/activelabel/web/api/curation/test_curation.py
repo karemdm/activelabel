@@ -563,3 +563,12 @@ def test_the_groups_of_near_duplicates_come_a_page_at_a_time_with_the_role_of_ea
         x["role"] for x in client.get("/api/projects/1/curation/duplicates").json()["groups"][0]["images"]
     }
     assert roles <= {"train", "val", "test"}
+
+
+def test_the_copies_of_every_group_of_near_duplicates_leave_out_the_image_each_keeps(tmp_path):
+    """#3982: Select the copies of every group."""
+    client, _, (first, second, _alone) = duplicate_project(tmp_path)
+    kept = client.get("/api/projects/1/curation/duplicates").json()["groups"][0]["kept"]
+    assert client.get("/api/projects/1/curation/duplicates/copies").json() == {
+        "ids": [second if kept == first else first]
+    }

@@ -20,7 +20,7 @@ import { toast, toastError } from '../../shell/toast.js';
 /** One group: the image kept (its first image), why, and its images.
  *  @typedef {{id: string, kept: string, reason: string, images: DupImage[]}} DupGroup */
 /** The groups read for one answer of the analysis.
- *  @typedef {{summary: object|null, groups: DupGroup[], total: number|null, loading: boolean, failed: boolean}} DupList */
+ *  @typedef {{summary: object|null, groups: DupGroup[], total: number|null, copies: number, loading: boolean, failed: boolean}} DupList */
 
 export const GROUPS_PAGE = 20; // the groups read at a time
 const ANNOTATION_ROLES = ['annotated', 'review', 'unlabeled'];
@@ -59,7 +59,8 @@ export function drawGroups(state) {
   redraw(state.groupsBox,
     el('div', { class: 'cur-groups-head' },
       el('h3', { id: 'h-cur-groups', tabindex: '-1' }, t('cur.groups')),
-      el('span', { class: 'muted' }, tn('cur.groups_count', list.total || 0))),
+      el('span', { class: 'muted' }, tn('cur.groups_count', list.total || 0)),
+      list.copies ? el('button', { type: 'button', class: 'btn small', 'data-act': 'groups-select-copies', onclick: once(() => selectCopies(state)) }, t('cur.dup.select_copies', { n: num(list.copies) })) : null),
     el('ol', { class: 'cur-dup-cards' }, ...list.groups.map((g) => groupItem(state, g))),
     left > 0 && !list.failed
       ? el('button', { type: 'button', class: 'btn small', 'data-act': 'groups-more', onclick: once(() => moreGroups(state)) }, t('cur.groups_more', { n: num(Math.min(GROUPS_PAGE, left)) }))
@@ -79,7 +80,7 @@ export async function moreGroups(state, had) {
   const summary = state.summary;
   const fresh = state.dupList && state.dupList.summary === summary ? state.dupList : null;
   /** @type {DupList} */
-  const list = fresh || { summary, groups: [], total: null, loading: false, failed: false };
+  const list = fresh || { summary, groups: [], total: null, copies: 0, loading: false, failed: false };
   if (list.loading || list.failed || (list.total != null && list.groups.length >= list.total)) return;
   list.loading = true;
   state.dupList = list;
@@ -90,12 +91,30 @@ export async function moreGroups(state, had) {
     if (state.dupList !== list) return;   // another answer meanwhile: its own reading draws
     list.groups.push(...page.groups);
     list.total = page.groups_total;
+    list.copies = page.copies_total || 0;
   } catch (err) {
     list.failed = true;
     list.total = list.groups.length;
     toastError(err);
   } finally { list.loading = false; }
   if (state.dupList === list) drawGroups(state);
+}
+
+/**
+ * "Select the copies of every group" (#3982): the grid shows the near duplicates again with every image but the one
+ * each group keeps selected, so the bar offers its actions (Exclude N with the reason, Keep N, tags).
+ * @param {CurationState} state The step.
+ * @returns {Promise<void>}
+ */
+export async function selectCopies(state) {
+  const params = state.task != null ? `?task=${state.task}` : '';
+  try {
+    const { ids } = await api('GET', `/projects/${state.projectId}/curation/duplicates/copies${params}`);
+    state.explore.clearSource();   // a group sent to the grid gives way to the near duplicates
+    await state.grid.reload();
+    state.grid.setSelected(ids);
+    if (typeof state.toolbar.scrollIntoView === 'function') state.toolbar.scrollIntoView({ block: 'nearest' });
+  } catch (err) { toastError(err); }
 }
 
 /**

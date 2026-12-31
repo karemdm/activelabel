@@ -79,3 +79,9 @@ def test_the_groups_come_a_page_at_a_time_within_the_scope(tmp_path):
 
 def test_a_project_without_a_split_version_has_no_parts(tmp_path):
     assert cards.latest_parts(tmp_path) == {}
+
+
+def test_the_copies_are_every_image_but_the_one_each_group_keeps(tmp_path):
+    manifest = _copies(tmp_path)
+    assert cards.copy_ids(manifest) == ["same", "near"]
+    assert cards.copy_ids(manifest, members={"big", "near"}) == ["near"]

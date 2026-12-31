@@ -10,7 +10,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 setMessages(JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8')), 'en');
 
-const { GROUPS_PAGE, drawGroups, moreGroups, restOf, roleLabel } = await import('../../../../src/activelabel/web/static/js/cv/curation/curation_groups.js');
+const { GROUPS_PAGE, drawGroups, moreGroups, restOf, roleLabel, selectCopies } = await import('../../../../src/activelabel/web/static/js/cv/curation/curation_groups.js');
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 const img = (id, role) => ({ id, name: `${id}.jpg`, role });
@@ -86,4 +86,20 @@ test('a new answer of the analysis reads as many groups again; outside the near 
   state.issue = '';
   drawGroups(state);
   assert.equal(state.groupsBox.hidden, true);
+});
+
+test('"Select the copies of every group" shows the near duplicates again with every copy selected', async () => {
+  const page = { groups_total: 1, copies_total: 2, groups: [group('a', img('a', 'annotated'), img('b', 'review'), img('c', 'unlabeled'))] };
+  const { state, asked } = stepWith([page, { ids: ['b', 'c'] }], { task: 4 });
+  const calls = [];
+  state.explore.clearSource = () => calls.push('clear');
+  state.grid = { reload: async () => calls.push('reload'), setSelected: (ids) => calls.push(ids) };
+  state.toolbar = document.createElement('div');
+  drawGroups(state);
+  await tick();
+  const button = state.groupsBox.querySelector('[data-act="groups-select-copies"]');
+  assert.equal(button.textContent, 'Select the copies of every group (2)');
+  await selectCopies(state);
+  assert.match(asked[1], /\/api\/projects\/1\/curation\/duplicates\/copies\?task=4$/);
+  assert.deepEqual(calls, ['clear', 'reload', ['b', 'c']]);
 });

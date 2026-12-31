@@ -94,3 +94,16 @@ def duplicate_cards(
             for g in page
         ],
     }
+
+
+def copy_ids(manifest: Manifest, members: Collection[str] | None = None) -> list[str]:
+    """The copies of every group of near duplicates: each image but the one its group keeps.
+
+    Args:
+        manifest: Images of the project.
+        members: Only the images of this set (a task's), or every image.
+
+    Returns:
+        The ids, group after group.
+    """
+    return [i for g in duplicate_groups(manifest, members) for i in g["images"][1:]]
