@@ -186,7 +186,7 @@ function buildParts(state) {
     compute: (button) => state.explore.compute(button),
   });
   state.leaks = leaksBlock({
-    projectId: state.projectId, task: () => state.task, select: (ids) => state.explore.showGroup(ids), changed: () => after(state),
+    projectId: state.projectId, task: () => state.task, select: (ids) => state.explore.showGroup(ids, true), changed: () => after(state),
     openSplit: () => state.page.showTab('datasets', true),
     count: (n) => { state.partCounts.leaks = n; if (state.panel.mounted) drawChips(state); },
   });

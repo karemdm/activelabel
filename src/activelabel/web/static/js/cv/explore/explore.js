@@ -35,7 +35,7 @@ export const PICKED_MAX = 500;
  * The query of the grid for what the map part shows: the neighbors of an image, the border of a pair of classes or a
  * group of similar images first, then a text search, then the images selected on the map (#3975: one selection, the
  * map's is the grid's), then a cluster or a drawn group; always within the task.
- * @param {{similar: {id?: string, pair?: {a: string, b: string, border: string[]}, group?: string[]}|null, textFilter: object|null,
+ * @param {{similar: {id?: string, pair?: {a: string, b: string, border: string[]}, group?: string[], leak?: boolean}|null, textFilter: object|null,
  *   scope: string, task: number|null, picked?: string[]}} o What the map part shows now (`picked`: the images selected
  *   on the map with the Box, the Lasso or a round, outside a cluster).
  * @returns {object|null} The query of the grid (see grid.js), or null when the map part shows nothing of its own.
@@ -82,7 +82,7 @@ export function exploreQuery(o) {
  * @property {Record<string, any>} ctx The context the steps share.
  * @property {number} projectId The project.
  * @property {HTMLElement} node The map.
- * @property {{id?: string, name?: string, pair?: {a: string, b: string, border: string[]}, group?: string[]}|null} similar The neighbors of an image, the border of two classes or a group of similar images.
+ * @property {{id?: string, name?: string, pair?: {a: string, b: string, border: string[]}, group?: string[], leak?: boolean}|null} similar The neighbors of an image, the border of two classes or a group of similar images.
  * @property {Record<string, any>|null} textFilter A text search or the images of one zero-shot class.
  * @property {string} mapKey The map and its model: the text search and the class pairs depend on them.
  * @property {string} scope The cluster or drawn group the grid shows.
@@ -117,7 +117,7 @@ export function exploreQuery(o) {
  *   `filterLine`, `similarNode`, `uniqNodes`, `escapeMap`, `mounted`, `mount`, `refresh`, `query`, `uniqQuery`,
  *   `clearSource`, `sourceText`, `gridLoaded`, `setTask`, `showBand`, and what the other steps use of the map:
  *   `loadMap(force)`, `mapRead()`, `mapReady()`, `mapBusy()`, `mapStatus()`, `points()`, `mapInfo()`,
- *   `compute(button)`, `onMap(fn)`, `showSimilar(image)`, `showPicks(ids)` and `showGroup(ids)`.
+ *   `compute(button)`, `onMap(fn)`, `showSimilar(image)`, `showPicks(ids)` and `showGroup(ids, leak)`.
  */
 export function explorePanel(page, host) {
   /** @type {Partial<ExploreState>} */
@@ -238,7 +238,7 @@ function buildPanel(state) {
     onMap: (fn) => { state.listeners.push(fn); },
     showSimilar: (img) => showSimilar(state, img),
     showPicks: (ids) => showPicks(state, ids),
-    showGroup: (ids) => showGroup(state, ids),   // Select group of the Leaks tile (#4117)
+    showGroup: (ids, leak) => showGroup(state, ids, leak),   // Select group of the Leaks tile (#4117)
   };
 }
 
@@ -323,10 +323,11 @@ function drawBand(state) {
  * "Show in the grid" of a group of similar images (#1738): the grid keeps the group's images, selected.
  * @param {ExploreState} state The part.
  * @param {string[]} ids The images of the group.
+ * @param {boolean} [leak] True for a group of the Leaks tile (the line says so, #4266); else a group of similar images.
  * @returns {Promise<void>}
  */
-async function showGroup(state, ids) {
-  state.similar = { group: ids };
+async function showGroup(state, ids, leak = false) {
+  state.similar = leak ? { group: ids, leak: true } : { group: ids };
   state.textFilter = null;
   state.txt.clear();
   drawSimilar(state);
@@ -504,11 +505,11 @@ async function showPicks(state, ids) {
   else scrollToNode(state.node);
 }
 /** What the line above the grid says of the images it keeps.
- * @param {{name?: string, pair?: any, group?: string[]}} similar What the grid keeps.
+ * @param {{name?: string, pair?: any, group?: string[], leak?: boolean}} similar What the grid keeps.
  * @returns {string} The text. */
 function similarText(similar) {
   if (similar.pair) return borderText(similar.pair);
-  if (similar.group) return tn('similar.group_shown', similar.group.length, { n: num(similar.group.length) });
+  if (similar.group) return tn(similar.leak ? 'similar.leak_group_shown' : 'similar.group_shown', similar.group.length, { n: num(similar.group.length) });
   return t('cur.similar_to', { name: similar.name });
 }
 /** @param {ExploreState} state The part. */

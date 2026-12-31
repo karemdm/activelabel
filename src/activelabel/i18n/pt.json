@@ -5309,6 +5309,8 @@
   "similar.exclude_others_other": "Ignorar as outras {n}",
   "similar.group_shown_one": "{n} imagem de um grupo de parecidas.",
   "similar.group_shown_other": "{n} imagens de um grupo de parecidas.",
+  "similar.leak_group_shown_one": "{n} imagem de um grupo que vaza entre partes.",
+  "similar.leak_group_shown_other": "{n} imagens de um grupo que vaza entre partes.",
   "similar.needs_map": "Calcule antes o mapa de semelhança: esta lista usa os embeddings dele.",
   "similar.none": "Nenhum grupo de imagens parecidas.",
   "lc.title": "Verificação de rótulos",

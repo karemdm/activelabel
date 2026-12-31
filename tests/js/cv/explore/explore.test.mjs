@@ -291,3 +291,24 @@ test('#1535: a refresh after images were excluded reads the map again (its clust
     restore();
   }
 });
+
+test('#4266: the line over the grid names a leak group as a leak and a group of similar images as similar', async () => {
+  setMessages({
+    'similar.group_shown_other': '{n} images of a group of similar images.',
+    'similar.leak_group_shown_other': '{n} images of a group that leaks between splits.',
+    'cur.similar_clear': 'Show all',
+  }, 'en');
+  const ctx = { project: { id: 6, counts: { active: 2 } }, jobs: [], panels: {}, watchers: [], tab: 'curation' };
+  const { host } = fakeHost();
+  host.grid().node.scrollIntoView = () => {};
+  const part = explorePanel(pageOf(ctx), host);
+  document.body.appendChild(part.filterLine);
+  try {
+    await part.showGroup(['a', 'b'], true);
+    assert.match(part.filterLine.querySelector('.similar-line').textContent, /2 images of a group that leaks between splits/);
+    await part.showGroup(['a', 'b']);
+    assert.match(part.filterLine.querySelector('.similar-line').textContent, /2 images of a group of similar images/);
+  } finally {
+    part.filterLine.remove();
+  }
+});

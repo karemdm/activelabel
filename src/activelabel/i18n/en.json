@@ -5309,6 +5309,8 @@
   "similar.exclude_others_other": "Exclude the other {n}",
   "similar.group_shown_one": "{n} image of a group of similar images.",
   "similar.group_shown_other": "{n} images of a group of similar images.",
+  "similar.leak_group_shown_one": "{n} image of a group that leaks between splits.",
+  "similar.leak_group_shown_other": "{n} images of a group that leaks between splits.",
   "similar.needs_map": "Compute the similarity map first: this list uses its embeddings.",
   "similar.none": "No groups of similar images.",
   "lc.title": "Label check",
