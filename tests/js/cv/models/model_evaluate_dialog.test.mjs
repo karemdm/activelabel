@@ -11,7 +11,7 @@ window.HTMLDialogElement.prototype.close = function close() { this.open = false;
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 const dx = await import('../../../../src/activelabel/web/static/js/cv/models/model_evaluate_dialog.js');
 
-setMessages({
+const BASE = {
   'md.eval_dialog_title': 'Evaluate m{n}', 'md.eval_help': 'Help', 'md.eval_version': 'Data version', 'md.eval_part': 'Part',
   'md.eval_version_trained': 'Split v{n} (the training one)', 'tr.dataset_short': 'Split v{n}',
   'md.eval_version_trained_deleted': 'Split v{n} (the training one, deleted)', 'error.evaluation_version_deleted': 'v{version} was deleted',
@@ -19,7 +19,8 @@ setMessages({
   'md.eval_no_part': 'No part', 'error.no_dataset_version': 'No version', 'md.eval_tta': 'Mirror (TTA)', 'md.eval_tta_help': 'Twice as long',
   'md.eval_other_version': 'Trained on v{n}', 'md.eval_imported_note': 'Imported', 'md.eval_start': 'Start evaluation', 'common.cancel': 'Cancel',
   'ds.part_test': 'Test', 'ds.part_val': 'Val', 'ds.fold': 'Fold {n}',
-}, 'en');
+};
+setMessages(BASE, 'en');
 
 const SPLIT = { version: 2, sizes: { train: 25, val: 7, test: 4 } };
 const NO_TEST = { version: 1, sizes: { train: 30, val: 6, test: 0 } };
@@ -117,5 +118,57 @@ test('#1827: a model whose version was deleted before its parts were kept cannot
   assert.equal(dlg.querySelector('[data-act="eval-go"]').disabled, true);
   assert.equal(dx.legacy(model), true);
   assert.equal(dx.legacy({ dataset: 7, dataset_deleted: false }), false);
+  dlg.close();
+});
+
+async function withVersionsAndTasks(versions, tasks, fn) {
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => ({ ok: true, status: 200, text: async () => JSON.stringify(String(url).includes('/tasks') ? { tasks } : { versions }) });
+  try { return await fn(); } finally { globalThis.fetch = real; }
+}
+
+test('#4204: the body of a task sends the task and TTA only when chosen', () => {
+  assert.deepEqual(dx.taskBody(3, false), { device: 'auto', task: 3 });
+  assert.deepEqual(dx.taskBody(3, true), { device: 'auto', task: 3, tta: true });
+});
+
+test('#4204: a task with annotated images can be chosen instead of a part, and only it is sent', async () => {
+  setMessages({
+    ...BASE, 'md.eval_on': 'Evaluate on', 'md.eval_on_version': 'A version', 'md.eval_on_task': 'A task', 'md.eval_task': 'Task',
+    'md.eval_no_task': 'No task', 'md.eval_task_help': 'Only reviewed labels',
+    'md.eval_task_images_one': '{task} · {n} annotated image', 'md.eval_task_images_other': '{task} · {n} annotated images',
+  }, 'en');
+  const tasks = [{ id: 1, name: 'Field', annotated: 12 }, { id: 2, name: 'Empty', annotated: 0 }, { id: 3, name: 'Night', annotated: 1 }];
+  const started = [];
+  await withVersionsAndTasks([SPLIT], tasks, () => dx.openEvaluate({ projectId: 5, model: { number: 4, dataset: 2 }, imported: false, trigger: null, onStart: (b) => started.push(b) }));
+  const dlg = document.querySelector('[data-testid="md-eval-dialog"]');
+  const box = dlg.querySelector('.md-eval-task');
+  assert.equal(box.hidden, true, 'the version comes first when there is one');
+  assert.deepEqual([...dlg.querySelectorAll('#md-eval-task option')].map((o) => o.textContent), ['Field · 12 annotated images', 'Night · 1 annotated image'], 'a task with no annotated image is not offered');
+  const onTask = dlg.querySelector('[data-act="eval-on-task"]');
+  onTask.checked = true;
+  onTask.dispatchEvent(new window.Event('change', { bubbles: true }));
+  assert.equal(box.hidden, false);
+  assert.equal(dlg.querySelector('.md-eval-version').hidden, true);
+  assert.match(box.textContent, /Only reviewed labels/);
+  dlg.querySelector('#md-eval-task').value = '3';
+  dlg.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+  assert.deepEqual(started, [{ device: 'auto', task: 3 }]);
+});
+
+test('#4204: without a version the task is chosen first; without a task it says so and cannot start', async () => {
+  await withVersionsAndTasks([], [{ id: 1, name: 'Field', annotated: 2 }], () => dx.openEvaluate({ projectId: 5, model: { number: 1 }, imported: true, trigger: null, onStart: () => {} }));
+  let dlg = document.querySelector('[data-testid="md-eval-dialog"]');
+  assert.equal(dlg.querySelector('[data-act="eval-on-task"]').checked, true);
+  assert.equal(dlg.querySelector('.md-eval-task').hidden, false);
+  assert.equal(dlg.querySelector('[data-act="eval-go"]').disabled, false);
+  dlg.close();
+  await withVersionsAndTasks([SPLIT], [], () => dx.openEvaluate({ projectId: 5, model: { number: 1, dataset: 2 }, imported: false, trigger: null, onStart: () => assert.fail('no start') }));
+  dlg = document.querySelector('[data-testid="md-eval-dialog"]');
+  const onTask = dlg.querySelector('[data-act="eval-on-task"]');
+  onTask.checked = true;
+  onTask.dispatchEvent(new window.Event('change', { bubbles: true }));
+  assert.match(dlg.querySelector('.md-eval-task').textContent, /No task/);
+  assert.equal(dlg.querySelector('[data-act="eval-go"]').disabled, true);
   dlg.close();
 });

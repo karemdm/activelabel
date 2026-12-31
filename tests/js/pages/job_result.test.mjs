@@ -30,6 +30,7 @@ test('#3583: an evaluation says the model, the part and the main metric it measu
   assert.equal(jobResult(job), 'm1 on validation: Accuracy 0.750');
   assert.equal(jobResult({ ...job, result: { ...job.result, metric: 'map', value: 0.3 } }), 'm1 on validation: mAP50-95 0.300');
   assert.equal(jobResult({ ...job, result: {} }), '', 'an evaluation recorded before has nothing to say');
+  assert.equal(jobResult({ ...job, result: { ...job.result, part: 'task', version: null, task_name: 'Field' } }), 'm1 on Field: Accuracy 0.750', '#4204: a task is named');
   assert.equal(jobResult({ ...job, result: { ...job.result, value: null } }), '');
 });
 

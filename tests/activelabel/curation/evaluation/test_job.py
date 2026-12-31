@@ -18,6 +18,7 @@ from activelabel.labels.model import Label, load_annotations, save_annotations
 from activelabel.labels.tasks import Task
 from activelabel.training.models.store import ModelNotFound, ModelStore
 from activelabel.training.workers.scores import EVAL_SCORE_THRESH
+from activelabel.workspace.tasks_store import TaskNotFound, TaskStore
 
 FINISHED = ("done", "failed", "cancelled")
 
@@ -809,3 +810,57 @@ def test_a_new_evaluation_and_a_deleted_model_drop_the_kept_predictions(setup):
     evaluation_job.resume.done_parts.save(parts, "old", {"x": []}, [])
     evaluation_job.forget(project_dir, 1, 1)
     assert not parts.exists()
+
+
+def test_4204_a_model_is_evaluated_on_a_task_without_the_images_it_learned_from(setup, project):
+    client, state, runner, evaluate = setup
+    project_dir = state.store.dir(1)
+    test = DatasetStore(project_dir).image_ids(1, "test")
+    (task,) = TaskStore(project_dir).load()  # the upload: every image, 6 of them learned by m1
+    queued = start(state, runner, task=task.id)
+    assert (queued["part"], queued["task"], queued["task_name"], queued["version"]) == (
+        "task",
+        task.id,
+        task.name,
+        None,
+    )
+    assert (queued["images"], queued["left_out"]) == (2, 6)
+    done = wait_for(finished(state))
+    assert done["status"] == "done", done.get("error")
+    result = done["result"]
+    assert (result["part"], result["task"], result["task_name"], result["version"]) == (
+        "task",
+        task.id,
+        task.name,
+        None,
+    )
+    assert set(evaluate.calls[0][3]) == set(test)
+    shown = evaluation_job.state_of(runner, project_dir, 1)
+    assert "version_deleted" not in shown["result"]
+    job = wait_for(lambda: (j := runner.tool_job(queued["job"])) and j.status in FINISHED and j)
+    assert job.result["task_name"] == task.name and job.result["part"] == "task"
+    evaluation_job._patch(project_dir, 1, status="cancelled")
+    again = evaluation_job.resume_evaluation(runner, state.project(1), project_dir, 1)
+    assert (again["task"], again["task_name"], again["part"]) == (task.id, task.name, "task")
+    assert wait_for(finished(state))["status"] == "done"
+
+
+def test_4204_a_task_the_model_learned_whole_or_without_reviewed_images_is_refused(setup):
+    client, state, runner, _ = setup
+    project_dir = state.store.dir(1)
+    store, versions = TaskStore(project_dir), DatasetStore(project_dir)
+    learned = store.create("Learned", images=versions.image_ids(1, "train"))
+    with pytest.raises(CodedError) as caught:
+        start(state, runner, task=learned.id)
+    assert (caught.value.code, caught.value.params) == ("evaluation_task_all_learned", {"task": "Learned"})
+    test = versions.image_ids(1, "test")
+    annotations = load_annotations(project_dir)
+    for image in test:
+        del annotations.images[image]
+    save_annotations(project_dir, annotations)
+    new = store.create("New", images=test)
+    with pytest.raises(CodedError) as caught:
+        start(state, runner, task=new.id)
+    assert (caught.value.code, caught.value.params) == ("no_images_in_task", {"task": "New"})
+    with pytest.raises(TaskNotFound):
+        start(state, runner, task=99)

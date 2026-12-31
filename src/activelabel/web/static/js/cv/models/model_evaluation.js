@@ -66,11 +66,13 @@ export function thresholdText(r) {
 }
 
 /**
- * The part an evaluation was made on, in words: "Test of version 3" (a K-fold validation part: "Fold 1 of ...").
- * @param {{part: string, version: number, fold?: number|null, version_deleted?: boolean}} r The result of an evaluation.
+ * The part an evaluation was made on, in words: "Test of version 3" (a K-fold validation part: "Fold 1 of ..."; a task:
+ * "Task Field", #4204).
+ * @param {{part: string, version: number|null, fold?: number|null, version_deleted?: boolean, task?: number, task_name?: string}} r The result of an evaluation.
  * @returns {string} The text ("... (deleted)" when the version was deleted).
  */
 export function whereText(r) {
+  if (r.part === 'task') return t('md.eval_where_task', { task: r.task_name || `#${r.task}` });   // #4204
   const part = r.fold != null && r.part !== 'test' ? t('ds.fold', { n: r.fold + 1 }) : partName(r.part);
   return t(r.version_deleted ? 'md.eval_where_deleted' : 'md.eval_where', { part, version: r.version }); // #1827
 }

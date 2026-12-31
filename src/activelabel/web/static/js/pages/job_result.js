@@ -59,7 +59,7 @@ export function jobResult(job) {
     return r.backup ? `${text} ${t('jobs.result_annotations_backup')}` : text;
   }
   if (job.kind === 'evaluation' && r.metric && r.value != null) {   // where it was measured and its main metric (#3583)
-    return t('jobs.result_evaluation', { model: (job.params || {}).model, part: tr(`ds.part_${r.part}`, String(r.part)), metric: t(EVALUATION_METRICS[r.metric] || r.metric), value: fmtMetric(r.value) });
+    return t('jobs.result_evaluation', { model: (job.params || {}).model, part: r.task_name ? r.task_name : tr(`ds.part_${r.part}`, String(r.part)), metric: t(EVALUATION_METRICS[r.metric] || r.metric), value: fmtMetric(r.value) });
   }
   if (job.kind === 'annotate_pull' && r.diff) return tn('jobs.result_annotate_pull', r.diff.images_changed || 0);
   return '';

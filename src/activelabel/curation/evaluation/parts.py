@@ -12,6 +12,7 @@ from typing import Any
 
 from activelabel.core.errors import ConflictError
 from activelabel.datasets.store import DatasetNotFound, DatasetStore
+from activelabel.workspace.tasks_store import ImageTask
 
 
 def own_version(datasets: DatasetStore, card: dict[str, Any]) -> int | None:
@@ -97,3 +98,29 @@ def part_ids(
             part=part,
         )
     return kept, len(ids) - len(kept)
+
+
+def task_ids(datasets: DatasetStore, card: dict[str, Any], task: ImageTask) -> tuple[list[str], int]:
+    """The images of a task a model is evaluated on, without the ones it learned from (#4204).
+
+    Args:
+        datasets: The versions of the project.
+        card: The card of the saved model.
+        task: The task.
+
+    Returns:
+        ``(image ids, how many were left out because the model learned from them)``.
+
+    Raises:
+        CodedError: ``evaluation_version_deleted`` (see :func:`own_version`); ``evaluation_task_all_learned``
+            when the model learned from every image of the task.
+    """
+    learned = learned_ids(datasets, card)
+    kept = [i for i in task.images if i not in learned]
+    if task.images and not kept:
+        raise ConflictError(
+            "evaluation_task_all_learned",
+            f"This model learned from every image of the task {task.name}: choose a task with new images.",
+            task=task.name,
+        )
+    return kept, len(task.images) - len(kept)

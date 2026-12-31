@@ -30,6 +30,7 @@ class StartBody(Body):
     part: str | None = None
     fold: int | None = None
     tta: bool = False  # test-time augmentation (#325): the image and its mirror image, merged
+    task: int | None = None  # a task to evaluate on instead of a part of a version (#4204)
 
 
 def _model_dir(state: AppState, project_id: int, model: int) -> Any:
@@ -118,7 +119,9 @@ def start_evaluation(
         body: The device (``auto``, ``cpu``, ``cuda:N`` or ``mps``) and, to change what is evaluated, the
             dataset version, its part (``train``, ``val`` or ``test``) and fold. Without them: the version
             the model was trained on, its ``test`` part (``val`` when that is empty). ``tta`` asks for
-            test-time augmentation (off by default).
+            test-time augmentation (off by default). ``task`` evaluates on the images of a task instead
+            (#4204): the same evaluation, on its images a person labeled or reviewed; it goes without a
+            version, part or fold.
         state: The shared state of the application.
 
     Returns:
@@ -130,12 +133,17 @@ def start_evaluation(
             (``evaluation_task_unsupported``) or a part or fold that does not fit; 409
             ``evaluation_running`` when a model is being evaluated, ``no_images_in_part`` and
             ``no_dataset_version``; 501 ``fiftyone_not_installed`` without FiftyOne (the evaluation is
-            FiftyOne's).
+            FiftyOne's). A task: 404 ``task_not_found``; 400 ``evaluation_task_and_part`` with a version, part
+            or fold; 409 ``no_images_in_task`` and ``evaluation_task_all_learned``.
     """
     project = state.project(project_id)
     need_fiftyone()
     project_dir = _model_dir(state, project_id, model)
     body = body or StartBody()
+    if body.task is not None and (body.version, body.part, body.fold) != (None, None, None):
+        raise ApiError(
+            400, "evaluation_task_and_part", "Evaluate either on a task or on a part of a version, not both."
+        )
     try:
         device = devices.check_here(body.device, state.settings.workspace)
     except devices.DeviceError as error:
@@ -152,6 +160,7 @@ def start_evaluation(
                 body.part,
                 body.fold,
                 body.tta,
+                body.task,
             )
     except CodedError as error:
         raise bad_request(error) from None
