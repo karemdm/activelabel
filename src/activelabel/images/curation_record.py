@@ -148,6 +148,22 @@ LIMITS: dict[str, tuple[float, float]] = {
 WHOLE = ("min_side", "phash_distance")
 
 
+#: The step of the arrows of each limit field (a limit with no entry moves by 1).
+STEPS: dict[str, float] = {"blur_relative": 0.05, "max_aspect": 0.1, "embedding_distance": 0.01}
+
+
+def limit_ranges() -> dict[str, dict[str, Any]]:
+    """The range of every limit, for the fields of the form (the same table the server checks against).
+
+    Returns:
+        ``{name: {"min", "max", "step", "whole"}}`` for each limit in ``LIMITS``.
+    """
+    return {
+        name: {"min": low, "max": high, "step": STEPS.get(name, 1), "whole": name in WHOLE}
+        for name, (low, high) in LIMITS.items()
+    }
+
+
 #: Pairs ``(low, high)`` where the first limit must not be above the second (a contradictory pair flags
 #: almost every image).
 ORDERED = (("dark", "bright"), ("blur_floor", "blur_ceiling"))
