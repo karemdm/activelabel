@@ -468,8 +468,9 @@ function editButtons(edit) {
  * @param {{picker: HTMLElement, advance?: boolean, onAdvance?: (on: boolean) => void,
  *   shapes?: {element: HTMLElement, count: () => number}, shapesText?: string}} o The picker element, the choice (no choice without
  *   `onAdvance`), the shape list and the key of the name of its tab (default "Shapes"; detection says "Boxes", #4085).
- * @returns {{element: HTMLElement, setInfo: (rows: Array<[string, string]>) => void, refresh: () => void,
- *   showClasses: () => void}} The panel, its Info update, `refresh` (the count of the Shapes tab) and `showClasses`
+ * @returns {{element: HTMLElement, setInfo: (rows: Array<[string, string]>, more?: HTMLElement[]) => void, refresh: () => void,
+ *   showClasses: () => void}} The panel, its Info update (the rows, then the sections under them: Rejected and History,
+ *   #4245), `refresh` (the count of the Shapes tab) and `showClasses`
  *   (opens the Classes tab for the screen, as / does before it puts the focus on the search).
  */
 export function sidePanel(o) {
@@ -477,7 +478,8 @@ export function sidePanel(o) {
   const info = el('dl', { class: 'annot-info' });
   const classes = el('div', { class: 'annot-tabpanel' }, o.picker);
   const shapes = o.shapes ? el('div', { class: 'annot-tabpanel' }, o.shapes.element) : null;
-  const facts = el('div', { class: 'annot-tabpanel' }, info);
+  const more = el('div', { class: 'annot-info-more' });
+  const facts = el('div', { class: 'annot-tabpanel' }, info, more);
   const tabs = createPanelTabs({ tabs: [
     { id: 'classes', text: 'annotator.tab_classes', panel: classes },
     ...(shapes && o.shapes ? [{ id: 'shapes', text: o.shapesText ?? 'annotator.tab_shapes', panel: shapes, count: o.shapes.count }] : []),
@@ -487,7 +489,7 @@ export function sidePanel(o) {
     o.onAdvance ? el('label', { class: 'annot-advance', for: 'annot-advance' }, box, t('annotator.advance')) : null);
   return {
     element,
-    setInfo(rows) { fill(info, ...rows.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)])); },
+    setInfo(rows, sections = []) { fill(info, ...rows.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)])); fill(more, ...sections); },
     refresh: () => tabs.refresh(),
     showClasses: () => tabs.select('classes'),
   };

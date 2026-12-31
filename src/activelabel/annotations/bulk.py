@@ -380,7 +380,7 @@ def undo_bulk(store: ProjectStore, project_id: int, token: str) -> dict[str, Any
         old = {
             i: ([Label.from_dict(d) for d in entry["before"]], entry["after"]) for i, entry in items.items()
         }
-        _, refused = edit.save_many_image_labels(store, project_id, old)
+        _, refused = edit.save_many_image_labels(store, project_id, old, via="undo")
         if refused:  # the check above holds the same lock: only a class removed by hand meanwhile gets here
             raise _refuse([_conflict(r["id"], r["problem"]) for r in refused])
         found = load_annotations(project_dir)

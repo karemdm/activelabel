@@ -16,7 +16,8 @@ from activelabel.fiftyone_bridge import app, views
 from activelabel.fiftyone_bridge import datasets as bridge_datasets
 from activelabel.fiftyone_bridge.names import recorded_name
 from activelabel.labels.attributes import clean_label
-from activelabel.labels.model import Label
+from activelabel.labels.history import forget_rejection, image_history, load_history
+from activelabel.labels.model import Label, annotations_lock
 from activelabel.labels.tasks import Task
 from activelabel.training.models.store import ModelStore
 from activelabel.web.api.data.labels_bulk import router as bulk_router
@@ -63,6 +64,12 @@ class LabelIn(Body):
     attributes: dict[str, str | float | bool] | None = None
     box_fixed: bool | None = None
     source: Literal["confirmed", "corrected", "accepted_batch"] | None = None
+
+
+class ForgetBody(Body):
+    """Body of POST ``/projects/{id}/images/{image_id}/rejected/forget``: the class to take back."""
+
+    label: str = Field(min_length=1, max_length=200)
 
 
 class LabelsBody(Body):
@@ -194,7 +201,8 @@ def get_labels(
         state: The shared state of the application.
 
     Returns:
-        ``{labels, revision, tags}`` (``tags``: the tags of the image itself), plus ``classes``,
+        ``{labels, revision, tags}`` (``tags``: the tags of the image itself) and ``history`` when there is
+        one (who made each label, how and when, #4245), plus ``classes``,
         ``class_colors``, ``keypoints`` and ``attributes`` when ``schema`` is true.
     """
     project = state.project(project_id)
@@ -220,7 +228,7 @@ def put_labels(
     Returns:
         ``{labels, annotated, in_progress, revision, classes}``: the labels saved, whether the image counts
         as annotated (#3522), whether it has shapes not yet marked complete (#3563), their new revision and
-        the project's classes.
+        the project's classes; with ``history`` when there is one (#4245).
     """
     project = state.project(project_id)
     _check_image(state, project_id, image_id)
@@ -244,10 +252,41 @@ def put_labels(
         project_dir = state.store.dir(project_id)
         background.add_task(refresh_fiftyone, project_dir, project_id, image_id, project.task, saved.labels)
         background.add_task(record_edit, project_dir, image_id)
-        return {
+        answer = {
             "labels": [lb.as_dict() for lb in saved.labels],
             "annotated": saved.annotated,
             "in_progress": saved.in_progress,
             "revision": saved.revision,
             "classes": list(state.project(project_id).classes),
         }
+        told = image_history(load_history(project_dir).get(image_id), saved.labels)
+        return {**answer, "history": told} if told else answer
+
+
+@router.post("/projects/{project_id}/images/{image_id}/rejected/forget")
+def post_forget_rejection(
+    project_id: int, image_id: str, body: ForgetBody, state: AppState = STATE
+) -> dict[str, Any]:
+    """Take back the rejection of a class on an image (Info › Forget, #4245, as Continuous Learning).
+
+    Args:
+        project_id: Id of the project.
+        image_id: Id of the image.
+        body: The class.
+        state: The shared state of the application.
+
+    Returns:
+        ``{forgotten, history}``: whether a live rejection was taken back (false: none, nothing
+        changed) and the history of the image now (null when there is nothing to show).
+    """
+    state.project(project_id)
+    _check_image(state, project_id, image_id)
+    project_dir = state.store.dir(project_id)
+    with annotations_lock(project_dir):
+        forgotten = forget_rejection(project_dir, image_id, body.label)
+        labels = [
+            Label.from_dict(lb)
+            for lb in labels_of_images(state.project(project_id), project_dir, [image_id])["images"][image_id]
+        ]
+        told = image_history(load_history(project_dir).get(image_id), labels)
+    return {"forgotten": forgotten, "history": told}

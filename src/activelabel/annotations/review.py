@@ -21,6 +21,7 @@ from typing import Any
 
 from activelabel.annotations import edit, links
 from activelabel.core.errors import CodedError
+from activelabel.labels.history import record_changes
 from activelabel.labels.model import (
     Label,
     annotations_lock,
@@ -429,6 +430,7 @@ def _review(
         if not plan:
             return result
         result.backup = make_backup(project_dir, "review" if accept else "reject")
+        before = {image_id: found.images.get(image_id, []) for image_id in plan}
         for image_id, labels in plan.items():
             if labels:
                 found.images[image_id] = labels
@@ -436,5 +438,6 @@ def _review(
                 found.images.pop(image_id, None)  # all suggestions rejected: not "reviewed as empty" (#1808)
         save_annotations(project_dir, found)
         links.mark_edited_many(project_dir, plan)
+        record_changes(project_dir, {i: (before[i], labels) for i, labels in plan.items()}, "batch")  # #4245
     result.images = len(plan)
     return result

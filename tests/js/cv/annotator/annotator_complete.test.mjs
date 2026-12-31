@@ -136,3 +136,13 @@ test('#3563: the first shape leaves the image in progress; an annotated image st
   assert.deepEqual(saves.at(-1), ['x', [{ label: 'cat' }], true, true]);
   assert.equal(a.announce.textContent, 'Finished');
 });
+
+test('#4245: the header of a class says when it was set, and nothing when the time is not known', () => {
+  const strip = c.stateStrip({ classification: true });
+  strip.set({ state: 'done', suggestions: 0, shapes: 0, cls: 'pug', source: 'human', when: '2026-12-31T10:00:00+00:00' });
+  const time = strip.element.querySelector('time.annot-state-when');
+  assert.equal(time?.getAttribute('datetime'), '2026-12-31T10:00:00+00:00');
+  assert.ok(time?.textContent?.includes('2026'));
+  strip.set({ state: 'done', suggestions: 0, shapes: 0, cls: 'pug', source: 'human', when: null });
+  assert.equal(strip.element.querySelector('time'), null);
+});

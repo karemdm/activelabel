@@ -30,3 +30,17 @@ test('#4086: in classification Info says the class and how it was set, and no cl
   assert.deepEqual(infoRows({ item: { name: 'a.jpg' }, now: { state: 'review', suggestions: 1, shapes: 0, cls: null, source: null }, task: 'classification' }),
     [['File', 'a.jpg'], ['Suggestions', '1 suggestion to review']]);
 });
+
+test('#4245: the origin says when the class was set, an image with shapes its last change, and Checked its check', () => {
+  setMessages({ 'annotator.info_name': 'File', 'annotator.info_class': 'Class', 'annotator.info_how': 'Origin', 'annotator.class_source_corrected': 'corrected by you',
+    'annotator.info_boxes': 'Boxes', 'annotator.info_changed': 'Last change', 'annotator.info_checked': 'Checked', 'annotator.via_accept': 'suggestion accepted', 'annotator.via_unknown': 'by a person' }, 'en');
+  const at = '2026-12-31T10:00:00+00:00';
+  const rows = infoRows({ item: { name: 'a.jpg' }, now: { state: 'done', suggestions: 0, shapes: 0, cls: 'pug', source: 'corrected' }, task: 'classification', current: { at }, told: { checked_at: at } });
+  assert.equal(rows[2][0], 'Origin');
+  assert.match(rows[2][1], /^corrected by you · .*2026/);
+  assert.equal(rows[3][0], 'Checked');
+  const boxes = infoRows({ item: { name: 'a.jpg' }, now: { state: 'done', suggestions: 0, shapes: 1 }, task: 'detection', told: { stamps: [{ at: '2026-12-30T10:00:00+00:00' }, null, { at, via: 'accept' }] } });
+  assert.equal(boxes[2][0], 'Last change');
+  assert.match(boxes[2][1], /2026.* · suggestion accepted$/);
+  assert.equal(infoRows({ item: { name: 'a.jpg' }, now: { state: 'done', suggestions: 0, shapes: 1 }, task: 'detection', told: null }).length, 2, 'an old project: no new row');
+});

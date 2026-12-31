@@ -22,6 +22,7 @@ from typing import Any
 from activelabel.annotations import links
 from activelabel.core.errors import CodedError, ConflictError
 from activelabel.images.tags import load_tags
+from activelabel.labels.history import image_history, load_history, record_changes
 from activelabel.labels.in_progress import (
     is_in_progress,
     load_in_progress,
@@ -134,6 +135,9 @@ def image_labels(project: Project, project_dir: Any, image_id: str, schema: bool
         "revision": revision(labels),
         "tags": load_tags(project_dir).get(image_id, []),
     }
+    told = image_history(load_history(project_dir).get(image_id), labels)
+    if told:
+        found["history"] = told  # who, how and when, only when there is something (#4245)
     return {**found, **project_schema(project)} if schema else found
 
 
@@ -462,9 +466,8 @@ def save_image_labels(
             expected_points(annotations.images, image_id, labels) if project.task is Task.KEYPOINTS else {}
         )
         _checked(project.task, annotations, image_id, labels, expected, points)
-        labels = settle_sources(
-            annotations.images.get(image_id, []), labels
-        )  # never unchecked from here (#4072)
+        before = annotations.images.get(image_id, [])
+        labels = settle_sources(before, labels)  # never unchecked from here (#4072)
         added = _new_classes(project, labels)
         if added and not add_classes:
             raise ConflictError(
@@ -485,11 +488,14 @@ def save_image_labels(
         save_annotations(project_dir, annotations, handed_over=shared, changed=(image_id,))
         write_in_progress(project_dir, listed, image_id, in_progress)
         links.mark_edited(project_dir, image_id, saved)
+        record_changes(
+            project_dir, {image_id: (before, saved if image_id in annotations.images else [])}, None, complete
+        )
     return Saved(saved, revision(saved), added, image_id in annotations.images, in_progress)
 
 
 def save_many_image_labels(
-    store: ProjectStore, project_id: int, changes: dict[str, tuple[list[Label], str]]
+    store: ProjectStore, project_id: int, changes: dict[str, tuple[list[Label], str]], via: str = "batch"
 ) -> tuple[list[str], list[dict[str, Any]]]:
     """Replace the labels of many images with one write of ``annotations.json`` (#1810).
 
@@ -503,6 +509,7 @@ def save_many_image_labels(
         project_id: id of the project.
         changes: for each image id (the caller checks that it is in the project), the new labels and the
             revision read.
+        via: how the change was made, kept in the history of the labels (``batch`` or ``undo``, #4245).
 
     Returns:
         The ids saved, and the images refused as ``{id, problem}`` (``labels_changed``, ``labels_invalid``
@@ -517,6 +524,7 @@ def save_many_image_labels(
         if annotations is None:  # the first labels of the project
             annotations = AnnotationSet(project.task, list(project.classes), {}, {"format": "activelabel"})
         edited: dict[str, list[Label]] = {}
+        before: dict[str, list[Label]] = {}
         common = expected_points(annotations.images, "", [])  # once for the batch, not once per image
         for image_id, (labels, expected) in changes.items():
             points = {**expected_points({}, image_id, labels), **common}
@@ -528,10 +536,12 @@ def save_many_image_labels(
             if _new_classes(project, labels):
                 skipped.append({"id": image_id, "problem": "classes_new"})
                 continue
+            before[image_id] = annotations.images.get(image_id, [])
             edited[image_id] = _put(annotations, project, image_id, labels)
             saved_ids.append(image_id)
         if edited:
             annotations.task, annotations.classes = project.task, list(project.classes)
             save_annotations(project_dir, annotations)
             links.mark_edited_many(project_dir, edited)
+            record_changes(project_dir, {i: (before[i], annotations.images.get(i, [])) for i in edited}, via)
     return saved_ids, skipped

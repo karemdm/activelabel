@@ -239,6 +239,16 @@ body:has(.annot[data-full]) .app { padding-left: 0; }
 .annot-info, .annot-keys { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-1) var(--space-3); margin: 0; font-size: var(--text-sm); }
 .annot-info dt { color: var(--text-secondary); }
 .annot-info dd, .annot-keys dd { margin: 0; overflow-wrap: anywhere; }
+/* Rejected and History under the facts (#4245), as Continuous Learning (label-learn.css, label-panel.css) */
+.annot-info-more { display: grid; gap: var(--space-4); margin-top: var(--space-4); }
+.annot-info-more:empty { display: none; }
+.annot-info-title { margin: 0 0 var(--space-2); font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--text-secondary); }
+.annot-rejected-list { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.annot-rejected-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-2); font-size: var(--text-sm); }
+.annot-rejected-class { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; font-weight: var(--weight-medium); overflow-wrap: anywhere; }
+.annot-rejected-when { grid-column: 1; color: var(--text-secondary); }
+.annot-forget { grid-column: 2; grid-row: 1 / span 2; }
+.annot-history-list { display: grid; gap: var(--space-1); margin: 0; padding-inline-start: var(--space-4); font-size: var(--text-sm); }
 .annot-keys kbd { font-family: var(--font-mono); font-size: var(--text-xs); padding: 1px var(--space-1); border: 1px solid var(--border-default); border-radius: var(--radius-xs); background: var(--bg-surface-2); }
 dialog.annot-help, dialog.annot-help > .dialog-body { max-height: calc(100vh - 2rem); }   /* the whole list fits 1024 × 768 without a scroll bar (#2792) */
 dialog.annot-help { max-width: min(880px, calc(100vw - 2rem)); }
