@@ -455,8 +455,8 @@ function editButtons(edit) {
  * facts of the image and, under the tabs as in Continuous Learning, the "go to the next image after annotating"
  * choice (in classification a class picked moves on; with shapes, Mark as complete does).
  * @param {{picker: HTMLElement, advance?: boolean, onAdvance?: (on: boolean) => void,
- *   shapes?: {element: HTMLElement, count: () => number}}} o The picker element, the choice (no choice without
- *   `onAdvance`) and the shape list.
+ *   shapes?: {element: HTMLElement, count: () => number}, shapesText?: string}} o The picker element, the choice (no choice without
+ *   `onAdvance`), the shape list and the key of the name of its tab (default "Shapes"; detection says "Boxes", #4085).
  * @returns {{element: HTMLElement, setInfo: (rows: Array<[string, string]>) => void, refresh: () => void,
  *   showClasses: () => void}} The panel, its Info update, `refresh` (the count of the Shapes tab) and `showClasses`
  *   (opens the Classes tab for the screen, as / does before it puts the focus on the search).
@@ -469,7 +469,7 @@ export function sidePanel(o) {
   const facts = el('div', { class: 'annot-tabpanel' }, info);
   const tabs = createPanelTabs({ tabs: [
     { id: 'classes', text: 'annotator.tab_classes', panel: classes },
-    ...(shapes && o.shapes ? [{ id: 'shapes', text: 'annotator.tab_shapes', panel: shapes, count: o.shapes.count }] : []),
+    ...(shapes && o.shapes ? [{ id: 'shapes', text: o.shapesText ?? 'annotator.tab_shapes', panel: shapes, count: o.shapes.count }] : []),
     { id: 'info', text: 'annotator.tab_info', panel: facts },
   ] });
   const element = el('aside', { class: 'annot-panel', 'aria-label': t('annotator.panel') }, tabs.element, classes, shapes, facts,
