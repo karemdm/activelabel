@@ -44,8 +44,9 @@ GLOSSARY = {
 }
 
 
-#: Keys that name the same word in another number or form on purpose (a list of tasks, a phase).
-EXCEPTIONS = frozenset({"tasks.progress_done", "tr.ph_training"})
+#: Keys that name the same word in another number or form on purpose
+#: (a list of tasks, a phase, the verb on the start button).
+EXCEPTIONS = frozenset({"tasks.progress_done", "tr.ph_training", "tr.train_start"})
 
 
 def _texts(code: str) -> dict[str, str]:
