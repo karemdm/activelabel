@@ -100,24 +100,40 @@ dialog.new-run-dialog { height: min(46rem, 92vh); }   /* the form and its review
 .new-run-dialog > .tr-form > .tr-form-main, .new-run-dialog > .tr-form > .tr-review { flex: 1 0 auto; }
 .tr-form h2, .tr-detail h2 { margin-top: 0; }
 .tr-form-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 var(--space-6); }
-@media (min-width: 961px) { .tr-form-grid { grid-template-columns: minmax(300px, 420px) minmax(0, 1fr); } }
-/* the model chosen stays in view beside a long list of models to compare: the left column holds under the sticky
-   title while the dialog scrolls, once (#3235); a low window lets it scroll, so its end is never out of reach */
-@media (min-width: 961px) and (min-height: 760px) { .new-run-dialog .tr-form-grid > .tr-col:first-child { position: sticky; top: 3rem; align-self: start; } }
+@media (min-width: 961px) { .tr-form-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 .tr-select { width: 100%; }
-/* the size (or variant) of the model (#632): one row of equal buttons, a radio group; on a phone at most four
-   per row (EfficientNet B0-B7 in two rows), never the tall column of .seg. The scale under it names both ends. */
-.tr-sizes { display: grid; grid-template-columns: repeat(var(--n), minmax(44px, 1fr)); border: 1px solid var(--border-default); border-radius: var(--radius-sm); overflow: hidden; background: var(--bg-surface); }
-.field .tr-size, .tr-size { display: flex; align-items: center; justify-content: center; margin: 0; min-height: 44px; padding: 0.35rem 0.5rem; cursor: pointer; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; box-shadow: -1px 0 0 var(--border-default), 0 -1px 0 var(--border-default); }
-.tr-size:hover { background: var(--accent-soft); }
-.tr-size:has(input:checked) { background: var(--accent); color: var(--text-on-accent); }
-.tr-size:has(input:focus-visible) { outline: 3px solid var(--border-focus); outline-offset: -3px; }
-.tr-size-scale { display: flex; justify-content: space-between; margin: var(--space-1) 0 0; color: var(--text-secondary); font-size: var(--text-xs); }
-.tr-size-facts { margin-top: var(--space-1); }
-.tr-variant-only { margin: 0; font-weight: 600; }
-.tr-model-box { margin: 0 0 var(--space-3); }
-.tr-model-summary { margin: 0; font-weight: 600; }
-@media (max-width: 480px) { .tr-sizes { grid-template-columns: repeat(var(--n-phone), minmax(44px, 1fr)); } }
+.tr-data-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr)); gap: 0 var(--space-6); }
+/* the model in numbered steps (#4098), as the Continuous Learning picker: the summary on top, 1 Family and 2 Size as
+   cards, 3 Training options; the cards of a step share the row and a checked card is the accent's */
+.tr-picker { margin: 0 0 var(--space-4); border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface); }
+.tr-picker-top { padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--border-subtle); background: var(--bg-surface-2); border-radius: var(--radius-md) var(--radius-md) 0 0; }
+.tr-model-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-1); margin: 0; font-weight: var(--weight-medium); min-width: 0; }
+.tr-model-summary .tr-crumb { padding: 0 var(--space-1); color: var(--text-primary); font-size: inherit; overflow-wrap: anywhere; text-align: start; }
+.tr-crumb-sep { color: var(--text-tertiary); }
+.tr-crumb-why { flex-basis: 100%; font-weight: normal; font-size: var(--text-sm); }
+.tr-step { padding: var(--space-4); min-width: 0; }
+.tr-step + .tr-step { border-top: 1px solid var(--border-subtle); }
+.tr-form h3.tr-step-heading { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-3); font-size: var(--text-md); }
+.tr-step-number { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: var(--radius-full); background: var(--bg-sunken); color: var(--text-primary); font-size: var(--text-xs); font-weight: var(--weight-semibold); }
+.tr-families { margin-bottom: var(--space-1); }
+.tr-family-note { margin-bottom: var(--space-3); }
+.tr-family-note p { margin: 0 0 var(--space-1); }
+.tr-pick-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr)); gap: var(--space-2); }
+.tr-pick { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: var(--space-3); margin: 0; padding: var(--space-3); border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-surface); cursor: pointer; }
+.tr-pick:hover { background: var(--bg-hover); }
+.tr-pick:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.tr-pick:has(input:disabled) { cursor: not-allowed; background: var(--bg-surface-2); color: var(--text-secondary); }
+.tr-pick:has(input:focus-visible) { outline: 3px solid var(--border-focus); outline-offset: 2px; }
+.tr-pick input { width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--accent); }
+.tr-pick-body { display: grid; gap: var(--space-1); min-width: 0; }
+.tr-pick-title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-2); }
+.tr-pick-name { font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
+.tr-pick-meta { color: var(--text-secondary); font-size: var(--text-sm); }
+.tr-pick .tr-pick-badge { background: var(--accent-soft); color: var(--accent-text); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+.tr-pick-hint { margin: 0 0 var(--space-2); }
+.tr-variant-only { margin: 0; font-weight: var(--weight-semibold); }
+.tr-model-box { margin: var(--space-3) 0 0; }
+.tr-model-box > :empty, .tr-model-box > [hidden] { display: none; }
 .tr-seg { width: 100%; max-width: 100%; display: grid; grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr)); }   /* three or four options share one row: no lone "Do zero" under the others */
 .tr-seg .seg-opt { white-space: normal; }
 .tr-params { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 0 var(--space-4); align-items: start; }

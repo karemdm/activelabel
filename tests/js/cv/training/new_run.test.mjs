@@ -44,33 +44,31 @@ async function open(answers = ANSWERS, version = 1, preset = null) {
   return asked;
 }
 
+const pickFamily = (f) => { const r = document.getElementById(`tr-family-${f}`); r.checked = true; r.dispatchEvent(new Event('change')); };
+
 test('openNewRun: reads the licences, the augmentations and the dataset versions, then opens the form', async () => {
   const asked = await open();
   assert.deepEqual(asked.slice(0, 3), ['/api/training/licences', '/api/training/augmentations', '/api/projects/5/datasets']);
   const dialog = document.querySelector('dialog[open]');
   assert.ok(dialog, 'the dialog is open');
-  assert.ok(dialog.querySelector('#tr-dataset') && dialog.querySelector('#tr-family'));
+  assert.ok(dialog.querySelector('#tr-dataset') && dialog.querySelector('#tr-family-torchvision'));
   assert.equal(dialog.querySelector('#tr-dataset').value, '1');
   dialog.close();
 });
 
 test('openNewRun: the licence button shows only with the family that waits for it, and Start stays off until it is accepted', async () => {
   await open();
-  const family = document.getElementById('tr-family');
-  const options = Object.fromEntries([...family.options].map((o) => [o.value, o]));
-  assert.equal(options.ultralytics.disabled, false, 'the family can be chosen to reach its licence');
-  assert.match(options.ultralytics.textContent, /AGPL/);
+  assert.equal(document.getElementById('tr-family-ultralytics').disabled, false, 'the family can be chosen to reach its licence');
   assert.equal(document.querySelector('[data-act="licence-ultralytics"]'), null, 'torchvision chosen: no licence button');
   assert.doesNotMatch(document.getElementById('tr-family-note').textContent, /AGPL|licen/i);
-  family.value = 'ultralytics';
-  family.dispatchEvent(new Event('change'));
+  pickFamily('ultralytics');
+  assert.ok([...document.querySelectorAll('input[name="tr-arch"]')].every((i) => i.disabled), 'its cards are off until the licence is accepted (#4098)');
   const button = document.querySelector('[data-act="licence-ultralytics"]');
   assert.ok(button, 'ultralytics chosen: the button is there');
   assert.equal(button.parentElement.querySelectorAll('p').length, 1);
   assert.doesNotMatch(button.parentElement.querySelector('p').textContent, /AGPL/, 'the button offers the licence: the hint does not repeat it');
   assert.equal(document.querySelector('dialog[open] button[type="submit"]').disabled, true, 'Start is off');
-  family.value = 'torchvision';
-  family.dispatchEvent(new Event('change'));
+  pickFamily('torchvision');
   assert.equal(document.querySelector('[data-act="licence-ultralytics"]'), null, 'back to torchvision: the button is gone');
   document.querySelector('dialog[open]').close();
 });
@@ -83,11 +81,9 @@ test('#2521: the sentence about what Ultralytics does by default shows only for 
   catalog.models = saved.map(withParam);
   try {
     await open(answers);
-    const family = document.getElementById('tr-family');
     const note = () => document.querySelector('dialog[open]').textContent.includes('On by default in Ultralytics');
     assert.equal(note(), false, 'torchvision chosen: no sentence about Ultralytics');
-    family.value = 'ultralytics';
-    family.dispatchEvent(new Event('change'));
+    pickFamily('ultralytics');
     assert.equal(note(), true, 'ultralytics chosen: the sentence is there');
   } finally {
     catalog.models = saved;

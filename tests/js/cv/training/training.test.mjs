@@ -107,21 +107,17 @@ test('the new-run dialog asks for the family first; only families with a model f
     panel.startWith(1);
     await settle();
   });
-  const family = document.getElementById('tr-family');
-  assert.ok(family, 'the family list is in the dialog');
-  const options = Object.fromEntries([...family.options].map((o) => [o.value, o]));
-  assert.equal(options.torchvision.disabled, false);
-  assert.equal(options.timm, undefined, 'timm has no detection model here, so it is not listed');
-  assert.equal(options.ultralytics.disabled, false);
-  assert.match(options.ultralytics.textContent, /needs its AGPL-3.0 licence/);
+  const radio = (f) => document.getElementById(`tr-family-${f}`);
+  const pick = (f) => { radio(f).checked = true; radio(f).dispatchEvent(new window.Event('change')); };
+  assert.ok(radio('torchvision'), 'the families are in the dialog');
+  assert.equal(radio('timm'), null, 'timm has no detection model here, so it is not listed');
+  assert.equal(radio('ultralytics').disabled, false, 'the family that waits for its licence can be chosen to read it');
   assert.equal(document.querySelector('[data-act="licence-ultralytics"]'), null, 'torchvision is chosen: the licence is not offered');
-  family.value = 'ultralytics';
-  family.dispatchEvent(new window.Event('change'));
+  pick('ultralytics');
   assert.equal(document.querySelector('[data-act="licence-ultralytics"]').textContent, 'Accept AGPL-3.0…');
-  family.value = 'torchvision';
-  family.dispatchEvent(new window.Event('change'));
-  /* #632: the models without an architecture of their own are one architecture each */
-  assert.deepEqual([...document.getElementById('tr-arch').options].map((o) => o.value), ['frcnn', 'retina']);
+  pick('torchvision');
+  /* #632: the models without an architecture of their own are one architecture each, one card each (#4098) */
+  assert.deepEqual([...document.querySelectorAll('input[name="tr-arch"]')].map((o) => o.value), ['frcnn', 'retina']);
   document.querySelector('dialog[open]').close();
   panel.node.remove();
 });
@@ -142,8 +138,8 @@ test('a very large model on the CPU is warned about, by device and by model (#66
     const warning = document.getElementById('tr-cpu-warning');
     assert.equal(warning.hidden, false, 'automatic on a computer without a GPU is the CPU');
     assert.match(warning.textContent, /RegNetY 128GF has 644.8 M parameters/);
-    const arch = document.getElementById('tr-arch');
-    arch.value = 'ResNet';
+    const arch = document.querySelector('input[name="tr-arch"][value="ResNet"]');
+    arch.checked = true;
     arch.dispatchEvent(new window.Event('change'));
     assert.equal(warning.hidden, true, 'a small model: nothing to say');
   } finally {
@@ -409,7 +405,7 @@ test('Repeat opens the new-run dialog filled with the configuration of the run (
     const dialog = document.querySelector('dialog[open]');
     assert.ok(dialog, 'the dialog opens instead of starting a run');
     assert.equal(dialog.querySelector('.tr-repeat-note').textContent, 'Same as run 3.');
-    assert.equal(document.getElementById('tr-arch').value, 'retina');
+    assert.equal(document.querySelector('input[name="tr-arch"]:checked').value, 'retina');
     assert.equal(document.getElementById('tr-start-finetune').checked, true);
     assert.equal(document.getElementById('tr-p-epochs').value, '7');
     assert.equal(document.getElementById('tr-p-lr').value, '0.05');
@@ -717,8 +713,8 @@ test('#986: an instance project opens with the instance models and a Tipo; the s
         panel.startWith(1);
         await settle();
       });
-      const families = () => [...document.getElementById('tr-family').options].map((o) => o.value);
-      const archs = () => [...document.getElementById('tr-arch').options].map((o) => o.value);
+      const families = () => [...document.querySelectorAll('input[name="tr-family"]')].map((o) => o.value);
+      const archs = () => [...document.querySelectorAll('input[name="tr-arch"]')].map((o) => o.value);
       const metrics = () => [...document.getElementById('tr-metric').options].map((o) => o.value);
       if (mode === 'instance') {
         assert.equal(document.getElementById('tr-kind-instance').checked, true);
