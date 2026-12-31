@@ -11,6 +11,7 @@ import { initConnection } from './shell/connection.js';
 import { watchBrokenImages } from './shell/broken_images.js';
 import { watchImageLoads } from './shell/image_loading.js';
 import { initQueue } from './shell/queue_indicator.js';
+import { initKeymap } from './shell/keymap.js';
 import { taskName } from './cv/common/names.js';
 import { OVERVIEW, STEPS } from './cv/project/stepper.js';
 import { isReviewMode } from './cv/annotator/review_queue.js';
@@ -63,6 +64,7 @@ export async function startShell(textsReady, pageInit) {
   const projectId = root ? root.dataset.projectId : '';
   setCrumbs(crumbsFor(page, { projectId, steps: [OVERVIEW, ...STEPS] }));
   initSearch({ projectId, steps: STEPS, taskLabel: taskName });
+  initKeymap();   // the keys changed in App settings > Shortcuts (#4055)
   const init = await pageInit;
   if (init) init();
 }

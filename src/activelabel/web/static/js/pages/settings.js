@@ -16,6 +16,7 @@ import { THEMES, THEME_EVENT, setTheme, themeChoice } from '../shell/theme.js';
 import { toastError } from '../shell/toast.js';
 import { statusBadge } from '../shell/widgets.js';
 import { integrationsSection } from './settings_integrations.js';
+import { keymapBlock } from './settings_keymap.js';
 import { SHOWN_EVENT, settingsSections } from './settings_sections.js';
 import { drawTrash, trashSection } from './settings_trash.js';
 import { autoResumeCard } from './auto_resume.js';
@@ -85,7 +86,7 @@ function generalSection() {
 }
 
 /**
- * The Shortcuts section: the switch of the one-key shortcuts.
+ * The Shortcuts section: the switch of the one-key shortcuts and Change keys (#4055).
  * @returns {HTMLElement} The section.
  */
 function shortcutsSection() {
@@ -93,7 +94,8 @@ function shortcutsSection() {
     el('div', { class: 'feature-cards' },
       el('section', { class: 'card feature-card settings-wide', 'aria-labelledby': 'set-shortcuts' },
         el('div', { class: 'feature-head' }, el('h2', { id: 'set-shortcuts' }, t('settings.shortcuts_title'))),
-        oneKeySwitch({ id: 'set-one-key', isOn: () => oneKeyEnabled(), setOn: (on) => storeOneKey(on) }))));
+        oneKeySwitch({ id: 'set-one-key', isOn: () => oneKeyEnabled(), setOn: (on) => storeOneKey(on) }),
+        keymapBlock())));
 }
 
 /**

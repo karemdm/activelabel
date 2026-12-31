@@ -168,3 +168,17 @@ p.settings-label { margin: 0; }
   .settings-tab[aria-current="page"] { background: none; box-shadow: inset 0 -2px 0 var(--accent); }
 }
 @media (forced-colors: active) { .settings-tab[aria-current="page"], .set-choice[aria-pressed="true"] { outline: 2px solid Highlight; } }
+/* Change keys (#4055), as in Continuous Learning: one row per command, its keys, Change and Reset; the reason a key
+   is refused goes under its row */
+.keymap-block { margin-top: var(--space-5); }
+.keymap-block h3 { margin: 0 0 var(--space-1); font-size: var(--text-md); }
+.keymap-block > .muted { margin: 0 0 var(--space-2); }
+.keymap-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: var(--space-1) var(--space-3); padding: var(--space-1) 0; }
+.keymap-row .keymap-notice { grid-column: 1 / -1; margin: 0; }
+kbd.keymap-keys { justify-self: end; white-space: nowrap; font-family: var(--font-mono); font-size: var(--text-xs); padding: 1px var(--space-1); border: 1px solid var(--border-default); border-radius: var(--radius-xs); background: var(--bg-surface-2); }
+.keymap-row .link-btn:disabled { color: var(--text-disabled); text-decoration: none; cursor: not-allowed; background: none; }
+.keymap-status:empty { display: none; }
+@media (max-width: 767px) {
+  .keymap-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .keymap-row .btn, .keymap-row .link-btn { min-height: 44px; }
+}
