@@ -1,5 +1,5 @@
 // @ts-check
-/* The Training step, the new-run dialog: the preview of the augmentation (#966). A strip of random variants of a
+/* The Training step, the new run: the preview of the augmentation (#966). A strip of random variants of a
  * training image of the chosen dataset version, drawn by the training environment with the workers' own code, the
  * boxes, masks and keypoints moved with the image. Redrawing changes the seed of the preview only: no run, seed or
  * queue changes. Without the training environment the button says so instead of installing it. */

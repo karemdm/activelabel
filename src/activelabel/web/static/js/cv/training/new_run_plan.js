@@ -1,12 +1,12 @@
 // @ts-check
-/* The Training step, the new-run dialog: the request the form makes, the server's plan of it, the review before the run
- * starts and the notes that depend on the values (the learning rate, the size suggestions, the line of changed settings). */
+/* The Training step, the new run: the request the form makes, the server's plan of it, the review of what it will queue
+ * and the notes that depend on the values (the learning rate, the size suggestions, the line of changed settings). */
 import { doubleCompensationText, estimateRange, estimateText } from './grid_plan.js';
 import { staleCount } from '../datasets/split_math.js';
 import { modelName } from '../models/model_picker.js';
 import { foldCount, paramName } from './run_format.js';
 import { api, errorMessage } from '../../shell/api.js';
-import { fill, icon } from '../../shell/dom.js';
+import { el, fill, icon } from '../../shell/dom.js';
 import { listSeparator, num, t, tn } from '../../shell/i18n.js';
 import { PLAN_DELAY_MS, singleClassRisk } from './new_run_rules.js';
 import { reviewModelName, reviewNodes, setupFacts } from './review_step.js';
@@ -18,31 +18,19 @@ import { sizeHintNodes, sizeHints } from './new_run_size.js';
 /** @typedef {import('./new_run_state.js').NewRunState} NewRunState */
 
 /**
- * Shows the review of the run (#957): the server's plan of the same body, in place of the form.
+ * Draws what each training will queue with (#957) from the server's plan, folded under the steps (#4098): opened by
+ * itself when there is something to check, and drawn again when the language changes.
  *
- * @param {NewRunState} state The dialog's state.
- * @returns {Promise<void>} Resolves when the review is shown (or its failure is written in the form).
+ * @param {NewRunState} state The new run's state.
  */
-export async function showReview(state) {
-  try {
-    const plan = await api('POST', `/projects/${state.env.projectId}/training/plan`, { json: requestBody(state) });
-    if (plan.error || !plan.review) throw new Error(plan.error ? errorMessage({ detail: plan.error }) : t('tr.review_failed'));
-    state.review = plan.review;
-    state.reviewDownloadMb = plan.download_mb;
-    state.reviewPlan = plan;
-    fill(state.reviewBox, ...reviewNodes(plan.review, reviewModelName(state.cat.models), reviewFacts(state), reviewNotes(state)));
-    state.reviewing = true;
-    state.formMain.hidden = true;
-    state.reviewBox.hidden = false;
-    state.back.hidden = false;
-    state.create.textContent = t('tr.start_run');
-    state.reviewBox.querySelector('h3').setAttribute('tabindex', '-1');
-    state.reviewBox.querySelector('h3').focus();
-  } catch (err) {
-    state.formError.textContent = err.message || String(err);
-    state.formError.hidden = false;
-  }
-  state.create.disabled = false;
+export function drawReview(state) {
+  const review = state.review;
+  state.reviewBox.hidden = !review;
+  if (!review) return;
+  const notes = reviewNotes(state);
+  const open = state.reviewBox.open || notes.length > 0 || (review.warnings || []).length > 0;
+  fill(state.reviewBox, el('summary', { id: 'tr-review-title' }, t('tr.review_title')), el('div', { class: 'tr-review-body' }, ...reviewNodes(review, reviewModelName(state.cat.models), reviewFacts(state), notes).slice(1)));
+  state.reviewBox.open = open;
 }
 
 /**
@@ -62,7 +50,7 @@ export function reviewFacts(state) {
     [t('tr.start'), start],
     [t('tr.select_metric'), chosen(state.metricSel)],
     [t('tr.device_label'), chosen(state.deviceSel)],
-  ].filter(([, value]) => value).concat(setupFacts(state.st.env, state.reviewDownloadMb, estimateRange(state.reviewPlan || null))));
+  ].filter(([, value]) => value).concat(setupFacts(state.st.env, state.reviewPlan ? state.reviewPlan.download_mb : null, estimateRange(state.reviewPlan || null))));
 }
 
 /**
@@ -78,22 +66,6 @@ export function reviewNotes(state) {
 }
 
 /**
- * Goes back from the review to the form, as it was filled.
- *
- * @param {NewRunState} state The dialog's state.
- */
-export function leaveReview(state) {
-  state.reviewing = false;
-  state.reviewBox.hidden = true;
-  state.formMain.hidden = false;
-  state.back.hidden = true;
-  state.formError.hidden = true;
-  state.create.textContent = t('tr.review_next');
-  state.onChange();
-  state.datasetSel.focus();
-}
-
-/**
  * Forgets the plan asked for and hides what it showed.
  *
  * @param {NewRunState} state The dialog's state.
@@ -104,6 +76,9 @@ export function dropPlan(state) {
   state.estimate.hidden = true;
   state.planError.hidden = true;
   state.planNote.hidden = true;
+  state.review = null;
+  state.reviewPlan = null;
+  drawReview(state);
   drawDrawn(state.drawnBox, null, drawnValue.bind(null, state));
 }
 
@@ -121,7 +96,8 @@ function drawnValue(state, name, v) {
 }
 
 /**
- * Asks the server for the dry run of the selection a moment after the last change: time and download of the grid, and the problem a model would raise at "Start" (#730).
+ * Asks the server for the dry run of the selection a moment after the last change: the time and the download, the
+ * problem a model would raise at "Start" (#730) and the review of what each training queues with (#957).
  *
  * @param {NewRunState} state The dialog's state.
  */
@@ -143,6 +119,9 @@ export function askPlan(state) {
     state.planNote.textContent = doubleCompensationText(plan);
     state.planNote.hidden = !state.planNote.textContent;
     drawDrawn(state.drawnBox, plan.drawn, drawnValue.bind(null, state));   // the plan of a random search lists what it draws
+    state.review = plan.error ? null : plan.review || null;
+    state.reviewPlan = plan.error ? null : plan;
+    drawReview(state);
   }, PLAN_DELAY_MS);
 }
 

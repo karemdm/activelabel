@@ -1,5 +1,5 @@
 // @ts-check
-/* The Training step, the new-run dialog: the texts and the rules of its form that need no page (how a list of numbers
+/* The Training step, the new run: the texts and the rules of its form that need no page (how a list of numbers
  * is written, what a way of starting does, which schedule cannot fit the epochs). */
 import { decimalSign, listSeparator, t } from '../../shell/i18n.js';
 

@@ -97,8 +97,12 @@ const STATUS_CHOICES = [['', 'rt.status_any'], ['active', 'rt.status_active'], [
  * @property {(r: object) => boolean} [comparableRun] Whether a run can be compared.
  * @property {{start: (ms?: number) => Promise<unknown>, running: boolean}} [poller] Reads the runs while one is active.
  * @property {(isQuiet?: boolean) => Promise<unknown>} [load] Reads the runs (and keeps reading while one is active).
- * @property {object} [newRunEnv] What the new-run dialog needs.
- * @property {(trigger: HTMLElement, version?: number|null, preset?: object|null) => Promise<void>} [openNew] Opens the new-run dialog.
+ * @property {object} [newRunEnv] What the new run needs.
+ * @property {import('./new_run_state.js').NewRunState|null} [newRun] The new run shown in place of the list (#4098), null when none is.
+ * @property {boolean} [newOpening] Whether a new run is being read.
+ * @property {boolean} [newLinked] Whether the address of the new run was there when it opened.
+ * @property {HTMLElement|null} [newTrigger] The button that opened the new run.
+ * @property {(trigger: HTMLElement, version?: number|null, preset?: object|null) => Promise<void>} [openNew] Opens the new run in place of the list (#4098).
  * @property {(number: number, section?: string) => unknown} [openDetail] Opens a run's details.
  * @property {HTMLButtonElement} [newBtn] The "New run" button.
  */

@@ -1,12 +1,11 @@
 // @ts-check
-/* The Training step, the new-run dialog: the nodes of the form (dataset, model, way to start, mode, settings) and the
+/* The Training step, the new run (a view of the page with its own address, #4098): the nodes of the form (dataset, model, way to start, mode, settings) and the
  * notes that say what changed since a repeated run. */
 import { realSplitText, staleCount } from '../datasets/split_math.js';
 import { modelCompare } from '../models/model_compare.js';
 import { deviceName, startName } from '../common/names.js';
 import { changedPackages, foldCount } from './run_format.js';
 import { api } from '../../shell/api.js';
-import { dialogCancelButton } from '../../shell/dialogs.js';
 import { add, el, fill, icon } from '../../shell/dom.js';
 import { fmtDateTime, num, t, tn, tr } from '../../shell/i18n.js';
 import { drawPreview } from './new_run_aug_preview.js';
@@ -14,7 +13,7 @@ import { augEntries, drawParams } from './new_run_params.js';
 import { searchFields } from './new_run_search.js';
 import { replicaFields } from './new_run_replicas.js';
 import { chooseKind, drawCpuWarning, drawFamilies, drawModel, drawModelNote, drawStart, setMode } from './new_run_model.js';
-import { leaveReview, loadSizes } from './new_run_plan.js';
+import { loadSizes } from './new_run_plan.js';
 import { modelPicker } from './new_run_picker.js';
 import { sideColumn } from './new_run_side.js';
 
@@ -26,10 +25,11 @@ import { sideColumn } from './new_run_side.js';
  * @param {NewRunState} state The dialog's state.
  */
 function buildDataFields(state) {
-  state.create = el('button', { type: 'submit', class: 'btn primary' }, t('tr.review_next'));
-  /* the last step (#957): the form hides and the review of what the run will queue shows; Back keeps every field */
-  state.reviewBox = el('section', { class: 'tr-review', 'data-testid': 'tr-review', hidden: true });
-  state.back = el('button', { type: 'button', class: 'btn', hidden: true, onclick: () => leaveReview(state) }, t('tr.review_back'));
+  /* one click starts the run (#4098, as the CL's Train): the button says what it does, "Train on 120 examples" */
+  state.create = el('button', { type: 'submit', class: 'btn primary tr-start', id: 'tr-start' }, t('tr.new'));
+  /* what each training will queue with (#957), from the server's plan of the form as it is: folded under the steps,
+     opened by itself when the plan has something to check; no longer a step before the run starts (#4098) */
+  state.reviewBox = el('details', { class: 'tr-review', 'data-testid': 'tr-review', hidden: true });
   state.formError = el('p', { class: 'tr-form-error', role: 'alert', hidden: true });
   state.blockedWhy = el('p', { class: 'tr-form-error tr-blocked', role: 'status', hidden: true }); // why "Start" is off, next to it (#635)
   // data
@@ -152,21 +152,17 @@ function buildSettingsFields(state) {
 }
 
 /**
- * Lays the form out in the dialog.
+ * Lays the form out in the view: the steps, and beside them the column "This run" with the button that starts it.
  *
- * @param {NewRunState} state The dialog's state.
+ * @param {NewRunState} state The new run's state.
  */
-function buildDialog(state) {
+function buildView(state) {
   state.repeatNote = el('p', { class: 'hint tr-repeat-note', role: 'status', hidden: !state.preset });
   drawRepeatNote(state);
   state.formMain = el('div', { class: 'tr-form-main' });
-  state.side = sideColumn();
+  state.side = sideColumn(el('div', { class: 'tr-side-actions' }, state.countFoot, state.create, state.blockedWhy, state.formError));
   const steps = el('div', { class: 'tr-new-steps' });
-  state.form = el('form', { class: 'dialog-body form tr-form', method: 'dialog', novalidate: true },
-    el('h2', null, t('tr.new_title')),
-    state.formMain,
-    state.reviewBox,
-    el('div', { class: 'form-actions' }, state.countFoot, state.formError, state.blockedWhy, state.back, dialogCancelButton(), state.create));
+  state.form = el('form', { class: 'form tr-form', novalidate: true }, state.formMain);
   add(state.formMain, steps, state.side);
   add(steps,
     state.repeatNote,
@@ -188,9 +184,13 @@ function buildDialog(state) {
           el('div', { class: 'tr-col' },
             el('fieldset', { class: 'field' }, el('legend', null, t('tr.mode')), state.modeBox, state.modeHelp, state.searchBox, state.replicaBox, state.summary, state.estimate, state.drawnBox, state.planError, state.planNote),
             state.compareBox)),
-        el('div', { class: 'tr-adv-wrap' }, state.advBox))));
+        el('div', { class: 'tr-adv-wrap' }, state.advBox)),
+      state.reviewBox));
   add(state.advBox, state.paramsBox, state.moreBox);
-  state.dlg = el('dialog', { class: 'dialog wide tr-dialog new-run-dialog', 'aria-label': t('tr.new_title') }, state.form);
+  const cancel = el('button', { type: 'button', class: 'btn', 'data-leave': 'cancel', onclick: () => state.env.close(false) }, t('common.cancel'));
+  state.view = el('section', { class: 'tr-new-view', 'aria-labelledby': 'tr-new-title', 'data-testid': 'tr-new-view' },
+    el('div', { class: 'ds-head tr-new-head' }, el('h2', { id: 'tr-new-title', tabindex: '-1' }, t('tr.new_title')), cancel),
+    state.form);
 }
 
 /**
@@ -246,7 +246,7 @@ export function drawStale(state) {
 }
 
 /**
- * Builds every node of the form and the dialog around them.
+ * Builds every node of the form and the view around them.
  *
  * @param {NewRunState} state The dialog's state.
  */
@@ -254,5 +254,5 @@ export function buildForm(state) {
   buildDataFields(state);
   buildModelFields(state);
   buildSettingsFields(state);
-  buildDialog(state);
+  buildView(state);
 }

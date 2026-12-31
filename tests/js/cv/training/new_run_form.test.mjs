@@ -36,7 +36,7 @@ async function withApi(fn, answers = ANSWERS) {
   try { return await fn(); } finally { globalThis.fetch = real; }
 }
 
-/** A state with its form built, as `openNewRun` leaves it before the dialog opens. */
+/** A state with its form built, as `openNewRun` leaves it before the view is shown. */
 async function builtState(preset = null) {
   const { createState } = await import(JS + 'cv/training/new_run_state.js');
   const { buildForm } = await import(JS + 'cv/training/new_run_form.js');
@@ -47,13 +47,14 @@ async function builtState(preset = null) {
 
 const { drawFolds, drawStale } = await import(JS + 'cv/training/new_run_form.js');
 
-test('buildForm: the dialog holds the dataset, family, mode, metric and device fields', async () => {
+test('buildForm: the view holds the dataset, family, mode, metric and device fields, and the button that starts the run (#4098)', async () => {
   const state = await builtState();
-  const dlg = state.dlg;
+  const dlg = state.view;
   for (const id of ['tr-dataset', 'tr-family-torchvision', 'tr-metric', 'tr-device']) assert.ok(dlg.querySelector(`#${id}`), id);
   assert.equal(dlg.querySelectorAll('input[name="tr-mode"]').length, 4);
   assert.equal(dlg.querySelector('#tr-dataset').value, '2');
-  assert.equal(state.create.textContent, 'Review');
+  assert.equal(dlg.querySelector('.tr-side #tr-start'), state.create, 'the button closes the column "This run"');
+  assert.equal(dlg.querySelector('dialog'), null, 'no dialog: a view of the page');
 });
 
 test('drawFolds: a version without folds hides the field of the fold; one with folds lists them', async () => {
@@ -83,7 +84,7 @@ test('drawStale: a version whose images changed gets a warning that does not dis
   assert.notEqual(state.create.disabled, true);
 });
 
-test('the dialog asks for the family first, then the architecture, then the size; only families with a model for the type are listed (#537, #601, #632)', async () => {
+test('the new run asks for the family first, then the architecture, then the size; only families with a model for the type are listed (#537, #601, #632)', async () => {
   const saved = catalog.models;
   catalog.models = [model('frcnn', 'torchvision'), model('vit', 'timm')];   // no model of Ultralytics for this type
   try {
@@ -93,6 +94,6 @@ test('the dialog asks for the family first, then the architecture, then the size
     assert.ok(before(family, state.picker.archField), 'the family comes before the architecture');
     assert.ok(before(state.picker.archField, state.picker.variantField), 'the architecture comes before the size');
     assert.deepEqual([...state.familyBox.querySelectorAll('input')].map((o) => o.value), ['torchvision', 'timm']);
-    assert.deepEqual([...state.dlg.querySelectorAll('.tr-step-heading')].map((h) => h.textContent), ['1Family', '2Size', '3Training options'], 'the model in three numbered steps (#4098)');
+    assert.deepEqual([...state.view.querySelectorAll('.tr-step-heading')].map((h) => h.textContent), ['1Family', '2Size', '3Training options'], 'the model in three numbered steps (#4098)');
   } finally { catalog.models = saved; }
 });

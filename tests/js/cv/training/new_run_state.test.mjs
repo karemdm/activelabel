@@ -64,3 +64,16 @@ test('createState: without dataset versions there is nothing to train: no state'
     { ...ANSWERS, '/api/projects/5/datasets': { versions: [] } });
   assert.equal(state, null);
 });
+
+test('#4098: the address of the new run names its model: family, network and size, with the defaults for what is missing', async () => {
+  const { modelOfChoice } = await import(JS + 'cv/training/new_run_state.js');
+  const sized = (arch, variant) => ({ ...model(`${arch}${variant}`, 'timm'), arch, variant });
+  const models = [sized('ResNet', '18'), sized('ResNet', '50'), sized('ConvNeXt', 't'), model('yolo', 'ultralytics')];
+  const open = () => false;
+  assert.equal(modelOfChoice(models, { family: 'timm', network: 'ResNet', size: '50' }, {}, open).id, 'ResNet50');
+  assert.equal(modelOfChoice(models, { family: 'timm', network: 'ConvNeXt' }, {}, open).id, 'ConvNeXtt');
+  assert.equal(modelOfChoice(models, { family: 'timm', network: 'Gone', size: '50' }, { timm: 'ResNet' }, open).id, 'ResNet50', 'an unknown network: the family default');
+  assert.equal(modelOfChoice(models, { family: 'nope' }, {}, open), null);
+  assert.equal(modelOfChoice(models, {}, {}, open), null);
+  assert.equal(modelOfChoice(models, { family: 'ultralytics' }, {}, (f) => f === 'ultralytics'), null, 'a family waiting for its license is not opened by the address');
+});

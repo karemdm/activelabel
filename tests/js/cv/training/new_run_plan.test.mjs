@@ -36,7 +36,7 @@ async function withApi(fn, answers = ANSWERS) {
   try { return await fn(); } finally { globalThis.fetch = real; }
 }
 
-/** A state with its form built, as `openNewRun` leaves it before the dialog opens. */
+/** A state with its form built, as `openNewRun` leaves it before the view is shown. */
 async function builtState(preset = null) {
   const { createState } = await import(JS + 'cv/training/new_run_state.js');
   const { buildForm } = await import(JS + 'cv/training/new_run_form.js');

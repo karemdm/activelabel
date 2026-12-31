@@ -1,5 +1,5 @@
 // @ts-check
-/* The Training step, the size suggestions of the new-run dialog (#977): from the median sizes of the version's
+/* The Training step, the size suggestions of the new run (#977): from the median sizes of the version's
  * images and objects (GET /datasets/{n}/sizes, read without opening an image), a smaller input size when the
  * photos are much smaller than the model's, and tiles when a resize to the input size leaves most objects at
  * a few pixels. A suggestion is never applied by itself: "Apply" fills the field, and it shows only while the

@@ -1,5 +1,5 @@
 // @ts-check
-/* The Training step, the new-run dialog: the random search (#968). How many trainings are drawn and the seed of the
+/* The Training step, the new run: the random search (#968). How many trainings are drawn and the seed of the
  * draw, the search sent to the server, and the combinations the server's plan drew, shown before the run is queued.
  * Each function receives the state of the dialog (`state`); `state.onChange()` tells the dialog that something changed. */
 import { paramName } from './run_format.js';

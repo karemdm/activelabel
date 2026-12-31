@@ -105,3 +105,55 @@ export function keepCompareAddress(numbers) {
   const next = compareAddress(numbers);
   if (next !== hash) window.history.replaceState(null, '', next);
 }
+
+/* The new run is a view of the page with its own address (#4098): `#training/new?family=&network=&size=` keeps the
+ * choice of the picker, so F5 and Back bring it back. Opening it adds a history entry; picking a card replaces the
+ * address (a click is not a step of the history). Ported from the CL's train-choice.js (placeChoice) and the
+ * readQuery/writeChoice helpers of its shell. */
+const NEW = '#training/new';
+
+/**
+ * Whether an address is the new run's.
+ * @param {string} hash The address (`location.hash`).
+ * @returns {boolean} True for `#training/new` with or without its query.
+ */
+export const isNewAddress = (hash) => hash === NEW || hash.startsWith(`${NEW}?`);
+
+/**
+ * The choice an address of the new run names; a broken escape is ignored, the address still opens.
+ * @param {string} hash The address (`location.hash`).
+ * @returns {{family?: string, network?: string, size?: string}} The keys found (none when the address is not the new run's).
+ */
+export function newChoiceOf(hash) {
+  const at = hash.indexOf('?');
+  /** @type {Record<string, string>} */
+  const found = {};
+  if (!isNewAddress(hash) || at === -1) return found;
+  for (const part of hash.slice(at + 1).split('&')) {
+    const [key, ...rest] = part.split('=');
+    if (!['family', 'network', 'size'].includes(key)) continue;
+    try { found[key] = decodeURIComponent(rest.join('=')); } catch (e) { /* a broken escape is ignored */ }
+  }
+  return found;
+}
+
+/**
+ * The address of the new run with a choice.
+ * @param {{family?: string|null, network?: string|null, size?: string|null}} [choice] The family, the network and the size chosen.
+ * @returns {string} `#training/new`, with the keys that have a value.
+ */
+export function newAddress(choice = {}) {
+  const pairs = [['family', choice.family], ['network', choice.network], ['size', choice.size]].filter(([, value]) => value);
+  return pairs.length ? `${NEW}?${pairs.map(([key, value]) => `${key}=${encodeURIComponent(String(value))}`).join('&')}` : NEW;
+}
+
+/**
+ * Keeps the choice of the picker in the address without a new history entry, only while the address is the new run's.
+ * @param {{family?: string|null, network?: string|null, size?: string|null}} choice The choice.
+ * @returns {void}
+ */
+export function placeNewChoice(choice) {
+  if (!isNewAddress(window.location.hash)) return;
+  const next = newAddress(choice);
+  if (next !== window.location.hash) window.history.replaceState(window.history.state, '', next);
+}
