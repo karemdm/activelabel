@@ -17,25 +17,19 @@
 #sim-fo-failed { flex-wrap: wrap; align-items: center; }   /* the map that did not reach FiftyOne: its button beside the text, below it on a short row (#3453) */
 #sim-fo-failed > .sim-fo-text { flex: 1 1 20rem; min-width: 0; }
 #sim-fo-failed > .btn { flex: none; white-space: nowrap; }
-/* the stage of the map (#1289): the square map | the clusters | the summary, over the whole width */
-.sim-stage { --map-room: calc(100vh - 9rem); display: grid; grid-template-columns: minmax(300px, min(var(--map-room), 56%)) minmax(340px, 1fr) minmax(260px, 0.7fr); gap: var(--space-4); align-items: start; margin: var(--space-3) 0; }
+/* the stage of the map (#1289, #3986), as in Continuous Learning (css/curation.css, `.cur-maprow`): from 1440 px the
+   square map takes the height of the window and a side column of at least 22 rem holds the lists over the summary;
+   from 1280 to 1439 px map and column share 3:2; below 1280 px they stack (the rules near the end of the file) */
+.sim-stage { --map-room: calc(100vh - 9rem); display: grid; grid-template-columns: minmax(0, min(var(--map-room), calc(100% - 22rem - var(--space-4)))) minmax(22rem, 1fr); grid-template-rows: auto 1fr; gap: var(--space-4); align-items: start; margin: var(--space-3) 0; }
 .sim-stage > * { min-width: 0; }
-.sim-stage .sim-mapcol { max-width: var(--map-room); width: 100%; }
+.sim-stage .sim-mapcol { grid-column: 1; grid-row: 1 / span 2; max-width: var(--map-room); width: 100%; }
 .sim-stage .sim-mapbox { max-height: var(--map-room); width: 100%; }
-/* three columns: the lists column is as tall as the map (contain: size keeps its content out of the row height), the clusters take what
-   the drawn groups leave and scroll inside, so nothing ends short of or below the map (#2970); the two-column layout below 1440 px undoes it */
-.sim-stage > .sim-fold { align-self: stretch; contain: size; display: flex; flex-direction: column; }
-.sim-fold::details-content { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }   /* a <details> keeps its children in this box */
-.sim-fold > .sim-lists { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: var(--space-3); }
-.sim-lists > .sim-clusters { flex: 0 1 auto; min-height: 10rem; display: flex; flex-direction: column; }   /* as tall as its rows; a long list shrinks and scrolls inside (#3285) */
-.sim-clusters > .sim-panel-body { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; gap: var(--space-2); }
-.sim-clusters .sim-rows { flex: 0 1 auto; min-height: 0; max-height: none; align-content: start; }   /* a few clusters stay together at the top, not spread over a tall column (#3209) */
-.sim-lists > .sim-drawn { flex: 0 1 auto; min-height: 6rem; overflow: auto; }
+.sim-stage > .sim-fold { grid-column: 2; grid-row: 1; }
+.sim-stage > .sim-panel:last-child { grid-column: 2; grid-row: 2; }
+.sim-lists > .sim-clusters { display: flex; flex-direction: column; }
+.sim-clusters .sim-rows { align-content: start; }   /* a few clusters stay together at the top (#3209); a long list scrolls inside (#3285) */
 .sim-drawn .sim-empty { min-height: 0; }
 .sim-rows-note { margin: var(--space-2) var(--space-3) 0; font-size: var(--text-sm); }
-@media (min-width: 1680px) {   /* a wide screen: the summary gets a wider column */
-  .sim-stage { grid-template-columns: minmax(300px, min(var(--map-room), 56%)) minmax(340px, 1fr) minmax(300px, 0.9fr); }
-}
 .sim-map { border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-media); aspect-ratio: 1; }
 .sim-map canvas { display: block; width: 100%; height: 100%; }
 .sim-mapbox { position: relative; }
@@ -65,7 +59,7 @@
 .sim-order { margin-left: auto; }
 .sim-order-select { min-height: var(--control-h); font-size: var(--text-xs); max-width: 11rem; }
 /* one row of the clusters is six fixed columns shared by every row (subgrid): swatch, thumbnail, name, class and share, coverage, count (#3698) */
-.sim-clusters .sim-rows { container-type: inline-size; grid-template-columns: auto auto auto minmax(0, 1fr) auto auto; column-gap: var(--space-2); }
+.sim-clusters .sim-rows { container-type: inline-size; grid-template-columns: auto auto auto minmax(3.5rem, 1fr) auto auto; column-gap: var(--space-2); }   /* the class keeps room: a name never touches its share (#3986) */
 .sim-clusters .sim-row, .sim-clusters .sim-row-main { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; column-gap: var(--space-2); }
 .sim-clusters .sim-row-name { min-width: 9ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
 .sim-clusters .sim-row-count { justify-self: end; min-width: 2ch; text-align: right; }
@@ -76,6 +70,10 @@
 .sim-rows-head-top { grid-column: 4; justify-self: end; }
 .sim-rows-head-cov { grid-column: 5; justify-self: end; }
 .sim-rows-head-count { grid-column: 6; justify-self: end; }
+@container (max-width: 360px) {  /* the side column of 22 rem: the thumbnail gives way so the class keeps its name (#3986) */
+  .sim-clusters .sim-row-thumb { width: 0; height: 0; visibility: hidden; }   /* its column stays, at no width */
+  .sim-rows-head > span { white-space: normal; text-align: end; }
+}
 @container (max-width: 320px) {  /* a narrow column: the bar alone shows the coverage (its title and the hidden label say it) */
   .sim-clusters .sim-cov-pct { display: none; }
   .sim-clusters .sim-cov-bar { width: 36px; }
@@ -270,28 +268,17 @@
 .filter-chip .sim-swatch { width: 10px; height: 10px; }
 @media (max-width: 767px) { .sim-bar > * { flex: 1 1 100%; } .sim-bar .sim-scope { display: flex; } .sim-bar .sim-scope select { flex: 1; min-width: 0; max-width: none; } } /* the select of the map takes the whole width (#1363) */
 @media (max-width: 480px) { .cur-scope .sim-scope, .sim-tools .sim-scope, .sim-task, .sim-task .sim-scope { flex: 1 1 100%; } .cur-scope .sim-scope select, .sim-tools .sim-scope select, .sim-task .sim-scope select { flex: 1; min-width: 0; max-width: none; } }
-@media (max-width: 1679px) {   /* with the side menu open there is no room for three columns: the map and, beside it (or under it on a narrow screen), the clusters over the summary (#1902, #3698) */
+@media (min-width: 1280px) and (max-width: 1439px) { .sim-stage { grid-template-columns: minmax(0, 3fr) minmax(17rem, 2fr); } }
+@media (max-width: 1279px) {   /* stacked: the map, a square of at most 640 px, then the lists beside the summary (#3986; Continuous Learning stacks below 1100 px, with a narrower side menu) */
   .sim-stage { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .sim-stage > .sim-fold { align-self: start; contain: none; }
-  .sim-fold::details-content { flex: none; }
-  .sim-fold > .sim-lists { flex: none; }
-  .sim-lists > .sim-clusters { flex: none; }
-  .sim-clusters > .sim-panel-body { flex: none; }
-  .sim-clusters .sim-rows { flex: none; max-height: 22rem; }
-  .sim-lists > .sim-drawn { overflow: visible; }
-}
-@media (max-width: 960px) {   /* the map across the whole width, the clusters and the summary under it */
-  .sim-stage .sim-mapcol { grid-column: 1 / -1; max-width: none; }
+  .sim-stage .sim-mapcol { grid-column: 1 / -1; grid-row: 1; max-width: 40rem; }
   .sim-stage .sim-mapbox { max-height: none; }
-}
-@media (min-width: 961px) and (max-width: 1679px) {   /* a small laptop or a tablet: the map takes the height of the window and the lists and the summary fill the strip beside it (#3285, #3698) */
-  .sim-stage { grid-template-columns: minmax(0, min(var(--map-room), 62%)) minmax(0, 1fr); }
-  .sim-stage .sim-mapcol { grid-column: 1; grid-row: 1 / span 2; max-width: none; }
-  .sim-stage > .sim-fold { grid-column: 2; grid-row: 1; }
+  .sim-stage > .sim-fold { grid-column: 1; grid-row: 2; }
   .sim-stage > .sim-panel:last-child { grid-column: 2; grid-row: 2; }
 }
 @media (max-width: 767px) {
   .sim-stage { grid-template-columns: minmax(0, 1fr); }
+  .sim-stage > .sim-fold, .sim-stage > .sim-panel:last-child { grid-column: 1; grid-row: auto; }
   .sim-stage > .sim-panel:last-child { order: 1; } /* the map, the summary, then the lists folded */
   .sim-stage > .sim-fold { order: 2; }
   .sim-fold > summary { display: flex; align-items: center; min-height: 44px; padding: 0 var(--space-3); font-weight: var(--weight-semibold); cursor: pointer; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-surface); }

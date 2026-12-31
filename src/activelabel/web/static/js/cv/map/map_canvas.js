@@ -22,7 +22,7 @@ export function groupColour(group) {
 }
 
 const MAP_SIZE = 400;   // the map is laid out on a square of this side (CSS pixels); the canvas scales it
-const MAP_PAD = 8;
+const MAP_PAD = 24;   // the map opens fitted to its dots with a margin: no dot or number on the edge (#3986)
 const MAP_PAD_BOTTOM = 34;   // more room at the foot: the zoom buttons float there and must not cover a dot (#2251)
 
 /**
@@ -281,6 +281,8 @@ function drawOutlines(ctx, canvas, clusters, side, look) {
 
 /** The space between a small cluster and the plate of its number, in map units (#3197). */
 const PLATE_GAP = 6;
+/** The room kept between a plate and the edge of the canvas (CSS pixels at MAP_SIZE, #3986). */
+const PLATE_EDGE = 6;
 
 /**
  * Where the number of a cluster goes, kept inside the canvas: the middle of its dots when the cluster is much larger
@@ -306,12 +308,31 @@ export function numberSpot(dots, side, half, view = HOME, line = 0) {
     const gap = PLATE_GAP * side / MAP_SIZE;
     x = box.right + gap + 2 * half <= side ? box.right + gap + half : box.left - gap - half;
   }
-  return [Math.min(side - half, Math.max(half, x)), Math.min(side - half, Math.max(half, box.y))];
+  const edge = PLATE_EDGE * side / MAP_SIZE;
+  const high = (line || 2 * half) / 2;
+  return [Math.min(side - half - edge, Math.max(half + edge, x)), Math.min(side - high - edge, Math.max(high + edge, box.y))];
+}
+
+/**
+ * Moves the plate of a cluster number down a line at a time while it would cover a plate already drawn, so two
+ * clusters that sit close both show their number, as Continuous Learning does (map-render.js, `freePlate`, #3986).
+ * @param {{x: number, y: number, half: number}[]} placed The plates drawn so far; the new one is added.
+ * @param {number[]} spot The middle wanted, `[x, y]` in pixels.
+ * @param {number} half Half the width of the plate.
+ * @param {number} line The height of the plate.
+ * @returns {number[]} The middle to use.
+ */
+export function freePlate(placed, spot, half, line) {
+  const free = { x: spot[0], y: spot[1], half };
+  const covers = (p) => Math.abs(p.x - free.x) < p.half + half + 2 && Math.abs(p.y - free.y) < line + 2;
+  for (let tries = 0; tries <= placed.length && placed.some(covers); tries += 1) free.y += line + 2;
+  placed.push(free);
+  return [free.x, free.y];
 }
 
 /**
  * Draws the number of each cluster ("3" for Cluster 3) on a plate above the dots, the largest clusters first; a
- * number that would cover one already drawn is left out, so a map of many small clusters stays readable.
+ * number that would cover one already drawn moves down a line (`freePlate`).
  * @param {CanvasRenderingContext2D} ctx The context of the canvas.
  * @param {HTMLCanvasElement} canvas The canvas.
  * @param {[number, number[][]][]} clusters The group and the dots of each cluster.
@@ -333,9 +354,7 @@ function drawNumbers(ctx, canvas, clusters, side, view) {
     const label = String(group + 1);
     const measured = ctx.measureText(label);
     const half = ((measured && measured.width) || label.length * 7 * unit) / 2 + 4 * unit;
-    const [x, y] = numberSpot(dots, side, half, view, line);
-    if (placed.some((p) => Math.abs(p.x - x) < p.half + half && Math.abs(p.y - y) < line)) continue;
-    placed.push({ x, y, half });
+    const [x, y] = freePlate(placed, numberSpot(dots, side, half, view, line), half, line);
     ctx.fillStyle = surface;
     ctx.strokeStyle = resolvedColour(groupColour(group), canvas);
     ctx.beginPath();

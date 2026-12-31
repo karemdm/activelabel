@@ -32,8 +32,8 @@ test('#1290: the outlines of the groups are drawn in their colour; past 3 groups
 
 test('#1290: a pointer on the overlay is a point of the map (jsdom lays nothing out: the overlay counts as 400 px)', () => {
   const overlay = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  assert.deepEqual(pointerOn(overlay, { clientX: 8, clientY: 366 }), [0, 0]);
-  assert.deepEqual(pointerOn(overlay, { clientX: 392, clientY: 8 }), [1, 1]);
+  assert.deepEqual(pointerOn(overlay, { clientX: 24, clientY: 366 }), [0, 0]);
+  assert.deepEqual(pointerOn(overlay, { clientX: 376, clientY: 24 }), [1, 1]);
 });
 
 test('#1365: a name stays inside the map when its outline touches the edge', () => {
