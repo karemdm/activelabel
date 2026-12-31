@@ -161,7 +161,10 @@ test('#340: limits sit under their histogram, the buttons say what they select, 
     measured = 4;
     await panel.refresh();
     await wait();
-    assert.ok(buttons().includes('Pull') && !buttons().includes('Thresholds'));
+    assert.equal(buttons().length, 1, '#3979: one ⋯ menu, no Thresholds');
+    panel.node.querySelector('.cur-actions .cur-more').click();
+    assert.ok([...panel.node.querySelectorAll('.cur-actions [role="menuitem"]')].some((x) => x.textContent === 'Pull'), 'Pull is in it');
+    panel.node.querySelector('.cur-actions .cur-more').click();
     const limits = panel.node.querySelector('details#cur-limits');   // the thresholds are folded above the problems (#865, #2248)
     assert.equal(limits.closest('.cur-side'), null, 'not in the column beside the grid (#2248)');
     assert.equal(limits.hidden, false);
@@ -174,7 +177,6 @@ test('#340: limits sit under their histogram, the buttons say what they select, 
     assert.equal(limits.querySelector('.th-grid [name="dark"]'), null);
     assert.equal(panel.node.querySelector('.th-form button[type="submit"]').disabled, true);  // until a limit changes
     assert.equal(panel.node.querySelector('[data-testid="cur-clean"]'), null, 'a project with problems has no "all clear" line');
-    assert.notEqual(panel.node.querySelector('.cur-actions').firstElementChild, panel.node.querySelector('.cur-reset'), 'the red reset is not the first button');
     assert.equal(panel.node.querySelector('[data-act="all"]').textContent, 'Select all (4)');
     assert.equal(panel.node.querySelector('.sel-top'), null, '#3771: no row of its own above the chips');
     assert.equal(panel.node.querySelector('.toolbar').firstElementChild, panel.node.querySelector('.toolbar [data-act="all"]'), '#3771: the toggle leads the actions on the selection');
@@ -210,7 +212,7 @@ test('#340: limits sit under their histogram, the buttons say what they select, 
 });
 
 
-test('#336, #3974: once analysed, the top holds no primary: the suggestions are selected, then excluded in the bar; "reset" is last', async () => {
+test('#336, #3974, #3979: once analysed, the top holds no primary: the suggestions are selected, then excluded in the bar; "reset" is last of the ⋯ menu', async () => {
   setMessages({ 'cur.reanalyze': 'Analyze again', 'cur.reset': 'Reset analysis', 'cur.more': 'More', 'next.go': 'Go to {step}', 'step.annotations': 'Annotations' }, 'en');
   const shown = [];
   const ctx = { project: { id: 6, counts: { active: 3 } }, jobs: [], panels: {}, watchers: [] };
@@ -237,10 +239,12 @@ test('#336, #3974: once analysed, the top holds no primary: the suggestions are 
     assert.equal(panel.node.querySelector('[data-act="exclude-suggested"]'), null);
     assert.ok(panel.node.querySelector('.toolbar [data-act="suggested"]'), 'Select suggested, then Exclude, in the bar');
     assert.equal(panel.node.querySelector('.quiet-danger'), null, 'no red "reset" next to the safe actions');
-    const reset = panel.node.querySelector('.cur-actions .cur-reset');
-    assert.ok(reset && reset.tagName === 'BUTTON' && reset.classList.contains('danger-outline'));
-    assert.equal(reset.previousElementSibling.textContent, 'Analyze again');   // after the safe actions
-    assert.equal(panel.node.querySelector('.cur-actions [aria-label="More"]'), null, 'no "…" menu for one item');
+    panel.node.querySelector('.cur-actions .cur-more').click();   // #3979: the actions of the step are in one ⋯ menu
+    const reset = panel.node.querySelector('#cur-reset');
+    assert.ok(reset && reset.classList.contains('is-danger'));
+    assert.equal(reset.previousElementSibling.getAttribute('role'), 'separator', 'apart from the safe actions');
+    assert.equal(panel.node.querySelector('#cur-reanalyze').textContent, 'Analyze again', 'the first of them');
+    panel.node.querySelector('.cur-actions .cur-more').click();
     const next = panel.node.querySelector('[data-act="next-step"]');
     assert.ok(next && !next.classList.contains('primary'));
     next.click();
@@ -679,9 +683,10 @@ test('Exclude and Restore on a selection run once however often they are clicked
   }
 });
 
-test('#2298: the FiftyOne buttons follow the language switch, also the one left out of the page before the analysis', async () => {
+test('#3979: after the analysis the head has one ⋯ menu: analyze again, FiftyOne, and apart in red erase the analysis', async () => {
   setMessages({ 'cur.open_fo': 'Open in FiftyOne (view only)', 'cur.pull_fo': 'Bring exclusions from FiftyOne' }, 'en');
   let measured = 0;
+  let busy = '';
   const real = globalThis.fetch;
   globalThis.fetch = async (url) => {
     const path = url.split('?')[0];
@@ -689,21 +694,32 @@ test('#2298: the FiftyOne buttons follow the language switch, also the one left 
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
   const ctx = { project: { id: 9, counts: {} }, jobs: [], panels: {}, watchers: [] };
-  const panel = curationPanel({ ctx, projectId: 9, renderStepper() {}, refreshProject: async () => true, refreshCounts: async () => {}, jobStarted: async () => {}, kindActive: () => false });
+  const panel = curationPanel({ ctx, projectId: 9, renderStepper() {}, refreshProject: async () => true, refreshCounts: async () => {}, jobStarted: async () => {}, kindActive: (kind) => kind === busy });
   document.body.appendChild(panel.node);
-  const texts = () => [...panel.node.querySelectorAll('.cur-step-actions button, .cur-callout-actions button')].map((b) => b.textContent).filter((x) => x !== 'cur.analyze');
+  const head = () => [...panel.node.querySelectorAll('.cur-step-actions button')];
+  const items = () => [...panel.node.querySelectorAll('.cur-step-actions [role="menuitem"]')];
   try {
     await panel.mount();
     await settle();
     panel.mounted = true;
-    assert.deepEqual(texts(), [], '#3319: no FiftyOne before the analysis');
-    setMessages({ 'cur.open_fo': 'Abrir no FiftyOne (só olhar)', 'cur.pull_fo': 'Trazer exclusões do FiftyOne' }, 'pt-BR');
+    assert.deepEqual(head(), [], '#3319: nothing before the analysis, the notice offers it');
+    setMessages({ 'cur.open_fo': 'Abrir no FiftyOne (só olhar)', 'cur.pull_fo': 'Trazer ignoradas do FiftyOne', 'cur.reset': 'Zerar análise', 'cur.fo_opening': 'O FiftyOne já está abrindo.' }, 'pt-BR');
     document.dispatchEvent(new window.CustomEvent('al-language', { detail: { language: 'pt' } }));
     measured = 2;
     panel.refresh();
     await settle();
-    assert.ok(texts().includes('Trazer exclusões do FiftyOne'), texts().join(' | '));
-    assert.ok(texts().includes('Abrir no FiftyOne (só olhar)'), 'the button left out before the analysis comes in the new language');
+    assert.equal(head().length, 1, 'one button in the head');
+    assert.equal(head()[0].getAttribute('aria-haspopup'), 'menu');
+    head()[0].click();
+    assert.deepEqual(items().map((x) => x.querySelector('.menu-label').textContent), ['cur.reanalyze', 'Abrir no FiftyOne (só olhar)', 'Trazer ignoradas do FiftyOne', 'Zerar análise'], 'built when it opens: in the language now in use (#2298)');
+    assert.ok(items().at(-1).classList.contains('is-danger'), 'erasing the analysis is red');
+    assert.ok(panel.node.querySelector('.cur-step-actions .menu-sep'), 'and apart');
+    head()[0].click();
+    busy = 'fiftyone';
+    head()[0].click();
+    const open = items().find((x) => x.textContent.startsWith('Abrir no FiftyOne'));
+    assert.equal(open.getAttribute('aria-disabled'), 'true', 'not twice while it opens');
+    assert.match(open.textContent, /já está abrindo/);
   } finally {
     globalThis.fetch = real;
     panel.node.remove();
