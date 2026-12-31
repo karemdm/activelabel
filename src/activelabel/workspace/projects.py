@@ -75,6 +75,8 @@ class Project:
             before it existed: see :meth:`effective_segmentation_mode`), always ``None`` for another task.
         class_colors: the color a class was given in the settings (``{class: "cat-3" | "#rrggbb"}``); a class
             without one shows the palette color its name says ("red"), else the first slot left, in order.
+        batch_teaches: the labels accepted in a batch and not checked (``accepted_batch``) train the models
+            too (#4072); False keeps them out until a person checks them.
         created: ISO time (UTC).
         updated: ISO time (UTC).
     """
@@ -92,6 +94,7 @@ class Project:
     attributes: list[dict[str, Any]] = field(default_factory=list)
     segmentation_mode: str | None = None
     class_colors: dict[str, str] = field(default_factory=dict)
+    batch_teaches: bool = False
 
     def effective_segmentation_mode(self) -> str | None:
         """The mode of a segmentation project, with the default for one that has none stored.
@@ -603,9 +606,9 @@ class ProjectStore:
         Args:
             project_id: the project.
             **changes: any of ``name``, ``description``, ``task``, ``classes``, ``keypoint_names``,
-                ``keypoint_flip_pairs``, ``keypoint_skeleton``, ``attributes``, ``segmentation_mode`` and
-                ``class_colors``; the
-                three keypoint fields are checked together with the ones that stay.
+                ``keypoint_flip_pairs``, ``keypoint_skeleton``, ``attributes``, ``segmentation_mode``,
+                ``class_colors`` and ``batch_teaches``; the three keypoint fields are checked together with
+                the ones that stay.
 
         Returns:
             The project after the change.
@@ -623,6 +626,7 @@ class ProjectStore:
             "attributes",
             "segmentation_mode",
             "class_colors",
+            "batch_teaches",
             *KEYPOINT_FIELDS,
         }
         unknown = set(changes) - allowed
@@ -654,6 +658,8 @@ class ProjectStore:
                 )
             if "attributes" in changes:
                 project.attributes = check_attributes(changes["attributes"])
+            if "batch_teaches" in changes:
+                project.batch_teaches = bool(changes["batch_teaches"])
             if "task" in changes or "segmentation_mode" in changes:
                 # leaving segmentation drops the mode; arriving at it (or keeping it) fills the default
                 kept = project.segmentation_mode if project.task is Task.SEGMENTATION else None

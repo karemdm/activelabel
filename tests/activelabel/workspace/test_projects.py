@@ -228,6 +228,18 @@ def test_segmentation_mode_is_stored_for_segmentation_only(tmp_path):
     assert store.get(3).effective_segmentation_mode() is None
 
 
+def test_4072_the_batches_teach_only_once_the_project_says_so(tmp_path):
+    store = ProjectStore(tmp_path)
+    project = store.create("A", "", "detection", ["a"])
+    assert project.batch_teaches is False
+    assert store.update(project.id, batch_teaches=True).batch_teaches is True
+    assert store.get(project.id).batch_teaches is True and store.get(project.id).name == "A"
+    assert (
+        Project.from_dict({"id": 1, "name": "A", "description": "", "task": "detection"}).batch_teaches
+        is False
+    )
+
+
 def test_project_without_the_field_reads_the_default():
     data = {"id": 1, "name": "A", "description": "", "task": "segmentation"}
     project = Project.from_dict(data)

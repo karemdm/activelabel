@@ -43,6 +43,7 @@ from activelabel.labels.model import (
     save_annotations,
     saved_geometry_problem,
 )
+from activelabel.labels.provenance import settle_sources
 from activelabel.labels.tasks import Task
 from activelabel.workspace.projects import Project, ProjectStore
 
@@ -421,7 +422,8 @@ def save_image_labels(
 
     The check of the revision and the write happen under the annotations lock. No safety copy is made (one
     image changes; the copies are kept for bulk changes). The image is then marked as edited here in the
-    project's links (see :func:`activelabel.annotations.links.mark_edited`).
+    project's links (see :func:`activelabel.annotations.links.mark_edited`). The origin of each label is
+    settled against the stored ones (:func:`activelabel.labels.provenance.settle_sources`, #4072).
 
     Args:
         store: the project store.
@@ -460,6 +462,9 @@ def save_image_labels(
             expected_points(annotations.images, image_id, labels) if project.task is Task.KEYPOINTS else {}
         )
         _checked(project.task, annotations, image_id, labels, expected, points)
+        labels = settle_sources(
+            annotations.images.get(image_id, []), labels
+        )  # never unchecked from here (#4072)
         added = _new_classes(project, labels)
         if added and not add_classes:
             raise ConflictError(

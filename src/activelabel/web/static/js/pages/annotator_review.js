@@ -705,7 +705,8 @@ function changeTo(a, name) {
 
 /**
  * The sentence of the question of a batch: how many suggestions of what confidence, in how many images (the two questions
- * name them in the same order, #3174); accepting adds that nothing is sent to CVAT, only in a project linked to it (#3194).
+ * name them in the same order, #3174); accepting adds whether the batch teaches the model (#4072) and that nothing is sent
+ * to CVAT, only in a project linked to it (#3194).
  * @param {any} a The state of the screen.
  * @param {boolean} accept Whether the batch accepts (else it rejects).
  * @param {{labels: number, images: number}} plan What the server counted without writing.
@@ -713,7 +714,8 @@ function changeTo(a, name) {
  */
 function batchText(a, accept, plan) {
   const text = tn(accept ? 'review.confirm_text' : 'review.reject_text', plan.labels, { score: scoreNum(a.threshold), images: tn('review.n_images', plan.images) });
-  return accept && a.cvatLinked ? `${text} ${t('review.confirm_cvat')}` : text;
+  if (!accept) return text;
+  return [text, t(a.project.batch_teaches ? 'review.batch_note_teaches' : 'review.batch_note'), a.cvatLinked ? t('review.confirm_cvat') : ''].filter(Boolean).join(' ');
 }
 
 /**

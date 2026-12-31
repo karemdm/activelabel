@@ -463,7 +463,7 @@ test('#1811: the keypoint sentence is only in the test-time augmentation hint of
 });
 
 test('#1807: "Accept as they are" asks, gives the keyboard to the confirming button, and posts the accept even when the tab is drawn again meanwhile', async () => {
-  setMessages({ 'pre.accept': 'Accept as they are', 'pre.accept_title': 'Accept the pre-annotations of {task}?', 'pre.accept_text_one': '{n} image', 'pre.accept_text_other': '{n} images', 'pre.accepted_other': '{n} accepted', 'pre.reject': 'Reject', 'common.cancel': 'Cancel', 'common.close': 'Close' }, 'en');
+  setMessages({ 'pre.accept': 'Accept as they are', 'pre.accept_title': 'Accept the pre-annotations of {task}?', 'pre.accept_text_one': '{n} image', 'pre.accept_text_other': '{n} images', 'pre.accepted_other': '{n} accepted', 'pre.reject': 'Reject', 'common.cancel': 'Cancel', 'common.close': 'Close', 'review.batch_note': 'Not trained on until checked.', 'review.batch_note_teaches': 'Trained on.' }, 'en');
   const model = { number: 1, supported: true, current: true, label: 'SSD', task_kind: 'detection', metric: 'map50_95', value: 0.6, options: [], classes: [{ name: 'cat', in_project: true }] };
   const task = { id: 7, name: 'T7', images: 3, unlabeled: 0, unreviewed: 3, models: ['m1'] };
   const answer = { models: [model], tasks: [task], runs: [], images: 3 };
@@ -487,6 +487,7 @@ test('#1807: "Accept as they are" asks, gives the keyboard to the confirming but
       const dlg = document.querySelector('dialog[open]');
       assert.ok(dlg, `${how}: the question is open`);
       assert.equal(document.activeElement, dlg.querySelector('button[type="submit"]'), `${how}: the confirming button has the focus, so Enter answers it`);
+      assert.match(dlg.textContent, /3 images Not trained on until checked\./, '#4072: the question says the batch does not teach until checked');
       await pre.load();   // the tab is asked again (every two seconds) while the question is open
       await settle();
       assert.equal(document.querySelector('dialog[open]'), dlg, `${how}: still open`);

@@ -70,15 +70,17 @@ test('#3088: an image with every suggestion rejected is reviewed, counted apart 
 test('#1422: accepting clears model and score, keeps the rest and may give another class', () => {
   const labels = [{ label: 'cat', bbox: [0, 0, 1, 1], score: 0.9, model: 'm1', track: 2 }, { label: 'dog', score: 0.4, model: 'm1' }, { label: 'cow' }];
   const out = q.acceptLabels(labels, [0]);
-  assert.deepEqual(out[0], { label: 'cat', bbox: [0, 0, 1, 1], score: null, model: null, track: 2 });
+  assert.deepEqual(out[0], { label: 'cat', bbox: [0, 0, 1, 1], score: null, model: null, track: 2, source: 'confirmed' });
   assert.equal(out[1], labels[1]);
   assert.equal(q.acceptLabels(labels, [1], { label: 'pig' })[1].label, 'pig');
+  assert.equal(q.acceptLabels(labels, [1], { label: 'pig' })[1].source, 'corrected', '#4072: another class is a correction');
+  assert.equal(q.acceptLabels(labels, [1], { label: 'dog' })[1].source, 'confirmed', '#4072: the same class picked is a confirmation');
   assert.deepEqual(q.pendingIndexes(q.acceptLabels(labels, [0, 1])), []);
 });
 
 test('#1422: a classification image keeps only the accepted label', () => {
   const labels = [{ label: 'cow' }, { label: 'cat', score: 0.9, model: 'm1' }];
-  assert.deepEqual(q.acceptLabels(labels, [1], { single: true }), [{ label: 'cat', score: null, model: null }]);
+  assert.deepEqual(q.acceptLabels(labels, [1], { single: true }), [{ label: 'cat', score: null, model: null, source: 'confirmed' }]);
 });
 
 test('#1422: rejecting takes the predictions away and leaves the rest', () => {

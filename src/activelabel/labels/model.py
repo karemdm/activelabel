@@ -62,6 +62,11 @@ class Label:
             has no hole, so labels without holes are stored as before.
         box_fixed: True when the box of a pose was adjusted by hand: it no longer follows the points until the
             person fits it to them again (#3373); None for every other label.
+        source: where a label of the ground truth came from (#4072): ``confirmed`` (a suggestion accepted one
+            by one), ``corrected`` (a suggestion or an accepted label then changed by a person) or
+            ``accepted_batch`` (accepted with others at once, not checked: it does not teach unless the
+            project allows it, see :mod:`activelabel.labels.provenance`); None for a label a person made, or
+            one saved before the origin was kept, and for a pre-annotation.
     """
 
     label: str
@@ -76,6 +81,7 @@ class Label:
     attributes: dict[str, str | float | bool] | None = None
     holes: list[list[Point]] | None = None
     box_fixed: bool | None = None
+    source: str | None = None
 
     def copy(self) -> Label:
         """An independent copy: its lists and attributes are new, so changing it leaves this label as it is.
@@ -98,6 +104,7 @@ class Label:
             None if self.attributes is None else dict(self.attributes),
             None if self.holes is None else [[list(p) for p in ring] for ring in self.holes],
             self.box_fixed,
+            self.source,
         )
 
     def as_dict(self) -> dict[str, Any]:
@@ -134,6 +141,7 @@ class Label:
             attributes=dict(data["attributes"]) if data.get("attributes") else None,
             holes=data.get("holes") or None,
             box_fixed=True if data.get("box_fixed") else None,
+            source=data.get("source") or None,
         )
 
 

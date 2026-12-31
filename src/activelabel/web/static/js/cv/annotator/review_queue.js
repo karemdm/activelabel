@@ -23,7 +23,7 @@ const BUCKETS = 101;
 
 /**
  * One label as the labels API gives it, as far as the review needs it.
- * @typedef {{label: string, score?: number|null, model?: string|null, bbox?: number[]|null}} ReviewLabel
+ * @typedef {{label: string, score?: number|null, model?: string|null, bbox?: number[]|null, source?: string|null}} ReviewLabel
  */
 
 /**
@@ -297,7 +297,8 @@ export function reviewDot(item) {
 
 /**
  * The labels after accepting some predictions: they lose `model` and `score` and may take another class. A
- * classification image has one label, so the accepted one replaces what it had.
+ * classification image has one label, so the accepted one replaces what it had. Accepted one by one, a label is
+ * `confirmed`, or `corrected` with another class: both teach the model (#4072).
  * @param {ReviewLabel[]} labels The labels of the image.
  * @param {number[]} places The places of the predictions accepted.
  * @param {object} [how] How they are accepted.
@@ -307,7 +308,7 @@ export function reviewDot(item) {
  */
 export function acceptLabels(labels, places, { label = null, single = false } = {}) {
   const chosen = new Set(places);
-  const out = labels.map((lb, i) => (chosen.has(i) ? { ...lb, model: null, score: null, label: label ?? lb.label } : lb));
+  const out = labels.map((lb, i) => (chosen.has(i) ? { ...lb, model: null, score: null, label: label ?? lb.label, source: label != null && label !== lb.label ? 'corrected' : 'confirmed' } : lb));
   if (!single) return out;
   const first = places.length ? out[places[0]] : null;
   return first ? [first] : out;

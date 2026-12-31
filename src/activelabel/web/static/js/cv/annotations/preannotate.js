@@ -40,7 +40,7 @@ export function modelOptionText(m) {
 /**
  * The state of the pre-annotation tab, shared by its helpers (and by preannotate_settings.js).
  * @typedef {object} PreannotateState
- * @property {{projectId: number, ctx?: {project?: {task: string}, gallerySelected?: (() => string[])|null}}} page The project page
+ * @property {{projectId: number, ctx?: {project?: {task: string, batch_teaches?: boolean}, gallerySelected?: (() => string[])|null}}} page The project page
  *   (`ctx.gallerySelected`: the images selected in the gallery).
  * @property {{changed: () => void, cvatReady?: () => boolean, reviewCvat: (taskId: number) => void, reviewFiftyone: () => void,
  *   reviewImages: (taskId: number) => void}} hooks The callbacks of the Annotations step.
@@ -319,7 +319,7 @@ async function resumeRun(block, run) {
   await load(block);
 }
 /**
- * Accepts the pre-annotations of a task, after a confirmation.
+ * Accepts the pre-annotations of a task, after a confirmation that says whether a batch teaches the model (#4072).
  * @param {PreannotateState} block
  * @param {*} task The task waiting for review (id, name, unreviewed, models).
  * @returns {Promise<void>}
@@ -327,7 +327,7 @@ async function resumeRun(block, run) {
 async function acceptTask(block, task) {
   const cards = (task.models || []).map((m) => [m, (block.data.models || []).find((c) => `m${c.number}` === m && !c.public)]);
   const warn = qualityWarnings(cards.filter(([, c]) => c));   // one more line when a model of these labels is poor (#2489)
-  const ok = await confirmDialog({ title: t('pre.accept_title', { task: task.name }), text: tn(tk(block, 'pre.accept_text'), task.unreviewed), warning: warn, confirmLabel: t('pre.accept'), danger: false });
+  const ok = await confirmDialog({ title: t('pre.accept_title', { task: task.name }), text: `${tn(tk(block, 'pre.accept_text'), task.unreviewed)} ${t(block.page.ctx?.project?.batch_teaches ? 'review.batch_note_teaches' : 'review.batch_note')}`, warning: warn, confirmLabel: t('pre.accept'), danger: false });
   if (!ok) return;
   try {
     const r = await api('POST', `/projects/${block.projectId}/preannotations/accept`, { json: { task: task.id } });

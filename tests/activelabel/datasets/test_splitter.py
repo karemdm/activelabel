@@ -224,6 +224,22 @@ def test_images_with_suggestions_are_neither_trained_on_nor_background(tmp_path)
     assert codes(p)["unreviewed_left_out"] == {"code": "unreviewed_left_out", "images": 2}
 
 
+def test_4072_labels_accepted_in_a_batch_stay_out_until_checked_unless_the_project_lets_them_teach(tmp_path):
+    box = [0, 0, 0.5, 0.5]
+    spec = {f"i{k:02d}": [Label("a" if k % 2 else "b", bbox=box)] for k in range(12)}
+    spec["batch"] = [Label("a", bbox=box), Label("b", bbox=box, source="accepted_batch")]
+    spec["checked"] = [Label("a", bbox=box, source="corrected"), Label("b", bbox=box, source="confirmed")]
+    pdir, project = build_with(tmp_path, "detection", spec)
+    p = plan(pdir, project)
+    placed = {i for ids in p.parts.values() for i in ids}
+    assert "batch" not in placed and "batch" not in p.labels and "checked" in placed
+    assert codes(p)["unreviewed_left_out"] == {"code": "unreviewed_left_out", "images": 1}
+    project.batch_teaches = True
+    taught = plan(pdir, project)
+    assert "batch" in {i for ids in taught.parts.values() for i in ids}
+    assert "unreviewed_left_out" not in codes(taught)
+
+
 def test_images_in_progress_stay_out_of_the_split_until_complete(tmp_path):
     """#3671: an image with shapes not marked complete in the annotator went to the split and the training."""
     box = [0, 0, 0.5, 0.5]
