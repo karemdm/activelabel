@@ -24,7 +24,7 @@ setMessages({
   'annotator.save_saved': 'Saved', 'annotator.only_types': 'Classification, detection, polygon and keypoints only.', 'annotator.only_regression': 'Set the values in Images.', 'annotator.open_images': 'Open Images', 'annotator.empty': 'This queue has no images.', 'annotator.conflict': 'Changed elsewhere.', 'annotator.conflict_text': '"{name}" was saved elsewhere.', 'annotator.conflict_named': '{name} changed elsewhere and was not saved.',
   'shapes.point_next': 'Place {name} ({n} of {total})', 'kpedit.point_n': 'Point {n}', 'shapes.poly_vertex': 'Vertex {n} of {total}', 'shapes.poly_start': 'Start a {label}',
   'annotator.announce_place': '{n} of {total}', 'annotator.announce_class': 'class {name}', 'annotator.announce_no_class': 'no class', 'app.name': 'ActiveLabel',
-  'annotator.mode_label': 'Annotate', 'annotator.mode_review': 'Review ({n})', 'annotator.mode': 'Mode', 'annotator.chip_review': 'Review', 'annotator.status': 'Image status', 'annotator.filter_all': 'All', 'annotator.filter_todo': 'Not annotated', 'annotator.filter_done': 'Annotated', 'annotator.filter_empty': 'No objects', 'annotator.filter_issues': 'Problems',
+  'annotator.mode_label': 'Annotate', 'annotator.mode_review': 'Review ({n})', 'annotator.mode': 'Mode', 'annotator.chip_review': 'Review', 'annotator.status': 'Image status', 'annotator.filter_all': 'Show all', 'annotator.state_all': 'All', 'annotator.state_complete': 'Complete', 'annotator.state_empty': 'No object', 'annotator.state_live_one': '{state}, {n} image.', 'annotator.state_live_other': '{state}, {n} images.', 'annotator.state_live_zero': '{state}, no image.', 'annotator.filter_todo': 'Not annotated', 'annotator.filter_done': 'Annotated', 'annotator.filter_empty': 'No objects', 'annotator.filter_issues': 'Problems',
   'annotator.state_done': 'Complete', 'annotator.state_todo': 'Not annotated', 'annotator.state_review_one': '{n} suggestion to review', 'annotator.state_review_other': '{n} suggestions to review', 'annotator.complete': 'Mark as complete', 'annotator.complete_on': 'Complete', 'annotator.state_shapes_one': '{n} shape', 'annotator.state_shapes_other': '{n} shapes',
   'annotator.unsent_one': '{n} changed here, not sent to CVAT', 'annotator.unsent_other': '{n} changed here, not sent to CVAT',
 }, 'en');
@@ -611,7 +611,10 @@ test('#1420, #1669: the status chips have "Review N" with the images of the queu
   await settle();
   assert.ok(server.calls.some((c) => /^GET \/api\/projects\/5\/review\?offset=0&limit=1&task=2&job=\d$/.test(c)), 'asks for the queue now only');
   const chips = [...root.querySelectorAll('.annot-chip')];
-  assert.deepEqual(chips.map((c) => c.dataset.chip), ['todo', 'review', 'done', 'all'], 'no Problems chip before the curation checks flagged an image, no "No objects" in classification');
+  assert.deepEqual(chips.map((c) => c.dataset.chip), ['todo', 'review', 'done', 'all'], 'no Problems chip before the curation checks flagged an image');
+  chips[2].click();
+  assert.deepEqual([...root.querySelectorAll('.annot-chip')].map((c) => c.dataset.chip), ['todo', 'review', 'done', 'all'], '#4076: no states under Annotated in classification');
+  root.querySelector('[data-chip="done"]').click();
   assert.equal(chips[1].textContent, 'Review2');
   assert.match(chips[1].getAttribute('href'), /^\/projects\/5\/annotate\?task=2&job=\d&mode=review$/, 'the review opens on its first image, not on the image of this screen');
   assert.equal(root.querySelector('.annot-mode'), null, 'the chips replace the "Label | Review" switch');
@@ -625,7 +628,7 @@ test('#1420, #1669: the status chips have "Review N" with the images of the queu
   screen.keys.destroy();
 });
 
-test('the chips No objects and Problems count and filter the images annotated empty and those the curation checks flagged', async () => {
+test('#4076: under Annotated the states All, Complete and No object count and filter, Problems the images the curation checks flagged, and Show all ends the row', async () => {
   const items = [
     { id: 'a', name: 'a.png', width: 40, height: 30, classes: [], labels: 0, reviewed: true },
     { id: 'b', name: 'b.png', width: 40, height: 30, classes: ['cat'], labels: 1, issues: ['blurry'] },
@@ -637,9 +640,24 @@ test('the chips No objects and Problems count and filter the images annotated em
   const screen = await initAnnotator();
   await settle();
   const chip = (id) => root.querySelector(`[data-chip="${id}"]`);
-  assert.deepEqual(['todo', 'done', 'empty', 'issues', 'all'].map((id) => chip(id).textContent.replace(/\D/g, '')), ['1', '2', '1', '1', '3']);
-  chip('empty').click();
+  assert.deepEqual(['todo', 'done', 'issues', 'all'].map((id) => chip(id).textContent.replace(/\D/g, '')), ['1', '2', '1', '3']);
+  assert.equal(chip('state-empty'), null, 'the states show under Annotated only');
+  assert.equal(root.querySelector('.annot-chips > .annot-chip-group:last-of-type [data-chip="all"]').textContent, 'Show all3', 'Show all is the last chip');
+  chip('done').click();
+  assert.deepEqual(['state-done', 'state-complete', 'state-empty'].map((id) => chip(id).textContent), ['All2', 'Complete1', 'No object1'], 'the states add up to Annotated');
+  assert.equal(chip('state-done').getAttribute('aria-pressed'), 'true');
+  chip('state-complete').click();
+  assert.deepEqual([...root.querySelectorAll('.annot-tile')].map((r) => r.title), ['b.png']);
+  assert.equal(new URL(location.href).searchParams.get('filter'), 'complete');
+  assert.equal(chip('done').getAttribute('aria-pressed'), 'true', 'Annotated stays on');
+  assert.equal(root.querySelector('.annot-chips span[role="status"]').textContent, 'Complete, 1 image.', 'said to a screen reader');
+  chip('state-complete').click();
+  assert.equal(new URL(location.href).searchParams.get('filter'), 'complete', 'a state pressed again stays');
+  chip('state-empty').click();
   assert.deepEqual([...root.querySelectorAll('.annot-tile')].map((r) => r.title), ['a.png']);
+  chip('done').click();
+  assert.equal(chip('all').getAttribute('aria-pressed'), 'true', 'Annotated pressed again shows all');
+  assert.equal(chip('state-empty'), null);
   chip('issues').click();
   assert.deepEqual([...root.querySelectorAll('.annot-tile')].map((r) => r.title), ['b.png']);
   assert.equal(new URL(location.href).searchParams.get('filter'), 'issues');

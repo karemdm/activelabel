@@ -216,5 +216,17 @@ test('the filters No objects and Problems, and the counts of the chips', () => {
   assert.deepEqual(q.visibleRows(all, 'issues'), [1]);
   assert.deepEqual(q.visibleRows(all, 'nonsense'), [0, 1, 2]);
   assert.deepEqual(q.queueCounts(all), { done: 2, empty: 1, issues: 1, suggested: 1 });
-  assert.deepEqual(q.FILTERS, ['all', 'todo', 'done', 'empty', 'issues']);
+  assert.deepEqual(q.FILTERS, ['all', 'todo', 'done', 'empty', 'complete', 'issues']);
+});
+
+test('#4076: Complete keeps the annotated images with a class, not the empty ones, the ones in progress or waiting for review', () => {
+  const items = [
+    { id: 'a', name: 'a.png', classes: ['cat'], labels: 1 },
+    { id: 'b', name: 'b.png', classes: [], labels: 0, reviewed: true },
+    { id: 'c', name: 'c.png', classes: ['cat'], labels: 1, in_progress: true },
+    { id: 'd', name: 'd.png', classes: ['cat'], labels: 1, suggestions: 1 },
+  ];
+  assert.deepEqual(q.visibleRows(items, 'complete'), [0]);
+  assert.equal(q.isCompleteDone(items[0]), true);
+  assert.equal(q.isCompleteDone(items[1]), false);
 });
