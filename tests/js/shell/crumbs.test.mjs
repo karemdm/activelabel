@@ -18,6 +18,7 @@ test('every page has its crumbs, the page itself last and without a link', () =>
   assert.deepEqual(crumbsFor('projects'), [{ label: 'Projects' }]);
   assert.deepEqual(crumbsFor('new'), [{ label: 'Projects', href: '/' }, { label: 'New project' }]);
   assert.deepEqual(crumbsFor('settings'), [{ label: 'Settings' }], 'the settings are not under a project (#867)');
+  assert.deepEqual(crumbsFor('settings', { section: 'Trash' }), [{ label: 'Settings', href: '/settings' }, { label: 'Trash' }], 'App settings › the section shown (#4056)');
   assert.deepEqual(crumbsFor('activity'), [{ label: 'Activity' }]);
   assert.deepEqual(crumbsFor('import'), [{ label: 'Projects', href: '/' }, { label: 'Import a project' }]);
   assert.deepEqual(crumbsFor('notfound'), [{ label: 'Projects', href: '/' }, { label: 'Page not found' }]);

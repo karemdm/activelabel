@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { settle } from '../helpers/wait.mjs';
 
-const { window } = new JSDOM('<!doctype html><html lang="en"><body><div id="toasts"></div><div id="settings-root"></div></body></html>', { url: 'http://localhost/settings' });
-for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, Event: window.Event, location: window.location, localStorage: window.localStorage })) {
+const { window } = new JSDOM('<!doctype html><html lang="en"><body><div id="toasts"></div><nav id="crumbs"></nav><div id="settings-root"></div></body></html>', { url: 'http://localhost/settings' });
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, Event: window.Event, CustomEvent: window.CustomEvent, location: window.location, localStorage: window.localStorage })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 window.HTMLElement.prototype.scrollIntoView = function scrollIntoView() {};
+window.scrollTo = () => {};
 // jsdom may not implement the modal methods of <dialog>: the smallest stand-ins that keep their contract
 const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
@@ -26,7 +27,7 @@ setMessages({
   'settings.integrity_failed': 'Not checked', 'settings.integrity_open': 'See and fix', 'settings.integrity_check': 'Check integrity',
   'settings.integrity_done_one': '{n} project checked.', 'settings.integrity_done_other': '{n} projects checked.',
   'settings.integrity_none': 'No projects to check.', 'settings.integrity_stopped': 'Stopped: {done} of {total} projects checked.', 'settings.theme_light': 'Light', 'settings.theme_dark': 'Dark', 'settings.theme_system': 'System',
-  'settings.workspace_title': 'Workspace', 'features.title': 'Installed parts', 'settings.look_title': 'Language and theme',
+  'settings.workspace_title': 'Workspace', 'features.title': 'Installed parts', 'settings.appearance': 'Appearance', 'settings.title': 'App settings', 'settings.nav_trash': 'Trash', 'app.name': 'ActiveLabel',
 }, 'en');
 
 const OK = { ok: true, images: 12, missing_files: [], versions: [], orphan_annotations: [], orphan_thumbnails: 0 };
@@ -109,38 +110,55 @@ test('"Check integrity" says when there is no project (#867)', async () => {
   assert.match(card.node.textContent, /No projects to check\./);
 });
 
-test('the page has language and theme, the installed parts and the workspace tools (#867)', async () => {
+test('App settings show one section at a time beside the list of sections, General first with theme and language as buttons (#867, #4056)', async () => {
   await withApi({ 'GET /api/training/licences': { licences: [] }, 'GET /api/features': { fiftyone: { installed: true, version: '1.4.0', provides: [] }, training_environment: { exists: false, packages: {} } } }, async () => {
     s.initSettings();
     await settle();
   });
   const root = document.getElementById('settings-root');
-  assert.deepEqual([...root.querySelectorAll('section.settings-section')].map((x) => x.id), ['general', 'parts', 'weights', 'licences', 'integrations', 'workspace', 'trash']);
-  const links = [...root.querySelectorAll('nav.subnav a')];
-  assert.deepEqual(links.map((a) => a.getAttribute('href')), ['#general', '#parts', '#weights', '#licences', '#integrations', '#workspace', '#trash'], 'the subnavigation reaches every section (#1431)');
+  const sections = [...root.querySelectorAll('section.settings-section')];
+  assert.deepEqual(sections.map((x) => x.id), ['general', 'shortcuts', 'parts', 'weights', 'licences', 'integrations', 'workspace', 'trash']);
+  assert.deepEqual(sections.filter((x) => !x.hidden).map((x) => x.id), ['general'], 'only General shows at /settings');
+  const links = [...root.querySelectorAll('nav.settings-nav a')];
+  assert.deepEqual(links.map((a) => a.getAttribute('href')), ['/settings', '/settings#shortcuts', '/settings#parts', '/settings#weights', '/settings#licences', '/settings#integrations', '/settings#workspace', '/settings#trash'], 'one address per section, the Trash included');
   assert.ok(root.querySelector('#weights #weights-cache-on'), 'the weights cache has its own section');
   assert.ok(root.querySelector('#workspace #feat-diag-download'), 'the diagnostics package (#849)');
   assert.ok(root.querySelector('#workspace #set-integrity-check'), 'the integrity check (#847)');
   assert.ok(root.querySelector('#parts .feature-card'), 'the installed parts');
-  const langs = [...root.querySelectorAll('input[name="set-lang"]')];
-  assert.deepEqual(langs.map((i) => i.value), ['pt', 'en']);
-  assert.equal(root.querySelector('input[name="set-lang"]:checked').value, 'en');
-  const dark = root.querySelector('#set-theme-dark');
-  dark.checked = true;
-  dark.dispatchEvent(new window.Event('change'));
+  assert.ok(root.querySelector('#shortcuts #set-one-key'), 'the one-key switch is in Shortcuts');
+  const langs = [...root.querySelectorAll('[data-lang-choice]')];
+  assert.deepEqual(langs.map((b) => b.dataset.langChoice), ['pt', 'en']);
+  assert.deepEqual(langs.map((b) => b.getAttribute('aria-pressed')), ['false', 'true']);
+  const themes = () => [...root.querySelectorAll('[data-theme-choice]')];
+  assert.deepEqual(themes().map((b) => b.dataset.themeChoice), ['system', 'light', 'dark'], 'the system first, as in Continuous Learning');
+  root.querySelector('[data-theme-choice="dark"]').click();
   assert.equal(document.documentElement.dataset.theme, 'dark');
   assert.equal(localStorage.getItem('al-theme'), 'dark');
-  const system = root.querySelector('#set-theme-system');
-  system.checked = true;
-  system.dispatchEvent(new window.Event('change'));
+  assert.equal(root.querySelector('[data-theme-choice][aria-pressed="true"]').dataset.themeChoice, 'dark');
+  root.querySelector('[data-theme-choice="system"]').click();
   assert.equal(document.documentElement.dataset.theme, undefined, 'the system theme saves nothing');
   assert.equal(localStorage.getItem('al-theme'), null);
-  /* #1695: the header button changes the theme with the page open: the radios follow it */
+  /* #1695: the header button changes the theme with the page open: the buttons follow it */
   const { setTheme } = await import('../../../src/activelabel/web/static/js/shell/theme.js');
   setTheme('light');
-  assert.equal(root.querySelector('input[name="set-theme"]:checked').value, 'light');
+  assert.deepEqual(themes().filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.themeChoice), ['light']);
   setTheme('dark');
-  assert.equal(root.querySelector('input[name="set-theme"]:checked').value, 'dark');
+  assert.deepEqual(themes().filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.themeChoice), ['dark']);
+});
+
+test('the Trash shown again from its link is read again, so the list is not stale (#4056)', async () => {
+  const root = document.getElementById('settings-root');
+  const trash = root.querySelector('#trash');
+  const asked = await withApi({ 'GET /api/trash': { projects: [], bytes: 0 } }, async () => {
+    root.querySelector('a[data-section="trash"]').click();
+    await settle();
+  });
+  assert.deepEqual(asked, [['GET', '/api/trash']]);
+  assert.equal(trash.hidden, false);
+  assert.equal(location.hash, '#trash');
+  assert.deepEqual([...document.querySelectorAll('#crumbs li')].map((li) => li.textContent), ['App settings', 'Trash'], 'the breadcrumb names the section');
+  assert.match(document.title, /^Trash · App settings · ActiveLabel$/);
+  window.history.replaceState(null, '', '/settings');
 });
 
 test('#1101: the licences section lists each licence with its acceptance date, and revoking asks first, then deletes and reloads', async () => {
@@ -164,38 +182,6 @@ test('#1101: the licences section lists each licence with its acceptance date, a
     assert.equal(node.querySelectorAll('.settings-licence').length, 1);
   });
   assert.deepEqual(section, [['GET', '/api/training/licences']]);
-});
-
-test('#2277: an address that changes on the page takes it to that section and marks it, as when the page opens on it', () => {
-  const root = document.getElementById('settings-root');
-  const section = root.querySelector('#licences') || root.appendChild(Object.assign(document.createElement('section'), { id: 'licences' }));
-  const scrolled = [];
-  section.scrollIntoView = (o) => scrolled.push(o.block);
-  const picked = [];
-  window.history.replaceState(null, '', '#licences');
-  s.openAddress({ pick: (id) => picked.push(id) });
-  assert.deepEqual([scrolled, picked], [['start'], ['licences']]);
-  window.history.replaceState(null, '', '#nowhere');
-  s.openAddress({ pick: (id) => picked.push(id) });
-  assert.deepEqual(picked, ['licences'], 'an address that names no section changes nothing');
-  window.history.replaceState(null, '', '/settings');
-});
-
-test('an address that only changes the hash to #trash reads the Trash again, so the list is not stale', async () => {
-  const root = document.getElementById('settings-root');
-  root.querySelector('#trash')?.remove();   // the one a page drawn by an earlier test left
-  const section = root.appendChild(Object.assign(document.createElement('section'), { id: 'trash' }));
-  const body = section.appendChild(Object.assign(document.createElement('div'), { className: 'trash-body', textContent: 'stale' }));
-  section.scrollIntoView = () => {};
-  window.history.replaceState(null, '', '#trash');
-  const asked = await withApi({ 'GET /api/trash': { projects: [], bytes: 0 } }, async () => {
-    s.openAddress({ pick: () => {} });
-    await settle();
-  });
-  assert.deepEqual(asked, [['GET', '/api/trash']]);
-  assert.equal(body.textContent, 'trash.none', 'the list was drawn from the new answer, not left as it was');
-  section.remove();
-  window.history.replaceState(null, '', '/settings');
 });
 
 test('revoking a licence asks first: no does nothing, yes deletes it and reads the licences again', async () => {
@@ -227,7 +213,7 @@ test('revoking a licence asks first: no does nothing, yes deletes it and reads t
   assert.deepEqual(asked.map(([m, u]) => `${m} ${u}`), ['GET /api/training/licences', 'DELETE /api/training/licences/ultralytics', 'GET /api/training/licences']);
 });
 
-test('the one-key switch of the page is saved and the language radios follow the language of the page', async () => {
+test('the one-key switch of the page is saved and the language buttons follow the language of the page', async () => {
   await withApi({ 'GET /api/training/licences': { licences: [] }, 'GET /api/features': { fiftyone: { installed: true, version: '1.4.0', provides: [] }, training_environment: { exists: false, packages: {} } } }, async () => {
     document.getElementById('settings-root').replaceChildren();
     s.initSettings();
@@ -241,10 +227,10 @@ test('the one-key switch of the page is saved and the language radios follow the
   assert.equal(root.querySelector('#set-one-key-state').textContent.length > 0, true);
   document.documentElement.lang = 'pt';
   document.dispatchEvent(new window.CustomEvent('al-language', { detail: { language: 'pt' } }));
-  assert.equal(root.querySelector('input[name="set-lang"]:checked').value, 'pt');
+  assert.equal(root.querySelector('[data-lang-choice][aria-pressed="true"]').dataset.langChoice, 'pt');
   document.documentElement.lang = 'en';
   document.dispatchEvent(new window.CustomEvent('al-language', { detail: { language: 'en' } }));
-  assert.equal(root.querySelector('input[name="set-lang"]:checked').value, 'en');
+  assert.equal(root.querySelector('[data-lang-choice][aria-pressed="true"]').dataset.langChoice, 'en');
   box.checked = before;
   box.dispatchEvent(new window.Event('change'));
 });

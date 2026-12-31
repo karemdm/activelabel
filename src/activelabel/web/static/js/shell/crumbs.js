@@ -11,10 +11,10 @@ import { projectSwitcher } from './project_switcher.js';
 /**
  * The crumbs of a page.
  * @param {string} page The page the server rendered (body[data-page]).
- * @param {{ projectId?: string, project?: { name: string } | null, step?: string | null, steps?: string[], back?: string, missing?: string }} [o] On the
+ * @param {{ projectId?: string, project?: { name: string } | null, step?: string | null, steps?: string[], back?: string, missing?: string, section?: string }} [o] On the
  *   project page: its id, the project once read, the step shown and the steps a project has; in the annotator, also
  *   where the project crumb leads (`back`); on a page that was not found, the title the page shows (`missing`), so the
- *   crumb and the title say the same (#3535).
+ *   crumb and the title say the same (#3535); in App settings, the section shown other than General (`section`).
  * @returns {Crumb[]} The crumbs, the current page last and without a link. The one of the project carries
  *   `switcher` (the popover of the other projects); its label is empty until the project is read. The annotator
  *   leaves the project crumb out until its name is known.
@@ -24,7 +24,7 @@ export function crumbsFor(page, o = {}) {
   if (page === 'new') return [projects, { label: t('new.title') }];
   if (page === 'import') return [projects, { label: t('import.title') }];
   if (page === 'activity') return [{ label: t('activity.title') }];
-  if (page === 'settings') return [{ label: t('settings.title') }];
+  if (page === 'settings') return o.section ? [{ label: t('settings.title'), href: '/settings' }, { label: o.section }] : [{ label: t('settings.title') }];   // App settings › Shortcuts (#4056)
   if (page === 'notfound') return [projects, { label: o.missing || t('notfound.title') }];
   if (page === 'project') {
     const name = o.project && o.project.name ? o.project.name : '';
