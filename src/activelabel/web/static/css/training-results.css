@@ -54,6 +54,17 @@
   .rt-table td[data-col="best"] :is(.ci-range, .ci-n) { white-space: normal; }
   table.rt-table.dt :is(th, td) { padding-left: 3px; padding-right: 3px; }
 }
+/* 1440 px and up with a run open: the list has the 56% beside the detail (about 620 px at 1440, narrower than the box at
+   1024 px), so it takes the 1024 px paddings and a narrower status and model; "Modelo salvo" and the row menu were past the
+   right edge of the box, behind a sideways scroll */
+@media (min-width: 1440px) {
+  .tr-runs-body.has-detail table.rt-table.dt :is(th, td) { padding-left: 4px; padding-right: 4px; }
+  .tr-runs-body.has-detail .rt-table td[data-col="saved"] .btn { min-width: 0; }
+  .tr-runs-body.has-detail .rt-table td[data-col="model"] { white-space: normal; max-width: 15rem; min-width: 6.5rem; }
+  .tr-runs-body.has-detail .rt-table :is(th, td)[data-col="status"] { min-width: 6rem; }   /* the alert badge goes under the status, as on a phone */
+  .tr-runs-body.has-detail .rt-table td[data-col="status"] .rt-status { flex-wrap: wrap; gap: var(--space-1); }
+  .tr-runs-body.has-detail .rt-table :is(th, td)[data-col="best"] { min-width: 5.5rem; }
+}
 
 .rt-model { display: inline-flex; align-items: baseline; gap: 0.35rem; }
 .rt-warn { display: inline-flex; flex: none; color: var(--warning-text); cursor: help; align-self: center; }   /* the warning of a run beside its model, its text the tooltip (#3340) */
