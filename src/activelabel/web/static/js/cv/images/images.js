@@ -8,7 +8,6 @@ import { bulkClassBar } from './bulk_class.js';
 import { folderImportOffer } from './class_folders_offer.js';
 import { exploreCard } from './explore_card.js';
 import { galleryFilters, noFilters } from './gallery_filters.js';
-import { columnsControl } from './grid_columns.js';
 import { imageGrid } from './grid.js';
 import { lightboxIsOpen, openLightbox } from './lightbox.js';
 import { withImageParam } from './lightbox_address.js';
@@ -89,7 +88,6 @@ import { can, targetsOf } from '../../shell/capabilities.js';
  * @property {HTMLElement} labelsButton The Labels switch.
  * @property {HTMLSelectElement} sortSelect The order.
  * @property {*} grid The grid of the gallery.
- * @property {*} columns The size of the thumbnails.
  * @property {HTMLElement} tools The view controls.
  * @property {*} side The side filters.
  * @property {number} galleryTotal The images the gallery shows.
@@ -213,17 +211,16 @@ function buildGallery(step) {
     onOpen: (items, i, where) => openLightbox(step.projectId, items, i, lightboxOptions(step, where)),
     targets: () => targetsOf(step.ctx.project),
     onValue: () => valueSaved(step),
-    onLoad: (total, facets) => { galleryToUrl({ filters: step.side.state(), sort: step.sort, page: step.grid.page() }); syncSort(step); step.loadedCounts = countsKey(step); drawExcludedNote(step); step.side.setFacets(facets, total); step.galleryTotal = total; step.columns.refresh(); drawSelection(step); },
+    onLoad: (total, facets) => { galleryToUrl({ filters: step.side.state(), sort: step.sort, page: step.grid.page() }); syncSort(step); step.loadedCounts = countsKey(step); drawExcludedNote(step); step.side.setFacets(facets, total); step.galleryTotal = total; drawSelection(step); },
     decorate: step.thumbs.decorate,
     classes: () => (step.ctx.project ? step.ctx.project.classes : []),
     colors: () => (step.ctx.project ? step.ctx.project.class_colors : {}),
     single: () => isSingleClass(step),
     jump: true,
   });
-  step.columns = columnsControl(step.grid.node);
   /* one button for the whole selection, always at the top (#3569): Select all (N) or Clear selection (n) */
   step.selToggle = el('span', { class: 'sel-toggle-slot', id: 'gallery-select-toggle' });   // holds the shared Select all / Clear selection button (#3754)
-  step.tools = el('div', { class: 'gf-tools' }, step.selToggle, step.excludedLink, step.labelsButton, step.columns.node,
+  step.tools = el('div', { class: 'gf-tools' }, step.selToggle, step.excludedLink, step.labelsButton,
     el('label', { class: 'sr-only', for: 'gallery-sort' }, t('gal.sort')), step.sortSelect);
   /* the side filters (#863): status, classes, size and objects per image, with the counts of the server */
   step.side = galleryFilters({

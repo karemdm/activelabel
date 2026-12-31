@@ -758,7 +758,7 @@ test('a rename or a delete refused with 404 or 409 (the task changed in another 
 /* jsdom has no layout: a wide grid, so the Columns slider offers its whole range (#1682) */
 window.Element.prototype.getBoundingClientRect = () => ({ width: 1900, height: 0, top: 0, left: 0, right: 1900, bottom: 0, x: 0, y: 0, toJSON: () => ({}) });
 
-test('#853: the label switch, the columns and the order of the gallery act on the grid and are remembered', async () => {
+test('#853, #4121: the label switch, the thumbnail size and the order of the gallery act on the grid and are remembered', async () => {
   localStorage.clear();
   const { panel, seen, done } = await openStep({ items: PHOTOS });
   try {
@@ -769,12 +769,14 @@ test('#853: the label switch, the columns and the order of the gallery act on th
       labels.click();
       assert.equal(grid.classList.contains('no-labels'), !before);
     }
-    const range = panel.node.querySelector('input[type="range"]');
-    range.value = '9';
-    range.dispatchEvent(new window.Event('input'));
-    assert.equal(localStorage.getItem('al-gallery-cols'), '9');
-    assert.equal(grid.style.getPropertyValue('--cols'), '9');
-    assert.ok(grid.classList.contains('has-cols'));
+    const list = grid.querySelector('.thumb-grid');
+    assert.ok(list.classList.contains('size-m'), 'medium by default');
+    const large = grid.querySelector('.grid-size input[value="l"]');
+    large.checked = true;
+    large.dispatchEvent(new window.Event('change'));
+    assert.equal(localStorage.getItem('al-thumb-size'), 'l');
+    assert.ok(list.classList.contains('size-l'));
+    assert.equal(list.classList.contains('size-m'), false);
     const sort = panel.node.querySelector('.gallery-tools select, select[id*="sort"]');
     if (sort && sort.options.length > 1) {
       sort.value = sort.options[1].value;
@@ -785,14 +787,14 @@ test('#853: the label switch, the columns and the order of the gallery act on th
   } finally { done(); localStorage.clear(); }
 });
 
-test('#1395: the gallery has one title (the panel heading is for screen readers) and a Columns slider from 4 to 12', async () => {
+test('#1395, #4121: the gallery has one title (the panel heading is for screen readers) and S | M | L instead of a Columns slider', async () => {
   const { panel, done } = await openStep({ items: PHOTOS });
   try {
     assert.equal(panel.node.querySelector('h3#h-images-grid'), null, 'no second title over the grid');
     const heading = panel.node.querySelector('#h-images');
     assert.ok(heading.classList.contains('sr-only'));
-    const range = panel.node.querySelector('#gallery-cols');
-    assert.deepEqual([range.min, range.max], ['4', '12']);
+    assert.equal(panel.node.querySelector('input[type="range"]'), null);
+    assert.deepEqual([...panel.node.querySelectorAll('.grid-head .grid-size input')].map((i) => i.value), ['s', 'm', 'l']);
   } finally { done(); }
 });
 

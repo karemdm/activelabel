@@ -89,7 +89,9 @@
 .bar-value { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
 
 /* ---- thumbnails ---- */
-.thumb-grid { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 124px), 1fr)); gap: var(--space-3); }   /* wide enough for a 16-character name on one line (#3538) */
+.thumb-grid { --thumb: 7.5rem; list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--thumb)), 1fr)); gap: var(--space-3); }
+.thumb-grid.size-s { --thumb: 6rem; }   /* S | M | L as in the Continuous Learning (#4121) */
+.thumb-grid.size-l { --thumb: 12rem; }
 .thumb { position: relative; background: var(--bg-surface); border: 2px solid var(--border-default); border-radius: var(--radius-sm); overflow: hidden; display: flex; flex-direction: column; }
 .thumb.is-selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
 .thumb-btn { border: 0; padding: 0; background: var(--bg-media); cursor: zoom-in; display: block; aspect-ratio: 1; overflow: hidden; width: 100%; }
@@ -102,8 +104,15 @@
 .lb-frame .img-missing { width: min(480px, 60vw); height: auto; }
 .thumb-check { position: absolute; top: 6px; left: 6px; background: var(--bg-surface); border-radius: 6px; padding: 5px; display: flex; border: 1px solid var(--border-default); }
 .thumb-check input { width: 24px; height: 24px; margin: 0; cursor: pointer; }
-.thumb-meta { padding: 0.35rem var(--space-2); display: flex; flex-direction: column; gap: var(--space-1); min-height: 2.2rem; }
+.thumb-meta { padding: 0.35rem var(--space-2); display: flex; flex-direction: column; gap: var(--space-1); }
+.thumb-meta:not(:has(> :not(.sr-only))) { display: none; }   /* nothing to show under the image: the card ends with it (#4121) */
 .thumb-name { font-size: var(--text-xs); color: var(--text-secondary); overflow: hidden; overflow-wrap: break-word; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }   /* a name wraps after _ - . or / (breakableName) and goes on a second line before it is cut (#3538); only a piece wider than the tile is cut inside (#3645) */
+/* on a card the name shows over the top of the image on hover and focus, after the check (#4121, as in the Continuous Learning) */
+.thumb > .thumb-name { position: absolute; inset-inline: 0; top: 0; display: block; -webkit-line-clamp: unset; padding: 3px var(--space-2); background: color-mix(in srgb, var(--bg-surface) 92%, transparent); color: var(--text-primary); white-space: nowrap; text-overflow: ellipsis; transform: translateY(-100%); transition: transform var(--dur-fast) var(--ease-out); pointer-events: none; }
+.thumb:has(> .thumb-check) > .thumb-name { left: 46px; border-bottom-left-radius: var(--radius-sm); }   /* starts after the check, which stays clickable */
+.thumb:is(:hover, :focus-within) > .thumb-name { transform: none; }
+.thumb > .thumb-name wbr { display: none; }   /* one line: the places a long name may wrap are not used here */
+@media (hover: none) { .thumb > .thumb-name { transform: none; } }   /* a touch screen has no hover: the name stays */
 .thumb-dup { font-size: var(--text-xs); color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .thumb-values { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-2); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
 .value-cell { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; max-width: 100%; }   /* a narrow tile puts the accept and reject buttons of a suggestion under the value instead of cutting them (#3129) */
@@ -131,6 +140,8 @@
 .grid-jump[hidden] { display: none; }
 .grid-jump .grid-jump-input { width: 7rem; }   /* the inputs of the app fill their line */
 .grid-jump-of { white-space: nowrap; }
+.grid-head-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin-left: auto; }
+@media (max-width: 767px) { .grid-size { display: none; } }   /* a phone shows the columns of its own width */
 /* the confirmation of a bulk exclusion (#1735): a box per kind and a strip of the first images */
 .bulk-kinds { margin: 0 0 var(--space-3); padding: 0; border: 0; }
 .bulk-kinds legend { margin-bottom: var(--space-1); font-weight: var(--weight-medium); }
