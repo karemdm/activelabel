@@ -251,3 +251,9 @@ test('#2201: the class names in the chips and in the list of classes are marked 
   const list = classList(['Save', 'Images']);
   assert.deepEqual([...list.querySelectorAll('.chip')].map((s) => s.getAttribute('translate')), ['no', 'no']);
 });
+
+test('#4064: an empty page is aligned to the start, in a card of the full width', () => {
+  const page = emptyState('warning', { title: 'Project not found', text: 'No project here', level: 1, card: true, start: true }, document.createElement('a'));
+  assert.ok(page.classList.contains('start') && page.classList.contains('card'));
+  assert.equal(emptyState('info', { title: 'x', text: 'y' }).classList.contains('start'), false, 'the others stay as they are');
+});

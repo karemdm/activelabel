@@ -13,6 +13,7 @@ const { initProjects, loadCover, modelLine, neighbourOf, nextStep, progressOf, p
 const { SORT_KEY, VIEW_KEY } = await import('../../../src/activelabel/web/static/js/pages/projects_query.js');
 
 setMessages({
+  'onboarding.title': 'Get started in 3 steps', 'onboarding.create': 'Create my first project', 'projects.import_project': 'Import a project',
   'projects.empty_title': 'No projects yet', 'status.images_none': 'No images yet', 'task.detection': 'Detection', 'project.images': 'Images', 'projects.classes': 'Classes', 'projects.targets': 'Targets',
   'projects.model': 'Current model', 'projects.model_latest': 'latest', 'projects.next': 'Next: {step}', 'projects.steps_done': '{n} of {total} steps done',
   'step.images': 'Images', 'step.annotations': 'Annotations', 'step.curation': 'Curation', 'step.datasets': 'Data split',
@@ -68,17 +69,25 @@ async function render(projects) {
   return root;
 }
 
-test('without projects the home page invites to create or import one', async () => {
+test('#4064: without projects the home page shows the three first steps, as Continuous Learning', async () => {
   const root = await render([]);
-  assert.equal(root.querySelector('h2').textContent, 'No projects yet');
-  assert.ok(root.querySelector('.ds-empty.card'));
-  /* New project and Example project are buttons of their own, as in Continuous Learning (#4061) */
-  assert.equal(root.querySelector('[data-act="new-project"]').textContent, 'New project');
-  assert.ok(root.querySelector('[data-act="new-project"]').classList.contains('primary'));
-  assert.equal(root.querySelector('[data-act="example-project"]').textContent, 'Example project');
-  /* one primary on the page: the header's New project hides */
-  assert.equal(document.getElementById('new-project-slot').hidden, true);
-  document.getElementById('new-project-slot').hidden = false;
+  assert.equal(root.querySelector('h2').textContent, 'Get started in 3 steps');
+  const steps = [...root.querySelectorAll('.ob-steps > li')];
+  assert.equal(steps.length, 3);
+  assert.deepEqual(steps.map((li) => li.classList.contains('is-current')), [true, false, false], 'the first is the next step');
+  assert.equal(steps[0].getAttribute('aria-current'), 'step');
+  assert.ok(steps.slice(1).every((li) => li.classList.contains('is-upcoming') && !li.querySelector('button')), 'the others only say what comes');
+  /* the first step holds the one primary of the page and Example project */
+  const create = steps[0].querySelector('[data-act="new-project"]');
+  assert.equal(create.textContent, 'Create my first project');
+  assert.ok(create.classList.contains('primary'));
+  assert.equal(steps[0].querySelector('[data-act="example-project"]').textContent, 'Example project');
+  /* the head keeps Import a project only; the line under the title says there is none */
+  const slot = document.getElementById('new-project-slot');
+  assert.ok(slot.querySelector('[data-act="import-project"]'));
+  assert.equal(slot.querySelector('[data-act="new-project"]'), null);
+  assert.equal(document.getElementById('projects-count').textContent, 'No projects yet.');
+  slot.replaceChildren();
 });
 
 test('a failed load shows an error state, not an empty home', async () => {
