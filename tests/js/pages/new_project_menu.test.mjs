@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
-for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, location: window.location, sessionStorage: window.sessionStorage, localStorage: window.localStorage, FormData: window.FormData })) {
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, location: window.location, history: window.history, sessionStorage: window.sessionStorage, localStorage: window.localStorage, FormData: window.FormData })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 window.HTMLDialogElement.prototype.showModal ||= function showModal() { this.setAttribute('open', ''); };
@@ -16,14 +16,22 @@ setMessages({
   'projects.example_name': 'Example project', 'projects.example_description': 'd', 'projects.example_making': 'Creating the example project…',
 }, 'en');
 
-test('#4061: the head has Import a project, Example project and New project, the primary last, as in Continuous Learning', () => {
+test('#4061: the head has Import a project, Example project and New project, the primary last, as in Continuous Learning', async () => {
   const gone = [];
   const buttons = headButtons((url) => gone.push(url));
   assert.deepEqual(buttons.map((b) => b.textContent), ['Import a project', 'Example project', 'New project']);
   assert.deepEqual(buttons.map((b) => b.classList.contains('primary')), [false, false, true]);
   assert.ok(buttons[0].querySelector('svg') && buttons[2].querySelector('svg'), 'Import and New project carry their icon');
-  buttons[2].click();
-  assert.deepEqual(gone, ['/projects/new']);
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ types: [] }) });
+  buttons[2].click();   // #4063: New project opens its dialog over the list, it leaves no page
+  for (let i = 0; i < 20 && !document.querySelector('dialog.np-dialog'); i += 1) await new Promise((r) => setTimeout(r, 0));
+  globalThis.fetch = real;
+  const dialog = document.querySelector('dialog.np-dialog');
+  assert.ok(dialog && dialog.open);
+  assert.deepEqual(gone, []);
+  dialog.close();
+  assert.equal(location.pathname, '/');
 });
 
 test('#1457: the example is made by the backend, which numbers a taken name', async () => {

@@ -87,7 +87,7 @@ export function breakableName(name) {
  *  @param {string|null} [value] The task chosen at first (`detection` when none).
  *  @returns {{node: HTMLElement, get: function(): string, set: function(string): void, setMode: function(string): void}} The picker. */
 export function taskPicker(name, value) {
-  let current = value || 'detection';
+  let current = value ?? 'detection';   // '' chooses none (the New project dialog, as Continuous Learning)
   let segMode = 'instance';
   const node = el('div', { class: 'task-cards', role: 'radiogroup' });
   const draw = () => {

@@ -261,9 +261,9 @@ def test_every_page_has_the_sidebar_and_the_breadcrumb(client):
     assert '<aside class="sidebar" id="sidebar">' in home
     assert re.search(r'<a class="side-link" href="/" aria-current="page" data-nav="overview">', home)
     assert '<nav class="crumbs" id="crumbs"' in home
-    new = client.get("/projects/new").text
+    new = client.get("/projects/new").text  # the list, with the New project dialog over it (#4063)
     assert '<aside class="sidebar" id="sidebar">' in new
-    assert 'class="side-link" href="/" aria-current' not in new
+    assert re.search(r'<a class="side-link" href="/" aria-current="page"', new)
 
 
 def test_the_activity_indicator_is_in_the_top_bar_and_the_sidebar_holds_the_steps(client):
@@ -423,10 +423,10 @@ def test_the_project_page_has_its_skeleton_and_preloads_the_modules_before_any_s
     assert any(tag == "link" and a.get("rel") == "modulepreload" for tag, a in tags)
 
 
-def test_the_new_project_form_is_one_column_with_the_type_cards_first(client):
-    """New project is one column: type, name, classes, description, in that order (#1429)."""
+def test_new_project_is_a_dialog_over_the_list(client):
+    """#4063: /projects/new is the list of projects; its script opens the New project dialog over it."""
     tags = _elements(client.get("/projects/new").text)
-    ids = [a["id"] for _, a in tags if a.get("id")]
-    order = ["task-picker", "f-name", "classes-field", "f-desc"]
-    assert [i for i in ids if i in order] == order
-    assert not [a for _, a in tags if "form-cols" in (a.get("class") or "")]
+    assert [a for _, a in tags if a.get("id") == "projects-root"]
+    assert not [a for _, a in tags if a.get("id") == "new-form"], "the form is built by the dialog"
+    script = (pages.STATIC_DIR / "js" / "pages" / "projects.js").read_text(encoding="utf-8")
+    assert "if (location.pathname === NEW_PATH) openNewProject();" in script
