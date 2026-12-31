@@ -47,6 +47,7 @@ import { reviewPath, withMode } from '../cv/annotator/review_queue.js';
 import { classState, completeButton, imageState, saveShapes, stateStrip, toggleComplete } from '../cv/annotator/annotator_complete.js';
 import { chipRow, keepFilter, nextFilter, startFilter, stateSaid, statusGroups } from '../cv/annotator/annotator_chips.js';
 import { endNote } from '../cv/annotator/annotator_end.js';
+import { restoreScope } from '../cv/annotator/annotator_scope.js';
 import { createPolygonEditor } from '../cv/annotator/shapes/polygon_editor.js';
 import { imageFileUrl, imageThumbUrl } from '../cv/common/image_urls.js';
 import { isPrediction } from '../cv/common/labels.js';
@@ -171,7 +172,7 @@ function build(root, project, queue, scope, back) {
   a.announce = el('p', { class: 'sr-only', role: 'status', 'aria-live': 'polite' });
   a.state = stateStrip({ classification: !a.shapes });   // not live: the announcement of the image says its class (#2061); a class picked is the label, so no Mark as complete
   a.complete = a.shapes ? completeButton(() => complete(a)) : null;
-  a.end = endNote({ back, onTodo: () => showTodo(a) });   // the end of the list says what is left, as Continuous Learning
+  a.end = endNote({ back, onTodo: () => showTodo(a), nextJob: () => a.top.nextJob() });   // the end of the list says what is left, as Continuous Learning
   const stage = stageSection({ head: [a.meta, a.tune?.badge ?? null], strip: a.state.element, rail: a.tools?.element, canvas: [a.canvas.element, a.tune?.element ?? null, a.announce, a.shapes?.notice ?? null, a.end.element], hint: a.shapes?.status ?? null, bar: [a.float.element, a.complete?.element ?? null] });
   const body = el('div', { class: 'annot-body' });   // the <main> is the page of the shell
   a.splitter = createSplitter({ layout: body });
@@ -974,7 +975,7 @@ export async function initAnnotator() {
   if (!root) return null;
   const projectId = Number(root.dataset.projectId);
   const back = backPath(projectId, location.search);
-  const scope = queueScope(location.search);
+  const scope = queueScope(restoreScope(projectId));   // the task and job chosen last in the project (#4093)
   try {
     const project = await api('GET', `/projects/${projectId}`);
     showShell(project, back);   // the breadcrumb and the steps also frame a message (empty queue, regression)

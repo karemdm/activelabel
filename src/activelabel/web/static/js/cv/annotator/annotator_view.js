@@ -77,7 +77,8 @@ function drawAction(button, action) {
  * @returns {{element: HTMLElement, setProgress: (at: number, total: number, done: number) => void,
  *   setSave: (state: import('./annotator_session.js').SaveState) => void,
  *   setUnsent: (count: number|null) => void, setScope: (scope: {task: number|null, job: number|null, round?: number|null}) => void,
- *   refreshAction: () => void}} The bar and its updates (`setUnsent`: images changed here and not sent
+ *   refreshAction: () => void, nextJob: () => (() => void)|null}} The bar and its updates (`nextJob`: the move to the
+ *   next job of the task, null outside a job or in its last one, #4093; `setUnsent`: images changed here and not sent
  *   to CVAT; null when the project is not linked; `refreshAction`: shows the extra action as it is now). The place of the image is said once, in the toolbar (#2081).
  */
 export function topBar(o) {
@@ -100,7 +101,9 @@ export function topBar(o) {
     element,
     setScope: (/** @type {{task: number|null, job: number|null, round?: number|null}} */ now) => scope.setScope(now),
     refreshAction: () => drawAction(action, o.action),
+    nextJob: () => scope.nextJob(),
     setProgress(at, total, count) {
+      scope.setDone(total > 0 && count >= total);   // in a job, Completed between its arrows once all is annotated (#4093)
       fill(bar, progressBar(count, total, t(o.progress ?? 'annotator.progress')));
       done.textContent = tn(o.done ?? 'annotator.done', count, { total: num(total) });   // the share needs its whole
     },
