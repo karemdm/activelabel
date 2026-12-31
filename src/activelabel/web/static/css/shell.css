@@ -286,7 +286,6 @@ a.act-menu-title:hover, a.act-menu-title:focus-visible { text-decoration: underl
 .lang-switch a { display: inline-flex; align-items: center; min-height: calc(var(--control-h) - 2px); padding: 0 0.65rem; text-decoration: none; color: var(--text-secondary); font-weight: var(--weight-medium); font-size: var(--text-sm); }
 .lang-switch a + a { border-left: 1px solid var(--border-strong); }
 .lang-switch a:hover { background: var(--bg-hover); color: var(--text-primary); }
-.lang-switch a[aria-current] { background: var(--bg-pressed); color: var(--text-primary); font-weight: var(--weight-semibold); }
 
 .page { padding: 1.25rem var(--gutter) 4rem; }
 .page p { max-width: var(--measure); }   /* a line of text never runs across a wide screen (#2080) */

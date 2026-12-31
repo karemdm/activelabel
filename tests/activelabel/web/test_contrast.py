@@ -183,7 +183,7 @@ def _pairs() -> list[tuple[str, str, float]]:
         ("shell-text-muted", "shell-bg", 4.5),  # its group titles and step counts
         ("shell-active-text", "shell-active", 4.5),  # the current item (#4050)
         ("shell-text", "shell-active", 4.5),  # the count of the current step
-        ("text-primary", "bg-pressed", 4.5),  # the chosen segment, a neutral badge (#4069)
+        ("text-primary", "bg-pressed", 4.5),  # a neutral badge (#4069)
         ("text-secondary", "bg-pressed", 4.5),  # the count of a chip
     ]
     # the icons and the 2 px mark of the sidebar, in the colour of their part, on it and on its current row

@@ -38,7 +38,7 @@ body:has(.annot[data-full]) .app { padding-left: 0; }
 .annot-chip-group .annot-chip:last-child { border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
 .annot-chip-group .annot-chip:only-child { border-radius: var(--radius-sm); }
 .annot-chip:hover { background: var(--bg-hover); }
-.annot-chip.is-on { position: relative; background: var(--accent-soft); border-color: var(--accent); color: var(--accent-text); }
+.annot-chip.is-on { position: relative; }   /* the chosen look: components.css */
 .annot-chip[aria-disabled="true"] { color: var(--text-disabled); cursor: default; background: var(--bg-surface); }
 .annot-chip-n { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .annot-chip-n.is-pending { visibility: hidden; }

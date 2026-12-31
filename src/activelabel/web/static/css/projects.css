@@ -24,9 +24,6 @@
 .pl-view .seg-btn { height: 32px; padding: 0 var(--space-3); border: 0; background: var(--bg-surface); color: var(--text-secondary); font: inherit; font-size: var(--text-sm); font-weight: var(--weight-medium); cursor: pointer; }
 .pl-view .seg-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
 .pl-view .seg-btn + .seg-btn { border-left: 1px solid var(--border-strong); }
-/* the chosen segment is gray, heavier and has a check mark (#4069) */
-.pl-view .seg-btn[aria-pressed="true"] { background: var(--bg-pressed); color: var(--text-primary); font-weight: var(--weight-semibold); }
-.pl-view .seg-btn[aria-pressed="true"]::before { content: "\2713\00a0"; }
 @media (max-width: 767px) { .pl-view { display: none; } }
 .pl-none { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-bottom: var(--space-4); }
 .pl-none[hidden] { display: none; }
