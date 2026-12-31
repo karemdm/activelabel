@@ -16,6 +16,8 @@ setMessages({
   'images.duplicates_one': '{n} repeated', 'images.duplicates_other': '{n} repeated', 'images.duplicates_note_one': 'it repeats one', 'images.duplicates_note_other': 'they repeat others', 'images.copy_of': 'copy of {name}',
   'images.annotations_found': 'Annotation files found', 'images.annotations_found_n_other': '{n} files', 'images.annotations_found_n_one': '{n} file',
   'images.go_annotations': 'Go to annotations', 'images.incomplete': 'Stopped before the end',
+  'images.unreadable_one': '{n} folder not read', 'images.unreadable_other': '{n} folders not read', 'images.unreadable_hint': 'no permission',
+  'images.data_folders_note': 'App data left out ({path})',
   'reason.not_an_image': 'not an image', 'reason.invalid_name': 'no name, only an extension',
 }, 'en');
 
@@ -101,4 +103,15 @@ test('a reason is the code of the server: its text, or the code itself when the 
   const text = reportCard({ ...emptyReport(), rejected, rejected_count: 2 }, false, null, () => {}).textContent;
   assert.match(text, /no name, only an extension/);
   assert.match(text, /brand_new_code/);
+});
+
+test('#4157: an import by path names the folders it could not read and the data folder of the app it left out', () => {
+  const acc = emptyReport();
+  mergeReport(acc, { added: 1, unreadable: ['locked', 'a/deep'], unreadable_count: 2, data_folders: ['al-data'] });
+  assert.deepEqual([acc.unreadable, acc.unreadable_count, acc.data_folders], [['locked', 'a/deep'], 2, ['al-data']]);
+  const card = reportCard(acc, false, null, () => {});
+  assert.match(card.textContent, /2 folders not read: no permission/);
+  assert.deepEqual([...card.querySelectorAll('.report-line.bad li')].map((li) => li.textContent), ['locked', 'a/deep']);
+  assert.match(card.textContent, /App data left out \(al-data\)/);
+  assert.doesNotMatch(reportCard(emptyReport(), false, null, () => {}).textContent, /not read|App data/);
 });

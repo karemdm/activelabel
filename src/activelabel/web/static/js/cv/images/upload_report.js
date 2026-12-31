@@ -44,7 +44,7 @@ export const dropEntries = (onEntries) => async (dt) => onEntries(await filesFro
  * A report with nothing in it, to merge the answers of the chunks into.
  * @returns {object} The empty report.
  */
-export const emptyReport = () => ({ added: 0, duplicates: [], duplicate_of: [], duplicates_count: 0, rejected: [], rejected_count: 0, other_files: [], other_files_count: 0 });
+export const emptyReport = () => ({ added: 0, duplicates: [], duplicate_of: [], duplicates_count: 0, rejected: [], rejected_count: 0, other_files: [], other_files_count: 0, unreadable: [], unreadable_count: 0, data_folders: [] });
 
 /**
  * Adds the report of one chunk to the running one.
@@ -54,11 +54,12 @@ export const emptyReport = () => ({ added: 0, duplicates: [], duplicate_of: [], 
 export const mergeReport = (acc, r) => {
   acc.added += Number(r.added) || 0;
   acc.duplicate_of.push(...(r.duplicate_of || (r.duplicates || []).map(() => '')));   // aligned with `duplicates`
-  for (const key of ['duplicates', 'rejected', 'other_files']) {
+  for (const key of ['duplicates', 'rejected', 'other_files', 'unreadable']) {
     const list = r[key] || [];
     acc[key].push(...list);
     acc[`${key}_count`] += Number(r[`${key}_count`]) || list.length;
   }
+  acc.data_folders.push(...(r.data_folders || []));   // an import by path: the data folders of the app left out
 };
 
 /**
@@ -111,6 +112,12 @@ export function reportCard(r, incomplete, failure, onAnnotations) {
       el('div', null, tn('images.rejected', r.rejected_count),
         expandable(r.rejected.map((x) => el('li', null, el('span', null, nameOf(x)), ' ', el('span', { class: 'muted' }, `— ${reasonText(x.reason || '')}`)))))));
   }
+  if (r.unreadable_count) {  // an import by path: subfolders the system did not let the app list (CL #5106)
+    rows.push(el('div', { class: 'report-line bad' }, icon('warning'),
+      el('div', null, tn('images.unreadable', r.unreadable_count), ': ', el('span', { class: 'muted' }, t('images.unreadable_hint')),
+        expandable(r.unreadable.map((name) => el('li', null, el('span', { translate: 'no' }, name)))))));
+  }
+  if (r.data_folders && r.data_folders.length) rows.push(el('p', { class: 'muted' }, t('images.data_folders_note', { path: r.data_folders.join(', ') })));
   if (incomplete) rows.push(el('p', { class: 'muted' }, t('images.incomplete')));
   const annotationLike = (r.other_files || []).some((f) => /\.(json|txt|xml|ya?ml|csv)$/i.test(nameOf(f)));
   if (r.other_files_count && annotationLike) {

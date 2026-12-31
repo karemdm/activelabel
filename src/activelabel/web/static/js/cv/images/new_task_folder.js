@@ -6,7 +6,7 @@ import { emptyReport, mergeReport, reportCard } from './upload_report.js';
 import { jobMessage } from '../../integrations/tools.js';
 import { api, errorMessage } from '../../shell/api.js';
 import { add, el, fill, icon } from '../../shell/dom.js';
-import { num, t, tr } from '../../shell/i18n.js';
+import { num, t, tn, tr } from '../../shell/i18n.js';
 import { isActiveJob, poll } from '../../shell/poll.js';
 import { toastError } from '../../shell/toast.js';
 import { progressBar } from '../../shell/widgets.js';
@@ -151,10 +151,21 @@ function drawFolderJob(dialog, job) {
   const cancel = el('button', { type: 'button', class: 'btn small', id: 'upload-cancel', onclick: () => cancelFolderJob(dialog) }, t('folder.cancel'));
   fill(dialog.progressBox,
     el('div', { class: 'upload-line' }, el('strong', null, t('folder.importing')), el('span', { class: 'muted', translate: 'no' }, dialog.fPath.value.trim()), cancel),
-    el('p', { class: 'muted' }, job.total ? t('folder.count', { done: num(job.done || 0), total: num(job.total) }) : t('folder.starting')),
-    progressBar(job.done || 0, job.total || 1, t('folder.importing')),
+    el('p', { class: 'muted' }, countLine(job)),
+    progressBar(job.total ? job.done || 0 : 0, job.total || 0, t('folder.importing')),  // empty while the folder is listed
     job.message ? el('p', { class: 'muted job-msg' }, jobMessage(job)) : null);
   dialog.progressBox.hidden = false;
+}
+
+/**
+ * The line under the title: the files read of all, the images found while the folder is still listed (CL #5083),
+ * or that it is starting.
+ * @param {Record<string, any>} job The job as the server answered it.
+ * @returns {string} The line.
+ */
+export function countLine(job) {
+  if (job.total) return t('folder.count', { done: num(job.done || 0), total: num(job.total) });
+  return job.done ? tn('folder.found', job.done) : t('folder.starting');
 }
 
 /** @param {NewTaskDialog} dialog */

@@ -18,8 +18,9 @@ import tempfile
 import uuid
 import zipfile
 import zlib
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path, PurePosixPath
 from typing import IO, Any, BinaryIO
 
@@ -28,6 +29,7 @@ from PIL import Image, ImageOps
 from activelabel.core.errors import CodedError
 from activelabel.core.safe_paths import is_safe_name
 from activelabel.core.storage import THUMBS_DIR, now, retry
+from activelabel.images.folder_walk import FolderWalk, walk_files
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.images.video import VIDEO_EXTENSIONS
 from activelabel.jobs.jobs import Cancelled, Progress
@@ -67,6 +69,8 @@ FORMAT_EXTENSIONS = {
     "WEBP": ".webp",
 }
 DRIVE_PATH = re.compile(r"[A-Za-z]:/")
+#: The message of the job while the folder of an import by path is listed (the screen shows ``jobmsg.<it>``).
+LISTING_MESSAGE = "Looking for images"
 
 
 @dataclass
@@ -87,6 +91,9 @@ class IngestReport:
         per_file: for every file handled at the top level (not the entries of a zip), in order: the id of
             its image (the existing image for a duplicate), or None when no image came of it (not part of
             :meth:`as_dict`).
+        unreadable: subfolders of an imported folder that could not be listed (no permission, a path too
+            long), by their path inside it; their images were not imported.
+        data_folders: data folders of the app found inside an imported folder and left out, by their path.
     """
 
     added: int = 0
@@ -96,12 +103,15 @@ class IngestReport:
     other_files: list[str] = field(default_factory=list)
     ids: list[str] = field(default_factory=list)
     per_file: list[str | None] = field(default_factory=list)
+    unreadable: list[str] = field(default_factory=list)
+    data_folders: list[str] = field(default_factory=list)
 
     def as_dict(self) -> dict[str, Any]:
         """JSON-ready form: counts plus at most 200 examples of each list.
 
         Returns:
-            The counts, and the first examples of duplicates, rejected files and annotation files.
+            The counts, and the first examples of duplicates, rejected files, annotation files, subfolders
+            that could not be read (``unreadable``) and data folders of the app left out (``data_folders``).
         """
         return {
             "added": self.added,
@@ -112,6 +122,9 @@ class IngestReport:
             "rejected_count": len(self.rejected),
             "other_files": self.other_files[:MAX_EXAMPLES],
             "other_files_count": len(self.other_files),
+            "unreadable": self.unreadable[:MAX_EXAMPLES],
+            "unreadable_count": len(self.unreadable),
+            "data_folders": self.data_folders[:MAX_EXAMPLES],
         }
 
 
@@ -706,19 +719,17 @@ def ingest_frames(
     return ids
 
 
-def _walk(folder: Path) -> Iterator[Path]:
-    """Every file below a folder, in name order, without hidden folders and ``__MACOSX``.
+def _listing_progress(progress: Progress, found: int) -> None:
+    """Tell how many images the listing of a folder found so far (the total is not known yet).
 
     Args:
-        folder: where to start.
+        progress: the handle of the job.
+        found: the images found so far.
 
-    Yields:
-        The path of each file.
+    Raises:
+        Cancelled: the user canceled.
     """
-    for current, dirs, names in os.walk(folder):
-        dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d != "__MACOSX")
-        for name in sorted(names):
-            yield Path(current) / name
+    progress.update(found, 0, LISTING_MESSAGE)
 
 
 def check_folder(folder: Path, import_root: Path | None) -> Path:
@@ -757,6 +768,10 @@ def ingest_folder(
 ) -> IngestReport:
     """Import every image below a folder of this machine (names are relative to the folder).
 
+    While the folder is listed the job tells the images found so far (``done`` with no ``total``) and a cancel
+    stops the listing at the next folder. Subfolders that cannot be listed and data folders of the app inside
+    are named in the report (``unreadable``, ``data_folders``); the hidden ones and ``__MACOSX`` are skipped.
+
     Args:
         manifest: images of the project.
         folder: folder to import, inside ``import_root``.
@@ -773,8 +788,12 @@ def ingest_folder(
     target = check_folder(folder, import_root)
     assert import_root is not None  # check_folder refused otherwise
     root = import_root.resolve()
-    paths = list(_walk(target))
+    found = FolderWalk()
+    checked = None if progress is None else partial(_listing_progress, progress)
+    paths = list(walk_files(target, found, checked, IMAGE_EXTENSIONS))
     ingester = _Ingester(manifest, progress)
+    ingester.report.unreadable = found.unreadable
+    ingester.report.data_folders = found.data_folders
     ingester.total = len(paths)
     try:
         for path in paths:
