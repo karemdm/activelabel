@@ -137,7 +137,7 @@ test('#1571: the menu of a card has the same actions as the row (rename, descrip
   document.body.appendChild(card);
   card.querySelector('.pc-title [aria-haspopup="menu"]').click();
   const items = [...card.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent);
-  assert.equal(items.length, 5);   // the card itself opens the project: no Open entry (#3953)
+  assert.equal(items.length, 6);   // with Save as template (#4060); the card itself opens the project: no Open entry (#3953)
   assert.ok(items.includes('Rename') && items.includes('Export') && items.includes('Delete'));
   assert.ok(card.querySelector('.menu-item.is-danger'));
   card.remove();

@@ -11,7 +11,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 window.HTMLDialogElement.prototype.showModal ||= function showModal() { this.setAttribute('open', ''); };
 window.HTMLDialogElement.prototype.close ||= function close() { this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { firstProblem, loadTaskTypes, openNewProject, readDraft, writeDraft } = await import('../../../src/activelabel/web/static/js/pages/new.js');
+const { addStartFrom, bindNewForm, firstProblem, loadTaskTypes, newProjectForm, openNewProject, readDraft, writeDraft } = await import('../../../src/activelabel/web/static/js/pages/new.js');
 
 setMessages({
   'error.project_name_empty': 'Give the project a name',
@@ -289,4 +289,36 @@ test('#1915: the capabilities of the types come from the server; without them th
   globalThis.fetch = async () => ({ ok: false, status: 500, text: async () => '{}' });
   assert.deepEqual(await loadTaskTypes(), {});
   globalThis.fetch = real;
+});
+
+test('#4060: Start from a template hides the fields of the type and sends the template, not the classes', async () => {
+  const own = /** @type {*} */ (newProjectForm(() => {}));
+  document.body.appendChild(own);
+  const types = Object.fromEntries(TASKS.map((task) => [task, CAPABILITIES[task]]));
+  let made = null;
+  const { picker, useStart } = bindNewForm(own, types, {}, (p) => { made = p; });
+  assert.equal(addStartFrom(own, picker, { templates: [], projects: [] }), null, 'nothing to start from: no field');
+  const street = { id: 't0001', name: 'Street', task: 'detection', classes: ['car'], class_colors: {}, attributes: [], keypoint_names: [] };
+  useStart(addStartFrom(own, picker, { templates: [street], projects: [] }));
+  const select = own.querySelector('#np-source');
+  assert.equal(select.closest('.field').previousElementSibling.querySelector('#f-desc') !== null, true, 'under the description');
+  select.value = 'template:t0001';
+  select.dispatchEvent(new window.Event('change'));
+  await settle();
+  assert.equal(own.querySelector('#np-types').hidden, true);
+  assert.equal(own.querySelector('#classes-field-row').hidden, true);
+  own.elements.name.value = 'From street';
+  let body = null;
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init) => { body = JSON.parse(init.body); return { ok: true, status: 200, text: async () => JSON.stringify({ id: 9 }) }; };
+  own.dispatchEvent(new window.Event('submit', { cancelable: true }));
+  await settle();
+  globalThis.fetch = real;
+  assert.deepEqual(body, { name: 'From street', description: '', task: 'detection', template: 't0001' });
+  assert.deepEqual(made, { id: 9 });
+  select.value = '';
+  select.dispatchEvent(new window.Event('change'));
+  await settle();
+  assert.equal(own.querySelector('#np-types').hidden, false, 'an empty project shows the type cards again');
+  own.remove();
 });
