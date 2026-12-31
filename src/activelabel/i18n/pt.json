@@ -6041,5 +6041,12 @@
   "onboarding.images_step.title": "Adicionar imagens",
   "onboarding.images_step.body": "Traga imagens de uma pasta, de um vídeo ou do CVAT.",
   "onboarding.annotate_step.title": "Anotar algumas",
-  "onboarding.annotate_step.body": "Anote algumas imagens à mão; depois um modelo sugere as anotações das próximas."
+  "onboarding.annotate_step.body": "Anote algumas imagens à mão; depois um modelo sugere as anotações das próximas.",
+  "projects.col_progress": "Progresso",
+  "projects.col_model": "Modelo atual",
+  "projects.step_todo": "a fazer",
+  "projects.step_done": "concluída",
+  "projects.step_attention": "pede atenção",
+  "projects.step_busy": "em andamento",
+  "projects.pending": "Pendente: {step}"
 }

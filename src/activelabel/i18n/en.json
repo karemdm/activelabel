@@ -6041,5 +6041,12 @@
   "onboarding.images_step.title": "Add images",
   "onboarding.images_step.body": "Bring images from a folder, a video or CVAT.",
   "onboarding.annotate_step.title": "Annotate a few",
-  "onboarding.annotate_step.body": "Annotate a few images by hand; then a model suggests the annotations of the next ones."
+  "onboarding.annotate_step.body": "Annotate a few images by hand; then a model suggests the annotations of the next ones.",
+  "projects.col_progress": "Progress",
+  "projects.col_model": "Current model",
+  "projects.step_todo": "to do",
+  "projects.step_done": "done",
+  "projects.step_attention": "needs attention",
+  "projects.step_busy": "in progress",
+  "projects.pending": "Pending: {step}"
 }
