@@ -200,6 +200,16 @@ def _refuse(task: Task, fmt: str) -> None:
     )
 
 
+def check_format(task: Task, fmt: str) -> None:
+    """Refuse a format that cannot hold the task, before an export starts (see :func:`_refuse`).
+
+    Args:
+        task: the task of what is exported.
+        fmt: ``yolo``, ``coco`` or ``csv``.
+    """
+    _refuse(task, fmt)
+
+
 def _files_in(folder: Path) -> set[str]:
     """The names of the files of a folder, as the file system compares them (case left aside on Windows).
 
@@ -408,30 +418,6 @@ def _csv_files(task: Task, data: dict[str, Any], items: list[ExportItem]) -> dic
 _TEXTS = {"yolo": _yolo_files, "coco": _coco_files, "csv": _csv_files}
 
 
-def _prepare(
-    project_dir: Path, number: int, fmt: str, with_images: bool
-) -> tuple[dict[str, Any], Task, list[ExportItem]]:
-    """Read a version and check that it can be exported.
-
-    Args:
-        project_dir: folder of the project.
-        number: number of the dataset version.
-        fmt: ``yolo``, ``coco`` or ``csv``.
-        with_images: whether the image files go into the zip.
-
-    Returns:
-        The stored version, its task and its images.
-
-    Raises:
-        DatasetNotFound: unknown version.
-        CodedError: see :func:`export_version`.
-    """
-    data = DatasetStore(project_dir).read(number)
-    task = Task(data["type"])
-    _refuse(task, fmt)
-    return data, task, _items(project_dir, data, task, with_images)
-
-
 def _summary(
     data: dict[str, Any], task: Task, records: list[ImageRecord], fmt: str, with_images: bool
 ) -> dict[str, Any]:
@@ -511,7 +497,40 @@ def export_version(
             (``export_empty``) or whose images left the project (``export_images_missing``).
         OSError: an image could not be read or the zip could not be written (the zip is then removed).
     """
-    data, task, items = _prepare(project_dir, number, fmt, with_images)
+    data = DatasetStore(project_dir).read(number)
+    return export_data(project_dir, data, fmt, target, with_images, progress)
+
+
+def export_data(
+    project_dir: Path,
+    data: dict[str, Any],
+    fmt: str,
+    target: Path,
+    with_images: bool = True,
+    progress: ExportProgress | None = None,
+) -> dict[str, Any]:
+    """Write images and labels laid out like a stored version as a zip (a version, or a selection of images).
+
+    Args:
+        project_dir: folder of the project.
+        data: the version, or what stands for one (``type``, ``classes``, ``parts``, ``labels``, and
+            ``keypoints``, ``attributes`` and ``folds`` when there are some).
+        fmt: ``yolo``, ``coco`` or ``csv``.
+        target: the zip file to write.
+        with_images: put the image files in the zip (False: only the labels).
+        progress: told ``(images written, images in all)`` after the labels and after each image; it may raise
+            to stop the export (the zip is then removed).
+
+    Returns:
+        The same summary as :func:`check_export`.
+
+    Raises:
+        CodedError: see :func:`export_version`.
+        OSError: an image could not be read or the zip could not be written (the zip is then removed).
+    """
+    task = Task(data["type"])
+    _refuse(task, fmt)
+    items = _items(project_dir, data, task, with_images)
     texts = _TEXTS[fmt](task, data, items)
     try:
         _write_zip(

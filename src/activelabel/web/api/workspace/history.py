@@ -49,6 +49,7 @@ JOB_TYPES = {
     "annotate_pull": "sync",
     "export": "export",
     "dataset_export": "export",
+    "images_export": "export",
     "project_export": "export",
 }
 EventType = Literal[

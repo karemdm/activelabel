@@ -19,7 +19,7 @@ from activelabel.workspace.projects import Project, ProjectNotFound, ProjectStor
 
 #: Jobs that leave the project as it is (an export writes a zip, a thumbnail rebuild only touches the cache):
 #: finishing one does not move "Updated".
-READ_ONLY_JOBS = frozenset({"project_export", "dataset_export", "rebuild_thumbnails"})
+READ_ONLY_JOBS = frozenset({"project_export", "dataset_export", "images_export", "rebuild_thumbnails"})
 #: Jobs that rewrite the labels of the project (a synchronization or an annotation session applied): the
 #: annotator waits for them (#3860); any other job (analysis, import, video to task...) lets it save.
 LABEL_WRITING_JOBS = frozenset({"sync_apply", "annotate_pull"})
