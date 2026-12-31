@@ -1,6 +1,8 @@
 // @ts-check
 /* The toolbar of the Projects page (#862): the search, the type chips (with how many projects each type has), the
- * order and the view. Each change updates the choice it is given and says whether the server must be asked again. */
+ * order and the view. Each change updates the choice it is given and says whether the server must be asked again.
+ * As in Continuous Learning (#4061; CL `pages/projects.js` drawSortControls), the List is ordered by the heads of its
+ * table only; the compact order (a column and its ↓/↑) shows for the Blocks and on a phone, where there is no head. */
 import { TASKS, taskName } from '../cv/common/names.js';
 import { el, fill, icon } from '../shell/dom.js';
 import { num, t } from '../shell/i18n.js';
@@ -47,14 +49,25 @@ export function projectToolbar({ tasks, state, onChange }) {
   };
   count(tasks);
   const sort = el('select', { id: 'projects-sort' }, ...SORTS.map((s) => el('option', { value: s }, t(`projects.sort_${s}`))));
-  sort.value = state.sort;
+  const flip = el('button', { type: 'button', class: 'icon-btn pl-sort-dir', id: 'projects-sort-dir' });
+  const showOrder = () => {
+    sort.value = state.sort;
+    flip.textContent = state.desc ? '↓' : '↑';
+    flip.setAttribute('aria-label', t(state.desc ? 'projects.sort_desc' : 'projects.sort_asc'));
+    flip.title = flip.getAttribute('aria-label') || '';
+  };
+  showOrder();
+  const ordered = () => { state.page = 0; remember(SORT_KEY, state.sort); showOrder(); onChange(true); };
   sort.addEventListener('change', () => {
     state.sort = sort.value;
     state.desc = defaultDesc(state.sort);
-    state.page = 0;
-    remember(SORT_KEY, state.sort);
     remember(DIR_KEY, 'default');
-    onChange(true);
+    ordered();
+  });
+  flip.addEventListener('click', () => {
+    state.desc = !state.desc;
+    remember(DIR_KEY, state.desc ? 'desc' : 'asc');
+    ordered();
   });
   const views = el('div', { class: 'pl-view', role: 'group', 'aria-label': t('projects.view') });
   const pickView = (view) => {
@@ -70,8 +83,8 @@ export function projectToolbar({ tasks, state, onChange }) {
   const node = el('div', { class: 'pl-toolbar' },
     el('label', { class: 'pl-search', for: 'projects-search' }, icon('search', 16), el('span', { class: 'sr-only' }, t('projects.search_label')), search),
     chips,
-    el('label', { class: 'pl-sort', for: 'projects-sort' }, el('span', { class: 'sr-only' }, t('projects.sort')), sort),
+    el('div', { class: 'pl-sort' }, el('label', { for: 'projects-sort' }, t('projects.sort')), sort, flip),
     views);
   const reset = () => { cancelTyping(); search.value = ''; state.query = ''; state.task = ''; state.page = 0; mark(); };
-  return { node, reset, sync: () => { sort.value = state.sort; }, count };
+  return { node, reset, sync: showOrder, count };
 }

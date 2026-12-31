@@ -3,7 +3,10 @@
 {% block page %}projects{% endblock %}
 {% block content %}
 <div class="page-head">
-  <h1>{{ t('projects.title') }}</h1>
+  <div class="pl-title">
+    <h1>{{ t('projects.title') }}</h1>
+    <p class="muted pl-count" id="projects-count" role="status"></p>
+  </div>
   <div class="head-actions" id="new-project-slot"></div>
 </div>
 <div id="projects-root" aria-live="polite"><p class="muted">{{ t('common.loading') }}</p></div>

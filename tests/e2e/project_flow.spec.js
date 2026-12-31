@@ -2,7 +2,7 @@
 const { test, expect, LANGS, tr, makeProject } = require('./flow');
 
 // The life of a project in the browser, in Portuguese and in English (#1838): create it from the "New project"
-// menu, go back to the list and open it again, the browser's back and forward buttons and F5 on the way, switch
+// button, go back to the list and open it again, the browser's back and forward buttons and F5 on the way, switch
 // the language in the middle, and delete it.
 
 for (const { lang, locale, other } of LANGS) {
@@ -13,8 +13,7 @@ for (const { lang, locale, other } of LANGS) {
       const name = `Flow ${lang} ${Date.now()}`;
       await page.goto('/');
       await expect(page.getByRole('heading', { level: 1, name: tr(lang, 'projects.title'), exact: true })).toBeVisible();
-      await page.getByRole('button', { name: tr(lang, 'projects.new') }).click();
-      await page.getByRole('menuitem', { name: tr(lang, 'projects.new_blank') }).click();
+      await page.getByRole('button', { name: tr(lang, 'projects.new'), exact: true }).click();
       await page.waitForURL('**/projects/new');
       await page.locator('#f-name').fill(name);
       await page.locator('label[for="task-classification"]').click();

@@ -81,12 +81,10 @@ def test_favicon_address_answers_with_the_icon_of_the_pages(client):
 def test_import_page_and_entry_point(client):
     html = client.get("/projects/import", params={"lang": "en"}).text
     assert 'data-page="import"' in html and 'id="import-root"' in html
-    # the entry is the "New project" menu of the projects page, built in JavaScript (#1385)
-    menu = (pages.STATIC_DIR / "js" / "pages" / "new_project_menu.js").read_text(encoding="utf-8")
-    assert "go('/projects/import')" in menu
-    assert "newProjectMenu()" in (pages.STATIC_DIR / "js" / "pages" / "projects.js").read_text(
-        encoding="utf-8"
-    )
+    # the entry is the Import a project dialog of the projects page, built in JavaScript (#4061)
+    dialog = (pages.STATIC_DIR / "js" / "pages" / "package_import.js").read_text(encoding="utf-8")
+    assert "href: '/projects/import'" in dialog
+    assert "headButtons()" in (pages.STATIC_DIR / "js" / "pages" / "projects.js").read_text(encoding="utf-8")
 
 
 def test_settings_page_and_its_sidebar_link(client):

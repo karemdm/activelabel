@@ -11,12 +11,12 @@ import { confirmDeleteProject } from '../shell/project_delete.js';
 import { focusNeighbour, showDeletedToast, trashLink } from '../shell/trash_undo.js';
 import { el, fill, icon } from '../shell/dom.js';
 import { fullName } from '../shell/explained.js';
-import { fmtDate, fmtMetric, num, t, tr } from '../shell/i18n.js';
+import { fmtDate, fmtMetric, num, t, tn, tr } from '../shell/i18n.js';
 import { pager } from '../shell/pager.js';
 import { projectMenu } from './project_actions.js';
 import { projectsTable } from './projects_table.js';
 import { toastError } from '../shell/toast.js';
-import { newProjectMenu } from './new_project_menu.js';
+import { exampleButton, headButtons, newProjectButton } from './new_project_menu.js';
 import { emptyState, errorState } from '../shell/widgets.js';
 import { DIR_KEY, PAGE_SIZE, SORT_KEY, VIEW_KEY, lastPage, listQuery, readAddress, remember, remembered, rememberedOrder, tableSort, writeAddress } from './projects_query.js';
 import { VIEWS, projectToolbar } from './projects_toolbar.js';
@@ -38,7 +38,7 @@ export async function initProjects() {
   const root = document.getElementById('projects-root');
   const head = document.getElementById('new-project-slot');
   const trash = trashLink();
-  if (head) fill(head, trash, newProjectMenu());
+  if (head) fill(head, trash, ...headButtons());
   showDeletedToast();
   const state = { ...rememberedOrder(), view: remembered(VIEW_KEY, VIEWS, 'local'), ...readAddress(location.search) };
   let first;
@@ -54,7 +54,7 @@ export async function initProjects() {
     if (head) head.hidden = true;
     fill(root,
       emptyState('images', { title: t('projects.empty_title'), text: t('projects.empty_text'), card: true },
-        newProjectMenu(), trashLink()));
+        newProjectButton(), exampleButton(), trashLink()));
     return;
   }
   const list = projectList(root, state, first, () => trash.refresh && trash.refresh());
@@ -76,7 +76,7 @@ export async function initProjects() {
  * @returns {{nodes: HTMLElement[], show: (answer: object) => void}} What goes on the page, and a way to show the first answer.
  */
 function projectList(host, state, first, trashChanged = () => {}) {
-  const status = el('p', { class: 'pl-status', role: 'status' });
+  const status = document.getElementById('projects-count') || el('p', { id: 'projects-count' });   // under the title, as in Continuous Learning (#4061)
   const none = el('div', { class: 'pl-none', hidden: true });
   const tableBox = el('div', { class: 'pt-panel' });
   const grid = el('ul', { class: 'project-grid' });
@@ -132,8 +132,7 @@ function projectList(host, state, first, trashChanged = () => {}) {
     }
     toolbar.node.classList.toggle('is-list', asList);
     toolbar.count(answer.tasks);
-    status.textContent = t('projects.shown', { n: num(answer.total), total: num(answer.all) });
-    status.hidden = answer.total > PAGE_SIZE;   // the pager says "1–50 of 252": one count on the page, not two
+    status.textContent = countLine(answer.total, answer.all);
     none.hidden = answer.total > 0;
     const focused = pagerBox.contains(document.activeElement);   // the pager is drawn again: the keyboard stays on the page number
     fill(pagerBox, answer.total > PAGE_SIZE ? pager({ page: state.page, size: PAGE_SIZE, total: answer.total, onGo: turn, id: 'pl-pager' }) : null);
@@ -153,7 +152,17 @@ function projectList(host, state, first, trashChanged = () => {}) {
   if (typeof matchMedia === 'function') matchMedia(PHONE_QUERY).addEventListener('change', () => paint(run.answer));
   fill(none, el('p', { class: 'muted' }, t('projects.none_found')),
     el('button', { type: 'button', class: 'btn', onclick: () => { toolbar.reset(); load(); } }, t('projects.clear_filters')));
-  return { nodes: [toolbar.node, status, none, tableBox, grid, pagerBox], show: (answer) => (pastTheEnd(answer) ? go(lastPage(answer.total)) : paint(answer)) };
+  return { nodes: [toolbar.node, none, tableBox, grid, pagerBox], show: (answer) => (pastTheEnd(answer) ? go(lastPage(answer.total)) : paint(answer)) };
+}
+
+/**
+ * The line under the title: how many projects there are, and how many pass the search and the type when they narrow it.
+ * @param {number} shown The projects that pass the search and the type.
+ * @param {number} all Every project.
+ * @returns {string} For example "5 projects", or "3 of 5 projects" with a filter.
+ */
+export function countLine(shown, all) {
+  return shown === all ? tn('projects.count', all, { n: num(all) }) : tn('projects.count_found', all, { shown: num(shown), n: num(all) });
 }
 
 /**

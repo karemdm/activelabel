@@ -10,7 +10,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
 const { projectToolbar } = await import('../../../src/activelabel/web/static/js/pages/projects_toolbar.js');
 
-setMessages({ 'projects.all': 'All', 'task.detection': 'Detection', 'task.classification': 'Classification', 'projects.sort_name': 'Name', 'projects.sort_updated': 'Updated', 'projects.view_list': 'List', 'projects.view_grid': 'Blocks' }, 'en');
+setMessages({ 'projects.all': 'All', 'task.detection': 'Detection', 'task.classification': 'Classification', 'projects.sort_name': 'Name', 'projects.sort_updated': 'Updated', 'projects.view_list': 'List', 'projects.view_grid': 'Blocks', 'projects.sort': 'Sort', 'projects.sort_desc': 'Descending', 'projects.sort_asc': 'Ascending' }, 'en');
 
 /** A toolbar over 3 projects (2 detection, 1 classification) and the calls of `onChange`. */
 function make(over = {}) {
@@ -70,5 +70,20 @@ test('#1956: typing waits for the next key, and reset clears the search and the 
   state.sort = 'name';
   bar.sync();
   assert.equal(bar.node.querySelector('#projects-sort').value, 'name');
+  bar.node.remove();
+});
+
+test('#4061: the compact order has a column and a ↓/↑ button that flips the direction, kept for the session', () => {
+  const { state, calls, bar } = make({ page: 2 });
+  const flip = bar.node.querySelector('#projects-sort-dir');
+  assert.deepEqual([flip.textContent, flip.getAttribute('aria-label')], ['↓', 'Descending']);
+  flip.click();
+  assert.deepEqual([state.desc, state.page, calls.at(-1), flip.textContent, flip.getAttribute('aria-label')], [false, 0, true, '↑', 'Ascending']);
+  assert.equal(window.sessionStorage.getItem('al-projects-dir'), 'asc');
+  state.desc = true;
+  bar.sync();
+  assert.equal(flip.textContent, '↓', 'a click on a head of the table shows here too');
+  assert.equal(bar.node.querySelector('label[for="projects-sort"]').textContent, 'Sort', 'the order says what it is');
+  window.sessionStorage.clear();
   bar.node.remove();
 });
