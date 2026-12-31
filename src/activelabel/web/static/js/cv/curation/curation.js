@@ -9,7 +9,7 @@ import { limitsForm, limitsSig } from './curation_limits.js';
 import { distributionPanel } from './dist_empty.js';
 import { imageGrid } from '../images/grid.js';
 import { openLightbox } from '../images/lightbox.js';
-import { fiftyoneButton } from '../../shell/features.js';
+import { fiftyoneMissing } from '../../shell/features.js';
 import { ALL } from '../map/cluster_scope.js';
 import { explorePanel } from '../explore/explore.js';
 import { changeTask } from '../map/map_task.js';
@@ -105,8 +105,6 @@ const SETTLE_MS = 600;
  * @property {ReturnType<typeof labelCheckBlock>} labelCheck The label check block.
  * @property {ReturnType<typeof imageGrid>} grid The grid of images.
  * @property {boolean} analyzing Whether an analysis is running.
- * @property {HTMLButtonElement} openFoBtn The button that opens FiftyOne.
- * @property {HTMLButtonElement} pullFoBtn The button that pulls the exclusions of FiftyOne.
  */
 
 /**
@@ -222,9 +220,6 @@ function buildPanel(state) {
     if (state.panel.mounted && state.analyzing !== state.kindActive('analyze')) { state.analyzing = !state.analyzing; drawNotice(state); }
   });
   state.chipsBox.addEventListener('keydown', (e) => chipKey(state, e));
-  state.openFoBtn = fiftyoneButton(el('button', { type: 'button', class: 'btn', onclick: once(() => openFiftyOne(state), () => state.kindActive('fiftyone')) }, t('cur.open_fo')));
-  state.ctx.watchers.push(() => { state.openFoBtn.disabled = state.kindActive('fiftyone'); });
-  state.pullFoBtn = fiftyoneButton(el('button', { type: 'button', class: 'btn', title: t('cur.fo_hint'), onclick: once(() => pullExclusions(state)) }, t('cur.pull_fo')));
   layout(state);
   onLanguage(state.node, () => { if (state.panel.mounted) { state.limitsSig = ''; draw(state); } });   // chips, tabs and buttons name counts and scopes
   panelCalls(state);
@@ -424,14 +419,12 @@ async function showOnMap(state) {
   } catch (e) { toastError(e); }
 }
 /**
- * The button that starts the analysis (or the new one, when there is a result already).
+ * The button that starts the first analysis, in the notice (analyzing again is in the ⋯ menu, #3979).
  * @param {CurationState} state The step.
- * @param {boolean} [recompute] Whether it analyzes again what was analyzed.
  * @returns {HTMLElement} The button.
  */
-function analyzeBtn(state, recompute) {
-  return el('button', { type: 'button', class: `btn${recompute ? '' : ' primary'}`, disabled: state.kindActive('analyze'), onclick: once(() => analyze(state, recompute), () => state.kindActive('analyze')) },
-    recompute ? t('cur.reanalyze') : t('cur.analyze'));
+function analyzeBtn(state) {
+  return el('button', { type: 'button', class: 'btn primary', disabled: state.kindActive('analyze'), onclick: once(() => analyze(state, false), () => state.kindActive('analyze')) }, t('cur.analyze'));
 }
 /**
  * Starts the analysis of the images and follows its job.
@@ -590,29 +583,36 @@ function drawNotice(state) {
     /* one line, only in the Problems tab (#1399) */
     /* FiftyOne opens after the analysis (#3319): before it there is nothing of the curation to look at there */
     fill(state.noticeBox, el('div', { class: 'callout cur-callout-line' }, icon('info'), el('strong', null, t('cur.not_analyzed')),
-      el('span', { class: 'cur-callout-actions' }, analyzeBtn(state, false))));
+      el('span', { class: 'cur-callout-actions' }, analyzeBtn(state))));
   }
 }
-/* the actions of the step, at the top right (#336, #2086): "Exclude suggested" is the one primary while nothing is selected
-   (a selection has its own primary in the toolbar) and ends the row; the safe ones are outlined and "reset" (asks first) comes last of them */
-/** @param {CurationState} state The step. */
+/**
+ * The actions of the step, at the top right (#3979): once the images are analyzed one ⋯ menu, as in the Continuous
+ * Learning, so that nothing that analyzes again, opens another app or erases the analysis is a click away by mistake;
+ * before the analysis the notice offers it (#2636).
+ * @param {CurationState} state The step.
+ */
 function drawActions(state) {
-  labelFiftyOne(state);
-  /* before the analysis only what works without it is offered (#340), in the notice (#2636) */
-  redraw(state.actionsBar,
-    analyzed(state) ? state.pullFoBtn : null, analyzed(state) ? state.openFoBtn : null, analyzed(state) ? analyzeBtn(state, true) : null,
-    analyzed(state) ? el('button', { type: 'button', class: 'btn danger-outline cur-reset', 'data-act': 'reset-analysis', onclick: () => resetAnalysis(state) }, t('cur.reset')) : null);   // the step's primary is the last, at the right (#2086)
+  redraw(state.actionsBar, analyzed(state) ? menuButton('more', t('cur.more_actions'), () => stepItems(state), 'cur-more') : null);
   fill(state.nextBox, analyzed(state) ? nextStep(t('step.annotations'), () => state.page.showTab('annotations', true)) : null);
 }
 /**
- * Writes the FiftyOne buttons in the language now in use (#2298): they are kept between draws, and one left out of the
- * page (the pull before the analysis) misses the in-place switch of the language.
+ * The items of the ⋯ menu of the step (#3979): analyze again, the two ways to FiftyOne (off with the reason while it
+ * is not installed or already opening) and, apart and in red, erase the analysis (it asks first).
  * @param {CurationState} state The step.
+ * @returns {object[]} The items, as `menuButton` takes them.
  */
-function labelFiftyOne(state) {
-  state.openFoBtn.textContent = t('cur.open_fo');
-  state.pullFoBtn.textContent = t('cur.pull_fo');
-  if (!state.pullFoBtn.classList.contains('is-unavailable')) state.pullFoBtn.title = t('cur.fo_hint');   // else it says how to install
+function stepItems(state) {
+  const missing = fiftyoneMissing() ? t('cur.fo_missing') : '';
+  const opening = state.kindActive('fiftyone') ? t('cur.fo_opening') : '';
+  const analyzing = state.kindActive('analyze') ? t('cur.analyzing') : '';
+  return [
+    { id: 'cur-reanalyze', label: t('cur.reanalyze'), disabled: !!analyzing, reason: analyzing, onclick: () => analyze(state, true) },
+    { id: 'cur-open-fo', label: t('cur.open_fo'), disabled: !!(missing || opening), reason: missing || opening, onclick: () => openFiftyOne(state) },
+    { id: 'cur-pull-fo', label: t('cur.pull_fo'), title: t('cur.fo_hint'), disabled: !!missing, reason: missing, onclick: () => pullExclusions(state) },
+    { separator: true },
+    { id: 'cur-reset', label: t('cur.reset'), danger: true, onclick: () => resetAnalysis(state) },
+  ];
 }
 /**
  * Before the summary comes, the blocks above the grid take the place they will have once it is read, from what the
