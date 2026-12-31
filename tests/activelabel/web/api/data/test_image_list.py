@@ -12,6 +12,7 @@ from activelabel.images import similarity_index as similarity
 from activelabel.images.curation_record import save_duplicate_of
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
+from activelabel.web.core.api_common import OFFSET_MAX
 
 
 def setup_project(tmp_path, task="detection"):
@@ -329,3 +330,11 @@ def test_images_accept_every_sort_the_gallery_offers_and_newest_first_reverses_o
         assert client.get(f"{url}?sort={sort}").status_code == 200, sort
     oldest = _ids_in_order(client, url, "sort=added")
     assert _ids_in_order(client, url, "sort=added_desc") == oldest[::-1]
+
+
+def test_an_offset_above_the_bound_is_refused_with_422_and_the_bound_itself_is_not(tmp_path):
+    client, _ = make_client(tmp_path)
+    url = "/api/projects/1/images"
+    assert client.get(url, params={"offset": OFFSET_MAX + 1}).status_code == 422
+    assert client.get(url, params={"offset": 99999999999}).status_code == 422
+    assert client.get(url, params={"offset": OFFSET_MAX}).status_code != 422

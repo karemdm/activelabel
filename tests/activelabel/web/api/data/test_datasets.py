@@ -17,6 +17,7 @@ from activelabel.training.models.store import ModelStore
 from activelabel.training.runs.config import RunConfig
 from activelabel.training.runs.store import RunStore
 from activelabel.web.api.data import datasets as datasets_api
+from activelabel.web.core.api_common import OFFSET_MAX
 from activelabel.web.core.errors import ApiError
 
 BASE = "/api/projects/1/datasets"
@@ -596,3 +597,11 @@ def test_data_split_needs_values(regression):
     client, _ = regression
     answer = client.post("/api/projects/1/datasets", json={})
     assert answer.status_code == 400 and answer.json()["code"] == "nothing_to_split"  # no value yet
+
+
+def test_an_offset_above_the_bound_is_refused_with_422_and_the_bound_itself_is_not(tmp_path):
+    client, _ = make_client(tmp_path)
+    url = "/api/projects/1/datasets"
+    assert client.get(url, params={"offset": OFFSET_MAX + 1}).status_code == 422
+    assert client.get(url, params={"offset": 99999999999}).status_code == 422
+    assert client.get(url, params={"offset": OFFSET_MAX}).status_code != 422

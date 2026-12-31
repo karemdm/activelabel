@@ -28,6 +28,7 @@ from activelabel.images.manifest import ImageRecord
 from activelabel.labels.model import AnnotationSet, is_preannotation, load_annotations_readonly
 from activelabel.labels.tasks import Task
 from activelabel.web.core import facet_cache
+from activelabel.web.core.api_common import OFFSET_MAX
 from activelabel.web.core.errors import ApiError, bad_request, coded_error
 from activelabel.web.core.state import AppState
 from activelabel.workspace import task_images
@@ -121,7 +122,7 @@ class ImageQuery:
     tags: str = ""
     facets: bool = False
     ids_only: bool = False
-    offset: int = Query(0, ge=0)
+    offset: int = Query(0, ge=0, le=OFFSET_MAX)
     limit: int = Query(60, ge=1, le=MAX_PAGE)
 
 

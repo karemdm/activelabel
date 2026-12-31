@@ -8,6 +8,7 @@ from sample_images import make_image
 from activelabel.preannotate import run as preannotate
 from activelabel.training.models.store import ModelStore
 from activelabel.web.api.data import labels as labels_api
+from activelabel.web.core.api_common import OFFSET_MAX
 
 BOX = [0.1, 0.1, 0.3, 0.3]
 
@@ -186,3 +187,11 @@ def test_the_queue_says_where_the_suggestions_of_each_model_come_from(tmp_path):
     assert origins == {
         "m1": {"number": 1, "arch": "YOLO26 n", "version": 3, "metric": "map50_95", "value": 0.008}
     }
+
+
+def test_an_offset_above_the_bound_is_refused_with_422_and_the_bound_itself_is_not(tmp_path):
+    client, _ = make_client(tmp_path)
+    url = "/api/projects/1/review"
+    assert client.get(url, params={"offset": OFFSET_MAX + 1}).status_code == 422
+    assert client.get(url, params={"offset": 99999999999}).status_code == 422
+    assert client.get(url, params={"offset": OFFSET_MAX}).status_code != 422

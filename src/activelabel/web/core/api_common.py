@@ -6,7 +6,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Annotated
 
-from fastapi import Depends, File, Request, UploadFile
+from fastapi import Depends, File, Query, Request, UploadFile
 from fastapi.dependencies.models import Dependant
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ConfigDict
@@ -18,6 +18,8 @@ from activelabel.workspace import task_images
 
 STATE = Depends(get_state)
 UPLOADS = Annotated[list[UploadFile], File()]
+OFFSET_MAX = 2**31 - 1  # the largest offset of a page: more is a 422, as every list is far shorter
+OffsetQuery = Annotated[int, Query(ge=0, le=OFFSET_MAX)]  # the ``offset`` query of a paged route
 
 
 class Body(BaseModel):

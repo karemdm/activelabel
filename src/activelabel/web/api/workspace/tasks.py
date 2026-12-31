@@ -17,7 +17,7 @@ from activelabel.fiftyone_bridge import sessions
 from activelabel.images.video import VideoStore
 from activelabel.labels.model import annotations_path
 from activelabel.web.core.annotation_check import keep_uploaded_annotations
-from activelabel.web.core.api_common import QUERY_ONLY_KNOWN, Body
+from activelabel.web.core.api_common import QUERY_ONLY_KNOWN, Body, OffsetQuery
 from activelabel.web.core.dataset_usage import prune_kept_versions, versions_using_images
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.image_ops import delete_image_files, ingest_uploads
@@ -104,7 +104,7 @@ def list_tasks(
     progress: StateName | Literal[""] = "",
     sort: SortName | Literal[""] = "",
     desc: bool = False,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: OffsetQuery = 0,
     limit: Annotated[int | None, Query(ge=1, le=PAGE_MAX)] = None,
     jobs: bool = True,
     ids: Annotated[str, Query(pattern=IDS_PATTERN)] = "",
@@ -202,7 +202,7 @@ def task_jobs(
     task_id: int,
     q: str = "",
     progress: StateName | Literal[""] = "",
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: OffsetQuery = 0,
     limit: Annotated[int | None, Query(ge=1, le=PAGE_MAX)] = None,
     remote_state: bool = False,
     state: AppState = STATE,

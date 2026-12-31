@@ -12,6 +12,7 @@ from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
 from activelabel.preannotate import signals
 from activelabel.preannotate.run import PreannotationStore
+from activelabel.web.core.api_common import OFFSET_MAX
 
 URL = "/api/projects/1/active-learning"
 # image 0 and 2 annotated by a person (2 without objects), image 1 only pre-annotated, the others nothing
@@ -409,3 +410,11 @@ def test_a_round_without_run_keeps_no_strategy(setup):
     client, _, ids = setup
     entry = client.post(f"{URL}/rounds", json={"images": [ids[3]], "strategy": "entropy"}).json()["round"]
     assert entry["strategy"] == ""
+
+
+def test_an_offset_above_the_bound_is_refused_with_422_and_the_bound_itself_is_not(tmp_path):
+    client, _ = make_client(tmp_path)
+    url = "/api/projects/1/active-learning"
+    assert client.get(url, params={"offset": OFFSET_MAX + 1}).status_code == 422
+    assert client.get(url, params={"offset": 99999999999}).status_code == 422
+    assert client.get(url, params={"offset": OFFSET_MAX}).status_code != 422

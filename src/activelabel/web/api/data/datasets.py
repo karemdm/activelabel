@@ -24,7 +24,7 @@ from activelabel.datasets.store import DatasetNotFound, DatasetStore
 from activelabel.exporting.version import check_export, drop_old_exports, export_version, exports_dir
 from activelabel.jobs.jobs import Progress
 from activelabel.web.api.data.dataset_changes import router as changes_router
-from activelabel.web.core.api_common import QUERY_ONLY_KNOWN, Body
+from activelabel.web.core.api_common import QUERY_ONLY_KNOWN, Body, OffsetQuery
 from activelabel.web.core.dataset_usage import models_using, prune_kept_versions, runs_using
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.export_jobs import export_zip
@@ -153,7 +153,7 @@ def _store(state: AppState, project_id: int) -> DatasetStore:
 def list_datasets(
     project_id: int,
     limit: int | None = Query(None, ge=1, le=MAX_PAGE),
-    offset: int = Query(0, ge=0),
+    offset: OffsetQuery = 0,
     sort: Literal["version", "created", "images"] = "version",
     desc: bool = True,
     state: AppState = STATE,

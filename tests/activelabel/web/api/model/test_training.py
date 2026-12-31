@@ -12,6 +12,7 @@ from activelabel.training.environment import setup as environment
 from activelabel.training.environment.packages import PINNED_VERSIONS
 from activelabel.training.runs.config import RunConfig
 from activelabel.training.runs.store import RunStore
+from activelabel.web.core.api_common import OFFSET_MAX
 from activelabel.web.core.features_report import forget_environment
 
 CHECK_PATH = environment.TrainingEnvironment.check_path  # the real check, which conftest.py switches off
@@ -614,3 +615,11 @@ def test_yolo_is_rejected_before_the_environment_until_the_licence_is_accepted(t
     resp = client.post("/api/projects/1/runs", json={"dataset": 1, "model": "yolov8n"})
     assert resp.status_code == 400 and resp.json()["code"] == "licence_not_accepted"
     assert client.get("/api/projects/1/runs").json()["runs"] == []
+
+
+def test_an_offset_above_the_bound_is_refused_with_422_and_the_bound_itself_is_not(tmp_path):
+    client, _ = make_client(tmp_path)
+    url = "/api/projects/1/runs"
+    assert client.get(url, params={"offset": OFFSET_MAX + 1}).status_code == 422
+    assert client.get(url, params={"offset": 99999999999}).status_code == 422
+    assert client.get(url, params={"offset": OFFSET_MAX}).status_code != 422

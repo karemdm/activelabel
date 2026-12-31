@@ -8,6 +8,7 @@ from api_client import make_client
 from raisers import Raises
 
 from activelabel.jobs.jobs import Job
+from activelabel.web.core.api_common import OFFSET_MAX
 
 
 def _job(state, job_id, project_id, kind, status, finished, error="", error_code="", error_params=None):
@@ -259,3 +260,11 @@ def test_a_resumed_training_counts_what_it_trained_before_it_stopped(tmp_path):
     (run_dir / "run.json").write_text(json.dumps(run), encoding="utf-8")
     (event,) = client.get("/api/activity/history?type=training").json()["items"]
     assert event["duration"] == 300
+
+
+def test_an_offset_above_the_bound_is_refused_with_422_and_the_bound_itself_is_not(tmp_path):
+    client, _ = make_client(tmp_path)
+    url = "/api/activity/history"
+    assert client.get(url, params={"offset": OFFSET_MAX + 1}).status_code == 422
+    assert client.get(url, params={"offset": 99999999999}).status_code == 422
+    assert client.get(url, params={"offset": OFFSET_MAX}).status_code != 422

@@ -5,13 +5,22 @@ from typing import get_args
 
 import pytest
 from api_client import make_client
-from fastapi import UploadFile
+from fastapi import FastAPI, UploadFile
 from fastapi.params import Depends, File
+from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from activelabel.preannotate.run import PreannotationStore
-from activelabel.web.core.api_common import STATE, UPLOADS, Body
+from activelabel.web.core.api_common import OFFSET_MAX, STATE, UPLOADS, Body, OffsetQuery
 from activelabel.web.core.state import get_state
+
+
+def paged(offset: OffsetQuery = 0) -> dict[str, int]:
+    return {"offset": offset}
+
+
+PAGED = FastAPI()
+PAGED.get("/page")(paged)
 
 
 class Sample(Body):
@@ -114,3 +123,12 @@ def test_the_numbers_of_the_models_are_checked_like_those_of_the_runs(lists_clie
     assert lists_client.get("/api/projects/1/models?numbers=abc").status_code == 422
     assert lists_client.get("/api/projects/1/runs?numbers=abc").status_code == 422
     assert lists_client.get("/api/projects/1/models?numbers=1,2").status_code == 200
+
+
+def test_offset_query_accepts_zero_to_the_bound_and_refuses_the_rest_with_422():
+    client = TestClient(PAGED)
+    assert OFFSET_MAX == 2**31 - 1
+    assert client.get("/page").json() == {"offset": 0}
+    assert client.get("/page", params={"offset": OFFSET_MAX}).json() == {"offset": OFFSET_MAX}
+    for bad in (-1, OFFSET_MAX + 1, 99999999999):
+        assert client.get("/page", params={"offset": bad}).status_code == 422
