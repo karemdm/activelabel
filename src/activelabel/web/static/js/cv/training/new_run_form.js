@@ -16,6 +16,7 @@ import { replicaFields } from './new_run_replicas.js';
 import { chooseKind, drawCpuWarning, drawFamilies, drawModel, drawModelNote, drawStart, setMode } from './new_run_model.js';
 import { leaveReview, loadSizes } from './new_run_plan.js';
 import { modelPicker } from './new_run_picker.js';
+import { sideColumn } from './new_run_side.js';
 
 /** @typedef {import('./new_run_state.js').NewRunState} NewRunState */
 
@@ -159,12 +160,15 @@ function buildDialog(state) {
   state.repeatNote = el('p', { class: 'hint tr-repeat-note', role: 'status', hidden: !state.preset });
   drawRepeatNote(state);
   state.formMain = el('div', { class: 'tr-form-main' });
+  state.side = sideColumn();
+  const steps = el('div', { class: 'tr-new-steps' });
   state.form = el('form', { class: 'dialog-body form tr-form', method: 'dialog', novalidate: true },
     el('h2', null, t('tr.new_title')),
     state.formMain,
     state.reviewBox,
     el('div', { class: 'form-actions' }, state.countFoot, state.formError, state.blockedWhy, state.back, dialogCancelButton(), state.create));
-  add(state.formMain,
+  add(state.formMain, steps, state.side);
+  add(steps,
     state.repeatNote,
     el('div', { class: 'tr-data-row' },
       el('div', { class: 'field' }, el('label', { for: 'tr-dataset' }, t('tr.dataset')), state.datasetSel, state.staleNote),

@@ -19,6 +19,7 @@ import { applyPreset, drawFamilies, drawModel } from './new_run_model.js';
 import { askPlan, changedLine, drawLrNote, drawSizeNote, dropPlan, loadSizes, requestBody, reviewFacts, reviewNotes, showReview } from './new_run_plan.js';
 import { reviewModelName, reviewNodes } from './review_step.js';
 import { createState } from './new_run_state.js';
+import { drawSide } from './new_run_side.js';
 
 /** @typedef {import('./new_run_state.js').NewRunState} NewRunState */
 
@@ -233,6 +234,7 @@ function changed(state) {
   if (count.grid && !problems.bad && !blocked) askPlan(state); else dropPlan(state);
   if (!count.grid) state.modeHelp.textContent = count.folds > 1 ? t('tr.mode_single_folds_help', { k: count.folds }) : t('tr.mode_single_help');   // one run per fold, not one run
   drawFooter(state, problems, blocked);
+  drawSide(state);
 }
 
 /**

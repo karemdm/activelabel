@@ -153,6 +153,7 @@ import { toast, toastError } from '../../shell/toast.js';
  * @property {HTMLElement} [augBox] The augmentation techniques.
  * @property {HTMLElement} [repeatNote] What changed since the repeated run.
  * @property {HTMLElement} [formMain] The form, hidden during the review.
+ * @property {HTMLElement} [side] The column "This run" beside the steps: the examples of each class, the images measured on, the weights (#4098).
  * @property {HTMLFormElement} [form] The form.
  * @property {HTMLDialogElement} [dlg] The dialog.
  * @property {object} [preview] The preview of the augmentation (set by `previewState`).
