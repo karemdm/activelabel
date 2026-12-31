@@ -471,3 +471,15 @@ test('#4051: the switcher of projects heads the project in the sidebar, before t
   assert.equal(block.querySelector('.side-switch-name').textContent, 'Dogs', 'a new name draws it again');
   box.remove();
 });
+
+test('#3993: a link to a step without its tab keeps the whole address (the filters and the saved filter of the gallery); another step still drops the ones of Curation', () => {
+  history.replaceState(null, '', '/projects/1?tag=night&view=v001#images');
+  const { ctx, stepper, parts } = makeStepper({ active: 3 });
+  ctx.subtabs.images = { current: () => 'gallery', activate: () => {} };
+  parts.showTab('images');
+  assert.equal(`${location.search}${location.hash}`, '?tag=night&view=v001#images/gallery');
+  parts.showTab('models');
+  assert.equal(`${location.search}${location.hash}`, '#models', 'the keys Curation also uses go when another step opens');
+  stepper.remove();
+  history.replaceState(null, '', '/projects/1');
+});
