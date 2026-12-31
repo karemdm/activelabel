@@ -18,7 +18,7 @@ setMessages({
   'review.done_one': '{n} reviewed', 'review.done_other': '{n} reviewed', 'review.above_one': '{n} above', 'review.above_other': '{n} above', 'review.empty': 'Nothing waits.', 'review.end_train': 'Train again', 'review.end_more': 'Pre-annotate more images', 'review.end_back': 'Back', 'review.end_annotate_one': 'Annotate the image', 'review.end_annotate_other': 'Annotate the {n} images',
   'review.only_types': 'Classification, detection, polygon and keypoints only.', 'review.only_regression': 'Review the suggested values in Images.', 'review.end': 'Nothing more to review in this queue.', 'review.accepted': 'accepted',
   'review.accept_all': 'Accept all above {score} ({n})', 'annotator.save_saved': 'Saved', 'annotator.open_images': 'Open Images', 'review.confirm_title': 'Accept?', 'review.confirm_cvat': 'Nothing is sent to CVAT.', 'review.confirm_text_one': '{n} at {score} in {images}', 'review.confirm_text_other': '{n} at {score} in {images}', 'review.n_images_one': '{n} image', 'review.n_images_other': '{n} images', 'review.reject_text_one': 'Remove {n} under {score} in {images}', 'review.reject_text_other': 'Remove {n} under {score} in {images}', 'review.batch_rejected_one': '{n} rejected in {images}', 'review.batch_rejected_other': '{n} rejected in {images}', 'review.batch_accepted_one': '{n} accepted in {images}', 'review.batch_accepted_other': '{n} accepted in {images}', 'review.reject_title': 'Reject?', 'review.reject_confirm': 'Reject', 'review.reject_below': 'Reject under {score} ({n})', 'review.hide_low': 'Hide', 'annotator.state_review_one': '{n} suggestion to review', 'annotator.state_review_other': '{n} suggestions to review', 'review.image_clear': 'Nothing left',
-  'picker.count': '{n} img', 'review.scope_image': 'This image:', 'review.done_accepted': 'Accepted: {name}.', 'review.done_accepted_n_one': '{n} suggestion accepted.', 'review.done_accepted_n_other': '{n} suggestions accepted.', 'review.done_corrected': 'Corrected to {name}.', 'review.done_rejected_one': 'Rejected the suggestion.', 'review.done_rejected_other': 'Rejected {n} suggestions.', 'review.dont_know_keys': 'Press 1 to 9.', 'annotator.undo': 'Undo', 'review.scope_queue': 'Whole queue:', 'annotator.filter_todo': 'Not annotated', 'annotator.filter_done': 'Annotated', 'annotator.filter_empty': 'No objects', 'annotator.filter_issues': 'Problems', 'annotator.chip_review': 'Review', 'review.confirm': 'Accept', 'common.cancel': 'Cancel', 'review.end_cleared_one': '{n} back in Not annotated', 'review.end_cleared_other': '{n} back in Not annotated', 'review.loaded': 'Queue: {n} of {total} images loaded',
+  'picker.count': '{n} img', 'review.scope_image': 'This image:', 'review.todo_left_one': 'Images still to annotate: {n}.', 'review.todo_left_other': 'Images still to annotate: {n}.', 'review.show_todo': 'Show Not annotated', 'review.done_accepted': 'Accepted: {name}.', 'review.done_accepted_n_one': '{n} suggestion accepted.', 'review.done_accepted_n_other': '{n} suggestions accepted.', 'review.done_corrected': 'Corrected to {name}.', 'review.done_rejected_one': 'Rejected the suggestion.', 'review.done_rejected_other': 'Rejected {n} suggestions.', 'review.dont_know_keys': 'Press 1 to 9.', 'annotator.undo': 'Undo', 'review.scope_queue': 'Whole queue:', 'annotator.filter_todo': 'Not annotated', 'annotator.filter_done': 'Annotated', 'annotator.filter_empty': 'No objects', 'annotator.filter_issues': 'Problems', 'annotator.chip_review': 'Review', 'review.confirm': 'Accept', 'common.cancel': 'Cancel', 'review.end_cleared_one': '{n} back in Not annotated', 'review.end_cleared_other': '{n} back in Not annotated', 'review.loaded': 'Queue: {n} of {total} images loaded',
 }, 'en');
 const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
@@ -114,17 +114,25 @@ test('#1669, #4073: laid out as in Continuous Learning: the filters on the line 
   screen.keys.destroy();
 });
 
-test('#3629: with no suggestion waiting the screen says so and offers the next steps, as the end of a review does', async () => {
+test('#3629, #4074: with no suggestion waiting the header, the chips and the strip stay, and the image area says so with the next steps', async () => {
   serve('classification', {});
   const root = mount();
-  assert.equal(await initReview(), null);
-  const message = root.querySelector('.annot-message');
-  assert.match(message.textContent, /Nothing waits\./);
-  assert.deepEqual([...message.querySelectorAll('.ds-empty-actions a')].map((a) => [a.textContent, a.getAttribute('href')]), [
-    ['Train again', '/projects/5#training'],
-    ['Pre-annotate more images', '/projects/5#annotations/preannotate'],
-    ['Back', '/projects/5#annotations'],
-  ]);
+  const screen = await initReview();
+  await settle();
+  assert.ok(screen, 'the screen is built, not replaced by a card');
+  assert.equal(root.querySelector('.annot-message'), null);
+  assert.ok(root.querySelector('.annot-top .annot-chips') && root.querySelector('.review-strip'), 'the chips and the strip stay');
+  const end = root.querySelector('.annot-canvas .review-end');
+  assert.equal(end.hidden, false, 'the empty state is inside the image area');
+  assert.match(end.textContent, /^Nothing waits\./);
+  assert.match(end.textContent, /Images still to annotate: 2\./, 'the count of Not annotated, from the facets');
+  const links = [...end.querySelectorAll('.review-end-actions a:not([hidden])')];
+  assert.deepEqual(links.map((a) => a.textContent), ['Train again', 'Pre-annotate more images', 'Back', 'Show Not annotated']);
+  assert.deepEqual(links.filter((a) => a.classList.contains('primary')).map((a) => a.textContent), ['Show Not annotated'], 'one main action');
+  assert.match(links[3].getAttribute('href') ?? '', /filter=todo/);
+  assert.doesNotMatch(links[3].getAttribute('href') ?? '', /mode=review/);
+  assert.equal(root.querySelector('.annot-meta').textContent, '', 'no image is named');
+  screen.keys.destroy();
 });
 
 test('#1422: Enter accepts: model and score are cleared through PUT with the revision, the count falls and the next image opens', async () => {
