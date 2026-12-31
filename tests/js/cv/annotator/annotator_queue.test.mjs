@@ -124,7 +124,8 @@ test('Back returns to the screen the annotator was opened from, else to the Gall
   assert.equal(q.annotatorPath(3, { task: 2 }, false, 'images/tasks'), '/projects/3/annotate?task=2&from=images%2Ftasks');
   assert.equal(q.annotatorPath(3, {}, false, '<script>'), '/projects/3/annotate');
   assert.equal(q.backPath(3, '?task=2&from=images%2Ftasks'), '/projects/3#images/tasks');
-  assert.equal(q.backPath(3, '?from=annotations/annotate'), '/projects/3#annotations/annotate');
+  assert.equal(q.backPath(3, '?from=annotations/summary'), '/projects/3#annotations/summary');
+  assert.equal(q.backPath(3, '?from=annotations/annotate'), '/projects/3#images', 'the tab of the tasks is gone: its place is not a way back');
   assert.equal(q.backPath(3, '?mode=review&from=annotations%2Frounds'), '/projects/3#annotations/rounds', '#3390');
   assert.equal(q.backPath(3, '?from=evil'), '/projects/3#images');
   assert.equal(q.backPath(3, ''), '/projects/3#images');

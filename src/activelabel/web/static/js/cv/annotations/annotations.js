@@ -110,7 +110,7 @@ function createParts(view) {
   view.masks = boxMasksBlock(view.page, { changed: () => { loadGt(view); view.refreshProject(); view.pre.load(); } });
   const showImages = (taskId, job) => { view.ctx.panels.images.showTask(taskId, job); view.page.showTab('images', true); };
   /* the Summary holds the table of the tasks and jobs, with its search, filter, pages, jobs and Continue: the one way into the annotator (#4094) */
-  view.summaryTasks = annotateTabBlock(view.page, { compare: () => view.annTabs.select('sync', true, true), showImages, place: 'summary' });
+  view.summaryTasks = annotateTabBlock(view.page, { compare: () => view.annTabs.select('sync', true, true), showImages });
   view.next = nextImagesBlock(view.page, {
     openImages: (ids, text) => { view.ctx.panels.images.showIds(ids, null, text); view.page.showTab('images', true); },
     showOnMap: (ids) => view.ctx.panels.curation.showPicks(ids),
