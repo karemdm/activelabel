@@ -4140,6 +4140,8 @@
   "ci.note_val": "Intervalo de confiança por bootstrap: as {total} imagens de validação sorteadas de novo {resamples} vezes, com reposição. Mostra quanto o valor depende de quais imagens estão na validação, não quanto ele varia entre treinos com outras seeds.",
   "ci.discarded_one": "{n} sorteio sem alguma das classes (ou alvos) do teste foi descartado.",
   "ci.discarded_other": "{n} sorteios sem alguma das classes (ou alvos) do teste foram descartados.",
+  "ci.discarded_val_one": "{n} sorteio sem alguma das classes (ou alvos) da validação foi descartado.",
+  "ci.discarded_val_other": "{n} sorteios sem alguma das classes (ou alvos) da validação foram descartados.",
   "ci.short": "Dados insuficientes (n {n})",
   "ci.value": "{value} ({low} a {high})",
   "ci.with_n": "{value}, n {n}",

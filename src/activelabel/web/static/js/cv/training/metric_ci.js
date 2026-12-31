@@ -28,8 +28,9 @@ export const ciText = (ci) => t('ci.range', { level: num(Math.round((ci.level ||
  *    from the validation images).
  *  @returns {string} The line. */
 export function ciNote(ci) {
-  const drawn = t(ci.part === 'val' ? 'ci.note_val' : 'ci.note', { resamples: num(ci.resamples), total: num(ci.images) });
-  return ci.discarded ? `${drawn} ${tn('ci.discarded', ci.discarded, { n: num(ci.discarded) })}` : drawn;
+  const val = ci.part === 'val';
+  const drawn = t(val ? 'ci.note_val' : 'ci.note', { resamples: num(ci.resamples), total: num(ci.images) });
+  return ci.discarded ? `${drawn} ${tn(val ? 'ci.discarded_val' : 'ci.discarded', ci.discarded, { n: num(ci.discarded) })}` : drawn;
 }
 
 /* Every metric with its 95 % interval and n (#4102), as the CL writes them ("0.78 (0.61 to 0.90), 24 images",
