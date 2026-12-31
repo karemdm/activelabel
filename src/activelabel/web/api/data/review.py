@@ -136,7 +136,8 @@ def get_review(
         one its validation suggested (:func:`_suggested`; a model with neither is left out),
         ``origins`` the network and dataset version of each of those models (:func:`_origins`),
         ``classes`` those of the project, ``task`` the project type, ``batch`` the images of the scope with
-        labels accepted in a batch (with the first page, else 0).
+        labels accepted in a batch (with the first page, else 0) and, in the queue of those,
+        ``suggestions`` the images with pre-annotations waiting (else 0).
     """
     project = state.project(project_id)
     scoped = filtered_ids(state, project_id, _scope(task, job, round, ids))
@@ -144,7 +145,7 @@ def get_review(
     images = found.images if found else {}
     records = {r.id: r for r in state.manifest(project_id).all_readonly()}
     queue = []
-    unchecked = 0
+    unchecked = suggested = 0
     item_of = review.batch_item if batch else review.queue_item
     for image_id in scoped:
         if image_id not in records:
@@ -154,6 +155,8 @@ def get_review(
             queue.append(item)
         if offset == 0 and review.batch_item(image_id, images.get(image_id, [])):
             unchecked += 1
+        if offset == 0 and batch and review.queue_item(image_id, images.get(image_id, [])):
+            suggested += 1
     waiting = [item["id"] for item in queue] if offset == 0 and not batch else []  # with the first page
     scores = review.score_summary(images, waiting)
     models = sorted({lb.model for i in waiting for lb in images[i] if is_preannotation(lb) and lb.model})
@@ -172,4 +175,5 @@ def get_review(
         "classes": list(project.classes),
         "task": project.task.value,
         "batch": unchecked,
+        "suggestions": suggested,
     }

@@ -214,3 +214,4 @@ def test_4174_the_queue_of_the_labels_accepted_in_a_batch_lists_only_the_images_
     body = client.get("/api/projects/1/review?batch=true").json()
     assert [(i["id"], i["pending"]) for i in body["items"]] == [(ids[1], 1)]
     assert (body["total"], body["batch"], body["models"], body["scores"]) == (1, 1, [], [])
+    assert (body["suggestions"], usual["suggestions"]) == (1, 0)  # the other queue, counted in this one

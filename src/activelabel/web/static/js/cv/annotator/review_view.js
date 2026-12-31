@@ -331,7 +331,7 @@ export function predictionsPanel(o) {
         return el('li', { 'data-place': String(i), class: `review-row${i === selected ? ' is-selected' : ''}${low ? ' is-low' : ''}${waiting ? '' : ' is-accepted'}` },
           el('button', { type: 'button', class: 'review-row-main', 'aria-pressed': String(i === selected), onclick: () => o.onSelect(i === selected ? null : i) },
             el('span', { class: 'picker-chip', style: `--c: ${color}`, 'aria-hidden': 'true' }), el('span', { class: 'review-row-name' }, lb.label),
-            waiting ? levelChip(lb.score) : el('span', { class: 'review-row-score' }, t('review.accepted')),
+            waiting ? levelChip(lb.score) : el('span', { class: 'review-row-score' }, t(lb.source === ACCEPTED_BATCH ? 'review.batch_tag' : 'review.accepted')),
             waiting && lb.model && !shared ? originLine(originText(origins, lb.model)) : null),
           waiting ? el('span', { class: 'review-row-act' },
             el('button', { type: 'button', class: 'icon-btn small review-row-reject', 'aria-label': t('review.reject_row', named), title: t('review.reject'), onclick: () => { refocus = i; o.onReject(i); } }, '✕'),
