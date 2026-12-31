@@ -84,7 +84,7 @@ export function partResults(part, selection = '') {
   const mixed = /_norm$/.test(selection) ? ['rmse', 'mae'] : [];
   const scalars = Object.entries(part).filter(([k, v]) => typeof v === 'number' && k !== 'suggested_threshold' && !mixed.includes(k));   // in the curves
   const classes = part.classes || Object.keys(part.per_class || {});
-  const ci = scalars.some(([k]) => ciOf(part, k)) ? part.ci : null;   // the interval of the test metric (#964)
+  const ci = scalars.map(([k]) => ciOf(part, k)).find((c) => c && c.bound !== 'wilson' && c.resamples) || null;   // how the intervals were drawn (#964, #4235)
   return el('div', { class: 'tr-part' },
     scalars.length ? el('dl', { class: 'tr-stats' }, ...scalars.map(([k, v]) => el('div', { class: 'tr-stat' }, el('dt', null, metricName(k)), el('dd', null, statValue(part, k, v))))) : null,
     ci ? el('p', { class: 'muted tr-note tr-ci-note' }, ciNote(ci)) : null,

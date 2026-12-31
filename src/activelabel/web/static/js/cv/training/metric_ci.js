@@ -7,23 +7,28 @@ import { el } from '../../shell/dom.js';
 import { explained } from '../../shell/explained.js';
 import { fmtMetric, num, t, tn } from '../../shell/i18n.js';
 
-/** The interval of a part's results for one metric, or null (another metric, or none recorded).
+/** The interval of a part's results for one metric, or null (none recorded): its entry in `cis` (an interval per
+ *  metric, #4235: the server adds the macro F1 of a classification from its confusion matrix), else `ci`.
  *  @param {object|null|undefined} part The results of a part (`val` or `test`).
  *  @param {string} metric The metric key.
  *  @returns {object|null} The interval. */
 export function ciOf(part, metric) {
-  const ci = (part || {}).ci;
-  return ci && ci.metric === metric && typeof ci.low === 'number' && typeof ci.high === 'number' ? ci : null;
+  const p = /** @type {any} */ (part || {});
+  const both = (ci) => ci && typeof ci.low === 'number' && typeof ci.high === 'number';
+  const own = (p.cis || {})[metric];
+  if (both(own)) return own;
+  return both(p.ci) && p.ci.metric === metric ? p.ci : null;
 }
 
 /** "95 % CI: 0.780–0.840". */
 export const ciText = (ci) => t('ci.range', { level: num(Math.round((ci.level || 0.95) * 100)), low: fmtMetric(ci.low), high: fmtMetric(ci.high) });
 
 /** The line under a part's numbers: how the interval was made and what it measures.
- *  @param {{resamples: number, images: number, discarded?: number}} ci The interval.
+ *  @param {{resamples: number, images: number, discarded?: number, part?: string}} ci The interval (`part: 'val'`: drawn
+ *    from the validation images).
  *  @returns {string} The line. */
 export function ciNote(ci) {
-  const drawn = t('ci.note', { resamples: num(ci.resamples), total: num(ci.images) });
+  const drawn = t(ci.part === 'val' ? 'ci.note_val' : 'ci.note', { resamples: num(ci.resamples), total: num(ci.images) });
   return ci.discarded ? `${drawn} ${tn('ci.discarded', ci.discarded, { n: num(ci.discarded) })}` : drawn;
 }
 
@@ -54,13 +59,15 @@ export function wilson(share, n) {
 }
 
 /**
- * The images a part was measured on: `images`, else the sum of its confusion matrix.
+ * The images a part was measured on: `images`, else the sum of its confusion matrix (not the one of a semantic
+ * segmentation, which counts pixels).
  * @param {any} part The results of a part.
  * @returns {number|null} The count, or null.
  */
 export function partImages(part) {
   if (!part) return null;
   if (Number.isInteger(part.images)) return part.images;
+  if ('pixel_accuracy' in part) return null;
   const m = part.confusion_matrix;
   return Array.isArray(m) && m.every(Array.isArray) ? m.flat().reduce((a, v) => a + (Number(v) || 0), 0) : null;
 }
@@ -92,9 +99,10 @@ export function readingOf(value, n, o = {}) {
   const ci = /** @type {any} */ (o.ci);
   const over = Number.isInteger(o.share) ? o.share : SHARES.includes(o.metric || '') ? count : null;
   const share = !(ci && typeof ci.low === 'number') && over ? wilson(Math.min(1, Math.max(0, value)), /** @type {number} */ (over)) : null;
-  const interval = ci && typeof ci.low === 'number' ? 'bootstrap' : share ? 'wilson' : null;
-  const low = interval === 'bootstrap' ? ci.low : share ? share.low : null;
-  const high = interval === 'bootstrap' ? ci.high : share ? share.high : null;
+  const interval = ci && typeof ci.low === 'number' ? (ci.bound === 'wilson' ? 'wilson' : 'bootstrap') : share ? 'wilson' : null;
+  const drawn = ci && typeof ci.low === 'number';
+  const low = drawn ? ci.low : share ? share.low : null;
+  const high = drawn ? ci.high : share ? share.high : null;
   return { value, n: count, low, high, interval, short: count != null && count < FLOOR, floor: FLOOR, ci: interval === 'bootstrap' ? ci : null };
 }
 

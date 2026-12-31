@@ -4137,6 +4137,7 @@
   "tr.compare": "Comparação dos treinos",
   "ci.range": "IC {level}%: {low}–{high}",
   "ci.note": "Intervalo de confiança por bootstrap: as {total} imagens de teste sorteadas de novo {resamples} vezes, com reposição. Mostra quanto o valor depende de quais imagens estão no teste, não quanto ele varia entre treinos com outras seeds.",
+  "ci.note_val": "Intervalo de confiança por bootstrap: as {total} imagens de validação sorteadas de novo {resamples} vezes, com reposição. Mostra quanto o valor depende de quais imagens estão na validação, não quanto ele varia entre treinos com outras seeds.",
   "ci.discarded_one": "{n} sorteio sem alguma das classes (ou alvos) do teste foi descartado.",
   "ci.discarded_other": "{n} sorteios sem alguma das classes (ou alvos) do teste foram descartados.",
   "ci.short": "Dados insuficientes (n {n})",

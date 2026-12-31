@@ -4137,6 +4137,7 @@
   "tr.compare": "Comparison of the runs",
   "ci.range": "{level}% CI: {low}–{high}",
   "ci.note": "Confidence interval by bootstrap: the {total} test images drawn again {resamples} times with replacement. It shows how much the value depends on which images are in the test part, not how much it varies between trainings with other seeds.",
+  "ci.note_val": "Confidence interval by bootstrap: the {total} validation images drawn again {resamples} times with replacement. It shows how much the value depends on which images are in the validation part, not how much it varies between trainings with other seeds.",
   "ci.discarded_one": "{n} draw without one of the classes (or targets) of the test part was left out.",
   "ci.discarded_other": "{n} draws without one of the classes (or targets) of the test part were left out.",
   "ci.short": "Not enough data (n {n})",

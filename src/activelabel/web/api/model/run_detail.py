@@ -17,6 +17,7 @@ from activelabel.training.models.store import WEIGHTS, ModelStore
 from activelabel.training.runs.auto_resume import queue_resume
 from activelabel.training.runs.compare_paired import compare_runs
 from activelabel.training.runs.listing import is_stopped
+from activelabel.training.runs.reading import with_intervals
 from activelabel.training.runs.spec import check_resume
 from activelabel.training.runs.store import ChildNotFound, RunBusy, RunNotFound
 from activelabel.web.core.api_common import Body
@@ -131,7 +132,7 @@ def get_run(project_id: int, number: int, state: AppState = STATE) -> dict[str, 
         **summary,
         "config": None if "config_error" in summary else store.config(number).to_dict(),
         "metrics": metrics,
-        "results": store.results(number),
+        "results": with_intervals(store.results(number)),  # every metric with its interval (#4235)
         "model_number": saved.get(number),
         "has_weights": (store.path(number) / WEIGHTS).exists(),
     }
@@ -204,7 +205,7 @@ def get_child(project_id: int, number: int, child: str, state: AppState = STATE)
             **entry,
             "config": store.child_config(number, child).to_dict(),
             "metrics": store.metrics(number, child),
-            "results": store.results(number, child),
+            "results": with_intervals(store.results(number, child)),
         }
     except ChildNotFound:
         raise
