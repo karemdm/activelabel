@@ -349,7 +349,7 @@
 .cur-group-list { list-style: none; margin: 0 0 var(--space-3); padding: 0; }
 .cur-group { padding: var(--space-3) 0; border-bottom: 1px solid var(--border-subtle); }
 .cur-group:last-child { border-bottom: 0; }
-.cur-group-images { display: flex; gap: var(--space-2); overflow-x: auto; }
+.cur-group-images { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: var(--space-3) var(--space-2); }   /* #3982: a group spans its card, its pictures in as many columns as fit, no sideways scroll */
 .cur-group-image { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); flex: none; margin: 0; }
 .cur-group-open { display: block; padding: 0; border: 0; background: none; border-radius: var(--radius-sm); cursor: pointer; }
 .cur-group-open:focus-visible { outline: 3px solid var(--border-focus); outline-offset: 2px; }
@@ -365,7 +365,6 @@
 .sim-cutoff .hint { flex-basis: 100%; margin: 0; }
 .sim-group-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-2); }
 .sim-group-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-left: auto; }
-.cur-similar .cur-group-images { flex-wrap: wrap; overflow-x: visible; }
 /* #4124: the limits of a check in its panel, as the sliders of the Continuous Learning (its curation.css .cur-limits,
    .cur-slider): each limit with its chart above the slider, side by side when there is room */
 .cur-limits { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-4); }   /* the sliders of one row line up, chart or not */
@@ -378,7 +377,7 @@
 .cur-limits-form .form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin: 0; }
 .cur-limits-advanced > summary { cursor: pointer; font-size: var(--text-sm); color: var(--text-secondary); }
 .cur-limits-advanced .th-grid { max-inline-size: 64rem; }
-@media (max-width: 480px) { .cur-group-image img { width: 88px; height: 88px; } .cur-group-name { max-width: 88px; } }
+@media (max-width: 480px) { .cur-group-images { grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); } .cur-group-image img { width: 88px; height: 88px; } .cur-group-name { max-width: 88px; } }
 .tabs { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 2px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--bg-sunken); margin-bottom: var(--space-2); }
 .tab { border: 0; border-radius: var(--radius-xs); background: none; color: var(--text-secondary); font: inherit; font-size: var(--text-sm); padding: 0 var(--space-3); cursor: pointer; font-weight: var(--weight-medium); min-height: calc(var(--control-h) - 6px); }
 .toolbar { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin: var(--space-2) 0; position: sticky; top: var(--topbar-h); background: var(--bg-surface); padding: 0.4rem 0; z-index: 5; }  /* top: the height of the top bar with its 3px band */

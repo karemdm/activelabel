@@ -297,6 +297,13 @@ def test_curation_histograms_fill_the_row_and_limits_show_their_state():
     assert "id: 'cur-limits'" not in JS
 
 
+def test_a_group_of_near_duplicates_spans_its_card_without_a_sideways_scroll():
+    """#3982 (as the Continuous Learning #5183): the pictures of a group wrap in as many columns as fit."""
+    rule = re.search(r"\.cur-group-images \{[^}]*\}", CSS).group(0)
+    assert "grid-template-columns: repeat(auto-fill, minmax(120px, 1fr))" in rule
+    assert "overflow-x" not in rule
+
+
 def test_runs_have_no_cards_and_the_remaining_tables_use_the_shared_one():
     """#341 (the cards are gone, #1479): runs, pre-annotations and storage are shared data tables."""
     assert ".tr-cards" not in CSS and ".tr-del" not in CSS and ".ds-cards" not in CSS and ".ds-del" not in CSS
