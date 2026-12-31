@@ -10,7 +10,9 @@ from activelabel.images.tags import (
     image_tags,
     load_tags,
     remove_tag,
+    rename_tag,
     set_tags,
+    tags_of,
 )
 
 
@@ -116,3 +118,28 @@ def test_remove_tag_takes_one_tag_off_and_counts_the_images_that_had_it(tmp_path
     }  # b had only that tag: it is not listed any more
     assert remove_tag(tmp_path, ["a", "b"], "night") == 0
     assert remove_tag(tmp_path, ["a"], "") == 0 and remove_tag(tmp_path, ["a"], "excluded") == 0
+
+
+def test_rename_tag_renames_it_on_every_image_and_joins_a_tag_that_exists(tmp_path):
+    set_tags(tmp_path, {"a": ["night", "x"], "b": ["night", "dusk"], "c": ["x"]})
+    assert rename_tag(tmp_path, "night", " dusk ") == 2
+    assert load_tags(tmp_path) == {"a": ["dusk", "x"], "b": ["dusk"], "c": ["x"]}
+
+
+def test_rename_tag_to_the_same_name_or_of_an_unknown_tag_changes_nothing(tmp_path):
+    set_tags(tmp_path, {"a": ["night"]})
+    assert rename_tag(tmp_path, "night", "night") == 0
+    assert rename_tag(tmp_path, "nope", "day") == 0
+    assert load_tags(tmp_path) == {"a": ["night"]}
+
+
+@pytest.mark.parametrize("name", ["", "  ", "exclude", "a,b"])
+def test_rename_tag_refuses_a_name_that_is_not_a_tag(tmp_path, name):
+    set_tags(tmp_path, {"a": ["night"]})
+    with pytest.raises(ValueError):
+        rename_tag(tmp_path, "night", name)
+
+
+def test_tags_of_lists_only_the_images_asked_that_have_tags(tmp_path):
+    set_tags(tmp_path, {"a": ["night"], "b": ["x"]})
+    assert tags_of(tmp_path, ["a", "c", "a"]) == {"a": ["night"]}
