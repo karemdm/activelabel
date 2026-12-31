@@ -8,7 +8,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 }
 window.HTMLElement.prototype.scrollIntoView = function scrollIntoView() {};
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { modelPicker, paramsRange, paramsText } = await import('../../../../src/activelabel/web/static/js/cv/training/new_run_picker.js');
+const { licenceParts, maturityText, modelPicker, paramsRange, paramsText } = await import('../../../../src/activelabel/web/static/js/cv/training/new_run_picker.js');
 
 setMessages({
   'tr.family.ultralytics': 'Ultralytics', 'tr.family.torchvision': 'torchvision',
@@ -16,11 +16,13 @@ setMessages({
   'tr.recommended': 'Recommended', 'tr.recommended_why': 'Recommended to start.', 'tr.size_suggested': 'Suggested',
   'tr.pick_params': '{params} M parameters', 'tr.pick_params_range': '{low} to {high} M parameters',
   'tr.pick_sizes_one': '{n} size', 'tr.pick_sizes_other': '{n} sizes', 'tr.pick_experimental': 'Experimental',
+  'tr.maturity_tested': 'Tested', 'tr.licence_weights': 'weights {licence}', 'tr.licence_name.other': 'other license',
   'tr.size_hint': 'Smaller sizes learn faster.', 'tr.size_only': '{name}: the only size',
 }, 'en');
 
+const LICENCES = { ultralytics: { code: 'AGPL-3.0', weights: 'AGPL-3.0' }, torchvision: { code: 'BSD-3-Clause', weights: null } };
 const mk = (id, family, arch, variant, params_m = null, task_kind = 'detection', experimental = false) => (
-  { id, family, label: `${arch} ${variant}`.trim(), arch, variant, task_kind, params_m, experimental });
+  { id, family, label: `${arch} ${variant}`.trim(), arch, variant, task_kind, params_m, experimental, licence: LICENCES[family] });
 
 const SIZES = ['n', 's', 'm', 'l', 'x'];
 const CATALOGUE = [
@@ -47,7 +49,7 @@ test('#4098: step 1 shows one card per architecture of the family, with the rang
   const { p, done } = mount({ family: 'ultralytics', model: 'yolo26m' });
   const cards = [...p.archField.querySelectorAll('label.tr-pick')];
   assert.deepEqual(cards.map((c) => c.querySelector('.tr-pick-name').textContent), ['YOLO26', 'YOLO11']);
-  assert.equal(cards[0].querySelector('.tr-pick-meta').textContent, '2.4 to 55.7 M parameters · 5 sizes');
+  assert.equal(cards[0].querySelector('.tr-pick-meta').textContent, '2.4 to 55.7 M parameters · 5 sizes · AGPL-3.0 · Tested');
   assert.equal(p.archField.getAttribute('role'), 'radiogroup');
   assert.deepEqual(checked(p.archField), ['YOLO26']);
   done();
@@ -95,7 +97,7 @@ test('#4098: an architecture with one size says it instead of offering a choice;
   assert.equal(p.variantField.querySelector('input'), null);
   assert.equal(p.variantField.querySelector('.tr-variant-only').textContent, 'ResNet-50 FPN: the only size · 34 M parameters');
   const card = [...p.archField.querySelectorAll('label.tr-pick')].find((c) => c.textContent.includes('RetinaNet'));
-  assert.equal(card.querySelector('.tr-pick-meta').textContent, '34 M parameters · Experimental');
+  assert.equal(card.querySelector('.tr-pick-meta').textContent, '34 M parameters · BSD-3-Clause · Experimental');
   done();
 });
 
@@ -114,7 +116,7 @@ test('#4098: two kinds of model in one family name the kind on each card, the ca
     mk('deeplab50', 'torchvision', 'DeepLabV3', 'ResNet-50', null, 'semantic'),
   ];
   const p = modelPicker({ models: seg, family: 'torchvision', model: 'maskrcnn', onChange: () => {} });
-  assert.deepEqual([...p.archField.querySelectorAll('.tr-pick-meta')].map((m) => m.textContent), ['Instance', 'Semantic', 'Semantic']);
+  assert.deepEqual([...p.archField.querySelectorAll('.tr-pick-meta')].map((m) => m.textContent), ['Instance · BSD-3-Clause · Tested', 'Semantic · BSD-3-Clause · Tested', 'Semantic · BSD-3-Clause · Tested']);
   const plain = modelPicker({ models: CATALOGUE, family: 'ultralytics', model: 'yolo26n', onChange: () => {} });
   assert.ok(![...plain.archField.querySelectorAll('.tr-pick-meta')].some((m) => m.textContent.includes('Detection')));
 });
@@ -148,4 +150,16 @@ test('#4098: paramsRange says one number for alike sizes and nothing without siz
   assert.equal(paramsRange([{ params_m: null }]), '');
   assert.equal(paramsText({ params_m: 2.54 }), '2.5 M parameters');
   assert.equal(paramsText({ params_m: null }), '');
+});
+
+test('#4099: licenceParts gives the code license, then the weights one when it differs; nothing the catalog does not know', () => {
+  assert.deepEqual(licenceParts({ licence: { code: 'AGPL-3.0', weights: 'AGPL-3.0' } }), ['AGPL-3.0']);
+  assert.deepEqual(licenceParts({ licence: { code: 'Apache-2.0', weights: 'other' } }), ['Apache-2.0', 'weights other license']);
+  assert.deepEqual(licenceParts({ licence: { code: 'MIT', weights: null } }), ['MIT']);
+  assert.deepEqual(licenceParts({}), []);
+});
+
+test('#4099: maturityText says Experimental only when every network is, Tested otherwise', () => {
+  assert.equal(maturityText([{ experimental: true }, { experimental: true }]), 'Experimental');
+  assert.equal(maturityText([{ experimental: true }, { experimental: false }]), 'Tested');
 });

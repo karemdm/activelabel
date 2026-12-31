@@ -17,6 +17,8 @@ setMessages({
   'tr.side_measured_val_one': 'Measured on {n} validation image', 'tr.side_measured_val_other': 'Measured on {n} validation images',
   'tr.side_weights': 'Starts from the pretrained weights of {model}.', 'tr.side_scratch': 'Starts from random weights.',
   'tr.side_no_data': 'Choose a split version.', 'tr.family.torchvision': 'torchvision',
+  'tr.side_weights_licence': 'Weights license: {licence}.', 'tr.side_weights_unstated': 'Weights license not stated (code {code}).',
+  'tr.licence_name.other': 'other license',
 }, 'en');
 
 const VERSION = {
@@ -75,4 +77,15 @@ test('drawSide: from scratch the weights are random; a regression lists no class
   drawSide(state);
   assert.equal(state.side.querySelector('.tr-side-body').textContent, 'Choose a split version.Starts from the pretrained weights of SSDlite 320 (torchvision).');
   drawSide({ side: null });   // no column: nothing to draw
+});
+
+test('#4099: the weights line says the license of the weights, or that it is not stated with the code license', () => {
+  const lineOf = (licence) => {
+    const state = stateWith({ modelNow: () => ({ ...MODEL, licence }) });
+    drawSide(state);
+    return [...state.side.querySelectorAll('.tr-side-line')].pop().textContent;
+  };
+  assert.equal(lineOf({ code: 'AGPL-3.0', weights: 'AGPL-3.0' }), 'Starts from the pretrained weights of SSDlite 320 (torchvision). Weights license: AGPL-3.0.');
+  assert.equal(lineOf({ code: 'Apache-2.0', weights: 'other' }), 'Starts from the pretrained weights of SSDlite 320 (torchvision). Weights license: other license.');
+  assert.equal(lineOf({ code: 'BSD-3-Clause', weights: null }), 'Starts from the pretrained weights of SSDlite 320 (torchvision). Weights license not stated (code BSD-3-Clause).');
 });

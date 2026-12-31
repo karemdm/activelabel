@@ -3,7 +3,7 @@
  * before it starts: the examples of each class in the training part, the images the model is measured on and where its
  * weights come from. */
 import { el, fill } from '../../shell/dom.js';
-import { num, t, tn } from '../../shell/i18n.js';
+import { num, t, tn, tr } from '../../shell/i18n.js';
 import { modelFullName } from '../models/model_picker.js';
 
 /** @typedef {import('./new_run_state.js').NewRunState} NewRunState */
@@ -80,7 +80,8 @@ function classList(counts) {
 }
 
 /**
- * Where the weights of the run come from: the pretrained weights of the model (fetched the first time) or random ones.
+ * Where the weights of the run come from: the pretrained weights of the model (fetched the first time) with their
+ * license (#4099), or random ones.
  *
  * @param {NewRunState} state The new run's state.
  * @returns {string} The sentence.
@@ -88,7 +89,10 @@ function classList(counts) {
 function weightsLine(state) {
   const m = state.modelNow ? state.modelNow() : null;
   if (!m || state.st.start === 'scratch' || m.supports_pretrained === false) return t('tr.side_scratch');
-  return t('tr.side_weights', { model: modelFullName(m) });
+  const { code = null, weights = null } = m.licence || {};
+  const licence = weights ? t('tr.side_weights_licence', { licence: tr(`tr.licence_name.${weights}`, weights) })
+    : code ? t('tr.side_weights_unstated', { code }) : '';
+  return [t('tr.side_weights', { model: modelFullName(m) }), licence].filter(Boolean).join(' ');
 }
 
 /**
