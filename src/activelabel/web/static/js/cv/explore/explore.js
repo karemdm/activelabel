@@ -61,7 +61,6 @@ export function exploreQuery(o) {
  * @property {(id: string, n: number|null) => void} count The count of a tile of the map part (`similar`).
  * @property {() => Promise<void>} after The images changed (excluded, tagged): the screen reads them again.
  * @property {(scope: string, name: string, task: number|null) => void} checkLabels Opens the label check on a scope.
- * @property {() => HTMLElement|null} below Where the gallery starts, under the head of the screen.
  */
 
 /**
@@ -438,10 +437,8 @@ async function openGallery(state, scope) {
  * @returns {void}
  */
 function showGallery(state, ids, title, extra) {
-  const section = state.node.closest('.panel');
   openMapGallery({
     projectId: state.projectId, ids, title,
-    host: section ? section.parentElement : null, below: state.host.below(),
     onChange: () => state.host.after(), onAnnotate: (marked) => annotateSelection(state, marked),
     bulk: can(state.ctx.project, 'single_class') ? { project: () => state.ctx.project, changed: () => state.host.after() } : null,
     ...extra,
