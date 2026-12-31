@@ -262,7 +262,7 @@ test('#706: an applied session can be undone from its card', async () => {
   }
 });
 
-test('#700: the FiftyOne tab says how many images were edited in the App and leads to the session that holds them', async () => {
+test('#700 #4112: the FiftyOne tab does not repeat the count of the header; a session card says its own when the edits are in several', async () => {
   setMessages({
     'annotate.tool.fiftyone': 'FiftyOne',
     'annotate.edited_n_one': '{n} image edited in FiftyOne, not in the project yet',
@@ -286,14 +286,18 @@ test('#700: the FiftyOne tab says how many images were edited in the App and lea
     document.body.append(block.fiftyoneSection);
     await block.mount();
     const section = block.fiftyoneSection;
-    assert.match(section.querySelector('#fo-edited').textContent, /3 images edited in FiftyOne, not in the project yet/);
+    assert.equal(section.querySelector('.fo-edited'), null, 'the header line is not repeated in the tab');
     assert.match(section.querySelector('#session-b .fo-session-edited').textContent, /2 images edited/);
+    assert.match(section.querySelector('#session-a .fo-session-edited').textContent, /1 image edited/);
     assert.ok([...section.querySelectorAll('#session-a button')].some((b) => b.textContent === 'Bring the edits'), 'an applied session edited again can be brought back');
     assert.equal(section.querySelector('#session-b').textContent.includes('Bring the edits'), false);
-    // the count went to 0 (sent back): the line and the session line go away
+    // every edit in one session: the header says it, its card does not repeat it
+    ctx.fiftyoneEdited = { sessions: data.sessions, edited_count: 2, edited: { b: 2 } };
+    ctx.editedWatchers.forEach((draw) => draw(ctx.fiftyoneEdited));
+    assert.equal(section.querySelector('.fo-session-edited'), null);
+    // the count went to 0 (sent back): the session line goes away
     ctx.fiftyoneEdited = { sessions: data.sessions, edited_count: 0, edited: {} };   // what refreshEdited keeps
     ctx.editedWatchers.forEach((draw) => draw(ctx.fiftyoneEdited));
-    assert.equal(section.querySelector('#fo-edited'), null);
     assert.equal(section.querySelector('.fo-session-edited'), null);
   } finally {
     globalThis.fetch = real;

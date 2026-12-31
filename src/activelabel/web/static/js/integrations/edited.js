@@ -1,8 +1,9 @@
 // @ts-check
 /* Images edited in the FiftyOne App and not in the project yet (#700): the count the server gives with the
  * sessions (GET /annotate, `edited_count`), kept in `ctx.fiftyoneEdited`, and the line that shows it in the
- * project header and in the FiftyOne tab. The server answers from a cheap fingerprint of the session images, so
- * asking again whenever the person comes back to this window (they were editing in the other tab) is fine. */
+ * project header (once: the FiftyOne tab does not repeat it, #4112). The server answers from a cheap fingerprint
+ * of the session images, so asking again whenever the person comes back to this window (they were editing in the
+ * other tab) is fine. */
 import { api } from '../shell/api.js';
 import { el, icon } from '../shell/dom.js';
 import { t, tn } from '../shell/i18n.js';

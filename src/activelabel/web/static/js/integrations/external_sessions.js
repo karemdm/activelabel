@@ -1,6 +1,6 @@
 // @ts-check
 /* Annotating in an external tool from the Annotations step: the cards of the edit sessions of FiftyOne. */
-import { sessionEdited } from './edited.js';
+import { editedCount, sessionEdited } from './edited.js';
 import { taskName } from './task_names.js';
 import { SESSION_TOOLS, TOOLS, imagesOf, isHttp, statusLabel, toolName } from './tools.js';
 import { api } from '../shell/api.js';
@@ -137,7 +137,8 @@ export function sessionCard(block, s, lead = false) {
           links.length === 1 ? t('annotate.open_in', { tool: toolName(tool) }) : l.label || t('annotate.open_in', { tool: toolName(tool) }), icon('external', 14))))
       : null,
     legacy ? el('p', { class: 'muted' }, t('annotate.legacy_note')) : null,
-    edited ? el('p', { class: 'fo-session-edited small' }, icon('fiftyone', 14), tn('annotate.edited_n', edited)) : null,
+    /* the header says the count of every session; a card says its own only when the edits are in several (#4112) */
+    edited && edited < editedCount(block.ctx.fiftyoneEdited) ? el('p', { class: 'fo-session-edited small' }, icon('fiftyone', 14), tn('annotate.edited_n', edited)) : null,
     s.status === 'open' && !legacy ? el('p', { class: 'muted' }, t('annotate.pull_hint')) : null,
     s.status === 'open' && tool === 'fiftyone' ? el('p', { class: 'muted small fo-mouse-hint' },
       /* regions by class are drawn as polygons: the hint of a semantic project leaves the boxes out (#986) */
