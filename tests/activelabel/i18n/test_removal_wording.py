@@ -11,7 +11,7 @@ REMOVAL_KEYS = (
     "ds.delete_used_confirm",
     "groups.delete",
     "groups.deleted",
-    "ps.delete",
+    "ps.danger_button",
     "shapes.key_delete",
 )
 
@@ -25,14 +25,17 @@ def test_removal_in_portuguese_says_apagar_never_excluir() -> None:
 
 
 def test_a_project_goes_to_the_trash_in_every_word_of_its_removal() -> None:
-    """The project menu, the settings section and the dialog say "Move to Trash", never Delete (#3953)."""
+    """The project menu, the text of the Danger zone and the dialog say the project goes to the Trash (#3953).
+
+    The button of the Danger zone says "Delete project…", as in the Continuous Learning (#4066); what it
+    does is said by the text beside it and by its dialog.
+    """
     expected = {"pt": "Lixeira", "en": "Trash"}
     for lang, word in expected.items():
         texts = messages(lang)
         for key in (
             "projects.delete",
             "project.danger_text",
-            "ps.nav_delete",
             "delete.title",
             "delete.confirm",
         ):

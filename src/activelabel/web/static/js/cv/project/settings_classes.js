@@ -1,14 +1,15 @@
 // @ts-check
 /* The Classes section of the project settings (#1391): the count and "New class" on top, the table below (color,
- * name in place, images, objects, order) and a search box from 13 classes on. Each change is one request: add and
+ * name in place, images, objects, order, and the buttons up, down, Merge into… and delete in sight, #4066) and a search box from 13 classes on. Each change is one request: add and
  * reorder and color are a PATCH of the project, rename is POST .../classes/rename (the labels, models and runs
- * follow the new name), merge is POST .../classes/merge (#1504), delete is a PATCH that asks first when annotations use the class. */
+ * follow the new name), merge is POST .../classes/merge (#1504), delete is a PATCH that asks first when annotations use the class,
+ * offering "Merge into…" there as the way that keeps the labels (#4066). */
 import { materialised } from '../common/class_colors.js';
 import { mergeDialog } from './class_merge.js';
 import { ROWS_PAGE, classTable, matching, moved } from './class_table.js';
 import { api } from '../../shell/api.js';
 import { can } from '../../shell/capabilities.js';
-import { confirmDialog } from '../../shell/dialogs.js';
+import { choiceDialog, confirmDialog } from '../../shell/dialogs.js';
 import { el, fill } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
@@ -29,14 +30,30 @@ export function takenBy(classes, name, except = '') {
 }
 
 /**
+ * Asks what to do with a class that annotations use (#4066), as the Continuous Learning does before deleting a class in use:
+ * merge it into another class (its labels are kept) or delete it with its annotations.
+ * @param {string} title The heading.
+ * @param {string} text What uses the class and what deleting it does.
+ * @param {string} removeLabel The words of the button that deletes the class and its annotations.
+ * @returns {Promise<'merge'|'remove'|null>} The answer, or null when the person left.
+ */
+export function askInUse(title, text, removeLabel) {
+  return choiceDialog({ title, text, choices: [
+    { value: 'merge', label: t('ps.merge'), help: t('ps.in_use_merge_help'), primary: true },
+    { value: 'remove', label: removeLabel, danger: true },
+  ] });
+}
+
+/**
  * Sends a change of the classes; when removed classes are still used by annotations, asks whether to remove
- * those annotations too and sends it again.
+ * those annotations too and sends it again. One class of a project with other classes can be merged instead.
  * @param {number|string} projectId The project.
  * @param {object} changes The fields to change (`classes`, `class_colors`).
  * @param {boolean} [targets] True for a regression project, whose classes are its targets (the words of the question say so).
- * @returns {Promise<object|null>} The project as the server has it, or null when the person kept the annotations.
+ * @param {(() => Promise<void>)|null} [merge] Merges the class into another (the question then offers "Merge into…"); null when there is no other class.
+ * @returns {Promise<object|null>} The project as the server has it, or null when the person kept the annotations (or merged instead).
  */
-async function patchClasses(projectId, changes, targets = false) {
+async function patchClasses(projectId, changes, targets = false, merge = null) {
   const decisions = {};
   for (let round = 0; round < 2; round += 1) {
     try {
@@ -45,10 +62,14 @@ async function patchClasses(projectId, changes, targets = false) {
       if (err.status !== 409 || err.code !== 'classes_in_use') throw err;
       const list = ((err.params && err.params.classes) || []).map((c) => tn('classes.in_use_item', c.images, { name: c.name, labels: num(c.labels) })).join('; ');
       const n = ((err.params && err.params.classes) || []).length;   // the words are singular for one class
-      const ok = await confirmDialog(targets
+      const words = targets
         ? { title: tn('targets.in_use_title', n), text: tn('targets.in_use_text', n, { list }), confirmLabel: tn('targets.in_use_remove', n) }
-        : { title: tn('classes.in_use_title', n), text: tn('classes.in_use_text', n, { list }), confirmLabel: tn('classes.in_use_remove', n) });
-      if (!ok) return null;
+        : { title: tn('classes.in_use_title', n), text: tn('classes.in_use_text', n, { list }), confirmLabel: tn('classes.in_use_remove', n) };
+      if (merge && !targets && n === 1) {
+        const answer = await askInUse(words.title, words.text, words.confirmLabel);
+        if (answer === 'merge') await merge();
+        if (answer !== 'remove') return null;
+      } else if (!await confirmDialog(words)) return null;
       decisions.classes_action = 'remove_annotations';
     }
   }
@@ -86,8 +107,9 @@ export function classesSection(page, id, targets = false) {
   const form = el('form', { class: 'ps-add', novalidate: true }, input, add);
   const search = /** @type {HTMLInputElement} */ (el('input', { type: 'search', class: 'ps-search', 'aria-label': t(targets ? 'ps.search_target' : 'ps.search'), placeholder: t(targets ? 'ps.search_target' : 'ps.search') }));
   const body = el('div', { class: 'ps-classes-body' });
+  const said = el('p', { class: 'sr-only', role: 'status', 'aria-live': 'polite' });   // a move is said aloud (#4066)
   const node = el('section', { class: 'settings-section ps-section', id, 'aria-labelledby': `${id}-title` },
-    el('div', { class: 'ps-head' }, title, form), search, body);
+    el('div', { class: 'ps-head' }, title, form), search, body, said);
 
   /** Sends a change of the project; the server may ask about annotations that use a removed class. An error goes to `fail` (beside the field) when there is one, else to a toast. */
   const send = async (/** @type {() => Promise<any>} */ request, /** @type {((message: string) => void)|undefined} */ fail = undefined) => {
@@ -112,9 +134,12 @@ export function classesSection(page, id, targets = false) {
     recolor: (name, value) => patch({ class_colors: { ...colors(), [name]: value } }),
     move: async (from, to) => {
       const name = classes()[from];
+      const active = /** @type {HTMLElement|null} */ (document.activeElement);
+      const control = ['ps-up', 'ps-down'].find((c) => active && active.classList.contains(c)) || 'ps-grip';   // the button or the handle that moved it
       const ok = await patch({ classes: moved(classes(), from, to), class_colors: materialised(classes(), colors()) });
-      const grip = ok && [...body.querySelectorAll('tr[data-class]')].find((row) => /** @type {HTMLElement} */ (row).dataset.class === name);
-      if (grip) /** @type {HTMLElement | null} */ (grip.querySelector('.ps-grip'))?.focus();   // the keyboard goes on from the moved class
+      const row = ok && [...body.querySelectorAll('tr[data-class]')].find((r) => /** @type {HTMLElement} */ (r).dataset.class === name);
+      if (row) /** @type {HTMLElement | null} */ (row.querySelector(`.${control}`))?.focus();   // the keyboard goes on from the moved class
+      if (ok) said.textContent = t('ps.moved', { name, n: num(classes().indexOf(name) + 1), total: num(classes().length) });
     },
     merge: async (name) => {
       const target = await mergeDialog({ source: name, classes: classes(), projectId: ctx.project.id, labels: state.counts && state.counts.labels_per_class });
@@ -123,7 +148,8 @@ export function classesSection(page, id, targets = false) {
     remove: async (name) => {
       const all = classes();
       const near = all[all.indexOf(name) + 1] ?? all[all.indexOf(name) - 1];   // the row that takes its place
-      if (!await patch({ classes: all.filter((c) => c !== name) })) return;
+      const merge = all.length > 1 ? () => on.merge(name) : null;   // a class in use can be merged instead (#4066)
+      if (!await send(() => patchClasses(ctx.project.id, { classes: all.filter((c) => c !== name) }, targets, merge))) return;
       const row = [...body.querySelectorAll('tr[data-class]')].find((r) => /** @type {HTMLElement} */ (r).dataset.class === near);
       /** @type {HTMLElement} */ (row ? row.querySelector('input') : input).focus();   // the keyboard stays in the table, not on the page
     },

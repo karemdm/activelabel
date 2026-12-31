@@ -1,11 +1,12 @@
 // @ts-check
-/* The General section of the project settings (#1391): the name, the description across, for a segmentation
- * project its mode (the type is in the title of the page, not repeated here, #3699) (#986, #1392) and whether the
- * suggestions accepted in a batch train the models (#4072). It has no Save button: the page's one Save (project_settings.js) calls
- * `save()`; an error shows under the fields with what was typed still in them. */
+/* The General section of the project settings (#1391), as in the Continuous Learning (#4066): what is set shows as text
+ * (the name, the description, for a segmentation project its mode, and whether the suggestions accepted in a batch train
+ * the models, #4072) and "Edit…" opens a dialog with every one of those fields. The type is in the title of the page,
+ * not repeated here (#3699). An error of the server shows in the dialog, with what was typed still in it. */
 import { segModeOf, segModePicker } from '../common/seg_mode.js';
 import { api } from '../../shell/api.js';
-import { el, icon } from '../../shell/dom.js';
+import { dialogCancelButton, openModal } from '../../shell/dialogs.js';
+import { el, fill, icon } from '../../shell/dom.js';
 import { t, tr } from '../../shell/i18n.js';
 import { toast } from '../../shell/toast.js';
 import { lengthCounter } from '../../shell/length_counter.js';
@@ -32,7 +33,7 @@ export function generalChanged(project, form) {
 function batchField(project) {
   const box = /** @type {HTMLInputElement} */ (el('input', { type: 'checkbox', id: 'ps-batch', 'aria-describedby': 'ps-batch-hint' }));
   box.checked = Boolean(project.batch_teaches);
-  const node = el('div', { class: 'field ps-wide' },
+  const node = el('div', { class: 'field' },
     el('label', { class: 'check', for: 'ps-batch' }, box, t('ps.batch_teaches')),
     el('p', { class: 'hint', id: 'ps-batch-hint' }, t('ps.batch_teaches_hint')));
   return { node, box };
@@ -51,18 +52,33 @@ function modeField(project, onChange) {
   const error = el('p', { class: 'field-error', role: 'alert', hidden: true });
   const show = () => { note.hidden = !(saved === 'semantic' && picker.get() === 'instance'); error.hidden = true; };
   picker.node.addEventListener('segmode', () => { show(); onChange(); });
-  const node = el('fieldset', { class: 'field ps-wide' }, el('legend', null, t('segmode.field')), picker.node, note, error);
+  const node = el('fieldset', { class: 'field' }, el('legend', null, t('segmode.field')), picker.node, note, error);
   return { node, get: picker.get, set: picker.set, fail: (message) => { error.textContent = message; error.hidden = false; } };
 }
 
 /**
- * The General section.
- * @param {any} page The page object (`ctx`, `refreshProject`).
- * @param {string} id The id of the section (the anchor of the subnavigation).
- * @returns {{node: HTMLElement, reset: () => void, dirty: () => boolean, save: (quiet?: boolean) => Promise<boolean>}} The section; `reset` takes the saved values again, `dirty` says whether something is typed and not saved (a `ps-dirty` event tells when it changes) and `save` sends it (true when it went through).
+ * What General shows, as text: the name, the description, the segmentation mode (only for a segmentation project) and
+ * the batch option.
+ * @param {{name: string, description?: string, segmentation_mode?: string|null, batch_teaches?: boolean}} project The project.
+ * @returns {HTMLElement} The list.
  */
-export function generalSection(page, id) {
-  const { ctx } = page;
+export function generalFacts(project) {
+  const row = (label, value) => [el('dt', null, label), el('dd', null, value)];
+  const description = project.description ? project.description : el('span', { class: 'muted' }, t('ps.no_description'));
+  return el('dl', { class: 'ps-facts', id: 'ps-facts' },
+    ...row(t('field.name'), project.name),
+    ...row(t('field.description'), description),
+    ...(can(project, 'segmentation_mode') ? row(t('segmode.field'), t(`segmode.${segModeOf(project) || 'instance'}`)) : []),
+    ...row(t('ps.batch_teaches'), t(project.batch_teaches ? 'ps.yes' : 'ps.no')));
+}
+
+/**
+ * The fields of the Edit dialog, filled with the saved values.
+ * @param {any} ctx The page context (`project`, `links`).
+ * @param {() => void} onChange Called when the person changes a field.
+ * @returns {{nodes: HTMLElement[], name: HTMLInputElement, desc: HTMLTextAreaElement, nameError: {show: (m: string) => void}, mode: ReturnType<typeof modeField>|null, batch: {node: HTMLElement, box: HTMLInputElement}}} The fields.
+ */
+function editFields(ctx, onChange) {
   const p0 = ctx.project;
   const name = /** @type {HTMLInputElement} */ (el('input', { id: 'ps-name', type: 'text', maxlength: '100', required: true, value: p0.name }));
   const linked = (ctx.links || []).some((l) => l.tool === 'cvat');   // the new name reaches CVAT on the next comparison (#587)
@@ -70,56 +86,92 @@ export function generalSection(page, id) {
   const nameCount = lengthCounter(name, 'ps-name-count');   // the field stops at 100 characters (#2966); before the error, which keeps what the field is described by
   const nameError = fieldError(name, 'ps-name-error');
   const desc = /** @type {HTMLTextAreaElement} */ (el('textarea', { id: 'ps-desc', rows: '3', maxlength: '2000' }, p0.description || ''));
-  const failure = el('p', { class: 'field-error', role: 'alert', hidden: true });
-  const savedMark = el('span', { class: 'ps-saved', role: 'status', hidden: true }, icon('check', 14), t('ps.saved_inline'));   // beside the name once it was saved on its own (#3586)
-  const mode = can(p0, 'segmentation_mode') ? modeField(p0, () => sync()) : null;
+  const mode = can(p0, 'segmentation_mode') ? modeField(p0, onChange) : null;
   const batch = batchField(p0);
-  const form = el('form', { class: 'ps-general', novalidate: true },
-    el('div', { class: 'field' }, el('label', { for: 'ps-name' }, t('field.name')), name, savedMark, nameCount, linked ? el('p', { class: 'hint', id: 'ps-name-hint' }, t('project.rename_cvat')) : null),
-    el('div', { class: 'field ps-wide' }, el('label', { for: 'ps-desc' }, t('field.description')), desc),
-    mode ? mode.node : null,
+  [name, desc].forEach((f) => f.addEventListener('input', onChange));
+  batch.box.addEventListener('change', onChange);
+  const nodes = [
+    el('div', { class: 'field' }, el('label', { for: 'ps-name' }, t('field.name')), name, nameCount, linked ? el('p', { class: 'hint', id: 'ps-name-hint' }, t('project.rename_cvat')) : null),
+    el('div', { class: 'field' }, el('label', { for: 'ps-desc' }, t('field.description')), desc),
+    ...(mode ? [mode.node] : []),
     batch.node,
-    el('div', { class: 'ps-wide' }, failure));
-  const values = () => ({ name: name.value, description: desc.value, mode: mode ? mode.get() : null, batch: batch.box.checked });
-  let changed = false;
-  const sync = () => { changed = generalChanged(ctx.project, values()); form.dispatchEvent(new Event('ps-dirty', { bubbles: true })); };
-  const reset = () => { name.value = ctx.project.name; desc.value = ctx.project.description || ''; if (mode) mode.set(segModeOf(ctx.project) || 'instance'); batch.box.checked = Boolean(ctx.project.batch_teaches); sync(); };
-  let flashing = 0;
-  const flash = () => { savedMark.hidden = false; clearTimeout(flashing); flashing = setTimeout(() => { savedMark.hidden = true; }, 3000); };
-  name.addEventListener('input', () => { savedMark.hidden = true; sync(); });
-  desc.addEventListener('input', () => { failure.hidden = true; sync(); });
-  batch.box.addEventListener('change', () => { failure.hidden = true; sync(); });
-  const save = async (quiet = false) => {
-    if (!name.value.trim()) { nameError.show(t('error.project_name_empty')); return false; }
-    failure.hidden = true;
-    try {
-      const taught = batch.box.checked !== Boolean(ctx.project.batch_teaches) ? { batch_teaches: batch.box.checked } : {};   // sent only when changed
-      const body = { name: name.value.trim(), description: desc.value.trim(), ...(mode ? { segmentation_mode: mode.get() } : {}), ...taught };
-      const updated = await api('PATCH', `/projects/${ctx.project.id}`, { json: body });
-      ctx.project = { ...ctx.project, ...updated };
-      changed = false;
-      if (!quiet) toast(t('project.saved'), 'success', 3000);   // the name saved on its own says "Saved" beside the field instead
-      (updated.warnings || []).forEach((w) => toast(tr(`error.${w.code}`, w.message || w.code, w.params || {}), 'warning', 8000));
-      await page.refreshProject();
-      return true;
-    } catch (err) {
-      if (err && err.code === 'segmentation_mode_has_instance_models' && mode) mode.fail(err.message);
-      else if (err && err.code === 'project_name_taken') nameError.show(err.message);
-      else { failure.textContent = (err && err.message) || ''; failure.hidden = false; }   // under the fields, with what was typed still in them; no toast
-      sync();
-      return false;
-    }
-  };
+  ];
+  return { nodes, name, desc, nameError, mode, batch };
+}
+
+/**
+ * Sends the fields of the Edit dialog; the batch option only when it changed.
+ * @param {any} page The page object (`ctx`, `refreshProject`).
+ * @param {ReturnType<typeof editFields>} f The fields.
+ * @param {HTMLElement} failure The line under the fields for an error that belongs to no field.
+ * @returns {Promise<boolean>} True when it went through.
+ */
+async function sendEdit(page, f, failure) {
+  const { ctx } = page;
+  if (!f.name.value.trim()) { f.nameError.show(t('error.project_name_empty')); return false; }
+  failure.hidden = true;
+  try {
+    const taught = f.batch.box.checked !== Boolean(ctx.project.batch_teaches) ? { batch_teaches: f.batch.box.checked } : {};   // sent only when changed
+    const body = { name: f.name.value.trim(), description: f.desc.value.trim(), ...(f.mode ? { segmentation_mode: f.mode.get() } : {}), ...taught };
+    const updated = await api('PATCH', `/projects/${ctx.project.id}`, { json: body });
+    ctx.project = { ...ctx.project, ...updated };
+    toast(t('project.saved'), 'success', 3000);
+    (updated.warnings || []).forEach((w) => toast(tr(`error.${w.code}`, w.message || w.code, w.params || {}), 'warning', 8000));
+    await page.refreshProject();
+    return true;
+  } catch (err) {
+    if (err && err.code === 'segmentation_mode_has_instance_models' && f.mode) f.mode.fail(err.message);
+    else if (err && err.code === 'project_name_taken') f.nameError.show(err.message);
+    else { failure.textContent = (err && err.message) || ''; failure.hidden = false; }   // under the fields, with what was typed still in them
+    return false;
+  }
+}
+
+/**
+ * Opens the Edit dialog of General (#4066): every field General has, Save sends them and closes; Cancel, Esc and the X
+ * ask first when something was typed.
+ * @param {any} page The page object (`ctx`, `refreshProject`).
+ * @param {HTMLElement} opener The button that opened it (it gets the focus back).
+ * @param {() => void} onSaved Redraws the section once saved.
+ * @returns {HTMLDialogElement} The dialog, open.
+ */
+export function openGeneralEdit(page, opener, onSaved) {
+  const { ctx } = page;
+  const failure = el('p', { class: 'field-error', role: 'alert', hidden: true });
+  const save = /** @type {HTMLButtonElement} */ (el('button', { type: 'submit', class: 'btn primary', disabled: true }, t('ps.edit_save')));
+  const values = () => ({ name: f.name.value, description: f.desc.value, mode: f.mode ? f.mode.get() : null, batch: f.batch.box.checked });
+  const f = editFields(ctx, () => { failure.hidden = true; save.disabled = !generalChanged(ctx.project, values()); });
+  const form = el('form', { class: 'dialog-body ps-edit', novalidate: true },
+    el('h2', null, t('ps.edit_title')), ...f.nodes, failure, el('div', { class: 'form-actions' }, dialogCancelButton(), save));
+  const dlg = /** @type {HTMLDialogElement} */ (el('dialog', { class: 'dialog wide', 'aria-label': t('ps.edit_title') }, form));
   let busy = false;
-  /* the name saves by itself when the field is left (or Enter) and says so beside it; Esc puts the saved name back first, as in Continuous Learning (#3586) */
-  name.addEventListener('change', async () => {
-    if (busy || name.value.trim() === ctx.project.name || !name.value.trim()) return;
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (busy) return;
     busy = true;
-    try { if (await save(true)) flash(); } finally { busy = false; }
+    save.disabled = true;
+    const ok = await sendEdit(page, f, failure);
+    busy = false;
+    if (ok) { dlg.close(); onSaved(); } else save.disabled = false;
   });
-  name.addEventListener('keydown', (e) => { if (e.key === 'Escape' && name.value !== ctx.project.name) { name.value = ctx.project.name; savedMark.hidden = true; sync(); } });
-  form.addEventListener('submit', (e) => { e.preventDefault(); if (!busy) save(); });   // Enter in the name field (its change already saves it)
+  dlg.addEventListener('close', () => { dlg.remove(); if (opener.isConnected) opener.focus(); });
+  document.body.appendChild(dlg);
+  openModal(dlg, { dirty: () => !busy && generalChanged(ctx.project, values()) });
+  return dlg;
+}
+
+/**
+ * The General section: the facts as text and "Edit…" (#4066).
+ * @param {any} page The page object (`ctx`, `refreshProject`).
+ * @param {string} id The id of the section (the anchor of the subnavigation).
+ * @returns {{node: HTMLElement, draw: () => void}} The section; `draw` shows the project as it is saved now.
+ */
+export function generalSection(page, id) {
+  const facts = el('div', { class: 'ps-facts-box' });
+  const draw = () => fill(facts, generalFacts(page.ctx.project));
+  const edit = el('button', { type: 'button', class: 'btn small', id: 'ps-edit', 'data-act': 'edit-general', 'aria-haspopup': 'dialog', onclick: () => openGeneralEdit(page, edit, draw) }, icon('edit', 14), t('ps.edit'));
+  draw();
   const node = el('section', { class: 'settings-section ps-section', id, 'aria-labelledby': `${id}-title` },
-    el('h2', { id: `${id}-title` }, t('ps.general')), form);
-  return { node, reset, dirty: () => changed, save };
+    el('div', { class: 'ps-head ps-head-start' }, el('h2', { id: `${id}-title` }, t('ps.general')), edit), facts);   // Edit beside the title, as in the Continuous Learning
+  return { node, draw };
 }

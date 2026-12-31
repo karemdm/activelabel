@@ -158,6 +158,9 @@ export const ICONS = {
   chart: '<path d="M4 20V4M4 20h16M8 15l4-5 3 3 5-7"/>',
   copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>',
   chevron: '<path d="m6 9 6 6 6-6"/>',
+  up: '<path d="m6 15 6-6 6 6"/>',   // move a class up in the settings (#4066), as in the Continuous Learning
+  down: '<path d="m6 9 6 6 6-6"/>',
+  merge: '<path d="M7 4v4a5 5 0 0 0 5 5h0a5 5 0 0 1 5 5v2"/><path d="M17 4v4a5 5 0 0 1-5 5"/><path d="m14 17 3 3 3-3"/>',   // merge a class into another (#4066)
   edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
   trash: '<path d="M4 7h16M10 7V4h4v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
   images: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/>',

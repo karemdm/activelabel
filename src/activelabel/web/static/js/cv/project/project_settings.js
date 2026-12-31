@@ -1,7 +1,7 @@
 // @ts-check
 /* The settings of a project (#1391, #1392): one page with anchors, not tabs. A subnavigation on the left (a strip on a
  * small screen) marks the section in view: General, Classes (Targets for a regression project), the editors that apply to the type (Keypoints, Attributes),
- * CVAT, Integrity, Storage, Export and, last, Delete. The sections that hold fields (General, Keypoints, Attributes) have one
+ * CVAT, Integrity, Storage and Export; the Danger zone closes the page, out of the subnavigation (#4066). The sections that hold fields (Keypoints, Attributes) have one
  * Save for the whole page, in a bar at the bottom: it shows when any of them has a change and sends the ones that do. */
 import { classesSection } from './settings_classes.js';
 import { cvatSection } from './settings_cvat.js';
@@ -97,7 +97,7 @@ export function settingsPanel(page) {
     shown = names.join();
     parts = Object.fromEntries(names.map((n) => [n, MAKERS[n](page, sectionId(n))]));
     if (spy) spy.destroy();
-    spy = subnav(names.map((n) => ({ id: sectionId(n), label: t(`ps.nav_${n}`), danger: n === 'delete' })), { label: t('ps.nav_label') });
+    spy = subnav(names.filter((n) => n !== 'delete').map((n) => ({ id: sectionId(n), label: t(`ps.nav_${n}`) })), { label: t('ps.nav_label') });   // the Danger zone is last on the page, not an item of the subnavigation (#4066)
     fill(node, spy.nav, el('div', { class: 'settings-body' }, ...names.map((n) => parts[n].node), bar));
     syncBar();
     spy.update();

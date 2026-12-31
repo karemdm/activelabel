@@ -1,9 +1,9 @@
 // @ts-check
 /* The table of the classes in the project settings (#1391): a handle to reorder, the color square, the name
- * (edited in place), the images and objects that have the class, and a menu (merge, delete; a target has only the delete button). It draws what it is
- * given and calls back; the page asks the server and draws it again. */
+ * (edited in place), the images and objects that have the class, and its buttons in sight, as in the Continuous Learning
+ * (#4066): move up, move down, "Merge into…" (the AL's own, a target has none) and delete. It draws what it is given and calls back;
+ * the page asks the server and draws it again. */
 import { classColour, colorPicker } from '../common/class_colors.js';
-import { menuButton } from '../../shell/dialogs.js';
 import { el, icon } from '../../shell/dom.js';
 import { num, t } from '../../shell/i18n.js';
 import { fold } from '../../shell/search.js';
@@ -42,9 +42,9 @@ export function matching(classes, query) {
  * @typedef {object} ClassTableHandlers
  * @property {(name: string, value: string) => void} recolor A color was picked.
  * @property {(name: string, to: string, fail: (message: string) => void) => void} rename A name was edited; `fail` says why it was refused beside the field.
- * @property {(name: string) => void} merge Merge with… was chosen.
+ * @property {(name: string) => void} merge Merge into… was chosen.
  * @property {(name: string) => void} remove Delete was chosen.
- * @property {(from: number, to: number) => void} move A class was moved to another place of the full list.
+ * @property {(from: number, to: number) => void} move A class was moved to another place of the full list (by dragging, Alt+arrows on the handle, or its up and down buttons).
  */
 
 /**
@@ -103,14 +103,35 @@ function nameInput(name, on, targets) {
 }
 
 /**
- * The button that deletes a target: a target has no other action (no merge), so it is the button itself and not a menu
- * with one entry.
- * @param {string} name The target.
- * @param {ClassTableHandlers} on What to do.
- * @returns {HTMLElement} The button.
+ * A small icon button of a row.
+ * @param {string} iconName The icon.
+ * @param {string} label The accessible name, also the tooltip.
+ * @param {string} extra Its own classes (`ps-up`, `ps-down`, `ps-merge`, `ps-delete`).
+ * @param {() => void} onClick What it does.
+ * @param {string} [reason] Why it is off; a button with a reason does nothing and says it as its tooltip.
+ * @returns {HTMLButtonElement} The button.
  */
-function deleteButton(name, on) {
-  return el('button', { type: 'button', class: 'icon-btn small danger ps-delete', 'aria-label': t('ps.delete_named', { name }), title: t('ps.delete'), onclick: () => on.remove(name) }, icon('trash', 16));
+function rowButton(iconName, label, extra, onClick, reason = '') {
+  return /** @type {HTMLButtonElement} */ (el('button', { type: 'button', class: `icon-btn small ${extra}`, 'aria-label': label, title: reason || label,
+    'aria-disabled': reason ? 'true' : null, onclick: reason ? null : onClick }, icon(iconName, 16)));   // off but focusable: its tooltip says why (#3853)
+}
+
+/**
+ * The buttons of a row, always in sight (#4066): move up, move down, "Merge into…" (a target has no merge) and delete;
+ * the ends of the list and a filtered list (whose neighbours are hidden) turn the moves off.
+ * @param {string} name The class.
+ * @param {number} index Its place in the full list.
+ * @param {string[]} classes The classes of the project, in order.
+ * @param {{on: ClassTableHandlers, targets: boolean, filtering: boolean}} o What to do, whether the rows are targets and whether the list is filtered.
+ * @returns {HTMLElement} The buttons.
+ */
+function rowActions(name, index, classes, { on, targets, filtering }) {
+  const off = (end) => (filtering ? t('ps.move_filtered') : end ? t('ps.move_end') : '');
+  const up = rowButton('up', t('ps.move_up', { name }), 'ps-up', () => on.move(index, index - 1), off(index === 0));
+  const down = rowButton('down', t('ps.move_down', { name }), 'ps-down', () => on.move(index, index + 1), off(index === classes.length - 1));
+  const merge = targets ? null : rowButton('merge', t('ps.merge_named', { name }), 'ps-merge', () => on.merge(name), classes.length < 2 ? t('ps.merge_only') : '');
+  const remove = rowButton('trash', t('ps.delete_named', { name }), 'danger ps-delete', () => on.remove(name));
+  return el('div', { class: 'ps-row-actions' }, up, down, merge, remove);
 }
 
 /**
@@ -143,11 +164,7 @@ export function classTable({ classes, colors, counts, query, limit = ROWS_PAGE, 
       el('td', { class: 'ps-col-name' }, nameField),
       el('td', { class: 'num', 'data-label': t('ps.col_images') }, cell(counts && counts.images && counts.images[name])),
       ...(objects ? [el('td', { class: 'num ps-col-objects', 'data-label': t('ps.col_objects') }, cell(counts && counts.objects && counts.objects[name]))] : []),   // row.append would write a null as the text "null"
-      el('td', { class: 'ps-col-menu' }, targets ? deleteButton(name, on) : menuButton('more', t('ps.menu', { name }), () => [
-        { label: t('ps.merge'), disabled: classes.length < 2, reason: classes.length < 2 ? t('ps.merge_only') : undefined, onclick: () => on.merge(name) },
-        { separator: true },
-        { label: t('ps.delete'), onclick: () => on.remove(name) },
-      ], 'ps-menu')));
+      el('td', { class: 'ps-col-menu' }, rowActions(name, index, classes, { on, targets, filtering })));
     row.addEventListener('dragover', (e) => { if (!filtering) { e.preventDefault(); row.classList.add('is-over'); } });
     row.addEventListener('dragleave', () => row.classList.remove('is-over'));
     row.addEventListener('drop', (e) => {
