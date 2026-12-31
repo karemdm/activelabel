@@ -112,6 +112,12 @@ test('#2998: a selection of the map has the same list; "Check labels" says to sa
   assert.equal(check.reason, 'Save the selection as a group to check its labels.');
   ofCluster.at(-1).onclick();
   assert.deepEqual(checked, [['cluster:1', 'C']]);
+  let opened = 0;
+  const withOpen = items({ scope: 'all', n: 2, name: 'S', label: 'x', ids: ['a', 'b'], open: () => { opened += 1; } });
+  const open = withOpen.find((i) => i.label === 'sel.open_images');
+  assert.ok(open, '#3977: Open in Images, as More of the Continuous Learning');
+  open.onclick();
+  assert.equal(opened, 1);
 });
 
 test('#1534: the tag dialog of a selection speaks of the selected images, not of a scope', async () => {

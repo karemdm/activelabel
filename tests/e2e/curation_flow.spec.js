@@ -49,6 +49,7 @@ for (const { lang, locale, other } of LANGS) {
       // exclude the first cluster from the version, then undo it from the toast
       await clusters.first().click();
       await page.locator('#panel-curation .toolbar [data-act="exclude"]').click();   // the one Exclude of the bar (#3974)
+      await page.locator('#cur-exclude-map').click();   // the reason: the cluster of the map (#1742, #3977)
       await page.locator('dialog[open] button[type="submit"]').click();
       await expect(clusters).toHaveCount(2);
       await page.locator('button[data-act="undo-exclude"]').click();

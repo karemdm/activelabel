@@ -94,7 +94,7 @@ test.describe('map selection', () => {
     const project = await seededMap(request, 'Map box');
     const canvas = await openMap(page, project);
     await dragBox(page, canvas, [0.05, 0.05], [0.4, 0.4]);
-    await expect(page.locator('#panel-curation .toolbar [data-act="clear"]')).toHaveText('Desmarcar (3)');
+    await expect(page.locator('#panel-curation .toolbar [data-act="annotate"]')).toHaveText('Anotar 3');
 
     await page.locator('#panel-curation .toolbar').getByRole('button', { name: 'Ações', exact: true }).click();
     await page.getByRole('menuitem', { name: /Aplicar tag/ }).click();
@@ -119,7 +119,7 @@ test.describe('map selection', () => {
     const dot = await placeOf(canvas, CLUSTER_1[0]);
     await page.mouse.move(dot.x, dot.y);
     await page.mouse.click(dot.x, dot.y);
-    await expect(page.locator('#panel-curation .toolbar [data-act="clear"]')).toHaveText('Desmarcar (4)');
+    await expect(page.locator('#panel-curation .toolbar [data-act="annotate"]')).toHaveText('Anotar 4');
     await page.keyboard.press('Escape');
     await expect(page.locator('#panel-curation .toolbar [data-act="view"]')).toHaveCount(0);
   });
@@ -130,9 +130,9 @@ test.describe('map selection', () => {
     const dot = await placeOf(canvas, CLUSTER_1[0]);
     await page.mouse.move(dot.x, dot.y);
     await page.mouse.click(dot.x, dot.y);
-    await expect(page.locator('#panel-curation .toolbar [data-act="clear"]')).toHaveText('Desmarcar (4)');
+    await expect(page.locator('#panel-curation .toolbar [data-act="annotate"]')).toHaveText('Anotar 4');
     await dragBox(page, canvas, [0.02, 0.02], [0.98, 0.98]);
-    await expect(page.locator('#panel-curation .toolbar [data-act="clear"]')).toHaveText('Desmarcar (4)');
+    await expect(page.locator('#panel-curation .toolbar [data-act="annotate"]')).toHaveText('Anotar 4');
   });
 
   test('a class given to the marked images of a cluster changes only those', async ({ page, request }) => {
@@ -141,7 +141,7 @@ test.describe('map selection', () => {
     const dot = await placeOf(canvas, CLUSTER_1[0]);
     await page.mouse.move(dot.x, dot.y);
     await page.mouse.click(dot.x, dot.y);
-    await expect(page.locator('#panel-curation .toolbar [data-act="clear"]')).toHaveText('Desmarcar (4)');
+    await expect(page.locator('#panel-curation .toolbar [data-act="annotate"]')).toHaveText('Anotar 4');
 
     await page.getByRole('button', { name: 'Ver imagens (4)' }).click();
     const gallery = page.locator('#map-gallery');

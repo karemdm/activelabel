@@ -126,6 +126,19 @@ def test_a_drawn_group_gives_its_summary_and_the_clusters_its_images_come_from()
     assert (off_map["size"], off_map["typical"], off_map["origin"]) == (1, None, [])
 
 
+def test_a_summary_counts_the_images_that_wait_for_the_review_of_a_pre_annotation():
+    """#3977: the selection line says how many images are annotated, not annotated and pre-annotated."""
+    images = {
+        "i0": [Label("cat")],
+        "i1": [Label("dog", score=0.7)],
+        "i2": [Label("cat"), Label("dog", score=0.6)],
+    }
+    found = annotations(Task.CLASSIFICATION, images)
+    out = summary.group_summary(DATA, ["i0", "i1", "i2", "i3"], ACTIVE, found, Task.CLASSIFICATION)
+    assert (out["size"], out["annotated"], out["preannotated"]) == (4, 1 / 4, 2)
+    assert summary.group_summary({}, ["i1"], ACTIVE, None, Task.CLASSIFICATION)["preannotated"] == 0
+
+
 def test_marks_tell_the_annotated_images_and_the_class_each_has_most_often():
     images = {
         "i0": [Label("cat")],

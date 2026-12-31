@@ -15,7 +15,7 @@ import { explorePanel } from '../explore/explore.js';
 import { changeTask } from '../map/map_task.js';
 import { classColour } from '../common/class_colors.js';
 import { clearOnEscape } from './clear_key.js';
-import { scopeLabel, selectSuggested, selectionLine } from '../explore/selection_line.js';
+import { readParts, scopeLabel, selectSuggested, selectionLine } from '../explore/selection_line.js';
 import { selectToggle } from '../../shell/select_toggle.js';
 import { labelCheckBlock } from './label_check.js';
 import { GROUPS_PAGE, drawGroups } from './curation_groups.js';
@@ -23,9 +23,9 @@ import { analyzed, excludedCount, flaggedCount } from './curation_summary.js';
 import { ANY, curationFromSearch, curationToUrl } from './curation_address.js';
 import { scopeBar, withTask } from './curation_scope.js';
 import { tagFilter } from './curation_tag.js';
-import { actionIds, exclude, keep, openFiftyOne, pullExclusions, remove, restore, unkeep } from './curation_actions.js';
+import { actionIds, exclusionItems, keep, openFiftyOne, pullExclusions, remove, restore, unkeep } from './curation_actions.js';
 import { api } from '../../shell/api.js';
-import { confirmDialog, once } from '../../shell/dialogs.js';
+import { confirmDialog, menuButton, once } from '../../shell/dialogs.js';
 import { add, el, fill, icon, redraw } from '../../shell/dom.js';
 import { num, t, tn, tr } from '../../shell/i18n.js';
 import { onLanguage } from '../../shell/language.js';
@@ -100,6 +100,8 @@ const SETTLE_MS = 600;
  * @property {() => Promise<void>} after Reads the project and the step again after a change.
  * @property {() => void} draw Draws the step again.
  * @property {ReturnType<typeof selectionLine>} selLine The selection line.
+ * @property {{projectId: number, line: {parts: (text: string) => void}, last: string}} partsRead What the selection
+ *   holds is read for the line once per selection (#3977).
  * @property {ReturnType<typeof labelCheckBlock>} labelCheck The label check block.
  * @property {ReturnType<typeof imageGrid>} grid The grid of images.
  * @property {boolean} analyzing Whether an analysis is running.
@@ -169,7 +171,8 @@ export function curationPanel(page) {
  * @param {CurationState} state The step.
  */
 function buildParts(state) {
-  state.selLine = selectionLine({ scope: () => (state.view === 'excluded' ? t('sel.excluded') : state.explore && state.explore.query() ? state.explore.sourceText() : scopeLabel(state.scope.name(), ALL, null)) }); // above the grid (#1293)
+  state.selLine = selectionLine({ scope: () => (state.view === 'excluded' ? t('sel.excluded') : state.explore && state.explore.query() ? state.explore.sourceText() : scopeLabel(state.scope.name(), ALL, null)), shown: () => shownTile(state) }); // above the grid (#1293)
+  state.partsRead = { projectId: state.projectId, line: state.selLine, last: '' };   // what the selection holds (#3977)
   state.labelCheck = labelCheckBlock({
     projectId: state.projectId, onChange: () => load(state), classification: () => !state.ctx.project || can(state.ctx.project, 'single_class'),
     task: () => (state.ctx.project ? state.ctx.project.task : ''),
@@ -204,7 +207,7 @@ function buildPanel(state) {
     selectable: true,
     query: () => gridQuery(state),
     onSelect: (sel) => { state.selLine.selected(sel.size); drawToolbar(state); },
-    onLoad: (total) => { state.filterTotal = total; state.explore.gridLoaded(total); drawToolbar(state); syncAddress(state); },
+    onLoad: (total) => { state.filterTotal = total; state.explore.gridLoaded(total); state.selLine.draw(); drawToolbar(state); syncAddress(state); },
     onOpen: (items, i, where) => openLightbox(state.projectId, items, i, { ...where, similar: similarIn(state), changed: () => after(state) }),
     targets: () => targetsOf(state.ctx.project),
     cardInfo: () => ({ classes: state.ctx.project ? state.ctx.project.classes : [], class_colors: state.ctx.project ? state.ctx.project.class_colors : {}, single: can(state.ctx.project, 'single_class') }),
@@ -754,21 +757,35 @@ function onMapButton(state) {
   return el('button', { type: 'button', class: 'btn', 'data-act': 'on-map', title: t('cur.on_map_hint'), onclick: once(() => showOnMap(state)) }, t('cur.on_map'));
 }
 /**
- * The first button of the bar (#3569, #3975): Select all, or Clear selection with one, the ticks of the grid or the
- * selection of the map (as Esc on the map). With no image to select there is nothing to offer (#4116).
+ * The first button of the bar (#3569, #3975): Select all, or with a selection the × that clears it, the ticks of the
+ * grid or the selection of the map (as Esc), as in the Continuous Learning (#3977). With no image to select there is
+ * nothing to offer (#4116).
  * @param {CurationState} state The step.
  * @param {number} n The images the actions touch.
  * @returns {HTMLElement|null} The button, or null.
  */
 function clearOrSelect(state, n) {
   if (!n && !state.filterTotal) return null;
-  if (state.grid.selected.size || !n) return selectToggle(state.grid, state.selLine, state.filterTotal);
-  return el('button', { type: 'button', class: 'btn', 'data-act': 'clear', 'aria-pressed': 'true', 'aria-keyshortcuts': 'Escape', onclick: () => state.explore.clearPicks() }, t('gal.clear_n', { n: num(n) }));
+  if (!n) return selectToggle(state.grid, state.selLine, state.filterTotal);
+  const clear = () => (state.grid.selected.size ? state.grid.setSelected([]) : state.explore.clearPicks());
+  return el('button', { type: 'button', class: 'icon-btn cur-clear', 'data-act': 'clear', 'aria-label': t('cur.clear_selection'), title: t('cur.clear_selection'), 'aria-keyshortcuts': 'Escape', onclick: clear }, icon('close', 16));
+}
+/**
+ * "Exclude N ▾" in red, with the reasons (#3977): the menu keeps the reason the Excluded tab shows.
+ * @param {CurationState} state The step.
+ * @param {number} n The images it excludes.
+ * @returns {HTMLElement} The button with its menu.
+ */
+function excludeMenu(state, n) {
+  const label = tn('cur.exclude_n', n, { n: num(n) });
+  const wrap = menuButton('trash', label, () => exclusionItems(state), 'danger-outline cur-exclude', { text: `${label} ▾`, head: () => t('cur.exclude_head') });
+  /** @type {HTMLElement} */ (wrap.firstElementChild).dataset.act = 'exclude';
+  return wrap;
 }
 /**
  * The actions on the selection of the Active images, as in the Continuous Learning (#3974): Annotate N is the primary
- * one, then View images and the Actions menu (save as group, tag, check labels), Keep (or its way back among the images
- * kept) and Exclude in red. They show only with a selection (#4116).
+ * one, then View images and the Actions menu (save as group, open in Images, tag, check labels), Keep N (or its way back
+ * among the images kept) and Exclude N ▾ in red, with the reasons (#3977). They show only with a selection (#4116).
  * @param {CurationState} state The step.
  * @param {number} n The images the actions touch (at least one).
  * @returns {(HTMLElement|null)[]} The buttons.
@@ -779,12 +796,12 @@ function selectionButtons(state, n) {
   return [
     el('button', { type: 'button', class: 'btn primary', 'data-act': 'annotate', onclick: once(() => state.explore.annotate(ids())) }, tn('sel.annotate', n, { n: num(n) })),
     el('button', { type: 'button', class: 'btn', 'data-act': 'view', onclick: () => state.explore.view(ids(), fromMap) }, tn('sel.view', n, { n: num(n) })),
-    state.explore.actionsMenu(ids(), fromMap),
+    state.explore.actionsMenu(ids(), fromMap, () => openInImages(state, ids())),
     !analyzed(state) ? null
       : state.issue === KEPT   // the images kept: the way back, so they count as problems again (#2939)
         ? el('button', { type: 'button', class: 'btn', 'data-act': 'unkeep', title: t('cur.unkeep_hint'), onclick: once(() => unkeep(state)) }, t('cur.unkeep'))
-        : el('button', { type: 'button', class: 'btn', 'data-act': 'keep', title: t('cur.keep_hint'), onclick: once(() => keep(state)) }, t('cur.keep')),
-    el('button', { type: 'button', class: 'btn danger-outline', 'data-act': 'exclude', onclick: once(() => exclude(state)) }, t('cur.exclude')),
+        : el('button', { type: 'button', class: 'btn', 'data-act': 'keep', title: t('cur.keep_hint'), onclick: once(() => keep(state)) }, tn('cur.keep_n', n, { n: num(n) })),
+    excludeMenu(state, n),
   ];
 }
 /**
@@ -821,6 +838,26 @@ function drawToolbar(state) {
   if (beside) fill(state.explore.sideSlot, state.selLine.node);
   redraw(state.toolbar, clearOrSelect(state, n), ...buttons, beside ? null : state.selLine.node);   // Select all, or Clear selection with one (#3569), first of the actions on the selection (#3771)
   state.toolbar.classList.toggle('has-selection', n > 0);   // with a selection the bar stays in the window, at its foot over the map (#4114)
+  readParts(state.partsRead, state.view === 'active' ? actionIds(state) : [], state.task);   // the line says what the selection holds (#3977)
+}
+/**
+ * The tile the grid shows, for the selection line (#3977): "Blurry (4 images)"; none for every image, the Excluded tab
+ * or what the map sends.
+ * @param {CurationState} state The step.
+ * @returns {{name: string, n: number}|null} Its name and images.
+ */
+function shownTile(state) {
+  const name = state.explore && state.explore.query() ? '' : filterName(state);
+  return name ? { name, n: state.filterTotal } : null;
+}
+/**
+ * Opens the images of the selection in the Images step (#3977), as "Open in Images" of the Continuous Learning.
+ * @param {CurationState} state The step.
+ * @param {string[]} ids The images.
+ */
+function openInImages(state, ids) {
+  state.ctx.panels.images.showIds(ids, null, t('sel.gallery_title'));
+  state.page.showTab('images', true);
 }
 /** @param {CurationState} state The step. */
 async function after(state) {
