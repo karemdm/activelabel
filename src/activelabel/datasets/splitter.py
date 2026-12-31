@@ -449,8 +449,9 @@ def _candidates(
         The chosen image ids, the usable labels per image, the label problems (``unusable``, ``warnings``,
         with ``unlabelled_left_out`` for the images of the chosen tasks without annotation that stay out,
         ``background_left_out`` for those marked as having no objects while the background is off and
-        ``unreviewed_left_out`` for those with a pre-annotation still to review, or with a label accepted in
-        a batch and not checked while the project keeps those out (#4072), and ``in_progress_left_out``
+        ``unreviewed_left_out`` for those with a pre-annotation still to review, ``batch_left_out`` for those
+        with a label accepted in a batch and not checked while the project keeps those out (#4072, #4174),
+        and ``in_progress_left_out``
         for those in progress in the annotator, #3671)
         and the ids to place.
 
@@ -459,7 +460,9 @@ def _candidates(
     """
     annotations = load_annotations_readonly(project_dir)  # only read: no copy of every label (#1951)
     every = annotations.images if annotations else {}
-    people = reviewed_images(every)  # an image with a pending suggestion is not ground truth yet (#1806)
+    people = reviewed = reviewed_images(
+        every
+    )  # an image with a pending suggestion is not ground truth yet (#1806)
     if not project.batch_teaches:  # accepted in a batch and not checked: left out like a pending one (#4072)
         people = {i: v for i, v in people.items() if teaches(v, False)}
     chosen: list[str] = list(
@@ -493,8 +496,13 @@ def _candidates(
         problems["warnings"].append({"code": "unlabelled_left_out", "images": bare})
     if background_out and candidates:  # out only because the background switch is off
         problems["warnings"].append({"code": "background_left_out", "images": background_out})
-    if waiting and candidates:
-        problems["warnings"].append({"code": "unreviewed_left_out", "images": len(waiting)})
+    unchecked = {
+        i for i in waiting if i in reviewed
+    }  # accepted in a batch, not checked yet: said apart (#4174)
+    if waiting - unchecked and candidates:
+        problems["warnings"].append({"code": "unreviewed_left_out", "images": len(waiting - unchecked)})
+    if unchecked and candidates:
+        problems["warnings"].append({"code": "batch_left_out", "images": len(unchecked)})
     if drawing and candidates:
         problems["warnings"].append({"code": "in_progress_left_out", "images": len(drawing)})
     if candidates:

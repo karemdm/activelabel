@@ -233,11 +233,12 @@ def test_4072_labels_accepted_in_a_batch_stay_out_until_checked_unless_the_proje
     p = plan(pdir, project)
     placed = {i for ids in p.parts.values() for i in ids}
     assert "batch" not in placed and "batch" not in p.labels and "checked" in placed
-    assert codes(p)["unreviewed_left_out"] == {"code": "unreviewed_left_out", "images": 1}
+    assert codes(p)["batch_left_out"] == {"code": "batch_left_out", "images": 1}  # a line of its own (#4174)
+    assert "unreviewed_left_out" not in codes(p)
     project.batch_teaches = True
     taught = plan(pdir, project)
     assert "batch" in {i for ids in taught.parts.values() for i in ids}
-    assert "unreviewed_left_out" not in codes(taught)
+    assert "unreviewed_left_out" not in codes(taught) and "batch_left_out" not in codes(taught)
 
 
 BATCH = "accepted_batch"
@@ -313,3 +314,14 @@ def test_the_largest_k_is_the_same_when_the_count_of_the_fold_groups_stops_early
     whole = plan(pdir, project)
     assert quick.parts == whole.parts
     assert quick.max_kfold() == whole.max_kfold() == min(MAX_KFOLD, whole.foldable)
+
+
+def test_4174_images_accepted_in_a_batch_are_counted_apart_from_the_suggestions_to_review(tmp_path):
+    box = [0, 0, 0.5, 0.5]
+    spec = {f"i{k:02d}": [Label("a" if k % 2 else "b", bbox=box)] for k in range(12)}
+    spec["pre"] = [Label("a", bbox=box, score=0.9, model="m1")]
+    spec["batch1"] = [Label("a", bbox=box, source="accepted_batch")]
+    spec["batch2"] = [Label("b", bbox=box, source="accepted_batch"), Label("a", bbox=box, source="confirmed")]
+    pdir, project = build_with(tmp_path, "detection", spec)
+    found = codes(plan(pdir, project))
+    assert found["unreviewed_left_out"]["images"] == 1 and found["batch_left_out"]["images"] == 2

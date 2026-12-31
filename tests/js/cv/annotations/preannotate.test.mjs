@@ -503,6 +503,33 @@ test('#1807: "Accept as they are" asks, gives the keyboard to the confirming but
   }
 });
 
+test('#4174: the question says what the review says of a batch, and the images whose class a person gave are said skipped', async () => {
+  setMessages({ 'pre.accept': 'Accept as they are', 'pre.accept_title': 'Accept {task}?', 'pre.accept_text_other': '{n} images', 'pre.accepted_one': '{n} accepted', 'pre.accepted_other': '{n} accepted', 'common.cancel': 'Cancel',
+    'review.batch_note': 'Not trained on until checked.', 'review.batch_note_teaches': 'The project lets a batch teach.', 'review.skipped_protected_other': '{n} images skipped: a person had already given them a class.' }, 'en');
+  const model = { number: 1, supported: true, current: true, label: 'SSD', task_kind: 'detection', metric: 'map50_95', value: 0.6, options: [], classes: [{ name: 'cat', in_project: true }] };
+  const answer = { models: [model], tasks: [{ id: 7, name: 'T7', images: 3, unlabeled: 0, unreviewed: 3, models: ['m1'] }], runs: [], images: 3 };
+  const done = { images: 1, labels: 1, skipped: [{ id: 'a', problem: 'label_protected' }, { id: 'b', problem: 'label_protected' }], backup: 'x' };
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, options = {}) => ({ ok: true, status: 200, text: async () => JSON.stringify(options.method === 'POST' ? done : answer) });
+  const toasts = document.body.appendChild(document.createElement('div'));
+  toasts.id = 'toasts';
+  const pre = preannotateBlock({ projectId: 5, ctx: { project: { task: 'detection', batch_teaches: false } } }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {} });
+  document.body.appendChild(pre.node);
+  try {
+    await pre.load();
+    [...pre.node.querySelectorAll('button')].find((b) => b.textContent.includes('Accept as they are')).click();
+    const dlg = document.querySelector('dialog[open]');
+    assert.match(dlg.textContent, /3 images Not trained on until checked\./);
+    dlg.close('ok');
+    await settle();
+    assert.match(toasts.textContent, /2 images skipped: a person had already given them a class\./);
+  } finally {
+    globalThis.fetch = real;
+    pre.node.remove();
+    toasts.remove();
+  }
+});
+
 test('#1809: a task waiting for review has "Review in the app", which opens the annotator\'s review of that task and comes back here', async () => {
   setMessages({ 'pre.review_app': 'Review in the app', 'pre.review_app_aria': 'Review {name} in the app', 'pre.accept': 'Accept', 'pre.reject': 'Reject', 'pre.pending_one': '{n} image by {models}', 'pre.pending_other': '{n} images by {models}' }, 'en');
   const model = { number: 3, supported: true, current: true, label: 'SSD', task_kind: 'detection', options: [], classes: [{ name: 'car', in_project: true }] };
