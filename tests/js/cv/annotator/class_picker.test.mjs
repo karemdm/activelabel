@@ -223,3 +223,14 @@ test('#3551: without classes the empty line says how to make the first, and with
   assert.deepEqual(names(picker), ['a']);
   assert.match(picker.element.querySelector('.picker-chip').getAttribute('style'), /#abcdef/, 'the colors of the new list');
 });
+
+test('#4087: the same current class again leaves the list as it is; the keys 1 to 9 have a badge, the 10th class keeps an empty slot, a recent class a wider badge', () => {
+  const { picker } = make(many, { recent: ['class 12'] });
+  picker.setCurrent('class 2');
+  const row = picker.element.querySelectorAll('.picker-option')[1];
+  picker.setCurrent('class 2');
+  assert.equal(picker.element.querySelectorAll('.picker-option')[1], row, 'no redraw for the same class');
+  const keys = [...picker.element.querySelectorAll('.picker-list .picker-key')].map((k) => k.textContent);
+  assert.deepEqual(keys.slice(8, 10), ['9', '']);
+  assert.ok(picker.element.querySelector('.picker-recent-item .picker-key').classList.contains('picker-key-shift'));
+});
