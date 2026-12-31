@@ -1,14 +1,13 @@
 // @ts-check
-/* The table of the tasks and jobs of the Annotations step (#1420, #4094), shown by the Summary and by the "Tasks and
- * jobs" tab: the way into the full-screen annotator. "Continue" opens the task or job opened last, else the next one
+/* The table of the tasks and jobs of the Annotations step (#1420, #4094), shown by the Summary: the way into the
+ * full-screen annotator. "Continue" opens the task or job opened last, else the next one
  * with images left (#2296). The list is a page of tasks at a time, with a search and a filter for what is left to
  * annotate; the jobs of a task show as rows under it when it unfolds (all folded at first), as in the Tasks table of
  * Continuous Learning (components/task-list.js): "Job k" with its images, the progress (images with a confirmed label; a
  * model's guess waits for review and does not count) or a check with "Done", "Show images" and one "Annotate" control
  * per row, which opens the queue of that task or job (#2085). The row that "Continue" opens points to that button
  * instead of repeating it (#3958), and "Review" opens the review of the pre-annotations of that task or job when some
- * wait there. On the tab, a link above the list opens the review of the whole project when there are pre-annotations
- * (the Summary has its own button for it). In a project linked to CVAT a notice counts the images changed here and not
+ * wait there (the review of the whole project is the Summary's own button). In a project linked to CVAT a notice counts the images changed here and not
  * sent (read locally; nothing is sent), with a link to compare, and opening a task or job first offers that comparison
  * (#1485). */
 import { ANNOTATOR_TYPES, annotatorPath } from '../annotator/annotator_queue.js';
@@ -21,7 +20,7 @@ import { num, rangeText, t, tn } from '../../shell/i18n.js';
 import { onLanguage } from '../../shell/language.js';
 import { pager } from '../../shell/pager.js';
 import { toastError } from '../../shell/toast.js';
-import { emptyState, progressBar } from '../../shell/widgets.js';
+import { progressBar } from '../../shell/widgets.js';
 
 /**
  * The button that opens the annotator on a task or a job.
@@ -31,7 +30,7 @@ import { emptyState, progressBar } from '../../shell/widgets.js';
  * @param {string} [from] The screen it is shown on (one of `BACK_PLACES`), where the annotator's "Back" returns to.
  * @returns {HTMLAnchorElement} A small button that is a link.
  */
-export function annotateHere(projectId, task, job = null, from = 'annotations/annotate') {
+export function annotateHere(projectId, task, job = null, from = 'annotations/summary') {
   const label = job ? t('annot_tab.here_job', { n: job, name: task.name }) : t('annot_tab.here_task', { name: task.name });
   return /** @type {HTMLAnchorElement} */ (el('a', { class: 'btn small annotate-here', href: annotatorPath(projectId, { task: task.id, job }, false, from), 'aria-label': label, 'data-task': String(task.id), 'data-job': job ? String(job) : null, onclick: () => writeLast(projectId, { task: task.id, job, name: task.name }) }, t('annot_tab.here')));
 }
@@ -40,8 +39,8 @@ export function annotateHere(projectId, task, job = null, from = 'annotations/an
  * What the list shares with the block: the tasks of the page, the ones unfolded and the jobs read of them.
  * @typedef {object} ListState
  * @property {number|string} projectId The project.
- * @property {string} from Where the annotator's "Back" returns to (`annotations/summary` or `annotations/annotate`).
- * @property {string} prefix Put before the ids of the block, so the Summary and the tab can each hold one.
+ * @property {string} from Where the annotator's "Back" returns to (`annotations/summary`).
+ * @property {string} prefix Put before the ids of the block (`summary-`).
  * @property {boolean} canAnnotate Whether the annotator of the application labels this project's type.
  * @property {((taskId: number, job: number|null) => void)|undefined} showImages Shows the images of a task or a job in the gallery.
  * @property {Set<number>} expanded The tasks whose jobs are shown.
@@ -73,7 +72,7 @@ function openHere(list, task, job = null) {
  * @param {string} [from] The screen it is shown on (one of `BACK_PLACES`), where the annotator's "Back" returns to.
  * @returns {HTMLAnchorElement|null} A small link, or null when nothing waits.
  */
-export function reviewHere(projectId, task, waiting, job = null, from = 'annotations/annotate') {
+export function reviewHere(projectId, task, waiting, job = null, from = 'annotations/summary') {
   if (!waiting) return null;
   const label = job ? tn('annot_tab.review_here_job', waiting, { job, name: task.name }) : tn('annot_tab.review_here_task', waiting, { name: task.name });
   return /** @type {HTMLAnchorElement} */ (el('a', { class: 'btn small review-here', href: annotatorPath(projectId, { task: task.id, job }, true, from), 'aria-label': label, 'data-task': String(task.id), 'data-job': job ? String(job) : null }, tn('annot_tab.review_here', waiting)));
@@ -228,45 +227,27 @@ async function inviteToCompare(count, href, compare) {
 }
 
 /**
- * The pointer to the review of the pre-annotations: the review is on Pre-annotate (#3958), so this only leads there; without that way it opens the review itself.
- * @param {number|string} projectId The project.
- * @param {number} waiting The images waiting for review.
- * @param {(() => void)|undefined} open Opens the Pre-annotate tab.
- * @returns {HTMLElement} The link or the button.
- */
-function reviewWaiting(projectId, waiting, open) {
-  if (open) return el('button', { type: 'button', class: 'link-btn', id: 'annotate-review', onclick: open }, tn('annot_tab.review', waiting));
-  return el('a', { id: 'annotate-review', href: annotatorPath(projectId, {}, true, 'annotations/annotate') }, tn('annot_tab.review', waiting));
-}
-
-/**
  * The ways the block gets from the step.
  * @typedef {object} TabWays
  * @property {() => void} [compare] Opens Import and sync, where the comparison with CVAT is.
- * @property {() => void} [preannotate] Opens Pre-annotate, where the review of the pre-annotations is (#3958).
  * @property {(taskId: number, job: number|null) => void} [showImages] Shows the images of a task or a job in the gallery.
- * @property {'annotate'|'summary'} [place] The tab that holds the block: the Summary has a title instead of the
- *   intro, leaves the review of the project to its own button and lists the tasks of every type (#4094).
  */
 
 /**
- * The top of the block: the title (Summary) or the intro (tab), "Continue", the CVAT notice and the review link.
+ * The top of the block: the title, "Continue", the intro and the CVAT notice.
  * @param {ListState} list The state of the list.
- * @param {{project: any, where: any, unsent: number, place: string}} s What the block read.
+ * @param {{project: any, where: any, unsent: number}} s What the block read.
  * @param {TabWays} ways The ways of the step.
  * @returns {Node[]} The nodes.
  */
 function topNodes(list, s, ways) {
   const waiting = (s.project.counts || {}).preannotated || 0;
-  const summary = s.place === 'summary';
-  const resume = list.canAnnotate && s.where ? continueLink(list, s.where, !(summary && waiting)) : null;   // the review button of the Summary leads while reviews wait (#336)
+  const resume = list.canAnnotate && s.where ? continueLink(list, s.where, !waiting) : null;   // the review button of the Summary leads while reviews wait (#336)
   list.continueHref = resume?.getAttribute('href') || '';
-  const lead = summary ? el('h4', { id: `${list.prefix}annot-title` }, t('ann.sum_tasks')) : el('p', { class: 'muted' }, t('annot_tab.intro'));
   return [
-    el('div', { class: 'annot-tab-head' }, lead, resume),
-    summary && list.canAnnotate ? el('p', { class: 'muted annot-tab-intro' }, t('annot_tab.intro')) : null,
+    el('div', { class: 'annot-tab-head' }, el('h4', { id: `${list.prefix}annot-title` }, t('ann.sum_tasks')), resume),
+    list.canAnnotate ? el('p', { class: 'muted annot-tab-intro' }, t('annot_tab.intro')) : null,
     list.canAnnotate && s.unsent && ways.compare ? unsentNotice(s.unsent, () => ways.compare?.()) : null,
-    !summary && waiting ? el('p', { class: 'annot-review-link' }, reviewWaiting(list.projectId, waiting, ways.preannotate)) : null,
   ];
 }
 
@@ -277,12 +258,11 @@ function topNodes(list, s, ways) {
  * @returns {{node: HTMLElement, load: () => Promise<void>}} The block and the read of its tasks, run when it shows.
  */
 export function annotateTabBlock(page, ways = {}) {
-  const place = ways.place || 'annotate';
-  const prefix = place === 'annotate' ? '' : `${place}-`;
-  const node = el('div', { class: `annot-list annot-list-${place}` });
+  const prefix = 'summary-';   // the ids of the Summary's block
+  const node = el('div', { class: 'annot-list annot-list-summary' });
   const compare = () => ways.compare?.();
   const s = { unsent: 0, query: readAnnotQuery(), tasks: /** @type {any[]} */ ([]), total: 0, count: 0, gen: 0, where: /** @type {(import('./annotate_list.js').Resume & {again: boolean})|null} */ (null), focus: '' };
-  const list = /** @type {ListState} */ ({ projectId: page.projectId, from: `annotations/${place}`, prefix, canAnnotate: false, showImages: ways.showImages, expanded: new Set(), jobs: new Map(), continueHref: '', toggle: (task) => toggleTask(task), more: (task) => readMore(task) });
+  const list = /** @type {ListState} */ ({ projectId: page.projectId, from: 'annotations/summary', prefix, canAnnotate: false, showImages: ways.showImages, expanded: new Set(), jobs: new Map(), continueHref: '', toggle: (task) => toggleTask(task), more: (task) => readMore(task) });
   const top = el('div', { class: 'annot-tab-top' });
   const body = el('div', { class: 'annot-tab-body' });
   const toolbar = annotToolbar(s.query, (change) => changeQuery(change), prefix);
@@ -323,17 +303,11 @@ export function annotateTabBlock(page, ways = {}) {
   };
   const drawTop = () => {
     list.canAnnotate = annotates();
-    if (place === 'annotate' && !list.canAnnotate) { fill(top); return; }
-    fill(top, ...topNodes(list, { project: project(), where: s.where, unsent: s.unsent, place }, ways));
+    fill(top, ...topNodes(list, { project: project(), where: s.where, unsent: s.unsent }, ways));
   };
   const drawBody = () => {
     list.canAnnotate = annotates();
-    const shown = list.canAnnotate || place !== 'annotate';   // the Summary lists the tasks of every type
-    toolbar.hidden = !s.count || !shown;
-    if (!shown) {
-      fill(body, emptyState('info', { text: t('annotator.only_types'), compact: true }));
-      return;
-    }
+    toolbar.hidden = !s.count;   // the Summary lists the tasks of every type
     const active = /** @type {HTMLElement|null} */ (document.activeElement);
     const row = active && body.contains(active) && active.classList.contains('task-toggle') ? active.closest('tr[data-key]') : null;
     if (row && !s.focus) s.focus = `tr[data-key="${/** @type {HTMLElement} */ (row).dataset.key}"] .task-toggle`;   // the arrow keeps the focus through every redraw

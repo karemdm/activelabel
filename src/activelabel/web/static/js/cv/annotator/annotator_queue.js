@@ -32,7 +32,7 @@ function positive(text) {
 
 /** The screens of the project page the annotator may be opened from, and so "Back" may return to (`#<step>/<tab>`,
  *  or a bare step that opens its last tab): the Summary (#3400) and Curation (#3425, one screen since #3973) too. */
-export const BACK_PLACES = ['images/gallery', 'images/tasks', 'annotations/summary', 'annotations/annotate', 'annotations/preannotate', 'annotations/rounds',
+export const BACK_PLACES = ['images/gallery', 'images/tasks', 'annotations/summary', 'annotations/preannotate', 'annotations/rounds',
   'curation'];
 
 /** The parameters of the project page that "Back" must not bring back: they open an image or an editor once. */

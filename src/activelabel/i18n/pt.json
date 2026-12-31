@@ -5954,8 +5954,6 @@
   "annot_tab.here": "Abrir no anotador",
   "annot_tab.here_task": "Anotar: {name}",
   "annot_tab.here_job": "Anotar: job {n} de {name}",
-  "annot_tab.review_one": "Ver pré-anotações a revisar ({n} imagem)",
-  "annot_tab.review_other": "Ver pré-anotações a revisar ({n} imagens)",
   "annot_tab.compare": "Comparar com o CVAT",
   "annot_tab.invite_title": "Comparar com o CVAT antes de abrir?",
   "annot_tab.invite_text_one": "{n} imagem alterada aqui ainda não foi enviada ao CVAT. Compare antes para não sobrescrever mudanças feitas lá.",
