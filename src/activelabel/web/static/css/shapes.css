@@ -164,7 +164,7 @@
 .tool-mode kbd { font-family: var(--font-mono); font-size: var(--text-xs); opacity: 0.7; }
 .tool-option { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 28px; padding: 0 var(--space-2); border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; color: var(--text-primary); font: inherit; white-space: nowrap; cursor: pointer; }
 .tool-option::before { content: ""; display: inline-grid; place-items: center; width: 14px; height: 14px; box-sizing: border-box; border: 1px solid var(--border-strong, var(--border-default)); border-radius: 3px; font-size: 11px; line-height: 1; }   /* reads as the checkbox of Continuous Learning */
-.tool-option[aria-pressed="true"]::before { content: "\2713"; border-color: var(--accent); background: var(--accent); color: var(--text-on-accent, #fff); }
+.tool-option[aria-pressed="true"]::before { content: "\2713"; border-color: var(--accent); background: var(--accent); color: var(--text-on-accent); }
 .tool-option:hover { background: var(--bg-hover); }
 /* the geometry checks under the image (#4079), as the strip of Continuous Learning: one finding at a time, never blocking */
 .geo-strip { flex: none; display: flex; align-items: center; gap: var(--space-2); min-width: 0; padding: var(--space-1) var(--space-2); border: 1px solid color-mix(in srgb, var(--warning) 45%, transparent); border-radius: var(--radius-sm); background: var(--warning-soft); color: var(--warning-text); font-size: var(--text-sm); }
@@ -179,6 +179,6 @@
 @container (max-width: 700px) { .geo-strip { flex-wrap: wrap; } .geo-actions { margin-inline-start: auto; } }
 .geo-surface { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .geo-surface path { fill: none; }
-.geo-surface .geo-halo { stroke: rgb(0 0 0 / 0.55); stroke-width: 5; }
+.geo-surface .geo-halo { stroke: color-mix(in srgb, var(--mark-ink) 55%, transparent); stroke-width: 5; }
 .geo-surface .geo-line { stroke: var(--warning); stroke-width: 2.5; }
 .geo-surface .geo-other.geo-line { stroke-dasharray: 6 4; }
