@@ -12,7 +12,7 @@ const { annotatedCell, annotatedOf, classesCell, modelShort, progressCell, proje
 
 setMessages({
   'task.detection': 'Detection', 'task.regression': 'Regression', 'projects.all_done': 'All steps done', 'projects.pending': 'Pending: {step}', 'projects.steps_done': '{n} of {total} steps done', 'projects.step_done': 'done', 'projects.step_todo': 'to do', 'projects.col_model': 'Current model', 'projects.col_progress': 'Progress',
-  'projects.row_summary_other': '{n} images · {pct}% annotated · Next: {step}', 'projects.row_summary_one': '{n} image · {pct}% annotated · Next: {step}', 'projects.col_name': 'Name', 'projects.col_images': 'Images',
+  'projects.row_summary_other': '{n} images · {pct}% annotated · {step}', 'projects.row_summary_one': '{n} image · {pct}% annotated · {step}', 'projects.next': 'Next: {step}', 'projects.col_name': 'Name', 'projects.col_images': 'Images',
   'step.images': 'Images', 'step.annotations': 'Annotations', 'projects.annotated_of': '{n} of {total} ({pct}%)',
   'ps.targets_heading_one': '{n} target', 'ps.targets_heading_other': '{n} targets',
 }, 'en');
@@ -79,8 +79,15 @@ test('#4186: progressCell is one line with the bar of the steps, the next one or
 });
 
 test('#1383: the phone line says the images, the share annotated and the next step', () => {
-  assert.equal(summaryLine({ counts: { active: 1, annotated: 1 } }, ''), '1 image · 100% annotated · Next: All steps done');
+  assert.equal(summaryLine({ counts: { active: 1, annotated: 1 } }, ''), '1 image · 100% annotated · All steps done');
   assert.equal(summaryLine(P, 'images'), '40 images · 25% annotated · Next: Images');
+});
+
+test('#4045: the phone line and the wide table say Pending for the same step when a later step is done', () => {
+  const trained = [{ step: 'images', state: 'done' }, { step: 'annotations', state: 'todo' }, { step: 'images', state: 'done' }];
+  assert.equal(summaryLine(P, 'annotations', trained), '40 images · 25% annotated · Pending: Annotations');
+  assert.equal(progressCell(trained, 'annotations', '').querySelector('.pt-next').textContent, 'Pending: Annotations');
+  assert.equal(summaryLine(P, 'annotations', STEPS), '40 images · 25% annotated · Next: Annotations');
 });
 
 test('#4062: projectsTable has the columns of Continuous Learning, the #id and the description under the name, and sorts by the heads', () => {
