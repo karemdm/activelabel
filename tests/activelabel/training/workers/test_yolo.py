@@ -50,6 +50,7 @@ class FakeYOLO:
     instances: list = []
     answers: list = []  # the fake ``Results`` of each predicted photo, in order (none left: no detections)
     layers = 23  # layers of the network (``model.model.model``): a YOLOv8 detector has 23
+    box_losses: list = []  # the validation box loss of each epoch (none: Ultralytics' metrics have none)
 
     def __init__(self, weights):
         self.weights = weights
@@ -98,6 +99,7 @@ class FakeYOLO:
             for _ in range(3):
                 self.callbacks["on_train_batch_end"](trainer)
             trainer.validator.metrics = fake_metrics(self.curve[epoch], self.task)
+            trainer.metrics = {"val/box_loss": FakeYOLO.box_losses[epoch]} if FakeYOLO.box_losses else {}
             checkpoint = {"epoch": epoch, "epochs": epochs, "train_args": {**kwargs, "epoch": epoch}}
             torch.save(checkpoint, trainer.last)
             for name in order:
@@ -123,6 +125,7 @@ def fake(w, monkeypatch, tmp_path):
     FakeYOLO.task = "detection"
     FakeYOLO.answers = []
     FakeYOLO.layers = 23
+    FakeYOLO.box_losses = []
     settings = SimpleNamespace(updated=[], update=lambda data: settings.updated.append(data))
     monkeypatch.setattr(w, "YOLO", FakeYOLO)
     monkeypatch.setattr(w, "settings", settings)
@@ -267,6 +270,27 @@ def test_the_best_checkpoint_is_the_best_epoch_by_the_selection_metric(w, fake, 
     spec["metric"] = "map50"
     spec["output_dir"] = str(tmp_path / "out50")
     assert w.train(spec)["metric"] == "map50"
+
+
+@pytest.mark.parametrize(
+    ("task", "box_losses", "best"),
+    [
+        ("detection", [1.9, 1.4, 1.6], 2),  # a tie goes to the epoch whose boxes overlap the truth more
+        ("instance", [1.9, 1.9, 1.2], 3),
+        ("keypoints", [1.4, 1.4, 1.4], 1),  # still tied: the first epoch stays
+        ("detection", [], 1),  # no box loss: the first epoch stays
+    ],
+)
+def test_a_tie_of_the_validation_goes_to_the_lower_box_loss(w, fake, tmp_path, task, box_losses, best):
+    """#4239, as the CL's #5204: the same mAP in every epoch, the IoU loss of the boxes decides."""
+    FakeYOLO.curve, FakeYOLO.task, FakeYOLO.box_losses = [0.4, 0.4, 0.4], task, box_losses
+    model = {"detection": "yolov8n", "instance": "yolov8n-seg", "keypoints": "yolov8n-pose"}[task]
+    assert w.train(make_spec(tmp_path, model=model, task=task, epochs=3))["best_epoch"] == best
+
+
+def test_the_tie_of_a_yolo_epoch_is_its_box_loss_turned_around(w):
+    assert w.box_loss_tie({"val/box_loss": 1.2345678, "val/cls_loss": 0.5}) == -1.23457
+    assert w.box_loss_tie({}) is None and w.box_loss_tie(None) is None
 
 
 def test_the_train_arguments_carry_the_options(w, fake, tmp_path):

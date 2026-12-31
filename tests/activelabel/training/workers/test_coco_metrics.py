@@ -128,3 +128,50 @@ def test_detection_evaluation_scores_boxes_masks_and_points():
     gt_points = {"boxes": gt["boxes"], "labels": gt["labels"], "keypoints": np.array([[[5.0, 5.0, 2]]])}
     points.add({**pred, "keypoints": np.array([[[5.0, 5.0, 1]]])}, gt_points)
     assert points.result(["a", "b"])["kp_map50_95"] == 1.0
+
+
+def test_each_true_object_keeps_its_best_overlap_with_a_prediction_of_its_class():
+    """#4239: a prediction of another class never counts, and an object nothing overlaps scores 0."""
+    ious = np.array([[0.3, 0.0], [0.9, 0.0]])  # prediction 1 overlaps object 0 well but is of class 1
+    assert coco_metrics.best_overlaps(ious, [0, 1], [0, 1]) == pytest.approx([0.3, 0.0])
+    assert coco_metrics.best_overlaps(np.zeros((0, 2)), [], [0, 1]) == pytest.approx([0.0, 0.0])
+    assert coco_metrics.best_overlaps(np.zeros((2, 0)), [0, 1], []).shape == (0,)
+
+
+def _epoch(task, shift):
+    """The evaluation of one validation epoch: one object and a prediction ``shift`` px to its right.
+
+    Args:
+        task: ``detection`` or ``instance``.
+        shift: how far the prediction is from the object, on a 10 px wide object.
+
+    Returns:
+        The ``DetectionEvaluation`` of the epoch.
+    """
+    evaluation = coco_metrics.DetectionEvaluation(1, task)
+    truth = {"boxes": np.array([[0.0, 0.0, 10.0, 10.0]]), "labels": np.array([0])}
+    found = {"boxes": np.array([[shift, 0.0, 10.0 + shift, 10.0]]), "scores": np.array([0.9]), "labels": [0]}
+    if task == "instance":
+        truth["masks"] = np.zeros((1, 10, 20), np.uint8)
+        truth["masks"][0, :, :10] = 1
+        found["masks"] = np.zeros((1, 10, 20), np.uint8)
+        found["masks"][0, :, int(shift) : 10 + int(shift)] = 1
+    evaluation.add(found, truth, (20, 10))
+    return evaluation
+
+
+@pytest.mark.parametrize(
+    ("task", "kind"), [("detection", "boxes"), ("instance", "boxes"), ("instance", "masks")]
+)
+def test_two_epochs_with_the_same_map_differ_by_their_mean_iou(task, kind):
+    """#4239: both predictions miss the 0.5 IoU, so the mAP is 0 twice, but the second one overlaps more."""
+    first, second = _epoch(task, 8.0), _epoch(task, 6.0)  # IoU 2/18 and 4/16
+    assert first.result(["a"])["map50"] == second.result(["a"])["map50"] == 0.0
+    assert first.mean_iou(kind) == pytest.approx(2 / 18) and second.mean_iou(kind) == pytest.approx(4 / 16)
+
+
+def test_without_true_objects_or_masks_there_is_no_mean_iou():
+    empty = coco_metrics.DetectionEvaluation(1, "instance")
+    assert empty.mean_iou("boxes") is None and empty.mean_iou("masks") is None
+    assert _epoch("detection", 0.0).mean_iou("masks") is None  # a detection draws no masks
+    assert _epoch("detection", 0.0).mean_iou() == pytest.approx(1.0)

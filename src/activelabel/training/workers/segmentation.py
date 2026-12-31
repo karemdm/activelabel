@@ -222,6 +222,7 @@ def run_epoch(
     stepper: Any = None,
     on_step: ProgressFn = None,
     per_image: list[list[list[int]]] | None = None,
+    certainty: list[float] | None = None,
 ) -> tuple[float, list[list[int]]]:
     """One pass over a loader. Trains when ``stepper`` is given.
 
@@ -237,6 +238,8 @@ def run_epoch(
         on_step: Called with ``(step, steps)`` after each batch (optional).
         per_image: when given, the confusion matrix of each image is appended to it (the interval of the
             test metric, #964).
+        certainty: when given, ``[sum, pixels]``: the probability the model gives to the right class is
+            added up over the pixels of the photo (:func:`add_certainty`, #4239).
 
     Returns:
         ``(mean loss per image, confusion matrix[true][predicted] of pixel counts)``; the pixels outside the
@@ -262,6 +265,8 @@ def run_epoch(
             valid = masks != IGNORE
             pairs = masks * n_classes + output["out"].argmax(1)
             matrix += torch.bincount(pairs[valid], minlength=n_classes**2)
+            if certainty is not None:
+                add_certainty(certainty, output["out"], masks, valid, torch)
             if per_image is not None:
                 per_image.extend(
                     torch.bincount(pair[inside], minlength=n_classes**2)
@@ -272,6 +277,25 @@ def run_epoch(
             if on_step:
                 on_step(step, len(loader))
     return ratio(total, count), matrix.reshape(n_classes, n_classes).tolist()
+
+
+def add_certainty(total: list[float], logits: Any, masks: Any, valid: Any, torch: Any) -> None:
+    """Add up the probability given to the right class over the pixels of the photo (the CL's certainty).
+
+    It moves while the mIoU stays the same, so it decides between two epochs the mIoU scores the same
+    (#4239).
+
+    Args:
+        total: ``[sum of the probabilities, pixels]``, added to in place.
+        logits: The ``(N, classes, H, W)`` output of the model.
+        masks: The ``(N, H, W)`` class masks.
+        valid: Where ``masks`` is not ``IGNORE`` (letterbox bands, rotated corners).
+        torch: The torch module.
+    """
+    probs = logits.detach().float().softmax(1)
+    right = probs.gather(1, torch.where(valid, masks, torch.zeros_like(masks)).unsqueeze(1)).squeeze(1)
+    total[0] += float(right[valid].sum())
+    total[1] += float(valid.sum())
 
 
 def batch_loss(model: Any, batch: Any, device: str, loss_fn: Any) -> Any:
@@ -608,13 +632,18 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         train_loss, _ = run_epoch(model, train_loader, device, torch, loss_fn, n_classes, stepper, on_step)
         model.eval()
         images: list[list[list[int]]] = []  # the matrix of each image, for the intervals (#4235)
-        val_loss, matrix = run_epoch(scored, val_loader, device, torch, loss_fn, n_classes, per_image=images)
+        sure = [0.0, 0.0]  # the certainty of the epoch breaks a tie of the selection metric (#4239)
+        val_loss, matrix = run_epoch(
+            scored, val_loader, device, torch, loss_fn, n_classes, per_image=images, certainty=sure
+        )
         scores = evaluation(matrix, classes)
         schedule.end_epoch(scores[metric])
         ran = epoch
-        improved = scheduling.keeps(scores[metric], best["scores"][metric] if best else None, lower, p)
+        tie = round(sure[0] / sure[1], 5) if sure[1] else None
+        before = (best["scores"][metric], best.get("tie")) if best else (None, None)
+        improved = scheduling.keeps(scores[metric], before[0], lower, p, (tie, before[1]))
         if improved:
-            best, since_best = {"epoch": epoch, "scores": scores, "val_loss": val_loss}, 0
+            best, since_best = {"epoch": epoch, "scores": scores, "val_loss": val_loss, "tie": tie}, 0
             best_images = images
             save_checkpoint(Path(spec["output_dir"]) / "best.pt", scored, meta, epoch)
         else:

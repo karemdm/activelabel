@@ -187,33 +187,97 @@ def test_an_smp_model_trains_with_the_segmentation_worker(worker, tmp_path, monk
     assert (tmp_path / "out" / "best.pt").exists()
 
 
-@pytest.mark.parametrize(("lower", "best"), [(True, 2), (False, 1)])
-def test_the_best_epoch_follows_the_direction_of_the_metric(worker, tmp_path, monkeypatch, lower, best):
-    """#619: an error metric (lower is better) picks the epoch with the smallest value."""
-    pytest.importorskip("torchvision")
+def _lraspp_spec(tmp_path, lower=False):
+    """A 3-epoch spec of a small torchvision network on two copies of one red image with a square region.
+
+    Args:
+        tmp_path: the test folder.
+        lower: the selection metric is an error.
+
+    Returns:
+        The spec.
+    """
     Image.new("RGB", (32, 32), (200, 10, 10)).save(tmp_path / "a.png")
     items = [
         {"path": str(tmp_path / "a.png"), "objects": [{"label": 0, "polygons": [SQUARE]}]} for _ in range(2)
     ]
-    values = iter([0.5, 0.2, 0.4])
-    real = worker.evaluation
-    monkeypatch.setattr(
-        worker, "evaluation", lambda matrix, classes: {**real(matrix, classes), "miou": next(values)}
-    )
-    monkeypatch.setattr(worker, "emit", lambda event, **fields: None)
     params = {
         "epochs": 3, "batch_size": 2, "lr": 0.001, "optimizer": "adamw", "weight_decay": 0.0,
         "scheduler": "plateau", "warmup_epochs": 0, "image_size": 32, "resize": "stretch",
         "augmentation": "none", "patience": 0, "seed": 1, "start": "scratch", "backbone_lr_factor": 0.1,
         "amp": "auto",
     }  # fmt: skip
-    spec = {
+    return {
         "task": "semantic", "model": "lraspp_mobilenet_v3_large", "family": "torchvision", "classes": CLASSES,
         "start": "scratch", "params": params, "seed": 1, "metric": "miou", "fold": None,
         "parts": {"train": items, "val": items}, "output_dir": str(tmp_path / "out"), "device": "cpu",
         "augmentations": [], "digest": "d", "lower_is_better": lower,
     }  # fmt: skip
-    assert worker.train(spec)["best_epoch"] == best
+
+
+@pytest.mark.parametrize(("lower", "best"), [(True, 2), (False, 1)])
+def test_the_best_epoch_follows_the_direction_of_the_metric(worker, tmp_path, monkeypatch, lower, best):
+    """#619: an error metric (lower is better) picks the epoch with the smallest value."""
+    pytest.importorskip("torchvision")
+    values = iter([0.5, 0.2, 0.4])
+    real = worker.evaluation
+    monkeypatch.setattr(
+        worker, "evaluation", lambda matrix, classes: {**real(matrix, classes), "miou": next(values)}
+    )
+    monkeypatch.setattr(worker, "emit", lambda event, **fields: None)
+    assert worker.train(_lraspp_spec(tmp_path, lower))["best_epoch"] == best
+
+
+class _Certainty:
+    """A stand-in ``add_certainty``: each validation epoch gets the next of ``values`` (None: no pixel)."""
+
+    def __init__(self, values):
+        self.values = iter(values)
+
+    def __call__(self, total, logits, masks, valid, torch):
+        value = next(self.values)
+        if value is not None:
+            total[0] += value
+            total[1] += 1
+
+
+@pytest.mark.parametrize(
+    ("certainty", "best"),
+    [
+        ([0.61, 0.74, 0.7], 2),  # a tie goes to the epoch more sure of the right class
+        ([0.61, 0.61, 0.61], 1),  # still tied: the first epoch stays
+        ([None, None, None], 1),  # no certainty: the first epoch stays
+    ],
+)
+def test_a_tie_of_the_miou_goes_to_the_higher_certainty(worker, tmp_path, monkeypatch, certainty, best):
+    """#4239, as the CL's #5204: the same mIoU in every epoch, the certainty decides."""
+    pytest.importorskip("torchvision")
+    real = worker.evaluation
+    monkeypatch.setattr(worker, "evaluation", lambda matrix, classes: {**real(matrix, classes), "miou": 0.42})
+    monkeypatch.setattr(worker, "add_certainty", _Certainty(certainty))
+    monkeypatch.setattr(worker, "emit", lambda event, **fields: None)
+    assert worker.train(_lraspp_spec(tmp_path))["best_epoch"] == best
+
+
+def test_the_certainty_is_the_mean_probability_of_the_right_class_on_the_photo(worker):
+    """#4239: two pixels of the photo, sure of the right class at 0.8 and 0.3; the band pixel is left out."""
+    torch = worker.torch
+    probs = torch.tensor([[[[0.2, 0.3, 0.9]], [[0.8, 0.7, 0.1]]]])  # (1, 2 classes, 1, 3)
+    masks = torch.tensor([[[1, 0, worker.IGNORE]]])
+    total = [0.0, 0.0]
+    worker.add_certainty(total, probs.log(), masks, masks != worker.IGNORE, torch)
+    assert total[0] / total[1] == pytest.approx((0.8 + 0.3) / 2) and total[1] == 2
+    seen = [0.0, 0.0]
+    worker.run_epoch(
+        lambda x: {"out": probs.log()},
+        [(torch.zeros(1, 3, 1, 3), masks)],
+        "cpu",
+        torch,
+        lambda out, target: torch.tensor(0.0),
+        2,
+        certainty=seen,
+    )
+    assert seen == pytest.approx(total)
 
 
 def test_the_test_part_keeps_each_image_matrix_and_the_interval_of_the_metric(worker, tmp_path):

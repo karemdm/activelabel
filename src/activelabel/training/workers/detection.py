@@ -100,8 +100,9 @@ METRICS = ("map50_95", "map50")
 KEYPOINT_METRICS = ("kp_map50_95", "kp_map50", *METRICS)
 #: Selection metrics of an instance segmentation: the mask mAP first, what the model draws.
 INSTANCE_METRICS = ("mask_map50_95", "mask_map50", *METRICS)
-#: The metric that decides between epochs the selection metric scores the same (#2233).
-TIE_METRICS = {"keypoints": "pck"}
+#: The metric that decides between epochs the selection metric scores the same, higher being better: the
+#: PCK of the keypoints (#2233), the mean best box or mask IoU of the true objects otherwise (#4239).
+TIE_METRICS = {"keypoints": "pck", "detection": "boxes", "instance": "masks"}
 TASKS = ("detection", "instance", "keypoints")
 MAX_SIDE_FACTOR = 1.667  # torchvision's default max_size / min_size (1333 / 800)
 
@@ -522,23 +523,40 @@ def _results(
     return results
 
 
-def _ties(
-    spec: dict[str, Any], scores: dict[str, float], best: dict[str, Any]
-) -> tuple[float | None, float | None]:
-    """The tie-breaking metric of this epoch and of the best one (#2233).
+def _tie(spec: dict[str, Any], scores: dict[str, float], evaluation: Any) -> float | None:
+    """The tie-breaking metric of an epoch (:data:`TIE_METRICS`), rounded so that float noise never decides.
 
     Args:
         spec: The checked job spec.
-        scores: The scores of this epoch.
-        best: The best epoch so far (``{}`` before the first).
+        scores: The validation scores of the epoch.
+        evaluation: its ``DetectionEvaluation`` (None when the evaluation kept none).
 
     Returns:
-        ``(this epoch, best epoch)``; both None when the task has no tie-breaking metric.
+        The PCK of the keypoints, the mean best box or mask IoU otherwise; None without one.
     """
     key = TIE_METRICS.get(spec["task"])
-    if key is None:
-        return None, None
-    return scores.get(key), (best.get("scores") or {}).get(key)
+    if key == "pck":
+        value = scores.get(key)
+    else:
+        value = evaluation.mean_iou(key) if key and evaluation is not None else None
+    return None if value is None else round(float(value), 5)
+
+
+def _ties(spec: dict[str, Any], tie: float | None, best: dict[str, Any]) -> tuple[float | None, float | None]:
+    """The tie-breaking metric of this epoch and of the best one (#2233, #4239).
+
+    Args:
+        spec: The checked job spec.
+        tie: the tie-breaking metric of this epoch (:func:`_tie`).
+        best: The best epoch so far (``{}`` before the first); its ``tie``, or the PCK among its scores for a
+            run resumed from before #4239.
+
+    Returns:
+        ``(this epoch, best epoch)``; the best one is None when it has none (the earlier epoch then stays).
+    """
+    if "tie" in best:
+        return tie, best["tie"]
+    return tie, (best.get("scores") or {}).get(TIE_METRICS.get(spec["task"]) or "")
 
 
 def train(spec: dict[str, Any]) -> dict[str, Any]:
@@ -615,11 +633,12 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         scores = evaluate(scored, val_loader, spec, device, torch, evaluations=kept)
         schedule.end_epoch(scores[metric])
         ran = epoch
+        tie = _tie(spec, scores, kept[0] if kept else None)
         improved = scheduling.keeps(
-            scores[metric], best["scores"][metric] if best else None, lower, p, _ties(spec, scores, best)
+            scores[metric], best["scores"][metric] if best else None, lower, p, _ties(spec, tie, best)
         )
         if improved:
-            best, since_best = {"epoch": epoch, "scores": scores}, 0
+            best, since_best = {"epoch": epoch, "scores": scores, "tie": tie}, 0
             best_evaluation = kept[0] if kept else None  # its hits give the intervals of the validation part
             save_checkpoint(out / "best.pt", scored, meta, epoch)
         else:

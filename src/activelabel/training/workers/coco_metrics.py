@@ -75,6 +75,28 @@ def mask_iou(a: Array, b: Array) -> Array:
     return np.where(union > 0, inter / np.maximum(union, 1e-12), 0.0)
 
 
+def best_overlaps(ious: Array, pred_labels: Array, gt_labels: Array) -> Array:
+    """The best overlap of each true object with a prediction of its class, whatever the threshold.
+
+    Unlike the AP it moves while no prediction reaches the match threshold, so it tells two epochs apart
+    when the AP is the same (the CL's ``mean_best_overlap``, #4239).
+
+    Args:
+        ious: ``(predictions, true objects)`` IoU matrix (of boxes or masks).
+        pred_labels: the class of each prediction.
+        gt_labels: the class of each true object.
+
+    Returns:
+        One value per true object: its highest IoU with a prediction of the same class, 0 when none.
+    """
+    pred_labels, gt_labels = np.asarray(pred_labels).reshape(-1), np.asarray(gt_labels).reshape(-1)
+    ious = np.asarray(ious, dtype=np.float64).reshape(len(pred_labels), len(gt_labels))
+    same = pred_labels[:, None] == gt_labels[None, :]
+    if not len(pred_labels):
+        return np.zeros(len(gt_labels))
+    return np.where(same, ious, 0.0).max(axis=0)
+
+
 def average_precision(scores: Array, hits: Array, n_gt: int) -> float:
     """COCO-style AP (101 recall points, precision made monotonic) of detections of one class.
 
@@ -379,6 +401,8 @@ class DetectionEvaluation:
         self._boxes = APAccumulator(n_classes)
         self._masks = APAccumulator(n_classes) if task == "instance" else None
         self._points = APAccumulator(n_classes) if task == "keypoints" else None
+        # the sum of the best overlap of every true object and their count: boxes, and masks for instances
+        self._overlaps = {"boxes": [0.0, 0], **({"masks": [0.0, 0]} if task == "instance" else {})}
 
     def add(self, pred: dict[str, Array], gt: dict[str, Array], size: tuple[int, int] | None = None) -> None:
         """Add one image.
@@ -392,11 +416,13 @@ class DetectionEvaluation:
         """
         ious = box_iou(pred["boxes"], gt["boxes"])
         self._boxes.add(pred["scores"], pred["labels"], gt["labels"], ious)
+        self._add_overlaps("boxes", ious, pred["labels"], gt["labels"])
         if size is not None:
             self._add_sizes(pred, gt, ious, size)
         if self._masks is not None:
             ious = mask_iou(pred["masks"], gt["masks"])
             self._masks.add(pred["scores"], pred["labels"], gt["labels"], ious)
+            self._add_overlaps("masks", ious, pred["labels"], gt["labels"])
         # the matrix pairs as the curves do: by mask IoU for instances, by box IoU otherwise
         self.confusion.add(pred["scores"], pred["labels"], gt["labels"], ious)
         if self._points is not None:
@@ -406,6 +432,35 @@ class DetectionEvaluation:
             # COCO ignores poses without labeled points
             unlabelled = ~(np.asarray(gt["keypoints"])[..., 2] > 0).any(1)
             self._points.add(pred["scores"], pred["labels"], gt["labels"], oks, unlabelled)
+
+    def _add_overlaps(self, kind: str, ious: Array, pred_labels: Array, gt_labels: Array) -> None:
+        """Count the best overlap of each true object of an image (:func:`best_overlaps`).
+
+        Args:
+            kind: ``boxes`` or ``masks``.
+            ious: their ``(predictions, true objects)`` IoU matrix.
+            pred_labels: the class of each prediction.
+            gt_labels: the class of each true object.
+        """
+        best = best_overlaps(ious, pred_labels, gt_labels)
+        total = self._overlaps[kind]
+        total[0] += float(best.sum())
+        total[1] += len(best)
+
+    def mean_iou(self, kind: str = "boxes") -> float | None:
+        """The mean over the true objects of their best IoU with a prediction of their class (#4239).
+
+        It decides between two epochs whose selection metric is the same, as the CL's fine-tunings do.
+
+        Args:
+            kind: ``boxes``, or ``masks`` for instances.
+
+        Returns:
+            The mean (0 for a true object nothing overlaps); None without true objects or for a kind the
+            task does not draw.
+        """
+        total, count = self._overlaps.get(kind, (0.0, 0))
+        return total / count if count else None
 
     def _add_sizes(
         self, pred: dict[str, Array], gt: dict[str, Array], ious: Array, size: tuple[int, int]
