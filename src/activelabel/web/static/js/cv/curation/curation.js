@@ -3,7 +3,7 @@
  * scope; a tile per check (the problems of the analysis, the text search, the similar images, the label check, the
  * uniqueness and the distribution) opens its panel; the similarity map with its side column; and one grid, of the
  * images of the chosen check or of what the map part sends (a cluster, a search, the neighbors of an image). */
-import { DIST, KEPT, LABELS, LEAKS, LOW, PANEL_TILES, SEARCH, SIMILAR, chipEnabled, leaksChip, nextChip, panelChips, problemChips } from './curation_tiles.js';
+import { DIST, KEPT, LABELS, LEAKS, LOW, PANEL_TILES, SEARCH, SIMILAR, chipEnabled, leaksChip, nextChip, panelChips, problemChips, zeroLimitsLast } from './curation_tiles.js';
 import { checkPanel, checkTile, chipName } from './check_tiles.js';
 import { checkLimitsForm, checkLimitsSig } from './check_limits.js';
 import { distributionPanel } from './dist_empty.js';
@@ -676,14 +676,14 @@ function drawChips(state) {
   const tile = (c, enabled) => checkTile({ key: c.key, info: c.info, count: c.count, chosen: isChosen(c.key), enabled, panel: c.panel, onPick: () => choose(state, c.key) });
   /* before the analysis its checks say what they look for, disabled (#3319); the others work without it (#3973) */
   const done = analyzed(state);
-  const problems = problemChips(done ? state.summary : null, done ? current : '')
-    .map((c) => (done || c.panel ? tile(c, chipEnabled(c, isChosen(c.key))) : tile({ ...c, count: null }, false)));
+  const problem = (c) => (done || c.panel ? tile(c, chipEnabled(c, isChosen(c.key))) : tile({ ...c, count: null }, false));
+  const { first, last } = zeroLimitsLast(problemChips(done ? state.summary : null, done ? current : ''));   // a limit that found nothing goes last (#4221)
   const parts = panelChips({ similar: state.partCounts.similar, labels: counts.suspicious_annotations ?? null }).map((c) => tile(c, true));
   redraw(state.chipsBox,
     tile(leaksChip(state.partCounts.leaks), true),   // the first tile, as in the Continuous Learning (#4117)
     done ? tile({ key: '', info: false, count: totals.active || 0 }, true) : null,
     done ? tile({ key: ANY, info: false, count: flagged }, flagged > 0 || isChosen(ANY)) : null,
-    ...problems, ...parts);
+    ...first.map(problem), ...parts, ...last.map(problem));
   if (fromMap) { const first = /** @type {HTMLElement|null} */ (state.chipsBox.querySelector('[role="radio"]:not([aria-disabled="true"])')); if (first) first.tabIndex = 0; }   // the group keeps one Tab stop
   const chosen = problemChips(state.summary, current).find((c) => c.key === current);
   fill(state.checkBox, !fromMap && (done || PANEL_TILES.includes(current) || current === LOW) ? checkPanel({ key: current, info: !!(chosen && chosen.info), limits: done ? limitsOf(state, current) : null }) : null, ...(fromMap ? [] : panelNodes(state, current)));

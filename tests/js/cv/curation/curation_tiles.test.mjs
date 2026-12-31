@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DIST, KEPT, LABELS, LEAKS, LOW, PANEL_TILES, SEARCH, SIMILAR, chipEnabled, contradictoryLimits, keepReason, limitMarkers, nextChip, panelChips, problemChips, leaksChip, HIST_LIMITS } from '../../../../src/activelabel/web/static/js/cv/curation/curation_tiles.js';
+import { DIST, KEPT, LABELS, LEAKS, LOW, PANEL_TILES, SEARCH, SIMILAR, chipEnabled, contradictoryLimits, keepReason, limitMarkers, nextChip, panelChips, problemChips, leaksChip, zeroLimitsLast, HIST_LIMITS } from '../../../../src/activelabel/web/static/js/cv/curation/curation_tiles.js';
 
 test('#340: limits that contradict each other are found', () => {
   assert.deepEqual(contradictoryLimits({ dark: 200, bright: 10, blur_floor: 1, blur_ceiling: 5 }), ['dark', 'bright']);
@@ -55,6 +55,14 @@ test('#2275: one row of chips filters by problem: the core checks always, the ot
   assert.equal(problemChips(summary, SIMILAR).some((x) => x.key === SIMILAR), false, 'a panel tile is no old address');
   /* an old address with two problems at once still has its pressed chip */
   assert.deepEqual(problemChips(summary, 'dark,bright').at(-1), { key: 'dark,bright', count: 0, info: false });
+});
+
+test('#4221: a check with limits that found no image goes to the end of the row, the others keep their place', () => {
+  const chips = problemChips({ issues: { near_duplicate: 2, small: 0 }, counts: { exact_duplicates: 0, low_uniqueness: 3 }, thresholds: { min_side: 64 } }, '');
+  const { first, last } = zeroLimitsLast(chips);
+  assert.deepEqual(first.map((c) => c.key), ['exact_duplicate', 'near_duplicate', LOW]);
+  assert.deepEqual(last.map((c) => c.key), ['blurry', 'dark', 'bright', 'low_contrast', 'small', 'odd_aspect']);
+  assert.deepEqual(zeroLimitsLast(problemChips(null, '')).last, [], 'before the analysis nothing moves');
 });
 
 test('#865: the reason a duplicate is kept reads in the language of the page', () => {
