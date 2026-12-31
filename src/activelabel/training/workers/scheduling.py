@@ -114,8 +114,9 @@ def improves_by_tie(
     """Whether an epoch beats the best so far, a tie of the selection metric broken by a second one (#2233).
 
     A keypoint model whose OKS mAP stays at 0 for every epoch would otherwise keep epoch 1 although its
-    PCK (the share of points found) keeps rising. The second metric only decides between equal values
-    of the first and has the same direction (higher is better).
+    PCK (the share of points found) keeps rising; the other tasks break the tie by the mean best IoU of their
+    boxes or masks, or the certainty of their regions (#4239). The second metric only decides between equal
+    values of the first and has the same direction (higher is better).
 
     Args:
         score: the selection metric of this epoch.

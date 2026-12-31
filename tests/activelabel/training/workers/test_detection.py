@@ -4,6 +4,7 @@ import json
 import sys
 from pathlib import Path
 
+import numpy as np
 import pytest
 from api_client import make_client, upload
 from sample_images import make_image
@@ -19,6 +20,7 @@ from activelabel.training.runs import runner as queue_runner
 from activelabel.training.runs.config import RunConfig
 from activelabel.training.runs.spec import build_spec
 from activelabel.training.runs.store import RunStore
+from activelabel.training.workers import coco_metrics
 
 WORKER = Path(__file__).parents[4] / "src" / "activelabel" / "training" / "workers" / "detection.py"
 
@@ -220,34 +222,96 @@ def test_spec_drops_poses_with_another_number_of_points(det_project):
     assert counts == {3}
 
 
-@pytest.mark.parametrize(("lower", "best"), [(True, 2), (False, 1)])
-def test_the_best_epoch_follows_the_direction_of_the_metric(w, tmp_path, monkeypatch, lower, best):
-    """#619: an error metric (lower is better) picks the epoch with the smallest value."""
+def _ssd_spec(tmp_path, lower=False):
+    """A 3-epoch spec of the smallest torchvision detector on two copies of one image.
+
+    Args:
+        tmp_path: the test folder.
+        lower: the selection metric is an error.
+
+    Returns:
+        The spec.
+    """
     path = make_image(tmp_path / "a.png", size=(48, 48), seed=1, fmt="PNG")
     items = [{"path": str(path), "objects": [{"label": 0, "bbox": [0.2, 0.2, 0.4, 0.4]}]} for _ in range(2)]
-    values = iter([0.5, 0.2, 0.4])
-    monkeypatch.setattr(w, "evaluate", lambda *a, **k: {"map50": 0.0, "map50_95": next(values)})
-    monkeypatch.setattr(w, "emit", lambda event, **fields: None)
     params = {
         "epochs": 3, "batch_size": 2, "lr": 0.001, "optimizer": "sgd", "weight_decay": 0.0,
         "scheduler": "plateau", "warmup_epochs": 0, "image_size": 64, "resize": "stretch",
         "augmentation": "none", "patience": 0, "seed": 1, "start": "scratch", "backbone_lr_factor": 0.1,
         "amp": "auto", "trainable_backbone_layers": 3, "score_thresh": 0.05,
     }  # fmt: skip
-    spec = {
+    return {
         "task": "detection", "model": "ssdlite320_mobilenet_v3_large", "family": "torchvision",
         "classes": ["a"], "start": "scratch", "params": params, "seed": 1, "metric": "map50_95", "fold": None,
         "parts": {"train": items, "val": items}, "output_dir": str(tmp_path / "out"), "device": "cpu",
         "augmentations": [], "digest": "d", "lower_is_better": lower,
     }  # fmt: skip
-    results = w.train(spec)
+
+
+@pytest.mark.parametrize(("lower", "best"), [(True, 2), (False, 1)])
+def test_the_best_epoch_follows_the_direction_of_the_metric(w, tmp_path, monkeypatch, lower, best):
+    """#619: an error metric (lower is better) picks the epoch with the smallest value."""
+    values = iter([0.5, 0.2, 0.4])
+    monkeypatch.setattr(w, "evaluate", lambda *a, **k: {"map50": 0.0, "map50_95": next(values)})
+    monkeypatch.setattr(w, "emit", lambda event, **fields: None)
+    results = w.train(_ssd_spec(tmp_path, lower))
     assert results["best_epoch"] == best
     assert "cis" not in results["val"]  # the stand-in evaluation keeps no hits: no interval (#4235)
 
 
-def test_only_the_keypoints_break_a_tie_with_the_pck(w):
-    """#2233: the second metric of a keypoints epoch is its PCK; the other tasks have none."""
-    best = {"epoch": 1, "scores": {"pck": 0.046}}
-    assert w._ties({"task": "keypoints"}, {"pck": 0.092}, best) == (0.092, 0.046)
-    assert w._ties({"task": "keypoints"}, {"pck": 0.092}, {}) == (0.092, None)
-    assert w._ties({"task": "detection"}, {"pck": 0.092}, best) == (None, None)
+class _Evaluation:
+    """A stand-in ``DetectionEvaluation`` whose mean IoU is given (None: no true objects)."""
+
+    def __init__(self, iou):
+        self.iou = iou
+
+    def mean_iou(self, kind="boxes"):
+        return self.iou
+
+
+class _EvaluateWith:
+    """An ``evaluate`` whose mAP stays the same and whose evaluation has the next of ``ious`` as mean IoU."""
+
+    def __init__(self, ious):
+        self.ious = iter(ious)
+
+    def __call__(self, *args, evaluations=None, **kwargs):
+        if evaluations is not None:
+            evaluations.append(_Evaluation(next(self.ious)))
+        return {"map50": 0.5, "map50_95": 0.31}
+
+
+@pytest.mark.parametrize(
+    ("ious", "best"),
+    [
+        ([0.41, 0.52, 0.47], 2),  # a tie goes to the epoch whose boxes overlap the truth more
+        ([0.41, 0.41, 0.6], 3),
+        ([0.41, 0.41, 0.41], 1),  # still tied: the first epoch stays
+        ([None, None, None], 1),  # no IoU (no true objects): the first epoch stays
+    ],
+)
+def test_a_tie_of_the_validation_goes_to_the_higher_mean_iou(w, tmp_path, monkeypatch, ious, best):
+    """#4239, as the CL's #5204: the same mAP in every epoch, the mean best IoU decides."""
+    monkeypatch.setattr(w, "evaluate", _EvaluateWith(ious))
+    monkeypatch.setattr(w, "emit", lambda event, **fields: None)
+    assert w.train(_ssd_spec(tmp_path))["best_epoch"] == best
+
+
+def test_the_tie_of_an_epoch_follows_its_task(w):
+    """#2233 and #4239: the PCK for keypoints, the mean best box or mask IoU otherwise, rounded."""
+    evaluation = coco_metrics.DetectionEvaluation(1, "instance")
+    truth = {"boxes": [[0.0, 0.0, 10.0, 10.0]], "labels": [0], "masks": [[[1, 0], [0, 0]]]}
+    found = {"boxes": [[5.0, 0.0, 15.0, 10.0]], "scores": [0.9], "labels": [0], "masks": [[[1, 1], [0, 0]]]}
+    evaluation.add({k: np.asarray(v) for k, v in found.items()}, {k: np.asarray(v) for k, v in truth.items()})
+    assert w._tie({"task": "detection"}, {}, evaluation) == round(1 / 3, 5)
+    assert w._tie({"task": "instance"}, {}, evaluation) == 0.5
+    assert w._tie({"task": "keypoints"}, {"pck": 0.0921234}, None) == 0.09212
+    assert w._tie({"task": "detection"}, {}, None) is None
+
+
+def test_the_best_epoch_keeps_its_tie_and_an_older_run_its_pck(w):
+    """A resumed run compares with the tie its best epoch kept; one from before #4239 has the PCK only."""
+    assert w._ties({"task": "detection"}, 0.5, {"epoch": 1, "scores": {}, "tie": 0.4}) == (0.5, 0.4)
+    assert w._ties({"task": "keypoints"}, 0.092, {"epoch": 1, "scores": {"pck": 0.046}}) == (0.092, 0.046)
+    assert w._ties({"task": "detection"}, 0.5, {"epoch": 1, "scores": {"pck": 0.046}}) == (0.5, None)
+    assert w._ties({"task": "detection"}, 0.5, {}) == (0.5, None)

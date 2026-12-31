@@ -17,7 +17,8 @@ Ultralytics' own trainer, and callbacks turn its epochs into ``epoch`` events:
   (blur, grayscale) is reported in a ``warning``.
 - **Selection**: the best epoch is the one with the best selection metric, not Ultralytics' own fitness, so
   ``best.pt`` is a copy of ``last.pt`` taken at that epoch; patience and early stopping follow the same
-  metric.
+  metric. A tie of that metric goes to the epoch with the lower validation box loss (Ultralytics' ``1 - CIoU``
+  of the boxes it assigns to the true ones: the overlap the other workers' tie-breaker measures, #4239).
 - **Evaluation**: the ``epoch`` events carry Ultralytics' own validation numbers; once trained, the best
   weights are scored again on the validation and test parts by the detection worker's COCO evaluation
   (``yolo_eval.py``), so the mAP in ``results.json`` compares with the other workers'.
@@ -341,6 +342,19 @@ def read_state(out: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 
 
+def box_loss_tie(metrics: dict[str, Any] | None) -> float | None:
+    """The tie-breaker of a YOLO epoch: its validation box loss turned around, higher being better (#4239).
+
+    Args:
+        metrics: Ultralytics' ``trainer.metrics`` after the validation (``val/box_loss`` among them).
+
+    Returns:
+        Minus the box loss, rounded so that float noise never decides; None without one.
+    """
+    value = (metrics or {}).get("val/box_loss")
+    return None if value is None else round(-float(value), 5)
+
+
 class EpochRecorder:
     """Turns Ultralytics' epochs into ``epoch`` events, ``last.pt``, ``best.pt`` and the resume state.
 
@@ -348,7 +362,7 @@ class EpochRecorder:
     can come in either order, so the epoch is closed by whichever comes second.
 
     Attributes:
-        best: ``{"epoch", "scores"}`` of the best epoch so far (empty before the first).
+        best: ``{"epoch", "scores", "tie"}`` of the best epoch so far (empty before the first).
         ran: epochs finished, counting those of the interrupted training when resumed.
     """
 
@@ -409,6 +423,7 @@ class EpochRecorder:
         self._row = {
             "train_loss": float(sum(float(v) for v in losses.values())),
             "lr": float(rates[0]) if rates else None,
+            "tie": box_loss_tie(getattr(trainer, "metrics", None)),
         }
         self._close(trainer)
 
@@ -431,15 +446,17 @@ class EpochRecorder:
             return
         scores, epoch = self._scores, trainer.epoch + 1
         self._scores, self._saved = None, False
+        tie = self._row.get("tie")
         improved = scheduling.keeps(
             scores[self.metric],
             (self.best or {}).get("scores", {}).get(self.metric),
             False,
             self.spec["params"],
+            (tie, (self.best or {}).get("tie")),
         )
         shutil.copy2(trainer.last, self.out / "last.pt")
         if improved:
-            self.best = {"epoch": epoch, "scores": scores}
+            self.best = {"epoch": epoch, "scores": scores, "tie": tie}
             shutil.copy2(trainer.last, self.out / "best.pt")
         self.ran = epoch
         (self.out / STATE_FILE).write_text(
