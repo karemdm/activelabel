@@ -58,6 +58,7 @@ import { createSamTool } from '../cv/annotator/shapes/sam_tool.js';
 import { createBrushTool } from '../cv/annotator/shapes/brush_tool.js';
 import { currentClass, drawShapes, mergeNow, pressEye, removeSelected, selectBox, selectRow } from '../cv/annotator/annotator_shapes.js';
 import { DELETE_LIST, followSelection, shapeHelp, toolBar, toolBindings, toolsFor } from '../cv/annotator/shapes/tools.js';
+import { createToolOptions } from '../cv/annotator/shapes/tool_options.js';
 import { createImageTune } from '../cv/annotator/image_tune.js';
 
 /** The project types the screen labels: a class per image, boxes, polygons, or poses. */
@@ -173,7 +174,7 @@ function build(root, project, queue, scope, back) {
   a.state = withInfo(a, stateStrip({ classification: !a.shapes }));   // not live: the announcement of the image says its class (#2061); a class picked is the label, so no Mark as complete
   a.complete = a.shapes ? completeButton(() => complete(a)) : null;
   a.end = endNote({ back, onTodo: () => showTodo(a), nextJob: () => a.top.nextJob() });   // the end of the list says what is left, as Continuous Learning
-  const stage = stageSection({ head: [a.meta, a.tune?.badge ?? null, a.top.saveGroup], strip: a.state.element, rail: a.tools?.element, canvas: [a.canvas.element, a.tune?.element ?? null, a.announce, a.shapes?.notice ?? null, a.end.element], hint: a.shapes?.status ?? null, bar: [a.float.element, a.complete?.element ?? null] });
+  const stage = stageSection({ head: [a.meta, a.options?.element ?? null, a.tune?.badge ?? null, a.top.saveGroup], strip: a.state.element, rail: a.tools?.element, canvas: [a.canvas.element, a.tune?.element ?? null, a.announce, a.shapes?.notice ?? null, a.end.element], hint: a.shapes?.status ?? null, bar: [a.float.element, a.complete?.element ?? null] });
   const body = el('div', { class: 'annot-body' });   // the <main> is the page of the shell
   a.splitter = createSplitter({ layout: body });
   fill(body, a.queue.element, stage, a.splitter.element, a.panel.element);
@@ -275,6 +276,7 @@ function addPolygons(a) {
   window.addEventListener('pagehide', () => { a.sam.close(); leave(a); });
   window.addEventListener('beforeunload', (event) => { if (a.session.unsaved()) event.preventDefault(); });
   addTools(a);
+  pickTool(a, 'polygon');   // the first tool of a segmentation project, as in Continuous Learning (#4088)
 }
 
 /**
@@ -296,7 +298,8 @@ export function suggestionAt(shapes) {
 function addTools(a, tools = toolsFor(a.project.task)) {
   const adjust = el('button', { type: 'button', class: 'shape-tool annot-tune-btn', 'aria-pressed': 'false', 'aria-label': t('annotator.tune_open'), title: t('annotator.tune_open'), onclick: () => a.tune.toggle() }, icon('sliders', 20));
   a.tune = createImageTune({ projectId: a.project.id, target: a.canvas.element, onToggle: (open) => adjust.setAttribute('aria-pressed', String(open)), onAdjusted: (on) => adjust.classList.toggle('is-adjusted', on) });
-  a.tools = toolBar({ current: 'select', tools, onPick: (id) => pickTool(a, id), end: [adjust] });
+  a.options = createToolOptions({ pick: (id) => pickTool(a, id), shapes: a.shapes });   // over the image: the options of the tool in use (#4088)
+  a.tools = toolBar({ current: 'select', tools, onPick: (id) => pickTool(a, id), end: [adjust], options: a.options });
 }
 
 /**

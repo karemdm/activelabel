@@ -11,7 +11,7 @@ import { el, fill, SVG_NS } from '../../../shell/dom.js';
 import { pointOnImage } from './shape_draw.js';
 import { isDrawable } from './polygon_geometry.js';
 import { ringCrosses } from './polygon_crossing.js';
-import { snapPoint } from './polygon_snap.js';
+import { snapPoint, snapToEdge } from './polygon_snap.js';
 
 /** How near, in screen pixels, a click is to a vertex for it to count as on it. */
 export const NEAR = 8;
@@ -24,6 +24,8 @@ export const NEAR = 8;
  * @param {(ring: import('./polygon_geometry.js').Ring) => void} o.done Told the ring that was closed.
  * @param {(count: number) => void} [o.onChange] Told how many vertices the polygon in progress has.
  * @param {() => number[][]} [o.snapTo] The vertices of the other polygons, relative, a new vertex snaps to.
+ * @param {() => number[][][]} [o.edgesTo] The rings whose edges a new vertex near no vertex snaps to (none: Snap to edges
+ *   is off, #4088).
  * @param {(ring: import('./polygon_geometry.js').Ring) => boolean} [o.fits] Whether a closed ring may be handed over.
  * @param {(ring: import('./polygon_geometry.js').Ring) => number[]} [o.strays] The vertices to blame when `fits`
  *   says no, marked on the outline, which turns red (#3335).
@@ -34,7 +36,7 @@ export const NEAR = 8;
  *   crossing itself); `back` and `cancel` whether one was in progress; `refused` whether the last close was refused
  *   (until the next vertex is put or taken back) and `reason` why: the outline crosses itself or `fits` said no.
  */
-export function createPolygonDrawer({ canvas, size, done, onChange = () => {}, snapTo = () => [], fits = () => true, strays = () => [] }) {
+export function createPolygonDrawer({ canvas, size, done, onChange = () => {}, snapTo = () => [], edgesTo = () => [], fits = () => true, strays = () => [] }) {
   /** @type {Array<[number, number]>} */
   let points = [];
   /** @type {{x: number, y: number}|null} */
@@ -57,11 +59,14 @@ export function createPolygonDrawer({ canvas, size, done, onChange = () => {}, s
     fill(host, svg, ...points.map((p, i) => el('div', { class: `shape-draft-dot${i === 0 ? ' is-first' : ''}${blamed.has(i) ? ' is-stray' : ''}`, style: `left:${p[0] * 100}%;top:${p[1] * 100}%`, 'aria-hidden': 'true' })));
   };
   const reset = () => { points = []; cursor = null; refused = null; blamed = new Set(); draw(); onChange(0); };
-  /** The point under the pointer, snapped to a near vertex of another polygon unless Ctrl is held. */
+  /** The point under the pointer, snapped to a near vertex of another polygon (or, with Snap to edges, to a near
+   * edge) unless Ctrl is held. */
   const pointAt = (/** @type {PointerEvent} */ event) => {
     const at = pointOnImage(event, canvas.layer('labels'));
     const frame = canvas.layer('labels')?.getBoundingClientRect();
-    return at && frame && !event.ctrlKey ? snapPoint(at, snapTo(), frame) : at;
+    if (!at || !frame || event.ctrlKey) return at;
+    const vertex = snapPoint(at, snapTo(), frame);
+    return vertex !== at ? vertex : snapToEdge(at, edgesTo(), frame);
   };
   /** Screen distance, in pixels, between a relative point and the pointer. */
   const away = (/** @type {number[]} */ p, /** @type {{x: number, y: number}} */ at) => {
