@@ -5,6 +5,7 @@ from ann_helpers import make_project
 
 from activelabel.annotations.links import label_hash
 from activelabel.images.tags import load_tags, set_tags
+from activelabel.labels.history import label_key
 from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
 from activelabel.labels.tasks import Task
 from activelabel.sync import diff as d
@@ -529,3 +530,16 @@ def test_4174_the_origin_of_a_class_and_of_a_value_comes_back_too():
     old = [Label("age", value=3.0, source="accepted_batch"), Label("size", value=1.0, source="confirmed")]
     values = d.compare_image(Task.REGRESSION, old, [Label("size", value=2.0), Label("age", value=3.0)])
     assert values.sources == {0: "corrected", 1: "accepted_batch"}
+
+
+def test_a_label_back_unchanged_but_rounded_keeps_the_stamp_of_its_project_label():
+    old = [
+        Label("cat", bbox=[0.1, 0.2, 0.3, 0.4], source="confirmed"),
+        Label("dog", bbox=[0.5, 0.5, 0.2, 0.2]),
+    ]
+    new = [Label("cat", bbox=[0.1, 0.2, 0.30000000000000004, 0.4]), Label("dog", bbox=[0.7, 0.7, 0.2, 0.2])]
+    changes = d.compare_image(Task.DETECTION, old, new)
+    assert set(changes.same) == {0}
+    assert d.carried_keys(new, changes) == {label_key(new[0]): label_key(old[0])}
+    values = d.compare_image(Task.REGRESSION, [Label("age", value=3.0)], [Label("age", value=3.0)])
+    assert d.carried_keys([Label("age", value=3.0)], values) == {}

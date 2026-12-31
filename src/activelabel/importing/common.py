@@ -21,6 +21,7 @@ from activelabel.annotations.validation import to_detection
 from activelabel.core.storage import now, write_json
 from activelabel.images.ingest import IngestReport
 from activelabel.jobs.jobs import Progress
+from activelabel.labels.history import record_import
 from activelabel.labels.model import AnnotationSet, Label, annotations_lock, save_annotations
 from activelabel.labels.tasks import Task
 from activelabel.workspace.origin import ORIGIN_FILE, Origin
@@ -303,6 +304,7 @@ def finish(
         source = {"format": origin.tool, "imported": now(), "remote_id": origin.remote_id}
         with annotations_lock(project_dir):
             save_annotations(project_dir, AnnotationSet(plan.task, classes, plan.labels, source))
+            record_import(project_dir, {}, plan.labels)  # each label says it was imported (#4245)
     updated = store.update(project.id, task=plan.task, classes=classes)
     write_json(project_dir / ORIGIN_FILE, origin.as_dict())
     all_problems = [*problems, *plan.problems, *ingest_problems(report)]

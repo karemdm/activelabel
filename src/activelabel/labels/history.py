@@ -120,7 +120,12 @@ def _stamp(label: Label, at: str, via: str | None) -> Entry:
 
 
 def _stamps(
-    entry: Entry, before: list[Label], after: list[Label], at: str, via: str | None
+    entry: Entry,
+    before: list[Label],
+    after: list[Label],
+    at: str,
+    via: str | None,
+    carried: dict[str, str] | None = None,
 ) -> dict[str, Entry]:
     """The stamps of the labels an image has after a change: kept for a label it had, new for the others.
 
@@ -130,6 +135,8 @@ def _stamps(
         after: The labels after.
         at: When the change happens.
         via: How it was made (None: from the origin of each label).
+        carried: ``{new key: old key}`` of labels that came back unchanged from a tool with their geometry
+            rounded: they keep the stamp of the old key.
 
     Returns:
         ``{label key: stamp}``; a label it had with no stamp (saved before #4245) stays without one.
@@ -139,7 +146,9 @@ def _stamps(
     stamps: dict[str, Entry] = {}
     for label in _truth(after):
         key = label_key(label)
-        if key in had:
+        if (carried or {}).get(key) in old:
+            stamps[key] = old[(carried or {})[key]]
+        elif key in had:
             if key in old:
                 stamps[key] = old[key]
         else:
@@ -216,6 +225,7 @@ def changed_entry(
     at: str,
     via: str | None = None,
     checked: bool | None = None,
+    carried: dict[str, str] | None = None,
 ) -> Entry:
     """The entry of an image after a change of its labels.
 
@@ -226,13 +236,14 @@ def changed_entry(
         at: When the change happens, ISO 8601 UTC.
         via: How it was made (``batch``, ``undo``, ``import``); None: from the origin of each label.
         checked: True: the image was marked complete (the Checked row); False: the mark was taken off;
-            None: as it was.
+            None: as it was, unless the class of the image changed (it is no longer checked).
+        carried: Stamps kept by labels a tool brought back unchanged (see :func:`_stamps`).
 
     Returns:
         The new entry, with only the parts that have something (it may be empty).
     """
     new: Entry = {}
-    stamps = _stamps(entry, before, after, at, via)
+    stamps = _stamps(entry, before, after, at, via, carried)
     if stamps:
         new["stamps"] = stamps
     history = list(entry.get("history") or [])
@@ -244,7 +255,8 @@ def changed_entry(
     rejected = [*(entry.get("rejected") or []), *_rejections(before, after, at)][-REJECTED_MAX:]
     if rejected:
         new["rejected"] = rejected
-    checked_at = at if checked else None if checked is False or not _truth(after) else entry.get("checked_at")
+    unchecked = checked is False or not _truth(after) or lost is not None  # a new class is not checked yet
+    checked_at = at if checked else None if unchecked else entry.get("checked_at")
     if checked_at:
         new["checked_at"] = checked_at
     return new
@@ -255,6 +267,7 @@ def record_changes(
     changes: dict[str, tuple[list[Label], list[Label]]],
     via: str | None = None,
     checked: bool | None = None,
+    carried: dict[str, dict[str, str]] | None = None,
 ) -> None:
     """Keep who changed the labels of some images, how and when (the caller holds the annotations lock).
 
@@ -263,18 +276,98 @@ def record_changes(
         changes: For each image, its labels before and after.
         via: How the change was made (see :func:`changed_entry`).
         checked: The complete mark of the images (see :func:`changed_entry`).
+        carried: For each image, the stamps its labels brought back unchanged keep (see :func:`_stamps`).
     """
     if not changes:
         return
     images = load_history(project_dir)
     at = now()
     for image_id, (before, after) in changes.items():
-        entry = changed_entry(images.get(image_id, {}), before, after, at, via, checked)
+        entry = changed_entry(
+            images.get(image_id, {}), before, after, at, via, checked, (carried or {}).get(image_id)
+        )
         if entry:
             images[image_id] = entry
         else:
             images.pop(image_id, None)
     write_json(history_path(project_dir), {"images": images}, indent=None)
+
+
+def moved_keys(before: list[str], after: list[Label]) -> dict[str, str]:
+    """The keys of the stamps of labels whose class was renamed in place (same labels, same order).
+
+    Args:
+        before: :func:`label_key` of each label before the rename.
+        after: The labels after it.
+
+    Returns:
+        ``{old key: new key}`` for each label whose key changed.
+    """
+    return {old: new for old, new in zip(before, map(label_key, after), strict=True) if old != new}
+
+
+def renamed_entry(entry: Entry, keys: dict[str, str], names: dict[str, str]) -> Entry:
+    """The entry of an image after classes were renamed or merged: each stamp follows its label.
+
+    Args:
+        entry: The entry before.
+        keys: ``{old label key: new label key}`` of the labels of the image that changed class.
+        names: ``{old class: new class}``.
+
+    Returns:
+        The entry with the stamps under the new keys (when two labels became one, the stamp of the label that
+        kept its class wins, otherwise the first) and the new class names in its history and rejections.
+    """
+    new: Entry = dict(entry)
+    stamps: dict[str, Entry] = {}
+    for key, stamp in (entry.get("stamps") or {}).items():
+        to = keys.get(key, key)
+        if to not in stamps or to == key:
+            stamps[to] = stamp
+    if stamps:
+        new["stamps"] = stamps
+    for part in ("history", "rejected"):
+        if entry.get(part):
+            new[part] = [
+                {**item, "class": names.get(item.get("class"), item.get("class"))} for item in entry[part]
+            ]
+    return new
+
+
+def record_renames(project_dir: Path, keys: dict[str, dict[str, str]], names: dict[str, str]) -> None:
+    """Keep the stamps, history and rejections of the labels when classes are renamed or merged (#4245).
+
+    The caller holds the annotations lock.
+
+    Args:
+        project_dir: Folder of the project.
+        keys: For each image, ``{old label key: new label key}`` (see :func:`moved_keys`).
+        names: ``{old class: new class}``.
+    """
+    images = load_history(project_dir)
+    if not images or not names:
+        return
+    for image_id, entry in images.items():
+        images[image_id] = renamed_entry(entry, keys.get(image_id, {}), names)
+    write_json(history_path(project_dir), {"images": images}, indent=None)
+
+
+def record_import(project_dir: Path, before: dict[str, list[Label]], after: dict[str, list[Label]]) -> None:
+    """Stamp the labels a file import changed as imported (#4245); an image it left alone keeps its stamps.
+
+    The caller holds the annotations lock.
+
+    Args:
+        project_dir: Folder of the project.
+        before: The labels of each image before the import.
+        after: The labels of each image after it.
+    """
+    changed = {
+        i: (before.get(i, []), after.get(i, []))
+        for i in {*before, *after}
+        if before.get(i, []) != after.get(i, [])
+    }
+    record_changes(project_dir, changed, "import")
 
 
 def forget_rejection(project_dir: Path, image_id: str, name: str) -> bool:

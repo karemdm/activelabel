@@ -20,6 +20,7 @@ from activelabel.annotations.importer import _attribute_changes, _completed
 from activelabel.annotations.models import ParseResult
 from activelabel.core.errors import CodedError
 from activelabel.exporting.yolo import data_yaml, label_lines
+from activelabel.labels.history import load_history, record_changes
 from activelabel.labels.model import (
     AnnotationSet,
     Label,
@@ -115,6 +116,20 @@ def test_apply_merge_keeps_existing(proj):
     images = load_annotations(store.dir(project.id)).images  # type: ignore[union-attr]
     assert images[ids["a.png"]][0].bbox == [0, 0, 1, 1]
     assert images[ids["b.png"]][0].bbox == pytest.approx([0, 0, 0.5, 0.5])
+
+
+def test_a_file_import_stamps_its_labels_as_imported_and_leaves_the_others_alone(proj):
+    store, project, manifest = proj
+    ids = {r.name: r.id for r in manifest.all()}
+    folder = store.dir(project.id)
+    mine = [Label("cat", bbox=[0, 0, 1, 1])]
+    save_annotations(folder, AnnotationSet(Task.DETECTION, ["cat"], {ids["a.png"]: mine}, {}))
+    record_changes(folder, {ids["a.png"]: ([], mine)})
+    kept = load_history(folder)[ids["a.png"]]
+    apply(store, project.id, manifest, stage(folder, [coco_file("det")]), "import", mode="merge")
+    stored = load_history(folder)
+    assert stored[ids["a.png"]] == kept
+    assert [s["via"] for s in stored[ids["b.png"]]["stamps"].values()] == ["import"]
 
 
 def test_a_merge_leaves_the_shared_labels_alone_and_rewrites_only_the_images_it_fills(proj, monkeypatch):

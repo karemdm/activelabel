@@ -12,6 +12,7 @@ from typing import Any
 
 from activelabel.annotations.convert import conversion_possible, convert_annotations
 from activelabel.core.errors import CodedError
+from activelabel.labels.history import label_key, moved_keys, record_renames
 from activelabel.labels.model import (
     AnnotationSet,
     annotations_lock,
@@ -78,7 +79,9 @@ def classes_used(annotations: AnnotationSet, keep: set[str]) -> dict[str, dict[s
     return used
 
 
-def with_classes(annotations: AnnotationSet, project: Project) -> AnnotationSet:
+def with_classes(
+    annotations: AnnotationSet, project: Project, project_dir: Path | None = None
+) -> AnnotationSet:
     """The ground truth with the class list of the project (so ``class_names`` never lags behind).
 
     Labels whose class differs from a project class only in case take the project's spelling: a class
@@ -87,15 +90,28 @@ def with_classes(annotations: AnnotationSet, project: Project) -> AnnotationSet:
     Args:
         annotations: The ground truth; changed in place.
         project: The project, with its class list already updated.
+        project_dir: Folder of the project: the labels renamed keep their history (#4245); None: not kept.
 
     Returns:
         ``annotations``, with the project's class list and spelling.
     """
     annotations.classes = list(project.classes)
     spelling = {c.lower(): c for c in project.classes}
-    for labels in annotations.images.values():
+    names = {
+        lb.label: spelling[lb.label.lower()]
+        for labels in annotations.images.values()
+        for lb in labels
+        if spelling.get(lb.label.lower(), lb.label) != lb.label
+    }
+    keys: dict[str, dict[str, str]] = {}
+    for image_id, labels in annotations.images.items():
+        before = [label_key(lb) for lb in labels] if names and project_dir is not None else []
         for label in labels:
             label.label = spelling.get(label.label.lower(), label.label)
+        if before:
+            keys[image_id] = moved_keys(before, labels)
+    if names and project_dir is not None:
+        record_renames(project_dir, keys, names)
     return annotations
 
 
@@ -215,12 +231,12 @@ def _write_ground_truth(
         annotations_path(project_dir).unlink()
     elif cleaned is not None:
         make_backup(project_dir, "classes")
-        save_annotations(project_dir, with_classes(cleaned, project))
+        save_annotations(project_dir, with_classes(cleaned, project, project_dir))
     elif touched:
         current = load_annotations(project_dir)  # one without images needed no decision: it just follows
         if current is not None and (current.classes != project.classes or current.task is not project.task):
             current.task = project.task
-            save_annotations(project_dir, with_classes(current, project))
+            save_annotations(project_dir, with_classes(current, project, project_dir))
 
 
 def change_project(

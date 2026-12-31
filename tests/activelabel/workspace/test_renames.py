@@ -3,6 +3,7 @@
 from api_client import make_client
 
 from activelabel.core.storage import write_json
+from activelabel.labels.history import image_history, load_history, record_changes
 from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
 from activelabel.labels.tasks import Task
 from activelabel.preannotate.run import PreannotationStore
@@ -90,3 +91,18 @@ def test_renaming_the_classes_of_a_project_without_ground_truth_makes_no_backup(
     client.post("/api/projects", json={"name": "P", "task": "detection", "classes": ["gato"]})
     assert rename_project_classes(state.store, 1, [{"from": "gato", "to": "felino"}]) == ""
     assert state.store.get(1).classes == ["felino"]
+
+
+def test_renaming_a_class_keeps_when_and_how_each_label_was_made(tmp_path):
+    client, state = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "P", "task": "classification", "classes": ["gato", "cão"]})
+    folder = state.store.dir(1)
+    save_annotations(folder, AnnotationSet(Task.CLASSIFICATION, ["gato", "cão"], {"a": [Label("gato")]}, {}))
+    record_changes(folder, {"a": ([Label("cão")], [Label("gato", source="corrected")])})
+    before = load_history(folder)["a"]
+    rename_project_classes(state.store, 1, [{"from": "gato", "to": "felino"}])
+    rename_project_classes(state.store, 1, [{"from": "cão", "to": "canino"}])
+    entry = load_history(folder)["a"]
+    told = image_history(entry, load_annotations(folder).images["a"])
+    assert told["stamps"] == list(before["stamps"].values())
+    assert [item["class"] for item in entry["history"]] == ["canino"]

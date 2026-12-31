@@ -2,7 +2,8 @@
 
 The labels of the source class take the name of the target in every label type (image classes, boxes,
 polygons, keypoints), an image that ends up with the same class twice keeps one image class, and the source
-class and its color are removed. A backup of ``annotations.json`` is kept first.
+class and its color are removed. A backup of ``annotations.json`` is kept first. Each label keeps when and how
+it was made, and the history of the images says the target class (#4245).
 
 Saved models, training runs and pre-annotation runs are not rewritten: a model's class list is the order of
 the outputs of its weights, and two outputs cannot take one name. They keep the source name in their own
@@ -11,6 +12,7 @@ class list, which is what the interface already shows as classes the project no 
 
 from __future__ import annotations
 
+from activelabel.labels.history import label_key, record_renames
 from activelabel.labels.model import Label, annotations_lock, load_annotations, save_annotations
 from activelabel.workspace.backups import make_backup
 from activelabel.workspace.projects import ProjectStore
@@ -50,11 +52,14 @@ def merge_project_classes(
         found = load_annotations(project_dir)
         if found is not None:
             backup = make_backup(project_dir, "classes")
+            keys: dict[str, dict[str, str]] = {}
             for image, labels in found.images.items():
                 kept: list[Label] = []
                 for lb in labels:
                     if lb.label == source:
+                        old = label_key(lb)
                         lb.label = target
+                        keys.setdefault(image, {})[old] = label_key(lb)
                         moved += 1
                     if (
                         lb.label == target
@@ -69,6 +74,7 @@ def merge_project_classes(
                 found.images[image] = kept
             found.classes = [c for c in found.classes if c != source]
             save_annotations(project_dir, found)
+            record_renames(project_dir, keys, {source: target})  # the stamps follow the labels (#4245)
         project = store.get(project_id)
         store.update(
             project_id,
