@@ -365,6 +365,30 @@
 .sim-cutoff .hint { flex-basis: 100%; margin: 0; }
 .sim-group-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-2); }
 .sim-group-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-left: auto; }
+/* #4117: the Leaks tile, the group cards of the Continuous Learning (its curation.css .cur-group, .cur-chip, .cur-role-*):
+   the part of each image as its role, with the colour of the part in the bar of the split */
+.cur-leak-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); gap: var(--space-3); margin-top: var(--space-2); }
+.cur-leak-group { display: grid; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-surface); }
+.cur-leak-group:last-child { border-bottom: 1px solid var(--border-subtle); }
+.cur-group-head { margin: 0; font-weight: var(--weight-medium); }
+.cur-group-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.cur-leaks-version { margin: 0 0 var(--space-1); }
+.cur-role { max-inline-size: 120px; padding: 0 var(--space-2); overflow: hidden; border: 1px solid var(--border-default); border-left-width: 4px; border-radius: var(--radius-sm); font-size: var(--text-xs); line-height: 1.125rem; white-space: nowrap; text-overflow: ellipsis; background: var(--bg-surface); }
+.cur-role-train, .cur-role-fold0 { border-left-color: var(--series-1); }
+.cur-role-val, .cur-role-fold1 { border-left-color: var(--series-3); }
+.cur-role-test { border-left-color: var(--series-4); }
+.cur-role-fold2 { border-left-color: var(--series-7); }
+.cur-role-fold3 { border-left-color: var(--series-5); }
+.cur-role-fold4 { border-left-color: var(--series-2); }
+.cur-group-open[aria-pressed] { border: 2px solid transparent; }
+.cur-group-open[aria-pressed]:hover { border-color: var(--border-strong); }
+.cur-group-image.is-excluded img { opacity: .5; }
+.cur-leak-group .cur-group-image { position: relative; min-width: 0; }
+.cur-leak-group .cur-group-name { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }   /* one line, the whole name in its tooltip */
+.cur-leak-group .cur-group-images { grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr)); }   /* three to a card of 22 rem */
+.cur-leak-group .cur-group-image img { width: 100%; max-width: 120px; height: auto; aspect-ratio: 1; }
+.cur-leak-group .cur-group-open { width: 100%; max-width: 124px; }
+.cur-leak-group .cur-kept-badge { position: absolute; top: var(--space-1); left: var(--space-1); border: 1px solid var(--success); background: var(--bg-surface); }   /* on the picture: every caption keeps one line */
 /* #4124: the limits of a check in its panel, as the sliders of the Continuous Learning (its curation.css .cur-limits,
    .cur-slider): each limit with its chart above the slider, side by side when there is room */
 .cur-limits { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-4); }   /* the sliders of one row line up, chart or not */

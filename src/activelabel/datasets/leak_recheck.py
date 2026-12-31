@@ -36,7 +36,7 @@ WAYS = ("phash", "map")  # the ways of comparing that depend on what the curatio
 SAVED_DIR = "leaks"
 
 
-def _part_of(data: dict[str, Any]) -> tuple[dict[str, str], list[str]]:
+def part_of(data: dict[str, Any]) -> tuple[dict[str, str], list[str]]:
     """The part of each image of a version, and the parts in display order (as the split made them).
 
     Args:
@@ -95,12 +95,12 @@ def _recheck(project_dir: Path, path: Path) -> dict[str, Any] | None:
     frozen = data.get("leaks")
     if not can_recheck(frozen):
         return frozen
-    part_of, order = _part_of(data)
+    parts, order = part_of(data)
     records = Manifest(project_dir).load()
-    where = {i: p for i, p in part_of.items() if i in records}  # images removed since then are left out
+    where = {i: p for i, p in parts.items() if i in records}  # images removed since then are left out
     if not where:
         return frozen
-    before = _measured(frozen, len(part_of))
+    before = _measured(frozen, len(parts))
     report = find_leaks(project_dir, records, where, order)
     after = _measured(report, len(where))
     if not any(after[w] > before[w] for w in WAYS):

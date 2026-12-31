@@ -2,7 +2,7 @@
 /* Step 3, Curation: the tiles of the checks and the panel of the chosen one, as the tiles of the Continuous Learning
  * (#3650). A tile is low and of one height: an icon (the colour of a warning only when the check found something), the
  * count, the short name and one short line. The whole description and the limits are in the panel under the tiles. */
-import { DIST, KEPT, LABELS, LOW, SEARCH, SIMILAR } from './curation_tiles.js';
+import { DIST, KEPT, LABELS, LEAKS, LOW, SEARCH, SIMILAR } from './curation_tiles.js';
 import { ANY } from './curation_address.js';
 import { issueName } from '../common/names.js';
 import { el, icon } from '../../shell/dom.js';
@@ -16,10 +16,10 @@ const TOOLS = [SEARCH, DIST];
 const ICONS = {
   '': 'images', [ANY]: 'warning', exact_duplicate: 'copy', near_duplicate: 'mix', blurry: 'eye', dark: 'moon', bright: 'sun',
   low_contrast: 'sliders', small: 'fit', odd_aspect: 'expand', grayscale: 'info', file_missing: 'error', file_changed: 'refresh',
-  [LOW]: 'grid', [KEPT]: 'check', [SEARCH]: 'search', [SIMILAR]: 'copy', [LABELS]: 'target', [DIST]: 'chart',
+  [LOW]: 'grid', [KEPT]: 'check', [LEAKS]: 'warning', [SEARCH]: 'search', [SIMILAR]: 'copy', [LABELS]: 'target', [DIST]: 'chart',
 };
 /** The tone of the icon of a tile that found something; any other tile is neutral. */
-const TONES = { file_missing: 'danger', file_changed: 'danger', small: 'info', odd_aspect: 'info', grayscale: 'info', [LOW]: 'info', [KEPT]: 'success', [SIMILAR]: 'info', [SEARCH]: 'neutral', [DIST]: 'neutral', '': 'neutral' };
+const TONES = { [LEAKS]: 'danger', file_missing: 'danger', file_changed: 'danger', small: 'info', odd_aspect: 'info', grayscale: 'info', [LOW]: 'info', [KEPT]: 'success', [SIMILAR]: 'info', [SEARCH]: 'neutral', [DIST]: 'neutral', '': 'neutral' };
 
 /**
  * The icon of a tile.
@@ -48,6 +48,7 @@ export function chipName(key, info) {
   if (key === 'exact_duplicate') return t('cur.tile.exact_duplicates');
   if (key === LOW) return t('cur.tile.low_uniqueness');
   if (key === KEPT) return t('cur.chip_kept');
+  if (key === LEAKS) return t('cur.tile.leaks');
   if (key === SEARCH) return t('cur.tile.search');
   if (key === SIMILAR) return t('cur.tile.similar');
   if (key === LABELS) return t('cur.tile.labelcheck');
@@ -76,7 +77,7 @@ export function chipHelp(key) {
   if (key === 'exact_duplicate') return tr('cur.tile.exact_duplicates.help', '') || null;
   if (key === LOW) return t('uniq.value_help');
   if (key === KEPT) return t('cur.chip_kept.help');
-  if (key === SEARCH || key === SIMILAR || key === LABELS || key === DIST) return t(`cur.tile.${key}.help`);
+  if (key === LEAKS || key === SEARCH || key === SIMILAR || key === LABELS || key === DIST) return t(`cur.tile.${key}.help`);
   return tr(`issue.${key}.help`, '') || null;
 }
 

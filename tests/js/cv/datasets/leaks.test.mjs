@@ -93,6 +93,16 @@ test('leakPanel alerts with the pairs, the pairs per part and a button to see th
   document.querySelector('dialog.leak-dialog').close();
 });
 
+test('leakPanel of a saved version opens its groups in the Leaks tile of Curation; a preview has no such button', () => {
+  const report = { ...full, pairs: 2, images: 3, by_parts: [], examples: [] };
+  assert.equal(leakPanel(report, 7).querySelector('[data-act="leaks-curation"]'), null);
+  let opened = 0;
+  const button = leakPanel(report, 7, true, () => { opened += 1; }).querySelector('[data-act="leaks-curation"]');
+  assert.equal(button.textContent, en['leaks.open_curation']);
+  button.click();
+  assert.equal(opened, 1);
+});
+
 test('openLeakPairs shows each pair side by side with thumbnails and removes itself on close', () => {
   const report = {
     ...full, pairs: 2, images: 3,

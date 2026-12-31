@@ -73,8 +73,17 @@ export const SIMILAR = 'similar';
 export const LABELS = 'labelcheck';
 /** The tile of the distribution of the annotations (#3973, a tab of Curation before). */
 export const DIST = 'distribution';
+/** The tile of the near-copies in different parts of the split (#4117), the first tile as in the Continuous Learning. */
+export const LEAKS = 'leaks';
 /** The tiles whose panel holds their own list: they do not filter the grid, which waits for what they send to it. */
-export const PANEL_TILES = [SEARCH, SIMILAR, LABELS, DIST];
+export const PANEL_TILES = [LEAKS, SEARCH, SIMILAR, LABELS, DIST];
+
+/**
+ * The Leaks tile (#4117): the groups of near-copies in different parts of the split; it works without the analysis.
+ * @param {number|null} count The groups that leak, or null while unknown (no version, or not read yet).
+ * @returns {{key: string, count: number|null, info: boolean, panel: boolean}} The tile.
+ */
+export const leaksChip = (count) => ({ key: LEAKS, count, info: false, panel: true });
 
 /**
  * The tiles of one screen that do not come from the analysis (#3973): the text search, the similar images, the label

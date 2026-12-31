@@ -33,6 +33,7 @@ from activelabel.images.similarity_index import SimilarityStore, near_pairs
 
 KINDS = ("exact", "phash", "map")  # strongest first: a pair found several ways keeps the first
 MAX_EXAMPLES = 100  # pairs kept in a report (the counts cover every pair)
+MAX_COPIES = 1000  # groups of near-copies kept in a report, for the Leaks tile of Curation (#4117)
 _BLOCK = 1 << 20
 _DIGESTS: dict[tuple[Path, int, int], str] = {}  # (file, mtime, size) -> SHA-256: files never change in place
 _DIGESTS_LOCK = threading.Lock()
@@ -183,6 +184,44 @@ def _ordered(a: str, b: str, where: dict[str, str], order: dict[str, int]) -> tu
     return (a, b) if (order.get(where[a], 99), a) <= (order.get(where[b], 99), b) else (b, a)
 
 
+def _root(root: dict[str, str], i: str) -> str:
+    """The image that stands for the group of ``i`` so far, shortening the path on the way.
+
+    See :func:`copy_groups`.
+
+    Args:
+        root: Image id -> the image it was joined to (itself for the one that stands for its group).
+        i: An image id (added on its own when new).
+
+    Returns:
+        The id that stands for its group.
+    """
+    while root.setdefault(i, i) != i:
+        root[i] = root[root[i]]
+        i = root[i]
+    return i
+
+
+def copy_groups(pairs: Iterable[tuple[str, str]]) -> list[list[str]]:
+    """The groups of near-copies the pairs make: images joined by a chain of pairs fall in one group (#4117).
+
+    Args:
+        pairs: ``(id, id)`` per pair of near-identical images.
+
+    Returns:
+        Each group as its sorted image ids, the largest groups first (then by their first id).
+    """
+    root: dict[str, str] = {}
+    for a, b in pairs:
+        ra, rb = _root(root, a), _root(root, b)
+        if ra != rb:
+            root[max(ra, rb)] = min(ra, rb)
+    groups: dict[str, list[str]] = {}
+    for i in list(root):
+        groups.setdefault(_root(root, i), []).append(i)
+    return sorted((sorted(ids) for ids in groups.values()), key=lambda ids: (-len(ids), ids[0]))
+
+
 def find_leaks(
     project_dir: Path, records: dict[str, ImageRecord], where: dict[str, str], parts: Iterable[str]
 ) -> dict[str, Any]:
@@ -195,12 +234,14 @@ def find_leaks(
         parts: The parts in display order (train, val, test, or test and the folds).
 
     Returns:
-        ``{checked, unchecked, thresholds, pairs, images, by_kind, by_parts, examples}``: the ways of
+        ``{checked, unchecked, thresholds, pairs, images, by_kind, by_parts, examples, copies}``: the ways of
         checking that ran (``exact`` always; ``phash`` with measured images; ``map`` with a similarity map),
         how many images each of the other two could not check, the thresholds used, how many pairs (each
         counted once, with its strongest kind) and distinct images are involved, the pairs per kind and per
         pair of parts, and up to :data:`MAX_EXAMPLES` pairs ``{a, b, parts, kind, distance, video}`` (exact
-        ones first, then by distance; ``video`` is true for two frames of the same video).
+        ones first, then by distance; ``video`` is true for two frames of the same video), and up to
+        :data:`MAX_COPIES` groups of near-copies made by every pair (:func:`copy_groups`), for the Leaks tile
+        of Curation (#4117).
     """
     thresholds = load_thresholds(project_dir)
     order = {p: n for n, p in enumerate(parts)}
@@ -243,4 +284,5 @@ def find_leaks(
             }
             for (a, b), (kind, distance) in ranked[:MAX_EXAMPLES]
         ],
+        "copies": copy_groups(found)[:MAX_COPIES],
     }

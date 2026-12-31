@@ -3,7 +3,7 @@
  * scope; a tile per check (the problems of the analysis, the text search, the similar images, the label check, the
  * uniqueness and the distribution) opens its panel; the similarity map with its side column; and one grid, of the
  * images of the chosen check or of what the map part sends (a cluster, a search, the neighbors of an image). */
-import { DIST, KEPT, LABELS, LOW, PANEL_TILES, SEARCH, SIMILAR, chipEnabled, nextChip, panelChips, problemChips } from './curation_tiles.js';
+import { DIST, KEPT, LABELS, LEAKS, LOW, PANEL_TILES, SEARCH, SIMILAR, chipEnabled, leaksChip, nextChip, panelChips, problemChips } from './curation_tiles.js';
 import { checkPanel, checkTile, chipName } from './check_tiles.js';
 import { checkLimitsForm, checkLimitsSig } from './check_limits.js';
 import { distributionPanel } from './dist_empty.js';
@@ -19,6 +19,7 @@ import { readParts, scopeLabel, selectSuggested, selectionLine } from '../explor
 import { selectToggle } from '../../shell/select_toggle.js';
 import { labelCheckBlock } from './label_check.js';
 import { GROUPS_PAGE, drawGroups } from './curation_groups.js';
+import { leaksBlock } from './curation_leaks.js';
 import { analysisJob, analysisProgress, analyzed, excludedCount, flaggedCount } from './curation_summary.js';
 import { ANY, curationFromSearch, curationToUrl } from './curation_address.js';
 import { scopeBar, withTask } from './curation_scope.js';
@@ -94,7 +95,8 @@ const SETTLE_MS = 600;
  * @property {ReturnType<typeof explorePanel>} explore The map part: the map, the search, the similar images and the uniqueness.
  * @property {HTMLElement} head The head of the screen: the scope.
  * @property {HTMLElement} browse The grid and the lines and buttons over it.
- * @property {{similar: number|null}} partCounts The counts of the tiles of the map part.
+ * @property {{similar: number|null, leaks: number|null}} partCounts The counts of the tiles of the map part and of the leaks.
+ * @property {ReturnType<typeof leaksBlock>} leaks The groups of near-copies in different parts of the split (#4117).
  * @property {number} mapPicked How many images are picked on the map.
  * @property {() => Promise<void>} after Reads the project and the step again after a change.
  * @property {() => void} draw Draws the step again.
@@ -146,7 +148,7 @@ export function curationPanel(page) {
     filterTotal: 0, // the images of the filter now shown
     mapHooked: false,
     head: el('div', { class: 'cur-top' }),
-    partCounts: { similar: null },
+    partCounts: { similar: null, leaks: null },
     mapPicked: 0,
     after: () => after(state),
     draw: () => draw(state),
@@ -172,6 +174,11 @@ function buildParts(state) {
     mapReady: () => (state.explore && state.explore.mapRead() ? state.explore.mapReady() : null),
     mapStatus: () => (state.explore && state.explore.mapRead() && state.explore.mapBusy() ? state.explore.mapStatus() || t('sim.phase.environment') : ''),
     compute: (button) => state.explore.compute(button),
+  });
+  state.leaks = leaksBlock({
+    projectId: state.projectId, task: () => state.task, select: (ids) => state.explore.showGroup(ids), changed: () => after(state),
+    openSplit: () => state.page.showTab('datasets', true),
+    count: (n) => { state.partCounts.leaks = n; if (state.panel.mounted) drawChips(state); },
   });
 }
 
@@ -249,11 +256,13 @@ function panelCalls(state) {
   Object.assign(state.panel, {
     /** The Images step sends the person here when every image is excluded. */
     showExcluded: () => showExcluded(state),
+    /** "See in Curation" of the leak report of a version (#4117): the Leaks tile, with the groups of that version. */
+    showLeaks: (version) => { choose(state, LEAKS); state.leaks.load(version ?? null); },
     /** "Check labels" on a scope of the map (#1291). */
     checkScope: (scope, name, task) => { choose(state, LABELS); state.labelCheck.checkScope(scope, name, task); },
     mount: () => mount(state),
     show: () => show(state),
-    refresh: () => { load(state); state.labelCheck.load(); loadMap(state); if (map.mounted) map.refresh(); },
+    refresh: () => { load(state); state.leaks.load(); state.labelCheck.load(); loadMap(state); if (map.mounted) map.refresh(); },
     loadMap: (force = false) => map.loadMap(force),
     mapRead: () => map.mapRead(),
     mapReady: () => map.mapReady(),
@@ -289,7 +298,7 @@ function mount(state) {
   state.explore.setTask(state.task);
   reserve(state);
   state.explore.mounted = true;
-  return Promise.allSettled([load(state), state.labelCheck.load(), loadMap(state), state.scope.load(), state.explore.mount()]);   // a skeleton shows meanwhile (#1103)
+  return Promise.allSettled([load(state), state.leaks.load(), state.labelCheck.load(), loadMap(state), state.scope.load(), state.explore.mount()]);   // a skeleton shows meanwhile (#1103)
 }
 
 /**
@@ -388,7 +397,7 @@ function addressOf(state) {
  */
 async function scopeTo(state, task) {
   state.limits.sig = '';
-  await changeTask({ projectId: state.projectId, grid: state.grid, setTask: (k) => { state.task = k; state.explore.setTask(k); }, reload: () => load(state), onKept: (n) => state.selLine.from('task', n) }, task);   // the map, the checks and the grid follow; the selection keeps the images of the task
+  await changeTask({ projectId: state.projectId, grid: state.grid, setTask: (k) => { state.task = k; state.explore.setTask(k); }, reload: () => { state.leaks.load(); return load(state); }, onKept: (n) => state.selLine.from('task', n) }, task);   // the map, the checks and the grid follow; the selection keeps the images of the task
 }
 /**
  * "Show similar" of the lightbox: the neighbors of an image go to the grid, once a map exists.
@@ -651,6 +660,7 @@ function drawChips(state) {
     .map((c) => (done || c.panel ? tile(c, chipEnabled(c, isChosen(c.key))) : tile({ ...c, count: null }, false)));
   const parts = panelChips({ similar: state.partCounts.similar, labels: counts.suspicious_annotations ?? null }).map((c) => tile(c, true));
   redraw(state.chipsBox,
+    tile(leaksChip(state.partCounts.leaks), true),   // the first tile, as in the Continuous Learning (#4117)
     done ? tile({ key: '', info: false, count: totals.active || 0 }, true) : null,
     done ? tile({ key: ANY, info: false, count: flagged }, flagged > 0 || isChosen(ANY)) : null,
     ...problems, ...parts);
@@ -667,6 +677,7 @@ function drawChips(state) {
  * @returns {HTMLElement[]} The nodes of the panel.
  */
 function panelNodes(state, key) {
+  if (key === LEAKS) return [state.leaks.node];
   if (key === SEARCH) return [state.explore.searchNode];
   if (key === SIMILAR) { state.explore.showBand(); return [state.explore.similarNode]; }   // its thumbnails only once open
   if (key === LABELS) return [state.labelCheck.node];
@@ -850,5 +861,6 @@ function openInImages(state, ids) {
 async function after(state) {
   await state.refreshProject();
   await load(state);
+  state.leaks.load();   // an image excluded or brought back changes the groups that still leak (#4117)
   if (state.explore.mounted) state.explore.refresh();   // the map, its clusters and the groups of similar images lose the images that went
 }

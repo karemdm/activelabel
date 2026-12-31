@@ -101,3 +101,16 @@ def test_examples_are_capped_but_counted(tmp_path):
     where = {i: ("train" if n % 2 else "val") for n, i in enumerate(records)}
     report = find_leaks(tmp_path, records, where, ["train", "val", "test"])
     assert report["pairs"] == 15 * 15 and len(report["examples"]) == min(MAX_EXAMPLES, 225)
+
+
+def test_copy_groups_join_chains_of_pairs_largest_first():
+    groups = leaks.copy_groups([("b", "a"), ("c", "b"), ("x", "y"), ("d", "c")])
+    assert groups == [["a", "b", "c", "d"], ["x", "y"]]
+    assert leaks.copy_groups([]) == []
+
+
+def test_find_leaks_keeps_the_groups_of_every_pair(tmp_path):
+    records = {i: record(i, size=n, phash="0" * 16) for n, i in enumerate("abc")}
+    where = {"a": "train", "b": "val", "c": "test"}
+    report = find_leaks(tmp_path, records, where, ["train", "val", "test"])
+    assert report["copies"] == [["a", "b", "c"]]

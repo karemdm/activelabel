@@ -577,7 +577,7 @@ export function versionDetail(step, v) {
         /* the count is the Checks column of the row: the warnings themselves, without a second count (#2636) */
         warns.length ? el('ul', { class: 'ds-badges ds-warns', 'aria-label': t('ds.warnings') }, ...warns) : null,
         sharedAlert(sharedVideos(v.warnings)),
-        leakPanel(v.leaks, step.projectId, true),
+        leakPanel(v.leaks, step.projectId, true, () => { step.showTab('curation', true); if (step.ctx.panels.curation) step.ctx.panels.curation.showLeaks(v.version); }),   // its groups in the Leaks tile (#4117)
         v.leaks_checking ? el('p', { class: 'muted ds-help leak-checking', role: 'status' }, t('leaks.checking')) : null,   // checked again in the background (#3124)
         infoBadges.length ? el('ul', { class: 'ds-badges' }, ...infoBadges) : null,
         noTrain ? el('p', { class: 'ds-block', id: `${id}-block` }, icon('warning', 14), noTrain) : null,
