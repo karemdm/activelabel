@@ -7,7 +7,7 @@ import { fiftyoneError, sayFiftyoneMissing } from '../../shell/features.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { resumeButton as sharedResume } from '../../shell/resume_button.js';
 import { durationText } from '../../shell/duration.js';
-import { emptyState, errorState } from '../../shell/widgets.js';
+import { emptyState, errorState, progressBar } from '../../shell/widgets.js';
 import { num, t, tn, tr } from '../../shell/i18n.js';
 import { onLanguage } from '../../shell/language.js';
 import { confirmDialog, returnFocus } from '../../shell/dialogs.js';
@@ -125,7 +125,7 @@ const WEIGHTS_SHOWN_FROM = 100_000;
  * @returns {string} The line, empty when there is nothing to say.
  */
 export function statusText(state) {
-  if (state.status === 'queued') return queuedText(state);
+  if (state.status === 'queued') return `${queuedText(state)}: ${t('sim.queued_why')}`;   // what holds it, not only "Queued" (#3990)
   if (state.status === 'running') {
     if (state.phase === 'embedding' && state.total) {
       const left = secondsLeft(state);
@@ -145,6 +145,20 @@ export function statusText(state) {
   if (state.status === 'failed') return t('sim.failed', { error: failureText(state) });
   if (state.status === 'cancelled') return t(state.left ? 'sim.cancelled_kept' : 'sim.cancelled');
   return '';
+}
+
+/**
+ * The bar of a computation that runs (#3990): filled to the images read (or the bytes of the weights downloaded), and
+ * moving without a count in the steps that have none (the environment, the layout of the map, the regrouping).
+ * @param {Record<string, any>} state The state of the computation (`status`, `phase`, `done`, `total`).
+ * @param {string} label The accessible name of the bar (the line that says where it is).
+ * @returns {HTMLElement|null} The bar, null while it waits in the queue or after it ended.
+ */
+export function progressOf(state, label) {
+  if (state.status !== 'running') return null;
+  const done = state.done || 0;
+  const counted = !!state.total && (state.phase === 'embedding' || (state.phase === 'weights' && done >= WEIGHTS_SHOWN_FROM && done < state.total));
+  return el('div', { class: `act-progress sim-job-bar${counted ? '' : ' indeterminate'}`, id: 'sim-job-bar' }, progressBar(counted ? done : 0, counted ? state.total : 0, label));
 }
 
 /**
@@ -797,8 +811,9 @@ async function groupDeleted(block, group) {
  */
 function progressLine(block) {
   const regrouping = isActiveJob(block.cluster);
+  const job = regrouping ? block.cluster : block.state;
   return el('div', { class: 'sim-progress', id: 'sim-progress' },
-    block.live,
+    block.live, progressOf(job, block.live.textContent || ''),
     el('button', { type: 'button', class: 'btn small', onclick: regrouping ? block.cancelRegroupFn : block.cancelFn }, regrouping ? t('sim.regroup.cancel') : t('sim.cancel')));
 }
 /**

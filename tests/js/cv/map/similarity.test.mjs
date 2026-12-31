@@ -14,7 +14,7 @@ const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
 if (!proto.close) proto.close = function close(value) { this.returnValue = value || ''; this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { canDraw, chosenModel, clusterStatusText, noiseCount, secondsLeft, similarityBlock, statusText } = await import('../../../../src/activelabel/web/static/js/cv/map/similarity.js');
+const { canDraw, chosenModel, clusterStatusText, noiseCount, progressOf, secondsLeft, similarityBlock, statusText } = await import('../../../../src/activelabel/web/static/js/cv/map/similarity.js');
 const { modelFacts, modelLabel } = await import('../../../../src/activelabel/web/static/js/cv/map/map_dialogs.js');
 const { NO_GROUP, groupColour } = await import('../../../../src/activelabel/web/static/js/cv/map/map_canvas.js');
 
@@ -31,7 +31,7 @@ setMessages({
   'sim.legend': 'Legend', 'sim.legend.annotated': 'Annotated', 'sim.legend.not_annotated': 'Not annotated', 'sim.legend.no_class': 'No class',
   'sim.cancel': 'Cancel',
   'sim.open_fo': 'FiftyOne ↗',
-  'queue.waiting': 'Waiting', 'queue.position': 'Waiting · #{n}',
+  'queue.waiting': 'Waiting', 'queue.position': 'Waiting · #{n}', 'sim.queued_why': 'another process runs first.',
   'sim.embedding': 'Reading {done} of {total}', 'sim.left': '{time} left', 'tr.est_min': '{m} min', 'tr.est_under_minute': 'under 1 min',
   'sim.phase.environment': 'Preparing',
   'sim.phase.map': 'Building the map',
@@ -129,7 +129,8 @@ test('#3698: the pace counts from the first image read, and a finished download 
 });
 
 test('the status line follows the phase of the computation', () => {
-  assert.equal(statusText({ status: 'queued' }), 'Waiting');
+  assert.equal(statusText({ status: 'queued' }), 'Waiting: another process runs first.');   // what holds it (#3990)
+  assert.equal(statusText({ status: 'queued', queue_position: 2 }), 'Waiting · #2: another process runs first.');
   const started = new Date(Date.now() - 60000).toISOString();   // a minute ago, a quarter read: three minutes to go
   assert.ok(Math.abs(secondsLeft({ started, done: 25, total: 100 }) - 180) < 2);
   assert.equal(secondsLeft({ started, done: 0, total: 100 }), null);
@@ -857,4 +858,16 @@ test('#3969: a canceled recomputation shows one notice, the Resume one, under th
   assert.equal(provisional.node.querySelectorAll('.sim-note').length, 1);
   assert.doesNotMatch(provisional.node.textContent.replace(provisional.node.querySelector('#sim-draw-reason').textContent, ''), /Provisional map/);
   assert.equal(provisional.node.querySelector('#sim-draw-reason').className, 'sr-only', 'the reason stays for the draw buttons, out of sight');
+});
+
+test('#3990: a running map has a bar, filled to the images read, moving without a count', () => {
+  assert.equal(progressOf({ status: 'queued' }, 'x'), null, 'no bar in the queue: the line says why');
+  assert.equal(progressOf({ status: 'done' }, 'x'), null);
+  const reading = progressOf({ status: 'running', phase: 'embedding', done: 40, total: 200 }, 'Reading 40 of 200');
+  assert.equal(reading.querySelector('[role=progressbar]').getAttribute('aria-valuenow'), '20');
+  assert.equal(reading.querySelector('[role=progressbar]').getAttribute('aria-label'), 'Reading 40 of 200');
+  assert.ok(!reading.classList.contains('indeterminate'));
+  assert.ok(progressOf({ status: 'running', phase: 'map' }, 'x').classList.contains('indeterminate'), 'the layout has no count');
+  assert.ok(progressOf({ status: 'running', phase: 'weights', done: 36_079, total: 90_000_000 }, 'x').classList.contains('indeterminate'), 'the worker still starting');
+  assert.equal(progressOf({ status: 'running', phase: 'weights', done: 45_000_000, total: 90_000_000 }, 'x').querySelector('[role=progressbar]').getAttribute('aria-valuenow'), '50');
 });

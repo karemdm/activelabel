@@ -572,3 +572,14 @@ def test_only_a_stopped_computation_asked_with_its_settings_can_go_on(setup):
         assert similarity_job.left(project_dir, data, ids) == left, data
     other = {"status": "cancelled", "asked": {**asked, "model": "x"}}
     assert similarity_job.left(project_dir, other, ids) == 0
+
+
+def test_a_queued_map_says_its_place_in_the_queue(monkeypatch, tmp_path):
+    """#3990: like an evaluation, the waiting map tells its place in its lane; a running one does not."""
+    entry = {"status": "queued", "job": "j1"}
+    saved = SimpleNamespace(state=lambda _runner: dict(entry))
+    monkeypatch.setattr(similarity_job, "lifecycle", lambda _dir: saved)
+    runner = SimpleNamespace(scheduler=SimpleNamespace(position=lambda job: 2 if job == "j1" else None))
+    assert similarity_job.state(runner, tmp_path, set())["queue_position"] == 2
+    entry["status"] = "running"
+    assert "queue_position" not in similarity_job.state(runner, tmp_path, set())
