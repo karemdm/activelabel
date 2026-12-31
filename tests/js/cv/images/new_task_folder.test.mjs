@@ -15,6 +15,7 @@ const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
 if (!proto.close) proto.close = function close() { this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 const { newTaskDialog } = await import('../../../../src/activelabel/web/static/js/cv/images/new_task.js');
+const { countLine } = await import('../../../../src/activelabel/web/static/js/cv/images/new_task_folder.js');
 
 const ROOT = '/srv/data';
 const TREE = {
@@ -147,4 +148,11 @@ test('#4123: a path the server refuses is said under the field and no job starts
     assert.equal(document.getElementById('folder-path').getAttribute('aria-invalid'), 'true');
     assert.equal(document.querySelector('.report-card'), null);
   } finally { globalThis.fetch = real; s.restore(); clean(); }
+});
+
+test('#4157: while the folder is listed the line says the images found so far, then the files read of all', () => {
+  assert.equal(countLine({ done: 0, total: 0 }), 'folder.starting');
+  assert.equal(countLine({ done: 1, total: 0 }), 'folder.found_one');
+  assert.equal(countLine({ done: 40, total: 0 }), 'folder.found_other');
+  assert.equal(countLine({ done: 3, total: 40 }), 'folder.count');
 });

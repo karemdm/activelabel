@@ -608,3 +608,46 @@ def test_folder_import_does_not_follow_a_junction_out_of_the_root(manifest, tmp_
     report = ingest_folder(manifest, root, root)
     assert report.added == 1 and {r.name for r in manifest.all()} == {"in.jpg"}
     assert report.rejected == [{"name": "link/secret.jpg", "reason": "unsafe_path"}]
+
+
+def test_folder_import_names_the_folders_it_could_not_read_and_leaves_out_the_app_data(
+    manifest, tmp_path, monkeypatch
+):
+    root = tmp_path / "root"
+    make_image(root / "set" / "a.jpg", seed=1)
+    make_image(root / "set" / "locked" / "b.jpg", seed=2)
+    make_image(root / "set" / "data" / "projects" / "1" / "c.jpg", seed=3)
+    (root / "set" / "data" / "settings.json").write_text("{}")
+    real = os.scandir
+    monkeypatch.setattr(os, "scandir", partial(_refuse_locked, real))
+    report = ingest_folder(manifest, root / "set", root)
+    assert report.added == 1 and {r.name for r in manifest.all()} == {"a.jpg"}
+    shown = report.as_dict()
+    assert shown["unreadable"] == ["locked"] and shown["unreadable_count"] == 1
+    assert shown["data_folders"] == ["data"]
+
+
+def _refuse_locked(real, path, *args, **kwargs):
+    """``os.scandir`` that refuses a folder called ``locked``, as one without permission does."""
+    if os.path.basename(os.fspath(path)) == "locked":
+        raise PermissionError(13, "denied", os.fspath(path))
+    return real(path, *args, **kwargs)
+
+
+def _cancel_while_listing(cancel, original, done=None, total=None, message=None):
+    """``Progress.update`` that cancels the job when the listing reports its first count."""
+    if message == "Looking for images":
+        cancel.set()
+    original(done, total, message)
+
+
+def test_a_cancel_stops_the_listing_of_the_folder_before_any_image_is_read(manifest, tmp_path):
+    root = tmp_path / "root"
+    make_image(root / "set" / "a.jpg", seed=1)
+    cancel = threading.Event()
+    job = Job("j", 1, "import_folder")
+    progress = Progress(job, cancel)
+    progress.update = partial(_cancel_while_listing, cancel, progress.update)  # type: ignore[method-assign]
+    with pytest.raises(Cancelled):
+        ingest_folder(manifest, root / "set", root, progress)
+    assert manifest.all() == [] and job.message == "Looking for images" and job.total == 0
