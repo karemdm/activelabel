@@ -151,7 +151,7 @@ time (or the [offline mode](#offline-mode)).
   a model whose weights are not there cannot be used.
 - **Error `offline_wheels_missing`:** the offline mode is on and the folder of wheels does not exist: create it
   and put the wheels there, or point `ACTIVELABEL_WHEELS` to their folder. The message gives the folder.
-- *Settings*, section *Weights and cache*, card *Pretrained weights*, says when the offline mode is on.
+- *Settings*, section *Storage*, card *Pretrained weights*, says when the offline mode is on.
 
 ### Weights cannot be downloaded (`weights_download_failed`)
 
@@ -160,7 +160,7 @@ time (or the [offline mode](#offline-mode)).
   the next job downloads them again.
 - **Fix:** check the connection and the proxy variables (above) and run again, or train from scratch (no pretrained
   weights). To download once and keep them, turn on *Keep the pretrained weights that are downloaded* in
-  *Settings*, *Weights and cache*, card *Pretrained weights* (off by default): the weights go to `<workspace>/training/weights-cache`,
+  *Settings*, *Storage*, card *Pretrained weights* (off by default): the weights go to `<workspace>/training/weights-cache`,
   the card shows the size, and *Clear the cache* deletes them (the API refuses it with 409 `busy_training` while a
   training, pre-annotation, export or similarity map waits or runs). Run each model once with a connection, and
   later runs, also in the offline mode, download nothing.

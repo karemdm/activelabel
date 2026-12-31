@@ -283,6 +283,30 @@ button.link-btn:hover { background: var(--accent-soft); }
   .settings-fields .seg-opt { flex: 1; justify-content: center; }
   .settings-fields .seg-opt + .seg-opt { border-top: 0; }
 }
+/* Storage (#4059): the data folder and the caches, each a block with its title and Clear, as Continuous Learning's
+   "Components and caches" (app.css .storage-*); on a phone the lines stack and the buttons fill the width */
+.feature-card .cache-heading { display: block; margin: var(--space-6) 0 var(--space-1); font-size: var(--text-md); font-weight: var(--weight-semibold); }
+.feature-card .cache-heading:first-child, .cache-note + .cache-heading { margin-top: var(--space-2); }
+.btn.cache-path { margin-left: calc(-1 * var(--space-2)); padding: 0 var(--space-2); border-color: transparent; background: none; box-shadow: none; }   /* a quiet Copy path, as in Continuous Learning */
+.cache-block { margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--border-subtle); }
+.cache-block p, .cache-row { overflow-wrap: anywhere; }   /* long names and ids break instead of pushing the page sideways */
+.cache-block > p { margin: var(--space-1) 0 0; }
+.cache-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.cache-head h4 { margin: 0; font-size: var(--text-md); font-weight: var(--weight-medium); }
+.cache-empty { color: var(--text-secondary); font-style: italic; }
+.cache-list { display: grid; gap: var(--space-1); margin: var(--space-2) 0 0; }
+.cache-row { display: grid; grid-template-columns: minmax(min(12rem, 100%), 1fr) auto auto; align-items: center; gap: var(--space-3); padding: var(--space-2) 0; border-bottom: 1px solid var(--border-subtle); }
+.cache-row:last-child { border-bottom: 0; }
+.cache-name { min-width: 0; }
+.cache-detail { min-width: 0; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.cache-links { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-top: var(--space-2); }
+.cache-note { margin: 0 0 var(--space-3); padding: var(--space-2) var(--space-4); border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent); border-radius: var(--radius-md); background: var(--accent-soft); }
+.cache-failure { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.cache-failure > p { margin: 0; }
+@media (max-width: 767px) {
+  .cache-row { grid-template-columns: minmax(0, 1fr); }
+  .cache-head .btn, .cache-row .btn { width: 100%; min-height: 2.75rem; }
+}
 .queue-count { min-width: 1.4rem; padding: 0 0.35rem; border-radius: var(--radius-full); background: var(--accent); color: var(--text-on-accent); font-size: var(--text-xs); font-weight: 700; text-align: center; }
 .queue-count[hidden] { display: none; }
 /* the popover under the button (#1389): 380 px; on a phone a sheet of the full width under the top bar */

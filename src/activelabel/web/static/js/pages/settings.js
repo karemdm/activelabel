@@ -20,7 +20,7 @@ import { keymapBlock } from './settings_keymap.js';
 import { SHOWN_EVENT, settingsSections } from './settings_sections.js';
 import { drawTrash, trashSection } from './settings_trash.js';
 import { autoResumeCard } from './auto_resume.js';
-import { weightsCacheCard } from './weights_cache.js';
+import { storageSection } from './app_storage.js';
 
 /** The languages of the interface, each named in itself. */
 const LANGUAGES = [['pt', 'Português'], ['en', 'English']];
@@ -106,16 +106,6 @@ function partsSection() {
     el('h2', { id: 'parts-title' }, t('features.title')),
     el('p', { class: 'muted' }, t('features.intro')),
     body);
-}
-
-/**
- * The weights and cache section: keeping the pretrained weights the workers download.
- * @returns {HTMLElement} The section.
- */
-function weightsSection() {
-  return el('section', { class: 'settings-section', id: 'weights', 'aria-labelledby': 'weights-section-title' },
-    el('h2', { id: 'weights-section-title' }, t('settings.weights_title')),
-    el('div', { class: 'feature-cards' }, weightsCacheCard()));
 }
 
 /**
@@ -308,7 +298,7 @@ function workspaceSection() {
  */
 const SECTIONS = [
   ['general', 'settings.nav_general', generalSection], ['shortcuts', 'settings.nav_shortcuts', shortcutsSection],
-  ['parts', 'settings.nav_parts', partsSection], ['weights', 'settings.nav_weights', weightsSection],
+  ['parts', 'settings.nav_parts', partsSection], ['storage', 'settings.nav_storage', storageSection],
   ['licences', 'settings.nav_licences', licencesSection], ['integrations', 'settings.nav_integrations', integrationsSection],
   ['workspace', 'settings.nav_workspace', workspaceSection], ['trash', 'settings.nav_trash', trashSection],
 ];

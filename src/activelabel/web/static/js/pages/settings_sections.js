@@ -12,7 +12,7 @@ import { setPageTitle } from '../shell/language.js';
 export const SHOWN_EVENT = 'al-settings-shown';
 
 /** The old addresses of a section, kept so their links still open it. */
-const ALIASES = { look: 'general' };
+const ALIASES = { look: 'general', weights: 'storage' };   // Weights and cache became Storage (#4059)
 
 /** @typedef {{ id: string, label: () => string, node: HTMLElement }} SettingsSection */
 

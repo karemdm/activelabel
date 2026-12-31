@@ -117,11 +117,11 @@ test('App settings show one section at a time beside the list of sections, Gener
   });
   const root = document.getElementById('settings-root');
   const sections = [...root.querySelectorAll('section.settings-section')];
-  assert.deepEqual(sections.map((x) => x.id), ['general', 'shortcuts', 'parts', 'weights', 'licences', 'integrations', 'workspace', 'trash']);
+  assert.deepEqual(sections.map((x) => x.id), ['general', 'shortcuts', 'parts', 'storage', 'licences', 'integrations', 'workspace', 'trash']);
   assert.deepEqual(sections.filter((x) => !x.hidden).map((x) => x.id), ['general'], 'only General shows at /settings');
   const links = [...root.querySelectorAll('nav.settings-nav a')];
-  assert.deepEqual(links.map((a) => a.getAttribute('href')), ['/settings', '/settings#shortcuts', '/settings#parts', '/settings#weights', '/settings#licences', '/settings#integrations', '/settings#workspace', '/settings#trash'], 'one address per section, the Trash included');
-  assert.ok(root.querySelector('#weights #weights-cache-on'), 'the weights cache has its own section');
+  assert.deepEqual(links.map((a) => a.getAttribute('href')), ['/settings', '/settings#shortcuts', '/settings#parts', '/settings#storage', '/settings#licences', '/settings#integrations', '/settings#workspace', '/settings#trash'], 'one address per section, the Trash included');
+  assert.ok(root.querySelector('#storage #weights-cache-on'), 'the weights cache is in Storage (#4059)');
   assert.ok(root.querySelector('#workspace #feat-diag-download'), 'the diagnostics package (#849)');
   assert.ok(root.querySelector('#workspace #set-integrity-check'), 'the integrity check (#847)');
   assert.ok(root.querySelector('#parts .feature-card'), 'the installed parts');

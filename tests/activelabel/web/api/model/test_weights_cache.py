@@ -22,6 +22,9 @@ def test_the_cache_is_off_until_it_is_turned_on(tmp_path, monkeypatch):
         "enabled": False,
         "bytes": 0,
         "offline": False,
+        "models": [],
+        "path": str(weights_cache.cache_dir(state.settings.workspace)),
+        "busy": None,
     }
     assert client.put("/api/training/weights-cache", json={"enabled": True}).json()["enabled"] is True
     assert weights_cache.enabled(state.settings.workspace) is True
@@ -52,6 +55,9 @@ def test_clearing_is_refused_while_a_job_may_use_the_cache(tmp_path, monkeypatch
     monkeypatch.setattr(features_report, "ENVIRONMENT_KINDS", ("train",))
     busy = client.request("DELETE", "/api/training/weights-cache", json={"confirm": True})
     assert busy.status_code == 409 and busy.json()["code"] == "busy_training"
+    assert (
+        client.get("/api/training/weights-cache").json()["busy"]["job"] == "train"
+    )  # Clear is off, with the reason
 
 
 def test_clearing_stops_the_warm_workers_and_refuses_a_cache_left_on_disk(tmp_path, monkeypatch):
