@@ -4,9 +4,8 @@
 import { el, fill } from './dom.js';
 import { fullName } from './explained.js';
 import { t } from './i18n.js';
-import { projectSwitcher } from './project_switcher.js';
 
-/** @typedef {{ label: string, href?: string, switcher?: { projectId: number|string, name: string, step: string | null, steps: string[] } }} Crumb */
+/** @typedef {{ label: string, href?: string, busy?: boolean }} Crumb */
 
 /**
  * The crumbs of a page.
@@ -15,9 +14,9 @@ import { projectSwitcher } from './project_switcher.js';
  *   project page: its id, the project once read, the step shown and the steps a project has; in the annotator, also
  *   where the project crumb leads (`back`); on a page that was not found, the title the page shows (`missing`), so the
  *   crumb and the title say the same (#3535); in App settings, the section shown other than General (`section`).
- * @returns {Crumb[]} The crumbs, the current page last and without a link. The one of the project carries
- *   `switcher` (the popover of the other projects); its label is empty until the project is read. The annotator
- *   leaves the project crumb out until its name is known.
+ * @returns {Crumb[]} The crumbs, the current page last and without a link. On the project page the crumb of the
+ *   project is `busy` (a skeleton) until the project is read; the switcher of projects is in the sidebar (#4051).
+ *   The annotator leaves the project crumb out until its name is known.
  */
 export function crumbsFor(page, o = {}) {
   const projects = { label: t('nav.projects'), href: '/' };
@@ -28,9 +27,9 @@ export function crumbsFor(page, o = {}) {
   if (page === 'notfound') return [projects, { label: o.missing || t('notfound.title') }];
   if (page === 'project') {
     const name = o.project && o.project.name ? o.project.name : '';
-    const switcher = { projectId: o.projectId || '', name, step: o.step || null, steps: o.steps || [] };
-    if (!o.step) return [projects, { label: name, switcher }];
-    return [projects, { label: name, href: `/projects/${encodeURIComponent(o.projectId || '')}`, switcher }, { label: t(`step.${o.step}`) }];
+    const crumb = name ? { label: name } : { label: '', busy: true };
+    if (!o.step) return [projects, crumb];
+    return [projects, name ? { label: name, href: `/projects/${encodeURIComponent(o.projectId || '')}` } : crumb, { label: t(`step.${o.step}`) }];
   }
   if (page === 'annotate') {   // the project crumb goes back where the annotator was opened from (#1809)
     const name = o.project && o.project.name ? o.project.name : '';
@@ -49,7 +48,7 @@ export function crumbsFor(page, o = {}) {
 export function setCrumbs(crumbs, nav = document.getElementById('crumbs')) {
   if (!nav) return;
   const last = crumbs.length - 1;
-  fill(nav, el('ol', null, ...crumbs.map((c, i) => el('li', { class: c.switcher ? 'crumb-switch' : null },
-    c.switcher ? projectSwitcher(c.switcher)
+  fill(nav, el('ol', null, ...crumbs.map((c, i) => el('li', null,
+    c.busy ? el('span', { class: 'skeleton crumb-skeleton', 'aria-busy': 'true' })
       : i === last || !c.href ? fullName(el('span', { 'aria-current': i === last ? 'page' : null }, c.label), c.label) : el('a', { href: c.href, title: c.label, class: 'tip-row' }, fullName(el('span', { class: 'crumb-text' }, c.label), c.label, null))))));
 }

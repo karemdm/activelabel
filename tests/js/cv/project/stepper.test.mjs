@@ -73,7 +73,7 @@ test('a step the person opens is a new history entry; the first one and a redraw
   history.replaceState(null, '', '/projects/1');
 });
 
-test('every step button has an accessible name, its summary for screen readers and no project name (it is in the breadcrumb)', () => {
+test('every step button has an accessible name, its summary for screen readers and no project name (it is in the switcher above them)', () => {
   setMessages({ 'step.images': 'Images', 'step.curation': 'Curation', 'step.state_done': 'done', 'status.not_analyzed': 'Not analyzed' }, 'en');
   const { ctx, stepper, parts } = makeStepper({ active: 3 });
   ctx.project.name = 'Cats';
@@ -445,4 +445,29 @@ test('#2940: a tab chosen right after its step opened on the bare address comple
   view.select('tasks', false, true);
   assert.equal(history.length, before + 2, 'a tab the person picks is still an entry');
   history.replaceState(null, '', '/projects/1');
+});
+
+test('#4051: the switcher of projects heads the project in the sidebar, before the steps, and a redraw keeps it', () => {
+  setMessages({ 'nav.project': 'Project', 'switcher.label': 'Switch project', 'step.images': 'Images', 'step.curation': 'Curation' }, 'en');
+  const { ctx, stepper, parts } = makeStepper({ active: 3 });
+  const box = document.createElement('div');
+  box.appendChild(stepper);
+  document.body.appendChild(box);
+  ctx.project.name = 'Cats';
+  parts.showTab('images');
+  const block = stepper.previousElementSibling;
+  assert.equal(block.className, 'side-switch-block');
+  assert.equal(block.querySelector('.side-switch-title').textContent, 'Project');
+  assert.equal(block.querySelector('.side-switch-name').textContent, 'Cats');
+  assert.equal(block.querySelector('.side-switch-dot').textContent, 'C');
+  const button = block.querySelector('.side-switch-btn');
+  parts.showTab('curation');
+  parts.renderStepper();
+  assert.equal(stepper.previousElementSibling, block, 'one block, never moved');
+  assert.equal(block.querySelector('.side-switch-btn'), button, 'the same switcher: a redraw keeps its popover and its search');
+  assert.equal(box.querySelectorAll('.side-switch').length, 1);
+  ctx.project.name = 'Dogs';
+  parts.renderStepper();
+  assert.equal(block.querySelector('.side-switch-name').textContent, 'Dogs', 'a new name draws it again');
+  box.remove();
 });

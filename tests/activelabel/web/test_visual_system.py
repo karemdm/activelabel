@@ -364,14 +364,16 @@ def test_the_class_table_drops_its_objects_column_on_a_phone():
 
 def test_the_sidebar_folds_to_a_column_of_icons_on_a_wide_screen_only():
     """#860: folded, the sidebar is 64 px of icons whose names stay for screen readers and show in a tooltip;
-    the drawer below 960 px is always unfolded and has no "Recolher menu"."""
+    the drawer below 960 px is always unfolded and has no "Recolher menu", but keeps the app settings
+    (#4051)."""
     wide = CSS[CSS.index("@media (min-width: 961px) {") :]
     wide = wide[: wide.index("\n}\n")]
     assert ".side-collapsed { --sidebar-w: 64px; }" in wide
     hidden_label = r"\.side-collapsed \.side-label[^{]*\{ position: absolute; width: 1px; height: 1px;"
     assert re.search(hidden_label, wide)
     assert "display: none" not in wide.split(".side-collapsed .side-label")[1].split("}")[0]
-    assert "@media (max-width: 960px) { .side-foot { display: none; } }" in CSS
+    assert "@media (max-width: 960px) { .side-collapse { display: none; } }" in CSS
+    assert ".side-foot { display: none" not in CSS
     assert re.search(r"^\.side-tip \{ position: fixed; z-index: var\(--z-toast\);", CSS, re.M)
     assert "pointer-events: none" in CSS[CSS.index(".side-tip {") :].split("}")[0]
 
@@ -536,15 +538,15 @@ def test_fields_and_secondary_buttons_use_the_control_border():
 
 def test_motion_forced_colors_and_the_breadcrumb_at_200_percent_zoom():
     """#2063: no pulse under reduced motion, a focused shape has an outline (box-shadow is dropped in
-    forced-colors) and the project select keeps a row of its own up to 767px (the name stays readable)."""
+    forced-colors); the breadcrumb is text and links only (#4051: the project select moved to the sidebar), so
+    the top bar keeps one row."""
     pulse = r"prefers-reduced-motion: reduce\) \{ \.tr-badge\.running \.tr-dot \{ animation: none; \}"
     assert re.search(pulse, CSS)
     for shape in ("box", "point", "vertex"):
         assert re.search(rf"\.shape-{shape}:focus-visible \{{[^}}]*outline: 2px solid transparent", CSS), (
             shape
         )
-    zoomed = re.search(r"@media \(max-width: 767px\) \{\s*body:has\(\.crumb-switch\)[^@]*?\n\}", CSS)
-    assert zoomed and "flex: 1 0 100%" in zoomed.group(0)
+    assert "crumb-switch" not in CSS
     assert "scrollIntoView({ block: 'start', behavior: 'smooth' })" not in JS
 
 

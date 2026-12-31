@@ -83,8 +83,8 @@ function bindDrawer(state) {
   state.side.addEventListener('click', (e) => {
     if (/** @type {Element} */ (e.target).closest('.step, a[href]')) close(state, false);
   });
-  /* a panel over the page (the queue, the search) never sits on top of the drawer */
-  document.addEventListener(PANEL_OPEN, () => close(state, false));
+  /* a panel over the page (the queue, the search) never sits on top of the drawer; the switcher of projects opens inside it */
+  document.addEventListener(PANEL_OPEN, (e) => { if (/** @type {CustomEvent} */ (e).detail?.panel !== 'switcher') close(state, false); });
   /* back on a wide screen the drawer state no longer applies */
   state.wide = window.matchMedia ? window.matchMedia(DRAWER_QUERY) : null;
   if (state.wide && state.wide.addEventListener) state.wide.addEventListener('change', (e) => { if (!e.matches) close(state, false); });
@@ -148,6 +148,7 @@ function bindCollapse(state) {
   state.side.addEventListener('focusout', state.hideTipFn);
   state.side.addEventListener('scroll', state.hideTipFn);
   state.button.addEventListener('click', () => set(state, !isCollapsed(state)));
+  document.addEventListener(PANEL_OPEN, state.hideTipFn);   // the name of an item never covers a popover that opens from it
   paint(state);
 }
 
@@ -202,5 +203,5 @@ function set(state, collapsed) {
  *  @returns {HTMLElement|null} The item it is on. */
 function itemOf(e) {
   const target = /** @type {Element} */ (e.target);
-  return /** @type {HTMLElement|null} */ (target.closest ? target.closest('.side-link, .step, .brand') : null);
+  return /** @type {HTMLElement|null} */ (target.closest ? target.closest('.side-link, .step, .side-switch-btn, .brand') : null);
 }

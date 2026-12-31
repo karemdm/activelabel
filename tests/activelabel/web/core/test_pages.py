@@ -288,6 +288,11 @@ def test_the_top_bar_searches_and_the_sidebar_folds(client):
     side = home[home.index('<aside class="sidebar"') : home.index("</aside>")]
     assert 'id="side-collapse" aria-controls="sidebar" aria-expanded="true"' in side
     assert "Recolher menu" in side
+    # 4051: the settings of the app are in the footer, above "Recolher menu", not in the places at the top
+    nav, foot = side[: side.index('<div class="side-foot">')], side[side.index('<div class="side-foot">') :]
+    assert 'href="/settings"' not in nav
+    assert foot.index('href="/settings"') < foot.index('id="side-collapse"')
+    assert "Configurações do app" in foot
     head = home[: home.index("<body")]
     assert '<script src="/static/js/shell/theme_init.js?v=' in head
     theme_init = (pages.STATIC_DIR / "js" / "shell" / "theme_init.js").read_text(encoding="utf-8")
