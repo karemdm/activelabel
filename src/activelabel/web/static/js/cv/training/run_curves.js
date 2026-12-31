@@ -79,5 +79,5 @@ export function compareCurves({ entries, charts, more = 0, csv }) {
       el('h3', { id: 'cc-title', class: 'section-title' }, t('cc.title')),
       el('button', { type: 'button', class: 'btn small', id: 'cc-csv', onclick: download }, icon('download', 16), t('rt.csv'))),
     more > 0 ? el('p', { class: 'muted tr-note' }, tn('cc.more', CURVE_SLOTS.length)) : null,
-    el('div', { class: 'tr-charts' }, ...drawn.map((c) => lineChart({ title: c.title, series: c.series, endLabels: true }))));
+    el('div', { class: 'tr-charts' }, ...drawn.map((c) => lineChart({ title: c.title, series: c.series, endLabels: true, tableKey: `cc-${c.title}` }))));
 }

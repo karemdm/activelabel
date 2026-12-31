@@ -3,6 +3,7 @@
    epoch under the pointer (or chosen with the arrow keys), a legend, an optional label at the end of each line, and
    a first value far above the rest left out of the scale (#713). */
 import { axisTop, niceStep, niceTicks } from './chart_scale.js';
+import { seriesTable, tableToggle } from './chart_table.js';
 import { el, fill, svgEl } from '../../shell/dom.js';
 import { nf3, t } from '../../shell/i18n.js';
 
@@ -140,9 +141,10 @@ export function spreadLabels(ys, gap) {
  * @param {number|null} [o.best] An epoch marked by a dashed vertical line (the best one).
  * @param {(v: number) => string} [o.label] Writes a value (three decimals by default).
  * @param {boolean} [o.endLabels] Writes the name of each series at the end of its line.
- * @returns {HTMLElement|null} The figure, or null without values.
+ * @param {string} [o.tableKey] Keeps its table open when the chart is drawn again (#4103); '' for none.
+ * @returns {HTMLElement|null} The figure with "View as a table" under it, or null without values.
  */
-export function lineChart({ title, series, best = null, label = threeDecimals, endLabels = false }) {
+export function lineChart({ title, series, best = null, label = threeDecimals, endLabels = false, tableKey = '' }) {
   const sc = chartScale(series);
   if (!sc) return null;
   const widest = Math.max(...sc.yTicks.map((v) => label(v).length));   // a long value (0,00008 of a learning rate) must not run out of the margin
@@ -150,6 +152,7 @@ export function lineChart({ title, series, best = null, label = threeDecimals, e
   const state = { title, series, best, label, endLabels, sc, m: { l: Math.max(46, 14 + 6.6 * widest), r: endLabels ? 64 : 14, t: 12, b: 28 }, at: null };
   buildPlot(state);
   bindPointer(state);
+  const table = seriesTable(title, series.filter((s) => finite(s.points).length), label);
   return el('figure', { class: 'tr-chart' },
     el('figcaption', null, el('strong', null, state.title)),
     el('div', { class: 'tr-plot' }, state.chart, state.tip),
@@ -157,7 +160,8 @@ export function lineChart({ title, series, best = null, label = threeDecimals, e
     el('ul', { class: 'tr-legend' },
       ...state.series.map((s, i) => (finite(s.points).length ? el('li', null, el('span', { class: `tr-swatch ${cls(s, i)}`, 'aria-hidden': 'true' }), s.name) : null)),
       state.best != null ? el('li', null, el('span', { class: 'tr-swatch best', 'aria-hidden': 'true' }), t('tr.best_epoch_n', { n: state.best })) : null,
-      state.above ? el('li', { class: 'tr-cut-note' }, state.above) : null));
+      state.above ? el('li', { class: 'tr-cut-note' }, state.above) : null),
+    tableToggle(table, title, tableKey), table);
 }
 
 /** Builds the SVG with its grid, lines, points and end labels, the tooltip and the live region.
