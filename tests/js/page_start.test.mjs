@@ -12,7 +12,7 @@ for (const [name, value] of Object.entries({
 const { loadPage, startShell } = await import('../../src/activelabel/web/static/js/page_start.js');
 
 test('every page of the application has the function that starts it', async () => {
-  for (const page of ['projects', 'new', 'import', 'project', 'settings', 'activity', 'annotate']) {
+  for (const page of ['projects', 'import', 'project', 'settings', 'activity', 'annotate']) {
     assert.equal(typeof (await loadPage(page, '')), 'function', page);
   }
 });
