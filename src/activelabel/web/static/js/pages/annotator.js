@@ -44,6 +44,7 @@ import { showShell } from '../cv/annotator/annotator_shell.js';
 import { createPointEditor } from '../cv/annotator/shapes/point_editor.js';
 import { reviewPath, withMode } from '../cv/annotator/review_queue.js';
 import { classState, completeButton, saveShapes, stateStrip, toggleComplete } from '../cv/annotator/annotator_complete.js';
+import { infoRows } from '../cv/annotator/annotator_info.js';
 import { chipRow, keepFilter, nextFilter, startFilter, stateSaid, statusGroups } from '../cv/annotator/annotator_chips.js';
 import { endNote } from '../cv/annotator/annotator_end.js';
 import { restoreScope } from '../cv/annotator/annotator_scope.js';
@@ -169,7 +170,7 @@ function build(root, project, queue, scope, back) {
   a.notice = conflictNotice(() => reload(a));
   a.meta = el('div', { class: 'annot-meta' });
   a.announce = el('p', { class: 'sr-only', role: 'status', 'aria-live': 'polite' });
-  a.state = stateStrip({ classification: !a.shapes });   // not live: the announcement of the image says its class (#2061); a class picked is the label, so no Mark as complete
+  a.state = withInfo(a, stateStrip({ classification: !a.shapes }));   // not live: the announcement of the image says its class (#2061); a class picked is the label, so no Mark as complete
   a.complete = a.shapes ? completeButton(() => complete(a)) : null;
   a.end = endNote({ back, onTodo: () => showTodo(a), nextJob: () => a.top.nextJob() });   // the end of the list says what is left, as Continuous Learning
   const stage = stageSection({ head: [a.meta, a.tune?.badge ?? null, a.top.saveGroup], strip: a.state.element, rail: a.tools?.element, canvas: [a.canvas.element, a.tune?.element ?? null, a.announce, a.shapes?.notice ?? null, a.end.element], hint: a.shapes?.status ?? null, bar: [a.float.element, a.complete?.element ?? null] });
@@ -556,7 +557,9 @@ function drawQueue(a) {
   drawChips(a);
   const now = placeNow(a);
   a.float.setPosition(now.at, now.total);
-  if (a.items[a.at]) showImageName(a.meta, a.items[a.at], { ...now, list: listName(a, now) });
+  a.place = { ...now, list: listName(a, now) };
+  if (a.items[a.at]) showImageName(a.meta, a.items[a.at], a.place);
+  drawInfo(a);
   a.picker.setCounts(classCounts(a.items));
 }
 
@@ -574,6 +577,27 @@ function listName(a, now) {
 }
 
 /**
+ * Makes the strip over the image also redraw the Info tab: every change of the state of the image (a shape, a class,
+ * a suggestion taken) goes through the strip (#4086).
+ * @param {any} a The state of the screen.
+ * @param {ReturnType<typeof stateStrip>} strip The strip.
+ * @returns {ReturnType<typeof stateStrip>} The same strip, whose `set` also keeps the state and draws the facts.
+ */
+function withInfo(a, strip) {
+  const set = strip.set;
+  strip.set = (now) => { set(now); a.stateNow = a.loaded === a.items[a.at]?.id ? now : null; drawInfo(a); };
+  return strip;
+}
+
+/**
+ * Draws the Info tab of the image on screen (#4086, as Continuous Learning): each fact only when there is one.
+ * @param {any} a The state of the screen.
+ */
+function drawInfo(a) {
+  a.panel?.setInfo(infoRows({ item: a.items?.[a.at] ?? null, place: a.place ?? null, now: a.stateNow ?? null, task: a.project.task, tags: a.tags ?? [] }));
+}
+
+/**
  * Shows the image at a place of the queue and reads its labels.
  * @param {any} a The state of the screen.
  * @param {number} at The place of the image in the queue.
@@ -586,7 +610,8 @@ async function go(a, at) {
   const next = a.items[a.at + 1];
   if (next) a.canvas.preload(imageFileUrl(a.project.id, next.id));
   showImageName(a.meta, item);
-  a.panel.setInfo([[t('annotator.info_name'), item.name], [t('annotator.info_size'), item.width ? `${item.width} × ${item.height} px` : '—']]);
+  a.stateNow = null;   // the facts of the labels wait for them to be read
+  a.tags = [];
   history.replaceState(null, '', withImage(location.href, item.id));
   setPageTitle(() => `${item.name} · ${a.project.name} · ${t('app.name')}`);
   a.loaded = null;
@@ -598,6 +623,7 @@ async function go(a, at) {
   try {
     const data = await a.session.read(item.id);
     item.in_progress = Boolean(data.in_progress);   // the list read earlier may be older (#3563)
+    if (a.items[a.at] === item) a.tags = Array.isArray(data.tags) ? data.tags : [];
     if (a.items[a.at] === item) showLabels(a, item, data.labels, true);
   } catch (err) {
     toastError(err);
