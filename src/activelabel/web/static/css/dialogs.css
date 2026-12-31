@@ -121,3 +121,12 @@ dialog > .toasts .toast { box-shadow: none; }
 .confirm-lines { margin: var(--space-2) 0 0; padding-left: 1.2rem; }
 .confirm-lines li + li { margin-top: var(--space-1); }
 .confirm-option { margin-top: var(--space-3); }   /* the extra box of a question, below its text and lines */
+/* the help of the top bar (#4052), as in Continuous Learning (app.css .help-heading, .help-loop): short headed
+   paragraphs, the loop of the app in numbered lines */
+.help-dialog { max-width: min(560px, calc(100vw - 2rem)); }
+.help-heading { margin: var(--space-4) 0 var(--space-1); font-size: var(--text-md); font-weight: var(--weight-semibold); }
+.help-heading:first-child { margin-top: 0; }
+.help-body p { margin: 0 0 var(--space-2); }
+.help-loop { margin: 0 0 var(--space-2); padding-left: var(--space-5); }
+.help-loop li { margin-bottom: var(--space-1); }
+.help-again { color: var(--text-secondary); }
