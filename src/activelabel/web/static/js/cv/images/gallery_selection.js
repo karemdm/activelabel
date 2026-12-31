@@ -2,10 +2,12 @@
 /* The selection of the gallery of step 1 (#3569): one button at the top, "Select all (N)" while nothing is selected
  * and "Clear selection (n)" after, and the bar after the grid, held at the foot of the window as in the Continuous
  * Learning so the thumbnails never move (#4118): the × that clears it, how many images are selected, their class, their
- * tags, open them in the annotator, edit them in the FiftyOne App, exclude them or delete them (#4119). */
+ * tags, open them in the annotator, edit them in the FiftyOne App, export them (#4178), exclude them or delete
+ * them (#4119). */
 import { MAX_IDS, annotatorPath } from '../annotator/annotator_queue.js';
 import { remove } from '../curation/curation_actions.js';
 import { excludeIds } from './bulk_exclude.js';
+import { openSelectionExport } from './selection_export.js';
 import { createTagEditor } from './tag_editor.js';
 import { api } from '../../shell/api.js';
 import { menuButton, once, openModal } from '../../shell/dialogs.js';
@@ -27,7 +29,7 @@ export function drawSelection(step) {
   if (!n) { fill(step.selActions); fill(step.selLead); return; }
   step.bulk.update();
   /* one 44 px line (#1395, #3569): the × and the count on the left, the class in the middle, Tags, the primary action
-     and the others behind ⋯ (a single one stays a button) at the right, and Delete last, in red (#4119) */
+     and the others behind ⋯ (a single one stays a button) at the right, Export (#4178) and Delete last, in red (#4119) */
   fill(step.selLead, clearButton(step), step.selCount);
   const rare = rareActions(step);
   const primary = step.canAnnotate() ? annotateAction(step, n) : step.canEditInApp() ? editAction(step, 'btn small primary') : null;
@@ -38,6 +40,8 @@ export function drawSelection(step) {
       rare.length === 1 ? el('button', { type: 'button', class: 'btn small', id: rare[0].id, onclick: once(rare[0].onclick) }, rare[0].label) : null,
       primary,
       rare.length > 1 ? moreMenu(rare) : null,
+      /* before Delete, as Export of the selection bar of the Continuous Learning (#4178) */
+      el('button', { type: 'button', class: 'btn small', id: 'gallery-export', onclick: () => openSelectionExport(step) }, icon('download', 14), tn('gal.export_n', n)),
       el('button', { type: 'button', class: 'btn small danger-outline sel-delete', id: 'gallery-delete', 'aria-label': tn('gal.delete_n', n), title: tn('gal.delete_n', n), onclick: once(() => deleteSelected(step)) }, icon('trash', 16))));
 }
 /** The × at the start of the bar: it clears the selection, as Esc does.

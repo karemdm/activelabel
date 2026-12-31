@@ -49,6 +49,9 @@ export function jobResult(job) {
   if (job.kind === EXPORT_KIND && 'images' in r) {
     return tn((job.params || {}).images === false ? 'jobs.result_dataset_export_labels' : 'jobs.result_dataset_export', r.images, { version: (job.params || {}).number, format: String(r.format).toUpperCase() });
   }
+  if (job.kind === 'images_export' && 'images' in r) {
+    return tn((job.params || {}).images === false ? 'jobs.result_images_export_labels' : 'jobs.result_images_export', r.images, { format: String(r.format).toUpperCase() });
+  }
   if (job.kind === 'project_export' && 'images' in r) return tn('jobs.result_project_export', r.images, { files: num(r.files) });
   if (job.kind === 'annotations_import' && 'labels_imported' in r) {
     const mode = String((job.params || {}).mode);

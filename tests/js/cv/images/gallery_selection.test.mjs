@@ -208,3 +208,16 @@ test('#4119: Delete N images asks first, deletes them for good and reads the gri
     assert.equal(step.counted, 1);
   } finally { globalThis.fetch = real; }
 });
+
+test('#4178: Export N selected sits before Delete and opens the export dialog', () => {
+  setMessages({ 'gal.export_n_other': 'Export {n} selected' }, 'en');
+  const step = makeStep(['a', 'b'], 10);
+  step.ctx.project = { id: 3, task: 'detection', capabilities: { export_formats: ['yolo', 'coco'] } };
+  drawSelection(step);
+  const exportBtn = step.selActions.querySelector('#gallery-export');
+  assert.equal(exportBtn.textContent, 'Export 2 selected');
+  assert.equal(exportBtn.nextElementSibling.id, 'gallery-delete');
+  exportBtn.click();
+  assert.ok(document.querySelector('.sel-export-dialog'));
+  document.querySelector('.sel-export-dialog').close();
+});

@@ -17,6 +17,7 @@ from activelabel.images.ingest import check_folder, ingest_folder, thumbnail
 from activelabel.images.manifest import ImageRecord, Manifest, active_among
 from activelabel.jobs.jobs import Progress
 from activelabel.web.api.data.image_tags import router as tags_router
+from activelabel.web.api.data.images_export import router as export_router
 from activelabel.web.api.data.saved_filters import router as views_router
 from activelabel.web.core.annotation_check import keep_uploaded_annotations
 from activelabel.web.core.api_common import STATE, UPLOADS, Body
@@ -31,6 +32,7 @@ mimetypes.add_type("image/webp", ".webp")  # a system without the type would ser
 router = APIRouter(prefix="/api")
 router.include_router(tags_router)
 router.include_router(views_router)
+router.include_router(export_router)
 
 
 class FolderImport(Body):
