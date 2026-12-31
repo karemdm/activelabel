@@ -286,6 +286,17 @@ class TrainingRunner(Recovery, ChildRuns, ModelExports, Predictions):
         """
         return self._jobs.list()
 
+    def forget_finished(self, match: Callable[[dict[str, Any]], bool]) -> list[str]:
+        """Remove finished jobs of the runner from memory (the Activity's Clear finished processes).
+
+        Args:
+            match: Tells, for a finished job (as JSON-ready data), whether it goes.
+
+        Returns:
+            The ids of the jobs removed.
+        """
+        return self._jobs.forget(match)
+
     def cancel_tool(self, project_id: int, job_id: str, name: str) -> None:
         """Cancel a job queued with :meth:`enqueue_tool` and stop its worker process.
 

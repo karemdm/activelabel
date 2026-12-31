@@ -12,6 +12,7 @@ const { durationText, fromEvent, fromQueue, jobRow, patchRow } = await import('.
 setMessages({
   'job.kind.training': 'Training', 'activity.type_map': 'Map', 'activity.status_failed': 'Failed', 'activity.status_done': 'Done',
   'queue.running': 'Running', 'queue.position': 'Waiting · #{n}', 'activity.actions': 'Actions for {what}',
+  'activity.time_left': '{time} left', 'tr.est_min': '{m} min', 'activity.col_duration': 'Duration',
 }, 'en');
 const none = () => [];
 const noop = () => {};
@@ -95,4 +96,31 @@ test('#2528: a finished row shows what it gave and how long it took, the time to
   const live = jobRow(fromQueue({ id: 'r', kind: 'training', status: 'running', position: null, done: 1, total: 4, project_id: 3, project_name: 'Cats', started: '2026-12-01T10:00:00Z' }), none, noop);
   assert.equal(live.querySelector('.act-duration').textContent, '');
   assert.equal(live.querySelector('.act-result').textContent, '');
+});
+
+test('#4067: the name, under it the project and the details, then the action and the status at the right edge, as in the CL', () => {
+  const done = fromEvent({ id: 'd', kind: 'curation_map', type: 'map', status: 'done', when: '2026-12-01T10:00:00Z', project_id: 3, project_name: 'Cats', project_deleted: false, duration: 125 });
+  const row = jobRow(done, () => [{ label: 'Details and log', onclick: noop }], noop);
+  assert.deepEqual([...row.children].map((c) => c.className), ['act-main', 'act-actions', 'act-state']);
+  const details = [...row.querySelectorAll('.act-details > span')].map((c) => c.className);
+  assert.deepEqual(details, ['act-project', 'act-result', 'act-duration', 'act-left', 'act-when']);
+  assert.equal(row.querySelector('.act-details .act-project').textContent, 'Cats');
+  assert.equal(row.querySelector('.act-duration').textContent, '2m 05s', 'every finished line says how long it took');
+  assert.equal(row.querySelector('.act-bar').children.length, 0, 'no bar for a finished line');
+});
+
+test('#4067: a running line says "Running · 25%" in its status, has its bar under the details and the time left, and patches them', () => {
+  setMessages({ 'job.kind.training': 'Training', 'queue.running': 'Running', 'activity.time_left': '{time} left', 'tr.est_min': '{m} min', 'tr.est_under_minute': 'under 1 min', 'activity.status_done': 'Done' }, 'en');
+  const running = fromQueue({ id: 'r', kind: 'training', status: 'running', position: null, done: 1, total: 4, project_id: 3, project_name: 'Cats', eta_seconds: 300 });
+  const row = jobRow(running, none, noop);
+  assert.equal(row.querySelector('.act-state').textContent, 'Running · 25%');
+  assert.ok(row.querySelector('.act-main .act-bar [role="progressbar"]'));
+  assert.equal(row.querySelector('.act-left').textContent, '5 min left');
+  assert.equal(row.querySelector('.act-duration').textContent, '', 'no duration while it runs');
+  patchRow(row, { ...running, done: 3, eta_seconds: 60 }, none);
+  assert.equal(row.querySelector('.act-state').textContent, 'Running · 75%');
+  assert.equal(row.querySelector('.act-left').textContent, '1 min left');
+  patchRow(row, { ...running, status: 'done', duration: 10 }, none);
+  assert.equal(row.querySelector('.act-bar').children.length, 0, 'the bar goes once it ended');
+  assert.equal(row.querySelector('.act-left').textContent, '');
 });

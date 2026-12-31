@@ -1,13 +1,16 @@
 // @ts-check
-/* What the popover of the activity indicator (#1389) shows: "Running" (up to 5 jobs, each with its status, what and
- * of which project, a thin progress bar and a cancel button), "Recently finished" (up to 3) and the link to the
- * Activity page. Pure builders: the button, the reading and the cancel confirmation are in queue.js. */
+/* What the popover of the activity indicator (#1389) shows: "Running" (up to 5 jobs, each with its status and what,
+ * under it the project and the time left or the place in the queue, a thin progress bar and a cancel button),
+ * "Recently finished" (up to 3, with the project, how long each took and when, #4067) and the link to the Activity
+ * page. The project sits under the name, as on the Activity page and in the Continuous Learning. Pure builders: the
+ * button, the reading and the cancel confirmation are in queue.js. */
 import { el, icon } from './dom.js';
+import { fmtDuration } from './duration.js';
 import { fullName } from './explained.js';
 import { num, t } from './i18n.js';
 import { percent } from './numbers.js';
 import { progressBar } from './widgets.js';
-import { deletedProject, eventName, jobLabel, kindHref, relativeTime, shownStatus, statusDot, statusWord } from './activity_format.js';
+import { deletedProject, eventName, jobLabel, kindHref, relativeTime, shownStatus, statusDot, statusWord, timeLeft } from './activity_format.js';
 import { isStoppedJob } from './job_status.js';
 
 /** Running or waiting jobs the popover lists. */
@@ -23,12 +26,11 @@ export const MAX_RECENT = 3;
 const hidden = (text) => el('span', { class: 'sr-only' }, text);
 
 /**
- * The job's name and the project it belongs to, in one line ("Training · Cats and dogs").
- * @param {string} name The job name.
- * @param {string} project The name of its project ("" when it has none).
- * @returns {string} The one-line title.
+ * The line under the name: the project and the other details, the empty ones left out ("Cats · 2m 05s · 3 days ago").
+ * @param {string[]} parts The texts.
+ * @returns {HTMLElement} The line.
  */
-const titleOf = (name, project) => (project ? `${name} · ${project}` : name);
+const subLine = (parts) => el('div', { class: 'muted small act-menu-sub' }, parts.filter(Boolean).join(' · '));
 
 /**
  * The title of a line: a link to the place that made it, or plain text when it has none (#3330).
@@ -62,7 +64,7 @@ export function projectLabel(row) {
 /**
  * One running or waiting job: its status, what it is, a 4 px progress bar with the percentage (a running job) or its
  * place in the queue (a waiting one), and the cancel button.
- * @param {{id: string, kind: string, status: string, done: number, total: number, position: number|null, project_id: number, project_name: string, cancel: string|null, number?: number|null, version?: number|null}} row A row of rowsFromQueue.
+ * @param {{id: string, kind: string, status: string, done: number, total: number, position: number|null, project_id: number, project_name: string, cancel: string|null, number?: number|null, version?: number|null, eta_seconds?: number|null}} row A row of rowsFromQueue.
  * @param {(row: object) => void} onCancel Called when the cancel button is pressed.
  * @returns {HTMLElement} The list item.
  */
@@ -74,24 +76,23 @@ export function runningRow(row, onCancel) {
   return el('li', { class: `act-menu-row st-${row.status}`, 'data-job': row.id },
     el('div', { class: 'act-menu-what' },
       statusDot(row.status, hidden(running ? t('queue.running') : t('queue.waiting'))),
-      titleNode(titleOf(name, projectLabel(row)), kindHref(row.kind, row)),
+      titleNode(name, kindHref(row.kind, row)),
       row.cancel ? el('button', { type: 'button', class: 'act-menu-x', 'data-act': 'cancel', 'aria-label': `${t('queue.cancel')}: ${name}`, title: t('queue.cancel'), onclick: () => onCancel(row) }, icon('close', 14)) : null),
-    running
-      ? el('div', { class: 'act-menu-progress' }, progressBar(row.done, row.total, name), pct == null ? null : el('span', { class: 'act-menu-pct' }, `${num(pct)}%`))
-      : el('div', { class: 'muted small' }, where));
+    subLine([projectLabel(row), running ? timeLeft(row) : where]),
+    running ? el('div', { class: 'act-menu-progress' }, progressBar(row.done, row.total, name), pct == null ? null : el('span', { class: 'act-menu-pct' }, `${num(pct)}%`)) : null);
 }
 
 /**
- * One finished event: its status, what it was and of which project, and how long ago.
- * @param {{id?: string, type: string, kind?: string, status: string, when: string, project_id?: number, project_name?: string, project_deleted?: boolean}} event An event of GET /api/activity/history.
+ * One finished event: its status and what it was, and under it the project, how long it took and how long ago.
+ * @param {{id?: string, type: string, kind?: string, status: string, when: string, duration?: number|null, project_id?: number, project_name?: string, project_deleted?: boolean}} event An event of GET /api/activity/history.
  * @returns {HTMLElement} The list item.
  */
 export function recentRow(event) {
   return el('li', { class: 'act-menu-row' },
     el('div', { class: 'act-menu-what' },
       statusDot(shownStatus(event), hidden(statusWord(shownStatus(event)))),
-      titleNode(titleOf(eventName(event), projectLabel(event)), eventHref(event)),
-      el('span', { class: 'muted small act-menu-when' }, relativeTime(event.when))));
+      titleNode(eventName(event), eventHref(event))),
+    subLine([projectLabel(event), event.duration == null ? '' : fmtDuration(event.duration * 1000), relativeTime(event.when)]));
 }
 
 /**

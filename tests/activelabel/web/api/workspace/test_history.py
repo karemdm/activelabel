@@ -268,3 +268,17 @@ def test_an_offset_above_the_bound_is_refused_with_422_and_the_bound_itself_is_n
     assert client.get(url, params={"offset": OFFSET_MAX + 1}).status_code == 422
     assert client.get(url, params={"offset": 99999999999}).status_code == 422
     assert client.get(url, params={"offset": OFFSET_MAX}).status_code != 422
+
+
+def test_clear_takes_the_finished_processes_out_and_keeps_running_paused_and_trainings(tmp_path):
+    client, state = _setup(tmp_path)
+    _job(state, "j6", 2, "preannotate", "cancelled", _ago(1))
+    state.jobs._jobs["j6"].params = {"paused": True}
+    state.history.record(state.jobs._jobs["j3"])
+    assert client.delete("/api/activity/history?project=1").json() == {"removed": 1}
+    assert _ids(client.get("/api/activity/history")) == ["j6", "j2", "j3"]
+    assert client.delete("/api/activity/history").json() == {"removed": 2}
+    assert _ids(client.get("/api/activity/history")) == ["j6"]
+    assert {"j4", "j5"} <= set(state.jobs._jobs)  # the training job and the running one stay
+    restarted, _ = make_client(tmp_path)
+    assert "j3" not in _ids(restarted.get("/api/activity/history"))

@@ -188,6 +188,20 @@ def test_clear_removes_only_finished_jobs_of_the_project():
     assert jobs.clear(1) == 2 and jobs.clear(1) == 0
 
 
+def test_forget_removes_the_finished_jobs_it_matches_of_every_project():
+    jobs = JobManager()
+    started = threading.Event()
+    one = wait(jobs.submit(1, "a", lambda progress: {}))
+    two = wait(jobs.submit(2, "b", lambda progress: 1 / 0))
+    keep = wait(jobs.submit(2, "keep", lambda progress: {}))
+    running = jobs.submit(1, "slow", partial(_run_until_cancelled, started))
+    started.wait(2)
+    assert sorted(jobs.forget(lambda job: job["kind"] != "keep")) == sorted([one.id, two.id])
+    assert {j.id for j in jobs.list()} == {keep.id, running.id}
+    jobs.cancel(running.id)
+    wait(running)
+
+
 def test_fiftyone_database_errors_are_readable():
     message = readable_error(ServiceListenTimeout("DatabaseService failed to bind to port"))
     assert message.startswith("The FiftyOne database did not respond") and "ServiceListenTimeout" in message
