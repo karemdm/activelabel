@@ -12,6 +12,7 @@ import { LOWER_IS_BETTER } from '../common/model_quality.js';
 import { isOwn } from '../models/own_model.js';
 import { phaseText } from '../training/run_format.js';
 import { classColour } from '../common/class_colors.js';
+import { CLASS_GOAL, classesUnderGoal } from '../annotations/class_bars.js';
 import { el, icon, svgEl } from '../../shell/dom.js';
 import { explained } from '../../shell/explained.js';
 import { fmtMetric, nf1, num, t, tn, tr } from '../../shell/i18n.js';
@@ -165,15 +166,32 @@ function unusedLine(n, unit, showTab) {
 }
 
 /**
+ * The line of the classes with fewer images than the goal, as Annotate says it (#4065), with the link that shows
+ * their images.
+ * @param {object[]} classes The classes of /summary, each with its `images`.
+ * @param {((names: string[]) => void)|null} showClasses Opens Images with only those classes, or null.
+ * @returns {HTMLElement|null} The line, or null when every class reached the goal.
+ */
+export function goalLine(classes, showClasses) {
+  const images = Object.fromEntries(classes.map((c) => [c.name, c.images || 0]));
+  const under = classesUnderGoal(classes.map((c) => c.name), images);
+  if (!under.length) return null;
+  const text = tn('ann.goal_under', under.length, { goal: CLASS_GOAL });
+  return el('p', { class: 'muted ov-more ov-goal' }, text, showClasses ? ' ' : null,
+    showClasses ? el('button', { type: 'button', class: 'link-btn', 'data-act': 'goal-show', onclick: () => showClasses(under) }, t('ann.goal_show')) : null);
+}
+
+/**
  * The bars of the classes (objects, or images in a classification project), each in the color of its class,
  * the first SHOWN of the classes in use and a line with how many more there are; the classes with no object are
  * only counted in the line under the bars.
  * @param {object} s The answer of /summary.
  * @param {object} project The project.
  * @param {((step: string) => void)|null} [showTab] Opens a step: the line of the classes with no objects leads to Curation.
+ * @param {((names: string[]) => void)|null} [showClasses] Opens Images with only some classes: the goal line's link.
  * @returns {HTMLElement|null} The figure, or null without classes.
  */
-export function classBars(s, project, showTab = null) {
+export function classBars(s, project, showTab = null, showClasses = null) {
   const classes = s.classes || [];
   if (can(project, 'numeric_targets') || !classes.length) return null;
   const unit = can(project, 'single_class') ? 'images' : 'objects';
@@ -184,7 +202,8 @@ export function classBars(s, project, showTab = null) {
     el('figcaption', null, el('strong', null, t(`ovc.by_class_${unit}`))),
     barList(rows),
     more > 0 ? el('p', { class: 'muted ov-more' }, tn('ovc.more_classes', more)) : null,
-    unusedLine(classes.length - used.length, unit, showTab));
+    unusedLine(classes.length - used.length, unit, showTab),
+    goalLine(classes, showClasses));
 }
 
 /**
@@ -213,9 +232,10 @@ export function targetValues(s, project) {
  * @param {object|null} s The answer of /summary, or null while it is not read.
  * @param {object} project The project.
  * @param {(step: string) => void} showTab Opens a step.
+ * @param {((names: string[]) => void)|null} [showClasses] Opens Images with only some classes.
  * @returns {HTMLElement} The card.
  */
-export function healthCard(s, project, showTab) {
+export function healthCard(s, project, showTab, showClasses = null) {
   const images = ((project.counts || {}).active || 0) > 0;
   const head = cardHead(t('ovc.health'), null, images ? { label: t('ovc.open_images'), step: 'images' } : null, showTab);
   if (!s) return el('section', { class: 'card ov-card ov-health', 'aria-busy': 'true' }, head, el('p', { class: 'muted' }, t('common.loading')));
@@ -223,7 +243,7 @@ export function healthCard(s, project, showTab) {
   if (!active) return el('section', { class: 'card ov-card ov-health' }, head, emptyState('images', { text: t('ovc.health_none'), compact: true }));
   return el('section', { class: 'card ov-card ov-health' }, head,
     el('div', { class: 'ov-stats' }, ...healthStats(s, project)),
-    classBars(s, project, showTab),
+    classBars(s, project, showTab, showClasses),
     targetValues(s, project));
 }
 

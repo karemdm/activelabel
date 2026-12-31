@@ -29,11 +29,34 @@ export function nextOf(ctx) {
  * The one primary action of the overview once the project is not new: "Continue: <step>", nothing when every
  * step is done.
  * @param {object} ctx The page context.
- * @returns {{step: string, label: string} | null} Where it leads and what it says.
+ * @returns {{step: string, label: string, text: string} | null} Where it leads, what it says and the sentence beside it.
  */
 export function overviewAction(ctx) {
   const step = nextOf(ctx);
-  return step ? { step, label: t('overview.continue', { step: t(`step.${step}`) }) } : null;
+  return step ? { step, label: t('overview.continue', { step: t(`step.${step}`) }), text: nextText(step, ctx) } : null;
+}
+
+/**
+ * The sentence beside "Continue" that says what the step it opens asks for (#4065): one per step and state
+ * (not started, needs attention, a training under way).
+ * @param {string} step The step "Continue" opens.
+ * @param {object} ctx The page context.
+ * @returns {string} The sentence.
+ */
+export function nextText(step, ctx) {
+  return t(`overview.next.${step}_${stepState(step, ctx)}`);
+}
+
+/**
+ * What the goal line of the health card calls to show the images of some classes: the Images step with only them.
+ * @param {object} ctx The page context.
+ * @param {(step: string, ...rest: *[]) => void} showTab Opens a step.
+ * @returns {((names: string[]) => void)|null} The opener, or null when the Images step has no class filter.
+ */
+export function classesOpener(ctx, showTab) {
+  const images = ctx.panels?.images;
+  if (!images || typeof images.showClasses !== 'function') return null;
+  return (names) => { images.showClasses(names); showTab('images', true); };
 }
 
 /**
@@ -51,7 +74,7 @@ export function dataCards(ctx, summary, showTab, curve) {
   const counts = p.counts || {};
   const some = (list) => Array.isArray(list) && list.length > 0;
   return [
-    counts.active > 0 && !isNewProject(ctx) ? healthCard(summary, p, showTab) : null,
+    counts.active > 0 && !isNewProject(ctx) ? healthCard(summary, p, showTab, classesOpener(ctx, showTab)) : null,
     counts.analyzed > 0 ? curationCard(summary, counts, showTab) : null,
     some(ctx.versions) ? versionsCard(ctx.versions, counts, showTab) : null,
     some(ctx.models) ? modelsCard(ctx.models, counts, showTab, curve.labelOf) : null,
@@ -185,13 +208,15 @@ export function overviewPanel(page) {
     const action = isNewProject(ctx) ? null : overviewAction(ctx);   // the checklist's current row is the way on
     const next = action ? stepLink(action.step, 'btn primary', showTab, action.label, icon('chevron', 14)) : null;
     if (next) next.dataset.act = 'overview-next';
+    const why = action ? el('p', { class: 'muted ov-next-text', id: 'ov-next-text' }, action.text) : null;
+    if (next) next.setAttribute('aria-describedby', 'ov-next-text');
     const slot = typeof ctx.primarySlot === 'function' && ctx.tab === OVERVIEW ? ctx.primarySlot() : null;
-    if (slot) fill(slot, ...(next ? [next] : []));
+    if (slot) fill(slot, ...(next ? [why, next] : []));
     fill(node,
       el('span', { id: 'ov-title', class: 'sr-only' }, t('step.overview')),
       p.description || (next && !slot) ? el('div', { class: 'ov-head' },
         p.description ? fullName(el('p', { class: 'ov-desc', translate: 'no' }, p.description), p.description) : null,
-        slot ? null : next) : null,
+        slot ? null : why, slot ? null : next) : null,
       isNewProject(ctx) ? checklistPanel(ctx) : null,
       cards);
     const key = JSON.stringify([p.counts || {}, p.classes || []]);
