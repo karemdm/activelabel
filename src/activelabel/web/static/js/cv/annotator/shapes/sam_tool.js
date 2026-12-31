@@ -12,12 +12,16 @@
  * suggestion selected when the tool is picked, the prompt starts from the box of the suggestion and Enter puts the
  * mask in its place, as a label of the person (#1674: SAM refines a pre-annotated shape).
  * The decoder starts loading as soon as the annotator opens, when its weights are on disk (#3411): until it is
- * loaded the S button and the panel say "Loading SAM…", and a click made meanwhile waits for it. */
+ * loaded the S button and the panel say "Loading SAM…", and a click made meanwhile waits for it.
+ * The panel starts with the network, "SAM 2.1 | MobileSAM (fast)", each with the licence of its weights (#4089, as
+ * Continuous Learning's components/shapes/sam-paint.js `paintEngines`/`setEngine`): switching prepares the image again
+ * and keeps the points. Once the image after this one is prepared, "Next image ready" shows beside the image counter. */
 import { el, fill } from '../../../shell/dom.js';
 import { confirmDialog } from '../../../shell/dialogs.js';
 import { t, tn } from '../../../shell/i18n.js';
 import { cancelById } from '../../../shell/job_cancel.js';
 import { pointOnImage } from './shape_draw.js';
+import { SAM_MODEL } from './sam_api.js';
 import { boxOf, candidateName, dragBox, isDrag, maskPixels, MOST_OF_IMAGE, thumbCrop, withRefined, withSamObjects } from './sam_mask.js';
 import { listenWhileConnected } from './window_listeners.js';
 
@@ -32,6 +36,8 @@ export const WARM_TRIES = 12;
 export const WARM_WAIT_S = 20;
 /** The default simplification of the outlines, as a share of their perimeter (as the server's). */
 export const SIMPLIFY = 0.004;
+/** The text key of the name of each network in the picker (an unknown one shows the server's label). */
+export const MODEL_NAMES = { [SAM_MODEL]: 'shapes.sam_network_sam21', mobilesam: 'shapes.sam_network_mobilesam' };
 
 /**
  * The state of the tool.
@@ -57,6 +63,8 @@ export const SIMPLIFY = 0.004;
  * @property {number} chosen The chosen one.
  * @property {number} simplify The simplification.
  * @property {{place: number, label: any}|null} refine The suggestion being refined (null: the mask makes new polygons).
+ * @property {Array<{key: string, label: string, licence: string}>} engines The networks the server offers (#4089).
+ * @property {boolean} nextShown Whether "Next image ready" shows.
  * @property {Record<string, HTMLElement>} ui The panel.
  */
 
@@ -105,6 +113,7 @@ function maskCanvas(mask, cls, crop = null) {
 function render(s) {
   const { ui } = s;
   ui.panel.hidden = !s.on;
+  paintNext(s);
   if (!s.on) return;
   ui.status.textContent = statusText(s);
   ui.cancel.hidden = s.phase !== 'preparing' || !s.job?.job;
@@ -124,6 +133,67 @@ function render(s) {
   /** @type {HTMLButtonElement} */ (ui.discard).disabled = !prompt;
   ui.simplifyBox.hidden = !mask;   // while it loads or nothing was clicked they would do nothing (#3527)
   ui.actions.hidden = !mask && !prompt;
+}
+
+/**
+ * Tells the page whether the image after this one is prepared ("Next image ready" beside the counter); only while the
+ * tool is in use, as in Continuous Learning (sam-paint.js `paintNext`).
+ * @param {SamState} s The state.
+ */
+function paintNext(s) {
+  const image = s.o.image();
+  const next = s.o.upcoming().find((id) => id !== image) ?? null;
+  const now = s.on && next !== null && s.ready.has(next);
+  if (now === s.nextShown) return;
+  s.nextShown = now;
+  s.o.nextReady?.(now);
+}
+
+/**
+ * The picker of the network: one button per network with the licence of its weights; hidden with fewer than two.
+ * @param {SamState} s The state.
+ */
+function paintEngines(s) {
+  const picker = s.ui.engines;
+  picker.hidden = s.engines.length < 2;
+  const current = s.o.api.model?.() ?? SAM_MODEL;
+  fill(picker, el('span', { class: 'sam-engines-label' }, t('shapes.sam_network')), ...s.engines.map((item) => el('button', {
+    type: 'button', class: 'btn small sam-engine', 'data-engine': item.key, 'aria-pressed': String(item.key === current),
+    onclick: () => { if (item.key !== (s.o.api.model?.() ?? SAM_MODEL)) setEngine(s, item.key); },
+  }, el('span', {}, MODEL_NAMES[item.key] ? t(MODEL_NAMES[item.key]) : item.label), item.licence ? el('span', { class: 'sam-engine-licence' }, item.licence) : null)));
+}
+
+/**
+ * Asks the server once which networks it offers, then draws the picker.
+ * @param {SamState} s The state.
+ */
+async function loadEngines(s) {
+  if (s.engines.length || !s.o.api.models) return;
+  try {
+    const answer = await s.o.api.models();
+    s.engines = (answer?.models ?? []).map((m) => ({ key: m.key, label: m.label, licence: m.licence }));
+  } catch { return; }   // no picker: the tool keeps the network in use
+  paintEngines(s);
+}
+
+/**
+ * Switches the network: the images prepared by the other one do not apply, so the image on screen is prepared again
+ * (a download is asked for again, for the weights of this one) and the points stay, decoded once it is ready.
+ * @param {SamState} s The state.
+ * @param {string} key The network.
+ */
+function setEngine(s, key) {
+  s.o.api.setModel?.(key);
+  clearTimeout(s.timer);
+  if (s.phase === 'preparing' && s.job?.job) cancelById(s.job.job).catch(() => {});
+  Object.assign(s, { job: null, candidates: [], phase: 'idle', consented: false, loaded: null, warmTries: 0 });
+  s.ready.clear();
+  s.asked += 1;
+  paintEngines(s);
+  paint(s);
+  render(s);
+  prepare(s);
+  warmUp(s);
 }
 
 /**
@@ -441,6 +511,7 @@ function key(s, event) {
  */
 function panel(s) {
   const ui = /** @type {Record<string, any>} */ ({});
+  ui.engines = el('div', { class: 'sam-engines', role: 'group', 'aria-label': t('shapes.sam_network'), hidden: true });
   ui.status = el('p', { class: 'sam-status', role: 'status', 'aria-live': 'polite' });
   ui.thumbs = el('div', { class: 'sam-thumbs', role: 'group', 'aria-label': t('shapes.sam_candidates') });
   ui.warning = el('p', { class: 'sam-warning', hidden: true }, t('shapes.sam_most_of_image'));
@@ -452,7 +523,7 @@ function panel(s) {
   ui.simplifyBox = el('label', { class: 'sam-simplify', hidden: true }, t('shapes.sam_simplify'), ui.slider);
   ui.actions = el('div', { class: 'sam-actions', hidden: true }, ui.accept, ui.discard);
   ui.panel = el('section', { class: 'sam-panel', 'aria-label': t('shapes.tool_sam'), hidden: true },
-    ui.status, ui.cancel, ui.retry, ui.thumbs, ui.warning, ui.simplifyBox, ui.actions);
+    ui.engines, ui.status, ui.cancel, ui.retry, ui.thumbs, ui.warning, ui.simplifyBox, ui.actions);
   return ui;
 }
 
@@ -487,12 +558,13 @@ function listen(s) {
  *   picked (a selected polygon with a `model` or `score`), or null.
  * @param {(err: object) => Promise<boolean>} [o.ask] Asks for the consent to download (default: a dialog).
  * @param {(loading: boolean) => void} [o.loading] Shows on the S button whether the decoder still loads (#3411).
+ * @param {(ready: boolean) => void} [o.nextReady] Shows beside the image counter whether the next image is prepared (#4089).
  * @returns {{panel: HTMLElement, setOn: (on: boolean) => void, imageChanged: () => void, classChanged: () => void, clear: () => boolean, close: () => void, state: SamState}}
  *   The tool: its panel (placed at the top of the side panel) and its commands (`classChanged`: the panel names the new class).
  */
 export function createSamTool(o) {
   /** @type {SamState} */
-  const s = { o, on: false, phase: 'idle', message: '', ready: new Set(), consented: false, asking: false, job: null, timer: 0, loaded: null, warmTimer: 0, warmTries: 0, warming: false, asked: 0, points: [], box: null, gesture: null, candidates: [], chosen: 0, simplify: SIMPLIFY, refine: null, ui: {} };
+  const s = { o, on: false, phase: 'idle', message: '', ready: new Set(), consented: false, asking: false, job: null, timer: 0, loaded: null, warmTimer: 0, warmTries: 0, warming: false, asked: 0, points: [], box: null, gesture: null, candidates: [], chosen: 0, simplify: SIMPLIFY, refine: null, engines: [], nextShown: false, ui: {} };
   s.ui = panel(s);
   listen(s);
   warmUp(s);
@@ -504,7 +576,7 @@ export function createSamTool(o) {
       s.on = on;
       o.canvas.element.classList.toggle('is-sam', on);
       clear(s);
-      if (on) { seed(s); prepare(s); } else { clearTimeout(s.timer); render(s); }
+      if (on) { loadEngines(s); seed(s); prepare(s); } else { clearTimeout(s.timer); render(s); }
     },
     imageChanged() { clear(s); if (s.on) { s.phase = 'idle'; prepare(s); } },
     classChanged() { if (s.on) render(s); },

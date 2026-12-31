@@ -265,7 +265,7 @@ function addPolygons(a) {
     canvas: a.canvas, api: samApi(a.project.id), image: () => a.items[a.at]?.id ?? null, upcoming: () => a.items.slice(a.at + 1).map((i) => i.id),
     currentClass: () => currentClass(a), labels: () => a.shapes.labels(), commit: (labels, place) => { a.shapes.add(labels); if (place !== undefined) a.shapes.select(place); },
     target: () => suggestionAt(a.shapes),
-    loading: (on) => samLoading(a, on),
+    loading: (on) => samLoading(a, on), nextReady: (on) => a.float?.setNextReady(on),
   });
   a.brush = createBrushTool({
     canvas: a.canvas, api: samApi(a.project.id), image: () => a.items[a.at]?.id ?? null, size: () => (a.items[a.at]?.width ? a.items[a.at] : null),

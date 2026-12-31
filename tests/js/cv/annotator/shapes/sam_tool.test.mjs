@@ -17,7 +17,7 @@ const MASKS = [1, 4, 9].map((n) => ({ mask: { size: [10, 10], counts: [0, n, 100
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 /** A tool on a stand-in canvas (200 × 100 px on screen) with a stand-in server. */
-function make({ masks = MASKS, packages = [], ready = true, consent = false, answer = true, labels = [], target, status = 'running', warm = null, loaded } = {}) {
+function make({ masks = MASKS, packages = [], ready = true, consent = false, answer = true, labels = [], target, status = 'running', warm = null, loaded, models = null } = {}) {
   const element = document.createElement('div');
   document.body.append(element);
   const layers = { labels: document.createElement('div'), suggestions: document.createElement('div') };
@@ -25,6 +25,8 @@ function make({ masks = MASKS, packages = [], ready = true, consent = false, ans
   const calls = [];
   const committed = [];
   const busy = [];
+  const next = [];
+  let model = 'sam2.1-tiny';
   let asked = consent;
   const api = {
     prepare: async (images, given) => {
@@ -36,14 +38,15 @@ function make({ masks = MASKS, packages = [], ready = true, consent = false, ans
     decode: async (image, prompt) => { calls.push(['decode', image, structuredClone(prompt)]); return { candidates: masks, best: masks.length - 1 }; },
     outline: async (mask, simplify) => { calls.push(['outline', mask, simplify]); return { objects: [{ polygons: [[[0, 0], [0.1, 0], [0.1, 0.1]]], holes: [] }] }; },
     close: async () => { calls.push(['close']); },
+    ...(models ? { model: () => model, setModel: (key) => { calls.push(['model', key]); model = key; }, models: async () => ({ models }) } : {}),
   };
   const tool = createSamTool({
     canvas: { element, layer: (name) => layers[name] }, api, image: () => 'img1', upcoming: () => ['img1', 'img2', 'img3', 'img4'],
     currentClass: () => 'dog', labels: () => labels, commit: (made, place) => committed.push(place === undefined ? made : [made, place]), target, ask: async () => { asked = false; return answer; },
-    loading: (on) => busy.push(on),
+    loading: (on) => busy.push(on), nextReady: (on) => next.push(on),
   });
   element.append(tool.panel);
-  return { tool, element, layers, calls, committed, busy };
+  return { tool, element, layers, calls, committed, busy, next };
 }
 const press = (target, type, x, y, button = 0, extra = {}) => {
   const event = new window.MouseEvent(type, { bubbles: true, cancelable: true, button, clientX: x, clientY: y, ...extra });
@@ -469,5 +472,57 @@ test('#3528: Accept and Discard show their keys as small caps beside the word, h
   assert.equal(accept.querySelector('kbd').textContent, 'Enter');
   assert.equal(discard.querySelector('kbd').textContent, 'Esc');
   assert.ok([accept, discard].every((b) => b.querySelector('kbd').getAttribute('aria-hidden') === 'true' && !/\(/.test(b.textContent)));
+  tool.close();
+});
+
+const NETWORKS = [{ key: 'sam2.1-tiny', label: 'SAM 2.1 Tiny', licence: 'Apache-2.0' }, { key: 'mobilesam', label: 'MobileSAM', licence: 'MIT' }];
+
+test('#4089: the panel offers SAM 2.1 and MobileSAM with the licence of each; switching prepares the image again and keeps the points', async () => {
+  const { tool, element, layers, calls } = make({ models: NETWORKS });
+  tool.setOn(true);
+  await settle();
+  const buttons = [...element.querySelectorAll('.sam-engine')];
+  assert.deepEqual(buttons.map((b) => b.dataset.engine), ['sam2.1-tiny', 'mobilesam']);
+  assert.deepEqual(buttons.map((b) => b.querySelector('.sam-engine-licence').textContent), ['Apache-2.0', 'MIT']);
+  assert.deepEqual(buttons.map((b) => b.getAttribute('aria-pressed')), ['true', 'false']);
+  assert.equal(element.querySelector('.sam-engines').hidden, false);
+  press(layers.labels, 'pointerdown', 50, 50);
+  press(window, 'pointerup', 50, 50);
+  await settle();
+  calls.length = 0;
+  buttons[1].click();
+  await settle();
+  await settle();
+  assert.deepEqual(calls[0], ['model', 'mobilesam']);
+  assert.ok(calls.some((c) => c[0] === 'prepare' && c[1][0] === 'img1'), 'the image is prepared again for the new network');
+  const decoded = calls.find((c) => c[0] === 'decode');
+  assert.deepEqual(decoded?.[2].points, [[0.25, 0.5, 1]], 'the point stays and is decoded by the new network');
+  assert.equal(element.querySelector('.sam-engine[data-engine="mobilesam"]').getAttribute('aria-pressed'), 'true');
+  tool.close();
+});
+
+test('#4089: a server that offers one network shows no picker', async () => {
+  const { tool, element } = make({ models: NETWORKS.slice(0, 1) });
+  tool.setOn(true);
+  await settle();
+  assert.equal(element.querySelector('.sam-engines').hidden, true);
+  tool.close();
+});
+
+test('#4089: "Next image ready" follows the next image prepared, only while the tool is in use', async () => {
+  const { tool, next } = make();
+  tool.setOn(true);
+  await settle();
+  assert.equal(next.at(-1), true);
+  tool.setOn(false);
+  assert.equal(next.at(-1), false);
+  tool.close();
+});
+
+test('#4089: the next image still being prepared does not say it is ready', async () => {
+  const { tool, next } = make({ ready: false });
+  tool.setOn(true);
+  await settle();
+  assert.equal(next.includes(true), false);
   tool.close();
 });
