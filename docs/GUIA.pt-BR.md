@@ -772,7 +772,7 @@ do seu aceite (Ultralytics, AGPL-3.0) antes de ser instalado ou usado. *Soluçã
 #### Recriar o ambiente de treino
 
 Para um ambiente quebrado, um pacote na versão errada ou espaço necessário:
-*Configurações*, *Componentes*, *Ambiente de treino*, *Remover o ambiente* (API:
+*Configurações*, *Componentes*, *Ambiente de treino*, *Apagar o ambiente* (API:
 `DELETE /api/training/environment` com `{"confirm": true}`; sem isso, 400 `confirm_required`; enquanto um treino,
 pré-anotação, exportação ou mapa de similaridade espera ou roda, 409 `busy_training`: espere ou cancele; os workers do SAM no anotador e da busca por texto param antes,
 e uma pasta que outro programa ainda segura dá 409 `environment_in_use`: feche-o ou reinicie e remova de novo). Runs,
