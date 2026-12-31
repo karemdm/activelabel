@@ -50,12 +50,14 @@ export function placeOf(hash) {
 }
 
 /**
- * The place "Back" returns to for a `from` value: an old tab of Explore or Curation is the one Curation screen (#3973).
+ * The place "Back" returns to for a `from` value: an old tab of Explore or Curation is the one Curation screen (#3973),
+ * and the old tab of the tasks and jobs (`annotations/annotate`) is the Summary that holds them now (#4075).
  * @param {string} from The screen named by the address (`curation`, `explore/map`, `images/tasks`).
  * @returns {string} One of `BACK_PLACES`, or '' for another screen.
  */
 export function backPlace(from) {
   if (/^(explore|curation)(\/|$)/.test(from)) return 'curation';
+  if (from === 'annotations/annotate') return 'annotations/summary';
   return BACK_PLACES.includes(from) ? from : '';
 }
 
