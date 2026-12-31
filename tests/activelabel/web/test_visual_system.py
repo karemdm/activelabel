@@ -379,11 +379,26 @@ def test_the_sidebar_folds_to_a_column_of_icons_on_a_wide_screen_only():
 
 
 def test_the_search_palette_keeps_44px_targets_on_a_phone():
-    """#860: the results are rows of 44 px and on a phone the search is a 44 px button with no label."""
+    """#860: the results are rows of 44 px and on a phone the search is a 44 px button."""
     assert re.search(r"^\.search-opt \{[^}]*min-height: 44px;", CSS, re.M)
     phone = CSS[CSS.index(".search-empty {") :]
-    assert ".search-btn { width: 44px; min-height: 44px;" in phone
-    assert ".search-btn-label, .search-kbd { display: none; }" in phone
+    assert ".search-btn { width: 44px; min-height: 44px; }" in phone
+
+
+def test_the_top_bar_has_ghost_icon_buttons_in_the_order_of_continuous_learning():
+    """#4053: activity, the language (PT before EN), the theme and the search, as ghost buttons with 16 px
+    icons; the search is an icon that opens the window (Ctrl K stays)."""
+    base = (STATIC.parent / "templates" / "base.html").read_text(encoding="utf-8")
+    tools = base[base.index('<div class="topbar-tools">') : base.index("</header>")]
+    order = [tools.index(f'id="{name}"') for name in ("queue-toggle", "theme-toggle", "search-toggle")]
+    assert order == sorted(order) and tools.index("lang-switch") < order[1]
+    for name in ("queue-toggle", "theme-toggle", "search-toggle"):
+        tag = tools[tools.rindex("<button", 0, tools.index(f'id="{name}"')) :].split(">")[0]
+        assert "icon-btn topbar-btn" in tag, name
+    assert "search-btn-label" not in tools and "search-kbd" not in tools
+    assert 'width="20"' not in tools
+    ghost = CSS[CSS.index(".topbar-tools .topbar-btn {") :].split("}")[0]
+    assert "border-color: transparent; background: transparent;" in ghost
 
 
 def test_one_blocked_state_in_every_step_that_cannot_start_yet():
