@@ -107,7 +107,8 @@ function build(root, project, review, scope, back) {
   a.endCleared = el('p', { hidden: true });
   a.endGo = el('a', { class: 'btn primary', href: withFilter(location.href, 'todo'), hidden: true });   // the images sent back, named as the next step (#3212)
   a.endBack = el('a', { class: 'btn primary review-end-back', href: back }, t('review.end_back'));
-  a.end = el('div', { class: 'review-end', hidden: true }, el('p', {}, t('review.end')), a.endCleared, el('p', { class: 'muted' }, t('review.end_next')),
+  a.endTitle = el('p', {}, t('review.end'));
+  a.end = el('div', { class: 'review-end', hidden: true }, a.endTitle, a.endCleared, el('p', { class: 'muted' }, t('review.end_next')),
     el('div', { class: 'review-end-actions' },
       el('a', { class: 'btn', href: `/projects/${project.id}#training` }, t('review.end_train')), el('a', { class: 'btn', href: `/projects/${project.id}#annotations/preannotate` }, t('review.end_more')), a.endBack, a.endGo));   // what to do with the images just reviewed (#3575)
   a.meta = el('div', { class: 'annot-meta' });
@@ -125,8 +126,9 @@ function build(root, project, review, scope, back) {
   followWidth(a.queue, a.float, window.matchMedia?.(MEDIUM_QUERY));
   const first = scope.image ? a.items.findIndex((i) => i.id === scope.image) : -1;
   history.replaceState(history.state, '', validAddress(location.href));   // an unknown filter or mode leaves the address (#3173)
-  if (scope.image && first < 0) toast(t('annotator.image_missing'), 'info');
-  go(a, first >= 0 ? first : 0);
+  if (scope.image && first < 0 && a.items.length) toast(t('annotator.image_missing'), 'info');
+  if (a.items.length) go(a, first >= 0 ? first : 0);
+  else showNothing(a);   // nothing waits: the screen stays, with the empty state in the image area (#4074)
   loadRest(a);
   refreshFacets(a);
   return a;
@@ -344,14 +346,28 @@ function drawQueue(a) {
   a.queue.setTitle(t(a.filter === 'todo' ? 'review.queue_title_todo' : 'review.queue_title_all'));
   drawChips(a, a.total - reviewed);
   a.top.setProgress(a.at, a.total, reviewed);
-  a.endCleared.textContent = back ? tn('review.end_cleared', back) : '';
-  a.endCleared.hidden = !back;
-  a.endGo.textContent = back ? tn('review.end_annotate', back) : '';
-  a.endGo.hidden = !back;
-  a.endBack.classList.toggle('primary', !back);   // one main button: the next step when there is one
+  drawEnd(a, back);
+  a.bar.strip.hidden = !a.items.length;   // no image: nothing to say about "this image" (#4074)
   const place = placeNow(a, a.total - reviewed);
   a.float.setPosition(place.at, place.total);
   showCounts(a);
+}
+
+/**
+ * Writes the end of the queue: how many images went back to "Not annotated" and the button that opens them (#3212);
+ * on a queue with nothing to review, how many images are still to annotate and the button that shows them, the one
+ * main action, inside the image area (#4074, as "Show To label" of Continuous Learning).
+ * @param {any} a The state of the screen.
+ * @param {number} back The images whose suggestions were all rejected.
+ */
+function drawEnd(a, back) {
+  const todo = !back && !a.items.length ? a.facets?.annotated?.no ?? 0 : 0;
+  a.endTitle.textContent = t(a.items.length ? 'review.end' : 'review.empty');
+  a.endCleared.textContent = back ? tn('review.end_cleared', back) : todo ? tn('review.todo_left', todo) : '';
+  a.endCleared.hidden = !back && !todo;
+  a.endGo.textContent = back ? tn('review.end_annotate', back) : todo ? t('review.show_todo') : '';
+  a.endGo.hidden = !back && !todo;
+  a.endBack.classList.toggle('primary', !back && !todo);   // one main button: the next step when there is one
 }
 
 /**
@@ -759,9 +775,25 @@ async function reloadQueue(a, scope) {
   a.top.setScope(scope);
   refreshUnsent(a);
   refreshFacets(a);
-  if (!a.items.length) { a.loads += 1; a.bar.setLoaded(0, 0); a.labels = []; a.canvas.clear(); fill(a.meta); draw(a); drawQueue(a); a.end.hidden = false; return; }   // no image left: its name goes too (#3144)
+  if (!a.items.length) { showNothing(a); return; }
   loadRest(a);
   await go(a, 0);
+}
+
+/**
+ * Shows a queue with no image to review: the header, the chips and the strip stay, so another chip or scope is one
+ * click away (#4074), and the image area says what is left to do; the name of the last image goes too (#3144).
+ * @param {any} a The state of the screen.
+ */
+function showNothing(a) {
+  a.loads += 1;
+  a.bar.setLoaded(0, 0);
+  a.labels = [];
+  a.canvas.clear();
+  fill(a.meta);
+  draw(a);
+  drawQueue(a);
+  a.end.hidden = false;
 }
 
 /**
@@ -877,19 +909,13 @@ export async function initReview() {
   const scope = queueScope(location.search);
   try {
     const project = await api('GET', `/projects/${projectId}`);
-    showShell(project, back);   // the breadcrumb and the steps also frame a message (empty queue, regression)
+    showShell(project, back);   // the breadcrumb and the steps also frame a message (regression, a failed read)
     if (!TYPES.includes(project.task)) {
       const values = project.task === 'regression';   // suggested values are reviewed on the Images screen (#1811), filtered to the pre-annotated images
       message(root, t(values ? 'review.only_regression' : 'review.only_types'), values ? `/projects/${projectId}?annotated=pre#images` : back, values ? t('annotator.open_images') : undefined);   // the button says where it goes
       return null;
     }
     const review = await loadReview(projectId, scope);
-    if (!review.items.length) {
-      const next = [['training', 'review.end_train'], ['annotations/preannotate', 'review.end_more']];   // as at the end of a review (#3575)
-      message(root, t('review.empty'), back, t('review.end_back'),
-        next.map(([where, text]) => el('a', { class: 'btn', href: `/projects/${projectId}#${where}` }, t(text))));
-      return null;
-    }
     const a = build(root, project, review, scope, back);
     a.keys = reviewKeys(a);
     return a;

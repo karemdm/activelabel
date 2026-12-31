@@ -6,6 +6,7 @@
 .annot-chipline > .annot-chips { flex: 0 1 auto; order: 0; }
 .review-bar { flex: 1 1 auto; display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1) var(--space-3); min-width: 0; font-size: var(--text-sm); }
 .review-strip { flex-wrap: wrap; row-gap: var(--space-1); padding-block: var(--space-1); }
+.review-strip[hidden] { display: none; }
 .review-strip[data-state="done"] { color: var(--text-secondary); background: var(--bg-sunken); border-color: var(--border-subtle); }
 .review-strip .review-hide { color: var(--text-primary); font-weight: 400; }
 .review-select { max-width: 180px; }
