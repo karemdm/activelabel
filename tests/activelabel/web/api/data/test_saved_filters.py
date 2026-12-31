@@ -1,0 +1,53 @@
+from api_client import make_client
+
+URL = "/api/projects/1/views"
+FILTER = {"annotated": ["no"], "classes": ["a"], "tags": ["night"], "name": "img"}
+
+
+def project(tmp_path):
+    test_client, _ = make_client(tmp_path)
+    test_client.post("/api/projects", json={"name": "P", "task": "classification", "classes": ["a"]})
+    return test_client
+
+
+def test_filters_are_saved_listed_renamed_and_deleted(tmp_path):
+    test_client = project(tmp_path)
+    saved = test_client.post(URL, json={"name": " Night ", "filter": FILTER}).json()
+    assert (saved["id"], saved["name"], saved["filter"]["tags"], saved["filter"]["issue"]) == (
+        "v001",
+        "Night",
+        ["night"],
+        False,
+    )
+    assert [v["name"] for v in test_client.get(URL).json()["views"]] == ["Night"]
+    assert test_client.patch(f"{URL}/v001", json={"name": "Dusk"}).json()["name"] == "Dusk"
+    assert test_client.delete(f"{URL}/v001").json()["name"] == "Dusk"
+    assert test_client.get(URL).json() == {"views": []}
+
+
+def test_refusals_carry_their_codes(tmp_path):
+    test_client = project(tmp_path)
+    test_client.post(URL, json={"name": "Night", "filter": {}})
+    answers = [
+        test_client.post(URL, json={"name": "night", "filter": {}}),
+        test_client.post(URL, json={"name": " ", "filter": {}}),
+        test_client.patch(f"{URL}/v009", json={"name": "x"}),
+        test_client.delete(f"{URL}/v009"),
+        test_client.post(URL, json={"name": "x", "filter": {"other": 1}}),
+        test_client.get("/api/projects/9/views"),
+    ]
+    assert [a.status_code for a in answers] == [409, 400, 404, 404, 422, 404]
+    assert [a.json()["code"] for a in answers[:4]] == [
+        "view_name_taken",
+        "view_name_empty",
+        "view_not_found",
+        "view_not_found",
+    ]
+    assert answers[0].json()["params"]["name"] == "night"
+
+
+def test_a_long_name_says_its_length_and_the_most_allowed(tmp_path):
+    answer = project(tmp_path).post(URL, json={"name": "x" * 61, "filter": {}})
+    assert answer.status_code == 400
+    assert answer.json()["code"] == "view_name_too_long"
+    assert answer.json()["params"] == {"max": 60, "length": 61}
