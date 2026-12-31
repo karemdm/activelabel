@@ -31,7 +31,7 @@ setMessages({
   'md.eval_cancelled': 'Cancelled',
   'md.eval_title': 'Evaluation of m{n}',
   'md.eval_conf_all': 'every prediction counts', 'md.eval_conf_from': 'minimum confidence {c}',
-  'md.eval_where': '{part} of version {version}',
+  'md.eval_where': '{part} of version {version}', 'md.eval_where_task': 'Task: {task}',
   'md.eval_where_deleted': '{part} of version {version} (deleted)',
   'md.eval_images_n_one': '{n} image',
   'md.eval_images_n_other': '{n} images',
@@ -95,6 +95,7 @@ test('the part is named with its version, a fold with its number', () => {
   assert.equal(ev.whereText(CLASSIFICATION), 'Fold 2 of version 1');
   assert.equal(ev.whereText({ part: 'test', fold: 0, version: 2 }), 'Test of version 2');
   assert.equal(ev.whereText({ part: 'test', version: 2, version_deleted: true }), 'Test of version 2 (deleted)'); // #1827
+  assert.equal(ev.whereText({ part: 'task', task: 4, task_name: 'Field', version: null }), 'Task: Field'); // #4204
 });
 
 test('the main metrics are those of the kind of evaluation', () => {
@@ -213,7 +214,7 @@ test('the card offers Evaluate, then Evaluate again, and the progress with Cance
   assert.equal(free.title, 'Run it on a part');
   document.body.appendChild(free);
   const opened = await withApi(() => ({ versions: [{ version: 1, sizes: { train: 8, val: 2, test: 2 } }] }), async () => { free.click(); await tick(); });
-  assert.deepEqual(opened.map((a) => a[1]), ['/api/projects/5/datasets'], 'the button opens the choice of version and part (#1762)');
+  assert.deepEqual(opened.map((a) => a[1]), ['/api/projects/5/datasets', '/api/projects/5/tasks?remote_state=false&jobs=false'], 'the button opens the choice of a part of a version or a task (#1762, #4204)');
   const dlg = document.querySelector('[data-testid="md-eval-dialog"]');
   const started = await withApi(() => ({ status: 'queued', active: 1 }), async () => { dlg.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true })); await tick(); });
   assert.deepEqual(started[0], ['POST', '/api/projects/5/models/1/evaluation', { device: 'auto', version: 1, part: 'test' }]);

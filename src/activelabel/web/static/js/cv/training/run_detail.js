@@ -195,7 +195,7 @@ function repeatControl(d, r) {
 
 /**
  * Opens the evaluation dialog of Models with the model the run became (#4105): its test part, another version or
- * another part of it.
+ * another part of it, or a task (#4204).
  * @param {any} d The state of the run detail.
  * @param {any} r The run.
  * @param {HTMLElement} trigger The button (it gets the focus back).

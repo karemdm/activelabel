@@ -1,9 +1,12 @@
+import dataclasses
+
 import pytest
 
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import write_json
 from activelabel.curation.evaluation import parts
 from activelabel.datasets.store import DatasetNotFound, DatasetStore
+from activelabel.workspace.tasks_store import ImageTask
 
 
 def _version(project_dir, number, train, val, test, folds=None):
@@ -58,3 +61,15 @@ def test_another_version_that_does_not_exist_is_not_found(datasets):
     datasets.delete(2)
     with pytest.raises(DatasetNotFound):
         parts.part_ids(datasets, {"dataset": 1}, 2, "test", None)
+
+
+def test_4204_a_task_is_evaluated_without_the_images_the_model_learned_from(datasets):
+    task = ImageTask(id=3, name="Field", created="", job_size=None, images=["a", "x", "c", "y"])
+    assert parts.task_ids(datasets, {"dataset": 1}, task) == (["x", "y"], 2)
+    assert parts.task_ids(datasets, {}, task) == (["a", "x", "c", "y"], 0)  # public model
+    empty = dataclasses.replace(task, images=[])
+    assert parts.task_ids(datasets, {"dataset": 1}, empty) == ([], 0)
+    learned = dataclasses.replace(task, images=["a", "b"])
+    with pytest.raises(CodedError) as caught:
+        parts.task_ids(datasets, {"dataset": 1}, learned)
+    assert (caught.value.code, caught.value.params) == ("evaluation_task_all_learned", {"task": "Field"})

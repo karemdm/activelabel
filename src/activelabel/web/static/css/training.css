@@ -343,6 +343,16 @@ table.dt tbody tr.is-open td:first-child { box-shadow: inset 3px 0 0 var(--accen
 /* "View as a table" under a chart (#4103, as the CL's .chart-table): the numbers by epoch, in a frame that scrolls */
 .tr-chart-table-toggle { margin-top: var(--space-2); }
 .tr-table-wrap.tr-chart-table { margin-top: var(--space-2); max-block-size: 18rem; overflow-y: auto; }
+.tr-chart-table .tr-table { width: 100%; }
+.tr-chart-table .tr-table th, .tr-chart-table .tr-table td { padding: 0.25rem 0.4rem; }   /* compact columns (#4204) */
+.tr-chart-table thead th { white-space: normal; overflow-wrap: anywhere; vertical-align: bottom; }   /* a long series name ("Learning rate") wraps instead of widening the table */
+/* the side panel of a run is narrower than the page (#4204): its charts go by its width, two across (an odd last one on its row), one under 420 px, so their tables fit without sideways scrolling */
+.tr-detail { container: tr-detail / inline-size; }
+@container tr-detail (max-width: 640px) {
+  .tr-detail .tr-charts, .tr-detail .tr-charts:has(> :nth-child(3)):not(:has(> :nth-child(4))) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tr-detail .tr-charts > :last-child:nth-child(odd), .tr-detail .tr-charts:has(> :nth-child(3)):not(:has(> :nth-child(4))) > :last-child { grid-column: 1 / -1; }
+}
+@container tr-detail (max-width: 420px) { .tr-detail .tr-charts, .tr-detail .tr-charts:has(> :nth-child(3)):not(:has(> :nth-child(4))) { grid-template-columns: minmax(0, 1fr); } }
 .tr-curve-table summary { cursor: pointer; }
 .tr-curve-table summary:focus-visible { outline: 3px solid var(--border-focus); outline-offset: 2px; }
 /* regression run (#713): predicted x actual chart (dots over the dotted line of a perfect prediction) and the epoch points above the scale */
@@ -382,7 +392,7 @@ circle.tr-dot { fill: var(--accent); fill-opacity: 0.55; stroke: var(--bg-surfac
 .tr-stat .tr-stat-ci { white-space: nowrap; }
 /* a metric with its 95 % interval and n (#4102); under the floor "Not enough data (n 8)" first, the value in grey */
 .ci-range, .ci-n, .ci-grey { color: var(--text-secondary); font-weight: 400; }
-.tr-stat .ci-range, .tr-stat .ci-n { font-size: var(--text-xs); white-space: nowrap; }
+.tr-stat .ci-range, .tr-stat .ci-n { display: inline-block; margin-left: 0.3em; font-size: var(--text-xs); white-space: nowrap; }   /* each goes whole to the next line of a narrow card instead of running over the next card (#4204); the margin is the space the block drops */
 .ci-short { color: var(--warning-text); font-weight: 600; }
 .ci-reading.is-short .ci-grey { font-size: var(--text-xs); }
 tr.is-short > th:first-child, tr.is-short > td:first-child { box-shadow: inset 3px 0 0 var(--warning-text); }
@@ -494,9 +504,10 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 .md-eval-few .icon { color: var(--warning-text); flex: none; margin-top: 0.15rem; }
 .md-eval-actions { margin-top: var(--space-1); }
 .md-eval-thumb { display: block; width: 48px; height: 48px; object-fit: cover; border-radius: var(--radius-sm); }
-.md-eval-parts, .md-eval-tta { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; padding: 0; border: 0; min-width: 0; }
-:is(.md-eval-parts, .md-eval-tta) legend { padding: 0; margin-bottom: var(--space-1); font-weight: 600; }
+.md-eval-parts, .md-eval-tta, .md-eval-where { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; padding: 0; border: 0; min-width: 0; }
+:is(.md-eval-parts, .md-eval-tta, .md-eval-where) legend { padding: 0; margin-bottom: var(--space-1); font-weight: 600; }
 .md-eval-tta { margin-top: var(--space-3); }   /* a group of its own, apart from the parts (#2360) */
+.md-eval-where { margin-bottom: var(--space-3); }   /* a part of a version or a task (#4204), above what is chosen */
 .md-note { display: flex; align-items: center; gap: 0.35rem; margin: var(--space-1) 0 var(--space-2); min-width: 0; }
 .md-note > span { overflow-wrap: anywhere; }
 .md-export { display: inline-flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }

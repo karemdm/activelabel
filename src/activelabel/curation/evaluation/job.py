@@ -53,10 +53,13 @@ from activelabel.training.runs.config import RunConfig
 from activelabel.training.runs.runner import TrainingRunner
 from activelabel.training.workers.scores import DETECTION_KINDS, EVAL_SCORE_THRESH
 from activelabel.workspace.projects import Project
+from activelabel.workspace.tasks_store import TaskStore
 
 LOG = logging.getLogger(__name__)
 KIND = "evaluation"
 STATE_FILE = "evaluations.json"
+#: The ``part`` of an evaluation made on the images of a task instead of a part of a version (#4204).
+TASK_PART = "task"
 WORKER = "evaluate"  # name of the worker process (what canceling kills; the label check has its own)
 #: Lowest confidence of a prediction kept for a model with one answer per image: low, so the metrics see the
 #: doubtful predictions too. A detector keeps every one (``EVAL_SCORE_THRESH``, as in its training).
@@ -299,6 +302,47 @@ def evaluable(project_dir: Path, task: Task, ids: list[str]) -> list[dict[str, s
     return items
 
 
+def task_target(project_dir: Path, card: dict[str, Any], task_id: int) -> tuple[str, list[str], int]:
+    """The images of a task to evaluate a model on, without the ones it learned from (#4204).
+
+    Args:
+        project_dir: Folder of the project.
+        card: The card of the saved model.
+        task_id: The task.
+
+    Returns:
+        ``(name of the task, image ids, images left out because the model learned from them)``.
+
+    Raises:
+        TaskNotFound: unknown task.
+        CodedError: ``evaluation_version_deleted``, ``evaluation_task_all_learned``
+            (:func:`activelabel.curation.evaluation.parts.task_ids`).
+    """
+    task = TaskStore(project_dir).get(task_id)
+    ids, left_out = parts.task_ids(DatasetStore(project_dir), card, task)
+    return task.name, ids, left_out
+
+
+def _no_images(task_name: str | None, version: int | None, part: str) -> ConflictError:
+    """The refusal of an evaluation with no image a person labeled or reviewed.
+
+    Args:
+        task_name: The task evaluated on, or None for a part of a version.
+        version: The version.
+        part: The part.
+
+    Returns:
+        ``no_images_in_task`` or ``no_images_in_part``.
+    """
+    if task_name is not None:
+        return ConflictError(
+            "no_images_in_task", "No image of this task has labels a person gave or reviewed.", task=task_name
+        )
+    return ConflictError(
+        "no_images_in_part", "No image of this part has labels a person reviewed.", version=version, part=part
+    )
+
+
 def start(
     runner: TrainingRunner,
     project: Project,
@@ -309,8 +353,12 @@ def start(
     part: str | None = None,
     fold: int | None = None,
     tta: bool = False,
+    task: int | None = None,
 ) -> dict[str, Any]:
     """Queue the evaluation of a model (one at a time in a project).
+
+    On a task (#4204) it is evaluated on the images of the task that a person labeled or reviewed, the same
+    way as on a part of a version, without the images it learned from.
 
     Args:
         runner: The training runner (its queue holds the heavy jobs of every project).
@@ -322,13 +370,17 @@ def start(
         part: ``train``, ``val`` or ``test`` (default: ``test`` when it has images, else ``val``).
         fold: The fold of a K-fold version (default 0 for ``val``).
         tta: Predict with test-time augmentation (the image and its mirror image, merged).
+        task: A task to evaluate on instead of a part of a version (then ``version``, ``part`` and
+            ``fold`` are not given).
 
     Returns:
         The model's entry in ``evaluations.json``, queued.
 
     Raises:
         CodedError: ``evaluation_task_unsupported``, ``evaluation_running``,
-            ``no_dataset_version``, ``no_images_in_part``, a part or fold that does not fit the version.
+            ``no_dataset_version``, ``no_images_in_part``, ``no_images_in_task``, a part or fold that does not
+            fit the version, ``evaluation_task_all_learned``.
+        TaskNotFound: unknown task.
         DatasetNotFound: the version does not exist.
         ModelNotFound: unknown model.
         RunnerError: a model that cannot predict on this project (see ``TrainingRunner.predictor``).
@@ -337,17 +389,18 @@ def start(
     card = ModelStore(project_dir).get(model)
     predictor = runner.predictor(project.id, model)  # refused now rather than in the queue
     evaluation_fiftyone.refuse(project.task, predictor.kind == "semantic")
-    version, part, fold, ids, left_out = target(project_dir, card, version, part, fold)
+    name = None
+    if task is not None:
+        name, ids, left_out = task_target(project_dir, card, task)
+        version, part, fold = None, TASK_PART, None
+    else:
+        version, part, fold, ids, left_out = target(project_dir, card, version, part, fold)
     images = len(evaluable(project_dir, project.task, ids))
     if not images:
-        raise ConflictError(
-            "no_images_in_part",
-            "No image of this part has labels a person reviewed.",
-            version=version,
-            part=part,
-        )
+        raise _no_images(name, version, part)
     remove_tree(resume.parts_dir(project_dir, model))  # a new evaluation predicts every image again
-    return _queue(runner, project, project_dir, model, device, version, part, fold, tta, images, left_out)
+    where = {"version": version, "part": part, "fold": fold, "task": task, "task_name": name}
+    return _queue(runner, project, project_dir, model, device, where, tta, images, left_out)
 
 
 def _queue(
@@ -356,9 +409,7 @@ def _queue(
     project_dir: Path,
     model: int,
     device: str,
-    version: int,
-    part: str,
-    fold: int | None,
+    where: dict[str, Any],
     tta: bool,
     images: int,
     left_out: int,
@@ -371,9 +422,8 @@ def _queue(
         project_dir: Folder of the project.
         model: Number of the saved model.
         device: Where the model runs: the job's lane.
-        version: The dataset version to evaluate on.
-        part: ``train``, ``val`` or ``test``.
-        fold: The fold of a K-fold version, or None.
+        where: ``{version, part, fold, task, task_name}``: the part of a version, or the task (#4204; ``part``
+            is :data:`TASK_PART`, ``version`` and ``fold`` None), to evaluate on.
         tta: Predict with test-time augmentation.
         images: How many images can be evaluated.
         left_out: Images left out because the model learned from them.
@@ -402,9 +452,7 @@ def _queue(
             runner,
             enqueue,
             device=device,
-            version=version,
-            part=part,
-            fold=fold,
+            **where,
             tta=tta,
             images=images,
             left_out=left_out,
@@ -447,14 +495,20 @@ def resume_evaluation(
             "evaluation_not_resumable", "Only a canceled or interrupted evaluation can be continued."
         )
     card = ModelStore(project_dir).get(model)
-    version, part, fold, ids, left_out = target(
-        project_dir, card, int(entry["version"]), str(entry["part"]), entry.get("fold")
-    )
+    name, task = None, entry.get("task")
+    if task is not None:
+        name, ids, left_out = task_target(project_dir, card, int(task))
+        version, part, fold = None, TASK_PART, None
+    else:
+        version, part, fold, ids, left_out = target(
+            project_dir, card, int(entry["version"]), str(entry["part"]), entry.get("fold")
+        )
     images = len(evaluable(project_dir, project.task, ids))
     if not images:
-        raise ConflictError("no_images_in_part", "No image of this part has labels a person reviewed.")
+        raise _no_images(name, version, part)
     device, tta = str(entry.get("device") or "auto"), bool(entry.get("tta"))
-    return _queue(runner, project, project_dir, model, device, version, part, fold, tta, images, left_out)
+    where = {"version": version, "part": part, "fold": fold, "task": task, "task_name": name}
+    return _queue(runner, project, project_dir, model, device, where, tta, images, left_out)
 
 
 def state_of(runner: TrainingRunner, project_dir: Path, model: int) -> dict[str, Any]:
@@ -477,9 +531,10 @@ def state_of(runner: TrainingRunner, project_dir: Path, model: int) -> dict[str,
     if entry.get("status") == QUEUED and entry.get("job"):
         entry = {**entry, "queue_position": runner.scheduler.position(str(entry["job"]))}
     result = entry.get("result")
-    if isinstance(result, dict) and isinstance(result.get("version"), int):
-        gone = not DatasetStore(project_dir).exists(result["version"])
-        shown = {**result, "version_deleted": gone}
+    if isinstance(result, dict):
+        shown = dict(result)
+        if isinstance(result.get("version"), int):  # a task has none (#4204)
+            shown["version_deleted"] = not DatasetStore(project_dir).exists(result["version"])
         if "worst_notes" in result:
             # a classification keeps a note for every wrong image (#4107): the list needs only the worst ones
             worst = set(result.get("worst") or [])
@@ -540,17 +595,20 @@ def summary(result: dict[str, Any]) -> dict[str, Any]:
 
     Returns:
         ``{version, part, images, metric, value}``: where it was measured and the main metric of its kind
-        (``value`` is None when the result has no number for it).
+        (``value`` is None when the result has no number for it), with ``task_name`` on a task (#4204).
     """
     metric = HEADLINE_METRIC.get(str(result.get("kind")), "")
     value = (result.get("metrics") or {}).get(metric)
-    return {
+    shown = {
         "version": result.get("version"),
         "part": result.get("part"),
         "images": result.get("images"),
         "metric": metric,
         "value": value if isinstance(value, (int, float)) else None,
     }
+    if result.get("task_name"):
+        shown["task_name"] = result["task_name"]
+    return shown
 
 
 def run(
@@ -578,11 +636,16 @@ def run(
     events: resume.Events | None = None
     try:
         predictor = runner.predictor(project.id, model)
-        version, part, fold = int(entry["version"]), str(entry["part"]), entry.get("fold")
-        ids, left_out = parts.part_ids(DatasetStore(project_dir), predictor.card, version, part, fold)
+        version, part, fold, task_name = entry.get("version"), str(entry["part"]), entry.get("fold"), None
+        if entry.get("task") is not None:  # #4204
+            task_name, ids, left_out = task_target(project_dir, predictor.card, int(entry["task"]))
+        else:
+            ids, left_out = parts.part_ids(
+                DatasetStore(project_dir), predictor.card, int(str(version)), part, fold
+            )
         items = evaluable(project_dir, project.task, ids)
         if not items:
-            raise ConflictError("no_images_in_part", "No image of this part has labels a person reviewed.")
+            raise _no_images(task_name, version, part)
         tta = bool(entry.get("tta"))
         given = {"tta": True} if tta else None  # an entry saved before #325 has none: no augmentation
         # a model trained on tiles (#331) is evaluated on tiles of the same size, like it pre-annotates
@@ -644,6 +707,8 @@ def run(
             version=version,
             part=part,
             fold=fold,
+            task=entry.get("task"),
+            task_name=task_name,
             tta=tta,
             confidence=float(options["confidence"]),
             tiles=int(options.get("tile_size") or 0),

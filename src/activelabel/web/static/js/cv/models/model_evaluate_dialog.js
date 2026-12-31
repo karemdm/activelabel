@@ -2,7 +2,8 @@
 /* The dialog the "Evaluate" button of a model opens (#1762): which data version and which part of it (with the
  * number of images of each) the model is evaluated on, and test-time augmentation (#325), explained. A fold model
  * on its own K-fold version is offered only its fold's validation part, a model trained on every fold only the
- * test part, as the server allows. */
+ * test part, as the server allows. "A task" (#4204) evaluates instead on the images of a task a person labeled or
+ * reviewed. */
 import { partName } from '../common/names.js';
 import { api } from '../../shell/api.js';
 import { openModal, dialogCancelButton } from '../../shell/dialogs.js';
@@ -19,6 +20,11 @@ import { toastError } from '../../shell/toast.js';
  * @property {HTMLSelectElement} version The choice of version.
  * @property {HTMLElement} parts The choices of part.
  * @property {HTMLElement} note What the chosen version means for this model.
+ * @property {any[]} tasks The tasks with images a person annotated (#4204).
+ * @property {HTMLElement} where The choice between a version and a task.
+ * @property {HTMLElement} versionBox Holds the choice of version, its note and its parts.
+ * @property {HTMLElement} taskBox Holds the choice of task and what it means.
+ * @property {HTMLSelectElement} task The choice of task.
  * @property {HTMLInputElement} tta The test-time augmentation choice.
  * @property {HTMLButtonElement} go The button that starts.
  */
@@ -99,6 +105,56 @@ export function startBody(version, choice, tta) {
 }
 
 /**
+ * The body of the start on a task (#4204): the device, the task and test-time augmentation.
+ * @param {number} task The id of the task.
+ * @param {boolean} tta Whether to use test-time augmentation.
+ * @returns {object} The body of POST .../evaluation.
+ */
+export function taskBody(task, tta) {
+  return { device: 'auto', task, ...(tta ? { tta: true } : {}) };
+}
+
+/**
+ * Whether the dialog evaluates on a task rather than on a part of a version.
+ * @param {EvaluateDialog} dx The dialog.
+ * @returns {boolean} True for a task.
+ */
+function onTask(dx) {
+  const chosen = /** @type {HTMLInputElement|null} */ (dx.where.querySelector('input:checked'));
+  return !!chosen && chosen.value === 'task';
+}
+
+/**
+ * Shows the choice of version or of task, as chosen, and turns the start on when there is something to evaluate.
+ * @param {EvaluateDialog} dx The dialog.
+ * @param {boolean} imported Whether the model came from another project.
+ */
+function drawWhere(dx, imported) {
+  const task = onTask(dx);
+  dx.versionBox.hidden = task;
+  dx.taskBox.hidden = !task;
+  if (task) dx.go.disabled = !dx.tasks.length || legacy(dx.model);   // the images it saw are not known: none can be left out
+  else drawParts(dx, imported);
+}
+
+/**
+ * The choice between a part of a version and a task (#4204), and the choice of task.
+ * @param {EvaluateDialog} dx The dialog.
+ * @param {boolean} first Whether the task is chosen first (the project has no version).
+ * @returns {HTMLElement} The task's box (the choice of the place is `dx.where`).
+ */
+function taskChoice(dx, first) {
+  const radio = (value, label, checked) => el('label', { class: 'ds-check' }, el('input', { type: 'radio', name: 'md-eval-where', value, checked, 'data-act': `eval-on-${value}` }), label);
+  dx.where = el('fieldset', { class: 'md-eval-where' }, el('legend', null, t('md.eval_on')),
+    radio('version', t('md.eval_on_version'), !first), radio('task', t('md.eval_on_task'), first));
+  return el('div', { class: 'md-eval-task', hidden: !first },
+    dx.tasks.length
+      ? el('div', { class: 'field' }, el('label', { for: 'md-eval-task' }, t('md.eval_task')), dx.task)
+      : el('p', { class: 'muted' }, t('md.eval_no_task')),
+    el('p', { class: 'hint' }, t('md.eval_task_help')));
+}
+
+/**
  * Draws the parts of the chosen version, the first one chosen.
  * @param {EvaluateDialog} dx The dialog.
  * @param {boolean} imported Whether the model came from another project.
@@ -131,14 +187,17 @@ function drawParts(dx, imported) {
  */
 export async function openEvaluate({ projectId, model, imported, trigger, onStart }) {
   let versions;
+  let tasks;
   try {
-    versions = (await api('GET', `/projects/${projectId}/datasets`)).versions || [];
+    [versions, tasks] = await Promise.all([api('GET', `/projects/${projectId}/datasets`).then((d) => d.versions || []),
+      api('GET', `/projects/${projectId}/tasks?remote_state=false&jobs=false`).then((d) => (d.tasks || []).filter((x) => x.annotated > 0))]);
   } catch (err) { toastError(err); return null; }
   if (model.dataset_kept) versions = [{ ...model.dataset_kept, deleted: true }, ...versions]; // its own, deleted (#1827)
   const first = defaultVersion(versions, model);
   /** @type {EvaluateDialog} */
   const dx = {
-    model, versions,
+    model, versions, tasks, where: null, versionBox: null, taskBox: null,
+    task: /** @type {HTMLSelectElement} */ (el('select', { id: 'md-eval-task' }, ...tasks.map((x) => el('option', { value: String(x.id) }, tn('md.eval_task_images', x.annotated, { task: x.name }))))),
     version: /** @type {HTMLSelectElement} */ (el('select', { id: 'md-eval-version' }, ...versions.map((v) => el('option', { value: String(v.version), selected: v.version === first },
       versionLabel(v, model, imported))))),
     parts: el('fieldset', { class: 'md-eval-parts' }),
@@ -146,21 +205,31 @@ export async function openEvaluate({ projectId, model, imported, trigger, onStar
     tta: /** @type {HTMLInputElement} */ (el('input', { type: 'checkbox', id: 'md-eval-tta', 'data-act': 'eval-tta' })),
     go: /** @type {HTMLButtonElement} */ (el('button', { type: 'submit', class: 'btn primary', 'data-act': 'eval-go' }, t('md.eval_start'))),
   };
+  dx.taskBox = taskChoice(dx, !versions.length && tasks.length > 0);
+  dx.versionBox = el('div', { class: 'md-eval-version', hidden: dx.taskBox.hidden === false },
+    versions.length
+      ? el('div', { class: 'field' }, el('label', { for: 'md-eval-version' }, t('md.eval_version')), dx.version)
+      : el('p', { class: 'muted' }, t('error.no_dataset_version')),
+    dx.note, dx.parts);
   const dlg = el('dialog', { class: 'dialog', 'aria-labelledby': 'md-eval-t', 'data-testid': 'md-eval-dialog' },
     el('form', { class: 'dialog-body form', method: 'dialog' },
       el('h2', { id: 'md-eval-t' }, t('md.eval_dialog_title', { n: model.number })),
       el('p', { class: 'muted' }, t('md.eval_help')),
-      versions.length
-        ? el('div', { class: 'field' }, el('label', { for: 'md-eval-version' }, t('md.eval_version')), dx.version)
-        : el('p', { class: 'muted' }, t('error.no_dataset_version')),
-      dx.note, dx.parts,
-      /* an option of how to predict, not a part: its own group (#2360); without a version there is nothing to choose */
-      el('fieldset', { class: 'md-eval-tta', hidden: !versions.length }, el('legend', null, t('md.eval_tta_title')),
+      dx.where, dx.versionBox, dx.taskBox,
+      /* an option of how to predict, not a part: its own group (#2360); with nothing to evaluate on there is nothing to choose */
+      el('fieldset', { class: 'md-eval-tta', hidden: !versions.length && !tasks.length }, el('legend', null, t('md.eval_tta_title')),
         el('label', { class: 'ds-check', for: 'md-eval-tta' }, dx.tta, t('md.eval_tta')), el('p', { class: 'hint' }, t('md.eval_tta_help'))),
       el('div', { class: 'form-actions' }, dialogCancelButton(), dx.go)));
   dx.version.addEventListener('change', () => drawParts(dx, imported));
+  dx.where.addEventListener('change', () => drawWhere(dx, imported));
   dlg.querySelector('form').addEventListener('submit', (e) => {
     e.preventDefault();
+    if (onTask(dx)) {
+      if (!dx.tasks.length) return;
+      dlg.close();
+      onStart(taskBody(Number(dx.task.value), dx.tta.checked));
+      return;
+    }
     const chosen = /** @type {HTMLInputElement|null} */ (dx.parts.querySelector('input:checked'));
     if (!chosen) return;
     dlg.close();
@@ -170,6 +239,7 @@ export async function openEvaluate({ projectId, model, imported, trigger, onStar
   document.body.appendChild(dlg);
   drawParts(dx, imported);
   if (!versions.length || legacy(model)) dx.go.disabled = true;
+  if (!dx.taskBox.hidden) drawWhere(dx, imported);
   openModal(dlg);
   /* the keyboard starts on the part chosen: the arrows change it, Enter starts */
   const chosen = /** @type {HTMLElement|null} */ (dx.parts.querySelector('input:checked'));

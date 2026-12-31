@@ -213,3 +213,15 @@ def test_a_stopped_evaluation_can_go_on_and_one_cut_by_a_restart_is_queued_again
     assert wait_for(finished(test_client))["status"] == "done"
     evaluation_api.restore_evaluation(state, {"project_id": 1, "params": {"model": 1}})  # done: only logged
     evaluation_api.restore_evaluation(state, {"project_id": 9, "params": {"model": 1}})
+
+
+def test_4204_a_model_is_evaluated_on_a_task_alone(client):
+    test_client, _ = client
+    assert code(test_client.post(URL, json={"task": 1, "part": "test"}), 400) == "evaluation_task_and_part"
+    assert code(test_client.post(URL, json={"task": 1, "version": 1}), 400) == "evaluation_task_and_part"
+    assert code(test_client.post(URL, json={"task": 9}), 404) == "task_not_found"
+    queued = test_client.post(URL, json={"task": 1}).json()
+    assert (queued["part"], queued["task"], queued["version"], queued["images"]) == ("task", 1, None, 2)
+    done = wait_for(finished(test_client))
+    assert done["status"] == "done" and done["result"]["task_name"] == queued["task_name"]
+    assert "version_deleted" not in done["result"] and "leak_alerts" not in done["result"]
