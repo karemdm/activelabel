@@ -27,6 +27,7 @@ from activelabel.core.storage import now
 from activelabel.core.textcheck import message_of
 from activelabel.jobs.history import JobHistory
 from activelabel.jobs.scheduler import LIGHT, Limits, Scheduler
+from activelabel.jobs.time_limit import TimeLimitReached
 from activelabel.jobs.tool_job import JobRunning
 
 LOG = logging.getLogger(__name__)
@@ -37,6 +38,9 @@ BUSY_MESSAGE = "An activity of this project is still running: wait for it or can
 
 #: The ``fiftyone_error`` of a result FiftyOne's database did not take (see :func:`publish_error`).
 FIFTYONE_UNAVAILABLE = "fiftyone_unavailable"
+
+#: The clock of the time limit of the jobs (#4057); a test moves it forward.
+clock: Callable[[], float] = time.monotonic
 
 #: Cancel flag of the job that runs in the current thread (None outside a job).
 _CURRENT_CANCEL: ContextVar[threading.Event | None] = ContextVar("activelabel_job_cancel", default=None)
@@ -205,15 +209,18 @@ class Job:
 class Progress:
     """Handle a job function uses to report progress and to notice cancellation."""
 
-    def __init__(self, job: Job, cancel: threading.Event) -> None:
+    def __init__(self, job: Job, cancel: threading.Event, limit: int = 0) -> None:
         """Bind the handle to one job.
 
         Args:
             job: the job whose numbers and message are updated.
             cancel: set by whoever cancels the job; ``check`` raises when it is set.
+            limit: the minutes the job may run from now, 0 for no limit (#4057).
         """
         self._job = job
         self._cancel = cancel
+        self._limit = limit
+        self._deadline = clock() + limit * 60 if limit > 0 else None
 
     def update(self, done: int | None = None, total: int | None = None, message: str | None = None) -> None:
         """Report progress (any argument may be left out). Also checks for cancellation.
@@ -273,13 +280,16 @@ class Progress:
         self.update(done=start + round((end - start) * fraction), message=message)
 
     def check(self) -> None:
-        """Stop here if the job was canceled.
+        """Stop here if the job was canceled or ran past its time limit.
 
         Raises:
             Cancelled: when cancellation was requested.
+            TimeLimitReached: when the job runs longer than the limit of the settings (it ends failed).
         """
         if self._cancel.is_set():
             raise Cancelled
+        if self._deadline is not None and clock() > self._deadline:
+            raise TimeLimitReached(self._limit)
 
 
 JobFunction = Callable[[Progress], dict[str, Any] | None]
@@ -448,11 +458,28 @@ class JobManager:
             function: the work of the job.
         """
         try:
-            self._execute(job, cancel, function)
+            self._execute(job, cancel, function, self._limit_of(job))
         finally:
             if not self._stopped_by_closing(job):
                 self._record(job)
             self.scheduler.finished(job)
+
+    def _limit_of(self, job: Job) -> int:
+        """The minutes a job may run: the limit of the settings, none on the light lane (#4057).
+
+        Args:
+            job: the job that starts.
+
+        Returns:
+            The minutes, 0 for no limit.
+        """
+        if job.device == LIGHT:
+            return 0
+        try:
+            return max(0, int(self.scheduler.time_limit()))
+        except Exception:  # noqa: BLE001 - a setting that cannot be read never stops a job
+            LOG.warning("The time limit of the jobs could not be read", exc_info=True)
+            return 0
 
     def _stopped_by_closing(self, job: Job) -> bool:
         """Whether the app stopped a job by closing, with the job kept in ``queue.json`` (#3829).
@@ -479,13 +506,14 @@ class JobManager:
             self.history.record(job)
 
     @staticmethod
-    def _execute(job: Job, cancel: threading.Event, function: JobFunction) -> None:
+    def _execute(job: Job, cancel: threading.Event, function: JobFunction, limit: int = 0) -> None:
         """Run the work of a job and record how it ended.
 
         Args:
             job: the job to update.
             cancel: set when the job is canceled.
             function: the work of the job.
+            limit: the minutes it may run, 0 for no limit (past it, it ends failed: ``job_time_limit``).
         """
         if cancel.is_set():
             job.started, job.finished = "", now()  # the queue stamped the start; it never ran
@@ -494,7 +522,7 @@ class JobManager:
         job.status, job.started = RUNNING, job.started or now()  # the queue stamped it when it let the job go
         token = _CURRENT_CANCEL.set(cancel)
         try:
-            job.result = function(Progress(job, cancel)) or {}
+            job.result = function(Progress(job, cancel, limit)) or {}
             job.finished = now()
             job.status = DONE  # last: a reader that sees DONE finds the result and the end time
         except Cancelled:

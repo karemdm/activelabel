@@ -9,6 +9,7 @@ from raisers import Raises
 
 from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
 from activelabel.core.textcheck import message_of
+from activelabel.jobs import jobs as jobs_module
 from activelabel.jobs.history import JobHistory
 from activelabel.jobs.jobs import (
     BUSY,
@@ -567,3 +568,38 @@ def test_is_internal_hides_the_jobs_the_app_starts_by_itself_but_never_a_failure
     kind: str, status: str, hidden: bool
 ) -> None:
     assert is_internal({"kind": kind, "status": status}) is hidden
+
+
+def _past_the_limit(clock, progress):
+    """Work that lets two hours pass on the job clock, then checks."""
+    clock[0] += 7200
+    progress.check()
+    return {"late": True}
+
+
+def test_a_device_job_past_the_time_limit_ends_failed_with_the_reason(monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(jobs_module, "clock", lambda: clock[0])
+    jobs = JobManager()
+    jobs.scheduler.time_limit = lambda: 60
+    job = wait(jobs.submit(1, "train", partial(_past_the_limit, clock), device=CPU))
+    assert (job.status, job.error_code, job.error_params) == (FAILED, "job_time_limit", {"minutes": 60})
+
+
+def test_a_light_job_and_a_job_with_no_limit_are_never_stopped_by_the_clock(monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(jobs_module, "clock", lambda: clock[0])
+    limited = JobManager()
+    limited.scheduler.time_limit = lambda: 60
+    light = wait(limited.submit(1, "import", partial(_past_the_limit, clock)))
+    free = JobManager()
+    heavy = wait(free.submit(1, "train", partial(_past_the_limit, clock), device=CPU))
+    assert (light.status, heavy.status) == (DONE, DONE)
+
+
+def test_a_limit_that_cannot_be_read_never_stops_a_job(monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(jobs_module, "clock", lambda: clock[0])
+    jobs = JobManager()
+    jobs.scheduler.time_limit = Raises(OSError("locked"))
+    assert wait(jobs.submit(1, "train", partial(_past_the_limit, clock), device=CPU)).status == DONE

@@ -25,6 +25,7 @@ from typing import Any, Protocol
 
 from activelabel.core.constants import QUEUED, RUNNING
 from activelabel.core.storage import DamagedFile, now, read_json, write_json
+from activelabel.jobs.time_limit import no_limit
 
 LOG = logging.getLogger(__name__)
 
@@ -168,6 +169,8 @@ class Scheduler:
         self._finish_listeners: list[Callable[[Queued], None]] = []
         self._ended: dict[int, int] = {}  # jobs ended since the start, per project
         self._saved: list[dict[str, Any]] | None = None
+        #: The minutes a job of a device lane may run (0: no limit), read when it starts (#4057).
+        self.time_limit: Callable[[], int] = no_limit
 
     # -- queue ------------------------------------------------------------
 

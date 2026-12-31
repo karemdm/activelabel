@@ -21,6 +21,7 @@ import { SHOWN_EVENT, settingsSections } from './settings_sections.js';
 import { drawTrash, trashSection } from './settings_trash.js';
 import { autoResumeCard } from './auto_resume.js';
 import { storageSection } from './app_storage.js';
+import { developersCard, jobLimitCard } from './app_general.js';
 
 /** The languages of the interface, each named in itself. */
 const LANGUAGES = [['pt', 'Português'], ['en', 'English']];
@@ -55,7 +56,8 @@ export function pressChoice(group, kind, value) {
 }
 
 /**
- * The General section: the Appearance card, with the theme and the language as buttons (#4056).
+ * The General section: the Appearance card, with the theme and the language as buttons (#4056), the time limit of the
+ * processes and the address of the API for developers (#4057).
  * @returns {HTMLElement} The section.
  */
 function generalSection() {
@@ -67,7 +69,7 @@ function generalSection() {
     el('p', { class: 'settings-label', id: 'set-lang-label' }, t('settings.language')),
     choiceButtons('set-lang-label', 'lang', LANGUAGES.map(([code, name]) => [code, name, { lang: code }]), lang, (code) => { switchLanguage(code); }));
   const section = el('section', { class: 'settings-section', id: 'general', 'aria-label': t('settings.nav_general') },
-    el('div', { class: 'feature-cards' }, card));
+    el('div', { class: 'feature-cards' }, card, jobLimitCard(), developersCard()));
   /* the header button changes the theme and the language too: the buttons follow them while the page is open */
   const follow = () => {
     if (!section.isConnected) { document.removeEventListener(THEME_EVENT, follow); return; }
