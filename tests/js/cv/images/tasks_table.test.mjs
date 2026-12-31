@@ -301,3 +301,12 @@ test('#3273: the progress says how many images wait for review, and a project sa
   assert.equal(row.querySelector('[data-col="progress"] .task-progress-text').textContent, `${en['tasks.progress'].replace('{done}', '1').replace('{total}', '12')} · ${en['tasks.progress_waiting'].replace('{n}', '10')}`);
   assert.notEqual(row.querySelector('[data-col="edited"]').textContent.trim(), '—');
 });
+
+test('#4160: in both Tasks tables the bar spans the progress column and the numbers sit under it, also on a phone', () => {
+  const css = readFileSync(new URL('../../../../src/activelabel/web/static/css/tasks.css', import.meta.url), 'utf8');
+  assert.ok(css.includes('.tasks-table .task-progress { display: block; min-width: 9rem; white-space: normal; }'));
+  assert.ok(css.includes('.tasks-table .task-progress .progress { display: block; width: 100%; }'));
+  assert.ok(css.includes('.tasks-table .task-progress .task-progress-text { display: block; min-width: 0;'));
+  const phone = css.slice(css.indexOf('@media (max-width: 767px)'));
+  assert.doesNotMatch(phone.slice(0, phone.indexOf('\n}')), /\.task-progress-text \{ display: none/);
+});
