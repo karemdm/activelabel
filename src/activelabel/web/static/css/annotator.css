@@ -103,6 +103,24 @@ body:has(.annot[data-full]) .app { padding-left: 0; }
 .annot-order-help { left: 0; right: auto; gap: var(--space-2); padding: var(--space-3); font-size: var(--text-sm); color: var(--text-primary); }
 .annot-order-help p { margin: 0; }
 .annot-order-info.is-marked { color: var(--warning-text); }   /* the order chosen is not ready: its explanation says when */
+/* Check labels (#4077, as Continuous Learning css/flags.css): the button after the chips, pressed while the walk is on,
+   and its bar under the chips, above the work area */
+.annot-chip-extra { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.annot-check-open[aria-pressed="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.annot-check { flex: 1 0 100%; order: 11; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-1); padding: var(--space-1) var(--space-3); border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text-primary); }
+.annot-check[hidden], .annot-check-count[hidden], .annot-check-hint[hidden] { display: none; }
+.annot-check-title { flex: none; margin: 0; font-size: var(--text-md); font-weight: var(--weight-semibold); }
+.annot-check-pick { display: flex; flex: 0 1 auto; align-items: center; gap: var(--space-2); min-width: 0; }
+.annot-check-which-label { flex: none; margin: 0; color: var(--text-secondary); font-size: var(--text-sm); }
+.annot-check .annot-check-which { width: auto; min-width: 0; max-width: 16rem; }
+.annot-check-count { display: flex; flex: 1 1 8rem; align-items: center; gap: var(--space-2); min-width: 0; }
+.annot-check-progress { flex: none; margin: 0; font-size: var(--text-sm); font-weight: var(--weight-medium); }
+.annot-check-bar { flex: 1; max-width: 12rem; height: 6px; overflow: hidden; border-radius: 3px; background: var(--bg-sunken); }
+.annot-check-fill { display: block; height: 100%; background: var(--accent); transition: width 0.2s ease; }
+.annot-check-actions { display: flex; flex: none; align-items: center; gap: var(--space-2); margin-left: auto; }
+.annot-check-actions .btn { white-space: nowrap; }
+.annot-check-more { position: relative; display: inline-flex; }
+.annot-check-hint { left: auto; right: 0; width: max-content; max-width: min(28rem, 92vw); margin: 0; padding: var(--space-2) var(--space-3); font-size: var(--text-sm); color: var(--text-primary); }
 .annot-tile-reason { position: absolute; top: 2px; right: 2px; display: grid; place-items: center; width: 1.25rem; height: 1.25rem; border-radius: var(--radius-xs); background: color-mix(in srgb, var(--bg-surface) 90%, transparent); color: var(--text-secondary); }   /* why the image is useful, in words in its title */
 .annot-tile-reason.is-unsure { color: var(--warning-text); }
 .annot-frame { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--text-secondary); border-radius: var(--radius-xs); }

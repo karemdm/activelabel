@@ -15,6 +15,7 @@ from activelabel.images.manifest import Manifest
 from activelabel.labels.attributes import as_text, effective_values
 from activelabel.labels.derived import derived
 from activelabel.labels.in_progress import in_progress_ids
+from activelabel.labels.marks import not_checked
 from activelabel.labels.model import AnnotationSet, load_annotations_readonly
 from activelabel.labels.tasks import Task
 from activelabel.preannotate.run import image_state
@@ -255,11 +256,30 @@ def annotations_summary(project_id: int, state: AppState = STATE) -> dict[str, A
         ``{attribute: {value: labels}}`` over the reviewed labels of the classes each attribute is for, a
         label without a value counted under the default (#702; empty when the project has no attributes).
         Made again only when the labels, the images or the project changed (#2142): shared, not to be
-        changed.
+        changed. ``images_not_checked`` is read each time (the checks of Check labels, #4077): the labeled
+        images whose labels nobody checked yet.
     """
     project = state.project(project_id)
     project_dir = state.store.dir(project_id)
-    return derived(project_dir, "annotations_summary", partial(_summary, project, project_dir))
+    summary = derived(project_dir, "annotations_summary", partial(_summary, project, project_dir))
+    return {**summary, "images_not_checked": _not_checked(project_dir)} if summary.get("loaded") else summary
+
+
+def _not_checked(project_dir: Path) -> int:
+    """How many labeled images wait for a check (the images in progress are not labeled yet).
+
+    Args:
+        project_dir: Folder of the project.
+
+    Returns:
+        The count; 0 without labels.
+    """
+    annotations = load_annotations_readonly(project_dir)
+    if annotations is None:
+        return 0
+    active = Manifest(project_dir).active_ids()
+    drawing = in_progress_ids(project_dir, annotations.images, set(active))
+    return not_checked(project_dir, annotations.images, (i for i in active if i not in drawing))
 
 
 def _summary(project: Project, project_dir: Path, ground_truth: AnnotationSet | None) -> dict[str, Any]:

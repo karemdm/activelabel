@@ -5,8 +5,8 @@
 import { isPrediction } from '../common/labels.js';
 
 /** The queue filters: every image, not annotated, annotated, annotated with no objects, annotated with objects (complete,
- *  #4076), and with a problem found by the curation checks. */
-export const FILTERS = ['all', 'todo', 'done', 'empty', 'complete', 'issues'];
+ *  #4076), with a problem found by the curation checks, and annotated with labels nobody checked yet (#4077). */
+export const FILTERS = ['all', 'todo', 'done', 'empty', 'complete', 'issues', 'check'];
 /** The project types the annotator labels: a class per image, boxes, polygons, or poses. */
 export const ANNOTATOR_TYPES = ['classification', 'detection', 'segmentation', 'keypoints'];
 /** The images asked per call of the image list (its largest page). */
@@ -167,8 +167,15 @@ export const isCompleteDone = (item) => isLabelled(item) && Boolean(item.classes
  */
 export const hasIssues = (item) => Boolean(item.issues && item.issues.length);
 
+/**
+ * Whether an image waits for Check labels (#4077): annotated and its labels not checked since they last changed.
+ * @param {QueueItem & {checked_at?: string|null}} item The image.
+ * @returns {boolean} True when the walk of Check labels keeps it.
+ */
+export const waitsCheck = (item) => isLabelled(item) && !item.checked_at;
+
 /** What each filter keeps. @type {Record<string, (item: QueueItem) => boolean>} */
-const KEEP = { todo: isUnannotated, done: isLabelled, empty: isEmptyDone, complete: isCompleteDone, issues: hasIssues };
+const KEEP = { todo: isUnannotated, done: isLabelled, empty: isEmptyDone, complete: isCompleteDone, issues: hasIssues, check: waitsCheck };
 
 /**
  * How many images of the queue each filter keeps, for the counts of the status chips.

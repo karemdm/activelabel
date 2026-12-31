@@ -10,7 +10,7 @@ import { latestStamp, viaText } from './annotator_history.js';
 /**
  * What the Info tab knows about the image on screen.
  * @typedef {{
- *   item: {name: string, width?: number, height?: number, issues?: string[]}|null,
+ *   item: {name: string, width?: number, height?: number, issues?: string[], checked_at?: string|null}|null,
  *   place?: {at: number, total: number, list: string}|null,
  *   now?: {state: string, suggestions: number, shapes: number, cls?: string|null, source?: string|null}|null,
  *   task: string, tags?: string[],
@@ -73,6 +73,7 @@ export function infoRows(facts) {
     facts.tags?.length ? [t('annotator.info_tags'), facts.tags.join(', ')] : null,
     item.issues?.length ? [t('annotator.info_issues'), tn('annotator.info_issues_count', item.issues.length)] : null,
     facts.told?.checked_at ? [t('annotator.info_checked'), fmtDateTime(facts.told.checked_at)] : null,
+    item.checked_at ? [t('annotator.info_labels_checked'), fmtDateTime(item.checked_at)] : null,   // Check labels (#4077)
   ];
   return /** @type {Array<[string, string]>} */ (rows.filter((row) => row !== null));
 }
