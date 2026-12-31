@@ -36,6 +36,11 @@
 .task-progress { display: flex; align-items: center; gap: var(--space-2); min-width: 9rem; }
 .task-progress .progress { flex: 1 1 4rem; }
 .task-progress .task-progress-text { flex: 0 0 auto; min-width: 9em; text-align: start; white-space: nowrap; }   /* one width for the text, so every bar of the column has the same length (#2636); beside the bar, as in the Continuous Learning, not pushed to the far end of the cell (#3454) */
+/* the Tasks tables (Annotate › Summary and Images › Tasks), as in the Continuous Learning: the bar spans its column and
+   the numbers sit under it, so both tables say the progress the same way and the text wraps instead of widening the table */
+.tasks-table .task-progress { display: block; min-width: 9rem; white-space: normal; }
+.tasks-table .task-progress .progress { display: block; width: 100%; }
+.tasks-table .task-progress .task-progress-text { display: block; min-width: 0; margin: var(--space-1) 0 0; white-space: normal; }
 .tasks-table td.dt-menu .menu-wrap { vertical-align: middle; }
 .tasks-table td { overflow: hidden; text-overflow: ellipsis; }
 .tasks-table td.dt-menu { overflow: visible; }   /* the menu of a row opens over the table (#1634) */
@@ -59,9 +64,9 @@
 /* a phone: name, images, a short bar and the menu fit without scrolling sideways */
 @media (max-width: 767px) {
   .tasks-table th, .tasks-table td { padding: 0 8px; }
-  .tasks-table th:nth-child(3), .tasks-table td:nth-child(3), .task-progress-text { display: none; }
+  .tasks-table th:nth-child(3), .tasks-table td:nth-child(3) { display: none; }   /* the numbers stay: under the bar they take no width */
   .tasks-table td:first-child { max-width: 9rem; }
-  .task-progress { min-width: 4rem; }
+  .tasks-table .task-progress { min-width: 4rem; }
 }
 .task-progress-text { font-family: var(--font-sans); font-size: var(--text-sm); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .progress.thin { height: 6px; border: 0; background: var(--border-default); }   /* the track shows in both themes: on the dark page the sunken colour hid it and a full bar read as a short one (#3454) */
