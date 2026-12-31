@@ -24,11 +24,11 @@ export function relativeTime(iso, now = Date.now()) {
 }
 
 /**
- * The name of what happened: the name of its job (the verb of the button that started it), else of its type.
- * @param {{type: string, kind?: string}} event An event of GET /api/activity/history.
+ * The name of what happened: the name of its job in the form of its state, else of its type.
+ * @param {{type: string, kind?: string, status?: string}} event An event of GET /api/activity/history.
  * @returns {string} The name.
  */
-export const eventName = (event) => jobName(event.kind || '', event.type);
+export const eventName = (event) => jobName(event.kind || '', event.type, event.status);
 
 /**
  * The outcome of an event in one line: the failure in the language of the interface (its code translated, #3523), otherwise up to two numbers of the
@@ -117,15 +117,30 @@ const KIND_TABS = {
   sync_plan: 'annotations', sync_apply: 'annotations', annotate_send: 'annotations', annotate_pull: 'annotations',
 };
 
+/** The form of the name by the state of the job, as in the Continuous Learning (#4035): it is going on, or it is done. */
+const NAME_FORMS = /** @type {Record<string, string>} */ ({ queued: '.running', running: '.running', done: '.ended' });
+
 /**
- * The name of a job or event in the language of the interface, never its internal kind.
+ * The suffix of the key of a job name in the form of a state (#4035).
+ * @param {string} [status] The state of the job.
+ * @returns {string} `.running` while it waits or runs, `.ended` once done, '' (the plain noun) otherwise.
+ */
+export const jobNameForm = (status = '') => NAME_FORMS[status] || '';
+
+/**
+ * The name of a job or event in the language of the interface, never its internal kind, in the form of its state
+ * (#4035): "Exporting the project" while it waits or runs, "Project exported" once done, and the plain noun
+ * ("Project export") once it failed, was canceled or when no state is given, so it claims neither that it is going
+ * on nor that it happened.
  * @param {string} kind The kind of the job (`training`, `analyze`, `version`, ...).
  * @param {string} [type] The type of the event (`other` when unknown); names a kind that has no text of its own.
+ * @param {string} [status] The state of the job (`queued`, `running`, `done`, `failed`, `cancelled`...).
  * @returns {string} The name.
  */
-export function jobName(kind, type = 'other') {
+export function jobName(kind, type = 'other', status = '') {
   const key = kind === 'sync_plan' ? 'job.kind.sync_plan_generic' : `job.kind.${kind}`;
-  return tr(key, t(`activity.type_${type}`));
+  const noun = tr(key, t(`activity.type_${type}`));
+  return tr(`${key}${jobNameForm(status)}`, noun);
 }
 
 /** The names of the formats a model is exported in, for the name of its export job (#2364). */
@@ -140,13 +155,13 @@ const NUMBERED = new Set(['training', 'preannotate']);
  * trainings are then a hundred different lines (#1958).
  * @param {string} kind The kind of the job.
  * @param {string} type The type of the event (`other` when unknown).
- * @param {{number?: number|null, version?: number|null, params?: any}} [which] Its number and data version, when known (a split
- *   version job is named by its own version).
+ * @param {{number?: number|null, version?: number|null, params?: any, status?: string}} [which] Its number and data version, when
+ *   known (a split version job is named by its own version), and its state, for the form of the name (#4035).
  *   An export also gives its `params`, to name its format.
  * @returns {string} The name; without a number, the plain name.
  */
-export function jobLabel(kind, type, { number = null, version = null, params = null } = {}) {
-  const name = jobName(kind, type);
+export function jobLabel(kind, type, { number = null, version = null, params = null, status = '' } = {}) {
+  const name = jobName(kind, type, status);
   const format = kind === 'export' && params ? EXPORT_FORMATS[params.format] : null;
   if (format) return `${name} · ${format}`;   // which file the export makes, as the model's menu names it (#2364)
   if (kind === 'version') return version == null ? name : `${name} v${version}`;   // a split version is named by its version, as a training by its number (#2110)

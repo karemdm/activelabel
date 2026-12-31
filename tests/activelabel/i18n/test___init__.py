@@ -146,6 +146,55 @@ def test_every_job_kind_the_server_starts_is_named():
         assert missing == [], lang
 
 
+def test_every_job_kind_has_its_three_forms_in_both_languages():
+    """#4035: a job is named going on (``.running``), done (``.ended``) and as a noun (the key itself).
+
+    As in the Continuous Learning: every kind has the three, in both languages, and the two states differ.
+    """
+    for lang in ("en", "pt"):
+        messages = load(lang)
+        kinds = {k.removeprefix("job.kind.") for k in messages if re.fullmatch(r"job\.kind\.\w+", k)}
+        assert len(kinds) > 25, lang
+        missing = [
+            f"{k}.{form}"
+            for k in sorted(kinds)
+            for form in ("running", "ended")
+            if f"job.kind.{k}.{form}" not in messages
+        ]
+        assert missing == [], lang
+        same = [
+            k for k in sorted(kinds) if messages[f"job.kind.{k}.running"] == messages[f"job.kind.{k}.ended"]
+        ]
+        assert same == [], lang
+    pt = load("pt")
+    assert pt["job.kind.project_export.running"] == "Exportando o projeto"
+    assert pt["job.kind.project_export.ended"] == "Projeto exportado"
+    assert pt["job.kind.project_export"] == "Exportação do projeto"
+
+
+def test_each_item_of_the_activity_is_a_process():
+    """#4035: "Atividade" names only the panel and the page; each job is a "processo", as in the CL."""
+    pt = load("pt")
+    named = sorted(k for k, text in pt.items() if re.search(r"\batividades?\b", text, re.IGNORECASE))
+    titles = {
+        "activity.title",
+        "jobs.title",
+        "queue.title",
+        "nav.activity",
+        "ovc.activity",
+        "delete.busy_open",
+    }
+    pages = {"projects.export_activity", "sync.running_leave", "keymap.cmd_activity", "search.kw_activity"}
+    pages |= {
+        "delete.busy_text",
+        "delete.busy_task_text",
+        "queue.see_all",
+    }  # "cancele em Atividade", its link
+    bars = {"cur.fo_starting", "video.poll_lost"}  # the panel: "barra de atividade"
+    assert set(named) <= titles | pages | bars, set(named) - titles - pages - bars
+    assert pt["jobs.clear"] == pt["activity.clear"] == "Limpar processos finalizados"
+
+
 def test_progress_messages_are_translated():
     """Fixed progress messages the server writes are looked up as ``jobmsg.<text>``; the ones that carry a
     tool name are matched by shape in the JavaScript (``jobmsg.reading``, ``jobmsg.writing``...)."""

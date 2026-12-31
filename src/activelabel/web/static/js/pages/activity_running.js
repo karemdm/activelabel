@@ -72,7 +72,7 @@ export function showDetails(item) {
     const result = finished ? lineResult(item) : '';
     if (result) fields.push([t('activity.col_result'), result]);   // a training or a version has none: its name already says it
     if (item.status === 'running') fields.push([t('activity.col_progress'), progressText(item)]);
-    const title = jobLabel(item.kind, item.type || 'other', { number: item.number ?? (item.result || {}).number ?? null, version: item.version ?? (item.kind === 'version' ? (item.result || {}).version : null) ?? null, params: item.params });
+    const title = jobLabel(item.kind, item.type || 'other', { number: item.number ?? (item.result || {}).number ?? null, version: item.version ?? (item.kind === 'version' ? (item.result || {}).version : null) ?? null, params: item.params, status: item.status });
     return { title, fields };
   };
   openDetails({ ...describe(), jobId: /^(run|version)-/.test(item.id) ? '' : item.id, describe });

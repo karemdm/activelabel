@@ -30,7 +30,7 @@ export const fromQueue = (row) => ({
  * @param {{id: string, kind: string, type: string, status: string, when: string, project_id: number, project_name: string, project_deleted: boolean, error?: string, result?: object, params?: object}} event An event of GET /api/activity/history.
  * @returns {object} The line.
  */
-export const fromEvent = (event) => ({ ...event, name: jobLabel(event.kind, event.type, { number: (event.result || {}).number, version: event.kind === 'version' ? (event.result || {}).version : null, params: event.params }), position: null, done: 0, total: 0 });
+export const fromEvent = (event) => ({ ...event, name: jobLabel(event.kind, event.type, { number: (event.result || {}).number, version: event.kind === 'version' ? (event.result || {}).version : null, params: event.params, status: event.status }), position: null, done: 0, total: 0 });
 
 /**
  * A moment to the second, in the date style of the other tables ("Dec 24, 2026, 3:04:05 PM"), so two jobs of one kind started in the same minute differ.
