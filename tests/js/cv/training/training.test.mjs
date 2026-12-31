@@ -206,8 +206,9 @@ test('a value out of range keeps Start off and says which setting to fix (#635)'
   panel.node.remove();
 });
 
-test('the settings sit in a closed section whose line lists only what is not the default, and a wrong value opens it', async () => {
-  setMessages({ 'tr.params_default': 'default values', 'tr.params_changed': 'changed', 'tr.params_invalid_one': '{n} to fix', 'tr.params_invalid_other': '{n} to fix', 'tr.p.epochs': 'Epochs' }, 'en');
+test('#4100: the basic settings are in view, the rest under More options; a changed value says its default and Restore defaults puts it back', async () => {
+  setMessages({ 'tr.params_default': 'default values', 'tr.params_changed': 'changed', 'tr.params_invalid_one': '{n} to fix', 'tr.params_invalid_other': '{n} to fix', 'tr.p.epochs': 'Epochs',
+    'tr.param_default': 'Default: {v}', 'tr.restore_defaults': 'Restore defaults', 'tr.defaults_restored': 'Defaults restored.' }, 'en');
   const panel = trainingPanel({ ctx, projectId: 5, renderStepper: () => {} });
   document.body.appendChild(panel.node);
   await withApi(async () => {
@@ -217,17 +218,29 @@ test('the settings sit in a closed section whose line lists only what is not the
   const box = document.querySelector('.tr-new-view details.tr-adv');
   const line = box.querySelector('.tr-adv-line');
   const epochs = document.getElementById('tr-p-epochs');
+  const note = document.getElementById('tr-p-epochs-default');
+  const restore = box.querySelector('.tr-restore');
   const type = (value) => { epochs.value = value; epochs.dispatchEvent(new window.Event('input')); };
-  assert.equal(box.open, false, 'closed: the defaults are enough to start');
+  assert.equal(box.open, true, 'the basic settings are in view');
+  assert.ok(box.querySelector('.tr-params').contains(epochs));
   assert.equal(line.textContent, 'default values');
+  assert.ok(note.hidden && restore.hidden, 'all defaults: no note and no Restore defaults');
   type('3');
   assert.match(line.textContent, /Epochs.*3/);
-  assert.equal(box.open, false);
+  assert.equal(note.hidden, false);
+  assert.equal(note.textContent, 'Default: 10');
+  assert.equal(restore.hidden, false);
   type('10');
   assert.equal(line.textContent, 'default values', 'back to the default: nothing listed');
+  assert.ok(note.hidden && restore.hidden);
   type('0');
-  assert.equal(box.open, true, 'the field with the problem comes into view');
   assert.match(line.textContent, /to fix/);
+  restore.click();
+  const field = document.getElementById('tr-p-epochs');
+  assert.equal(field.value, '10');
+  assert.equal(document.activeElement, document.querySelector('.tr-adv .tr-params').querySelector('input, select'), 'the focus goes to the first field');
+  assert.ok(box.querySelector('.tr-restore').hidden);
+  assert.equal(line.textContent, 'default values');
   await closeNew();
   panel.node.remove();
 });

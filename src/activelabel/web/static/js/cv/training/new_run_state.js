@@ -79,6 +79,7 @@ import { toast, toastError } from '../../shell/toast.js';
  * @property {Record<string, any[]>} reads The values read of each setting.
  * @property {Record<string, string>} ranges `linear` or `log` for each setting read as a range of a random search.
  * @property {Record<string, HTMLElement>} errEls The message node of each setting.
+ * @property {Record<string, HTMLElement>} defaultEls The "Default: X" line of each setting (#4100).
  * @property {Record<number, object|null>} sizes The image and object sizes of each version, for the size suggestions.
  * @property {boolean} planBlocked Whether the server's plan refused the selection.
  * @property {ReturnType<typeof setTimeout>|null} planTimer The timer of the next plan request.
@@ -148,7 +149,8 @@ import { toast, toastError } from '../../shell/toast.js';
  * @property {HTMLElement} [paramsBox] Holds the settings.
  * @property {HTMLElement} [advLine] What differs from the defaults.
  * @property {HTMLDetailsElement} [advBox] The settings, closed by default.
- * @property {HTMLDetailsElement} [moreBox] The settings that are rarely changed.
+ * @property {HTMLDetailsElement} [moreBox] The settings that are rarely changed ("More options").
+ * @property {HTMLButtonElement} [restoreBtn] "Restore defaults", shown when a setting differs from its default.
  * @property {HTMLElement} [moreInner] Holds the rarely changed settings.
  * @property {HTMLElement} [augBox] The augmentation techniques.
  * @property {HTMLElement} [repeatNote] What changed since the repeated run.
@@ -192,7 +194,7 @@ export async function createState({ env, trigger, version, preset, asked = {}, o
   const state = {
     env, trigger, opener, version, preset, asked, onChange, cat, versions, augCat, licences, limits: { ...DEFAULT_LIMITS, ...(cat.grid || {}) },
     allModels: cat.models || [], kinds: [], kind: null, models: [], defaultArch: cat.default_arch || {}, recommendedIds: cat.recommended || [], st: null, shownModel: null,
-    touched: false, active: [], reads: {}, ranges: {}, errEls: {}, sizes: {}, planBlocked: false, planTimer: null, planSeq: 0,
+    touched: false, active: [], reads: {}, ranges: {}, errEls: {}, defaultEls: {}, sizes: {}, planBlocked: false, planTimer: null, planSeq: 0,
     presetAny: null, presetModel: null, first: null,
   };
   chooseCatalogModels(state);

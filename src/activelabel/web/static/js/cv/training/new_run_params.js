@@ -8,11 +8,15 @@ import { choiceName, paramName, plain } from './run_format.js';
 import { el, fill } from '../../shell/dom.js';
 import { LOCALE, decimalSign, listSeparator, parseNumber, splitNumbers, num, t, tr } from '../../shell/i18n.js';
 import { renumber } from '../../shell/retranslate.js';
+import { toast } from '../../shell/toast.js';
 
 /** @typedef {import('./new_run_state.js').NewRunState} NewRunState */
 
 /** The id of the line that says how a list of values is written. */
 const LIST_HELP_ID = 'tr-list-help';
+
+/** The settings that stay in view; the others are under "More options" (#4100), as the Continuous Learning panel keeps them. */
+const BASIC = ['epochs', 'batch_size', 'lr', 'image_size', 'augmentation'];
 
 /** A number as the single-value fields store it: plain, with a point, whatever the language. */
 const RAW_NUMBER = /^[+-]?\d+(\.\d+)?(e[+-]?\d+)?$/i;
@@ -186,6 +190,8 @@ function paramField(state, spec) {
   const id = `tr-p-${name}`;
   const err = el('p', { class: 'tr-err', id: `${id}-err` });
   state.errEls[name] = err;
+  const def = el('p', { class: 'hint tr-default', id: `${id}-default`, hidden: true });   // "Default: 8" once the value differs (#4100)
+  state.defaultEls[name] = def;
   const hint = spec.help ? el('p', { class: 'hint', id: `${id}-hint` }, helpText(state, spec)) : null;
   const listed = grid && (spec.kind === 'int' || spec.kind === 'float');   // the separator of the list is said once above the fields (#1110, #2521)
   const scale = listed && state.st.mode === 'random' ? scaleField(state, spec, id) : null;
@@ -195,7 +201,7 @@ function paramField(state, spec) {
     control = el('label', { for: id, class: 'ds-check tr-switch' },
       el('input', { type: 'checkbox', id, role: 'switch', checked: !!state.st.vals[name], 'aria-describedby': describedby, onchange: (e) => { state.st.vals[name] = e.target.checked; state.onChange(); } }),
       el('span', null, paramName(name)));
-    return el('div', { class: 'field tr-param' }, control, hint, err);
+    return el('div', { class: 'field tr-param' }, control, def, hint, err);
   }
   if (spec.kind === 'choice') {
     if (grid) {
@@ -203,12 +209,12 @@ function paramField(state, spec) {
         el('div', { class: 'tr-checks' }, ...spec.choices.map((c, i) => el('label', { class: 'ds-check', for: `${id}-${i}` },
           el('input', { type: 'checkbox', id: `${id}-${i}`, value: c, checked: state.st.sel[name].includes(c),
             onchange: (e) => { state.st.sel[name] = spec.choices.filter((x) => (x === c ? e.target.checked : state.st.sel[name].includes(x))); state.onChange(); } }),
-          el('span', null, choiceName(c))))), hint, err);
+          el('span', null, choiceName(c))))), def, hint, err);
       return control;
     }
     const select = el('select', { id, class: 'tr-select', 'aria-describedby': describedby, onchange: (e) => { state.st.sel[name] = [e.target.value]; state.onChange(); } },
       ...spec.choices.map((c) => el('option', { value: c, selected: state.st.sel[name][0] === c }, choiceName(c))));
-    return el('div', { class: 'field tr-param' }, el('label', { for: id }, paramName(name)), select, hint, err);
+    return el('div', { class: 'field tr-param' }, el('label', { for: id }, paramName(name)), select, def, hint, err);
   }
   /* a decimal is a text field: a number field writes its decimal sign by the language of the browser, not of the interface (#2160) */
   const typed = grid || spec.kind === 'float';
@@ -219,7 +225,7 @@ function paramField(state, spec) {
   });
   input.addEventListener('input', () => { state.st.vals[name] = input.value; state.onChange(); });
   const box = scale ? el('div', { class: 'tr-range' }, input, scale) : input;
-  return el('div', { class: 'field tr-param' }, el('label', { for: id }, paramName(name)), box, hint, err);
+  return el('div', { class: 'field tr-param' }, el('label', { for: id }, paramName(name)), box, def, hint, err);
 }
 
 /**
@@ -473,7 +479,7 @@ export function relocalize(state, from) {
 }
 
 /**
- * Draws the hyperparameter fields (the ones a model always has, and the rest under "more") and the line that says what differs from the defaults.
+ * Draws the hyperparameter fields: the basic ones in view, the rest (the model's own last) under "More options" (#4100).
  * @param {NewRunState} state The state of the dialog.
  * @returns {void}
  */
@@ -481,13 +487,61 @@ export function drawParams(state) {
   const m = state.modelNow();
   state.active = m.params.filter((p) => p.name !== 'start' && (p.name !== 'backbone_lr_factor' || state.st.start === 'finetune'));
   for (const k of Object.keys(state.errEls)) delete state.errEls[k];
-  const common = state.active.filter((p) => p.group !== 'model');
-  const own = state.active.filter((p) => p.group === 'model');
-  fill(state.paramsBox, listHint(state), ...common.flatMap((p) => (p.name === 'augmentation' ? [paramField(state, p), state.augBox] : [paramField(state, p)])));
-  fill(state.moreInner, ...own.map((spec) => paramField(state, spec)));
-  state.moreBox.hidden = !own.length;
+  for (const k of Object.keys(state.defaultEls)) delete state.defaultEls[k];
+  const basic = state.active.filter((p) => BASIC.includes(p.name));
+  const more = [...state.active.filter((p) => !BASIC.includes(p.name) && p.group !== 'model'), ...state.active.filter((p) => !BASIC.includes(p.name) && p.group === 'model')];
+  fill(state.paramsBox, listHint(state), ...basic.flatMap((p) => (p.name === 'augmentation' ? [paramField(state, p), state.augBox] : [paramField(state, p)])));
+  fill(state.moreInner, ...more.map((spec) => paramField(state, spec)));
+  state.moreBox.hidden = !more.length;
   syncAug(state);
   state.onChange();
+}
+
+/**
+ * Whether a setting differs from its default: another value, or one that cannot be read (restoring fixes it).
+ * @param {NewRunState} state The state of the dialog.
+ * @param {any} spec The setting.
+ * @returns {boolean} True when it differs.
+ */
+function differs(state, spec) {
+  const r = readParam(state, spec);
+  return !!r.error || r.list.join() !== String([spec.default]);
+}
+
+/**
+ * Says "Default: 8" under each setting that differs from its default, and shows "Restore defaults" only when one
+ * does (#4100); a setting under "More options" that differs keeps that section open.
+ * @param {NewRunState} state The state of the dialog.
+ * @returns {void}
+ */
+export function drawDefaults(state) {
+  let any = false;
+  let hidden = false;
+  for (const spec of state.active) {
+    const note = state.defaultEls[spec.name];
+    const off = differs(state, spec);
+    any = any || off;
+    if (!note) continue;
+    note.hidden = !off;
+    note.textContent = off ? t('tr.param_default', { v: valueText(spec, spec.default) }) : '';
+    hidden = hidden || (off && !BASIC.includes(spec.name));
+  }
+  if (state.restoreBtn) state.restoreBtn.hidden = !any;
+  if (hidden && state.moreBox) state.moreBox.open = true;
+}
+
+/**
+ * "Restore defaults" (#4100): every setting of the model shown takes its default again, the fields are drawn again,
+ * a toast says so and the focus goes to the first field (the button itself is hidden now).
+ * @param {NewRunState} state The state of the dialog.
+ * @returns {void}
+ */
+export function restoreDefaults(state) {
+  for (const spec of state.active) setDefault(state, spec);
+  drawParams(state);
+  toast(t('tr.defaults_restored'), 'success');
+  const first = /** @type {HTMLElement|null} */ (state.paramsBox.querySelector('input, select'));
+  if (first) first.focus();
 }
 
 /**
