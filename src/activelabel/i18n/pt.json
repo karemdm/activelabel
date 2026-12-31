@@ -4056,7 +4056,7 @@
   "sim.advanced": "Avançado",
   "sim.compute_start": "Calcular",
   "sim.model_facts": "{licence} · ~{size} MB",
-  "sim.menu": "Mais opções do mapa",
+  "sim.options": "Opções do mapa",
   "sim.about_model": "Modelo do mapa",
   "sim.not_computed": "Ainda não calculado.",
   "sim.recompute": "Recalcular",

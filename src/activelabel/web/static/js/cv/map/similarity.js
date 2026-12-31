@@ -840,7 +840,7 @@ function emptyPanel(block, status) {
     few ? el('p', { class: 'hint' }, t('sim.too_few', { min: num(block.reqs.min_images), n: num(block.reqs.images) })) : null);
 }
 /**
- * The bar of a finished map, with the model it was made with and the license of its weights in the menu.
+ * The bar of a finished map, with the model it was made with and the license of its weights in "Map options" (#3987).
  * @param {SimilarityBlock} block The block.
  * @returns {HTMLElement} The bar.
  */
@@ -853,6 +853,8 @@ function barOf(block) {
       mode: block.mode, modes: modesFor(projectOf(block), block.clusters), clusters: block.clusters, onMode: (mode) => colourBy(block, mode),
       onClusters: (on) => showClusters(block, on),
     })], busy: isActiveJob(block.state) || isActiveJob(block.cluster), few,
+    wait: t(isActiveJob(block.cluster) ? 'sim.busy_regroup' : 'sim.busy_map'),
+    fewReason: few ? t('sim.too_few', { min: num(block.reqs.min_images), n: num(block.reqs.images) }) : '',
     model: block.state.backbone ? modelLine(modelLabel(models, block.state.backbone), block.state.finished) : '',
     grouping: block.state.provisional ? '' : groupingLine(activeGrouping(block.state), infoOf(block).clusters.length),
     licence: made ? t('sim.model_licence', { licence: made.licence }) : '',
