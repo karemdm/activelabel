@@ -21,7 +21,7 @@ export const STEP_MODULES = {
 };
 
 /** What one step asks of another (each one waits for the module of the step it calls). */
-export const COMMANDS = ['showIds', 'showTask', 'showStatus', 'showDataset', 'showClasses', 'forgetDataset', 'showExcluded', 'showLeaks', 'showPicks', 'reveal', 'openFiles', 'preannotateWith', 'startWith'];
+export const COMMANDS = ['showIds', 'showSearch', 'showTask', 'showStatus', 'showDataset', 'showClasses', 'forgetDataset', 'showExcluded', 'showLeaks', 'showPicks', 'reveal', 'openFiles', 'preannotateWith', 'startWith'];
 
 /** The steps a step reads synchronously while it is built and shown: Annotations asks Curation, which holds the
  *  similarity map, whether the map is read, and hooks to its changes. It is built after it. */

@@ -18,6 +18,7 @@ import { clearOnEscape } from './clear_key.js';
 import { readParts, scopeLabel, selectSuggested, selectionLine } from '../explore/selection_line.js';
 import { selectToggle } from '../../shell/select_toggle.js';
 import { labelCheckBlock } from './label_check.js';
+import { curationSearch, searchSource } from './curation_search.js';
 import { drawGroups } from './curation_groups.js';
 import { leaksBlock } from './curation_leaks.js';
 import { analysisJob, analysisProgress, analyzed, excludedCount, flaggedCount } from './curation_summary.js';
@@ -84,6 +85,9 @@ const SETTLE_MS = 600;
  * @property {string[]|null} dupShown The images of the near duplicates the grid shows: a group or the copies of every
  *   group (#3982); null until one is chosen, while the grid waits.
  * @property {() => void} syncBrowse Shows or hides the grid for what the step shows now.
+ * @property {{ids: string[], query: string}|null} searchShown The best matches of the search at the top, the
+ *   selection the grid shows (#3984); null when the grid shows something else.
+ * @property {ReturnType<typeof curationSearch>} search The search by text at the top, beside the scope (#3984).
  * @property {{sig: string, form: HTMLFormElement|null}} limits The form of the limits of the check chosen (#4124) and
  *   what it was drawn from: it is drawn again only when that changes, so a moved slider is kept.
  * @property {number|null} suggestedCount How many images the analysis suggests excluding among those the grid shows.
@@ -138,6 +142,7 @@ export function curationPanel(page) {
     groupsBox: el('section', { class: 'cur-groups', 'aria-labelledby': 'h-cur-groups', hidden: true }),
     dupList: null,
     dupShown: null,
+    searchShown: null,
     groupsWatch: null,
     limits: { sig: '', form: null },
     suggestedCount: null,
@@ -159,6 +164,7 @@ export function curationPanel(page) {
   }));
   state.panel = { node: state.node, mounted: false };
   state.scope = scopeBar({ projectId: page.projectId, onChange: (task) => scopeTo(state, task) });
+  state.search = curationSearch({ projectId: page.projectId, task: () => state.task, jobStarted: page.jobStarted, onResults: (ids, query) => showSearch(state, ids, query) });
   buildParts(state);
   buildMap(state);
   buildPanel(state);
@@ -170,7 +176,7 @@ export function curationPanel(page) {
  * @param {CurationState} state The step.
  */
 function buildParts(state) {
-  state.selLine = selectionLine({ scope: () => (state.view === 'excluded' ? t('sel.excluded') : state.explore && state.explore.query() ? state.explore.sourceText() : scopeLabel(state.scope.name(), ALL, null)), shown: () => shownTile(state) }); // above the grid (#1293)
+  state.selLine = selectionLine({ scope: () => (state.view === 'excluded' ? t('sel.excluded') : searchOn(state) ? searchSource(state.searchShown.query) : state.explore && state.explore.query() ? state.explore.sourceText() : scopeLabel(state.scope.name(), ALL, null)), shown: () => shownTile(state) }); // above the grid (#1293)
   state.partsRead = { projectId: state.projectId, line: state.selLine, last: '' };   // what the selection holds (#3977)
   state.labelCheck = labelCheckBlock({
     projectId: state.projectId, onChange: () => load(state), classification: () => !state.ctx.project || can(state.ctx.project, 'single_class'),
@@ -239,7 +245,7 @@ function buildPanel(state) {
  * @param {CurationState} state The step.
  */
 function layout(state) {
-  fill(state.head, state.scope.node);
+  fill(state.head, state.scope.node, state.search.node);
   state.browse = el('div', { class: 'cur-browse' }, state.tabs, state.tagFilter.node, state.explore.filterLine, state.groupsBox, state.toolbar, state.grid.node);
   add(state.node,
     el('h2', { id: 'h-curation', class: 'sr-only' }, t('step.curation')),
@@ -302,7 +308,7 @@ function mount(state) {
   state.explore.setTask(state.task);
   reserve(state);
   state.explore.mounted = true;
-  return Promise.allSettled([load(state), state.leaks.load(), state.labelCheck.load(), loadMap(state), state.scope.load(), state.explore.mount()]);   // a skeleton shows meanwhile (#1103)
+  return Promise.allSettled([load(state), state.search.load(), state.leaks.load(), state.labelCheck.load(), loadMap(state), state.scope.load(), state.explore.mount()]);   // a skeleton shows meanwhile (#1103)
 }
 
 /**
@@ -341,6 +347,7 @@ function chipKey(state, e) {
 function gridQuery(state) {
   const fromMap = state.view === 'active' ? state.explore.query() : null;
   if (fromMap) return { ...fromMap, tags: state.tag ? [state.tag] : [], label: state.explore.sourceText() };
+  if (searchOn(state)) return { task: state.task, status: 'active', ids: state.searchShown.ids, tags: state.tag ? [state.tag] : [], label: searchSource(state.searchShown.query), emptyText: t('cur.no_match') };   // the best matches of the search (#3984)
   if (dupWaits(state) === false) return { task: state.task, status: 'active', ids: state.dupShown, tags: state.tag ? [state.tag] : [], label: filterName(state), emptyText: t('cur.no_match') };   // a group of near duplicates, or their copies (#3982)
   const issue = state.view !== 'active' || PANEL_TILES.includes(state.issue) ? '' : state.issue === ANY ? 'any' : state.issue;
   const uniq = state.lowOn && state.view === 'active' ? state.explore.uniqQuery() : { sort: '', uniqueBelow: null };
@@ -356,6 +363,7 @@ function gridQuery(state) {
 function takeSource(state) {
   if (!state.grid) return;   // the map part reports its first map while the step is built
   if (state.grid.selected.size) state.grid.setSelected([]);   // the ticks of the grid before belong to other images
+  leaveSearch(state);   // one selection: the map's replaces the search's (#3984)
   if (state.explore.query()) {
     if (!PANEL_TILES.includes(state.issue)) { state.issue = ''; state.lowOn = false; }
     state.firstLoad = false;
@@ -364,6 +372,44 @@ function takeSource(state) {
   if (state.panel.mounted) { drawChips(state); syncBrowse(state); drawToolbar(state); loadSuggested(state); }
   state.selLine.draw();
   state.grid.reload();
+}
+
+/**
+ * Whether the grid shows the best matches of the search at the top (#3984): only the Active images do.
+ * @param {CurationState} state The step.
+ * @returns {boolean} True while it does.
+ */
+function searchOn(state) {
+  return !!state.searchShown && state.view === 'active';
+}
+
+/**
+ * The search at the top found images (#3984): they become the selection, best first, as a cluster does; the check
+ * chosen lets go (a tile with its own panel stays open) and the map's source with it, so the grid shows one thing.
+ * @param {CurationState} state The step.
+ * @param {string[]} ids The best matches, best first.
+ * @param {string} query The text searched.
+ * @returns {Promise<void>}
+ */
+async function showSearch(state, ids, query) {
+  state.explore.clearSource();
+  if (!PANEL_TILES.includes(state.issue)) { state.issue = ''; state.lowOn = false; }
+  Object.assign(state, { searchShown: { ids, query }, dupShown: null, firstLoad: false });
+  if (state.view !== 'active') { state.view = 'active'; drawTabs(state); }
+  drawChips(state); drawGroups(state); drawToolbar(state); syncBrowse(state); syncAddress(state);
+  await state.grid.reload();
+  state.grid.setSelected(ids);
+  state.selLine.draw();
+  if (typeof state.toolbar.scrollIntoView === 'function') state.toolbar.scrollIntoView({ block: 'nearest' });
+}
+
+/**
+ * Another source took the selection: the search lets go of it, and its box is cleared (#3984).
+ * @param {CurationState} state The step.
+ */
+function leaveSearch(state) {
+  state.searchShown = null;
+  if (state.search) state.search.leave();
 }
 
 /**
@@ -384,7 +430,7 @@ function dupWaits(state) {
  * @param {CurationState} state The step.
  */
 function syncBrowse(state) {
-  const own = state.view === 'active' && PANEL_TILES.includes(state.issue) && !state.explore.query();
+  const own = state.view === 'active' && PANEL_TILES.includes(state.issue) && !state.explore.query() && !searchOn(state);
   const waits = !own && dupWaits(state) === true && !state.explore.query();   // the groups stay, the grid waits for one (#3982)
   state.browse.hidden = own;
   state.toolbar.hidden = waits;
@@ -503,7 +549,9 @@ async function load(state) {
   await loadSuggested(state, false);   // of the tile chosen now (#4115)
   draw(state);
   state.tagFilter.load();   // the tags and their counts of the task
-  state.grid.reload();
+  const shown = searchOn(state) ? state.searchShown : null;
+  const reading = state.grid.reload();
+  if (shown) reading.then(() => { if (state.searchShown === shown) state.grid.setSelected(shown.ids); });   // the search stays the selection when the step is read again (#3984)
 }
 /**
  * The check whose images "Select suggested" keeps (#4115): the suggestions stay inside the tile the grid shows.
@@ -716,6 +764,7 @@ function choose(state, key) {
   state.lowOn = key === LOW;
   state.issue = key === LOW ? '' : key;
   state.dupShown = null;   // the grid of the near duplicates waits for a group again (#3982)
+  leaveSearch(state);   // a check replaces the selection of the search (#3984)
   state.firstLoad = false;
   state.explore.clearSource();   // a check replaces the cluster, the search or the similar images in the grid (#3973)
   drawChips(state); drawGroups(state); drawToolbar(state); syncBrowse(state); state.selLine.draw(); syncAddress(state); state.grid.reload();
@@ -860,13 +909,13 @@ function drawToolbar(state) {
   readParts(state.partsRead, state.view === 'active' ? actionIds(state) : [], state.task);   // the line says what the selection holds (#3977)
 }
 /**
- * The tile the grid shows, for the selection line (#3977): "Blurry (4 images)"; none for every image, the Excluded tab
- * or what the map sends.
+ * The tile the grid shows, for the selection line (#3977): "Blurry (4 images)"; none for every image, the Excluded tab,
+ * what the map sends or the search (its line says it, #3984).
  * @param {CurationState} state The step.
  * @returns {{name: string, n: number}|null} Its name and images.
  */
 function shownTile(state) {
-  const name = state.explore && state.explore.query() ? '' : filterName(state);
+  const name = (state.explore && state.explore.query()) || searchOn(state) ? '' : filterName(state);
   return name ? { name, n: state.filterTotal } : null;
 }
 /**
@@ -875,7 +924,8 @@ function shownTile(state) {
  * @param {string[]} ids The images.
  */
 function openInImages(state, ids) {
-  state.ctx.panels.images.showIds(ids, null, t('sel.gallery_title'));
+  if (searchOn(state)) state.ctx.panels.images.showSearch(ids, state.searchShown.query);   // Images says it is a search: `?ids=&text=` (#3984)
+  else state.ctx.panels.images.showIds(ids, null, t('sel.gallery_title'));
   state.page.showTab('images', true);
 }
 /** @param {CurationState} state The step. */

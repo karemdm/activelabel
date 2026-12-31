@@ -6,7 +6,7 @@ import { jobCount, jobPicker, taskPicker, tasksById } from '../../shell/task_pic
 import { partName } from '../common/names.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { scrollToNode } from '../../shell/motion.js';
-import { t } from '../../shell/i18n.js';
+import { num, t, tn } from '../../shell/i18n.js';
 
 /** @typedef {import('./images.js').ImagesStep} ImagesStep */
 
@@ -20,8 +20,53 @@ export function filterToUrl(task, job) {
   for (const [key, value] of /** @type {[string, number|null][]} */ ([['task', task], ['job', task == null ? null : job]])) {
     if (value == null) params.delete(key); else params.set(key, String(value));
   }
+  params.delete('ids');   // a task replaces the list of images of a search or a link (#3984)
+  params.delete('text');
   const query = params.toString();
   window.history.replaceState(window.history.state, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`);
+}
+
+/** The most ids an address keeps (the server refuses more). */
+export const IDS_MAX = 500;
+
+/**
+ * Puts the images of a search by text in the address (`?ids=a,b&text=dog`, #3984), as in the Continuous Learning
+ * (components/ids-chip.js), so a reload or a link keeps the gallery on them, best first.
+ * @param {string[]} ids The images, best first.
+ * @param {string} text The text searched.
+ */
+export function searchToUrl(ids, text) {
+  const params = new URLSearchParams(window.location.search);
+  ['task', 'job'].forEach((key) => params.delete(key));
+  params.set('ids', ids.slice(0, IDS_MAX).join(','));
+  if (text) params.set('text', text); else params.delete('text');
+  window.history.replaceState(window.history.state, '', `${window.location.pathname}?${params.toString()}${window.location.hash}`);
+}
+
+/**
+ * The images the address asks the gallery to show (`?ids=a,b`), and the search by text that found them (`&text=`).
+ * @param {string} search The query of the address.
+ * @returns {{list: string[], text: string}|null} The ids without blanks or repeats, and the text ('' for a link);
+ *   null when the address names no image.
+ */
+export function searchFromUrl(search) {
+  const params = new URLSearchParams(search);
+  const list = [...new Set((params.get('ids') || '').split(',').map((id) => id.trim()).filter(Boolean))].slice(0, IDS_MAX);
+  return list.length ? { list, text: (params.get('text') || '').trim() } : null;
+}
+
+/**
+ * The text of the chip of a list of images: the worst images of a model, a list another step named, a search by
+ * text ("Search "dog": 20 images", #3984) or the images of a link.
+ * @param {{list: string[], model?: *, text?: string, search?: string}} ids The list.
+ * @returns {string} The text.
+ */
+export function idsChipText(ids) {
+  const n = ids.list.length;
+  if (ids.search) return tn('images.search_chip', n, { n: num(n), query: ids.search });
+  if (ids.text) return ids.text;
+  if (ids.model != null) return t('md.eval_worst_chip', { n: ids.model, count: n });
+  return tn('images.ids_chip', n, { n: num(n) });
 }
 
 /**
@@ -142,7 +187,7 @@ export function drawFilter(step) {
           'filter-dataset-clear', t('ds.filter_clear'), () => { setFilter(step, step.filter.task, step.filter.job, { taskItem: step.chosenTask, jobItem: step.chosenJob }); focusTasks(step); })
         : null,
       step.filter.ids
-        ? chip('filter-ids-chip', step.filter.ids.text || t('md.eval_worst_chip', { n: step.filter.ids.model, count: step.filter.ids.list.length }),
+        ? chip('filter-ids-chip', idsChipText(step.filter.ids),
           'filter-ids-clear', t('md.eval_worst_clear'), () => { setFilter(step, step.filter.task, step.filter.job, { dataset: step.filter.dataset, taskItem: step.chosenTask, jobItem: step.chosenJob }); focusTasks(step); })
         : null));
 }
