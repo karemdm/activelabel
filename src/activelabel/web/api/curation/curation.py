@@ -18,7 +18,7 @@ from activelabel.core.storage import PROJECT_FILE, cached_build
 from activelabel.curation import summary as curation_summary
 from activelabel.curation.checks import issues, quality
 from activelabel.curation.checks.distributions import distributions
-from activelabel.curation.checks.limit_counts import limit_counts
+from activelabel.curation.checks.limit_counts import limit_counts, pair_histograms
 from activelabel.curation.label_check import suspects
 from activelabel.curation.uniqueness import scores as uniqueness
 from activelabel.datasets.store import DatasetStore
@@ -554,11 +554,17 @@ def curation_limit_counts(
     blur_floor: float | None = None,
     blur_relative: float | None = None,
     blur_ceiling: float | None = None,
+    min_side: float | None = None,
+    max_aspect: float | None = None,
+    phash_distance: float | None = None,
     embedding_distance: float | None = None,
     task: int | None = None,
     state: AppState = STATE,
 ) -> dict[str, int]:
-    """How many images each quality limit finds, trying the given values (nothing is saved or flagged).
+    """How many images each limit finds, trying the given values (nothing is saved or flagged).
+
+    Each check of the step asks for its own limits (#4124): only the limits given are counted, and every
+    limit but the hash distance when none is given.
 
     Args:
         project_id: Id of the project.
@@ -568,12 +574,15 @@ def curation_limit_counts(
         blur_floor: Sharpness below this is blurry.
         blur_relative: Fraction of the typical sharpness below which an image can be blurry.
         blur_ceiling: Sharpness limit of the relative rule.
+        min_side: Images whose shortest side is below this are small.
+        max_aspect: Long side over short side above this is an odd shape.
+        phash_distance: Hashes this close are near duplicates.
         embedding_distance: Images this close on the similarity map are near duplicates.
         task: Count only the images of this task (#2422).
         state: The shared state of the application.
 
     Returns:
-        The number of active, measured images per limit.
+        The number of active, measured images per limit counted.
     """
     manifest = state.manifest(project_id)
     tried = {
@@ -583,6 +592,9 @@ def curation_limit_counts(
         "blur_floor": blur_floor,
         "blur_relative": blur_relative,
         "blur_ceiling": blur_ceiling,
+        "min_side": min_side,
+        "max_aspect": max_aspect,
+        "phash_distance": phash_distance,
         "embedding_distance": embedding_distance,
     }
     current = asdict(curation_record.load_thresholds(state.store.dir(project_id)))
@@ -592,7 +604,26 @@ def curation_limit_counts(
         )
     except (TypeError, ValueError) as exc:
         raise bad_request(exc) from exc
-    return limit_counts(manifest, thresholds, _scope(state, project_id, task))
+    given = [k for k, v in tried.items() if v is not None]
+    return limit_counts(manifest, thresholds, _scope(state, project_id, task), given or None)
+
+
+@router.get("/projects/{project_id}/curation/pair-histograms")
+def curation_pair_histograms(
+    project_id: int, task: int | None = None, state: AppState = STATE
+) -> dict[str, Any]:
+    """How many pairs of images lie at each distance, for the charts of the near duplicates (#4124).
+
+    Args:
+        project_id: Id of the project.
+        task: Only the pairs of the images of this task (#2422).
+        state: The shared state of the application.
+
+    Returns:
+        ``{"phash", "embedding"}``, each ``{"edges", "counts"}`` (see
+        :func:`~activelabel.curation.checks.limit_counts.pair_histograms`).
+    """
+    return pair_histograms(state.manifest(project_id), _scope(state, project_id, task))
 
 
 @router.get("/projects/{project_id}/curation/suggested")

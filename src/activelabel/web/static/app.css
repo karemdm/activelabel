@@ -42,21 +42,16 @@
 .thumb-name { direction: rtl; text-align: left; }
 .thumb-name::before, .thumb-name::after { content: "\200E"; }
 
-/* #340 (Curation): the histograms share the whole width (the legend spanning every grid column kept the
-   empty columns, so three histograms used a third of the row); the thresholds line up their fields at the
+/* #340 (Curation): a histogram never forces its row wider; the thresholds line up their fields at the
    bottom whatever the label length, and a count under one field keeps its own row. */
-.hists { display: flex; flex-wrap: wrap; }
 .hist { flex: 1 1 240px; min-width: 0; }
-.hist-legend { flex-basis: 100%; }
 .th-grid .field.inline { display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: 0; }   /* name, value and count share the rows of the grid (#2949) */
 .th-grid .field.inline > label { align-self: end; }
-/* #340: each histogram carries the limits of its metric (a dashed line marks them on the chart); one Apply button */
+/* #340, #4124: each histogram carries the limit of its slider (a dashed line marks it on the chart) */
 .hist svg line.hist-limit { stroke: var(--danger-text); stroke-width: 2; stroke-dasharray: 4 3; }
 .hist .field.inline { margin-top: var(--space-2); }
 .hist .field.inline label { font-size: var(--text-sm); }
 .hist .field.inline input { width: 100%; }
-.cur-limits-box .form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }
-.cur-limits-box .hists { margin-bottom: var(--space-2); }
 
 /* #342: the four project types in a 2 x 2 grid (they wrapped 3 + 1); on a phone a compact card, the icon
    beside the title; the main action of Annotations is the same size as the other buttons */

@@ -24,9 +24,8 @@
   .btn.small { min-height: 44px; }
   .toast .icon-btn { min-height: 0; }
   .cur-actions .btn { flex: 1 1 40%; padding-left: var(--space-2); padding-right: var(--space-2); }
-  .hists { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
   .hist { padding: 0.4rem; }
-  .hist figcaption .muted, .hist-legend { display: none; }
+  .hist figcaption .muted { display: none; }
   .hist-axis { font-size: var(--text-xs); }
   .hist-axis span:nth-child(2) { display: none; }
   /* what sits at the foot of the window stays above the bottom bar (#4068) */

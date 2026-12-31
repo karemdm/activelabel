@@ -82,7 +82,7 @@ test('the Curation step shows the distribution of the annotations, also before t
   }
 });
 
-test('#340, #1735, #2275: after the analysis a rare check with no image is left out, a core one is disabled, and Limits refuses a contradiction', async () => {
+test('#340, #1735, #2275: after the analysis a rare check with no image is left out, a core one is disabled, and Save limits refuses a contradiction', async () => {
   const ctx = { project: { id: 6, counts: { active: 4 } }, jobs: [], panels: {}, watchers: [] };
   const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false });
   document.body.appendChild(panel.node);
@@ -100,31 +100,34 @@ test('#340, #1735, #2275: after the analysis a rare check with no image is left 
     await wait();
     assert.match(panel.node.querySelector('[data-issue="grayscale"] .cur-tile-label').textContent, /^cur\.chip_info|\(info\)/, '#2159: an informative check says so on its chip');
     assert.doesNotMatch(panel.node.querySelector('[data-issue="blurry"] .cur-tile-label').textContent, /info/);
-    assert.equal(panel.node.querySelector('[data-issue="dark"]').getAttribute('aria-disabled'), 'true', '#2275: a core check with no image stays, disabled');
+    assert.equal(panel.node.querySelector('[data-issue="exact_duplicate"]').getAttribute('aria-disabled'), 'true', '#2275: a core check with no image stays, disabled');
+    assert.equal(panel.node.querySelector('[data-issue="dark"]').hasAttribute('aria-disabled'), false, '#4124: but one with limits opens its panel');
+    assert.ok(panel.node.querySelector('[data-issue="small"]') && panel.node.querySelector('[data-issue="odd_aspect"]'), '#4124: the checks with limits always show once analyzed');
     assert.equal(panel.node.querySelector('[data-issue="file_missing"]'), null, 'a rarer check with no image is left out');
     assert.equal(panel.node.querySelector('[data-issue="blurry"]').hasAttribute('aria-disabled'), false);
     assert.equal(panel.node.querySelector('[data-issue=""]').hasAttribute('aria-disabled'), false);
-    const limits = panel.node.querySelector('details#cur-limits');
-    assert.equal(limits.open, false);   // folded beside the problems (#865)
-    const form = limits.querySelector('.th-form');
-    form.querySelector('[name="dark"]').value = '200';
-    form.querySelector('[name="bright"]').value = '10';
+    assert.equal(panel.node.querySelector('#cur-limits'), null, '#4124: no Limits panel apart');
+    panel.node.querySelector('[data-issue="blurry"]').click();
+    await wait();
+    const form = panel.node.querySelector('.cur-check-panel .th-form');   // #4124: the limits sit in the panel of the check
+    form.querySelector('[name="blur_floor"]').value = '20';
+    form.querySelector('[name="blur_ceiling"]').value = '5';
     form.dispatchEvent(new window.Event('submit', { cancelable: true }));
     await wait();
     assert.deepEqual(sent, []);   // nothing is sent
     assert.equal(form.querySelector('[role="alert"]').hidden, false);
-    assert.equal(form.querySelector('[name="dark"]').getAttribute('aria-invalid'), 'true');
-    assert.equal(limits.open, true);   // the panel opens on the refused limit
+    assert.equal(form.querySelector('[name="blur_ceiling"]').getAttribute('aria-invalid'), 'true');
+    assert.equal(form.querySelector('details').open, true);   // Advanced opens on the refused limit
   } finally {
     globalThis.fetch = real;
     panel.node.remove();
   }
 });
 
-test('#340: limits sit under their histogram, the buttons say what they select, and before the analysis only Analyze is offered', async () => {
+test('#340, #4124: a limit sits under its histogram in the panel of its check, the buttons say what they select, and before the analysis only Analyze is offered', async () => {
   setMessages({
     'cur.select_all_n': 'Select all ({n})', 'cur.select_suggested_n': 'Select suggested ({n})', 'cur.select_suggested': 'Select suggested',
-    'cur.pull_fo': 'Pull', 'cur.open_fo': 'Open', 'cur.limits': 'Thresholds', 'threshold.dark': 'Dark', 'threshold.min_side': 'Small', 'cur.tile_not_run': 'Not run',
+    'cur.pull_fo': 'Pull', 'cur.open_fo': 'Open', 'threshold.dark': 'Dark', 'threshold.min_side': 'Small', 'cur.tile_not_run': 'Not run',
   }, 'en');
   const ctx = { project: { id: 6, counts: { active: 4 } }, jobs: [], panels: {}, watchers: [] };
   const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false });
@@ -157,7 +160,7 @@ test('#340: limits sit under their histogram, the buttons say what they select, 
     assert.equal(panel.node.querySelector('[data-act="suggested"]'), null, '#2636: no Select suggested before the analysis');
     assert.ok(panel.node.querySelector('.toolbar .sel-line'), '#2636: the scope line ends the row of the selection buttons');
     assert.ok(panel.node.querySelector('.cur-top .cur-scope'), '#2636, #3973: the task picker heads the one screen');
-    assert.equal(panel.node.querySelector('#cur-limits').hidden, true);   // nor thresholds
+    assert.equal(panel.node.querySelector('.cur-limits'), null);   // nor limits
     measured = 4;
     await panel.refresh();
     await wait();
@@ -165,17 +168,7 @@ test('#340: limits sit under their histogram, the buttons say what they select, 
     panel.node.querySelector('.cur-actions .cur-more').click();
     assert.ok([...panel.node.querySelectorAll('.cur-actions [role="menuitem"]')].some((x) => x.textContent === 'Pull'), 'Pull is in it');
     panel.node.querySelector('.cur-actions .cur-more').click();
-    const limits = panel.node.querySelector('details#cur-limits');   // the thresholds are folded above the problems (#865, #2248)
-    assert.equal(limits.closest('.cur-side'), null, 'not in the column beside the grid (#2248)');
-    assert.equal(limits.hidden, false);
-    assert.equal(limits.querySelector('summary').textContent, 'Thresholds');
-    const figure = panel.node.querySelector('.hist');
-    assert.ok(figure.querySelector('[name="dark"]') && figure.querySelector('[name="bright"]'), 'dark and bright sit under the brightness histogram');
-    assert.equal(figure.querySelectorAll('line.hist-limit').length, 2);
-    assert.ok(limits.contains(figure), 'the histograms sit in the panel');
-    assert.equal(limits.querySelector('.th-grid [name="min_side"]') !== null, true);   // the limits with no chart come after them
-    assert.equal(limits.querySelector('.th-grid [name="dark"]'), null);
-    assert.equal(panel.node.querySelector('.th-form button[type="submit"]').disabled, true);  // until a limit changes
+    assert.equal(panel.node.querySelector('#cur-limits'), null, '#4124: no Limits panel apart');
     assert.equal(panel.node.querySelector('[data-testid="cur-clean"]'), null, 'a project with problems has no "all clear" line');
     assert.equal(panel.node.querySelector('[data-act="all"]').textContent, 'Select all (4)');
     assert.equal(panel.node.querySelector('.sel-top'), null, '#3771: no row of its own above the chips');
@@ -194,9 +187,16 @@ test('#340: limits sit under their histogram, the buttons say what they select, 
     assert.deepEqual([...group.querySelectorAll('button')].filter((b) => b.tabIndex === 0).map((b) => b.dataset.issue), ['*']);   // one Tab stop: the chosen chip
     group.querySelector('[data-issue="*"]').focus();
     group.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    assert.equal(group.querySelector('[aria-checked="true"]').dataset.issue, 'near_duplicate', '#4124: a check with limits at 0 can be chosen');
+    group.querySelector('[data-issue="dark"]').click();
+    await wait();
     assert.equal(group.querySelector('[aria-checked="true"]').dataset.issue, 'dark');
     assert.equal(panel.node.querySelector('.cur-check-panel').dataset.issue, 'dark');
-    assert.ok(panel.node.querySelector('.cur-check-panel [data-act="open-limits"]'), '#3650: the panel names the limit of the check and opens the Limits');
+    const limit = panel.node.querySelector('.cur-check-panel .cur-limit');   // #4124: the limit of the check in its panel
+    assert.ok(limit.querySelector('.hist') && limit.querySelector('input[type="range"][name="dark"]'), 'dark sits under the brightness histogram');
+    assert.equal(limit.querySelectorAll('line.hist-limit').length, 1, 'the chart marks the limit of this check only');
+    assert.equal(panel.node.querySelector('.cur-check-panel [name="min_side"]'), null, 'the limits of the other checks are in their own panels');
+    assert.equal(panel.node.querySelector('.cur-check-panel .th-form button[type="submit"]').disabled, true, 'Save limits waits for a change');
     flagged = 0;
     await panel.refresh();
     await wait();
@@ -283,7 +283,8 @@ test('#2275, #3973: one row of tiles filters by problem and opens the panels of 
     assert.equal(chip('labelcheck').querySelector('.cur-tile-count').textContent, '3', 'the suspicious annotations count on their tile');
     assert.equal(chip('*').querySelector('.cur-tile-count').textContent, '2');
     assert.equal(chip('exact_duplicate').textContent, '1Same imageSame hash as another', '#3650: the short name on the tile, its line says the hash is equal');
-    assert.equal(chip('dark').getAttribute('aria-disabled'), 'true', 'a core check with no image says 0 and is disabled');
+    assert.equal(chip('dark').hasAttribute('aria-disabled'), false, '#4124: a check with limits at 0 still opens its panel, to loosen them');
+    assert.equal(chip('dark').querySelector('.cur-tile-count').textContent, '0');
     chip('blurry').click();
     await wait();
     assert.equal(chip('blurry').getAttribute('aria-checked'), 'true');
@@ -301,7 +302,7 @@ test('#2275, #3973: one row of tiles filters by problem and opens the panels of 
   }
 });
 
-test('#2318: before the summary comes, an analyzed project already has the row of the chips and the limits', async () => {
+test('#2318: before the summary comes, an analyzed project already has the row of the chips', async () => {
   const ctx = { project: { id: 6, counts: { active: 4, analyzed: 4 }, steps: { curation: 'analyzed' } }, jobs: [], panels: {}, watchers: [] };
   const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false });
   document.body.appendChild(panel.node);
@@ -310,7 +311,6 @@ test('#2318: before the summary comes, an analyzed project already has the row o
   try {
     panel.mount();
     assert.equal(panel.node.querySelector('.issue-chips').hidden, false);
-    assert.equal(panel.node.querySelector('.cur-limits').hidden, false);
     assert.ok(panel.node.querySelector('.cur-next').children.length, 'the next step is there from the start');
     assert.equal(panel.node.lastElementChild, panel.node.querySelector('.cur-next'), 'the way on closes the step, as in Training (#3651)');
     assert.equal(panel.node.querySelector('.cur-notice p'), null, 'every image measured: no line that says so');

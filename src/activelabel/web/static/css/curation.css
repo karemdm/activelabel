@@ -311,14 +311,12 @@
 .cur-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); min-height: var(--control-h); margin: var(--space-2) 0 var(--space-3); }   /* the height of its buttons while they load (#2318) */
 .cur-head .cur-notice { flex: 1 1 auto; margin: 0; }
 .cur-head .cur-step-actions { margin-left: auto; }
-.hists { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--space-4); margin: var(--space-4) 0; }
 .hist { margin: 0; padding: 0.6rem; border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-sunken); }
 .hist svg { display: block; height: 60px; }
 .hist rect { fill: var(--text-secondary); }
 .hist figcaption { font-size: var(--text-sm); margin-bottom: 0.3rem; display: flex; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; }
 .hist svg line { stroke: var(--border-default); stroke-width: 1; }
 .hist-axis { display: flex; justify-content: space-between; font-size: var(--text-xs); color: var(--text-secondary); border-top: 1px solid var(--border-default); margin-top: 2px; padding-top: 2px; }
-.hist-legend { grid-column: 1 / -1; margin: 0; font-size: var(--text-sm); }
 .issue-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; min-height: var(--control-h-sm); margin: var(--space-2) 0; }   /* its row is there while the summary loads (#2318) */
 /* the checks as the chips of the Continuous Learning (#3650, #3978): low and of one height, an icon, the count and the
    name; the whole description and the limits are in the panel of the chosen check under them. One row on a wide window;
@@ -368,11 +366,18 @@
 .sim-group-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-2); }
 .sim-group-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-left: auto; }
 .cur-similar .cur-group-images { flex-wrap: wrap; overflow-x: visible; }
-/* #865, #2251: the folded thresholds above the problems, which take the whole width (one map only, in Curation) */
-.cur-limits { margin-bottom: var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-surface); scroll-margin-top: 4rem; }   /* under the bar at the top when "Change thresholds" brings it into view */
-.cur-limits summary { display: flex; align-items: center; padding: var(--space-3) var(--space-4); font-size: var(--text-sm); font-weight: var(--weight-medium); }
-.cur-limits .cur-limits-box { padding: 0 var(--space-4) var(--space-3); }
-.cur-limits .hists { margin-top: 0; }
+/* #4124: the limits of a check in its panel, as the sliders of the Continuous Learning (its curation.css .cur-limits,
+   .cur-slider): each limit with its chart above the slider, side by side when there is room */
+.cur-limits { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-4); }   /* the sliders of one row line up, chart or not */
+.cur-limit { flex: 1 1 16rem; max-inline-size: 32rem; min-inline-size: 0; display: grid; gap: var(--space-2); }
+.cur-limit .hist { padding: var(--space-2); }
+.cur-slider { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--space-2); margin: 0; font-size: var(--text-sm); }
+.cur-slider > output { min-inline-size: 3rem; text-align: end; font-variant-numeric: tabular-nums; }
+.cur-slider > .th-count, .cur-slider > .th-error { grid-column: 1 / -1; margin: 0; }
+.cur-limits-form { display: grid; gap: var(--space-3); margin-top: var(--space-3); }
+.cur-limits-form .form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin: 0; }
+.cur-limits-advanced > summary { cursor: pointer; font-size: var(--text-sm); color: var(--text-secondary); }
+.cur-limits-advanced .th-grid { max-inline-size: 64rem; }
 @media (max-width: 480px) { .cur-group-image img { width: 88px; height: 88px; } .cur-group-name { max-width: 88px; } }
 .tabs { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 2px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--bg-sunken); margin-bottom: var(--space-2); }
 .tab { border: 0; border-radius: var(--radius-xs); background: none; color: var(--text-secondary); font: inherit; font-size: var(--text-sm); padding: 0 var(--space-3); cursor: pointer; font-weight: var(--weight-medium); min-height: calc(var(--control-h) - 6px); }

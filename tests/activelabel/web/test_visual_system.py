@@ -286,15 +286,15 @@ def test_long_image_names_keep_their_end():
 
 
 def test_curation_histograms_fill_the_row_and_limits_show_their_state():
-    """#340 items 2, 3 and alignment; #865: the thresholds fold beside the problems and show when open."""
+    """#340 items 2, 3 and alignment; #4124: the limits of a check are sliders in its panel."""
     block = CSS[CSS.index("/* #340 (Curation)") :]
     assert re.search(r"\.hist \{ flex: 1 1 240px", block)
     # name, value and count share the rows of the grid (#2949)
     assert re.search(r"\.th-grid \.field\.inline \{[^}]*grid-template-rows: subgrid", block)
     assert re.search(r"\.th-grid \.field\.inline > label \{[^}]*align-self: end", block)
-    # the caret every details has marks the Thresholds panel open
-    assert re.search(r"\.cur-limits summary \{ display: flex", CSS)
-    assert "el('details', { class: 'cur-limits', id: 'cur-limits'" in JS
+    # #4124: the limits sit in the panel of their check, a slider per limit as in the Continuous Learning
+    assert re.search(r"\.cur-slider \{ display: grid; grid-template-columns: auto 1fr auto", CSS)
+    assert "id: 'cur-limits'" not in JS
 
 
 def test_runs_have_no_cards_and_the_remaining_tables_use_the_shared_one():

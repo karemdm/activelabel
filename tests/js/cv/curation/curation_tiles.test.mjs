@@ -17,7 +17,9 @@ test('#340: a limit is a line on the histogram of its metric, only when it falls
   assert.deepEqual(limitMarkers('sharpness', [0, 200], th).map((m) => m.key), ['blur_floor', 'blur_ceiling']);  // blur_relative is no value of the chart
   assert.deepEqual(limitMarkers('brightness', [], th), []);
   assert.deepEqual(limitMarkers('size', edges, th), []);
-  assert.deepEqual(Object.keys(HIST_LIMITS), ['brightness', 'contrast', 'sharpness']);
+  assert.deepEqual(Object.keys(HIST_LIMITS), ['brightness', 'contrast', 'sharpness', 'short_side', 'aspect', 'phash', 'embedding']);
+  assert.deepEqual(limitMarkers('aspect', [1, 5], { max_aspect: 3 }), [{ key: 'max_aspect', at: 0.5 }], '#4124: every limit marks its chart');
+  assert.deepEqual(limitMarkers('phash', [-0.5, 10.5], { phash_distance: 6 }).map((m) => m.key), ['phash_distance']);
 });
 
 test('#340: the arrow keys move between the filters like a radio group', () => {
@@ -47,6 +49,9 @@ test('#2275: one row of chips filters by problem: the core checks always, the ot
   assert.deepEqual(fewer.map((x) => x.key), ['exact_duplicate', 'near_duplicate', 'blurry', 'dark', 'bright', 'low_contrast', 'file_missing', 'small', LOW]);
   assert.equal(fewer.at(-1).count, null);
   assert.equal(problemChips(null, '').length, 7);
+  const limited = problemChips({ issues: {}, thresholds: { min_side: 64 } }, '');   // #4124: once analyzed, the checks with limits always open
+  assert.deepEqual(limited.filter((c) => c.panel).map((c) => c.key), ['near_duplicate', 'blurry', 'dark', 'bright', 'low_contrast', 'small', 'odd_aspect', LOW]);
+  assert.ok(limited.every((c) => c.key === 'exact_duplicate' || chipEnabled(c, false)), 'only the copies stay disabled at 0');
   assert.equal(problemChips(summary, SIMILAR).some((x) => x.key === SIMILAR), false, 'a panel tile is no old address');
   /* an old address with two problems at once still has its pressed chip */
   assert.deepEqual(problemChips(summary, 'dark,bright').at(-1), { key: 'dark,bright', count: 0, info: false });

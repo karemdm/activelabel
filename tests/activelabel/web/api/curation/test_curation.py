@@ -110,7 +110,13 @@ def test_limit_counts_try_a_limit_without_saving_it(tmp_path):
         "blur_floor",
         "blur_relative",
         "blur_ceiling",
-    }  # no similarity map: the map limit has nothing to count (#3980)
+        "min_side",
+        "max_aspect",
+    }  # no similarity map: the map limit has nothing to count (#3980); the hash distance only when asked
+    # each check asks for its own limits (#4124)
+    assert set(client.get("/api/projects/1/curation/limit-counts", params={"phash_distance": 6}).json()) == {
+        "phash_distance"
+    }
     assert (
         client.get("/api/projects/1/curation/limit-counts", params={"dark": 255, "bright": 255}).json()[
             "dark"
@@ -497,3 +503,17 @@ def test_summary_sends_the_range_of_every_limit_with_the_thresholds(tmp_path):
     assert set(summary["limit_ranges"]) >= set(summary["thresholds"])
     over = client.get("/api/projects/1/curation/limit-counts", params={"blur_relative": 1.3})
     assert over.status_code == 400  # the form no longer sends it: it marks the field instead
+
+
+def test_the_charts_of_the_pairs_of_near_duplicates_come_apart(tmp_path):
+    """#4124: the panel of the near duplicates reads the distances of its pairs, not in the summary."""
+    client, _ = setup_project(tmp_path)
+    job = client.post("/api/projects/1/curation/analyze", json={}).json()
+    assert wait_job(client, 1, job["id"])["status"] == "done"
+    charts = client.get("/api/projects/1/curation/pair-histograms").json()
+    assert len(charts["phash"]["counts"]) == len(charts["phash"]["edges"]) - 1 == 11
+    assert charts["embedding"] == {"edges": [], "counts": []}  # no similarity map
+    summary = client.get("/api/projects/1/curation").json()
+    assert {"short_side", "aspect"} <= set(
+        summary["histograms"]
+    )  # the small and odd-shaped checks have charts

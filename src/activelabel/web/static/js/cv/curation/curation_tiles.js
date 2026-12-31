@@ -13,15 +13,20 @@ const ORDERED = [['dark', 'bright'], ['blur_floor', 'blur_ceiling']];
  */
 export const contradictoryLimits = (values) => ORDERED.find(([low, high]) => values[low] > values[high]) || null;
 
-/** The limits shown under each histogram (#340); the others (size, aspect, duplicates) stay in "Other limits". */
+/** The limits each chart can carry (#340, #4124): the measured metrics, the size and shape of the images, and the
+ *  distances of the pairs of near duplicates. */
 export const HIST_LIMITS = {
   brightness: ['dark', 'bright'],
   contrast: ['low_contrast'],
   sharpness: ['blur_floor', 'blur_ceiling', 'blur_relative'],
+  short_side: ['min_side'],
+  aspect: ['max_aspect'],
+  phash: ['phash_distance'],
+  embedding: ['embedding_distance'],
 };
-/** The limits that are a value of the measured metric itself, so they are drawn as a line on the chart
+/** The limits that are a value of what the chart counts, so they are drawn as a line on it
  *  (`blur_relative` is a fraction of the project's typical sharpness: no line). */
-const LINED = ['dark', 'bright', 'low_contrast', 'blur_floor', 'blur_ceiling'];
+const LINED = ['dark', 'bright', 'low_contrast', 'blur_floor', 'blur_ceiling', 'min_side', 'max_aspect', 'phash_distance', 'embedding_distance'];
 
 /**
  * The vertical lines of a histogram: each limit of the metric that falls inside the range of the chart.
@@ -89,12 +94,16 @@ export function panelChips(counts) {
 
 /** The checks every analysis runs: their chips stay, at 0 disabled, so the row says what was checked (#2275). */
 const CORE = ['exact_duplicate', 'near_duplicate', 'blurry', 'dark', 'bright', 'low_contrast'];
+/** The checks with limits in their panel (#4124, check_limits.js): once analyzed they always show and open, even at 0,
+ *  so a limit can be loosened to find images. */
+export const LIMITED = ['near_duplicate', 'blurry', 'dark', 'bright', 'low_contrast', 'small', 'odd_aspect'];
 
 /**
  * The chips of the problems of an analysis, after "All" and "Only with issues" (#2275): the one way to filter the
  * grid by problem. The core checks always show (0 is disabled); a rarer flag or an informative one shows when an image
  * has it (#1735), or when it is the filter chosen; the low uniqueness always (its panel computes it, #3973); "Kept"
- * comes last while an image is kept as it is.
+ * comes last while an image is kept as it is. Once analyzed, a check with limits always shows and opens its panel,
+ * even at 0 (#4124).
  * @param {object|null} summary The curation summary (`issues`, `counts`, `kept`).
  * @param {string} current The filter chosen now (a flag, `LOW`, or keys joined by commas from an old address).
  * @returns {{key: string, count: number|null, info: boolean, panel?: boolean}[]} One per chip, in order; `info` for an
@@ -103,12 +112,13 @@ const CORE = ['exact_duplicate', 'near_duplicate', 'blurry', 'dark', 'bright', '
 export function problemChips(summary, current) {
   const flags = (summary && summary.issues) || {};
   const counts = (summary && summary.counts) || {};
+  const limited = summary && summary.thresholds ? LIMITED : [];
   const countOf = (k) => (k === 'exact_duplicate' ? counts.exact_duplicates || 0 : k === LOW ? counts.low_uniqueness : flags[k] || 0);
   const others = ISSUES.concat(Object.keys(flags)).filter((k, i, all) => !CORE.includes(k) && all.indexOf(k) === i);
   const keys = [...CORE, ...others.filter((k) => !INFORMATIVE.includes(k)), ...others.filter((k) => INFORMATIVE.includes(k)), LOW]
-    .filter((k) => CORE.includes(k) || k === current || k === LOW || countOf(k) > 0);   // low uniqueness always: its panel computes it (#3973)
+    .filter((k) => CORE.includes(k) || limited.includes(k) || k === current || k === LOW || countOf(k) > 0);   // low uniqueness always: its panel computes it (#3973)
   /** @type {{key: string, count: number|null, info: boolean, panel?: boolean}[]} */
-  const chips = keys.map((k) => ({ key: k, count: k === LOW ? countOf(k) ?? null : countOf(k) || 0, info: INFORMATIVE.includes(k), panel: k === LOW }));
+  const chips = keys.map((k) => ({ key: k, count: k === LOW ? countOf(k) ?? null : countOf(k) || 0, info: INFORMATIVE.includes(k), panel: k === LOW || limited.includes(k) }));
   const kept = (summary && summary.kept) || 0;
   if (kept || current === KEPT) chips.push({ key: KEPT, count: kept, info: false });
   if (current && current !== '*' && current !== KEPT && !keys.includes(current) && !PANEL_TILES.includes(current)) chips.push({ key: current, count: 0, info: false });   // an old address, kept images or not (#3230)
