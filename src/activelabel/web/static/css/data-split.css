@@ -67,6 +67,11 @@
 .ds-empty.compact > .icon { width: auto; height: auto; margin-top: 2px; background: none; }
 .ds-empty-title { margin: 0; font-size: 1.25rem; color: var(--text-primary); }   /* the title is not the muted text of its box (#3626) */
 .ds-empty.card { border-style: solid; }
+/* a page-level empty state (#4064), as Continuous Learning: aligned to the start in a card of the full width (icon 40 px,
+   title, one sentence, the way out) */
+.ds-empty.start { justify-items: start; align-content: start; min-height: 0; padding: var(--space-6); text-align: left; background: var(--bg-surface); }
+.ds-empty.start > .icon { width: 40px; height: 40px; }
+.ds-empty.start .ds-empty-actions { justify-content: flex-start; }
 .ds-empty.compact { min-height: 0; display: flex; align-items: flex-start; justify-content: flex-start; gap: 0.6rem; padding: var(--space-4); text-align: left; border-width: 1px; border-style: dashed; background: var(--bg-sunken); }
 .ds-empty.compact .ds-empty-actions { margin-top: 0; }
 .error-state { display: flex; align-items: flex-start; gap: 0.6rem; padding: var(--space-4); border: 1px solid var(--danger-text); border-radius: var(--radius-lg); background: var(--danger-soft); color: var(--text-primary); }

@@ -6016,5 +6016,15 @@
   "new.description_label": "Description (optional)",
   "new.type_label": "Annotation type",
   "new.type_hint": "What you will annotate on the images. Choose one.",
-  "new.type_required": "Choose an annotation type for the project."
+  "new.type_required": "Choose an annotation type for the project.",
+  "onboarding.title": "Get started in 3 steps",
+  "onboarding.next": "Next step",
+  "onboarding.upcoming": "Coming up",
+  "onboarding.create": "Create my first project",
+  "onboarding.create_step.title": "Create a project",
+  "onboarding.create_step.body": "Name it and choose the annotation type.",
+  "onboarding.images_step.title": "Add images",
+  "onboarding.images_step.body": "Bring images from a folder, a video or CVAT.",
+  "onboarding.annotate_step.title": "Annotate a few",
+  "onboarding.annotate_step.body": "Annotate a few images by hand; then a model suggests the annotations of the next ones."
 }

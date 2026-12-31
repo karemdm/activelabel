@@ -174,14 +174,15 @@ export function progressBar(done, total, label) {
  * is the text, or { text, title, level, card, compact }: a heading (level 1-6, default 2), a card around it, or
  * the compact note (icon beside the text) for a small panel.
  * @param {string} iconName The icon.
- * @param {string|object} content The text, or `{text, title, level, compact, card}`.
+ * @param {string|object} content The text, or `{text, title, level, compact, card, start}` (`start`: aligned to the
+ *   start, for an empty page, #4064).
  * @param {...any} actions The buttons or links under the text.
  * @returns {HTMLElement} The block.
  */
 export function emptyState(iconName, content, ...actions) {
   const o = typeof content === 'object' && content !== null ? content : { text: content };
   const heading = o.title ? el(`h${o.level || 2}`, { class: 'ds-empty-title' }, o.title) : null;
-  return el('div', { class: `ds-empty${o.compact ? ' compact' : ''}${o.card ? ' card' : ''}` },
+  return el('div', { class: `ds-empty${o.compact ? ' compact' : ''}${o.card ? ' card' : ''}${o.start ? ' start' : ''}` },
     icon(iconName, o.compact ? 20 : 28), heading, el('p', { class: 'muted' }, o.text),
     actions.length ? el('div', { class: 'ds-empty-actions' }, ...actions) : null);
 }

@@ -17,8 +17,9 @@ import { projectMenu } from './project_actions.js';
 import { projectsTable } from './projects_table.js';
 import { toastError } from '../shell/toast.js';
 import { NEW_PATH, openNewProject } from './new.js';
-import { exampleButton, headButtons, newProjectButton } from './new_project_menu.js';
-import { emptyState, errorState } from '../shell/widgets.js';
+import { firstRun } from './projects_first_run.js';
+import { headButtons, importButton } from './new_project_menu.js';
+import { errorState } from '../shell/widgets.js';
 import { DIR_KEY, PAGE_SIZE, SORT_KEY, VIEW_KEY, lastPage, listQuery, readAddress, remember, remembered, rememberedOrder, tableSort, writeAddress } from './projects_query.js';
 import { VIEWS, projectToolbar } from './projects_toolbar.js';
 import { can } from '../shell/capabilities.js';
@@ -52,11 +53,11 @@ export async function initProjects() {
     return;
   }
   if (!first.all) {
-    /* one primary on the page: the empty state's (the header's New project hides) */
-    if (head) head.hidden = true;
-    fill(root,
-      emptyState('images', { title: t('projects.empty_title'), text: t('projects.empty_text'), card: true },
-        newProjectButton(), exampleButton(), trashLink()));
+    /* the first run (#4064): one primary on the page, the first step's; the head keeps Import a project, as in CL */
+    if (head) fill(head, trash, importButton());
+    const count = document.getElementById('projects-count');
+    if (count) count.textContent = `${t('projects.empty_title')}.`;
+    fill(root, firstRun());
     return;
   }
   const list = projectList(root, state, first, () => trash.refresh && trash.refresh());
