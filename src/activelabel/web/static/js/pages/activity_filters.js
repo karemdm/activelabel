@@ -49,7 +49,7 @@ export function filtersHref(filters) {
  * @returns {string} The path with its query string.
  */
 export function historyPath(filters, offset) {
-  const query = new URLSearchParams({ limit: String(PAGE), offset: String(offset) });
+  const query = new URLSearchParams({ limit: String(PAGE), offset: String(offset), hide_internal: 'true' });   // not the jobs the app starts by itself (#4067)
   const extra = HISTORY_FILTER[/** @type {keyof typeof HISTORY_FILTER} */ (filters.status)];
   if (extra) new URLSearchParams(extra).forEach((value, key) => query.set(key, value));
   if (filters.project) query.set('project', filters.project);

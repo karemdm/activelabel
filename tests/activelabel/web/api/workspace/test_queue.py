@@ -286,3 +286,19 @@ def test_restore_video_task_skips_what_is_gone(tmp_path: Path) -> None:
     video_api.restore_video_task(state, saved(404, "video_task", "queued", {"request": request}, "v2"))
     video_api.restore_video_task(state, saved(project, "video_task", "queued", {"request": 5}, "v3"))
     assert state.scheduler.snapshot()["items"] == []
+
+
+def test_hide_internal_leaves_the_jobs_the_app_started_out_of_the_items(
+    tmp_path: Path, lane: threading.Event
+) -> None:
+    client, state = make_client(tmp_path)
+    blocker = hold_cpu(state, lane)
+    mine = state.jobs.submit(0, "analyze", lambda progress: None, device=CPU)
+    internal = state.jobs.submit(0, "sam_prepare", lambda progress: None, device=CPU)
+
+    every = {i["id"] for i in client.get("/api/queue").json()["items"]}
+    assert {blocker.id, mine.id, internal.id} <= every
+    hidden = client.get("/api/queue", params={"hide_internal": True}).json()
+    assert {i["id"] for i in hidden["items"]} == every - {internal.id}
+    cpu = next(info for info in hidden["lanes"] if info["device"] == "cpu")
+    assert cpu["queued"] == 2  # the lanes still count it

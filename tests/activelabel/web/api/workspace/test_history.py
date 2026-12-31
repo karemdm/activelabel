@@ -282,3 +282,14 @@ def test_clear_takes_the_finished_processes_out_and_keeps_running_paused_and_tra
     assert {"j4", "j5"} <= set(state.jobs._jobs)  # the training job and the running one stay
     restarted, _ = make_client(tmp_path)
     assert "j3" not in _ids(restarted.get("/api/activity/history"))
+
+
+def test_hide_internal_leaves_out_the_jobs_the_app_started_unless_they_failed(tmp_path):
+    client, state = _setup(tmp_path)
+    _job(state, "s1", 1, "sam_prepare", "done", _ago(0))
+    _job(state, "s2", 1, "sam_prepare", "failed", _ago(0))
+    every = _ids(client.get("/api/activity/history"))
+    assert {"s1", "s2"} <= set(every)
+    shown = _ids(client.get("/api/activity/history", params={"hide_internal": True}))
+    assert "s1" not in shown and "s2" in shown  # a failure stays in sight
+    assert set(every) - set(shown) == {"s1"}

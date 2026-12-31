@@ -14,6 +14,7 @@ from fastapi import APIRouter, Query
 from activelabel.core.constants import DONE, FAILED, FINISHED
 from activelabel.core.storage import DamagedFile
 from activelabel.datasets.store import DatasetStore
+from activelabel.jobs.jobs import is_internal
 from activelabel.training.runs.auto_resume import restart_note
 from activelabel.training.runs.listing import duration_ms
 from activelabel.training.runs.store import RunStore
@@ -390,6 +391,7 @@ def activity_history(
     event_type: Annotated[EventType | None, Query(alias="type")] = None,
     period: Literal["today", "7d", "30d", "all"] = "all",
     status: StatusFilter = "all",
+    hide_internal: bool = False,
     limit: int = Query(50, ge=1, le=200),
     offset: OffsetQuery = 0,
     state: AppState = STATE,
@@ -402,6 +404,7 @@ def activity_history(
         period: ``today`` (last 24 hours), ``7d``, ``30d`` or ``all``.
         status: ``failed`` keeps only the failures, ``done`` the finished work except data versions,
             ``stopped`` the failed and canceled ones.
+        hide_internal: Leave out the jobs the application started by itself and that did not fail (#4067).
         limit: Events per page.
         offset: Events to skip.
         state: The shared state of the application.
@@ -425,6 +428,7 @@ def activity_history(
         and (event_type is None or e["type"] == event_type)
         and _passes_status(e, status)
         and e["when"] >= since
+        and not (hide_internal and is_internal(e))
     ]
     kept.sort(key=lambda e: (e["when"], e["id"]), reverse=True)
     return {"items": kept[offset : offset + limit], "total": len(kept), "limit": limit, "offset": offset}

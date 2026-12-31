@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import Field
 
 from activelabel.core.storage import DamagedFile
+from activelabel.jobs.jobs import is_internal
 from activelabel.web.core.api_common import Body
 from activelabel.web.core.errors import ApiError
 from activelabel.web.core.state import AppState, get_state
@@ -59,17 +60,24 @@ def _snapshot(state: AppState, project_id: int | None = None) -> dict[str, Any]:
 
 
 @router.get("/queue")
-def get_queue(project: int | None = Query(None), state: AppState = STATE) -> dict[str, Any]:
+def get_queue(
+    project: int | None = Query(None), hide_internal: bool = Query(False), state: AppState = STATE
+) -> dict[str, Any]:
     """The work queue: limits, lanes, running and waiting jobs, and the jobs a restart interrupted.
 
     Args:
         project: Only the jobs of this project (the lanes still count every project); all when omitted.
+        hide_internal: Leave out the jobs the application started by itself (the Activity and its panel,
+            #4067); the lanes still count them.
         state: The shared state of the application.
 
     Returns:
         ``{limits, lanes, items, interrupted, ended}``, each item with ``project_name``.
     """
-    return _snapshot(state, project)
+    snapshot = _snapshot(state, project)
+    if hide_internal:
+        snapshot["items"] = [i for i in snapshot["items"] if not is_internal(i)]
+    return snapshot
 
 
 @router.post("/queue/{job_id}/move")

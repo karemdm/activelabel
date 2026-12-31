@@ -20,6 +20,7 @@ from activelabel.jobs.jobs import (
     check_cancelled,
     database_failure,
     failure_fields,
+    is_internal,
     pause,
     publish_error,
     readable_error,
@@ -550,3 +551,19 @@ def test_submit_once_gives_back_the_same_job_while_it_has_not_finished():
     after = manager.submit_once(1, "project_export", lambda progress: {}, {"models": True})
     assert after is not first  # a finished job is not given back: asking again does the work again
     wait(after)
+
+
+@pytest.mark.parametrize(
+    ("kind", "status", "hidden"),
+    [
+        ("sam_prepare", "running", True),
+        ("sam_prepare", "done", True),
+        ("sam_prepare", "cancelled", True),
+        ("sam_prepare", "failed", False),
+        ("analyze", "done", False),
+    ],
+)
+def test_is_internal_hides_the_jobs_the_app_starts_by_itself_but_never_a_failure(
+    kind: str, status: str, hidden: bool
+) -> None:
+    assert is_internal({"kind": kind, "status": status}) is hidden
