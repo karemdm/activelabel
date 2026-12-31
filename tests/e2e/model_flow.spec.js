@@ -100,7 +100,7 @@ for (const { lang, locale, other } of LANGS) {
       await expect(waiting).toBeVisible();
       const left = page.locator('[data-chip="todo"] .annot-chip-n');   // the images still waiting for review (Not reviewed; the Review chip names the screen only, #3961)
       await expect(left).toHaveText('2');
-      await page.keyboard.press('Delete');
+      await page.keyboard.press('x');   // X rejects a suggestion; Delete only removes a shape of the person (#4073)
       await expect(left).toHaveText('1');   // every suggestion rejected: the image goes back to Not annotated and still counts as reviewed (#1808, #3088)
       await expect(page.getByText(tr(other, 'review.done_other', { n: 2, total: 3 }), { exact: true })).toBeVisible();
       await expect(waiting).toBeVisible();
