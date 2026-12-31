@@ -67,7 +67,7 @@ function editorOf(project, editor) {
  * @param {{task: number|null, job: number|null, round?: number|null, ids?: string[]}} scope The queue.
  * @param {number} [offset] The images to skip.
  * @returns {Promise<{items: import('../cv/annotator/review_queue.js').ReviewItem[], total: number, models: string[],
- *   suggested?: Record<string, number>, origins?: Record<string, {number: number, arch: string, version: number|null}>, scores: Array<[string|null, string, number, number]>, classes: string[], task: string, batch?: number}>} The answer.
+ *   suggested?: Record<string, number>, origins?: Record<string, {number: number, arch: string, version: number|null}>, scores: Array<[string|null, string, number, number]>, classes: string[], task: string, batch?: number, suggestions?: number}>} The answer.
  */
 export const loadReview = (projectId, scope, offset = 0) => api('GET', reviewPath(projectId, scope, { offset }));
 
@@ -83,7 +83,7 @@ export const loadReview = (projectId, scope, offset = 0) => api('GET', reviewPat
 function build(root, project, review, scope, back) {
   const kept = savedThreshold(project.id);
   const scores = scoreTable(review.scores);
-  const a = /** @type {any} */ ({ project, items: review.items, total: review.total, scores, loads: 0, scope: { task: scope.task, job: scope.job, round: scope.round, ids: scope.ids, batch: Boolean(scope.batch) }, at: 0, filter: scope.batch ? BATCH_FILTER : 'todo', model: '', label: '', threshold: kept ?? startThreshold(review.suggested, '', review.models, scores), kept: kept !== null, suggested: review.suggested ?? {}, origins: review.origins ?? {}, models: review.models, hideLow: readItem(`${HIDE_LOW_KEY}:${project.id}`) !== 'off', selected: null, labels: [], failed: new Set(), changing: false, batchTotal: review.batch ?? 0, reviewTotal: review.total });
+  const a = /** @type {any} */ ({ project, items: review.items, total: review.total, scores, loads: 0, scope: { task: scope.task, job: scope.job, round: scope.round, ids: scope.ids, batch: Boolean(scope.batch) }, at: 0, filter: scope.batch ? BATCH_FILTER : 'todo', model: '', label: '', threshold: kept ?? startThreshold(review.suggested, '', review.models, scores), kept: kept !== null, suggested: review.suggested ?? {}, origins: review.origins ?? {}, models: review.models, hideLow: readItem(`${HIDE_LOW_KEY}:${project.id}`) !== 'off', selected: null, labels: [], failed: new Set(), changing: false, batchTotal: review.batch ?? 0, reviewTotal: scope.batch ? review.suggestions ?? 0 : review.total, todoLeft: scope.batch ? review.suggestions : undefined });
   a.session = makeSession(a);
   a.canvas = createLabelCanvas({ onZoom: (zoom, max) => { a.float.setZoom(zoom, max); a.shapes?.setZoom(zoom); } });
   const editor = { canvas: a.canvas, classes: project.classes, colors: () => project.class_colors, onChange: (/** @type {any[]} */ labels, /** @type {string|null} */ id) => edit(a, labels, id), onSelect: (/** @type {number|null} */ place) => selectFromCanvas(a, place), look: (/** @type {any} */ lb) => reviewLook(lb, a.threshold), currentClass: () => a.drawClass ?? project.classes[0] ?? null };
