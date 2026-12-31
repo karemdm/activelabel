@@ -14,7 +14,7 @@ const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
 if (!proto.close) proto.close = function close(value) { this.returnValue = value || ''; this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { canDraw, chosenModel, clusterStatusText, noiseCount, progressOf, secondsLeft, similarityBlock, statusText } = await import('../../../../src/activelabel/web/static/js/cv/map/similarity.js');
+const { canDraw, chosenModel, clusterStatusText, isFresh, noiseCount, progressOf, secondsLeft, similarityBlock, statusText } = await import('../../../../src/activelabel/web/static/js/cv/map/similarity.js');
 const { modelFacts, modelLabel } = await import('../../../../src/activelabel/web/static/js/cv/map/map_dialogs.js');
 const { NO_GROUP, groupColour } = await import('../../../../src/activelabel/web/static/js/cv/map/map_canvas.js');
 
@@ -30,7 +30,7 @@ setMessages({
   'sim.order_by': 'Order clusters by', 'sim.order.size': 'Size', 'sim.order.coverage': 'Lowest coverage', 'sim.order.mixed': 'Most mixed', 'sim.mixed': 'Mixed classes.', 'sim.top_of': 'Dominant class: {name} ({share} of the classes annotated).', 'sim.cov_none': 'no annotation', 'sim.cov_of_one': '{done} of {n} image annotated', 'sim.cov_of_other': '{done} of {n} images annotated',
   'sim.legend': 'Legend', 'sim.legend.annotated': 'Annotated', 'sim.legend.not_annotated': 'Not annotated', 'sim.legend.no_class': 'No class',
   'sim.cancel': 'Cancel',
-  'sim.open_fo': 'FiftyOne ↗',
+  'sim.open_fo': 'FiftyOne ↗', 'sim.recompute_other': 'Compute with another model…', 'sim.fresh': 'The map is up to date.',
   'queue.waiting': 'Waiting', 'queue.position': 'Waiting · #{n}', 'sim.queued_why': 'another process runs first.',
   'sim.embedding': 'Reading {done} of {total}', 'sim.left': '{time} left', 'tr.est_min': '{m} min', 'tr.est_under_minute': 'under 1 min',
   'sim.phase.environment': 'Preparing',
@@ -166,7 +166,7 @@ test('a finished map shows its bar, groups and the lists', async () => {
   assert.match(text, /Outdated/);
   assert.match(text, /Cluster 1\s*2/);
   assert.match(text, /Map options/);   // Recompute is in it (#3987)
-  assert.match(text, /FiftyOne ↗/);
+  assert.doesNotMatch(text, /FiftyOne ↗/);   // in Map options (#3987)
   assert.doesNotMatch(text, /Similarity map|groups: 2/);   // no title, no explaining paragraph (#1398)
   assert.equal(block.node.firstElementChild.className, 'map-bar');   // the bar is the first thing above the map
   assert.equal(block.node.querySelectorAll('.sim-row-thumb')[1].getAttribute('src'), '/api/projects/3/images/c/thumb');
@@ -528,20 +528,28 @@ test('#3987: Map options shows the model of the map with its date, the grouping 
   const block = similarityBlock({ projectId: 3 });
   await withApi({ ...MAP, finished: '2026-12-13T14:05:00' }, () => block.load(), WITH_MODELS);
   const bar = block.node.querySelector('.map-bar');
-  assert.deepEqual([...bar.querySelectorAll('.map-bar-end > .btn')].map((b) => b.textContent), ['FiftyOne ↗']);
+  assert.deepEqual([...bar.querySelectorAll('.map-bar-end > .btn')].map((b) => b.textContent), []);
   assert.equal(bar.querySelector('.map-bar-about'), null, 'no line of text under the bar');
   bar.querySelector('#sim-options').click();
   const lines = bar.querySelector('.menu-head').textContent.split('\n');
   assert.match(lines[0], /^sim.about_model: MobileNetV3 small · Dec 13, 2026, 2:05 PM$/);
   assert.match(lines.at(-1), /^Licence of the weights: BSD-3-Clause$/);
-  assert.deepEqual([...bar.querySelectorAll('[role=menuitem] .menu-label')].map((x) => x.textContent), ['Recompute', 'Regroup']);
+  assert.deepEqual([...bar.querySelectorAll('[role=menuitem] .menu-label')].map((x) => x.textContent), ['Recompute', 'Compute with another model…', 'Regroup', 'FiftyOne ↗']);
   bar.querySelector('#sim-options').click();
   assert.doesNotMatch(block.node.textContent, /Embeddings by|Similarity map/);   // no paragraph about the license or the model
 });
 
+test('#3987: a map is up to date when it is finished, whole and made from the images and the model of now', () => {
+  assert.equal(isFresh({ status: 'done' }), true);
+  assert.equal(isFresh({ status: 'done', outdated: true }), false);
+  assert.equal(isFresh({ status: 'done', provisional: true }), false);
+  assert.equal(isFresh({ status: 'done', left: 3 }), false);
+  assert.equal(isFresh({ status: 'running' }), false);
+});
+
 test('#1398: another choice in the dialog says that it replaces the map', async () => {
   const block = similarityBlock({ projectId: 3 });
-  const dialog = await openCompute(block, WITH_MODELS, MAP, 'Recompute');
+  const dialog = await openCompute(block, WITH_MODELS, MAP, 'Compute with another model…');   // the map is up to date: Recompute is off (#3987)
   assert.doesNotMatch(dialog.querySelector('#sim-model-note').textContent, /replaces it/);
   const radio = dialog.querySelector('input[value="dinov2_small"]');
   radio.checked = true;

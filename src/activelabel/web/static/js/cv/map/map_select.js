@@ -80,7 +80,7 @@ export function idsInScope(ids, points, scope) {
 }
 
 /**
- * The segmented control of the tools: Select, Box, Lasso and Pan (keys V, B, L, H).
+ * The segmented control of the tools: Select, Box, Lasso and Pan (keys V, B, L, H), each an icon and its name.
  * @param {(tool: string) => void} onTool What picking a tool does.
  * @returns {{node: HTMLElement, press: (tool: string) => void, disable: (off: boolean) => void}} The control; `press`
  *   marks the tool in use; `disable` turns Box and Lasso off (while the map is computed).
@@ -89,10 +89,11 @@ export function toolSwitch(onTool) {
   const buttons = new Map(TOOLS.map((tool) => [tool.id, el('button', {
     type: 'button', class: 'tab', id: `sim-tool-${tool.id}`, 'aria-pressed': 'false', 'aria-keyshortcuts': tool.key.toUpperCase(),
     'aria-label': t(tool.label),
-    /* an icon with its name, its key and what it does on hover: the one bar of the map fits one row (#2247, #2251) */
+    /* an icon and its name, as in Continuous Learning (map-toolbar.js, `buildToolbar`); the key and what it does on
+       hover; the name hides when the bar would need a second row (curation.css, #3987) */
     title: [`${t(tool.label)} (${tool.key.toUpperCase()})`, tool.help ? t(tool.help) : ''].filter(Boolean).join(' · '),
     onclick: () => onTool(tool.id),
-  }, icon(tool.icon, 16))]));
+  }, icon(tool.icon, 16), el('span', { class: 'sim-tool-name' }, t(tool.label)))]));
   const node = el('div', { class: 'tabs sim-tools-switch', role: 'group', 'aria-label': t('groups.mode') }, ...buttons.values());
   const press = (tool) => {
     for (const [id, button] of buttons) { button.setAttribute('aria-pressed', String(id === tool)); button.classList.toggle('active', id === tool); }

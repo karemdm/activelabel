@@ -45,6 +45,7 @@ test('#1406: the segmented control marks the tool in use and turns Box and Lasso
   const sw = toolSwitch((tool) => picked.push(tool));
   assert.equal(sw.node.querySelector('[aria-pressed="true"]').getAttribute('aria-label'), 'Select');
   assert.equal(sw.node.querySelectorAll('button svg').length, 4, 'each tool has its icon, as in Continuous Learning (#2251)');
+  assert.deepEqual([...sw.node.querySelectorAll('.sim-tool-name')].map((x) => x.textContent), ['Select', 'Box', 'Lasso', 'Pan'], 'and its name (#3987)');
   sw.node.querySelector('#sim-tool-box').click();
   sw.press('box');
   assert.deepEqual(picked, ['box']);
