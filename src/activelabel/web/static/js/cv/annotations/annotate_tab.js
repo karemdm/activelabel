@@ -190,12 +190,13 @@ function annotateTable(tasks, list) {
  * "Continue": the task or job opened last, or else the next one with images left.
  * @param {ListState} list The state of the list (the project, where "Back" returns, the prefix of the ids).
  * @param {import('./annotate_list.js').Resume & {again: boolean}} where The place.
+ * @param {boolean} [lead] Whether it is the primary button (not while the Summary has reviews waiting).
  * @returns {HTMLAnchorElement} The button, a link.
  */
-function continueLink(list, where) {
+function continueLink(list, where, lead = true) {
   const { projectId } = list;
   const place = where.job ? `${where.name} · ${t('tasks.job_name', { n: where.job })}` : where.name;
-  return /** @type {HTMLAnchorElement} */ (el('a', { class: 'btn primary annotate-continue', id: `${list.prefix}annotate-continue`, href: annotatorPath(projectId, { task: where.task, job: where.job }, false, list.from),
+  return /** @type {HTMLAnchorElement} */ (el('a', { class: lead ? 'btn primary annotate-continue' : 'btn annotate-continue', id: `${list.prefix}annotate-continue`, href: annotatorPath(projectId, { task: where.task, job: where.job }, false, list.from),
     onclick: () => writeLast(projectId, { task: where.task, job: where.job, name: where.name }) }, icon('edit', 16), t(where.again ? 'annot_tab.continue' : 'annot_tab.next', { where: place })));
 }
 
@@ -257,9 +258,9 @@ function reviewWaiting(projectId, waiting, open) {
  */
 function topNodes(list, s, ways) {
   const waiting = (s.project.counts || {}).preannotated || 0;
-  const resume = list.canAnnotate && s.where ? continueLink(list, s.where) : null;
-  list.continueHref = resume?.getAttribute('href') || '';
   const summary = s.place === 'summary';
+  const resume = list.canAnnotate && s.where ? continueLink(list, s.where, !(summary && waiting)) : null;   // the review button of the Summary leads while reviews wait (#336)
+  list.continueHref = resume?.getAttribute('href') || '';
   const lead = summary ? el('h4', { id: `${list.prefix}annot-title` }, t('ann.sum_tasks')) : el('p', { class: 'muted' }, t('annot_tab.intro'));
   return [
     el('div', { class: 'annot-tab-head' }, lead, resume),

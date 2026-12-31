@@ -35,7 +35,8 @@ test('the Annotations step is a hidden panel with its tabs, and it can open pre-
   assert.equal(panel.node.hidden, true);
   assert.ok(tabs.includes('preannotate') && tabs.includes('rounds') && tabs.includes('sync') && tabs.includes('summary'));
   assert.ok(!tabs.includes('next') && !tabs.includes('cvat') && !tabs.includes('files'), 'the old tabs are merged (#1401)');
-  assert.deepEqual(tabs.filter((x) => !x.includes(':')).slice(0, 5), ['summary', 'annotate', 'preannotate', 'rounds', 'sync'], 'the order of the work, the summary first (#3341)');
+  assert.deepEqual(tabs.filter((x) => !x.includes(':')).slice(0, 5), ['summary', 'preannotate', 'rounds', 'sync'], 'the order of the work, the summary first (#3341)');
+  assert.ok(!tabs.includes('annotate'), 'the tasks and jobs are in the Summary, with no tab of their own (#4094)');
   panel.preannotateWith(3);
   assert.ok(tabs.includes('selected:preannotate'));
   assert.equal(location.hash, '#annotations/preannotate', 'the address names the tab, not the one left before');
@@ -61,7 +62,7 @@ test('a regression project has no CVAT panel, even though the project is read af
   page.ctx.project = { id: 1, task: 'regression', capabilities: CAPABILITIES.regression, classes: ['age'], counts: {} };
   panel.refresh();
   assert.equal(panel.node.querySelector('[data-panel="cvat"]').hidden, true);
-  assert.deepEqual(hidden, ['annotate'], 'the app annotator does not label values: its tab goes (#2083)');
+  assert.deepEqual(hidden, [], 'no tab to hide: the tasks and jobs are in the Summary of every type (#4094)');
   assert.equal(panel.node.querySelectorAll('.sync-panels > .sync-panel').length, 3, 'files, CVAT and FiftyOne side by side');
 });
 
@@ -285,12 +286,25 @@ test('#3552: the empty summary leads with annotating in the app, and offers pre-
   for (const [models, ways] of [[[], ['annotate', 'files', 'cvat', 'fiftyone']], [[{ number: 1 }], ['annotate', 'files', 'cvat', 'fiftyone', 'preannotate']]]) {
     await withFetch((url) => (url.endsWith('/annotations') ? { loaded: true, task: 'detection', labels_total: 0, images_annotated: 0 } : url.endsWith('/models') ? { models } : {}), async () => {
       const panel = await mountPanel();
-      const buttons = [...panel.node.querySelectorAll('button[data-way]')];
+      const buttons = [...panel.node.querySelectorAll('[data-way]')];
       assert.deepEqual(buttons.map((b) => b.dataset.way), ways);
       assert.deepEqual(buttons.filter((b) => b.classList.contains('primary')).map((b) => b.textContent), ['Annotate in the app'], 'the one primary button');
+      assert.match(buttons[0].getAttribute('href'), /^\/projects\/1\/annotate\?from=annotations%2Fsummary$/, 'it opens the annotator, back to the Summary (#4094)');
       panel.node.remove();
     });
   }
+});
+
+test('#4094: the empty summary lists the tasks too, and their Continue leads instead of "Annotate in the app"', async () => {
+  setMessages({ 'ann.way_app': 'Annotate in the app' }, 'en');
+  const tasks = { tasks: [{ id: 3, name: 'Field', images: 4, active: 4, done: 0, job_count: 1 }], total: 1, count: 1 };
+  await withFetch((url) => (url.endsWith('/annotations') ? { loaded: true, task: 'detection', labels_total: 0, images_annotated: 0 } : url.includes('/tasks?') ? tasks : url.endsWith('/models') ? { models: [] } : {}), async () => {
+    const panel = await mountPanel();
+    const app = panel.node.querySelector('[data-way="annotate"]');
+    assert.equal(app.classList.contains('primary'), false, 'the table below has the primary way');
+    assert.ok(panel.node.querySelector('#ann-sum-tasks'), 'the table of the tasks and jobs');
+    panel.node.remove();
+  });
 });
 
 test('#3573: the empty summary of a regression project leads with "Enter values", which opens the Images step', async () => {
@@ -569,7 +583,7 @@ test('#1401: the tabs are simple, and the import report counts in stat tiles', a
   await withFetch(() => ({ report }), async () => {
     const panel = await mountPanel(page);
     assert.equal(seen.groups, undefined, 'no groups');
-    assert.deepEqual(seen.list.map((x) => x.id), ['summary', 'annotate', 'preannotate', 'rounds', 'sync']);
+    assert.deepEqual(seen.list.map((x) => x.id), ['summary', 'preannotate', 'rounds', 'sync']);
     assert.deepEqual([...panel.node.querySelectorAll('.sync-panel')].map((d) => d.dataset.panel), ['files', 'cvat', 'fiftyone']);
     const tiles = [...panel.node.querySelectorAll('.ann-report .stat-tile')].map((d) => `${d.querySelector('dt').textContent}=${d.querySelector('dd').textContent}`);
     assert.deepEqual(tiles, ['Matched=2', 'Without labels=1', 'Labels=3']);

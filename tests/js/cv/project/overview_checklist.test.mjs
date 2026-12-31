@@ -29,12 +29,12 @@ test('#1393: a project is new without images or without any annotation', () => {
 
 test('#1393: the rows lead to the real tabs and the first one not done and needed is the current one (the map is optional)', () => {
   const rows = checklistRows(ctx({ active: 5 }));
-  assert.deepEqual(rows.map((r) => r.href), ['#images', '#curation', '#annotations/annotate']);
+  assert.deepEqual(rows.map((r) => r.href), ['#images', '#curation', '#annotations/summary']);
   assert.deepEqual(rows.map((r) => r.done), [true, false, false]);
   const node = checklistPanel(ctx({ active: 5 }));
   assert.equal(node.querySelector('.is-current').getAttribute('data-item'), 'annotate');
   assert.equal(node.querySelectorAll('.btn.primary').length, 1);
-  assert.equal(node.querySelector('.btn.primary').getAttribute('href'), '#annotations/annotate');
+  assert.equal(node.querySelector('.btn.primary').getAttribute('href'), '#annotations/summary');
   assert.equal(node.querySelector('.btn.primary').textContent, 'Annotate in the app');
   assert.equal(node.querySelector('[data-item="explore"] .btn').getAttribute('href'), '#curation');
   assert.equal(node.querySelector('[data-item="images"] .ov-check-hint').textContent, '5 images');
