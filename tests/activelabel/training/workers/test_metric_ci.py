@@ -1,8 +1,15 @@
 import json
 
 import numpy as np
+import pytest
 
-from activelabel.training.workers import classification_eval, coco_metrics, metric_ci, segmentation_eval
+from activelabel.training.workers import (
+    classification_eval,
+    coco_metrics,
+    metric_ci,
+    regression_eval,
+    segmentation_eval,
+)
 
 
 def _accuracy(matrix):
@@ -114,6 +121,60 @@ def test_instances_use_the_mask_map_and_keypoints_have_no_interval():
     assert coco_metrics.DetectionEvaluation(1, "keypoints").image_hits(["a"]) is None
     assert metric_ci.detection_ci(None) is None
     assert metric_ci.detection_ci({"metric": "map50", "images": 0, "classes": {}}) is None
+
+
+def test_validation_detection_gives_the_map50_and_map50_95_with_their_interval():
+    """#4235: every mAP of the validation part has its interval; the mAP50-95 averages the IoU thresholds."""
+    ev = _evaluation()
+    kinds = ev.threshold_hits(["cat", "dog"])
+    assert [k["prefix"] for k in kinds] == [""] and len(kinds[0]["thresholds"]) == 10
+    whole = ev.result(["cat", "dog"])
+    assert whole["images"] == 6  # the n of every number
+    cis = metric_ci.detection_cis(kinds)
+    assert set(cis) == {"map50", "map50_95"}
+    for metric in cis:
+        assert cis[metric]["low"] <= whole[metric] + 1e-9 and whole[metric] - 1e-9 <= cis[metric]["high"]
+    levels = [metric_ci._class_arrays(level) for level in kinds[0]["thresholds"]]
+    assert metric_ci._levels_statistic(levels, 6, np.arange(6)) == pytest.approx(whole["map50_95"])
+    assert cis == metric_ci.detection_cis(json.loads(json.dumps(kinds)))
+    assert metric_ci.detection_cis([]) == {}
+
+
+def test_validation_instances_and_keypoints_give_every_kind_of_map():
+    inst = coco_metrics.DetectionEvaluation(1, "instance")
+    mask = np.zeros((1, 8, 8))
+    mask[0, :4, :4] = 1
+    for _ in range(3):
+        one = {"boxes": np.array([[0, 0, 4, 4]], dtype=float), "labels": np.array([0]), "masks": mask}
+        inst.add({**one, "scores": np.array([0.8])}, one)
+    kinds = inst.threshold_hits(["a"])
+    assert [k["prefix"] for k in kinds] == ["", "mask_"]
+    assert set(metric_ci.detection_cis(kinds)) == {"map50", "map50_95", "mask_map50", "mask_map50_95"}
+    points = coco_metrics.DetectionEvaluation(1, "keypoints").threshold_hits(["a"])
+    assert [k["prefix"] for k in points] == ["", "kp_"]
+
+
+def test_validation_segmentation_gives_every_mean_its_interval():
+    good = [[90, 0, 0], [0, 10, 0], [0, 0, 5]]
+    bad = [[80, 10, 0], [5, 5, 0], [0, 1, 4]]
+    images = [good] * 8 + [bad] * 8
+    cis = segmentation_eval.part_intervals(images)
+    whole = segmentation_eval.evaluation(np.sum(images, axis=0).tolist(), ["a", "b"])
+    assert set(cis) == {"miou", "dice", "pixel_accuracy"}
+    for metric, ci in cis.items():
+        assert ci["metric"] == metric and ci["images"] == 16
+        assert ci["low"] <= whole[metric] <= ci["high"]
+    assert segmentation_eval.part_intervals([]) == {}
+
+
+def test_validation_regression_gives_every_mean_its_interval():
+    truth = [[float(i), float(i % 5)] for i in range(20)]
+    predicted = [[float(i) + (1 if i % 2 else -1), float(i % 5) + 0.5] for i in range(20)]
+    one = regression_eval.part_intervals([r[:1] for r in truth], [p[:1] for p in predicted], ["a"], [1.0])
+    assert set(one) == {"mae", "rmse", "r2"}
+    assert one["mae"]["low"] <= 1.0 <= one["mae"]["high"]
+    two = regression_eval.part_intervals(truth, predicted, ["a", "b"], [5.0, 1.4])
+    assert set(two) == {"mae", "rmse", "r2", "mae_norm", "rmse_norm"}
 
 
 def test_the_detection_stats_go_to_their_file_and_the_interval_to_the_result(tmp_path):

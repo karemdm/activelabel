@@ -248,6 +248,7 @@ def test_training_reports_the_same_events_and_files_as_the_other_workers(w, fake
         and results["test"] is None
     )
     assert results["map_source"] == "coco" and results["val"]["map50_95"] == 0.0  # the fake detects nothing
+    assert set(results["val"]["cis"]) <= {"map50", "map50_95"}  # each mAP with its interval (#4235)
     assert json.loads((out / "results.json").read_text()) == results
     assert (out / "last.pt").exists() and (out / "best.pt").exists()
     state = json.loads((out / "yolo_state.json").read_text())

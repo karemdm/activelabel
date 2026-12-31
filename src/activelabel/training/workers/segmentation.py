@@ -110,9 +110,15 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
     )
 
 try:
-    from activelabel.training.workers.segmentation_eval import BACKGROUND, add_test_ci, evaluation, ratio
+    from activelabel.training.workers.segmentation_eval import (
+        BACKGROUND,
+        add_test_ci,
+        evaluation,
+        part_intervals,
+        ratio,
+    )
 except ImportError:  # run as a script in the training environment (no ActiveLabel)
-    from segmentation_eval import BACKGROUND, add_test_ci, evaluation, ratio  # type: ignore[no-redef]
+    from segmentation_eval import BACKGROUND, add_test_ci, evaluation, part_intervals, ratio  # type: ignore[no-redef]
 
 try:
     from activelabel.training.workers.segmentation_model import (
@@ -483,7 +489,8 @@ def _results(
 
     Args:
         spec: The checked job spec.
-        best: The best epoch: ``epoch``, ``scores`` and ``val_loss``.
+        best: The best epoch: ``epoch``, ``scores`` and ``val_loss``, and ``images`` and ``cis`` (the
+            interval of each mean, #4235) when its images were scored in this process.
         ran: The epochs run.
         model: The model (the best weights are loaded into it for the test part).
         test: The loader factory, the loss and the torch device.
@@ -499,7 +506,11 @@ def _results(
         "fold_epoch": p.get("fold_epoch", "best"),  # the epoch kept: the best one or the last (#980)
         "epochs_run": ran,
         "stopped_early": ran < epochs,
-        "val": {"loss": best["val_loss"], **best["scores"]},
+        "val": {
+            "loss": best["val_loss"],
+            **best["scores"],
+            **{k: best[k] for k in ("images", "cis") if k in best},
+        },
         "test": None,
     }
     if spec["parts"].get("test"):
@@ -518,7 +529,7 @@ def _results(
             len(classes) + 1,
             per_image=images,
         )
-        results["test"] = {"loss": test_loss, **evaluation(matrix, classes)}
+        results["test"] = {"loss": test_loss, **evaluation(matrix, classes), "images": len(images)}
         add_test_ci(out, results["test"], images, metric)
     (out / "results.json").write_text(json.dumps(results), encoding="utf-8")
     return results
@@ -581,6 +592,7 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
     stepper = scheduling.Stepper(optimizer, precision, schedule, accumulate, grad_clip, ema)
     scored = ema.module if ema is not None else model  # the weights that are evaluated and saved
     best: dict[str, Any] = {}
+    best_images: list[list[list[int]]] | None = None
     since_best, ran = 0, 0
     if resumed is not None:
         model.load_state_dict(resumed["state_dict"])
@@ -595,13 +607,15 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         on_step = partial(report_step, epoch, epochs)
         train_loss, _ = run_epoch(model, train_loader, device, torch, loss_fn, n_classes, stepper, on_step)
         model.eval()
-        val_loss, matrix = run_epoch(scored, val_loader, device, torch, loss_fn, n_classes)
+        images: list[list[list[int]]] = []  # the matrix of each image, for the intervals (#4235)
+        val_loss, matrix = run_epoch(scored, val_loader, device, torch, loss_fn, n_classes, per_image=images)
         scores = evaluation(matrix, classes)
         schedule.end_epoch(scores[metric])
         ran = epoch
         improved = scheduling.keeps(scores[metric], best["scores"][metric] if best else None, lower, p)
         if improved:
             best, since_best = {"epoch": epoch, "scores": scores, "val_loss": val_loss}, 0
+            best_images = images
             save_checkpoint(Path(spec["output_dir"]) / "best.pt", scored, meta, epoch)
         else:
             since_best += 1
@@ -614,6 +628,8 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         if patience and since_best >= patience:
             emit("log", message=f"Early stopping: no improvement for {patience} epoch(s).")
             break
+    if best_images is not None:  # none when the best epoch was before a resume
+        best = {**best, "images": len(best_images), "cis": part_intervals(best_images)}
     return _results(spec, best, ran, model, (loader, loss_fn, device))
 
 

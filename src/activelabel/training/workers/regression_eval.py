@@ -2,7 +2,7 @@
 
 MAE, RMSE and R² of each target and over all of them, the score that selects the best epoch (the errors
 divided by the spread of each target when there are several), the predicted-vs-actual points kept for the
-plot and the confidence interval of the test part.
+plot, the confidence interval of the test part and the one of every mean of the validation part.
 """
 
 from __future__ import annotations
@@ -168,6 +168,34 @@ def add_test_ci(
     ci = metric_ci.regression_ci(truth, predicted, key, score)
     if ci:
         test["ci"] = ci
+
+
+def part_intervals(
+    truth: list[list[float | None]],
+    predicted: list[list[float]],
+    targets: list[str],
+    spreads: list[float],
+) -> dict[str, dict[str, Any]]:
+    """The interval of each mean over the targets of a part (the validation part, #4235).
+
+    Args:
+        truth: real values of each image.
+        predicted: predictions of each image.
+        targets: the target names.
+        spreads: standard deviation of each target in the training part.
+
+    Returns:
+        ``{metric: interval}`` for ``mae``, ``rmse``, ``r2`` and, with two targets or more, ``mae_norm`` and
+        ``rmse_norm`` (see ``metric_ci.bootstrap``), without the ones that have no interval.
+    """
+    keys = ["mae", "rmse", "r2"] + (["mae_norm", "rmse_norm"] if len(targets) > 1 else [])
+    found = {}
+    for key in keys:
+        score = partial(selection_value, targets=targets, spreads=spreads, key=key)
+        ci = metric_ci.regression_ci(truth, predicted, key, score)
+        if ci:
+            found[key] = ci
+    return found
 
 
 def selection_key(metric: str, targets: list[str]) -> str:

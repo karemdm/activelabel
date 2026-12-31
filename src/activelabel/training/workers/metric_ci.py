@@ -245,19 +245,83 @@ def detection_ci(hits: dict[str, Any] | None) -> dict[str, Any] | None:
     """
     if not hits or not hits.get("classes"):
         return None
-    classes = [
+    classes = _class_arrays(hits["classes"])
+    images = int(hits["images"])
+    return bootstrap(
+        images, partial(_detection_statistic, classes, images), str(hits.get("metric") or "map50")
+    )
+
+
+def _class_arrays(per_class: dict[str, Any]) -> list[tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]]:
+    """The detections and objects of each class with objects, as arrays.
+
+    Args:
+        per_class: ``{class: {gt, image, scores, hits}}`` (``coco_metrics.APAccumulator.image_hits``).
+
+    Returns:
+        Per class, ``(objects per image, image of each detection, scores, hits)``.
+    """
+    return [
         (
             np.asarray(c["gt"], dtype=np.int64),
             np.asarray(c["image"], dtype=np.int64),
             np.asarray(c["scores"], dtype=np.float64),
             np.asarray(c["hits"], dtype=bool),
         )
-        for c in hits["classes"].values()
+        for c in per_class.values()
     ]
-    images = int(hits["images"])
-    return bootstrap(
-        images, partial(_detection_statistic, classes, images), str(hits.get("metric") or "map50")
-    )
+
+
+def detection_cis(kinds: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """The intervals of the mAP50 and the mAP50-95 of a part, by metric (the validation part, #4235).
+
+    The images are drawn again as for :func:`detection_ci`; the mAP50-95 of a draw is the mean of its mAP at
+    each IoU threshold, as COCO averages it. The Continuous Learning gives both with their interval
+    (``ml/measure/boxes.py``).
+
+    Args:
+        kinds: ``coco_metrics.DetectionEvaluation.threshold_hits``: per kind of object, ``prefix`` (``mask_``,
+            ``kp_``), ``images``, ``ious`` and, per threshold, the hits of each class with objects.
+
+    Returns:
+        ``{"map50": interval, "map50_95": interval, "mask_map50": ...}``, without the ones that have no
+        interval.
+    """
+    found: dict[str, dict[str, Any]] = {}
+    for kind in kinds:
+        if not kind.get("thresholds") or not kind["thresholds"][0]:
+            continue
+        images = int(kind["images"])
+        levels = [_class_arrays(per_class) for per_class in kind["thresholds"]]
+        at50 = levels[[float(t) for t in kind["ious"]].index(0.5)]
+        prefix = str(kind.get("prefix") or "")
+        for metric, chosen in ((f"{prefix}map50", [at50]), (f"{prefix}map50_95", levels)):
+            ci = bootstrap(images, partial(_levels_statistic, chosen, images), metric)
+            if ci:
+                found[metric] = ci
+    return found
+
+
+def _levels_statistic(
+    levels: list[list[tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]]], images: int, idx: np.ndarray
+) -> float | None:
+    """The mean over IoU thresholds of the mAP of one draw.
+
+    Args:
+        levels: per IoU threshold, the arrays of each class with objects (:func:`_class_arrays`).
+        images: number of images of the part.
+        idx: the images of the draw.
+
+    Returns:
+        The mean, or None when a class has no object in the draw.
+    """
+    values = []
+    for classes in levels:
+        value = _detection_statistic(classes, images, idx)
+        if value is None:
+            return None
+        values.append(value)
+    return float(np.mean(values))
 
 
 def _detection_statistic(

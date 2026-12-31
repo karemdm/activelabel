@@ -1,7 +1,8 @@
 """The scores of the semantic segmentation worker (``segmentation.py``).
 
 IoU, Dice and pixel accuracy of each class and their means, from the confusion matrix of the pixels,
-and the confidence intervals of the test part (from the matrix of each image).
+and the confidence intervals of the test part and of every mean of the validation part (from the matrix
+of each image).
 """
 
 from __future__ import annotations
@@ -76,6 +77,36 @@ def miou(matrix: list[list[int]]) -> float:
         The mIoU, 0..1.
     """
     return mean_scores(matrix)[0]
+
+
+def dice(matrix: list[list[int]]) -> float:
+    """Mean Dice over the object classes present in truth or prediction (see :func:`mean_scores`).
+
+    Args:
+        matrix: Confusion matrix (``matrix[true][predicted]``) with the background at index 0.
+
+    Returns:
+        The mean Dice, 0..1.
+    """
+    return mean_scores(matrix)[1]
+
+
+def part_intervals(images: list[list[list[int]]]) -> dict[str, dict[str, Any]]:
+    """The interval of the mIoU, the Dice and the pixel accuracy of a part, by metric (#4235).
+
+    Args:
+        images: the ``[true][predicted]`` pixel counts of each image of the part.
+
+    Returns:
+        ``{metric: interval}`` (see ``metric_ci.bootstrap``), without the ones that have no interval.
+    """
+    scores = {"miou": miou, "dice": dice, "pixel_accuracy": pixel_accuracy}
+    found = {}
+    for metric, score in scores.items():
+        ci = metric_ci.segmentation_ci(images, metric, score, metric != "pixel_accuracy")
+        if ci:
+            found[metric] = ci
+    return found
 
 
 def add_test_ci(out: Path, test: dict[str, Any], images: list[list[list[int]]], metric: str) -> None:
