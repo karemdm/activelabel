@@ -553,6 +553,11 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 .ov-bars { margin: 0; }
 .ov-bars figcaption { font-size: var(--text-sm); }
 .ov-more { margin: 0; font-size: var(--text-xs); }
+/* the sentence beside "Continue" says what the step it opens asks for (#4065) */
+.ov-next-text { margin: 0; max-width: 44rem; font-size: var(--text-sm); text-wrap: balance; }
+.step-primary:has(.ov-next-text) { flex: 1 1 22rem; min-width: 0; justify-content: flex-end; align-items: center; }   /* it wraps before the summary of the step is cut */
+.step-primary .ov-next-text { text-align: right; }
+.step-primary:has(.ov-next-text) .btn { flex: none; white-space: nowrap; }
 .ov-target { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px var(--space-3); padding: var(--space-2) 0; }   /* the target's name and numbers on the left, its histogram on the right */
 .ov-target + .ov-target { border-top: 1px solid var(--border-subtle); }
 .ov-target-name { grid-column: 1; font-weight: var(--weight-semibold); font-size: var(--text-sm); overflow-wrap: anywhere; }

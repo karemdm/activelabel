@@ -8,7 +8,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { CARD_ROWS, activityCard, classBars, curationCard, curvePoints, healthCard, healthStats, modelsCard, shownRun, sparkline, stepLink, targetValues, trainingCard, leftOutImages, versionParts, versionsCard } = await import('../../../../src/activelabel/web/static/js/cv/project/overview_cards.js');
+const { CARD_ROWS, activityCard, classBars, goalLine, curationCard, curvePoints, healthCard, healthStats, modelsCard, shownRun, sparkline, stepLink, targetValues, trainingCard, leftOutImages, versionParts, versionsCard } = await import('../../../../src/activelabel/web/static/js/cv/project/overview_cards.js');
 
 setMessages({
   'queue.position': 'Waiting in the queue · #{n}',
@@ -34,6 +34,7 @@ setMessages({
   'job.status.running': 'Running',
   'ovc.unused_objects_one': '{n} class without objects', 'ovc.unused_objects_other': '{n} classes without objects', 'ovc.informative': 'Informative (not problems)',
   'issue.grayscale': 'Grayscale',
+  'ann.goal_under_one': '{n} class is under the goal of {goal} images.', 'ann.goal_under_other': '{n} classes are under the goal of {goal} images.', 'ann.goal_show': 'Show their images',
   'ovc.by_target': 'Values per target', 'ovc.target_values': 'Min {min} · Max {max} · Mean {mean}', 'ovc.target_without_one': '{n} image without a value', 'ovc.target_without_other': '{n} images without a value',
 }, 'en');
 
@@ -330,4 +331,15 @@ test('#3651: a way to a step is a link with its address; a plain click opens the
   assert.equal(document.activeElement, head.querySelector('h1'));
   head.remove();
   link.remove();
+});
+
+test('#4065: under the bars, the classes with fewer images than the goal, with the link that shows their images', () => {
+  const classes = [{ name: 'car', images: 12, objects: 30 }, { name: 'cone', images: 3, objects: 6 }, { name: 'carnation', images: 0, objects: 0 }];
+  const shown = [];
+  const line = classBars(summary({ classes }), detection, null, (names) => shown.push(names)).querySelector('.ov-goal');
+  assert.equal(line.firstChild.textContent, '2 classes are under the goal of 10 images.');
+  line.querySelector('button').click();
+  assert.deepEqual(shown, [['cone', 'carnation']]);
+  assert.equal(goalLine(classes, null).querySelector('button'), null, 'no class filter to open: the line has no link');
+  assert.equal(goalLine([{ name: 'car', images: 10, objects: 10 }], null), null, 'every class reached the goal: no line');
 });

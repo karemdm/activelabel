@@ -8,7 +8,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { balanceColumns, cardColumns, dataCards, nextOf, overviewAction, overviewPanel } = await import('../../../../src/activelabel/web/static/js/cv/project/overview.js');
+const { balanceColumns, cardColumns, classesOpener, dataCards, nextOf, nextText, overviewAction, overviewPanel } = await import('../../../../src/activelabel/web/static/js/cv/project/overview.js');
 
 /* the answer of GET /projects/{id}/summary the panel reads; each test may change it, `reads` counts the calls */
 const SUMMARY = {
@@ -29,6 +29,8 @@ setMessages({
   'status.images_none': 'No images', 'status.not_analyzed': 'Not analyzed', 'status.models_none': 'No model',
   'projects.updated': 'Updated', 'ovc.health': 'Data health', 'ovc.open_images': 'Open images', 'ovc.review': 'Review',
   'common.loading': 'Loading…', 'ovc.curation_none': 'Not analyzed yet.', 'ovc.health_none': 'No active images yet.',
+  'overview.next.curation_todo': 'Analyze the images.', 'overview.next.curation_attention': 'Review the problems.',
+  'overview.next.training_busy': 'A training is under way.',
 }, 'en');
 
 const project = (counts) => ({ id: 1, name: 'Cats', task: 'detection', classes: ['cat', 'dog'], counts, created: '2026-01-02T00:00:00' });
@@ -36,7 +38,7 @@ const project = (counts) => ({ id: 1, name: 'Cats', task: 'detection', classes: 
 test('#861: the way on is the first step not done, and none when every step is done', () => {
   const ctx = { project: project({ active: 10, annotated: 10 }) };
   assert.equal(nextOf(ctx), 'curation');
-  assert.deepEqual(overviewAction(ctx), { step: 'curation', label: 'Continue: Curation' });
+  assert.deepEqual(overviewAction(ctx), { step: 'curation', label: 'Continue: Curation', text: 'Analyze the images.' });
   const done = { project: project({ active: 10, annotated: 10, analyzed: 10, with_issues: 0 }), datasetCount: 1, runCount: 1, modelCount: 1 };
   assert.equal(nextOf(done), '');
   assert.equal(overviewAction(done), null);
@@ -227,4 +229,23 @@ test('#2144: the training card names its model from the brief catalog, not the 1
   } finally {
     globalThis.fetch = before;
   }
+});
+
+test('#4065: the sentence beside Continue follows the state of the step it opens and describes the button', () => {
+  assert.equal(nextText('curation', { project: project({ active: 4, analyzed: 4, with_issues: 2 }) }), 'Review the problems.');
+  assert.equal(nextText('training', { project: project({}), runActive: true }), 'A training is under way.');
+  const slot = document.createElement('div');
+  const ctx = { tab: 'overview', project: project({ active: 3, annotated: 3 }), primarySlot: () => slot };
+  overviewPanel({ ctx, showTab: () => {} }).mount();
+  const button = slot.querySelector('[data-act="overview-next"]');
+  assert.equal(slot.querySelector('.ov-next-text').textContent, 'Analyze the images.');
+  assert.equal(button.getAttribute('aria-describedby'), 'ov-next-text');
+});
+
+test('#4065: the goal line opens Images with only the classes under the goal; without that filter it has no link', () => {
+  const calls = [];
+  const opener = classesOpener({ panels: { images: { showClasses: (names) => calls.push(['classes', names]) } } }, (step, push) => calls.push(['tab', step, push]));
+  opener(['cat']);
+  assert.deepEqual(calls, [['classes', ['cat']], ['tab', 'images', true]]);
+  assert.equal(classesOpener({ panels: {} }, () => {}), null);
 });
