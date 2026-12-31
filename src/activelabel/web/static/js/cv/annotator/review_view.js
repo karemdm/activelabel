@@ -1,7 +1,7 @@
 // @ts-check
 /* The parts of the review screen (#1422) that the labeling screen does not have: the review bar under the top bar
- * (model, class, threshold, and "accept all above"), the decision buttons in the toolbar under the canvas (reject, change class,
- * accept), the list of predictions in the side panel (each with its score and its origin: model, network and dataset
+ * (model, class, threshold, and "accept all above"), the answers in the strip over the image (accept, choose another
+ * class, reject, #4073), the list of predictions in the side panel (each with its score and its origin: model, network and dataset
  * version, #1674) and how a box looks on the canvas (a prediction dashed, and
  * dimmed under the threshold; an accepted label in a full line). Each part is built once and updated with its own
  * `set...` functions; pages/annotator_review.js wires them. */
@@ -120,12 +120,13 @@ function choice(label, allText, names, onchange, text = (/** @type {string} */ n
 /**
  * The review controls, laid out as in Continuous Learning (#1669): the filters (model, class, minimum confidence) sit
  * on the line of the status chips; the strip over the image says what waits on it ("This image: 3 suggestions to
- * review"), with "hide under" and the batch buttons, named as acting on the whole queue (Reject under, Accept above).
+ * review"), then the answers to it (`answers`, #4073), "hide under" and the batch buttons, named as acting on the whole
+ * queue (Reject under, Accept above).
  * @param {{projectId: number|string, models: string[], origins?: Record<string, {arch?: string, version?: number|null, metric?: string|null, value?: number|null}>, classes: string[], threshold: number, hideLow?: boolean,
  *   onModel: (model: string) => void, onClass: (name: string) => void, onThreshold: (value: number) => void,
- *   onAcceptAll: () => void, onRejectBelow?: () => void, onHideLow?: (hide: boolean) => void}} o
- *   The models (named by their origin) and classes to choose from, the threshold now, whether the predictions under it are hidden, and what each
- *   control does.
+ *   onAcceptAll: () => void, onRejectBelow?: () => void, onHideLow?: (hide: boolean) => void, answers?: HTMLElement}} o
+ *   The models (named by their origin) and classes to choose from, the threshold now, whether the predictions under it are hidden, what each
+ *   control does and the answers to the suggestion on view (`decisionBar`), set beside its chip.
  * @returns {{element: HTMLElement, strip: HTMLElement, setImage: (pending: number, top?: {label: string, score?: number|null}|null, hidden?: number) => void, setCounts: (above: number, below?: number) => void, setThreshold: (value: number) => void,
  *   setBusy: (kind: 'accept'|'reject') => void, setSuggested: (on: boolean) => void, setWarning: (text: string) => void, setModels: (names: string[], origins?: Record<string, {arch?: string, version?: number|null}>) => string,
  *   setLoaded: (loaded: number, total: number) => void}} The filters (`element`), the strip over the image and their
@@ -161,7 +162,7 @@ export function reviewBar(o) {
     el('label', { class: 'review-threshold', for: 'review-slider' }, t('review.threshold'), slider, value), suggested, above, loaded, warning);
   const waiting = el('strong', { class: 'review-waiting' });
   /* the count is of this image, the batch buttons of the whole queue: each side says its scope */
-  const strip = el('div', { class: 'annot-state review-strip' }, el('span', { class: 'review-scope' }, t('review.scope_image')), waiting,
+  const strip = el('div', { class: 'annot-state review-strip' }, el('span', { class: 'review-scope' }, t('review.scope_image')), waiting, o.answers ?? null,
     el('label', { class: 'review-hide', for: 'review-hide-low', title: t('review.hide_low_title') }, hide, t('review.hide_low')),
     el('span', { class: 'review-actions', role: 'group', 'aria-label': t('review.scope_queue') }, el('span', { class: 'review-scope' }, t('review.scope_queue')), below, all));
   const setThreshold = (/** @type {number} */ next) => { now = next; slider.value = String(next); value.textContent = scoreNum(next); };
@@ -212,23 +213,34 @@ export function reviewBar(o) {
 }
 
 /**
- * The decision bar over the canvas.
+ * The answers to the suggestion on view, as in Continuous Learning (#4073): Accept (Enter or A), Choose another class
+ * (a digit or the picker) and Reject (X), in the strip over the image beside the chip of the suggestion. A classification
+ * suggestion of the level Don't know offers only Choose a class: it has no class to accept or reject.
  * @param {{onReject: () => void, onChange: () => void, onAccept: () => void}} o What the buttons do (Segment by click is a
  *   tool of the column, S, not a button here: one control per action).
- * @returns {{element: HTMLElement, setEnabled: (on: boolean, why?: string) => void}} The bar and its update (off when the image has
- *   nothing waiting in view; `why` is the hint of the disabled buttons, #3717).
+ * @returns {{element: HTMLElement, setEnabled: (on: boolean, why?: string) => void, setGuessed: (guessed: boolean) => void}} The
+ *   group and its updates (`setEnabled`: off when the image has nothing waiting in view, `why` being the hint of the
+ *   disabled buttons, #3717; `setGuessed`: false for a Don't know, which leaves only Choose a class).
  */
 export function decisionBar(o) {
   // the button keeps the focus after a click (it went to the page): Enter on it presses it, not the shortcut too (#1807)
-  const button = (cls, text, key, onclick) => el('button', { type: 'button', class: cls, onclick: whenOn(onclick) }, text, ' ', el('kbd', { 'aria-hidden': 'true' }, key));
-  const buttons = [
-    button('btn review-reject', t('review.reject'), 'Del', o.onReject),
-    button('btn review-change', t('review.change'), 'C', o.onChange),
-    button('btn primary review-accept', t('review.accept'), 'Enter', o.onAccept),
-  ];
+  const button = (/** @type {string} */ cls, /** @type {string} */ text, /** @type {string} */ hint, /** @type {() => void} */ onclick) =>
+    el('button', { type: 'button', class: cls, title: t(hint), onclick: whenOn(onclick) }, t(text));
+  const accept = button('btn primary review-accept', 'review.accept', 'review.accept_hint', o.onAccept);
+  const change = button('btn review-change', 'review.change', 'review.change_hint', o.onChange);
+  const reject = button('btn review-reject', 'review.reject', 'review.reject_hint', o.onReject);
+  const buttons = [accept, change, reject];
   return {
-    element: el('div', { class: 'review-decide', role: 'toolbar', 'aria-label': t('review.decide') }, ...buttons),
+    element: el('span', { class: 'review-decide', role: 'group', 'aria-label': t('review.decide') }, ...buttons),
     setEnabled(on, why = '') { for (const b of buttons) setUnavailable(b, !on, why); },
+    setGuessed(guessed) {
+      accept.hidden = !guessed;
+      reject.hidden = !guessed;
+      change.textContent = t(guessed ? 'review.change' : 'review.pick_class');
+      const hint = t(guessed ? 'review.change_hint' : 'review.dont_know_keys');
+      change.dataset.baseTitle = hint;   // the title setEnabled gives back once the buttons are on again
+      change.title = hint;
+    },
   };
 }
 

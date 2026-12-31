@@ -219,7 +219,7 @@ dialog.annot-help { max-width: min(880px, calc(100vw - 2rem)); }
 @media (max-width: 767px) {
   .annot-crumb, .annot-help-btn, .annot-float, .annot-splitter { display: none; }
   .annot-body { gap: var(--space-1); padding: var(--space-1); }
-  .annot-toolbar:not(:has(.review-decide:not([hidden]))) { display: none; }   /* the bottom bar has previous and next */
+  .annot-toolbar { display: none; }   /* the bottom bar has previous and next */
   .annot-bar .progress { width: 64px; }
   .annot-done { display: none; }
   .annot-body { flex-direction: column; }

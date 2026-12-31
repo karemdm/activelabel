@@ -15,10 +15,10 @@ import { MEDIUM_QUERY } from '../shell/breakpoints.js';
 import { api } from '../shell/api.js';
 import { confirmDialog } from '../shell/dialogs.js';
 import { el, fill } from '../shell/dom.js';
-import { createHotkeys } from '../shell/hotkeys.js';
+import { createHotkeys, digitBindings } from '../shell/hotkeys.js';
 import { scoreNum, t, tn } from '../shell/i18n.js';
 import { onLanguage, setPageTitle } from '../shell/language.js';
-import { anchorToasts, toast, toastError } from '../shell/toast.js';
+import { anchorToasts, closeToast, closeToastsWith, toast, toastError } from '../shell/toast.js';
 import { createClassPicker, readRecent, rememberClass } from '../cv/annotator/class_picker.js';
 import { createLabelCanvas } from '../cv/annotator/label_canvas.js';
 import { backPath, facetsPath, placeFor, queueScope, stepTo, validAddress, withImage, withScope } from '../cv/annotator/annotator_queue.js';
@@ -30,7 +30,7 @@ import { bottomBar, conflictNotice, floatBar, queueList, showImageName, stageSec
 import { showShell } from '../cv/annotator/annotator_shell.js';
 import { chipRow, withFilter } from '../cv/annotator/annotator_chips.js';
 import { aboveCount, acceptLabels, acceptPlaces, belowCount, HIDE_LOW_KEY, isAbove, moveScores, nextPending, pendingIndexes, predictionsOf, rejectLabels, REVIEW_FILTERS, reviewCounts, reviewDot, reviewPath, rowsOf, savedThreshold, scoreTable, startThreshold, thresholdKey } from '../cv/annotator/review_queue.js';
-import { decisionBar, predictionsPanel, reviewBar, reviewLook } from '../cv/annotator/review_view.js';
+import { decisionBar, levelOf, predictionsPanel, reviewBar, reviewLook } from '../cv/annotator/review_view.js';
 import { qualityWarnings } from '../cv/common/model_quality.js';
 import { createPointEditor } from '../cv/annotator/shapes/point_editor.js';
 import { createPolygonEditor } from '../cv/annotator/shapes/polygon_editor.js';
@@ -92,7 +92,8 @@ function build(root, project, review, scope, back) {
   a.chips = chipRow({ label: t('annotator.status'), onFilter: (f) => { a.filter = f; drawQueue(a); } });
   a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at), dotOf: reviewDot, legend: [['is-done', 'review.row_done'], ['', 'review.row_todo'], ['is-cleared', 'annotator.row_todo']] });
   a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo', go), redo: () => travel(a, 'redo', go), onQueue: () => toggleQueue(a), goTo: (at) => goTo(a, at), rail: a.tools?.element, fill: a.shapes && !['keypoints', 'classification'].includes(a.project.task) ? () => a.view?.stepFill() : undefined });   // no shapes to fill in classification
-  a.bar = reviewBar({ projectId: project.id, models: review.models, origins: a.origins, classes: project.classes, threshold: a.threshold, hideLow: a.hideLow, onModel: (m) => chooseModel(a, m), onClass: (c) => { a.label = c; refresh(a); }, onThreshold: (v) => setThreshold(a, v), onAcceptAll: () => batch(a, 'accept'), onRejectBelow: () => batch(a, 'reject'), onHideLow: (on) => setHideLow(a, on) });
+  a.decide = decisionBar({ onReject: () => decide(a, 'reject'), onChange: () => setChanging(a, !a.changing), onAccept: () => decide(a, 'accept') });
+  a.bar = reviewBar({ answers: a.decide.element, projectId: project.id, models: review.models, origins: a.origins, classes: project.classes, threshold: a.threshold, hideLow: a.hideLow, onModel: (m) => chooseModel(a, m), onClass: (c) => { a.label = c; refresh(a); }, onThreshold: (v) => setThreshold(a, v), onAcceptAll: () => batch(a, 'accept'), onRejectBelow: () => batch(a, 'reject'), onHideLow: (on) => setHideLow(a, on) });
   a.bar.setSuggested(!a.kept && Object.keys(a.suggested).length > 0);
   a.bar.setWarning(poorModels(a));
   onLanguage(a.bar.element, () => a.bar.setWarning(poorModels(a)));   // the metric name inside the sentence is not swapped in place
@@ -100,7 +101,6 @@ function build(root, project, review, scope, back) {
   if (project.task === 'segmentation') addSam(a);
   if (project.task !== 'classification') addTools(a);
   guardLeave(a);
-  a.decide = decisionBar({ onReject: () => decide(a, 'reject'), onChange: () => setChanging(a, !a.changing), onAccept: () => decide(a, 'accept') });
   a.panel = predictionsPanel({ picker: a.picker.element, onSelect: (place) => { a.selected = place; draw(a); }, onAccept: (place) => decide(a, 'accept', { places: [place] }), onReject: (place) => decide(a, 'reject', { places: [place] }), classification: project.task === 'classification' });
   if (a.sam) a.panel.element.prepend(a.sam.panel);   // the options of Segment by click head the side panel, leaving the image free
   a.notice = conflictNotice(() => reload(a));
@@ -112,7 +112,7 @@ function build(root, project, review, scope, back) {
       el('a', { class: 'btn', href: `/projects/${project.id}#training` }, t('review.end_train')), el('a', { class: 'btn', href: `/projects/${project.id}#annotations/preannotate` }, t('review.end_more')), a.endBack, a.endGo));   // what to do with the images just reviewed (#3575)
   a.meta = el('div', { class: 'annot-meta' });
   a.announce = el('p', { class: 'sr-only', role: 'status', 'aria-live': 'polite' });   // H and O say what they did
-  const stage = stageSection({ head: [a.meta], strip: a.bar.strip, rail: a.tools?.element, canvas: [a.canvas.element, a.announce, a.shapes.notice, a.end], hint: a.shapes.status ?? null, bar: [a.float.element, a.decide.element] });   // the decision ends the row, as Mark as complete
+  const stage = stageSection({ head: [a.meta], strip: a.bar.strip, rail: a.tools?.element, canvas: [a.canvas.element, a.announce, a.shapes.notice, a.end], hint: a.shapes.status ?? null, bar: [a.float.element] });   // the answers are in the strip, beside the chip of the suggestion (#4073)
   root.removeAttribute('aria-busy');
   root.classList.add('annot-review');
   root.classList.toggle('hide-low', a.hideLow);
@@ -193,7 +193,7 @@ function addSam(a) {
 function toggleSam(a, on) {
   if (!a.sam || on === a.sam.state.on) return;
   a.sam.setOn(on);
-  a.decide.element.hidden = on;
+  a.decide.element.hidden = on || !pendingIndexes(a.labels).length;
   if (!on && a.tool === 'sam') pickTool(a, 'select');
   else if (on && a.tool !== 'sam') pickTool(a, 'sam');
 }
@@ -232,13 +232,12 @@ function pickTool(a, id) {
 }
 
 /**
- * Delete: a suggestion selected (or none) is rejected; a shape of the person selected, drawn here or accepted, is
- * taken away, as on the labeling screen, instead of rejecting every suggestion of the image (#3566).
+ * Delete: a shape of the person selected, drawn here or accepted, is taken away, as on the labeling screen (#3566); a
+ * suggestion is answered with X, never with Delete (#4073).
  * @param {any} a The state of the screen.
  */
-function removeOrReject(a) {
+function removeOwn(a) {
   if (a.selected !== null && a.labels[a.selected] && !pendingIndexes(a.labels).includes(a.selected)) a.shapes.remove();
-  else decide(a, 'reject');
 }
 
 /**
@@ -394,9 +393,12 @@ function draw(a) {
   const pending = pendingIndexes(a.labels).length;
   const least = a.hideLow ? a.threshold : null;   // the hidden ones are not named on the image (#3696)
   const shown = shownPending(a.labels, a.selected, least).length;
+  const top = a.project.task === 'classification' ? topSuggestion(a.labels, least) : null;
+  a.decide.setGuessed(!top || levelOf(top.score) !== 'dont_know');   // a Don't know offers only Choose a class, as in Continuous Learning
   a.decide.setEnabled(shown > 0, pending > 0 && shown === 0 ? t('review.decide_hidden') : '');   // the decision is for what is in view (#3717)
+  a.decide.element.hidden = pending === 0 || Boolean(a.sam?.state.on);   // an image with nothing to answer shows no answers
   if (a.changing && shown === 0) setChanging(a, false);
-  a.bar.setImage(pending, a.project.task === 'classification' ? topSuggestion(a.labels, least) : null, hiddenCount(a.labels, least));
+  a.bar.setImage(pending, top, hiddenCount(a.labels, least));
 }
 
 /**
@@ -577,7 +579,8 @@ function goBy(a, where) {
 /**
  * Accepts or rejects predictions of the image now: the ones given, else the selected one, else every one that waits
  * (an accept without a class takes those at or above the threshold, #1807, and every one that waits when none reaches it, #1921). The image is saved at once; when
- * nothing waits in it any more the screen goes on to the next image that waits.
+ * nothing waits in it any more the screen goes on to the next image that waits, and a toast says what was done, with Undo
+ * (#4073). A classification suggestion of the level Don't know has no class to accept or reject: a key says how to pick one.
  * @param {object} a The state.
  * @param {'accept'|'reject'} kind What to do.
  * @param {{places?: number[], label?: string|null}} [how] The places of the labels (default: the selected one, else all
@@ -587,12 +590,14 @@ async function decide(a, kind, { places, label = null } = {}) {
   a.shapes.flush();
   const item = a.items[a.at];
   if (!item || !a.labels.length) return;
+  if (!places && !label && dontKnow(a)) { toast(t('review.dont_know_keys'), 'info'); return; }
   const waiting = places ? pendingIndexes(a.labels) : shownPending(a.labels, a.selected, a.hideLow ? a.threshold : null);
   const all = a.selected !== null && waiting.includes(a.selected) ? [a.selected] : waiting;
   let chosen = places ?? (kind === 'accept' && !label ? acceptPlaces(a.labels, a.selected, a.threshold) : all);
   if (!chosen.length && kind === 'accept' && !places) chosen = all;   // an explicit accept of this image works below the minimum confidence too (#1921): only the batch obeys it
   if (!chosen.length) return;
   const single = a.project.task === 'classification';
+  const before = a.labels;
   const labels = kind === 'accept' ? acceptLabels(a.labels, chosen, { label, single }) : rejectLabels(a.labels, chosen);
   if (label) { rememberClass(String(a.project.id), label); a.picker.setRecent(readRecent(String(a.project.id))); }
   a.labels = labels;
@@ -600,12 +605,53 @@ async function decide(a, kind, { places, label = null } = {}) {
   setChanging(a, false);
   draw(a);
   const ok = a.session.save(item.id, labels);
+  sayAnswered(a, answerText(kind, label, chosen.map((i) => before[i]?.label ?? '')));
   track(a, item, labels);
   if (item.pending === 0) await advance(a);
   else drawQueue(a);
   const now = document.activeElement;
   if (!now || now === document.body || !now.isConnected) a.canvas.element.focus({ preventScroll: true });   // a decision never leaves the focus on the page: the keys of the canvas go on
   await ok;
+}
+
+/**
+ * Whether the suggestion on view is a Don't know of a classification image, which offers no class to accept or reject.
+ * @param {any} a The state of the screen.
+ * @returns {boolean} True when the strip offers only Choose a class.
+ */
+function dontKnow(a) {
+  if (a.project.task !== 'classification') return false;
+  const top = topSuggestion(a.labels, a.hideLow ? a.threshold : null);
+  return Boolean(top) && levelOf(top?.score) === 'dont_know';
+}
+
+/**
+ * What an answer did, as Continuous Learning says it (#4073): "Accepted: tulip.", "Corrected to rose.", "Suggestion
+ * rejected.", or the count when the answer took several suggestions of the image.
+ * @param {'accept'|'reject'} kind The answer.
+ * @param {string|null} label The class given (a correction), or null.
+ * @param {string[]} names The classes of the suggestions answered.
+ * @returns {string} The sentence.
+ */
+export function answerText(kind, label, names) {
+  if (label) return t('review.done_corrected', { name: label });
+  if (kind === 'reject') return tn('review.done_rejected', names.length);
+  return names.length === 1 ? t('review.done_accepted', { name: names[0] }) : tn('review.done_accepted_n', names.length);
+}
+
+/** How long the toast of an answer keeps its Undo, in ms, as in Continuous Learning. */
+const UNDO_TOAST_MS = 6000;
+
+/**
+ * Says what an answer did, with Undo (also U or Ctrl+Z): the image comes back with its suggestion. A newer answer
+ * replaces the toast of the one before.
+ * @param {any} a The state of the screen.
+ * @param {string} text What was done.
+ */
+function sayAnswered(a, text) {
+  closeToastsWith('[data-act="undo-answer"]');
+  const button = el('button', { type: 'button', class: 'btn small', 'data-act': 'undo-answer', onclick: () => { closeToast(button); travel(a, 'undo', go); } }, t('annotator.undo'));
+  toast(el('span', { class: 'toast-undo' }, text, ' ', button), 'success', UNDO_TOAST_MS);
 }
 
 /**
@@ -797,11 +843,13 @@ function reviewKeys(a) {
   const keys = createHotkeys();
   a.view = createViewKeys({ canvas: a.canvas, task: a.project.task, shapes: a.shapes, tool: () => a.tool ?? 'select', pickTool: (id) => pickTool(a, id), announce: (text) => { a.announce.textContent = text; }, enabled: () => keys.isEnabled(), onFill: (value) => a.float.setFill(value) });
   keys.register('annotator', [
-    { id: 'review.accept', codes: ['Enter'], label: 'Enter', description: () => t('review.accept_key'), handler: () => decide(a, 'accept') },
-    { id: 'review.reject', codes: ['Delete', 'Backspace'], label: DELETE_LIST, description: () => t('review.reject_key'), handler: () => removeOrReject(a) },
-    { id: 'review.change', codes: ['KeyC'], label: 'C', description: () => t('review.change'), handler: () => setChanging(a, !a.changing) },
+    { id: 'review.accept', codes: ['Enter', 'KeyA'], label: 'Enter / A', description: () => t('review.accept_key'), handler: () => decide(a, 'accept') },
+    { id: 'review.reject', codes: ['KeyX'], label: 'X', description: () => t('review.reject_key'), handler: () => decide(a, 'reject') },
+    { id: 'review.undo', codes: ['KeyU'], label: 'U', description: () => t('review.undo_key'), handler: () => { closeToastsWith('[data-act="undo-answer"]'); travel(a, 'undo', go); } },
+    ...digitBindings((n) => a.picker.pickByNumber(n), () => t('review.key_class'), false, () => a.picker.keyedCount()),   // a digit answers with that class, as in Continuous Learning
+    ...(a.project.task === 'classification' ? [] : [{ id: 'annotator.delete', codes: ['Delete', 'Backspace'], label: DELETE_LIST, description: () => t('review.delete_key'), handler: () => removeOwn(a) }]),   // Delete takes away a shape of the person, never a suggestion (#4073)
     ...(a.sam ? [{ id: 'review.refine_off', codes: ['Escape'], label: 'Esc', when: () => a.sam.state.on, description: () => t('review.refine_off'), handler: () => toggleSam(a, false) }] : []),
-    ...stepBindings((where) => goBy(a, where)),
+    ...stepBindings((where) => goBy(a, where)).map((b) => (b.id === 'annotator.prev' ? { ...b, codes: ['ArrowLeft'], label: '←' } : b)),   // A accepts here
     ...endBindings((where) => goBy(a, where)),
     ...historyBindings((way) => travel(a, way, go)),
     ...viewBindings({ fit: () => a.canvas.fit(), full: () => a.toggleFull() }),

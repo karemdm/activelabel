@@ -13,7 +13,7 @@ const v = await import('../../../../src/activelabel/web/static/js/cv/annotator/r
 
 setMessages({
   'review.above_one': '{n} above', 'review.above_other': '{n} above', 'review.accept_all': 'Accept all above {score} ({n})', 'review.accepted': 'accepted',
-  'review.reject': 'Reject', 'review.reject_row': 'Reject suggestion {n} of {total}: {label}, {score}', 'review.accept_row': 'Accept suggestion {n} of {total}: {label}, {score}', 'review.level_likely': 'Likely', 'review.level_uncertain': 'Uncertain', 'review.level_dont_know': "Don't know", 'review.score_tip': 'The model score, not a probability', 'common.loading': 'Loading…', 'review.accept': 'Accept', 'review.change': 'Change class', 'review.none': 'No labels', 'review.threshold': 'Threshold', 'review.class': 'Class', 'review.class_all': 'All classes', 'review.origin_version': 'version {version}',
+  'review.reject': 'Reject', 'review.reject_row': 'Reject suggestion {n} of {total}: {label}, {score}', 'review.accept_row': 'Accept suggestion {n} of {total}: {label}, {score}', 'review.level_likely': 'Likely', 'review.level_uncertain': 'Uncertain', 'review.level_dont_know': "Don't know", 'review.score_tip': 'The model score, not a probability', 'common.loading': 'Loading…', 'review.accept': 'Accept', 'review.change': 'Pick another class', 'review.accept_hint': 'Accept (Enter or A)', 'review.change_hint': 'Pick another class (press 1 to 9 or type its name)', 'review.reject_hint': 'Reject (X)', 'review.pick_class': 'Pick a class', 'review.dont_know_keys': "Don't know offers no class to accept or reject. Press 1 to 9 or type the name of a class.", 'review.decide': 'Answer the suggestion', 'review.none': 'No labels', 'review.threshold': 'Threshold', 'review.class': 'Class', 'review.class_all': 'All classes', 'review.origin_version': 'version {version}',
   'review.hidden_low_one': '{n} hidden', 'review.hidden_low_other': '{n} hidden',
 }, 'en');
 
@@ -48,16 +48,31 @@ test('#1722: the class filter of the review bar is the class picker: "all classe
   assert.deepEqual(seen, ['dog', '']);
 });
 
-test('#1422: the decision bar has the three decisions, and they go off when nothing waits', () => {
+test('#1422, #4073: the answers are Accept, Pick another class and Reject, as in Continuous Learning, with their keys in the tooltip, and they go off when nothing waits', () => {
   const seen = [];
   const bar = v.decisionBar({ onReject: () => seen.push('reject'), onChange: () => seen.push('change'), onAccept: () => seen.push('accept') });
   for (const b of bar.element.querySelectorAll('button')) b.click();
-  assert.deepEqual(seen, ['reject', 'change', 'accept']);
-  assert.ok(bar.element.querySelector('.primary').textContent.startsWith('Accept'));
+  assert.deepEqual(seen, ['accept', 'change', 'reject']);
+  assert.equal(bar.element.getAttribute('role'), 'group');
+  const titles = [...bar.element.querySelectorAll('button')].map((b) => [b.textContent, b.title]);
+  assert.deepEqual(titles, [['Accept', 'Accept (Enter or A)'], ['Pick another class', 'Pick another class (press 1 to 9 or type its name)'], ['Reject', 'Reject (X)']]);
   bar.setEnabled(false, 'why');
   assert.ok([...bar.element.querySelectorAll('button')].every((b) => b.getAttribute('aria-disabled') === 'true' && b.title === 'why'));
   bar.setEnabled(true);
-  assert.ok([...bar.element.querySelectorAll('button')].every((b) => !b.hasAttribute('aria-disabled') && b.title === ''));
+  assert.deepEqual([...bar.element.querySelectorAll('button')].map((b) => [b.textContent, b.title]), titles, 'the tooltips with the keys come back');
+  assert.ok([...bar.element.querySelectorAll('button')].every((b) => !b.hasAttribute('aria-disabled')));
+});
+
+test('#4073: a Don\'t know offers only Pick a class, as in Continuous Learning, and a suggestion with a level brings the three answers back', () => {
+  const bar = v.decisionBar({ onReject: () => {}, onChange: () => {}, onAccept: () => {} });
+  bar.setGuessed(false);
+  assert.deepEqual([...bar.element.querySelectorAll('button:not([hidden])')].map((b) => b.textContent), ['Pick a class']);
+  assert.match(bar.element.querySelector('.review-change').title, /Press 1 to 9/);
+  bar.setEnabled(false, 'why');
+  bar.setEnabled(true);
+  assert.match(bar.element.querySelector('.review-change').title, /Press 1 to 9/, 'the hint of a Don\'t know stays once the buttons are on again');
+  bar.setGuessed(true);
+  assert.deepEqual([...bar.element.querySelectorAll('button:not([hidden])')].map((b) => b.textContent), ['Accept', 'Pick another class', 'Reject']);
 });
 
 test('#1422: the list marks a prediction under the threshold, the accepted one and the selected one, and its buttons decide it', () => {
@@ -182,7 +197,7 @@ test('#1674: each suggestion says where it comes from (model, network, dataset v
 
 test('#3961: the decision bar has no Segment by click of its own: the tool column has it (S), one control per action', () => {
   const bar = v.decisionBar({ onReject: () => {}, onChange: () => {}, onAccept: () => {} });
-  assert.deepEqual([...bar.element.querySelectorAll('button')].map((b) => b.className), ['btn review-reject', 'btn review-change', 'btn primary review-accept']);
+  assert.deepEqual([...bar.element.querySelectorAll('button')].map((b) => b.className), ['btn primary review-accept', 'btn review-change', 'btn review-reject']);
 });
 
 test('#2489, #1669: the warning stays with the filters, the batch buttons stay together in the strip over the image; a new queue replaces the models of the filter', () => {
