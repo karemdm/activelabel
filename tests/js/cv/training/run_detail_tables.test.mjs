@@ -63,13 +63,15 @@ test('partResults: the test metric with its 95 % interval and the line that expl
   const ci = { metric: 'accuracy', level: 0.95, low: 0.75, high: 0.85, resamples: 200, discarded: 3, images: 40 };
   const node = partResults({ accuracy: 0.8, macro_f1: 0.7, images: 40, ci });
   const stats = [...node.querySelectorAll('.tr-stat')].map((s) => s.querySelector('dd').textContent);
-  assert.deepEqual(stats, ['0.800(95% CI: 0.750–0.850)', '0.700', '40']);
+  assert.match(stats[0], /^0\.800 \(0\.750 to 0\.850\) n 40/);   // #4102: the value, its interval and n
+  assert.match(stats[1], /^0\.700 n 40/, 'a macro F1 without a recorded interval still says its n');
+  assert.equal(stats[2], '40');
   const note = node.querySelector('.tr-ci-note').textContent;
   assert.match(note, /40 test images drawn again 200 times/);
   assert.match(note, /not how much it varies between trainings with other seeds/);
   assert.match(note, /3 draws without one of the classes/);
   const old = partResults({ accuracy: 0.8, images: 40 });   // a result made before the interval
-  assert.equal(old.querySelector('.tr-stat-ci'), null);
+  assert.match(old.querySelector('dd').textContent, /^0\.800 \(0\.\d{3} to 0\.\d{3}\) n 40/, 'an accuracy made before gets its Wilson interval');
   assert.equal(old.querySelector('.tr-ci-note'), null);
 });
 
@@ -86,4 +88,11 @@ test('replicasTable: the mean, the 95 % interval, the deviation and the value pe
   assert.match(rows[0][3], /0\.6.*0\.8/);
   assert.equal(rows[0][5], '0.800 · 0.600');
   assert.deepEqual(rows[1].slice(3, 5), ['—', '—']);
+});
+
+test('#4102: a part under the floor says Not enough data first and keeps the value; its classes are marked', () => {
+  const node = partResults({ accuracy: 0, images: 8, per_class: { a: { precision: 0, recall: 0, f1: 0, support: 8 } } });
+  const dd = node.querySelector('.tr-stat dd');
+  assert.match(dd.textContent, /^Not enough data \(n 8\) 0\.000 \(0\.000 to 0\.3\d\d\)/);
+  assert.ok(node.querySelector('tr.is-short'));
 });

@@ -10,7 +10,13 @@ from activelabel.datasets.store import DatasetStore
 from activelabel.images.manifest import Manifest
 from activelabel.training.runs.store import RunStore
 from activelabel.web.core.errors import status_of
-from activelabel.web.core.training_runs import _selected_by_norm, check_device, run_store, version_leak_alerts
+from activelabel.web.core.training_runs import (
+    _best_with_reading,
+    _selected_by_norm,
+    check_device,
+    run_store,
+    version_leak_alerts,
+)
 from activelabel.workspace.projects import ProjectNotFound
 
 
@@ -72,3 +78,20 @@ def test_an_old_regression_run_is_shown_by_its_normalized_error(tmp_path):
     assert (
         _selected_by_norm(_Results(results), {**run, "status": "running"}, "rmse")["best"]["value"] == 10.84
     )
+
+
+def test_a_finished_run_gives_the_interval_and_n_of_its_best_result():
+    """#4102: the list shows the value with its 95 % interval and n, and marks a value under the floor."""
+    results = {"val": {"accuracy": 0.75, "confusion_matrix": [[3, 1], [1, 3]]}}
+    run = {"number": 1, "status": "done", "best": {"epoch": 2, "value": 0.75}}
+    best = _best_with_reading(_Results(results), run, "accuracy")
+    assert (best["epoch"], best["value"], best["n"], best["short"], best["interval"]) == (
+        2,
+        0.75,
+        8,
+        True,
+        "wilson",
+    )
+    assert _best_with_reading(_Results(results), {**run, "status": "running"}, "accuracy") == run["best"]
+    assert _best_with_reading(_Results(results), {**run, "children": ["a"]}, "accuracy") == run["best"]
+    assert _best_with_reading(_Results({}), run, "accuracy") == run["best"]

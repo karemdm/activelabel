@@ -10,7 +10,8 @@ import { dataTable, dateCell, sortRows } from '../../shell/data_table.js';
 import { menuButton } from '../../shell/dialogs.js';
 import { el, icon } from '../../shell/dom.js';
 import { explained } from '../../shell/explained.js';
-import { fmtBytes, fmtMetric, t } from '../../shell/i18n.js';
+import { fmtBytes, t } from '../../shell/i18n.js';
+import { partReading, readingNode, readingOf } from '../training/metric_ci.js';
 
 /**
  * Whether a model is a public one (downloaded, not trained here).
@@ -35,6 +36,25 @@ const testOf = (m) => {
   const v = measured && (m.dataset == null || measured.version === m.dataset) ? (measured.metrics || {})[m.metric] : null;
   return typeof v === 'number' ? v : null;
 };
+
+/**
+ * How a model's own metric reads on the validation images, with its interval and n (#4102).
+ * @param {any} m The model.
+ * @returns {import('../training/metric_ci.js').Reading|null} The reading.
+ */
+export const valReading = (m) => partReading((m.results || {}).val, m.metric);
+
+/**
+ * How a model's own metric reads on the test images: its training's, else an evaluation on a test part (#2925).
+ * @param {any} m The model.
+ * @returns {import('../training/metric_ci.js').Reading|null} The reading.
+ */
+export function testReading(m) {
+  const own = partReading((m.results || {}).test, m.metric);
+  if (own) return own;
+  const measured = m.evaluation?.test;
+  return measured && (m.dataset == null || measured.version === m.dataset) ? readingOf((measured.metrics || {})[m.metric], measured.images, { metric: m.metric }) : null;
+}
 
 /**
  * The kind of a model as a chip (#867): trained here, imported from another project (#1764), public or own.
@@ -66,7 +86,7 @@ export function resultHead(models) {
 function resultCell(m, mixed) {
   if (valueOf(m) == null) return '—';
   const name = metricName(m.metric);
-  return explained(el('span', null, fmtMetric(valueOf(m)),
+  return explained(el('span', null, readingNode(valReading(m)),
     mixed ? el('span', { class: 'muted md-metric-name' }, ` ${name}`) : null), isImported(m) ? `${name} · ${t('md.measured_origin')}` : name);
 }
 
@@ -126,8 +146,8 @@ function columnsOf(chosen, env, models = []) {
     { key: 'number', label: t('md.col_model'), value: (m) => m.number, cell: (m) => nameCell(m, env) },
     { key: 'kind', label: t('md.col_kind'), secondary: true, cell: kindChip },
     { key: 'arch', label: t('md.col_arch'), value: env.arch, cell: (m) => el('span', { class: 'md-arch-cell', title: env.arch(m) }, env.arch(m)) },
-    { key: 'metric', label: resultHead(models), numeric: true, value: valueOf, cell: (m) => resultCell(m, mixed) },
-    { key: 'test', label: explained(el('span', null, t('md.col_test')), t('md.col_test_help')), numeric: true, secondary: true, value: testOf, cell: (m) => (testOf(m) == null ? '—' : explained(el('span', null, fmtMetric(testOf(m))), isImported(m) ? t('md.measured_origin') : null)) },
+    { key: 'metric', label: resultHead(models), numeric: true, value: valueOf, last: (m) => !!valReading(m)?.short, cell: (m) => resultCell(m, mixed) },
+    { key: 'test', label: explained(el('span', null, t('md.col_test')), t('md.col_test_help')), numeric: true, secondary: true, value: testOf, last: (m) => !!testReading(m)?.short, cell: (m) => (testOf(m) == null ? '—' : explained(el('span', null, readingNode(testReading(m))), isImported(m) ? t('md.measured_origin') : null)) },
     { key: 'size', label: t('md.col_size'), numeric: true, secondary: true, value: (m) => m.size || 0, cell: (m) => (m.size ? fmtBytes(m.size) : '—') },
     { key: 'created', label: t('md.col_created'), secondary: true, value: (m) => String(m.created || ''), cell: (m) => dateCell(m.created) },
     { key: 'current', label: t('md.col_current'), cell: (m) => currentCell(m, env) },

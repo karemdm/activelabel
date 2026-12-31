@@ -261,7 +261,8 @@ test('#4105: the figures of the run and the examples of each class it learned fr
   const tiles = [...panel.querySelectorAll('.tr-sum-tile')].map((x) => [...x.children].map((c) => c.textContent));
   assert.deepEqual(tiles[0], [en['tr.sum_epoch'], '2 of 10']);
   assert.deepEqual(tiles[1], [en['tr.chart_loss'], '1.100']);
-  assert.deepEqual(tiles[2].slice(1), ['0.400', 'Epoch 1']);
+  assert.match(tiles[2][1], /^Not enough data \(n 2\) 0\.400/, '#4102: 2 validation images, the value still shown');
+  assert.equal(tiles[2][2], 'Epoch 1');
   assert.deepEqual(tiles[3], [en['tr.sum_examples'], '10', '8 training · 2 validation']);
   assert.deepEqual([...panel.querySelectorAll('.tr-sum-class-list li')].map((li) => li.textContent), ['cat5', 'dog3']);
   closeRunDetail();

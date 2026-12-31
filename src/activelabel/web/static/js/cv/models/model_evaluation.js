@@ -17,6 +17,7 @@ import { isActiveJob } from '../../shell/poll.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { confusionGrid } from '../training/confusion_grid.js';
 import { alertText } from '../training/training_state.js';
+import { FLOOR, classReading, readingNode, readingOf, shortMark } from '../training/metric_ci.js';
 import { partName } from '../common/names.js';
 import { openEvaluate } from './model_evaluate_dialog.js';
 import { isImported } from './model_package.js';
@@ -123,9 +124,11 @@ export function mainMetrics(result) {
  * @param {any} result The result.
  * @returns {HTMLElement} The list.
  */
-function metricCards(result) {
-  return el('dl', { class: 'tr-stats md-eval-stats' }, ...mainMetrics(result).map(([label, value]) =>
-    el('div', { class: 'tr-stat' }, el('dt', null, label), el('dd', null, value == null ? '–' : fmtMetric(value)))));
+export function metricCards(result) {
+  /* each with its interval and n (#4102): the accuracy, the first card of a classification, is a share of the images */
+  const share = (i) => (result.kind === 'classification' && i === 0 ? result.images : null);
+  return el('dl', { class: 'tr-stats md-eval-stats' }, ...mainMetrics(result).map(([label, value], i) =>
+    el('div', { class: 'tr-stat' }, el('dt', null, label), el('dd', null, value == null ? '–' : readingNode(readingOf(value, result.images, { share: share(i) }))))));
 }
 
 /**
@@ -150,17 +153,18 @@ function projectOrder(rows, order) {
 export function classTable(rows, kind, order = []) {
   if (!rows.length) return null;
   /* a class with no image in the part has nothing to find: "—", and it stays out of the macro F1 (#2360) */
-  const score = (r, v) => (r.support === 0 || v == null ? '—' : fmtMetric(v));
+  const score = (r, k) => (r.support === 0 || r[k] == null ? '—' : readingNode(classReading(r, k), { n: false }));   // #4102
   const empty = kind === 'classification' && rows.some((r) => r.support === 0);
+  const short = (r) => r.support > 0 && r.support < FLOOR;   // marked, in its place (#4102)
   return el('div', { class: 'tr-block md-eval-classes' },
     el('h4', null, t('md.eval_classes')),
     el('div', { class: 'tr-table-wrap md-eval-scroll' }, el('table', { class: 'tr-table', 'aria-label': t('md.eval_classes') },
       el('thead', null, el('tr', null,
         el('th', { scope: 'col' }, t('md.eval_class')), el('th', { scope: 'col' }, t('tr.metric.precision')),
         el('th', { scope: 'col' }, t('tr.metric.recall')), el('th', { scope: 'col' }, t('tr.metric.f1')), el('th', { scope: 'col' }, kind === 'detection' ? t('tr.support.objects') : t('md.eval_support_images')))),
-      el('tbody', null, ...projectOrder(rows, order).map((r) => el('tr', null,
-        el('th', { scope: 'row', title: r.class }, r.class),
-        el('td', null, score(r, r.precision)), el('td', null, score(r, r.recall)), el('td', null, score(r, r.f1)), el('td', null, num(r.support))))))),
+      el('tbody', null, ...projectOrder(rows, order).map((r) => el('tr', { class: short(r) ? 'is-short' : null },
+        el('th', { scope: 'row', title: r.class }, r.class, short(r) ? shortMark(r.support) : null),
+        el('td', null, score(r, 'precision')), el('td', null, score(r, 'recall')), el('td', null, score(r, 'f1')), el('td', null, num(r.support))))))),
     empty ? el('p', { class: 'muted tr-note' }, t('md.eval_no_images_class')) : null);
 }
 

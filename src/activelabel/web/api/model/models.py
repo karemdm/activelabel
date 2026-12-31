@@ -37,6 +37,7 @@ from activelabel.training.models.store import (
     normalised_regression,
 )
 from activelabel.training.runs.config import ConfigError, RunConfig
+from activelabel.training.runs.reading import part_images
 from activelabel.training.runs.store import RunStore
 from activelabel.web.core.api_common import QUERY_ONLY_KNOWN, Body
 from activelabel.web.core.dataset_usage import prune_kept_versions
@@ -223,10 +224,14 @@ def _list_results(results: dict[str, Any]) -> dict[str, Any]:
         results: The model's results.
 
     Returns:
-        The results; each part (``val``, ``test``) without ``confusion_matrix`` and ``curves``.
+        The results; each part (``val``, ``test``) without ``confusion_matrix`` and ``curves``, with
+        ``images`` (from the matrix when the worker did not write it) so the table shows the n of its
+        metrics (#4102).
     """
     return {
-        key: {k: v for k, v in part.items() if k not in _DETAIL_ONLY} if isinstance(part, dict) else part
+        key: {**{k: v for k, v in part.items() if k not in _DETAIL_ONLY}, "images": part_images(part)}
+        if isinstance(part, dict)
+        else part
         for key, part in results.items()
     }
 
@@ -239,15 +244,19 @@ def _evaluation_summary(entry: Any) -> dict[str, Any]:
 
     Returns:
         ``{status, evaluated}`` (``evaluated``: it has a result); ``{}`` for a model never evaluated. A
-        result measured on the test part also gives ``test`` (``{version, metrics}``): the table shows it
-        in its Test column when the model has no test score from its training.
+        result measured on the test part also gives ``test`` (``{version, metrics, images}``): the table shows
+        it in its Test column when the model has no test score from its training.
     """
     if not isinstance(entry, dict) or not entry:
         return {}
     result = entry.get("result")
     summary: dict[str, Any] = {"status": str(entry.get("status") or ""), "evaluated": bool(result)}
     if isinstance(result, dict) and result.get("part") == "test" and isinstance(result.get("metrics"), dict):
-        summary["test"] = {"version": result.get("version"), "metrics": result["metrics"]}
+        summary["test"] = {
+            "version": result.get("version"),
+            "metrics": result["metrics"],
+            "images": result.get("images"),
+        }
     return summary
 
 

@@ -7,7 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { fitRunColumns, moveSelection, runsTable, updateRunCells, withoutEmpty } = await import('../../../../src/activelabel/web/static/js/cv/training/runs_table.js');
+const { bestReading, fitRunColumns, moveSelection, runsTable, updateRunCells, withoutEmpty } = await import('../../../../src/activelabel/web/static/js/cv/training/runs_table.js');
 
 setMessages({ 'rt.fold_val': 'val {v}', 'rt.fold_test': 'test {v}', 'rt.run': 'Run', 'rt.name': 'Name', 'tr.dataset_short': 'Split v{n}', 'rt.details_of': 'Details of {n}', 'run.name': 'run-{n}', 'tr.folds_done': '{n} of {k} folds' }, 'en');
 /** What the step gives the table besides the runs. */
@@ -195,4 +195,21 @@ test('#4105: moveSelection, ported from the CL, keeps the selection inside the l
   assert.equal(moveSelection(3, 0, 'End'), 2);
   assert.equal(moveSelection(3, 0, 'Enter'), null);
   assert.equal(moveSelection(0, 0, 'ArrowDown'), null);
+});
+
+test('#4102: a best result measured on too few images is marked, keeps its value and says Not enough data first', () => {
+  setMessages({ 'ci.short': 'Not enough data (n {n})', 'ci.value': '{value} ({low} to {high})', 'ci.floor': 'floor {floor}', 'ci.wilson_other': 'Wilson {n}' }, 'en');
+  const short = { number: 4, status: 'done', best: { value: 0.75, n: 8, low: 0.41, high: 0.93, interval: 'wilson', short: true, floor: 10 } };
+  assert.equal(bestReading(short).short, true);
+  assert.equal(bestReading({ best: { value: 0.7 } }), null, 'a run made before, or over the folds, has no reading');
+  const table = runsTable({
+    runs: [short], sort: { key: 'best', dir: 'descending' }, onSort: () => {}, chosen: new Set(), comparable: () => false,
+    onChoose: () => {}, onOpen: () => {}, status: (r) => r.status, modelText: () => 'YOLO', metricLabel: 'Accuracy', fmtVal: (v) => v.toFixed(2),
+    durationMs: () => null, fmtDuration: () => '', ...PARTS,
+  });
+  const row = table.querySelector('tr[data-key="4"]');
+  assert.ok(row.classList.contains('is-short'));
+  const cell = row.querySelector('td[data-col="best"]');
+  assert.match(cell.textContent, /Not enough data \(n 8\)/);
+  assert.match(cell.textContent, /0\.750 \(0\.410 to 0\.930\)/);
 });

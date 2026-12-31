@@ -21,6 +21,12 @@ test('#866: sortRows sorts numbers and texts both ways, keeps ties in order and 
   assert.deepEqual(sortRows(ROWS, null, 'ascending'), ROWS);
 });
 
+test('#4102: a row whose value does not rank goes after the others in both directions, before the empty ones', () => {
+  const marked = { ...score, last: (r) => r.name === 'a2' };
+  assert.deepEqual(sortRows(ROWS, marked, 'descending').map((r) => r.name), ['b', 'c', 'a2', 'A10']);
+  assert.deepEqual(sortRows(ROWS, marked, 'ascending').map((r) => r.name), ['b', 'c', 'a2', 'A10']);
+});
+
 test('#866: a head click flips the sorted column, else numbers go largest first', () => {
   assert.deepEqual(nextSort(null, score), { key: 'score', dir: 'descending' });
   assert.deepEqual(nextSort(null, name), { key: 'name', dir: 'ascending' });

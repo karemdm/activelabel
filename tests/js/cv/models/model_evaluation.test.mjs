@@ -106,7 +106,7 @@ test('the class table lists each class, and its last column counts objects or im
   const objects = ev.classTable(DETECTION.classes, 'detection');
   assert.equal(objects.querySelectorAll('tbody tr').length, 2);
   assert.match(text(objects.querySelector('thead')), /Objects/);
-  assert.match(text(objects.querySelector('tbody tr')), /car0.9000.5000.64010/);
+  assert.match(text(objects.querySelector('tbody tr')), /^car0\.900\b.*0\.500\b.*0\.64010$/);   // each with its interval (#4102)
   assert.match(text(ev.classTable(CLASSIFICATION.classes, 'classification').querySelector('thead')), /Images/);
   assert.equal(ev.classTable([], 'detection'), null);
 });
@@ -227,7 +227,7 @@ test('a finished evaluation shows its numbers, tables and the two ways on', () =
   assert.match(text(node), /Evaluation of m1/);
   assert.match(text(node), /Test of version 3 · 12 images/);
   assert.equal(node.querySelectorAll('.tr-stat').length, 4);
-  assert.match(text(node.querySelector('.tr-stats')), /Precision0\.800Recall0\.500F10\.615mAP50-950\.400/);
+  assert.match(text(node.querySelector('.tr-stats')), /Precision0\.800.*Recall0\.500.*F10\.615.*mAP50-950\.400/);   // each with its n (#4102)
   assert.match(text(node), /8 found, 2 wrong, 8 missed/);
   assert.ok(node.querySelector('.md-eval-classes') && node.querySelector('.md-eval-matrix'));
   assert.match(text(node), /Choose eval_m1/);
@@ -402,7 +402,11 @@ test('#1762: the class table follows the order of the project, as the matrix doe
   setMessages({ 'md.eval_classes': 'Metrics of each class' }, 'en');
   const rows = [{ class: 'dog', precision: 1, recall: 1, f1: 1, support: 5 }, { class: 'gone', precision: 0, recall: 0, f1: 0, support: 1 }, { class: 'cat', precision: 0.5, recall: 0.5, f1: 0.5, support: 3 }];
   const table = ev.classTable(rows, 'classification', ['cat', 'dog']);
-  assert.deepEqual([...table.querySelectorAll('tbody th')].map((th) => th.textContent), ['cat', 'dog', 'gone']);
+  assert.deepEqual([...table.querySelectorAll('tbody th')].map((th) => th.firstChild.textContent), ['cat', 'dog', 'gone']);
+  /* #4102: every class here has fewer than 10 images: marked in its place, the values still there */
+  assert.equal(table.querySelectorAll('tbody tr.is-short').length, 3);
+  assert.equal(table.querySelectorAll('tbody th .ci-mark').length, 3);
+  assert.equal(table.querySelectorAll('tbody td .ci-grey').length, 9);
   assert.equal(table.querySelector('caption'), null);
   assert.equal(table.querySelectorAll('h4').length, 1);
   assert.equal(table.querySelector('table').getAttribute('aria-label'), 'Metrics of each class');
