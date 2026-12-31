@@ -14,7 +14,7 @@ import { onLanguage } from '../../shell/language.js';
 import { toast } from '../../shell/toast.js';
 import { scheduleClash } from './new_run_rules.js';
 import { drawReplicas, readReplicas } from './new_run_replicas.js';
-import { drawParams, readParam, relocalize, syncAug } from './new_run_params.js';
+import { drawDefaults, drawParams, readParam, relocalize, syncAug } from './new_run_params.js';
 import { readSearch, searchSpace } from './new_run_search.js';
 import { buildForm, drawFolds, drawStale } from './new_run_form.js';
 import { applyPreset, drawFamilies, drawModel } from './new_run_model.js';
@@ -285,4 +285,5 @@ function drawFooter(state, problems, blocked) {
   state.formError.hidden = true;
   if (bad) state.advBox.open = true;  // the field with the problem must be in view
   state.advLine.textContent = bad ? `${changedLine(state, true)} · ${tn('tr.params_invalid', bad, { n: bad })}` : changedLine(state);
+  drawDefaults(state);
 }

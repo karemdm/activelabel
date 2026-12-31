@@ -44,7 +44,6 @@ for (const { lang, locale, other } of LANGS) {
       await page.locator('.step[data-step="datasets"]').click();
       await page.getByRole('button', { name: tr(lang, 'ds.train_with') }).first().click();
       await expect(page).toHaveURL(/#training/);
-      await page.locator('.tr-new-view .tr-adv summary').first().click();   // the hyperparameters are folded
       await page.locator('#tr-p-epochs').fill('2');
       await page.locator('#tr-start').click();
       await expect(page.locator('#panel-training')).toContainText(tr(lang, 'tr.st_done'), { timeout: 90_000 });

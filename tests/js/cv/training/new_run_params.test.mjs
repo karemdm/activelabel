@@ -8,7 +8,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { readParam, fieldText, augEntries, carryValues, relocalize, syncAug, valueText, regressionWarning } = await import('../../../../src/activelabel/web/static/js/cv/training/new_run_params.js');
+const { readParam, fieldText, augEntries, carryValues, drawDefaults, drawParams, relocalize, syncAug, valueText, regressionWarning } = await import('../../../../src/activelabel/web/static/js/cv/training/new_run_params.js');
 const en = JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
 setMessages(en, 'en');
 
@@ -171,5 +171,31 @@ test('#2846: in a regression project each technique says what it changes in the 
   assert.equal(warn.textContent, en['tr.aug_reg_warn'].replace('{list}', `${en['tr.aug.hflip']} (${en['tr.aug_reg.mirror']})`));
   assert.equal(s.st.augLevel, 'custom');
   assert.equal(regressionWarning({ ...s, env: { ctx: { project: { task: 'classification' } } } }), '', 'only regression warns');
+  document.body.replaceChildren();
+});
+
+test('#4100: the basic settings are drawn in view and the others under More options; a changed one says its default', () => {
+  const specs = [int, { name: 'batch_size', kind: 'int', min: 1, max: 512, default: 8 }, { name: 'optimizer', kind: 'choice', choices: ['sgd', 'adamw'], default: 'adamw' },
+    { name: 'mosaic', kind: 'bool', default: true, group: 'model' }];
+  const s = {
+    st: { mode: 'single', start: 'transfer', vals: { epochs: '10', batch_size: '16', mosaic: true }, sel: { optimizer: ['adamw'] }, aug: {}, augBad: new Set() },
+    modelNow: () => ({ params: specs }), paramsBox: document.createElement('div'), moreInner: document.createElement('div'),
+    moreBox: document.createElement('details'), augBox: document.createElement('fieldset'), restoreBtn: document.createElement('button'),
+    errEls: {}, defaultEls: {}, augLevels: () => [], augKind: () => ({ techniques: [], presets: {} }), onChange: () => {},
+  };
+  s.moreBox.append(s.moreInner);
+  document.body.replaceChildren(s.paramsBox, s.moreBox);
+  drawParams(s);
+  assert.deepEqual([...s.paramsBox.querySelectorAll('[id^="tr-p-"]:not(p)')].map((n) => n.id), ['tr-p-epochs', 'tr-p-batch_size']);
+  assert.deepEqual([...s.moreInner.querySelectorAll('[id^="tr-p-"]:not(p)')].map((n) => n.id), ['tr-p-optimizer', 'tr-p-mosaic'], 'the common ones first, then the model\'s own');
+  drawDefaults(s);
+  assert.equal(s.defaultEls.batch_size.textContent, 'Default: 8');
+  assert.equal(s.defaultEls.batch_size.hidden, false);
+  assert.ok(s.defaultEls.epochs.hidden);
+  assert.equal(s.restoreBtn.hidden, false);
+  assert.equal(s.moreBox.open, false, 'nothing differs under More options');
+  s.st.sel.optimizer = ['sgd'];
+  drawDefaults(s);
+  assert.equal(s.moreBox.open, true, 'a setting that differs under More options keeps it open');
   document.body.replaceChildren();
 });

@@ -9,7 +9,7 @@ import { api } from '../../shell/api.js';
 import { add, el, fill, icon } from '../../shell/dom.js';
 import { fmtDateTime, num, t, tn, tr } from '../../shell/i18n.js';
 import { drawPreview } from './new_run_aug_preview.js';
-import { augEntries, drawParams } from './new_run_params.js';
+import { augEntries, drawParams, restoreDefaults } from './new_run_params.js';
 import { searchFields } from './new_run_search.js';
 import { replicaFields } from './new_run_replicas.js';
 import { chooseKind, drawCpuWarning, drawFamilies, drawModel, drawModelNote, drawStart, setMode } from './new_run_model.js';
@@ -134,9 +134,11 @@ function buildSettingsFields(state) {
   }).catch(() => {});
   // parameters
   state.paramsBox = el('div', { class: 'tr-params' });
-  /* the settings stay closed: the line on the bar says what differs from the defaults */
+  /* the basic settings are in view (#4100); the line on the bar says what differs from the defaults */
   state.advLine = el('span', { class: 'muted tr-adv-line' });
-  state.advBox = el('details', { class: 'tr-adv' }, el('summary', null, el('strong', null, t('tr.params')), state.advLine));
+  state.advBox = el('details', { class: 'tr-adv', open: true }, el('summary', null, el('strong', null, t('tr.params')), state.advLine));
+  state.restoreBtn = el('button', { type: 'button', class: 'btn small tr-restore', hidden: true, title: t('tr.restore_defaults_hint'), onclick: () => restoreDefaults(state) },
+    t('tr.restore_defaults'));
   state.moreBox = el('details', { class: 'tr-more' }, el('summary', null, t('tr.more_params')));
   state.moreInner = el('div', { class: 'tr-params' });
   add(state.moreBox, state.moreInner);
@@ -186,7 +188,7 @@ function buildView(state) {
             state.compareBox)),
         el('div', { class: 'tr-adv-wrap' }, state.advBox)),
       state.reviewBox));
-  add(state.advBox, state.paramsBox, state.moreBox);
+  add(state.advBox, state.restoreBtn, state.paramsBox, state.moreBox);
   const cancel = el('button', { type: 'button', class: 'btn', 'data-leave': 'cancel', onclick: () => state.env.close(false) }, t('common.cancel'));
   state.view = el('section', { class: 'tr-new-view', 'aria-labelledby': 'tr-new-title', 'data-testid': 'tr-new-view' },
     el('div', { class: 'ds-head tr-new-head' }, el('h2', { id: 'tr-new-title', tabindex: '-1' }, t('tr.new_title')), cancel),
