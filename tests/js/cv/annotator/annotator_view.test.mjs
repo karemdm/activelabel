@@ -557,3 +557,16 @@ test('#4092: the marks of a tile: a person label wins over a suggestion, and a c
   assert.deepEqual(v.tileMarks({ id: 'a', name: 'a', labels: 1, classes: ['cat'] }, false), { frame: ' is-person', count: 0 });
   assert.deepEqual(v.tileMarks({ id: 'a', name: 'a' }, true), { frame: '', count: 0 });
 });
+
+test('#4089: "Next image ready" shows beside the position only while it is said, as a status', () => {
+  const bar = v.floatBar({ go: () => {}, zoom: () => {}, fit: () => {}, undo: () => {}, redo: () => {} });
+  const mark = bar.element.querySelector('.annot-float-nav .annot-next-ready');
+  assert.equal(mark.getAttribute('role'), 'status');
+  assert.equal(mark.hidden, true);
+  bar.setNextReady(true);
+  assert.equal(mark.hidden, false);
+  assert.equal(mark.querySelector('.annot-next-ready-text').textContent, 'shapes.sam_next_ready');
+  bar.setNextReady(false);
+  assert.equal(mark.hidden, true);
+  assert.equal(mark.textContent, '');
+});

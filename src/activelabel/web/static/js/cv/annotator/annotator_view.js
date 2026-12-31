@@ -337,10 +337,12 @@ export const realPixels = (zoom, max) => (Number.isFinite(max) && max > 1 ? Math
  *   `fill`: the next step of the fill of the shapes, no Fill button without it, #4082).
  * @returns {{element: HTMLElement, full: HTMLElement, setPosition: (at: number, total: number) => void, setZoom: (zoom: number, max?: number) => void,
  *   setUndo: (canUndo: boolean, canRedo: boolean) => void, setQueueOpen: (open: boolean) => void,
- *   setSelection: (on: boolean) => void, setMerge: (on: boolean) => void, setFill: (value: number) => void}} The bar, its full screen button (wired by
+ *   setSelection: (on: boolean) => void, setMerge: (on: boolean) => void, setFill: (value: number) => void,
+ *   setNextReady: (on: boolean) => void}} The bar, its full screen button (wired by
  *   fullscreen.js) and its updates (`setSelection`: whether a shape is selected and can change, for copy and delete, or
  *   in classification whether the image has a class to remove;
- *   `setMerge`: whether two polygons or more are selected; `setFill`: the step of the fill, in percent).
+ *   `setMerge`: whether two polygons or more are selected; `setFill`: the step of the fill, in percent;
+ *   `setNextReady`: "Next image ready" beside the position, while Segment by click has the next image prepared, #4089).
  */
 export function floatBar(o) {
   const position = createPositionField({ onGo: (at) => o.goTo?.(at) });
@@ -371,6 +373,7 @@ export function floatBar(o) {
   undo.disabled = true;   // nothing to undo or redo before the first change
   redo.disabled = true;
   const layers = o.fill ? fillButton(o.fill) : null;
+  const nextReady = el('span', { class: 'annot-next-ready', role: 'status', title: t('shapes.sam_next_ready'), hidden: true });   // as Continuous Learning's box-paint.js `paintNextReady`
   const element = el('div', { class: 'annot-float', role: 'toolbar', 'aria-label': t('annotator.toolbar') },
     el('span', { class: 'annot-float-group annot-float-nav' },
       inBar,
@@ -378,7 +381,8 @@ export function floatBar(o) {
       tool('icon-btn small', t('annotator.prev'), () => o.go('prev'), '‹'),
       position.element,
       tool('icon-btn small', t('annotator.next'), () => o.go('next'), '›'),
-      tool('icon-btn small annot-last', t('annotator.last'), () => o.go('last'), '›|')),
+      tool('icon-btn small annot-last', t('annotator.last'), () => o.go('last'), '›|'),
+      nextReady),
     el('span', { class: 'annot-float-group annot-float-view' }, zoomOut, zoom, zoomIn, fit, layers?.element ?? null, full),
     el('span', { class: 'annot-float-group annot-float-edit' }, undo, redo, ...edit.parts));
   return {
@@ -391,6 +395,10 @@ export function floatBar(o) {
     setSelection: edit.set,
     setMerge: edit.setMerge,
     setFill: (value) => layers?.set(value),
+    setNextReady(on) {
+      nextReady.hidden = !on;
+      fill(nextReady, ...(on ? [icon('check', 14), el('span', { class: 'annot-next-ready-text' }, t('shapes.sam_next_ready'))] : []));
+    },
   };
 }
 

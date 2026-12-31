@@ -116,6 +116,13 @@
 .sam-box { position: absolute; box-sizing: border-box; border: 2px dashed var(--accent); pointer-events: none; }
 .sam-panel { flex: none; display: grid; container-type: inline-size; gap: var(--space-2); padding: var(--space-3); border-bottom: 1px solid var(--border-subtle); color: var(--text-primary); font-size: var(--text-sm); }
 .sam-panel[hidden] { display: none; }
+/* the network (#4089, as Continuous Learning's label-shapes.css .sam-engines): its name, then one toggle per network with
+   the licence of its weights as a chip */
+.sam-engines { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
+.sam-engines[hidden] { display: none; }
+.sam-engines-label { flex: 1 0 100%; color: var(--text-secondary); font-size: var(--text-xs); }
+.sam-engine { flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); padding-inline: var(--space-2); white-space: nowrap; }
+.sam-engine-licence { font-size: var(--text-xs); color: var(--text-secondary); border: 1px solid var(--border-default); border-radius: 999px; padding-inline: var(--space-1); }
 .sam-status, .sam-warning { margin: 0; }
 .sam-warning { color: var(--warning-text); }
 .sam-thumbs { display: flex; gap: var(--space-1); }

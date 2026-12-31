@@ -164,6 +164,10 @@ body:has(.annot[data-full]) .app { padding-left: 0; }
 /* the position is a field (#1662): a number and Enter go to that image */
 .annot-float-pos { display: inline-flex; align-items: baseline; justify-content: center; }
 .annot-float .annot-pos-input { width: auto; min-width: 2ch; height: 28px; min-height: 0; padding: 0 var(--space-1); border: 1px solid var(--border-subtle); border-radius: var(--radius-xs); background: transparent; color: inherit; font: inherit; text-align: right; }
+/* "Next image ready" beside the position while Segment by click has it prepared (#4089); the words go on a narrow bar */
+.annot-next-ready { display: inline-flex; align-items: center; gap: var(--space-1); margin-inline-start: var(--space-1); color: var(--success-text); }
+.annot-next-ready[hidden] { display: none; }
+@container (max-width: 900px) { .annot-next-ready-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 .annot-float .annot-pos-input:hover { border-color: var(--border-default); }
 .annot-float .annot-pos-input:focus-visible { border-color: var(--border-focus); outline: 2px solid transparent; }
 /* the groups of the bar, as in Continuous Learning (#4082): navigation, view (zoom, fit, Fill, full screen) and the edits

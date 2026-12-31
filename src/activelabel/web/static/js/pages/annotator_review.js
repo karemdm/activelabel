@@ -185,6 +185,7 @@ function addSam(a) {
     canvas: a.canvas, api: samApi(a.project.id), image: () => a.items[a.at]?.id ?? null, upcoming: () => a.items.slice(a.at + 1).map((i) => i.id),
     currentClass: () => a.labels.find((lb) => lb.score != null || lb.model != null)?.label ?? a.project.classes[0] ?? null,
     labels: () => a.shapes.labels(), commit: (labels, place) => refined(a, labels, place), target: () => suggestionAt(a.shapes),
+    nextReady: (on) => a.float?.setNextReady(on),
   });
   window.addEventListener('pagehide', () => a.sam.close());
 }
