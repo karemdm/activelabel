@@ -11,8 +11,8 @@ const { projectMenu, projectMenuItems, renameProject, exportProject, EXPORT_POLL
 
 setMessages({
   'projects.rename': 'Rename', 'projects.edit_description': 'Edit description', 'projects.export': 'Export',
-  'projects.settings': 'Settings', 'projects.delete': 'Delete', 'projects.actions': 'Actions of {name}', 'projects.rename_title': 'Rename the project',
-  'field.name': 'Name', 'common.save': 'Save', 'common.cancel': 'Cancel', 'project.saved': 'Project saved.', 'error.project_name_empty': 'Name it.',
+  'projects.open': 'Open project', 'projects.delete': 'Delete', 'projects.actions': 'Actions of {name}', 'projects.rename_title': 'Rename the project',
+  'field.name': 'Name', 'common.save': 'Save', 'common.cancel': 'Cancel', 'project.saved': 'Project saved.', 'error.project_name_empty': 'Name it.', 'bulk.undo': 'Undo', 'project.edit_undone': 'Change undone.',
   'projects.export_failed': 'Export of {name} did not finish.', 'projects.export_activity': 'See the Activity', 'projects.export_running': 'Exporting', 'package.started': 'Started', 'common.close': 'Close',
 }, 'en');
 
@@ -24,9 +24,9 @@ Object.defineProperty(document, 'hidden', { value: false, configurable: true });
 
 const P = { id: 7, name: 'Cats', description: 'old' };
 
-test('#1571: the menu has rename, description, export, settings and, after a separator, delete in the danger style', () => {
+test('#4062: the menu has Open project, rename, description, export and, after a separator, delete in the danger style, as in Continuous Learning', () => {
   const items = projectMenuItems(P, { onChange: () => {}, onDelete: () => {} });
-  assert.deepEqual(items.map((i) => i.label || '|'), ['Rename', 'Edit description', 'Export', 'Settings', '|', 'Delete']);
+  assert.deepEqual(items.map((i) => i.label || '|'), ['Open project', 'Rename', 'Edit description', 'Export', '|', 'Delete']);
   assert.equal(items[5].danger, true);
 });
 
@@ -147,7 +147,7 @@ test('#1599: a failed job says so, with a link to its Activity, and downloads no
   assert.deepEqual(out.clicks, []);
 });
 
-test('each entry of the menu goes where it says: settings to the project, delete to the page, the dialogs for the texts', async () => {
+test('each entry of the menu goes where it says: Open to the project, delete to the page, the dialogs for the texts', async () => {
   const went = [];
   const real = Object.getOwnPropertyDescriptor(globalThis, 'location');
   Object.defineProperty(globalThis, 'location', { value: { assign: (url) => went.push(url) }, configurable: true, writable: true });
@@ -163,9 +163,9 @@ test('each entry of the menu goes where it says: settings to the project, delete
     const p = { id: 7, name: 'Cats', description: 'old' };
     const items = projectMenuItems(p, { onChange: () => {}, onDelete: (x) => deleted.push(x.id) });
     const byLabel = (label) => items.find((i) => i.label === label);
-    byLabel('Settings').onclick();
+    byLabel('Open project').onclick();
     byLabel('Delete').onclick();
-    assert.deepEqual(went, ['/projects/7#settings']);
+    assert.deepEqual(went, ['/projects/7']);
     assert.deepEqual(deleted, [7]);
     byLabel('Rename').onclick();
     document.querySelector('dialog').close();
@@ -184,4 +184,33 @@ test('each entry of the menu goes where it says: settings to the project, delete
     globalThis.fetch = fetchReal;
     Object.defineProperty(globalThis, 'location', real);
   }
+});
+
+test('#4062: the toast of a rename has Undo, which puts the old name back and tells the page', async () => {
+  const real = globalThis.fetch;
+  const calls = [];
+  document.querySelectorAll('[data-act="undo-edit"]').forEach((b) => b.closest('.toast')?.remove());   // the toasts of the tests before
+  globalThis.fetch = async (url, init = {}) => {
+    calls.push(JSON.parse(init.body));
+    const body = JSON.stringify({ id: 9, name: JSON.parse(init.body).name, description: '' });
+    return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => JSON.parse(body), text: async () => body };
+  };
+  try {
+    const p = { id: 9, name: 'Before', description: '' };
+    const changed = [];
+    const done = renameProject(p, (x) => changed.push(x.name));
+    const field = document.getElementById('pa-field');
+    field.value = 'After';
+    field.form.dispatchEvent(new window.Event('submit', { cancelable: true }));
+    assert.equal(await done, true);
+    const undo = document.querySelector('[data-act="undo-edit"]');
+    assert.equal(undo.textContent, 'Undo');
+    undo.click();
+    await new Promise((r) => setTimeout(r, 20));
+    assert.deepEqual(calls, [{ name: 'After' }, { name: 'Before' }]);
+    assert.deepEqual(changed, ['After', 'Before']);
+    assert.equal(p.name, 'Before');
+    assert.equal(document.querySelector('[data-act="undo-edit"]'), null, 'its toast closes: the Undo is spent');
+    assert.ok(document.body.textContent.includes('Change undone.'));
+  } finally { globalThis.fetch = real; }
 });

@@ -106,11 +106,8 @@
   "projects.col_classes": "Classes",
   "projects.col_images": "Images",
   "projects.col_annotated": "Annotated",
-  "projects.col_model": "Current model",
-  "projects.col_step": "Step",
   "projects.col_updated": "Updated",
   "projects.col_actions": "Actions",
-  "projects.settings": "Project settings",
   "projects.rename": "Rename",
   "projects.rename_title": "Rename the project",
   "projects.edit_description": "Edit description",
@@ -120,11 +117,6 @@
   "projects.export_activity": "See in Activity",
   "projects.export_running": "Exporting…",
   "projects.delete": "Move to Trash",
-  "projects.step_todo": "to do",
-  "projects.step_done": "done",
-  "projects.step_attention": "needs attention",
-  "projects.step_busy": "in progress",
-  "projects.pending": "Pending: {step}",
   "projects.all_done": "All steps done",
   "projects.row_summary": "{n} images · {pct}% annotated · Next: {step}",
   "projects.row_summary_one": "{n} image · {pct}% annotated · Next: {step}",
@@ -5918,5 +5910,8 @@
   "projects.count_found_other": "{shown} of {n} projects",
   "projects.sort_desc": "Descending, press for ascending",
   "projects.sort_asc": "Ascending, press for descending",
-  "package.import_cvat": "A project in CVAT?"
+  "package.import_cvat": "A project in CVAT?",
+  "projects.open": "Open project",
+  "project.edit_undone": "Change undone.",
+  "projects.annotated_of": "{n} of {total} ({pct}%)"
 }

@@ -106,11 +106,8 @@
   "projects.col_classes": "Classes",
   "projects.col_images": "Imagens",
   "projects.col_annotated": "Anotadas",
-  "projects.col_model": "Modelo atual",
-  "projects.col_step": "Etapa",
   "projects.col_updated": "Atualizado em",
   "projects.col_actions": "Ações",
-  "projects.settings": "Configurações do projeto",
   "projects.rename": "Renomear",
   "projects.rename_title": "Renomear o projeto",
   "projects.edit_description": "Editar descrição",
@@ -120,11 +117,6 @@
   "projects.export_activity": "Ver em Atividade",
   "projects.export_running": "Exportando…",
   "projects.delete": "Mover para a Lixeira",
-  "projects.step_todo": "a fazer",
-  "projects.step_done": "concluída",
-  "projects.step_attention": "pede atenção",
-  "projects.step_busy": "em andamento",
-  "projects.pending": "Pendente: {step}",
   "projects.all_done": "Todas as etapas concluídas",
   "projects.row_summary": "{n} imagens · {pct}% anotadas · Próximo: {step}",
   "projects.row_summary_one": "{n} imagem · {pct}% anotadas · Próximo: {step}",
@@ -5918,5 +5910,8 @@
   "projects.count_found_other": "{shown} de {n} projetos",
   "projects.sort_desc": "Decrescente, pressione para crescente",
   "projects.sort_asc": "Crescente, pressione para decrescente",
-  "package.import_cvat": "Um projeto no CVAT?"
+  "package.import_cvat": "Um projeto no CVAT?",
+  "projects.open": "Abrir projeto",
+  "project.edit_undone": "Alteração desfeita.",
+  "projects.annotated_of": "{n} de {total} ({pct}%)"
 }

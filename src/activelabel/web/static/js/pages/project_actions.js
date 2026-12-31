@@ -1,20 +1,24 @@
 // @ts-check
-/* The actions of a project that the menu of its row (List mode) and of its card (Blocks mode) share: open, rename,
- * edit the description, export, settings and delete. Rename and description answer with the changed project, so the
- * page updates the row or the card without loading again. */
+/* The actions of a project that the menu of its row (List mode) and of its card (Blocks mode) share, in the order of
+ * Continuous Learning (#4062; CL `components/project-card.js` projectMenu): open, rename, edit the description, export
+ * and delete. Rename and description answer with the changed project, so the page updates the row or the card without
+ * loading again, and their toast has Undo, which puts the old text back. */
 import { api } from '../shell/api.js';
 import { menuButton, openModal } from '../shell/dialogs.js';
 import { downloadFile } from '../shell/download.js';
 import { el } from '../shell/dom.js';
 import { t } from '../shell/i18n.js';
 import { isActiveJob, poll } from '../shell/poll.js';
-import { toast, toastError } from '../shell/toast.js';
+import { closeToast, toast, toastError } from '../shell/toast.js';
 import { fieldError } from '../shell/widgets.js';
 import { packageUrl } from '../cv/project/package_export.js';
 import { filtersHref } from './activity_filters.js';
 
 /** How often an export job is read while the zip is written (ms). */
 export const EXPORT_POLL_MS = 1500;
+
+/** How long the toast of a rename or a description keeps its Undo (ms). */
+export const UNDO_MS = 10000;
 
 /** Ids of the projects whose export started from the menu is still running: a second Export waits for it. */
 const exporting = new Set();
@@ -76,10 +80,35 @@ function fieldDialog({ title, label, value, multiline = false, required = false,
  * @returns {Promise<void>} Resolves when saved; throws what the server said when it refused.
  */
 async function patchProject(p, changes, onChange) {
+  const before = Object.fromEntries(Object.keys(changes).map((key) => [key, key === 'description' ? p.description || '' : p[key]]));
   const updated = await api('PATCH', `/projects/${p.id}`, { json: changes });
   Object.assign(p, { name: updated.name, description: updated.description || '' });
-  toast(t('project.saved'), 'success', 3000);
+  const undo = /** @type {HTMLButtonElement} */ (el('button', { type: 'button', class: 'btn small', 'data-act': 'undo-edit' }, t('bulk.undo')));
+  undo.addEventListener('click', () => undoPatch(p, before, onChange, undo));
+  toast(el('span', { class: 'toast-lines' }, el('span', null, t('project.saved')), el('span', { class: 'toast-actions' }, undo)), 'success', UNDO_MS);
   onChange(p);
+}
+
+/**
+ * Puts back the name or the description a rename or an edit changed (the Undo of its toast).
+ * @param {object} p The project; it is updated with the answer.
+ * @param {object} before The fields as they were.
+ * @param {(p: object) => void} onChange Called with the project once it is back.
+ * @param {HTMLButtonElement} button The Undo button (off while it works; its toast closes once done).
+ * @returns {Promise<void>} Resolves once the old text is back, or the failure is said.
+ */
+async function undoPatch(p, before, onChange, button) {
+  button.disabled = true;
+  try {
+    const updated = await api('PATCH', `/projects/${p.id}`, { json: before });
+    Object.assign(p, { name: updated.name, description: updated.description || '' });
+    closeToast(button);
+    toast(t('project.edit_undone'), 'success');
+    onChange(p);
+  } catch (err) {
+    button.disabled = false;
+    toastError(err);   // another tab took the old name meanwhile: the new one stays
+  }
 }
 
 /**
@@ -173,12 +202,12 @@ export async function exportProject(p) {
 export function projectMenuItems(p, { onChange, onDelete }) {
   const href = `/projects/${p.id}`;
   return [
+    { label: t('projects.open'), onclick: () => location.assign(href) },
     { label: t('projects.rename'), onclick: () => renameProject(p, onChange) },
     { label: t('projects.edit_description'), onclick: () => editDescription(p, onChange) },
     exporting.has(p.id)
       ? { label: t('projects.export'), disabled: true, reason: t('projects.export_running') }
       : { label: t('projects.export'), onclick: () => exportProject(p) },
-    { label: t('projects.settings'), onclick: () => location.assign(`${href}#settings`) },
     { separator: true },
     { label: t('projects.delete'), danger: true, onclick: () => onDelete(p) },
   ];

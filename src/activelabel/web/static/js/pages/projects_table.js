@@ -1,12 +1,12 @@
 // @ts-check
-/* The List mode of the Projects page (#1383): one row of 44 px per project, as a table with the name, the type,
- * the classes as color chips, the numbers, the current model, the steps as a mini bar and the last update. The
- * rows come from GET /projects, with the model and the steps 4-6 of each project (projects.js, #2583). The sort is made
- * by the heads of the table. */
+/* The List mode of the Projects page (#1383), as in Continuous Learning (#4062; CL `components/project-card.js`
+ * projectRow and `css/projects.css`): one row of one height per project with the name (its #id under it in mono, then
+ * the description), the type, the classes as small swatches with their number, the images, the annotated ones as
+ * "14 of 20 (70%)", the last update and the ⋯ menu. The current model and the steps are on the Blocks. The sort is
+ * made by the heads of the table. */
 import { taskBadge } from '../cv/common/names.js';
 import { segModeOf } from '../cv/common/seg_mode.js';
 import { classColour } from '../cv/common/class_colors.js';
-import { PROGRESS_STEPS } from '../cv/project/stepper.js';
 import { dataTable } from '../shell/data_table.js';
 import { el } from '../shell/dom.js';
 import { explained, fullName } from '../shell/explained.js';
@@ -14,8 +14,8 @@ import { fmtDate, fmtMomentFull, fmtTime, num, t, tn } from '../shell/i18n.js';
 import { projectMenu } from './project_actions.js';
 import { can } from '../shell/capabilities.js';
 
-/** How many color dots the class cell draws; the pill beside them has the total. */
-const DOTS_SHOWN = 8;
+/** How many class swatches the cell draws (as CL `MAX_SWATCHES`); the number beside them is the total. */
+const DOTS_SHOWN = 6;
 
 /**
  * How many images of the project are annotated, and the share of its images.
@@ -64,15 +64,6 @@ export function classesCell(p) {
 }
 
 /**
- * The current model of a row: "#3 · mAP50 0.81" (the same line as the card), or a dash without a model.
- * @param {string} line The line `modelLine` gives, like "#3 · mAP50 0.812" or "#3"; '' without a model.
- * @returns {HTMLElement} The cell's content.
- */
-export function modelCell(line) {
-  return el('span', { class: 'pt-model' }, line || '—');
-}
-
-/**
  * A moment as the Updated column writes it: the date (as `fmtDate` writes it) and the time, apart because the time hides
  * on a narrow screen.
  * @param {string} iso The moment as the server writes it.
@@ -81,34 +72,6 @@ export function modelCell(line) {
  */
 export function updatedParts(iso) {
   return { date: fmtDate(iso), time: fmtTime(iso), full: fmtMomentFull(iso) };
-}
-
-/**
- * What the row says under the bar: the step to go on with, or "Pending: Curation" when a later step is done already
- * (a trained project does not start again at Curation), or that all are done.
- * @param {Array<{step: string, state: string}>} steps The steps, as `projectSteps` gives them.
- * @param {string} next The next step ('' when all are done).
- * @returns {string} The text.
- */
-function nextText(steps, next) {
-  if (!next) return t('projects.all_done');
-  const later = steps.slice(steps.findIndex((s) => s.step === next) + 1).some((s) => s.state === 'done');
-  return later ? t('projects.pending', { step: t(`step.${next}`) }) : t(`step.${next}`);
-}
-
-/**
- * The steps as a mini bar of one segment each and the name of the next one; the tooltip says where each stands.
- * @param {Array<{step: string, state: string}>} steps The steps, as `projectSteps` gives them.
- * @param {string} next The next step ('' when all are done).
- * @returns {HTMLElement} The cell's content.
- */
-export function stepsCell(steps, next) {
-  const done = steps.filter((s) => s.state === 'done').length;
-  const states = steps.map((s) => `${t(`step.${s.step}`)}: ${t(`projects.step_${s.state}`)}`).join('\n');
-  const name = `${t('projects.steps_done', { n: num(done), total: num(steps.length) })}: ${states.replace(/\n/g, ' · ')}`;
-  return el('span', { class: 'pt-step pt-steps', title: states, role: 'img', 'aria-label': name },
-    el('span', { class: 'pt-bar', style: `--n:${PROGRESS_STEPS.length}` }, ...steps.map((s) => el('span', { class: `is-${s.state}`, title: t(`step.${s.step}`) }))),
-    el('span', { class: 'pt-next' }, nextText(steps, next)));
 }
 
 /**
@@ -123,7 +86,19 @@ export function summaryLine(p, next) {
 }
 
 /**
- * The name cell: the link to the project, its "#id" and, on a phone, the summary line.
+ * The Annotated cell: "14 of 20 (70%)" on one line (the head says what it counts), a dash without images.
+ * @param {object} p The project, as GET /projects gives it.
+ * @returns {string} The text.
+ */
+export function annotatedCell(p) {
+  const total = (p.counts || {}).active || 0;
+  if (!total) return '—';
+  const { n, pct } = annotatedOf(p);
+  return t('projects.annotated_of', { n: num(n), total: num(total), pct: num(pct) });
+}
+
+/**
+ * The name cell: the link to the project, its "#id" under it, the description and, on a phone, the summary line.
  * @param {Record<string, any>} p The project.
  * @param {string} next The next step ('' when all are done).
  * @returns {HTMLElement} The cell.
@@ -132,6 +107,7 @@ function nameCell(p, next) {
   return el('span', { class: 'pt-name' },
     fullName(el('a', { class: 'pt-link', translate: 'no', href: `/projects/${p.id}`, title: p.description ? `${p.name}\n${p.description}` : p.name }, p.name), p.name),
     el('span', { class: 'pt-id' }, `#${p.id}`),
+    p.description ? el('span', { class: 'pt-desc', translate: 'no' }, p.description) : null,
     el('span', { class: 'pt-sub' }, summaryLine(p, next)));
 }
 
@@ -142,7 +118,7 @@ function nameCell(p, next) {
  * @param {{key: string, dir: 'ascending'|'descending'}} o.sort The sorted column.
  * @param {(sort: {key: string, dir: 'ascending'|'descending'}) => void} o.onSort Called when a head is clicked.
  * @param {(p: object) => {steps: Array<{step: string, state: string}>, next: string, model: string}} o.detailsOf The
- *   model and steps of a project, from what the list says of it.
+ *   steps of a project, from what the list says of it (the next one is in the phone line).
  * @param {{onChange: (p: object) => void, onDelete: (p: object) => void}} o.actions What the menu of a row does after a
  *   rename or a description, and when Delete is chosen.
  * @returns {HTMLElement} The table in its scrolling box.
@@ -154,9 +130,7 @@ export function projectsTable({ projects, sort, onSort, detailsOf, actions }) {
     { key: 'type', label: t('projects.col_type'), cell: (p) => taskBadge(p.task, segModeOf(p)) },
     { key: 'classes', label: t('projects.col_classes'), cell: classesCell },
     { key: 'images', label: t('projects.col_images'), numeric: true, value: (p) => (p.counts || {}).active || 0, cell: (p) => num((p.counts || {}).active || 0) },
-    { key: 'annotated', label: t('projects.col_annotated'), numeric: true, value: (p) => annotatedOf(p).n, cell: (p) => `${num(annotatedOf(p).n)} · ${num(annotatedOf(p).pct)}%` },
-    { key: 'model', label: t('projects.col_model'), cell: (p) => modelCell(detailsOf(p).model), secondary: true },
-    { key: 'step', label: t('projects.col_step'), cell: (p) => stepsCell(detailsOf(p).steps, detailsOf(p).next), secondary: true },
+    { key: 'annotated', label: t('projects.col_annotated'), numeric: true, value: (p) => annotatedOf(p).n, cell: annotatedCell },
     { key: 'updated', label: t('projects.col_updated'), value: (p) => String(p.updated || p.created || ''), cell: (p) => updatedCell(p) },
     { key: 'menu', label: el('span', { class: 'sr-only' }, t('projects.col_actions')), cell: (p) => projectMenu(p, 'pt-menu', actions) },
   ];
