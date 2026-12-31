@@ -167,7 +167,7 @@ function build(root, project, queue, scope, back) {
   a.hide = a.list ? createShapeVisibility(a.list.element) : null;
   const onAdvance = (/** @type {boolean} */ on) => { a.advance = on; writeItem(ADVANCE_KEY, on ? 'on' : 'off'); };   // a class picked for a shape never moves on; Mark as complete does
   a.panel = sidePanel({ picker: a.picker.element, advance: a.advance, onAdvance, shapes: a.list ?? undefined, shapesText: project.task === 'detection' ? 'annotator.tab_boxes' : undefined });
-  a.panel.element.prepend(...[a.sam?.panel, a.brush?.panel].filter((x) => x !== undefined));   // the options of Segment by click and Brush head the side panel, leaving the image free
+  if (a.sam) a.panel.element.prepend(a.sam.panel);   // the options of Segment by click head the side panel, leaving the image free; those of Brush are over the image (#4088)
   a.notice = conflictNotice(() => reload(a));
   a.meta = el('div', { class: 'annot-meta' });
   a.announce = el('p', { class: 'sr-only', role: 'status', 'aria-live': 'polite' });
@@ -298,7 +298,7 @@ export function suggestionAt(shapes) {
 function addTools(a, tools = toolsFor(a.project.task)) {
   const adjust = el('button', { type: 'button', class: 'shape-tool annot-tune-btn', 'aria-pressed': 'false', 'aria-label': t('annotator.tune_open'), title: t('annotator.tune_open'), onclick: () => a.tune.toggle() }, icon('sliders', 20));
   a.tune = createImageTune({ projectId: a.project.id, target: a.canvas.element, onToggle: (open) => adjust.setAttribute('aria-pressed', String(open)), onAdjusted: (on) => adjust.classList.toggle('is-adjusted', on) });
-  a.options = createToolOptions({ pick: (id) => pickTool(a, id), shapes: a.shapes });   // over the image: the options of the tool in use (#4088)
+  a.options = createToolOptions({ pick: (id) => pickTool(a, id), shapes: a.shapes, brush: a.brush });   // over the image: the options of the tool in use (#4088)
   a.tools = toolBar({ current: 'select', tools, onPick: (id) => pickTool(a, id), end: [adjust], options: a.options });
 }
 

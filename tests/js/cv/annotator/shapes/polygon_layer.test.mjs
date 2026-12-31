@@ -9,7 +9,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 const { setMessages } = await import('../../../../../src/activelabel/web/static/js/shell/i18n.js');
 const { MAX_MIDPOINTS, drawHandles, paint, render, status } = await import('../../../../../src/activelabel/web/static/js/cv/annotator/shapes/polygon_layer.js');
 
-setMessages({ 'shapes.polygon': '{label}, polygon {n}', 'shapes.vertex': 'Vertex {n}', 'shapes.poly_start': 'Start a {label}', 'shapes.poly_vertex': 'Vertex {n} of {total}' }, 'en');
+setMessages({ 'shapes.polygon': '{label}, polygon {n}', 'shapes.vertex': 'Vertex {n}', 'shapes.poly_start': 'Start a {label}', 'shapes.poly_vertex': 'Vertex {n} of {total}', 'shapes.brush_hint': 'Paint', 'shapes.eraser_hint': 'Erase' }, 'en');
 
 const TRIANGLE = [[0.1, 0.2], [0.5, 0.2], [0.3, 0.6]];
 
@@ -63,4 +63,13 @@ test('the status line says the vertex selected, or what the Polygon tool does ne
   s.editable = false;
   status(s);
   assert.equal(s.status.hidden, true);
+});
+
+test('#4088: with Brush or Eraser the status line says what a stroke does', () => {
+  const s = state({ tool: 'brush' });
+  status(s);
+  assert.equal(s.status.textContent, 'Paint');
+  s.tool = 'eraser';
+  status(s);
+  assert.equal(s.status.textContent, 'Erase');
 });

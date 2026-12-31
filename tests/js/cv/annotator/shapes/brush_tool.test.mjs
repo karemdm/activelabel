@@ -20,7 +20,7 @@ window.HTMLCanvasElement.prototype.getContext = function getContext() {
   });
 };
 const { createBrushTool } = await import('../../../../../src/activelabel/web/static/js/cv/annotator/shapes/brush_tool.js');
-const { SIZE_KEY } = await import('../../../../../src/activelabel/web/static/js/cv/annotator/shapes/brush_mask.js');
+const { SIZE_KEY, SMOOTH_KEY } = await import('../../../../../src/activelabel/web/static/js/cv/annotator/shapes/brush_mask.js');
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const ring = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
@@ -161,4 +161,30 @@ test('#3326: Fill holes (the panel button) fills the selected polygon as one cha
   assert.equal(none.tool.fillHoles(), false);
   assert.equal(none.committed.length, 0);
   assert.equal(make({ labels: [ringed] }).tool.fillHoles(), false, 'nothing selected');
+});
+
+test('#4088: the brush options sit in one row (size, Smooth strokes, Fill holes); Smooth strokes is kept and trails the stroke', () => {
+  localStorage.setItem(SMOOTH_KEY, '0');
+  const plain = make();
+  plain.tool.setTool('brush');
+  const fields = [...plain.tool.panel.querySelectorAll('.brush-field')];
+  assert.equal(fields.length, 2);
+  assert.equal(plain.tool.panel.querySelector('.brush-hint'), null, 'what a stroke does is said under the image');
+  press(plain.element, 'pointerdown', 100, 50);
+  press(window, 'pointermove', 140, 50);
+  assert.deepEqual(plain.tool.state.stroke.points.at(-1), [0.7, 0.5], 'level 0: on the pointer');
+  key('Escape');
+  const slider = plain.tool.panel.querySelector('.brush-smooth-slider');
+  slider.value = '6';
+  slider.dispatchEvent(new window.Event('input', { bubbles: true }));
+  assert.equal(localStorage.getItem(SMOOTH_KEY), '6');
+  assert.equal(plain.tool.panel.querySelector('.brush-smooth-value').textContent, '6');
+  const smooth = make();
+  smooth.tool.setTool('brush');
+  press(smooth.element, 'pointerdown', 100, 50);
+  press(window, 'pointermove', 140, 50);
+  const x = smooth.tool.state.stroke.points.at(-1)[0];
+  assert.ok(x > 0.5 && x < 0.7, 'level 6: behind the pointer');
+  key('Escape');
+  localStorage.removeItem(SMOOTH_KEY);
 });
