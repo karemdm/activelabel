@@ -2,6 +2,7 @@
 /* Pre-annotation, a tab of the Annotations step: run a saved or public model on the images and review the
  * result. */
 import { annotatorPath } from '../annotator/annotator_queue.js';
+import { batchNote, skippedNotes } from '../annotator/review_queue.js';
 import { deviceName, metricName } from '../common/names.js';
 import { api, jobFailure } from '../../shell/api.js';
 import { dataTable, dateCell } from '../../shell/data_table.js';
@@ -319,7 +320,8 @@ async function resumeRun(block, run) {
   await load(block);
 }
 /**
- * Accepts the pre-annotations of a task, after a confirmation that says whether a batch teaches the model (#4072).
+ * Accepts the pre-annotations of a task, after a confirmation that says whether a batch teaches the model (#4072), in the
+ * words of the review; the images skipped because a person gave their class are said apart (#4174).
  * @param {PreannotateState} block
  * @param {*} task The task waiting for review (id, name, unreviewed, models).
  * @returns {Promise<void>}
@@ -327,11 +329,15 @@ async function resumeRun(block, run) {
 async function acceptTask(block, task) {
   const cards = (task.models || []).map((m) => [m, (block.data.models || []).find((c) => `m${c.number}` === m && !c.public)]);
   const warn = qualityWarnings(cards.filter(([, c]) => c));   // one more line when a model of these labels is poor (#2489)
-  const ok = await confirmDialog({ title: t('pre.accept_title', { task: task.name }), text: `${tn(tk(block, 'pre.accept_text'), task.unreviewed)} ${t(block.page.ctx?.project?.batch_teaches ? 'review.batch_note_teaches' : 'review.batch_note')}`, warning: warn, confirmLabel: t('pre.accept'), danger: false });
+  const note = batchNote(Boolean(block.page.ctx?.project?.batch_teaches));   // the same as the question of the review (#4174)
+  const ok = await confirmDialog({ title: t('pre.accept_title', { task: task.name }), text: `${tn(tk(block, 'pre.accept_text'), task.unreviewed)} ${note}`, warning: warn, confirmLabel: t('pre.accept'), danger: false });
   if (!ok) return;
   try {
     const r = await api('POST', `/projects/${block.projectId}/preannotations/accept`, { json: { task: task.id } });
     toast(tn('pre.accepted', r.images), 'success', 3500);
+    const notes = skippedNotes(r.skipped || []);   // a class a person gave is kept on purpose (#4174)
+    if (notes.kept) toast(notes.kept, 'info');
+    if (notes.failed) toastError(new Error(notes.failed));
   } catch (err) { toastError(err); }
   block.hooks.changed();
   await load(block);

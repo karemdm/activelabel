@@ -122,3 +122,14 @@ test('#1807: the predictions under the threshold are counted like the ones above
   assert.equal(q.aboveCount(table, { model: '', label: '' }, 0.8) + q.belowCount(table, { model: '', label: '' }, 0.8), 10);
   assert.equal(q.belowCount(table, { model: '', label: '' }, 0), 0);
 });
+
+test('#4174: the note of an accept in a batch, and the images skipped because a person gave their class, said apart', async () => {
+  const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
+  setMessages({ 'review.batch_note': 'Not trained on until checked.', 'review.batch_note_teaches': 'The project lets a batch teach.', 'review.confirm_cvat': 'Nothing is sent to CVAT.',
+    'review.skipped_one': '{n} image changed.', 'review.skipped_other': '{n} images changed.', 'review.skipped_protected_one': '{n} image skipped: a person gave its class.', 'review.skipped_protected_other': '{n} images skipped: a person gave their class.' }, 'en');
+  assert.equal(q.batchNote(false), 'Not trained on until checked.');
+  assert.equal(q.batchNote(true, true), 'The project lets a batch teach. Nothing is sent to CVAT.');
+  assert.deepEqual(q.skippedNotes([]), { kept: '', failed: '' });
+  const skipped = [{ id: 'a', problem: 'label_protected' }, { id: 'b', problem: 'label_protected' }, { id: 'c', problem: 'labels_changed' }];
+  assert.deepEqual(q.skippedNotes(skipped), { kept: '2 images skipped: a person gave their class.', failed: '1 image changed.' });
+});

@@ -50,6 +50,16 @@ test('each fact is said once: the left-out images above the table, the unchecked
   assert.match(box.querySelector('h3 + p').textContent, /21 images of the chosen tasks stay out/);
 });
 
+test('#4174: the images accepted in a batch have a line of their own, with the link to the review that shows them', () => {
+  const box = previewOf({}, [{ code: 'unreviewed_left_out', images: 2 }, { code: 'batch_left_out', images: 3 }]);
+  assert.match(box.querySelector('h3 + p').textContent, /^2 images of the chosen tasks stay out/);
+  const line = box.querySelector('.ds-batch-out');
+  assert.match(line.textContent, /^3 images accepted in a batch stay out until they are checked\. Check in the review$/);
+  assert.equal(line.querySelector('a').getAttribute('href'), '/projects/1/annotate?mode=review&filter=batch');
+  assert.equal(box.querySelectorAll('.ds-warns li').length, 0, 'said once');
+  assert.equal(previewOf({}, []).querySelector('.ds-batch-out'), null);
+});
+
 test('the class table header says what its percentages are a share of (#2522)', () => {
   const box = previewOf({ train: { images: 3, objects: { a: 2 } }, val: { images: 1, objects: { a: 2 } } });
   assert.match(box.querySelector('tr.sub th').textContent, /% = share of the class in each part/);

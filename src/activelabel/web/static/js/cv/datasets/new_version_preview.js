@@ -208,11 +208,23 @@ function warningLines(host, d, items, blocked, driftSaid) {
     .filter((w) => !(driftSaid && w.code === 'drift'))  // the real shares are said under the fields
     .filter((w) => !['video_parts_shared', 'split_leaks', 'split_group_leaks'].includes(w.code))   // said by the leak report
     .filter((w) => !(w.code === 'no_curation' && d.leaks))   // the leak report already says that near-identical images were not checked (#2578)
-    .filter((w) => !['unlabelled_left_out', 'background_left_out', 'unreviewed_left_out', 'in_progress_left_out'].includes(w.code))   // said once, above the table
+    .filter((w) => !['unlabelled_left_out', 'background_left_out', 'unreviewed_left_out', 'batch_left_out', 'in_progress_left_out'].includes(w.code))   // said once, above the table
     .map((w) => el('li', { class: 'report-line ds-warn' }, icon('warning'), warnLine(w, items)));
   const infos = videoInfos(d.warnings).map((w) => el('li', { class: 'report-line ds-info' }, icon('info'), videoText(w, d.videos)));
   if (d.inherit) infos.unshift(el('li', { class: 'report-line ds-info' }, icon('info'), inheritText(d.inherit)));
   return { warns, infos };
+}
+
+/**
+ * The line of the images left out because a label of theirs was accepted in a batch and nobody checked it yet, with the
+ * link to the review that shows them (#4174).
+ * @param {number} projectId The project.
+ * @param {number} count The images left out.
+ * @returns {HTMLElement} The line.
+ */
+export function batchOutLine(projectId, count) {
+  const review = `/projects/${projectId}/annotate?mode=review&filter=batch`;
+  return el('p', { class: 'muted ds-help ds-batch-out' }, tn('ds.preview_batch_out', count, { n: num(count) }), ' ', el('a', { href: review }, t('ds.preview_batch_check')));
 }
 
 /**
@@ -231,10 +243,12 @@ export function drawReport(host, d, sizes, items, driftSaid = false) {
   const { warns, infos } = warningLines(host, d, items, blocked, driftSaid);
   const leftOut = (d.warnings || []).filter((w) => ['unlabelled_left_out', 'unreviewed_left_out', 'in_progress_left_out'].includes(w.code)).reduce((a, w) => a + (w.images || 0), 0);
   const backgroundOut = (d.warnings || []).filter((w) => w.code === 'background_left_out').reduce((a, w) => a + (w.images || 0), 0);
+  const batchOut = (d.warnings || []).filter((w) => w.code === 'batch_left_out').reduce((a, w) => a + (w.images || 0), 0);
   fill(host.previewBox,
     el('h3', { class: 'section-title' }, t('ds.preview'), el('span', { class: 'muted' }, ` · ${tn('status.images_active', totalOf(items))}`)),
     leftOut ? el('p', { class: 'muted ds-help' }, tn('ds.preview_left_out', leftOut, { n: num(leftOut) })) : null,
     backgroundOut ? el('p', { class: 'muted ds-help' }, tn('ds.preview_background_out', backgroundOut, { n: num(backgroundOut) })) : null,
+    batchOut ? batchOutLine(host.step.projectId, batchOut) : null,
     partsBar(items, barLabel(items)),
     el('div', { class: 'ds-table-wrap' }, el('table', { class: 'ds-table' }, el('thead', null, head), table.body)),
     table.more,

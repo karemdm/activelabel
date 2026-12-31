@@ -7,6 +7,7 @@
  * queue, kept up to date as the person decides (#1810). Nothing here calls the server. */
 import { isPrediction } from '../common/labels.js';
 import { readItem } from '../../shell/storage.js';
+import { t, tn } from '../../shell/i18n.js';
 
 /** Where the threshold of the screen is kept in the browser, followed by the id of the project (one per project). */
 export const THRESHOLD_KEY = 'al-review-threshold';
@@ -350,4 +351,27 @@ export function reviewPath(projectId, scope, { offset = 0, limit = REVIEW_PAGE }
   if (scope.ids && scope.ids.length) q.set('ids', scope.ids.join(','));
   if (scope.batch) q.set('batch', 'true');
   return `/projects/${projectId}/review?${q}`;
+}
+
+/**
+ * What the question of an accept in a batch says after its count, the same on the review and on the Images screen
+ * (#4072, #4174): whether a batch teaches the model and, in a project linked to CVAT, that nothing is sent there.
+ * @param {boolean} teaches Whether the project lets a batch teach the model.
+ * @param {boolean} [linked] Whether the project is linked to CVAT.
+ * @returns {string} The sentences.
+ */
+export function batchNote(teaches, linked = false) {
+  return [t(teaches ? 'review.batch_note_teaches' : 'review.batch_note'), linked ? t('review.confirm_cvat') : ''].filter(Boolean).join(' ');
+}
+
+/**
+ * What to say of the images an accept in a batch skipped (#4174): those whose class a person gave are kept on purpose
+ * (`label_protected`), the others changed meanwhile or could not be saved.
+ * @param {Array<{problem?: string}>} skipped The images skipped, as the server lists them.
+ * @returns {{kept: string, failed: string}} The two sentences, '' when none.
+ */
+export function skippedNotes(skipped) {
+  const kept = skipped.filter((s) => s.problem === 'label_protected').length;
+  const failed = skipped.length - kept;
+  return { kept: kept ? tn('review.skipped_protected', kept) : '', failed: failed ? tn('review.skipped', failed) : '' };
 }

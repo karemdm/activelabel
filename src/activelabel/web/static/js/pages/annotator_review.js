@@ -30,7 +30,7 @@ import { createViewKeys } from '../cv/annotator/view_keys.js';
 import { bottomBar, conflictNotice, floatBar, queueList, showImageName, stageSection, topBar } from '../cv/annotator/annotator_view.js';
 import { showShell } from '../cv/annotator/annotator_shell.js';
 import { chipRow, withFilter } from '../cv/annotator/annotator_chips.js';
-import { aboveCount, acceptLabels, acceptPlaces, belowCount, HIDE_LOW_KEY, isAbove, moveScores, nextPending, pendingIndexes, predictionsOf, rejectLabels, REVIEW_FILTERS, reviewCounts, reviewDot, reviewPath, rowsOf, savedThreshold, scoreTable, startThreshold, thresholdKey } from '../cv/annotator/review_queue.js';
+import { aboveCount, acceptLabels, acceptPlaces, batchNote, belowCount, HIDE_LOW_KEY, isAbove, moveScores, nextPending, pendingIndexes, predictionsOf, rejectLabels, REVIEW_FILTERS, reviewCounts, reviewDot, reviewPath, rowsOf, savedThreshold, scoreTable, skippedNotes, startThreshold, thresholdKey } from '../cv/annotator/review_queue.js';
 import { decisionBar, levelOf, predictionsPanel, reviewBar, reviewLook } from '../cv/annotator/review_view.js';
 import { BATCH_FILTER, batchChip, batchIndexes, confirmLabels, confirmPlaces, drawBatch, reclassed } from '../cv/annotator/review_batch.js';
 import { qualityWarnings } from '../cv/common/model_quality.js';
@@ -763,7 +763,7 @@ function changeTo(a, name) {
 function batchText(a, accept, plan) {
   const text = tn(accept ? 'review.confirm_text' : 'review.reject_text', plan.labels, { score: scoreNum(a.threshold), images: tn('review.n_images', plan.images) });
   if (!accept) return text;
-  return [text, t(a.project.batch_teaches ? 'review.batch_note_teaches' : 'review.batch_note'), a.cvatLinked ? t('review.confirm_cvat') : ''].filter(Boolean).join(' ');
+  return `${text} ${batchNote(Boolean(a.project.batch_teaches), Boolean(a.cvatLinked))}`;
 }
 
 /**
@@ -791,7 +791,9 @@ async function batch(a, kind) {
     if (!ok) return;
     a.bar.setBusy(kind);
     const done = await api('POST', path, { json: body });
-    if (done.skipped.length) toastError(new Error(tn('review.skipped', done.skipped.length)));
+    const notes = skippedNotes(done.skipped);   // a class a person gave is kept on purpose: said apart (#4174)
+    if (notes.failed) toastError(new Error(notes.failed));
+    if (notes.kept) toast(notes.kept, 'info');
     toast(tn(accept ? 'review.batch_accepted' : 'review.batch_rejected', plan.labels, { images: tn('review.n_images', plan.images) }), 'success');   // what was done, #3144
     await reloadQueue(a, a.scope);
     if (!a.items.length && !accept) { a.sentBack = plan.images; drawQueue(a); }   // nothing waits: say how many went back to Not annotated
