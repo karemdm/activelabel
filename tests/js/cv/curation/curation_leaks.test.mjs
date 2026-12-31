@@ -76,3 +76,49 @@ test('a version without leaks says so and reads more groups only when there are 
   assert.equal(block.node.querySelector('[data-act="leaks-more"]'), null);
   await tick();
 });
+
+test('a version not checked yet says so, and a partial one says the report is partial', async () => {
+  const unchecked = blockWith({ version: 2, checked: false, partial: false, groups_total: 0, images_total: 0, groups: [] });
+  await unchecked.block.load();
+  assert.ok(unchecked.block.node.textContent.includes('Split version 2'));
+  assert.equal(unchecked.block.node.querySelector('.cur-leak-cards'), null);
+  assert.ok(unchecked.block.node.textContent.includes('before the leak check'));
+  assert.deepEqual(unchecked.calls.count, [null]);
+  const group = { id: 'g0', images: [img('a', 'train'), img('b', 'val')] };
+  const partial = blockWith({ version: 2, checked: true, partial: true, groups_total: 1, images_total: 2, groups: [group] });
+  await partial.block.load();
+  assert.equal(partial.block.node.querySelectorAll('.cur-leak-group').length, 1);
+  assert.ok(partial.block.node.querySelectorAll('p.muted').length >= 3);
+});
+
+test('a group with more images than shown says how many are hidden, and one with nothing active cannot exclude', async () => {
+  const many = Array.from({ length: SHOWN + 3 }, (_, k) => img(`i${k}`, 'train', 'excluded'));
+  const { block } = blockWith({ version: 1, checked: true, partial: false, groups_total: 1, images_total: many.length, groups: [{ id: 'g0', images: many }] });
+  await block.load();
+  assert.ok(block.node.textContent.includes('3'));
+  assert.equal(block.node.querySelector('.is-kept'), null);
+  assert.equal(block.node.querySelector('[data-act="leaks-exclude-rest"]').disabled, true);
+  assert.equal(block.node.querySelector('.cur-group-open'), null);
+});
+
+test('Load more reads the next page and appends its groups until none are left', async () => {
+  const mk = (k) => ({ id: `g${k}`, images: [img(`a${k}`, 'train'), img(`b${k}`, 'val')] });
+  const { block, asked } = blockWith({ version: 1, checked: true, partial: false, groups_total: 3, images_total: 6, groups: [mk(0), mk(1)] });
+  await block.load();
+  const button = block.node.querySelector('[data-act="leaks-more"]');
+  assert.ok(button);
+  globalThis.fetch = async (url) => { asked.push(String(url)); return { ok: true, status: 200, text: async () => JSON.stringify({ groups: [mk(2)] }) }; };
+  button.click();
+  await tick(); await tick();
+  assert.match(asked[asked.length - 1], /offset=2/);
+  assert.equal(block.node.querySelectorAll('.cur-leak-group').length, 3);
+  assert.equal(block.node.querySelector('[data-act="leaks-more"]'), null);
+});
+
+test('a failed reading shows the loading line and keeps the count empty', async () => {
+  const { block, calls } = blockWith({});
+  globalThis.fetch = async () => ({ ok: false, status: 500, text: async () => JSON.stringify({ detail: 'boom' }) });
+  await block.load();
+  assert.deepEqual(calls.count, [null]);
+  assert.equal(block.node.querySelector('.cur-leak-cards'), null);
+});

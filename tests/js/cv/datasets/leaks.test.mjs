@@ -151,3 +151,18 @@ test('leakPanel: a saved version checked again after the curation says the leaks
   assert.equal(panel.querySelector('.leak-rechecked').textContent, en['leaks.rechecked']);
   assert.equal(leakPanel({ ...report, rechecked: undefined }, 1, true).querySelector('.leak-rechecked'), null);
 });
+
+test('the Close button of the pairs dialog closes and removes it', () => {
+  const dlg = openLeakPairs({ ...full, pairs: 1, images: 2, examples: [{ a: 1, b: 2, parts: ['train', 'val'], kind: 'exact', distance: 0 }] }, 1);
+  const close = [...dlg.querySelectorAll('button')].find((b) => b.textContent === en['common.close']);
+  close.click();
+  assert.equal(document.body.contains(dlg), false);
+});
+
+test('leakPanel with pairs lists what could not be compared, after what was compared', () => {
+  const report = { checked: ['exact'], unchecked: {}, pairs: 1, images: 2, by_parts: [], examples: [] };
+  const text = leakPanel(report, 1).querySelector('.ds-help').textContent;
+  assert.match(text, /Compared by: same content\./);
+  assert.ok(text.includes(en['leaks.no_phash']));
+  assert.ok(text.includes(en['leaks.no_map']));
+});
