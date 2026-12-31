@@ -14,7 +14,7 @@ if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute
 if (!proto.close) proto.close = function close() { this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { KINDS, MAX_ROWS, kindText, kindsLine, shownIds, changeRow, staleDialog, openStaleImages } = await import('../../../../src/activelabel/web/static/js/cv/datasets/stale_images.js');
+const { KINDS, MAX_ROWS, kindText, kindsLine, shownIds, changeRow, staleDialog, openStaleImages, refreshDialog } = await import('../../../../src/activelabel/web/static/js/cv/datasets/stale_images.js');
 
 const en = JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
 const pt = JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/pt.json', import.meta.url), 'utf8'));
@@ -91,4 +91,40 @@ test('openStaleImages reads the list of the version, or says what failed', async
   dlg.close();
   globalThis.fetch = async () => new Response(JSON.stringify({ detail: 'gone' }), { status: 404, headers: { 'Content-Type': 'application/json' } });
   assert.equal(await openStaleImages(stepOf(), 9), null);
+});
+
+test('with a way to revert, a row offers it, and a new image says it has nothing to revert', () => {
+  const asked = [];
+  const row = changeRow(7, IMAGES[0], (list) => asked.push(list));
+  assert.equal(row.querySelector('.stale-revert').textContent, en['ds.revert_one']);
+  row.querySelector('.stale-revert').click();
+  assert.deepEqual(asked, [[IMAGES[0]]]);
+  const fresh = changeRow(7, IMAGES[2], () => {});
+  assert.equal(fresh.querySelector('.stale-revert'), null);
+  assert.equal(fresh.textContent.includes(en['ds.revert_none']), true);
+  assert.equal(changeRow(7, IMAGES[0]).querySelector('.stale-revert'), null, 'no way to revert: no button');
+});
+
+test('the dialog offers to revert every image that can go back', () => {
+  const dlg = staleDialog(stepOf(), 4, FOUND);
+  assert.equal(dlg.querySelector('.stale-revert-all').textContent, 'Revert the 2 images to the version');
+  assert.equal(dlg.querySelectorAll('.stale-revert').length, 2);
+  dlg.close();
+  const onlyNew = staleDialog(stepOf(), 4, { count: 1, kinds: { outside: 1 }, images: [IMAGES[2]] });
+  assert.equal(onlyNew.querySelector('.stale-revert-all'), null);
+  onlyNew.close();
+});
+
+test('after a revert the list and the counts are read again; an empty list says nothing else changed', async () => {
+  const step = stepOf();
+  let reloads = 0;
+  step.reload = () => { reloads += 1; };
+  const dlg = staleDialog(step, 4, FOUND);
+  globalThis.fetch = async () => new Response(JSON.stringify({ count: 0, kinds: {}, images: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  await refreshDialog(step, 4, dlg);
+  assert.equal(reloads, 1);
+  assert.equal(dlg.querySelector('.stale-none').textContent, en['ds.changes_none']);
+  assert.equal(dlg.querySelectorAll('.stale-image').length, 0);
+  assert.equal(dlg.querySelector('.stale-revert-all'), null);
+  dlg.close();
 });
