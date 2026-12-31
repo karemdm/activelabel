@@ -89,7 +89,6 @@ function configBlock(d, r) {
   grid.push(...Object.entries((c.search || {}).space || {}).map(([k, v]) => [k, searchedText(v)]));   // a random search (#968)
   const row = (k, v) => (v ? el('div', { class: 'tr-kv' }, el('dt', null, k), el('dd', null, v)) : null);
   const yaml = toYaml(c);
-  const pkgs = Object.entries(r.packages || {}).map(([k, v]) => `${k} ${v}`).join(', ');
   return el('section', { class: 'tr-section', 'aria-labelledby': 'trd-config' },
     el('h3', { id: 'trd-config', class: 'section-title' }, t('tr.config')),
     el('dl', { class: 'tr-dl' },
@@ -98,10 +97,8 @@ function configBlock(d, r) {
       row(t('tr.start'), startName(c.start || r.start)),
       row(t('tr.mode'), c.search ? t('tr.search_row', { mode: t('tr.mode_random'), trials: c.search.trials, seed: c.search.seed }) : c.mode === 'replicas' ? tn('tr.replicas_row', ((c.grid || {}).seed || []).length, { mode: t('tr.mode_replicas') }) : t(c.mode === 'grid' ? 'tr.mode_grid' : 'tr.mode_single')),
       row(t('tr.select_metric'), metricName(r.metric || c.metric || (m && m.default_metric) || '')),
-      row(t('tr.device'), r.setup && r.setup.device ? '' : deviceOf(r)),   // else in "what the training used"
       row(t('tr.duration'), durationOf(r)),
-      row(t('tr.started'), r.started ? fmtDateTime(r.started) : ''),
-      pkgs ? el('div', { class: 'tr-kv wide' }, el('dt', null, t('tr.packages')), el('dd', { class: 'tr-pkgs' }, pkgs)) : null),
+      row(t('tr.started'), r.started ? fmtDateTime(r.started) : '')),
     params.length || grid.length
       ? el('ul', { class: 'tr-chips', 'aria-label': t('tr.params') },
         ...params.map(([k, v]) => el('li', null, el('span', { class: 'muted' }, `${paramName(k)} `), paramValueText(k, v))),
@@ -123,14 +120,12 @@ function configBlock(d, r) {
  */
 function setupBlock(r) {
   const su = r.setup || {};
-  if (!Object.keys(su).length && !r.resize && !r.tiling && !r.downloads) return null;
+  const device = deviceLine(r);
+  if (!Object.keys(su).length && !r.resize && !r.tiling && !r.downloads && !device) return null;
   const asked = ((r.config || {}).params || {}).batch_size;
-  const device = !su.device ? '' : su.device.startsWith('cuda') ? t('tr.device_gpu', { n: su.device.split(':')[1] || '0' })
-    : su.device === 'mps' ? t('tr.device_mps') : su.device === 'cpu' ? t('tr.device_cpu') : su.device;
   const batch = su.batch_size == null ? ''
     : asked != null && Number(asked) !== Number(su.batch_size) ? t('tr.setup_batch_asked', { used: num(su.batch_size), asked: num(asked) }) : num(su.batch_size);
   const row = (k, v) => (v ? el('div', { class: 'tr-kv' }, el('dt', null, k), el('dd', null, v)) : null);
-  const repro = reproducibilityRows(su.reproducibility, r.activelabel_version);
   return el('section', { class: 'tr-section', 'aria-labelledby': 'trd-setup' },
     el('h3', { id: 'trd-setup', class: 'section-title' }, t('tr.setup')),
     el('dl', { class: 'tr-dl' },
@@ -143,9 +138,40 @@ function setupBlock(r) {
       row(t('tr.setup_sampling'), su.sampling && su.sampling !== 'uniform' ? choiceName(su.sampling) : ''),
       row(paramName('resize'), r.resize ? choiceName(r.resize) : ''),
       row(t('tr.setup_tiles'), tilingText(r.tiling)),
-      row(t('tr.downloads'), downloadsText(r.downloads))),
-    repro.length ? el('h4', { class: 'tr-subtitle' }, t('tr.repro_title')) : null,
-    repro.length ? el('dl', { class: 'tr-dl' }, ...repro.map(([k, v]) => row(k, v))) : null);
+      row(t('tr.downloads'), downloadsText(r.downloads))));
+}
+
+/**
+ * The device of a run on one line (#4104): the one the training used ("GPU 0 · NVIDIA RTX 3060"), or, for a run
+ * that recorded no setup, the one the worker found.
+ * @param {any} r The run.
+ * @returns {string} The line; '' when it is not known.
+ */
+export function deviceLine(r) {
+  const used = (r.setup || {}).device;
+  if (!used) return deviceOf(r);
+  const name = (r.device || {}).cuda && (r.device || {}).device_name;
+  const text = used.startsWith('cuda') ? t('tr.device_gpu', { n: used.split(':')[1] || '0' })
+    : used === 'mps' ? t('tr.device_mps') : used === 'cpu' ? t('tr.device_cpu') : used;
+  return used.startsWith('cuda') && name ? `${text} · ${name}` : text;
+}
+
+/**
+ * What repeats the run (#4104), closed: the seed, the deterministic mode, the software and the versions of the
+ * packages it ran with.
+ * @param {any} view The training shown (the run, or one training of a grid), whose setup is read.
+ * @param {any} r The run, whose packages are read.
+ * @returns {HTMLElement|null} The section, or null when nothing was recorded.
+ */
+function reproBlock(view, r) {
+  const repro = reproducibilityRows((view.setup || {}).reproducibility, view.activelabel_version);
+  const pkgs = Object.entries(r.packages || {}).map(([k, v]) => `${k} ${v}`).join(', ');
+  if (!repro.length && !pkgs) return null;
+  const row = (k, v) => el('div', { class: 'tr-kv' }, el('dt', null, k), el('dd', null, v));
+  return el('details', { class: 'tr-section tr-repro', 'data-testid': 'tr-repro' },
+    el('summary', { class: 'section-title' }, t('tr.repro_title')),
+    el('dl', { class: 'tr-dl' }, ...repro.map(([k, v]) => row(k, v)),
+      pkgs ? el('div', { class: 'tr-kv wide' }, el('dt', null, t('tr.packages')), el('dd', { class: 'tr-pkgs' }, pkgs)) : null));
 }
 
 /** The button that opens the log of the run (it is read while the run goes). */
@@ -533,7 +559,7 @@ function render(d) {
       actionsBlock(d, r),   // the actions of the run sit in its header, not under its labels (#2273)
       el('button', { type: 'button', class: 'icon-btn', 'data-act': 'close', 'aria-label': t('common.close'), title: t('common.close'), onclick: () => leaveRunDetail(false) }, icon('close', 18))),
     d.labels.node, progressBlock(d, r), d.alertsBlock(r), own ? runSummary(view, metric, d.version, d.ctx.project) : null,
-    trainingsBlock(d, r), replicasTable((r.results || {}).replicas), viewingNote(d, r), own ? chartsBlock(d, view) : null, own ? resultsBlock(d, view) : null, setupBlock(view), configBlock(d, r)));
+    trainingsBlock(d, r), replicasTable((r.results || {}).replicas), viewingNote(d, r), own ? chartsBlock(d, view) : null, own ? resultsBlock(d, view) : null, setupBlock(view), configBlock(d, r), reproBlock(view, r)));
   d.body.scrollTop = top;
   const text = phaseText(r);
   if (text !== d.lastLive) { d.lastLive = text; d.live.textContent = text; }

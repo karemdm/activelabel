@@ -127,6 +127,7 @@ function buildSettingsFields(state) {
     const keep = state.deviceSel.value !== 'auto' ? state.deviceSel.value : (state.preset && state.preset.device) || 'auto';   // a repeated run keeps its device when it is here
     fill(state.deviceSel, ...(env.devices || ['auto', 'cpu']).map((d) => el('option', { value: d }, deviceName(d))));
     if ((env.devices || []).includes(keep)) state.deviceSel.value = keep;
+    openMoreForDevice(state);
     if (state.shownModel) drawModelNote(state, state.modelNow());
     if (env.default_size) state.picker.setSuggested(env.default_size, !state.touched);
     drawCpuWarning(state);
@@ -141,7 +142,9 @@ function buildSettingsFields(state) {
     t('tr.restore_defaults'));
   state.moreBox = el('details', { class: 'tr-more' }, el('summary', null, t('tr.more_params')));
   state.moreInner = el('div', { class: 'tr-params' });
-  add(state.moreBox, state.moreInner);
+  /* the device is one of the further options (#4104), "Automatic" by default; the box opens by itself when not */
+  state.deviceField = el('div', { class: 'field tr-device-field' }, el('label', { for: 'tr-device' }, t('tr.device_label')), state.deviceSel, el('p', { class: 'hint' }, t('tr.device_help')));
+  add(state.moreBox, state.deviceField, state.moreInner);
   /* Augmentation techniques of the model's kind of task. A preset level fills the list; ticking a technique
      or changing a setting makes the level "custom", whose list goes in the request. */
   state.augBox = el('fieldset', { class: 'field tr-aug', id: 'tr-aug' });
@@ -151,6 +154,15 @@ function buildSettingsFields(state) {
   state.projectPairs = () => state.env.ctx.project.keypoint_flip_pairs ?? null;
   state.metricSel.addEventListener('change', () => { state.st.metric = state.metricSel.value; });
   state.deviceSel.addEventListener('change', () => drawCpuWarning(state));
+}
+
+/**
+ * Opens "More options" when the device is not the default "Automatic" (#4104): a repeated run on cuda:0 shows it.
+ *
+ * @param {NewRunState} state The new run's state.
+ */
+export function openMoreForDevice(state) {
+  if (state.deviceSel.value !== 'auto') state.moreBox.open = true;
 }
 
 /**
@@ -181,8 +193,7 @@ function buildView(state) {
         el('div', { class: 'tr-form-grid' },
           el('div', { class: 'tr-col' },
             el('fieldset', { class: 'field' }, el('legend', null, t('tr.start')), state.startBox, state.startHelp),
-            el('div', { class: 'field' }, el('label', { for: 'tr-metric' }, t('tr.select_metric')), state.metricSel, el('p', { class: 'hint' }, t('tr.select_metric_help'))),
-            el('div', { class: 'field' }, el('label', { for: 'tr-device' }, t('tr.device_label')), state.deviceSel, el('p', { class: 'hint' }, t('tr.device_help')))),
+            el('div', { class: 'field' }, el('label', { for: 'tr-metric' }, t('tr.select_metric')), state.metricSel, el('p', { class: 'hint' }, t('tr.select_metric_help')))),
           el('div', { class: 'tr-col' },
             el('fieldset', { class: 'field' }, el('legend', null, t('tr.mode')), state.modeBox, state.modeHelp, state.searchBox, state.replicaBox, state.summary, state.estimate, state.drawnBox, state.planError, state.planNote),
             state.compareBox)),

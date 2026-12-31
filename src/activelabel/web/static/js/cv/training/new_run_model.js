@@ -220,5 +220,6 @@ export function applyPreset(state) {
   if (Array.isArray(state.preset.models)) state.compare.select(state.preset.models);
   if (state.preset.fold != null && foldCount(state.versionOf())) { state.st.fold = String(state.preset.fold); state.foldSel.value = state.st.fold; }
   if ([...state.deviceSel.options].some((o) => o.value === state.preset.device)) state.deviceSel.value = state.preset.device;
+  if (state.deviceSel.value !== 'auto' && state.moreBox) state.moreBox.open = true;   // a device other than "Automatic" is in view (#4104)
   setMode(state, state.st.mode);
 }

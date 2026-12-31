@@ -492,7 +492,7 @@ export function drawParams(state) {
   const more = [...state.active.filter((p) => !BASIC.includes(p.name) && p.group !== 'model'), ...state.active.filter((p) => !BASIC.includes(p.name) && p.group === 'model')];
   fill(state.paramsBox, listHint(state), ...basic.flatMap((p) => (p.name === 'augmentation' ? [paramField(state, p), state.augBox] : [paramField(state, p)])));
   fill(state.moreInner, ...more.map((spec) => paramField(state, spec)));
-  state.moreBox.hidden = !more.length;
+  state.moreInner.hidden = !more.length;   // the box stays: it holds the device too (#4104)
   syncAug(state);
   state.onChange();
 }
