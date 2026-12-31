@@ -66,6 +66,21 @@ test('a job is named in the language of the interface, never by its internal kin
   assert.equal(format.jobName('something_new'), 'Other');
 });
 
+test('#4035: a job is named in the form of its state: going on while it waits or runs, done once done, the noun otherwise', () => {
+  setMessages({ 'job.kind.project_export': 'Project export', 'job.kind.project_export.running': 'Exporting the project', 'job.kind.project_export.ended': 'Project exported', 'job.kind.training': 'Training', 'job.kind.training.running': 'Training', 'job.kind.training.ended': 'Training done', 'job.kind.sync_plan_generic': 'Comparison with the remote project', 'job.kind.sync_plan_generic.ended': 'Compared with the remote project', 'job.kind.fiftyone': 'Opening in FiftyOne', 'activity.type_other': 'Other' }, 'en');
+  assert.equal(format.jobName('project_export', 'other', 'queued'), 'Exporting the project');
+  assert.equal(format.jobName('project_export', 'other', 'running'), 'Exporting the project');
+  assert.equal(format.jobName('project_export', 'other', 'done'), 'Project exported');
+  for (const status of ['failed', 'cancelled', 'interrupted', '']) assert.equal(format.jobName('project_export', 'other', status), 'Project export', status);
+  assert.equal(format.jobName('sync_plan', 'sync', 'done'), 'Compared with the remote project');
+  assert.equal(format.jobName('fiftyone', 'other', 'done'), 'Opening in FiftyOne', 'a kind without the form keeps its noun');
+  assert.equal(format.jobName('something_new', 'other', 'done'), 'Other');
+  assert.equal(format.jobLabel('training', 'other', { number: 3, status: 'done' }), 'Training done #3');
+  assert.equal(format.eventName({ type: 'other', kind: 'project_export', status: 'done' }), 'Project exported');
+  assert.equal(format.jobNameForm('running'), '.running');
+  assert.equal(format.jobNameForm('failed'), '');
+});
+
 test('a job leads to the tab of its project that shows its work, unless it has none or the project is gone', () => {
   assert.equal(format.kindHref('training', { project_id: 3, project_name: 'Cats' }), '/projects/3#training');
   assert.equal(format.kindHref('analyze', { project_id: 3, project_name: 'Cats' }), '/projects/3#curation');

@@ -2,12 +2,12 @@
 /* The activity strip of a project (running and finished jobs), its history, and the job helpers the steps
  * share (is it running, did it go stale, start one and wait for the strip to show it). */
 import { isHttp, jobMessage, statusText, toolName } from '../integrations/tools.js';
-import { jobName } from '../shell/activity_format.js';
+import { jobName, jobNameForm } from '../shell/activity_format.js';
 import { jobResult } from './job_result.js';
 import { api, jobFailure } from '../shell/api.js';
 import { openModal } from '../shell/dialogs.js';
 import { el, externalLink, fill, icon } from '../shell/dom.js';
-import { fmtDateTime, num, t, tn } from '../shell/i18n.js';
+import { fmtDateTime, num, t, tn, tr } from '../shell/i18n.js';
 import { dropTab, showInTab } from '../shell/newtab.js';
 import { percent } from '../shell/numbers.js';
 import { isActiveJob, poll } from '../shell/poll.js';
@@ -115,18 +115,22 @@ function syncJobTool(fm, job) {
   return typeof x === 'string' ? x : '';
 }
 /**
- * The name of a kind of job, with the tool for a sync.
+ * The name of a kind of job, with the tool for a sync, in the form of the state it is given (#4035).
  * @param {any} fm The state of the activity strip.
  * @param {string} kind The kind of the job.
  * @param {any} job The job, when there is one.
+ * @param {string} [status] The state that picks the form ("Exporting the project", "Project exported"); the plain
+ *   noun without one (the summary line already says the state).
  * @returns {string} The text.
  */
-function kindText(fm, kind, job) {
+function kindText(fm, kind, job, status = '') {
   if (kind === 'sync_plan') {
     const tool = job ? syncJobTool(fm, job) : '';
-    return tool ? t('job.kind.sync_plan', { tool: toolName(tool) }) : t('job.kind.sync_plan_generic');
+    const key = tool ? 'job.kind.sync_plan' : 'job.kind.sync_plan_generic';
+    const vars = tool ? { tool: toolName(tool) } : undefined;
+    return tr(`${key}${jobNameForm(status)}`, t(key, vars), vars);
   }
-  return jobName(kind);
+  return jobName(kind, 'other', status);
 }
 /**
  * The step of the project a job belongs to, to open it from the strip.
@@ -177,7 +181,7 @@ function jobRow(fm, job) {
   const url = job.result && job.result.url;
   return el('li', { class: `job job-${job.status}`, 'data-job': job.id },
     el('div', { class: 'job-top' },
-      el('strong', null, kindText(fm, job.kind, job)),
+      el('strong', null, kindText(fm, job.kind, job, job.status)),
       statusBadge(job.status, statusText(job.status)),
       el('span', { class: 'muted small' }, fmtDateTime(job.finished || job.started || job.created)),
       active && !RUN_KINDS.has(job.kind) ? el('button', { type: 'button', class: 'btn small', onclick: () => cancelJob(fm, job) }, t('queue.cancel')) : null,
@@ -190,7 +194,7 @@ function jobRow(fm, job) {
       !active && job.status === 'done' && step !== 'fiftyone' && job.kind !== EXPORT_KIND
         ? el('button', { type: 'button', class: 'btn small', onclick: () => { closeHistory(fm); fm.showTab(step, true); if (/^annotate_/.test(job.kind)) setTimeout(() => fm.ctx.panels.annotations.reveal(jobSessionId(job)), 80); else if (/^sync_/.test(job.kind)) setTimeout(() => fm.ctx.panels.annotations.reveal('sync'), 80); } }, t('jobs.see_result'))
         : null),
-    active ? el('div', { class: 'job-progress' }, progressBar(job.done, job.total, kindText(fm, job.kind, job)),
+    active ? el('div', { class: 'job-progress' }, progressBar(job.done, job.total, kindText(fm, job.kind, job, job.status)),
       el('span', { class: 'muted' }, job.total ? `${num(job.done)} / ${num(job.total)}` : '')) : null,
     active && job.message ? el('div', { class: 'muted job-msg' }, jobMessage(job)) : null,
     !active && job.status === 'done' && jobResult(job) ? el('div', { class: 'muted job-msg' }, jobResult(job)) : null,

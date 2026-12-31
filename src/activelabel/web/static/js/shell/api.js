@@ -11,7 +11,7 @@ const ERROR_PARAMS = {
   field: (field) => tr(`error.field.${field}`, field),
   threshold: (name) => tr(`threshold.${name}`, name),   // the label of the field, as in the Limits panel
   file: (file) => file || t('error.this_file'),
-  job: (kind) => tr(`job.kind.${kind}`, kind),   // the job that holds the queue (busy_training)
+  job: (kind) => tr(`job.kind.${kind}.running`, tr(`job.kind.${kind}`, kind)),   // the job that holds the queue (busy_training), still going on (#4035)
   what: (what) => tr(`error.what.${what}`, what),
   technique: (name) => tr(`tr.aug.${name}`, name),   // an augmentation, by its label on the training form
 };
