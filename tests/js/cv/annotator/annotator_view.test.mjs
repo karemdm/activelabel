@@ -434,6 +434,26 @@ test('the name line of the stage shows the file name and the size in pixels', ()
   assert.equal(node.querySelector('.annot-dims'), null);
 });
 
+test('#4084: the name line says the place in the list, the list and the size, as in Continuous Learning', () => {
+  setMessages({ 'annotator.place_of': '{at} of {total}' }, 'en');
+  const node = document.createElement('div');
+  v.showImageName(node, { name: 'a.jpg', width: 640, height: 480 }, { at: 0, total: 40, list: 'Annotated' });
+  assert.equal(node.querySelector('.annot-dims').textContent, '1 of 40 · Annotated · 640 × 480 px');
+  v.showImageName(node, { name: 'a.jpg' }, { at: 1, total: 0, list: 'All' });
+  assert.equal(node.querySelector('.annot-dims').textContent, 'All', 'no total yet: no place');
+});
+
+test('#4084: with saveInLine the save state and Retry leave the top bar for the line of the name', () => {
+  setMessages({ 'annotator.save_failed': 'Not saved', 'annotator.retry': 'Try again' }, 'en');
+  const bar = v.topBar({ compare: '', project: 'P', projectId: 1, scope: { task: null, job: null }, scopeName: () => 'All', onScope: () => {}, onHelp: () => {}, onRetry: () => {}, saveInLine: true });
+  assert.equal(bar.element.querySelector('.annot-save'), null);
+  assert.equal(bar.element.querySelector('.annot-retry'), null);
+  bar.setSave('failed');
+  assert.equal(bar.saveGroup?.querySelector('.annot-retry')?.hidden, false);
+  assert.equal(bar.saveGroup?.querySelector('.annot-save')?.className, 'annot-save is-failed');
+  assert.equal(v.topBar({ compare: '', project: 'P', projectId: 1, scope: { task: null, job: null }, scopeName: () => 'All', onScope: () => {}, onHelp: () => {}, onRetry: () => {} }).saveGroup, null, 'the review keeps them in its bar');
+});
+
 test('a tile of the queue shows its place, has the file name as its tooltip, and the queue has its title and legend (#3420, #3469)', () => {
   const queue = v.queueList({ thumb: () => '', onPick: () => {}, onFilter: () => {} });
   queue.render([{ id: 'a', name: '000000000009.jpg', classes: [] }], [0], 0, new Set());
