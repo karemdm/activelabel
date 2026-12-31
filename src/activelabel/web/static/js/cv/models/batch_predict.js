@@ -70,7 +70,7 @@ export function openBatchPredict({ projectId, model, trigger }) {
     placeholder: Number.isFinite(suggested) && model.suggested_threshold != null ? t('bp.confidence_suggested', { value: num(Math.round(suggested * 1000) / 1000) }) : t('bp.confidence_auto') });
   bx.status = el('p', { class: 'hint', role: 'status', 'data-testid': 'bp-status' });
   bx.actions = el('div', { class: 'form-actions' });
-  bx.dlg = el('dialog', { class: 'dialog', 'aria-labelledby': 'bp-t', 'data-testid': 'bp-dialog' },
+  bx.dlg = el('dialog', { class: 'dialog bp-dialog', 'aria-labelledby': 'bp-t', 'data-testid': 'bp-dialog' },
     el('form', { class: 'dialog-body form', method: 'dialog' },
       el('h2', { id: 'bp-t' }, t('bp.title', { n: model.number })),
       el('p', { class: 'muted' }, t('bp.help')),

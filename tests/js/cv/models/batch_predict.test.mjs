@@ -163,6 +163,7 @@ test('a stopped batch that kept its images says so and offers Retomar with the i
   assert.equal(again.textContent, 'Resume (2 images left)');
   assert.ok(again.classList.contains('primary') && !bx.actions.querySelector('[data-act="start"]').classList.contains('primary'));
   assert.equal(bx.actions.querySelector('[data-act="discard"]').textContent, en['bp.discard_kept']);
+  assert.ok(bx.dlg.classList.contains('bp-dialog'), 'the wider dialog keeps its four actions on one line (#4112)');
   fakeFetch([[200, { status: 'queued', model: 1, job: 'j1' }]], calls);
   again.click();
   await settle();

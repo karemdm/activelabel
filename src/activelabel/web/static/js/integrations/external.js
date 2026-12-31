@@ -1,7 +1,7 @@
 // @ts-check
 /* Annotating in an external tool from the Annotations step: CVAT tasks and FiftyOne edit sessions, their
  * setup, and bringing the annotations back. */
-import { editedNotice, editedSession, refreshEdited, sessionEdited } from './edited.js';
+import { refreshEdited, sessionEdited } from './edited.js';
 import { fiftyoneOpenRow } from './open.js';
 import { learnTaskNames } from './task_names.js';
 import { fiftyoneError, sayFiftyoneMissing } from '../shell/features.js';
@@ -87,7 +87,6 @@ export function leadSession(sessions, edited) {
  * @property {HTMLElement} cvatOpenBox The links that open CVAT.
  * @property {HTMLElement} cvatCard The CVAT card.
  * @property {HTMLElement} foOpenBox The button that opens FiftyOne.
- * @property {HTMLElement} editedBox The images edited in FiftyOne, not in the project yet (#700).
  * @property {HTMLInputElement} reviewFirst Whether to review before applying (#706): off, the App's "Send to ActiveLabel" applies at once when nothing needs a look.
  * @property {HTMLElement} prefsBox The preferences.
  * @property {HTMLElement} scopeBox The images to send to FiftyOne.
@@ -154,7 +153,6 @@ function createState(page) {
   const cvatOpenBox = el('div', { class: 'cvat-open' });
   const cvatCard = el('div', { class: 'card cvat-card', hidden: true }, cvatInfoBox, cvatScopeBox, cvatOpenBox, cvatDirBox, cvatSendBox);
   const foOpenBox = el('div', { class: 'fo-open' });
-  const editedBox = el('div', { class: 'fo-edited-box' });
   const reviewFirst = el('input', { type: 'checkbox', id: 'annotate-review-first' });
   const prefsBox = el('div', { class: 'fo-prefs' },
     el('label', { for: 'annotate-review-first' }, reviewFirst, ' ', t('annotate.review_first')),
@@ -167,7 +165,7 @@ function createState(page) {
   const sync = page.syncBlock();
   const cvatSection = el('section', { class: 'annot-section', id: 'annotate-cvat' }, cvatCtaBox, cvatCard, sync.node);
   const fiftyoneSection = el('section', { class: 'annot-section', id: 'annotate-fiftyone' },
-    foOpenBox, editedBox, prefsBox, chooseBox,
+    foOpenBox, prefsBox, chooseBox,
     el('div', { class: 'sessions-section', id: 'annotate-sessions', role: 'region', 'aria-labelledby': 'h-sessions' },
       el('h4', { id: 'h-sessions' }, t('annotate.sessions')),
       sessionsBox));
@@ -177,7 +175,6 @@ function createState(page) {
     refreshProject: page.refreshProject, startSync: page.startSync,
     state: { tools: {}, sessions: [], issues: {}, scope: null, issue: '', loaded: false, cvat: { scope: 'project', task: null, job: null, direction: 'both' } },
     cvatScopeBox, cvatInfoBox, cvatDirBox, cvatSendBox, cvatCtaBox, cvatOpenBox, cvatCard, foOpenBox,
-    editedBox, // "N images edited in FiftyOne, not in the project yet" (#700)
     reviewFirst, prefsBox, scopeBox, chooseBox, sessionsBox, sync, cvatSection, fiftyoneSection,
     scopeKey: `al-scope-${page.projectId}`,   /* the scope the person chose last in this project, else all the images (never a silent "only the unannotated") */
     cvatSig: null, editedSig: null,
@@ -278,16 +275,6 @@ async function send(block) {
 }
 // ---- sessions
 /**
- * The line with the count of images edited in the App, and where it leads: the session that holds them.
- *
- * @param {ExternalState} block The step's state.
- */
-function drawEdited(block) {
-  const data = block.ctx.fiftyoneEdited;
-  const session = editedSession(data);
-  fill(block.editedBox, block.state.loaded ? editedNotice(data, { id: 'fo-edited', onReview: session ? () => reveal(block, session.id) : null }) : null);
-}
-/**
  * Draws the cards of the edit sessions, or the note that there is none.
  * @param {ExternalState} block The step's state.
  */
@@ -346,7 +333,6 @@ async function loadSessions(block) {
   block.editedSig = JSON.stringify(block.ctx.fiftyoneEdited);
   drawSessions(block);
   learnTaskNames(block.ctx, block.projectId, block.state.sessions.map((s) => (s.scope === 'task' ? s.task : null))).then((added) => { if (added) drawSessions(block); });
-  drawEdited(block);
   drawScope(block);
   drawCvatDirection(block);
   drawSend(block);
@@ -363,7 +349,6 @@ function onEdited(block, data) {
   if (!block.state.loaded || sig === block.editedSig) return;   // nothing new: keep the cards (and the focus) as they are
   block.editedSig = sig;
   drawSessions(block);
-  drawEdited(block);
   drawSendDefault(block);   // the primary moves between "Edit in FiftyOne" and a session's next step
 }
 /**
