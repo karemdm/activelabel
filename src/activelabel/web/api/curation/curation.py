@@ -19,7 +19,7 @@ from activelabel.curation import summary as curation_summary
 from activelabel.curation.checks import issues, quality
 from activelabel.curation.checks.distributions import distributions
 from activelabel.curation.checks.duplicate_cards import PAGE as DUPLICATE_PAGE
-from activelabel.curation.checks.duplicate_cards import duplicate_cards
+from activelabel.curation.checks.duplicate_cards import copy_ids, duplicate_cards
 from activelabel.curation.checks.limit_counts import limit_counts, pair_histograms
 from activelabel.curation.label_check import suspects
 from activelabel.curation.uniqueness import scores as uniqueness
@@ -679,6 +679,23 @@ def curation_duplicate_groups(
     """
     manifest = state.manifest(project_id)
     return duplicate_cards(manifest, _scope(state, project_id, task), offset, limit)
+
+
+@router.get("/projects/{project_id}/curation/duplicates/copies")
+def curation_duplicate_copies(
+    project_id: int, task: int | None = None, state: AppState = STATE
+) -> dict[str, Any]:
+    """The copies of every group of near duplicates, for "Select the copies of every group" (#3982).
+
+    Args:
+        project_id: Id of the project.
+        task: Only the images of this task (#2422).
+        state: The shared state of the application.
+
+    Returns:
+        ``{ids}``: each image but the one its group keeps.
+    """
+    return {"ids": copy_ids(state.manifest(project_id), _scope(state, project_id, task))}
 
 
 @router.get("/projects/{project_id}/curation/suggested")

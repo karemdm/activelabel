@@ -5280,6 +5280,7 @@
   "cur.dup.head_one": "{n} quase cópia",
   "cur.dup.head_other": "{n} quase cópias",
   "cur.dup.exclude_rest_hint": "As outras imagens do grupo ficam fora da anotação e do treino. Elas mantêm as anotações e podem ser restauradas.",
+  "cur.dup.select_copies": "Selecionar as cópias de todos os grupos ({n})",
   "similar.title": "Imagens parecidas",
   "similar.intro": "Grupos de imagens parecidas no mapa de semelhança, mas que não são cópias: cada grupo tem uma imagem central e só as imagens próximas dela. As cópias quase iguais ficam em Curadoria › Quase duplicatas.",
   "similar.cutoff": "Distância máxima até a imagem central",
