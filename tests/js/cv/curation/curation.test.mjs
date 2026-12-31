@@ -187,7 +187,9 @@ test('#340, #4124: a limit sits under its histogram in the panel of its check, t
     assert.deepEqual([...group.querySelectorAll('button')].filter((b) => b.tabIndex === 0).map((b) => b.dataset.issue), ['*']);   // one Tab stop: the chosen chip
     group.querySelector('[data-issue="*"]').focus();
     group.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
-    assert.equal(group.querySelector('[aria-checked="true"]').dataset.issue, 'near_duplicate', '#4124: a check with limits at 0 can be chosen');
+    assert.equal(group.querySelector('[aria-checked="true"]').dataset.issue, 'dark', '#4221: the checks with limits at 0 wait at the end of the row');
+    group.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+    assert.equal(group.querySelector('[aria-checked="true"]').dataset.issue, 'odd_aspect', '#4124: a check with limits at 0 can be chosen');
     group.querySelector('[data-issue="dark"]').click();
     await wait();
     assert.equal(group.querySelector('[aria-checked="true"]').dataset.issue, 'dark');
@@ -278,7 +280,9 @@ test('#2275, #3973: one row of tiles filters by problem and opens the panels of 
     const head = panel.node.querySelector('.cur-head');
     assert.ok(head.contains(panel.node.querySelector('.cur-step-actions')), 'the actions are in the Problems tab, beside the notice');
     const keys = [...panel.node.querySelectorAll('.issue-chips [data-issue]')].map((b) => b.dataset.issue);
-    assert.deepEqual(keys.slice(-4), ['search', 'similar', 'labelcheck', 'distribution'], 'no tabs: the other checks are tiles too');
+    const parts = keys.indexOf('search');
+    assert.deepEqual(keys.slice(parts, parts + 4), ['search', 'similar', 'labelcheck', 'distribution'], 'no tabs: the other checks are tiles too');
+    assert.deepEqual(keys.slice(parts + 4), ['dark', 'bright', 'low_contrast', 'small', 'odd_aspect'], '#4221: the checks with limits that found nothing come last');
     assert.equal(panel.node.querySelector('.tabs [data-tab]'), null);
     assert.equal(chip('labelcheck').querySelector('.cur-tile-count').textContent, '3', 'the suspicious annotations count on their tile');
     assert.equal(chip('*').querySelector('.cur-tile-count').textContent, '2');

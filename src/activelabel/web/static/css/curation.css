@@ -308,7 +308,7 @@
 /* the checks as the chips of the Continuous Learning (#3650, #3978): low and of one height, an icon, the count and the
    name; the whole description and the limits are in the panel of the chosen check under them. One row on a wide window;
    below, the chips wrap without growing, so the map stays in view at 1024 */
-.issue-chips:has(.cur-tile) { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: var(--space-3) 0; }   /* tight enough for the 13 chips in one row at 1920 px, in pt too */
+.issue-chips:has(.cur-tile) { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: var(--space-3) 0; }   /* 15 chips once analyzed: two rows at 1920 px are accepted, as in the Continuous Learning (#4221) */
 .cur-tile { display: inline-flex; align-items: center; gap: var(--space-1); padding: 2px 6px 2px 2px; text-align: start; font: inherit; background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: var(--radius-full); color: var(--text-primary); cursor: pointer; }
 .cur-tile:hover:not(:disabled):not([aria-disabled="true"]) { border-color: var(--border-strong); }
 .cur-tile[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent); }   /* a soft tint, never an inverted block (#3650) */

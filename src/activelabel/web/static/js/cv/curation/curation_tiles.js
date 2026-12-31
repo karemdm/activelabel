@@ -135,6 +135,18 @@ export function problemChips(summary, current) {
 }
 
 /**
+ * Splits the chips of the problems for the row (#4221): a check with limits that found no image goes to the end of
+ * the row, after the tiles of the map part, so the first row shows what asks for action; its limit stays at hand.
+ * @template {{key: string, count: number|null, panel?: boolean}} C
+ * @param {C[]} chips The chips, as `problemChips` gives them.
+ * @returns {{first: C[], last: C[]}} The chips kept in place, and those moved to the end.
+ */
+export function zeroLimitsLast(chips) {
+  const idle = (/** @type {C} */ c) => !!c.panel && LIMITED.includes(c.key) && c.count === 0;
+  return { first: chips.filter((c) => !idle(c)), last: chips.filter(idle) };
+}
+
+/**
  * Whether a chip can be pressed (#2249): one without images would only empty the grid, unless it is the one chosen.
  * @param {{count: number|null, panel?: boolean}} chip The chip.
  * @param {boolean} chosen Whether it is the filter chosen now.
