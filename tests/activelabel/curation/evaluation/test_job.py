@@ -679,6 +679,29 @@ def test_the_boxes_of_the_worst_images_are_read_one_image_at_a_time(setup):
     assert evaluation_job.image_note(state.store.dir(1), 2, "a") is None
 
 
+def test_a_wrong_image_outside_the_worst_keeps_its_note_for_the_image_but_not_in_the_list(setup):
+    """#4107: Show errors opens wrong images past the worst ones; each still says what the model said."""
+    _, state, runner, _ = setup
+    notes = {
+        "a": {"truth": "x", "prediction": "y", "score": 0.9},
+        "b": {"truth": "x", "prediction": "z", "score": 0.4},
+    }
+    result = {
+        "kind": "classification",
+        "version": 1,
+        "worst": ["a"],
+        "worst_notes": notes,
+        "class_errors": {"x": ["a", "b"]},
+    }
+    evaluation_job._patch(state.store.dir(1), 1, status="done", result=result)
+    shown = evaluation_job.state_of(runner, state.store.dir(1), 1)["result"]
+    assert list(shown["worst_notes"]) == ["a"] and shown["class_errors"] == {"x": ["a", "b"]}
+    assert evaluation_job.image_note(state.store.dir(1), 1, "b") == {
+        "kind": "classification",
+        "note": notes["b"],
+    }
+
+
 # the prediction worker without torch, with an answer that depends only on the image (as a real model's):
 # "a" for an id whose sum of characters is odd, "b" otherwise; the device "slow" waits after each image
 STEADY_PREDICT = """

@@ -14,6 +14,7 @@ on the evaluated images.
 
 from __future__ import annotations
 
+from collections import Counter
 from typing import Any
 
 import numpy
@@ -83,6 +84,47 @@ def image_counts(view: Any, task: Task, key: str, field: str, threshold: float) 
         kept = [m for c, m in zip(conf or [], mark or [], strict=True) if c is None or c >= threshold]
         right = kept.count("tp")
         out[str(image_id)] = [right, kept.count("fp"), len(real or []) - right]
+    return out
+
+
+def class_errors(view: Any, task: Task, key: str, field: str, threshold: float) -> dict[str, list[str]]:
+    """The images with a missed object or a wrong prediction of each class, at a confidence threshold (#4107).
+
+    FiftyOne matches an object only to a prediction of its class, so the misses of a class are its objects
+    less the right predictions of that class, counted as in :func:`image_counts`.
+
+    Args:
+        view: The evaluated samples.
+        task: Task of the project (detection or segmentation).
+        key: The evaluation key.
+        field: The field of the predictions.
+        threshold: Lowest confidence a prediction needs to count.
+
+    Returns:
+        Class to the ids of its images with a mistake, the image with the most mistakes of that class first;
+        a class with no mistake is left out.
+    """
+    items = ITEMS[task]
+    columns = view.values(
+        [
+            "image_id",
+            f"{field}.{items}.label",
+            f"{field}.{items}.confidence",
+            f"{field}.{items}.{key}",
+            f"{GROUND_TRUTH}.{items}.label",
+        ]
+    )
+    found: list[tuple[int, str, str]] = []
+    for image_id, labels, confs, marks, real in zip(*columns, strict=True):
+        wrong = Counter(str(label) for label in real or [])
+        for label, conf, mark in zip(labels or [], confs or [], marks or [], strict=True):
+            if conf is not None and conf < threshold:
+                continue
+            wrong[str(label)] += -1 if mark == "tp" else 1 if mark == "fp" else 0
+        found += [(-count, str(image_id), label) for label, count in wrong.items() if count > 0]
+    out: dict[str, list[str]] = {}
+    for _, image_id, label in sorted(found):
+        out.setdefault(label, []).append(image_id)
     return out
 
 

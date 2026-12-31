@@ -496,3 +496,32 @@ test('a stopped evaluation that kept its predictions offers Resume with the imag
   const blocked = ev.resumeControl({ number: 2 }, store);
   assert.equal(blocked.getAttribute('aria-disabled'), 'true');   // m1 is being evaluated
 });
+
+test('#4107: each class row has Show errors, which opens only the wrong images of that class', () => {
+  setMessages({ 'md.eval_errors': 'Errors', 'md.eval_show_errors': 'Show errors ({n})', 'md.eval_no_errors': 'No errors',
+    'md.eval_show_errors_title_one': 'Opens Images with the {n} image where the model got {class} wrong',
+    'md.eval_show_errors_title_other': 'Opens Images with the {n} images where the model got {class} wrong' }, 'en');
+  const calls = [];
+  const result = {
+    ...CLASSIFICATION, worst: ['w1'],
+    classes: [{ class: 'carnation', precision: 0.5, recall: 0.5, f1: 0.5, support: 4 }, { class: 'rose', precision: 1, recall: 1, f1: 1, support: 3 }, { class: 'tulip', support: 0 }],
+    class_errors: { carnation: ['c1', 'c2'] },
+  };
+  const ways = { errors: (ids, n, cls) => calls.push([ids, n, cls]) };
+  const node = ev.evaluationResult({ number: 1, classes: ['carnation', 'rose', 'tulip'] }, { status: 'done', result }, ways);
+  const rows = [...node.querySelectorAll('.md-eval-classes tbody tr')];
+  assert.match(text(node.querySelector('.md-eval-classes thead')), /Errors$/);
+  const button = rows[0].querySelector('[data-act="eval-errors"]');
+  assert.equal(button.textContent, 'Show errors (2)');
+  assert.equal(button.getAttribute('aria-label'), 'Opens Images with the 2 images where the model got carnation wrong');
+  assert.equal(rows[1].lastChild.textContent, 'No errors');   // a class the model always got right
+  assert.equal(rows[2].lastChild.textContent, '');   // a class with no image in the part
+  button.click();
+  assert.deepEqual(calls, [[['c1', 'c2'], 1, 'carnation']]);
+});
+
+test('#4107: a result saved before the wrong images of each class has no Show errors column', () => {
+  const node = ev.evaluationResult({ number: 1 }, { status: 'done', result: CLASSIFICATION }, { errors: () => {} });
+  assert.equal(node.querySelector('[data-act="eval-errors"]'), null);
+  assert.doesNotMatch(text(node.querySelector('.md-eval-classes thead')), /Errors/);
+});

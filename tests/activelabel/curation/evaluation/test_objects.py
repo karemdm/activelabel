@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 from activelabel.curation.evaluation import objects
 from activelabel.labels.tasks import Task
 
@@ -111,3 +113,17 @@ def test_the_boxes_of_a_segmentation_are_polygons_and_an_image_without_objects_h
     ]
     assert boxes["i1"] == []
     assert view.asked[0][5] == "eval_m2.polylines.points"
+
+
+def test_the_images_with_a_mistake_of_each_class_count_misses_and_extras_at_the_threshold():
+    """#4107: a class's wrong images are those with one of its objects missed or a wrong guess of it."""
+    rows = [
+        ["i0", "i1", "i2"],
+        [["car", "car"], ["bus"], ["car"]],  # predicted labels
+        [[0.9, 0.2], [0.8], [0.7]],  # their confidence
+        [["tp", "fp"], ["fp"], ["tp"]],  # FiftyOne's marks
+        [["car"], ["car"], ["car", "car"]],  # the objects drawn
+    ]
+    view = SimpleNamespace(values=lambda names: rows)
+    out = objects.class_errors(view, Task.DETECTION, "eval_m1", "eval_m1_pred", 0.5)
+    assert out == {"bus": ["i1"], "car": ["i1", "i2"]}  # i0: the extra car is under the threshold

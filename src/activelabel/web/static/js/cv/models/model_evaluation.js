@@ -144,27 +144,46 @@ function projectOrder(rows, order) {
 }
 
 /**
- * The table with the metrics of each class, in the order of the project.
+ * The cell that opens the wrong images of a class in Images (#4107), or says it has none.
+ * @param {any} row The row of the class.
+ * @param {string[]|undefined} ids The ids of its wrong images.
+ * @param {(ids: string[], cls: string) => void} open Opens them in the gallery.
+ * @returns {HTMLElement} The cell.
+ */
+function errorsCell(row, ids, open) {
+  if (!row.support && !(ids && ids.length)) return el('td', null);
+  if (!ids || !ids.length) return el('td', { class: 'muted' }, t('md.eval_no_errors'));
+  const label = tn('md.eval_show_errors_title', ids.length, { class: row.class });
+  return el('td', null, el('button', { type: 'button', class: 'btn small', 'data-act': 'eval-errors', title: label, 'aria-label': label, onclick: () => open(ids, row.class) },
+    t('md.eval_show_errors', { n: num(ids.length) })));
+}
+
+/**
+ * The table with the metrics of each class, in the order of the project, each row with its Show errors (#4107).
  * @param {any[]} rows The rows of the classes.
  * @param {string} kind The kind of evaluation.
  * @param {string[]} [order] The classes of the project.
+ * @param {{byClass: Record<string, string[]>, open: (ids: string[], cls: string) => void}|null} [errors] The wrong
+ *   images of each class and what opens them; null for a result saved before #4107 (no column).
  * @returns {HTMLElement|null} The table, or null without classes.
  */
-export function classTable(rows, kind, order = []) {
+export function classTable(rows, kind, order = [], errors = null) {
   if (!rows.length) return null;
   /* a class with no image in the part has nothing to find: "—", and it stays out of the macro F1 (#2360) */
   const score = (r, k) => (r.support === 0 || r[k] == null ? '—' : readingNode(classReading(r, k), { n: false }));   // #4102
   const empty = kind === 'classification' && rows.some((r) => r.support === 0);
   const short = (r) => r.support > 0 && r.support < FLOOR;   // marked, in its place (#4102)
-  return el('div', { class: 'tr-block md-eval-classes' },
+  return el('div', { class: errors ? 'tr-block md-eval-classes has-errors' : 'tr-block md-eval-classes' },
     el('h4', null, t('md.eval_classes')),
     el('div', { class: 'tr-table-wrap md-eval-scroll' }, el('table', { class: 'tr-table', 'aria-label': t('md.eval_classes') },
       el('thead', null, el('tr', null,
         el('th', { scope: 'col' }, t('md.eval_class')), el('th', { scope: 'col' }, t('tr.metric.precision')),
-        el('th', { scope: 'col' }, t('tr.metric.recall')), el('th', { scope: 'col' }, t('tr.metric.f1')), el('th', { scope: 'col' }, kind === 'detection' ? t('tr.support.objects') : t('md.eval_support_images')))),
+        el('th', { scope: 'col' }, t('tr.metric.recall')), el('th', { scope: 'col' }, t('tr.metric.f1')), el('th', { scope: 'col' }, kind === 'detection' ? t('tr.support.objects') : t('md.eval_support_images')),
+        errors ? el('th', { scope: 'col' }, t('md.eval_errors')) : null)),
       el('tbody', null, ...projectOrder(rows, order).map((r) => el('tr', { class: short(r) ? 'is-short' : null },
         el('th', { scope: 'row', title: r.class }, r.class, short(r) ? shortMark(r.support) : null),
-        el('td', null, score(r, 'precision')), el('td', null, score(r, 'recall')), el('td', null, score(r, 'f1')), el('td', null, num(r.support))))))),
+        el('td', null, score(r, 'precision')), el('td', null, score(r, 'recall')), el('td', null, score(r, 'f1')), el('td', null, num(r.support)),
+        errors ? errorsCell(r, errors.byClass[r.class], errors.open) : null))))),
     empty ? el('p', { class: 'muted tr-note' }, t('md.eval_no_images_class')) : null);
 }
 
@@ -452,8 +471,9 @@ export function resumeControl(m, store) {
  * What an evaluation left: the failure or cancellation, or the result with its metrics, tables, worst images and ways on.
  * @param {any} m The model.
  * @param {any} state Its evaluation.
- * @param {{worst?: (ids: string[], n: number) => void, openApp?: (result: object, n: number) => unknown, thumb?: (id: string) => string}} ways
- *   What the result can do: show the worst images in the gallery, open the App, and the address of a thumbnail.
+ * @param {{worst?: (ids: string[], n: number) => void, errors?: (ids: string[], n: number, cls: string) => void, openApp?: (result: object, n: number) => unknown, thumb?: (id: string) => string}} ways
+ *   What the result can do: show the worst images, or the wrong images of a class (#4107), in the gallery, open the App,
+ *   and the address of a thumbnail.
  * @returns {HTMLElement|null} The result, or null when there is nothing to show.
  */
 export function evaluationResult(m, state, ways) {
@@ -477,7 +497,7 @@ export function evaluationResult(m, state, ways) {
     r.kind === 'semantic' ? el('p', { class: 'muted tr-note' }, t('md.eval_pixels', { n: num(r.metrics.pixels || 0) })) : null,
     r.kind === 'keypoints' ? null : r.kind === 'regression'
       ? el('div', { class: 'md-eval-grid' }, targetTable(r.targets))
-      : el('div', { class: 'md-eval-grid' }, r.kind === 'semantic' ? pixelTable(r.classes) : classTable(r.classes || [], r.kind, m.trained_classes || m.classes || []), confusionTable(r.confusion || {}, r.kind, m.trained_classes || m.classes || [])),
+      : el('div', { class: 'md-eval-grid' }, r.kind === 'semantic' ? pixelTable(r.classes) : classTable(r.classes || [], r.kind, m.trained_classes || m.classes || [], r.class_errors && ways.errors ? { byClass: r.class_errors, open: (ids, cls) => ways.errors(ids, m.number, cls) } : null), confusionTable(r.confusion || {}, r.kind, m.trained_classes || m.classes || [])),
     ways.thumb ? worstTable(r, ways.thumb) : null,
     el('div', { class: 'tr-actions md-eval-actions' },
       worst.length

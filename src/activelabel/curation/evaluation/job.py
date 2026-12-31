@@ -481,13 +481,16 @@ def state_of(runner: TrainingRunner, project_dir: Path, model: int) -> dict[str,
         gone = not DatasetStore(project_dir).exists(result["version"])
         shown = {**result, "version_deleted": gone}
         if "worst_notes" in result:
-            names = worst_names(project_dir, list(result["worst_notes"]))
+            # a classification keeps a note for every wrong image (#4107): the list needs only the worst ones
+            worst = set(result.get("worst") or [])
+            notes = {i: n for i, n in result["worst_notes"].items() if i in worst}
+            names = worst_names(project_dir, list(notes))
             shown["worst_notes"] = {
                 i: {
                     **{k: v for k, v in n.items() if k != "boxes"},
                     **({"name": names[i]} if i in names else {}),
                 }
-                for i, n in result["worst_notes"].items()
+                for i, n in notes.items()
             }
         entry = {**entry, "result": shown}
     return {**entry, "active": active_model(project_dir), "left": resume.left(project_dir, model, entry)}
@@ -517,8 +520,8 @@ def image_note(project_dir: Path, model: int, image_id: str) -> dict[str, Any] |
 
     Returns:
         ``{"kind", "note"}``: the kind of evaluation and the note of the image (``fp``, ``fn`` and the
-        ``boxes`` of an objects evaluation; ``truth``, ``prediction`` and ``score`` of a classification); None
-        when the image is not among the worst ones of the saved result.
+        ``boxes`` of an objects evaluation; ``truth``, ``prediction`` and ``score`` of a classification, which
+        has a note for every wrong image, #4107); None when the saved result has no note of the image.
     """
     result = entry_of(project_dir, model).get("result") or {}
     note = (result.get("worst_notes") or {}).get(image_id)

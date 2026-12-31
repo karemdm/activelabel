@@ -487,6 +487,9 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 .md-eval-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: var(--space-4) var(--space-6); align-items: start; }
 .md-eval-scroll { max-height: 18rem; overflow: auto; }
 .md-eval-grid .tr-table { width: 100%; }   /* the tables use the width of their column, not 40% of it (#2360) */
+/* with Show errors on each row the table of classes takes the whole row, the matrix goes under it (#4107) */
+.md-eval-grid > .md-eval-classes.has-errors { grid-column: 1 / -1; }
+.md-eval-classes th[scope="row"], .md-eval-classes [data-act="eval-errors"] { white-space: nowrap; }
 .md-eval-few { display: flex; gap: var(--space-1); align-items: flex-start; }
 .md-eval-few .icon { color: var(--warning-text); flex: none; margin-top: 0.15rem; }
 .md-eval-actions { margin-top: var(--space-1); }

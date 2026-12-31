@@ -23,7 +23,7 @@ import { api, readOnce } from '../../shell/api.js';
 import { confirmDialog, once, openModal, dialogCancelButton, returnFocus } from '../../shell/dialogs.js';
 import { add, el, fill, icon } from '../../shell/dom.js';
 import { explained } from '../../shell/explained.js';
-import { fmtBytes, fmtDateTime, fmtMetric, t, tn } from '../../shell/i18n.js';
+import { fmtBytes, fmtDateTime, fmtMetric, num, t, tn } from '../../shell/i18n.js';
 import { onLanguage } from '../../shell/language.js';
 import { isActiveJob, poll } from '../../shell/poll.js';
 import { toast, toastError } from '../../shell/toast.js';
@@ -77,7 +77,7 @@ export { exportCheck, publicLicenceKey, publicStats };
  * @property {boolean} opened Whether the first unfolding was done.
  * @property {object|null} sort How the table is sorted.
  * @property {ReturnType<typeof evaluationStore>} [evals] The evaluation of each model.
- * @property {{worst: (ids: string[], n: number) => void, openApp: (result: object) => unknown, thumb: (id: string) => string}} [evalWays] What the evaluation results can do.
+ * @property {{worst: (ids: string[], n: number) => void, errors: (ids: string[], n: number, cls: string) => void, openApp: (result: object) => unknown, thumb: (id: string) => string}} [evalWays] What the evaluation results can do.
  * @property {{start: (ms?: number) => Promise<unknown>}} [poller] Reads the models while one is busy.
  * @property {{publicAvailable: () => boolean, onPublic: (trigger: HTMLElement) => unknown, onOwn: (trigger: HTMLElement) => unknown, onPackage: (trigger: HTMLElement) => unknown}} [addWays] The ways to add a model.
  * @property {HTMLElement} [mdActions] The buttons of the header.
@@ -111,6 +111,8 @@ export function modelsPanel(page) {
   });
   state.evalWays = {
     worst: (ids, n) => { state.ctx.panels.images.showIds(ids, n, '', true); state.showTab('images', true); },
+    /* Show errors of a row of the table of classes (#4107): only the images of that class the model got wrong */
+    errors: (ids, n, cls) => { state.ctx.panels.images.showIds(ids, n, t('md.eval_errors_chip', { class: cls, n, count: num(ids.length) }), true); state.showTab('images', true); },
     openApp: (result) => openApp(state.page, result),
     thumb: (id) => `/api/projects/${state.projectId}/images/${encodeURIComponent(id)}/thumb`,
   };
