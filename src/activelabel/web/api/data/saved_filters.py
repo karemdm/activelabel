@@ -11,16 +11,8 @@ from typing import Any
 from fastapi import APIRouter
 from pydantic import Field
 
-from activelabel.images.saved_filters import (
-    NAME_MAX,
-    ViewError,
-    add_view,
-    list_views,
-    remove_view,
-    rename_view,
-)
+from activelabel.images.saved_filters import add_view, list_views, remove_view, rename_view
 from activelabel.web.core.api_common import STATE, Body
-from activelabel.web.core.errors import ApiError
 from activelabel.web.core.state import AppState
 
 router = APIRouter()  # included by the router of the images, which adds /api
@@ -53,19 +45,6 @@ class RenameIn(Body):
     name: str = Field(max_length=TEXT_MAX)
 
 
-def _refused(error: ViewError) -> ApiError:
-    """The API error of a refused saved filter.
-
-    Args:
-        error: why it was refused.
-
-    Returns:
-        404 for an unknown one, 409 for a taken name, else 400; with ``max`` and what the message names.
-    """
-    status = {"view_not_found": 404, "view_name_taken": 409}.get(error.code, 400)
-    return ApiError(status, error.code, str(error), max=NAME_MAX, **error.params)
-
-
 @router.get("/projects/{project_id}/views")
 def saved_filters(project_id: int, state: AppState = STATE) -> dict[str, Any]:
     """The saved filters of a project.
@@ -94,13 +73,11 @@ def save_filter(project_id: int, body: ViewIn, state: AppState = STATE) -> dict[
         The saved filter: ``{id, name, filter}``.
 
     Raises:
-        ApiError: 400 ``view_name_empty`` or ``view_name_too_long``, 409 ``view_name_taken``.
+        CodedError: ``view_name_empty`` or ``view_name_too_long`` (400).
+        ConflictError: ``view_name_taken`` (409).
     """
     state.project(project_id)
-    try:
-        return add_view(state.store.dir(project_id), body.name, body.filter.model_dump())
-    except ViewError as error:
-        raise _refused(error) from None
+    return add_view(state.store.dir(project_id), body.name, body.filter.model_dump())
 
 
 @router.patch("/projects/{project_id}/views/{view_id}")
@@ -117,13 +94,10 @@ def rename_filter(project_id: int, view_id: str, body: RenameIn, state: AppState
         The saved filter renamed.
 
     Raises:
-        ApiError: 404 ``view_not_found``; the refusals of a name as in :func:`save_filter`.
+        NotFoundError: 404 ``view_not_found``; the refusals of a name as in :func:`save_filter`.
     """
     state.project(project_id)
-    try:
-        return rename_view(state.store.dir(project_id), view_id, body.name)
-    except ViewError as error:
-        raise _refused(error) from None
+    return rename_view(state.store.dir(project_id), view_id, body.name)
 
 
 @router.delete("/projects/{project_id}/views/{view_id}")
@@ -139,10 +113,7 @@ def delete_filter(project_id: int, view_id: str, state: AppState = STATE) -> dic
         The saved filter deleted (what Undo saves again).
 
     Raises:
-        ApiError: 404 ``view_not_found``.
+        NotFoundError: 404 ``view_not_found``.
     """
     state.project(project_id)
-    try:
-        return remove_view(state.store.dir(project_id), view_id)
-    except ViewError as error:
-        raise _refused(error) from None
+    return remove_view(state.store.dir(project_id), view_id)
