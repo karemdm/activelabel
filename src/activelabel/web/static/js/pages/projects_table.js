@@ -84,8 +84,17 @@ export function updatedParts(iso) {
  */
 function nextText(steps, next) {
   if (!next) return t('projects.all_done');
-  const later = steps.slice(steps.findIndex((s) => s.step === next) + 1).some((s) => s.state === 'done');
-  return later ? t('projects.pending', { step: t(`step.${next}`) }) : t(`step.${next}`);
+  return laterDone(steps, next) ? t('projects.pending', { step: t(`step.${next}`) }) : t(`step.${next}`);
+}
+
+/**
+ * Whether a step after the next one is done already (the next step is then pending, not next).
+ * @param {Array<{step: string, state: string}>} steps The steps, as `projectSteps` gives them.
+ * @param {string} next The next step.
+ * @returns {boolean} True when a later step is done.
+ */
+function laterDone(steps, next) {
+  return steps.slice(steps.findIndex((s) => s.step === next) + 1).some((s) => s.state === 'done');
 }
 
 /**
@@ -119,14 +128,18 @@ export function progressCell(steps, next, model) {
 }
 
 /**
- * The line of a phone row: the images, the share annotated and the next step.
+ * The line of a phone row: the images, the share annotated and the next step, with the word of the wide table:
+ * "Pending: Curation" when a later step is done already, "Next: Curation" otherwise (#4045).
  * @param {object} p The project.
  * @param {string} next The next step ('' when all are done).
+ * @param {Array<{step: string, state: string}>} [steps] The steps, as `projectSteps` gives them.
  * @returns {string} For example "1.240 images · 65% annotated · Next: Annotations".
  */
-export function summaryLine(p, next) {
+export function summaryLine(p, next, steps = []) {
   const c = p.counts || {};
-  return tn('projects.row_summary', c.active || 0, { pct: num(annotatedOf(p).pct), step: next ? t(`step.${next}`) : t('projects.all_done') });
+  const step = !next ? t('projects.all_done')
+    : t(laterDone(steps, next) ? 'projects.pending' : 'projects.next', { step: t(`step.${next}`) });
+  return tn('projects.row_summary', c.active || 0, { pct: num(annotatedOf(p).pct), step });
 }
 
 /**
@@ -145,14 +158,15 @@ export function annotatedCell(p) {
  * The name cell: the link to the project, its "#id" under it, the description and, on a phone, the summary line.
  * @param {Record<string, any>} p The project.
  * @param {string} next The next step ('' when all are done).
+ * @param {Array<{step: string, state: string}>} steps The steps, as `projectSteps` gives them.
  * @returns {HTMLElement} The cell.
  */
-function nameCell(p, next) {
+function nameCell(p, next, steps) {
   return el('span', { class: 'pt-name' },
     fullName(el('a', { class: 'pt-link', translate: 'no', href: `/projects/${p.id}`, title: p.description ? `${p.name}\n${p.description}` : p.name }, p.name), p.name),
     el('span', { class: 'pt-id' }, `#${p.id}`),
     p.description ? el('span', { class: 'pt-desc', translate: 'no' }, p.description) : null,
-    el('span', { class: 'pt-sub' }, summaryLine(p, next)));
+    el('span', { class: 'pt-sub' }, summaryLine(p, next, steps)));
 }
 
 /**
@@ -170,7 +184,7 @@ function nameCell(p, next) {
 export function projectsTable({ projects, sort, onSort, detailsOf, actions }) {
   /** @type {import('../shell/data_table.js').Column[]} */
   const columns = [
-    { key: 'name', label: t('projects.col_name'), value: (p) => p.name, cell: (p) => nameCell(p, detailsOf(p).next) },
+    { key: 'name', label: t('projects.col_name'), value: (p) => p.name, cell: (p) => nameCell(p, detailsOf(p).next, detailsOf(p).steps) },
     { key: 'type', label: t('projects.col_type'), cell: (p) => taskBadge(p.task, segModeOf(p)) },
     { key: 'classes', label: t('projects.col_classes'), cell: classesCell },
     { key: 'images', label: t('projects.col_images'), numeric: true, value: (p) => (p.counts || {}).active || 0, cell: (p) => num((p.counts || {}).active || 0) },
