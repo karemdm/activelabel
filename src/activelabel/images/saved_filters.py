@@ -18,27 +18,12 @@ import unicodedata
 from pathlib import Path
 from typing import Any
 
+from activelabel.core.errors import CodedError, ConflictError, NotFoundError
 from activelabel.core.storage import read_json_object, write_json
 
 VIEWS_FILE = "views.json"
 NAME_MAX = 60
 _lock = threading.RLock()
-
-
-class ViewError(ValueError):
-    """A saved filter that cannot be saved or found; ``code`` names why (``view_name_empty``...)."""
-
-    def __init__(self, code: str, message: str, **params: Any) -> None:
-        """Keep the code, the message and what the message names.
-
-        Args:
-            code: why (``view_name_empty``, ``view_name_too_long``, ``view_name_taken``, ``view_not_found``).
-            message: the text of the error.
-            **params: what the translated message names (``name``, ``length``).
-        """
-        super().__init__(message)
-        self.code = code
-        self.params = params
 
 
 def view_name(text: str) -> str:
@@ -51,14 +36,17 @@ def view_name(text: str) -> str:
         The name.
 
     Raises:
-        ViewError: ``view_name_empty`` when nothing is left, ``view_name_too_long`` past ``NAME_MAX``.
+        CodedError: ``view_name_empty`` when nothing is left, ``view_name_too_long`` past ``NAME_MAX``.
     """
     name = " ".join(unicodedata.normalize("NFC", text).split())
     if not name:
-        raise ViewError("view_name_empty", "Type a name for the saved filter.")
+        raise CodedError("view_name_empty", "Type a name for the saved filter.")
     if len(name) > NAME_MAX:
-        raise ViewError(
-            "view_name_too_long", f"The name has more than {NAME_MAX} characters.", length=len(name)
+        raise CodedError(
+            "view_name_too_long",
+            f"The name has more than {NAME_MAX} characters.",
+            length=len(name),
+            max=NAME_MAX,
         )
     return name
 
@@ -104,10 +92,10 @@ def _check_free(views: list[dict[str, Any]], name: str, keep: str | None) -> Non
         keep: the id of the one being renamed (its own name is free for it), or None.
 
     Raises:
-        ViewError: ``view_name_taken``.
+        ConflictError: ``view_name_taken``.
     """
     if any(v["name"].casefold() == name.casefold() and v["id"] != keep for v in views):
-        raise ViewError("view_name_taken", f'A saved filter is already named "{name}".', name=name)
+        raise ConflictError("view_name_taken", f'A saved filter is already named "{name}".', name=name)
 
 
 def _find(views: list[dict[str, Any]], view_id: str) -> dict[str, Any]:
@@ -121,12 +109,12 @@ def _find(views: list[dict[str, Any]], view_id: str) -> dict[str, Any]:
         The saved filter.
 
     Raises:
-        ViewError: ``view_not_found``.
+        NotFoundError: ``view_not_found``.
     """
     for view in views:
         if view["id"] == view_id:
             return view
-    raise ViewError("view_not_found", "This saved filter no longer exists.")
+    raise NotFoundError("view_not_found", "This saved filter no longer exists.")
 
 
 def list_views(project_dir: Path) -> list[dict[str, Any]]:
@@ -153,7 +141,7 @@ def add_view(project_dir: Path, text: str, filter_: dict[str, Any]) -> dict[str,
         The saved filter.
 
     Raises:
-        ViewError: an empty, long or taken name.
+        CodedError: an empty, long or taken name (``ConflictError``).
     """
     name = view_name(text)
     with _lock:
@@ -176,7 +164,7 @@ def rename_view(project_dir: Path, view_id: str, text: str) -> dict[str, Any]:
         The saved filter renamed.
 
     Raises:
-        ViewError: an unknown id, or an empty, long or taken name.
+        CodedError: an unknown id (``NotFoundError``), or an empty, long or taken name.
     """
     name = view_name(text)
     with _lock:
@@ -199,7 +187,7 @@ def remove_view(project_dir: Path, view_id: str) -> dict[str, Any]:
         The saved filter deleted.
 
     Raises:
-        ViewError: ``view_not_found``.
+        NotFoundError: ``view_not_found``.
     """
     with _lock:
         next_id, views = _load(project_dir)
