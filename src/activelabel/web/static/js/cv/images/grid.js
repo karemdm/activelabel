@@ -12,6 +12,7 @@ import { pager } from '../../shell/pager.js';
 import { toastError } from '../../shell/toast.js';
 import { findingIcon } from './thumb_finding.js';
 import { gridJump } from './grid_jump.js';
+import { sizeControl } from './grid_size.js';
 import { classColour } from '../common/class_colors.js';
 import { readItem, writeItem } from '../../shell/storage.js';
 
@@ -332,6 +333,7 @@ function infoLine(img, project) {
  * @property {(() => Record<string, string>)|null} colors The color each class was given.
  * @property {(() => string[])|null} quiet The informative checks every image has: said once over the grid, not on each card (#2292).
  * @property {import('./grid_jump.js').GridJump|null} jumper "Go to image n of total" beside the range, when asked (#4122).
+ * @property {{node: HTMLElement, draw: () => void}|null} sizer The size of the thumbnails, S | M | L, in a grid that selects (#4121).
  * @property {Set<string>} selected The ids marked.
  * @property {any[]} items The images of the page.
  * @property {number} total The images of the filter.
@@ -351,7 +353,8 @@ function infoLine(img, project) {
  * Paged grid of thumbnails. `query()` returns {status, issue, sort, uniqueBelow, group}. With `selectable`, every card
  * has a checkbox and `selected` (a Set of ids) is kept up to date; a click on the image selects it, Ctrl+click adds it,
  * Shift+click marks every card from the one marked last, space marks the card in focus (#863, #4118), and a double
- * click or Enter opens it (without `selectable`, a click opens it). The arrow keys move between the cards. In a regression project `targets()` names its targets and
+ * click or Enter opens it (without `selectable`, a click opens it); over it the thumbnails take the size S | M | L
+ * chosen (#4121). The arrow keys move between the cards. In a regression project `targets()` names its targets and
  * every card shows an editable value for each (#619); `onValue()` is called after one is saved; `onLoad(total,
  * facets)` after a page is drawn, with the number of images of the filter and its facets when the query asks (#863);
  * `decorate(card, image)` after each card is in the grid (the gallery draws the labels over it). Given the classes of
@@ -396,9 +399,11 @@ function buildGrid(grid) {
   grid.list = el('ul', { class: `thumb-grid${grid.selectable ? ' can-select' : ''}` });
   grid.info = el('p', { class: 'muted grid-info', 'aria-live': 'polite' });
   grid.pager = el('div', { class: 'grid-pager' });
-  const head = grid.jumper ? el('div', { class: 'grid-head' }, grid.info, grid.jumper.node) : grid.info;
+  grid.sizer = grid.selectable ? sizeControl(grid.list) : null;   // the gallery and Curation: the same size for both (#4121)
+  const tools = [grid.jumper && grid.jumper.node, grid.sizer && grid.sizer.node].filter(Boolean);
+  const head = tools.length ? el('div', { class: 'grid-head' }, grid.info, el('div', { class: 'grid-head-tools' }, tools)) : grid.info;
   grid.node = el('div', { class: 'grid-wrap' }, head, grid.list, grid.pager);
-  onLanguage(grid.node, () => { drawInfo(grid); renderPager(grid); });   // the total and the page numbers are joined with words: drawn again, not swapped
+  onLanguage(grid.node, () => { drawInfo(grid); renderPager(grid); if (grid.sizer) grid.sizer.draw(); });   // the total and the page numbers are joined with words: drawn again, not swapped
   /* pages of a fixed size: the page never grows without limit, even with thousands of images */
   grid.size = SIZES[0];
   const savedSize = Number(readItem('al-page-size'));
@@ -602,12 +607,12 @@ function card(grid, img, index) {
   const info = cardState(grid, img);
   const li = el('li', { class: `thumb tip-row${grid.selected.has(img.id) ? ' is-selected' : ''}`, 'data-id': img.id },
     el('button', { type: 'button', class: 'thumb-btn', title: img.name, onclick: (e) => clickCard(grid, index, e), ondblclick: () => grid.selectable && openCard(grid, index) },
-      el('img', { src: `/api/projects/${grid.projectId}/images/${img.id}/thumb`, alt: '', loading: 'lazy', width: '160', height: '160' }),
+      el('img', { src: `/api/projects/${grid.projectId}/images/${img.id}/thumb`, alt: img.name, loading: 'lazy', width: '160', height: '160' }),
       grid.classes ? findingIcon(img.issues) : null,
       info && info.badge),   // the state sits on the image, the same on every page that lists images (#2268, #2636)
     box,
+    fullName(el('span', { class: 'thumb-name' }, ...breakableName(img.name)), img.name, null),   // over the image on hover and focus (#4121); the image button has the stop
     el('div', { class: 'thumb-meta' },
-      fullName(el('span', { class: 'thumb-name' }, ...breakableName(img.name)), img.name, null),   // the image button has the stop: its tip shows the names cut short
       info && info.spoken,
       valueLine(grid.projectId, img, grid.targets && grid.targets(), grid.onValue),
       tagsOf(grid, img),
