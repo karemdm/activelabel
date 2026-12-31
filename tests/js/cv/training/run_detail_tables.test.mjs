@@ -76,12 +76,13 @@ test('partResults: the test metric with its 95 % interval and the line that expl
 });
 
 test('partResults: a validation macro F1 with the interval the server drew, and the line says validation images (#4235)', () => {
-  const cis = { macro_f1: { metric: 'macro_f1', level: 0.95, low: 0.52, high: 0.93, resamples: 200, discarded: 0, images: 16, part: 'val' } };
+  const cis = { macro_f1: { metric: 'macro_f1', level: 0.95, low: 0.52, high: 0.93, resamples: 200, discarded: 10, images: 16, part: 'val' } };
   const node = partResults({ accuracy: 0.75, macro_f1: 0.756, images: 16, cis });
   const stats = [...node.querySelectorAll('.tr-stat')].map((s) => s.querySelector('dd').textContent);
   assert.match(stats[0], /^0\.750 \(0\.\d{3} to 0\.\d{3}\) n 16/);
   assert.match(stats[1], /^0\.756 \(0\.520 to 0\.930\) n 16/);
   assert.match(node.querySelector('.tr-ci-note').textContent, /16 validation images drawn again 200 times/);
+  assert.match(node.querySelector('.tr-ci-note').textContent, /10 draws without one of the classes \(or targets\) of the validation part/);
   const steady = partResults({ macro_f1: 1, images: 24, cis: { macro_f1: { low: 0.86, high: 1, bound: 'wilson' } } });
   assert.equal(steady.querySelector('.tr-ci-note'), null);   // a Wilson interval says how in its tooltip
 });
