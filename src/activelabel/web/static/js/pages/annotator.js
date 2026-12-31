@@ -889,7 +889,7 @@ const deleteText = (task) => ({ segmentation: 'shapes.key_delete_part_polygon', 
  * @param {any} a The state of the screen (its `keys`).
  */
 export function openHelp(a) {
-  const dialog = helpDialog(a.keys.list(), a.keys);
+  const dialog = helpDialog(a.keys.list(), a.keys, a.project.task);
   document.body.append(dialog);
   openModal(dialog);
 }

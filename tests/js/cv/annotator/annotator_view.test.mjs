@@ -328,8 +328,8 @@ test('#2058: the shortcuts dialog has the switch of the one-key shortcuts and it
   assert.match(dialog.textContent, /One-key shortcuts:\s?off/);
 });
 
-test('the help lists the shortcuts in groups, in the order of the work, each group keeping the order of the list', () => {
-  setMessages({ 'annotator.keys_review': 'Review', 'annotator.keys_tools': 'Tools', 'annotator.keys_classes': 'Classes', 'annotator.keys_edit': 'Edit', 'annotator.keys_images': 'Images', 'annotator.keys_view': 'View', 'annotator.keys_other': 'Other' }, 'en');
+test('the help lists the shortcuts in the groups of Continuous Learning, each keeping the order of the list (#4091)', () => {
+  setMessages({ 'annotator.keys_general': 'General', 'annotator.keys_images': 'Images', 'annotator.keys_classes': 'Classes', 'annotator.keys_tools': 'Tools', 'annotator.keys_shapes': 'Shapes', 'annotator.keys_boxes': 'Boxes', 'annotator.keys_brush': 'Brush and eraser', 'annotator.keys_segment': 'Segment by click', 'annotator.keys_suggestions': 'Suggestions', 'annotator.keys_view': 'View', 'annotator.keys_other': 'Other' }, 'en');
   const rows = [
     { id: 'annotator.fit', label: 'F', description: 'Fit' }, { id: 'annotator.next', label: 'D', description: 'Next' },
     { id: 'annotator.undo', label: 'Ctrl+Z', description: 'Undo' }, { id: 'shapes.delete', label: 'Del', description: 'Delete' },
@@ -337,11 +337,16 @@ test('the help lists the shortcuts in groups, in the order of the work, each gro
     { id: 'shapes.key_click', label: 'Enter', description: 'Click' }, { id: 'review.accept', label: 'A', description: 'Accept' },
     { id: 'x', label: 'X', description: 'Else' }, { id: 'annotator.nudge', label: '←', description: 'Move' },
     { id: 'annotator.resize', label: 'Ctrl+←', description: 'Resize' }, { id: 'annotator.duplicate', label: 'Ctrl+D', description: 'Copy' },
-  ];  // Edit has its own order (#3172): move, resize, copy, delete, then undo
-  assert.deepEqual(v.helpGroups(rows).map((g) => [g.title, g.rows.map((r) => r.label)]), [
-    ['Review', ['A']], ['Tools', ['B', 'Enter']], ['Classes', ['1–3']], ['Edit', ['←', 'Ctrl+←', 'Ctrl+D', 'Del', 'Ctrl+Z']], ['Images', ['D']], ['View', ['F']], ['Other', ['X']],
+    { id: 'shapes.help_brush_size', label: '[ / ]', description: 'Size' }, { id: 'shapes.help_sam_box', label: 'Drag', description: 'Box' },
+    { id: 'shapes.copy_prev', label: '⇧D', description: 'Copy previous' }, { id: 'annotator.tool_back', label: 'Esc', description: 'Select' },
+    { id: 'annotator.not_here', label: 'N', description: 'Not here' },
+  ];  // the keys on the shape keep their own order (#3172): move, resize, copy, delete
+  assert.deepEqual(v.helpGroups(rows, 'segmentation').map((g) => [g.title, g.rows.map((r) => r.label)]), [
+    ['General', ['Ctrl+Z', 'Esc']], ['Images', ['D', '⇧D']], ['Classes', ['1–3', 'N']], ['Tools', ['B']], ['Shapes', ['←', 'Ctrl+←', 'Ctrl+D', 'Del', 'Enter']],
+    ['Brush and eraser', ['[ / ]']], ['Segment by click', ['Drag']], ['Suggestions', ['A']], ['View', ['F']], ['Other', ['X']],
   ]);
-  const dialog = v.helpDialog(rows.slice(0, 2), { isEnabled: () => true, setEnabled() {} });
+  assert.equal(v.helpGroups(rows, 'detection')[4].title, 'Boxes', 'detection names the group as its tab');
+  const dialog = v.helpDialog(rows.slice(0, 2), { isEnabled: () => true, setEnabled() {} }, 'detection');
   assert.deepEqual([...dialog.querySelectorAll('.annot-keys-group h3')].map((h) => h.textContent), ['Images', 'View']);
 });
 

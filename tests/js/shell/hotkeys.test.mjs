@@ -211,3 +211,15 @@ test('#1662: a binding with `when` fires only when it answers true; otherwise th
   assert.deepEqual(calls, ['Tab']);
   keys.destroy();
 });
+
+test('a key with several meanings in one scope has one line with the meanings side by side; a scope above takes it alone (#4091)', () => {
+  const keys = fresh();
+  const esc = (id, text) => ({ id, codes: ['Escape'], label: 'Esc', description: () => text, handler: () => {} });
+  keys.register('annotator', [esc('a', 'Drop the selection'), esc('b', 'Back to Select'), esc('c', 'Back to Select')]);
+  keys.activate('annotator');
+  assert.deepEqual(keys.list().map((i) => [i.id, i.label, i.description]), [['a', 'Esc', 'Drop the selection · Back to Select']]);
+  keys.register('picker', [esc('p', 'Close the list')]);
+  keys.activate('picker');
+  assert.deepEqual(keys.list().map((i) => [i.scope, i.description]), [['picker', 'Close the list']]);
+  keys.destroy();
+});

@@ -617,29 +617,48 @@ export function bottomBar(go) {
 }
 
 /**
- * The groups of the help, in the order of the work: decide, draw, name, edit, move on, look. A shortcut goes to the first
- * group whose pattern matches its id; one that matches none goes to the last, "Other".
+ * The groups of the help, in the order of Continuous Learning (`shell/shortcuts-dialog.js` SHORTCUT_GROUPS, #4091):
+ * General, Images, Classes, Tools, Boxes or Shapes, Brush and eraser, Segment by click, Suggestions, View, then Other
+ * for a key none of them names.
+ * @type {string[]}
+ */
+export const HELP_ORDER = ['general', 'images', 'classes', 'tools', 'shapes', 'brush', 'segment', 'suggestions', 'view', 'other'];
+
+/**
+ * Where each shortcut goes: the first pattern that matches its id names the group (so the brush and the click to segment
+ * are tried before the other keys of the shapes, and "View" takes what is left of the annotator).
  * @type {Array<[string, RegExp]>}
  */
-const HELP_GROUPS = [
-  ['annotator.keys_review', /^review\./],
-  ['annotator.keys_tools', /^(shapes\.tool\.|shapes\.(help|key)_|shapes\.skip$|annotator\.tool_back$)/],
-  ['annotator.keys_classes', /^(shift\.)?digit\.|^annotator\.search$/],
-  ['annotator.keys_edit', /^(annotator\.(nudge|resize|duplicate|undo|redo|redo_y|delete|clear_class|complete)$|shapes\.)/],
-  ['annotator.keys_images', /^annotator\.(next|prev|first|last)$/],
-  ['annotator.keys_view', /^annotator\./],
-  ['annotator.keys_other', /(?:)/],
+const HELP_MATCH = [
+  ['suggestions', /^review\./],
+  ['general', /^annotator\.(undo|redo|redo_y|help|tool_back)$|^shapes\.deselect$/],
+  ['images', /^annotator\.(next|prev|first|last|complete)$|^shapes\.copy_/],
+  ['classes', /^(shift\.)?digit\.|^annotator\.(search|clear_class|not_here)$/],
+  ['tools', /^shapes\.tool\./],
+  ['brush', /^shapes\.(help_brush_|holes$)/],
+  ['segment', /^shapes\.help_sam_/],
+  ['shapes', /^annotator\.(nudge|resize|duplicate|delete|shape_next|shape_prev)$|^shapes\./],
+  ['view', /^annotator\./],
+  ['other', /(?:)/],
 ];
 
 /**
- * The order of the "Edit" group of the help (#3172): the actions on the shape together (move, resize, copy, delete), then
- * undo, redo and complete. A shortcut that is not listed keeps its place after these.
- * @type {RegExp[]}
+ * The title of a group of the help.
+ * @param {string} group The group ({@link HELP_ORDER}).
+ * @param {string} [task] The project type: the group of the shapes is "Boxes" in detection, as its tab.
+ * @returns {string} The title, translated.
  */
-const EDIT_ORDER = [/^annotator\.nudge$/, /^annotator\.resize$/, /^annotator\.duplicate$/, /^(annotator|shapes)\.delete$/, /^annotator\.clear_class$/, /^annotator\.undo$/, /^annotator\.redo/, /^annotator\.complete$/];
+const groupTitle = (group, task) => t(group === 'shapes' && task === 'detection' ? 'annotator.keys_boxes' : `annotator.keys_${group}`);
 
 /**
- * The place of a shortcut in the "Edit" group.
+ * The order of a group of the help (#3172): undo and redo first among the general keys, and the actions on the shape
+ * together (move, resize, copy, delete). A shortcut that is not listed keeps its place after these.
+ * @type {RegExp[]}
+ */
+const EDIT_ORDER = [/^annotator\.undo$/, /^annotator\.redo/, /^annotator\.nudge$/, /^annotator\.resize$/, /^annotator\.duplicate$/, /^(annotator|shapes)\.delete$/];
+
+/**
+ * The place of a shortcut in its group.
  * @param {{id?: string}} row The shortcut.
  * @returns {number} Its index in {@link EDIT_ORDER}, or the length of it when it is not there.
  */
@@ -649,17 +668,24 @@ const editRank = (row) => {
 };
 
 /**
- * The shortcuts split into the groups of the help, each keeping the order of the list (the "Edit" group has its own
- * order, see {@link EDIT_ORDER}); empty groups are left out.
- * @param {Array<{id?: string, label: string, description: string}>} rows The shortcuts.
- * @returns {Array<{title: string, rows: Array<{label: string, description: string}>}>} The groups, titles translated.
+ * The group of a shortcut.
+ * @param {{id?: string}} row The shortcut.
+ * @returns {string} The group ({@link HELP_ORDER}).
  */
-export function helpGroups(rows) {
-  const at = (r) => HELP_GROUPS.findIndex(([, re]) => re.test(r.id ?? ''));
-  return HELP_GROUPS.map(([key], i) => {
-    const group = rows.filter((r) => at(r) === i);
-    return { title: t(key), rows: key === 'annotator.keys_edit' ? group.toSorted((a, b) => editRank(a) - editRank(b)) : group };
-  }).filter((g) => g.rows.length);
+const groupOf = (row) => (HELP_MATCH.find(([, re]) => re.test(row.id ?? '')) ?? ['other'])[0];
+
+/**
+ * The shortcuts split into the groups of the help, each keeping the order of the list (see {@link EDIT_ORDER}); empty
+ * groups are left out, so only the keys of the type on screen are named.
+ * @param {Array<{id?: string, label: string, description: string}>} rows The shortcuts.
+ * @param {string} [task] The project type (names the group of the shapes).
+ * @returns {Array<{group: string, title: string, rows: Array<{label: string, description: string}>}>} The groups, titles
+ *   translated.
+ */
+export function helpGroups(rows, task) {
+  return HELP_ORDER.map((group) => ({
+    group, title: groupTitle(group, task), rows: rows.filter((r) => groupOf(r) === group).toSorted((x, y) => editRank(x) - editRank(y)),
+  })).filter((g) => g.rows.length);
 }
 
 /**
@@ -676,10 +702,11 @@ function keyCaps(label) {
  * @param {Array<{id?: string, label: string, description: string}>} rows The shortcuts (hotkeys `list()`).
  * @param {{isEnabled: () => boolean, setEnabled: (on: boolean) => void}} keys The shortcuts of the page: the switch of the
  *   one-key shortcuts at the top of the list turns them on or off (#2058).
+ * @param {string} [task] The project type (names the group of the shapes).
  * @returns {HTMLDialogElement} The dialog, not yet open (`openModal` adds its X); it leaves the page when it closes.
  */
-export function helpDialog(rows, keys) {
-  const groups = helpGroups(rows).map((g) => el('section', { class: 'annot-keys-group' }, el('h3', {}, g.title),
+export function helpDialog(rows, keys, task) {
+  const groups = helpGroups(rows, task).map((g) => el('section', { class: 'annot-keys-group', 'data-group': g.group }, el('h3', {}, g.title),
     el('dl', { class: 'annot-keys' }, ...g.rows.flatMap((r) => [el('dt', {}, ...keyCaps(r.label)), el('dd', {}, r.description)]))));
   const dialog = /** @type {HTMLDialogElement} */ (el('dialog', { class: 'dialog annot-help', 'aria-label': t('annotator.help') },
     el('div', { class: 'dialog-body' }, el('h2', {}, t('annotator.help')),
