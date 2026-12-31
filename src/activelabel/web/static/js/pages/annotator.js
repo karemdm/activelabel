@@ -154,7 +154,7 @@ function build(root, project, queue, scope, back) {
   else addTools(a, []);   // classification: no drawing tool, the column keeps the queue and the view adjustments, as in Continuous Learning
   a.picker = createClassPicker({ classes: project.classes, counts: classCounts(items), colors: project.class_colors, recent: readRecent(String(project.id)), dark: true, onPick: (name) => pick(a, name), onCreate: (name) => { void addClass(a, name).then((made) => { if (made) pick(a, name); }); } });
   watchNoClass(a);
-  a.top = topBar({ project: project.name, projectId: project.id, scope, scopeName, onScope: (next) => switchScope(a, next), compare: `/projects/${project.id}#annotations`, onHelp: () => openHelp(a), onRetry: () => a.session.retry(), action: () => [...neighbourItems({ projectId: project.id, task: project.task, scope: () => a.scope, onDone: () => suggested(a), waiting: () => (a.items ? todoCount(a) : null), mapped: () => a.mapped ?? null }), ...fiftyoneItems({ projectId: project.id, task: project.task, imageId: () => a.items[a.at]?.id ?? null })][0] ?? null });   // one per project type at most
+  a.top = topBar({ project: project.name, projectId: project.id, scope, scopeName, onScope: (next) => switchScope(a, next), compare: `/projects/${project.id}#annotations`, onHelp: () => openHelp(a), onRetry: () => a.session.retry(), saveInLine: true, action: () => [...neighbourItems({ projectId: project.id, task: project.task, scope: () => a.scope, onDone: () => suggested(a), waiting: () => (a.items ? todoCount(a) : null), mapped: () => a.mapped ?? null }), ...fiftyoneItems({ projectId: project.id, task: project.task, imageId: () => a.items[a.at]?.id ?? null })][0] ?? null });   // one per project type at most
   showShell(project, back);
   if (project.task === 'classification') void readMapped(a, project.id);
   a.chips = chipRow({ label: t('annotator.status'), onFilter: (f) => setFilter(a, f) });
@@ -172,7 +172,7 @@ function build(root, project, queue, scope, back) {
   a.state = stateStrip({ classification: !a.shapes });   // not live: the announcement of the image says its class (#2061); a class picked is the label, so no Mark as complete
   a.complete = a.shapes ? completeButton(() => complete(a)) : null;
   a.end = endNote({ back, onTodo: () => showTodo(a), nextJob: () => a.top.nextJob() });   // the end of the list says what is left, as Continuous Learning
-  const stage = stageSection({ head: [a.meta, a.tune?.badge ?? null], strip: a.state.element, rail: a.tools?.element, canvas: [a.canvas.element, a.tune?.element ?? null, a.announce, a.shapes?.notice ?? null, a.end.element], hint: a.shapes?.status ?? null, bar: [a.float.element, a.complete?.element ?? null] });
+  const stage = stageSection({ head: [a.meta, a.tune?.badge ?? null, a.top.saveGroup], strip: a.state.element, rail: a.tools?.element, canvas: [a.canvas.element, a.tune?.element ?? null, a.announce, a.shapes?.notice ?? null, a.end.element], hint: a.shapes?.status ?? null, bar: [a.float.element, a.complete?.element ?? null] });
   const body = el('div', { class: 'annot-body' });   // the <main> is the page of the shell
   a.splitter = createSplitter({ layout: body });
   fill(body, a.queue.element, stage, a.splitter.element, a.panel.element);
@@ -556,7 +556,21 @@ function drawQueue(a) {
   drawChips(a);
   const now = placeNow(a);
   a.float.setPosition(now.at, now.total);
+  if (a.items[a.at]) showImageName(a.meta, a.items[a.at], { ...now, list: listName(a, now) });
   a.picker.setCounts(classCounts(a.items));
+}
+
+/**
+ * The name of the list the place of the image counts in, for the line of its name (#4084): the chip pressed and the
+ * class chosen in the queue, or all the images while the image is outside them.
+ * @param {any} a The state of the screen.
+ * @param {{at: number, total: number}} now The place the toolbar says.
+ * @returns {string} The name.
+ */
+function listName(a, now) {
+  if (!narrowed(a) || now.at !== rows(a).indexOf(a.at)) return t('annotator.place_all');
+  const chip = a.filter === 'all' ? '' : t(['complete', 'empty'].includes(a.filter) ? `annotator.state_${a.filter}` : `annotator.filter_${a.filter}`);
+  return [chip, a.queueClass ?? ''].filter(Boolean).join(' · ');
 }
 
 /**
@@ -658,7 +672,7 @@ function pick(a, name) {
   a.picker.setRecent(readRecent(String(a.project.id)));
   if (a.shapes) { a.shapes.setClass(name); a.picker.setCurrent(name); a.sam?.classChanged(); drawShapes(a); return; }
   showClass(a, name);
-  a.state.set({ state: 'done', suggestions: 0, shapes: 0, cls: name });
+  a.state.set({ state: 'done', suggestions: 0, shapes: 0, cls: name, source: 'human' });
   if (!a.prior.has(item.id)) a.prior.set(item.id, item.classes);   // what the queue showed before this choice, to put back if the save is refused
   item.classes = [name];
   a.session.save(item.id, classLabels(name));

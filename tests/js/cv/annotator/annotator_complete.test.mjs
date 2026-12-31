@@ -8,7 +8,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 const c = await import('../../../../src/activelabel/web/static/js/cv/annotator/annotator_complete.js');
-setMessages({ 'annotator.state_class_is': 'Annotated as', 'annotator.state_class_none': 'No class yet. Pick one.', 'annotator.state_class_pick': 'Pick the class to confirm', 'annotator.state_done': 'Complete', 'annotator.filter_empty': 'No objects', 'annotator.state_todo': 'Not annotated', 'annotator.state_review_one': '{n} suggestion to review', 'annotator.state_review_other': '{n} suggestions to review', 'annotator.state_shapes_one': '{n} shape', 'annotator.state_shapes_other': '{n} shapes', 'annotator.complete': 'Mark complete', 'annotator.complete_on': 'Complete', 'annotator.complete_named': 'Mark (Ctrl+Enter)', 'annotator.state_nothing': 'nothing to mark', 'annotator.announce_complete': 'Marked, nothing to mark', 'annotator.announce_reopened': 'In progress again', 'annotator.undo': 'Undo', 'annotator.complete_review': 'Review first', 'annotator.complete_unmark': 'Press again to unmark', 'annotator.announce_unmarked': 'Mark off', 'annotator.state_progress': 'In progress', 'annotator.announce_finished': 'Finished' }, 'en');
+setMessages({ 'annotator.state_class_is': 'Annotated as', 'annotator.state_class_none': 'No class yet. Pick one.', 'annotator.state_class_pick': 'Pick the class to confirm', 'annotator.state_done': 'Complete', 'annotator.filter_empty': 'No objects', 'annotator.state_todo': 'Not annotated', 'annotator.state_review_one': '{n} suggestion to review', 'annotator.state_review_other': '{n} suggestions to review', 'annotator.state_shapes_one': '{n} shape', 'annotator.state_shapes_other': '{n} shapes', 'annotator.complete': 'Mark complete', 'annotator.complete_on': 'Complete', 'annotator.complete_named': 'Mark (Ctrl+Enter)', 'annotator.state_nothing': 'nothing to mark', 'annotator.announce_complete': 'Marked, nothing to mark', 'annotator.announce_reopened': 'In progress again', 'annotator.undo': 'Undo', 'annotator.complete_review': 'Review first', 'annotator.complete_unmark': 'Press again to unmark', 'annotator.announce_unmarked': 'Mark off', 'annotator.state_progress': 'In progress', 'annotator.announce_finished': 'Finished', 'annotator.class_source_human': 'set by you', 'annotator.class_source_confirmed': 'confirmed by you', 'annotator.class_source_accepted_batch': 'accepted from a batch of suggestions' }, 'en');
 
 test('#1669: the state of an image comes from its shapes: a suggestion waits, a confirmed shape or "no objects" is complete', () => {
   assert.deepEqual(c.imageState({}, []), { state: 'todo', suggestions: 0, shapes: 0 });
@@ -55,9 +55,9 @@ test('#1669: the strip writes the state and the count; #4081: one Mark complete 
 });
 
 test('in classification the strip says the class of the image or what to do, as in Continuous Learning', () => {
-  assert.deepEqual(c.classState([]), { state: 'todo', suggestions: 0, shapes: 0, cls: null });
-  assert.deepEqual(c.classState([{ label: 'cat', score: 0.4, model: 'm' }]), { state: 'review', suggestions: 1, shapes: 0, cls: null });
-  assert.deepEqual(c.classState([{ label: 'dog' }, { label: 'cat', score: 0.4, model: 'm' }]), { state: 'done', suggestions: 1, shapes: 0, cls: 'dog' });
+  assert.deepEqual(c.classState([]), { state: 'todo', suggestions: 0, shapes: 0, cls: null, source: null });
+  assert.deepEqual(c.classState([{ label: 'cat', score: 0.4, model: 'm' }]), { state: 'review', suggestions: 1, shapes: 0, cls: null, source: null });
+  assert.deepEqual(c.classState([{ label: 'dog' }, { label: 'cat', score: 0.4, model: 'm' }]), { state: 'done', suggestions: 1, shapes: 0, cls: 'dog', source: 'human' });
   const strip = c.stateStrip({ classification: true });
   strip.set(c.classState([]));
   assert.equal(strip.element.textContent, 'No class yet. Pick one.');
@@ -66,7 +66,17 @@ test('in classification the strip says the class of the image or what to do, as 
   strip.set(c.classState([{ label: 'dog' }]));
   assert.equal(strip.element.dataset.state, 'done');
   assert.equal(strip.element.querySelector('.annot-state-class').textContent, 'dog');
-  assert.equal(strip.element.textContent, 'Annotated asdog');
+  assert.equal(strip.element.textContent, 'Annotated asdogset by you');
+});
+
+test('#4084: the strip of a classification image says how its class was set, as in Continuous Learning', () => {
+  const strip = c.stateStrip({ classification: true });
+  strip.set(c.classState([{ label: 'dog', source: 'confirmed' }]));
+  assert.equal(strip.element.querySelector('.annot-state-source').textContent, 'confirmed by you');
+  strip.set(c.classState([{ label: 'dog', source: 'accepted_batch' }]));
+  assert.equal(strip.element.querySelector('.annot-state-source').textContent, 'accepted from a batch of suggestions');
+  strip.set({ state: 'done', suggestions: 0, shapes: 0, cls: 'dog' });
+  assert.equal(strip.element.querySelector('.annot-state-source'), null, 'no origin known: none said');
 });
 
 test('#4081: Mark complete toggles: with no shape it is complete with nothing to mark, pressed again it goes back', () => {

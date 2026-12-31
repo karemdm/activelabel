@@ -69,12 +69,13 @@ function drawAction(button, action) {
  * @param {{compare: string, project: string, projectId: number,
  *   scope: {task: number|null, job: number|null, round?: number|null}, scopeName: (scope: {task: number|null, job: number|null, round?: number|null}) => string,
  *   onScope: (scope: {task: number|null, job: number|null, round?: number|null}) => void, onHelp: () => void,
- *   onRetry: () => void, progress?: string, done?: string,
+ *   onRetry: () => void, progress?: string, done?: string, saveInLine?: boolean,
  *   action?: () => {label: string, reason?: string, disabled?: boolean, onclick: () => void}|null}} o Where "Compare with CVAT" goes, the project name and id (the task
  *   and job pickers of the queue read its tasks a page at a time, #1701), the queue now, its name and what the selector and the buttons do (`progress` and `done`: the keys of the texts
  *   of the progress bar and of the count, the labeling ones by default; `action`: the one extra action of the project
- *   type, read when drawn and pressed (no button when none is given or it gives none)).
- * @returns {{element: HTMLElement, setProgress: (at: number, total: number, done: number) => void,
+ *   type, read when drawn and pressed (no button when none is given or it gives none); `saveInLine`: the save state and
+ *   Retry go in `saveGroup`, which the page puts on the line of the image name, as in Continuous Learning, #4084).
+ * @returns {{element: HTMLElement, saveGroup: HTMLElement|null, setProgress: (at: number, total: number, done: number) => void,
  *   setSave: (state: import('./annotator_session.js').SaveState) => void,
  *   setUnsent: (count: number|null) => void, setScope: (scope: {task: number|null, job: number|null, round?: number|null}) => void,
  *   refreshAction: () => void, nextJob: () => (() => void)|null}} The bar and its updates (`nextJob`: the move to the
@@ -92,13 +93,15 @@ export function topBar(o) {
   const retry = el('button', { type: 'button', class: 'btn small annot-retry', hidden: true, onclick: o.onRetry }, t('annotator.retry'));
   const action = actionButton(o.action);
   drawAction(action, o.action);
+  const saveGroup = o.saveInLine ? el('span', { class: 'annot-save-group' }, save, saveAlert, retry) : null;
   const element = el('header', { class: 'annot-top' },
     el('h1', { class: 'annot-title' }, t('step.annotations')),   // as Continuous Learning: the step is the title, the project is in the breadcrumb and the sidebar
     el('span', { class: 'annot-crumb' }, scope.node),
     el('div', { class: 'annot-progress' }, bar, done),
-    el('div', { class: 'annot-top-end' }, save, saveAlert, unsent, retry, tool('icon-btn small annot-help-btn', t('annotator.help'), o.onHelp, '?'), action));
+    el('div', { class: 'annot-top-end' }, ...(saveGroup ? [] : [save, saveAlert]), unsent, ...(saveGroup ? [] : [retry]), tool('icon-btn small annot-help-btn', t('annotator.help'), o.onHelp, '?'), action));
   return {
     element,
+    saveGroup,
     setScope: (/** @type {{task: number|null, job: number|null, round?: number|null}} */ now) => scope.setScope(now),
     refreshAction: () => drawAction(action, o.action),
     nextJob: () => scope.nextJob(),
@@ -568,13 +571,21 @@ export function stageSection(o) {
 }
 
 /**
- * Writes the top line of the stage: the file name of the image and its size in pixels.
+ * Writes the top line of the stage: the file name of the image, then its place in the list on screen, the name of that
+ * list and its size in pixels, as in Continuous Learning ("2 de 40 · Anotadas · 640 × 480 px", #4084).
  * @param {HTMLElement} node The line.
  * @param {{name: string, width?: number, height?: number}} item The image.
+ * @param {{at: number, total: number, list: string}} [place] Its place (`at` from 0) and the name of the list; none
+ *   leaves the place out.
  */
-export function showImageName(node, item) {
+export function showImageName(node, item, place) {
+  const parts = [
+    place && place.total ? t('annotator.place_of', { at: num(place.at + 1), total: num(place.total) }) : '',
+    place?.list ?? '',
+    item.width ? `${num(item.width)} × ${num(item.height ?? 0)} px` : '',
+  ].filter(Boolean);
   fill(node, fullName(el('span', { class: 'annot-name', translate: 'no' }, item.name), item.name),
-    item.width ? el('span', { class: 'annot-dims muted' }, `${num(item.width)} × ${num(item.height ?? 0)} px`) : null);
+    parts.length ? el('span', { class: 'annot-dims muted' }, parts.join(' · ')) : null);
 }
 
 /**

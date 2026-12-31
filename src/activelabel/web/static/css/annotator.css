@@ -122,6 +122,9 @@ body:has(.annot[data-full]) .app { padding-left: 0; }
 .annot-meta { display: flex; align-items: baseline; gap: var(--space-3); min-width: 0; }
 .annot-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .annot-dims { flex: none; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+/* the save state and Retry at the end of the line of the name, as in Continuous Learning (#4084) */
+.annot-save-group { display: flex; align-items: center; gap: var(--space-2); flex: none; margin-inline-start: auto; }
+.annot-save-group .btn { white-space: nowrap; }
 .annot-work { flex: 1 1 0; min-height: 0; min-width: 0; display: flex; gap: var(--space-2); }
 .annot-canvas { position: relative; flex: 1 1 0; min-width: 0; min-height: 0; display: flex; overflow: hidden; border-radius: var(--radius-sm); background: var(--gray-900); }
 .annot-canvas > .canvas { flex: 1 1 0; min-width: 0; background: var(--gray-900); }

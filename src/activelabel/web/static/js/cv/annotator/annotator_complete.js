@@ -33,21 +33,23 @@ export function imageState(item, labels) {
 /**
  * The state of a classification image, from its labels: `done` with a class confirmed, `review` while only a
  * suggestion is there, `todo` otherwise.
- * @param {Array<{label: string, score?: number|null, model?: string|null}>} labels Its labels, suggestions included.
- * @returns {{state: ImageState, suggestions: number, shapes: number, cls: string|null}} The state, the suggestions,
- *   no shapes and the confirmed class (null without one).
+ * @param {Array<{label: string, score?: number|null, model?: string|null, source?: string|null}>} labels Its labels,
+ *   suggestions included (`source`: how the class was set, none for a person, #4084).
+ * @returns {{state: ImageState, suggestions: number, shapes: number, cls: string|null, source: string|null}} The
+ *   state, the suggestions, no shapes, the confirmed class and how it was set (both null without one).
  */
 export function classState(labels) {
-  const cls = labels.find((label) => !isPrediction(label))?.label ?? null;
+  const set = labels.find((label) => !isPrediction(label));
+  const cls = set?.label ?? null;
   const suggestions = labels.filter(isPrediction).length;
-  return { state: cls ? 'done' : suggestions ? 'review' : 'todo', suggestions, shapes: 0, cls };
+  return { state: cls ? 'done' : suggestions ? 'review' : 'todo', suggestions, shapes: 0, cls, source: set ? String(set.source || 'human') : null };
 }
 
 /**
  * The strip over the image: the state, then the number of shapes; in classification, as in Continuous Learning, the
  * class of the image or what to do ("No class yet. Pick one.").
  * @param {{classification?: boolean}} [o] Whether the image takes one class instead of shapes.
- * @returns {{element: HTMLElement, set: (now: {state: ImageState, suggestions: number, shapes: number, cls?: string|null, how?: DrawHow}) => void}}
+ * @returns {{element: HTMLElement, set: (now: {state: ImageState, suggestions: number, shapes: number, cls?: string|null, source?: string|null, how?: DrawHow}) => void}}
  *   The strip and its update.
  */
 export function stateStrip({ classification = false } = {}) {
@@ -111,12 +113,16 @@ function howParts(how) {
 const stateText = (/** @type {{state: ImageState, suggestions: number}} */ now) => (now.state === 'review' ? tn('annotator.state_review', now.suggestions) : t(`annotator.state_${now.state}`));
 
 /**
- * The words of the state of a classification image: its class, or what to do.
- * @param {{state: ImageState, suggestions: number, cls?: string|null}} now The state.
+ * The words of the state of a classification image: its class and how it was set ("set by you", "confirmed by
+ * you", as in Continuous Learning, #4084), or what to do.
+ * @param {{state: ImageState, suggestions: number, cls?: string|null, source?: string|null}} now The state.
  * @returns {HTMLElement[]} The parts after the mark.
  */
 function classParts(now) {
-  if (now.state === 'done') return [el('strong', {}, t('annotator.state_class_is')), el('span', { class: 'annot-state-class', translate: 'no' }, now.cls ?? '')];
+  if (now.state === 'done') {
+    return [el('strong', {}, t('annotator.state_class_is')), el('span', { class: 'annot-state-class', translate: 'no' }, now.cls ?? ''),
+      ...(now.source ? [el('span', { class: 'annot-state-n annot-state-source' }, t(`annotator.class_source_${now.source}`))] : [])];
+  }
   if (now.state === 'review') return [el('strong', {}, tn('annotator.state_review', now.suggestions)), el('span', { class: 'annot-state-n' }, t('annotator.state_class_pick'))];
   return [el('strong', {}, t('annotator.state_class_none'))];
 }
