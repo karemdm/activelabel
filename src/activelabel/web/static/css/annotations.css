@@ -78,7 +78,9 @@
 .sum-split > .class-bars { min-width: 0; }
 .sum-labels { margin-top: var(--space-4); }
 .sum-labels .labels-list { margin: 0; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface); }
-.sum-labels .labels-row { display: flex; align-items: center; justify-content: space-between; min-height: 2.5rem; gap: var(--space-3); padding: var(--space-2) var(--space-4); }
+.sum-labels .labels-row { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(7rem, auto); align-items: center; min-height: 2.5rem; gap: var(--space-3); padding: var(--space-2) var(--space-4); }   /* name, count on the right, link: the rows line up as the card of Continuous Learning */
+.sum-labels .labels-link { font-weight: 400; text-align: right; }
+.sum-labels .labels-link .link-btn { font-weight: 400; white-space: nowrap; }
 .sum-labels .labels-row + .labels-row { border-top: 1px solid var(--border-default); }
 .sum-labels dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
 .sum-labels dd .link-btn { margin: 0; min-height: 0; padding: 0 var(--space-1); font-weight: 700; }

@@ -17,30 +17,43 @@ export const SUMMARY_TASKS = 50;
  */
 
 /**
- * One row of the panel: the name and the number (the review opens from the summary's one button, #3958).
+ * Where the links of the panel "Labels" lead (#4094).
+ * @typedef {object} LabelWays
+ * @property {(status: string[]) => void} showStatus Shows the images of these status values in the gallery (`yes`, `no`, `progress`).
+ * @property {() => void} review Opens the review of the pre-annotations.
+ */
+
+/**
+ * One row of the panel: the name, the number and the link to the same images, as the card "Labels" of Continuous
+ * Learning (components/labels-card.js); no link when the number is 0 (it would open an empty list).
  * @param {string} kind The row (`person`, `review`, `todo`).
  * @param {string} name What the number counts.
  * @param {number} count The number.
+ * @param {{text: string, label: string, onClick: () => void}|null} link The link to these images.
  * @returns {HTMLElement} The row.
  */
-function labelsRow(kind, name, count) {
-  return el('div', { class: 'labels-row', 'data-kind': kind }, el('dt', null, name), el('dd', null, el('span', null, num(count))));
+function labelsRow(kind, name, count, link) {
+  return el('div', { class: 'labels-row', 'data-kind': kind }, el('dt', null, name), el('dd', { class: 'labels-count' }, el('span', null, num(count))),
+    el('dd', { class: 'labels-link' }, link && count > 0
+      ? el('button', { type: 'button', class: 'link-btn', 'data-act': `labels-${kind}`, 'aria-label': link.label, onclick: link.onClick }, link.text) : null));
 }
 
 /**
  * The panel "Labels" (#3318): what a person labeled, what a model suggests and waits for review (never added
- * together), and the images still to label.
+ * together), and the images still to label, each with a link to them (#4094).
  * @param {LabelCounts} counts The numbers.
+ * @param {LabelWays|null} [ways] Where the links lead; null leaves them out.
  * @returns {HTMLElement} The panel.
  */
-export function labelsPanel(counts) {
+export function labelsPanel(counts, ways = null) {
   const todo = counts.total == null ? null : Math.max(0, counts.total - counts.person - counts.review);
+  const link = (key, onClick) => (ways ? { text: t(`ann.sum_link_${key}`), label: t(`ann.sum_link_${key}_named`), onClick } : null);
   return el('section', { class: 'sum-labels', id: 'ann-sum-labels', 'aria-labelledby': 'ann-sum-labels-title' },
     el('h4', { id: 'ann-sum-labels-title' }, t('ann.sum_labels')),
     el('dl', { class: 'labels-list' },
-      labelsRow('person', t('ann.sum_by_person'), counts.person),
-      labelsRow('review', t('ann.sum_to_review'), counts.review),
-      todo == null ? null : labelsRow('todo', t('ann.sum_to_label'), todo)));
+      labelsRow('person', t('ann.sum_by_person'), counts.person, link('person', () => ways?.showStatus(['yes']))),
+      labelsRow('review', t('ann.sum_to_review'), counts.review, link('review', () => ways?.review())),
+      todo == null ? null : labelsRow('todo', t('ann.sum_to_label'), todo, link('todo', () => ways?.showStatus(['no', 'progress'])))));
 }
 
 /**

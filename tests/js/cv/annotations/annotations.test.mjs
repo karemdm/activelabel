@@ -337,7 +337,7 @@ function summaryPage(selected) {
   };
 }
 
-test('#336 #3958: pre-annotations waiting for review are the summary\'s one control, the tile and the Labels panel only count them', async () => {
+test('#336 #3958 #4094: pre-annotations waiting for review are the summary\'s one button, the tile only counts them and the Labels row links to the same place', async () => {
   setMessages({ 'ann.review_n_other': 'Review {n} pre-annotated images', 'next.go': 'Go to {step}', 'step.datasets': 'Datasets' }, 'en');
   const selected = [];
   const real = globalThis.fetch;
@@ -359,9 +359,10 @@ test('#336 #3958: pre-annotations waiting for review are the summary\'s one cont
     primary[0].click();
     assert.deepEqual(selected.filter((x) => x === 'preannotate').length, 1);
     assert.equal(panel.node.querySelector('.stat-tile.is-attention button'), null, 'the tile is a number, not a second way');
-    assert.equal(panel.node.querySelector('#ann-sum-labels button'), null, 'the Labels panel is numbers only');
-    const opens = [...panel.node.querySelectorAll('button')].filter((b) => /Review/.test(b.textContent));
-    assert.equal(opens.length, 1, 'one control opens the review');
+    panel.node.querySelector('#ann-sum-labels [data-act="labels-review"]').click();   // #4094: each row of the panel links to its images
+    assert.deepEqual(selected.filter((x) => x === 'preannotate').length, 2, 'the link of the row opens the same place as the button');
+    const opens = [...panel.node.querySelectorAll('.btn')].filter((b) => /Review/.test(b.textContent));
+    assert.equal(opens.length, 1, 'one button opens the review');
     assert.equal(panel.node.querySelector('[data-act="next-step"]'), null, 'the review comes first');
     waiting = 0;   // nothing to review: the way on to Datasets, outlined
     panel.refresh();
