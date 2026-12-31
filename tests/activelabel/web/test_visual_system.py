@@ -403,6 +403,33 @@ def test_the_top_bar_has_ghost_icon_buttons_in_the_order_of_continuous_learning(
     assert "border-color: transparent; background: transparent;" in ghost
 
 
+def test_a_phone_has_a_bottom_bar_and_a_top_bar_of_one_line():
+    """#4068, as in Continuous Learning: under 768 px a fixed bottom bar of 56 px with the place on screen
+    marked, the page and what sits at its foot kept above it; the breadcrumb keeps one crumb and the language
+    and the theme move to the menu of the top bar, which is hidden from 768 px."""
+    base = (STATIC.parent / "templates" / "base.html").read_text(encoding="utf-8")
+    assert 'id="bottombar"' in base and 'id="app-menu"' in base
+    assert ".app-menu, .bottombar { display: none; }" in CSS
+    phone = CSS[CSS.index("/* the menu of the top bar (shell/app_menu.js)") :]
+    phone = phone[: phone.index("\n}\n")]
+    assert "--bottombar-h: calc(3.5rem + env(safe-area-inset-bottom, 0px));" in phone
+    assert ".app-main { padding-bottom: var(--bottombar-h); }" in phone
+    assert re.search(r"\.bottombar \{ position: fixed; bottom: 0;[^}]*display: flex;", phone)
+    assert re.search(r"\.bottom-item \{[^}]*min-height: 3\.5rem;", phone)
+    assert re.search(r"\.bottom-sheet \.menu-item \{[^}]*min-height: 44px;", phone)
+    top = CSS[CSS.index("/* on a phone the top bar is one line (#4068") :]
+    top = top[: top.index("\n}\n")]
+    assert ".crumbs ol > li:not(.crumb-keep) { display: none; }" in top
+    assert ".topbar-tools .lang-switch, .topbar-tools #theme-toggle { display: none; }" in top
+    feet = (
+        ".jobs-bar { bottom: calc(1rem + var(--bottombar-h)); }",
+        ".map-gallery { bottom: var(--bottombar-h); }",
+    )
+    for foot in feet:
+        assert foot in CSS, foot
+    assert ".cur-reset" not in CSS
+
+
 def test_one_blocked_state_in_every_step_that_cannot_start_yet():
     """#868: Training, Pre-annotate and the annotations summary use the same blockedState, and a toast
     never sits beside the result card of a new task. #1432: the CVAT panel keeps the blocked look without a

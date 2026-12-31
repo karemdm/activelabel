@@ -154,11 +154,40 @@ kbd.search-opt-keys { flex: none; padding: 1px var(--space-1); border: 1px solid
   .search-btn { width: 44px; min-height: 44px; }
   .search-opt-keys, .search-close .search-esc { display: none; }   /* no keyboard on a phone */
 }
-/* on a phone the breadcrumb names only the page itself, with the room of the logo (the drawer has it) */
+/* on a phone the top bar is one line (#4068, as in Continuous Learning): the breadcrumb names only the project (the
+   page itself outside a project) and the language and the theme move to the menu; the logo leaves its room under 480 px */
+@media (max-width: 767px) {
+  .crumbs ol > li:not(.crumb-keep) { display: none; }
+  .crumbs ol > li + li::before { content: none; }
+  .topbar-tools .lang-switch, .topbar-tools #theme-toggle { display: none; }
+}
 @media (max-width: 480px) {
   .topbar .topbar-brand { display: none; }
-  .crumbs ol > li:not(:last-child) { display: none; }
-  .crumbs ol > li + li::before { content: none; }
+}
+/* the menu of the top bar (shell/app_menu.js) and the bottom bar (shell/bottom_bar.js) of a phone (#4068), as in
+   Continuous Learning (css/shell.css): five places at the bottom, 56 px high, the place on screen marked on top */
+.app-menu, .bottombar { display: none; }
+@media (max-width: 767px) {
+  :root { --bottombar-h: calc(3.5rem + env(safe-area-inset-bottom, 0px)); }
+  .app-main { padding-bottom: var(--bottombar-h); }
+  .app-menu { display: block; position: relative; }
+  .app-menu .icon-btn { width: 44px; }
+  .app-menu .app-menu-panel { position: fixed; top: var(--topbar-h); left: var(--space-2); right: var(--space-2); width: auto; max-width: none; }
+  .app-menu .app-menu-panel .menu-item { flex-direction: row; align-items: center; gap: var(--space-2); min-height: 44px; }
+  .app-menu-check { display: inline-flex; width: 16px; visibility: hidden; color: var(--accent-text); }
+  .app-menu-item[aria-checked="true"] .app-menu-check { visibility: visible; }
+  .bottombar { position: fixed; bottom: 0; left: 0; right: 0; z-index: var(--z-sidebar); display: flex; padding: 0 var(--space-1) env(safe-area-inset-bottom, 0px); background: var(--bg-surface); border-top: 1px solid var(--border-default); }
+  .bottombar > .bottom-item, .bottombar > .bottom-more { flex: 1 1 0; min-width: 0; }
+  .bottom-more { position: relative; display: flex; }
+  .bottom-item { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 100%; min-height: 3.5rem; padding: var(--space-1) 2px; border: 0; border-top: 2px solid transparent; border-radius: 0; background: none; color: var(--text-secondary); font: inherit; font-size: var(--text-xs); text-align: center; text-decoration: none; cursor: pointer; }
+  .bottom-item:hover { color: var(--text-primary); }
+  .bottom-item[aria-current="page"], .bottom-item.is-current { border-top-color: var(--accent); background: var(--bg-hover); color: var(--text-primary); font-weight: var(--weight-medium); }
+  .bottom-item:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -2px; }
+  .bottom-label { max-width: 100%; line-height: 1.15; overflow-wrap: anywhere; }   /* a long name wraps to a second line, never cut */
+  .bottombar .bottom-sheet { top: auto; bottom: calc(100% + var(--space-1)); right: 0; min-width: 14rem; }
+  .bottombar .bottom-sheet .menu-item { flex-direction: row; align-items: center; gap: var(--space-2); min-height: 44px; }
+  .bottombar .bottom-sheet .menu-item[aria-current="page"] { background: var(--accent-soft); color: var(--accent-text); }
+  body:has(.annot[data-full]) .bottombar { display: none; }   /* F: the annotator fills the screen */
 }
 .topbar-tools { display: flex; align-items: center; gap: var(--space-1); }
 /* the buttons of the top bar are ghost buttons with 16 px icons, as in Continuous Learning (#4053): no frame, a
