@@ -28,31 +28,63 @@ export function scopeLabel(task, scope, info, within = '') {
 }
 
 /**
+ * What a selection holds, as in the Continuous Learning (#3977): the images annotated, not annotated and waiting for the
+ * review of a pre-annotation, then how many classes they have; the parts at zero are left out.
+ * @param {{size?: number, annotated?: number, preannotated?: number, mix?: {classes?: object[], others?: {count?: number}}}|null} s
+ *   The summary of the selection, as `/curation/selection/summary` answers it (`annotated` is a fraction).
+ * @returns {string} "4 annotated, 6 not annotated, 1 pre-annotated; 2 classes", or '' with no image.
+ */
+export function partsText(s) {
+  const size = (s && s.size) || 0;
+  if (!s || !size) return '';
+  const done = Math.round((s.annotated || 0) * size);
+  const pre = s.preannotated || 0;
+  const none = Math.max(0, size - done - pre);
+  const parts = [
+    done ? tn('sel.part_annotated', done) : '',
+    none ? tn('sel.part_unannotated', none) : '',
+    pre ? tn('sel.part_pre', pre) : '',
+  ].filter(Boolean).join(', ');
+  const classes = s.mix ? (s.mix.classes || []).length + ((s.mix.others && s.mix.others.count) || 0) : 0;
+  return classes ? `${parts}; ${tn('sel.part_classes', classes)}` : parts;
+}
+
+/**
  * The text of the line.
- * @param {{scope: string, n: number, source: string, dropped: number, onMap?: number}} o What the grid shows, the
- *   images selected, where they came from, how many left the selection at the last change of task and how many are
- *   picked on the map (#1739); the grid ticks win over the map, as in the actions (#3975).
+ * @param {{scope: string, n: number, source: string, dropped: number, onMap?: number, shown?: {name: string, n: number}|null,
+ *   parts?: string}} o What the grid shows, the images selected, where they came from, how many left the selection at
+ *   the last change of task and how many are picked on the map (#1739); the grid ticks win over the map, as in the
+ *   actions (#3975). `shown` is the tile the grid shows with its images and `parts` what the selection holds (#3977).
  * @returns {string} The line.
  */
 export function lineText(o) {
-  const head = t('sel.scope', { scope: o.scope });
+  const shown = o.shown && o.shown.name ? o.shown : null;
+  const picked = o.n || o.onMap;
+  /* nothing ticked: the tile the grid shows is the selection offered, as in the Continuous Learning; with images
+     ticked the tile joins the scope ("every image" gives way to it) and the selection is the images ticked (#3977) */
+  const scope = shown && picked ? [o.scope === t('sel.everything') ? '' : o.scope, shown.name].filter(Boolean).join(' · ') : o.scope;
+  const head = t('sel.scope', { scope });
   const onMap = o.onMap ? tn('sel.on_map', o.onMap) : '';
-  const chosen = o.n ? tn(`sel.from.${o.source}`, o.n) : onMap ? '' : t('sel.none');
+  const nothing = shown ? tn('sel.shown', shown.n, { name: shown.name }) : t('sel.none');
+  const chosen = o.n ? tn(`sel.from.${o.source}`, o.n) : onMap ? '' : nothing;
   const left = o.source === 'task' && o.dropped ? ` ${tn('maptask.dropped', o.dropped)}` : '';
-  return [head, `${chosen}${left}`, o.n ? '' : onMap].filter(Boolean).join(' ');
+  const parts = picked && o.parts ? `${o.parts}.` : '';
+  return [head, `${chosen}${left}`, o.n ? '' : onMap, parts].filter(Boolean).join(' ');
 }
 
 /**
  * The line.
- * @param {{scope: () => string}} o What the grid shows now (see {@link scopeLabel}).
+ * @param {{scope: () => string, shown?: () => ({name: string, n: number}|null)}} o What the grid shows now (see
+ *   {@link scopeLabel}) and the tile it shows with its images (none: no tile).
  * @returns {{node: HTMLElement, from: (source: string, dropped?: number) => void, selected: (n: number) => void,
- *   map: (n: number) => void, draw: () => void}} The line: `from` says where the next selection comes from (else it
- *   was picked on the grid), `selected` draws it with the images selected now, `map` with the images picked on the
- *   map now, and `draw` again when what the grid shows changed (a search or a cluster, #1741).
+ *   map: (n: number) => void, parts: (text: string) => void, draw: () => void}} The line: `from` says where the next
+ *   selection comes from (else it was picked on the grid), `selected` draws it with the images selected now, `map` with
+ *   the images picked on the map now, `parts` with what the selection holds (#3977), and `draw` again when what the
+ *   grid shows changed (a search or a cluster, #1741).
  */
 export function selectionLine(o) {
-  const sl = { o, next: '', dropped: 0, source: 'grid', n: 0, onMap: 0, node: el('p', { class: 'muted sel-line', role: 'status', 'aria-live': 'polite' }) };
-  const draw = () => { sl.node.textContent = lineText({ scope: o.scope(), n: sl.n, source: sl.source, dropped: sl.dropped, onMap: sl.onMap }); };
+  const sl = { o, next: '', dropped: 0, source: 'grid', n: 0, onMap: 0, parts: '', node: el('p', { class: 'muted sel-line', role: 'status', 'aria-live': 'polite' }) };
+  const draw = () => { sl.node.textContent = lineText({ scope: o.scope(), n: sl.n, source: sl.source, dropped: sl.dropped, onMap: sl.onMap, shown: o.shown ? o.shown() : null, parts: sl.parts }); };
   onLanguage(sl.node, draw);   // the line joins several texts and the name of the scope: drawn again, not swapped
   return {
     node: sl.node,
@@ -63,8 +95,30 @@ export function selectionLine(o) {
       draw();
     },
     map: (n) => { sl.onMap = n; draw(); },
+    parts: (text) => { sl.parts = text; draw(); },
     draw,
   };
+}
+
+/**
+ * Reads what a selection holds and writes it on the line (#3977); an answer that comes after the selection changed
+ * again is dropped.
+ * @param {{projectId: number, line: {parts: (text: string) => void}, last?: string}} o The project, the line and the
+ *   key of the selection read last (kept here).
+ * @param {string[]} ids The images of the selection.
+ * @param {number|null} task The task whose images count (none: every image).
+ * @returns {Promise<void>}
+ */
+export async function readParts(o, ids, task) {
+  const key = `${task ?? ''}|${ids.join(',')}`;
+  if (key === o.last) return;
+  o.last = key;
+  o.line.parts('');   // the counts of the selection before are gone
+  if (!ids.length) return;
+  try {
+    const data = await api('POST', `/projects/${o.projectId}/curation/selection/summary`, { json: { ids, task } });
+    if (o.last === key) o.line.parts(partsText(data));
+  } catch { if (o.last === key) o.last = ''; }   // the line keeps the counts it has: the composition is extra
 }
 
 /**

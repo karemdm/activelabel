@@ -14,7 +14,7 @@ proto.close = function close(value) { this.returnValue = value ?? ''; this.remov
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 setMessages(JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8')), 'en');
 
-const { actionIds, deleteText, exclude, keep, remove, restore, unkeep } = await import('../../../../src/activelabel/web/static/js/cv/curation/curation_actions.js');
+const { MAP_REASON, REASONS, actionIds, deleteText, exclude, exclusionItems, keep, remove, restore, unkeep } = await import('../../../../src/activelabel/web/static/js/cv/curation/curation_actions.js');
 
 /** Runs `fn` with fetch answering `answer`, and returns the calls it made as `[url, body]`. */
 async function withFetch(answer, fn) {
@@ -28,11 +28,11 @@ async function withFetch(answer, fn) {
   return calls;
 }
 
-test('exclude asks first, then sends the selected images with the problem as the reason and reads the step again', async () => {
+test('exclude asks first, then sends the selected images with the reason chosen and reads the step again', async () => {
   let after = 0;
   const state = { projectId: 4, issue: 'blur', grid: { selected: new Set(['a', 'b']), setSelected() {} }, explore: { dropPicks() {} }, after: async () => { after += 1; }, panel: { showExcluded() {} } };
   const calls = await withFetch({ changed: 2, ids: ['a', 'b'] }, async () => {
-    const run = exclude(state);
+    const run = exclude(state, 'blur');
     const dlg = document.querySelector('dialog');
     assert.match(dlg.textContent, /Exclude 2 images/);
     dlg.close('ok');
@@ -43,10 +43,22 @@ test('exclude asks first, then sends the selected images with the problem as the
   assert.equal(after, 1);
 });
 
-test('#3637: excluding with the filter "only with issues" saves the reason "manual", never the internal "*"', async () => {
+test('#3977: Exclude N offers the problem of the tile, then the reasons; the map item keeps its cluster', async () => {
+  const state = { projectId: 4, issue: 'dark', grid: { selected: new Set(['a']), setSelected() {} }, explore: { dropPicks() {}, mapScope: () => 'Cluster 1', excludeScope: async () => true }, after: async () => {}, panel: { showExcluded() {} } };
+  assert.deepEqual(exclusionItems(state).map((it) => it.id), ['cur-exclude-dark', ...REASONS.map((r) => `cur-exclude-${r}`)], 'ticks on the grid: no map item');
+  assert.ok(exclusionItems(state).every((it) => it.danger));
+  assert.deepEqual(exclusionItems({ ...state, issue: '*' }).map((it) => it.label), ['Near duplicate', 'Blurry', 'Unusable', 'Off topic', 'Other reason'], 'only with issues: no problem of its own');
+  assert.equal(exclusionItems({ ...state, issue: 'blurry' }).length, REASONS.length, 'a problem that is a reason is not offered twice');
+  const fromMap = { ...state, issue: '', grid: { selected: new Set(), setSelected() {} } };
+  assert.equal(exclusionItems(fromMap)[0].label, 'By the map: Cluster 1');
+  const calls = await withFetch({}, () => exclude(fromMap, MAP_REASON));
+  assert.deepEqual(calls, [], 'the cluster is excluded by the map, with its name as the reason (#1742)');
+});
+
+test('#3637: excluding with the reason "Other reason" saves "manual", never the internal "*"', async () => {
   const state = { projectId: 4, issue: '*', grid: { selected: new Set(['a']), setSelected() {} }, explore: { dropPicks() {} }, after: async () => {}, panel: { showExcluded() {} } };
   const calls = await withFetch({ changed: 1, ids: ['a'] }, async () => {
-    const run = exclude(state);
+    const run = exclude(state, 'manual');
     const dlg = document.querySelector('dialog');
     if (dlg) dlg.close('ok');
     await run;

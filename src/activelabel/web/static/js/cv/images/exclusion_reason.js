@@ -7,7 +7,7 @@ import { t, tr } from '../../shell/i18n.js';
 const TOOL_PREFIX = 'deleted in ';
 const MAP_PREFIX = 'map:';
 /** The codes with a sentence of their own. */
-const CODES = { manual: 'reason.manual', suggested: 'reason.suggested', map: 'reason.map_any', 'tagged in FiftyOne': 'reason.fiftyone', video_thin: 'reason.video_thin' };
+const CODES = { manual: 'reason.manual', suggested: 'reason.suggested', map: 'reason.map_any', 'tagged in FiftyOne': 'reason.fiftyone', video_thin: 'reason.video_thin', unusable: 'reason.unusable', off_topic: 'reason.off_topic' };   // the last two: reasons of Exclude N in Curation (#3977)
 
 /**
  * The sentence for the reason an image was excluded.

@@ -8,7 +8,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 const { selectAll } = await import('../../../../src/activelabel/web/static/js/shell/select_toggle.js');
-const { lineText, scopeLabel, selectSuggested, selectionLine, suggestedIds } = await import('../../../../src/activelabel/web/static/js/cv/explore/selection_line.js');
+const { lineText, partsText, readParts, scopeLabel, selectSuggested, selectionLine, suggestedIds } = await import('../../../../src/activelabel/web/static/js/cv/explore/selection_line.js');
 
 setMessages({
   'scope.cluster': 'Cluster {n}', 'scope.none': 'No group', 'scope.group_unknown': 'Group',
@@ -19,6 +19,11 @@ setMessages({
   'maptask.dropped_one': '{n} image outside the task left the selection.', 'maptask.dropped_other': '{n} images outside the task left the selection.',
   'sel.on_map_one': 'Selected on the map: {n} image.', 'sel.on_map_other': 'Selected on the map: {n} images.',
   'cur.suggested_n_other': '{n} suggested.', 'cur.suggested_none': 'None suggested.',
+  'sel.shown_one': 'Selection: {name} ({n} image).', 'sel.shown_other': 'Selection: {name} ({n} images).',
+  'sel.part_annotated_one': '{n} annotated', 'sel.part_annotated_other': '{n} annotated',
+  'sel.part_unannotated_one': '{n} not annotated', 'sel.part_unannotated_other': '{n} not annotated',
+  'sel.part_pre_one': '{n} pre-annotated', 'sel.part_pre_other': '{n} pre-annotated',
+  'sel.part_classes_one': '{n} class', 'sel.part_classes_other': '{n} classes',
 }, 'en');
 
 const INFO = { total: 9, clusters: [{ group: 0, size: 5 }], noise: 4, drawn: [{ id: 'g', name: 'Night', color_index: 0, size: 2, status: 'ok' }] };
@@ -87,6 +92,47 @@ test('selecting every image of the filter or the suggested ones names the source
   } finally { globalThis.fetch = real; }
   assert.deepEqual(suggestedIds({ kinds: { blurry: ['x', 'y'], near_duplicate: ['y'] } }), ['x', 'y']);
   assert.deepEqual(suggestedIds(null), []);
+});
+
+test('#3977: the tile the grid shows is the selection offered; with images ticked it joins the scope', () => {
+  const shown = { name: 'Blurry', n: 4 };
+  assert.equal(lineText({ scope: 'every image', n: 0, source: 'grid', dropped: 0, shown }), 'Scope: every image. Selection: Blurry (4 images).');
+  assert.equal(lineText({ scope: 'every image', n: 2, source: 'grid', dropped: 0, shown, parts: '1 annotated, 1 not annotated; 1 class' }),
+    'Scope: Blurry. Selection: 2 images picked on the grid. 1 annotated, 1 not annotated; 1 class.');
+  assert.equal(lineText({ scope: 'Task 2', n: 1, source: 'grid', dropped: 0, shown }), 'Scope: Task 2 · Blurry. Selection: 1 image picked on the grid.');
+});
+
+test('#3977: what a selection holds leaves out the parts at zero', () => {
+  assert.equal(partsText({ size: 11, annotated: 4 / 11, preannotated: 1, mix: { classes: [{ name: 'a' }], others: { count: 1 } } }),
+    '4 annotated, 6 not annotated, 1 pre-annotated; 2 classes');
+  assert.equal(partsText({ size: 3, annotated: 0, preannotated: 0, mix: { classes: [], others: { count: 0 } } }), '3 not annotated');
+  assert.equal(partsText({ size: 1, annotated: 1, values: [] }), '1 annotated', 'a regression project has no classes');
+  assert.equal(partsText(null), '');
+  assert.equal(partsText({ size: 0 }), '');
+});
+
+test('#3977: the composition is read once per selection and an answer for an older one is dropped', async () => {
+  const line = selectionLine({ scope: () => 'every image' });
+  line.selected(2);
+  const real = globalThis.fetch;
+  const asked = [];
+  const answer = () => ({ size: 2, annotated: 0.5, preannotated: 0, mix: { classes: [{ name: 'a' }], others: { count: 0 } } });
+  globalThis.fetch = async (url, init) => { asked.push([url, JSON.parse(init.body)]); return { ok: true, status: 200, text: async () => JSON.stringify(answer()) }; };
+  const o = { projectId: 3, line, last: '' };
+  try {
+    await readParts(o, ['a', 'b'], 2);
+    assert.equal(line.node.textContent, 'Scope: every image. Selection: 2 images picked on the grid. 1 annotated, 1 not annotated; 1 class.');
+    await readParts(o, ['a', 'b'], 2);
+    assert.equal(asked.length, 1, 'the same selection is not read again');
+    assert.match(asked[0][0], /\/projects\/3\/curation\/selection\/summary$/);
+    assert.deepEqual(asked[0][1], { ids: ['a', 'b'], task: 2 });
+    globalThis.fetch = async () => ({ ok: false, status: 500, text: async () => '{}' });
+    line.selected(1);
+    await readParts(o, ['a'], 2);
+    assert.equal(line.node.textContent, 'Scope: every image. Selection: 1 image picked on the grid.', 'without an answer the line keeps its counts');
+    await readParts(o, [], 2);
+    assert.equal(o.last, '2|', 'nothing selected: nothing is read');
+  } finally { globalThis.fetch = real; }
 });
 
 test('#2013: the line is drawn again in the new language, with the name of the scope', () => {

@@ -21,7 +21,7 @@ from typing import Any
 from activelabel.images.similarity_index import NOISE
 from activelabel.labels.model import AnnotationSet, Label, image_values
 from activelabel.labels.tasks import Task
-from activelabel.preannotate.run import annotated_ids
+from activelabel.preannotate.run import annotated_ids, image_state
 
 MIX_ROWS = 5  # classes shown by name; the rest add up to "others"
 SAMPLE = 6  # images of the strip of the summary
@@ -347,9 +347,11 @@ def cluster_summary(
         task: The task of the project.
 
     Returns:
-        ``{"group", "size", "share", "annotated", "typical", "sample"}`` plus ``mix`` (see :func:`class_mix`)
-        or, in a regression project, ``values`` (see :func:`value_ranges`). ``share`` is the fraction of the
-        active images, ``annotated`` the fraction of the cluster annotated (see :func:`annotated_labels`).
+        ``{"group", "size", "share", "annotated", "preannotated", "typical", "sample"}`` plus ``mix``
+        (see :func:`class_mix`) or, in a regression project, ``values`` (see :func:`value_ranges`).
+        ``share`` is the fraction of the active images, ``annotated`` the fraction of the cluster
+        annotated (see :func:`annotated_labels`) and ``preannotated`` how many images wait for the
+        review of a pre-annotation.
     """
     found = members(data, group, active)
     typical = typical_image(data, group, found)
@@ -369,11 +371,11 @@ def group_summary(
         task: The task of the project.
 
     Returns:
-        ``{"size", "share", "annotated", "typical", "sample", "origin"}`` plus ``mix`` or ``values`` (see
-        :func:`cluster_summary`), over the active images of the group. ``typical`` is the image closest to
-        their center on the map; ``origin`` lists ``{"group", "count"}``, the clusters of the map (``-1``:
-        none) with the images of the group in each, the largest first. Images not on the map count in
-        ``size`` only.
+        ``{"size", "share", "annotated", "preannotated", "typical", "sample", "origin"}`` plus ``mix``
+        or ``values`` (see :func:`cluster_summary`), over the active images of the group. ``typical``
+        is the image closest to their center on the map; ``origin`` lists ``{"group", "count"}``, the
+        clusters of the map (``-1``: none) with the images of the group in each, the largest first.
+        Images not on the map count in ``size`` only.
     """
     wanted = {str(i) for i in ids} & active
     points = data.get("points") or {}
@@ -411,6 +413,7 @@ def _summary(
         "size": size,
         "share": size / len(active) if active else 0.0,
         "annotated": len(labels) / size if size else 0.0,
+        "preannotated": sum(1 for i in ids if image_state(images, i) == "pre"),
         "typical": typical,
         "sample": sample_ids(ids, typical),
     }

@@ -344,6 +344,7 @@ test('#1049: the toast after excluding offers "View excluded", which opens the E
     panel.node.querySelector('.toolbar [data-act="suggested"]').click();   // Select suggested, then Exclude (#3974)
     await wait();
     panel.node.querySelector('.toolbar [data-act="exclude"]').click();
+    panel.node.querySelector('#cur-exclude-blurry').click();   // the reason (#3977)
     await wait();
     document.querySelector('dialog').close('ok');
     await wait();
@@ -652,15 +653,16 @@ test('Exclude and Restore on a selection run once however often they are clicked
     const { panel, posted } = await withSelection('active');
     const exclude = panel.node.querySelector('[data-act="exclude"]');
     assert.equal(exclude.disabled, false, 'enabled with a selection');
-    exclude.click(); exclude.click();
+    exclude.click();
+    panel.node.querySelector('#cur-exclude-manual').click();
     await wait();
-    assert.deepEqual(posted, ['/api/projects/8/images/exclude']);
+    assert.deepEqual(posted.filter((p) => p.endsWith('/exclude')), ['/api/projects/8/images/exclude']);
     panel.node.querySelector('[data-act="clear"]')?.click();   // the toggle, while something is still selected (#3569)
     await wait();
     assert.equal(panel.node.querySelector('[data-act="exclude"]'), null, 'with nothing selected Exclude leaves the bar, no button waits disabled (#4116)');
     assert.equal(panel.node.querySelector('[data-act="annotate"]'), null, 'nor Annotate');
     assert.ok(!panel.node.querySelector('.toolbar').classList.contains('btn-even'), 'each button as wide as its text (#4116)');
-    assert.deepEqual(posted, ['/api/projects/8/images/exclude']);
+    assert.deepEqual(posted.filter((p) => p.endsWith('/exclude')), ['/api/projects/8/images/exclude']);
     assert.equal(panel.node.querySelector('[data-act="clear"]'), null, 'the toggle is Select all again (#3569)');
     assert.ok(panel.node.querySelector('[data-act="all"]'));
     panel.node.remove();
@@ -786,7 +788,8 @@ test('#3973: the map and the tiles share the one grid of the step: a cluster, a 
     const path = url.split('?')[0];
     if (path === '/api/projects/6/images') grid.push(new URL(url, 'http://localhost').searchParams);
     const body = path === '/api/projects/6/images' ? { total: 2, items: [] } : path === '/api/projects/6/curation/similarity' ? map
-      : path === '/api/projects/6/curation' ? { totals: { measured: 3, active: 3 }, issues: { blurry: 2 }, flagged: 2, thresholds: {} } : {};
+      : path === '/api/projects/6/curation' ? { totals: { measured: 3, active: 3 }, issues: { blurry: 2 }, flagged: 2, thresholds: {} }
+        : path === '/api/projects/6/curation/selection/summary' ? { size: 2, annotated: 0.5, preannotated: 0, mix: { classes: [{ name: 'a' }], others: { count: 0 } } } : {};
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
   const heard = [];
@@ -838,7 +841,8 @@ test('#3975: one selection: the images selected on the map fill the grid and the
     const path = url.split('?')[0];
     if (path === '/api/projects/6/images') grid.push(new URL(url, 'http://localhost').searchParams);
     const body = path === '/api/projects/6/images' ? { total: 2, items: [] } : path === '/api/projects/6/curation/similarity' ? map
-      : path === '/api/projects/6/curation' ? { totals: { measured: 3, active: 3 }, issues: { blurry: 2 }, flagged: 2, thresholds: {} } : {};
+      : path === '/api/projects/6/curation' ? { totals: { measured: 3, active: 3 }, issues: { blurry: 2 }, flagged: 2, thresholds: {} }
+        : path === '/api/projects/6/curation/selection/summary' ? { size: 2, annotated: 0.5, preannotated: 0, mix: { classes: [{ name: 'a' }], others: { count: 0 } } } : {};
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
   try {
@@ -857,7 +861,14 @@ test('#3975: one selection: the images selected on the map fill the grid and the
     assert.ok(panel.node.querySelector('.toolbar [data-act="view"]'));
     assert.ok(panel.node.querySelector('.toolbar .scope-actions'), 'the Actions menu (save, tag, check labels)');
     assert.ok(exclude().classList.contains('danger-outline'), 'Exclude is red, never the primary');
-    panel.node.querySelector('.toolbar [data-act="clear"]').click();   // the one Clear: the map's ✕ is gone
+    assert.match(exclude().textContent, /cur\.exclude_n_other/, '#3977: Exclude N');
+    assert.equal(exclude().getAttribute('aria-haspopup'), 'menu', '#3977: with the reasons');
+    assert.match(panel.node.querySelector('.toolbar [data-act="keep"]').textContent, /cur\.keep_n_other/, '#3977: Keep N');
+    assert.match(panel.node.querySelector('.sel-line').textContent, /sel\.part_annotated_one, sel\.part_unannotated_one; sel\.part_classes_one/, '#3977: what the selection holds');
+    const clear = panel.node.querySelector('.toolbar [data-act="clear"]');
+    assert.ok(clear.classList.contains('icon-btn'), '#3977: the × of the Continuous Learning, not "Clear (N)"');
+    assert.equal(clear.getAttribute('aria-label'), 'cur.clear_selection');
+    clear.click();   // the one Clear: the map's ✕ is gone
     await settle();
     assert.equal(grid.at(-1).get('ids'), null, 'clearing ends the selection of the map');
     assert.equal(panel.node.querySelector('#sim-selbar'), null);
@@ -868,6 +879,7 @@ test('#3975: one selection: the images selected on the map fill the grid and the
     assert.equal(grid.at(-1).get('issue'), 'blurry');
     assert.equal(grid.at(-1).get('ids'), null, 'a tile replaces the selection');
     assert.equal(exclude(), null, 'and nothing is selected any more');
+    assert.match(panel.node.querySelector('.sel-line').textContent, /sel\.shown_other/, '#3977: the line names the tile and its images');
   } finally {
     globalThis.fetch = real;
     panel.node.remove();
@@ -923,7 +935,8 @@ test('#4114: the selection line heads the column beside the map, the bar stays i
   globalThis.fetch = async (url) => {
     const path = url.split('?')[0];
     const body = path === '/api/projects/6/images' ? { total: 2, items: [] } : path === '/api/projects/6/curation/similarity' ? mapBody
-      : path === '/api/projects/6/curation' ? { totals: { measured: 3, active: 3 }, issues: { blurry: 2 }, flagged: 2, thresholds: {} } : {};
+      : path === '/api/projects/6/curation' ? { totals: { measured: 3, active: 3 }, issues: { blurry: 2 }, flagged: 2, thresholds: {} }
+        : path === '/api/projects/6/curation/selection/summary' ? { size: 2, annotated: 0.5, preannotated: 0, mix: { classes: [{ name: 'a' }], others: { count: 0 } } } : {};
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
   const line = () => panel.node.querySelector('.sel-line');

@@ -216,8 +216,9 @@ function buildPanel(state) {
     picked: () => (state.similar || state.textFilter ? [] : state.picked.slice()),   // the selection the grid shows, if it shows it
     dropPicks: () => { if (state.scope === ALL && state.picked.length) state.sim.clearSelection(); },
     clearPicks: () => state.sim.clearSelection(),   // the × of the bar, as Esc on the map (a cluster leaves its scope)
-    actionsMenu: (ids, fromMap) => state.scopeActions({ ...actionScope(state, ids, fromMap), label: t('scopeact.button') }),
+    actionsMenu: (ids, fromMap, open) => state.scopeActions({ ...actionScope(state, ids, fromMap), label: t('scopeact.button'), open }),
     excludeScope: () => excludeMapScope(state),
+    mapScope: () => (state.scope === ALL || state.similar || state.textFilter ? '' : scopeName(state.scope, state.mapInfo)),   // the cluster or drawn group "Exclude" can name (#3977)
     view: (ids, fromMap) => (fromMap && state.scope !== ALL ? openGallery(state, state.scope) : showGallery(state, ids, t('sel.gallery_title'), {})),
     annotate: (ids) => annotateSelection(state, ids),
     uniqQuery: () => state.uniq.query(),

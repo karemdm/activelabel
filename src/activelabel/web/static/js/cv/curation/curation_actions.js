@@ -10,6 +10,8 @@ import { num, t, tn } from '../../shell/i18n.js';
 import { dropTab, reserveTab } from '../../shell/newtab.js';
 import { closeToast, closeToastsWith, toast, toastError } from '../../shell/toast.js';
 import { ANY } from './curation_address.js';
+import { chipName } from './check_tiles.js';
+import { KEPT, PANEL_TILES } from './curation_tiles.js';
 import { withTask } from './curation_scope.js';
 
 /** @typedef {import('./curation.js').CurationState} CurationState */
@@ -37,13 +39,46 @@ function dropSelection(state) {
   state.grid.setSelected([]);
   state.explore.dropPicks();
 }
+/** The reasons "Exclude N" offers, as in the Continuous Learning (#3977); "manual" is the one with no name (Other). */
+export const REASONS = ['near_duplicate', 'blurry', 'unusable', 'off_topic', 'manual'];
 /**
- * Excludes the images of the selection (with more than one, after a confirmation).
- * @param {CurationState} state The step.
+ * The name of a reason of {@link REASONS}.
+ * @param {string} key The reason.
+ * @returns {string} Its name in the language of the page.
  */
-export async function exclude(state) {
-  if (!state.grid.selected.size && await state.explore.excludeScope()) return;   // a cluster or a drawn group of the map (#1742)
-  await excludeIds({ projectId: state.projectId, ids: actionIds(state), reason: state.issue && state.issue !== ANY ? state.issue : 'manual', done: () => { dropSelection(state); return state.after(); }, extra: viewExcluded(state), text: 'cur.excluded_n' });
+export function reasonName(key) {
+  const names = {
+    near_duplicate: t('cur.reason_near_duplicate'), blurry: t('cur.reason_blurry'), unusable: t('cur.reason_unusable'),
+    off_topic: t('cur.reason_off_topic'), manual: t('cur.reason_manual'),
+  };
+  return names[key] || key;
+}
+/** The item of the cluster or drawn group of the map: excluded by the server with its name as the reason (#1742). */
+export const MAP_REASON = 'map';
+/**
+ * Excludes the images of the selection (with more than one, after a confirmation), with the reason chosen in the menu.
+ * @param {CurationState} state The step.
+ * @param {string} reason Why: one of {@link REASONS}, the problem of the tile shown, or {@link MAP_REASON}.
+ */
+export async function exclude(state, reason) {
+  if (reason === MAP_REASON && !state.grid.selected.size && await state.explore.excludeScope()) return;   // a cluster or a drawn group of the map (#1742)
+  await excludeIds({ projectId: state.projectId, ids: actionIds(state), reason: reason === MAP_REASON ? 'manual' : reason, done: () => { dropSelection(state); return state.after(); }, extra: viewExcluded(state), text: 'cur.excluded_n' });
+}
+/**
+ * The items of "Exclude N" (#3977): the cluster or drawn group of the map when it is the selection, the problem of the
+ * tile shown when it is not one of the reasons, then the reasons; each excludes with its reason, kept for the Excluded tab.
+ * @param {CurationState} state The step.
+ * @returns {object[]} The items, as `menuButton` takes them.
+ */
+export function exclusionItems(state) {
+  const scope = state.grid.selected.size ? '' : state.explore.mapScope();
+  const issue = state.issue && ![ANY, KEPT, ...PANEL_TILES, ...REASONS].includes(state.issue) ? state.issue : '';   // a problem of the analysis
+  const item = (key, label) => ({ id: `cur-exclude-${key}`, label, danger: true, onclick: () => exclude(state, key) });
+  return [
+    scope ? item(MAP_REASON, t('cur.exclude_scope', { name: scope })) : null,
+    issue ? item(issue, chipName(issue, false)) : null,
+    ...REASONS.map((key) => item(key, reasonName(key))),
+  ].filter(Boolean);
 }
 /**
  * Keeps the flagged images of the selection as they are (#2939): they are reviewed, so they no longer count as
