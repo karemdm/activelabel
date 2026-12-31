@@ -13,6 +13,7 @@ setMessages({
   'annotator.end_todo_one': 'End. {n} image left.', 'annotator.end_todo_other': 'End. {n} images left.',
   'annotator.end_review_one': 'End. {n} image waits.', 'annotator.end_review_other': 'End. {n} images wait.',
   'annotator.end_done': 'All done.', 'annotator.end_show_todo': 'Show them', 'pre.review_app': 'Review suggestions', 'review.end_back': 'Back',
+  'annotator.end_job_done': 'Job done.', 'annotator.job_next': 'Next job',
 });
 
 test('#3410: the end of the list names what is left, the images to annotate before the suggestions', () => {
@@ -46,4 +47,24 @@ test('#4076: a state chip with no image says why before what is left', () => {
   assert.equal(note.element.textContent, 'No image marked complete yet.End. 1 image left.Show them');
   note.show({ todo: 1, review: 0 }, '/r');
   assert.equal(note.element.querySelector('.annot-end-why').hidden, true, 'another end has no reason');
+});
+
+test('#4093: a job all annotated offers the next job of its task, Back beside it; the last job offers Back', () => {
+  assert.deepEqual(endOf({ todo: 0, review: 0 }, true), { text: 'Job done.', action: 'job' });
+  assert.equal(endOf({ todo: 2, review: 0 }, true).action, 'todo');   // what is left in the job comes first
+  let moved = 0;
+  let next = () => { moved += 1; };
+  const note = endNote({ back: '/back', onTodo: () => {}, nextJob: () => next });
+  note.show({ todo: 0, review: 0 }, '/review');
+  assert.equal(note.element.querySelector('.annot-end-text').textContent, 'Job done.');
+  const [back, step] = note.element.querySelectorAll('.review-end-actions > *');
+  assert.equal(back.getAttribute('href'), '/back');
+  assert.equal(step.textContent, 'Next job');
+  assert.ok(step.classList.contains('primary'));
+  step.click();
+  assert.equal(moved, 1);
+  next = null;
+  note.show({ todo: 0, review: 0 }, '/review');
+  assert.equal(note.element.querySelector('.annot-end-text').textContent, 'All done.');
+  assert.equal(note.element.querySelectorAll('.review-end-actions > *').length, 1);
 });
