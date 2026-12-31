@@ -18,7 +18,7 @@ import { clearOnEscape } from './clear_key.js';
 import { readParts, scopeLabel, selectSuggested, selectionLine } from '../explore/selection_line.js';
 import { selectToggle } from '../../shell/select_toggle.js';
 import { labelCheckBlock } from './label_check.js';
-import { GROUPS_PAGE, drawGroups } from './curation_groups.js';
+import { drawGroups } from './curation_groups.js';
 import { leaksBlock } from './curation_leaks.js';
 import { analysisJob, analysisProgress, analyzed, excludedCount, flaggedCount } from './curation_summary.js';
 import { ANY, curationFromSearch, curationToUrl } from './curation_address.js';
@@ -79,8 +79,8 @@ const SETTLE_MS = 600;
  * @property {HTMLElement} chipsBox The chips of the problems: the one filter of the grid by problem (#2275).
  * @property {HTMLElement} checkBox The panel of the chosen check, under the chips (#3650).
  * @property {HTMLElement} groupsBox The groups of duplicates.
- * @property {number} groupsShown How many groups are shown.
- * @property {Map<string, string>} groupNames The file names of the images in the groups shown.
+ * @property {import('./curation_groups.js').DupList|null} dupList The groups of duplicates read (#3982).
+ * @property {IntersectionObserver|null} groupsWatch What reads the next groups when the end of the list scrolls near.
  * @property {{sig: string, form: HTMLFormElement|null}} limits The form of the limits of the check chosen (#4124) and
  *   what it was drawn from: it is drawn again only when that changes, so a moved slider is kept.
  * @property {number|null} suggestedCount How many images the analysis suggests excluding among those the grid shows.
@@ -133,9 +133,8 @@ export function curationPanel(page) {
     chipsBox: el('div', { class: 'issue-chips', role: 'radiogroup', 'aria-label': t('cur.filter') }),
     checkBox: el('div', { class: 'cur-check-box' }),
     groupsBox: el('section', { class: 'cur-groups', 'aria-labelledby': 'h-cur-groups', hidden: true }),
-    groupsShown: GROUPS_PAGE,
-    /* the file names of the images in the groups shown (#1165), read from the images list by id */
-    groupNames: new Map(),
+    dupList: null,
+    groupsWatch: null,
     limits: { sig: '', form: null },
     suggestedCount: null,
     suggestedFor: null,

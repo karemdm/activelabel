@@ -1,7 +1,13 @@
 // @ts-check
-/* Step 3, Curation: the groups of near duplicates to decide, which image of each group stays and "keep this one". */
+/* Step 3, Curation: the groups of near duplicates to decide (#865), as the group cards of the Continuous Learning
+ * (curation-groups.js `drawGroups`, `moreGroups`; curation-text.js `roleLabel`, #3982): the role of each image (its
+ * part of the latest split version, else annotated, waiting for review or not annotated), the image that stays and
+ * why, "Keep this one" for the others, Select group and Exclude all but one (with Undo). The groups come a page at
+ * a time; the next page is read when the end of the list scrolls near. */
 import { keepReason } from './curation_tiles.js';
 import { analyzed } from './curation_summary.js';
+import { leakPartName } from '../datasets/leaks.js';
+import { excludeIds } from '../images/bulk_exclude.js';
 import { api } from '../../shell/api.js';
 import { once } from '../../shell/dialogs.js';
 import { el, icon, redraw } from '../../shell/dom.js';
@@ -9,65 +15,151 @@ import { LOCALE, num, t, tn } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
 
 /** @typedef {import('./curation.js').CurationState} CurationState */
+/** One image of a group, as the server sends it.
+ *  @typedef {{id: string, name: string, role: string}} DupImage */
+/** One group: the image kept (its first image), why, and its images.
+ *  @typedef {{id: string, kept: string, reason: string, images: DupImage[]}} DupGroup */
+/** The groups read for one answer of the analysis.
+ *  @typedef {{summary: object|null, groups: DupGroup[], total: number|null, loading: boolean, failed: boolean}} DupList */
 
-export const GROUPS_PAGE = 8; // the groups shown before "show more"
+export const GROUPS_PAGE = 20; // the groups read at a time
+const ANNOTATION_ROLES = ['annotated', 'review', 'unlabeled'];
 
-/* the duplicate groups to decide (#865): which image of each group stays and why, and "keep this one" for the
-   others; shown while the grid shows the near duplicates */
-/** @param {CurationState} state The step. */
+/**
+ * The label of the role of an image: its part of the split, or its annotation state.
+ * @param {string} role `train`, `val`, `test`, `fold<N>`, `annotated`, `review` or `unlabeled`.
+ * @returns {string} The label.
+ */
+export function roleLabel(role) {
+  return ANNOTATION_ROLES.includes(role) ? t(`cur.role.${role}`) : leakPartName(role);
+}
+
+/**
+ * The images of a group that "Exclude all but one" excludes: every one but the image kept.
+ * @param {DupGroup} group The group.
+ * @returns {string[]} The ids.
+ */
+export function restOf(group) {
+  return group.images.map((x) => x.id).filter((id) => id !== group.kept);
+}
+
+/**
+ * Draws the groups (shown while the grid shows the near duplicates); a new answer of the analysis reads them again.
+ * @param {CurationState} state The step.
+ */
 export function drawGroups(state) {
-  const groups = (state.summary && state.summary.duplicate_groups) || [];
-  state.groupsBox.hidden = !(analyzed(state) && state.view === 'active' && state.issue === 'near_duplicate' && groups.length);
-  if (state.groupsBox.hidden) { state.groupsShown = GROUPS_PAGE; return; }
-  const shown = groups.slice(0, state.groupsShown);
+  const count = ((state.summary && state.summary.duplicate_groups) || []).length;
+  state.groupsBox.hidden = !(analyzed(state) && state.view === 'active' && state.issue === 'near_duplicate' && count);
+  if (state.groupsBox.hidden) { stopWatching(state); return; }
+  const list = state.dupList;
+  if (!list || list.summary !== state.summary) { moreGroups(state, list ? list.groups.length : 0); return; }
+  const left = (list.total || 0) - list.groups.length;
+  const active = document.activeElement;
+  const refocus = !!active && active.id === 'h-cur-groups' && state.groupsBox.contains(active);   // kept after "Keep this one"
   redraw(state.groupsBox,
     el('div', { class: 'cur-groups-head' },
       el('h3', { id: 'h-cur-groups', tabindex: '-1' }, t('cur.groups')),
-      el('span', { class: 'muted' }, tn('cur.groups_count', groups.length))),
-    el('ol', { class: 'cur-group-list' }, ...shown.map((g, k) => el('li', { class: 'cur-group', 'data-group': String(k) },
-      el('div', { class: 'cur-group-images' }, ...g.images.map((id, i) => groupImage(state, g, id, i))),
-      el('p', { class: 'cur-group-reason' }, icon('check', 14), t('cur.kept_reason', { reason: keepReason(state.summary, g.reason, LOCALE) }))))),
-    groups.length > shown.length
-      ? el('button', { type: 'button', class: 'btn small', onclick: () => { state.groupsShown += GROUPS_PAGE; drawGroups(state); } }, t('cur.groups_more', { n: num(Math.min(GROUPS_PAGE, groups.length - shown.length)) }))
+      el('span', { class: 'muted' }, tn('cur.groups_count', list.total || 0))),
+    el('ol', { class: 'cur-dup-cards' }, ...list.groups.map((g) => groupItem(state, g))),
+    left > 0 && !list.failed
+      ? el('button', { type: 'button', class: 'btn small', 'data-act': 'groups-more', onclick: once(() => moreGroups(state)) }, t('cur.groups_more', { n: num(Math.min(GROUPS_PAGE, left)) }))
       : null);
-  loadGroupNames(state, shown);
+  watchEnd(state, left > 0 && !list.failed);
+  const head = refocus ? state.groupsBox.querySelector('h3') : null;
+  if (head) head.focus();
 }
-/* reads the names the groups shown do not have yet, then draws the groups again with them */
+
 /**
- * Reads the names of the images of the groups shown, once each, and draws the groups again.
+ * Reads the next page of groups (the first ones again for a new answer of the analysis, as many as were shown).
  * @param {CurationState} state The step.
- * @param {{images: string[]}[]} shown The groups shown.
+ * @param {number} [had] For a new answer: how many groups were shown before, read again at once.
  * @returns {Promise<void>}
  */
-async function loadGroupNames(state, shown) {
-  const missing = [...new Set(shown.flatMap((g) => g.images))].filter((id) => !state.groupNames.has(id));
-  if (!missing.length) return;
-  missing.forEach((id) => state.groupNames.set(id, ''));   // asked once, even if the answer fails
+export async function moreGroups(state, had) {
+  const summary = state.summary;
+  const fresh = state.dupList && state.dupList.summary === summary ? state.dupList : null;
+  /** @type {DupList} */
+  const list = fresh || { summary, groups: [], total: null, loading: false, failed: false };
+  if (list.loading || list.failed || (list.total != null && list.groups.length >= list.total)) return;
+  list.loading = true;
+  state.dupList = list;
+  const params = new URLSearchParams({ offset: String(list.groups.length), limit: String(Math.max(GROUPS_PAGE, had || 0)) });
+  if (state.task != null) params.set('task', String(state.task));
   try {
-    const found = await api('GET', `/projects/${state.projectId}/images?status=all&limit=500&ids=${encodeURIComponent(missing.join(','))}`);
-    for (const item of (found && found.items) || []) state.groupNames.set(item.id, item.name || '');
-    drawGroups(state);
-  } catch { /* the groups stay without names */ }
+    const page = await api('GET', `/projects/${state.projectId}/curation/duplicates?${params}`);
+    if (state.dupList !== list) return;   // another answer meanwhile: its own reading draws
+    list.groups.push(...page.groups);
+    list.total = page.groups_total;
+  } catch (err) {
+    list.failed = true;
+    list.total = list.groups.length;
+    toastError(err);
+  } finally { list.loading = false; }
+  if (state.dupList === list) drawGroups(state);
 }
+
 /**
- * One image of a group of near duplicates, with the button that keeps it.
+ * Follows the end of the list: when it scrolls near, the next page is read.
  * @param {CurationState} state The step.
- * @param {{kept: string}} group The group.
- * @param {string} id The image.
+ * @param {boolean} more Whether there are more groups to read.
+ */
+function watchEnd(state, more) {
+  stopWatching(state);
+  if (!more || typeof IntersectionObserver === 'undefined') return;
+  const end = el('div', { class: 'cur-groups-end', 'aria-hidden': 'true' });
+  state.groupsBox.append(end);
+  state.groupsWatch = new IntersectionObserver((seen) => { if (seen.some((x) => x.isIntersecting)) moreGroups(state); }, { rootMargin: '400px' });
+  state.groupsWatch.observe(end);
+}
+
+/**
+ * Stops following the end of the list.
+ * @param {CurationState} state The step.
+ */
+function stopWatching(state) {
+  if (state.groupsWatch) state.groupsWatch.disconnect();
+  state.groupsWatch = null;
+}
+
+/**
+ * One group: how many images, the images with their role, why the kept one stays, and the buttons of the group.
+ * @param {CurationState} state The step.
+ * @param {DupGroup} group The group.
+ * @returns {HTMLElement} The item.
+ */
+function groupItem(state, group) {
+  const ids = group.images.map((x) => x.id);
+  const exclude = () => excludeIds({ projectId: state.projectId, ids: restOf(group), reason: 'near_duplicate', done: () => state.after() });
+  return el('li', { class: 'cur-group cur-dup-group', 'data-group': group.id },
+    el('p', { class: 'cur-group-head' }, tn('cur.dup.head', group.images.length, { n: num(group.images.length) })),
+    el('div', { class: 'cur-group-images' }, ...group.images.map((x, i) => groupImage(state, group, x, i))),
+    el('p', { class: 'cur-group-reason' }, icon('check', 14), t('cur.kept_reason', { reason: keepReason(state.summary, group.reason, LOCALE) })),
+    el('div', { class: 'cur-group-actions' },
+      el('button', { type: 'button', class: 'btn small', 'data-act': 'group-select', onclick: () => state.explore.showGroup(ids) }, t('cur.leaks.select_group')),
+      el('button', { type: 'button', class: 'btn small', 'data-act': 'group-exclude-rest', title: t('cur.dup.exclude_rest_hint'), onclick: once(exclude) }, t('cur.leaks.exclude_rest'))));
+}
+
+/**
+ * One image of a group: the picture, its role, its name, and the mark of the image kept or the button that keeps it.
+ * @param {CurationState} state The step.
+ * @param {DupGroup} group The group.
+ * @param {DupImage} image The image.
  * @param {number} i Its position in the group.
  * @returns {HTMLElement} The figure.
  */
-function groupImage(state, group, id, i) {
-  const kept = id === group.kept;
-  const name = state.groupNames.get(id) || '';
+function groupImage(state, group, image, i) {
+  const kept = image.id === group.kept;
+  const name = image.name || '';
   const label = name || t('cur.group_image', { n: i + 1 });
-  return el('figure', { class: `cur-group-image${kept ? ' is-kept' : ''}`, 'data-image': id },
-    el('img', { src: `/api/projects/${state.projectId}/images/${id}/thumb`, alt: label, loading: 'lazy', width: '120', height: '120' }),
-    name ? el('span', { class: 'cur-group-name', translate: 'no' }, name) : null,
+  return el('figure', { class: `cur-group-image${kept ? ' is-kept' : ''}`, 'data-image': image.id },
+    el('img', { src: `/api/projects/${state.projectId}/images/${image.id}/thumb`, alt: label, loading: 'lazy', width: '120', height: '120' }),
+    el('span', { class: `cur-role cur-role-${image.role}` }, roleLabel(image.role)),
+    name ? el('span', { class: 'cur-group-name', translate: 'no', title: name }, name) : null,
     kept
       ? el('figcaption', { class: 'cur-kept-badge' }, t('cur.kept'))
-      : el('button', { type: 'button', class: 'btn small', 'aria-label': name ? `${t('cur.keep_this')}: ${name}` : t('cur.keep_this_label', { n: i + 1 }), onclick: once(() => keepImage(state, id)) }, t('cur.keep_this')));
+      : el('button', { type: 'button', class: 'btn small', 'data-act': 'group-keep', 'aria-label': name ? `${t('cur.keep_this')}: ${name}` : t('cur.keep_this_label', { n: i + 1 }), onclick: once(() => keepImage(state, image.id)) }, t('cur.keep_this')));
 }
+
 /**
  * Keeps one image of its group (the others of the group are excluded).
  * @param {CurationState} state The step.

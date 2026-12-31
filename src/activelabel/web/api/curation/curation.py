@@ -18,6 +18,8 @@ from activelabel.core.storage import PROJECT_FILE, cached_build
 from activelabel.curation import summary as curation_summary
 from activelabel.curation.checks import issues, quality
 from activelabel.curation.checks.distributions import distributions
+from activelabel.curation.checks.duplicate_cards import PAGE as DUPLICATE_PAGE
+from activelabel.curation.checks.duplicate_cards import duplicate_cards
 from activelabel.curation.checks.limit_counts import limit_counts, pair_histograms
 from activelabel.curation.label_check import suspects
 from activelabel.curation.uniqueness import scores as uniqueness
@@ -653,6 +655,30 @@ def curation_leak_groups(
     manifest = state.manifest(project_id)
     members = _scope(state, project_id, task)
     return curation_leaks(manifest.project_dir, manifest.load(), members, version, offset, limit)
+
+
+@router.get("/projects/{project_id}/curation/duplicates")
+def curation_duplicate_groups(
+    project_id: int,
+    task: int | None = None,
+    offset: int = 0,
+    limit: int = DUPLICATE_PAGE,
+    state: AppState = STATE,
+) -> dict[str, Any]:
+    """A page of the groups of near duplicates, each image with its name and role (#3982).
+
+    Args:
+        project_id: Id of the project.
+        task: Only the images of this task (#2422).
+        offset: The first group of the page.
+        limit: The most groups of the page.
+        state: The shared state of the application.
+
+    Returns:
+        See :func:`~activelabel.curation.checks.duplicate_cards.duplicate_cards`.
+    """
+    manifest = state.manifest(project_id)
+    return duplicate_cards(manifest, _scope(state, project_id, task), offset, limit)
 
 
 @router.get("/projects/{project_id}/curation/suggested")
