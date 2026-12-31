@@ -3,7 +3,7 @@
  * (curation-groups.js `drawGroups`, `moreGroups`; curation-text.js `roleLabel`, #3982): the role of each image (its
  * part of the latest split version, else annotated, waiting for review or not annotated), the image that stays and
  * why, "Keep this one" for the others, Select group and Exclude all but one (with Undo). The groups come a page at
- * a time; the next page is read when the end of the list scrolls near. */
+ * a time; the next page is read when the end of the list scrolls near. The grid under them shows what is selected. */
 import { keepReason } from './curation_tiles.js';
 import { analyzed } from './curation_summary.js';
 import { leakPartName } from '../datasets/leaks.js';
@@ -61,6 +61,7 @@ export function drawGroups(state) {
       el('h3', { id: 'h-cur-groups', tabindex: '-1' }, t('cur.groups')),
       el('span', { class: 'muted' }, tn('cur.groups_count', list.total || 0)),
       list.copies ? el('button', { type: 'button', class: 'btn small', 'data-act': 'groups-select-copies', onclick: once(() => selectCopies(state)) }, t('cur.dup.select_copies', { n: num(list.copies) })) : null),
+    state.dupShown ? null : el('p', { class: 'muted cur-dup-pick' }, t('cur.dup.pick')),
     el('ol', { class: 'cur-dup-cards' }, ...list.groups.map((g) => groupItem(state, g))),
     left > 0 && !list.failed
       ? el('button', { type: 'button', class: 'btn small', 'data-act': 'groups-more', onclick: once(() => moreGroups(state)) }, t('cur.groups_more', { n: num(Math.min(GROUPS_PAGE, left)) }))
@@ -101,8 +102,8 @@ export async function moreGroups(state, had) {
 }
 
 /**
- * "Select the copies of every group" (#3982): the grid shows the near duplicates again with every image but the one
- * each group keeps selected, so the bar offers its actions (Exclude N with the reason, Keep N, tags).
+ * "Select the copies of every group" (#3982): every image but the one each group keeps goes to the grid, selected, so
+ * the bar offers its actions (Exclude N with the reason, Keep N, tags).
  * @param {CurationState} state The step.
  * @returns {Promise<void>}
  */
@@ -110,11 +111,25 @@ export async function selectCopies(state) {
   const params = state.task != null ? `?task=${state.task}` : '';
   try {
     const { ids } = await api('GET', `/projects/${state.projectId}/curation/duplicates/copies${params}`);
-    state.explore.clearSource();   // a group sent to the grid gives way to the near duplicates
-    await state.grid.reload();
-    state.grid.setSelected(ids);
-    if (typeof state.toolbar.scrollIntoView === 'function') state.toolbar.scrollIntoView({ block: 'nearest' });
+    await showInGrid(state, ids);
   } catch (err) { toastError(err); }
+}
+
+/**
+ * The grid of the near duplicates shows the selection, as in the Continuous Learning (#3982): a group or the copies
+ * of every group go to it, selected; before, it waits empty with a line that says so.
+ * @param {CurationState} state The step.
+ * @param {string[]} ids The images.
+ * @returns {Promise<void>}
+ */
+export async function showInGrid(state, ids) {
+  state.explore.clearSource();   // what the map part sent gives way to the group
+  state.dupShown = ids;
+  state.syncBrowse();
+  drawGroups(state);
+  await state.grid.reload();
+  state.grid.setSelected(ids);
+  if (typeof state.toolbar.scrollIntoView === 'function') state.toolbar.scrollIntoView({ block: 'nearest' });
 }
 
 /**
@@ -154,7 +169,7 @@ function groupItem(state, group) {
     el('div', { class: 'cur-group-images' }, ...group.images.map((x, i) => groupImage(state, group, x, i))),
     el('p', { class: 'cur-group-reason' }, icon('check', 14), t('cur.kept_reason', { reason: keepReason(state.summary, group.reason, LOCALE) })),
     el('div', { class: 'cur-group-actions' },
-      el('button', { type: 'button', class: 'btn small', 'data-act': 'group-select', onclick: () => state.explore.showGroup(ids) }, t('cur.leaks.select_group')),
+      el('button', { type: 'button', class: 'btn small', 'data-act': 'group-select', onclick: once(() => showInGrid(state, ids)) }, t('cur.leaks.select_group')),
       el('button', { type: 'button', class: 'btn small', 'data-act': 'group-exclude-rest', title: t('cur.dup.exclude_rest_hint'), onclick: once(exclude) }, t('cur.leaks.exclude_rest'))));
 }
 
