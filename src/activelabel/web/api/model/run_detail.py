@@ -16,8 +16,9 @@ from activelabel.training.environment.processes import RunnerError
 from activelabel.training.models.store import WEIGHTS, ModelStore
 from activelabel.training.runs.auto_resume import queue_resume
 from activelabel.training.runs.compare_paired import compare_runs
+from activelabel.training.runs.listing import is_stopped
 from activelabel.training.runs.spec import check_resume
-from activelabel.training.runs.store import ChildNotFound, RunNotFound
+from activelabel.training.runs.store import ChildNotFound, RunBusy, RunNotFound
 from activelabel.web.core.api_common import Body
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState, get_state
@@ -209,6 +210,45 @@ def get_child(project_id: int, number: int, child: str, state: AppState = STATE)
         raise
     except RunNotFound as exc:  # an unknown run, or a training whose folder is gone: both a missing training
         raise ChildNotFound(child) from exc
+
+
+@router.delete("/projects/{project_id}/runs/stopped")
+def delete_stopped_runs(
+    project_id: int, body: DeleteRun | None = None, state: AppState = STATE
+) -> dict[str, Any]:
+    """Delete every canceled or failed run at once (#4106; needs ``{"confirm": true}``).
+
+    Ported from Continuous Learning (``web/api/models/models_api.py`` ``delete_stopped``,
+    ``ml/core/run_delete.py`` ``delete_stopped_runs``). A paused run stays: it can still go on. Registered
+    before ``/runs/{number}``, which would read ``stopped`` as a number.
+
+    Args:
+        project_id: Id of the project.
+        body: The confirmation.
+        state: The shared state of the application.
+
+    Returns:
+        ``{deleted, left}``: the numbers of the runs deleted, and of those left whole because a file was in
+        use or the run started again meanwhile.
+    """
+    store = run_store(state, project_id)
+    if not (body and body.confirm):
+        raise ApiError(400, "confirm_required", "Confirm the deletion of these runs.")
+    deleted: list[int] = []
+    left: list[int] = []
+    for run in store.list():
+        if not is_stopped(run):
+            continue
+        number = int(run["number"])
+        try:
+            with store.lock:  # read again: the run may have been resumed since the list was read
+                if not is_stopped(store.get(number)):
+                    raise RunBusy(number)
+                store.delete(number)
+            deleted.append(number)
+        except (OSError, RunBusy, RunNotFound):  # a file in use (Windows), or the run changed meanwhile
+            left.append(number)
+    return {"deleted": deleted, "left": left}
 
 
 @router.delete("/projects/{project_id}/runs/{number}")

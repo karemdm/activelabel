@@ -56,6 +56,7 @@ const STATUS_CHOICES = [['', 'rt.status_any'], ['active', 'rt.status_active'], [
  * @property {Set<number>} [deleting] The runs being deleted.
  * @property {HTMLElement} [pagerBox] Holds the pager.
  * @property {HTMLElement} [detailBox] Holds the detail of the run chosen, beside the list (#4105).
+ * @property {HTMLElement} [stoppedBox] Holds the button that deletes the canceled and failed runs (#4106).
  * @property {HTMLElement} [nextBox] Holds the line that says the next step once a run is saved as a model.
  * @property {HTMLElement} [countText] How many runs the filter keeps.
  * @property {HTMLSelectElement} [statusSelect] The status filter.
@@ -165,6 +166,7 @@ export function createTrainingState(page, redraw) {
   state.pagerBox = el('div', { class: 'rt-pager' });
   state.detailBox = el('div', { class: 'tr-detail-box' });
   state.nextBox = el('div', { class: 'rt-next' });
+  state.stoppedBox = el('div', { class: 'rt-stopped' });
   state.redraw = redraw;
   state.reload = () => { state.pageNo = 0; state.tagSig = ''; state.load(true); };
   state.catalog = null;

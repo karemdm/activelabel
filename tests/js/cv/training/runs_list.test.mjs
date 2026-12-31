@@ -31,9 +31,9 @@ async function withApi(answer, fn) {
 
 test('#1775: the summary of an answer, and of an old answer with the runs only', () => {
   assert.deepEqual(L.summaryOf({ runs: [{ number: 2, status: 'running' }, { number: 1, status: 'done' }] }),
-    { total: 2, matched: 2, counts: {}, active: [2], tags: [], best: null, lead: null, time: { ms: 0, timed: 0 }, time_done: { ms: 0, timed: 0 } });
-  const s = L.summaryOf({ runs: [], total: 9, matched: 0, active: [], lead: 4 });
-  assert.deepEqual([s.total, s.matched, s.lead], [9, 0, 4]);
+    { total: 2, matched: 2, counts: {}, stopped: 0, active: [2], tags: [], best: null, lead: null, time: { ms: 0, timed: 0 }, time_done: { ms: 0, timed: 0 } });
+  const s = L.summaryOf({ runs: [], total: 9, matched: 0, active: [], lead: 4, stopped: 3 });
+  assert.deepEqual([s.total, s.matched, s.lead, s.stopped], [9, 0, 4, 3]);
 });
 
 test('#1775: the light read puts the fresh runs in their place and is due only between whole reads', () => {

@@ -10,7 +10,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 }
 const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
-if (!proto.close) proto.close = function close() { this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
+if (!proto.close) proto.close = function close(value) { if (value !== undefined) this.returnValue = value; this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 setMessages(JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8')), 'en');
 const JS = '../../../../src/activelabel/web/static/js/';
@@ -184,4 +184,63 @@ test('#4161: a Pause under way says Pausing… on its button, which cannot be cl
   assert.deepEqual(calls, ['POST /api/projects/5/runs/3/pause'], 'asked once');
   assert.equal(run.paused, true, 'the row reads the run as pausing until the list is read again');
   assert.equal(drawn, 1);
+});
+
+const { drawStoppedButton, isStoppedRun } = await import(JS + 'cv/training/training_actions.js');
+
+/** A panel state with `stopped` runs, whose list read counts its calls. */
+function stoppedState(stopped) {
+  const s = { ...state, info: { stopped }, runs: [], lastText: new Map(), announcer: document.createElement('p'), stoppedBox: document.createElement('div'), loads: 0 };
+  s.load = async () => { s.loads += 1; };
+  return s;
+}
+
+test('#4106: the button under the list is off, with its reason, when no run was canceled or failed', () => {
+  const s = stoppedState(0);
+  drawStoppedButton(s);
+  const button = s.stoppedBox.querySelector('button');
+  assert.equal(button.disabled, true);
+  assert.equal(button.textContent, 'Delete canceled and failed runs (0)');
+  assert.equal(button.title, 'No run was canceled or failed.');
+});
+
+test('#4106: the button asks with how many runs go, then deletes them all in one request and reads the list again', async () => {
+  const s = stoppedState(2);
+  drawStoppedButton(s);
+  const button = s.stoppedBox.querySelector('button');
+  assert.equal(button.disabled, false);
+  assert.equal(button.textContent, 'Delete canceled and failed runs (2)');
+  const calls = await recording(async () => {
+    button.click();
+    await tick();
+    const dlg = document.querySelector('dialog[open]');
+    assert.equal(dlg.querySelector('h2').textContent, 'Delete the 2 canceled and failed runs?');
+    assert.match(dlg.textContent, /Finished and paused runs stay/);
+    [...dlg.querySelectorAll('.form-actions button')].at(-1).click();
+    for (let i = 0; i < 30 && !s.loads; i += 1) await tick();
+  });
+  assert.deepEqual(calls, ['DELETE /api/projects/5/runs/stopped']);
+  assert.equal(s.loads, 1);
+});
+
+test('#4106: Back leaves every run as it is', async () => {
+  const s = stoppedState(1);
+  drawStoppedButton(s);
+  const calls = await recording(async () => {
+    s.stoppedBox.querySelector('button').click();
+    await tick();
+    const dlg = document.querySelector('dialog[open]');
+    assert.equal(dlg.querySelector('h2').textContent, 'Delete the canceled or failed run?');
+    dlg.querySelector('.form-actions button').click();
+    for (let i = 0; i < 5; i += 1) await tick();
+  });
+  assert.deepEqual(calls, []);
+  assert.equal(s.loads, 0);
+});
+
+test('#4106: a paused run is not one of the runs the button deletes', () => {
+  assert.equal(isStoppedRun({ status: 'failed' }), true);
+  assert.equal(isStoppedRun({ status: 'cancelled' }), true);
+  assert.equal(isStoppedRun({ status: 'cancelled', paused: true }), false);
+  assert.equal(isStoppedRun({ status: 'done' }), false);
 });

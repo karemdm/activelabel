@@ -26,6 +26,7 @@ export const FULL_EVERY = 10;
  * @property {number} total How many runs the project has.
  * @property {number} matched How many pass the filter.
  * @property {Record<string, number>} counts How many runs have each status.
+ * @property {number} stopped How many runs were canceled or failed and not paused (the button under the list deletes them, #4106).
  * @property {number[]} active The numbers of the queued and running runs.
  * @property {string[]} tags Every tag of the runs.
  * @property {object|null} best The finished run with the best result (null when the runs have different metrics).
@@ -35,7 +36,7 @@ export const FULL_EVERY = 10;
  */
 
 /** The summary before the first read. @type {RunsSummary} */
-export const NO_RUNS = Object.freeze({ total: 0, matched: 0, counts: {}, active: [], tags: [], best: null, lead: null, time: { ms: 0, timed: 0 }, time_done: { ms: 0, timed: 0 } });
+export const NO_RUNS = Object.freeze({ total: 0, matched: 0, counts: {}, stopped: 0, active: [], tags: [], best: null, lead: null, time: { ms: 0, timed: 0 }, time_done: { ms: 0, timed: 0 } });
 
 /**
  * The summary of an answer of the list.
@@ -49,6 +50,7 @@ export function summaryOf(d) {
     total: d.total ?? runs.length,
     matched: d.matched ?? runs.length,
     counts: d.counts || {},
+    stopped: d.stopped || 0,
     active: d.active || runs.filter(isActiveJob).map((r) => r.number),
     tags: d.tags || [],
     best: d.best || null,
