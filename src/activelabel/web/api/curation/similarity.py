@@ -21,7 +21,7 @@ from activelabel.labels.model import load_annotations_readonly
 from activelabel.labels.tasks import Task
 from activelabel.training.environment import devices
 from activelabel.training.environment.setup import TrainingEnvironment
-from activelabel.web.core.api_common import STATE, Body, task_image_ids
+from activelabel.web.core.api_common import STATE, Body, OffsetQuery, task_image_ids
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.features_report import installed_packages
 from activelabel.web.core.state import AppState
@@ -327,7 +327,7 @@ def confusable_classes(project_id: int, state: AppState = STATE) -> dict[str, An
 def similar_image_groups(
     project_id: int,
     distance: float | None = Query(None, allow_inf_nan=False),
-    offset: int = Query(0, ge=0),
+    offset: OffsetQuery = 0,
     limit: int = Query(similar.PAGE, ge=1, le=100),
     state: AppState = STATE,
 ) -> dict[str, Any]:

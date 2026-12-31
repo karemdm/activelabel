@@ -17,7 +17,7 @@ from activelabel.datasets.store import DatasetStore
 from activelabel.training.runs.auto_resume import restart_note
 from activelabel.training.runs.listing import duration_ms
 from activelabel.training.runs.store import RunStore
-from activelabel.web.core.api_common import QUERY_ONLY_KNOWN, STATE
+from activelabel.web.core.api_common import QUERY_ONLY_KNOWN, STATE, OffsetQuery
 from activelabel.web.core.state import AppState
 from activelabel.workspace.projects import Project, ProjectNotFound
 
@@ -391,7 +391,7 @@ def activity_history(
     period: Literal["today", "7d", "30d", "all"] = "all",
     status: StatusFilter = "all",
     limit: int = Query(50, ge=1, le=200),
-    offset: int = Query(0, ge=0),
+    offset: OffsetQuery = 0,
     state: AppState = STATE,
 ) -> dict[str, Any]:
     """Finished events of the workspace, newest first, filtered and paged.

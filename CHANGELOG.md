@@ -11,6 +11,10 @@ section of its version in this file.
 
 ## Unreleased
 
+### Fixed
+
+- A page asked from an offset above 2147483647 is refused with a 422 on every paged route, no longer a server error (#4156).
+
 ## 0.8.2 - 2026-12-30
 
 ### Added

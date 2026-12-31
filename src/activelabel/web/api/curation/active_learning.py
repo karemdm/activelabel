@@ -12,7 +12,7 @@ from activelabel.core.constants import ACTIVE
 from activelabel.core.errors import CodedError
 from activelabel.training.catalog.types import lower_is_better
 from activelabel.training.models.store import ModelNotFound, ModelStore
-from activelabel.web.core.api_common import QUERY_ONLY_KNOWN, STATE, Body
+from activelabel.web.core.api_common import QUERY_ONLY_KNOWN, STATE, Body, OffsetQuery
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState
 
@@ -74,7 +74,7 @@ def _run_kinds(runs: list[dict[str, Any]]) -> dict[int, str]:
 def overview(
     project_id: int,
     limit: int = Query(ROUNDS_SHOWN, ge=1, le=MAX_ROUNDS),
-    offset: int = Query(0, ge=0),
+    offset: OffsetQuery = 0,
     state: AppState = STATE,
 ) -> dict[str, Any]:
     """What the next round can use, and a page of the rounds so far.

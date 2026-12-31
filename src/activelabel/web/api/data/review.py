@@ -12,7 +12,7 @@ from activelabel.preannotate import run as preannotate
 from activelabel.training.catalog import public_models
 from activelabel.training.catalog.registry import get_model
 from activelabel.training.models.store import ModelStore
-from activelabel.web.core.api_common import STATE
+from activelabel.web.core.api_common import STATE, OffsetQuery
 from activelabel.web.core.image_listing import filtered_ids
 from activelabel.web.core.state import AppState
 
@@ -104,7 +104,7 @@ def get_review(
     job: int | None = None,
     round: int | None = None,
     ids: str = "",
-    offset: int = Query(0, ge=0),
+    offset: OffsetQuery = 0,
     limit: int = Query(PAGE, ge=1, le=MAX_PAGE),
     state: AppState = STATE,
 ) -> dict[str, Any]:

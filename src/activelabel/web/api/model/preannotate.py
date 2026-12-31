@@ -22,7 +22,7 @@ from activelabel.training.environment import devices, weights_cache
 from activelabel.training.models.own_models import blocker, effective
 from activelabel.training.models.store import ModelStore
 from activelabel.web.api.model.run_detail import tail_lines
-from activelabel.web.core.api_common import QUERY_ONLY_KNOWN, Body
+from activelabel.web.core.api_common import QUERY_ONLY_KNOWN, Body, OffsetQuery
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.image_listing import filtered_ids
 from activelabel.web.core.state import AppState, get_state
@@ -192,7 +192,7 @@ def overview(  # noqa: PLR0913 - the paging names of the list are query paramete
     project_id: int,
     runs_only: bool = False,
     limit: int = Query(RUNS_SHOWN, ge=1, le=MAX_RUNS),
-    offset: int = Query(0, ge=0),
+    offset: OffsetQuery = 0,
     unreviewed_only: bool = False,
     state: AppState = STATE,
 ) -> dict[str, Any]:

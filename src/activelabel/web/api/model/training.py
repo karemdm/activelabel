@@ -32,7 +32,7 @@ from activelabel.training.runs.config import (
 from activelabel.training.runs.csv import metrics_csv, run_row, runs_csv
 from activelabel.training.runs.listing import MAX_PAGE, RunQuery, page_of, slim, summary
 from activelabel.training.runs.store import RunNotFound
-from activelabel.web.core.api_common import QUERY_ONLY_KNOWN
+from activelabel.web.core.api_common import QUERY_ONLY_KNOWN, OffsetQuery
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.pages import LANG_COOKIE
 from activelabel.web.core.state import AppState, get_state
@@ -115,7 +115,7 @@ def list_runs(  # noqa: PLR0913 - the filters of the list are query parameters
         "number", "name", "status", "model", "best", "duration", "note", "version", "created"
     ] = "number",
     desc: bool = True,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: OffsetQuery = 0,
     limit: Annotated[int | None, Query(ge=1, le=MAX_PAGE)] = None,
     numbers: Annotated[str | None, Query(pattern=r"^\d+(,\d+)*$")] = None,
     state: AppState = STATE,

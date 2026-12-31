@@ -20,7 +20,7 @@ from activelabel.curation.label_check import job as label_job
 from activelabel.curation.label_check import suspects
 from activelabel.training.environment import devices
 from activelabel.training.environment.processes import RunnerError
-from activelabel.web.core.api_common import QUERY_ONLY_KNOWN, STATE, Body
+from activelabel.web.core.api_common import QUERY_ONLY_KNOWN, STATE, Body, OffsetQuery
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.map_scope import Scope, scope_image_ids
 from activelabel.web.core.state import AppState
@@ -188,7 +188,7 @@ def start_label_check(project_id: int, body: StartBody, state: AppState = STATE)
 def label_check_suspects(
     project_id: int,
     label: str | None = None,
-    offset: int = Query(0, ge=0),
+    offset: OffsetQuery = 0,
     limit: int = Query(suspects.PAGE_SIZE, ge=1, le=suspects.MAX_PAGE),
     min_score: float | None = Query(None, ge=0, le=1),
     kept: bool = False,

@@ -1,7 +1,7 @@
 import json
 
 import pytest
-from api_client import cancel_by_job
+from api_client import cancel_by_job, make_client
 from label_estimate_cases import estimate_project
 from training_fakes import save_fold_model, saved_model_project, wait_for
 
@@ -10,6 +10,7 @@ from activelabel.core.storage import write_json
 from activelabel.curation.label_check import job as label_job
 from activelabel.images.similarity_index import SimilarityStore
 from activelabel.labels.model import load_annotations, save_annotations
+from activelabel.web.core.api_common import OFFSET_MAX
 
 URL = "/api/projects/1/curation/mistakenness"
 FINISHED = ("done", "failed", "cancelled")
@@ -312,3 +313,11 @@ def test_the_labels_cannot_be_kept_while_a_check_runs(client):
     test_client, state = client
     checked(state, {}, status="running")
     assert code(test_client.post(f"{URL}/keep", json={"ids": ["x"]}), 409) == "mistakenness_running"
+
+
+def test_an_offset_above_the_bound_is_refused_with_422_and_the_bound_itself_is_not(tmp_path):
+    client, _ = make_client(tmp_path)
+    url = "/api/projects/1/curation/mistakenness/suspects"
+    assert client.get(url, params={"offset": OFFSET_MAX + 1}).status_code == 422
+    assert client.get(url, params={"offset": 99999999999}).status_code == 422
+    assert client.get(url, params={"offset": OFFSET_MAX}).status_code != 422

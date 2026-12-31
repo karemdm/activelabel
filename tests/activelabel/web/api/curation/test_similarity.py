@@ -22,6 +22,7 @@ from activelabel.labels.tasks import Task
 from activelabel.training.environment.setup import TrainingEnvironment
 from activelabel.training.runs.runner import TrainingRunner
 from activelabel.web.api.curation import similarity as similarity_api
+from activelabel.web.core.api_common import OFFSET_MAX
 
 URL = "/api/projects/1/curation/similarity"
 FINISHED = ("done", "failed", "cancelled")
@@ -561,3 +562,11 @@ def test_a_map_cut_short_goes_on_with_resume_and_after_a_restart(client, monkeyp
     assert wait_for(finished(test_client))["status"] == "done"
     similarity_api.restore_similarity(state, {"project_id": 1})  # done: only logged
     similarity_api.restore_similarity(state, {"project_id": 9})
+
+
+def test_an_offset_above_the_bound_is_refused_with_422_and_the_bound_itself_is_not(tmp_path):
+    client, _ = make_client(tmp_path)
+    url = "/api/projects/1/curation/similarity/similar-groups"
+    assert client.get(url, params={"offset": OFFSET_MAX + 1}).status_code == 422
+    assert client.get(url, params={"offset": 99999999999}).status_code == 422
+    assert client.get(url, params={"offset": OFFSET_MAX}).status_code != 422

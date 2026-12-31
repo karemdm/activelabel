@@ -20,6 +20,7 @@ from activelabel.sync.contract import ToolError
 from activelabel.sync.cvat.http import RemoteNotFound
 from activelabel.web.api.workspace import tasks as tasks_api
 from activelabel.web.core import remote_status
+from activelabel.web.core.api_common import OFFSET_MAX
 from activelabel.workspace.tasks_store import TaskStore
 
 
@@ -745,3 +746,11 @@ def test_the_last_save_of_the_labels_stands_for_a_task_with_labels_and_no_sessio
     tasks_api._add_sessions(tmp_path, views)
     assert [views[0]["last_session"]["tool"], views[1]["last_session"]["tool"]] == ["project", "project"]
     assert "last_session" not in views[2], "a task with no label has no last edit"
+
+
+def test_an_offset_above_the_bound_is_refused_with_422_and_the_bound_itself_is_not(tmp_path):
+    client, _ = make_client(tmp_path)
+    url = "/api/projects/1/tasks"
+    assert client.get(url, params={"offset": OFFSET_MAX + 1}).status_code == 422
+    assert client.get(url, params={"offset": 99999999999}).status_code == 422
+    assert client.get(url, params={"offset": OFFSET_MAX}).status_code != 422
