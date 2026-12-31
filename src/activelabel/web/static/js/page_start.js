@@ -3,6 +3,7 @@
  * preloads it with the shell, web/core/module_graph.py), so a page never fetches the modules of the others. */
 import { crumbsFor, setCrumbs } from './shell/crumbs.js';
 import { initSearch } from './shell/search.js';
+import { initHelp } from './shell/help_dialog.js';
 import { initCollapse, initSidebar } from './shell/sidebar.js';
 import { initTheme } from './shell/theme.js';
 import { initLanguage } from './shell/language.js';
@@ -64,6 +65,7 @@ export async function startShell(textsReady, pageInit) {
   const projectId = root ? root.dataset.projectId : '';
   setCrumbs(crumbsFor(page, { projectId, steps: [OVERVIEW, ...STEPS] }));
   initSearch({ projectId, steps: STEPS, taskLabel: taskName });
+  initHelp();   // the ? of the top bar (#4052)
   initKeymap();   // the keys changed in App settings > Shortcuts (#4055)
   const init = await pageInit;
   if (init) init();
