@@ -375,7 +375,6 @@
 @media (max-width: 480px) { .cur-group-image img { width: 88px; height: 88px; } .cur-group-name { max-width: 88px; } }
 .tabs { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 2px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--bg-sunken); margin-bottom: var(--space-2); }
 .tab { border: 0; border-radius: var(--radius-xs); background: none; color: var(--text-secondary); font: inherit; font-size: var(--text-sm); padding: 0 var(--space-3); cursor: pointer; font-weight: var(--weight-medium); min-height: calc(var(--control-h) - 6px); }
-.tab.active { background: var(--bg-surface); color: var(--text-primary); box-shadow: var(--shadow-sm); }
 .toolbar { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin: var(--space-2) 0; position: sticky; top: var(--topbar-h); background: var(--bg-surface); padding: 0.4rem 0; z-index: 5; }  /* top: the height of the top bar with its 3px band */
 .advanced { margin: 0 0 var(--space-3); border: 1px solid var(--border-default); border-radius: var(--radius-sm); padding: 0.6rem var(--space-4); }
 .th-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--space-3) var(--space-4); margin-top: var(--space-2); }
@@ -426,7 +425,6 @@ dialog.map-compute { max-width: min(480px, calc(100vw - 2rem)); }
 .lcs-image { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .lcs-image img { width: 64px; height: 64px; object-fit: cover; flex: none; border-radius: var(--radius-sm); background: var(--bg-sunken); }
 .lcs-name { overflow-wrap: break-word; white-space: normal; max-width: 24ch; }   /* normal: the cell of the table is nowrap, and the name ran over the label column at 1024 px; it wraps after "/", "_", "-" or "." first (<wbr>), so its end, what tells two images apart, stays whole */
-#lcs-kept[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-text); border-color: var(--accent); }   /* the kept labels are listed */
 /* under the suspicion, what else listed the image (confident learning, objects): it wraps, the table keeps its width */
 .lcs-score { display: inline-flex; flex-direction: column; align-items: flex-end; gap: var(--space-1); }
 .lcs-reason { white-space: normal; font-size: var(--text-xs); cursor: help; }

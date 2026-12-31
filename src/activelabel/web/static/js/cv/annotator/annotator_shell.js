@@ -23,7 +23,7 @@ function stepLink(projectId, step, iconName) {
   return el('a', {
     class: `step${step === OVERVIEW ? ' step-overview' : ''}${current ? ' current' : ''}`, href: `/projects/${encodeURIComponent(String(projectId))}#${step}`,
     'aria-current': current ? 'page' : null, 'data-step': step, title: t(`step.${step}`),
-  }, el('span', { class: 'step-num', 'aria-hidden': 'true' }, icon(iconName, 12)), el('span', { class: 'step-title' }, t(`step.${step}`)));
+  }, el('span', { class: 'step-num', 'aria-hidden': 'true' }, icon(iconName, 16)), el('span', { class: 'step-title' }, t(`step.${step}`)));
 }
 
 /**
@@ -38,7 +38,7 @@ export function sideSteps(projectId) {
       el('p', { class: 'step-group-title', id: `sg-${group}` }, t(`project.group_${group}`)),
       ...steps.map((step) => stepLink(projectId, step, STEP_ICONS[step])))),
     el('div', { class: 'step-settings' },
-      el('a', { class: 'side-link', href: `/projects/${encodeURIComponent(String(projectId))}#${SETTINGS}` }, icon('gear', 18), el('span', { class: 'side-label' }, t('project.settings')))),
+      el('a', { class: 'side-link', href: `/projects/${encodeURIComponent(String(projectId))}#${SETTINGS}` }, icon('sliders', 16), el('span', { class: 'side-label' }, t('project.settings')))),
   ];
 }
 

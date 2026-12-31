@@ -600,3 +600,39 @@ def test_the_map_and_the_bar_under_it_fit_the_window_height_from_a_small_laptop_
     )
     assert re.search(r"\.sim-stage \.sim-mapbox \{ max-height: var\(--map-room\)", CSS)
     assert "@media (min-width: 961px) and (max-width: 1679px)" in CSS
+
+
+def test_a_chosen_segment_chip_or_toggle_has_one_look_and_keeps_its_weight():
+    """#4159, as in Continuous Learning: segments, chips and toggles each showed "chosen" another way, often
+    on the same screen (a gray heavier segment, a blue chip, a raised tab)."""
+    css = (STATIC / "css" / "components.css").read_text(encoding="utf-8")
+    segment = css[css.index('.seg-opt:has(input:checked), .tab[aria-pressed="true"]') :].split("}")[0]
+    chip = css[css.index(".chip-btn.active, .chip-btn.active:hover") :].split("}")[0]
+    toggle = css[css.index('.btn[aria-pressed="true"] {') :].split("}")[0]
+    for rule in (segment, chip, toggle):
+        assert "background: var(--accent-soft);" in rule and "color: var(--accent-text);" in rule
+        assert "font-weight" not in rule
+    assert "box-shadow: inset 0 0 0 1px var(--accent);" in segment
+    assert "border-color: var(--accent);" in chip and "border-color: var(--accent);" in toggle
+    for control in (
+        ".lang-switch a[aria-current]",
+        '.pl-view .seg-btn[aria-pressed="true"]',
+        ".annot-chip.is-on",
+    ):
+        assert control in css
+    # no other file draws a chosen state of its own for these controls
+    old_rules = (
+        ".seg-opt:has(input:checked) {",
+        '.seg-btn[aria-pressed="true"] {',
+        ".tab.active {",
+        "#lcs-kept[aria-pressed",
+        ".lang-switch a[aria-current] {",
+        "--bg-pressed); color: var(--text-primary); font-weight",
+    )
+    for name in ("sync.css", "projects.css", "curation.css", "shell.css", "annotator.css"):
+        other = (STATIC / "css" / name).read_text(encoding="utf-8")
+        for old in old_rules:
+            assert old not in other, (name, old)
+    annotator = (STATIC / "css" / "annotator.css").read_text(encoding="utf-8")
+    assert ".annot-chip.is-on { position: relative; }" in annotator
+    assert ".set-choice[aria-pressed" not in (STATIC / "app.css").read_text(encoding="utf-8")
