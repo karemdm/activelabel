@@ -2,6 +2,7 @@ import json
 
 import numpy as np
 import pytest
+from dataset_cases import build, plan
 from sample_images import make_image
 
 from activelabel.core.constants import EXCLUDED
@@ -124,6 +125,18 @@ def test_targets_by_scope(project_dir):
     assert preannotate.targets(project_dir, 1, "unreviewed") == ["p1"]
     Manifest(project_dir).set_status(["p3"], EXCLUDED, "x")
     assert preannotate.targets(project_dir, 1, "unlabeled") == ["p4"]
+
+
+def test_4162_an_image_of_a_test_part_is_never_pre_annotated(tmp_path):
+    """CL #5164: an image kept to measure gets no guess of a model. Only images a person labelled are split
+    (#1806), and a pre-annotation fills only images without such labels, whatever its scope or selection."""
+    pdir, project = build(tmp_path, {f"i{k:02d}": ["a" if k % 2 else "b"] for k in range(20)})
+    test = plan(pdir, project, split={"train": 60, "val": 20, "test": 20}).parts["test"]
+    every = [f"i{k:02d}" for k in range(20)]
+    assert test
+    for scope in preannotate.SCOPES:
+        assert not set(test) & set(preannotate.targets(pdir, None, scope))
+        assert not set(test) & set(preannotate.targets(pdir, None, scope, images=every))
 
 
 def test_targets_errors(project_dir):

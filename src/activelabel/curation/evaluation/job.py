@@ -42,6 +42,7 @@ from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, readable
 from activelabel.jobs.state_store import StateStore
 from activelabel.jobs.tool_job import JobRunning, ToolJob, cancel_tool
 from activelabel.labels.model import Label, image_values, load_annotations
+from activelabel.labels.provenance import teaches
 from activelabel.labels.tasks import Task
 from activelabel.preannotate import options as preannotate_options
 from activelabel.preannotate import run as preannotate
@@ -265,7 +266,8 @@ def evaluable(project_dir: Path, task: Task, ids: list[str]) -> list[dict[str, s
 
     A classification image needs its class, a regression image at least one value a person gave or
     accepted; for objects an image reviewed with no objects counts (a model that finds objects there is
-    wrong).
+    wrong). An image with a label accepted in a batch and not checked (``accepted_batch``) is a model's own
+    guess and never measures a model (#4162).
 
     Args:
         project_dir: Folder of the project.
@@ -291,7 +293,8 @@ def evaluable(project_dir: Path, task: Task, ids: list[str]) -> list[dict[str, s
     for image_id in ids:
         record = active.get(image_id)
         path = manifest.file_path(record) if record is not None else None
-        if image_id in reviewed and path is not None and path.exists():
+        checked = teaches(images.get(image_id, []), False)
+        if image_id in reviewed and checked and path is not None and path.exists():
             items.append({"id": image_id, "path": str(path.resolve())})
     return items
 
