@@ -25,6 +25,17 @@ def test_an_unchanged_label_keeps_its_origin_whatever_the_client_says():
     assert [lb.source for lb in settle_sources(stored, sent)] == [ACCEPTED_BATCH, None]
 
 
+def test_4174_a_batch_label_is_confirmed_as_it_is_and_the_confirmation_can_be_undone():
+    stored = [Label("cat", bbox=BOX, source=ACCEPTED_BATCH), Label("dog", bbox=MOVED)]
+    sent = [Label("cat", bbox=BOX, source=CONFIRMED), Label("dog", bbox=MOVED, source=ACCEPTED_BATCH)]
+    confirmed = settle_sources(stored, sent)
+    assert [lb.source for lb in confirmed] == [CONFIRMED, None]  # a person's label never becomes unchecked
+    undone = settle_sources(confirmed, [Label("cat", bbox=BOX, source=ACCEPTED_BATCH)])
+    assert undone[0].source == ACCEPTED_BATCH
+    kept = [Label("cat", bbox=BOX, source=CORRECTED)]
+    assert settle_sources(kept, [Label("cat", bbox=BOX, source=ACCEPTED_BATCH)])[0].source == CORRECTED
+
+
 def test_a_changed_batch_label_was_checked_by_someone_and_is_corrected():
     stored = [Label("cat", bbox=BOX, source=ACCEPTED_BATCH)]
     moved = settle_sources(stored, [Label("cat", bbox=MOVED, source=ACCEPTED_BATCH)])

@@ -1,5 +1,6 @@
 """Both sides changed, labels, tasks, jobs, frames, video tracks and task names against the fake CVAT."""
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -57,6 +58,24 @@ def test_conflict_both_sides_changed_the_same_image(detection: Env) -> None:
     apply(env, p2["plan_id"], default="local")
     assert shapes(env, 1)[0]["points"] == pytest.approx([100, 20, 190, 90])
     assert plan(env)["conflicts"] == []
+
+
+def test_4174_a_label_accepted_in_a_batch_comes_back_as_it_was_or_corrected_when_edited_in_cvat(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    batch = [replace(rel_box("cat", 20, 20, 80, 60), source="accepted_batch")]
+    batch.append(replace(rel_box("dog", 100, 10, 140, 40), source="accepted_batch"))
+    env = make_env(tmp_path, monkeypatch, labels={0: batch})
+    first_push(env)
+    (dog,) = [s for s in shapes(env, 0) if s["label_id"] == env.label_id("dog")]
+    env.server.edit_shape(env.tid, dog["id"], points=[104, 12, 144, 42])
+    p = plan(env)
+    assert p["pull"] == 1 and p["conflicts"] == []
+    apply(env, p["plan_id"])
+    assert [(lb.label, lb.source) for lb in local(env, 0)] == [
+        ("cat", "accepted_batch"),
+        ("dog", "corrected"),
+    ]
 
 
 def test_conflict_resolved_with_remote_overwrites_the_project(detection: Env) -> None:

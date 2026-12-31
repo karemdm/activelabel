@@ -18,7 +18,7 @@ setMessages({
   'review.done_one': '{n} reviewed', 'review.done_other': '{n} reviewed', 'review.above_one': '{n} above', 'review.above_other': '{n} above', 'review.empty': 'Nothing waits.', 'review.end_train': 'Train again', 'review.end_more': 'Pre-annotate more images', 'review.end_back': 'Back', 'review.end_annotate_one': 'Annotate the image', 'review.end_annotate_other': 'Annotate the {n} images',
   'review.only_types': 'Classification, detection, polygon and keypoints only.', 'review.only_regression': 'Review the suggested values in Images.', 'review.end': 'Nothing more to review in this queue.', 'review.accepted': 'accepted',
   'review.accept_all': 'Accept all above {score} ({n})', 'annotator.save_saved': 'Saved', 'annotator.open_images': 'Open Images', 'review.confirm_title': 'Accept?', 'review.confirm_cvat': 'Nothing is sent to CVAT.', 'review.batch_note': 'Not trained on until checked.', 'review.batch_note_teaches': 'Trained on.', 'review.confirm_text_one': '{n} at {score} in {images}', 'review.confirm_text_other': '{n} at {score} in {images}', 'review.n_images_one': '{n} image', 'review.n_images_other': '{n} images', 'review.reject_text_one': 'Remove {n} under {score} in {images}', 'review.reject_text_other': 'Remove {n} under {score} in {images}', 'review.batch_rejected_one': '{n} rejected in {images}', 'review.batch_rejected_other': '{n} rejected in {images}', 'review.batch_accepted_one': '{n} accepted in {images}', 'review.batch_accepted_other': '{n} accepted in {images}', 'review.reject_title': 'Reject?', 'review.reject_confirm': 'Reject', 'review.reject_below': 'Reject under {score} ({n})', 'review.hide_low': 'Hide', 'annotator.state_review_one': '{n} suggestion to review', 'annotator.state_review_other': '{n} suggestions to review', 'review.image_clear': 'Nothing left',
-  'picker.count': '{n} img', 'review.scope_image': 'This image:', 'review.todo_left_one': 'Images still to annotate: {n}.', 'review.todo_left_other': 'Images still to annotate: {n}.', 'review.show_todo': 'Show Not annotated', 'review.done_accepted': 'Accepted: {name}.', 'review.done_accepted_n_one': '{n} suggestion accepted.', 'review.done_accepted_n_other': '{n} suggestions accepted.', 'review.done_corrected': 'Corrected to {name}.', 'review.done_rejected_one': 'Rejected the suggestion.', 'review.done_rejected_other': 'Rejected {n} suggestions.', 'review.dont_know_keys': 'Press 1 to 9.', 'annotator.undo': 'Undo', 'review.scope_queue': 'Whole queue:', 'annotator.filter_todo': 'Not annotated', 'annotator.filter_done': 'Annotated', 'annotator.filter_empty': 'No objects', 'annotator.filter_issues': 'Problems', 'annotator.chip_review': 'Review', 'review.confirm': 'Accept', 'common.cancel': 'Cancel', 'review.end_cleared_one': '{n} back in Not annotated', 'review.end_cleared_other': '{n} back in Not annotated', 'review.loaded': 'Queue: {n} of {total} images loaded',
+  'picker.count': '{n} img', 'review.scope_image': 'This image:', 'review.todo_left_one': 'Images still to annotate: {n}.', 'review.todo_left_other': 'Images still to annotate: {n}.', 'review.show_todo': 'Show Not annotated', 'review.done_accepted': 'Accepted: {name}.', 'review.done_accepted_n_one': '{n} suggestion accepted.', 'review.done_accepted_n_other': '{n} suggestions accepted.', 'review.done_corrected': 'Corrected to {name}.', 'review.done_rejected_one': 'Rejected the suggestion.', 'review.done_rejected_other': 'Rejected {n} suggestions.', 'review.dont_know_keys': 'Press 1 to 9.', 'annotator.undo': 'Undo', 'review.filter_batch': 'Accepted in a batch', 'review.done_confirmed_one': 'Label confirmed.', 'review.done_confirmed_other': '{n} labels confirmed.', 'review.confirm_label': 'Confirm', 'review.scope_queue': 'Whole queue:', 'annotator.filter_todo': 'Not annotated', 'annotator.filter_done': 'Annotated', 'annotator.filter_empty': 'No objects', 'annotator.filter_issues': 'Problems', 'annotator.chip_review': 'Review', 'review.confirm': 'Accept', 'common.cancel': 'Cancel', 'review.end_cleared_one': '{n} back in Not annotated', 'review.end_cleared_other': '{n} back in Not annotated', 'review.loaded': 'Queue: {n} of {total} images loaded',
 }, 'en');
 const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
@@ -57,8 +57,10 @@ function serve(task = 'detection', start = null, { linked = false, teaches = fal
     } else if (url.startsWith('/api/projects/5/review')) {
       const q = new URLSearchParams(url.split('?')[1] ?? '');
       const offset = Number(q.get('offset') ?? 0);
-      const all = queue();
-      body = { items: all.slice(offset, offset + Number(q.get('limit') ?? 500)), total: all.length, offset, scores: scores(), models: ['m1'], classes: ['cat', 'dog'], task };
+      const unchecked = Object.entries(labels).filter(([, d]) => d.labels.some((l) => l.source === 'accepted_batch'))
+        .map(([id, d]) => ({ id, name: `${id}.png`, width: 40, height: 30, pending: d.labels.filter((l) => l.source === 'accepted_batch').length }));
+      const all = q.get('batch') === 'true' ? unchecked : queue();   // #4174: the queue of the labels accepted in a batch
+      body = { items: all.slice(offset, offset + Number(q.get('limit') ?? 500)), total: all.length, offset, scores: scores(), models: ['m1'], classes: ['cat', 'dog'], task, batch: unchecked.length };
     }
     else if (url.startsWith('/api/projects/5/images?') && url.includes('facets=true')) {   // the counts of the queue: images per state and per class
       calls.push(`FACETS ${url}`);
@@ -911,4 +913,47 @@ test('#4073: the toast of an answer names the class, or counts the suggestions t
   assert.equal(answerText('accept', 'dog', ['cat']), 'Corrected to dog.');
   assert.equal(answerText('reject', null, ['cat']), 'Rejected the suggestion.');
   assert.equal(answerText('reject', null, ['cat', 'dog']), 'Rejected 2 suggestions.');
+});
+
+
+test('#4174: the chip Accepted in a batch opens the labels to check; A confirms them as they are, with Undo', async () => {
+  const batch = (label, bbox = BOX) => ({ label, bbox, source: 'accepted_batch' });
+  const server = serve('detection', {
+    a: { labels: [guess('cat', 0.9)], revision: 'r0' },
+    c: { labels: [batch('dog'), batch('cat', [0.5, 0.5, 0.2, 0.2]), { label: 'cat', bbox: BOX, source: 'confirmed' }], revision: 'r0' },
+  });
+  const root = mount();
+  const screen = await initReview();
+  await settle();
+  const chip = root.querySelector('[data-chip="batch"]');
+  assert.match(chip.textContent, /Accepted in a batch/);
+  assert.equal(chip.querySelector('.annot-chip-n').textContent, '1');
+  chip.click();
+  await settle();
+  assert.ok(server.calls.some((c) => c.includes('/review?') && c.includes('batch=true')), 'the queue of the labels accepted in a batch is read');
+  assert.match(root.querySelector('.annot-meta').textContent, /c\.png/);
+  assert.deepEqual([...root.querySelectorAll('.review-decide button')].filter((b) => !b.hidden).map((b) => b.textContent), ['Confirm']);
+  press('KeyA');
+  await settle();
+  assert.deepEqual(server.labels.c.labels.map((l) => [l.label, l.source]), [['dog', 'confirmed'], ['cat', 'confirmed'], ['cat', 'confirmed']]);
+  const toast = document.querySelector('#toasts .toast-undo');
+  assert.match(toast.textContent, /^2 labels confirmed\. Undo$/);
+  toast.querySelector('button').click();
+  await settle();
+  assert.deepEqual(server.labels.c.labels.map((l) => l.source), ['accepted_batch', 'accepted_batch', 'confirmed'], 'undone');
+  screen.keys.destroy();
+});
+
+
+test('#4174: a link with filter=batch opens the review on the labels accepted in a batch', async () => {
+  const server = serve('detection', { a: { labels: [guess('cat', 0.9)], revision: 'r0' }, c: { labels: [{ label: 'dog', bbox: BOX, source: 'accepted_batch' }], revision: 'r0' } });
+  const root = mount();
+  history.replaceState(null, '', '/projects/5/annotate?mode=review&filter=batch');
+  const screen = await initReview();
+  await settle();
+  assert.ok(server.calls.some((c) => c.includes('/review?') && c.includes('batch=true')));
+  assert.match(root.querySelector('.annot-meta').textContent, /c\.png/);
+  assert.equal(root.querySelector('[data-chip="batch"]').getAttribute('aria-pressed'), 'true');
+  assert.deepEqual([...root.querySelectorAll('.review-decide button')].filter((b) => !b.hidden).map((b) => b.textContent), ['Confirm']);
+  screen.keys.destroy();
 });

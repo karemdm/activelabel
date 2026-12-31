@@ -106,12 +106,14 @@ def get_review(
     ids: str = "",
     offset: OffsetQuery = 0,
     limit: int = Query(PAGE, ge=1, le=MAX_PAGE),
+    batch: bool = False,
     state: AppState = STATE,
 ) -> dict[str, Any]:
     """One page of the active images of a scope that still have pre-annotations, and the counts of them all.
 
     The predictions of an image are read with its labels when it is shown (#1810: in a big project the
-    whole queue with every prediction was megabytes).
+    whole queue with every prediction was megabytes). With ``batch`` the queue is of the images with labels
+    accepted in a batch and not confirmed yet (#4174), and it has no models nor scores.
 
     Args:
         project_id: Id of the project.
@@ -121,6 +123,7 @@ def get_review(
         ids: Only these images (comma-separated): the images chosen in the gallery.
         offset: The images of the queue to skip.
         limit: The most images returned.
+        batch: The queue of the labels accepted in a batch instead of the one of the pre-annotations.
         state: The shared state of the application.
 
     Returns:
@@ -132,7 +135,8 @@ def get_review(
         screen starts for each of those models: the confidence of its newest pre-annotation, else the
         one its validation suggested (:func:`_suggested`; a model with neither is left out),
         ``origins`` the network and dataset version of each of those models (:func:`_origins`),
-        ``classes`` those of the project, ``task`` the project type.
+        ``classes`` those of the project, ``task`` the project type, ``batch`` the images of the scope with
+        labels accepted in a batch (with the first page, else 0).
     """
     project = state.project(project_id)
     scoped = filtered_ids(state, project_id, _scope(task, job, round, ids))
@@ -140,11 +144,17 @@ def get_review(
     images = found.images if found else {}
     records = {r.id: r for r in state.manifest(project_id).all_readonly()}
     queue = []
+    unchecked = 0
+    item_of = review.batch_item if batch else review.queue_item
     for image_id in scoped:
-        item = review.queue_item(image_id, images.get(image_id, []))
-        if item and image_id in records:
+        if image_id not in records:
+            continue
+        item = item_of(image_id, images.get(image_id, []))
+        if item:
             queue.append(item)
-    waiting = [item["id"] for item in queue] if offset == 0 else []  # the counts come with the first page
+        if offset == 0 and review.batch_item(image_id, images.get(image_id, [])):
+            unchecked += 1
+    waiting = [item["id"] for item in queue] if offset == 0 and not batch else []  # with the first page
     scores = review.score_summary(images, waiting)
     models = sorted({lb.model for i in waiting for lb in images[i] if is_preannotation(lb) and lb.model})
     page = []
@@ -161,4 +171,5 @@ def get_review(
         "scores": scores,
         "classes": list(project.classes),
         "task": project.task.value,
+        "batch": unchecked,
     }
