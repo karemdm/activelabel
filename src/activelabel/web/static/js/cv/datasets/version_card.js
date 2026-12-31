@@ -8,6 +8,7 @@ import { inheritBadge, inheritText } from './inherit_ui.js';
 import { checkedText, leakPanel } from './leaks.js';
 import { FOLD_COLOURS, partName } from '../common/names.js';
 import { pixelPanel, shareText } from './pixel_stats.js';
+import { openStaleImages } from './stale_images.js';
 import { driftReason, staleCount, sharesOf } from './split_math.js';
 import { targetPanel } from './target_stats.js';
 import { once } from '../../shell/dialogs.js';
@@ -582,7 +583,9 @@ export function versionDetail(step, v) {
         noTrain ? el('p', { class: 'ds-block', id: `${id}-block` }, icon('warning', 14), noTrain) : null,
         stale ? el('div', { class: 'ds-stale', role: 'status' },
           el('p', null, icon('warning', 14), el('strong', null, tn('ds.stale', stale, { n: num(stale) }))),
-          el('button', { type: 'button', class: 'btn small ds-new-from', onclick: once(() => step.openNew(null, v)) }, icon('plus', 14), t('ds.new_updated'))) : null,
+          el('div', { class: 'ds-stale-actions' },
+            el('button', { type: 'button', class: 'btn small ds-stale-see', onclick: once(() => openStaleImages(step, v.version)) }, icon('images', 14), tn('ds.changes_see', stale, { n: num(stale) })),
+            el('button', { type: 'button', class: 'btn small ds-new-from', onclick: once(() => step.openNew(null, v)) }, icon('plus', 14), t('ds.new_updated')))) : null,
         el('div', { class: 'ds-view' },
           el('span', { class: 'muted' }, t('ds.see_images')),
           ...items.filter((x) => x.n > 0).map((x) => el('button', { type: 'button', class: 'btn small', 'aria-label': t('ds.see_part', { n: v.version, part: x.label }),

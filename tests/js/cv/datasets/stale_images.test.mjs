@@ -1,0 +1,94 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
+for (const [name, value] of Object.entries({
+  window, document: window.document, Node: window.Node, localStorage: window.localStorage,
+})) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const proto = window.HTMLDialogElement.prototype;
+if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
+if (!proto.close) proto.close = function close() { this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
+
+const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
+const { KINDS, MAX_ROWS, kindText, kindsLine, shownIds, changeRow, staleDialog, openStaleImages } = await import('../../../../src/activelabel/web/static/js/cv/datasets/stale_images.js');
+
+const en = JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
+const pt = JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/pt.json', import.meta.url), 'utf8'));
+setMessages(en, 'en');
+
+const IMAGES = [
+  { id: 'a1', name: 'cars/a_1.jpg', kind: 'changed_images', revision: 'r1' },
+  { id: 'b2', name: 'b.jpg', kind: 'excluded', revision: 'r2' },
+  { id: 'c3', name: 'c.jpg', kind: 'outside', revision: 'r3' },
+];
+const FOUND = { count: 3, kinds: { changed_images: 1, added: 0, removed: 0, excluded: 1, restored: 0, outside: 1 }, images: IMAGES };
+
+function stepOf() {
+  const calls = [];
+  return {
+    calls, projectId: 7,
+    ctx: { panels: { images: { showIds: (...a) => calls.push(['ids', ...a]) } } },
+    showTab: (...a) => calls.push(['tab', ...a]),
+  };
+}
+
+test('every kind of change has a text in both languages', () => {
+  for (const kind of KINDS) {
+    assert.ok(en[`ds.changes_kind_${kind}`] && pt[`ds.changes_kind_${kind}`], kind);
+  }
+  assert.equal(kindText('excluded'), 'Excluded');
+});
+
+test('kindsLine counts each kind that has images, in the order of the list', () => {
+  assert.equal(kindsLine(FOUND.kinds), 'Annotation edited: 1 · Excluded: 1 · New: 1');
+  assert.equal(kindsLine({}), '');
+});
+
+test('shownIds leaves out the excluded images, which the gallery does not show', () => {
+  assert.deepEqual(shownIds(IMAGES), ['a1', 'c3']);
+});
+
+test('a row has the thumbnail, the name and what changed', () => {
+  const row = changeRow(7, IMAGES[0]);
+  assert.equal(row.dataset.kind, 'changed_images');
+  assert.equal(row.querySelector('img').getAttribute('src'), '/api/projects/7/images/a1/thumb');
+  assert.equal(row.querySelector('.stale-image-name').textContent, 'cars/a_1.jpg');
+  assert.equal(row.querySelector('.stale-kind').textContent, 'Annotation edited');
+});
+
+test('the dialog lists the images and sends the ones the gallery shows to Images', () => {
+  const step = stepOf();
+  const dlg = staleDialog(step, 4, FOUND);
+  assert.ok(dlg.open);
+  assert.equal(dlg.querySelector('h2').textContent, 'Images that changed after version 4');
+  assert.equal(dlg.querySelectorAll('.stale-image').length, 3);
+  assert.equal(document.activeElement, dlg.querySelector('.stale-in-images'));
+  assert.equal(dlg.querySelector('.stale-hidden').textContent, en['ds.changes_not_in_gallery'], 'the excluded image is not in the gallery');
+  dlg.querySelector('.stale-in-images').click();
+  assert.equal(dlg.isConnected, false, 'the dialog closes');
+  assert.deepEqual(step.calls, [['ids', ['a1', 'c3'], null, '2 images changed after version 4'], ['tab', 'images', true]]);
+});
+
+test('a long list draws the first rows and says how many there are', () => {
+  const many = Array.from({ length: MAX_ROWS + 5 }, (_, k) => ({ id: `i${k}`, name: `${k}.png`, kind: 'excluded', revision: '' }));
+  const dlg = staleDialog(stepOf(), 2, { count: many.length, kinds: { excluded: many.length }, images: many });
+  assert.equal(dlg.querySelectorAll('.stale-image').length, MAX_ROWS);
+  assert.match(dlg.textContent, /Showing the first 200 of 205/);
+  assert.equal(dlg.querySelector('.stale-in-images'), null, 'nothing the gallery can show');
+  dlg.close();
+});
+
+test('openStaleImages reads the list of the version, or says what failed', async () => {
+  const asked = [];
+  globalThis.fetch = async (url) => { asked.push(String(url)); return new Response(JSON.stringify(FOUND), { status: 200, headers: { 'Content-Type': 'application/json' } }); };
+  const dlg = await openStaleImages(stepOf(), 4);
+  assert.deepEqual(asked, ['/api/projects/7/datasets/4/changes']);
+  assert.equal(dlg.querySelectorAll('.stale-image').length, 3);
+  dlg.close();
+  globalThis.fetch = async () => new Response(JSON.stringify({ detail: 'gone' }), { status: 404, headers: { 'Content-Type': 'application/json' } });
+  assert.equal(await openStaleImages(stepOf(), 9), null);
+});

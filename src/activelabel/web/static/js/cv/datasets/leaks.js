@@ -57,7 +57,7 @@ export function groupLeakLine(report) {
  * @param {any} id The image.
  * @returns {HTMLElement} The picture.
  */
-const thumb = (projectId, id) => el('img', { src: `/api/projects/${projectId}/images/${id}/thumb`, alt: '', loading: 'lazy', width: '160', height: '160' });
+export const thumb = (projectId, id) => el('img', { src: `/api/projects/${projectId}/images/${id}/thumb`, alt: '', loading: 'lazy', width: '160', height: '160' });
 
 /** The dialog with the pairs of the report: each pair side by side, with its parts and how it was found.
  *  @param {{examples?: object[], pairs: number, images: number}} report The leak report.
