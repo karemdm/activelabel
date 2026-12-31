@@ -246,3 +246,31 @@ def test_the_suggestions_become_pre_annotations_of_the_unlabelled_images_only(cl
     pre = test_client.get(f"/api/projects/1/images/{ids[5]}/labels").json()["labels"]
     assert [lb["label"] for lb in pre] == ["c1"] and pre[0]["score"] > 0.99
     assert test_client.get(URL).json()["zero_shot"]["unlabeled"] == 0
+
+
+def test_the_models_of_a_search_start_with_the_one_that_read_the_most_images(client):
+    """#3984: the select before the box lists the image-text models; the map's read every image."""
+    test_client, state = client
+    assert test_client.get(URL).json()["available"]["search_ready"] is True
+    save_map(state)
+    shown = test_client.get(f"{URL}/backbones").json()
+    assert shown["default"] == "clip_vit_b32" and shown["map"] == "clip_vit_b32"
+    by_model = {o["model"]: o for o in shown["options"]}
+    assert set(by_model) == {"clip_vit_b32", "siglip_base"}
+    assert by_model["clip_vit_b32"]["embedded"] == 6 and by_model["siglip_base"]["embedded"] == 0
+    assert by_model["siglip_base"]["download_mb"] > 0 and by_model["siglip_base"]["licence"] == "Apache-2.0"
+    assert test_client.get("/api/projects/9/curation/text-search/backbones").status_code == 404
+
+
+def test_a_search_with_another_model_starts_while_the_map_is_computed(client):
+    """#3984: it makes its own embeddings, so the map being computed does not hold it; the choice is kept."""
+    test_client, state = client
+    save_map(state, backbone="mobilenet_v3_small")
+    similarity.SimilarityStore(state.store.dir(1)).update(status="queued", job="j")
+    state.runner.tool_job = lambda job_id: object()
+    response = test_client.post(URL, json={"query": "a dog", "backbone": "mobilenet_v3_small"})
+    assert response.status_code == 409 and response.json()["code"] == "text_model_needed"
+    state.runner.enqueue_tool = lambda *args, **kwargs: {"id": "queued-search"}
+    response = test_client.post(URL, json={"query": "a dog", "backbone": "siglip_base"})
+    assert response.status_code == 200 and response.json()["asked_backbone"] == "siglip_base"
+    assert test_client.get(f"{URL}/backbones").json()["default"] == "siglip_base"

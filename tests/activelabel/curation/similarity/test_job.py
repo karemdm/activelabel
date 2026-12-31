@@ -476,7 +476,7 @@ def test_the_weights_are_kept_as_cached_once_the_first_image_is_read_even_if_the
     (cache / "t").mkdir(parents=True)
     (cache / "t" / "net.pth").write_bytes(b"w")
     store = similarity.SimilarityStore(tmp_path)
-    events = similarity_job._Events(store, SimpleNamespace(update=lambda **kw: None))
+    events = similarity_job.EmbedEvents(store, SimpleNamespace(update=lambda **kw: None))
     events.on_first_progress = partial(weights_cache.remember_model, workspace, embedding_models.DEFAULT)
     assert not weights_cache.has_model(workspace, embedding_models.DEFAULT)
     events({"event": "progress", "step": 1, "steps": 9})
@@ -487,7 +487,7 @@ def test_the_weights_are_kept_as_cached_once_the_first_image_is_read_even_if_the
 def test_the_state_says_when_the_images_began_to_be_read(tmp_path):
     """The estimate counted the environment and the download as reading time (#3698)."""
     store = similarity.SimilarityStore(tmp_path)
-    events = similarity_job._Events(store, SimpleNamespace(update=lambda **kw: None))
+    events = similarity_job.EmbedEvents(store, SimpleNamespace(update=lambda **kw: None))
     events.on_first_progress = lambda: None
     events({"event": "progress", "step": 1, "steps": 9})
     first = store.read()["read_started"]
