@@ -217,11 +217,13 @@ def state(
     Returns:
         The saved state (``{}`` without a map) with ``outdated`` (the images or the network changed since the
         map was made) and ``left``: the active images a stopped computation has still to embed when it goes
-        on (:func:`left`).
+        on (:func:`left`); a queued one also has ``queue_position`` (1 for the next job of its lane, #3990).
     """
     data = lifecycle(project_dir).state(runner)
     if not data:
         return {}
+    if data.get("status") == QUEUED and data.get("job"):
+        data = {**data, "queue_position": runner.scheduler.position(str(data["job"]))}
     outdated = similarity.is_outdated(data, active_ids, model)
     return {**data, "outdated": outdated, "left": left(project_dir, data, active_ids)}
 

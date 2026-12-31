@@ -19,7 +19,7 @@ import { readParts, scopeLabel, selectSuggested, selectionLine } from '../explor
 import { selectToggle } from '../../shell/select_toggle.js';
 import { labelCheckBlock } from './label_check.js';
 import { GROUPS_PAGE, drawGroups } from './curation_groups.js';
-import { analyzed, excludedCount, flaggedCount } from './curation_summary.js';
+import { analysisJob, analysisProgress, analyzed, excludedCount, flaggedCount } from './curation_summary.js';
 import { ANY, curationFromSearch, curationToUrl } from './curation_address.js';
 import { scopeBar, withTask } from './curation_scope.js';
 import { tagFilter } from './curation_tag.js';
@@ -104,7 +104,7 @@ const SETTLE_MS = 600;
  *   holds is read for the line once per selection (#3977).
  * @property {ReturnType<typeof labelCheckBlock>} labelCheck The label check block.
  * @property {ReturnType<typeof imageGrid>} grid The grid of images.
- * @property {boolean} analyzing Whether an analysis is running.
+ * @property {string} analyzing Where the analysis going on is (status and counts), empty without one: the notice is drawn again when it changes.
  */
 
 /**
@@ -215,9 +215,11 @@ function buildPanel(state) {
   state.tagFilter = tagFilter({ projectId: state.projectId, task: () => state.task, onChange: (tag) => { state.tag = tag; drawToolbar(state); syncAddress(state); state.grid.reload(); } });
   state.ctx.curationSelected = () => [...state.grid.selected];
   clearOnEscape({ node: state.node, grid: state.grid, map: state.explore.escapeMap });   // Esc: the drawing first, then the picks on the map, then the selection (#1334)
-  state.analyzing = false;
-  state.ctx.watchers.push(() => {
-    if (state.panel.mounted && state.analyzing !== state.kindActive('analyze')) { state.analyzing = !state.analyzing; drawNotice(state); }
+  state.analyzing = '';
+  state.ctx.watchers.push(() => {   // the notice follows the analysis: queued, its count of images, then the result (#3990)
+    const job = analysisJob(state.ctx.jobs);
+    const now = job ? `${job.status}:${job.done || 0}:${job.total || 0}:${job.position || ''}` : '';
+    if (state.panel.mounted && state.analyzing !== now) { state.analyzing = now; drawNotice(state); }
   });
   state.chipsBox.addEventListener('keydown', (e) => chipKey(state, e));
   layout(state);
@@ -582,7 +584,8 @@ function drawNotice(state) {
   } else {
     /* one line, only in the Problems tab (#1399) */
     /* FiftyOne opens after the analysis (#3319): before it there is nothing of the curation to look at there */
-    fill(state.noticeBox, el('div', { class: 'callout cur-callout-line' }, icon('info'), el('strong', null, t('cur.not_analyzed')),
+    const job = analysisJob(state.ctx.jobs);   // while it runs the notice says where it is, not "not analyzed yet" (#3990)
+    fill(state.noticeBox, el('div', { class: 'callout cur-callout-line' }, icon('info'), job ? analysisProgress(job) : el('strong', null, t('cur.not_analyzed')),
       el('span', { class: 'cur-callout-actions' }, analyzeBtn(state))));
   }
 }

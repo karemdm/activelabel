@@ -10,7 +10,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 setMessages(JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8')), 'en');
 
-const { analyzed, excludedCount, flaggedCount } = await import('../../../../src/activelabel/web/static/js/cv/curation/curation_summary.js');
+const { analysisJob, analysisProgress, analysisText, analyzed, excludedCount, flaggedCount } = await import('../../../../src/activelabel/web/static/js/cv/curation/curation_summary.js');
 
 test('analyzed is true only when images were measured', () => {
   assert.equal(analyzed({ summary: null }), false);
@@ -31,4 +31,17 @@ test('the Excluded tab counts the images of the task chosen, the project\'s othe
   assert.equal(excludedCount({ ctx, task: 2, summary }), 0, 'a task: what its summary says, not 3 above an empty grid');
   assert.equal(excludedCount({ ctx, task: 2, summary: null }), 3, 'no summary yet: the project\'s');
   assert.equal(excludedCount({ ctx: {}, task: null, summary: null }), 0);
+});
+
+test('#3990: the notice says where the analysis is, from its job', () => {
+  assert.equal(analysisJob([{ kind: 'similarity', status: 'running' }, { kind: 'analyze', status: 'done' }]), null);
+  const job = { kind: 'analyze', status: 'running', done: 12, total: 40 };
+  assert.equal(analysisJob([{ kind: 'analyze', status: 'done' }, job]), job);
+  assert.equal(analysisText(job), 'Analyzing: 12 of 40');
+  assert.equal(analysisText({ status: 'running' }), 'The analysis is running.');
+  assert.match(analysisText({ status: 'queued', position: 2 }), /2/);
+  const line = analysisProgress(job);
+  assert.equal(line.querySelector('[role=progressbar]').getAttribute('aria-valuenow'), '30');
+  assert.ok(analysisProgress({ status: 'running' }).querySelector('.indeterminate'), 'no count yet: the bar moves');
+  assert.equal(analysisProgress({ status: 'queued' }).querySelector('[role=progressbar]'), null, 'no bar in the queue');
 });
