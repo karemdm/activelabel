@@ -130,11 +130,8 @@ code { font-family: var(--font-sans); font-size: 0.9em; word-break: break-all; }
 }
 .side-tip { position: fixed; z-index: var(--z-toast); transform: translateY(-50%); padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); border: 1px solid var(--shell-border); background: var(--gray-900); color: var(--gray-0); font-size: var(--text-xs); white-space: nowrap; box-shadow: var(--shadow-lg); pointer-events: none; }
 .side-tip[hidden] { display: none; }
-/* the search of the top bar (#860): a field-like button with its shortcut, and a window of results */
-.search-btn { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--control-h); padding: 0 var(--space-2) 0 var(--space-3); border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text-secondary); font: inherit; font-size: var(--text-sm); cursor: pointer; }
-.search-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
-.search-btn-label { min-width: 6rem; text-align: left; }
-.search-kbd, .search-esc { padding: 1px var(--space-1); border: 1px solid var(--border-default); border-radius: var(--radius-sm); font: var(--text-2xs)/1.4 var(--font-mono); color: var(--text-secondary); }
+/* the search of the top bar (#860): an icon button of the bar (#4053), and a window of results */
+kbd.search-esc { padding: 1px var(--space-1); border: 1px solid var(--border-default); border-radius: var(--radius-sm); font: var(--text-2xs)/1.4 var(--font-mono); color: var(--text-secondary); }
 dialog.search-dialog { align-self: start; margin-top: 12vh; max-width: min(560px, calc(100vw - 2rem)); }
 .search-field { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border-default); color: var(--text-secondary); }
 .search-input { flex: 1; min-width: 0; min-height: var(--control-h); border: 0; background: none; color: var(--text-primary); font: inherit; font-size: var(--text-md); outline: none; }
@@ -153,13 +150,8 @@ kbd.search-opt-keys { flex: none; padding: 1px var(--space-1); border: 1px solid
 .search-count { margin: 0; padding: var(--space-2) var(--space-3); border-top: 1px solid var(--border-default); color: var(--text-secondary); font-size: var(--text-xs); }
 .search-count:empty { display: none; }
 .search-empty { margin: 0; padding: var(--space-4); }
-@media (max-width: 1279px) {   /* a laptop window: the search is a button with the icon, so the breadcrumb of a project with a long name keeps room */
-  .search-btn { width: var(--control-h); justify-content: center; padding: 0; }
-  .search-btn-label, .search-kbd { display: none; }
-}
 @media (max-width: 767px) {
-  .search-btn { width: 44px; min-height: 44px; justify-content: center; padding: 0; }
-  .search-btn-label, .search-kbd { display: none; }
+  .search-btn { width: 44px; min-height: 44px; }
   .search-opt-keys, .search-close .search-esc { display: none; }   /* no keyboard on a phone */
 }
 /* on a phone the breadcrumb names only the page itself, with the room of the logo (the drawer has it) */
@@ -168,7 +160,11 @@ kbd.search-opt-keys { flex: none; padding: 1px var(--space-1); border: 1px solid
   .crumbs ol > li:not(:last-child) { display: none; }
   .crumbs ol > li + li::before { content: none; }
 }
-.topbar-tools { display: flex; align-items: center; gap: var(--space-2); }
+.topbar-tools { display: flex; align-items: center; gap: var(--space-1); }
+/* the buttons of the top bar are ghost buttons with 16 px icons, as in Continuous Learning (#4053): no frame, a
+   background only under the pointer; the language keeps the frame of its two segments */
+.topbar-tools .topbar-btn { border-color: transparent; background: transparent; color: var(--text-secondary); }
+.topbar-tools .topbar-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
 /* the installed parts (#658): two cards side by side, a command in a box with Copy */
 /* a card is as tall as its content: no empty stretch under the shorter one (#2317) */
 .feature-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: start; gap: var(--space-4); margin-top: var(--space-3); }
@@ -283,7 +279,7 @@ a.act-menu-title:hover, a.act-menu-title:focus-visible { text-decoration: underl
 .act-menu-note { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-3) 0 var(--space-1); font-size: var(--text-sm); }
 .act-menu-foot { display: block; margin-top: var(--space-2); padding-top: var(--space-2); border-top: 1px solid var(--border-subtle); font-size: var(--text-sm); }
 .lang-switch { display: inline-flex; border: 1px solid var(--border-control); border-radius: var(--radius-sm); overflow: hidden; }
-.lang-switch a { display: inline-flex; align-items: center; min-height: calc(var(--control-h) - 2px); padding: 0 0.65rem; text-decoration: none; color: var(--text-secondary); font-weight: var(--weight-medium); font-size: var(--text-sm); }
+.lang-switch a { display: inline-flex; align-items: center; min-height: calc(var(--control-h-sm) - 2px); padding: 0 0.65rem; text-decoration: none; color: var(--text-secondary); font-weight: var(--weight-medium); font-size: var(--text-sm); }
 .lang-switch a + a { border-left: 1px solid var(--border-strong); }
 .lang-switch a:hover { background: var(--bg-hover); color: var(--text-primary); }
 

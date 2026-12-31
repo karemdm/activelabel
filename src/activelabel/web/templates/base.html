@@ -74,13 +74,8 @@
       </a>
       <nav class="crumbs" id="crumbs" aria-label="{{ t('nav.breadcrumb') }}"></nav>
       <div class="topbar-tools">
-        <button type="button" class="search-btn" id="search-toggle" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K" aria-label="{{ t('search.open') }}" title="{{ t('search.open') }}">
-          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></g></svg>
-          <span class="search-btn-label" aria-hidden="true">{{ t('search.button') }}</span>
-          <kbd class="search-kbd" aria-hidden="true">Ctrl K</kbd>
-        </button>
-        <button type="button" class="icon-btn queue-btn" id="queue-toggle" aria-haspopup="dialog" aria-controls="queue-panel" aria-expanded="false" aria-keyshortcuts="Alt+Q" aria-label="{{ t('queue.title') }}" title="{{ t('queue.shortcut') }}">
-          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M3 12h4l3-8 4 16 3-8h4"/></svg>
+        <button type="button" class="icon-btn topbar-btn queue-btn" id="queue-toggle" aria-haspopup="dialog" aria-controls="queue-panel" aria-expanded="false" aria-keyshortcuts="Alt+Q" aria-label="{{ t('queue.title') }}" title="{{ t('queue.shortcut') }}">
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M3 12h4l3-8 4 16 3-8h4"/></svg>
         </button>
         <div class="lang-switch" role="group" aria-label="{{ t('nav.language') }}">
           {% for code in languages %}
@@ -88,8 +83,10 @@
              {% if code == lang %}aria-current="true"{% endif %}>{{ code|upper }}</a>
           {% endfor %}
         </div>
-        <button type="button" class="icon-btn" id="theme-toggle" aria-label="{{ t('nav.theme') }}" title="{{ t('nav.theme') }}">
-          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 3a9 9 0 1 0 9 9c0-.5 0-1-.1-1.4A5.5 5.5 0 0 1 13.4 3.1C13 3 12.5 3 12 3z"/></svg>
+        {#- cycles System, Light and Dark; shell/theme.js draws the icon of the theme in use and the tooltip -#}
+        <button type="button" class="icon-btn topbar-btn" id="theme-toggle" aria-label="{{ t('nav.theme') }}" title="{{ t('nav.theme') }}"></button>
+        <button type="button" class="icon-btn topbar-btn search-btn" id="search-toggle" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K" aria-label="{{ t('search.open') }}" title="{{ t('search.open') }}">
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></g></svg>
         </button>
       </div>
     </div>

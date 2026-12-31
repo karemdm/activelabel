@@ -250,6 +250,8 @@ def test_language_cookie_and_default(client):
 def test_language_switch_links(client):
     html = client.get("/").text
     assert 'href="?lang=en"' in html and 'href="?lang=pt"' in html
+    # PT before EN, as in Settings (#4053)
+    assert html.index('href="?lang=pt"') < html.index('href="?lang=en"')
     assert 'id="theme-toggle"' in html
 
 

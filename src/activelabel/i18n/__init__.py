@@ -12,7 +12,7 @@ import threading
 from pathlib import Path
 from typing import Any
 
-SUPPORTED = ("en", "pt")
+SUPPORTED = ("pt", "en")  # in this order in the top bar and in Settings, as in Continuous Learning (#4053)
 #: The troubleshooting guide: the ``{help}`` of the error texts that end with "Help: {help}" (an address,
 #: because the wheel of a release has no ``docs`` folder). The interface script has the same address.
 HELP_URL = "https://github.com/karemdm/activelabel/blob/main/docs/TROUBLESHOOTING.md"

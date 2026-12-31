@@ -25,9 +25,6 @@ import { weightsCacheCard } from './weights_cache.js';
 /** The languages of the interface, each named in itself. */
 const LANGUAGES = [['pt', 'Português'], ['en', 'English']];
 
-/** The themes in the order Continuous Learning shows them: the system first. */
-const THEMES_SHOWN = ['system', ...THEMES.filter((th) => th !== 'system')];
-
 /**
  * A row of choices as buttons, the chosen one pressed with a check, as in Continuous Learning (#4056).
  * @param {string} labelId The id of the element that names the group.
@@ -66,7 +63,7 @@ function generalSection() {
   const card = el('section', { class: 'card feature-card', 'aria-labelledby': 'set-appearance' },
     el('div', { class: 'feature-head' }, el('h2', { id: 'set-appearance' }, t('settings.appearance'))),
     el('p', { class: 'settings-label', id: 'set-theme-label' }, t('settings.theme')),
-    choiceButtons('set-theme-label', 'theme', THEMES_SHOWN.map((th) => [th, t(`settings.theme_${th}`)]), themeChoice(), (v) => { setTheme(v); pressChoice(card, 'theme', v); }),
+    choiceButtons('set-theme-label', 'theme', THEMES.map((th) => [th, t(`settings.theme_${th}`)]), themeChoice(), (v) => { setTheme(v); pressChoice(card, 'theme', v); }),
     el('p', { class: 'settings-label', id: 'set-lang-label' }, t('settings.language')),
     choiceButtons('set-lang-label', 'lang', LANGUAGES.map(([code, name]) => [code, name, { lang: code }]), lang, (code) => { switchLanguage(code); }));
   const section = el('section', { class: 'settings-section', id: 'general', 'aria-label': t('settings.nav_general') },
