@@ -1,34 +1,36 @@
 // @ts-check
 /* The Training step, the new-run dialog: the family, kind, model, way to start and mode of the form, and the values of a repeated run. */
 import { openLicence } from './licence.js';
-import { defaultModel, largeForCpu, modelName } from '../models/model_picker.js';
+import { archsOf, defaultModel, largeForCpu, modelName } from '../models/model_picker.js';
 import { metricName, startName } from '../common/names.js';
 import { foldCount } from './run_format.js';
 import { el, fill, icon } from '../../shell/dom.js';
-import { listSeparator, nf1, parseNumber, splitNumbers, t, tr } from '../../shell/i18n.js';
+import { listSeparator, nf1, num, parseNumber, splitNumbers, t, tr } from '../../shell/i18n.js';
 import { startHelpText } from './new_run_rules.js';
 import { carryValues, drawParams, fieldText } from './new_run_params.js';
 
 /** @typedef {import('./new_run_state.js').NewRunState} NewRunState */
 
 /**
- * Lists the families and draws their hint. A family that waits for its license stays in the list, with the reason, and
- * can be chosen to read and accept the license; Start stays off until it is accepted.
+ * Lists the families as one choice each, with how many architectures they have, and draws their hint. A family that
+ * waits for its license stays in the list and can be chosen to read and accept the license: its cards stay off, and
+ * so does Start, until it is accepted. One family alone is not offered as a choice: the summary names it.
  *
  * @param {NewRunState} state The dialog's state.
  */
 export function drawFamilies(state) {
-  fill(state.familySel, ...state.FAMILIES.map((f) => {
-    const reason = state.familyReason(f);
-    return el('option', { value: f }, reason ? `${tr(`tr.family.${f}`, f)} (${reason})` : tr(`tr.family.${f}`, f));
+  fill(state.familyBox, ...state.FAMILIES.map((f) => {
+    const input = el('input', { type: 'radio', name: 'tr-family', id: `tr-family-${f}`, value: f, class: 'sr-only', onchange: () => { state.touched = true; chooseFamily(state, f); } });
+    input.checked = f === state.st.family;
+    return el('label', { for: input.id, class: 'seg-opt' }, input, `${tr(`tr.family.${f}`, f)} (${num(archsOf(state.models, f).length)})`);
   }));
-  state.familySel.value = state.st.family;
+  state.familyBox.hidden = state.FAMILIES.length < 2;
   drawFamilyNote(state);
 }
 
 /**
- * Draws the hint under the family list: with a family that waits for its license chosen, the button that reads and
- * accepts it. With any other family the license is not mentioned.
+ * Draws the hint under the families: with a family that waits for its license chosen, the button that reads and
+ * accepts it (its cards are off until then).
  *
  * @param {NewRunState} state The dialog's state.
  */
@@ -40,7 +42,7 @@ function drawFamilyNote(state) {
       Object.assign(state.licenceOf(f), accepted);
       drawFamilies(state);
       chooseFamily(state, f);
-      state.familySel.focus();
+      /** @type {HTMLElement|null} */ (state.picker.archField.querySelector('input:checked'))?.focus();
     }) }, t('tr.licence_open', { family: tr(`tr.family.${f}`, f), name: state.licenceOf(f).name })) : null);
 }
 

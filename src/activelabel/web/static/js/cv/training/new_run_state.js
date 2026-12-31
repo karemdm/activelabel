@@ -110,15 +110,15 @@ import { toast, toastError } from '../../shell/toast.js';
  * @property {HTMLSelectElement} [foldSel] The fold.
  * @property {HTMLElement} [foldField] The field of the fold.
  * @property {HTMLElement} [staleNote] The note of a version whose labels changed afterwards.
- * @property {HTMLSelectElement} [familySel] The family.
- * @property {HTMLElement} [familyNote] The hint and the license buttons of the families.
+ * @property {HTMLElement} [familyBox] The families, one choice each (#4098).
+ * @property {HTMLElement} [familyNote] The hint of the families, and why the one chosen is off with the button of its license.
  * @property {HTMLElement} [modelNote] The packages the model needs.
  * @property {HTMLElement} [modelChanges] What a change of model did to the settings.
  * @property {HTMLElement} [lrNote] The warning of an optimizer and learning rate that tend to predict one class.
  * @property {HTMLElement} [sizeNote] The size suggestions.
  * @property {HTMLElement} [cpuWarning] The warning of a very large network on the CPU.
  * @property {{archField: HTMLElement, variantField: HTMLElement, summary: HTMLElement, setFamily: (f: string, m: object) => void, setSuggested: (size: number, apply: boolean) => void}} [picker]
- *   The picker of the architecture and the size.
+ *   The cards of the architecture (step 1) and of the size (step 2), and the summary of the choice (#4098).
  * @property {{node: HTMLElement, ids: () => string[], select: (ids: string[]) => void, setPrimary: (m: object) => void}} [compare]
  *   The other models to train in a grid.
  * @property {HTMLElement} [compareBox] Holds the comparison of models.

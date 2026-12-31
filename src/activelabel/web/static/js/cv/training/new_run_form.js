@@ -3,7 +3,6 @@
  * notes that say what changed since a repeated run. */
 import { realSplitText, staleCount } from '../datasets/split_math.js';
 import { modelCompare } from '../models/model_compare.js';
-import { modelPicker } from '../models/model_picker.js';
 import { deviceName, startName } from '../common/names.js';
 import { changedPackages, foldCount } from './run_format.js';
 import { api } from '../../shell/api.js';
@@ -14,8 +13,9 @@ import { drawPreview } from './new_run_aug_preview.js';
 import { augEntries, drawParams } from './new_run_params.js';
 import { searchFields } from './new_run_search.js';
 import { replicaFields } from './new_run_replicas.js';
-import { chooseFamily, chooseKind, drawCpuWarning, drawFamilies, drawModel, drawModelNote, drawStart, setMode } from './new_run_model.js';
+import { chooseKind, drawCpuWarning, drawFamilies, drawModel, drawModelNote, drawStart, setMode } from './new_run_model.js';
 import { leaveReview, loadSizes } from './new_run_plan.js';
+import { modelPicker } from './new_run_picker.js';
 
 /** @typedef {import('./new_run_state.js').NewRunState} NewRunState */
 
@@ -44,11 +44,9 @@ function buildDataFields(state) {
   state.datasetSel.addEventListener('change', () => { state.st.dataset = Number(state.datasetSel.value); drawFolds(state); drawStale(state); loadSizes(state); state.onChange(); });
   state.foldSel.addEventListener('change', () => { state.st.fold = state.foldSel.value; state.onChange(); });
   // family, then model (#537): only the families with a model for this project type are listed (#601); one whose
-  // license waits to be accepted (Ultralytics, AGPL-3.0) stays in the list, disabled, with the reason
-  state.familySel = state.sel('tr-family');
+  // license waits to be accepted (Ultralytics, AGPL-3.0) stays in the list, its cards off, with the reason
+  state.familyBox = el('div', { class: 'seg tr-seg tr-families', role: 'radiogroup', 'aria-label': t('tr.family'), 'aria-describedby': 'tr-family-note' });
   state.familyNote = el('div', { class: 'hint tr-family-note', id: 'tr-family-note' });
-  drawFamilies(state);
-  state.familySel.setAttribute('aria-describedby', 'tr-family-note');
   state.modelNote = el('p', { class: 'hint', id: 'tr-model-note' });
   /* what a change of model did to the hyperparameters, in one line; read out by screen readers */
   state.modelChanges = el('p', { class: 'hint tr-model-changes', id: 'tr-model-changes', role: 'status' });
@@ -65,8 +63,10 @@ function buildDataFields(state) {
 function buildModelFields(state) {
   /* a very large network on a computer that trains on the CPU (#668): said before it is started */
   state.cpuWarning = el('p', { class: 'report-line warn tr-cpu-warning', id: 'tr-cpu-warning', role: 'status', hidden: true });
-  /* architecture (or generation) and size (or variant) of the family (#632); the task is the project's */
-  state.picker = modelPicker({ models: state.models, family: state.st.family, model: state.st.model, recommended: state.recommended?.id ?? null, onChange: (m, sizeOnly) => { state.st.model = m.id; drawModel(state, sizeOnly); } });
+  /* architecture (or generation) and size (or variant) of the family as cards (#632, #4098); the task is the project's */
+  state.picker = modelPicker({ models: state.models, family: state.st.family, model: state.st.model, recommended: state.recommended?.id ?? null, locked: (f) => state.blocked(f),
+    onChange: (m, sizeOnly) => { state.st.model = m.id; drawModel(state, sizeOnly); } });
+  drawFamilies(state);
   /* other versions and sizes of the family to train and compare in a grid (#730): one more dimension of it */
   state.compare = modelCompare({ models: state.models, onChange: () => state.onChange() });
   state.compareBox = el('div', { class: 'tr-cmp-wrap', hidden: true }, state.compare.node);
@@ -146,7 +146,6 @@ function buildSettingsFields(state) {
   state.augLevels = () => state.st.sel.augmentation || [];
   /* the project's left/right pairs (#315): the default of a flip; null while the project has not defined them */
   state.projectPairs = () => state.env.ctx.project.keypoint_flip_pairs ?? null;
-  state.familySel.addEventListener('change', () => { state.touched = true; chooseFamily(state, state.familySel.value); });
   state.metricSel.addEventListener('change', () => { state.st.metric = state.metricSel.value; });
   state.deviceSel.addEventListener('change', () => drawCpuWarning(state));
 }
@@ -167,24 +166,39 @@ function buildDialog(state) {
     el('div', { class: 'form-actions' }, state.countFoot, state.formError, state.blockedWhy, state.back, dialogCancelButton(), state.create));
   add(state.formMain,
     state.repeatNote,
-    el('div', { class: 'tr-form-grid' },
-      el('div', { class: 'tr-col' },
-        el('div', { class: 'field' }, el('label', { for: 'tr-dataset' }, t('tr.dataset')), state.datasetSel, state.staleNote),
-        state.foldField,
-        state.kindField,
-        el('div', { class: 'field' }, el('label', { for: 'tr-family' }, t('tr.family')), state.familySel, state.familyNote),
-        state.picker.archField,
-        state.picker.variantField,
-        el('div', { class: 'tr-model-box' }, el('span', { class: 'sr-only' }, `${t('tr.model')}: `), state.picker.summary, state.cpuWarning, state.modelNote, state.modelChanges, state.lrNote, state.sizeNote)),
-      el('div', { class: 'tr-col' },
-        el('fieldset', { class: 'field' }, el('legend', null, t('tr.start')), state.startBox, state.startHelp),
-        el('fieldset', { class: 'field' }, el('legend', null, t('tr.mode')), state.modeBox, state.modeHelp, state.searchBox, state.replicaBox, state.summary, state.estimate, state.drawnBox, state.planError, state.planNote),
-        state.compareBox,
-        el('div', { class: 'field' }, el('label', { for: 'tr-metric' }, t('tr.select_metric')), state.metricSel, el('p', { class: 'hint' }, t('tr.select_metric_help'))),
-        el('div', { class: 'field' }, el('label', { for: 'tr-device' }, t('tr.device_label')), state.deviceSel, el('p', { class: 'hint' }, t('tr.device_help'))))),
-    el('div', { class: 'tr-adv-wrap' }, state.advBox));
+    el('div', { class: 'tr-data-row' },
+      el('div', { class: 'field' }, el('label', { for: 'tr-dataset' }, t('tr.dataset')), state.datasetSel, state.staleNote),
+      state.foldField),
+    state.kindField,
+    el('section', { class: 'tr-picker', 'aria-label': t('tr.model') },
+      el('div', { class: 'tr-picker-top' }, el('span', { class: 'sr-only' }, `${t('tr.model')}: `), state.picker.summary),
+      el('div', { class: 'tr-step' }, stepHeading(1, 'tr.step_family', 'tr-step-family'), state.familyBox, state.familyNote, state.picker.archField),
+      el('div', { class: 'tr-step' }, stepHeading(2, 'tr.step_size', 'tr-step-size'), state.picker.variantField,
+        el('div', { class: 'tr-model-box' }, state.cpuWarning, state.modelNote, state.modelChanges, state.lrNote, state.sizeNote)),
+      el('div', { class: 'tr-step' }, stepHeading(3, 'tr.step_params', 'tr-step-params'),
+        el('div', { class: 'tr-form-grid' },
+          el('div', { class: 'tr-col' },
+            el('fieldset', { class: 'field' }, el('legend', null, t('tr.start')), state.startBox, state.startHelp),
+            el('div', { class: 'field' }, el('label', { for: 'tr-metric' }, t('tr.select_metric')), state.metricSel, el('p', { class: 'hint' }, t('tr.select_metric_help'))),
+            el('div', { class: 'field' }, el('label', { for: 'tr-device' }, t('tr.device_label')), state.deviceSel, el('p', { class: 'hint' }, t('tr.device_help')))),
+          el('div', { class: 'tr-col' },
+            el('fieldset', { class: 'field' }, el('legend', null, t('tr.mode')), state.modeBox, state.modeHelp, state.searchBox, state.replicaBox, state.summary, state.estimate, state.drawnBox, state.planError, state.planNote),
+            state.compareBox)),
+        el('div', { class: 'tr-adv-wrap' }, state.advBox))));
   add(state.advBox, state.paramsBox, state.moreBox);
   state.dlg = el('dialog', { class: 'dialog wide tr-dialog new-run-dialog', 'aria-label': t('tr.new_title') }, state.form);
+}
+
+/**
+ * The numbered heading of a step of the new run (#4098): 1 Family, 2 Size, 3 Training options.
+ *
+ * @param {number} n The number of the step.
+ * @param {string} key The text key of its title.
+ * @param {string} id The id of the heading (the cards of the step are labelled by it).
+ * @returns {HTMLElement} The heading.
+ */
+function stepHeading(n, key, id) {
+  return el('h3', { class: 'tr-step-heading', id }, el('span', { class: 'tr-step-number', 'aria-hidden': 'true' }, String(n)), el('span', null, t(key)));
 }
 
 /**

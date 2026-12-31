@@ -315,26 +315,25 @@ def test_small_ux_fixes_of_the_audit():
     assert "Enter" not in en["classes.placeholder"] and "Enter" in en["new.classes_hint"]
 
 
-def test_the_model_size_is_a_row_of_buttons_that_wraps_in_two_rows_on_a_phone():
-    """#632: sizes are a radio group of equal 44 px buttons (not the tall .seg column on a phone); up to 8
-    in one row on a wide screen, at most 4 per row on a phone; the family names its two fields its own way."""
+def test_the_model_is_chosen_in_numbered_steps_of_cards():
+    """#632 #4098: the architectures (step 1) and the sizes (step 2) are radio cards that share the row, at
+    least 13rem each, a checked card in the accent; the steps are numbered, their words in both languages."""
     assert re.search(
-        r"^\.tr-sizes \{[^}]*grid-template-columns: repeat\(var\(--n\), minmax\(44px, 1fr\)\)", CSS, re.M
+        r"^\.tr-pick-list \{[^}]*grid-template-columns: repeat\(auto-fill, minmax\(min\(100%, 13rem\)",
+        CSS,
+        re.M,
     )
-    assert re.search(
-        r"max-width: 480px\) \{ \.tr-sizes \{ grid-template-columns: repeat\(var\(--n-phone\)", CSS
-    )
-    assert re.search(r"^\.field \.tr-size, \.tr-size \{[^}]*min-height: 44px", CSS, re.M)
-    assert "role: 'radiogroup', 'aria-describedby': 'tr-size-facts'" in JS
-    assert "name: 'tr-size'" in JS
+    assert re.search(r"^\.tr-pick:has\(input:checked\) \{[^}]*border-color: var\(--accent\)", CSS, re.M)
+    assert "name: 'tr-arch'" in JS and "name: 'tr-size'" in JS
     i18n = STATIC.parent.parent / "i18n"
     for lang in ("pt", "en"):
         texts = json.loads((i18n / f"{lang}.json").read_text(encoding="utf-8"))
         for key in (
-            "tr.arch",
-            "tr.arch.ultralytics",
-            "tr.variant",
-            "tr.variant.ultralytics",
+            "tr.step_family",
+            "tr.step_size",
+            "tr.step_params",
+            "tr.size_hint",
+            "tr.pick_params_range",
             "tr.size_facts",
         ):
             assert texts.get(key), (lang, key)
@@ -589,17 +588,6 @@ def test_the_lists_of_the_new_training_dialog_have_no_scroll_of_their_own():
     for selector in (r"\.tr-cmp-rows", r"\.tr-drawn-list"):
         rule = re.search(rf"^{selector} \{{[^}}]*\}}", CSS, re.M).group(0)
         assert "overflow-y" not in rule and "max-height" not in rule
-
-
-def test_the_left_column_of_the_new_training_dialog_holds_while_the_comparison_scrolls():
-    """#3235: with 21 architectures to compare, the model chosen stays in view instead of an empty column."""
-    selector = ".new-run-dialog .tr-form-grid > .tr-col:first-child {"
-    rule = next((line for line in CSS.splitlines() if selector in line), "")
-    assert rule.startswith("@media (min-width: 961px) and (min-height: 760px)"), (
-        "only where the column fits the window"
-    )
-    for part in ("position: sticky", "top: 3rem", "align-self: start"):
-        assert part in rule
 
 
 def test_the_map_and_the_bar_under_it_fit_the_window_height_from_a_small_laptop_up():

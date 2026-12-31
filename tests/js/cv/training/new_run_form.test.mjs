@@ -50,7 +50,7 @@ const { drawFolds, drawStale } = await import(JS + 'cv/training/new_run_form.js'
 test('buildForm: the dialog holds the dataset, family, mode, metric and device fields', async () => {
   const state = await builtState();
   const dlg = state.dlg;
-  for (const id of ['tr-dataset', 'tr-family', 'tr-metric', 'tr-device']) assert.ok(dlg.querySelector(`#${id}`), id);
+  for (const id of ['tr-dataset', 'tr-family-torchvision', 'tr-metric', 'tr-device']) assert.ok(dlg.querySelector(`#${id}`), id);
   assert.equal(dlg.querySelectorAll('input[name="tr-mode"]').length, 4);
   assert.equal(dlg.querySelector('#tr-dataset').value, '2');
   assert.equal(state.create.textContent, 'Review');
@@ -88,10 +88,11 @@ test('the dialog asks for the family first, then the architecture, then the size
   catalog.models = [model('frcnn', 'torchvision'), model('vit', 'timm')];   // no model of Ultralytics for this type
   try {
     const state = await builtState();
-    const family = state.dlg.querySelector('#tr-family').closest('.field');
+    const family = state.familyBox;
     const before = (a, b) => Boolean(a.compareDocumentPosition(b) & window.Node.DOCUMENT_POSITION_FOLLOWING);
     assert.ok(before(family, state.picker.archField), 'the family comes before the architecture');
     assert.ok(before(state.picker.archField, state.picker.variantField), 'the architecture comes before the size');
-    assert.deepEqual([...state.dlg.querySelector('#tr-family').options].map((o) => o.value), ['torchvision', 'timm']);
+    assert.deepEqual([...state.familyBox.querySelectorAll('input')].map((o) => o.value), ['torchvision', 'timm']);
+    assert.deepEqual([...state.dlg.querySelectorAll('.tr-step-heading')].map((h) => h.textContent), ['1Family', '2Size', '3Training options'], 'the model in three numbered steps (#4098)');
   } finally { catalog.models = saved; }
 });
