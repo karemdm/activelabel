@@ -30,6 +30,7 @@ import { createViewKeys } from '../cv/annotator/view_keys.js';
 import { bottomBar, conflictNotice, floatBar, queueList, showImageName, stageSection, topBar } from '../cv/annotator/annotator_view.js';
 import { showShell } from '../cv/annotator/annotator_shell.js';
 import { chipRow, withFilter } from '../cv/annotator/annotator_chips.js';
+import { createReviewOrder, readReviewOrder } from '../cv/annotator/review_order.js';
 import { aboveCount, acceptLabels, acceptPlaces, batchNote, belowCount, HIDE_LOW_KEY, isAbove, moveScores, nextPending, pendingIndexes, predictionsOf, rejectLabels, REVIEW_FILTERS, reviewCounts, reviewDot, reviewPath, rowsOf, savedThreshold, scoreTable, skippedNotes, startThreshold, thresholdKey } from '../cv/annotator/review_queue.js';
 import { decisionBar, levelOf, predictionsPanel, reviewBar, reviewLook } from '../cv/annotator/review_view.js';
 import { BATCH_FILTER, batchChip, batchIndexes, confirmLabels, confirmPlaces, drawBatch, reclassed } from '../cv/annotator/review_batch.js';
@@ -77,14 +78,14 @@ export const loadReview = (projectId, scope, offset = 0) => api('GET', reviewPat
  * @param {HTMLElement} root The page root.
  * @param {import('../shell/types.js').Project} project The project.
  * @param {Awaited<ReturnType<typeof loadReview>>} review The queue.
- * @param {{task: number|null, job: number|null, round?: number|null, ids?: string[], image: string|null, batch?: boolean}} scope The queue asked for (`batch`: the labels accepted in a batch, #4174).
+ * @param {{task: number|null, job: number|null, round?: number|null, ids?: string[], image: string|null, batch?: boolean, order?: string}} scope The queue asked for (`batch`: the labels accepted in a batch, #4174; `order`: its order, #4075).
  * @param {string} back Where "Back" goes.
  * @returns {object} The state of the screen.
  */
 function build(root, project, review, scope, back) {
   const kept = savedThreshold(project.id);
   const scores = scoreTable(review.scores);
-  const a = /** @type {any} */ ({ project, items: review.items, total: review.total, scores, loads: 0, scope: { task: scope.task, job: scope.job, round: scope.round, ids: scope.ids, batch: Boolean(scope.batch) }, at: 0, filter: scope.batch ? BATCH_FILTER : 'todo', model: '', label: '', threshold: kept ?? startThreshold(review.suggested, '', review.models, scores), kept: kept !== null, suggested: review.suggested ?? {}, origins: review.origins ?? {}, models: review.models, hideLow: readItem(`${HIDE_LOW_KEY}:${project.id}`) !== 'off', selected: null, labels: [], failed: new Set(), changing: false, batchTotal: review.batch ?? 0, reviewTotal: scope.batch ? review.suggestions ?? 0 : review.total, todoLeft: scope.batch ? review.suggestions : undefined });
+  const a = /** @type {any} */ ({ project, items: review.items, total: review.total, scores, loads: 0, scope: { task: scope.task, job: scope.job, round: scope.round, ids: scope.ids, batch: Boolean(scope.batch), order: scope.order }, at: 0, filter: scope.batch ? BATCH_FILTER : 'todo', model: '', label: '', threshold: kept ?? startThreshold(review.suggested, '', review.models, scores), kept: kept !== null, suggested: review.suggested ?? {}, origins: review.origins ?? {}, models: review.models, hideLow: readItem(`${HIDE_LOW_KEY}:${project.id}`) !== 'off', selected: null, labels: [], failed: new Set(), changing: false, batchTotal: review.batch ?? 0, reviewTotal: scope.batch ? review.suggestions ?? 0 : review.total, todoLeft: scope.batch ? review.suggestions : undefined });
   a.session = makeSession(a);
   a.canvas = createLabelCanvas({ onZoom: (zoom, max) => { a.float.setZoom(zoom, max); a.shapes?.setZoom(zoom); } });
   const editor = { canvas: a.canvas, classes: project.classes, colors: () => project.class_colors, onChange: (/** @type {any[]} */ labels, /** @type {string|null} */ id) => edit(a, labels, id), onSelect: (/** @type {number|null} */ place) => selectFromCanvas(a, place), look: (/** @type {any} */ lb) => reviewLook(lb, a.threshold), currentClass: () => a.drawClass ?? project.classes[0] ?? null };
@@ -92,7 +93,8 @@ function build(root, project, review, scope, back) {
   a.picker = createClassPicker({ classes: project.classes, colors: project.class_colors, recent: readRecent(String(project.id)), dark: true, onPick: (name) => changeTo(a, name), onEscape: () => setChanging(a, false) });
   a.top = topBar({ project: project.name, projectId: project.id, scope, scopeName, onScope: (next) => switchScope(a, next), compare: `/projects/${project.id}#annotations`, onHelp: () => openHelp(a), onRetry: () => a.session.retry(), progress: 'review.progress', done: 'review.done' });
   showShell(project, back);
-  a.chips = chipRow({ label: t('annotator.status'), onFilter: (f) => pickFilter(a, f) });
+  a.order = createReviewOrder({ projectId: project.id, task: project.task, order: scope.order, hidden: Boolean(scope.batch), onChange: (order) => reloadQueue(a, { ...a.scope, order }).catch(toastError) });   // Uncertain first, as Continuous Learning (#4075)
+  a.chips = chipRow({ label: t('annotator.status'), onFilter: (f) => pickFilter(a, f), extra: a.order.element });
   a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at), dotOf: reviewDot, legend: [['is-done', 'review.row_done'], ['', 'review.row_todo'], ['is-cleared', 'annotator.row_todo']] });
   a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo', go), redo: () => travel(a, 'redo', go), onQueue: () => toggleQueue(a), goTo: (at) => goTo(a, at), rail: a.tools?.element, fill: a.shapes && !['keypoints', 'classification'].includes(a.project.task) ? () => a.view?.stepFill() : undefined });   // no shapes to fill in classification
   a.decide = decisionBar({ onReject: () => decide(a, 'reject'), onChange: () => setChanging(a, !a.changing), onAccept: () => decide(a, 'accept') });
@@ -820,6 +822,7 @@ async function reloadQueue(a, scope) {
   if (!scope.batch) a.reviewTotal = review.total;
   a.bar.setBatch(scope.batch ? 0 : null);
   a.decide.setConfirm(Boolean(scope.batch));
+  a.order.show(!scope.batch);   // the labels accepted in a batch have no scores to order by
   a.sentBack = 0;
   a.session = makeSession(a);
   a.float.setUndo(false, false);
@@ -863,7 +866,7 @@ function showNothing(a) {
  * @returns {Promise<void>} Resolves when shown (or the failure was told).
  */
 async function switchScope(a, scope) {
-  scope = { ...scope, batch: Boolean(a.scope.batch) };   // the queue on view stays the one of the chip pressed
+  scope = { ...scope, batch: Boolean(a.scope.batch), order: a.scope.order };   // the queue on view stays the one of the chip pressed
   try {
     const review = await loadReview(a.project.id, scope);
     if (!review.items.length) {
@@ -967,7 +970,7 @@ export async function initReview() {
   if (!root) return null;
   const projectId = Number(root.dataset.projectId);
   const back = new URLSearchParams(location.search).get('from') ? backPath(projectId, location.search) : `/projects/${projectId}#annotations`;   // where it was opened from (#1809)
-  const scope = { ...queueScope(location.search), batch: new URLSearchParams(location.search).get('filter') === BATCH_FILTER };   // a link can open the labels accepted in a batch (#4174)
+  const scope = { ...queueScope(location.search), batch: new URLSearchParams(location.search).get('filter') === BATCH_FILTER, order: 'default' };   // a link can open the labels accepted in a batch (#4174)
   try {
     const project = await api('GET', `/projects/${projectId}`);
     showShell(project, back);   // the breadcrumb and the steps also frame a message (regression, a failed read)
@@ -976,6 +979,7 @@ export async function initReview() {
       message(root, t(values ? 'review.only_regression' : 'review.only_types'), values ? `/projects/${projectId}?annotated=pre#images` : back, values ? t('annotator.open_images') : undefined);   // the button says where it goes
       return null;
     }
+    scope.order = readReviewOrder(projectId, project.task);   // the order kept for the project and type (#4075)
     const review = await loadReview(projectId, scope);
     const a = build(root, project, review, scope, back);
     a.keys = reviewKeys(a);

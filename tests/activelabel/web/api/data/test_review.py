@@ -215,3 +215,16 @@ def test_4174_the_queue_of_the_labels_accepted_in_a_batch_lists_only_the_images_
     assert [(i["id"], i["pending"]) for i in body["items"]] == [(ids[1], 1)]
     assert (body["total"], body["batch"], body["models"], body["scores"]) == (1, 1, [], [])
     assert (body["suggestions"], usual["suggestions"]) == (1, 0)  # the other queue, counted in this one
+
+
+def test_the_queue_in_the_order_uncertain_first_puts_the_hesitant_images_first_page_by_page(tmp_path):
+    """#4075: Uncertain, Don't know, then Likely, the import order inside a level, as Continuous Learning."""
+    client, _state, ids = setup(tmp_path)
+    put(client, ids[0], [guess("cat", 0.9)])  # Likely
+    put(client, ids[1], [guess("cat", 0.2)])  # Don't know
+    put(client, ids[2], [guess("cat", 0.95), guess("dog", 0.5)])  # one Uncertain
+    first = client.get("/api/projects/1/review?order=uncertain&limit=2").json()
+    rest = client.get("/api/projects/1/review?order=uncertain&limit=2&offset=2").json()
+    assert [i["id"] for i in first["items"] + rest["items"]] == [ids[2], ids[1], ids[0]]
+    assert [i["id"] for i in client.get("/api/projects/1/review").json()["items"]] == ids
+    assert client.get("/api/projects/1/review?order=useful").status_code == 422

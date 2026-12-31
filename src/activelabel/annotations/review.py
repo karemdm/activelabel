@@ -35,6 +35,9 @@ from activelabel.workspace.backups import make_backup
 from activelabel.workspace.projects import ProjectStore
 
 BUCKETS = 101  # the score summary counts the predictions per hundredth of score, 0.00 to 1.00
+LIKELY_FROM = 0.7  # the lowest score of a Likely suggestion, as the review screen words it (#4071)
+UNCERTAIN_FROM = 0.4  # the lowest score of an Uncertain one; below it, or without a score: Don't know
+ORDERS = ("default", "uncertain")  # the orders of the review queue: import order, Uncertain first (#4075)
 
 
 @dataclass
@@ -148,6 +151,34 @@ def queue_item(image_id: str, labels: list[Label]) -> dict[str, Any] | None:
     """
     pending = sum(1 for lb in labels if is_preannotation(lb))
     return {"id": image_id, "pending": pending} if pending else None
+
+
+def review_rank(labels: list[Label]) -> int:
+    """The place of an image in the review queue ordered Uncertain first (#4075, as Continuous Learning).
+
+    Args:
+        labels: The labels of the image.
+
+    Returns:
+        0 when one of its suggestions is Uncertain, else 1 when one is Don't know, else 2 (all Likely); 3
+        without suggestions. The queue keeps the import order inside a rank.
+    """
+    ranks = [_level_rank(lb.score) for lb in labels if is_preannotation(lb)]
+    return min(ranks, default=3)
+
+
+def _level_rank(score: float | None) -> int:
+    """The rank of the level of one suggestion: Uncertain, Don't know, then Likely.
+
+    Args:
+        score: Its score from 0 to 1, or None when the model did not say how sure it was.
+
+    Returns:
+        0, 1 or 2.
+    """
+    if score is not None and score >= LIKELY_FROM:
+        return 2
+    return 0 if score is not None and score >= UNCERTAIN_FROM else 1
 
 
 def batch_item(image_id: str, labels: list[Label]) -> dict[str, Any] | None:

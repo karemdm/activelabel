@@ -336,8 +336,9 @@ export const predictionsOf = (labels) => pendingIndexes(labels).map((index) => (
 /**
  * The address of one page of the review queue.
  * @param {number|string} projectId The project.
- * @param {{task: number|null, job: number|null, round?: number|null, ids?: string[], batch?: boolean}} scope The queue
- *   (`batch`: the images with labels accepted in a batch instead of those with suggestions, #4174).
+ * @param {{task: number|null, job: number|null, round?: number|null, ids?: string[], batch?: boolean, order?: string}} scope
+ *   The queue (`batch`: the images with labels accepted in a batch instead of those with suggestions, #4174; `order`:
+ *   `uncertain` for Uncertain first, #4075).
  * @param {object} [page] Which images to ask for (default: the first page).
  * @param {number} [page.offset] The images to skip.
  * @param {number} [page.limit] The most to return.
@@ -350,6 +351,7 @@ export function reviewPath(projectId, scope, { offset = 0, limit = REVIEW_PAGE }
   if (scope.round != null) q.set('round', String(scope.round));
   if (scope.ids && scope.ids.length) q.set('ids', scope.ids.join(','));
   if (scope.batch) q.set('batch', 'true');
+  else if (scope.order === 'uncertain') q.set('order', 'uncertain');   // the server orders the whole queue (#4075)
   return `/projects/${projectId}/review?${q}`;
 }
 

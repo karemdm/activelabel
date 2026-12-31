@@ -294,3 +294,14 @@ def test_4174_an_image_waits_in_the_batch_queue_while_a_label_accepted_in_a_batc
         "pending": 2,
     }
     assert review.batch_item("a", [done, Label("cat", model="m1", score=0.9)]) is None
+
+
+def test_review_rank_puts_uncertain_then_dont_know_then_likely():
+    box = [0.1, 0.1, 0.2, 0.2]
+    rank = review.review_rank
+    assert rank([Label("cat", bbox=box, score=0.9), Label("cat", bbox=box, score=0.5)]) == 0
+    assert rank([Label("cat", bbox=box, score=0.9), Label("cat", bbox=box, model="m1")]) == 1
+    assert rank([Label("cat", bbox=box, score=0.3, model="m1")]) == 1
+    assert rank([Label("cat", bbox=box, score=0.7)]) == 2
+    assert rank([Label("cat", bbox=box, score=0.4), Label("dog", bbox=box)]) == 0
+    assert rank([Label("cat", bbox=box)]) == 3

@@ -95,6 +95,9 @@ test('#1422: the address of the queue carries the task and job', () => {
   assert.equal(q.reviewPath(5, { task: null, job: null, round: 4 }, { limit: 1 }), '/projects/5/review?offset=0&limit=1&round=4');
   assert.equal(q.reviewPath(5, { task: null, job: null, ids: ['a1', 'b2'] }, { limit: 1 }), '/projects/5/review?offset=0&limit=1&ids=a1%2Cb2', 'the images chosen in the gallery are counted alone');
   assert.equal(q.reviewPath(5, { task: 2, job: null, batch: true }, { limit: 1 }), '/projects/5/review?offset=0&limit=1&task=2&batch=true', '#4174: the queue of the labels accepted in a batch');
+  assert.equal(q.reviewPath(5, { task: null, job: null, order: 'uncertain' }, { limit: 1 }), '/projects/5/review?offset=0&limit=1&order=uncertain', '#4075: the server orders the queue Uncertain first');
+  assert.equal(q.reviewPath(5, { task: null, job: null, order: 'default' }, { limit: 1 }), '/projects/5/review?offset=0&limit=1', 'the import order is the usual one');
+  assert.equal(q.reviewPath(5, { task: null, job: null, batch: true, order: 'uncertain' }, { limit: 1 }), '/projects/5/review?offset=0&limit=1&batch=true', 'the batch queue has no scores to order by');
 });
 
 test('#1807: the threshold starts from the confidence the models suggested, else the default', () => {

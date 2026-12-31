@@ -107,6 +107,7 @@ def get_review(
     offset: OffsetQuery = 0,
     limit: int = Query(PAGE, ge=1, le=MAX_PAGE),
     batch: bool = False,
+    order: str = Query("default", pattern="^(default|uncertain)$"),
     state: AppState = STATE,
 ) -> dict[str, Any]:
     """One page of the active images of a scope that still have pre-annotations, and the counts of them all.
@@ -124,6 +125,9 @@ def get_review(
         offset: The images of the queue to skip.
         limit: The most images returned.
         batch: The queue of the labels accepted in a batch instead of the one of the pre-annotations.
+        order: ``default`` (the order of the scope) or ``uncertain``: the images with an Uncertain suggestion
+            first, then Don't know, then Likely (:func:`activelabel.annotations.review.review_rank`, #4075);
+            the queue of a batch keeps the order of the scope.
         state: The shared state of the application.
 
     Returns:
@@ -157,6 +161,8 @@ def get_review(
             unchecked += 1
         if offset == 0 and batch and review.queue_item(image_id, images.get(image_id, [])):
             suggested += 1
+    if order == "uncertain" and not batch:  # a stable sort: the order of the scope inside a level
+        queue.sort(key=lambda item: review.review_rank(images.get(item["id"], [])))
     waiting = [item["id"] for item in queue] if offset == 0 and not batch else []  # with the first page
     scores = review.score_summary(images, waiting)
     models = sorted({lb.model for i in waiting for lb in images[i] if is_preannotation(lb) and lb.model})
