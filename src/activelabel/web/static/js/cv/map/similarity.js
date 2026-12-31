@@ -852,7 +852,7 @@ function barOf(block) {
     left: [block.drawTool.tools, block.clusters ? block.page.tools || null : null, colourControl({   // the select of the scope lists the clusters
       mode: block.mode, modes: modesFor(projectOf(block), block.clusters), clusters: block.clusters, onMode: (mode) => colourBy(block, mode),
       onClusters: (on) => showClusters(block, on),
-    })], busy: isActiveJob(block.state) || isActiveJob(block.cluster), few,
+    })], busy: isActiveJob(block.state) || isActiveJob(block.cluster), few, fresh: isFresh(block.state),
     wait: t(isActiveJob(block.cluster) ? 'sim.busy_regroup' : 'sim.busy_map'),
     fewReason: few ? t('sim.too_few', { min: num(block.reqs.min_images), n: num(block.reqs.images) }) : '',
     model: block.state.backbone ? modelLine(modelLabel(models, block.state.backbone), block.state.finished) : '',
@@ -860,6 +860,15 @@ function barOf(block) {
     licence: made ? t('sim.model_licence', { licence: made.licence }) : '',
     on: { compute: (button) => start(block, button), regroup: (button) => regroup(block, button), openApp: block.openAppFn },
   });
+}
+/**
+ * Whether the map shown is the one a new computation would make (#3987): finished, whole, from the active images and
+ * with the model asked for now.
+ * @param {Record<string, any>} state The state of the map (`status`, `outdated`, `provisional`, `left`).
+ * @returns {boolean} True when the map is up to date.
+ */
+export function isFresh(state) {
+  return state.status === 'done' && !state.outdated && !state.provisional && !(state.left > 0);
 }
 /**
  * Whether groups can be drawn: not while a map is computed or regrouped, nor on a provisional layout. The new map is saved before

@@ -147,7 +147,7 @@
 .sim-keys-panel dd { margin: 0; color: var(--text-secondary); }
 .sim-mapbox.is-pan canvas { cursor: grab; }
 .sim-mapbox.is-pan canvas:active { cursor: grabbing; }
-.sim-tools-switch .tab { display: inline-flex; align-items: center; gap: var(--space-1); }
+.sim-tools-switch .tab { display: inline-flex; align-items: center; gap: var(--space-1); padding-inline: var(--space-2); }
 /* the buttons and the count keep their size; the name of the tool (the pressed tool says it too) gives way first */
 .sim-mode-status .btn, .sim-name-form > strong, .sim-name-form .btn { flex: none; white-space: nowrap; }
 .sim-mode-status > strong { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -414,6 +414,10 @@
 /* ---- the bar of the map and the "Compute map" dialog (#1398) ---- */
 .sim:has(.map-bar) { margin-top: var(--space-4); }
 .map-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: var(--space-2) var(--space-4); margin-bottom: var(--space-3); }
+/* the tools say their name, as in Continuous Learning (curation.css, `.cur-tools`); when the bar would need a second
+   row they show their icon only, the name staying in the tooltip and for screen readers (#3987) */
+.map-bar { container: map-bar / inline-size; }
+@container map-bar (max-width: 65rem) { .sim-tools-switch .sim-tool-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
 .map-bar-tools { display: contents; }   /* its controls wrap with the buttons of the end in one flow: two rows at 1024, not three */
 .map-bar-tools .sim-bar { margin: 0; }
 .map-bar-end { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: var(--space-2); margin-left: auto; }   /* the buttons wrap to the next row together, never one by one (#3698) */
