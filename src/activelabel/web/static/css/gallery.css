@@ -149,3 +149,25 @@
 .bulk-kinds legend { margin-bottom: var(--space-1); font-weight: var(--weight-medium); }
 .bulk-preview { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-3); }
 .bulk-preview img { width: 72px; height: 72px; object-fit: cover; border-radius: var(--radius-sm); background: var(--bg-sunken); }
+/* the tag editor (#4119, as the Continuous Learning's tags.css): the tags as neutral chips (a click on the name renames
+   it, × takes it off), then the box to add one; the selection dialog and the lightbox use it */
+.tag-editor { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.tag-list { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+.tag-none { font-size: var(--text-sm); }
+.tag-chip { display: inline-flex; align-items: center; max-width: 100%; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--bg-sunken); color: var(--text-primary); font-size: var(--text-sm); }
+.tag-name, .tag-off { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 1.75rem; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.tag-name { min-width: 0; padding: 0 var(--space-1) 0 var(--space-2); }
+.tag-name .tag-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tag-count { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.tag-off { padding: 0 var(--space-1); border-left: 1px solid var(--border-subtle); color: var(--text-secondary); }
+.tag-name:hover, .tag-off:hover { background: var(--bg-hover); }
+.tag-chip.is-renaming { width: 100%; padding: var(--space-1); }
+.tag-rename { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); width: 100%; }
+.tag-rename .tag-input { flex: 1; min-width: 8rem; }
+.tag-add { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; }
+.tag-add-row { display: flex; gap: var(--space-1); }
+.tag-add-row .tag-input { flex: 1; min-width: 0; }
+.tag-editor .field-error:empty { display: none; }
+.tags-dialog .dialog-body { width: min(32rem, 100%); }
+.sel-clear { flex: none; }
+.sel-delete { padding-inline: .5rem; }   /* the trash of the selection: its name says how many images go (#4119) */

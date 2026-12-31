@@ -1,12 +1,16 @@
 // @ts-check
 /* The selection of the gallery of step 1 (#3569): one button at the top, "Select all (N)" while nothing is selected
  * and "Clear selection (n)" after, and the bar after the grid, held at the foot of the window as in the Continuous
- * Learning so the thumbnails never move (#4118): how many images are selected, their class, open them in the
- * annotator, edit them in the FiftyOne App or exclude them. */
+ * Learning so the thumbnails never move (#4118): the × that clears it, how many images are selected, their class, their
+ * tags, open them in the annotator, edit them in the FiftyOne App, exclude them or delete them (#4119). */
 import { MAX_IDS, annotatorPath } from '../annotator/annotator_queue.js';
+import { remove } from '../curation/curation_actions.js';
 import { excludeIds } from './bulk_exclude.js';
-import { menuButton, once } from '../../shell/dialogs.js';
-import { el, fill } from '../../shell/dom.js';
+import { createTagEditor } from './tag_editor.js';
+import { api } from '../../shell/api.js';
+import { menuButton, once, openModal } from '../../shell/dialogs.js';
+import { el, fill, icon } from '../../shell/dom.js';
+import { toastError } from '../../shell/toast.js';
 import { setUnavailable, whenOn } from '../../shell/unavailable.js';
 import { selectToggle } from '../../shell/select_toggle.js';
 import { t, tn } from '../../shell/i18n.js';
@@ -22,17 +26,65 @@ export function drawSelection(step) {
   step.selCount.textContent = n ? tn('cur.selected', n) : '';
   if (!n) { fill(step.selActions); fill(step.selLead); return; }
   step.bulk.update();
-  /* one 44 px line (#1395, #3569): the count on the left, the class in the middle, the primary action at the right and
-     the others behind ⋯ (a single one stays a button) */
-  fill(step.selLead, step.selCount);
+  /* one 44 px line (#1395, #3569): the × and the count on the left, the class in the middle, Tags, the primary action
+     and the others behind ⋯ (a single one stays a button) at the right, and Delete last, in red (#4119) */
+  fill(step.selLead, clearButton(step), step.selCount);
   const rare = rareActions(step);
   const primary = step.canAnnotate() ? annotateAction(step, n) : step.canEditInApp() ? editAction(step, 'btn small primary') : null;
   fill(step.selActions,
     step.bulk.node,
     el('span', { class: 'sel-buttons' },
+      el('button', { type: 'button', class: 'btn small', id: 'gallery-tags', title: t('tags.tooltip'), onclick: once(() => openSelectionTags(step)) }, t('tags.button')),
       rare.length === 1 ? el('button', { type: 'button', class: 'btn small', id: rare[0].id, onclick: once(rare[0].onclick) }, rare[0].label) : null,
       primary,
-      rare.length > 1 ? moreMenu(rare) : null));
+      rare.length > 1 ? moreMenu(rare) : null,
+      el('button', { type: 'button', class: 'btn small danger-outline sel-delete', id: 'gallery-delete', 'aria-label': tn('gal.delete_n', n), title: tn('gal.delete_n', n), onclick: once(() => deleteSelected(step)) }, icon('trash', 16))));
+}
+/** The × at the start of the bar: it clears the selection, as Esc does.
+ *  @param {ImagesStep} step
+ *  @returns {HTMLElement} The button. */
+function clearButton(step) {
+  return el('button', { type: 'button', class: 'icon-btn sel-clear', id: 'gallery-clear', 'aria-label': t('cur.clear_selection'), title: t('cur.clear_selection'), 'aria-keyshortcuts': 'Escape', onclick: () => clearSelection(step) }, icon('close', 16));
+}
+/** The dialog with the tags of the selected images (#4119): add one, take one off them, rename one in the project.
+ *  @param {ImagesStep} step
+ *  @returns {Promise<void>} Resolves once the dialog is open (or the tags could not be read). */
+export async function openSelectionTags(step) {
+  const ids = [...step.grid.selected];
+  let found;
+  try { found = await api('POST', `/projects/${step.projectId}/images/tags/of`, { json: { ids } }); } catch (err) { toastError(err); return; }
+  const images = ids.map((id) => ({ id, tags: [...((found.images || {})[id] || [])] }));
+  let changed = false;
+  const editor = createTagEditor({ projectId: step.projectId, known: () => knownTags(step), onChange: () => { changed = true; } });
+  editor.show(images);
+  const dlg = /** @type {HTMLDialogElement} */ (el('dialog', { class: 'dialog tags-dialog', 'aria-label': tn('tags.dialog_title', ids.length) },
+    el('div', { class: 'dialog-body' },
+      el('h2', null, tn('tags.dialog_title', ids.length)),
+      el('p', { class: 'muted' }, t('tags.help')),
+      editor.node,
+      el('div', { class: 'form-actions' }, el('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, t('common.close'))))));
+  dlg.addEventListener('close', () => {
+    dlg.remove();
+    if (!changed) return;
+    // the chips of the thumbnails and the Tags filter show the change; the page and the selection stay
+    const keep = [...step.grid.selected];
+    Promise.resolve(step.grid.reload(step.grid.page())).then(() => step.grid.setSelected(keep));
+    step.refreshCounts();
+  });
+  document.body.appendChild(dlg);
+  openModal(dlg);
+  editor.focus();
+}
+/** Deletes the images selected for good, after the confirmation of Curation that names the versions they leave
+ *  incomplete (#4119).
+ *  @param {ImagesStep} step */
+async function deleteSelected(step) {
+  await remove(/** @type {any} */ ({ projectId: step.projectId, grid: step.grid, after: async () => {
+    step.grid.setSelected([]);
+    step.grid.reload();
+    step.refreshCounts();
+    refreshDataSteps(step);
+  } }));
 }
 /** The actions of the selection that are not the primary one: edit the images in the FiftyOne App (when opening them
  *  in the annotator is the primary one) and exclude them.
@@ -88,4 +140,10 @@ export function clearSelection(step) {
 export function refreshDataSteps(step) {
   const curation = step.ctx.panels.curation;
   if (curation && curation.mounted) curation.refresh();   // the map and the checks are one step (#3973)
+}
+/** The tags of the project the box of the tag editor offers: the ones the grid counted.
+ *  @param {ImagesStep} step
+ *  @returns {string[]} The tags. */
+export function knownTags(step) {
+  return Object.keys((step.facets && step.facets.tags) || {}).sort((a, b) => a.localeCompare(b));
 }

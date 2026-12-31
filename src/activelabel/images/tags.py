@@ -133,3 +133,46 @@ def forget_images(project_dir: Path, image_ids: list[str] | set[str]) -> None:
         image_ids: the images deleted.
     """
     set_tags(project_dir, dict.fromkeys(image_ids, []))
+
+
+def rename_tag(project_dir: Path, tag: str, to: str) -> int:
+    """Rename a tag on every image of the project; renaming it onto a tag an image has already joins the two.
+
+    Args:
+        project_dir: the project folder.
+        tag: the tag to rename.
+        to: its new name (cleaned as :func:`image_tags` does).
+
+    Returns:
+        How many images have the tag renamed.
+
+    Raises:
+        ValueError: the new name is empty, a system tag or has a comma.
+    """
+    old = image_tags([tag])
+    new = image_tags([to])
+    if not new or "," in new[0]:
+        raise ValueError(to)
+    if not old or old[0] == new[0]:
+        return 0
+    with _lock:
+        current = load_tags(project_dir)
+        wanted = {
+            i: [new[0] if t == old[0] else t for t in tags] for i, tags in current.items() if old[0] in tags
+        }
+        set_tags(project_dir, wanted)
+    return len(wanted)
+
+
+def tags_of(project_dir: Path, image_ids: list[str]) -> dict[str, list[str]]:
+    """The tags of some images.
+
+    Args:
+        project_dir: the project folder.
+        image_ids: the images.
+
+    Returns:
+        Tags by image id, only for the images that have some.
+    """
+    current = load_tags(project_dir)
+    return {i: current[i] for i in dict.fromkeys(image_ids) if i in current}

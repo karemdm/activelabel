@@ -3,11 +3,20 @@ import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
-for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage })) {
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, Event: window.Event, localStorage: window.localStorage })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
+const proto = window.HTMLDialogElement.prototype;
+if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
+if (!proto.close) {
+  proto.close = function close(value) {
+    if (value !== undefined) this.returnValue = value;
+    this.removeAttribute('open');
+    this.dispatchEvent(new window.Event('close'));
+  };
+}
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { clearSelection, drawSelection, rareActions, refreshDataSteps } = await import('../../../../src/activelabel/web/static/js/cv/images/gallery_selection.js');
+const { clearSelection, drawSelection, knownTags, openSelectionTags, rareActions, refreshDataSteps } = await import('../../../../src/activelabel/web/static/js/cv/images/gallery_selection.js');
 
 /** A step whose grid has `ids` selected out of `total` images. */
 function makeStep(ids, total) {
@@ -18,9 +27,10 @@ function makeStep(ids, total) {
     gridTitle: document.createElement('h2'), galleryTotal: total,
     bulk: { node: document.createElement('div'), update: () => {} },
     canEditInApp: () => true, canAnnotate: () => true, projectId: 3, editImages: () => {},
+    refreshCounts: () => { step.counted = (step.counted || 0) + 1; }, ctx: { panels: {} },
   };
   step.gridTitle.tabIndex = -1;
-  step.grid = { selected: new Set(ids), setSelected: (list) => { step.grid.selected = new Set(list); } };
+  step.grid = { selected: new Set(ids), setSelected: (list) => { step.grid.selected = new Set(list); }, page: () => 2, reload: (page) => { step.reloaded = (step.reloaded || 0) + 1; step.reloadedPage = page; step.grid.selected = new Set(); } };
   document.body.replaceChildren(step.selBar, step.selLead, step.selActions, step.gridTitle);
   return step;
 }
@@ -113,4 +123,88 @@ test('#1678: more images than the address holds give a disabled button, and a pr
   drawSelection(none);
   assert.equal(none.selActions.querySelector('#gallery-annotate'), null);
   assert.ok(none.selActions.querySelector('#gallery-edit').classList.contains('primary'));
+});
+
+test('#4119: the bar starts with the × that clears the selection and has Tags and Delete N images', () => {
+  setMessages({ 'cur.clear_selection': 'Clear selection', 'tags.button': 'Tags', 'gal.delete_n_other': 'Delete {n} images' }, 'en');
+  const step = makeStep(['a', 'b'], 10);
+  drawSelection(step);
+  const clear = step.selLead.querySelector('#gallery-clear');
+  assert.equal(clear.getAttribute('aria-label'), 'Clear selection');
+  assert.equal(step.selLead.firstElementChild, clear, 'first, before the count');
+  assert.equal(step.selActions.querySelector('#gallery-tags').textContent, 'Tags');
+  const del = step.selActions.querySelector('#gallery-delete');
+  assert.equal(del.getAttribute('aria-label'), 'Delete 2 images', 'a trash button; its name says how many go');
+  assert.equal(del.title, 'Delete 2 images');
+  assert.equal(del.parentElement.lastElementChild, del, 'last of the bar');
+  clear.click();
+  assert.equal(step.grid.selected.size, 0);
+  assert.equal(document.activeElement, step.gridTitle);
+});
+
+test('#4119: Tags opens a dialog with the tags of the selected images; a change reloads the grid and the counts once it closes', async () => {
+  const real = globalThis.fetch;
+  const asked = [];
+  globalThis.fetch = async (url, init) => {
+    asked.push([String(url), JSON.parse(init.body)]);
+    const answer = String(url).endsWith('/tags/of') ? { images: { a: ['night'] } } : { total: 2, changed: 1 };
+    return { ok: true, status: 200, text: async () => JSON.stringify(answer) };
+  };
+  try {
+    setMessages({ 'tags.dialog_title_other': 'Tags of {n} images', 'tags.count': '{n} of {total}' }, 'en');
+    const step = makeStep(['a', 'b'], 10);
+    await openSelectionTags(step);
+    const dlg = document.querySelector('dialog.tags-dialog');
+    assert.equal(dlg.querySelector('h2').textContent, 'Tags of 2 images');
+    assert.equal(dlg.querySelector('.tag-count').textContent, '1 of 2');
+    dlg.querySelector('.tag-off').click();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.deepEqual(asked.map((a) => a[0]), ['/api/projects/3/images/tags/of', '/api/projects/3/curation/scope/untag']);
+    assert.deepEqual(asked[0][1], { ids: ['a', 'b'] });
+    assert.equal(step.reloaded, undefined, 'not while the dialog is open');
+    dlg.close();
+    assert.equal(step.reloaded, 1);
+    assert.equal(step.reloadedPage, 2, 'the page shown stays');
+    assert.equal(step.counted, 1);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.deepEqual([...step.grid.selected], ['a', 'b'], 'the selection stays after the reload');
+    assert.equal(document.querySelector('dialog'), null);
+  } finally { globalThis.fetch = real; }
+});
+
+test('#4119: a dialog closed without a change reads nothing again, and the tags offered are the ones the grid counted', async () => {
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ images: {} }) });
+  try {
+    const step = makeStep(['a'], 1);
+    step.facets = { tags: { night: 2, dusk: 1 } };
+    assert.deepEqual(knownTags(step), ['dusk', 'night']);
+    assert.deepEqual(knownTags(makeStep(['a'], 1)), []);
+    await openSelectionTags(step);
+    document.querySelector('dialog').close();
+    assert.equal(step.reloaded, undefined);
+  } finally { globalThis.fetch = real; }
+});
+
+test('#4119: Delete N images asks first, deletes them for good and reads the grid and the counts again', async () => {
+  const real = globalThis.fetch;
+  const asked = [];
+  globalThis.fetch = async (url, init) => {
+    asked.push(String(url).split('/api')[1]);
+    const answer = String(url).endsWith('/delete-impact') ? { versions: [] } : { deleted: JSON.parse(init.body).ids.length };
+    return { ok: true, status: 200, text: async () => JSON.stringify(answer) };
+  };
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+  try {
+    const step = makeStep(['a', 'b'], 5);
+    drawSelection(step);
+    step.selActions.querySelector('#gallery-delete').click();
+    while (!document.querySelector('dialog')) await settle();
+    assert.deepEqual(asked, ['/projects/3/images/delete-impact'], 'nothing is deleted before the question');
+    document.querySelector('dialog form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+    while (step.reloaded === undefined) await settle();
+    assert.deepEqual(asked, ['/projects/3/images/delete-impact', '/projects/3/images/delete']);
+    assert.equal(step.grid.selected.size, 0);
+    assert.equal(step.counted, 1);
+  } finally { globalThis.fetch = real; }
 });

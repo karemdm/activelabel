@@ -91,6 +91,7 @@ import { can, targetsOf } from '../../shell/capabilities.js';
  * @property {HTMLElement} tools The view controls.
  * @property {*} side The side filters.
  * @property {number} galleryTotal The images the gallery shows.
+ * @property {*} [facets] The counts of the grid by filter option (its tags offered by the tag editor, #4119).
  * @property {string} loadedCounts The counts of the project the grid was drawn with (#1677).
  * @property {HTMLElement} selCount How many images are selected.
  * @property {HTMLElement} selLead The start of the selection bar.
@@ -211,7 +212,7 @@ function buildGallery(step) {
     onOpen: (items, i, where) => openLightbox(step.projectId, items, i, lightboxOptions(step, where)),
     targets: () => targetsOf(step.ctx.project),
     onValue: () => valueSaved(step),
-    onLoad: (total, facets) => { galleryToUrl({ filters: step.side.state(), sort: step.sort, page: step.grid.page() }); syncSort(step); step.loadedCounts = countsKey(step); drawExcludedNote(step); step.side.setFacets(facets, total); step.galleryTotal = total; drawSelection(step); },
+    onLoad: (total, facets) => { step.facets = facets; galleryToUrl({ filters: step.side.state(), sort: step.sort, page: step.grid.page() }); syncSort(step); step.loadedCounts = countsKey(step); drawExcludedNote(step); step.side.setFacets(facets, total); step.galleryTotal = total; drawSelection(step); },
     decorate: step.thumbs.decorate,
     classes: () => (step.ctx.project ? step.ctx.project.classes : []),
     colors: () => (step.ctx.project ? step.ctx.project.class_colors : {}),
