@@ -286,6 +286,13 @@ test('#4094: in the Summary the block has a title, its own ids, Back to the Summ
   assert.equal(node.querySelector('#annotate-review'), null, 'the Summary has its own review button');
 });
 
+test('#4094: in the Summary, Continue is the primary button unless pre-annotations wait for review (#336)', async () => {
+  for (const [waiting, primary] of [[3, false], [0, true]]) {
+    const node = await mount({ task: 'detection', counts: { preannotated: waiting } }, undefined, { place: 'summary', showImages: () => {} });
+    assert.equal(node.querySelector('#summary-annotate-continue').classList.contains('primary'), primary);
+  }
+});
+
 test('#4094: the Summary lists the tasks of a type the annotator does not label, without Annotate nor Continue', async () => {
   const node = await mount({ task: 'regression', counts: {} }, undefined, { place: 'summary', showImages: () => {} });
   assert.equal(node.querySelectorAll('tbody tr[data-key]').length, 3);

@@ -5848,7 +5848,6 @@
   "annotator.only_regression": "Em projetos de regressão, o valor de cada imagem se informa na etapa Imagens.",
   "annotator.open_images": "Abrir Imagens",
   "annotator.only_types": "Esta tela rotula projetos de classificação, detecção, polígonos e keypoints. Use a etapa Anotar neste projeto.",
-  "ann.tab_annotate": "Tasks e jobs",
   "annot_tab.intro": "Anote as imagens aqui, por task ou por job. O progresso conta as imagens com anotação confirmada.",
   "annot_tab.here": "Abrir no anotador",
   "annot_tab.here_task": "Anotar: {name}",

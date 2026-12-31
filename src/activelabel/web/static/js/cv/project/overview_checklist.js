@@ -34,7 +34,7 @@ export function checklistRows(ctx) {
     { key: 'images', step: 'images', href: '#images', done: c.active > 0, optional: false, result: stepStatus('images', ctx), secondary: null },
     { key: 'explore', step: 'curation', href: '#curation', done: !!(ctx.map && ctx.map.ready), optional: true, result: ctx.map && ctx.map.ready ? tn('status.clusters', ctx.map.clusters || 0) : t('status.map_none'), secondary: null },   // the map is in Curation (#3973)
     /* the first round: annotating yourself in the app is the way in; the rounds (pre-annotation) are the other */
-    { key: 'annotate', step: values ? 'images' : 'annotations', href: values ? '#images' : inApp ? '#annotations/annotate' : '#annotations/rounds', done: c.annotated > 0 || c.empty > 0, optional: false, result: annotationStatus(c),
+    { key: 'annotate', step: values ? 'images' : 'annotations', href: values ? '#images' : inApp ? '#annotations/summary' : '#annotations/rounds', done: c.annotated > 0 || c.empty > 0, optional: false, result: annotationStatus(c),
       title: values ? 'overview.item_values' : undefined, hint: values ? 'overview.item_values_hint' : undefined,
       label: values ? 'overview.act_values' : inApp ? 'overview.act_annotate_app' : 'overview.act_annotate',
       secondary: inApp ? { href: '#annotations/rounds', label: t('overview.act_annotate') } : null },

@@ -14,7 +14,7 @@ import { targetMapBlock } from './target_map.js';
 import { classMapBlock, foundChips } from './class_map.js';
 import { nameClassesBlock, unnamedClasses } from './name_classes.js';
 import { classColour } from '../common/class_colors.js';
-import { ANNOTATOR_TYPES } from '../annotator/annotator_queue.js';
+import { ANNOTATOR_TYPES, annotatorPath } from '../annotator/annotator_queue.js';
 import { annotateBlock } from '../../integrations/external.js';
 import { toolName } from '../../integrations/tools.js';
 import { api } from '../../shell/api.js';
@@ -50,8 +50,7 @@ import { can } from '../../shell/capabilities.js';
  * @property {string} lastKey The key of the last report kept in this browser.
  * @property {*} pre The pre-annotation block.
  * @property {*} masks The Masks from boxes block.
- * @property {*} annotateTab The way into the annotator (the Tasks and jobs tab).
- * @property {*} summaryTasks The same table of tasks and jobs, in the Summary (#4094).
+ * @property {*} summaryTasks The table of the tasks and jobs in the Summary, the way into the annotator (#4094).
  * @property {*} next The Next images block.
  * @property {*} [annTabs] The tabs of the step, once built.
  * @property {HTMLElement} [cvatPanel] The CVAT panel of the ways in, once built.
@@ -108,8 +107,7 @@ function createParts(view) {
   /* masks from boxes (#626): a segmentation project only; its masks are pre-annotations, reviewed above */
   view.masks = boxMasksBlock(view.page, { changed: () => { loadGt(view); view.refreshProject(); view.pre.load(); } });
   const showImages = (taskId, job) => { view.ctx.panels.images.showTask(taskId, job); view.page.showTab('images', true); };
-  view.annotateTab = annotateTabBlock(view.page, { compare: () => view.annTabs.select('sync', true, true), preannotate: () => view.annTabs.select('preannotate', true, true), showImages });
-  /* the Summary holds the table of the tab too, with its search, filter, pages, jobs and Continue (#4094) */
+  /* the Summary holds the table of the tasks and jobs, with its search, filter, pages, jobs and Continue: the one way into the annotator (#4094) */
   view.summaryTasks = annotateTabBlock(view.page, { compare: () => view.annTabs.select('sync', true, true), showImages, place: 'summary' });
   view.next = nextImagesBlock(view.page, {
     openImages: (ids, text) => { view.ctx.panels.images.showIds(ids, null, text); view.page.showTab('images', true); },
@@ -136,10 +134,9 @@ function computeMap(view, button) {
 /** the tabs of the step
  *  @param {AnnotationsView} view */
 function buildTabs(view) {
-  /* the order of the work (#3341): what the project has, the way into the annotator (#1420), pre-annotation, the rounds, and the ways to bring annotations in; the summary opens first */
+  /* the order of the work (#3341): what the project has with its tasks and jobs (#4094), pre-annotation, the rounds, and the ways to bring annotations in; the summary opens first */
   view.annTabs = view.tabsView('annotations', t('step.annotations'), [
     { id: 'summary', label: t('ann.tab_summary'), nodes: [view.gtBox, view.backupsBox] },
-    { id: 'annotate', label: t('ann.tab_annotate'), nodes: [view.annotateTab.node], onShow: () => view.annotateTab.load() },
     { id: 'preannotate', label: t('pre.tab'), nodes: [view.pre.node, view.masks.node], onShow: () => { view.pre.load(); view.masks.load(); } },
     { id: 'rounds', label: t('ann.tab_rounds'), nodes: [view.next.node], onShow: () => view.next.load() },
     { id: 'sync', label: t('ann.tab_sync'), nodes: [syncPanels(view)] },
@@ -523,13 +520,14 @@ async function loadGt(view) {
     /* the blocked state (#868): annotating in the app leads for the types it labels (#3552), else importing files (the one primary,
        unless reviews wait); the other ways follow, and pre-annotation only when the project has a model to use */
     const inApp = ANNOTATOR_TYPES.includes(view.ctx.project.task);
+    const tasks = inApp ? await reading : null;   // the table of the tasks is the way into the annotator, and its Continue leads (#4094)
     const way = (tab, key, lead = false) => el('button', { type: 'button', class: lead ? 'btn primary' : 'btn', 'data-way': tab, onclick: () => view.annTabs.select(tab, true, true) }, t(`ann.way_${key}`));
     /* regression: the value of each image is typed on the Images step, which this way opens (#3573) */
     const typeValues = can(view.ctx.project, 'numeric_targets')
       ? el('button', { type: 'button', class: waitingNote ? 'btn' : 'btn primary', 'data-way': 'values', onclick: () => view.page.showTab('images', true) }, t('ann.way_values')) : null;
     fill(view.gtBox, waitingNote, blockedState({ title: t('ann.current'), level: 3, text: t('ann.current_none') },
-      typeValues, inApp ? way('annotate', 'app', !waitingNote) : null, way('files', 'files', !waitingNote && !inApp && !typeValues), withoutCvat(view) ? null : way('cvat', 'cvat'), way('fiftyone', 'fiftyone'),
-      await hasModels(view) ? way('preannotate', 'model') : null));
+      typeValues, inApp ? appWay(view, !waitingNote && !tasks) : null, way('files', 'files', !waitingNote && !inApp && !typeValues), withoutCvat(view) ? null : way('cvat', 'cvat'), way('fiftyone', 'fiftyone'),
+      await hasModels(view) ? way('preannotate', 'model') : null), tasksBlock(view, tasks));
     return;
   }
   const tasks = await reading;
@@ -580,7 +578,7 @@ async function readTasks(view) {
   }
 }
 /**
- * The table of the tasks and jobs of the Summary (#4094): the block of the Tasks and jobs tab, read again each time the summary is drawn.
+ * The table of the tasks and jobs of the Summary (#4094), read again each time the summary is drawn.
  * @param {AnnotationsView} view
  * @param {{tasks: object[], total: number}|null} page The first tasks read, or null when they could not be read (then no table).
  * @returns {HTMLElement|null} The block, or null.
@@ -619,6 +617,15 @@ function attributeBars(view, counts) {
     ...used.map(([name, values]) => el('div', { class: 'ann-attr' },
       classBars(Object.entries(values).map(([value, count]) => ({ name: valueLabel(value), count })), name))));
 }
+/**
+ * "Annotate in the app" of the blocked state: opens the annotator on the images to annotate, back to the Summary (#4094).
+ * @param {AnnotationsView} view
+ * @param {boolean} lead Whether it is the primary way (not when the table of the tasks below has its Continue).
+ * @returns {HTMLElement} The link.
+ */
+function appWay(view, lead) {
+  return el('a', { class: lead ? 'btn primary' : 'btn', 'data-way': 'annotate', href: annotatorPath(view.projectId, {}, false, 'annotations/summary') }, t('ann.way_app'));
+}
 /** @param {AnnotationsView} view */
 function placeTabs(view) {
   view.cvatPanel.hidden = withoutCvat(view);
@@ -628,10 +635,6 @@ function placeTabs(view) {
   view.intro.textContent = t(values ? 'ann.load_intro_values' : 'ann.load_intro');
   view.drop.querySelector('.drop-title').textContent = t(values ? 'ann.drop_title_values' : 'ann.drop_title');
   view.drop.querySelector('.drop-title + p').textContent = t(values ? 'ann.drop_help_values' : 'ann.drop_help');
-  if (project && !ANNOTATOR_TYPES.includes(project.task)) {   // the app annotator does not label this type: no tab that only says so (#2083)
-    view.annTabs.hide('annotate');
-    if (location.hash === '#annotations/annotate') history.replaceState(null, '', `#annotations/${view.annTabs.current()}`);
-  }
 }
 /** The three ways to bring annotations in, side by side (#1401): files, CVAT and FiftyOne, each with its own title.
  *  @param {AnnotationsView} view */
