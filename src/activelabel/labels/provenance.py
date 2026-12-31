@@ -28,7 +28,7 @@ ACCEPTED_BATCH = "accepted_batch"
 LABEL_SOURCES: tuple[str, ...] = (CONFIRMED, CORRECTED, ACCEPTED_BATCH)
 
 
-def _shape(label: Label) -> str:
+def shape_key(label: Label) -> str:
     """The label without its origin, its model and its confidence: what a person sees and may change.
 
     Args:
@@ -59,8 +59,8 @@ def settle_sources(stored: list[Label], incoming: list[Label]) -> list[Label]:
     Returns:
         The new labels, with the origin settled (the others are returned as they are).
     """
-    kept = {_shape(lb): lb.source for lb in stored if not is_preannotation(lb)}
-    suggested = {_shape(lb) for lb in stored if is_preannotation(lb)}
+    kept = {shape_key(lb): lb.source for lb in stored if not is_preannotation(lb)}
+    suggested = {shape_key(lb) for lb in stored if is_preannotation(lb)}
     return [replace(label, source=_settled(label, kept, suggested)) for label in incoming]
 
 
@@ -77,7 +77,7 @@ def _settled(label: Label, kept: dict[str, str | None], suggested: set[str]) -> 
     """
     if is_preannotation(label):
         return None
-    shape = _shape(label)
+    shape = shape_key(label)
     if shape in kept:
         return label.source if {kept[shape], label.source} == {ACCEPTED_BATCH, CONFIRMED} else kept[shape]
     if shape in suggested and label.source in (None, CONFIRMED):

@@ -1,0 +1,116 @@
+from activelabel.labels.history import (
+    changed_entry,
+    forget_rejection,
+    image_history,
+    label_key,
+    live_rejections,
+    load_history,
+    record_changes,
+)
+from activelabel.labels.model import Label
+
+BOX = [0.1, 0.1, 0.2, 0.2]
+
+
+def test_a_new_label_gets_a_stamp_and_an_unchanged_one_keeps_it():
+    made = changed_entry({}, [], [Label("cat", bbox=BOX)], "t1")
+    assert made == {"stamps": {label_key(Label("cat", bbox=BOX)): {"at": "t1", "by": "human"}}}
+    kept = changed_entry(
+        made, [Label("cat", bbox=BOX)], [Label("cat", bbox=BOX), Label("dog", bbox=BOX)], "t2"
+    )
+    assert kept["stamps"][label_key(Label("cat", bbox=BOX))]["at"] == "t1"
+    assert kept["stamps"][label_key(Label("dog", bbox=BOX))]["at"] == "t2"
+
+
+def test_a_label_saved_before_the_history_stays_without_a_stamp():
+    assert changed_entry({}, [Label("cat")], [Label("cat")], "t1") == {}
+
+
+def test_how_comes_from_the_origin_or_from_the_caller():
+    accepted = changed_entry({}, [Label("cat", score=0.9)], [Label("cat", source="confirmed")], "t1")
+    assert list(accepted["stamps"].values()) == [{"at": "t1", "by": "confirmed", "via": "accept"}]
+    synced = changed_entry({}, [], [Label("cat")], "t1", via="import")
+    assert list(synced["stamps"].values()) == [{"at": "t1", "by": "human", "via": "import"}]
+
+
+def test_the_class_an_image_loses_goes_to_its_history():
+    first = changed_entry({}, [], [Label("cat")], "t1")
+    second = changed_entry(first, [Label("cat")], [Label("dog", source="corrected")], "t2")
+    assert second["history"] == [
+        {
+            "class": "cat",
+            "source": "human",
+            "replaced_at": "t2",
+            "at": "t1",
+            "replaced_by": "corrected",
+            "replaced_via": "correct",
+        }
+    ]
+    cleared = changed_entry(second, [Label("dog", source="corrected")], [], "t3", via="undo")
+    assert cleared["history"][-1] == {
+        "class": "dog",
+        "source": "corrected",
+        "replaced_at": "t3",
+        "at": "t2",
+        "via": "correct",
+        "replaced_by": "human",
+        "replaced_via": "undo",
+    }
+    assert "stamps" not in cleared
+
+
+def test_shapes_have_no_class_history():
+    entry = changed_entry({}, [Label("cat", bbox=BOX)], [Label("dog", bbox=BOX)], "t1")
+    assert "history" not in entry
+
+
+def test_suggestions_gone_without_a_label_of_their_class_are_rejected():
+    before = [
+        Label("cat", bbox=BOX, score=0.8, model="m2"),
+        Label("cat", bbox=BOX, score=0.6, model="m2"),
+        Label("dog", bbox=BOX, score=0.5),
+    ]
+    after = [Label("dog", bbox=BOX, source="confirmed")]
+    entry = changed_entry({}, before, after, "t1")
+    assert entry["rejected"] == [{"class": "cat", "at": "t1", "count": 2, "model": "m2"}]
+
+
+def test_live_rejections_join_a_class_and_leave_out_forgotten_and_present_ones():
+    entry = {
+        "rejected": [
+            {"class": "cat", "at": "t1", "count": 1},
+            {"class": "dog", "at": "t2"},
+            {"class": "cat", "at": "t3", "count": 2},
+            {"class": "fox", "at": "t4", "forgotten_at": "t5"},
+        ]
+    }
+    assert live_rejections(entry, [Label("dog")]) == [{"class": "cat", "at": "t3", "count": 3, "model": None}]
+
+
+def test_the_checked_mark_follows_the_complete_mark():
+    checked = changed_entry({}, [], [Label("cat", bbox=BOX)], "t1", checked=True)
+    assert checked["checked_at"] == "t1"
+    assert (
+        changed_entry(checked, [Label("cat", bbox=BOX)], [Label("cat", bbox=BOX)], "t2")["checked_at"] == "t1"
+    )
+    assert "checked_at" not in changed_entry(
+        checked, [Label("cat", bbox=BOX)], [Label("cat", bbox=BOX)], "t2", checked=False
+    )
+    assert changed_entry({}, [], [], "t1", checked=True) == {"checked_at": "t1"}  # complete with no shapes
+
+
+def test_record_and_forget_on_disk(tmp_path):
+    assert load_history(tmp_path) == {}
+    record_changes(tmp_path, {"a": ([Label("cat", score=0.4)], [Label("dog")]), "b": ([], [])})
+    stored = load_history(tmp_path)
+    assert set(stored) == {"a"} and stored["a"]["rejected"][0]["class"] == "cat"
+    assert forget_rejection(tmp_path, "a", "cat") is True
+    assert forget_rejection(tmp_path, "a", "cat") is False
+    assert "live" not in image_history(load_history(tmp_path)["a"], [Label("dog")])
+
+
+def test_image_history_lists_a_stamp_per_label_and_nothing_for_an_empty_entry():
+    entry = changed_entry({}, [], [Label("cat", bbox=BOX)], "t1")
+    told = image_history(entry, [Label("cat", bbox=BOX), Label("dog", bbox=BOX, score=0.5)])
+    assert told == {"stamps": [{"at": "t1", "by": "human"}, None]}
+    assert image_history(None, []) is None and image_history({}, []) is None

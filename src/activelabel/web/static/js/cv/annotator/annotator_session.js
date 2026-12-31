@@ -16,7 +16,7 @@ import { api } from '../../shell/api.js';
 /**
  * The labels of one image, whether it is annotated (false: an empty list is "not annotated yet", not "no objects",
  * #3522), whether its shapes are still in progress (#3563) and the revision they were read at.
- * @typedef {{labels: Array<{label: string}>, annotated: boolean, in_progress?: boolean, revision: string}} ImageData
+ * @typedef {{labels: Array<{label: string}>, annotated: boolean, in_progress?: boolean, revision: string, history?: any}} ImageData
  */
 
 /**
@@ -46,6 +46,7 @@ import { api } from '../../shell/api.js';
  *   leave: () => void,
  *   forget: () => void,
  *   state: () => SaveState,
+ *   cached: (imageId: string) => ImageData|null,
  *   queued: () => number,
  *   canUndo: () => boolean,
  *   canRedo: () => boolean,
@@ -54,7 +55,7 @@ import { api } from '../../shell/api.js';
  *   finished, false: in progress, left out: as it was, #3563); `undo`/`redo`: put back the labels before/after the last change and give its image
  *   (null when there is nothing to do or it failed); `retry`: sends again what failed; `refused`: the image and labels
  *   a conflict refused; `keepMine`: sends them (or the `labels` given, both versions joined, #3567) over what is saved now (an undoable change); `keepSaved`: drops them and
- *   reads the image as it is saved; `unsaved`: whether something is waiting, failed or refused; `leave`: the page goes,
+ *   reads the image as it is saved; `cached`: what was read or saved of an image (null when not read yet, #4245); `unsaved`: whether something is waiting, failed or refused; `leave`: the page goes,
  *   the next saves are sent so that they finish without it; `forget`: drops what was read, so the next
  *   read asks the server (labels were written by something else, as the suggestions of the neighbors); `queued`: how many saves are
  *   waiting or running (the one that just finished still counts in `onSaved`).
@@ -85,6 +86,7 @@ export function createSession({ projectId, call = api, onState = () => {}, onSav
     unsaved: () => s.queued > 0 || s.pending !== null || s.refused !== null,
     leave: () => { s.leaving = true; },
     state: () => s.state,
+    cached: (imageId) => s.data.get(imageId) ?? null,
     queued: () => s.queued,
     canUndo: () => s.past.length > 0,
     canRedo: () => s.future.length > 0,
@@ -125,7 +127,7 @@ async function read(s, imageId, again) {
   const known = s.data.get(imageId);
   if (known && !again) return known;
   const answer = await s.call('GET', `${path(s, imageId)}?schema=false`);   // the classes came with the project (#1957)
-  const data = { labels: answer.labels || [], annotated: answer.annotated ?? true, in_progress: Boolean(answer.in_progress), revision: answer.revision };
+  const data = { labels: answer.labels || [], annotated: answer.annotated ?? true, in_progress: Boolean(answer.in_progress), revision: answer.revision, ...(answer.history ? { history: answer.history } : {}) };
   s.data.set(imageId, data);
   if (again && s.state === 'conflict' && !s.refused) setState(s, 'idle', imageId);
   return data;
@@ -163,7 +165,7 @@ async function write(s, imageId, labels, record, annotated, complete) {
     const before = await read(s, imageId, false);
     const json = { labels, revision: before.revision, ...(annotated ? {} : { annotated }), ...(complete === undefined ? {} : { complete }) };
     const answer = await s.call('PUT', path(s, imageId), { json, keepalive: s.leaving && JSON.stringify(json).length < KEEPALIVE_MAX });
-    const data = { labels: answer.labels || labels, annotated: answer.annotated ?? (annotated || labels.length > 0), in_progress: Boolean(answer.in_progress), revision: answer.revision };
+    const data = { labels: answer.labels || labels, annotated: answer.annotated ?? (annotated || labels.length > 0), in_progress: Boolean(answer.in_progress), revision: answer.revision, ...(answer.history ? { history: answer.history } : {}) };
     s.data.set(imageId, data);
     s.pending = null;
     if (record === 'new') {

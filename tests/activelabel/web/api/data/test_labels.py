@@ -13,7 +13,7 @@ from activelabel.fiftyone_bridge import datasets as bridge_datasets
 from activelabel.fiftyone_bridge import names as fiftyone_names
 from activelabel.images import manifest as manifest_module
 from activelabel.images.tags import set_tags
-from activelabel.labels.model import Label, load_annotations
+from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
 from activelabel.labels.tasks import Task
 from activelabel.web.api.data import labels as labels_api
 
@@ -99,6 +99,7 @@ def test_without_schema_the_annotator_gets_only_the_labels(tmp_path):
         "in_progress": False,
         "revision": saved["revision"],
         "tags": [],
+        "history": saved["history"],
     }
 
 
@@ -525,3 +526,38 @@ def test_an_image_holds_at_most_max_labels(tmp_path, monkeypatch):
     answer = save(client, ids[0], [{"label": "cat", "bbox": BOX}] * 4)
     assert answer.status_code == 422
     assert answer.json()["code"] == "too_many_labels" and answer.json()["params"] == {"limit": 3}
+
+
+def test_4245_each_label_says_who_how_and_when_and_the_class_keeps_its_history(tmp_path):
+    client, _, ids = setup(tmp_path, task="classification")
+    first = save(client, ids[0], [{"label": "cat"}]).json()
+    stamp = first["history"]["stamps"][0]
+    assert stamp["by"] == "human" and "via" not in stamp and stamp["at"]
+    second = save(client, ids[0], [{"label": "dog"}]).json()["history"]
+    assert second["history"] == [
+        {
+            "class": "cat",
+            "source": "human",
+            "replaced_at": second["stamps"][0]["at"],
+            "at": stamp["at"],
+            "replaced_by": "human",
+        }
+    ]
+    assert client.get(url(ids[0])).json()["history"] == second
+    assert "history" not in client.get(url(ids[1])).json()  # an image never changed shows nothing
+
+
+def test_4245_a_rejected_suggestion_is_listed_until_it_is_forgotten(tmp_path):
+    client, state, ids = setup(tmp_path, task="classification")
+    folder = state.store.dir(1)
+    save_annotations(
+        folder, AnnotationSet(Task.CLASSIFICATION, ["cat", "dog"], {ids[0]: [Label("dog", score=0.7)]}, {})
+    )
+    told = save(client, ids[0], [{"label": "cat"}], complete=True).json()["history"]
+    assert told["live"] == [{"class": "dog", "at": told["rejected"][0]["at"], "count": 1, "model": None}]
+    assert told["checked_at"]
+    forget = f"/api/projects/1/images/{ids[0]}/rejected/forget"
+    answer = client.post(forget, json={"label": "dog"}).json()
+    assert answer["forgotten"] is True and "live" not in answer["history"]
+    assert answer["history"]["rejected"][0]["forgotten_at"]
+    assert client.post(forget, json={"label": "dog"}).json()["forgotten"] is False

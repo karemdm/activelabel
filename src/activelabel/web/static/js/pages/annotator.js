@@ -45,6 +45,7 @@ import { createPointEditor } from '../cv/annotator/shapes/point_editor.js';
 import { reviewPath, withMode } from '../cv/annotator/review_queue.js';
 import { classState, completeButton, saveShapes, stateStrip, toggleComplete } from '../cv/annotator/annotator_complete.js';
 import { infoRows } from '../cv/annotator/annotator_info.js';
+import { classStamp, forgetShown, historySections } from '../cv/annotator/annotator_history.js';
 import { chipRow, keepFilter, nextFilter, startFilter, stateSaid, statusGroups } from '../cv/annotator/annotator_chips.js';
 import { endNote } from '../cv/annotator/annotator_end.js';
 import { restoreScope } from '../cv/annotator/annotator_scope.js';
@@ -588,7 +589,12 @@ function listName(a, now) {
  */
 function withInfo(a, strip) {
   const set = strip.set;
-  strip.set = (now) => { set(now); a.stateNow = a.loaded === a.items[a.at]?.id ? now : null; drawInfo(a); };
+  strip.set = (now) => {
+    const id = a.items[a.at]?.id;
+    a.stateNow = a.loaded === id ? now : null;
+    set(a.shapes || !a.stateNow ? now : { ...now, when: classStamp(a.session.cached(id), now.cls)?.at ?? null });   // when the class was set (#4245)
+    drawInfo(a);
+  };
   return strip;
 }
 
@@ -597,7 +603,12 @@ function withInfo(a, strip) {
  * @param {any} a The state of the screen.
  */
 function drawInfo(a) {
-  a.panel?.setInfo(infoRows({ item: a.items?.[a.at] ?? null, place: a.place ?? null, now: a.stateNow ?? null, task: a.project.task, tags: a.tags ?? [] }));
+  const item = a.items?.[a.at] ?? null;
+  const told = item && a.loaded === item.id ? a.session.cached(item.id)?.history : null;   // who, how and when (#4245)
+  const cls = a.shapes ? null : (a.stateNow?.cls ?? null);
+  const current = classStamp(item && told ? a.session.cached(item.id) : null, cls);
+  a.panel?.setInfo(infoRows({ item, place: a.place ?? null, now: a.stateNow ?? null, task: a.project.task, tags: a.tags ?? [], told, current }),
+    historySections(told, { cls, current, project: a.project, onForget: (name) => forgetShown(a, item, name, () => drawInfo(a)) }));
 }
 
 /**

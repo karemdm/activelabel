@@ -8,7 +8,7 @@
 
 import { el, fill, icon } from '../../shell/dom.js';
 import { closeToast, toast } from '../../shell/toast.js';
-import { t, tn } from '../../shell/i18n.js';
+import { fmtDateTime, t, tn } from '../../shell/i18n.js';
 import { fullName } from '../../shell/explained.js';
 import { isPrediction } from '../common/labels.js';
 
@@ -49,7 +49,7 @@ export function classState(labels) {
  * The strip over the image: the state, then the number of shapes; in classification, as in Continuous Learning, the
  * class of the image or what to do ("No class yet. Pick one.").
  * @param {{classification?: boolean}} [o] Whether the image takes one class instead of shapes.
- * @returns {{element: HTMLElement, set: (now: {state: ImageState, suggestions: number, shapes: number, cls?: string|null, source?: string|null, how?: DrawHow}) => void}}
+ * @returns {{element: HTMLElement, set: (now: {state: ImageState, suggestions: number, shapes: number, cls?: string|null, source?: string|null, when?: string|null, how?: DrawHow}) => void}}
  *   The strip and its update.
  */
 export function stateStrip({ classification = false } = {}) {
@@ -115,13 +115,15 @@ const stateText = (/** @type {{state: ImageState, suggestions: number}} */ now) 
 /**
  * The words of the state of a classification image: its class and how it was set ("set by you", "confirmed by
  * you", as in Continuous Learning, #4084), or what to do.
- * @param {{state: ImageState, suggestions: number, cls?: string|null, source?: string|null}} now The state.
+ * @param {{state: ImageState, suggestions: number, cls?: string|null, source?: string|null, when?: string|null}} now The
+ *   state (`when`: when the class was set, #4245).
  * @returns {HTMLElement[]} The parts after the mark.
  */
 function classParts(now) {
   if (now.state === 'done') {
     return [el('strong', {}, t('annotator.state_class_is')), el('span', { class: 'annot-state-class', translate: 'no' }, now.cls ?? ''),
-      ...(now.source ? [el('span', { class: 'annot-state-n annot-state-source' }, t(`annotator.class_source_${now.source}`))] : [])];
+      ...(now.source ? [el('span', { class: 'annot-state-n annot-state-source' }, t(`annotator.class_source_${now.source}`))] : []),
+      ...(now.when ? [el('time', { class: 'annot-state-n annot-state-when', datetime: now.when }, fmtDateTime(now.when))] : [])];
   }
   if (now.state === 'review') return [el('strong', {}, tn('annotator.state_review', now.suggestions)), el('span', { class: 'annot-state-n' }, t('annotator.state_class_pick'))];
   return [el('strong', {}, t('annotator.state_class_none'))];

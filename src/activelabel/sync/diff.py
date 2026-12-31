@@ -14,6 +14,7 @@ from activelabel.images.tags import image_tags as clean_tags
 from activelabel.images.tags import load_tags, set_tags
 from activelabel.labels.attributes import clean_values
 from activelabel.labels.geometry import box_iou, label_box
+from activelabel.labels.history import record_changes
 from activelabel.labels.model import (
     REPEATED_TARGET,
     AnnotationSet,
@@ -696,6 +697,7 @@ def _apply_locked(
         annotations = AnnotationSet(project.task, list(project.classes), {}, {"format": "activelabel"})
     else:
         backup = make_backup(project_dir, reason)
+    before = {image_id: annotations.images.get(image_id, []) for image_id in cleaned}
     for image_id, labels in cleaned.items():
         if labels or image_id in annotations.images:
             annotations.images[image_id] = labels
@@ -706,6 +708,9 @@ def _apply_locked(
     if last_session:
         annotations.source = {**annotations.source, "last_session": last_session}
     save_annotations(project_dir, annotations)
+    record_changes(
+        project_dir, {i: (before[i], annotations.images.get(i, [])) for i in cleaned}, "import"
+    )  # #4245
     skipped = sum(p["count"] for p in summary["problems"] if p["code"] in SKIPPED_ON_APPLY)
     return {
         "images_changed": summary["images_changed"],
