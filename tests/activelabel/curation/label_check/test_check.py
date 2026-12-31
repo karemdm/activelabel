@@ -35,6 +35,7 @@ def test_a_classification_with_logits_gives_every_number():
     assert rows["i1"]["issue"] is True and rows["i1"]["suggested"] == "b"
     expected = float(ls.softmax(np.array([[0.0, 4.0]]))[0, 1])
     assert rows["i1"]["confidence"] == pytest.approx(expected, abs=1e-4)
+    assert rows["i1"]["own"] == pytest.approx(1 - expected, abs=1e-4)  # the share of its labeled class
     assert rows["i0"]["issue"] is False and rows["i0"]["suggested"] is None  # the likeliest class is its own
 
 

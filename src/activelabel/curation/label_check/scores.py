@@ -189,3 +189,18 @@ def suggestions(probs: Array, given: Array) -> tuple[Array, Array, Array]:
     suggested = np.where(flagged, confident, np.where(best != given, best, -1))
     confidence = np.where(suggested >= 0, probs[np.arange(len(probs)), np.maximum(suggested, 0)], 0.0)
     return flagged, suggested, confidence
+
+
+def labeled_shares(probs: Array, given: Array) -> list[float | None]:
+    """The probability each image gets for the class it is labeled with (#3991).
+
+    Args:
+        probs: Probabilities, ``(images, classes)``.
+        given: Labeled class of each image, as a column of ``probs`` (-1: not a class of the model).
+
+    Returns:
+        One probability per image, rounded to 6 digits (None when the labeled class is not the model's).
+    """
+    given = np.asarray(given)
+    picked = probs[np.arange(len(probs)), np.maximum(given, 0)]
+    return [round(float(p), 6) if g >= 0 else None for p, g in zip(picked, given, strict=True)]

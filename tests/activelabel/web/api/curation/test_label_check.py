@@ -147,6 +147,7 @@ def test_the_out_of_fold_mode_is_offered_when_every_fold_has_a_model(client):
     test_client, state = client
     offer = f"{URL}/out-of-fold"
     assert test_client.get(offer, params={"model": 1}).json() == {
+        "model": 1,
         "available": False,
         "folds": 0,
         "models": {},
@@ -165,12 +166,26 @@ def test_the_out_of_fold_mode_is_offered_when_every_fold_has_a_model(client):
     assert created.status_code == 200
     models = [save_fold_model(test_client, state, state.runner, 2, fold) for fold in (0, 1)]
     assert test_client.get(offer, params={"model": models[0]}).json() == {
+        "model": models[0],
         "available": True,
         "folds": 2,
         "models": {"0": models[0], "1": models[1]},
     }
     assert test_client.post(URL, json={"model": models[0], "out_of_fold": True}).json()["out_of_fold"] is True
     assert wait_for(finished(test_client))["status"] == "done"
+
+
+def test_the_offer_of_the_automatic_mode_names_the_trained_model(client):
+    assert client[0].get(f"{URL}/out-of-fold").json()["model"] == 1
+
+
+def test_without_a_model_the_offer_of_the_automatic_mode_names_none(no_model):
+    assert no_model[0].get(f"{URL}/out-of-fold").json() == {
+        "model": None,
+        "available": False,
+        "folds": 0,
+        "models": {},
+    }  # the initial estimate
 
 
 def test_a_check_limited_to_a_cluster_of_the_map_says_so(no_model):

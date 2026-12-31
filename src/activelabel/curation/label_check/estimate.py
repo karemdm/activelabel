@@ -263,8 +263,8 @@ def estimate_rows(
 
     Returns:
         Image id to its row (``mistakenness``, ``missing``, ``spurious``, ``hardness``, ``issue``,
-        ``suggested`` and ``confidence``) for every image that has a neighbor outside its group; None when
-        there is not enough data (see :func:`enough`).
+        ``suggested``, ``confidence`` and ``own``, the probability of the labeled class) for every image
+        that has a neighbor outside its group; None when there is not enough data (see :func:`enough`).
     """
     if not enough(labels, groups):
         return None
@@ -278,6 +278,7 @@ def estimate_rows(
     mistakes = label_scores.class_mistakenness(probs.argmax(axis=1) == given, certainty)
     hard = label_scores.entropy(probs)
     flagged, suggested, confidence = label_scores.suggestions(probs, given)
+    own = label_scores.labeled_shares(probs, given)
     return {
         ids[row]: {
             "mistakenness": round(float(mistakes[n]), DIGITS),
@@ -287,6 +288,7 @@ def estimate_rows(
             "issue": bool(flagged[n]),
             "suggested": names[suggested[n]] if suggested[n] >= 0 else None,
             "confidence": round(float(confidence[n]), DIGITS),
+            "own": own[n],
         }
         for n, row in enumerate(rows.tolist())
     }

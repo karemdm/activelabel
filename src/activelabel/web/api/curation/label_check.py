@@ -113,23 +113,33 @@ def label_check_state(project_id: int, state: AppState = STATE) -> dict[str, Any
 
 
 @router.get("/projects/{project_id}/curation/mistakenness/out-of-fold")
-def out_of_fold_offer(project_id: int, model: int, state: AppState = STATE) -> dict[str, Any]:
-    """Whether the label check can score each image with the model of its validation fold.
+def out_of_fold_offer(project_id: int, model: int | None = None, state: AppState = STATE) -> dict[str, Any]:
+    """Which model the label check uses and whether it can score each image with the model of its fold.
 
     Args:
         project_id: Id of the project.
-        model: Number of the saved model chosen for the check.
+        model: Number of the saved model chosen for the check (None: the automatic mode, which uses
+            :func:`label_estimate_job.trained_model`, #3991).
         state: The shared state of the application.
 
     Returns:
-        ``{available, folds, models}``: the folds of the model's data split version (0 without K-fold), the
-        model of each fold that has one, and whether every fold has one.
+        ``{model, available, folds, models}``: the model the check uses (None: the initial estimate, without a
+        model), the folds of its data split version (0 without K-fold), the model of each fold that has one,
+        and whether every fold has one.
 
     Raises:
         ApiError: 404 ``model_not_found``.
     """
     state.project(project_id)
-    return label_check_folds.offer(state.store.dir(project_id), model)
+    project_dir = state.store.dir(project_id)
+    used = (
+        model
+        if model is not None
+        else label_estimate_job.trained_model(state.runner, project_id, project_dir)
+    )
+    if used is None:
+        return {"model": None, "available": False, "folds": 0, "models": {}}
+    return {"model": used, **label_check_folds.offer(project_dir, used)}
 
 
 @router.post("/projects/{project_id}/curation/mistakenness")

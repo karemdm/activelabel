@@ -10,7 +10,7 @@ for (const [name, value] of Object.entries({
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { labelCheckBlock, isLoading, needsEmbeddings, isEstimate, modelLabel, startBody, statusText } = await import('../../../../src/activelabel/web/static/js/cv/curation/label_check.js');
+const { labelCheckBlock, isLoading, needsEmbeddings, isEstimate, modelLabel, startBody, statusText, usedText } = await import('../../../../src/activelabel/web/static/js/cv/curation/label_check.js');
 
 setMessages({
   'lc.check': 'Check the labels', 'lc.recheck': 'Check again', 'lc.title': 'Label check', 'lc.model': 'Model',
@@ -18,7 +18,8 @@ setMessages({
   'lc.interrupted': 'Closed', 'lc.cancelled': 'Cancelled', 'lc.no_models': 'Save a model first', 'lc.started': 'Queued it',
   'lc.out_of_fold': 'Out-of-fold', 'lc.out_of_fold_help': 'Honest', 'lc.out_of_fold_off': 'Needs folds', 'lc.cancel': 'Cancel',
   'lc.summary_one': '{n} image checked, {found} suspicious', 'lc.summary_other': '{n} images checked, {found} suspicious',
-  'lc.model_auto': 'Automatic', 'sim.not_computed': 'Not computed yet.', 'sim.compute': 'Compute map', 'lc.needs_embeddings': 'Uses the map embeddings', 'lc.needs_model': 'Save a model to check this type', 'common.loading': 'Loading', 'lc.estimate': 'Initial estimate', 'lc.estimate_stale': 'Stale estimate: check again', 'lc.seen_one': '{n} was trained on', 'lc.seen_other': '{n} were trained on', 'lc.is_out_of_fold': 'Honest check',
+  'lc.model_auto': 'Best available', 'lc.model_used': 'Model in use: {model}', 'lc.model_used_estimate': 'In use: the estimate',
+  'lc.cross_on': 'cross-validation on', 'lc.cross_unticked': 'cross-validation off', 'lc.more': 'More options', 'sim.not_computed': 'Not computed yet.', 'sim.compute': 'Compute map', 'lc.needs_embeddings': 'Uses the map embeddings', 'lc.needs_model': 'Save a model to check this type', 'common.loading': 'Loading', 'lc.estimate': 'Initial estimate', 'lc.estimate_stale': 'Stale estimate: check again', 'lc.seen_one': '{n} was trained on', 'lc.seen_other': '{n} were trained on', 'lc.is_out_of_fold': 'Honest check',
 }, 'en');
 
 
@@ -76,6 +77,59 @@ test('the block starts the check with the chosen model and offers out-of-fold on
     assert.match(block.node.textContent, /Waiting/);
     assert.equal(block.node.textContent.split('Waiting').length - 1, 1);   // the status line is the live region too: said once (#1742)
     assert.ok(block.node.querySelector('#lc-start').disabled);
+    block.node.remove();
+  });
+});
+
+test('#3991: the model in use is text, the choices are under More options and cross-validation is on when it can be', async () => {
+  let state = {};
+  const routes = {
+    [`GET ${BASE}/models`]: { models: [{ number: 1, model: 'yolo26n' }, { number: 2 }] },
+    [`GET ${BASE}/curation/mistakenness`]: () => state,
+    [`GET ${BASE}/curation/mistakenness/out-of-fold`]: { model: 1, available: true, folds: 2, models: { 0: 3, 1: 4 } },
+    [`POST ${BASE}/curation/mistakenness`]: () => { state = { status: 'queued', model: 1 }; return state; },
+  };
+  await withServer(routes, async (calls) => {
+    const block = labelCheckBlock({ projectId: 4, onChange: () => {} });
+    document.body.append(block.node);
+    await block.load();
+    await wait();
+    const offer = calls.find((c) => c.url.includes('/out-of-fold'));
+    assert.ok(!offer.url.includes('model='));   // the automatic mode asks which model it would use
+    assert.match(block.node.querySelector('#lc-model-used').textContent, /Model in use: m1 · yolo26n · cross-validation on/);
+    const more = block.node.querySelector('details.lc-more');
+    assert.equal(more.open, false);
+    assert.ok(more.querySelector('#lc-model') && more.querySelector('#lc-fold'));   // nothing is gone, only out of the way
+    assert.equal(block.node.querySelector('#lc-fold').checked, true);
+    block.node.querySelector('#lc-start').click();
+    await wait();
+    assert.deepEqual(calls.find((c) => c.method === 'POST').body, { out_of_fold: true });
+    block.node.remove();
+  });
+  assert.equal(usedText({ offer: { model: null }, models: [], names: {} }), 'In use: the estimate');
+  assert.deepEqual(startBody({ model: null, outOfFold: false }), {});
+});
+
+test('an unticked cross-validation stays off when another model is chosen', async () => {
+  const routes = {
+    [`GET ${BASE}/models`]: { models: [{ number: 1 }, { number: 2 }] },
+    [`GET ${BASE}/curation/mistakenness`]: {},
+    [`GET ${BASE}/curation/mistakenness/out-of-fold`]: { model: 1, available: true, folds: 2, models: {} },
+  };
+  await withServer(routes, async () => {
+    const block = labelCheckBlock({ projectId: 4 });
+    document.body.append(block.node);
+    await block.load();
+    await wait();
+    const fold = block.node.querySelector('#lc-fold');
+    fold.checked = false;
+    fold.dispatchEvent(new window.Event('change'));
+    const select = block.node.querySelector('#lc-model');
+    select.value = '2';
+    select.dispatchEvent(new window.Event('change'));
+    await wait();
+    assert.equal(block.node.querySelector('#lc-fold').checked, false);
+    assert.match(block.node.querySelector('#lc-model-used').textContent, /cross-validation off/);
     block.node.remove();
   });
 });

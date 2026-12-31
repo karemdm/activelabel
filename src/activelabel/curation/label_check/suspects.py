@@ -117,8 +117,9 @@ def open_rows(
         only_kept: Give the kept rows instead of the ones to review.
 
     Returns:
-        ``{id, labels, suggested, confidence, score, missing, spurious, reasons}`` per row (:func:`reasons`),
-        sorted by score (then id);
+        ``{id, labels, suggested, confidence, own, score, missing, spurious, reasons}`` per row
+        (:func:`reasons`), sorted by score (then id); ``own`` is the probability of the labeled class (None in
+        an older check or without one);
         ``confidence`` is the probability of the suggestion (``None`` without one or in an older check); a
         suggestion less likely than :data:`MIN_SUGGESTION` is left out.
     """
@@ -139,6 +140,7 @@ def open_rows(
                 "labels": list(labels[image_id]),
                 "suggested": suggested or None,
                 "confidence": confidence,
+                "own": row.get("own"),
                 "score": float(row.get("mistakenness") or 0),
                 "missing": int(row.get("missing") or 0),
                 "spurious": int(row.get("spurious") or 0),
@@ -194,6 +196,7 @@ def conflict_rows(
                 "labels": list(labels[me]),
                 "suggested": next(iter(theirs)) if len(theirs) == 1 else None,
                 "confidence": None,
+                "own": None,
                 "score": None,
                 "missing": 0,
                 "spurious": 0,

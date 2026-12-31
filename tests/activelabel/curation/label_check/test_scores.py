@@ -95,3 +95,8 @@ def test_every_image_whose_likeliest_class_is_another_gets_a_suggestion():
     assert (suggested[[0, 2, 3, 4]] == -1).all() and (confidence[[0, 2, 3, 4]] == 0).all()
     old_flagged, old = ls.label_issues(probs, given)
     assert old[1] == -1 and (flagged == old_flagged).all()  # confident learning alone had none for it
+
+
+def test_the_labeled_share_is_the_probability_of_the_labeled_class():
+    probs = np.array([[0.7, 0.3], [0.1, 0.9]])
+    assert ls.labeled_shares(probs, np.array([1, -1])) == [0.3, None]  # -1: not a class of the model
