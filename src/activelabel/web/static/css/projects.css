@@ -3,12 +3,23 @@
 /* ---- project list ---- */
 /* the home (#862): cards that fill the row; one column on a phone */
 /* the list's head (#862): the workspace totals, then search, type chips, order and view */
-.pl-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-bottom: var(--space-2); }
-.pl-search { position: relative; display: flex; align-items: center; flex: 1 1 200px; max-width: 360px; color: var(--text-secondary); }
+/* the head (#4061, as CL `projects.css`): the title with the count under it, then Import a project, Example project and New project */
+.pl-title h1 { margin: 0; }
+.pl-count { margin: 2px 0 0; font-size: var(--text-sm); }
+.pl-count:empty { display: none; }
+#new-project-slot { align-items: center; }
+@media (max-width: 479px) { .pl-import-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }   /* an icon under 480 px, so the three buttons keep one row (CL) */
+.pk-cvat { margin: 0; }
+/* the list's toolbar: a search of half the width and the view on the first line, the type chips under them */
+.pl-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-3); }
+.pl-search { position: relative; display: flex; align-items: center; flex: 1 1 200px; max-width: 28rem; color: var(--text-secondary); }
 .pl-search .icon { position: absolute; left: 10px; pointer-events: none; }
 .pl-search input { width: 100%; padding-left: 32px; }
-.pl-chips { display: flex; gap: var(--space-2); flex: 1 1 auto; min-width: 0; }
+.pl-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); order: 3; flex-basis: 100%; min-width: 0; }
+/* the compact order (a column and ↓/↑) is for the Blocks and a phone; the List is ordered by the heads of its table */
 .pl-sort { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--text-secondary); }
+@media (min-width: 768px) { .pl-toolbar.is-list .pl-sort { display: none; } }
+.pl-sort-dir { font-size: var(--text-md); }
 .pl-view { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin-left: auto; border: 1px solid var(--border-control); border-radius: var(--radius-sm); overflow: hidden; }
 .pl-view .seg-btn { height: 32px; padding: 0 var(--space-3); border: 0; background: var(--bg-surface); color: var(--text-secondary); font: inherit; font-size: var(--text-sm); font-weight: var(--weight-medium); cursor: pointer; }
 .pl-view .seg-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
@@ -17,19 +28,18 @@
 .pl-view .seg-btn[aria-pressed="true"] { background: var(--bg-pressed); color: var(--text-primary); font-weight: var(--weight-semibold); }
 .pl-view .seg-btn[aria-pressed="true"]::before { content: "\2713\00a0"; }
 @media (max-width: 767px) { .pl-view { display: none; } }
-@media not all and (min-width: 1680px) {  /* below 1680 px the search, chips, order and view do not fit in one line (at 1440 the search shrank to a cut hint): the search, the order and the view on top, the chips under them, in both views */
-  .pl-search { max-width: none; flex-basis: 200px; flex-grow: 1; }
-  .pl-chips { order: 3; flex-basis: 100%; }
-}
-.pl-status { margin: 0 0 var(--space-3); font-size: var(--text-xs); color: var(--text-secondary); }
 .pl-none { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-bottom: var(--space-4); }
 .pl-none[hidden] { display: none; }
 .pl-none p { margin: 0; }
 @media (max-width: 767px) {
   .pl-search { max-width: none; flex-basis: 100%; }
-  .pl-chips { flex-basis: 100%; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  .pl-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
   .pl-chips .chip-btn { flex: none; }
 }
+/* the sorted head of the table says its direction with ↓ or ↑, as in Continuous Learning */
+.pt-table .dt-sort .icon { display: none; }
+.pt-table .dt-sort[data-dir="descending"]::after { content: "\2193"; color: var(--accent-text); }
+.pt-table .dt-sort[data-dir="ascending"]::after { content: "\2191"; color: var(--accent-text); }
 .project-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: var(--space-4); }
 .project-grid > li { min-width: 0; }
 /* a project card: a cover of three images (a neutral well until they come), the type on it, the name as the link

@@ -4,7 +4,7 @@ import { JSDOM } from 'jsdom';
 import { settle, until } from '../helpers/wait.mjs';
 import { CAPABILITIES } from '../helpers/capabilities.mjs';
 
-const { window } = new JSDOM('<!doctype html><html><body><div id="new-project-slot"></div></body></html>', { url: 'http://localhost/' });
+const { window } = new JSDOM('<!doctype html><html><body><p id="projects-count"></p><div id="new-project-slot"></div></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, location: window.location, history: window.history, sessionStorage: window.sessionStorage, localStorage: window.localStorage })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
@@ -19,7 +19,8 @@ setMessages({
   'step.training': 'Training', 'step.models': 'Models', 'tr.metric.map50': 'mAP50', 'task.classification': 'Classification',
   'projects.ev_created': 'Project created', 'projects.ev_dataset': 'Data version {n} created', 'projects.ev_run_done': 'Training {n} finished',
   'projects.ev_run_failed': 'Training {n} failed', 'projects.jobs_none': 'No job is running.', 'projects.job_project_deleted': '(deleted)', 'job.kind.training': 'Training', 'queue.running': 'Running', 'queue.waiting': 'Waiting',
-  'projects.col_updated': 'Updated', 'projects.rename': 'Rename', 'projects.edit_description': 'Edit description', 'projects.export': 'Export', 'projects.delete': 'Delete', 'projects.settings': 'Settings', 'projects.all': 'All', 'projects.view_list': 'List', 'projects.view_grid': 'Blocks', 'projects.new': 'New project', 'projects.shown': '{n} of {total} projects',
+  'projects.col_updated': 'Updated', 'projects.rename': 'Rename', 'projects.edit_description': 'Edit description', 'projects.export': 'Export', 'projects.delete': 'Delete', 'projects.settings': 'Settings', 'projects.all': 'All', 'projects.view_list': 'List', 'projects.view_grid': 'Blocks', 'projects.new': 'New project', 'projects.example_button': 'Example project', 'projects.import_project': 'Import a project',
+  'projects.count_one': '{n} project', 'projects.count_other': '{n} projects', 'projects.count_found_one': '{shown} of {n} project', 'projects.count_found_other': '{shown} of {n} projects',
 }, 'en');
 
 const fold = (text) => String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
@@ -71,11 +72,10 @@ test('without projects the home page invites to create or import one', async () 
   const root = await render([]);
   assert.equal(root.querySelector('h2').textContent, 'No projects yet');
   assert.ok(root.querySelector('.ds-empty.card'));
-  assert.equal(root.querySelector('.new-project-menu').textContent, 'New project ▾');
-  /* the sample project is an entry of that menu (create, import by CVAT or package, example), not a second link (#3953) */
-  assert.equal(root.querySelector('.link-btn'), null);
-  root.querySelector('.new-project-menu').click();
-  assert.deepEqual([...root.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent.length > 0), [true, true, true, true]);
+  /* New project and Example project are buttons of their own, as in Continuous Learning (#4061) */
+  assert.equal(root.querySelector('[data-act="new-project"]').textContent, 'New project');
+  assert.ok(root.querySelector('[data-act="new-project"]').classList.contains('primary'));
+  assert.equal(root.querySelector('[data-act="example-project"]').textContent, 'Example project');
   /* one primary on the page: the header's New project hides */
   assert.equal(document.getElementById('new-project-slot').hidden, true);
   document.getElementById('new-project-slot').hidden = false;
@@ -187,7 +187,7 @@ test('#862/#1384: the toolbar filters by type and search, keeps the order for th
   await settle();
   assert.deepEqual(names(), ['Gatos', 'Cães']);
   assert.equal(chips[2].getAttribute('aria-pressed'), 'true');
-  assert.equal(root.querySelector('.pl-status').textContent, '2 of 3 projects');
+  assert.equal(document.getElementById('projects-count').textContent, '2 of 3 projects', '#4061: the count is under the title');
   const search = root.querySelector('#projects-search');
   search.value = 'zzz';
   search.dispatchEvent(new window.Event('input'));
@@ -325,7 +325,7 @@ test('#1956: a long list is read a page at a time with its range and pager, and 
   assert.equal(rows().length, 50);   // 120 projects, but only a page of rows
   assert.ok(calls.find((c) => c.startsWith('/api/projects?')).includes('limit=50&offset=0'));
   assert.ok(root.querySelector('#pl-pager'));
-  assert.equal(root.querySelector('.pl-status').hidden, true, '#2057: with the pager there is one count on the page, the pager\'s');
+  assert.equal(document.getElementById('projects-count').textContent, '120 projects', '#4061: the title says how many projects there are, the pager which of them');
   const entries = window.history.length;
   root.querySelector('#pl-pager [aria-label]:last-child').click();   // next page
   await settle();
@@ -340,7 +340,7 @@ test('#1956: a long list is read a page at a time with its range and pager, and 
   await settle();
   assert.deepEqual(rows(), ['Projeto 119']);
   assert.equal(window.history.length, entries + 1, '#2057: a search replaces the entry, it adds none');
-  assert.equal(root.querySelector('.pl-status').hidden, false, 'one page: the count line shows');
+  assert.equal(document.getElementById('projects-count').textContent, '1 of 120 projects');
   assert.equal(window.location.search, '?q=projeto+119');
   assert.equal(root.querySelector('#pl-pager'), null);   // one page: no pager
   root.remove();

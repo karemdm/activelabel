@@ -56,6 +56,8 @@ export function openPackageImport(go = (url) => { location.href = url; }) {
       el('p', { class: 'hint' }, t('package.import_help')),
       el('div', { class: 'field' }, el('label', { for: 'pk-file' }, t('package.import_file')), box.picker.node),
       box.status,
+      /* a project that lives in CVAT comes in from its own page, reached from here as in the head of the list (#4061) */
+      el('p', { class: 'hint pk-cvat' }, `${t('package.import_cvat')} `, el('a', { href: '/projects/import', 'data-act': 'import-cvat' }, t('projects.new_cvat'))),
       el('div', { class: 'form-actions' }, el('button', { type: 'button', class: 'btn', onclick: () => requestClose(box.dlg) }, t('common.cancel')), box.button)));
   box.dlg.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); send(box); });
   box.dlg.addEventListener('close', () => box.dlg.remove());
