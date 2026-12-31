@@ -32,6 +32,7 @@ from cvat_roundtrip_cases import (  # noqa: F401  (pytest fixtures)
 from activelabel.annotations import links
 from activelabel.core.constants import EXCLUDED
 from activelabel.images.manifest import Manifest
+from activelabel.labels.history import image_history, load_history, record_changes
 from activelabel.labels.model import Label, load_annotations
 from activelabel.labels.tasks import Task
 from activelabel.sync.constants import RemoteChanged
@@ -76,6 +77,22 @@ def test_4174_a_label_accepted_in_a_batch_comes_back_as_it_was_or_corrected_when
         ("cat", "accepted_batch"),
         ("dog", "corrected"),
     ]
+
+
+def test_4245_labels_keep_their_stamps_through_a_round_trip_and_a_class_renamed_in_cvat(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    labels = [replace(rel_box("cat", 20, 20, 80, 60), source="confirmed"), rel_box("dog", 100, 10, 140, 40)]
+    env = make_env(tmp_path, monkeypatch, labels={0: labels})
+    record_changes(env.dir, {env.ids[0]: ([], labels)})  # as the annotator stamps them
+    stamps = list(load_history(env.dir)[env.ids[0]]["stamps"].values())
+    first_push(env)
+    sync(env)  # nothing changed there: the labels come back as they went
+    env.server.rename_label(env.label_id("cat"), "kitten")
+    sync(env)
+    back = load_annotations(env.dir).images[env.ids[0]]
+    assert [(lb.label, lb.source) for lb in back] == [("kitten", "confirmed"), ("dog", None)]
+    assert image_history(load_history(env.dir)[env.ids[0]], back)["stamps"] == stamps
 
 
 def test_conflict_resolved_with_remote_overwrites_the_project(detection: Env) -> None:

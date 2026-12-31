@@ -5,7 +5,11 @@ from activelabel.labels.history import (
     label_key,
     live_rejections,
     load_history,
+    moved_keys,
     record_changes,
+    record_import,
+    record_renames,
+    renamed_entry,
 )
 from activelabel.labels.model import Label
 
@@ -114,3 +118,68 @@ def test_image_history_lists_a_stamp_per_label_and_nothing_for_an_empty_entry():
     told = image_history(entry, [Label("cat", bbox=BOX), Label("dog", bbox=BOX, score=0.5)])
     assert told == {"stamps": [{"at": "t1", "by": "human"}, None]}
     assert image_history(None, []) is None and image_history({}, []) is None
+
+
+def test_changing_the_class_of_an_image_takes_the_checked_mark_off():
+    checked = changed_entry({}, [], [Label("cat")], "t1", checked=True)
+    changed = changed_entry(checked, [Label("cat")], [Label("dog")], "t2")
+    assert "checked_at" not in changed and changed["history"][0]["class"] == "cat"
+    assert changed_entry(checked, [Label("cat")], [Label("dog")], "t2", checked=True)["checked_at"] == "t2"
+    assert changed_entry(checked, [Label("cat")], [Label("cat")], "t2")["checked_at"] == "t1"
+
+
+def test_a_renamed_class_keeps_the_stamps_history_and_rejections_of_its_labels():
+    before = [Label("cat", bbox=BOX, source="confirmed"), Label("dog", bbox=BOX)]
+    entry = changed_entry({}, [Label("cat", bbox=BOX, score=0.9)], before, "t1")
+    entry["history"] = [{"class": "cat", "replaced_at": "t0"}]
+    entry["rejected"] = [{"class": "cat", "at": "t0", "count": 1}]
+    keys = [label_key(lb) for lb in before]
+    after = [Label("kitten", bbox=BOX, source="confirmed"), Label("dog", bbox=BOX)]
+    moved = moved_keys(keys, after)
+    assert moved == {keys[0]: label_key(after[0])}
+    renamed = renamed_entry(entry, moved, {"cat": "kitten"})
+    assert image_history(renamed, after)["stamps"] == [
+        {"at": "t1", "by": "confirmed", "via": "accept"},
+        {"at": "t1", "by": "human"},
+    ]
+    assert renamed["history"][0]["class"] == "kitten" and renamed["rejected"][0]["class"] == "kitten"
+
+
+def test_when_a_merge_makes_two_labels_one_the_label_that_kept_its_class_keeps_its_stamp():
+    entry = {"stamps": {"k-dog": {"at": "t2", "by": "human"}, "k-cat": {"at": "t1", "by": "confirmed"}}}
+    assert renamed_entry(entry, {"k-dog": "k-cat"}, {"dog": "cat"})["stamps"] == {
+        "k-cat": {"at": "t1", "by": "confirmed"}
+    }
+    alone = {"stamps": {"k-dog": {"at": "t2", "by": "human"}}}
+    assert renamed_entry(alone, {"k-dog": "k-cat"}, {"dog": "cat"})["stamps"] == {
+        "k-cat": {"at": "t2", "by": "human"}
+    }
+
+
+def test_renames_on_disk_touch_nothing_in_a_project_without_history(tmp_path):
+    record_renames(tmp_path, {"a": {"x": "y"}}, {"cat": "kitten"})
+    assert not (tmp_path / "label_history.json").exists()
+    record_changes(tmp_path, {"a": ([], [Label("cat")])})
+    record_renames(tmp_path, {"a": {label_key(Label("cat")): label_key(Label("kitten"))}}, {"cat": "kitten"})
+    assert image_history(load_history(tmp_path)["a"], [Label("kitten")])["stamps"][0]["by"] == "human"
+
+
+def test_a_file_import_stamps_the_labels_it_changed_as_imported(tmp_path):
+    record_changes(tmp_path, {"kept": ([], [Label("cat", bbox=BOX)])})
+    kept_stamp = load_history(tmp_path)["kept"]["stamps"]
+    record_import(
+        tmp_path,
+        {"kept": [Label("cat", bbox=BOX)], "gone": []},
+        {"kept": [Label("cat", bbox=BOX)], "new": [Label("dog", bbox=BOX)]},
+    )
+    stored = load_history(tmp_path)
+    assert stored["kept"]["stamps"] == kept_stamp and "gone" not in stored
+    assert list(stored["new"]["stamps"].values())[0]["via"] == "import"
+
+
+def test_a_label_a_tool_rounded_keeps_the_stamp_it_was_carried_from():
+    made = changed_entry({}, [], [Label("cat", bbox=BOX)], "t1")
+    rounded = Label("cat", bbox=[0.1, 0.1, 0.20000000000000004, 0.2])
+    carried = {label_key(rounded): label_key(Label("cat", bbox=BOX))}
+    entry = changed_entry(made, [Label("cat", bbox=BOX)], [rounded], "t2", via="import", carried=carried)
+    assert entry["stamps"] == {label_key(rounded): {"at": "t1", "by": "human"}}

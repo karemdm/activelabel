@@ -13,6 +13,7 @@ from activelabel.annotations.project_changes import (
     with_classes,
 )
 from activelabel.core.errors import CodedError
+from activelabel.labels.history import image_history, load_history, record_changes
 from activelabel.labels.model import (
     AnnotationSet,
     Label,
@@ -111,6 +112,14 @@ def test_with_classes_takes_the_spelling_of_the_project():
 
     assert with_classes(annotations, _Project()).classes == ["Cat", "Bird"]  # type: ignore[arg-type]
     assert annotations.images[1][0].label == "Cat"
+
+
+def test_with_classes_keeps_the_history_of_the_labels_renamed_by_case(tmp_path):
+    record_changes(tmp_path, {"1": ([], [Label("cat", BOX)])})
+    stamps = list(load_history(tmp_path)["1"]["stamps"].values())
+    annotations = AnnotationSet(Task.DETECTION, ["cat"], {"1": [Label("cat", BOX)]}, {})
+    with_classes(annotations, _Project(), tmp_path)  # type: ignore[arg-type]
+    assert image_history(load_history(tmp_path)["1"], annotations.images["1"])["stamps"] == stamps
 
 
 def test_change_project_discards_with_a_backup(tmp_path):

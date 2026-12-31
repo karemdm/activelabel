@@ -14,7 +14,7 @@ from activelabel.images.tags import image_tags as clean_tags
 from activelabel.images.tags import load_tags, set_tags
 from activelabel.labels.attributes import clean_values
 from activelabel.labels.geometry import box_iou, label_box
-from activelabel.labels.history import record_changes
+from activelabel.labels.history import label_key, record_changes
 from activelabel.labels.model import (
     REPEATED_TARGET,
     AnnotationSet,
@@ -133,6 +133,8 @@ class ImageChanges:
             ``edited`` when its class or geometry changed too.
         sources: the origin each new label of a pair takes from its project label (#4174), by the place of
             the new label in the list compared: kept when nothing changed, ``corrected`` otherwise.
+        same: the project label each new label that came back unchanged was paired with, by its place, so
+            that it keeps when and how it was made (#4245) even when the tool rounds its geometry.
     """
 
     added: list[Label] = field(default_factory=list)
@@ -141,6 +143,7 @@ class ImageChanges:
     accepted: list[Label] = field(default_factory=list)
     attributes: list[Label] = field(default_factory=list)
     sources: dict[int, str] = field(default_factory=dict)
+    same: dict[int, Label] = field(default_factory=dict)
 
     def __bool__(self) -> bool:
         """Whether anything changed.
@@ -173,6 +176,8 @@ class ImageChanges:
             self.attributes.append(new)
         if old.source and not is_preannotation(new) and place >= 0:
             self.sources[place] = CORRECTED if edited or changed else old.source
+        if not (edited or changed or is_preannotation(new)) and place >= 0:
+            self.same[place] = old
 
 
 def _compare_values(old: list[Label], new: list[Label]) -> ImageChanges:
@@ -197,6 +202,8 @@ def _compare_values(old: list[Label], new: list[Label]) -> ImageChanges:
             changes.edited.append(label)
         if before[target].source and not is_preannotation(label):
             changes.sources[place] = CORRECTED if edited else str(before[target].source)
+        if not edited and not is_preannotation(label):
+            changes.same[place] = before[target]
     changes.removed = [lb for target, lb in before.items() if target not in after]
     return changes
 
@@ -260,6 +267,20 @@ def compare_image(
     changes.removed = [old[i] for i in free_old]
     changes.added = [new[j] for j in free_new]
     return changes
+
+
+def carried_keys(labels: list[Label], changes: ImageChanges) -> dict[str, str]:
+    """The stamp each label brought back unchanged keeps (#4245): the key of its project label.
+
+    Args:
+        labels: the labels brought back, as compared.
+        changes: what :func:`compare_image` found for them.
+
+    Returns:
+        ``{key of the label brought back: key of its project label}`` where the two differ.
+    """
+    found = {label_key(labels[place]): label_key(old) for place, old in changes.same.items()}
+    return {new: old for new, old in found.items() if new != old}
 
 
 # -- cleaning -------------------------------------------------------------------
@@ -464,7 +485,7 @@ def _compare_all(
     tool_problems: dict[str, dict[str, int]] | None = None,
     image_tags: dict[str, list[str]] | None = None,
     origins: dict[str, list[str | None]] | None = None,
-) -> tuple[dict[str, Any], dict[str, list[Label]]]:
+) -> tuple[dict[str, Any], dict[str, list[Label]], dict[str, dict[str, str]]]:
     """Clean the new labels and compare them with the ground truth, image by image.
 
     Args:
@@ -480,7 +501,8 @@ def _compare_all(
             see :func:`compare_image`), or None.
 
     Returns:
-        The summary (see :func:`diff`) and the cleaned labels of each image present in ``new_labels``.
+        The summary (see :func:`diff`), the cleaned labels of each image present in ``new_labels`` and the
+        stamps they keep (:func:`carried_keys`, by image id).
     """
     annotations = load_annotations(project_dir)
     old_all = annotations.images if annotations else {}
@@ -494,6 +516,7 @@ def _compare_all(
     unknown: dict[str, None] = {}
     examples: list[dict[str, Any]] = []
     cleaned: dict[str, list[Label]] = {}
+    carried: dict[str, dict[str, str]] = {}
     changed = 0
     for image_id in conflicts or []:
         tally.problem("edited_on_both_sides", image_id)
@@ -522,6 +545,7 @@ def _compare_all(
         cleaned[image_id] = [
             replace(lb, source=changes.sources.get(place)) for place, lb in enumerate(labels)
         ]  # the origin a tool does not keep (#4174)
+        carried[image_id] = carried_keys(labels, changes)
         theirs = image_tags.get(image_id) if image_tags is not None else None
         tags_added, tags_removed = tag_changes(
             old_all.get(image_id, []), labels, stored_tags.get(image_id, []), theirs
@@ -563,7 +587,7 @@ def _compare_all(
         ],
         "examples": examples,
     }
-    return result, cleaned
+    return result, cleaned, carried
 
 
 def diff(
@@ -688,7 +712,7 @@ def _apply_locked(
     Returns:
         The same counts as :func:`apply`.
     """
-    summary, cleaned = _compare_all(
+    summary, cleaned, carried = _compare_all(
         project_dir, ids, new_labels, project, image_tags=image_tags, origins=origins
     )
     annotations = load_annotations(project_dir)
@@ -709,7 +733,10 @@ def _apply_locked(
         annotations.source = {**annotations.source, "last_session": last_session}
     save_annotations(project_dir, annotations)
     record_changes(
-        project_dir, {i: (before[i], annotations.images.get(i, [])) for i in cleaned}, "import"
+        project_dir,
+        {i: (before[i], annotations.images.get(i, [])) for i in cleaned},
+        "import",
+        carried=carried,
     )  # #4245
     skipped = sum(p["count"] for p in summary["problems"] if p["code"] in SKIPPED_ON_APPLY)
     return {

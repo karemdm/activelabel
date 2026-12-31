@@ -20,6 +20,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from activelabel.labels.history import label_key, moved_keys, record_renames
 from activelabel.labels.model import annotations_lock, load_annotations, save_annotations
 from activelabel.preannotate.run import PreannotationStore
 from activelabel.training.models.store import ModelStore
@@ -144,7 +145,7 @@ def rename_classes(project_dir: Path, renames: dict[str, str]) -> dict[str, int]
 
 
 def rename_project_classes(store: ProjectStore, project_id: int, renames: list[dict[str, str]]) -> str:
-    """Rename classes of a project: its list, colors, ground truth (after a backup) and models.
+    """Rename classes of a project: its list, colors, ground truth (after a backup), label history and models.
 
     The saved models, training runs and pre-annotation runs follow the new name (see
     :mod:`activelabel.workspace.renames`).
@@ -164,11 +165,15 @@ def rename_project_classes(store: ProjectStore, project_id: int, renames: list[d
         found = load_annotations(project_dir)
         if found is not None:
             backup = make_backup(project_dir, "rename")
-            for labels in found.images.values():
+            keys: dict[str, dict[str, str]] = {}
+            for image_id, labels in found.images.items():
+                before = [label_key(lb) for lb in labels]
                 for lb in labels:
                     lb.label = names.get(lb.label, lb.label)
+                keys[image_id] = moved_keys(before, labels)
             found.classes = [names.get(c, c) for c in found.classes]
             save_annotations(project_dir, found)
+            record_renames(project_dir, keys, names)  # each label keeps when and how it was made (#4245)
         project = store.get(project_id)
         store.update(
             project_id,

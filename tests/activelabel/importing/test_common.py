@@ -1,7 +1,9 @@
 import pytest
 
+from activelabel.images.ingest import IngestReport
 from activelabel.importing import common
 from activelabel.importing.common import plan_task, unique_name
+from activelabel.labels.history import image_history, load_history
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
 from activelabel.workspace.origin import Origin
@@ -103,3 +105,12 @@ def test_plan_task_picks_regression_for_value_labels() -> None:
     assert plan.task is Task.REGRESSION
     assert [lb.value for lb in plan.labels["a"]] == [31.0, 170.0]
     assert plan.problems == []
+
+
+def test_the_labels_of_an_imported_project_say_they_were_imported(tmp_path) -> None:
+    store = ProjectStore(tmp_path)
+    origin = Origin("cvat", "http://c", "3", "project", "Street")
+    with common.new_project(store, origin, "", "", Task.DETECTION) as project:
+        common.finish(store, project, {"a": [box()]}, ["cat"], origin, IngestReport(), [], Task.DETECTION)
+    told = image_history(load_history(store.dir(project.id))["a"], [box()])
+    assert told is not None and told["stamps"][0]["by"] == "human" and told["stamps"][0]["via"] == "import"

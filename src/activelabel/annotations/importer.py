@@ -27,6 +27,7 @@ from activelabel.core.errors import CodedError
 from activelabel.core.storage import now
 from activelabel.images.manifest import Manifest
 from activelabel.labels.attributes import clean_label, merge_specs, specs_of
+from activelabel.labels.history import record_import
 from activelabel.labels.keypoints import check_schema, infer_pairs
 from activelabel.labels.model import (
     AnnotationSet,
@@ -551,6 +552,7 @@ def apply(
         # handed over: an image the import leaves alone keeps its text from the last save (#1950)
         final = AnnotationSet(task, new_classes, merged.final, source)
         save_annotations(project_dir, final, handed_over=True)
+        record_import(project_dir, existing.images if existing is not None else {}, merged.final)  # #4245
         changes: dict[str, Any] = {}
         if task != project.task:
             changes["task"] = task
