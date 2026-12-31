@@ -339,6 +339,23 @@ def test_the_first_model_of_a_project_becomes_the_current_one_even_an_own_model(
     assert store.add_own(own_card_of(), None)["current"] is False and store.current() == 1
 
 
+def test_4162_making_a_model_current_writes_no_suggestion_so_none_of_two_versions_can_mix(tmp_path):
+    """CL #5200: there, a cancelled "make mN current" left suggestions of two versions. Here making a model
+    current only marks it: it starts no job and leaves every suggestion as it is (a pre-annotation is a run
+    of its own, with its model on each suggestion)."""
+    project_dir = tmp_path / "project"
+    store = ModelStore(project_dir)
+    store.add_own(own_card_of(), None)
+    store.add_own(own_card_of(), None)
+    labels = project_dir / "annotations.json"
+    labels.write_text('{"images": {"i1": [{"label": "a", "score": 0.9, "model": "m1"}]}}', encoding="utf-8")
+    before = sorted(p.relative_to(project_dir) for p in project_dir.rglob("*"))
+    store.set_current(2)
+    store.set_current(None)
+    assert sorted(p.relative_to(project_dir) for p in project_dir.rglob("*")) == before
+    assert labels.read_text(encoding="utf-8").count('"model": "m1"') == 1
+
+
 def test_set_check_merges_into_the_check(tmp_path):
     store = ModelStore(tmp_path / "project")
     number = store.add_own(own_card_of(), None)["number"]

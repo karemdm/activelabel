@@ -240,6 +240,25 @@ def test_4072_labels_accepted_in_a_batch_stay_out_until_checked_unless_the_proje
     assert "unreviewed_left_out" not in codes(taught)
 
 
+BATCH = "accepted_batch"
+
+
+def test_4162_labels_accepted_in_a_batch_teach_but_never_measure_a_model(tmp_path):
+    """CL #5202: a label accepted in a batch is a model's own guess, so it never goes to val or test."""
+    box = [0, 0, 0.5, 0.5]
+    spec = {f"i{k:02d}": [Label("a" if k % 2 else "b", bbox=box)] for k in range(20)}
+    batch = {f"x{k:02d}": [Label("b" if k % 2 else "a", bbox=box, source=BATCH)] for k in range(20)}
+    spec |= batch | {"mixed": [Label("a", bbox=box), Label("b", bbox=box, source=BATCH)]}
+    pdir, project = build_with(tmp_path, "detection", spec)
+    project.batch_teaches = True
+    unchecked = set(batch) | {"mixed"}
+    p = plan(pdir, project, split={"train": 50, "val": 25, "test": 25})
+    assert unchecked <= set(p.parts["train"]) and p.parts["val"] and p.parts["test"]
+    folds = plan(pdir, project, kfold=3, split={"train": 0, "val": 0, "test": 25})
+    assert folds.parts["test"] and not unchecked & set(folds.parts["test"])
+    assert unchecked <= {i for fold in folds.folds for i in fold}
+
+
 def test_images_in_progress_stay_out_of_the_split_until_complete(tmp_path):
     """#3671: an image with shapes not marked complete in the annotator went to the split and the training."""
     box = [0, 0, 0.5, 0.5]

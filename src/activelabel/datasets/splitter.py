@@ -95,6 +95,34 @@ def _quality(attempt: _Attempt, classes_of: dict[str, set[str]], total: int) -> 
     return _too_few(attempt.slots, total), missing_pairs(attempt.slots, classes_of)
 
 
+def _unmeasured(
+    pinned: dict[str, list[Group]], free: list[Group], unchecked: set[str]
+) -> tuple[dict[str, list[Group]], list[Group], list[Group]]:
+    """Take out of the draw for the test part the groups with a label accepted in a batch and not checked.
+
+    Such a label is a model's own guess (``accepted_batch``, #4162): it may teach when the project allows it,
+    but a model is never measured against it, so its group never goes to the test part (nor, without K-fold,
+    to validation: it goes to training).
+
+    Args:
+        pinned: part name -> groups a previous version already put there.
+        free: the groups left to place.
+        unchecked: the images with a label accepted in a batch and not checked.
+
+    Returns:
+        The pinned groups without those in the test part, the free groups without the unchecked ones, and the
+        unchecked groups (to train, or to the folds with K-fold).
+    """
+    if not unchecked:
+        return pinned, free, []
+    held = pinned.get("test", [])
+    taken = [g for g in [*free, *held] if unchecked.intersection(g.images)]
+    out = {id(g) for g in taken}
+    if "test" in pinned:
+        pinned = {**pinned, "test": [g for g in held if id(g) not in out]}
+    return pinned, [g for g in free if id(g) not in out], taken
+
+
 @dataclass
 class _Attempt:
     """One way of splitting (videos whole, or some of them cut into segments)."""
@@ -126,6 +154,7 @@ class _Splitter:
     test_share: float
     bonds: list[tuple[str, str]] = field(default_factory=list)
     base: Base | None = None
+    unchecked: set[str] = field(default_factory=set)  # labels accepted in a batch, never measured (#4162)
 
     def smallest(self) -> float:
         """The smallest share a part asks for (a fold's with K-fold).
@@ -184,7 +213,10 @@ class _Splitter:
         if self.base is not None:
             pinned, free, left_out = pin_groups(groups, self.base, self.classes_of)
             closed = ("test",) if self.base.lock_test else ()
+        pinned, free, trained = _unmeasured(pinned, free, self.unchecked)
         if options.kfold is None:
+            if trained:
+                pinned = {**pinned, "train": [*pinned.get("train", []), *trained]}
             placed = assign(free, shares, rng, rest="train", pinned=pinned, closed=closed)
             if test_share > 0:  # the groups K-fold would have left for its folds (only up to the most folds)
                 foldable = len(
@@ -199,11 +231,11 @@ class _Splitter:
             parts = {p: flatten_groups(placed.get(p, []), position) for p in PARTS}
             slots = [({"part": p}, parts[p], options.split[p] / 100) for p in PARTS]
         else:
-            pool = free
+            pool = free + trained
             test_groups: list[Group] = list(pinned.get("test", []))
             held = [g for k, gs in pinned.items() if k.startswith("fold") for g in gs]
             if test_share > 0 or test_groups:
-                into = {"pool": held, "test": test_groups}
+                into = {"pool": held + trained, "test": test_groups}
                 placed = assign(free, {"pool": 1 - test_share, "test": test_share}, rng, "pool", into, closed)
                 pool, test_groups = placed["pool"], placed["test"]
             pool = [g for g in pool if all(g is not h for h in held)]
@@ -306,10 +338,9 @@ def plan_split(
         test_share,
         bonds,
         base,
+        {i for i in candidates if not teaches(labels.get(i, []), False)},
     )
-    grouped = (
-        options.group_by != "none" or base is not None
-    )  # whole videos: a group, or the parts of a version
+    grouped = options.group_by != "none" or base is not None  # whole videos: a group, or a version's parts
     final = _best_attempt(splitter, options, grouped, strata, frames_of, _targets(options, shares, total))
     split = final.split
     _go_on(stop)

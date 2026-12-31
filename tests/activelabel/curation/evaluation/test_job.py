@@ -231,6 +231,20 @@ def test_a_regression_image_needs_a_value_a_person_gave(setup):
     assert found == [ids[0]]
 
 
+def test_4162_an_image_with_a_label_accepted_in_a_batch_never_measures_a_model(setup):
+    """CL #5202: a model is never measured against a guess accepted in a batch and not checked."""
+    client, state, runner, _ = setup
+    project_dir = state.store.dir(1)
+    ids = DatasetStore(project_dir).image_ids(1)
+    annotations = load_annotations(project_dir)
+    kept = annotations.images[ids[0]][0].label
+    annotations.images[ids[0]] = [Label(kept, source="accepted_batch")]
+    annotations.images[ids[1]] = [Label(kept, source="confirmed")]
+    save_annotations(project_dir, annotations)
+    found = [i["id"] for i in evaluation_job.evaluable(project_dir, Task.CLASSIFICATION, ids)]
+    assert ids[0] not in found and ids[1] in found
+
+
 def test_the_evaluation_predicts_then_evaluates_the_part(setup):
     client, state, runner, evaluate = setup
     test = DatasetStore(state.store.dir(1)).image_ids(1, "test")
