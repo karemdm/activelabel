@@ -665,6 +665,34 @@ test('#4076: under Annotated the states All, Complete and No object count and fi
   screen.keys.destroy();
 });
 
+test('#4092: a class chosen in the queue keeps only its images, with the chip pressed, and the arrows go through them', async () => {
+  const items = [
+    { id: 'a', name: 'a.png', width: 40, height: 30, classes: ['cat'], labels: 1 },
+    { id: 'b', name: 'b.png', width: 40, height: 30, classes: ['dog'], labels: 1 },
+    { id: 'c', name: 'c.png', width: 40, height: 30, classes: ['cat'], labels: 1 },
+  ];
+  serve({ id: 5, name: 'Boxes', task: 'detection', classes: ['cat', 'dog'] }, items);
+  history.replaceState(null, '', '/projects/5/annotate?task=2&job=1&filter=all');
+  const root = mount();
+  const screen = await initAnnotator();
+  await settle();
+  const select = root.querySelector('#annot-queue-class');
+  select.value = 'cat';
+  select.dispatchEvent(new window.Event('change'));
+  await settle();
+  assert.deepEqual([...root.querySelectorAll('.annot-tile')].map((r) => r.title), ['a.png', 'c.png']);
+  assert.equal(pos(root), '1/ 2');
+  assert.equal(root.querySelector('[data-chip="all"]').getAttribute('aria-pressed'), 'true', 'the chip stays');
+  press('ArrowRight');
+  await settle();
+  assert.match(location.search, /image=c/, 'the arrow skips the image of another class');
+  select.value = '';
+  select.dispatchEvent(new window.Event('change'));
+  await settle();
+  assert.equal(root.querySelectorAll('.annot-tile').length, 3);
+  screen.keys.destroy();
+});
+
 test('#3089: a chip pressed is the part of the queue the screen goes through: the image, the position, the arrows and the next image', async () => {
   localStorage.removeItem(ADVANCE_KEY);
   const items = [

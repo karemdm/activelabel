@@ -35,7 +35,7 @@ import { createSplitter } from '../cv/annotator/side_splitter.js';
 import { createViewKeys } from '../cv/annotator/view_keys.js';
 import { createKeyDraw, drawHelp } from '../cv/annotator/shapes/key_draw.js';
 import { classColour } from '../cv/common/class_colors.js';
-import { ANNOTATOR_TYPES, backPath, classCounts, classLabels, classOf, confirmedClasses, FIRST_PAGE, grownSlice, listPath, placeFor, progressOf, queueCounts, queueScope, rowFor, stepTo, validAddress, visibleRows, withImage, withScope } from '../cv/annotator/annotator_queue.js';
+import { ANNOTATOR_TYPES, backPath, classCounts, classLabels, classOf, confirmedClasses, FIRST_PAGE, grownSlice, keeps, listPath, placeFor, progressOf, queueCounts, queueScope, rowFor, stepTo, validAddress, visibleRows, withImage, withScope } from '../cv/annotator/annotator_queue.js';
 import { fiftyoneItems } from '../cv/annotator/annotator_fiftyone.js';
 import { neighbourItems } from '../cv/annotator/annotator_neighbours.js';
 import { createSession } from '../cv/annotator/annotator_session.js';
@@ -144,7 +144,7 @@ export function message(root, text, back, go = t('annotator.back'), next = []) {
  */
 function build(root, project, queue, scope, back) {
   const { items } = queue;
-  const a = /** @type {any} */ ({ project, items, total: queue.total, loads: 0, rest: Promise.resolve(), scope: { task: scope.task, job: scope.job, round: scope.round, ids: scope.ids }, at: 0, filter: startFilter(location.search), slice: NEW_SLICE, pending: null, failed: new Set(), prior: new Map(), advance: readItem(ADVANCE_KEY) !== 'off' });
+  const a = /** @type {any} */ ({ project, items, total: queue.total, loads: 0, rest: Promise.resolve(), scope: { task: scope.task, job: scope.job, round: scope.round, ids: scope.ids }, at: 0, filter: startFilter(location.search), queueClass: null, slice: NEW_SLICE, pending: null, failed: new Set(), prior: new Map(), advance: readItem(ADVANCE_KEY) !== 'off' });
   a.session = createSession({ projectId: project.id, onState: (state, id) => onState(a, state, id), onSaved: (id, data) => onSaved(a, id, data) });
   a.canvas = createLabelCanvas({ onZoom: (zoom, max) => { a.float.setZoom(zoom, max); a.shapes?.setZoom(zoom); } });
   a.canvas.element.classList.toggle('names-off', readItem(NAMES_KEY) === 'off');
@@ -159,7 +159,7 @@ function build(root, project, queue, scope, back) {
   if (project.task === 'classification') void readMapped(a, project.id);
   a.chips = chipRow({ label: t('annotator.status'), onFilter: (f) => setFilter(a, f) });
   a.top.element.append(a.chips.element);
-  a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at) });
+  a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at), classes: project.classes, shapes: Boolean(a.shapes), onClass: (name) => setFilter(a, a.filter, name) });
   a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo'), redo: () => travel(a, 'redo'), onQueue: () => toggleQueue(a), goTo: (at) => goTo(a, at), rail: a.tools?.element, edit: a.shapes ? { duplicate: () => { a.shapes.duplicate(); }, remove: () => removeSelected(a), whole: a.shapes.removePose ? (a.shapes.insertVertex ? 'polygon' : 'pose') : undefined, merge: a.canMerge ? () => { mergeNow(a); } : undefined } : undefined, clear: a.shapes ? undefined : () => clearClass(a), fill: a.shapes && project.task !== 'keypoints' ? () => a.view?.stepFill() : undefined });
   a.list = a.shapes ? createShapeList({ colorOf: (name) => classColour(project, name).color, onSelect: (place) => selectRow(a, place), onDelete: (place) => { a.shapes.select(place); removeSelected(a); }, onEye: (place, alone) => pressEye(a, place, alone), onEyeAll: () => a.view?.toggleHidden() }) : null;
   a.hide = a.list ? createShapeVisibility(a.list.element) : null;
@@ -520,9 +520,11 @@ async function refreshPending(a) {
  * shows all, and a state under Annotated is said to a screen reader (#4076).
  * @param {any} a The state of the screen.
  * @param {string} filter The chip pressed (todo, done, all, issues, or `state:<filter>` for a state under Annotated).
+ * @param {string|null} [cls] The class chosen in the queue (#4092): another class keeps the chip and takes the images again.
  */
-function setFilter(a, filter) {
-  a.filter = nextFilter(a.filter, filter);
+function setFilter(a, filter, cls = a.queueClass) {
+  a.filter = cls === a.queueClass ? nextFilter(a.filter, filter) : filter;
+  a.queueClass = cls;
   if (filter.startsWith('state:')) a.chips.say(stateSaid(a.filter, visibleRows(a.items, a.filter).length));
   a.slice = NEW_SLICE;   // a chip pressed takes its images again (#3440)
   history.replaceState(null, '', keepFilter(location.href, a.filter));
@@ -543,7 +545,14 @@ const NEW_SLICE = Object.freeze({ rows: [], seen: 0 });
  * @param {any} a The state of the screen.
  * @returns {number[]} The places, in queue order.
  */
-const rows = (a) => (a.slice = grownSlice(a.slice, a.items, a.filter)).rows;
+const rows = (a) => (a.slice = grownSlice(a.slice, a.items, a.filter, a.queueClass)).rows;
+
+/**
+ * Whether the screen goes through a part of the queue: a chip other than "Show all" pressed, or a class chosen in the queue (#4092).
+ * @param {any} a The state of the screen.
+ * @returns {boolean} True when the arrows go through `rows`.
+ */
+const narrowed = (a) => a.filter !== 'all' || a.queueClass !== null;
 
 /**
  * The place and the total the toolbar and the announcement say: inside the chip pressed, or in the whole queue (also
@@ -553,7 +562,7 @@ const rows = (a) => (a.slice = grownSlice(a.slice, a.items, a.filter)).rows;
  * @returns {{at: number, total: number}} The place (0 for the first) and how many.
  */
 function placeNow(a) {
-  const at = a.filter === 'all' ? -1 : rows(a).indexOf(a.at);
+  const at = narrowed(a) ? rows(a).indexOf(a.at) : -1;
   const chip = a.filter === 'todo' ? todoCount(a) : 0;
   return at >= 0 ? { at, total: Math.max(rows(a).length, chip) } : { at: a.at, total: a.total ?? a.items.length };
 }
@@ -638,7 +647,7 @@ function suggested(a) {
 function drawQueue(a) {
   const { done } = progressOf(a.items);
   const total = a.total ?? a.items.length;   // the whole queue, also while its last pages are still being read
-  a.queue.render(a.items, rows(a), a.at, a.failed);
+  a.queue.render(a.items, rows(a), a.at, a.failed, (item) => keeps(item, a.filter, a.queueClass));   // an image that no longer fits the list fades (#4092)
   a.queue.setTitle(t(`annotator.queue_title_${a.filter}`));
   a.top.setProgress(a.at, total, done);
   drawChips(a);
@@ -685,7 +694,7 @@ async function go(a, at) {
  */
 async function goBy(a, where) {
   if (where === 'last') await a.rest;   // the last image of the queue is known once every page is read
-  const to = a.filter === 'all' ? placeFor(where, a.at, a.items.length) : rowFor(rows(a), a.at, where);
+  const to = narrowed(a) ? rowFor(rows(a), a.at, where) : placeFor(where, a.at, a.items.length);
   if (to >= 0 && to !== a.at) go(a, to);
   else if (where === 'next') showEnd(a);   // → on the last image of the list says it ended
 }
@@ -696,7 +705,7 @@ async function goBy(a, where) {
  * @param {number} at The place typed in the bar (0 for the first).
  */
 async function goTo(a, at) {
-  if (a.filter !== 'all') {   // a place inside the chip pressed
+  if (narrowed(a)) {   // a place inside the chip pressed
     const to = rows(a)[at] ?? -1;
     if (to >= 0 && to !== a.at) go(a, to);
     return;
@@ -762,11 +771,7 @@ function pick(a, name) {
  * @param {any} a The state of the screen.
  * @returns {{todo: number, review: number}} The counts.
  */
-function leftNow(a) {
-  const { done, suggested } = queueCounts(a.items);
-  const review = a.pending ?? suggested;
-  return { todo: Math.max(0, (a.total ?? a.items.length) - done - review), review };
-}
+const leftNow = (a) => ({ todo: todoCount(a), review: a.pending ?? queueCounts(a.items).suggested });
 
 /**
  * Says that the list ended, over the image, with the next step (#3410); not while pages of the queue are still being read.

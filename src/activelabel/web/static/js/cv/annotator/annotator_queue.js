@@ -200,20 +200,32 @@ export function visibleRows(items, filter) {
 }
 
 /**
+ * Whether an image is kept by a chip and by the class filter of the queue (#4092, as Continuous Learning: the classes
+ * combine with the chip instead of replacing it).
+ * @param {QueueItem} item The image.
+ * @param {string} filter The chip pressed (`all` keeps every image).
+ * @param {string|null} [cls] The class of the filter of the queue, or null for every class.
+ * @returns {boolean} True when the image is in the list.
+ */
+export function keeps(item, filter, cls = null) {
+  return (KEEP[filter] ?? (() => true))(item) && (cls === null || Boolean(item.classes && item.classes.includes(cls)));
+}
+
+/**
  * The rows a status chip keeps, frozen when the chip was pressed (#3440, as Continuous Learning): an image annotated
  * under "Not annotated" stays in them with its new mark, so the position does not shrink and ← goes back to it. Only
  * the images read after the slice was made (the later pages of the queue) are added, by the rule of the chip.
  * @param {{rows: number[], seen: number}} slice The rows kept so far and how many images of the queue they looked at
- *   (`{rows: [], seen: 0}` for a new slice: a chip pressed, the page opened, another queue).
+ *   (`{rows: [], seen: 0}` for a new slice: a chip pressed, a class chosen, the page opened, another queue).
  * @param {QueueItem[]} items The queue (the images read so far).
  * @param {string} filter The chip pressed (`all` keeps every image).
+ * @param {string|null} [cls] The class of the filter of the queue (#4092), or null for every class.
  * @returns {{rows: number[], seen: number}} The slice, the same object when no new image was read.
  */
-export function grownSlice(slice, items, filter) {
+export function grownSlice(slice, items, filter, cls = null) {
   if (slice.seen >= items.length) return slice;
-  const keep = KEEP[filter] ?? (() => true);
   const rows = [...slice.rows];
-  for (let at = slice.seen; at < items.length; at += 1) if (keep(items[at])) rows.push(at);
+  for (let at = slice.seen; at < items.length; at += 1) if (keeps(items[at], filter, cls)) rows.push(at);
   return { rows, seen: items.length };
 }
 
