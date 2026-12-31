@@ -175,6 +175,31 @@ test('#4118: a grid that does not select opens the image with one click', async 
   });
 });
 
+test('#4122: Go to image opens the page of that position, with the filter as it is, and puts the focus on the image', async () => {
+  const asked = await withImages(92, async () => {
+    const grid = imageGrid({ projectId: 1, query: () => ({ issue: 'dark' }), jump: true });
+    document.body.append(grid.node);
+    await grid.reload();
+    const form = grid.node.querySelector('.grid-head .grid-jump');
+    assert.equal(form.hidden, false);
+    assert.equal(form.querySelector('input').max, '92');
+    form.querySelector('input').value = '75';
+    form.dispatchEvent(new window.Event('submit', { cancelable: true }));
+    await tick(); await tick(); await tick();
+    assert.equal(grid.page(), 1);
+    assert.equal(document.activeElement.closest('.thumb').dataset.id, 'i74');
+    await grid.goTo(3);
+    assert.equal(grid.page(), 0);
+    assert.equal(document.activeElement.closest('.thumb').dataset.id, 'i3');
+    grid.node.remove();
+  });
+  const second = new URL(asked[1], 'http://localhost').searchParams;
+  assert.equal(second.get('offset'), '60');
+  assert.equal(second.get('issue'), 'dark', 'the filter stays');
+  const plain = imageGrid({ projectId: 1, query: () => ({}) });
+  assert.equal(plain.node.querySelector('.grid-jump'), null, 'only a grid that asks has the field');
+});
+
 test('#3569: Ctrl+A marks every image of the filter, on every page, and Esc clears the selection', async () => {
   let seen = [];
   await withImages(70, async () => {

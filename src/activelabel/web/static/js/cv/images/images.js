@@ -218,6 +218,7 @@ function buildGallery(step) {
     classes: () => (step.ctx.project ? step.ctx.project.classes : []),
     colors: () => (step.ctx.project ? step.ctx.project.class_colors : {}),
     single: () => isSingleClass(step),
+    jump: true,
   });
   step.columns = columnsControl(step.grid.node);
   /* one button for the whole selection, always at the top (#3569): Select all (N) or Clear selection (n) */
