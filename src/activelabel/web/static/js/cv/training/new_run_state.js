@@ -146,6 +146,7 @@ import { toast, toastError } from '../../shell/toast.js';
  * @property {HTMLElement} [planNote] The note on the double compensation of the plan.
  * @property {HTMLSelectElement} [metricSel] The selection metric.
  * @property {HTMLSelectElement} [deviceSel] The device.
+ * @property {HTMLElement} [deviceField] The device's field, first of "More options" (#4104).
  * @property {HTMLElement} [paramsBox] Holds the settings.
  * @property {HTMLElement} [advLine] What differs from the defaults.
  * @property {HTMLDetailsElement} [advBox] The settings, closed by default.

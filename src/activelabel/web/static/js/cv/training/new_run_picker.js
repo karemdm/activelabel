@@ -8,7 +8,7 @@
  * project type, so it is never a choice. */
 import { archsOf, modelSummary, variantsOf } from '../models/model_picker.js';
 import { el, fill } from '../../shell/dom.js';
-import { nf1, t, tn, tr } from '../../shell/i18n.js';
+import { nf1, num, t, tn, tr } from '../../shell/i18n.js';
 
 /**
  * What one picker keeps.
@@ -31,6 +31,12 @@ import { nf1, t, tn, tr } from '../../shell/i18n.js';
  * @returns {string} The text.
  */
 export const paramsText = (m) => (m.params_m == null ? '' : t('tr.pick_params', { params: nf1.format(m.params_m) }));
+/**
+ * The size of a model's weights in MB (#4104), the secondary line of its size card.
+ * @param {Record<string, any>} m The catalog model (`file_mb`).
+ * @returns {string} For example "99 MB of weights"; '' when the catalog does not know it.
+ */
+export const weightsText = (m) => (m.file_mb == null ? '' : t('tr.pick_mb', { mb: num(Math.round(m.file_mb)) }));
 
 /**
  * The range of the parameters of some models: "0.9 to 5.5 M parameters", one number when they are alike, '' when
@@ -174,9 +180,11 @@ function sizeCard(picker, v, chosen) {
   input.checked = v.id === chosen;
   const mark = v.id === picker.recommended ? recommendedBadge() : v.variant && v.variant === picker.st.suggested ? el('span', { class: 'badge' }, t('tr.size_suggested')) : null;
   const meta = paramsText(v);
+  const weights = weightsText(v);
   return el('label', { class: 'tr-pick tr-pick-small', for: input.id, title: v.id }, input,
     el('span', { class: 'tr-pick-body' }, el('span', { class: 'tr-pick-title' }, el('span', { class: 'tr-pick-name' }, v.variant), mark),
-      meta ? el('span', { class: 'tr-pick-meta' }, meta) : null));
+      meta ? el('span', { class: 'tr-pick-meta' }, meta) : null,
+      weights ? el('span', { class: 'tr-pick-meta tr-pick-mb' }, weights) : null));
 }
 
 /**
@@ -191,7 +199,7 @@ function drawVariants(picker) {
     fill(picker.variantField, el('p', { class: 'hint tr-pick-hint' }, t('tr.size_hint')),
       el('div', { class: 'tr-pick-list', role: 'radiogroup', 'aria-labelledby': 'tr-step-size' }, ...list.map((v) => sizeCard(picker, v, m.id))));
   } else {
-    fill(picker.variantField, el('p', { class: 'tr-variant-only' }, [t('tr.size_only', { name: m.variant || archOf(m) }), paramsText(m)].filter(Boolean).join(' · ')));
+    fill(picker.variantField, el('p', { class: 'tr-variant-only' }, [t('tr.size_only', { name: m.variant || archOf(m) }), paramsText(m), weightsText(m)].filter(Boolean).join(' · ')));
   }
 }
 

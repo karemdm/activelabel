@@ -97,3 +97,17 @@ test('the new run asks for the family first, then the architecture, then the siz
     assert.deepEqual([...state.view.querySelectorAll('.tr-step-heading')].map((h) => h.textContent), ['1Family', '2Size', '3Training options'], 'the model in three numbered steps (#4098)');
   } finally { catalog.models = saved; }
 });
+
+test('#4104: the device is the first field of "More options", "Automatic" and closed; a repeated run on cuda:0 opens it', async () => {
+  const state = await builtState();
+  const field = state.view.querySelector('#tr-device').closest('.field');
+  assert.equal(field.parentElement, state.moreBox, 'in "More options"');
+  assert.equal(state.deviceSel.value, 'auto');
+  assert.equal(state.moreBox.open, false);
+  assert.equal(state.moreBox.hidden, false);
+  const { openMoreForDevice } = await import(JS + 'cv/training/new_run_form.js');
+  state.deviceSel.append(Object.assign(document.createElement('option'), { value: 'cuda:0' }));
+  state.deviceSel.value = 'cuda:0';
+  openMoreForDevice(state);
+  assert.equal(state.moreBox.open, true);
+});

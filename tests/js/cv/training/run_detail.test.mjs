@@ -277,3 +277,30 @@ test('#4105: ↑ ↓ on the title ask the step for the run before or after, and 
   assert.equal(window.location.hash, '#training/run/7');
   closeRunDetail();
 });
+
+test('#4104: the device is said on one line, the one the training used with the name of its GPU', async () => {
+  const run = { ...RUN, device: { torch: true, cuda: true, device_name: 'NVIDIA RTX 3060' }, setup: { device: 'cuda:0' } };
+  const { panel } = await open(run);
+  const rows = [...panel.querySelectorAll('.tr-kv')].filter((kv) => kv.querySelector('dt').textContent === en['tr.device']);
+  assert.deepEqual(rows.map((kv) => kv.querySelector('dd').textContent), [`${en['tr.device_gpu'].replace('{n}', '0')} · NVIDIA RTX 3060`]);
+  closeRunDetail();
+  const old = await open({ ...RUN, device: { torch: true } });
+  const oldRows = [...old.panel.querySelectorAll('.tr-kv')].filter((kv) => kv.querySelector('dt').textContent === en['tr.device']);
+  assert.deepEqual(oldRows.map((kv) => kv.querySelector('dd').textContent), ['CPU'], 'a run with no setup says the device the worker found');
+  closeRunDetail();
+});
+
+test('#4104: the versions of the packages stay, in "Reproducibility", closed, with the seed', async () => {
+  const run = { ...RUN, packages: { torch: '2.5.1', torchvision: '0.20.1' }, setup: { device: 'cpu', reproducibility: { seed: 7, deterministic: false } } };
+  const { panel } = await open(run);
+  const repro = panel.querySelector('details.tr-repro');
+  assert.equal(repro.open, false);
+  assert.equal(repro.querySelector('summary').textContent, en['tr.repro_title']);
+  assert.equal(repro.querySelector('.tr-pkgs').textContent, 'torch 2.5.1, torchvision 0.20.1');
+  assert.match(repro.textContent, /Seed\s*7/i);
+  assert.equal(panel.querySelectorAll('.tr-pkgs').length, 1, 'the packages are said once');
+  closeRunDetail();
+  const bare = await open(RUN);
+  assert.equal(bare.panel.querySelector('details.tr-repro'), null, 'nothing recorded: no section');
+  closeRunDetail();
+});

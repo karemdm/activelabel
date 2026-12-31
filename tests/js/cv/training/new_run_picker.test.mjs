@@ -8,13 +8,13 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 }
 window.HTMLElement.prototype.scrollIntoView = function scrollIntoView() {};
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { licenceParts, maturityText, modelPicker, paramsRange, paramsText } = await import('../../../../src/activelabel/web/static/js/cv/training/new_run_picker.js');
+const { licenceParts, maturityText, modelPicker, paramsRange, paramsText, weightsText } = await import('../../../../src/activelabel/web/static/js/cv/training/new_run_picker.js');
 
 setMessages({
   'tr.family.ultralytics': 'Ultralytics', 'tr.family.torchvision': 'torchvision',
   'tr.kind.detection': 'Detection', 'tr.kind.instance': 'Instance', 'tr.kind.semantic': 'Semantic',
   'tr.recommended': 'Recommended', 'tr.recommended_why': 'Recommended to start.', 'tr.size_suggested': 'Suggested',
-  'tr.pick_params': '{params} M parameters', 'tr.pick_params_range': '{low} to {high} M parameters',
+  'tr.pick_params': '{params} M parameters', 'tr.pick_mb': '{mb} MB of weights', 'tr.pick_params_range': '{low} to {high} M parameters',
   'tr.pick_sizes_one': '{n} size', 'tr.pick_sizes_other': '{n} sizes', 'tr.pick_experimental': 'Experimental',
   'tr.maturity_tested': 'Tested', 'tr.licence_weights': 'weights {licence}', 'tr.licence_name.other': 'other license',
   'tr.size_hint': 'Smaller sizes learn faster.', 'tr.size_only': '{name}: the only size',
@@ -162,4 +162,17 @@ test('#4099: licenceParts gives the code license, then the weights one when it d
 test('#4099: maturityText says Experimental only when every network is, Tested otherwise', () => {
   assert.equal(maturityText([{ experimental: true }, { experimental: true }]), 'Experimental');
   assert.equal(maturityText([{ experimental: true }, { experimental: false }]), 'Tested');
+});
+
+test('#4104: a size card says the MB of its weights on a second line, after its parameters', () => {
+  assert.equal(weightsText({ file_mb: 98.6 }), '99 MB of weights');
+  assert.equal(weightsText({}), '', 'an unknown size says nothing');
+  const at = CATALOGUE.findIndex((m) => m.id === 'yolo26m');
+  const saved = CATALOGUE[at];
+  CATALOGUE[at] = { ...saved, file_mb: 38.6 };
+  const { p, done } = mount({ family: 'ultralytics', model: 'yolo26m' });
+  const card = p.variantField.querySelector('input[value="yolo26m"]').closest('label');
+  assert.deepEqual([...card.querySelectorAll('.tr-pick-meta')].map((n) => n.textContent), ['20.4 M parameters', '39 MB of weights']);
+  CATALOGUE[at] = saved;
+  done();
 });
