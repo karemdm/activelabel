@@ -1,6 +1,6 @@
 /* The review of pre-annotations in the annotator (#1422), laid out as in Continuous Learning (#1669): the filters on
-   the line of the status chips, the strip over the image with what waits there and the batch buttons, the decision at
-   the end of the row under the image, and the list of predictions. A prediction is dashed between a dark and a light
+   the line of the status chips, the strip over the image with what waits there, the answers beside it (#4073) and the
+   batch buttons, and the list of predictions. A prediction is dashed between a dark and a light
    line; under the threshold it is dimmed to 75%; an accepted label is a full line. */
 .annot-chipline { flex: 1 0 100%; order: 10; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); min-width: 0; }
 .annot-chipline > .annot-chips { flex: 0 1 auto; order: 0; }
@@ -24,13 +24,9 @@
 /* "hide under the minimum confidence": what the threshold dims goes, except the one selected */
 .annot-review.hide-low .is-dim:not(.is-selected), .annot-review.hide-low .review-row.is-low:not(.is-selected) { display: none; }
 
-.review-decide { flex: none; display: flex; gap: var(--space-2); white-space: nowrap; }   /* at the end of the toolbar row under the image */
-.annot-toolbar:has(.review-decide:not([hidden])) { justify-content: space-between; column-gap: var(--space-2); }
-.annot-toolbar:has(.review-decide:not([hidden])) > .annot-float { flex: 1 0 auto; max-width: 100%; justify-content: flex-start; }   /* never crushed: the decision takes a line of its own first */
-.annot-toolbar > .review-decide { margin-inline-start: auto; }
-@container (max-width: 760px) { .review-decide kbd { display: none; } }   /* a narrow stage keeps the words, the keys stay in the help */
-.review-decide[hidden] { display: none; }
-.review-decide kbd { font-family: var(--font-mono); font-size: var(--text-xs); opacity: 0.7; }
+.review-decide { flex: none; display: inline-flex; flex-wrap: wrap; gap: var(--space-2); }   /* the answers beside the chip, as in Continuous Learning; the keys are in their tooltips */
+.review-decide .btn { min-height: 0; height: 28px; padding-block: 0; font-size: var(--text-sm); white-space: nowrap; }
+.review-decide[hidden], .review-decide .btn[hidden] { display: none; }
 .review-end { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3); background: var(--bg-overlay); color: var(--gray-0); }
 .review-end-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); }
 
@@ -69,5 +65,5 @@
   .review-slider { width: 140px; }
 }
 @media (max-width: 767px) {
-  .review-decide { justify-content: center; }
+  .review-decide { flex: 1 1 100%; }
 }

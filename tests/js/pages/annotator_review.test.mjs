@@ -12,13 +12,13 @@ for (const [name, value] of Object.entries({
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { hiddenCount, initReview, loadReview, shownPending, topSuggestion } = await import('../../../src/activelabel/web/static/js/pages/annotator_review.js');
+const { answerText, hiddenCount, initReview, loadReview, shownPending, topSuggestion } = await import('../../../src/activelabel/web/static/js/pages/annotator_review.js');
 
 setMessages({
   'review.done_one': '{n} reviewed', 'review.done_other': '{n} reviewed', 'review.above_one': '{n} above', 'review.above_other': '{n} above', 'review.empty': 'Nothing waits.', 'review.end_train': 'Train again', 'review.end_more': 'Pre-annotate more images', 'review.end_back': 'Back', 'review.end_annotate_one': 'Annotate the image', 'review.end_annotate_other': 'Annotate the {n} images',
   'review.only_types': 'Classification, detection, polygon and keypoints only.', 'review.only_regression': 'Review the suggested values in Images.', 'review.end': 'Nothing more to review in this queue.', 'review.accepted': 'accepted',
   'review.accept_all': 'Accept all above {score} ({n})', 'annotator.save_saved': 'Saved', 'annotator.open_images': 'Open Images', 'review.confirm_title': 'Accept?', 'review.confirm_cvat': 'Nothing is sent to CVAT.', 'review.confirm_text_one': '{n} at {score} in {images}', 'review.confirm_text_other': '{n} at {score} in {images}', 'review.n_images_one': '{n} image', 'review.n_images_other': '{n} images', 'review.reject_text_one': 'Remove {n} under {score} in {images}', 'review.reject_text_other': 'Remove {n} under {score} in {images}', 'review.batch_rejected_one': '{n} rejected in {images}', 'review.batch_rejected_other': '{n} rejected in {images}', 'review.batch_accepted_one': '{n} accepted in {images}', 'review.batch_accepted_other': '{n} accepted in {images}', 'review.reject_title': 'Reject?', 'review.reject_confirm': 'Reject', 'review.reject_below': 'Reject under {score} ({n})', 'review.hide_low': 'Hide', 'annotator.state_review_one': '{n} suggestion to review', 'annotator.state_review_other': '{n} suggestions to review', 'review.image_clear': 'Nothing left',
-  'picker.count': '{n} img', 'review.scope_image': 'This image:', 'review.scope_queue': 'Whole queue:', 'annotator.filter_todo': 'Not annotated', 'annotator.filter_done': 'Annotated', 'annotator.filter_empty': 'No objects', 'annotator.filter_issues': 'Problems', 'annotator.chip_review': 'Review', 'review.confirm': 'Accept', 'common.cancel': 'Cancel', 'review.end_cleared_one': '{n} back in Not annotated', 'review.end_cleared_other': '{n} back in Not annotated', 'review.loaded': 'Queue: {n} of {total} images loaded',
+  'picker.count': '{n} img', 'review.scope_image': 'This image:', 'review.done_accepted': 'Accepted: {name}.', 'review.done_accepted_n_one': '{n} suggestion accepted.', 'review.done_accepted_n_other': '{n} suggestions accepted.', 'review.done_corrected': 'Corrected to {name}.', 'review.done_rejected_one': 'Rejected the suggestion.', 'review.done_rejected_other': 'Rejected {n} suggestions.', 'review.dont_know_keys': 'Press 1 to 9.', 'annotator.undo': 'Undo', 'review.scope_queue': 'Whole queue:', 'annotator.filter_todo': 'Not annotated', 'annotator.filter_done': 'Annotated', 'annotator.filter_empty': 'No objects', 'annotator.filter_issues': 'Problems', 'annotator.chip_review': 'Review', 'review.confirm': 'Accept', 'common.cancel': 'Cancel', 'review.end_cleared_one': '{n} back in Not annotated', 'review.end_cleared_other': '{n} back in Not annotated', 'review.loaded': 'Queue: {n} of {total} images loaded',
 }, 'en');
 const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
@@ -96,7 +96,7 @@ const mount = ({ hideLow = false } = {}) => {   // the weak suggestions start hi
 /** The place of the image (said once, in the floating bar, #2081) and the progress of the top bar. */
 const place = (root) => `${root.querySelector('.annot-pos-input').value}${root.querySelector('.annot-pos-total').textContent} ${root.querySelector('.annot-progress').textContent}`;   // the position field (#1662)
 
-test('#1669: laid out as in Continuous Learning: the filters on the line of the chips, the strip over the image with the batch buttons, the decision at the end of the row under it', async () => {
+test('#1669, #4073: laid out as in Continuous Learning: the filters on the line of the chips, the strip over the image with the answers beside the suggestion and the batch buttons', async () => {
   serve();
   const root = mount();
   const screen = await initReview();
@@ -108,7 +108,8 @@ test('#1669: laid out as in Continuous Learning: the filters on the line of the 
   assert.ok(strip.querySelector('.review-actions .review-all') && strip.querySelector('#review-hide-low'));
   assert.equal(strip.dataset.state, 'review');
   assert.equal(strip.querySelector('.review-waiting').textContent, '1 suggestion to review');
-  assert.equal(root.querySelector('.annot-toolbar').lastElementChild, root.querySelector('.review-decide'));
+  assert.equal(strip.querySelector('.review-waiting').nextElementSibling, strip.querySelector('.review-decide'), 'the answers follow what waits on the image');
+  assert.equal(root.querySelector('.annot-toolbar .review-decide'), null, 'no answer left under the image');
   assert.equal(root.querySelector(':scope > .review-bar'), null, 'no separate band under the header');
   screen.keys.destroy();
 });
@@ -143,14 +144,14 @@ test('#1422: Enter accepts: model and score are cleared through PUT with the rev
   screen.keys.destroy();
 });
 
-test('#1422: Delete rejects a prediction (it is removed), and at the end of the queue the screen says so', async () => {
+test('#1422, #4073: X rejects a prediction (it is removed), and at the end of the queue the screen says so', async () => {
   const server = serve();
   const root = mount();
   const screen = await initReview();
   await settle();
   press('ArrowRight');
   await settle();
-  press('Delete');
+  press('KeyX');
   await settle();
   assert.deepEqual(server.labels.b.labels, []);
   assert.equal(root.querySelector('.review-end').hidden, false);
@@ -173,8 +174,8 @@ test('#1422: Change class accepts the prediction with the class picked', async (
   const root = mount();
   const screen = await initReview();
   await settle();
-  press('KeyC');
-  assert.equal(root.querySelector('.review-picker').closest('[role="tabpanel"]').hidden, false, 'C opens the Classes tab');
+  root.querySelector('.review-strip .review-change').click();
+  assert.equal(root.querySelector('.review-picker').closest('[role="tabpanel"]').hidden, false, 'Pick another class opens the Classes tab');
   root.querySelector('.picker-option[data-name="dog"]').click();
   await settle();
   assert.deepEqual(server.labels.a.labels, [{ label: 'dog', bbox: BOX, score: null, model: null }]);
@@ -420,7 +421,7 @@ test('an undo at the end of the queue takes the end message away, and the redo b
   await settle();
   press('ArrowRight');
   await settle();
-  press('Delete');
+  press('KeyX');
   await settle();
   const end = root.querySelector('.review-end');
   assert.equal(end.hidden, false);
@@ -586,7 +587,7 @@ test('#1807, #3339: the predictions under the threshold start hidden, and the ch
   localStorage.clear();
 });
 
-test('#3717: with the only suggestion hidden under the threshold the decisions are off and Enter, Delete and C do nothing', async () => {
+test('#3717: with the only suggestion hidden under the threshold the decisions are off and Enter, A, X and C do nothing', async () => {
   localStorage.clear();
   localStorage.setItem('al-review-threshold:5', '0.8');
   const server = serve('detection', { a: { labels: [guess('cat', 0.3)], revision: 'r0' } });
@@ -596,14 +597,15 @@ test('#3717: with the only suggestion hidden under the threshold the decisions a
   const buttons = [...root.querySelectorAll('.review-decide button')];
   assert.ok(buttons.length && buttons.every((b) => b.getAttribute('aria-disabled') === 'true' && /hidden/.test(b.title)), 'off, with the reason in the hint');
   press('Enter');
-  press('Delete');
+  press('KeyA');
+  press('KeyX');
   press('KeyC');
   await settle();
   assert.deepEqual(server.labels.a.labels, [guess('cat', 0.3)], 'the hidden suggestion was not decided');
   const box = root.querySelector('#review-hide-low');
   box.checked = false;
   box.dispatchEvent(new window.Event('change'));
-  assert.ok(buttons.every((b) => !b.hasAttribute('aria-disabled') && b.title === ''), 'shown again: the decisions are back');
+  assert.ok(buttons.every((b) => !b.hasAttribute('aria-disabled') && !/hidden/.test(b.title)), 'shown again: the decisions are back');
   screen.keys.destroy();
   localStorage.clear();
 });
@@ -619,8 +621,8 @@ async function mixed() {
   return { server, root, screen };
 }
 
-test('#3749: on an image with one suggestion in view and one hidden, Delete and Reject take away only the one in view', async () => {
-  for (const decide of [() => press('Delete'), (root) => root.querySelector('.review-decide button').click()]) {
+test('#3749: on an image with one suggestion in view and one hidden, X and Reject take away only the one in view', async () => {
+  for (const decide of [() => press('KeyX'), (root) => root.querySelector('.review-decide .review-reject').click()]) {
     const { server, root, screen } = await mixed();
     decide(root);
     await settle();
@@ -643,7 +645,7 @@ test('#3749: on an image with one suggestion in view and one hidden, a class pic
 
 test('#3749: Change class turns itself off when the threshold leaves no suggestion in view', async () => {
   const { root, screen } = await mixed();
-  press('KeyC');
+  root.querySelector('.review-change').click();
   assert.equal(root.querySelector('.review-picker').classList.contains('is-changing'), true);
   const slider = root.querySelector('.review-slider');
   slider.value = '0.95';
@@ -812,8 +814,77 @@ test('#3896: while a decision is still saving, F5 asks first; once saved it does
   await settle();
   assert.equal(asksBeforeLeaving(), false, 'saved: F5 goes at once');
   window.dispatchEvent(new window.Event('pagehide'));
-  press('Delete');
+  press('KeyX');
   await settle();
   assert.deepEqual(puts, [false, true], 'the save made after the page went outlives it');
   screen.keys.destroy();
+});
+
+test('#4073: A accepts and the toast says so with Undo, which brings the image back with its suggestion; Delete leaves a suggestion alone', async () => {
+  const server = serve();
+  const root = mount();
+  const screen = await initReview();
+  await settle();
+  press('Delete');
+  press('KeyC');
+  await settle();
+  assert.deepEqual(server.labels.a.labels, [guess('cat', 0.9)], 'Delete and C no longer answer a suggestion');
+  press('KeyA');
+  await settle();
+  assert.deepEqual(server.labels.a.labels, [{ label: 'cat', bbox: BOX, score: null, model: null }]);
+  assert.match(root.querySelector('.annot-meta').textContent, /b\.png/, 'the next image opens');
+  const toast = document.querySelector('#toasts .toast-undo');
+  assert.match(toast.textContent, /^Accepted: cat\. Undo$/);
+  toast.querySelector('button').click();
+  await settle();
+  assert.deepEqual(server.labels.a.labels, [guess('cat', 0.9)], 'undone');
+  assert.match(root.querySelector('.annot-meta').textContent, /a\.png/, 'the image is back');
+  assert.equal(document.querySelector('#toasts .toast-undo'), null, 'the spent Undo goes with its toast');
+  screen.keys.destroy();
+});
+
+test('#4073: a digit answers with that class, X rejects, and U undoes the last answer; each answer replaces the toast before', async () => {
+  const server = serve();
+  const root = mount();
+  const screen = await initReview();
+  await settle();
+  press('Digit2');
+  await settle();
+  assert.deepEqual(server.labels.a.labels, [{ label: 'dog', bbox: BOX, score: null, model: null }]);
+  assert.match(document.querySelector('#toasts .toast-undo').textContent, /Corrected to dog\./);
+  press('KeyU');
+  await settle();
+  assert.deepEqual(server.labels.a.labels, [guess('cat', 0.9)]);
+  press('KeyX');
+  await settle();
+  assert.deepEqual(server.labels.a.labels, []);
+  assert.deepEqual([...document.querySelectorAll('#toasts .toast-undo')].map((n) => n.textContent), ['Rejected the suggestion. Undo']);
+  assert.ok(root.querySelector('.review-strip'));
+  screen.keys.destroy();
+});
+
+test('#4073: a classification Don\'t know offers only Pick a class; A says how to answer it and a digit gives the class', async () => {
+  const server = serve('classification', { a: { labels: [{ label: 'cat', score: 0.2, model: 'm1' }], revision: 'r0' }, b: { labels: [{ label: 'dog', score: 0.9, model: 'm1' }], revision: 'r0' } });
+  const root = mount();
+  const screen = await initReview();
+  await settle();
+  const shown = () => [...root.querySelectorAll('.review-strip .review-decide button:not([hidden])')].map((b) => b.className);
+  assert.deepEqual(shown(), ['btn review-change']);
+  press('KeyA');
+  await settle();
+  assert.deepEqual(server.labels.a.labels, [{ label: 'cat', score: 0.2, model: 'm1' }], 'nothing to accept');
+  assert.match(document.querySelector('#toasts').textContent, /Press 1 to 9\./);
+  press('Digit2');
+  await settle();
+  assert.deepEqual(server.labels.a.labels, [{ label: 'dog', score: null, model: null }]);
+  assert.deepEqual(shown(), ['btn primary review-accept', 'btn review-change', 'btn review-reject'], 'a Likely one has the three answers');
+  screen.keys.destroy();
+});
+
+test('#4073: the toast of an answer names the class, or counts the suggestions taken', () => {
+  assert.equal(answerText('accept', null, ['cat']), 'Accepted: cat.');
+  assert.equal(answerText('accept', null, ['cat', 'dog']), '2 suggestions accepted.');
+  assert.equal(answerText('accept', 'dog', ['cat']), 'Corrected to dog.');
+  assert.equal(answerText('reject', null, ['cat']), 'Rejected the suggestion.');
+  assert.equal(answerText('reject', null, ['cat', 'dog']), 'Rejected 2 suggestions.');
 });
