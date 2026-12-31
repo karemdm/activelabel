@@ -1,12 +1,14 @@
 // @ts-check
 /* The image window of the grids: one image large, with its labels, its position among the images of the filter, its
- * facts, the zoom and the actions of the step that opened it (Edit in FiftyOne, Show similar, Exclude / Include,
- * Open in annotator). */
+ * facts, the zoom and the actions of the step that opened it (Edit in FiftyOne, Show similar, Exclude / Include).
+ * Its foot has the tags of the image shown, editable when a grid opened it (#4120, as in the Continuous Learning's
+ * components/lightbox.js), then Close and Open in annotator. */
 import { shown, score, valueLine } from './grid.js';
 import { annotatorPath, placeOf } from '../annotator/annotator_queue.js';
 import { imageFileUrl } from '../common/image_urls.js';
 import { breakableName, issueTag } from '../common/names.js';
 import { exclusionReason } from './exclusion_reason.js';
+import { applyTagChange, createTagEditor } from './tag_editor.js';
 import { fmtClock } from './video_time.js';
 import { imageInSearch, leaveImageAddress, showImageInAddress } from './lightbox_address.js';
 import { followImage, mountAnnotations } from './viewer_labels.js';
@@ -30,7 +32,9 @@ let lightbox = null;  // one lightbox dialog, reused
  * @property {boolean} annotate Whether "Open in annotator" is offered.
  * @property {((offset: number) => Promise<{items: object[], total: number}>)|null} fetchPage Reads a page of the filter.
  * @property {number} size The images of one page of `fetchPage`.
- * @property {((shown: {position: number, id: string}) => void)|null} onClose Told the image shown last.
+ * @property {((shown: {position: number, id: string, tagged?: boolean}) => void)|null} onClose Told the image shown
+ *   last, and whether the window changed tags.
+ * @property {boolean} tagged Whether a tag was added, taken off or renamed in the window.
  * @property {any[]} items The page of images the window goes through.
  * @property {number} start Where `items` begin among the `count` images of the filter.
  * @property {number} count The images of the filter.
@@ -94,8 +98,8 @@ const lightboxPositionText = (offset, index, count, total) => {
  *   closes the window, F5 reopens the image) and an image not analyzed links to Curation.
  * @param {number|null} [options.evaluation] The model whose worst images these are (#2545): the window draws what its
  *   evaluation found on each image (right, false positive, missed) instead of the annotations.
- * @param {(shown: {position: number, id: string}) => void} [options.onClose] Gets the position and id of the image
- *   shown last.
+ * @param {(shown: {position: number, id: string, tagged?: boolean}) => void} [options.onClose] Gets the position and id
+ *   of the image shown last, and whether tags changed; given by a grid, the window also edits the tags of the image.
  * @returns {void}
  */
 export function openLightbox(projectId, pageItems, index, { edit = null, similar = null, offset = 0, total = null, changed = null, annotate = false, fetchPage = null, size = 0, onClose = null, gallery = false, evaluation = null, targets = null, onValue = null } = {}) {
@@ -103,6 +107,7 @@ export function openLightbox(projectId, pageItems, index, { edit = null, similar
   const state = {
     projectId, edit, similar, changed, annotate, fetchPage, size, onClose, gallery, evaluation, targets, onValue,
     added: false, // the window put a history entry in the address (Back closes it)
+    tagged: false, // a tag changed in the window: the grid reads its page again when it closes
     items: pageItems.slice(), // the grid redraws its own list when the filter changes: the window keeps this page
     start: offset, // where `items` begin among the `count` images of the filter
     count: total ?? pageItems.length,
@@ -149,14 +154,15 @@ function bindDialog(state) {
     window.removeEventListener('popstate', onBack);
     if (state.gallery) leaveImageAddress(state.added);
     if (state.reading) state.reading.abort();
-    if (state.onClose) state.onClose({ position: state.start + state.i, id: state.items[state.i].id });
+    if (state.onClose) state.onClose({ position: state.start + state.i, id: state.items[state.i].id, tagged: state.tagged });
   };
   lightbox.onkeydown = (e) => {
-    if (e.key === 'ArrowLeft' && !atStart(state)) go(state, -1);
-    if (e.key === 'ArrowRight' && !atEnd(state)) go(state, 1);
-    /* 0 fits the image, + and - zoom around the center (#864); a field keeps its keys */
+    /* a field keeps its keys: the arrows move the caret of the tag box (#4120), not the image */
     const from = /** @type {Element} */ (e.target);
     const typing = from && typeof from.closest === 'function' && from.closest('input, textarea, select, [contenteditable="true"]');
+    if (e.key === 'ArrowLeft' && !typing && !atStart(state)) go(state, -1);
+    if (e.key === 'ArrowRight' && !typing && !atEnd(state)) go(state, 1);
+    /* 0 fits the image, + and - zoom around the center (#864) */
     const zoomKey = { 0: () => state.zoom.fit(), '+': () => state.zoom.zoomBy(ZOOM_STEP), '=': () => state.zoom.zoomBy(ZOOM_STEP), '-': () => state.zoom.zoomBy(1 / ZOOM_STEP) }[e.key];
     if (state.zoom && zoomKey && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); zoomKey(); }
   };
@@ -229,13 +235,9 @@ async function toggleExclusion(state, img) {
  * @returns {HTMLElement|null} The line of buttons, or null.
  */
 function actionsOf(state, img) {
-  const canAnnotate = state.annotate && img.status !== 'excluded';
-  return (state.edit && img.status !== 'excluded') || canAnnotate || state.similar
+  const canAnnotate = state.annotate && img.status !== 'excluded';   // Open in annotator is the main action, in the foot
+  return (state.edit && img.status !== 'excluded') || state.similar
     ? el('p', { class: 'lightbox-actions' },
-      canAnnotate
-        ? el('a', { class: 'btn primary', 'data-action': 'annotate', href: annotatorPath(state.projectId, { image: img.id }, false, placeOf(window.location.hash), window.location.search) },
-          icon('edit', 18), t('lightbox.annotate'))
-        : null,
       state.edit && img.status !== 'excluded'
         ? el('button', { type: 'button', class: canAnnotate ? 'btn' : 'btn primary', 'data-action': 'edit-fo', onclick: () => { lightbox.close(); state.edit(img); } },
           icon('fiftyone', 18), t('lightbox.edit_fo'))
@@ -245,6 +247,29 @@ function actionsOf(state, img) {
           t('lightbox.similar'))
         : null)
     : null;
+}
+/**
+ * The foot of the window (#4120): the tags of the image shown, editable when a grid opened it, then Close and Open in
+ * annotator (the main action).
+ * @param {LightboxState} state The state of the window.
+ * @param {*} img The image shown.
+ * @returns {HTMLElement} The foot.
+ */
+function footOf(state, img) {
+  let tags = null;
+  if (state.onClose) {
+    const editor = createTagEditor({ projectId: state.projectId, onChange: (change) => { applyTagChange([img], change); state.tagged = true; } });
+    editor.show([img]);
+    tags = el('section', { class: 'lightbox-tags', 'aria-label': t('tags.title') }, editor.node);
+  }
+  const canAnnotate = state.annotate && img.status !== 'excluded';
+  return el('div', { class: 'lightbox-foot' }, tags,
+    el('div', { class: 'lightbox-foot-actions' },
+      el('button', { type: 'button', class: 'btn', 'data-action': 'close', onclick: () => lightbox.close() }, t('common.close')),
+      canAnnotate
+        ? el('a', { class: 'btn primary', 'data-action': 'annotate', href: annotatorPath(state.projectId, { image: img.id }, false, placeOf(window.location.hash), window.location.search) },
+          icon('edit', 18), t('lightbox.annotate'))
+        : null));
 }
 /** Leaving the image out of the project (or bringing it back) apart from the actions, at the end of the panel: it is
  *  not the way on, and leaving out looks like what it is.
@@ -331,7 +356,7 @@ function draw(state, focus = null) {
     ? el('div', { class: 'lb-classes' }, el('h3', null, t('lightbox.classes')),
       el('p', { class: 'thumb-tags' }, ...img.classes.map((c) => el('span', { class: 'chip static', translate: 'no' }, c))))
     : null;
-  const tagBox = (img.tags || []).length   // the tags of Apply tag… (#2520)
+  const tagBox = !state.onClose && (img.tags || []).length   // the tags of Apply tag… (#2520); a grid edits them in the foot (#4120)
     ? el('div', { class: 'lb-tags' }, el('h3', null, t('lightbox.tags')),
       el('p', { class: 'thumb-tags' }, ...img.tags.map((x) => el('span', { class: 'tag tag-user', translate: 'no' }, x))))
     : null;
@@ -360,7 +385,8 @@ function draw(state, focus = null) {
         classBox,
         tagBox,
         ...factsOf(img, metrics, state.gallery, state.targets && state.targets.length ? valueLine(state.projectId, img, state.targets, state.onValue || undefined) : null),
-        exclusionOf(state, img))));
+        exclusionOf(state, img))),
+    footOf(state, img));
   followImage(photo, host, { w: img.width, h: img.height });
   state.zoom = zoomable(view, zoomBox, {
     onChange: (v) => { zoomOut.disabled = v.s <= 1; zoomFit.disabled = v.s <= 1; zoomIn.disabled = v.s >= MAX_ZOOM; },

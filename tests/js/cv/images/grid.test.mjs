@@ -841,3 +841,23 @@ test('a regression card of a grid given `cardInfo` (Explore, Curation) counts it
     assert.equal(grid.node.querySelector('.thumb-count').textContent, '2 values');
   } finally { globalThis.fetch = real; }
 });
+
+test('#4120: the lightbox closed after a tag changed: the grid reads its page again, keeps the selection and focuses the thumbnail', async () => {
+  let where = null;
+  await withImages(6, async () => {
+    const grid = imageGrid({ projectId: 1, query: () => ({}), selectable: true, onOpen: (items, i, at) => { where = at; } });
+    document.body.append(grid.node);
+    await grid.reload();
+    grid.setSelected(['i1', 'i2']);
+    const thumbs = [...grid.node.querySelectorAll('.thumb-btn')];
+    thumbs[3].dispatchEvent(new window.MouseEvent('dblclick', { bubbles: true }));
+    const before = grid.node.querySelector('.thumb-grid').firstElementChild;
+    await where.onClose({ position: 3, id: 'i3' });
+    assert.equal(grid.node.querySelector('.thumb-grid').firstElementChild, before, 'nothing changed: the page is not read again');
+    await where.onClose({ position: 3, id: 'i3', tagged: true });
+    assert.notEqual(grid.node.querySelector('.thumb-grid').firstElementChild, before, 'the thumbnails are drawn again with their tags');
+    assert.deepEqual([...grid.selected].sort(), ['i1', 'i2'], 'the selection stays');
+    assert.equal(document.activeElement, grid.node.querySelectorAll('.thumb-btn')[3]);
+    grid.node.remove();
+  });
+});
