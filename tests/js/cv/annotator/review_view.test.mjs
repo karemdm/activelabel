@@ -327,3 +327,16 @@ test('#4174: in the batch queue the answer is only Confirm, the strip counts the
   assert.equal(review.strip.querySelector('.review-actions').hidden, false);
   assert.deepEqual(v.reviewLook({ label: 'cat', bbox: [0, 0, 1, 1], source: 'accepted_batch' }, 0.8), { tag: 'cat · accepted in a batch', dim: false });
 });
+
+test('#4158: the minimum confidence says what it does in its tooltip, as in Continuous Learning', () => {
+  setMessages({ 'review.threshold': 'Minimum confidence', 'review.threshold_help': 'Suggestions under this value are dimmed' }, 'en');
+  const bar = v.reviewBar({ projectId: 1, models: ['m1'], classes: ['cat'], threshold: 0.8, onModel: () => {}, onClass: () => {}, onThreshold: () => {}, onAcceptAll: () => {} });
+  assert.equal(bar.element.querySelector('.review-threshold').title, 'Suggestions under this value are dimmed');
+});
+
+test('#4085: on the review of a detection project the shapes tab is named Boxes, as on the annotate screen', () => {
+  setMessages({ 'annotator.tab_boxes': 'Boxes', 'annotator.tab_shapes': 'Shapes' }, 'en');
+  const tabOf = (/** @type {object} */ extra) => v.predictionsPanel({ picker: document.createElement('div'), onSelect: () => {}, onAccept: () => {}, onReject: () => {}, ...extra }).element.querySelector('#annot-tabbtn-shapes, [role=tab]:nth-child(2)').textContent;
+  assert.match(tabOf({ boxes: true }), /^Boxes/);
+  assert.match(tabOf({}), /^Shapes/);
+});
