@@ -12,7 +12,7 @@ const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
 if (!proto.close) proto.close = function close() { this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { openRunDetail } = await import('../../../../src/activelabel/web/static/js/cv/training/run_detail.js');
+const { closeRunDetail, openRunDetail, openedRun } = await import('../../../../src/activelabel/web/static/js/cv/training/run_detail.js');
 const en = JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
 setMessages(en, 'en');
 
@@ -21,14 +21,19 @@ const RUN = {
   config: { model: 'frcnn', mode: 'single', start: 'transfer', metric: 'map', params: { epochs: 10 } }, results: null, metrics: [], tags: [], name: '', note: '',
 };
 
-/** Opens the detail of a run with the API answering `run`; returns what the step was asked to do and the dialog. */
+/** Opens the detail of a run with the API answering `run`; returns what the step was asked to do and the panel. */
 async function open(run, over = {}) {
+  closeRunDetail();
+  const host = document.createElement('div');
+  document.body.appendChild(host);
   const real = globalThis.fetch;
-  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify(run) });
+  const versions = over.versions || [];
+  globalThis.fetch = async (url) => ({ ok: true, status: 200, text: async () => JSON.stringify(String(url).includes('/datasets') ? { versions } : run) });
   const calls = [];
   const env = {
     ctx: { weightless: new Set() }, projectId: 3, modelOf: () => null, load: (...a) => calls.push(['load', ...a]), configError: () => null,
-    warningsBlock: () => null, alertsBlock: () => null, runError: () => '', repeatButton: () => null, replicasButton: () => null, resumeButton: () => null, saveModel: () => {},
+    host, step: () => {}, repeatItems: () => [],
+    warningsBlock: () => null, alertsBlock: () => null, runError: () => '', repeatButton: () => null, resumeButton: () => null, saveModel: () => {},
     badge: () => document.createElement('span'), keepFocus: (box, redraw) => redraw(), ...over,
   };
   try {
@@ -37,47 +42,51 @@ async function open(run, over = {}) {
   } finally {
     globalThis.fetch = real;
   }
-  return { calls, dialog: document.querySelector('dialog') };
+  return { calls, panel: host.querySelector('.tr-run-detail') };
 }
 
-test('openRunDetail: shows the title, the configuration with its YAML, and a Close button that reloads the list', async () => {
-  const { calls, dialog } = await open(RUN);
-  assert.equal(dialog.querySelector('h2').textContent, en['tr.detail_title'].replace('{n}', '7'));
-  assert.ok(dialog.querySelector('#trd-config'));
-  assert.match(dialog.querySelector('.tr-pre').textContent, /epochs: 10/);
-  assert.equal(dialog.querySelector('.tr-chips li').textContent.includes('10'), true);
-  dialog.querySelector('[data-act="close"]').click();
-  assert.equal(document.querySelector('dialog'), null);
+test('openRunDetail: a panel of the page with the title, the configuration with its YAML, and an X that closes it and reloads the list (#4105)', async () => {
+  const { calls, panel } = await open(RUN);
+  assert.equal(document.querySelector('dialog'), null, 'no dialog over the list');
+  assert.equal(panel.parentElement.parentElement, document.body);
+  assert.equal(panel.querySelector('h2').textContent, en['tr.detail_title'].replace('{n}', '7'));
+  assert.ok(panel.querySelector('#trd-config'));
+  assert.match(panel.querySelector('.tr-pre').textContent, /epochs: 10/);
+  assert.equal(panel.querySelector('.tr-chips li').textContent.includes('10'), true);
+  panel.querySelector('[data-act="close"]').click();
+  await settle();
+  assert.equal(document.querySelector('.tr-run-detail'), null);
+  assert.equal(openedRun(), null);
   assert.deepEqual(calls, [['load', true]]);
 });
 
 test('openRunDetail: a run with results shows them with its curves; a damaged one shows the config error block', async () => {
   const withResults = { ...RUN, results: { val: { images: 5, accuracy: 0.9 }, metric: 'accuracy' }, metrics: [{ epoch: 1, train_loss: 1, val_loss: 1.2 }, { epoch: 2, train_loss: 0.8, val_loss: 1 }] };
-  const { dialog } = await open(withResults);
-  assert.ok(dialog.querySelector('#trd-results'));
-  assert.ok(dialog.querySelector('#trd-curves'));
-  assert.ok(dialog.querySelector('#trd-metrics-csv').getAttribute('href').includes('/runs/7/metrics.csv'));
-  dialog.close();
+  const { panel } = await open(withResults);
+  assert.ok(panel.querySelector('#trd-results'));
+  assert.ok(panel.querySelector('#trd-curves'));
+  assert.ok(panel.querySelector('#trd-metrics-csv').getAttribute('href').includes('/runs/7/metrics.csv'));
+  closeRunDetail();
   const broken = await open({ ...RUN, config_error: 'bad file', config: undefined }, { configError: () => document.createElement('p') });
-  assert.ok(broken.dialog.querySelector('#trd-config'));
-  broken.dialog.close();
+  assert.ok(broken.panel.querySelector('#trd-config'));
+  closeRunDetail();
 });
 
 test('openRunDetail: a run over the folds says the mean is optimistic, and that its test value is the one to trust (#980)', async () => {
   const kids = [0, 1].map((fold) => ({ id: `c${fold}`, combo: 0, fold, status: 'done', values: { lr: 0.001 }, best: { value: 0.8 + fold / 10 } }));
   const folds = { ...RUN, config: { ...RUN.config, mode: 'single' }, children: kids, results: { metric: 'map', val: { map: 0.85 } } };
-  const { dialog } = await open(folds);
-  assert.equal(dialog.querySelector('[data-testid="tr-folds-note"]').textContent.trim(), en['tr.folds_optimistic']);
-  dialog.close();
+  const { panel } = await open(folds);
+  assert.equal(panel.querySelector('[data-testid="tr-folds-note"]').textContent.trim(), en['tr.folds_optimistic']);
+  closeRunDetail();
   const withTest = await open({ ...folds, results: { ...folds.results, test: { map: 0.7 } } });
-  assert.equal(withTest.dialog.querySelector('[data-testid="tr-folds-note"]').textContent.trim(), `${en['tr.folds_optimistic']} ${en['tr.folds_test_plain']}`);
-  withTest.dialog.close();
+  assert.equal(withTest.panel.querySelector('[data-testid="tr-folds-note"]').textContent.trim(), `${en['tr.folds_optimistic']} ${en['tr.folds_test_plain']}`);
+  closeRunDetail();
   const last = await open({ ...folds, results: { ...folds.results, fold_epoch: 'last' } });
-  assert.equal(last.dialog.querySelector('[data-testid="tr-folds-note"]').textContent.trim(), en['tr.folds_last']);
-  last.dialog.close();
+  assert.equal(last.panel.querySelector('[data-testid="tr-folds-note"]').textContent.trim(), en['tr.folds_last']);
+  closeRunDetail();
   const single = await open({ ...folds, children: [kids[0]] });
-  assert.equal(single.dialog.querySelector('[data-testid="tr-folds-note"]'), null);
-  single.dialog.close();
+  assert.equal(single.panel.querySelector('[data-testid="tr-folds-note"]'), null);
+  closeRunDetail();
 });
 
 test('openRunDetail: a K-fold run opens on its folds, validation and test side by side with their mean (#1773)', async () => {
@@ -91,134 +100,180 @@ test('openRunDetail: a K-fold run opens on its folds, validation and test side b
     ...RUN, config: { ...RUN.config, metric: 'accuracy' }, children: kids, best_child: 'c4', metrics: [{ epoch: 1, train_loss: 1, val_loss: 1, val_accuracy: 1 }],
     results: { metric: 'accuracy', folds: 5, ranking: [row], best_combo: 1, val: { accuracy: 1 }, test: { accuracy: 0.75 } },
   };
-  const { dialog } = await open(run);
-  assert.equal(dialog.querySelector('#trd-children').textContent, en['tr.folds_title']);
-  const lines = [...dialog.querySelectorAll('.tr-rank tbody tr')].map((tr) => [...tr.children].slice(0, 3).map((c) => c.textContent));
+  const { panel } = await open(run);
+  assert.equal(panel.querySelector('#trd-children').textContent, en['tr.folds_title']);
+  const lines = [...panel.querySelectorAll('.tr-rank tbody tr')].map((tr) => [...tr.children].slice(0, 3).map((c) => c.textContent));
   assert.deepEqual(lines[1], ['Fold 2', '0.750', '0.000']);
   assert.deepEqual(lines[5], [en['tr.folds_mean'], '0.800 ± 0.112', '0.500 ± 0.354']);
-  assert.equal(dialog.querySelector('.tr-rank caption'), null);   // the heading names the table once
-  assert.equal(dialog.querySelector('#trd-results'), null);   // the summary first, not the best fold
-  assert.equal(dialog.querySelector('#trd-curves'), null);
-  assert.ok(dialog.querySelector('[data-testid="tr-folds-pick"]'));
-  dialog.close();
+  assert.equal(panel.querySelector('.tr-rank caption'), null);   // the heading names the table once
+  assert.equal(panel.querySelector('#trd-results'), null);   // the summary first, not the best fold
+  assert.equal(panel.querySelector('#trd-curves'), null);
+  assert.ok(panel.querySelector('[data-testid="tr-folds-pick"]'));
+  closeRunDetail();
   /* #1947: 4 of 5 folds failed: the mean of the one that finished, no deviation, and how many folds it counts */
   const failed = kids.map((c) => (c.id === 'c2' ? c : { ...c, status: 'failed', error: 'boom' }));
   const one = { ...row, mean: 0.75, std: null, test_mean: 0, test_std: null, scores: { c2: 0.75 }, test_scores: { c2: 0 } };
   const partial = await open({ ...run, children: failed, best_child: 'c2', results: { ...run.results, ranking: [one] } });
-  const rows = [...partial.dialog.querySelectorAll('.tr-rank tbody tr')].map((tr) => [...tr.children].slice(0, 3).map((c) => c.textContent));
+  const rows = [...partial.panel.querySelectorAll('.tr-rank tbody tr')].map((tr) => [...tr.children].slice(0, 3).map((c) => c.textContent));
   const count = en['tr.folds_done'].replace('{n}', '1').replace('{k}', '5');
   assert.deepEqual(rows[5], [`${en['tr.folds_mean_only']} (${count})`, '0.750', '0.000']);
-  partial.dialog.close();
+  closeRunDetail();
 });
 
 test('openRunDetail: has a Log button, and the weights the run downloaded in what it used', async () => {
   const downloads = { files: [{ name: 'torch/hub/resnet18.pth', bytes: 46830571, kept: true }], bytes: 46830571, deleted: true };
-  const { dialog } = await open({ ...RUN, setup: { device: 'cpu' }, downloads });
-  assert.ok(dialog.querySelector('.tr-detail-actions [data-act="log"]'));
-  assert.match(dialog.textContent, /Weights download/);
-  assert.match(dialog.textContent, /resnet18\.pth \(46.8 MB\) · kept in the weights cache/);
-  dialog.querySelector('[data-act="close"]').click();
+  const { panel } = await open({ ...RUN, setup: { device: 'cpu' }, downloads });
+  assert.ok(panel.querySelector('.tr-detail-actions [data-act="log"]'));
+  assert.match(panel.textContent, /Weights download/);
+  assert.match(panel.textContent, /resnet18\.pth \(46.8 MB\) · kept in the weights cache/);
+  panel.querySelector('[data-act="close"]').click();
 });
 
 test('#1987: the language switch draws the run again: chart titles that join words and the numbers take the new language', async () => {
   const run = { ...RUN, config: { ...RUN.config, metric: 'accuracy' }, results: { val: { images: 5, accuracy: 0.9 }, metric: 'accuracy' }, metrics: [{ epoch: 1, train_loss: 1, val_loss: 1.2, val_accuracy: 0.5 }, { epoch: 2, train_loss: 0.8, val_loss: 1, val_accuracy: 0.9 }] };
-  const { dialog } = await open(run);
+  const { panel } = await open(run);
   const scoreTitle = `${en['tr.metric.accuracy']} (${en['tr.val'].toLowerCase()})`;
-  assert.ok(dialog.textContent.includes(scoreTitle), 'the chart title is in English');
-  const labels = () => [...dialog.querySelectorAll('svg.tr-svg')].map((x) => x.getAttribute('aria-label')).join(' ');   // the last value of each curve
+  assert.ok(panel.textContent.includes(scoreTitle), 'the chart title is in English');
+  const labels = () => [...panel.querySelectorAll('svg.tr-svg')].map((x) => x.getAttribute('aria-label')).join(' ');   // the last value of each curve
   assert.ok(labels().includes('Accuracy 0.9'));
   const pt = JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/pt.json', import.meta.url), 'utf8'));
   setMessages(pt, 'pt-BR');
   document.dispatchEvent(new window.CustomEvent('al-language', { detail: { language: 'pt' } }));
-  assert.ok(dialog.textContent.includes(`${pt['tr.metric.accuracy']} (${pt['tr.val'].toLowerCase()})`), 'the chart title is in Portuguese');
+  assert.ok(panel.textContent.includes(`${pt['tr.metric.accuracy']} (${pt['tr.val'].toLowerCase()})`), 'the chart title is in Portuguese');
   assert.ok(labels().includes(`${pt['tr.metric.accuracy']} 0,9`));
-  assert.ok(!dialog.textContent.includes(scoreTitle));
+  assert.ok(!panel.textContent.includes(scoreTitle));
   setMessages(en, 'en');
-  dialog.close();
+  closeRunDetail();
 });
 
 test('#3389: a regression run made before the normalized error says its curve is in the unit of the targets', async () => {
   const old = { ...RUN, config: { ...RUN.config, metric: 'rmse' }, results: { val: { images: 5, rmse: 10, rmse_norm: 1.1 }, metric: 'rmse', selection: 'rmse_norm' }, metrics: [{ epoch: 1, train_loss: 1, val_loss: 1.2, val_rmse: 12 }, { epoch: 2, train_loss: 0.8, val_loss: 1, val_rmse: 10 }] };
-  const { dialog } = await open(old);
-  assert.match(dialog.querySelector('#trd-curve-before-norm').textContent, /in the unit of the targets/);
-  dialog.close();
+  const { panel } = await open(old);
+  assert.match(panel.querySelector('#trd-curve-before-norm').textContent, /in the unit of the targets/);
+  closeRunDetail();
   const fresh = { ...old, metrics: old.metrics.map((x) => ({ ...x, val_rmse_norm: 1 })) };
   const again = await open(fresh);
-  assert.equal(again.dialog.querySelector('#trd-curve-before-norm'), null);
-  again.dialog.close();
+  assert.equal(again.panel.querySelector('#trd-curve-before-norm'), null);
+  closeRunDetail();
 });
 
 test('#529: the setup shows the batch the training used against the one asked, the resize, and the learning rate curve in plain decimals (#2273)', async () => {
   const asked = { ...RUN, config: { ...RUN.config, params: { epochs: 10, batch_size: 16 } }, resize: 'letterbox', setup: { device: 'cpu', batch_size: 8 } };
   const first = await open(asked);
-  const setup = [...first.dialog.querySelectorAll('#trd-setup ~ dl .tr-kv')].map((row) => [row.querySelector('dt').textContent, row.querySelector('dd').textContent]);
+  const setup = [...first.panel.querySelectorAll('#trd-setup ~ dl .tr-kv')].map((row) => [row.querySelector('dt').textContent, row.querySelector('dd').textContent]);
   assert.ok(setup.some(([, value]) => value === en['tr.setup_batch_asked'].replace('{used}', '8').replace('{asked}', '16')), 'the batch used and the one asked for');
   assert.ok(setup.some(([, value]) => /letterbox/i.test(value)), 'the resize');
-  first.dialog.close();
+  closeRunDetail();
   const same = await open({ ...asked, config: { ...asked.config, params: { epochs: 10, batch_size: 8 } } });
-  assert.ok([...same.dialog.querySelectorAll('#trd-setup ~ dl dd')].some((dd) => dd.textContent === '8'), 'no note when the batch is the one asked for');
-  same.dialog.close();
+  assert.ok([...same.panel.querySelectorAll('#trd-setup ~ dl dd')].some((dd) => dd.textContent === '8'), 'no note when the batch is the one asked for');
+  closeRunDetail();
   const metrics = [{ epoch: 1, train_loss: 1, val_loss: 1.2, lr: 0.0015 }, { epoch: 2, train_loss: 0.8, val_loss: 1, lr: 0.00015 }];
   const curves = await open({ ...RUN, metrics });
-  const labels = [...curves.dialog.querySelectorAll('svg.tr-svg')].map((x) => x.getAttribute('aria-label'));
+  const labels = [...curves.panel.querySelectorAll('svg.tr-svg')].map((x) => x.getAttribute('aria-label'));
   assert.equal(labels.length, 2, 'loss and learning rate');
   assert.match(labels[1], /0\.00015/);
-  curves.dialog.close();
+  closeRunDetail();
   const none = await open({ ...RUN, metrics: metrics.map(({ lr, ...row }) => row) });
-  assert.equal(none.dialog.querySelectorAll('svg.tr-svg').length, 1, 'no learning rate recorded: no curve for it');
-  none.dialog.close();
+  assert.equal(none.panel.querySelectorAll('svg.tr-svg').length, 1, 'no learning rate recorded: no curve for it');
+  closeRunDetail();
 });
 
 test('the Save as model button of the detail is off for a run without weights, also when a refused save said so (#2106)', async () => {
-  const save = (dialog) => dialog.querySelector('[data-act="save"]');
+  const save = (panel) => panel.querySelector('[data-act="save"]');
   const plain = await open(RUN);
-  assert.equal(save(plain.dialog).disabled, false);
-  plain.dialog.close();
+  assert.equal(save(plain.panel).disabled, false);
+  closeRunDetail();
   const gone = await open({ ...RUN, has_weights: false });
-  assert.equal(save(gone.dialog).disabled, true);
-  gone.dialog.close();
+  assert.equal(save(gone.panel).disabled, true);
+  closeRunDetail();
   const refused = await open(RUN, { ctx: { weightless: new Set([7]) } });
-  assert.equal(save(refused.dialog).disabled, true);
-  refused.dialog.close();
+  assert.equal(save(refused.panel).disabled, true);
+  closeRunDetail();
 });
 
 test('#2273: the actions sit in the header of the run, and the batch is said once', async () => {
   const run = { ...RUN, config: { ...RUN.config, params: { epochs: 10, batch_size: 8 } }, setup: { device: 'cpu', batch_size: 8 } };
-  const { dialog } = await open(run);
-  assert.ok(dialog.querySelector('.tr-detail-head .tr-detail-actions [data-act="log"]'), 'the log button is in the header');
-  const chips = [...dialog.querySelectorAll('.tr-chips li')].map((li) => li.textContent);
+  const { panel } = await open(run);
+  assert.ok(panel.querySelector('.tr-detail-head .tr-detail-actions [data-act="log"]'), 'the log button is in the header');
+  const chips = [...panel.querySelectorAll('.tr-chips li')].map((li) => li.textContent);
   assert.ok(!chips.some((c) => c.startsWith(en['tr.p.batch_size'])), 'no batch chip: "What the training used" says it');
   assert.ok(chips.some((c) => /10/.test(c)), 'the other settings stay');
-  dialog.close();
+  closeRunDetail();
 });
 
 test('the seed and the deterministic mode are said once, in "Reproducibility"', async () => {
   const run = { ...RUN, config: { ...RUN.config, params: { epochs: 10, seed: 7, deterministic: false } }, setup: { device: 'cpu', reproducibility: { seed: 7, deterministic: false } } };
-  const { dialog } = await open(run);
-  const chips = [...dialog.querySelectorAll('.tr-chips li')].map((li) => li.textContent);
+  const { panel } = await open(run);
+  const chips = [...panel.querySelectorAll('.tr-chips li')].map((li) => li.textContent);
   assert.ok(!chips.some((c) => c.startsWith(en['tr.p.seed']) || c.startsWith(en['tr.p.deterministic'])), 'no seed or deterministic chip');
   assert.ok(chips.some((c) => /10/.test(c)), 'the other settings stay');
-  dialog.close();
+  closeRunDetail();
 });
 
 test('a failed run that can be resumed has Resume in the header of its detail, as in its row menu', async () => {
   const button = () => { const b = document.createElement('button'); b.dataset.act = 'resume'; return b; };
   const failed = { ...RUN, status: 'failed', checkpoint_epoch: 2 };
   const withResume = await open(failed, { resumeButton: button });
-  assert.ok(withResume.dialog.querySelector('.tr-detail-actions [data-act="resume"]'));
-  withResume.dialog.close();
+  assert.ok(withResume.panel.querySelector('.tr-detail-actions [data-act="resume"]'));
+  closeRunDetail();
   const without = await open(failed);
-  assert.equal(without.dialog.querySelector('[data-act="resume"]'), null);
+  assert.equal(without.panel.querySelector('[data-act="resume"]'), null);
 });
 
 test('the detail folds the values the training really used, the defaults included, and has none for a run made before they were recorded', async () => {
-  document.querySelectorAll('dialog').forEach((d) => d.remove());
-  const { dialog } = await open({ ...RUN, applied_params: { epochs: 10, lr: 0.001, optimizer: 'adamw', scheduler: 'cosine' } });
-  const applied = dialog.querySelector('details.tr-applied');
+  document.querySelectorAll('.tr-run-detail').forEach((d) => d.remove());
+  const { panel } = await open({ ...RUN, applied_params: { epochs: 10, lr: 0.001, optimizer: 'adamw', scheduler: 'cosine' } });
+  const applied = panel.querySelector('details.tr-applied');
   assert.match(applied.querySelector('summary').textContent, /All values the training used/);
   assert.match(applied.textContent, /Learning rate\s*0\.001/);
   assert.equal(applied.querySelectorAll('.tr-kv').length, 4);
-  dialog.close();
+  closeRunDetail();
   const old = await open(RUN);
-  assert.equal(old.dialog.querySelector('details.tr-applied'), null);
+  assert.equal(old.panel.querySelector('details.tr-applied'), null);
+});
+
+test('#4105: the header has the model the run became with Evaluate…, Repeat ▾ with its two items, and the log', async () => {
+  const items = [{ label: 'Repeat run', onclick: () => {} }, { label: 'Repeat with 5 seeds', onclick: () => {} }];
+  const { panel } = await open({ ...RUN, model_number: 1 }, { repeatItems: () => items });
+  const head = panel.querySelector('.tr-detail-head');
+  assert.equal(head.querySelector('[data-act="model"]').textContent, en['md.saved_as'].replace('{n}', '1'));
+  assert.equal(head.querySelector('[data-act="evaluate"]').textContent, en['tr.evaluate']);
+  assert.equal(head.querySelector('[data-act="save"]'), null, 'saved already: no Save as model');
+  const menu = head.querySelector('.tr-repeat-menu');
+  assert.equal(menu.textContent.trim(), `${en['tr.repeat_menu']} ▾`);
+  menu.click();
+  assert.deepEqual([...head.querySelectorAll('[role="menuitem"]')].map((x) => x.textContent.trim()), ['Repeat run', 'Repeat with 5 seeds']);
+  closeRunDetail();
+  const one = document.createElement('button');
+  one.dataset.act = 'again';
+  const plain = await open(RUN, { repeatItems: () => items.slice(0, 1), repeatButton: () => one });
+  assert.equal(plain.panel.querySelector('.tr-repeat-menu'), null, 'one item: a plain button, not a menu of one');
+  assert.ok(plain.panel.querySelector('.tr-detail-head [data-act="again"]'));
+  assert.ok(plain.panel.querySelector('.tr-detail-head [data-act="save"]'), 'not a model yet: Save as model, Evaluate after');
+  assert.equal(plain.panel.querySelector('[data-act="evaluate"]'), null);
+  closeRunDetail();
+});
+
+test('#4105: the figures of the run and the examples of each class it learned from', async () => {
+  const version = { version: 1, classes: ['cat', 'dog'], sizes: { train: 8, val: 2, test: 1 }, stats: { train: { objects: { dog: 3, cat: 5 } } } };
+  const metrics = [{ epoch: 1, train_loss: 1, val_loss: 1.2, val_map: 0.4, best: true }, { epoch: 2, train_loss: 0.8, val_loss: 1.1, val_map: 0.3 }];
+  const { panel } = await open({ ...RUN, metrics }, { versions: [version] });
+  const tiles = [...panel.querySelectorAll('.tr-sum-tile')].map((x) => [...x.children].map((c) => c.textContent));
+  assert.deepEqual(tiles[0], [en['tr.sum_epoch'], '2 of 10']);
+  assert.deepEqual(tiles[1], [en['tr.chart_loss'], '1.100']);
+  assert.deepEqual(tiles[2].slice(1), ['0.400', 'Epoch 1']);
+  assert.deepEqual(tiles[3], [en['tr.sum_examples'], '10', '8 training · 2 validation']);
+  assert.deepEqual([...panel.querySelectorAll('.tr-sum-class-list li')].map((li) => li.textContent), ['cat5', 'dog3']);
+  closeRunDetail();
+});
+
+test('#4105: ↑ ↓ on the title ask the step for the run before or after, and another run replaces the one shown', async () => {
+  const keys = [];
+  const { panel } = await open(RUN, { step: (n, e) => keys.push([n, e.key]) });
+  const title = panel.querySelector('#trd-title');
+  assert.equal(title.getAttribute('tabindex'), '-1');
+  title.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+  assert.deepEqual(keys, [[7, 'ArrowDown']]);
+  assert.equal(window.location.hash, '#training/run/7');
+  closeRunDetail();
 });

@@ -15,6 +15,7 @@ if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute
 if (!proto.close) proto.close = function close() { this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 const { trainingPanel, leadRun } = await import('../../../../src/activelabel/web/static/js/cv/training/training.js');
+const { closeRunDetail } = await import('../../../../src/activelabel/web/static/js/cv/training/run_detail.js');
 
 setMessages({
   'task.detection': 'Detection', 'tr.family_licence': 'needs its {name} licence', 'tr.licence_open': 'Accept {name}…',
@@ -389,12 +390,12 @@ test('#341: the alerts badge of a card is a button that opens the details of tha
     badge.click();
     await settle();
   });
-  const dialog = document.querySelector('dialog.tr-dialog');
-  assert.ok(dialog, 'the details dialog is open');
-  assert.match(dialog.getAttribute('aria-label'), /3/);
+  const detail = panel.node.querySelector('.tr-run-detail');
+  assert.ok(detail, 'the detail of the run is open in the page (#4105)');
+  assert.equal(detail.dataset.run, '3');
   assert.equal(document.activeElement.id, 'trd-alerts');   // focused (and scrolled to) the alerts section
-  assert.match(dialog.textContent, /main metric \(map50\) is zero/);
-  dialog.close();
+  assert.match(detail.textContent, /main metric \(map50\) is zero/);
+  closeRunDetail();
   delete ANSWERS['/api/projects/5/runs/3'];
   ANSWERS['/api/projects/5/runs'] = { runs: [] };
   panel.node.remove();
@@ -620,14 +621,14 @@ test('a grid that compared models names them in the ranking, marks a partial res
     open.click();
     await settle();
   });
-  const dialog = document.querySelector('dialog.tr-dialog');
-  assert.ok(dialog.querySelector('[data-testid="tr-partial"]'));
-  assert.match(dialog.querySelector('[data-testid="tr-stopped"]').textContent, /Stopped at frcnn|Stopped at retina/);
-  assert.match(dialog.querySelector('[data-testid="tr-stopped"]').textContent, /1 not started/);
-  const heads = [...dialog.querySelectorAll('table.tr-rank th')].map((th) => th.textContent);
+  const detail = panel.node.querySelector('.tr-run-detail');
+  assert.ok(detail.querySelector('[data-testid="tr-partial"]'));
+  assert.match(detail.querySelector('[data-testid="tr-stopped"]').textContent, /Stopped at frcnn|Stopped at retina/);
+  assert.match(detail.querySelector('[data-testid="tr-stopped"]').textContent, /1 not started/);
+  const heads = [...detail.querySelectorAll('table.tr-rank th')].map((th) => th.textContent);
   assert.ok(heads.includes('Model') && heads.includes('Parameters (M)'));
-  assert.match(dialog.querySelector('table.tr-rank tbody').textContent, /41\.8/);
-  dialog.close();
+  assert.match(detail.querySelector('table.tr-rank tbody').textContent, /41\.8/);
+  closeRunDetail();
   delete ANSWERS['/api/projects/5/runs/4'];
   ANSWERS['/api/projects/5/runs'] = { runs: [] };
   panel.node.remove();
@@ -797,16 +798,18 @@ test('#1106: the detail of a finished run has "Save as model" and "Repeat", or t
       await settle();
       panel.node.querySelector('tr[data-key="1"] [data-act="detail"]').click();
       await settle();
-      const first = document.querySelector('dialog.tr-dialog');
+      const first = panel.node.querySelector('.tr-run-detail');
       assert.ok(first.querySelector('.tr-detail-actions [data-act="save"]'));
-      assert.ok(first.querySelector('.tr-detail-actions [data-act="again"]'));
-      first.close();
-      panel.node.querySelector('tr[data-key="2"] [data-act="detail"]').click();
+      assert.ok(first.querySelector('.tr-detail-actions .tr-repeat-menu'), 'Repeat ▾ holds Repeat run and Repeat with 5 seeds (#4105)');
+      assert.equal(panel.node.querySelector('tr[data-key="1"]').classList.contains('is-open'), true, 'the row of the run shown is marked');
+      panel.node.querySelector('tr[data-key="2"] [data-act="detail"]').click();   // another run replaces the one shown
       await settle();
-      const second = document.querySelector('dialog.tr-dialog');
+      const second = panel.node.querySelector('.tr-run-detail');
+      assert.equal(second.dataset.run, '2');
+      assert.equal(panel.node.querySelectorAll('.tr-run-detail').length, 1);
       assert.equal(second.querySelector('.tr-detail-actions [data-act="save"]'), null);
       assert.match(second.querySelector('.tr-detail-actions [data-act="model"]').textContent, /Saved as m3/);
-      second.close();
+      closeRunDetail();
     });
   } finally {
     delete ANSWERS['/api/projects/5/runs/1'];
@@ -921,7 +924,7 @@ test('#1987: the language switch draws the cards and the table again, so their n
 test('#2304: an address #training/run/N opens the detail of that run, and closing it leaves the step', async () => {
   setMessages({ 'tr.detail_title': 'Run {n}' }, 'en');
   const run = { number: 3, status: 'done', model: 'frcnn', mode: 'single', fold: null, alerts: [], warnings: [], config: {} };
-  ANSWERS['/api/projects/5/runs'] = { runs: [run] };
+  ANSWERS['/api/projects/5/runs'] = { runs: [run, { ...run, number: 4 }] };
   ANSWERS['/api/projects/5/runs/3'] = run;
   window.location.hash = '#training/run/3';
   const panel = trainingPanel({ ctx: { ...ctx, tab: 'training' }, projectId: 5, renderStepper: () => {} });
@@ -931,20 +934,29 @@ test('#2304: an address #training/run/N opens the detail of that run, and closin
     await settle();
     await settle();
   });
-  const dialog = document.querySelector('dialog.tr-run-detail');
-  assert.ok(dialog, 'the link opened the detail');
+  const detail = () => panel.node.querySelector('.tr-run-detail');
+  assert.ok(detail(), 'the link opened the detail');
   assert.equal(window.location.hash, '#training/run/3');
   const other = { ...run, number: 4 };
   ANSWERS['/api/projects/5/runs/4'] = other;
   window.location.hash = '#training/run/4';   // Back or Forward to the address of another run while a detail is open
   window.dispatchEvent(new window.HashChangeEvent('hashchange'));
   await withApi(async () => { await settle(); await settle(); });
-  assert.equal(document.querySelector('dialog.tr-run-detail[open]')?.dataset.run, '4', 'the detail follows the address');
+  assert.equal(detail()?.dataset.run, '4', 'the detail follows the address');
   window.location.hash = '#training/run/3';
   window.dispatchEvent(new window.HashChangeEvent('hashchange'));
   await withApi(async () => { await settle(); await settle(); });
-  assert.equal(document.querySelector('dialog.tr-run-detail[open]')?.dataset.run, '3');
-  dialog.close();
+  assert.equal(detail()?.dataset.run, '3');
+  /* ↑ on the name of run 3 in the list (newest first): the detail follows to run 4, the address is replaced (#4105) */
+  const name = (n) => panel.node.querySelector(`tr[data-key="${n}"] .rt-open`);
+  name(3).dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+  await withApi(async () => { await settle(); await settle(); });
+  assert.equal(detail()?.dataset.run, '4', 'the arrows move the detail');
+  assert.equal(window.location.hash, '#training/run/4');
+  assert.equal(document.activeElement, name(4), 'the focus stays on the list');
+  detail().querySelector('[data-act="close"]').click();
+  await settle();
+  assert.equal(detail(), null);
   assert.equal(window.location.hash, '#training', 'the address no longer names the run');
   ANSWERS['/api/projects/5/runs'] = { runs: [] };
   panel.node.remove();

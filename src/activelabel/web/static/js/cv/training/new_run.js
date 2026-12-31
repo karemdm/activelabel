@@ -17,6 +17,7 @@ import { drawReplicas, readReplicas } from './new_run_replicas.js';
 import { drawDefaults, drawParams, readParam, relocalize, syncAug } from './new_run_params.js';
 import { readSearch, searchSpace } from './new_run_search.js';
 import { buildForm, drawFolds, drawStale } from './new_run_form.js';
+import { closeRunDetail } from './run_detail.js';
 import { applyPreset, drawFamilies, drawModel } from './new_run_model.js';
 import { askPlan, changedLine, drawLrNote, drawReview, drawSizeNote, dropPlan, loadSizes, requestBody } from './new_run_plan.js';
 import { createState } from './new_run_state.js';
@@ -66,7 +67,7 @@ export function dropNewRun(state) {
 
 /** Closes the details of a run left open under the new run (a repeat started from them), so the run just created shows in the table (#2966). */
 export function closeRunDetails() {
-  document.querySelectorAll('dialog.tr-run-detail[open]').forEach((d) => /** @type {HTMLDialogElement} */ (d).close());
+  closeRunDetail();
 }
 
 /**

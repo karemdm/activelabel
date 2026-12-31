@@ -3,7 +3,7 @@
  * address, #4098: family, architecture and size of the model, hyperparameters, grid search), comparing the chosen runs and saving a run as a model. */
 import { compareBar, compareTable, isBestFold, mapSource } from '../models/compare.js';
 import { configFields } from '../models/compare_config.js';
-import { fitRunColumns, runsTable, updateRunCells } from './runs_table.js';
+import { fitRunColumns, moveSelection, runsTable, updateRunCells } from './runs_table.js';
 import { defaultView, drawCount, drawStats, drawTagFilter, readRuns } from './runs_list.js';
 import { filterParams, listQuery } from './runs_query.js';
 import { countRuns } from '../project/step_counts.js';
@@ -13,21 +13,21 @@ import { metricName } from '../common/names.js';
 import { LOWER_IS_BETTER } from '../common/model_quality.js';
 import { staleCount } from '../datasets/split_math.js';
 import { followNewAddress, showNewRun } from './new_run_view.js';
-import { openRunDetail } from './run_detail.js';
+import { leaveRunDetail, openRunDetail, openedRun } from './run_detail.js';
 import { compareFromHash, compareHasMissing, isBadRunAddress, keepCompareAddress, runAddress, runFromHash } from './run_address.js';
 import { REPLICAS } from './new_run_replicas.js';
 import { fmtDuration } from '../../shell/duration.js';
 import { failedChildren, fmtScore, foldsNote, percentOf, phaseText, savable } from './run_format.js';
 import { jobMessage } from '../../integrations/tools.js';
 import { api } from '../../shell/api.js';
-import { menuButton, once, requestClose } from '../../shell/dialogs.js';
+import { menuButton, once } from '../../shell/dialogs.js';
 import { add, el, fill, icon } from '../../shell/dom.js';
 import { onLanguage } from '../../shell/language.js';
 import { LOCALE, decimalSign, listSeparator, runName, num, t, tn } from '../../shell/i18n.js';
 import { isActiveJob, poll } from '../../shell/poll.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { emptyState, nextStep } from '../../shell/widgets.js';
-import { cancelButton, cancelRun, pauseButton, pausable, pauseRun, removeRun, repeatButton, repeatRun, replicasButton, resumeButton, resumeRun, resumeText, saveModel } from './training_actions.js';
+import { cancelButton, cancelRun, pauseButton, pausable, pauseRun, removeRun, repeatButton, repeatRun, resumeButton, resumeRun, resumeText, saveModel } from './training_actions.js';
 import { createTrainingState } from './training_state.js';
 
 /** @typedef {import('./training_state.js').TrainingState} TrainingState */
@@ -103,9 +103,10 @@ function assemblePanel(state) {
   state.openNew = (trigger, version = null, preset = null) => showNewRun(state, trigger, version, preset);
   // ---------------------------------------------------------------- run detail
   /* `section`: the id of the heading to show first (the alerts badge of a card opens the details at the alerts) */
-  state.openDetail = (number, section = '') => openRunDetail({
-    ctx: state.ctx, projectId: state.projectId, modelOf: state.modelOf, load: state.load, configError: state.configError, warningsBlock: (r) => warningsBlock(state, r), alertsBlock: (r) => alertsBlock(state, r), runError: state.runError, repeatButton: (r) => repeatButton(state, r), replicasButton: (r) => replicasButton(state, r), cancelButton: (r, onDone) => cancelButton(state, r, onDone), pauseButton: (r, onDone) => pauseButton(state, r, onDone), resumeButton: (r, onDone) => resumeButton(state, r, onDone), saveModel: (r, onSaved) => saveModel(state, r, onSaved), badge: (r) => badge(state, r), keepFocus: (container, redraw) => keepFocus(state, container, redraw),
-  }, number, section);
+  /* the detail is a panel beside the list (#4105): `how.focus` false keeps the focus on the list (its arrows) */
+  state.openDetail = (number, section = '', how = {}) => openRunDetail({
+    host: state.detailBox, step: (n, e) => stepRun(state, n, e), ctx: state.ctx, projectId: state.projectId, modelOf: state.modelOf, load: state.load, configError: state.configError, warningsBlock: (r) => warningsBlock(state, r), alertsBlock: (r) => alertsBlock(state, r), runError: state.runError, repeatButton: (r) => repeatButton(state, r), repeatItems: (r) => repeatItems(state, r), cancelButton: (r, onDone) => cancelButton(state, r, onDone), pauseButton: (r, onDone) => pauseButton(state, r, onDone), resumeButton: (r, onDone) => resumeButton(state, r, onDone), saveModel: (r, onSaved) => saveModel(state, r, onSaved), badge: (r) => badge(state, r), keepFocus: (container, redraw) => keepFocus(state, container, redraw),
+  }, number, section, how).then((opened) => { markOpenRow(state); return opened; });
   // ---------------------------------------------------------------- assemble
   state.newBtn = el('button', { type: 'button', class: 'btn primary', id: 'tr-new', onclick: once(() => state.openNew(state.newBtn)) }, icon('plus', 16), t('tr.new'));
   add(state.node,
@@ -116,9 +117,8 @@ function assemblePanel(state) {
     state.statsBox,
     state.toolbar,
     state.cmpBarBox,
-    state.tableBox,
-    state.pagerBox,
-    state.nextBox,
+    /* the list and the detail of the run chosen: side by side on a wide screen, the detail under the list otherwise (#4105) */
+    el('div', { class: 'tr-runs-body' }, el('div', { class: 'tr-runs-list' }, state.tableBox, state.pagerBox, state.nextBox), state.detailBox),
     state.cmpBox);
   state.panel.mount = () => { state.opening = true; return state.load().then(() => followRunAddress(state)); };
   state.panel.show = () => (state.opening ? undefined : state.load(true));   // the page shows the step again at once: the first read is on its way (#2112)
@@ -149,14 +149,14 @@ function followRunAddress(state) {
     window.history.replaceState(null, '', '#training');
   }
   const number = runFromHash(window.location.hash);
-  const open = /** @type {HTMLDialogElement|null} */ (document.querySelector('dialog.tr-run-detail'));
-  if (number && !open) state.openDetail(number);
-  else if (number && open && Number(open.dataset.run) !== number) {   // the address names another run: its detail replaces the open one
-    requestClose(open).then((closed) => (closed ? state.openDetail(number) : window.history.pushState(null, '', runAddress(Number(open.dataset.run)))));
-  } else if (!number && open) {
+  const open = openedRun();
+  if (number && open !== number) {   // a link, F5, Back or Forward to a run: its detail, in place of the one open
+    state.openDetail(number).then((opened) => { if (!opened && open != null) window.history.pushState(null, '', runAddress(open)); });
+  } else if (!number && open != null) {
     /* Back with unsaved name, tags or note asks first; "Keep editing" puts the run's address back (#2350) */
-    requestClose(open).then((closed) => {
-      if (!closed && open.dataset.run) window.history.pushState(null, '', runAddress(Number(open.dataset.run)));
+    leaveRunDetail(true).then((closed) => {
+      if (!closed) window.history.pushState(null, '', runAddress(open));
+      markOpenRow(state);
     });
   }
   /* Back or Forward to a comparison: its runs (#2365) */
@@ -326,18 +326,60 @@ const SAVE_COLUMN_SHOWN = () => !window.matchMedia?.('(max-width: 767px)').match
  */
 function runMenu(state, r) {
   return menuButton('more', t('rt.menu_of', { n: runName(r.number) }), () => {
-    const trigger = /** @type {HTMLElement} */ (document.activeElement);
-    const again = (change = {}) => repeatRun(state, r, trigger, change);
     return [
       ...(savable(r) && !r.model_number && !SAVE_COLUMN_SHOWN() ? [noWeights(state, r) ? { label: t('md.save'), disabled: true, reason: t('md.no_weights') } : { label: t('md.save'), onclick: () => saveModel(state, r) }] : []),
       ...(pausable(r) ? [{ label: t('tr.pause'), reason: t('tr.pause_hint'), onclick: () => pauseRun(state, r) }] : []),
       ...(isActiveJob(r) ? [{ label: t('tr.cancel'), onclick: () => cancelRun(state, r) }] : []),
       ...(state.resumable(r) ? [{ label: t('tr.resume'), reason: resumeText(r), onclick: () => resumeRun(state, r) }] : []),
-      ...(r.config_error ? [] : [{ label: t('tr.reproduce'), onclick: () => again() }]),
-      ...(r.status === 'done' && !r.config_error && r.mode === 'single' ? [{ label: tn('tr.replicas_repeat', REPLICAS.preset), onclick: () => again({ mode: 'replicas', replicas: REPLICAS.preset }) }] : []),
+      ...repeatItems(state, r),
       ...(isActiveJob(r) ? [] : [{ separator: true }, { label: t('tr.delete'), onclick: () => removeRun(state, r) }]),
     ];
   }, 'rt-menu');
+}
+/**
+ * "Repeat run" and "Repeat with 5 seeds" of a run, for its row's menu and the "Repeat ▾" of its detail (#4105); the
+ * focus goes back to the control that opened the menu.
+ *
+ * @param {TrainingState} state The panel's state.
+ * @param {object} r The run.
+ * @returns {object[]} The items (none for a run whose configuration cannot be read).
+ */
+function repeatItems(state, r) {
+  if (r.config_error) return [];
+  const trigger = /** @type {HTMLElement} */ (document.activeElement);
+  const again = (change = {}) => repeatRun(state, r, trigger, change);
+  return [
+    { label: t('tr.reproduce'), title: t('tr.repeat_help'), onclick: () => again() },
+    ...(r.status === 'done' && r.mode === 'single' ? [{ label: tn('tr.replicas_repeat', REPLICAS.preset), title: t('tr.replicas_repeat_help'), onclick: () => again({ mode: 'replicas', replicas: REPLICAS.preset }) }] : []),
+  ];
+}
+/**
+ * Marks the row of the run whose detail is shown.
+ *
+ * @param {TrainingState} state The panel's state.
+ */
+function markOpenRow(state) {
+  const open = openedRun();
+  state.tableBox.querySelectorAll('tr[data-key]').forEach((row) => {
+    const on = Number(row.getAttribute('data-key')) === open;
+    row.classList.toggle('is-open', on);
+    if (on) row.setAttribute('aria-current', 'true'); else row.removeAttribute('aria-current');
+  });
+}
+/**
+ * ↑ ↓ Home End on the title of the detail (#4105): the detail of the run before or after it in the list, as the
+ * arrows on the names of the list do (the CL's run-list.js `onNameKey`).
+ *
+ * @param {TrainingState} state The panel's state.
+ * @param {number} number The run shown.
+ * @param {KeyboardEvent} e The key.
+ */
+function stepRun(state, number, e) {
+  const at = state.runs.findIndex((r) => r.number === number);
+  const target = moveSelection(state.runs.length, at, e.key);
+  if (target === null) return;
+  e.preventDefault();
+  if (target !== at) state.openDetail(state.runs[target].number);
 }
 /** The fields of a run that change on every read while it trains, shown only by its live cells (#1772). */
 const LIVE_FIELDS = new Set(['step', 'steps', 'epoch', 'setup', 'has_checkpoint', 'checkpoint_epoch', 'has_weights']);
@@ -436,6 +478,7 @@ function tableParts(state, shown, metrics, slots, lead) {
   return {
     runs: shown, sort: state.runSort, onSort: (s) => { state.runSort = s; state.pageNo = 0; state.load(true); },
     chosen: state.chosen, comparable: state.comparableRun, onChoose: (n, on) => choose(state, [n], on), onOpen: (n) => state.openDetail(n),
+    onMove: (n) => { if (openedRun() != null) state.openDetail(n, '', { focus: false }); },   // the arrows on the list follow with the detail open (#4105)
     status: (r) => {
       if (state.deleting.has(r.number)) return el('span', { class: 'tr-badge running' }, el('span', { class: 'tr-dot', 'aria-hidden': 'true' }), t('tr.deleting'));
       const pct = percentOf(r);
@@ -474,6 +517,7 @@ function draw(state) {
   drawStats(state);
   drawCount(state, (p) => { state.pageNo = p; state.load(true); });
   drawTable(state, state.runs);
+  markOpenRow(state);
   drawCompare(state).catch(toastError);
 }
 /**
