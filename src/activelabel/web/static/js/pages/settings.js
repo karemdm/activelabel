@@ -21,6 +21,7 @@ import { SHOWN_EVENT, settingsSections } from './settings_sections.js';
 import { drawTrash, trashSection } from './settings_trash.js';
 import { autoResumeCard } from './auto_resume.js';
 import { storageSection } from './app_storage.js';
+import { templatesSection } from './project_templates.js';
 import { developersCard, jobLimitCard } from './app_general.js';
 
 /** The languages of the interface, each named in itself. */
@@ -300,7 +301,7 @@ function workspaceSection() {
  */
 const SECTIONS = [
   ['general', 'settings.nav_general', generalSection], ['shortcuts', 'settings.nav_shortcuts', shortcutsSection],
-  ['parts', 'settings.nav_parts', partsSection], ['storage', 'settings.nav_storage', storageSection],
+  ['templates', 'settings.nav_templates', templatesSection], ['parts', 'settings.nav_parts', partsSection], ['storage', 'settings.nav_storage', storageSection],
   ['licences', 'settings.nav_licences', licencesSection], ['integrations', 'settings.nav_integrations', integrationsSection],
   ['workspace', 'settings.nav_workspace', workspaceSection], ['trash', 'settings.nav_trash', trashSection],
 ];

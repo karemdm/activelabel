@@ -15,6 +15,7 @@ from activelabel.core.textcheck import message_of
 from activelabel.labels.tasks import Task
 from activelabel.training.models.store import ModelStore
 from activelabel.web.api.workspace.history import forget_runs
+from activelabel.web.api.workspace.project_templates import start_source
 from activelabel.web.core.api_common import QUERY_ONLY_KNOWN, STATE, Body, OffsetQuery, project_files_free
 from activelabel.web.core.delete_impact import busy_activity, delete_impact
 from activelabel.web.core.errors import ApiError, bad_request, coded_error
@@ -57,6 +58,8 @@ class NewProject(Body):
     keypoint_skeleton: list[list[int]] = Field(default_factory=list)
     attributes: list[dict[str, Any]] = Field(default_factory=list)  # see activelabel.labels.attributes (#702)
     segmentation_mode: str | None = None  # instance (default) or semantic, segmentation projects only (#986)
+    template: str | None = None  # start from a saved template (#4060): its type, classes, colors and schema
+    classes_from: int | None = None  # or from the type, classes, colors and schema of another project
 
 
 class ProjectChanges(Body):
@@ -280,26 +283,34 @@ def create_project(body: NewProject, state: AppState = STATE) -> dict[str, Any]:
     Args:
         body: Name, description, task, classes, keypoint schema, label attributes and, for a segmentation
             project, the ``segmentation_mode`` (``instance`` when absent) of the new project. A keypoints
-            project needs point names and a regression project needs targets (its classes).
+            project needs point names and a regression project needs targets (its classes). With a
+            ``template`` or ``classes_from`` (#4060), the type, classes, colors, attributes and schema come
+            from it instead, and only the name and the description from the body.
         state: The shared state of the application.
 
     Returns:
         The project (see :func:`project_overview`).
     """
+    source = start_source(state, body.template, body.classes_from)
+    fields = source if source is not None else body.model_dump()
+    task = Task(fields["task"])
+    classes, points = list(fields["classes"]), list(fields["keypoint_names"])
     try:
-        check_class_spelling(body.classes, task=body.task)
-        check_new_project_needs(body.task, body.classes, body.keypoint_names)
+        check_class_spelling(classes, task=task)
+        check_new_project_needs(task, classes, points)
         project = state.store.create(
             body.name,
             body.description,
-            body.task,
-            body.classes,
-            body.keypoint_names,
-            body.keypoint_flip_pairs,
-            body.keypoint_skeleton,
-            body.attributes,
-            body.segmentation_mode,
+            task,
+            classes,
+            points,
+            fields["keypoint_flip_pairs"],
+            fields["keypoint_skeleton"],
+            fields["attributes"],
+            fields["segmentation_mode"],
         )
+        if source is not None and source.get("class_colors"):  # the same colors as the template (#4060)
+            project = state.store.update(project.id, class_colors=source["class_colors"])
     except DamagedFile:
         raise  # a damaged file is not the caller's mistake: answered by the error handler
     except ValueError as exc:

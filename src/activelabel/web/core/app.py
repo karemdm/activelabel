@@ -74,6 +74,7 @@ from activelabel.web.api.workspace import history as history_api
 from activelabel.web.api.workspace import integrity as integrity_api
 from activelabel.web.api.workspace import job_limit as job_limit_api
 from activelabel.web.api.workspace import jobs as jobs_api
+from activelabel.web.api.workspace import project_templates as project_templates_api
 from activelabel.web.api.workspace import projects as projects_api
 from activelabel.web.api.workspace import queue as queue_api
 from activelabel.web.api.workspace import storage as storage_api
@@ -316,6 +317,7 @@ def create_app(
     app.include_router(job_limit_api.router)
     app.include_router(storage_api.router)
     app.include_router(app_storage_api.router)
+    app.include_router(project_templates_api.router)
     app.include_router(client_errors_api.router)
     app.include_router(diagnostics_api.router)
     app.include_router(pages.router)

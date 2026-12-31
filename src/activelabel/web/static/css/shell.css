@@ -346,3 +346,12 @@ a.act-menu-title:hover, a.act-menu-title:focus-visible { text-decoration: underl
 /* the title block takes the room that is left and shrinks, so a long description never pushes the action to a line of its own (#3222) */
 .page-head > :first-child { flex: 1 1 24rem; min-width: 0; }
 .page-head > :last-child:not(:first-child) { flex: none; }
+/* project templates (#4060): what a template holds, in Save as template, New project and App settings > Templates */
+.tpl-preview { margin: var(--space-2) 0; padding: var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); }
+.tpl-preview > p { margin: 0 0 var(--space-2); }
+.tpl-facts { font-size: var(--text-sm); color: var(--text-secondary); }
+.tpl-classes { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); margin: 0; padding: 0; list-style: none; }
+.tpl-class { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--text-sm); }
+.tpl-swatch { display: inline-block; flex: none; width: 12px; height: 12px; border-radius: var(--radius-xs); background: var(--c); box-shadow: inset 0 0 0 1px var(--class-ring); }
+.tpl-swatch.is-dashed { border-radius: 50%; }   /* as the color squares of the classes past the 12 slots */
+.tpl-swatches { display: inline-flex; gap: 3px; margin-right: var(--space-1); vertical-align: middle; }

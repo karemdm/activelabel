@@ -10,7 +10,7 @@ const { setMessages } = await import('../../../src/activelabel/web/static/js/she
 const { projectMenu, projectMenuItems, renameProject, exportProject, EXPORT_POLL_MS } = await import('../../../src/activelabel/web/static/js/pages/project_actions.js');
 
 setMessages({
-  'projects.rename': 'Rename', 'projects.edit_description': 'Edit description', 'projects.export': 'Export',
+  'projects.rename': 'Rename', 'projects.edit_description': 'Edit description', 'projects.export': 'Export', 'templates.save': 'Save as template',
   'projects.open': 'Open project', 'projects.delete': 'Delete', 'projects.actions': 'Actions of {name}', 'projects.rename_title': 'Rename the project',
   'field.name': 'Name', 'common.save': 'Save', 'common.cancel': 'Cancel', 'project.saved': 'Project saved.', 'error.project_name_empty': 'Name it.', 'bulk.undo': 'Undo', 'project.edit_undone': 'Change undone.',
   'projects.export_failed': 'Export of {name} did not finish.', 'projects.export_activity': 'See the Activity', 'projects.export_running': 'Exporting', 'package.started': 'Started', 'common.close': 'Close',
@@ -26,8 +26,8 @@ const P = { id: 7, name: 'Cats', description: 'old' };
 
 test('#4062: the menu has Open project, rename, description, export and, after a separator, delete in the danger style, as in Continuous Learning', () => {
   const items = projectMenuItems(P, { onChange: () => {}, onDelete: () => {} });
-  assert.deepEqual(items.map((i) => i.label || '|'), ['Open project', 'Rename', 'Edit description', 'Export', '|', 'Delete']);
-  assert.equal(items[5].danger, true);
+  assert.deepEqual(items.map((i) => i.label || '|'), ['Open project', 'Rename', 'Edit description', 'Export', 'Save as template', '|', 'Delete']);
+  assert.equal(items[6].danger, true);
 });
 
 test('#1571: the button opens the menu, which the keyboard reaches (ArrowDown) and Escape closes', () => {
@@ -37,7 +37,7 @@ test('#1571: the button opens the menu, which the keyboard reaches (ArrowDown) a
   assert.equal(button.getAttribute('aria-label'), 'Actions of Cats');
   button.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
   assert.equal(button.getAttribute('aria-expanded'), 'true');
-  assert.equal(wrap.querySelectorAll('[role="menuitem"]').length, 5);
+  assert.equal(wrap.querySelectorAll('[role="menuitem"]').length, 6);
   assert.equal(wrap.querySelector('.menu-item.is-danger').textContent, 'Delete');
   wrap.querySelector('.menu').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   assert.equal(wrap.querySelector('.menu'), null);

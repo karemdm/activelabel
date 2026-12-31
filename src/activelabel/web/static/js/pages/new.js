@@ -3,7 +3,8 @@
  * (newProjectDialog): Project name, Description (optional) and the annotation type in cards, none chosen; Enter with no
  * type says so and moves to the cards; each error stays beside its field; Close then Create project in the foot;
  * creating opens the project. ActiveLabel adds what its types need: the classes (or the targets of a regression),
- * the points of a keypoints project and the mode of a segmentation project. `/projects/new` opens the list with it. */
+ * the points of a keypoints project and the mode of a segmentation project. "Start from" (#4060, CL `template-start.js`)
+ * takes the type and the classes from a template or another project. `/projects/new` opens the list with it. */
 import { parseNames } from '../cv/common/keypoints.js';
 import { taskPicker } from '../cv/common/names.js';
 import { segModePicker } from '../cv/common/seg_mode.js';
@@ -16,6 +17,7 @@ import { lengthCounter } from '../shell/length_counter.js';
 import { readJson, removeItem, writeJson } from '../shell/storage.js';
 import { toastError } from '../shell/toast.js';
 import { chipsInput, fieldError } from '../shell/widgets.js';
+import { readSources, startFromField } from './project_templates.js';
 
 /** @typedef {HTMLFormElement & {elements: HTMLFormControlsCollection & {name: HTMLInputElement, description: HTMLTextAreaElement, keypoint_names: HTMLTextAreaElement}}} NewForm */
 
@@ -78,7 +80,7 @@ export function newProjectForm(close) {
       el('p', { class: 'field-error', id: 'np-types-error', role: 'alert', hidden: true })),
     el('fieldset', { class: 'field field-task np-types', id: 'seg-mode-field', hidden: true },
       el('legend', null, t('segmode.field')), el('p', { class: 'hint' }, t('segmode.hint')), el('div', { id: 'seg-mode-picker' })),
-    el('div', { class: 'field' }, el('label', { for: 'classes-input', id: 'classes-label' }, t('field.classes')),
+    el('div', { class: 'field', id: 'classes-field-row' }, el('label', { for: 'classes-input', id: 'classes-label' }, t('field.classes')),
       el('div', { id: 'classes-field' }), el('p', { class: 'hint', id: 'classes-hint' }, t('new.classes_hint'))),
     el('div', { class: 'field', id: 'kp-names-row', hidden: true }, el('label', { for: 'kp-names' }, t('kp.names'), ' ', req()),
       el('textarea', { id: 'kp-names', name: 'keypoint_names', rows: '6', spellcheck: 'false', 'aria-describedby': 'kp-names-hint', placeholder: t('kp.names_ph') }),
@@ -166,15 +168,40 @@ function typeError(form, picker) {
 }
 
 /**
+ * Puts "Start from" under the description (#4060): choosing a template or another project hides the fields of the
+ * type, which then come from it; an empty project shows them again. Nothing is added when there is nothing to start from.
+ * @param {NewForm} form The form.
+ * @param {*} picker The type picker (its `change` redraws the fields of the type chosen).
+ * @param {{templates: object[], projects: object[]}} sources What a project can start from.
+ * @returns {{source: () => Object<string, any>, task: () => string}|null} What to send, or null without the field.
+ */
+export function addStartFrom(form, picker, sources) {
+  const own = ['#np-types', '#classes-field-row', '#kp-names-row', '#seg-mode-field'].map((sel) => /** @type {HTMLElement|null} */ (form.querySelector(sel)));
+  const field = startFromField(sources, (chosen) => {
+    if (chosen) own.forEach((node) => { if (node) node.hidden = true; });
+    else {
+      own.slice(0, 2).forEach((node) => { if (node) node.hidden = false; });
+      picker.node.dispatchEvent(new Event('change'));   // the points and the mode follow the type chosen again
+    }
+  });
+  if (!field) return null;
+  form.querySelector('#f-desc')?.closest('.field')?.after(field.row);
+  return { source: field.source, task: field.task };
+}
+
+/**
  * Makes the form work: the type cards (none chosen), the classes, the fields of the type, the errors beside their
  * field and the request that creates the project.
  * @param {NewForm} form The form, in the page.
  * @param {Record<string, Object>} types The capabilities of each type (see {@link loadTaskTypes}).
  * @param {Object<string, any>} draft What was typed before a reload ({} for none).
  * @param {(project: {id: number}) => void} onCreated Called with the new project.
- * @returns {{picker: *, chips: *, read: () => Object<string, any>}} The type picker, the classes field and what is typed.
+ * @returns {{picker: *, chips: *, read: () => Object<string, any>, useStart: (start: {source: () => Object<string, any>, task: () => string}|null) => void}}
+ *   The type picker, the classes field, what is typed, and where "Start from" is given once it is read.
  */
 export function bindNewForm(form, types, draft, onCreated) {
+  /** @type {{source: () => Object<string, any>, task: () => string}|null} */
+  let start = null;
   const picker = taskPicker('task', '');
   if ([...picker.node.querySelectorAll('input')].some((input) => input.value === draft.task)) picker.set(draft.task);
   form.querySelector('#task-picker').replaceWith(picker.node);
@@ -196,15 +223,18 @@ export function bindNewForm(form, types, draft, onCreated) {
   };
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const task = picker.get();
-    const problem = firstProblem(form, task, has, chips.get());
+    const source = start ? start.source() : {};
+    const sourced = Object.keys(source).length > 0;   // a template or another project gives the type and the classes (#4060)
+    const task = sourced ? start.task() : picker.get();
+    const problem = sourced ? (task ? firstProblem(form, task, () => false, []) : { field: 'name', key: 'templates.loading' }) : firstProblem(form, task, has, chips.get());
     Object.values(errors).forEach((error) => error.clear());
     if (problem) { errors[problem.field].show(t(problem.key)); return; }   // beside the field, until it changes: not a toast that outlives the fix
     btn.disabled = true;
+    const typed = { name: nameField.value.trim(), description: form.elements.description.value.trim(), task };
     try {
       const project = await api('POST', '/projects', {
-        json: {
-          name: nameField.value.trim(), description: form.elements.description.value.trim(), task, classes: chips.get(),
+        json: sourced ? { ...typed, ...source } : {
+          ...typed, classes: chips.get(),
           ...(has('keypoint_schema') ? { keypoint_names: parseNames(points.value) } : {}),
           ...(has('segmentation_mode') ? { segmentation_mode: modes.get() } : {}),
         },
@@ -220,7 +250,7 @@ export function bindNewForm(form, types, draft, onCreated) {
     name: nameField.value, description: form.elements.description.value, task: picker.get(), classes: chips.get(), keypoint_names: points.value,
     segmentation_mode: modes.get(),
   });
-  return { picker, chips, read };
+  return { picker, chips, read, useStart: (given) => { start = given; } };
 }
 
 /** Puts an address in the bar without a new Back stop. @param {string} address The path and query. */
@@ -245,7 +275,8 @@ export async function openNewProject(go = (url) => { location.href = url; }) {
     dlg.close();
     go(`/projects/${project.id}`);
   };
-  const { chips, read } = bindNewForm(form, types, readDraft() || {}, done);
+  const { picker, chips, read, useStart } = bindNewForm(form, types, readDraft() || {}, done);
+  readSources().then((sources) => { if (dlg.isConnected) useStart(addStartFrom(form, picker, sources)); });
   /* the language links reload the page: keep what was typed until the project is made or the dialog closed */
   const keep = () => { if (dlg.open && !created) writeDraft(undefined, read()); };
   window.addEventListener('pagehide', keep);

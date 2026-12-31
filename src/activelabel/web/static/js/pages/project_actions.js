@@ -1,7 +1,7 @@
 // @ts-check
 /* The actions of a project that the menu of its row (List mode) and of its card (Blocks mode) share, in the order of
- * Continuous Learning (#4062; CL `components/project-card.js` projectMenu): open, rename, edit the description, export
- * and delete. Rename and description answer with the changed project, so the page updates the row or the card without
+ * Continuous Learning (#4062; CL `components/project-card.js` projectMenu): open, rename, edit the description, export,
+ * save as template (#4060) and delete. Rename and description answer with the changed project, so the page updates the row or the card without
  * loading again, and their toast has Undo, which puts the old text back. */
 import { api } from '../shell/api.js';
 import { menuButton, openModal } from '../shell/dialogs.js';
@@ -13,6 +13,7 @@ import { closeToast, toast, toastError } from '../shell/toast.js';
 import { fieldError } from '../shell/widgets.js';
 import { packageUrl } from '../cv/project/package_export.js';
 import { filtersHref } from './activity_filters.js';
+import { saveTemplateDialog } from './project_templates.js';
 
 /** How often an export job is read while the zip is written (ms). */
 export const EXPORT_POLL_MS = 1500;
@@ -208,6 +209,7 @@ export function projectMenuItems(p, { onChange, onDelete }) {
     exporting.has(p.id)
       ? { label: t('projects.export'), disabled: true, reason: t('projects.export_running') }
       : { label: t('projects.export'), onclick: () => exportProject(p) },
+    { label: t('templates.save'), onclick: () => saveTemplateDialog(p) },   // its type and classes, for the next project (#4060)
     { separator: true },
     { label: t('projects.delete'), danger: true, onclick: () => onDelete(p) },
   ];
