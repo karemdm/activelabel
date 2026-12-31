@@ -137,6 +137,7 @@ dialog.ds-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 .stale-image-text { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); min-width: 0; }
 .stale-image-name { font-size: var(--text-sm); overflow-wrap: anywhere; }
 .stale-image .stale-revert { margin-top: var(--space-1); }
+.stale-compare { display: flex; flex-direction: column; font-size: var(--text-xs); overflow-wrap: anywhere; }
 .stale-none { color: var(--success-text); }
 .ds-stale-note { display: flex; align-items: flex-start; gap: var(--space-1); margin: var(--space-1) 0 0; color: var(--warning-text); font-size: var(--text-sm); }
 .ds-stale-note[hidden] { display: none; }

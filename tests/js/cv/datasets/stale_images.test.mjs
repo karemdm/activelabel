@@ -14,7 +14,7 @@ if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute
 if (!proto.close) proto.close = function close() { this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { KINDS, MAX_ROWS, kindText, kindsLine, shownIds, changeRow, staleDialog, openStaleImages, refreshDialog } = await import('../../../../src/activelabel/web/static/js/cv/datasets/stale_images.js');
+const { KINDS, MAX_ROWS, MAX_CLASSES, classesText, compareLine, kindText, kindsLine, shownIds, changeRow, staleDialog, openStaleImages, refreshDialog } = await import('../../../../src/activelabel/web/static/js/cv/datasets/stale_images.js');
 
 const en = JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
 const pt = JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/pt.json', import.meta.url), 'utf8'));
@@ -127,4 +127,27 @@ test('after a revert the list and the counts are read again; an empty list says 
   assert.equal(dlg.querySelectorAll('.stale-image').length, 0);
   assert.equal(dlg.querySelector('.stale-revert-all'), null);
   dlg.close();
+});
+
+test('classesText names the classes of a side, the most common first, and counts the rest', () => {
+  assert.equal(classesText([]), 'no annotation');
+  assert.equal(classesText([{ label: 'person', count: 2 }, { label: 'car', count: 1 }]), '2 person, 1 car');
+  const many = Array.from({ length: MAX_CLASSES + 2 }, (_, k) => ({ label: `c${k}`, count: 1 }));
+  assert.match(classesText(many), /, \+2 more$/);
+  setMessages(pt, 'pt');
+  assert.equal(classesText([]), 'sem anotação');
+  setMessages(en, 'en');
+});
+
+test('a row whose labels changed shows its classes in the version and now', () => {
+  const edited = { ...IMAGES[0], version: [{ label: 'person', count: 2 }], now: [{ label: 'airplane', count: 1 }] };
+  const row = changeRow(7, edited);
+  assert.deepEqual([...row.querySelectorAll('.stale-compare > span')].map((x) => x.textContent),
+    ['In the version: 2 person', 'Now: 1 airplane']);
+  const moved = { ...edited, now: edited.version };
+  assert.match(compareLine(moved).textContent, /the same classes, with other shapes or values/);
+  const removed = { ...edited, now: [] };
+  assert.match(compareLine(removed).textContent, /Now: no annotation/);
+  assert.equal(compareLine(IMAGES[1]), null, 'an excluded image has nothing to compare');
+  assert.equal(changeRow(7, IMAGES[1]).querySelector('.stale-compare'), null);
 });
