@@ -11,6 +11,7 @@ import { onLanguage } from '../../shell/language.js';
 import { pager } from '../../shell/pager.js';
 import { toastError } from '../../shell/toast.js';
 import { findingIcon } from './thumb_finding.js';
+import { gridJump } from './grid_jump.js';
 import { classColour } from '../common/class_colors.js';
 import { readItem, writeItem } from '../../shell/storage.js';
 
@@ -330,6 +331,7 @@ function infoLine(img, project) {
  * @property {(() => boolean)|null} single Whether each image has one class (classification): then a card shows no count of labels.
  * @property {(() => Record<string, string>)|null} colors The color each class was given.
  * @property {(() => string[])|null} quiet The informative checks every image has: said once over the grid, not on each card (#2292).
+ * @property {import('./grid_jump.js').GridJump|null} jumper "Go to image n of total" beside the range, when asked (#4122).
  * @property {Set<string>} selected The ids marked.
  * @property {any[]} items The images of the page.
  * @property {number} total The images of the filter.
@@ -370,14 +372,17 @@ function infoLine(img, project) {
  * @param {(() => string[])|null} [options.quiet] The informative checks every image has, said once over the grid.
  * @param {(() => {classes: string[], class_colors: Record<string, string>, single?: boolean})|null} [options.cardInfo] The project
  *   of a grid that shows the class dots without the rest of the gallery's cards.
+ * @param {boolean} [options.jump] Whether a field beside the range goes to the image at a position (#4122).
  * @returns {*} The grid: its `node`, `selected`, `reload(page)` (the first page, or the one an address names; a page past the end
- *   shows the last), `facets()` (the facets read again without drawing the page), `page()` and the other handles.
+ *   shows the last), `facets()` (the facets read again without drawing the page), `page()`, `goTo(position)` and the
+ *   other handles.
  */
-export function imageGrid({ projectId, query, selectable = false, onSelect, onOpen, targets = null, onValue, onLoad, decorate, classes = null, colors = null, single = null, quiet = null, cardInfo = null }) {
+export function imageGrid({ projectId, query, selectable = false, onSelect, onOpen, targets = null, onValue, onLoad, decorate, classes = null, colors = null, single = null, quiet = null, cardInfo = null, jump = false }) {
   /** @type {ImageGrid} */
   const grid = /** @type {*} */ ({ projectId, query, selectable, onSelect, onOpen, targets, onValue, onLoad, decorate, classes, colors, single, quiet, cardInfo });
+  grid.jumper = jump ? gridJump((position) => goTo(grid, position)) : null;
   buildGrid(grid);
-  return { node: grid.node, reload: (page = 0) => load(grid, true, page), facets: () => readFacets(grid), page: () => grid.page, selected: grid.selected, allIds: () => allIds(grid), setSelected: (ids) => setSelected(grid, ids), items: () => grid.items, open: (index) => openCard(grid, index) };
+  return { node: grid.node, reload: (page = 0) => load(grid, true, page), facets: () => readFacets(grid), page: () => grid.page, selected: grid.selected, allIds: () => allIds(grid), setSelected: (ids) => setSelected(grid, ids), items: () => grid.items, open: (index) => openCard(grid, index), goTo: (position) => goTo(grid, position) };
 }
 
 /** the list, its line of facts and its pager, the page size remembered, and the keys of the cards
@@ -391,7 +396,8 @@ function buildGrid(grid) {
   grid.list = el('ul', { class: `thumb-grid${grid.selectable ? ' can-select' : ''}` });
   grid.info = el('p', { class: 'muted grid-info', 'aria-live': 'polite' });
   grid.pager = el('div', { class: 'grid-pager' });
-  grid.node = el('div', { class: 'grid-wrap' }, grid.info, grid.list, grid.pager);
+  const head = grid.jumper ? el('div', { class: 'grid-head' }, grid.info, grid.jumper.node) : grid.info;
+  grid.node = el('div', { class: 'grid-wrap' }, head, grid.list, grid.pager);
   onLanguage(grid.node, () => { drawInfo(grid); renderPager(grid); });   // the total and the page numbers are joined with words: drawn again, not swapped
   /* pages of a fixed size: the page never grows without limit, even with thousands of images */
   grid.size = SIZES[0];
@@ -550,6 +556,18 @@ async function showAt(grid, { position, id }) {
   if (thumb) /** @type {HTMLElement} */ (thumb.querySelector('.thumb-btn')).focus();
 }
 /**
+ * Opens the page of the image at a position of the filter and puts focus on its thumbnail (#4122).
+ * @param {ImageGrid} grid
+ * @param {number} position Its position in the filter, counted from 0.
+ * @returns {Promise<void>} Settles when the page is drawn.
+ */
+async function goTo(grid, position) {
+  const target = Math.floor(position / grid.size);
+  if (target !== grid.page) { grid.page = target; await load(grid, false); }
+  const thumb = /** @type {HTMLElement|undefined} */ (grid.list.children[position - grid.page * grid.size]);
+  if (thumb) /** @type {HTMLElement} */ (thumb.querySelector('.thumb-btn')).focus();
+}
+/**
  * The state badge of a card, from the project the grid was given (`classes` or `cardInfo`). A grid with targets
  * (regression) counts values, not annotations, whichever of the two it was given.
  * @param {ImageGrid} grid The grid.
@@ -650,6 +668,7 @@ function drawInfo(grid) {
   const label = grid.items.length ? grid.query().label || '' : '';
   const everywhere = quiet.length ? t('grid.everywhere', { names: quiet.map((i) => t('cur.chip_info', { name: issueName(i) })).join(', ') }) : '';
   grid.info.textContent = [range, label, everywhere].filter(Boolean).join(' · ');
+  if (grid.jumper) grid.jumper.draw(grid.total, grid.size);
 }
 /**
  * Draws the pager of the app (shell/pager.js, #3688): the range, the page buttons and the size of the page.
