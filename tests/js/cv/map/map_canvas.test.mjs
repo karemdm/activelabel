@@ -8,7 +8,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { CLUSTER_COLOURS, MAP_DRAWN, convexHull, dotRadius, drawMap, groupAlpha, groupColour, mapCanvas, mapPoint, mapPosition, mapSample, markedByColour, markedPoints, numberSpot } = await import('../../../../src/activelabel/web/static/js/cv/map/map_canvas.js');
+const { CLUSTER_COLOURS, MAP_DRAWN, convexHull, dotRadius, drawMap, freePlate, groupAlpha, groupColour, mapCanvas, mapPoint, mapPosition, mapSample, markedByColour, markedPoints, numberSpot } = await import('../../../../src/activelabel/web/static/js/cv/map/map_canvas.js');
 
 setMessages({
   'sim.map_label_sample_one': 'Map of {n} image, a sample of {shown}', 'sim.map_label_sample_other': 'Map of {n} images, a sample of {shown}', 'sim.map_label_one': 'Map of {n} image', 'sim.map_label_other': 'Map of {n} images',
@@ -31,7 +31,7 @@ test('the map is drawn on a canvas: one dot per image, coloured by group, y upwa
   assert.equal(calls.filter((c) => c[0] === 'arc').length, 2);
   assert.equal(canvas.width, 400);
   assert.equal(calls.find((c) => c[0] === 'arc')[2], 366);   // y = 0 is at the bottom, above the room kept for the zoom buttons
-  assert.deepEqual(mapPosition([1, 1], 400), [392, 8]);
+  assert.deepEqual(mapPosition([1, 1], 400), [376, 24]);   // a margin of 24 px: no dot on the edge (#3986)
   assert.equal(groupColour(CLUSTER_COLOURS), 'var(--group-1)');   // clusters beyond the palette reuse the colors
   assert.equal(groupColour(9), 'var(--group-10)');   // #1739: ten clusters take ten colors
   assert.equal(calls.filter((c) => c[0] === 'fill').length, 2);   // one fill per color, not per dot
@@ -58,7 +58,7 @@ test('#865: the marked images are drawn last, larger, with a ring, and only thos
   canvas.remove();
   assert.equal(calls.filter((c) => c[0] === 'arc').length, 4);   // three dots, then the marked one again on top
   const last = calls.filter((c) => c[0] === 'arc').at(-1);
-  assert.deepEqual(last.slice(1, 3), [200, 187]);
+  assert.deepEqual(last.slice(1, 3), [200, 195]);
   assert.ok(last[3] > calls.find((c) => c[0] === 'arc')[3], 'the marked dot is larger');
   assert.equal(calls.filter((c) => c[0] === 'stroke').length, 1);
 });
@@ -138,7 +138,7 @@ test('#1290: the images of a group without an outline on this map are ringed, no
   canvas.remove();
   const arcs = calls.filter((c) => c[0] === 'arc');
   assert.equal(arcs.length, 4);   // three dots, then a ring around b
-  assert.deepEqual(arcs.at(-1).slice(1, 3), [200, 187]);
+  assert.deepEqual(arcs.at(-1).slice(1, 3), [200, 195]);
   assert.ok(arcs.at(-1)[3] > arcs[0][3] * 2, 'the ring is around the dot');
   assert.equal(calls.filter((c) => c[0] === 'stroke').length, 1);
   assert.equal(calls.filter((c) => c[0] === 'fill').length, 2);   // the two groups only: a ring is not filled
@@ -213,14 +213,20 @@ test('#2251: with the clusters shown, each cluster has its outline and its numbe
   canvas.remove();
 });
 
-test('#2251: a number that would cover another is left out, the largest cluster keeping its own; numbers stay inside', () => {
+test('#3986: a number that would cover another moves down a line, as in Continuous Learning; numbers keep off the edge', () => {
   const points = { xy: [[0.5, 0.5], [0.51, 0.5], [0.5, 0.51], [0.52, 0.52], [0.505, 0.505]], group: [0, 0, 0, 1, 1] };
   const { canvas, calls } = recordingCanvas();
   document.body.append(canvas);
   drawMap(canvas, points, null, { outlines: true });
   canvas.remove();
-  assert.deepEqual(calls.filter((c) => c[0] === 'fillText').map((c) => c[1]), ['1']);
-  assert.deepEqual(numberSpot([[0, 1]], 400, 10), [24, 10]);   // a corner cluster: beside its dot, the plate not cut
+  const texts = calls.filter((c) => c[0] === 'fillText');
+  assert.deepEqual(texts.map((c) => c[1]), ['1', '2']);
+  assert.ok(texts[1][3] - texts[0][3] >= 14, 'the second number sits a line lower');
+  assert.deepEqual(numberSpot([[0, 1]], 400, 10), [40, 24]);   // a corner cluster: beside its dot, the dot and the plate off the edge
+  const placed = [];
+  assert.deepEqual(freePlate(placed, [100, 50], 10, 14), [100, 50]);
+  assert.deepEqual(freePlate(placed, [105, 52], 10, 14), [105, 68]);
+  assert.deepEqual(freePlate(placed, [300, 50], 10, 14), [300, 50], 'a plate far away stays');
 });
 
 test('#3197: the plate of a small cluster goes beside its dots, not over them; a large one keeps the middle', () => {
