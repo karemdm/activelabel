@@ -42,6 +42,7 @@ export function drawShapes(a) {
   a.picker?.setCurrent(cls);   // the class the next shape gets is always marked in the list (#4087)
   a.state.set({ ...now, how: { tool: a.tool, task: a.project.task, cls, color: cls ? classColour(a.project, cls).color : '' } });
   a.complete?.set(now.state, a.loaded === item?.id);   // not before the labels of the image are read: they could be there
+  a.copy?.refresh();   // Copy previous: off while the image has shapes or is read (#4080)
 }
 
 /**
