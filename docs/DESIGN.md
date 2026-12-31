@@ -617,7 +617,7 @@ and a panel that opens over the page (the queue, the search) close it.
      each with the limits of its metric under it (brightness, contrast, sharpness) and a dashed line of them on the chart,
      thumbnails with issue tags and checkboxes, a compact selection row (*Select all (N)*, *Select suggested (N)*,
      *Exclude selected*, *Restore selected*, *Delete permanently* with confirmation; *Select suggested*
-     needs the analysis); *Excluded* tab; the thresholds (*Thresholds*, folded: the histograms with their limits, then the others; one *Apply thresholds* button for all; changing them re-flags
+     needs the analysis); *Excluded* tab; the limits of each check in the panel of that check (a histogram with a line at the limit, a slider and how many images it finds; the blurry fraction and ceiling under *Advanced*; *Save limits*); saving them re-flags
      without measuring again; contradictory limits such as dark above bright are refused). *Reset analysis* forgets measures, flags and duplicate groups; *Open in
      FiftyOne* opens the saved view of the current filter. The issues are: blurry, dark, bright, low
      contrast, small, odd aspect ratio, grayscale, near duplicate. (Corrupt files are rejected at

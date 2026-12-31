@@ -1,16 +1,32 @@
 // @ts-check
-/* Step 3, Curation: under each quality limit, how many images that limit finds (#1333). The count is asked of the
- * server a moment after the last change, with the values typed in the form (nothing is saved by asking). */
+/* Step 3, Curation: under each limit, how many images that limit finds (#1333). The count is asked of the server a
+ * moment after the last change, with the values of the form (nothing is saved by asking); each check asks only for
+ * its own limits (#4124). Under a slider the line names the limit and its value, as the Continuous Learning says it
+ * ("Sharpness below 25: 6 images", curation-lists.js `slider`). */
 import { api } from '../../shell/api.js';
 import { checkLimits } from './limit_field.js';
 import { el } from '../../shell/dom.js';
 import { tn, tr } from '../../shell/i18n.js';
-import { HIST_LIMITS } from './curation_tiles.js';
 
-/** The limits counted that have no histogram: the near-duplicate distance of the similarity map (#1738). */
-const MAP_LIMITS = ['embedding_distance'];
+/** The limit counted only once the similarity map is computed: the near-duplicate distance of the map (#1738). */
+const MAP_LIMIT = 'embedding_distance';
 /** The pause, in milliseconds, after the last change of a limit before the count is asked. */
 const COUNT_PAUSE_MS = 500;
+
+/**
+ * The count line of one limit.
+ * @param {HTMLInputElement} input The field of the limit.
+ * @param {number|undefined} count What the server counted, or undefined when it could not count it.
+ * @returns {string} The line.
+ */
+function countText(input, count) {
+  if (count === undefined) return input.name === MAP_LIMIT ? tr('cur.limit_needs_map', '') : '';
+  const field = input.closest('.field');
+  const output = field && field.querySelector('output');
+  if (input.type !== 'range' || !output) return tn('cur.limit_count', count);
+  const label = field.querySelector('label');
+  return tn('cur.slider_count', count, { limit: label ? label.textContent : input.name, value: output.textContent });
+}
 
 /**
  * Put a count line under every limit field, inside it of the form and keep it up to date.
@@ -20,12 +36,11 @@ const COUNT_PAUSE_MS = 500;
  * @returns {void}
  */
 export function mountLimitCounts(form, projectId, task = null) {
-  const names = [...Object.values(HIST_LIMITS).flat(), ...MAP_LIMITS];
   /** @type {Map<string, HTMLElement>} */
   const lines = new Map();
-  for (const name of names) {
-    const input = form.querySelector(`input[name="${name}"]`);
-    const field = input && input.closest('.field');
+  for (const input of /** @type {HTMLInputElement[]} */ ([...form.querySelectorAll('input[name]')])) {
+    const name = input.name;
+    const field = input.closest('.field');
     if (!field) continue;
     const line = el('p', { class: 'muted th-count', 'data-limit-count': name, 'aria-live': 'polite' });
     field.append(line); /* inside the field: in the grid of the other limits a line of its own would take a cell (#2949) */
@@ -49,10 +64,10 @@ export function mountLimitCounts(form, projectId, task = null) {
       for (const [name, line] of lines) {
         if (wrong.has(name)) { line.textContent = ''; continue; } /* its range is explained beside the field */
         /* a limit with no count in the answer cannot be counted yet: the map-based one waits for the similarity map (#3980) */
-        line.textContent = counts[name] === undefined ? tr('cur.limit_needs_map', '') : tn('cur.limit_count', counts[name]);
+        line.textContent = countText(/** @type {HTMLInputElement} */ (form.querySelector(`input[name="${name}"]`)), counts[name]);
       }
     } catch {
-      if (turn === latest) for (const line of lines.values()) line.textContent = ''; /* a refused value: the form explains it on Apply */
+      if (turn === latest) for (const line of lines.values()) line.textContent = ''; /* a refused value: the form explains it on Save */
     }
   };
   form.addEventListener('input', () => {

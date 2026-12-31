@@ -10,7 +10,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 setMessages(JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8')), 'en');
 
-const { checkLimits, checkPanel, checkTile, chipHelp, chipName, tileFigure, tileFind, tileName, tileTone } = await import('../../../../src/activelabel/web/static/js/cv/curation/check_tiles.js');
+const { checkPanel, checkTile, chipHelp, chipName, tileFigure, tileFind, tileName, tileTone } = await import('../../../../src/activelabel/web/static/js/cv/curation/check_tiles.js');
 const { DIST, KEPT, LABELS, LOW, SEARCH } = await import('../../../../src/activelabel/web/static/js/cv/curation/curation_tiles.js');
 const { ANY } = await import('../../../../src/activelabel/web/static/js/cv/curation/curation_address.js');
 
@@ -80,25 +80,14 @@ test('#3650: the names and lines of All, Only with issues, the exact duplicates,
   assert.equal(tileFind('nothing,known'), '', 'an old address has no line');
 });
 
-test('#3650: the limits of a check, in the order of the Limits panel, only those the summary has', () => {
-  const th = { dark: 40, blur_floor: 10, blur_ceiling: 150, blur_relative: 0.3, phash_distance: 6 };
-  assert.deepEqual(checkLimits('dark', th), [{ key: 'dark', value: 40 }]);
-  assert.deepEqual(checkLimits('blurry', th).map((l) => l.key), ['blur_floor', 'blur_ceiling', 'blur_relative']);
-  assert.deepEqual(checkLimits('near_duplicate', th), [{ key: 'phash_distance', value: 6 }]);
-  assert.deepEqual(checkLimits('grayscale', th), []);
-  assert.deepEqual(checkLimits('dark', null), []);
-});
-
-test('#3650: the panel of the chosen check has its name, the whole text and its limits with the way to change them', () => {
-  assert.equal(checkPanel({ key: '', info: false, thresholds: {}, onLimits: () => {} }), null, 'All has no panel');
-  let opened = 0;
-  const panel = checkPanel({ key: 'dark', info: false, thresholds: { dark: 40 }, onLimits: () => { opened += 1; } });
+test('#3650, #4124: the panel of the chosen check has its name, the whole text and the form of its limits', () => {
+  assert.equal(checkPanel({ key: '', info: false }), null, 'All has no panel');
+  const limits = document.createElement('form');
+  const panel = checkPanel({ key: 'dark', info: false, limits });
   assert.equal(panel.dataset.issue, 'dark');
   assert.equal(panel.querySelector('.cur-check-panel-name').textContent, chipName('dark', false));
   assert.equal(panel.querySelector('p.muted').textContent, chipHelp('dark'));
-  assert.match(panel.querySelector('.cur-check-panel-limits span').textContent, /40$/);
-  panel.querySelector('[data-act="open-limits"]').click();
-  assert.equal(opened, 1);
-  const none = checkPanel({ key: 'grayscale', info: true, thresholds: { dark: 40 }, onLimits: () => {} });
-  assert.equal(none.querySelector('.cur-check-panel-limits'), null, 'a check without a limit has no limits line');
+  assert.equal(panel.lastElementChild, limits, 'the limits sit in the panel, under the text');
+  assert.equal(panel.querySelector('[data-act="open-limits"]'), null, 'no way to another panel of limits');
+  assert.equal(checkPanel({ key: 'grayscale', info: true, limits: null }).querySelector('form'), null);
 });

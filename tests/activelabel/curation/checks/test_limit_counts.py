@@ -2,7 +2,7 @@ from curation_images import LIMITS, build
 from raisers import Raises
 
 from activelabel.curation.checks.issues import flag_issues
-from activelabel.curation.checks.limit_counts import limit_counts
+from activelabel.curation.checks.limit_counts import limit_counts, pair_histograms
 from activelabel.curation.checks.quality import measure_images
 from activelabel.images.curation_record import Thresholds
 from activelabel.images.manifest import Manifest
@@ -61,3 +61,39 @@ def test_trying_limits_reads_the_shared_records_and_copies_none(tmp_path, monkey
     monkeypatch.setattr(Manifest, "all", Raises(AssertionError("a copy of every record")))
     monkeypatch.setattr(Manifest, "active", Raises(AssertionError("a copy of every record")))
     assert limit_counts(manifest, LIMITS) == expected
+
+
+def test_the_size_and_shape_limits_count_what_their_checks_flag(tmp_path):
+    """#4124: the small and odd-shaped checks have a count under their slider too."""
+    manifest = build(tmp_path)
+    measure_images(manifest)
+    counted = limit_counts(manifest, LIMITS)
+    flagged = flag_issues(manifest, LIMITS)
+    assert counted["min_side"] == flagged["small"] == 1
+    assert counted["max_aspect"] == flagged["odd_aspect"] == 1
+    assert limit_counts(manifest, Thresholds(min_side=100_000), names=["min_side"]) == {"min_side": 7}
+
+
+def test_only_the_limits_asked_are_counted_and_the_hash_distance_only_then(tmp_path):
+    manifest = build(tmp_path)
+    measure_images(manifest)
+    assert "phash_distance" not in limit_counts(manifest, LIMITS)
+    assert set(limit_counts(manifest, LIMITS, names=["dark", "phash_distance"])) == {"dark", "phash_distance"}
+    assert (
+        limit_counts(manifest, Thresholds(phash_distance=64), names=["phash_distance"])["phash_distance"] >= 2
+    )
+    assert limit_counts(manifest, LIMITS, names=["unknown"]) == {}
+
+
+def test_the_pairs_are_charted_by_distance(tmp_path):
+    """#4124: the hash distances one bin per bit up to 10, the map distances up to the farthest pair kept."""
+    manifest = build(tmp_path)
+    measure_images(manifest)
+    charts = pair_histograms(manifest)
+    assert charts["phash"]["edges"][0] == -0.5 and len(charts["phash"]["counts"]) == 11
+    assert charts["embedding"] == {"edges": [], "counts": []}
+    a, b, c = (r.id for r in list(manifest.active())[:3])
+    SimilarityStore(manifest.project_dir).update(near_pairs=[[a, b, 0.01], [b, c, 0.095]])
+    embedding = pair_histograms(manifest)["embedding"]
+    assert sum(embedding["counts"]) == 2 and embedding["edges"][-1] == 0.1
+    assert sum(pair_histograms(manifest, members={a, b})["embedding"]["counts"]) == 1

@@ -5,7 +5,7 @@
  * images of the chosen check or of what the map part sends (a cluster, a search, the neighbors of an image). */
 import { DIST, KEPT, LABELS, LOW, PANEL_TILES, SEARCH, SIMILAR, chipEnabled, nextChip, panelChips, problemChips } from './curation_tiles.js';
 import { checkPanel, checkTile, chipName } from './check_tiles.js';
-import { limitsForm, limitsSig } from './curation_limits.js';
+import { checkLimitsForm, checkLimitsSig } from './check_limits.js';
 import { distributionPanel } from './dist_empty.js';
 import { imageGrid } from '../images/grid.js';
 import { openLightbox } from '../images/lightbox.js';
@@ -80,9 +80,8 @@ const SETTLE_MS = 600;
  * @property {HTMLElement} groupsBox The groups of duplicates.
  * @property {number} groupsShown How many groups are shown.
  * @property {Map<string, string>} groupNames The file names of the images in the groups shown.
- * @property {HTMLElement} limitsBox Where the limits form is drawn.
- * @property {HTMLDetailsElement} limitsPanel The folded Limits panel.
- * @property {string} limitsSig What the limits form was drawn from.
+ * @property {{sig: string, form: HTMLFormElement|null}} limits The form of the limits of the check chosen (#4124) and
+ *   what it was drawn from: it is drawn again only when that changes, so a moved slider is kept.
  * @property {number|null} suggestedCount How many images the analysis suggests excluding among those the grid shows.
  * @property {string|null} suggestedFor The check that count is of (see suggestionIssue), null before it is read.
  * @property {HTMLElement} distBox Where the distribution is drawn.
@@ -108,14 +107,13 @@ const SETTLE_MS = 600;
  */
 
 /**
- * The Curation step: the tiles of the checks and the panel of the chosen one, the map, the limits of the checks and one
+ * The Curation step: the tiles of the checks and the panel of the chosen one with its limits, the map and one
  * grid with its filters.
  * @param {CurationPage} page What the project page gives the step.
  * @returns {object} The panel: its `node` (the section of the step), `mounted`, and the functions the page calls
  *   (`mount` when the step opens, `refresh`, `showExcluded`, `checkScope`...).
  */
 export function curationPanel(page) {
-  const limitsBox = el('div', { class: 'cur-limits-box' });
   const state = /** @type {CurationState} */ (/** @type {Partial<CurationState>} */ ({
     page, ctx: page.ctx, jobStarted: page.jobStarted, kindActive: page.kindActive, projectId: page.projectId,
     refreshProject: page.refreshProject, refreshCounts: page.refreshCounts, renderStepper: page.renderStepper,
@@ -136,10 +134,7 @@ export function curationPanel(page) {
     groupsShown: GROUPS_PAGE,
     /* the file names of the images in the groups shown (#1165), read from the images list by id */
     groupNames: new Map(),
-    limitsBox,
-    /* the thresholds, folded beside the problems (#865): the histograms with their limits, then the other limits */
-    limitsPanel: el('details', { class: 'cur-limits', id: 'cur-limits', hidden: true }, el('summary', null, t('cur.limits')), limitsBox),
-    limitsSig: '', // what the limits form was drawn from: it is drawn again only when that changes, so typing is kept
+    limits: { sig: '', form: null },
     suggestedCount: null,
     suggestedFor: null,
     distBox: el('div', { class: 'dist-box' }),
@@ -222,13 +217,13 @@ function buildPanel(state) {
   });
   state.chipsBox.addEventListener('keydown', (e) => chipKey(state, e));
   layout(state);
-  onLanguage(state.node, () => { if (state.panel.mounted) { state.limitsSig = ''; draw(state); } });   // chips, tabs and buttons name counts and scopes
+  onLanguage(state.node, () => { if (state.panel.mounted) { state.limits.sig = ''; draw(state); } });   // chips, tabs and buttons name counts and scopes
   panelCalls(state);
 }
 
 /**
  * Fills the section of the step, one screen in the order of the Continuous Learning (#3973): the head (the scope, the
- * analysis), the limits, the tiles and the panel of the chosen one, the map with its side column (and the selection
+ * analysis), the tiles and the panel of the chosen one (with its limits, #4124), the map with its side column (and the selection
  * line, #4114), then the grid with the lines and buttons over it, and the pairs of classes the map mixes up.
  * @param {CurationState} state The step.
  */
@@ -239,7 +234,6 @@ function layout(state) {
     el('h2', { id: 'h-curation', class: 'sr-only' }, t('step.curation')),
     state.head,
     el('div', { class: 'cur-head' }, state.noticeBox, state.actionsBar),
-    state.limitsPanel,
     /* the browse part has no box of its own (curation.css): the bar of the actions is then sticky in the whole step,
        at the foot of the window while the map is looked at (#4114); the pairs of classes come after the grid */
     el('div', { class: 'cur-main' }, state.chipsBox, state.checkBox, state.explore.node, state.browse, state.explore.pairsNode),
@@ -393,7 +387,7 @@ function addressOf(state) {
  * @param {number|null} task The task, or null for the whole project.
  */
 async function scopeTo(state, task) {
-  state.limitsSig = '';
+  state.limits.sig = '';
   await changeTask({ projectId: state.projectId, grid: state.grid, setTask: (k) => { state.task = k; state.explore.setTask(k); }, reload: () => load(state), onKept: (n) => state.selLine.from('task', n) }, task);   // the map, the checks and the grid follow; the selection keeps the images of the task
 }
 /**
@@ -553,10 +547,8 @@ function draw(state) {
   drawActions(state);
   drawChips(state);
   drawGroups(state);
-  drawLimits(state);
   drawTabs(state);
   drawToolbar(state);
-  state.limitsPanel.hidden = !(analyzed(state) && state.summary.thresholds);
   state.chipsBox.hidden = state.view !== 'active';   // before the analysis the checks show what they look for (#3319)
   state.checkBox.hidden = state.view !== 'active';
   state.tagFilter.hide(state.view !== 'active');
@@ -627,7 +619,6 @@ function reserve(state) {
   const counts = project.counts || {};
   fill(state.nextBox, nextStep(t('step.annotations'), () => state.page.showTab('annotations', true)));
   fill(state.noticeBox, measuredLine(counts.analyzed || 0, counts.active || 0));
-  state.limitsPanel.hidden = false;
   state.chipsBox.hidden = state.view !== 'active';
 }
 /** The chip chosen now: the low uniqueness, or the problem filter. @param {CurationState} state The step. @returns {string} Its key. */
@@ -665,7 +656,7 @@ function drawChips(state) {
     ...problems, ...parts);
   if (fromMap) { const first = /** @type {HTMLElement|null} */ (state.chipsBox.querySelector('[role="radio"]:not([aria-disabled="true"])')); if (first) first.tabIndex = 0; }   // the group keeps one Tab stop
   const chosen = problemChips(state.summary, current).find((c) => c.key === current);
-  fill(state.checkBox, !fromMap && (done || PANEL_TILES.includes(current) || current === LOW) ? checkPanel({ key: current, info: !!(chosen && chosen.info), thresholds: state.summary ? state.summary.thresholds : null, onLimits: () => openLimits(state) }) : null, ...(fromMap ? [] : panelNodes(state, current)));
+  fill(state.checkBox, !fromMap && (done || PANEL_TILES.includes(current) || current === LOW) ? checkPanel({ key: current, info: !!(chosen && chosen.info), limits: done ? limitsOf(state, current) : null }) : null, ...(fromMap ? [] : panelNodes(state, current)));
 }
 
 /**
@@ -684,15 +675,6 @@ function panelNodes(state, key) {
   return [];
 }
 /**
- * Opens the folded Limits panel and brings it into view: "Change limits" of the panel of a check.
- * @param {CurationState} state The step.
- */
-function openLimits(state) {
-  state.limitsPanel.open = true;
-  state.limitsPanel.scrollIntoView({ block: 'start' });
-  /** @type {HTMLElement} */ (state.limitsPanel.querySelector('summary')).focus({ preventScroll: true });   // the keyboard goes on from there
-}
-/**
  * Shows the images of one issue (or the low-quality ones) and updates chips, groups and toolbar.
  * @param {CurationState} state The step.
  * @param {string} key The issue, or the key of the low-quality filter.
@@ -709,15 +691,18 @@ function choose(state, key) {
   const chosen = /** @type {HTMLElement|null} */ (state.chipsBox.querySelector(`[data-issue="${key}"]`));
   if (chosen && state.chipsBox.contains(document.activeElement)) chosen.focus();
 }
-/** The folded Limits panel (#865, curation_limits.js), drawn again only when its data changed. @param {CurationState} state The step. */
-function drawLimits(state) {
-  const sig = limitsSig(state.summary, state.task);
-  if (sig === state.limitsSig) return;
-  state.limitsSig = sig;
-  fill(state.limitsBox, limitsForm({
-    summary: state.summary, projectId: state.projectId, task: state.task, open: () => { state.limitsPanel.open = true; },
-    saved: async (summary) => { state.summary = summary; await load(state); },
-  }));
+/**
+ * The form of the limits of a check (#4124, check_limits.js), kept while what it is drawn from stays the same.
+ * @param {CurationState} state The step.
+ * @param {string} key The check chosen.
+ * @returns {HTMLFormElement|null} The form, or null for a check without limits.
+ */
+function limitsOf(state, key) {
+  const sig = checkLimitsSig(key, state.summary, state.task);
+  if (sig !== state.limits.sig) {
+    state.limits = { sig, form: checkLimitsForm({ key, summary: state.summary, projectId: state.projectId, task: state.task, saved: async (summary) => { state.summary = summary; await load(state); } }) };
+  }
+  return state.limits.form;
 }
 /**
  * Opens the Active or the Excluded tab (the other filters of the step are left).

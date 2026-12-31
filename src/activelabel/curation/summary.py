@@ -29,6 +29,24 @@ from activelabel.labels.tasks import Task
 
 BINS = 20
 HISTOGRAM_METRICS = ("brightness", "contrast", "sharpness")
+#: The charts of the size and the shape of the images, for the small and odd-shaped checks (#4124).
+SIZE_HISTOGRAMS = ("short_side", "aspect")
+
+
+def _size_value(record: ImageRecord, name: str) -> float | None:
+    """The shortest side or the long side over the short side of an image.
+
+    Args:
+        record: the image.
+        name: ``short_side`` or ``aspect``.
+
+    Returns:
+        The value, or None for an image without a size.
+    """
+    short, long = sorted((record.width, record.height))
+    if short <= 0:
+        return None
+    return float(short) if name == "short_side" else long / short
 
 
 def _histogram(values: list[float]) -> dict[str, list[float]]:
@@ -59,7 +77,8 @@ def summary(manifest: Manifest, members: Collection[str] | None = None) -> dict[
 
     Returns:
         ``{"totals": {images, active, excluded, measured}, "issues": {name: count}, "flagged": count,
-        "kept": count, "histograms": {metric: {"edges", "counts"}}}``: ``flagged`` counts the images with a
+        "kept": count, "histograms": {metric: {"edges", "counts"}}}`` (the measured metrics, the shortest
+        side and the long side over the short side): ``flagged`` counts the images with a
         problem (an informative check alone is not one, see :func:`has_problem`) that nobody decided to keep;
         ``kept`` counts the ones kept (see :func:`~activelabel.images.curation_record.open_issues`), and
         ``issues`` leaves their problems out; the ids of an issue are read from the image list (``issue`` with
@@ -86,10 +105,27 @@ def summary(manifest: Manifest, members: Collection[str] | None = None) -> dict[
         "flagged": flagged,
         "kept": sum(1 for r in active if r.id in reviewed and len(open_issues(r, reviewed)) < len(r.issues)),
         "histograms": {
-            metric: _histogram([r.metrics[metric] for r in active if metric in r.metrics])
-            for metric in HISTOGRAM_METRICS
+            **{
+                metric: _histogram([r.metrics[metric] for r in active if metric in r.metrics])
+                for metric in HISTOGRAM_METRICS
+            },
+            **{name: _histogram(_sizes(active, name)) for name in SIZE_HISTOGRAMS},
         },
     }
+
+
+def _sizes(records: list[ImageRecord], name: str) -> list[float]:
+    """The size values of the measured images, for one chart.
+
+    Args:
+        records: the images.
+        name: ``short_side`` or ``aspect``.
+
+    Returns:
+        One value per measured image with a size.
+    """
+    values = (_size_value(r, name) for r in records if r.metrics)
+    return [v for v in values if v is not None]
 
 
 def target_summary(

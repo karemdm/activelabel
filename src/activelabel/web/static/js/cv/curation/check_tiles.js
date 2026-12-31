@@ -20,11 +20,6 @@ const ICONS = {
 };
 /** The tone of the icon of a tile that found something; any other tile is neutral. */
 const TONES = { file_missing: 'danger', file_changed: 'danger', small: 'info', odd_aspect: 'info', grayscale: 'info', [LOW]: 'info', [KEPT]: 'success', [SIMILAR]: 'info', [SEARCH]: 'neutral', [DIST]: 'neutral', '': 'neutral' };
-/** The limits of each check, as the Limits panel names them. */
-const LIMITS = {
-  dark: ['dark'], bright: ['bright'], low_contrast: ['low_contrast'], blurry: ['blur_floor', 'blur_ceiling', 'blur_relative'],
-  small: ['min_side'], odd_aspect: ['max_aspect'], near_duplicate: ['phash_distance', 'embedding_distance'],
-};
 
 /**
  * The icon of a tile.
@@ -96,16 +91,6 @@ export function tileFind(key) {
 }
 
 /**
- * The limits a check uses, with their values now.
- * @param {string} key The filter of the tile.
- * @param {Record<string, number>|null|undefined} thresholds The limits in use.
- * @returns {{key: string, value: number}[]} One per limit the summary has, in the order of the Limits panel.
- */
-export function checkLimits(key, thresholds) {
-  return (LIMITS[key] || []).filter((k) => typeof (thresholds || {})[k] === 'number').map((k) => ({ key: k, value: thresholds[k] }));
-}
-
-/**
  * The figure of a tile (#3978): its count; "Not run" for a check without one yet (no dash); none for a tool.
  * @param {string} key The filter of the tile.
  * @param {number|null} count What it found, or null while it has not run.
@@ -152,20 +137,18 @@ export function checkTile(o) {
 }
 
 /**
- * The panel of the chosen check, under the tiles (#3650): its name, the whole description and the limits it uses,
- * with the way to the Limits panel. None for "All": every image needs no description.
- * @param {{key: string, info: boolean, thresholds?: Record<string, number>|null, onLimits: () => void}} o The filter
- *   chosen, whether its check only describes the image, the limits in use and what opens the Limits panel.
+ * The panel of the chosen check, under the tiles (#3650): its name, the whole description and, for a check with
+ * limits, its limits (#4124: the histograms, the sliders and "Save limits" of check_limits.js). None for "All": every
+ * image needs no description.
+ * @param {{key: string, info: boolean, limits?: HTMLElement|null}} o The filter chosen, whether its check only
+ *   describes the image, and the form of its limits.
  * @returns {HTMLElement|null} The panel, or null for "All".
  */
 export function checkPanel(o) {
   if (o.key === '') return null;
   const help = chipHelp(o.key);
-  const limits = checkLimits(o.key, o.thresholds);
   return el('div', { class: 'cur-check-panel', 'data-issue': o.key },
     el('strong', { class: 'cur-check-panel-name' }, chipName(o.key, o.info)),
     help ? el('p', { class: 'muted' }, help) : null,
-    limits.length ? el('p', { class: 'cur-check-panel-limits' },
-      ...limits.map((l) => el('span', null, `${tr(`threshold.${l.key}`, l.key)} ${num(l.value)}`)),
-      el('button', { type: 'button', class: 'btn small', 'data-act': 'open-limits', onclick: o.onLimits }, t('cur.limits_change'))) : null);
+    o.limits || null);
 }
