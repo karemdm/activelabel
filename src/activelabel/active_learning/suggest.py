@@ -369,6 +369,32 @@ def empty_slots(count: int, empty_share: float, found: int) -> int:
     return min(found, count, max(1, round(count * empty_share)))
 
 
+UNSURE = "unsure"  # picked where the model hesitates (a run ranked it)
+LOOKS_NEW = "looks_new"  # a run saw no object on it: it looks unlike what the model knows
+VARIETY = "variety"  # picked for coverage (diversity only)
+REASONS = (
+    UNSURE,
+    LOOKS_NEW,
+    VARIETY,
+)  # the reasons of the "Most useful first" order (#4075, as Continuous Learning)
+
+
+def reason_of(image_id: str, scored: bool, empty: set[str]) -> str:
+    """Why an image of a batch is useful, in one word (never a number).
+
+    Args:
+        image_id: The image.
+        scored: The batch was ranked by the uncertainty of a run.
+        empty: The images of the batch where the run saw no object.
+
+    Returns:
+        ``looks_new``, ``unsure`` or ``variety``.
+    """
+    if image_id in empty:
+        return LOOKS_NEW
+    return UNSURE if scored else VARIETY
+
+
 def suggest(
     project_dir: Path,
     run: int | None,
@@ -393,8 +419,9 @@ def suggest(
             too few, more of them fill the batch.
 
     Returns:
-        ``{"items": [{"id", "uncertainty"}], "pool", "candidates", "kind", "empty_share", "empty",
-        "off_map"}``: the batch (``uncertainty`` None without a run), how many images are still to annotate,
+        ``{"items": [{"id", "uncertainty", "reason"}], "pool", "candidates", "kind", "empty_share", "empty",
+        "off_map"}``: the batch (``uncertainty`` None without a run; ``reason`` of :func:`reason_of`, #4075),
+        how many images are still to annotate,
         how many could be ranked (with a summary of the run, or with an embedding without a run), the kind of
         the run's model (None without a run), the share used (0 when it does not apply), how many images of
         the batch have no detection and how many images still to annotate are not on the similarity map yet
@@ -456,7 +483,14 @@ def suggest(
         wanted = count - len(picked)  # the others may be too few: images without detections fill the batch
         picked += choose(empty, None, wanted, method, vectors, sorted(done) + picked, seed, groups)
     return {
-        "items": [{"id": i, "uncertainty": None if scores is None else scores[i]} for i in picked],
+        "items": [
+            {
+                "id": i,
+                "uncertainty": None if scores is None else scores[i],
+                "reason": reason_of(i, scores is not None, reserved),
+            }
+            for i in picked
+        ],
         "pool": len(todo),
         "candidates": len(candidates),
         "kind": kind,

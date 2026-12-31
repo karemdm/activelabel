@@ -1,3 +1,5 @@
+import pytest
+
 from activelabel.active_learning import rounds
 
 EARLY = "2026-01-01T00:00:00+00:00"
@@ -110,3 +112,23 @@ def test_progress_of_a_model_without_metric_keeps_none():
     stored = [{"number": 1, "created": EARLY, "images": ["a"]}]
     after = rounds.progress(stored, [], [{"number": 1, "created": LATER}])[0]["after"]
     assert after == {"number": 1, "metric": None, "value": None}
+
+
+def test_useful_order_without_rounds_has_no_round():
+    assert rounds.useful_order([], ["a"]) == {"round": None, "items": []}
+
+
+def test_useful_order_keeps_the_newest_round_and_its_images_still_to_annotate():
+    """#4075: the stored reasons go with each image; the annotated ones leave the order."""
+    newest = {"number": 2, "images": ["c", "a", "b"], "run": 1, "reasons": ["looks_new", "unsure", None]}
+    older = {"number": 1, "images": ["d"], "run": None}
+    assert rounds.useful_order([newest, older], ["a", "b", "d"]) == {
+        "round": 2,
+        "items": [{"id": "a", "reason": "unsure"}, {"id": "b", "reason": "unsure"}],
+    }
+
+
+@pytest.mark.parametrize(("run", "reason"), [(3, "unsure"), (None, "variety")])
+def test_useful_order_of_a_round_kept_before_the_reasons(run, reason):
+    entry = {"number": 1, "images": ["a"], "run": run}
+    assert rounds.useful_order([entry], ["a"])["items"] == [{"id": "a", "reason": reason}]

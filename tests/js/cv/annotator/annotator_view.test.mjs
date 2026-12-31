@@ -570,3 +570,14 @@ test('#4089: "Next image ready" shows beside the position only while it is said,
   assert.equal(mark.hidden, true);
   assert.equal(mark.textContent, '');
 });
+
+test('#4075: under "Most useful first" a tile marks why its image is useful, in words for a screen reader', () => {
+  setMessages({ 'annotator.reason_unsure': 'Unsure', 'annotator.reason_looks_new': 'Looks new' }, 'en');
+  const reasons = { a: 'unsure', b: 'looks_new' };
+  const list = v.queueList({ thumb: (id) => `/t/${id}`, onPick: () => {}, classes: [], reasonOf: (item) => reasons[item.id] ?? null });
+  list.render([{ id: 'a', name: 'a.png' }, { id: 'b', name: 'b.png' }, { id: 'c', name: 'c.png' }], [1, 0, 2], 1, new Set());
+  const tiles = [...list.element.querySelectorAll('.annot-tile')];
+  assert.deepEqual(tiles.map((tile) => tile.querySelector('.annot-tile-reason')?.className ?? null), ['annot-tile-reason is-looks_new', 'annot-tile-reason is-unsure', null]);
+  assert.match(tiles[0].getAttribute('aria-label'), /, Looks new$/);
+  assert.equal(tiles[1].querySelector('.annot-tile-reason').title, 'Unsure');
+});

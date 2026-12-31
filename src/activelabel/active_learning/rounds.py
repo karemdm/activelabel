@@ -74,6 +74,36 @@ class RoundStore:
         return entry, True
 
 
+def useful_order(rounds: builtins.list[dict[str, Any]], todo: Iterable[str]) -> dict[str, Any]:
+    """The "Most useful first" order of the annotator (#4075): the newest round, its images to annotate.
+
+    A round kept before the reasons were stored gets them from how it was chosen: ``unsure`` with a run,
+    ``variety`` without.
+
+    Args:
+        rounds: The rounds, newest first (:meth:`RoundStore.list`).
+        todo: Ids of the images still to annotate.
+
+    Returns:
+        ``{"round", "items": [{"id", "reason"}]}`` in the order of the round; ``round`` None and no item when
+        there is no round yet.
+    """
+    if not rounds:
+        return {"round": None, "items": []}
+    newest = rounds[0]
+    images = [str(i) for i in newest.get("images") or []]
+    stored = newest.get("reasons")
+    reasons = stored if isinstance(stored, builtins.list) and len(stored) == len(images) else None
+    fallback = "unsure" if newest.get("run") is not None else "variety"
+    waiting = set(todo)
+    items = [
+        {"id": image_id, "reason": (reasons[k] if reasons else None) or fallback}
+        for k, image_id in enumerate(images)
+        if image_id in waiting
+    ]
+    return {"round": newest["number"], "items": items}
+
+
 def progress(
     rounds: builtins.list[dict[str, Any]], done: Iterable[str], models: builtins.list[dict[str, Any]]
 ) -> builtins.list[dict[str, Any]]:

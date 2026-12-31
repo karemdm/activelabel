@@ -21,7 +21,7 @@ const OVERVIEW = {
   rounds: [{ number: 1, created: '2026-01-02T00:00:00+00:00', run: 3, model: 2, model_label: 'ResNet-18', metric: 'accuracy', value: 0.7, strategy: 'entropy', diversity: 'kcenter',
     size: 2, annotated: 1, after: { number: 3, metric: 'accuracy', value: 0.8 }, lower_is_better: false }],
 };
-const SUGGESTION = { items: [{ id: 'a', name: 'a.png', uncertainty: 0.9 }, { id: 'b', name: 'b.png', uncertainty: 0.5 }], pool: 6, candidates: 5, kind: 'classification', strategy: 'entropy' };
+const SUGGESTION = { items: [{ id: 'a', name: 'a.png', uncertainty: 0.9, reason: 'unsure' }, { id: 'b', name: 'b.png', uncertainty: 0.5, reason: 'looks_new' }], pool: 6, candidates: 5, kind: 'classification', strategy: 'entropy' };
 const byText = (root, text) => [...root.querySelectorAll('button')].find((b) => b.textContent.includes(text));
 
 /** Runs fn with the API answering by method and path end; returns the [method, url, body] asked. */
@@ -123,7 +123,7 @@ test('the newest run, its first strategy and k-center are chosen, and the sugges
   const post = asked.find(([m, url]) => m === 'POST' && url.endsWith('/suggest'));
   assert.deepEqual(post[2], { run: 3, strategy: 'entropy', diversity: 'kcenter', count: 20 });
   const round = asked.find(([m, url]) => m === 'POST' && url.endsWith('/rounds'));
-  assert.deepEqual(round[2], { images: ['a', 'b'], run: 3, strategy: 'entropy', diversity: 'kcenter' });
+  assert.deepEqual(round[2], { images: ['a', 'b'], reasons: ['unsure', 'looks_new'], run: 3, strategy: 'entropy', diversity: 'kcenter' });
   assert.deepEqual(opened[0], [['a', 'b'], 'Round 2: 2 images']);
   made.node.remove();
 });

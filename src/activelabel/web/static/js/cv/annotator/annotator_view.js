@@ -13,6 +13,7 @@ import { nf1, num, t, tn } from '../../shell/i18n.js';
 import { oneKeySwitch } from '../../shell/hotkeys_switch.js';
 import { progressBar } from '../../shell/widgets.js';
 import { isEmptyDone, isLabelled } from './annotator_queue.js';
+import { REASON_ICONS } from './annotator_order.js';
 import { MAX_PIXEL } from './canvas_view.js';
 import { scopeControl } from './annotator_scope.js';
 
@@ -131,11 +132,13 @@ export function topBar(o) {
  * class filter, which combines with the chip; a tile has a solid frame when a person labeled it, a dashed one while a
  * suggestion waits, the count of its shapes, and fades while it no longer fits the list (it does not move away).
  * @param {{thumb: (id: string) => string, onPick: (at: number) => void, dotOf?: (item: any) => [string, string],
- *   legend?: [string, string][], classes?: string[], shapes?: boolean, onClass?: (name: string|null) => void}} o The
+ *   legend?: [string, string][], classes?: string[], shapes?: boolean, onClass?: (name: string|null) => void,
+ *   reasonOf?: (item: any) => string|null}} o The
  *   thumbnail address of an image, and what a tile does (`dotOf`: the class of an image's dot and the key of its text;
  *   the labeling ones by default; `legend`: the dots the legend explains, as `[class, key of the text]`, the labeling
  *   ones by default; `classes`: the classes of the project, for the class filter, which calls `onClass`; `shapes`: a
- *   project of shapes, whose tiles count them).
+ *   project of shapes, whose tiles count them; `reasonOf`: why an image is useful under "Most useful first", marked on
+ *   its tile, #4075).
  * @returns {{element: HTMLElement, render: (items: import('./annotator_queue.js').QueueItem[], rows: number[], at: number,
  *   failed: Set<string>, keep?: (item: any) => boolean) => void, setTitle: (text: string) => void}} The queue, its
  *   redraw (`rows`: the places the filter keeps; `keep`: whether an image still fits the list) and the title of the list
@@ -208,7 +211,7 @@ function classFilter(o) {
 /**
  * What the queue draws from: only the lines of tiles in sight are in the page, so a queue of 20,000 images keeps a
  * few dozen tiles and a step to the next image does not rebuild them all.
- * @typedef {{o: {thumb: (id: string) => string, onPick: (at: number) => void, dotOf?: (item: any) => [string, string], classes?: string[], shapes?: boolean},
+ * @typedef {{o: {thumb: (id: string) => string, onPick: (at: number) => void, dotOf?: (item: any) => [string, string], classes?: string[], shapes?: boolean, reasonOf?: (item: any) => string|null},
  *   list: HTMLElement, items: any[], rows: number[], at: number, failed: Set<string>, linePx: number, keep: ((item: any) => boolean)|null}} QueueView
  */
 
@@ -277,7 +280,8 @@ function queueTile(view, i, place) {
   const [dot, text] = failed.has(item.id) ? ['is-failed', 'annotator.row_failed'] : (o.dotOf ?? labelDot)(item);
   const marks = o.classes ? tileMarks(item, Boolean(o.shapes)) : { frame: '', count: 0 };
   const stale = view.keep && !view.keep(item) ? ' is-stale' : '';   // no longer in this list: faded, not moved (#4092)
-  const said = [`${num(i + 1)}. ${item.name}`, t(text), ...(marks.count ? [tn('annotator.state_shapes', marks.count)] : [])].join(', ');
+  const reason = o.reasonOf?.(item) ?? null;   // why the image is useful, under "Most useful first" (#4075)
+  const said = [`${num(i + 1)}. ${item.name}`, t(text), ...(marks.count ? [tn('annotator.state_shapes', marks.count)] : []), ...(reason ? [t(`annotator.reason_${reason}`)] : [])].join(', ');
   return el('li', { 'aria-posinset': String(place + 1), 'aria-setsize': String(view.rows.length) }, fullName(el('button', {
     type: 'button', class: `annot-tile${marks.frame}${stale}${i === at ? ' is-current' : ''}`, 'aria-current': i === at ? 'true' : null,
     'aria-label': said, onclick: () => o.onPick(i),
@@ -285,6 +289,7 @@ function queueTile(view, i, place) {
   el('img', { src: o.thumb(item.id), alt: '', loading: 'lazy', decoding: 'async', draggable: 'false' }),
   el('span', { class: 'annot-tile-n', 'aria-hidden': 'true' }, num(i + 1)),
   marks.count ? el('span', { class: 'annot-tile-count', 'aria-hidden': 'true' }, num(marks.count)) : null,
+  reason ? el('span', { class: `annot-tile-reason is-${reason}`, title: t(`annotator.reason_${reason}`), 'aria-hidden': 'true' }, icon(REASON_ICONS[reason] ?? 'help', 14)) : null,
   el('span', { class: `annot-dot ${dot}`, 'aria-hidden': 'true' })), item.name));
 }
 

@@ -118,3 +118,14 @@ test('#4076: a quiet group names its title to a screen reader only; a chip has i
   row.say('Complete, 1 image.');
   assert.equal(row.element.querySelector('span[role="status"]').textContent, 'Complete, 1 image.');
 });
+
+test('#4075: a control given to the row stays before its last group, the action that ends the row, at each redraw', () => {
+  const extra = document.createElement('div');
+  const row = c.chipRow({ label: 'Image status', onFilter: () => {}, extra });
+  row.update([[{ id: 'todo', text: 'Not annotated', count: 3, pressed: true }]]);
+  row.update([[{ id: 'todo', text: 'Not annotated', count: 3, pressed: true }], [{ id: 'all', text: 'All', count: 3 }]]);
+  const groups = row.element.querySelectorAll('.annot-chip-group');
+  assert.equal(groups.length, 2);
+  assert.equal(groups[0].nextElementSibling, extra);
+  assert.equal(extra.nextElementSibling, groups[1]);
+});

@@ -593,3 +593,12 @@ def test_pool_and_review_order_are_the_callers_own_and_follow_a_change(project):
     annotations.images[ids[3]] = [Label("a")]
     save_annotations(project_dir, annotations)
     assert ids[3] in suggest.pool(project_dir)[1]
+
+
+@pytest.mark.parametrize(
+    ("image_id", "scored", "reason"),
+    [("a", True, suggest.UNSURE), ("a", False, suggest.VARIETY), ("e", True, suggest.LOOKS_NEW)],
+)
+def test_reason_of_says_why_an_image_is_useful(image_id, scored, reason):
+    """#4075: an image where the run saw nothing looks new; the others are unsure (run) or variety."""
+    assert suggest.reason_of(image_id, scored, {"e"}) == reason
