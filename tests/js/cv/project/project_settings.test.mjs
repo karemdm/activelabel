@@ -20,8 +20,8 @@ test('the sections: General, Classes, Keypoints (only keypoints), Attributes, CV
   assert.equal(sectionId('classes'), 'settings/classes');
 });
 
-test('the panel draws the subnavigation and the sections, and saves the name with a PATCH', async () => {
-  setMessages({ 'ps.nav_label': 'Sections', 'ps.nav_general': 'General', 'ps.nav_classes': 'Classes', 'ps.nav_attributes': 'Attributes', 'ps.nav_storage': 'Storage', 'ps.nav_package': 'Export', 'attr.title': 'Label attributes', 'attr.hint': 'h', 'attr.none': 'None', 'attr.add': 'Add', 'storage.title': 'Storage', 'storage.help': 'h', 'package.title': 'Export project', 'package.help': 'h', 'package.button': 'Export', 'ps.nav_cvat': 'CVAT', 'ps.nav_integrity': 'Integrity', 'ps.nav_delete': 'Delete project', 'integrity.title': 'Integrity check', 'integrity.never': 'Not checked yet.', 'ps.cvat_connect': 'No connection', 'ps.cvat_connect_button': 'Set up', 'project.danger_text': 'Deleting removes it.', 'ps.general': 'General', 'ps.save': 'Save changes',
+test('the panel draws the subnavigation and the sections; the Danger zone closes the page out of the subnavigation and General edits in its dialog (#4066)', async () => {
+  setMessages({ 'ps.nav_label': 'Sections', 'ps.nav_general': 'General', 'ps.nav_classes': 'Classes', 'ps.nav_attributes': 'Attributes', 'ps.nav_storage': 'Storage', 'ps.nav_package': 'Export', 'attr.title': 'Label attributes', 'attr.hint': 'h', 'attr.none': 'None', 'attr.add': 'Add', 'storage.title': 'Storage', 'storage.help': 'h', 'package.title': 'Export project', 'package.help': 'h', 'package.button': 'Export', 'ps.nav_cvat': 'CVAT', 'ps.nav_integrity': 'Integrity', 'ps.danger_title': 'Danger zone', 'ps.danger_button': 'Delete project…', 'ps.edit': 'Edit…', 'ps.yes': 'Yes', 'ps.no': 'No', 'ps.no_description': 'No description', 'integrity.title': 'Integrity check', 'integrity.never': 'Not checked yet.', 'ps.cvat_connect': 'No connection', 'ps.cvat_connect_button': 'Set up', 'project.danger_text': 'Deleting removes it.', 'ps.general': 'General', 'ps.save': 'Save changes',
     'field.name': 'Name', 'field.task': 'Type', 'field.description': 'Description', 'task.detection': 'Detection', 'project.saved': 'Saved',
     'ps.classes_heading_other': '{n} classes', 'ps.classes_heading_one': '{n} class', 'ps.new_class': 'New class', 'ps.add': 'Add', 'ps.search': 'Search', 'ps.none': 'None' }, 'en');
   const sent = [];
@@ -37,24 +37,16 @@ test('the panel draws the subnavigation and the sections, and saves the name wit
     const panel = settingsPanel({ ctx, projectId: 1, kindActive: () => false, jobStarted: async () => {}, refreshProject: async () => true });
     document.body.replaceChildren(panel.node);
     await panel.mount();
-    assert.deepEqual([...panel.node.querySelectorAll('.subnav-link')].map((a) => a.getAttribute('href')), ['#settings/general', '#settings/classes', '#settings/attributes', '#settings/cvat', '#settings/integrity', '#settings/storage', '#settings/package', '#settings/delete']);
-    assert.equal(panel.node.querySelector('.subnav-link[href="#settings/delete"]').classList.contains('danger'), true, 'Delete is the red link');
-    const save = panel.node.querySelector('.ps-savebar button');
-    assert.equal(panel.node.querySelectorAll('.ps-general button, .ps-editor ~ .ps-actions button, .ps-savebar button').length, 1, 'one Save in the whole page');
-    assert.equal(save.disabled, true);
+    assert.deepEqual([...panel.node.querySelectorAll('.subnav-link')].map((a) => a.getAttribute('href')), ['#settings/general', '#settings/classes', '#settings/attributes', '#settings/cvat', '#settings/integrity', '#settings/storage', '#settings/package']);
+    assert.equal(panel.node.querySelector('.subnav-link.danger'), null, 'no red item in the subnavigation');
+    const sections = [...panel.node.querySelectorAll('.settings-body > .ps-section')];
+    assert.equal(sections.at(-1).id, 'settings/delete', 'the Danger zone is the last section of the page');
+    assert.equal(sections.at(-1).querySelector('h2').textContent, 'Danger zone');
+    assert.equal(panel.node.querySelector('#settings\\/general input, #settings\\/general textarea'), null, 'General is text');
+    assert.equal(panel.node.querySelector('#ps-edit').textContent, 'Edit…');
     assert.equal(panel.node.querySelector('.ps-savebar').hidden, true, '#3270: nothing to save, no bar over the buttons of the sections');
     assert.equal(panel.pending(), false, 'nothing typed: leaving the page does not ask');
-    const name = panel.node.querySelector('#ps-name');
-    name.value = 'New name';
-    name.dispatchEvent(new window.Event('input'));
-    assert.equal(save.disabled, false);
-    assert.equal(panel.node.querySelector('.ps-savebar').hidden, false, 'a change shows the bar');
-    assert.equal(panel.pending(), true, 'typed and not saved: leaving the page asks (beforeunload)');
-    save.click();
-    await settle();
-    assert.deepEqual(sent, [{ name: 'New name', description: '' }]);
-    assert.equal(ctx.project.name, 'New name');
-    assert.equal(panel.pending(), false, 'saved: nothing pending');
+    assert.deepEqual(sent, []);
   } finally { globalThis.fetch = real; }
 });
 

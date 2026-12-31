@@ -133,8 +133,9 @@ test('#2530 targets: a regression project edits its targets like classes, with n
     assert.equal(section.node.querySelector('#ps-new-class').placeholder, 'New target');
     assert.equal(section.node.querySelector('.ps-col-color .ps-color, .ps-col-color button, .ps-col-color input'), null, 'no colour for a target');
     assert.equal(section.node.querySelector('.ps-name-input').getAttribute('aria-label'), 'Target age');
-    const del = section.node.querySelector('.ps-col-menu button');
-    assert.equal(del.getAttribute('aria-label'), 'Delete age', 'a target has one action: its own delete button, not a menu with one entry');
+    assert.deepEqual([...section.node.querySelectorAll('tr[data-class="age"] .ps-col-menu button')].map((x) => x.className.split(' ').at(-1)), ['ps-up', 'ps-down', 'ps-delete'], 'a target moves and deletes, with no Merge and no menu (#4066)');
+    const del = section.node.querySelector('tr[data-class="age"] .ps-delete');
+    assert.equal(del.getAttribute('aria-label'), 'Delete age');
     assert.equal(del.getAttribute('aria-haspopup'), null);
     assert.equal(document.querySelectorAll('.menu').length, 0);
     section.node.querySelector('#ps-new-class').value = 'AGE';
@@ -160,9 +161,76 @@ test('after a target is removed the keyboard goes to the row that took its place
     const section = classesSection({ ctx, refreshProject: async () => true }, 'settings/targets', true);
     document.body.replaceChildren(section.node);
     await section.load();
-    section.node.querySelector('tr[data-class="height"] .ps-col-menu button').click();
+    section.node.querySelector('tr[data-class="height"] .ps-delete').click();
     await settle();
     assert.deepEqual(ctx.project.classes, ['age', 'weight']);
     assert.equal(document.activeElement.closest('tr').dataset.class, 'weight');
+  } finally { globalThis.fetch = real; }
+});
+
+test('#4066: deleting a class in use offers "Merge into…" (its labels are kept) beside deleting it with its annotations', async () => {
+  window.HTMLDialogElement.prototype.showModal = function showModal() { this.setAttribute('open', ''); };
+  window.HTMLDialogElement.prototype.close = function close(value) { if (value !== undefined) this.returnValue = value; this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
+  setMessages({ 'classes.in_use_title_one': 'Delete the class that has annotations?', 'classes.in_use_text_one': 'Used by: {list}.', 'classes.in_use_remove_one': 'Delete the class and its annotations',
+    'classes.in_use_item_one': '{name} ({n} image; {labels})', 'classes.in_use_item_other': '{name} ({n} images; {labels})', 'ps.merge': 'Merge into…', 'ps.in_use_merge_help': 'Labels are kept.',
+    'ps.merge_title': 'Merge {name} into…', 'ps.merge_target': 'Merge into', 'ps.merge_confirm': 'Merge classes', 'ps.merge_pick': 'Choose', 'ps.delete_named': 'Delete {name}', 'common.cancel': 'Cancel', 'common.close': 'Close' }, 'en');
+  const sent = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    if ((init.method || 'GET') === 'PATCH') {
+      const body = JSON.parse(init.body);
+      sent.push(body);
+      if (!body.classes_action) return { ok: false, status: 409, text: async () => JSON.stringify({ code: 'classes_in_use', detail: 'in use', params: { classes: [{ name: 'cat', labels: 4, images: 3 }] } }) };
+      return { ok: true, status: 200, text: async () => JSON.stringify({ classes: body.classes }) };
+    }
+    return { ok: true, status: 200, text: async () => JSON.stringify({ loaded: false }) };
+  };
+  const question = () => [...document.querySelectorAll('dialog[open]')].find((d) => d.textContent.includes('Delete the class that has annotations?'));
+  const answer = (dlg, words) => [...dlg.querySelectorAll('button')].find((b) => b.textContent === words).click();
+  try {
+    const ctx = { project: { id: 2, classes: ['cat', 'dog'], class_colors: {} }, panels: {} };
+    const section = classesSection({ ctx, refreshProject: async () => true }, 'settings/classes');
+    document.body.replaceChildren(section.node);
+    await section.load();
+    section.node.querySelector('tr[data-class="cat"] .ps-delete').click();
+    await settle();
+    const ask = question();
+    assert.ok(ask, 'the question opens');
+    assert.deepEqual([...ask.querySelectorAll('.choices button')].map((b) => b.textContent), ['Merge into…', 'Delete the class and its annotations']);
+    answer(ask, 'Merge into…');
+    await settle();
+    assert.ok([...document.querySelectorAll('dialog[open]')].some((d) => d.textContent.includes('Merge cat into…')), 'Merge into… opens the merge dialog');
+    assert.deepEqual(sent.map((b) => b.classes_action || null), [null], 'nothing deleted');
+    document.querySelectorAll('dialog').forEach((d) => d.remove());
+    section.node.querySelector('tr[data-class="cat"] .ps-delete').click();
+    await settle();
+    answer(question(), 'Delete the class and its annotations');
+    await settle();
+    assert.deepEqual(sent.at(-1), { classes: ['dog'], classes_action: 'remove_annotations' });
+    assert.deepEqual(ctx.project.classes, ['dog']);
+  } finally { globalThis.fetch = real; document.querySelectorAll('dialog').forEach((d) => d.remove()); }
+});
+
+test('#4066: Move down moves the class, keeps the focus on its button and says where it went', async () => {
+  setMessages({ 'ps.move_up': 'Up {name}', 'ps.move_down': 'Down {name}', 'ps.moved': '{name} moved to {n} of {total}.' }, 'en');
+  const sent = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    const body = (init.method || 'GET') === 'PATCH' ? JSON.parse(init.body) : null;
+    if (body) sent.push(body.classes);
+    return { ok: true, status: 200, text: async () => JSON.stringify(body ? { classes: body.classes } : { loaded: false }) };
+  };
+  try {
+    const ctx = { project: { id: 2, classes: ['cat', 'dog', 'fox'], class_colors: {} }, panels: {} };
+    const section = classesSection({ ctx, refreshProject: async () => true }, 'settings/classes');
+    document.body.replaceChildren(section.node);
+    await section.load();
+    const down = section.node.querySelector('tr[data-class="cat"] .ps-down');
+    down.focus();
+    down.click();
+    await settle();
+    assert.deepEqual(sent, [['dog', 'cat', 'fox']]);
+    assert.ok(document.activeElement.classList.contains('ps-down') && document.activeElement.closest('tr').dataset.class === 'cat');
+    assert.equal(section.node.querySelector('p[role="status"].sr-only').textContent, 'cat moved to 2 of 3.');
   } finally { globalThis.fetch = real; }
 });

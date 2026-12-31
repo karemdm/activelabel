@@ -137,8 +137,8 @@ test('#3496: a segmentation project starts loading click-to-segment once as it o
 
 const ATTRIBUTE_TEXTS = { ...KEYPOINT_TEXTS, 'attr.title': 'Attributes', 'attr.add': 'Add attribute', 'attr.name_of': 'Name of attribute {n}' };
 
-test('#817, #1392: the header has no Delete button; Delete is the last section of the settings and asks for the name', async () => {
-  setMessages({ ...KEYPOINT_TEXTS, 'ps.nav_delete': 'Delete project', 'project.danger_text': 'Deleting removes it.', 'delete.title': 'Delete this project?', 'delete.confirm': 'Delete project' }, 'en');
+test('#817, #1392, #4066: the header has no Delete button; the Danger zone is the last section of the settings and asks for the name', async () => {
+  setMessages({ ...KEYPOINT_TEXTS, 'ps.danger_title': 'Danger zone', 'ps.danger_button': 'Delete project…', 'delete.type_to_confirm': 'Type {name}.', 'project.danger_text': 'Deleting removes it.', 'delete.title': 'Delete this project?', 'delete.confirm': 'Delete project' }, 'en');
   const project = { id: 22, name: 'Birds', description: '', task: 'detection', classes: ['bird'] };
   const { root, restore } = await openSettingsPage(project, []);
   try {
@@ -151,7 +151,7 @@ test('#817, #1392: the header has no Delete button; Delete is the last section o
     await settle();
     const confirm = [...document.querySelectorAll('dialog')].find((d) => d.textContent.includes('Delete this project?'));
     assert.ok(confirm, 'the confirmation dialog opens');
-    assert.equal(confirm.querySelector('input'), null, 'moving it to the trash does not ask for the name (#2367)');
+    assert.ok(confirm.querySelector('input'), 'the Danger zone asks to type the name (#4066); the project still goes to the Trash');
     /* Cancel gives the focus back to the button, not to the page body */
     [...confirm.querySelectorAll('button')].find((b) => b.textContent === 'Cancel').click();
     await settle();

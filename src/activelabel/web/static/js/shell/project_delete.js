@@ -51,14 +51,18 @@ async function explainBusy(busy, what = 'project') {
  * is asked; otherwise the dialog counts what goes with it and the request runs inside it. The caller then leaves or
  * reloads the page, whose list of projects shows the toast with Undo.
  * @param {{id: number, name: string, next?: string}} project The project, and the address of the one next to it in the list (the focus goes there).
+ * @param {{typeName?: boolean}} [options] `typeName`: the name of the project must be typed before the button works (the
+ *   Danger zone of its settings, #4066; the list of projects does not ask it, #2367).
  * @returns {Promise<boolean>} True when the project was deleted; false when it was not (canceled or busy).
  */
-export async function confirmDeleteProject(project) {
+export async function confirmDeleteProject(project, { typeName = false } = {}) {
   let impact = null;
   try { impact = await api('GET', `/projects/${project.id}/delete-impact`); } catch { /* the plain question still works */ }
   if (impact && impact.busy) { await explainBusy(impact.busy); return false; }
   return confirmDialog({
-    title: t('delete.title'), text: deleteText(project.name, impact), confirmLabel: t('delete.confirm'),   // the name is typed only to delete for good (#2367)
+    title: t('delete.title'), confirmLabel: t('delete.confirm'),   // the list asks no name: it is typed to delete for good (#2367) and in the Danger zone (#4066)
+    text: typeName ? `${deleteText(project.name, impact)} ${t('delete.type_to_confirm', { name: project.name })}` : deleteText(project.name, impact),
+    requireText: typeName ? project.name : null,
     work: async () => {
       const answer = await api('DELETE', `/projects/${project.id}`, { json: { confirm_name: project.name } });
       if (answer && answer.trash) rememberDeleted({ trash: answer.trash, name: project.name, next: project.next });

@@ -9,14 +9,17 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 window.requestAnimationFrame = (f) => f();
+window.HTMLDialogElement.prototype.showModal = function showModal() { this.setAttribute('open', ''); };
+window.HTMLDialogElement.prototype.close = function close(value) { if (value !== undefined) this.returnValue = value; this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 globalThis.requestAnimationFrame = window.requestAnimationFrame;
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 
-const { generalChanged, generalSection } = await import('../../../../src/activelabel/web/static/js/cv/project/settings_general.js');
+const { generalChanged, generalFacts, generalSection } = await import('../../../../src/activelabel/web/static/js/cv/project/settings_general.js');
 
 setMessages({ 'ps.general': 'General', 'ps.save': 'Save', 'field.name': 'Name', 'field.task': 'Type', 'field.description': 'Description', 'project.saved': 'Saved', 'project.rename_cvat': 'Goes to CVAT.',
   'task.segmentation': 'Segmentation', 'task.detection': 'Detection', 'segmode.field': 'Mode', 'segmode.instance': 'Objects', 'segmode.semantic': 'Regions', 'segmode.instance.help': 'i', 'segmode.semantic.help': 's',
-  'error.segmentation_mode_has_instance_models': 'Delete the {count} instance models first.', 'error.segmentation_mode_overlap': 'Overlapping objects: check them.', 'error.project_name_empty': 'Name needed', 'ps.batch_teaches': 'Train on batches' }, 'en');
+  'error.segmentation_mode_has_instance_models': 'Delete the {count} instance models first.', 'error.segmentation_mode_overlap': 'Overlapping objects: check them.', 'error.project_name_empty': 'Name needed', 'ps.batch_teaches': 'Train on batches',
+  'ps.edit': 'Edit…', 'ps.edit_title': 'Edit project', 'ps.edit_save': 'Save', 'ps.no_description': 'No description', 'ps.yes': 'Yes', 'ps.no': 'No', 'common.cancel': 'Cancel', 'common.close': 'Close' }, 'en');
 
 
 test('the General form is changed by a new name, description or segmentation mode only', () => {
@@ -31,30 +34,80 @@ test('the General form is changed by a new name, description or segmentation mod
   assert.equal(generalChanged({ ...seg, segmentation_mode: null }, { name: 'R', description: '', mode: 'instance' }), false, 'no mode saved counts as objects apart');
 });
 
-test('a project of another type has no mode field and sends none; the name hint shows only when linked to CVAT', async () => {
+/**
+ * Draws the section and opens its Edit dialog.
+ * @param {object} page The page object.
+ * @returns {{section: object, dlg: HTMLDialogElement}} The section and the open dialog.
+ */
+function openEdit(page) {
+  const section = generalSection(page, 'settings/general');
+  document.body.replaceChildren(section.node, Object.assign(document.createElement('div'), { id: 'toasts' }));
+  section.node.querySelector('#ps-edit').click();
+  return { section, dlg: document.querySelector('dialog[open]') };
+}
+
+const submit = (dlg) => dlg.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+const typeIn = (field, value) => { field.value = value; field.dispatchEvent(new window.Event('input')); };
+
+test('#4066: General shows the project as text with "Edit…"; no field is editable on the page', () => {
+  const page = { ctx: { project: { id: 1, name: 'Cars', description: 'Line 1\nLine 2', task: 'detection', capabilities: CAPABILITIES.detection, batch_teaches: true }, links: [] }, refreshProject: async () => true };
+  const section = generalSection(page, 'settings/general');
+  assert.equal(section.node.querySelectorAll('input, textarea').length, 0);
+  assert.deepEqual([...section.node.querySelectorAll('dt')].map((d) => d.textContent), ['Name', 'Description', 'Train on batches']);
+  assert.deepEqual([...section.node.querySelectorAll('dd')].map((d) => d.textContent), ['Cars', 'Line 1\nLine 2', 'Yes']);
+  assert.equal(section.node.querySelector('#ps-edit').textContent, 'Edit…');
+  assert.equal(section.node.querySelector('.ps-type'), null, 'the type is in the title of the page (#3699)');
+  const seg = generalFacts({ name: 'R', task: 'segmentation', capabilities: CAPABILITIES.segmentation, segmentation_mode: 'semantic' });
+  assert.deepEqual([...seg.querySelectorAll('dd')].map((d) => d.textContent), ['R', 'No description', 'Regions', 'No']);
+});
+
+test('#4066: the Edit dialog has every field of General; Save sends them, closes, redraws the text and gives the focus back', async () => {
   const real = globalThis.fetch;
   const sent = [];
-  globalThis.fetch = async (url, init = {}) => { if (init.method === 'PATCH') sent.push(JSON.parse(init.body)); return { ok: true, status: 200, text: async () => '{}' }; };
+  globalThis.fetch = async (url, init = {}) => { if (init.method === 'PATCH') sent.push(JSON.parse(init.body)); return { ok: true, status: 200, text: async () => JSON.stringify({ name: 'Cars 2', batch_teaches: true }) }; };
   try {
     const page = { ctx: { project: { id: 1, name: 'Cars', description: '', task: 'detection', capabilities: CAPABILITIES.detection }, links: [] }, refreshProject: async () => true };
-    const section = generalSection(page, 'settings/general');
-    document.body.replaceChildren(section.node);
-    assert.equal(section.node.querySelector('fieldset'), null);
-    assert.equal(section.node.querySelector('#ps-name-hint'), null);
-    const name = section.node.querySelector('#ps-name');
-    name.value = 'Cars 2';
-    name.dispatchEvent(new window.Event('input'));
-    section.node.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+    const { section, dlg } = openEdit(page);
+    assert.deepEqual([...dlg.querySelectorAll('.field > label')].map((l) => l.textContent), ['Name', 'Description', 'Train on batches']);
+    assert.equal(dlg.querySelector('fieldset'), null, 'a project of another type has no mode field');
+    assert.equal(dlg.querySelector('#ps-name-hint'), null);
+    assert.equal(dlg.querySelector('#ps-name').getAttribute('aria-describedby'), 'ps-name-count');
+    const save = dlg.querySelector('button[type=submit]');
+    assert.equal(save.disabled, true, 'nothing changed yet');
+    typeIn(dlg.querySelector('#ps-name'), 'Cars 2');
+    const box = dlg.querySelector('#ps-batch');
+    assert.equal(box.getAttribute('aria-describedby'), 'ps-batch-hint');
+    box.checked = true;
+    box.dispatchEvent(new window.Event('change'));
+    assert.equal(save.disabled, false);
+    submit(dlg);
     await wait();
-    assert.deepEqual(sent, [{ name: 'Cars 2', description: '' }]);
-    const linked = generalSection({ ...page, ctx: { ...page.ctx, links: [{ tool: 'cvat' }] } }, 'settings/general');
-    assert.equal(linked.node.querySelector('#ps-name-hint').textContent, 'Goes to CVAT.');
-    assert.equal(linked.node.querySelector('#ps-name').getAttribute('aria-describedby'), 'ps-name-hint ps-name-count', 'the hint and the counter are read with the field');
-    assert.equal(section.node.querySelector('#ps-name').getAttribute('aria-describedby'), 'ps-name-count');
+    assert.deepEqual(sent, [{ name: 'Cars 2', description: '', batch_teaches: true }], 'the batch option is sent because it changed');
+    assert.equal(dlg.isConnected, false, 'the dialog closed');
+    assert.deepEqual([...section.node.querySelectorAll('dd')].map((d) => d.textContent), ['Cars 2', 'No description', 'Yes']);
+    assert.equal(document.activeElement, section.node.querySelector('#ps-edit'));
   } finally { globalThis.fetch = real; }
 });
 
-test('a segmentation project switches its mode: the warning before saving, the 409 under the cards, the overlap warning after', async () => {
+test('#4066: an empty name is not sent and the name of a project linked to CVAT says it goes there', async () => {
+  const real = globalThis.fetch;
+  const sent = [];
+  globalThis.fetch = async (url, init = {}) => { if (init.method === 'PATCH') sent.push(init.body); return { ok: true, status: 200, text: async () => '{}' }; };
+  try {
+    const page = { ctx: { project: { id: 1, name: 'Cars', description: '', task: 'detection', capabilities: CAPABILITIES.detection }, links: [{ tool: 'cvat' }] }, refreshProject: async () => true };
+    const { dlg } = openEdit(page);
+    assert.equal(dlg.querySelector('#ps-name-hint').textContent, 'Goes to CVAT.');
+    assert.equal(dlg.querySelector('#ps-name').getAttribute('aria-describedby'), 'ps-name-hint ps-name-count', 'the hint and the counter are read with the field');
+    typeIn(dlg.querySelector('#ps-name'), '  ');
+    submit(dlg);
+    await wait();
+    assert.deepEqual(sent, []);
+    assert.equal(dlg.querySelector('#ps-name-error').textContent, 'Name needed');
+    assert.equal(dlg.isConnected, true, 'the dialog stays with what was typed');
+  } finally { globalThis.fetch = real; document.querySelectorAll('dialog').forEach((d) => d.remove()); }
+});
+
+test('a segmentation project switches its mode in the dialog: the warning before saving, the 409 under the cards, the overlap warning after', async () => {
   const real = globalThis.fetch;
   const sent = [];
   const project = { id: 23, name: 'Roads', description: '', task: 'segmentation', capabilities: CAPABILITIES.segmentation, segmentation_mode: 'semantic' };
@@ -66,94 +119,35 @@ test('a segmentation project switches its mode: the warning before saving, the 4
   };
   try {
     const page = { ctx: { project, links: [] }, refreshProject: async () => true };
-    const section = generalSection(page, 'settings/general');
-    document.body.replaceChildren(section.node, Object.assign(document.createElement('div'), { id: 'toasts' }));
-    const choose = (mode) => { const r = section.node.querySelector(`#ps-segmode-${mode}`); r.checked = true; r.dispatchEvent(new window.Event('change')); };
-    assert.equal(section.node.querySelector('#ps-segmode-semantic').checked, true);
-    assert.equal(section.node.querySelector('.seg-mode-note').hidden, true);
+    const { dlg } = openEdit(page);
+    const save = dlg.querySelector('button[type=submit]');
+    const choose = (mode) => { const r = dlg.querySelector(`#ps-segmode-${mode}`); r.checked = true; r.dispatchEvent(new window.Event('change')); };
+    assert.equal(dlg.querySelector('#ps-segmode-semantic').checked, true);
+    assert.equal(dlg.querySelector('.seg-mode-note').hidden, true);
     choose('instance');
-    assert.equal(section.node.querySelector('.seg-mode-note').hidden, false, 'going back to objects apart warns before saving');
-    assert.equal(section.dirty(), true);
-    section.node.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+    assert.equal(dlg.querySelector('.seg-mode-note').hidden, false, 'going back to objects apart warns before saving');
+    assert.equal(save.disabled, false);
+    submit(dlg);
     await wait();
     assert.equal(sent[0].segmentation_mode, 'instance');
-    const error = section.node.querySelector('fieldset .field-error');
+    const error = dlg.querySelector('fieldset .field-error');
     assert.equal(error.hidden, false);
     assert.equal(error.textContent, 'Delete the 2 instance models first.');
+    assert.equal(dlg.isConnected, true, 'a refusal keeps the dialog open');
     choose('semantic');
     assert.equal(error.hidden, true, 'choosing again clears it');
-    assert.equal(section.dirty(), false, 'back to what is saved: nothing to save');
+    assert.equal(save.disabled, true, 'back to what is saved: nothing to save');
     choose('instance');
     answer.current = { ok: true, status: 200, body: { ...project, segmentation_mode: 'instance', warnings: [{ code: 'segmentation_mode_overlap', params: {} }] } };
-    section.node.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+    submit(dlg);
     await wait();
     assert.equal(page.ctx.project.segmentation_mode, 'instance');
     assert.ok([...document.querySelectorAll('#toasts > *')].some((n) => n.dataset.text === 'Overlapping objects: check them.'));
-  } finally { globalThis.fetch = real; }
+  } finally { globalThis.fetch = real; document.querySelectorAll('dialog').forEach((d) => d.remove()); }
 });
 
-test('#3699: the type is not repeated in the section: it is in the title of the page', () => {
-  const page = { ctx: { project: { id: 23, name: 'Roads', description: '', task: 'detection', capabilities: CAPABILITIES.detection }, links: [] }, refreshProject: async () => true };
-  const section = generalSection(page, 'settings/general');
-  assert.equal(section.node.querySelector('.ps-type'), null);
-  assert.deepEqual([...section.node.querySelectorAll('.field > label')].map((l) => l.textContent), ['Name', 'Description', 'Train on batches']);
-});
-
-test('#3586: leaving the name field saves a new name by itself and says Saved beside it; Esc puts the saved name back first; Enter does not save twice', async () => {
-  const real = globalThis.fetch;
-  const sent = [];
-  globalThis.fetch = async (url, init = {}) => { if (init.method === 'PATCH') sent.push(JSON.parse(init.body)); return { ok: true, status: 200, text: async () => JSON.stringify({ name: 'Cars 2' }) }; };
-  try {
-    const page = { ctx: { project: { id: 1, name: 'Cars', description: '', task: 'detection', capabilities: CAPABILITIES.detection }, links: [] }, refreshProject: async () => true };
-    const section = generalSection(page, 'settings/general');
-    document.body.replaceChildren(section.node);
-    const name = section.node.querySelector('#ps-name');
-    const mark = section.node.querySelector('.ps-saved');
-    assert.equal(mark.hidden, true);
-    name.value = 'Cars 3';
-    name.dispatchEvent(new window.Event('input'));
-    name.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape' }));
-    assert.equal(name.value, 'Cars', 'Esc takes the saved name back');
-    name.value = 'Cars 2';
-    name.dispatchEvent(new window.Event('input'));
-    name.dispatchEvent(new window.Event('change'));
-    section.node.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));   // Enter fires change, then submit
-    await wait();
-    assert.deepEqual(sent, [{ name: 'Cars 2', description: '' }], 'one save');
-    assert.equal(mark.hidden, false, 'Saved beside the field');
-    name.value = '';
-    name.dispatchEvent(new window.Event('change'));
-    await wait();
-    assert.equal(sent.length, 1, 'an empty name is not sent');
-  } finally { globalThis.fetch = real; }
-});
-
-test('#4072: the box "Train on the suggestions accepted in a batch" marks the form changed, is sent only when changed and Reset puts it back', async () => {
+test('#4072: the batch option counts as a change only when it differs from the saved one', () => {
   assert.equal(generalChanged({ name: 'P' }, { name: 'P', description: '', batch: false }), false);
   assert.equal(generalChanged({ name: 'P' }, { name: 'P', description: '', batch: true }), true);
   assert.equal(generalChanged({ name: 'P', batch_teaches: true }, { name: 'P', description: '', batch: true }), false);
-  const real = globalThis.fetch;
-  const sent = [];
-  globalThis.fetch = async (url, init = {}) => { if (init.method === 'PATCH') sent.push(JSON.parse(init.body)); return { ok: true, status: 200, text: async () => JSON.stringify({ batch_teaches: true }) }; };
-  try {
-    const page = { ctx: { project: { id: 1, name: 'Cars', description: '', task: 'detection', capabilities: CAPABILITIES.detection }, links: [] }, refreshProject: async () => true };
-    const section = generalSection(page, 'settings/general');
-    document.body.replaceChildren(section.node);
-    const box = section.node.querySelector('#ps-batch');
-    assert.equal(box.checked, false);
-    assert.equal(section.node.querySelector('label[for="ps-batch"]').textContent, 'Train on batches');
-    assert.equal(box.getAttribute('aria-describedby'), 'ps-batch-hint');
-    box.checked = true;
-    box.dispatchEvent(new window.Event('change'));
-    assert.equal(section.dirty(), true);
-    section.reset();
-    assert.equal(box.checked, false, 'Reset takes the saved value');
-    assert.equal(section.dirty(), false);
-    box.checked = true;
-    box.dispatchEvent(new window.Event('change'));
-    assert.equal(await section.save(true), true);
-    assert.deepEqual(sent, [{ name: 'Cars', description: '', batch_teaches: true }]);
-    assert.equal(page.ctx.project.batch_teaches, true);
-    assert.equal(section.dirty(), false);
-  } finally { globalThis.fetch = real; }
 });
