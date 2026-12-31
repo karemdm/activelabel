@@ -46,6 +46,8 @@ import { can } from '../../shell/capabilities.js';
  * @property {string} chosenTask The id of the video Task the files are for; empty for the images.
  * @property {HTMLElement} taskBox The field to choose that Task.
  * @property {HTMLElement} drop The drop zone of the files.
+ * @property {HTMLElement} chooseBtn "Choose files" of the drop zone: the primary of Import and sync unless CVAT or a FiftyOne session leads (#4095).
+ * @property {string} [syncLead] What leads Import and sync, as the CVAT and FiftyOne block says.
  * @property {HTMLElement} intro The line under the title of the files panel (it says values for a regression project).
  * @property {string} lastKey The key of the last report kept in this browser.
  * @property {*} pre The pre-annotation block.
@@ -83,14 +85,14 @@ function createParts(view) {
   view.gtBox = el('section', { class: 'annot-section gt-box', 'aria-label': t('ann.current') });
   view.backupsBox = el('section', { class: 'annot-section backups-box', 'aria-label': t('ann.backups_title') });
   view.busy = false;
-  view.annotate = annotateBlock(view.page);
+  view.annotate = annotateBlock(view.page, (lead) => { view.syncLead = lead; markChoose(view); });
   // video tasks: files made for a video are matched to the frames of the chosen task
   view.videoTasks = [];
   view.chosenTask = '';
   view.taskBox = el('div', { class: 'field ann-task', hidden: true });
+  view.chooseBtn = el('button', { type: 'button', class: 'btn primary', onclick: () => view.fileInput.click() }, t('ann.choose'));
   view.drop = dropZone({ id: 'ann-drop', iconName: 'upload', title: t('ann.drop_title'), help: t('ann.drop_help') },
-    (dt) => upload(view, [...dt.files]),
-    el('button', { type: 'button', class: 'btn primary', onclick: () => view.fileInput.click() }, t('ann.choose')));
+    (dt) => upload(view, [...dt.files]), view.chooseBtn);
   view.fileInput.addEventListener('change', () => { upload(view, [...view.fileInput.files]); view.fileInput.value = ''; });
   /* A report whose files cannot be imported ("nothing matched") keeps no files on the server, so the server has
      nothing to give back after a reload: this browser keeps it until other files are checked (#651). */
@@ -179,6 +181,16 @@ function wirePanel(view) {
  *  @param {AnnotationsView} view */
 function withoutCvat(view) {
   return !!view.ctx.project && !can(view.ctx.project, 'cvat');
+}
+/**
+ * Makes "Choose files" the one primary of Import and sync only while importing files leads: the comparison with CVAT
+ * leads once its login is saved, and a FiftyOne session waiting for its next step leads before both (#4095).
+ * @param {AnnotationsView} view
+ * @returns {void}
+ */
+function markChoose(view) {
+  const lead = view.syncLead || 'files';
+  view.chooseBtn.classList.toggle('primary', lead === 'files' || (lead === 'cvat' && withoutCvat(view)));
 }
 /** @param {AnnotationsView} view */
 function drawTask(view) {
@@ -629,6 +641,7 @@ function appWay(view, lead) {
 /** @param {AnnotationsView} view */
 function placeTabs(view) {
   view.cvatPanel.hidden = withoutCvat(view);
+  markChoose(view);
   const project = view.ctx.project;
   /* regression brings a CSV or JSON of values, not annotation files: the texts say so once the project is read (#2356) */
   const values = !!project && can(project, 'numeric_targets');

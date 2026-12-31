@@ -59,6 +59,14 @@ test('drawCvatSend: nothing before the tools are read; then the button that comp
   assert.ok(block.cvatSendBox.querySelector('#cvat-compare'));
 });
 
+test('#4095: the compare button is the primary of Import and sync unless a FiftyOne session leads', () => {
+  for (const [lead, primary] of [['cvat', true], ['files', true], ['session', false]]) {
+    const block = makeBlock({ cvatSendBox: document.createElement('div'), markLead: () => lead });
+    cvat.drawCvatSend(block);
+    assert.equal(block.cvatSendBox.querySelector('#cvat-compare').classList.contains('primary'), primary, lead);
+  }
+});
+
 test('drawCvatSend: the compare button is off while a comparison or an apply runs (#2642)', () => {
   for (const kind of ['sync_plan', 'sync_apply']) {
     const block = makeBlock({ cvatSendBox: document.createElement('div'), isActive: () => true, ctx: { links: [], jobs: [{ id: 'j', kind, status: 'running' }] } });

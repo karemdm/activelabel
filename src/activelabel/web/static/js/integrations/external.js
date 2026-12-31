@@ -104,16 +104,40 @@ export function leadSession(sessions, edited) {
  * @property {() => void} [drawSend] Draws the buttons that send again.
  * @property {() => Promise<void>} [loadSessions] Reads the sessions again.
  * @property {() => Promise<void>} [loadTools] Reads the saved logins again.
+ * @property {SyncLead} [lead] What leads Import and sync now, with its one primary button (#4095).
+ * @property {() => SyncLead} [markLead] Works out what leads and tells the step.
+ * @property {(lead: SyncLead) => void} [onLead] Tells the step what leads, so its files button is primary only then.
  */
+
+/**
+ * What leads Import and sync (#4095): a FiftyOne session waiting for its next step, else the comparison with CVAT once its
+ * login is saved, else importing files.
+ * @typedef {'session'|'cvat'|'files'} SyncLead
+ */
+
+/**
+ * Works out what leads Import and sync, keeps it on the block and tells the step when it changed.
+ * @param {ExternalState} block The step's state.
+ * @returns {SyncLead} What leads.
+ */
+function markLead(block) {
+  /** @type {SyncLead} */
+  const lead = leadSession(block.state.sessions, block.ctx.fiftyoneEdited) ? 'session' : isReady(block, 'cvat') ? 'cvat' : 'files';
+  if (lead !== block.lead) { block.lead = lead; block.onLead?.(lead); }
+  return lead;
+}
 
 /** The CVAT and FiftyOne tabs of the Annotations step (tasks to annotate, edit sessions, the sync block).
  *  `page` is the object of the project page; it also brings diffView and issueName from the layers above.
  *
  * @param {ExternalPage} page What the project page gives the step.
+ * @param {(lead: SyncLead) => void} [onLead] Told what leads Import and sync each time it changes (#4095).
  * @returns {object} The block: its two sections and the functions the step calls.
  */
-export function annotateBlock(page) {
+export function annotateBlock(page, onLead) {
   const block = createState(page);
+  block.onLead = onLead;
+  block.markLead = () => markLead(block);
   block.drawScope = () => drawScope(block);
   block.drawSend = () => drawSend(block);
   block.loadSessions = () => loadSessions(block);
@@ -233,12 +257,13 @@ function drawScope(block) {
   if (focusedId) { const f = document.getElementById(focusedId); if (f) f.focus(); }
 }
 /**
- * Draws the FiftyOne button, with the count of the images chosen; it is the primary unless a session waits for its next step.
+ * Draws the FiftyOne button, with the count of the images chosen; never the primary of Import and sync, where importing
+ * files, the comparison with CVAT or a session's next step leads (#4095).
  * @param {ExternalState} block The step's state.
  */
 function drawSendDefault(block) {
   const n = block.state.loaded ? scopeCount(block, block.state.scope) : 0;
-  fill(block.foOpenBox, fiftyoneOpenRow(block.page, { edit: () => send(block), count: n, primary: !leadSession(block.state.sessions, block.ctx.fiftyoneEdited) }));
+  fill(block.foOpenBox, fiftyoneOpenRow(block.page, { edit: () => send(block), count: n, primary: false }));
   /* the App only shows keypoints and values: "review before applying", the choice of images and the sessions have nothing to do (#2356) */
   const project = /** @type {*} */ (block.ctx.project);   // read with its capabilities
   const viewOnly = !!(project && project.capabilities) && !can(project, 'fiftyone_edit');
@@ -349,7 +374,7 @@ function onEdited(block, data) {
   if (!block.state.loaded || sig === block.editedSig) return;   // nothing new: keep the cards (and the focus) as they are
   block.editedSig = sig;
   drawSessions(block);
-  drawSendDefault(block);   // the primary moves between "Edit in FiftyOne" and a session's next step
+  drawSend(block);   // the primary moves between importing files, the comparison with CVAT and a session's next step (#4095)
 }
 /**
  * Reads the tasks of the project and draws what lists them.
