@@ -181,7 +181,8 @@ def test_type_has_no_uppercase_and_mono_is_only_for_code_keys_and_paths():
     users = [line for line in uses if not line.lstrip().startswith(("--", "/*"))]
     # .pt-id: the project #id under its name, in mono as CL .project-id (#4062);
     # .picker-count: the count of a class, in mono as CL label-panel.css (#4087)
-    mono = r"kbd|\.picker-key|\.picker-count|\.mono-list|\.new-mark|\.pt-id|^code"
+    # .api-address code: the API address in Para desenvolvedores, in mono as in the CL (#4057)
+    mono = r"kbd|\.picker-key|\.picker-count|\.mono-list|\.new-mark|\.pt-id|^\.api-address code|^code"
     assert all(re.search(mono, line) for line in users), users
     assert re.search(r"^\.stat-tile dd \{[^}]*font-variant-numeric: tabular-nums", CSS, re.M)
     # #1081: on a phone the tiles wrap and every row fills the width
