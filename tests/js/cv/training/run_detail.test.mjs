@@ -12,7 +12,7 @@ const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
 if (!proto.close) proto.close = function close() { this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { closeRunDetail, openRunDetail, openedRun } = await import('../../../../src/activelabel/web/static/js/cv/training/run_detail.js');
+const { closeRunDetail, discardRun, openRunDetail, openedRun } = await import('../../../../src/activelabel/web/static/js/cv/training/run_detail.js');
 const en = JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
 setMessages(en, 'en');
 
@@ -320,4 +320,33 @@ test('#4103: each chart of the epochs has View as a table, with the epoch, the t
   assert.equal(loss.hidden, false);
   toggles[0].click();
   closeRunDetail();
+});
+
+test('#4161: a run that went on from its checkpoint and was paused again says so under its progress', async () => {
+  const { panel } = await open({ ...RUN, status: 'cancelled', paused: true, epochs: 10, resumes: [{ at: '2026-01-01T00:01:00Z', from_epoch: 3 }] });
+  assert.equal(panel.querySelector('.tr-resumed-note').textContent, en['tr.resumed_epochs_ended_other'].replace('{done}', '3').replace('{total}', '10'));
+  closeRunDetail();
+  const plain = await open(RUN);
+  assert.equal(plain.panel.querySelector('.tr-resumed-note'), null);
+  closeRunDetail();
+});
+
+test('#4161: a run deleted from this page closes its detail without a failure banner; an unknown one still says it', async () => {
+  if (!document.getElementById('toasts')) document.body.append(Object.assign(document.createElement('div'), { id: 'toasts' }));
+  let refresh = () => {};
+  const over = { pauseButton: (r, onDone) => { refresh = onDone; return null; }, cancelButton: () => null };
+  const errors = () => document.querySelectorAll('.toast-error').length;
+  const gone = async () => ({ ok: false, status: 404, text: async () => JSON.stringify({ detail: 'Run not found', code: 'run_not_found', params: {} }) });
+  for (const deleted of [true, false]) {
+    document.querySelectorAll('.toast').forEach((n) => n.remove());
+    const { panel } = await open({ ...RUN, status: 'running', epoch: 1, epochs: 10 }, over);
+    assert.ok(panel.isConnected);
+    if (deleted) discardRun(7);
+    const real = globalThis.fetch;
+    globalThis.fetch = gone;
+    try { refresh(); await settle(); } finally { globalThis.fetch = real; }
+    assert.equal(panel.isConnected, false, 'the detail closes');
+    assert.equal(errors(), deleted ? 0 : 1);
+    closeRunDetail();
+  }
 });

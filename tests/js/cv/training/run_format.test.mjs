@@ -127,3 +127,18 @@ test('#1934: a composite run is never resumed, and one stopped after some traini
   assert.ok(format.savable({ status: 'cancelled', best_child: 'c1' }) && format.savable({ status: 'failed', best_child: 'c2' }));
   assert.ok(!format.savable({ status: 'cancelled' }) && !format.savable({ status: 'running', best_child: 'c1' }));
 });
+
+test('#4161: a running run being paused says Pausing…', () => {
+  assert.equal(format.phaseText({ status: 'running', paused: true, epoch: 2, epochs: 10 }), en['tr.ph_pausing']);
+  assert.notEqual(format.phaseText({ status: 'running', epoch: 2, epochs: 10 }), en['tr.ph_pausing']);
+});
+
+test('#4161: a run that went on from its checkpoint says the epochs it kept, and never that it started again once it ended', () => {
+  const fill = (key, done, total) => en[key].replace('{done}', done).replace('{total}', total);
+  assert.equal(format.resumedNote({ status: 'done' }), '', 'never went on: nothing');
+  assert.equal(format.resumedNote({ status: 'running', epochs: 10, resumes: [{ from_epoch: 3 }] }), fill('tr.resumed_epochs_other', 3, 10));
+  assert.equal(format.resumedNote({ status: 'cancelled', paused: true, epochs: 10, resumes: [{ from_epoch: 1 }, { from_epoch: 3 }] }), fill('tr.resumed_epochs_ended_other', 3, 10), 'paused again: the last resume');
+  assert.equal(format.resumedNote({ status: 'failed', config: { params: { epochs: 1 } }, resumes: [{ from_epoch: 1 }] }), fill('tr.resumed_epochs_ended_one', 1, 1));
+  assert.equal(format.resumedNote({ status: 'queued', resumes: [{ from_epoch: null }] }), en['tr.restarted_note']);
+  assert.equal(format.resumedNote({ status: 'done', resumes: [{ from_epoch: 0 }] }), en['tr.restarted_ended']);
+});

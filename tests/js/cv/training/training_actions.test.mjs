@@ -154,6 +154,7 @@ test('#2350: Save as model asks before Esc or Cancel throw away the note', async
 test('#3435: Pause is offered on a running single run only, and asks nothing before it calls the pause route', async () => {
   assert.equal(pauseButton(state, { number: 3, status: 'queued' }, () => {}), null);
   assert.equal(pauseButton(state, { number: 3, status: 'running', fold: 'all' }, () => {}), null);
+  assert.equal(pauseButton(state, { number: 3, status: 'running', paused: true }, () => {}), null, 'a Pause under way is not offered again (#4161)');
   let done = 0;
   const btn = pauseButton(state, { number: 3, status: 'running' }, () => { done += 1; });
   const calls = await recording(async () => { btn.click(); await tick(); await tick(); });
@@ -166,4 +167,21 @@ test('#3435: a run paused before its first epoch ended resumes from the beginnin
   const en = JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
   assert.equal(resumeText({ status: 'cancelled', paused: true }), en['tr.resume_start']);
   assert.notEqual(resumeText({ checkpoint_epoch: 2 }), en['tr.resume_start']);
+});
+
+test('#4161: a Pause under way says Pausing… on its button, which cannot be clicked twice, and on the row', async () => {
+  const en = JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
+  let drawn = 0;
+  const run = { number: 3, status: 'running' };
+  const btn = pauseButton({ ...state, redraw: () => { drawn += 1; } }, run, () => {});
+  const calls = await recording(async () => {
+    btn.click();
+    assert.equal(btn.disabled, true);
+    assert.equal(btn.textContent, en['tr.ph_pausing']);
+    btn.click();
+    await tick(); await tick();
+  });
+  assert.deepEqual(calls, ['POST /api/projects/5/runs/3/pause'], 'asked once');
+  assert.equal(run.paused, true, 'the row reads the run as pausing until the list is read again');
+  assert.equal(drawn, 1);
 });
