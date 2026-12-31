@@ -142,6 +142,7 @@ test('a version whose images or labels changed afterwards says so and offers a n
   assert.equal(stale.getAttribute('role'), 'status');
   assert.equal(stale.querySelector('strong').textContent, en['ds.stale_other'].replace('{n}', '3'));
   assert.equal(stale.querySelector('.ds-new-from').textContent, en['ds.new_updated']);
+  assert.equal(stale.querySelector('.ds-stale-see').textContent, 'See the 3 images', 'the images that changed can be seen (#4134)');
   stale.querySelector('.ds-new-from').click();
   assert.deepEqual(step.calls, [['new', null, v]], 'the new version starts from this one');
 });

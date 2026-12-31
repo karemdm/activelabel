@@ -129,6 +129,13 @@ dialog.ds-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 .ds-blocked .ds-check { color: var(--text-primary); }
 .ds-stale { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2); border: 1px solid var(--warning-text); border-radius: var(--radius-lg); }
 .ds-stale p { display: flex; align-items: flex-start; gap: var(--space-1); margin: 0; color: var(--warning-text); font-size: var(--text-sm); }
+.ds-stale-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+/* the images that changed after a version (#4134): one card per image, its thumbnail, its name and what changed */
+.stale-images { list-style: none; margin: var(--space-2) 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); gap: var(--space-2); }
+.stale-image { display: grid; grid-template-columns: 4rem minmax(0, 1fr); align-items: center; gap: var(--space-2); padding: var(--space-2); border: 1px solid var(--border-default); border-radius: var(--radius-lg); }
+.stale-image img { display: block; width: 4rem; height: 4rem; object-fit: contain; background: var(--bg-media); border-radius: var(--radius-sm); }
+.stale-image-text { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); min-width: 0; }
+.stale-image-name { font-size: var(--text-sm); overflow-wrap: anywhere; }
 .ds-stale-note { display: flex; align-items: flex-start; gap: var(--space-1); margin: var(--space-1) 0 0; color: var(--warning-text); font-size: var(--text-sm); }
 .ds-stale-note[hidden] { display: none; }
 .ds-block { display: flex; align-items: flex-start; gap: var(--space-1); margin: 0; color: var(--warning-text); font-size: var(--text-sm); }
