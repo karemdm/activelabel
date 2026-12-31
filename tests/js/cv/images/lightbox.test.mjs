@@ -6,7 +6,7 @@ import { tick } from '../../helpers/wait.mjs';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({
-  window, document: window.document, Node: window.Node, localStorage: window.localStorage,
+  window, document: window.document, Node: window.Node, Event: window.Event, KeyboardEvent: window.KeyboardEvent, localStorage: window.localStorage,
 })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
@@ -366,4 +366,65 @@ test('#3331: pressing an arrow keeps it under the pointer: the press nudge adds 
   assert.doesNotMatch(press.split('/*')[0], /transform:/, 'a transform on press would replace translateY(-50%) and drop the arrow half its height');
   assert.match(press, /translate: 0 0\.5px/);
   assert.match(css('dialogs.css'), /\.lightbox-stage \.lb-nav \{[^}]*transform: translateY\(-50%\)/);
+});
+
+test('#4120: opened from a grid, the foot edits the tags of the image shown and ends with Close and Open in annotator; the grid is told a tag changed', async () => {
+  document.querySelectorAll('dialog.lightbox').forEach((old) => old.remove());
+  setMessages({ 'common.close': 'Close', 'lightbox.annotate': 'Open in annotator', 'tags.title': 'Tags', 'tags.count': '{n} of {total}', 'tags.added_one': 'Tag {name} added to {n} image.', 'tags.added_other': 'Tag {name} added to {n} images.' }, 'en');
+  const real = globalThis.fetch;
+  const asked = [];
+  globalThis.fetch = async (url, init) => {
+    if (init && init.method === 'POST') asked.push([String(url), JSON.parse(init.body)]);
+    return { ok: true, status: 200, text: async () => JSON.stringify({ labels: [], classes: [], revision: 'r', tags: [], total: 1, changed: 1 }) };
+  };
+  try {
+    const items = images(2);
+    items[0].tags = ['night'];
+    const closed = [];
+    openLightbox(3, items, 0, { annotate: true, onClose: (shown) => closed.push(shown) });
+    const box = document.querySelector('dialog.lightbox');
+    const foot = box.querySelector(':scope > .lightbox-foot');
+    assert.ok(foot && box.querySelector(':scope > .lightbox-body').nextElementSibling === foot, 'under the image and its panel');
+    assert.equal(box.querySelector('.lb-tags'), null, 'the tags are not listed twice');
+    assert.deepEqual([...foot.querySelectorAll('.tag-chip .tag-name')].map((b) => b.textContent.trim().split(/\s/)[0]), ['night']);
+    const actions = foot.querySelector('.lightbox-foot-actions');
+    assert.deepEqual([...actions.children].map((b) => b.dataset.action), ['close', 'annotate'], 'Close, then the main action');
+    assert.ok(actions.querySelector('[data-action="annotate"]').classList.contains('primary'));
+    assert.equal(box.querySelector('.lightbox-side [data-action="annotate"]'), null, 'no longer at the top of the panel');
+
+    const input = foot.querySelector('.tag-input');
+    input.value = 'blurry';
+    foot.querySelector('.tag-add').requestSubmit();
+    await tick(); await tick();
+    assert.deepEqual(asked.at(-1), ['/api/projects/3/curation/scope/tag', { ids: ['i0'], tag: 'blurry' }]);
+    assert.deepEqual(items[0].tags, ['night', 'blurry'], 'the image shown has the tag at once');
+
+    input.focus();
+    input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    assert.match(box.getAttribute('aria-label'), /img0\.png$/, 'an arrow in the tag box moves its caret, not the image');
+    assert.equal(box.querySelector('.lightbox-foot .tag-input'), input, 'the window is not drawn again');
+
+    actions.querySelector('[data-action="close"]').click();
+    box.dispatchEvent(new window.Event('close'));
+    assert.equal(box.open, false);
+    assert.deepEqual(closed, [{ position: 0, id: 'i0', tagged: true }], 'the grid reads its page again and focuses the thumbnail');
+  } finally { globalThis.fetch = real; }
+});
+
+test('#4120: a window not opened from a grid lists the tags without editing them, and still closes from its foot', async () => {
+  document.querySelectorAll('dialog.lightbox').forEach((old) => old.remove());
+  setMessages({ 'common.close': 'Close', 'lightbox.tags': 'Tags' }, 'en');
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ labels: [], classes: [], revision: 'r', tags: [] }) });
+  try {
+    const items = images(1);
+    items[0].tags = ['night'];
+    openLightbox(3, items, 0);
+    const box = document.querySelector('dialog.lightbox');
+    assert.equal(box.querySelector('.tag-editor'), null);
+    assert.equal(box.querySelector('.lb-tags .tag-user').textContent, 'night');
+    assert.deepEqual([...box.querySelectorAll('.lightbox-foot-actions > *')].map((b) => b.dataset.action), ['close']);
+    box.querySelector('[data-action="close"]').click();
+    assert.equal(box.open, false);
+  } finally { globalThis.fetch = real; }
 });

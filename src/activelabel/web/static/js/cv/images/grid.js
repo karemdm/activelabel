@@ -533,7 +533,7 @@ function clickCard(grid, index, e) {
  * What the lightbox needs to go on past this page: where the page is, the same filter frozen as it is now (a
  * filter change meanwhile does not skip images), and what to do when it closes (#851).
  * @param {ImageGrid} grid
- * @returns {{offset: number, total: number, size: number, onClose: (shown: {position: number, id: string}) => Promise<void>, fetchPage: (offset: number) => Promise<{items: any[], total: number}>}} The opening.
+ * @returns {{offset: number, total: number, size: number, onClose: (shown: {position: number, id: string, tagged?: boolean}) => Promise<void>, fetchPage: (offset: number) => Promise<{items: any[], total: number}>}} The opening.
  */
 function openingAt(grid) {
   const q = grid.query();
@@ -552,11 +552,13 @@ function openingAt(grid) {
  * @param {object} shown The image the lightbox showed last.
  * @param {number} shown.position Its position in the filter.
  * @param {string} shown.id Its id.
+ * @param {boolean} [shown.tagged] The window changed tags (#4120): the page is read again, its selection kept, so the
+ *   thumbnails and the Tags filter show them.
  * @returns {Promise<void>} Settles when the page is drawn.
  */
-async function showAt(grid, { position, id }) {
+async function showAt(grid, { position, id, tagged = false }) {
   const target = Math.floor(position / grid.size);
-  if (target !== grid.page) { grid.page = target; await load(grid, false); }
+  if (target !== grid.page || tagged) { grid.page = target; await load(grid, false); }
   const thumb = /** @type {HTMLElement[]} */ ([...grid.list.children]).find((li) => li.dataset.id === id);
   if (thumb) /** @type {HTMLElement} */ (thumb.querySelector('.thumb-btn')).focus();
 }
