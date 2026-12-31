@@ -4,10 +4,11 @@ import { REPLICAS } from './new_run_replicas.js';
 import { MAX_MODEL_NOTE } from '../common/limits.js';
 import { api } from '../../shell/api.js';
 import { confirmDialog, dialogCancelButton, once, openModal } from '../../shell/dialogs.js';
-import { el, icon } from '../../shell/dom.js';
+import { el, fill, icon } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { isComposite } from './run_format.js';
+import { discardRun } from './run_detail.js';
 
 /** @typedef {import('./training_state.js').TrainingState} TrainingState */
 
@@ -44,12 +45,13 @@ export function resumeText(r) {
 }
 
 /**
- * Whether a run can be paused (#3435): a single run that is training now; a grid or all-folds run cannot resume.
+ * Whether a run can be paused (#3435): a single run that is training now and not pausing already; a grid or all-folds
+ * run cannot resume.
  *
  * @param {object} r The run.
  * @returns {boolean} True for a running single run.
  */
-export const pausable = (r) => r.status === 'running' && !isComposite(r);
+export const pausable = (r) => r.status === 'running' && !isComposite(r) && !r.paused;   // a Pause under way is not offered again (#4161)
 
 /**
  * Pauses a running run (#3435): it stops now and keeps its last checkpoint, so Resume goes on from there. Nothing is
@@ -60,6 +62,8 @@ export const pausable = (r) => r.status === 'running' && !isComposite(r);
  * @param {() => void} [onDone] Called after the answer (the detail dialog reads the run again).
  */
 export async function pauseRun(state, r, onDone = null) {
+  r.paused = true;   // the row says Pausing… while its process stops (#4161)
+  if (state.redraw) state.redraw();
   try {
     await api('POST', `/projects/${state.projectId}/runs/${r.number}/pause`);
     toast(t('tr.paused', { n: r.number }), 'success', 4000);
@@ -78,7 +82,13 @@ export async function pauseRun(state, r, onDone = null) {
  */
 export function pauseButton(state, r, onDone) {
   if (!pausable(r)) return null;
-  return el('button', { type: 'button', class: 'btn small', 'data-act': 'pause', title: t('tr.pause_hint'), onclick: () => pauseRun(state, r, onDone) }, icon('pause', 14), t('tr.pause'));
+  const button = el('button', { type: 'button', class: 'btn small', 'data-act': 'pause', title: t('tr.pause_hint') }, icon('pause', 14), t('tr.pause'));
+  button.addEventListener('click', () => {
+    button.disabled = true;   // a Pause under way says so (#4161, as the CL's Pausing…), and is not asked twice
+    fill(button, icon('pause', 14), t('tr.ph_pausing'));
+    pauseRun(state, r, onDone);
+  });
+  return button;
 }
 
 /**
@@ -240,7 +250,7 @@ export async function removeRun(state, r) {
   try {
     ok = await confirmDialog({
       title: t('tr.delete_title', { n: r.number }), text: r.model_number ? t('tr.delete_text_saved', { n: r.model_number }) : t('tr.delete_text'), confirmLabel: t('tr.delete'),
-      work: () => api('DELETE', `/projects/${state.projectId}/runs/${r.number}`, { json: { confirm: true } }),
+      work: () => { discardRun(r.number); return api('DELETE', `/projects/${state.projectId}/runs/${r.number}`, { json: { confirm: true } }); },
     });
   } catch (err) { toastError(err); ok = null; }   // the request failed: read the list again
   if (ok === false) return;

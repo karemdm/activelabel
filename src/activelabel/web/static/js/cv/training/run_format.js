@@ -2,9 +2,9 @@
 /* The Training step, the pure formatters of a run: its duration, device, phase and progress, and the names of its
  * hyperparameters, choices, folds and dataset. */
 import { fmtDuration } from '../../shell/duration.js';
-import { fmtBytes, fmtMetric, nf3, nf3fixed, nfExact, num, t, tr } from '../../shell/i18n.js';
+import { fmtBytes, fmtMetric, nf3, nf3fixed, nfExact, num, t, tn, tr } from '../../shell/i18n.js';
 import { queuedText } from '../../shell/queued.js';
-import { isStoppedJob } from '../../shell/job_status.js';
+import { isActiveJob, isStoppedJob } from '../../shell/job_status.js';
 
 /**
  * The name of a hyperparameter, translated (the key with spaces when it has no text).
@@ -160,6 +160,24 @@ export function deviceOf(r) {
  */
 const childIndex = (r) => (r.current ? (r.children || []).findIndex((c) => c.id === r.current) : -1);
 /**
+ * What a run that stopped and went on says of it (#4161, from the CL's run-detail.js restartedNote): the epochs it
+ * kept from its last complete one, or that it started again when it stopped before its first. Once it ended (paused
+ * again, canceled, failed or done) it says what happened, so a run that went on from its checkpoint never reads as
+ * started again.
+ * @param {{status?: string, resumes?: Array<{from_epoch?: number|null}>, epochs?: number, config?: {params?: {epochs?: number}}}} r The run.
+ * @returns {string} The sentence; '' for a run that never went on.
+ */
+export function resumedNote(r) {
+  const resumes = r.resumes || [];
+  if (!resumes.length) return '';
+  const goesOn = isActiveJob(r);
+  const done = Number(resumes[resumes.length - 1].from_epoch) || 0;
+  if (!done) return t(goesOn ? 'tr.restarted_note' : 'tr.restarted_ended');
+  const total = Number(r.epochs || ((r.config || {}).params || {}).epochs) || done;
+  return tn(goesOn ? 'tr.resumed_epochs' : 'tr.resumed_epochs_ended', total, { done: num(done), total: num(total) });
+}
+
+/**
  * What a run is doing, in words: its queue position, its phase, its epoch or its final status.
  * @param {object} r The run.
  * @returns {string} The text.
@@ -172,6 +190,7 @@ export function phaseText(r) {
     return `${t('tr.ph_child', { i: i + 1, n: r.trainings })} · ${own}`;
   }
   if (r.status === 'running') {
+    if (r.paused) return t('tr.ph_pausing');   // a Pause under way: its process is stopping (#4161, as the CL's Pausing…)
     if (r.phase === 'environment') return t('tr.ph_environment');
     if (r.phase === 'preparing') return t('tr.ph_preparing');
     if (r.phase === 'evaluating') return t('tr.ph_evaluating');

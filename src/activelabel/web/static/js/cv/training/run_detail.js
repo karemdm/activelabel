@@ -13,7 +13,7 @@ import { enterRun, leaveRun, runAddress } from './run_address.js';
 import { runSummary } from './run_summary.js';
 import { openEvaluate } from '../models/model_evaluate_dialog.js';
 import { partResults, replicasTable, toYaml } from './run_detail_tables.js';
-import { appliedParams, choiceName, datasetText, deviceOf, downloadsText, durationOf, effectiveBatch, foldsDoneText, foldsNote, paramName, paramText, paramValueText, percentOf, phaseText, plain, reproducibilityRows, savable, tilingText } from './run_format.js';
+import { appliedParams, choiceName, datasetText, deviceOf, downloadsText, durationOf, effectiveBatch, foldsDoneText, foldsNote, paramName, paramText, paramValueText, percentOf, phaseText, plain, reproducibilityRows, resumedNote, savable, tilingText } from './run_format.js';
 import { jobMessage } from '../../integrations/tools.js';
 import { api, jobFailure } from '../../shell/api.js';
 import { confirmDialog, menuButton } from '../../shell/dialogs.js';
@@ -558,7 +558,7 @@ function render(d) {
       d.badge(r),
       actionsBlock(d, r),   // the actions of the run sit in its header, not under its labels (#2273)
       el('button', { type: 'button', class: 'icon-btn', 'data-act': 'close', 'aria-label': t('common.close'), title: t('common.close'), onclick: () => leaveRunDetail(false) }, icon('close', 18))),
-    d.labels.node, progressBlock(d, r), d.alertsBlock(r), own ? runSummary(view, metric, d.version, d.ctx.project) : null,
+    d.labels.node, progressBlock(d, r), resumedBlock(r), d.alertsBlock(r), own ? runSummary(view, metric, d.version, d.ctx.project) : null,
     trainingsBlock(d, r), replicasTable((r.results || {}).replicas), viewingNote(d, r), own ? chartsBlock(d, view) : null, own ? resultsBlock(d, view) : null, setupBlock(view), configBlock(d, r), reproBlock(view, r)));
   d.body.scrollTop = top;
   const text = phaseText(r);
@@ -581,6 +581,27 @@ async function readVersion(d) {
 }
 
 /**
+ * The note of a run that stopped and went on (#4161): where it went on from.
+ * @param {any} r The run.
+ * @returns {HTMLElement|null} The note; null for a run that never went on.
+ */
+function resumedBlock(r) {
+  const text = resumedNote(r);
+  return text ? el('p', { class: 'muted tr-note tr-resumed-note' }, text) : null;
+}
+
+/** The runs being deleted from this page (#4161, as the CL's run-clear.js): their 404 closes the detail without a failure. */
+const discarded = new Set();
+
+/**
+ * Says that a run is being deleted, so the detail that reads it once more closes without saying it failed.
+ * @param {number} number The number of the run.
+ */
+export function discardRun(number) {
+  discarded.add(number);
+}
+
+/**
  * Reads the run, and the training chosen, from the server and draws them.
  * @param {any} d The state of the run detail.
  * @returns {Promise<any>} Resolves when drawn.
@@ -591,7 +612,11 @@ async function read(d) {
     if (d.childSel) d.childData = await api('GET', `/projects/${d.projectId}/runs/${d.number}/children/${d.childSel}`);
     await readVersion(d);
   } catch (err) {
-    if (err.status === 404 || !d.data) { if (current === d) leaveRunDetail(false, true); toastError(err); return false; }
+    if (err.status === 404 || !d.data) {
+      if (current === d) leaveRunDetail(false, true);
+      if (!(err.status === 404 && discarded.delete(d.number))) toastError(err);   // a run deleted here is gone, not failed
+      return false;
+    }
   }
   if (!d.node.isConnected) return false;
   render(d);
