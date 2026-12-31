@@ -1,0 +1,152 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body><div id="toasts"></div></body></html>', { url: 'http://localhost/projects/3' });
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, Event: window.Event, KeyboardEvent: window.KeyboardEvent, localStorage: window.localStorage })) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const proto = window.HTMLDialogElement.prototype;
+if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
+if (!proto.close) {
+  proto.close = function close() {
+    this.removeAttribute('open');
+    this.dispatchEvent(new window.Event('close'));
+  };
+}
+const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
+const { filterOf, nothingFilters, sameFilter, savedFilters } = await import('../../../../src/activelabel/web/static/js/cv/images/saved_filters.js');
+
+setMessages({
+  'views.button': 'Saved filters', 'views.applied': 'Saved filter: {name}', 'views.empty': 'No saved filters yet.', 'views.save': 'Save these filters',
+  'views.save_hint': 'Pick a filter first.', 'views.deleted': 'Saved filter deleted: {name}.', 'views.saved': 'Filters saved: {name}.',
+  'views.rename': 'Rename the saved filter {name}', 'views.delete': 'Delete the saved filter {name}', 'bulk.undo': 'Undo',
+  'error.view_not_found': 'This saved filter no longer exists.', 'error.view_name_taken': 'A saved filter named "{name}" already exists.',
+}, 'en');
+const tick = () => new Promise((resolve) => setTimeout(resolve, 10));
+const NONE = { annotated: [], issue: false, classes: [], tags: [], size: [], objects: null, scope: 'all', name: '' };
+const NIGHT = { id: 'v001', name: 'Night', filter: { ...NONE, tags: ['night'] } };
+
+/** Answers the requests from `routes` ("METHOD path" -> [status, body]), keeping what was asked. */
+function serve(routes) {
+  const asked = [];
+  globalThis.fetch = async (url, init) => {
+    const path = new URL(String(url), 'http://localhost').pathname;
+    asked.push([init.method, path, init.body ? JSON.parse(init.body) : null]);
+    const [status, body] = routes[`${init.method} ${path}`] || [200, {}];
+    return { ok: status < 400, status, text: async () => JSON.stringify(body) };
+  };
+  return asked;
+}
+
+/** A gallery whose filters `apply` replaces. */
+function gallery(start = NONE) {
+  const g = { f: { ...start }, applied: 0 };
+  g.chip = savedFilters({ projectId: 3, filters: () => g.f, apply: (f) => { g.f = f; g.applied += 1; } });
+  document.querySelectorAll(".saved-filters").forEach((n) => n.remove());   // the toasts stay where they are drawn
+  document.body.append(g.chip.node);
+  return g;
+}
+
+test('#3993: a saved filter keeps the groups of the side filters, compares them in any order and knows when nothing filters', () => {
+  const f = { ...NONE, classes: ['b', 'a'], scope: 2 };
+  assert.deepEqual(Object.keys(filterOf(f)), ['annotated', 'issue', 'classes', 'tags', 'size', 'objects', 'name'], 'the cluster of the map is not kept');
+  assert.ok(sameFilter(f, { ...NONE, classes: ['a', 'b'] }));
+  assert.ok(!sameFilter(f, { ...NONE, classes: ['a'] }));
+  assert.ok(sameFilter({ ...NONE, name: ' cat ' }, { ...NONE, name: 'cat' }), 'spaces around the name do not count');
+  assert.ok(nothingFilters(NONE));
+  assert.ok(!nothingFilters({ ...NONE, issue: true }));
+});
+
+test('#3993: the address names a saved filter: it is applied once the list is read, the chip says its name and a change leaves it', async () => {
+  window.history.replaceState(null, '', '/projects/3?view=v001#images');
+  serve({ 'GET /api/projects/3/views': [200, { views: [NIGHT] }] });
+  const g = gallery();
+  g.chip.sync();   // the grid answered before the list: the saved filter of the address stays
+  assert.equal(window.location.search, '?view=v001');
+  await g.chip.load();
+  assert.equal(g.applied, 1);
+  assert.deepEqual(g.f.tags, ['night']);
+  assert.equal(g.f.scope, 'all', 'what a saved filter does not keep stays');
+  const button = document.getElementById('gallery-views');
+  assert.equal(button.textContent, 'Saved filter: Night');
+  assert.equal(button.getAttribute('aria-pressed'), 'true');
+  assert.equal(window.location.search, '?view=v001');
+  assert.equal(window.location.hash, '#images');
+  g.f = { ...g.f, classes: ['cat'] };
+  g.chip.sync();
+  assert.equal(button.textContent, 'Saved filters');
+  assert.equal(window.location.search, '', 'the address no longer names it');
+});
+
+test('#3993: a saved filter the address names that is gone is said, and the gallery stays as it is', async () => {
+  window.history.replaceState(null, '', '/projects/3?view=v009');
+  serve({ 'GET /api/projects/3/views': [200, { views: [NIGHT] }] });
+  const g = gallery();
+  await g.chip.load();
+  assert.equal(g.applied, 0);
+  assert.match(document.body.textContent, /no longer exists/);
+  assert.equal(window.location.search, '');
+});
+
+test('#3993: the panel lists the saved filters; one is applied with a click; Save is off while nothing filters', async () => {
+  window.history.replaceState(null, '', '/projects/3');
+  serve({ 'GET /api/projects/3/views': [200, { views: [NIGHT] }] });
+  const g = gallery();
+  await g.chip.load();
+  const button = document.getElementById('gallery-views');
+  button.click();
+  const panel = document.getElementById('gallery-views-panel');
+  assert.equal(panel.hidden, false);
+  assert.equal(button.getAttribute('aria-expanded'), 'true');
+  assert.equal(document.getElementById('gallery-views-save').disabled, true);
+  assert.match(panel.textContent, /Pick a filter first/);
+  panel.querySelector('.saved-filters-apply').click();
+  assert.equal(panel.hidden, true);
+  assert.deepEqual(g.f.tags, ['night']);
+  g.chip.sync();
+  assert.equal(window.location.search, '?view=v001');
+  button.click();
+  panel.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.equal(panel.hidden, true, 'Esc closes the panel');
+  assert.equal(document.activeElement, button);
+});
+
+test('#3993: Save these filters asks a name, saves the filters and applies the new saved filter; a refusal is said in the dialog', async () => {
+  window.history.replaceState(null, '', '/projects/3');
+  const asked = serve({ 'GET /api/projects/3/views': [200, { views: [] }], 'POST /api/projects/3/views': [409, { detail: 'taken', code: 'view_name_taken', params: { name: 'Night' } }] });
+  const g = gallery({ ...NONE, tags: ['night'] });
+  await g.chip.load();
+  document.getElementById('gallery-views').click();
+  assert.match(document.getElementById('gallery-views-panel').textContent, /No saved filters yet/);
+  document.getElementById('gallery-views-save').click();
+  const input = document.getElementById('gallery-view-name');
+  input.value = 'Night';
+  input.form.requestSubmit();
+  await tick();
+  assert.match(document.querySelector('dialog .field-error').textContent, /already exists/);
+  serve({ 'GET /api/projects/3/views': [200, { views: [NIGHT] }], 'POST /api/projects/3/views': [200, NIGHT] });
+  input.form.requestSubmit();
+  await tick();
+  assert.equal(document.querySelector('dialog'), null);
+  assert.deepEqual(asked[1][2], { name: 'Night', filter: filterOf({ ...NONE, tags: ['night'] }) });
+  assert.equal(document.getElementById('gallery-views').textContent, 'Saved filter: Night');
+  assert.equal(window.location.search, '?view=v001');
+});
+
+test('#3993: Delete takes a saved filter away at once; Undo saves it again', async () => {
+  window.history.replaceState(null, '', '/projects/3');
+  serve({ 'GET /api/projects/3/views': [200, { views: [NIGHT] }] });
+  const g = gallery();
+  await g.chip.load();
+  document.getElementById('gallery-views').click();
+  const asked = serve({ 'GET /api/projects/3/views': [200, { views: [] }], 'DELETE /api/projects/3/views/v001': [200, { ok: true }] });
+  document.querySelector('.saved-filters-row [aria-label="Delete the saved filter Night"]').click();
+  await tick();
+  assert.deepEqual(asked.map((a) => `${a[0]} ${a[1]}`), ['DELETE /api/projects/3/views/v001', 'GET /api/projects/3/views']);
+  const undo = document.querySelector('[data-act="undo-view"]');
+  assert.ok(undo, 'the toast offers Undo');
+  undo.click();
+  await tick();
+  assert.deepEqual(asked[2], ['POST', '/api/projects/3/views', { name: 'Night', filter: filterOf(NIGHT.filter) }]);
+});

@@ -19,6 +19,7 @@ import { taskOpening } from './task_open.js';
 import { drawSelection, refreshDataSteps } from './gallery_selection.js';
 import { drawFilter, filterFromUrl, setFilter } from './task_filter.js';
 import { galleryFromSearch, galleryToUrl } from './gallery_address.js';
+import { savedFilters } from './saved_filters.js';
 import { api, errorParams } from '../../shell/api.js';
 import { confirmDialog } from '../../shell/dialogs.js';
 import { add, el, fill, icon } from '../../shell/dom.js';
@@ -90,6 +91,7 @@ import { can, targetsOf } from '../../shell/capabilities.js';
  * @property {*} grid The grid of the gallery.
  * @property {HTMLElement} tools The view controls.
  * @property {*} side The side filters.
+ * @property {*} saved The chip of the saved filters (#3993).
  * @property {number} galleryTotal The images the gallery shows.
  * @property {*} [facets] The counts of the grid by filter option (its tags offered by the tag editor, #4119).
  * @property {string} loadedCounts The counts of the project the grid was drawn with (#1677).
@@ -212,7 +214,7 @@ function buildGallery(step) {
     onOpen: (items, i, where) => openLightbox(step.projectId, items, i, lightboxOptions(step, where)),
     targets: () => targetsOf(step.ctx.project),
     onValue: () => valueSaved(step),
-    onLoad: (total, facets) => { step.facets = facets; galleryToUrl({ filters: step.side.state(), sort: step.sort, page: step.grid.page() }); syncSort(step); step.loadedCounts = countsKey(step); drawExcludedNote(step); step.side.setFacets(facets, total); step.galleryTotal = total; drawSelection(step); },
+    onLoad: (total, facets) => { step.facets = facets; galleryToUrl({ filters: step.side.state(), sort: step.sort, page: step.grid.page() }); step.saved.sync(); syncSort(step); step.loadedCounts = countsKey(step); drawExcludedNote(step); step.side.setFacets(facets, total); step.galleryTotal = total; drawSelection(step); },
     decorate: step.thumbs.decorate,
     classes: () => (step.ctx.project ? step.ctx.project.classes : []),
     colors: () => (step.ctx.project ? step.ctx.project.class_colors : {}),
@@ -224,6 +226,8 @@ function buildGallery(step) {
   step.tools = el('div', { class: 'gf-tools' }, step.selToggle, step.excludedLink, step.labelsButton,
     el('label', { class: 'sr-only', for: 'gallery-sort' }, t('gal.sort')), step.sortSelect);
   /* the side filters (#863): status, classes, size and objects per image, with the counts of the server */
+  /* the saved filters (#3993): a chip of the bar applies one by its name; the address keeps it */
+  step.saved = savedFilters({ projectId: step.projectId, filters: () => step.side.state(), apply: (f) => { step.side.restore(/** @type {*} */ (f)); step.grid.reload(); } });
   step.side = galleryFilters({
     project: () => step.ctx.project,
     classes: () => (step.ctx.project ? step.ctx.project.classes : []),
@@ -231,6 +235,7 @@ function buildGallery(step) {
     onChange: () => step.grid.reload(),
     tools: step.tools,
     lead: step.taskTabs,   // the Task picker is a control of the same bar (#2268)
+    saved: step.saved.node,
     /* the parts of the newest dataset version (or of the one step 4 sent), as one more group (#863) */
     split: {
       version: () => (step.filter.dataset && step.versions.find((v) => v.version === step.filter.dataset.n)) || step.versions[0] || null,
@@ -323,6 +328,7 @@ function wirePanel(step) {  /* a project without images opens on its tasks, wher
     step.sort = shown.sort;
     step.sortSelect.value = shown.sort;
     loadMap(step);
+    step.saved.load();   // a saved filter the address names is applied once the list is read
     const reading = Promise.allSettled([loadTasks(step), step.grid.reload(shown.page)]);   // the step shows a skeleton until both answered (#1103)
     reading.then(() => { openFromLink(step); step.offerClassFolders(); });   // the jobs may have been read before the project was   // once the page of the grid is there, the window can turn through it
     if (!step.popstateBound) {   // once per step, however many times it is reloaded
