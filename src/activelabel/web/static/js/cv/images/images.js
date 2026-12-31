@@ -281,7 +281,7 @@ function buildTabs(step) {  /* what the table of the tasks needs of the step */
     /* the gallery's one primary action (#336): adding images opens the New task dialog, as in Tasks and jobs */
     { id: 'gallery', label: t('images.tab_gallery'), primary: [step.addBtn], nodes: [el('div', { class: 'grid-head' },
       el('div', { class: 'grid-head-actions' }, step.filterBox)), step.excludedNote, step.exploreCard.node,
-      el('div', { class: 'gf-layout' }, step.side.panel, el('div', { class: 'gf-main' }, step.side.bar, step.selBar, step.bulk.notice, step.grid.node))] },
+      el('div', { class: 'gf-layout' }, step.side.panel, el('div', { class: 'gf-main' }, step.side.bar, step.bulk.notice, step.grid.node, step.selBar))] },   // the bar after the grid, held at the foot of the window: a click that selects never moves the thumbnails (#4118)
     { id: 'tasks', label: t('images.tab_tasks'), nodes: [step.tasksBox], primary: [step.newTaskBtn] },
   ], 'gallery');
   const offer = folderImportOffer({

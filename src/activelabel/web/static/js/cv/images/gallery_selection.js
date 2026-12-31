@@ -1,7 +1,8 @@
 // @ts-check
 /* The selection of the gallery of step 1 (#3569): one button at the top, "Select all (N)" while nothing is selected
- * and "Clear selection (n)" after, and the bar under it, at the top of the grid: how many images are selected, their
- * class, open them in the annotator, edit them in the FiftyOne App or exclude them. */
+ * and "Clear selection (n)" after, and the bar after the grid, held at the foot of the window as in the Continuous
+ * Learning so the thumbnails never move (#4118): how many images are selected, their class, open them in the
+ * annotator, edit them in the FiftyOne App or exclude them. */
 import { MAX_IDS, annotatorPath } from '../annotator/annotator_queue.js';
 import { excludeIds } from './bulk_exclude.js';
 import { menuButton, once } from '../../shell/dialogs.js';
