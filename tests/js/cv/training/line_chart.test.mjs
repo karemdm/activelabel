@@ -81,3 +81,16 @@ test('#3265: a run of one epoch has only its own tick on the epoch axis, with th
   assert.deepEqual(sc.xTicks, [1]);
   assert.equal((sc.x0 + sc.x1) / 2, 1);
 });
+
+test('#4103: every chart has "View as a table" under it, with the epochs and the series that have values', () => {
+  setMessages({ 'tr.epoch_n': 'Epoch {n}', 'cc.epoch': 'epoch', 'tr.chart_epoch': 'Epoch', 'tr.chart_table': 'View as a table', 'tr.chart_hide_table': 'Hide the table' }, 'en');
+  const fig = lineChart({ title: 'Loss', series: [A, B, { name: 'empty', points: [] }] });
+  const toggle = fig.querySelector('.tr-chart-table-toggle');
+  assert.equal(toggle.textContent, 'View as a table');
+  const table = fig.querySelector('.tr-chart-table');
+  assert.equal(table.hidden, true);
+  assert.deepEqual([...table.querySelectorAll('thead th')].map((th) => th.textContent), ['Epoch', 'train', 'val']);
+  assert.equal(table.querySelectorAll('tbody tr').length, 4);
+  toggle.click();
+  assert.equal(table.hidden, false);
+});

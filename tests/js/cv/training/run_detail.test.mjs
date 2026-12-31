@@ -304,3 +304,20 @@ test('#4104: the versions of the packages stay, in "Reproducibility", closed, wi
   assert.equal(bare.panel.querySelector('details.tr-repro'), null, 'nothing recorded: no section');
   closeRunDetail();
 });
+
+test('#4103: each chart of the epochs has View as a table, with the epoch, the training and validation loss and the metric', async () => {
+  const run = { ...RUN, results: { val: { images: 5, accuracy: 0.9 }, metric: 'accuracy' },
+    metrics: [{ epoch: 1, train_loss: 1, val_loss: 1.2, val_accuracy: 0.5, lr: 0.001 }, { epoch: 2, train_loss: 0.8, val_loss: 1, val_accuracy: 0.75, lr: 0.0005 }] };
+  const { panel } = await open(run);
+  const toggles = [...panel.querySelectorAll('[aria-labelledby="trd-curves"] .tr-chart-table-toggle')];
+  assert.equal(toggles.length, 3, 'loss, metric and learning rate');
+  assert.ok(toggles.every((b) => b.textContent === en['tr.chart_table']));
+  const [loss, score] = [...panel.querySelectorAll('[aria-labelledby="trd-curves"] .tr-chart-table')];
+  assert.deepEqual([...loss.querySelectorAll('thead th')].map((th) => th.textContent), [en['tr.chart_epoch'], en['tr.train'], en['tr.val']]);
+  assert.deepEqual([...loss.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((c) => c.textContent)), [['1', '1', '1.2'], ['2', '0.8', '1']]);
+  assert.equal(score.querySelectorAll('tbody td').length, 2);
+  toggles[0].click();
+  assert.equal(loss.hidden, false);
+  toggles[0].click();
+  closeRunDetail();
+});
