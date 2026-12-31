@@ -219,7 +219,7 @@ export function noiseCount(points) {
  * points, compute}: `points()` gives the points of the map (`{ids, xy, group}`), for the compact map of the step
  * (#865); `compute(button)` starts a map as its own button does (the class pairs offer it, #969), with the model `wanted` preselected when given (#1741).
  * @param {SimilarityPage} page What the Curation step gives the block.
- * @returns {{node: HTMLElement, load: () => *, ready: () => boolean, points: () => {ids: string[], xy: number[][], group: number[]}, compute: (button: HTMLElement, wanted?: string) => Promise<void>, refresh: () => void, busy: () => boolean, status: () => string, drawing: () => boolean, cancelDraw: () => void, selected: () => boolean, clearSelection: () => void, selectIds: (ids: string[]) => number, canSave: () => boolean, saveSelection: () => boolean, saveIds: (ids: string[]) => Promise<void>}} The block's section and its operations.
+ * @returns {{node: HTMLElement, load: () => *, ready: () => boolean, points: () => {ids: string[], xy: number[][], group: number[]}, compute: (button: HTMLElement, wanted?: string) => Promise<void>, refresh: () => void, busy: () => boolean, status: () => string, drawing: () => boolean, cancelDraw: () => void, selected: () => boolean, clearSelection: () => void, selectIds: (ids: string[]) => number, canSave: () => boolean, saveSelection: () => boolean, saveIds: (ids: string[]) => Promise<Record<string, any>|null>}} The block's section and its operations.
  */
 export function similarityBlock(page) {
   const project = (page.ctx && page.ctx.project) || {};
@@ -772,14 +772,14 @@ async function saveGroup(block, body) {
  * finding or a search. It takes the next free name and color; the server draws its outline around its images.
  * @param {SimilarityBlock} block The block.
  * @param {string[]} ids The images.
- * @returns {Promise<void>} Settles when the group is saved and picked.
+ * @returns {Promise<Record<string, any>|null>} The group saved and picked (`id`, `name`), null when it was not.
  */
 async function saveIds(block, ids) {
-  if (!hasMap(block) || !canDraw(block.state, block.cluster)) { toast(t('groups.draw_reason'), 'info', 4000); return; }
-  if (block.drawn.length >= block.limit) { toast(t('error.group_limit', { max: num(block.limit) }), 'error', 6000); return; }
+  if (!hasMap(block) || !canDraw(block.state, block.cluster)) { toast(t('groups.draw_reason'), 'info', 4000); return null; }
+  if (block.drawn.length >= block.limit) { toast(t('error.group_limit', { max: num(block.limit) }), 'error', 6000); return null; }
   try {
-    await saveGroup(block, { name: suggestedName(block.drawn), color_index: freeColour(block.drawn), ids });
-  } catch (err) { toastError(err); }
+    return await saveGroup(block, { name: suggestedName(block.drawn), color_index: freeColour(block.drawn), ids });
+  } catch (err) { toastError(err); return null; }
 }
 /**
  * Reads the groups again after one changed, and puts the focus back on its row.

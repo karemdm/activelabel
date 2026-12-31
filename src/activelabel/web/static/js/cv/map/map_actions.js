@@ -21,10 +21,10 @@ const TAG_MAX = 50;
  *   does with the scope and its name (it checks only the images of the scope, #1339) and the task whose map is
  *   shown (the actions then act only on its images, #1293).
  * @typedef {{scope: string, n: number, name: string, label: string, ids?: string[], after?: () => void,
- *   save?: () => void, head?: () => string, open?: () => void}} ActionsOf
+ *   save?: () => void, saveCheck?: () => void, head?: () => string, open?: () => void}} ActionsOf
  *   The scope (a cluster, the images without one or a drawn group), its images, its name and the text of the button;
- *   for a selection (#1406) `ids` are its images (the actions then act on them; "Check labels" says to save them as a
- *   group first) and `after` runs once they are excluded; `save` keeps a selection drawn on the map as a group;
+ *   for a selection (#1406) `ids` are its images (the actions then act on them; `saveCheck` saves them as a group and
+ *   checks its labels in one click, #3962) and `after` runs once they are excluded; `save` keeps a selection drawn on the map as a group;
  *   `head` is the title of the menu when the images were not picked on the map (#4115); `open` shows the images in
  *   the Images step (#3977).
  */
@@ -55,11 +55,22 @@ export function actionItems(env, o, withExclude = true) {
     o.open ? item(t('sel.open_images'), o.open) : null,
     item(t('scopeact.tag'), () => askTag(env, o)),
     item(t('scopeact.untag'), () => askTag(env, o, true)),
-    withExclude ? item(t('scopeact.exclude'), () => excludeScope(env, o)) : null,
+    withExclude ? item(t('scopeact.exclude', { name: o.name }), () => excludeScope(env, o)) : null,
     { separator: true },
-    o.ids ? { label: t('scopeact.check'), onclick: () => {}, disabled: true, reason: empty || t('scopeact.check_save') }
-      : item(t('scopeact.check'), () => env.onCheck(o.scope, o.name)),
+    o.ids ? checkSelection(o, empty) : item(t('scopeact.check'), () => env.onCheck(o.scope, o.name)),
   ].filter(Boolean);
+}
+
+/**
+ * "Check the labels" of a selection (#3962): the labels are checked on a group, so the item saves the selection as
+ * one and checks it in the same click; without a way to save it, it says why it waits.
+ * @param {ActionsOf} o The selection.
+ * @param {string|null} empty Why nothing can run (no image), or null.
+ * @returns {object} The item, as `menuButton` takes it.
+ */
+function checkSelection(o, empty) {
+  if (o.saveCheck && !empty) return { label: t('scopeact.save_check'), onclick: o.saveCheck };
+  return { label: t('scopeact.check'), onclick: () => {}, disabled: true, reason: empty || t('scopeact.check_save') };
 }
 
 /**

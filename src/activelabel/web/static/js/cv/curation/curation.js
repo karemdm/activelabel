@@ -610,7 +610,7 @@ function stepItems(state) {
   const analyzing = state.kindActive('analyze') ? t('cur.analyzing') : '';
   return [
     { id: 'cur-reanalyze', label: t('cur.reanalyze'), disabled: !!analyzing, reason: analyzing, onclick: () => analyze(state, true) },
-    { id: 'cur-open-fo', label: t('cur.open_fo'), disabled: !!(missing || opening), reason: missing || opening, onclick: () => openFiftyOne(state) },
+    { id: 'cur-open-fo', label: t('cur.open_fo'), title: t('cur.open_fo_title'), disabled: !!(missing || opening), reason: missing || opening, onclick: () => openFiftyOne(state) },
     { id: 'cur-pull-fo', label: t('cur.pull_fo'), title: t('cur.fo_hint'), disabled: !!missing, reason: missing, onclick: () => pullExclusions(state) },
     { separator: true },
     { id: 'cur-reset', label: t('cur.reset'), danger: true, onclick: () => resetAnalysis(state) },
