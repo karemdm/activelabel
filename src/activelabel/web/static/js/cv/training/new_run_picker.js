@@ -1,6 +1,7 @@
 // @ts-check
 /* The Training step, the new run: the model chosen in numbered steps (#4098), as the Continuous Learning picker does.
- * 1. Family: the architectures of the family as cards (name, Recommended, the range of their parameters), and
+ * 1. Family: the architectures of the family as cards (name, Recommended, the range of their parameters, the license
+ *    of the code and of the weights, and how tried the networks are: #4099), and
  * 2. Size: the sizes of the architecture as cards (name, Recommended, parameters), with the summary line on top
  * ("Detection › torchvision › SSDlite › 320 MobileNetV3") whose parts take the focus to their step. The family
  * itself (torchvision, timm, Ultralytics...) is chosen above the cards (`new_run_model.js`); the task comes from the
@@ -45,6 +46,34 @@ export function paramsRange(list) {
   const high = Math.max(...sizes);
   return low === high ? t('tr.pick_params', { params: nf1.format(low) }) : t('tr.pick_params_range', { low: nf1.format(low), high: nf1.format(high) });
 }
+
+/**
+ * Writes a license as the screen says it: "other" (the Hugging Face Hub's word) in the interface language.
+ *
+ * @param {string} name The license (`BSD-3-Clause`, `other`...).
+ * @returns {string} The text.
+ */
+const licenceName = (name) => tr(`tr.licence_name.${name}`, name);
+
+/**
+ * The license of a model as the facts line of its card says it (#4099): the code's, then the weights' when they
+ * differ, as the catalog states them (nothing is said for a license the catalog does not know).
+ *
+ * @param {Record<string, any>} m The catalog model (`licence.code`, `licence.weights`).
+ * @returns {string[]} For example `['Apache-2.0', 'weights other']`.
+ */
+export function licenceParts(m) {
+  const { code = null, weights = null } = m.licence || {};
+  return [code ? licenceName(code) : '', weights && weights !== code ? t('tr.licence_weights', { licence: licenceName(weights) }) : ''].filter(Boolean);
+}
+
+/**
+ * How tried some networks are, in words: Experimental when all are, Tested otherwise (#4099).
+ *
+ * @param {Record<string, any>[]} list The models.
+ * @returns {string} The text.
+ */
+export const maturityText = (list) => (list.length && list.every((m) => m.experimental) ? t('tr.pick_experimental') : t('tr.maturity_tested'));
 
 /**
  * The "Recommended" badge of a card.
@@ -113,7 +142,7 @@ function archCard(picker, arch, index, kinds) {
     'aria-describedby': `tr-arch-${index}-meta`, onchange: () => archChosen(picker, arch) });
   input.checked = archOf(now(picker)) === arch;
   const meta = [paramsRange(list), list.length > 1 ? tn('tr.pick_sizes', list.length) : '', kinds ? tr(`tr.kind.${list[0].task_kind}`, list[0].task_kind) : '',
-    list.every((m) => m.experimental) ? t('tr.pick_experimental') : ''].filter(Boolean).join(' · ');
+    ...licenceParts(list[0]), maturityText(list)].filter(Boolean).join(' · ');
   return el('label', { class: 'tr-pick', for: input.id }, input,
     el('span', { class: 'tr-pick-body' },
       el('span', { class: 'tr-pick-title' }, el('span', { class: 'tr-pick-name' }, arch), list.some((m) => m.id === picker.recommended) ? recommendedBadge() : null),

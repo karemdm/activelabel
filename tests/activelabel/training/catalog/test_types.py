@@ -8,7 +8,7 @@ from catalog_cases import LEGACY_READS, TRAINABLE, _reads
 
 from activelabel.training import catalog
 from activelabel.training.catalog import types as catalog_types
-from activelabel.training.catalog.registry import get_model
+from activelabel.training.catalog.registry import get_model, models_for
 from activelabel.training.catalog.types import METRICS, TILE_PARAM_NAMES
 from activelabel.training.environment.processes import FAMILY_WORKER_FILES, WORKER_FILES, WORKERS_DIR
 
@@ -60,3 +60,17 @@ def test_the_name_shown_is_the_architecture_and_the_variant():
     assert get_model("yolo26n").display_name == "YOLO26 n"
     assert get_model("mobilenet_v3_small").display_name == "MobileNet V3 Small"
     assert get_model("convnext_tiny").display_name == "ConvNeXt T"
+
+
+def test_every_model_states_the_license_of_its_family_and_of_its_weights_when_known():
+    """#4099: each family has its code license; Ultralytics' weights are AGPL-3.0, the Hub's say 'other'."""
+    models = models_for()
+    assert {m.family for m in models} <= set(catalog_types.FAMILY_LICENCES)
+    for model in models:
+        licence = model.as_dict()["licence"]
+        assert licence["code"] == catalog_types.FAMILY_LICENCES[model.family][0]
+    assert get_model("yolo26n").licence() == {"code": "AGPL-3.0", "weights": "AGPL-3.0"}
+    others = [m for m in models if m.weights_licence]
+    assert others and all(m.family == "transformers" and m.licence()["weights"] == "other" for m in others)
+    torchvision = next(m for m in models if m.family == "torchvision")
+    assert torchvision.licence() == {"code": "BSD-3-Clause", "weights": None}

@@ -157,6 +157,15 @@ EXPORT_KINDS = ("classification", "regression", "semantic", "detection", "instan
 #: Deep networks without batch normalization: with Adam or AdamW at 1e-3 they often settle on predicting one
 #: class, so they start at 1e-4 too and the new-run dialog warns about a higher rate (#981).
 _NO_BATCH_NORM = ("VGG", "AlexNet")
+#: License of the code of each family, as its project publishes it (#4099); Ultralytics also licenses its
+#: weights AGPL-3.0. Where a family does not state the license of its pretrained weights, none is given here.
+FAMILY_LICENCES: dict[str, tuple[str, str]] = {
+    "torchvision": ("BSD-3-Clause", ""),
+    "timm": ("Apache-2.0", ""),
+    "smp": ("MIT", ""),
+    "transformers": ("Apache-2.0", ""),
+    "ultralytics": ("AGPL-3.0", "AGPL-3.0"),
+}
 
 
 def without_batch_norm(arch: str, variant: str) -> bool:
@@ -204,6 +213,8 @@ class ModelSpec:
             network of the same name: torchvision's EfficientNet-B0 is ``tv_efficientnet_b0`` here).
         multiples: what a common parameter must be a multiple of for this model (``{"image_size": 32}``).
         without: common parameters this model does not offer (its library has no such setting).
+        weights_licence: license of the pretrained weights when it differs from the family's
+            (:data:`FAMILY_LICENCES`), for example ``other`` for weights the Hugging Face Hub lists so.
     """
 
     id: str
@@ -227,6 +238,7 @@ class ModelSpec:
     builder: str = ""
     multiples: dict[str, int] = field(default_factory=dict)
     without: tuple[str, ...] = ()
+    weights_licence: str = ""
 
     @property
     def display_name(self) -> str:
@@ -318,6 +330,7 @@ class ModelSpec:
             "arch": self.arch or self.label,
             "variant": self.variant,
             "experimental": self.experimental,
+            "licence": self.licence(),
             "params_m": self.params_m,
             "file_mb": self._file_mb(),
             "export_formats": list(self.export_formats),
@@ -325,6 +338,16 @@ class ModelSpec:
             "no_batch_norm": self.task_kind == "classification"
             and without_batch_norm(self.arch, self.variant),
         }
+
+    def licence(self) -> dict[str, str | None]:
+        """The license of the code of the model's family and of its weights, as the screen states them.
+
+        Returns:
+            ``code`` (``None`` for a family not in :data:`FAMILY_LICENCES`) and ``weights`` (``None`` when not
+            stated).
+        """
+        code, weights = FAMILY_LICENCES.get(self.family, ("", ""))
+        return {"code": code or None, "weights": self.weights_licence or weights or None}
 
     def _file_mb(self) -> float | None:
         """The size of the weights file: the published one, else float32 weights (four bytes per parameter).

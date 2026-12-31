@@ -54,6 +54,7 @@ HF_MODELS = (
     ),
 )
 #: Weights whose license on the Hub is "other" (NVIDIA's SegFormer, Meta's Mask2Former): read it before use.
+_OTHER_LICENCE = ("segformer", "mask2former")
 _HF_LICENCE_NOTE = "The Hub lists these weights' license as 'other': read it before any commercial use."
 _HF_OBJECT = {
     "optimizer": "adamw",
@@ -93,7 +94,8 @@ def hf_spec(entry: tuple[str, str, str, str, str, str, int, float | None]) -> Mo
         kind,
         HF,
         size,
-        notes=_HF_LICENCE_NOTE if key in ("segformer", "mask2former") else "",
+        notes=_HF_LICENCE_NOTE if key in _OTHER_LICENCE else "",
+        weights_licence="other" if key in _OTHER_LICENCE else "",
         params=(CLASS_WEIGHTS, SAMPLING, SEG_LOSS) if semantic else (_HF_TRAINABLE, SCORE_THRESH, SAMPLING),
         defaults=_HF_SEG if semantic else _HF_OBJECT,
         limits=SMP_LIMITS if semantic else {},
