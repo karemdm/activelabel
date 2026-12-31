@@ -71,12 +71,10 @@
 .annot-section > h3 { margin: 0 0 0.8rem; }
 .gt-box { border-top: 0; padding-top: 0; }
 /* the summary as the Overview of the Continuous Learning (#3318): the tasks, then the classes beside the labels */
-.sum-tasks { margin-top: var(--space-6); max-width: 1120px; }
-.sum-tasks h4, .sum-labels h4 { margin: 0 0 var(--space-2); font-size: var(--text-lg); }
-.sum-task-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-1) var(--space-3); }
-.sum-task-actions .link-btn { margin: 0; white-space: nowrap; }
-@media (min-width: 768px) { .sum-tasks-table th[data-col="actions"] { width: 13rem; } }   /* "Show images" and Annotate on one line: with an equal share the cell was too narrow at 1024 and the button fell under the link */
-.sum-split { display: grid; grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr); gap: var(--space-6); align-items: start; max-width: 1120px; }
+.sum-tasks { margin-top: var(--space-6); }   /* the whole width, as the Overview of Continuous Learning (#4094) */
+.sum-tasks h4, .sum-labels h4, .annot-list-summary .annot-tab-head h4 { margin: 0 0 var(--space-2); font-size: var(--text-lg); }
+.annot-tab-intro { margin: 0 0 var(--space-3); font-size: var(--text-sm); }
+.sum-split { display: grid; grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr); gap: var(--space-6); align-items: start; }
 .sum-split > .class-bars { min-width: 0; }
 .sum-labels { margin-top: var(--space-4); }
 .sum-labels .labels-list { margin: 0; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface); }
@@ -144,8 +142,13 @@
 .annot-review-link { margin: 0 0 var(--space-3); font-size: var(--text-sm); }
 .annot-table td { vertical-align: middle; }
 .annot-table .task-name { font-weight: 500; display: inline-flex; align-items: center; gap: var(--space-2); }
-.annot-more-jobs { margin: var(--space-1) 0 var(--space-2) var(--space-4); }
-.annot-jobs-loading { margin: var(--space-1) 0 var(--space-2) var(--space-4); }
+.annot-more-jobs { margin: var(--space-1) 0 var(--space-1) var(--space-8); }
+.annot-jobs-loading { display: block; margin: var(--space-1) 0 var(--space-1) var(--space-8); }
+.annot-job .job-name-cell { display: inline-flex; align-items: baseline; gap: var(--space-2); padding-left: 3.25rem; font-size: var(--text-sm); }   /* a job row sits under its task, past the arrow and the start of its name (Continuous Learning, task-list.js) */
+.annot-job .job-name { font-weight: 600; }
+.annot-job td { font-size: var(--text-sm); }
+.job-done { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--success-text); font-weight: 600; }   /* a job with every image annotated: a check and "Done", as Continuous Learning */
+.annot-job-actions .link-btn { margin: 0; white-space: nowrap; }
 table.dt.annot-table td.dt-menu { width: auto; padding: 0 12px; text-align: right; white-space: nowrap; }   /* not the 44px, padding-less cell of a menu column (training.css): this one holds the Annotate button, which touched the edge of the table */
 table.dt.al-table td.dt-menu { width: auto; padding: 0 12px; text-align: right; white-space: nowrap; }   /* the actions of a round: the main button and its menu on one line of the row, not three buttons stacked (#3013) */
 .al-table .row-actions { flex-wrap: nowrap; justify-content: flex-end; align-items: center; }
@@ -156,10 +159,8 @@ table.dt.al-table td.dt-menu { width: auto; padding: 0 12px; text-align: right; 
 .al-table td:nth-child(3), .al-table td:nth-child(6) { white-space: normal; min-width: 7rem; }   /* the choice and the model after wrap instead of making the table scroll sideways at 1280 */
 .annot-job-actions { display: inline-flex; gap: var(--space-2); justify-content: flex-end; align-items: center; flex-wrap: wrap; }
 .annotate-above { white-space: nowrap; }   /* the row "Continue" opens points to that button (#3958) */
-.annot-jobs { margin: 0; padding: var(--space-1) 0 var(--space-2) var(--space-4); display: grid; gap: var(--space-1); }
-.annot-job { display: grid; grid-template-columns: 4rem 6rem minmax(8rem, 20rem) auto; align-items: center; gap: var(--space-3); font-size: var(--text-sm); }
 @media (max-width: 767px) {
-  .annot-job { grid-template-columns: 3rem minmax(3rem, 1fr) auto; }
+  .annot-job .job-name-cell { padding-left: var(--space-4); }
   .annot-job .job-range { display: none; }
   .annot-table .task-progress { min-width: 3rem; }
   .annot-table .task-progress-text { display: none; }

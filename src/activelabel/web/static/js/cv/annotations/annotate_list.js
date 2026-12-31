@@ -126,13 +126,14 @@ export async function continueTarget(projectId) {
  * The search box and the filter over the list; made once, so typing keeps the focus while the list is drawn again.
  * @param {AnnotQuery} query The query (read for the first values).
  * @param {(change: Partial<AnnotQuery>) => void} onChange Called with what changed (typing waits a moment).
+ * @param {string} [prefix] Put before the ids, so two lists can be on one page.
  * @returns {HTMLElement} The bar.
  */
-export function annotToolbar(query, onChange) {
-  const search = el('input', { type: 'search', id: 'annot-search', value: query.q, autocomplete: 'off', placeholder: t('tasks.search'), 'aria-label': t('tasks.search') });
+export function annotToolbar(query, onChange, prefix = '') {
+  const search = el('input', { type: 'search', id: `${prefix}annot-search`, value: query.q, autocomplete: 'off', placeholder: t('tasks.search'), 'aria-label': t('tasks.search') });
   onTyping(search, (q) => onChange({ q }));
   const names = { '': 'tasks.progress_all', missing: 'annot_tab.filter_missing', done: 'tasks.progress_done' };
-  const progress = el('select', { id: 'annot-progress', 'aria-label': t('tasks.progress_filter'), onchange: (/** @type {Event} */ e) => onChange({ progress: /** @type {HTMLSelectElement} */ (e.target).value }) },
+  const progress = el('select', { id: `${prefix}annot-progress`, 'aria-label': t('tasks.progress_filter'), onchange: (/** @type {Event} */ e) => onChange({ progress: /** @type {HTMLSelectElement} */ (e.target).value }) },
     ...FILTERS.map((value) => el('option', { value, selected: value === query.progress }, t(names[/** @type {'' | 'missing' | 'done'} */ (value)]))));
   return el('div', { class: 'tasks-toolbar', role: 'search' }, search, progress);
 }

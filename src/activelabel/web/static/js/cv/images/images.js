@@ -371,11 +371,12 @@ function wirePanel(step) {  /* a project without images opens on its tasks, wher
     drawFilter(step);
     step.grid.reload();
   };
-  /** The pre-annotation tab sends the person here to review the values a model suggested for a task (#712). */
-  step.panel.showTask = (taskId) => {
+  /** The pre-annotation tab sends the person here to review the values a model suggested for a task (#712); the tasks
+   *  and jobs of Annotate show the images of a task or of one of its jobs (#4094). */
+  step.panel.showTask = (taskId, job = null) => {
     step.side.clear();   // the list another step sends is shown whole
     step.imageTabs.select('gallery', false, true);
-    setFilter(step, taskId, null);
+    setFilter(step, taskId, job, { taskItem: step.tasks.find((x) => x.id === taskId) || null });
   };
   /** Step 6 sends the person here to see the worst images of a model's evaluation (#611); the Next images tab
    *  (#149) sends a round or the review order, named by `text` (the images keep the order given); `evaluation` is true for the worst images, whose window says what the model found (#2545). */
