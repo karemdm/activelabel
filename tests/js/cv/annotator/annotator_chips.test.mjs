@@ -7,6 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const c = await import('../../../../src/activelabel/web/static/js/cv/annotator/annotator_chips.js');
+const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 
 test('#1669: a filter chip is a toggle button, a link chip a link (or a disabled chip with nothing there), the screen on view is current', () => {
   const pressed = [];
@@ -67,4 +68,53 @@ test('#3547: a titled group is set apart with its title, and its chips still fil
   assert.deepEqual(pressed, ['queue-all']);
   assert.equal(row.element.querySelectorAll('.annot-chip-sub').length, 1, 'the plain group has no title');
   row.element.remove();
+});
+
+test('#4076: the segment on view pressed again shows all, a state under Annotated is chosen and stays, Show all shows all', () => {
+  assert.equal(c.nextFilter('all', 'todo'), 'todo');
+  assert.equal(c.nextFilter('todo', 'todo'), 'all');
+  assert.equal(c.nextFilter('complete', 'done'), 'all', 'Annotated is on while a state is chosen');
+  assert.equal(c.nextFilter('done', 'state:complete'), 'complete');
+  assert.equal(c.nextFilter('complete', 'state:complete'), 'complete');
+  assert.equal(c.nextFilter('empty', 'state:done'), 'done');
+  assert.equal(c.nextFilter('issues', 'issues'), 'all');
+  assert.equal(c.nextFilter('all', 'all'), 'all');
+  assert.equal(c.segmentOf('empty'), 'done');
+  assert.equal(c.segmentOf('issues'), 'issues');
+});
+
+test('#4076: the chips of the annotate screen: three segments, the states under Annotated of shapes, Problems once flagged and Show all at the end', () => {
+  setMessages({ 'annotator.filter_todo': 'Not annotated', 'annotator.filter_done': 'Annotated', 'annotator.filter_all': 'Show all', 'annotator.filter_issues': 'Problems', 'annotator.chip_review': 'Review', 'annotator.done_hint': 'They teach the model', 'annotator.state_group': 'States', 'annotator.state_all': 'All', 'annotator.state_complete': 'Complete', 'annotator.state_empty': 'No object', 'annotator.state_hint_complete': 'Every object is drawn', 'annotator.state_hint_empty': 'Complete, with no object', 'annotator.state_live_zero': '{state}, no image.', 'annotator.state_live_one': '{state}, {n} image.', 'annotator.state_live_other': '{state}, {n} images.' }, 'en');
+  const counts = { todo: 3, done: 5, empty: 2, issues: 0, total: 9 };
+  const ids = (groups) => groups.map((g) => (Array.isArray(g) ? g : g.chips).map((chip) => chip.id));
+  const off = c.statusGroups({ filter: 'todo', counts, pending: 1, reviewHref: '/r', shapes: true });
+  assert.deepEqual(ids(off), [['todo', 'review', 'done'], ['all']]);
+  assert.equal(off[0][2].title, 'They teach the model', 'Annotated says what it holds');
+  assert.deepEqual(off[1][0], { id: 'all', text: 'Show all', count: 9, pressed: false, end: true });
+  const on = c.statusGroups({ filter: 'complete', counts: { ...counts, issues: 1 }, pending: 0, reviewHref: '/r', shapes: true });
+  assert.deepEqual(ids(on), [['todo', 'review', 'done'], ['state-done', 'state-complete', 'state-empty'], ['issues'], ['all']]);
+  assert.equal(on[0][1].href, null, 'nothing to review: the chip says so');
+  assert.equal(on[0][2].pressed, true);
+  assert.deepEqual(on[1].chips.map((chip) => [chip.text, chip.count, chip.pressed, chip.filter]), [['All', 5, false, 'state:done'], ['Complete', 3, true, 'state:complete'], ['No object', 2, false, 'state:empty']]);
+  assert.equal(on[1].quiet, true);
+  assert.deepEqual(ids(c.statusGroups({ filter: 'done', counts, pending: 0, reviewHref: '/r', shapes: false })), [['todo', 'review', 'done'], ['all']], 'no states in classification');
+  assert.equal(c.stateSaid('complete', 45), 'Complete, 45 images.');
+  assert.equal(c.stateSaid('done', 1), 'All, 1 image.');
+  assert.equal(c.stateSaid('empty', 0), 'No object, no image.');
+});
+
+test('#4076: a quiet group names its title to a screen reader only; a chip has its hint and Show all its class; the row speaks', () => {
+  const pressed = [];
+  const row = c.chipRow({ label: 'Image status', onFilter: (id) => pressed.push(id) });
+  row.update([{ title: 'States', quiet: true, chips: [{ id: 'state-complete', filter: 'state:complete', text: 'Complete', count: 1, title: 'Every object is drawn' }] }, [{ id: 'all', text: 'Show all', count: 2, end: true }]]);
+  const sub = row.element.querySelector('.annot-chip-sub');
+  assert.equal(sub.getAttribute('aria-label'), 'States');
+  assert.equal(sub.querySelector('.annot-chip-title'), null);
+  const chip = sub.querySelector('[data-chip="state-complete"]');
+  assert.equal(chip.getAttribute('title'), 'Every object is drawn');
+  chip.click();
+  assert.deepEqual(pressed, ['state:complete'], 'the chip sets its filter');
+  assert.ok(row.element.querySelector('[data-chip="all"]').classList.contains('annot-everything'));
+  row.say('Complete, 1 image.');
+  assert.equal(row.element.querySelector('span[role="status"]').textContent, 'Complete, 1 image.');
 });

@@ -45,7 +45,7 @@ import { showShell } from '../cv/annotator/annotator_shell.js';
 import { createPointEditor } from '../cv/annotator/shapes/point_editor.js';
 import { reviewPath, withMode } from '../cv/annotator/review_queue.js';
 import { classState, completeButton, imageState, saveShapes, stateStrip, toggleComplete } from '../cv/annotator/annotator_complete.js';
-import { chipRow, keepFilter, startFilter } from '../cv/annotator/annotator_chips.js';
+import { chipRow, keepFilter, nextFilter, startFilter, stateSaid, statusGroups } from '../cv/annotator/annotator_chips.js';
 import { endNote } from '../cv/annotator/annotator_end.js';
 import { createPolygonEditor } from '../cv/annotator/shapes/polygon_editor.js';
 import { imageFileUrl, imageThumbUrl } from '../cv/common/image_urls.js';
@@ -516,19 +516,21 @@ async function refreshPending(a) {
 }
 
 /**
- * A filter chip pressed: the queue shows those images, the address keeps the filter, and a second press shows all again.
+ * A filter chip pressed: the queue shows those images, the address keeps the filter; the segment on view pressed again
+ * shows all, and a state under Annotated is said to a screen reader (#4076).
  * @param {any} a The state of the screen.
- * @param {string} filter The chip pressed (todo, done, all, empty, issues).
+ * @param {string} filter The chip pressed (todo, done, all, issues, or `state:<filter>` for a state under Annotated).
  */
 function setFilter(a, filter) {
-  a.filter = filter === a.filter && filter !== 'all' ? 'all' : filter;
+  a.filter = nextFilter(a.filter, filter);
+  if (filter.startsWith('state:')) a.chips.say(stateSaid(a.filter, visibleRows(a.items, a.filter).length));
   a.slice = NEW_SLICE;   // a chip pressed takes its images again (#3440)
   history.replaceState(null, '', keepFilter(location.href, a.filter));
   a.end.hide();   // another list: the end of the last one no longer holds
   const kept = rows(a);
   if (kept.length && !kept.includes(a.at)) go(a, kept[0]);   // the chip is the part of the queue the screen goes through (#3089)
   else drawQueue(a);
-  if (!kept.length) showEnd(a);   // an empty chip: say so over the image, with the next step (#3410)
+  if (!kept.length) showEnd(a, ['complete', 'empty'].includes(a.filter) ? t(`annotator.state_none_${a.filter}`) : '');   // an empty chip: say so over the image, with the next step (#3410)
 }
 
 /** A slice of the queue not made yet: the chip's images are taken from the queue at the next `rows`. */
@@ -580,21 +582,13 @@ async function readMapped(a, projectId) {
 }
 
 /**
- * Draws the status chips, as Continuous Learning: Not annotated · Review · Annotated, then All, No objects and, once
- * the curation checks flagged some image, Problems, each with its count.
+ * Draws the status chips (#4076, as Continuous Learning): the segments, the states under Annotated, Problems and Show all.
  * @param {any} a The state of the screen.
  */
 function drawChips(a) {
   const { done, empty, issues } = queueCounts(a.items);
-  const total = a.total ?? a.items.length;
-  const chip = (/** @type {string} */ id, /** @type {number} */ count) => ({ id, text: t(`annotator.filter_${id}`), count, pressed: a.filter === id });
-  a.chips.update([
-    [chip('todo', todoCount(a)),
-      { id: 'review', text: t('annotator.chip_review'), count: a.pending, href: a.pending ? withMode(location.href, true) : null }, chip('done', done)],
-    [chip('all', total)],
-    ...(a.shapes ? [[chip('empty', empty)]] : []),   // a classification image always takes a class: no "no objects"
-    ...(issues || a.filter === 'issues' ? [[chip('issues', issues)]] : []),   // 0 until the checks ran: no chip that says "no problem" before
-  ]);
+  const counts = { todo: todoCount(a), done, empty, issues, total: a.total ?? a.items.length };
+  a.chips.update(statusGroups({ filter: a.filter, counts, pending: a.pending, reviewHref: withMode(location.href, true), shapes: Boolean(a.shapes) }));
   a.top.refreshAction();   // "Suggest by neighbors" is off once nothing is left to annotate (#3422)
 }
 
@@ -777,10 +771,11 @@ function leftNow(a) {
 /**
  * Says that the list ended, over the image, with the next step (#3410); not while pages of the queue are still being read.
  * @param {any} a The state of the screen.
+ * @param {string} [note] Why a state chip has no image (#4076), said first.
  */
-function showEnd(a) {
+function showEnd(a, note = '') {
   if (a.items.length < (a.total ?? a.items.length)) return;
-  a.end.show(leftNow(a), withMode(location.href, true));
+  a.end.show(leftNow(a), withMode(location.href, true), note);
 }
 
 /**

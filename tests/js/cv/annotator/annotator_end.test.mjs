@@ -38,3 +38,12 @@ test('#3410: the note offers the next step and hides', () => {
   note.hide();
   assert.equal(note.element.hidden, true);
 });
+
+test('#4076: a state chip with no image says why before what is left', () => {
+  const note = endNote({ back: '/b', onTodo: () => {} });
+  note.show({ todo: 1, review: 0 }, '/r', 'No image marked complete yet.');
+  assert.equal(note.element.querySelector('.annot-end-why').hidden, false);
+  assert.equal(note.element.textContent, 'No image marked complete yet.End. 1 image left.Show them');
+  note.show({ todo: 1, review: 0 }, '/r');
+  assert.equal(note.element.querySelector('.annot-end-why').hidden, true, 'another end has no reason');
+});

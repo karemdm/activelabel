@@ -20,17 +20,21 @@ export function endOf(left) {
 /**
  * Makes the note of the end of the list (hidden until `show`).
  * @param {{back: string, onTodo: () => void}} o Where Back goes, and what shows the images still not annotated.
- * @returns {{element: HTMLElement, show: (left: {todo: number, review: number}, review: string) => void, hide: () => void}}
- *   The note, its display from the counts now (with the address of the review), and its hiding.
+ * @returns {{element: HTMLElement, show: (left: {todo: number, review: number}, review: string, why?: string) => void, hide: () => void}}
+ *   The note, its display from the counts now (with the address of the review and, for a state chip with no image,
+ *   why it is empty, said first as Continuous Learning, #4076), and its hiding.
  */
 export function endNote(o) {
+  const why = el('p', { class: 'annot-end-why', hidden: true });
   const text = el('p', { class: 'annot-end-text' });
   const actions = el('div', { class: 'review-end-actions' });
-  const element = el('div', { class: 'review-end annot-end', hidden: true, role: 'status' }, text, actions);
+  const element = el('div', { class: 'review-end annot-end', hidden: true, role: 'status' }, why, text, actions);
   return {
     element,
-    show(left, review) {
+    show(left, review, reason = '') {
       const end = endOf(left);
+      why.textContent = reason;
+      why.hidden = !reason;
       text.textContent = end.text;
       const step = {
         todo: () => el('button', { type: 'button', class: 'btn primary', onclick: o.onTodo }, t('annotator.end_show_todo')),
