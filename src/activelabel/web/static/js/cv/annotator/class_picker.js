@@ -6,7 +6,8 @@
  * from the search box (`aria-activedescendant`), so a screen reader hears how many classes match. The number keys
  * themselves are shortcuts of the annotator (shell/hotkeys.js `digitBindings` calling `pickByNumber`); in the search box
  * a digit typed first still picks the class with that number (the box opens focused when the review changes a class), and
- * the digits after some text are typed. */
+ * the digits after some text are typed. The rows follow the Label side panel of Continuous Learning (#4087): the key in a
+ * badge, the count in mono, the current class with a soft fill and a bar. */
 import { el, fill } from '../../shell/dom.js';
 import { classColour } from '../common/class_colors.js';
 import { t, tn, num } from '../../shell/i18n.js';
@@ -122,7 +123,7 @@ export function createClassPicker(o) {
     setClasses: (names, colors) => { s.classes = [...names]; if (colors) s.colors = colors; render(s); },
     setCounts: (counts) => { s.counts = counts; render(s); },
     setRecent: (names) => { s.recent = names; render(s); },
-    setCurrent: (name) => { s.current = name; render(s); },
+    setCurrent: (name) => { if (s.current === name) return; s.current = name; render(s); },   // the shapes screens mark it at every redraw
     pickByNumber: (n) => { const name = n >= 1 && n <= KEYED ? s.classes[n - 1] : undefined; if (name !== undefined) pick(s, name, 'number'); return name !== undefined; },
     pickRecent: (n) => { const name = recentNames(s)[n - 1]; if (name !== undefined) pick(s, name, 'recent'); return name !== undefined; },
     keyedCount: () => Math.min(s.classes.length, KEYED),
@@ -239,7 +240,7 @@ function render(s) {
   fill(s.recentList, ...recent.map((name, i) => {
     const { color, dashed } = chipColour(s, name);
     return el('li', {}, el('button', { type: 'button', class: 'picker-recent-item', 'data-name': name, onclick: () => pick(s, name, 'recent') },
-      el('kbd', { class: 'picker-key', 'aria-hidden': 'true' }, `⇧${i + 1}`), el('span', { class: `picker-chip${dashed ? ' is-dashed' : ''}`, style: `--c: ${color}`, 'aria-hidden': 'true' }), name));
+      el('kbd', { class: 'picker-key picker-key-shift', 'aria-hidden': 'true' }, `⇧${i + 1}`), el('span', { class: `picker-chip${dashed ? ' is-dashed' : ''}`, style: `--c: ${color}`, 'aria-hidden': 'true' }), name));
   }));
   s.recentBox.hidden = recent.length === 0; // only once a class was used: no empty band before that (#3495), as in Continuous Learning
   const creating = newName(s);

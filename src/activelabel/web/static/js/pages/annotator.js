@@ -28,9 +28,8 @@ import { addClass, watchNoClass } from '../cv/annotator/class_create.js';
 import { createLabelCanvas } from '../cv/annotator/label_canvas.js';
 import { endBindings, followPhone, followWidth, historyBindings, queueOpenAtStart, setQueueOpen, stepBindings, viewBindings, zoomBindings } from '../cv/annotator/annotator_layout.js';
 import { mountFullscreen } from '../cv/annotator/fullscreen.js';
-import { createShapeList, shapeRows } from '../cv/annotator/shape_list.js';
+import { createShapeList } from '../cv/annotator/shape_list.js';
 import { createShapeVisibility } from '../cv/annotator/shape_visibility.js';
-import { attributeForm, withAttribute } from '../cv/annotator/shape_attributes.js';
 import { createSplitter } from '../cv/annotator/side_splitter.js';
 import { createViewKeys } from '../cv/annotator/view_keys.js';
 import { createKeyDraw, drawHelp } from '../cv/annotator/shapes/key_draw.js';
@@ -44,7 +43,7 @@ import { bottomBar, conflictNotice, floatBar, helpDialog, queueList, showImageNa
 import { showShell } from '../cv/annotator/annotator_shell.js';
 import { createPointEditor } from '../cv/annotator/shapes/point_editor.js';
 import { reviewPath, withMode } from '../cv/annotator/review_queue.js';
-import { classState, completeButton, imageState, saveShapes, stateStrip, toggleComplete } from '../cv/annotator/annotator_complete.js';
+import { classState, completeButton, saveShapes, stateStrip, toggleComplete } from '../cv/annotator/annotator_complete.js';
 import { chipRow, keepFilter, nextFilter, startFilter, stateSaid, statusGroups } from '../cv/annotator/annotator_chips.js';
 import { endNote } from '../cv/annotator/annotator_end.js';
 import { restoreScope } from '../cv/annotator/annotator_scope.js';
@@ -56,7 +55,7 @@ import { createShapeEditor } from '../cv/annotator/shapes/shape_editor.js';
 import { samApi } from '../cv/annotator/shapes/sam_api.js';
 import { createSamTool } from '../cv/annotator/shapes/sam_tool.js';
 import { createBrushTool } from '../cv/annotator/shapes/brush_tool.js';
-import { mergeSelected } from '../cv/annotator/shapes/polygon_merge.js';
+import { currentClass, drawShapes, mergeNow, pressEye, removeSelected, selectBox, selectRow } from '../cv/annotator/annotator_shapes.js';
 import { DELETE_LIST, followSelection, shapeHelp, toolBar, toolBindings, toolsFor } from '../cv/annotator/shapes/tools.js';
 import { createImageTune } from '../cv/annotator/image_tune.js';
 
@@ -240,7 +239,7 @@ function todoLater(a) {
  * @param {any} a The state of the screen.
  */
 function addShapes(a) {
-  a.shapes = createShapeEditor({ canvas: a.canvas, classes: a.project.classes, colors: () => a.project.class_colors, onChange: (labels, id) => { if (id) saveShapes(a, a.items[a.at], id, labels); drawShapes(a); }, onSelect: (place) => selectBox(a, place), currentClass: () => a.cls ?? a.project.classes[0] ?? null });
+  a.shapes = createShapeEditor({ canvas: a.canvas, classes: a.project.classes, colors: () => a.project.class_colors, onChange: (labels, id) => { if (id) saveShapes(a, a.items[a.at], id, labels); drawShapes(a); }, onSelect: (place) => selectBox(a, place), currentClass: () => currentClass(a) });
   addTools(a);
 }
 
@@ -250,7 +249,7 @@ function addShapes(a) {
  */
 function addPoints(a) {
   const { keypoint_names: names = [], keypoint_skeleton: skeleton = [] } = a.project;
-  a.shapes = createPointEditor({ canvas: a.canvas, classes: a.project.classes, colors: () => a.project.class_colors, names, skeleton, onChange: (labels, id) => { if (id) saveShapes(a, a.items[a.at], id, labels); drawShapes(a); }, onSelect: (place) => selectBox(a, place), currentClass: () => a.cls ?? a.project.classes[0] ?? null });
+  a.shapes = createPointEditor({ canvas: a.canvas, classes: a.project.classes, colors: () => a.project.class_colors, names, skeleton, onChange: (labels, id) => { if (id) saveShapes(a, a.items[a.at], id, labels); drawShapes(a); }, onSelect: (place) => selectBox(a, place), currentClass: () => currentClass(a) });
   addTools(a);
 }
 
@@ -260,16 +259,16 @@ function addPoints(a) {
  */
 function addPolygons(a) {
   a.canMerge = segModeOf(a.project) !== 'semantic';   // a semantic region is one per class already
-  a.shapes = createPolygonEditor({ canvas: a.canvas, classes: a.project.classes, colors: () => a.project.class_colors, semantic: !a.canMerge, onChange: (labels, id) => { if (id) saveShapes(a, a.items[a.at], id, labels); drawShapes(a); }, onSelect: (place) => selectBox(a, place), currentClass: () => a.cls ?? a.project.classes[0] ?? null });
+  a.shapes = createPolygonEditor({ canvas: a.canvas, classes: a.project.classes, colors: () => a.project.class_colors, semantic: !a.canMerge, onChange: (labels, id) => { if (id) saveShapes(a, a.items[a.at], id, labels); drawShapes(a); }, onSelect: (place) => selectBox(a, place), currentClass: () => currentClass(a) });
   a.sam = createSamTool({
     canvas: a.canvas, api: samApi(a.project.id), image: () => a.items[a.at]?.id ?? null, upcoming: () => a.items.slice(a.at + 1).map((i) => i.id),
-    currentClass: () => a.cls ?? a.project.classes[0] ?? null, labels: () => a.shapes.labels(), commit: (labels, place) => { a.shapes.add(labels); if (place !== undefined) a.shapes.select(place); },
+    currentClass: () => currentClass(a), labels: () => a.shapes.labels(), commit: (labels, place) => { a.shapes.add(labels); if (place !== undefined) a.shapes.select(place); },
     target: () => suggestionAt(a.shapes),
     loading: (on) => samLoading(a, on),
   });
   a.brush = createBrushTool({
     canvas: a.canvas, api: samApi(a.project.id), image: () => a.items[a.at]?.id ?? null, size: () => (a.items[a.at]?.width ? a.items[a.at] : null),
-    labels: () => a.shapes.labels(), selected: () => a.shapes.selected(), editable: () => a.shapes.editable(), currentClass: () => a.cls ?? a.project.classes[0] ?? null,
+    labels: () => a.shapes.labels(), selected: () => a.shapes.selected(), editable: () => a.shapes.editable(), currentClass: () => currentClass(a),
     commit: (labels, last) => { a.shapes.add(labels); a.shapes.select(last); },
   });
   window.addEventListener('pagehide', () => { a.sam.close(); leave(a); });
@@ -330,27 +329,6 @@ function pickTool(a, id) {
 }
 
 /**
- * Draws the Shapes tab again: the rows of the shapes of the image now and the one selected.
- * @param {any} a The state of the screen.
- */
-function drawShapes(a) {
-  if (!a.list) return;
-  const item = a.items[a.at];
-  a.float?.setSelection(a.shapes.selected() !== null && a.shapes.editable());
-  a.float?.setMerge((a.shapes.selection?.().length ?? 0) > 1 && a.shapes.editable());
-  const rows = shapeRows(a.project.task, a.shapes.labels(), item?.width ? item : null);
-  a.hide.sync(`${item?.id ?? ''}|${a.shapes.labels().length}`, rows);   // another image or a shape added or removed: every shape shown again
-  a.list.update(rows, a.shapes.selected(), { hidden: a.hide.places(), all: a.view?.hidden() ?? false });
-  a.list.setDetails(selectedAttributes(a));
-  a.panel.refresh();
-  const now = imageState(item, a.shapes.labels());
-  a.now = now;   // a change of the shapes reads it: an image not annotated yet stays in progress (#3563)
-  const cls = a.cls ?? a.project.classes[0] ?? null;
-  a.state.set({ ...now, how: { tool: a.tool, task: a.project.task, cls, color: cls ? classColour(a.project, cls).color : '' } });
-  a.complete?.set(now.state, a.loaded === item?.id);   // not before the labels of the image are read: they could be there
-}
-
-/**
  * Mark as complete (Ctrl+Enter, the last button under the image, #4081): the image is marked complete (with no shape,
  * complete with nothing to mark) and the next one opens when "go to the next image" is on; on a complete image the
  * same button and key take the mark off and the screen stays on it, as in Continuous Learning; Ctrl+Z undoes either.
@@ -379,82 +357,6 @@ function notHere(a) {
   if (item.classes?.length) clearClass(a);
   else { item.suggestions = 0; a.session.save(item.id, [], false); a.state.set(classState([])); drawQueue(a); }
   a.announce.textContent = t('annotator.announce_not_here');
-}
-
-/**
- * A row of the Shapes tab chosen: a shape hidden from the tab comes back, since a selected shape is always on screen.
- * @param {any} a The state of the screen.
- * @param {number} place The place of the shape in the labels of the image.
- */
-function selectRow(a, place) {
-  if (a.hide.isHidden(place)) a.hide.show(place);
-  a.shapes.select(place);
-  drawShapes(a);
-}
-
-/**
- * The eye of a row pressed (with Shift: only its class is shown); a selected shape that goes out of sight is let go.
- * @param {any} a The state of the screen.
- * @param {number} place The place of the shape in the labels of the image.
- * @param {boolean} alone Whether Shift was held: only the class of the row stays shown.
- */
-function pressEye(a, place, alone) {
-  a.hide.eye(place, alone);
-  const selected = a.shapes.selected();
-  if (selected !== null && a.hide.isHidden(selected)) a.shapes.select(null);
-  drawShapes(a);
-}
-
-/**
- * What the Shapes tab shows under the list for the selected shape: its attributes (#1667) and, for a pose whose box was adjusted by hand, "Fit to points" (#3373); null when there is nothing.
- * @param {any} a The state of the screen.
- * @returns {HTMLElement|null} The form of the attributes (with "Fit to points" for a pose), or null when no shape is selected.
- */
-function selectedAttributes(a) {
-  const place = a.shapes.selected();
-  const label = place === null ? null : a.shapes.labels()[place];
-  if (!label) return null;
-  const form = attributeForm({ specs: a.project.attributes, label, editable: a.shapes.editable(), onChange: (spec, value) => a.shapes.replace(withAttribute(a.shapes.labels(), place, spec, value)) });
-  if (!a.shapes.boxFixed?.() || !a.shapes.editable()) return form;
-  const fit = el('div', { class: 'annot-pose-fixed' }, el('span', {}, t('shapes.box_fixed')),
-    el('button', { type: 'button', class: 'btn small', title: t('shapes.fit_box_named'), 'aria-keyshortcuts': 'Shift+B', onclick: () => { a.shapes.fitBox?.(); a.canvas.element.focus?.({ preventScroll: true }); } }, t('shapes.fit_box')));
-  return el('div', { 'data-key': `${form?.dataset.key ?? ''}|fixed` }, form, fit);   // a pose box adjusted by hand (#3373)
-}
-
-/**
- * A box or pose selected (or let go): its keys follow, its row in the Shapes tab, and the class list shows its class.
- * @param {any} a The state of the screen.
- * @param {number|null} place The place of the shape selected, or null when none is.
- */
-function selectBox(a, place) {
-  a.follow?.(place);
-  drawShapes(a);
-  if (place === null) return;
-  a.cls = a.shapes.labels()[place]?.label ?? a.cls;
-  a.picker.setCurrent(a.shapes.labels()[place]?.label ?? null);
-}
-
-/**
- * Merges the polygons selected (the selected one and those added with Shift + click) into one (#3337).
- * @param {any} a The state of the screen.
- * @returns {Promise<void>} Resolves when merged, or when it said why not.
- */
-async function mergeNow(a) {
-  try {
-    const item = () => a.items[a.at];
-    await mergeSelected({ editor: a.shapes, api: samApi(a.project.id), size: () => (item()?.width ? item() : null), image: () => item()?.id ?? null, warn: (text) => toast(text, 'warning') });
-  } catch (err) {
-    toastError(err);
-  }
-}
-
-/**
- * Deletes the selected shape: the whole pose or polygon where one point or vertex could be meant (the list, the bar).
- * @param {any} a The state of the screen.
- */
-function removeSelected(a) {
-  if (a.shapes.removePose) a.shapes.removePose();
-  else a.shapes.remove();
 }
 
 /**
