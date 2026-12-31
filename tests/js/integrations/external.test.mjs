@@ -44,6 +44,8 @@ test('the CVAT and FiftyOne tabs load the tools, sessions, tasks, pre-annotation
     // #1432, #2302: without a connection the section opens the setup dialog right here, with no form and no second "CVAT" title
     const cta = block.cvatSection.querySelector('#cvat-setup');
     assert.equal(cta.tagName, 'BUTTON');
+    assert.equal(cta.classList.contains('primary'), false, 'importing files leads Import and sync (#4095)');
+    assert.equal(block.fiftyoneSection.querySelector('#fo-open')?.classList.contains('primary') ?? false, false, 'so does not "Edit in FiftyOne"');
     const proto = window.HTMLDialogElement.prototype;
     if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
     cta.click();
@@ -329,14 +331,17 @@ test('showing the tab again reads the saved logins: CVAT set up in another tab i
     return { ok: body !== undefined, status: body !== undefined ? 200 : 404, text: async () => JSON.stringify(body ?? {}) };
   };
   try {
-    const block = annotateBlock(page);
+    const leads = [];
+    const block = annotateBlock(page, (lead) => leads.push(lead));
     await block.mount();
     const asking = () => !block.cvatSection.querySelector('#cvat-setup').closest('[hidden]');
     assert.ok(asking(), 'not set up yet');
+    assert.deepEqual(leads, ['files'], 'importing files leads until CVAT is set up (#4095)');
     answers['/api/annotation-tools'] = [{ tool: 'cvat', configured: true, url: 'https://cvat.test', username: 'u' }, { tool: 'fiftyone', configured: true }];
     await block.show();
     await settle();
     assert.equal(asking(), false, 'the setup button goes once the login is saved');
+    assert.deepEqual(leads, ['files', 'cvat'], 'then the comparison with CVAT leads (#4095)');
     answers['/api/annotation-tools'] = ANSWERS['/api/annotation-tools'];
     await block.refresh();
     await settle();

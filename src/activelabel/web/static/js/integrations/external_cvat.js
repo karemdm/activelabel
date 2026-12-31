@@ -198,7 +198,7 @@ function drawCvatInfo(block) {
   /* no title of its own: the panel above already names CVAT (#1432) */
   fill(block.cvatCtaBox, el('div', { class: 'callout blocked-callout' }, icon('info', 20),
     el('div', { class: 'blocked-body' }, el('p', null, t('sync.cta_text', { tool: name })),
-      el('div', { class: 'blocked-actions' }, el('button', { type: 'button', class: 'btn primary', id: 'cvat-setup', onclick: () => openToolSetup('cvat', block.state.tools.cvat, () => block.loadTools()) }, t('sync.cta', { tool: name }))))));
+      el('div', { class: 'blocked-actions' }, el('button', { type: 'button', class: 'btn', id: 'cvat-setup', onclick: () => openToolSetup('cvat', block.state.tools.cvat, () => block.loadTools()) }, t('sync.cta', { tool: name }))))));
   const head = el('div', { class: 'cvat-head' },
     keepEven(el('div', { class: 'cvat-head-actions btn-even' },
       ready ? el('button', { type: 'button', class: 'btn small', id: 'cvat-audit', onclick: openCvatAudit }, t('audit.button')) : null,
@@ -256,16 +256,17 @@ export function drawCvatDirection(block) {
  */
 export function drawCvatSend(block) {
   if (!block.state.loaded) { fill(block.cvatSendBox); return; }
+  const lead = block.markLead?.() !== 'session';   // a FiftyOne session waiting for its next step leads Import and sync (#4095)
   const gone = !!cvatLink(block) && projectGone(block);
   /* the card already knows the project was deleted in CVAT: comparing would only fail, so the way out comes first (#3475) */
   if (gone) {
     fill(block.cvatSendBox,
       el('p', { class: 'muted', id: 'cvat-gone', role: 'status' }, t('error.remote_gone')),
-      unlinkButton(block, 'btn primary big'));
+      unlinkButton(block, lead ? 'btn primary big' : 'btn big'));
     return;
   }
   fill(block.cvatSendBox,
-    setUnavailable(el('button', { type: 'button', class: 'btn primary big', id: 'cvat-compare', onclick: whenOn((e) => syncCvat(block, e.currentTarget)) },
+    setUnavailable(el('button', { type: 'button', class: lead ? 'btn primary big' : 'btn big', id: 'cvat-compare', onclick: whenOn((e) => syncCvat(block, e.currentTarget)) },
       icon('cvat', 20), t('sync.compare', { tool: toolName('cvat') })), cvatBusy(block), t('sync.compare_busy')));
 }
 
