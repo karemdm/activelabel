@@ -503,7 +503,7 @@ def _results(
         "fold_epoch": p.get("fold_epoch", "best"),  # the epoch kept: the best one or the last (#980)
         "epochs_run": ran,
         "stopped_early": ran < epochs,
-        "val": {**best["scores"], "classes": classes},
+        "val": {**best["scores"], "classes": classes, **({"cis": best["cis"]} if best.get("cis") else {})},
         "test": None,
     }
     if spec["task"] == "keypoints":
@@ -598,6 +598,7 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
     stepper = scheduling.Stepper(optimizer, precision, schedule, accumulate, grad_clip, ema)
     scored = ema.module if ema is not None else model  # the weights that are evaluated and saved
     best: dict[str, Any] = {}
+    best_evaluation: Any = None  # of the best epoch; none when it was before a resume
     since_best, ran = 0, 0
     if resumed is not None:
         model.load_state_dict(resumed["state_dict"])
@@ -610,7 +611,8 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         started = time.monotonic()
         model.train()
         train_loss = train_epoch(model, train_loader, stepper, device, partial(report_step, epoch, epochs))
-        scores = evaluate(scored, val_loader, spec, device, torch)
+        kept: list[Any] = []
+        scores = evaluate(scored, val_loader, spec, device, torch, evaluations=kept)
         schedule.end_epoch(scores[metric])
         ran = epoch
         improved = scheduling.keeps(
@@ -618,6 +620,7 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         )
         if improved:
             best, since_best = {"epoch": epoch, "scores": scores}, 0
+            best_evaluation = kept[0] if kept else None  # its hits give the intervals of the validation part
             save_checkpoint(out / "best.pt", scored, meta, epoch)
         else:
             since_best += 1
@@ -637,7 +640,8 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         if patience and since_best >= patience:
             emit("log", message=f"Early stopping: no improvement for {patience} epoch(s).")
             break
-    return _results(spec, best, ran, model, loader, device)
+    cis = metric_ci.detection_cis(best_evaluation.threshold_hits(spec["classes"])) if best_evaluation else {}
+    return _results(spec, {**best, "cis": cis}, ran, model, loader, device)
 
 
 def main(argv: list[str]) -> int:

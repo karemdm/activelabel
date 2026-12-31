@@ -123,6 +123,7 @@ def evaluate(
     torch: Any,
     threshold: float | None = None,
     keep_hits: bool = False,
+    evaluations: list[Any] | None = None,
 ) -> dict[str, Any]:
     """Box mAP (plus mask mAP for instance; keypoint OKS mAP and PCK@0.1 for keypoints) of a loader.
 
@@ -140,6 +141,8 @@ def evaluate(
             ``None`` for the validation part, which suggests its own.
         keep_hits: also give the detections and objects of each image (``image_hits``, see
             ``DetectionEvaluation.image_hits``), for the interval of the test mAP (#964).
+        evaluations: when given, the evaluation of the part is appended to it: the worker keeps the one of
+            the best epoch for the intervals of the validation part (#4235).
 
     Returns:
         ``map50``, ``map50_95``, ``per_class`` and ``curves`` (precision x recall and F1 x confidence of each
@@ -164,6 +167,8 @@ def evaluate(
     result["confusion"] = confusion.report(classes, result.get("suggested_threshold", threshold))
     if keep_hits:
         result["image_hits"] = evaluation.image_hits(classes)
+    if evaluations is not None:
+        evaluations.append(evaluation)
     return result
 
 

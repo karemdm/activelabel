@@ -181,6 +181,9 @@ def test_an_smp_model_trains_with_the_segmentation_worker(worker, tmp_path, monk
     monkeypatch.setattr(worker, "emit", lambda event, **fields: None)
     results = worker.train(smp_spec(tmp_path))
     assert results["epochs_run"] == 1 and "miou" in results["val"]
+    # the images of the validation part give its n and the interval of each mean (#4235)
+    assert results["val"]["images"] == len(smp_spec(tmp_path)["parts"]["val"])
+    assert set(results["val"]["cis"]) <= {"miou", "dice", "pixel_accuracy"}
     assert (tmp_path / "out" / "best.pt").exists()
 
 

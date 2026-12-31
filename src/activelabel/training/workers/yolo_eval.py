@@ -301,6 +301,7 @@ def evaluate_part(
     device: str,
     threshold: float | None,
     keep_hits: bool = False,
+    evaluations: list[Any] | None = None,
 ) -> Scores:
     """Score a detection, instance or pose model on a part with the detection worker's COCO evaluation.
 
@@ -317,6 +318,8 @@ def evaluate_part(
             ``None`` for the validation part, which suggests its own.
         keep_hits: also give the detections and objects of each photo (``image_hits``), for the interval of
             the test mAP (#964).
+        evaluations: when given, the evaluation of the part is appended to it: the worker reads the
+            intervals of the validation part from it (#4235).
 
     Returns:
         The scores of ``DetectionEvaluation.result``, with ``suggested_threshold`` and
@@ -346,4 +349,6 @@ def evaluate_part(
     result["confusion"] = evaluation.confusion.report(classes, result.get("suggested_threshold", threshold))
     if keep_hits:
         result["image_hits"] = evaluation.image_hits(classes)
+    if evaluations is not None:
+        evaluations.append(evaluation)
     return result

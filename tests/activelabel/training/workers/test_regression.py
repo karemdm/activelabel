@@ -102,6 +102,8 @@ def test_a_short_training_keeps_the_best_epoch_and_the_normalisation(worker, tmp
     results = worker.train(spec_of(tmp_path, {"train": data[:4], "val": data[4:6], "test": data[6:]}))
     assert results["epochs_run"] == 2 and results["metric"] == "rmse"
     assert set(results["val"]) >= {"loss", "mae", "rmse", "r2", "per_target", "points", "targets"}
+    assert results["val"]["images"] == 2 and results["test"]["images"] == 2  # the n of their numbers (#4235)
+    assert set(results["val"]["cis"]) <= {"mae", "rmse", "r2", "mae_norm", "rmse_norm"}
     assert results["test"]["per_target"]["height"]["count"] == 1  # the missing value is not scored
     # the values of each test image are kept, and the interval is of the selection value (#964)
     assert (

@@ -226,7 +226,7 @@ def test_the_best_epoch_follows_the_direction_of_the_metric(w, tmp_path, monkeyp
     path = make_image(tmp_path / "a.png", size=(48, 48), seed=1, fmt="PNG")
     items = [{"path": str(path), "objects": [{"label": 0, "bbox": [0.2, 0.2, 0.4, 0.4]}]} for _ in range(2)]
     values = iter([0.5, 0.2, 0.4])
-    monkeypatch.setattr(w, "evaluate", lambda *a: {"map50": 0.0, "map50_95": next(values)})
+    monkeypatch.setattr(w, "evaluate", lambda *a, **k: {"map50": 0.0, "map50_95": next(values)})
     monkeypatch.setattr(w, "emit", lambda event, **fields: None)
     params = {
         "epochs": 3, "batch_size": 2, "lr": 0.001, "optimizer": "sgd", "weight_decay": 0.0,
@@ -240,7 +240,9 @@ def test_the_best_epoch_follows_the_direction_of_the_metric(w, tmp_path, monkeyp
         "parts": {"train": items, "val": items}, "output_dir": str(tmp_path / "out"), "device": "cpu",
         "augmentations": [], "digest": "d", "lower_is_better": lower,
     }  # fmt: skip
-    assert w.train(spec)["best_epoch"] == best
+    results = w.train(spec)
+    assert results["best_epoch"] == best
+    assert "cis" not in results["val"]  # the stand-in evaluation keeps no hits: no interval (#4235)
 
 
 def test_only_the_keypoints_break_a_tie_with_the_pck(w):

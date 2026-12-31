@@ -72,9 +72,14 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
     import scheduling  # type: ignore[no-redef]
 
 try:
-    from activelabel.training.workers.regression_eval import add_test_ci, evaluation, selection_key
+    from activelabel.training.workers.regression_eval import (
+        add_test_ci,
+        evaluation,
+        part_intervals,
+        selection_key,
+    )
 except ImportError:  # run as a script in the training environment (no ActiveLabel)
-    from regression_eval import add_test_ci, evaluation, selection_key  # type: ignore[no-redef]
+    from regression_eval import add_test_ci, evaluation, part_intervals, selection_key  # type: ignore[no-redef]
 
 METRICS = ("rmse", "mae", "r2")
 #: The network of a regression model: a classifier with one output per target (``classes`` are the targets).
@@ -515,7 +520,12 @@ def _results(
         "fold_epoch": p.get("fold_epoch", "best"),  # the epoch kept: the best one or the last (#980)
         "epochs_run": ran,
         "stopped_early": ran < epochs,
-        "val": {"loss": best["val_loss"], **best["scores"], "targets": targets},
+        "val": {
+            "loss": best["val_loss"],
+            **best["scores"],
+            "targets": targets,
+            **{k: best[k] for k in ("images", "cis") if k in best},
+        },
         "test": None,
     }
     if loader is not None:
@@ -528,6 +538,7 @@ def _results(
             "loss": test_loss,
             **evaluation(truth, predicted, targets, stats[1]),
             "targets": targets,
+            "images": len(truth),
         }
         add_test_ci(out, results["test"], truth, predicted, stats[1], key)
     (out / "results.json").write_text(json.dumps(results), encoding="utf-8")
@@ -595,6 +606,7 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
     stepper = scheduling.Stepper(optimizer, precision, schedule, accumulate, grad_clip, ema)
     scored = ema.module if ema is not None else model  # the weights that are evaluated and saved
     best: dict[str, Any] = {}
+    best_rows: tuple[list[list[float | None]], list[list[float]]] | None = None  # none: best before a resume
     since_best, ran = 0, 0
     if resumed is not None:
         model.load_state_dict(resumed["state_dict"])
@@ -616,6 +628,7 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         improved = scheduling.keeps(scores[key], best["scores"].get(key) if best else None, lower, p)
         if improved:
             best, since_best = {"epoch": epoch, "scores": scores, "val_loss": val_loss}, 0
+            best_rows = (truth, predicted)  # the intervals of the validation part (#4235)
             classification.save_checkpoint(out / "best.pt", scored, meta, epoch)
         else:
             since_best += 1
@@ -636,6 +649,8 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
             emit("log", message=f"Early stopping: no improvement for {patience} epoch(s).")
             break
     test = loader(parts["test"], eval_tf, False) if parts.get("test") else None
+    if best_rows is not None:
+        best = {**best, "images": len(best_rows[0]), "cis": part_intervals(*best_rows, targets, stats[1])}
     return _results(spec, best, ran, model, (test, loss_fn, stats, key, device))
 
 

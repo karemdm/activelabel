@@ -477,6 +477,34 @@ class DetectionEvaluation:
             "classes": {classes[c]: entry for c, entry in per_class.items() if c < len(classes)},
         }
 
+    def threshold_hits(self, classes: list[str]) -> list[dict[str, Any]]:
+        """The detections and objects of each image at every IoU threshold (#4235).
+
+        They give the intervals of the mAP50 and the mAP50-95 of the validation part.
+
+        Args:
+            classes: class names, in index order.
+
+        Returns:
+            One entry per kind of object scored: ``{"prefix", "images", "ious", "thresholds"}``
+            (``thresholds``: per IoU, ``{name: see APAccumulator.image_hits}``); the boxes (prefix ``""``),
+            then the masks (``mask_``) of instances or the points (``kp_``) of keypoints.
+        """
+        kinds = [("", self._boxes), ("mask_", self._masks), ("kp_", self._points)]
+        return [
+            {
+                "prefix": prefix,
+                "images": accumulator.images,
+                "ious": accumulator.thresholds,
+                "thresholds": [
+                    {classes[c]: e for c, e in accumulator.image_hits(t).items() if c < len(classes)}
+                    for t in accumulator.thresholds
+                ],
+            }
+            for prefix, accumulator in kinds
+            if accumulator is not None
+        ]
+
     def result(self, classes: list[str]) -> dict[str, Any]:
         """The scores of the part.
 
@@ -486,10 +514,10 @@ class DetectionEvaluation:
         Returns:
             ``map50``, ``map50_95``, ``per_class`` and ``curves`` (precision x recall and F1 x confidence of
             each class) plus ``mask_map50``, ``mask_map50_95`` and ``mask_per_class`` (instances) or
-            ``kp_map50`` and ``kp_map50_95`` (keypoints), and ``by_size`` (:meth:`by_size`) when the images
-            gave their size.
+            ``kp_map50`` and ``kp_map50_95`` (keypoints), ``by_size`` (:meth:`by_size`) when the images
+            gave their size, and ``images`` (the n of every number, #4235).
         """
-        out: dict[str, Any] = self._boxes.summary(classes)
+        out: dict[str, Any] = {**self._boxes.summary(classes), "images": self._boxes.images}
         if any(self._objects.values()):
             out["by_size"] = self.by_size(classes)
         # the curves follow the objects the task draws: masks for instances, boxes otherwise

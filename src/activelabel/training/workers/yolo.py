@@ -654,9 +654,11 @@ def _results(
         # numbers of the best epoch stay under "ultralytics"), so the mAP of every family compares
         emit("progress", phase="evaluating", epoch=recorder.ran, epochs=epochs)
         best = YOLO(str(out / "best.pt"))
-        val = evaluate_part(best, spec["parts"]["val"], spec, device, None)
+        kept: list[Any] = []
+        val = evaluate_part(best, spec["parts"]["val"], spec, device, None, evaluations=kept)
         ultralytics = score_numbers(recorder.best["scores"])
-        results["val"] = {**val, "ultralytics": ultralytics, "classes": classes}
+        cis = metric_ci.detection_cis(kept[0].threshold_hits(classes) if kept else [])  # every mAP (#4235)
+        results["val"] = {**val, "ultralytics": ultralytics, "classes": classes, "cis": cis}
         results["map_source"] = "coco"
         if task == "keypoints":
             results["oks"] = oks_convention(spec.get("keypoint_sigmas"), points)
