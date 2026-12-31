@@ -587,7 +587,7 @@ test('#853: selecting images shows the bar; Select all asks for the ids of the f
     await settle();
     assert.ok(seen.some(([, url]) => url.includes('ids_only=true')));
     assert.equal(bar.querySelector('.sel-count').textContent, '3 selected');
-    assert.ok(bar.compareDocumentPosition(panel.node.querySelector('.thumb-grid')) & window.Node.DOCUMENT_POSITION_FOLLOWING, 'the bar comes before the grid');
+    assert.ok(bar.compareDocumentPosition(panel.node.querySelector('.thumb-grid')) & window.Node.DOCUMENT_POSITION_PRECEDING, 'the bar comes after the grid, so a click that selects never moves the thumbnails (#4118)');
     toggle().click();
     await settle();
     assert.equal(bar.hidden, true);
