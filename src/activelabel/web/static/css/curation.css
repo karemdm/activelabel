@@ -380,6 +380,8 @@
 .th-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--space-3) var(--space-4); margin-top: var(--space-2); }
 .field.inline { margin: 0; }
 .th-count { margin: 0.15rem 0 0; font-size: var(--text-sm); }
+.th-form input[aria-invalid="true"] { border-color: var(--danger-text); outline: 2px solid var(--danger-soft); }
+.th-error[hidden] { display: none; }
 /* ---- the bar of the map and the "Compute map" dialog (#1398) ---- */
 .sim:has(.map-bar) { margin-top: var(--space-4); }
 .map-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: var(--space-2) var(--space-4); margin-bottom: var(--space-3); }

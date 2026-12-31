@@ -118,3 +118,16 @@ def test_has_open_problem_says_what_has_problem_of_open_issues_says(issues, kept
     reviewed = {"a": kept} if kept else {}
     expected = curation_record.has_problem(curation_record.open_issues(image, reviewed))
     assert curation_record.has_open_problem(image, reviewed) is expected
+
+
+def test_limit_ranges_are_the_table_the_server_checks_against():
+    ranges = curation_record.limit_ranges()
+    assert set(ranges) == set(curation_record.LIMITS)
+    for name, (low, high) in curation_record.LIMITS.items():
+        assert (ranges[name]["min"], ranges[name]["max"]) == (low, high)
+        partner = dict(curation_record.ORDERED).get(name)  # a low limit at its top needs its pair there too
+        top = {name: high, **({partner: high} if partner else {})}
+        curation_record.Thresholds(**top)  # the ends of the range the field shows are accepted
+        with pytest.raises(CodedError):
+            curation_record.Thresholds(**{name: high + 1})  # one above is refused
+    assert ranges["min_side"]["whole"] and not ranges["blur_relative"]["whole"]

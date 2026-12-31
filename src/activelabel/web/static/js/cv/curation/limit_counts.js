@@ -2,6 +2,7 @@
 /* Step 3, Curation: under each quality limit, how many images that limit finds (#1333). The count is asked of the
  * server a moment after the last change, with the values typed in the form (nothing is saved by asking). */
 import { api } from '../../shell/api.js';
+import { checkLimits } from './limit_field.js';
 import { el } from '../../shell/dom.js';
 import { tn, tr } from '../../shell/i18n.js';
 import { HIST_LIMITS } from './curation_tiles.js';
@@ -10,16 +11,6 @@ import { HIST_LIMITS } from './curation_tiles.js';
 const MAP_LIMITS = ['embedding_distance'];
 /** The pause, in milliseconds, after the last change of a limit before the count is asked. */
 const COUNT_PAUSE_MS = 500;
-
-/** One limit as a labeled number field (named after the limit).
- *  @param {string} k The name of the limit.
- *  @param {number|string} v Its value now.
- *  @returns {HTMLElement} The field. */
-export function limitField(k, v) {
-  const id = `th-${k}`;
-  return el('div', { class: 'field inline' }, el('label', { for: id }, tr(`threshold.${k}`, k)),
-    el('input', { id, name: k, type: 'number', inputmode: 'decimal', step: 'any', value: String(v) }));
-}
 
 /**
  * Put a count line under every limit field, inside it of the form and keep it up to date.
@@ -45,9 +36,10 @@ export function mountLimitCounts(form, projectId, task = null) {
   let latest = 0;
   const ask = async () => {
     const query = new URLSearchParams();
+    const wrong = new Set(checkLimits(form).flatMap((p) => p.names)); /* only the values that are fine are asked (#4187) */
     for (const name of lines.keys()) {
       const value = /** @type {HTMLInputElement} */ (form.querySelector(`input[name="${name}"]`)).value.trim();
-      if (value !== '' && Number.isFinite(Number(value))) query.set(name, value);
+      if (value !== '' && Number.isFinite(Number(value)) && !wrong.has(name)) query.set(name, value);
     }
     if (task != null) query.set('task', String(task));
     const turn = ++latest;
@@ -55,6 +47,7 @@ export function mountLimitCounts(form, projectId, task = null) {
       const counts = await api('GET', `/projects/${projectId}/curation/limit-counts?${query}`);
       if (turn !== latest) return; /* a later change already asked again */
       for (const [name, line] of lines) {
+        if (wrong.has(name)) { line.textContent = ''; continue; } /* its range is explained beside the field */
         /* a limit with no count in the answer cannot be counted yet: the map-based one waits for the similarity map (#3980) */
         line.textContent = counts[name] === undefined ? tr('cur.limit_needs_map', '') : tn('cur.limit_count', counts[name]);
       }

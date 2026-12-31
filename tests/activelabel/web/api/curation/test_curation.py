@@ -488,3 +488,12 @@ def test_reanalysing_queued_again_by_a_restart_skips_the_images_measured_since_i
     assert wait_job(client, 1, cut.id)["result"]["measured"] == 0  # both were measured after it was asked
     again = client.post("/api/projects/1/curation/analyze", json={"recompute": True}).json()
     assert wait_job(client, 1, again["id"])["result"]["measured"] == 2  # asked anew: every image
+
+
+def test_summary_sends_the_range_of_every_limit_with_the_thresholds(tmp_path):
+    client, _ = setup_project(tmp_path)
+    summary = client.get("/api/projects/1/curation").json()
+    assert summary["limit_ranges"]["blur_relative"] == {"min": 0, "max": 1, "step": 0.05, "whole": False}
+    assert set(summary["limit_ranges"]) >= set(summary["thresholds"])
+    over = client.get("/api/projects/1/curation/limit-counts", params={"blur_relative": 1.3})
+    assert over.status_code == 400  # the form no longer sends it: it marks the field instead

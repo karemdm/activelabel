@@ -1,8 +1,9 @@
 // @ts-check
 /* Step 3, Curation: the folded Limits panel (#340, #865). A histogram per measured metric with the limits of that
  * metric under it (a line on the chart marks each one), then the other limits, and one Apply button. */
-import { HIST_LIMITS, contradictoryLimits, limitMarkers } from './curation_tiles.js';
-import { limitField, mountLimitCounts } from './limit_counts.js';
+import { HIST_LIMITS, limitMarkers } from './curation_tiles.js';
+import { checkLimits, limitField } from './limit_field.js';
+import { mountLimitCounts } from './limit_counts.js';
 import { api } from '../../shell/api.js';
 import { el, esc } from '../../shell/dom.js';
 import { nf1, t, tn, tr } from '../../shell/i18n.js';
@@ -47,7 +48,7 @@ export function histogram(metric, data, thresholds) {
  * @returns {string} The signature.
  */
 export function limitsSig(summary, task = null) {
-  return JSON.stringify([(summary && summary.histograms) || {}, (summary && summary.thresholds) || {}, task]);
+  return JSON.stringify([(summary && summary.histograms) || {}, (summary && summary.thresholds) || {}, (summary && summary.limit_ranges) || {}, task]);
 }
 
 /**
@@ -60,12 +61,13 @@ export function limitsSig(summary, task = null) {
 export function limitsForm(o) {
   const h = (o.summary && o.summary.histograms) || {};
   const th = (o.summary && o.summary.thresholds) || {};
+  const ranges = (o.summary && o.summary.limit_ranges) || {};
   const shown = Object.keys(HIST_LIMITS).filter((m) => h[m] && (h[m].counts || []).length);
   if (!shown.length && !Object.keys(th).length) return null;
   const inFigures = new Set(shown.flatMap((m) => HIST_LIMITS[m]));
   const figure = (m) => {
     const node = histogram(m, h[m], th);
-    HIST_LIMITS[m].filter((k) => k in th).forEach((k) => node.appendChild(limitField(k, th[k])));
+    HIST_LIMITS[m].filter((k) => k in th).forEach((k) => node.appendChild(limitField(k, th[k], ranges[k] || null)));
     return node;
   };
   const others = Object.entries(th).filter(([k]) => !inFigures.has(k));
@@ -74,9 +76,9 @@ export function limitsForm(o) {
   const form = /** @type {HTMLFormElement} */ (el('form', { class: 'th-form', novalidate: true },
     el('div', { class: 'hists' }, ...shown.map(figure)),
     shown.length ? el('p', { class: 'muted hist-legend' }, t('cur.hist_legend')) : null,
-    others.length ? el('div', { class: 'th-grid' }, ...others.map(([k, v]) => limitField(k, v))) : null, formError,
+    others.length ? el('div', { class: 'th-grid' }, ...others.map(([k, v]) => limitField(k, v, ranges[k] || null))) : null, formError,
     el('div', { class: 'form-actions' }, apply, el('span', { class: 'muted' }, t('cur.thresholds_help')))));
-  form.addEventListener('input', () => { apply.disabled = false; });
+  form.addEventListener('input', () => { apply.disabled = false; checkLimits(form); });
   mountLimitCounts(form, o.projectId, o.task ?? null);
   form.addEventListener('submit', (e) => { e.preventDefault(); submit(o, form, formError); });
   return form;
@@ -106,14 +108,11 @@ async function submit(o, form, formError) {
     }
     body[input.name] = Number(value);
   }
-  const pair = contradictoryLimits(body);
-  if (pair) {
-    const [low, high] = pair;
-    form.querySelector(`[name="${low}"]`).setAttribute('aria-invalid', 'true');
-    form.querySelector(`[name="${high}"]`).setAttribute('aria-invalid', 'true');
+  const [problem] = checkLimits(form);
+  if (problem) {
     o.open();
-    /** @type {HTMLInputElement} */ (form.querySelector(`[name="${low}"]`)).focus();
-    fail(t('cur.threshold_order', { low: tr(`threshold.${low}`, low), high: tr(`threshold.${high}`, high) }));
+    /** @type {HTMLInputElement} */ (form.querySelector(`[name="${problem.names[0]}"]`)).focus();
+    fail(problem.message);
     return;
   }
   try {

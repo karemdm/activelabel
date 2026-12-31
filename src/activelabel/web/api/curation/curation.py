@@ -122,10 +122,11 @@ def _curation(state: AppState, project_id: int, task: int | None = None) -> dict
         task: Limit the counts, groups and histograms to the images of this task (#2422).
 
     Returns:
-        The curation summary with the thresholds, their defaults, the duplicate groups with the image kept and
-        why, the labels of the reasons, the counts of the problem tiles and the uniqueness below which an
-        image counts as low (``low_uniqueness_below``, the filter of its tile). The ids of an issue are read
-        from the image list, and the map of every copy to its original stays on the server (#1743).
+        The curation summary with the thresholds, their defaults and ranges, the duplicate groups with the
+        image kept and why, the labels of the reasons, the counts of the problem tiles and the uniqueness
+        below which an image counts as low (``low_uniqueness_below``, the filter of its tile). The ids of an
+        issue are read from the image list, and the map of every copy to its original stays on the server
+        (#1743).
     """
     manifest = state.manifest(project_id)
     project_dir = state.store.dir(project_id)
@@ -140,6 +141,7 @@ def _curation(state: AppState, project_id: int, task: int | None = None) -> dict
         **summary,
         "thresholds": asdict(curation_record.load_thresholds(project_dir)),
         "defaults": asdict(curation_record.Thresholds()),
+        "limit_ranges": curation_record.limit_ranges(),
         "duplicate_groups": issues.duplicate_groups(manifest, members),
         "keep_reasons": issues.KEEP_REASON_LABELS,
         "counts": {

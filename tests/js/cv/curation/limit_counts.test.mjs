@@ -8,7 +8,8 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { limitField, mountLimitCounts } = await import('../../../../src/activelabel/web/static/js/cv/curation/limit_counts.js');
+const { mountLimitCounts } = await import('../../../../src/activelabel/web/static/js/cv/curation/limit_counts.js');
+const { limitField } = await import('../../../../src/activelabel/web/static/js/cv/curation/limit_field.js');
 
 setMessages({ 'cur.limit_count_one': 'Finds {n} image', 'cur.limit_count_other': 'Finds {n} images', 'cur.limit_needs_map': 'Compute the similarity map first', 'threshold.dark': 'Dark' }, 'en');
 
@@ -75,4 +76,25 @@ test('#3980: the map-based limit says it needs the map when the answer has no co
     assert.equal(line('dark').textContent, 'Finds 1 image');
     assert.equal(line('embedding_distance').textContent, 'Compute the similarity map first');
   } finally { globalThis.fetch = real; }
+});
+
+test('#4187: a value outside its range is not asked, its line is blank and the other counts go on', async () => {
+  const real = globalThis.fetch;
+  const asked = [];
+  globalThis.fetch = async (url) => {
+    asked.push(String(url));
+    return { ok: true, status: 200, text: async () => JSON.stringify({ dark: 4, bright: 0, low_contrast: 0, blur_floor: 0, blur_relative: 9, blur_ceiling: 0 }) };
+  };
+  try {
+    const form = document.createElement('form');
+    form.append(limitField('dark', 40, { min: 0, max: 255 }), limitField('blur_relative', 1.3, { min: 0, max: 1, step: 0.05 }));
+    mountLimitCounts(form, 6);
+    await until(() => asked.length === 1, { message: 'the counts are read' });
+    assert.ok(asked[0].includes('dark=40') && !asked[0].includes('blur_relative'), 'only the valid value is sent');
+    await until(() => form.querySelector('[data-limit-count="dark"]').textContent === 'Finds 4 images', { message: 'the valid line is counted' });
+    assert.equal(form.querySelector('[data-limit-count="blur_relative"]').textContent, '');
+    assert.equal(form.querySelector('input[name="blur_relative"]').getAttribute('aria-invalid'), 'true');
+  } finally {
+    globalThis.fetch = real;
+  }
 });
