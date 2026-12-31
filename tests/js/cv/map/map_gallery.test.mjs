@@ -20,12 +20,13 @@ if (!proto.close) {
   };
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { DENSITIES, headText, openMapGallery, placeOf, scopeImageIds } = await import('../../../../src/activelabel/web/static/js/cv/map/map_gallery.js');
+const { DENSITIES, addStates, headText, openMapGallery, scopeImageIds } = await import('../../../../src/activelabel/web/static/js/cv/map/map_gallery.js');
 
 setMessages({
   'mgal.marked_one': '{marked} of {total} marked', 'mgal.marked_other': '{marked} of {total} marked',
-  'mgal.empty': 'No images here.', 'mgal.density': 'Density', 'mgal.density_0': 'Compact', 'mgal.density_1': 'Medium', 'mgal.density_2': 'Large',
-  'mgal.prev': 'Previous cluster', 'mgal.next': 'Next cluster', 'mgal.close': 'Close', 'mgal.tag': 'Tag', 'mgal.exclude': 'Exclude',
+  'mgal.empty': 'No images here.', 'grid.size': 'Size', 'grid.size_s': 'S', 'grid.size_m': 'M', 'grid.size_l': 'L', 'gal.labels': 'Annotations',
+  'gal.status': 'Status', 'gal.annotated': 'Annotated', 'gal.in_progress': 'In progress', 'gal.status_no': 'Not annotated', 'gal.preannotated': 'To review',
+  'mgal.prev': 'Previous cluster', 'mgal.next': 'Next cluster', 'mgal.close': 'Back', 'mgal.tag': 'Tag', 'mgal.exclude': 'Exclude',
   'bulk.pick': 'Class...', 'bulk.apply': 'Apply', 'bulk.undo': 'Undo', 'bulk.class': 'Class',
   'bulk.preview_one': 'Will change {n} image', 'bulk.preview_other': 'Will change {n} images', 'bulk.preview_upto_other': 'Up to {n}', 'bulk.preview_upto_one': 'Up to {n}',
   'bulk.had_other_one': '{n} has another', 'bulk.had_other_other': '{n} have another', 'bulk.preview_none': 'Nothing to change',
@@ -37,7 +38,7 @@ setMessages({
 
 const key = (node, k) => node.dispatchEvent(new window.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
 const ids = (n, p = 'a') => Array.from({ length: n }, (_, i) => `${p}${i}`);
-const open = (extra = {}) => openMapGallery({ projectId: 3, ids: ids(4), title: 'Cluster 3', host: document.getElementById('host'), ...extra });
+const open = (extra = {}) => openMapGallery({ projectId: 3, ids: ids(4), title: 'Cluster 3', ...extra });
 
 test('the header says how many images are marked', () => {
   assert.equal(headText('Cluster 3', 24, 24), 'Cluster 3 · 24 of 24 marked');
@@ -129,23 +130,66 @@ test('#3854: all the page but the gallery is inert while it is open (not the toa
   top.remove(); was.remove(); live.remove();
 });
 
-test('the density sets the size of the tiles and is remembered', () => {
+test('#3985: the sizes S M L start on L, set the size of the tiles and are remembered', () => {
+  localStorage.removeItem('al-map-gallery-density');
   const g = open();
-  const select = g.node.querySelector('.mgal-density');
-  select.value = '2';
-  select.dispatchEvent(new window.Event('change'));
-  assert.equal(g.node.querySelector('.mgal-grid').style.getPropertyValue('--mg-tile'), `${DENSITIES[2]}px`);
+  const checked = () => g.node.querySelector('.mgal-sizes input:checked');
+  assert.equal(checked().value, '2', 'L by default, as in the Continuous Learning');
+  assert.deepEqual([...g.node.querySelectorAll('.mgal-sizes .seg-opt span')].map((n) => n.textContent), ['S', 'M', 'L']);
+  const small = g.node.querySelector('.mgal-sizes input[value="0"]');
+  small.checked = true;
+  small.dispatchEvent(new window.Event('change'));
+  assert.equal(g.node.querySelector('.mgal-grid').style.getPropertyValue('--mg-tile'), `${DENSITIES[0]}px`);
   g.close();
   const again = open();
-  assert.equal(again.node.querySelector('.mgal-density').value, '2');
+  assert.equal(again.node.querySelector('.mgal-sizes input:checked').value, '0');
   again.close();
+  localStorage.removeItem('al-map-gallery-density');
 });
 
-test('the overlay starts under the tabs and covers the step from its left to its right edge', () => {
-  const rect = (o) => ({ getBoundingClientRect: () => ({ top: 0, bottom: 0, left: 0, right: 0, ...o }) });
-  Object.defineProperty(window, 'innerWidth', { value: 1440, configurable: true });
-  assert.deepEqual(placeOf(rect({ left: 248, right: 1400 }), rect({ bottom: 160 })), { top: 160, left: 248, right: 40 });
-  assert.equal(placeOf(rect({ left: 0, right: 1440 }), rect({ bottom: -300 })).top, 52, 'never above the top bar');
+test('#3985: Back closes it, the arrows are named and the Annotations switch is the one of Images', () => {
+  const g = open({ step: async () => null });
+  assert.match(g.node.querySelector('#mgal-close').textContent, /Back/);
+  assert.match(g.node.querySelector('.mgal-step').textContent, /Previous cluster/);
+  const labels = g.node.querySelector('#mgal-labels');
+  const was = labels.getAttribute('aria-pressed') === 'true';
+  labels.click();
+  assert.equal(labels.getAttribute('aria-pressed'), String(!was));
+  assert.equal(g.node.querySelector('.mgal-grid').classList.contains('no-labels'), was);
+  labels.click();
+  g.close();
+});
+
+test('#3985: the tiles are named by their files, the chips count the states and show only their images', async () => {
+  const names = ids(4);
+  const asked = [];
+  globalThis.fetch = async (url) => {
+    asked.push(url);
+    const q = new URL(url, 'http://localhost').searchParams;
+    const body = q.get('annotated') === 'no' ? { total: 2, ids: ['a1', 'a3'] }
+      : { total: 4, items: names.map((id) => ({ id, name: `${id}.jpg`, classes: [] })), facets: { annotated: { yes: 2, progress: 0, no: 2, pre: 0 } } };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  const g = open({ ids: names });
+  await flush();
+  assert.equal(g.node.querySelector('[data-id="a1"]').getAttribute('aria-label'), 'a1.jpg');
+  assert.equal(g.node.querySelector('[data-id="a1"] .mgal-name').textContent, 'a1.jpg');
+  assert.deepEqual([...g.node.querySelectorAll('.mgal-chips .chip-btn')].map((b) => b.textContent), ['Annotated (2)', 'Not annotated (2)'], 'a state with no image has no chip');
+  g.node.querySelector('.mgal-chips [data-state="no"]').click();
+  await flush();
+  assert.deepEqual(g.items().map((i) => i.id), ['a1', 'a3']);
+  assert.deepEqual(g.marked(), ['a1', 'a3'], 'the images of the state, all marked');
+  assert.ok(asked.some((u) => u.includes('annotated=no') && u.includes('ids_only=true')));
+  g.node.querySelector('.mgal-chips [data-state="no"]').click();
+  await flush();
+  assert.equal(g.items().length, 4, 'pressed again: the whole group');
+  g.close();
+});
+
+test('#3985: the counts of the states add up over the pages', () => {
+  const one = addStates(null, { facets: { annotated: { yes: 2, no: 1 } } });
+  assert.deepEqual(addStates(one, { facets: { annotated: { yes: 1, pre: 3 } } }), { yes: 3, progress: 0, no: 1, pre: 3 });
+  assert.deepEqual(addStates(null, {}), { yes: 0, progress: 0, no: 0, pre: 0 });
 });
 
 test('the ids of a cluster are read with ids_only, in its task', async () => {
@@ -168,7 +212,7 @@ test('the class goes to the marked images only, with the cluster as origin, and 
   };
   let changed = 0;
   const g = openMapGallery({
-    projectId: 3, ids: names, title: 'Cluster 1', host: document.getElementById('host'),
+    projectId: 3, ids: names, title: 'Cluster 1',
     bulk: { project: () => ({ task: 'classification', capabilities: CAPABILITIES.classification, classes: ['cat', 'dog'] }), changed: () => { changed += 1; } },
   });
   await flush();
@@ -198,10 +242,11 @@ test('without the class option the footer has no class bar', () => {
   g.close();
 });
 
-test('#1410: "Annotate N" in the header gives the marked images and follows the marks', () => {
+test('#1410, #3985: "Annotate N" in the footer gives the marked images and follows the marks', () => {
   const given = [];
   const g = open({ onAnnotate: (marked) => given.push(marked) });
   const button = g.node.querySelector('#mgal-annotate');
+  assert.ok(button.closest('.mgal-foot'), 'in the action bar, with Tag and Exclude');
   assert.equal(button.textContent, 'Annotate 4');
   g.unmark(['a0']);
   assert.equal(button.textContent, 'Annotate 3');
@@ -237,21 +282,22 @@ test('#1743: a big gallery draws its tiles a page at a time, as the end of the g
     observe() {} unobserve() {} disconnect() { this.off = true; }
   };
   try {
-    const g = openMapGallery({ projectId: 3, ids: ids(700), title: 'Cluster 1', host: document.getElementById('host') });
+    const g = openMapGallery({ projectId: 3, ids: ids(700), title: 'Cluster 1' });
     const drawn = () => g.node.querySelectorAll('.mgal-tile').length;
     assert.equal(drawn(), 300);
     assert.equal(g.node.querySelector('#mgal-title').textContent, 'Cluster 1 · 700 of 700 marked');
-    watched[0].callback([{ isIntersecting: true }]);
+    const end = watched.at(-1);   // the first one is the one of the shapes of the tiles (#3985)
+    end.callback([{ isIntersecting: true }]);
     assert.equal(drawn(), 600);
     g.close();
-    assert.equal(watched[0].off, true, 'closing stops watching');
+    assert.equal(end.off, true, 'closing stops watching');
   } finally { delete globalThis.IntersectionObserver; }
 });
 
 test('#1743: the focus on a tile not drawn yet draws it, with the marks of now', () => {
   globalThis.IntersectionObserver = class { observe() {} unobserve() {} disconnect() {} };
   try {
-    const g = openMapGallery({ projectId: 3, ids: ids(700), title: 'Cluster 1', host: document.getElementById('host') });
+    const g = openMapGallery({ projectId: 3, ids: ids(700), title: 'Cluster 1' });
     g.show(ids(700, 'b'), 'Cluster 2');
     assert.equal(g.node.querySelectorAll('.mgal-tile').length, 300);
     g.node.querySelector('#mgal-all').click();   // unmark all
@@ -275,10 +321,19 @@ test('#1743: the info of the class bar is read a few pages at once', async () =>
     return { ok: true, status: 200, text: async () => JSON.stringify({ total: asked.length, items: asked.map((id) => ({ id, classes: [] })) }) };
   };
   const g = openMapGallery({
-    projectId: 3, ids: ids(1000), title: 'Cluster 1', host: document.getElementById('host'),
+    projectId: 3, ids: ids(1000), title: 'Cluster 1',
     bulk: { project: () => ({ task: 'classification', capabilities: CAPABILITIES.classification, classes: ['cat'] }), changed: () => {} },
   });
   for (let n = 0; n < 6; n++) await flush();
   assert.equal(most, 4);
+  g.close();
+});
+
+test('#3985: PgDn and PgUp move a screen of tiles, stopping at the ends', () => {
+  const g = open();
+  key(g.node.querySelector('.mgal-tile[tabindex="0"]'), 'PageDown');
+  assert.equal(document.activeElement.dataset.id, 'a3', 'one row of four (no layout here): the last tile');
+  key(document.activeElement, 'PageUp');
+  assert.equal(document.activeElement.dataset.id, 'a0');
   g.close();
 });

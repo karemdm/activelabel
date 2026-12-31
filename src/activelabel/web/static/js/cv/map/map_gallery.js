@@ -1,14 +1,17 @@
 // @ts-check
-/* The gallery over the similarity map (#1408, #1416): the images of a cluster, a drawn group or a selection as tiles, all of
- * them marked at first. Space unmarks (or marks again) the tile in focus, `[` and `]` go to the previous and next
- * cluster, Esc closes it, and what the footer does (the class of a classification project, Tag, Exclude) is done on the
- * marked images only. It is an overlay
- * over the body of the step, under its tabs, so the sidebar and the breadcrumb stay; on a phone it takes the whole
- * screen. Any part of the page opens it with `openMapGallery`. */
+/* The gallery over the similarity map (#1408, #1416, #3985): the images of a cluster, a drawn group or a selection as
+ * tiles, all of them marked at first, on the whole screen as in the Continuous Learning. The head names the group with
+ * its marks, has the chips of the annotation states with their counts (a chip shows only its images), the same
+ * Annotations switch as Images, the sizes S M L (L by default) and Back; the tiles show the file name and the shapes.
+ * Space unmarks (or marks again) the tile in focus, the arrows, Home, End, PgUp and PgDn move, `[` and `]` go to the
+ * previous and next cluster, Esc closes it and gives the focus back; what the footer does (Annotate N, the class of a
+ * classification project, Tag, Exclude) is done on the marked images only. Any part of the page opens it with
+ * `openMapGallery`. */
 import { bulkClassBar } from '../images/bulk_class.js';
 import { excludeIds } from '../images/bulk_exclude.js';
 import { gridScope } from './map_task.js';
 import { neighbour } from '../images/grid.js';
+import { thumbLabels } from '../images/thumb_labels.js';
 import { tagDialog } from './map_actions.js';
 import { api } from '../../shell/api.js';
 import { el, fill, icon } from '../../shell/dom.js';
@@ -19,13 +22,16 @@ import { readItem, writeItem } from '../../shell/storage.js';
 /** The sizes of a tile (px), by density: compact, medium, large. */
 export const DENSITIES = [96, 140, 200];
 const DENSITY_KEY = 'al-map-gallery-density';
-const TOPBAR = 52;
+/** The letters of the sizes, as the grids of Images and Curation name them (`grid.size_s`...). */
+const SIZE_NAMES = ['s', 'm', 'l'];
+/** The annotation states the chips filter by, with their names in the filters of Images. */
+export const STATES = { yes: 'gal.annotated', progress: 'gal.in_progress', no: 'gal.status_no', pre: 'gal.preannotated' };
 const INFO_CHUNK = 200;
 const PAGE = 300;       // tiles drawn at a time: more come as the end of the grid nears (#1743)
 const PARALLEL = 4;     // pages of image info read at once
 
 /**
- * @typedef {{projectId: number, ids: string[], title: string, host?: HTMLElement|null, below?: HTMLElement|null,
+ * @typedef {{projectId: number, ids: string[], title: string,
  *   step?: ((direction: number) => Promise<{ids: string[], title: string}|null>)|null, onChange?: () => void, onAnnotate?: ((ids: string[]) => void)|null,
  *   bulk?: {project: () => {task: string, classes: string[]}|null, changed: () => void}|null}} GalleryOptions
  *   What the gallery needs: the project, the images and the name shown in the header, the element the overlay covers
@@ -70,16 +76,16 @@ export function headText(title, marked, total) {
 }
 
 /**
- * The place of the overlay: over the step, under the tabs; on a phone the whole screen (the style sheet decides).
- * @param {HTMLElement|null|undefined} host The body of the step.
- * @param {HTMLElement|null|undefined} below The tabs, under which it starts.
- * @returns {{top: number, left: number, right: number}} Pixels from the top, the left and the right edge of the window.
+ * The counts of the annotation states of the images shown, added up from the pages of their info.
+ * @param {Record<string, number>|null} sum The counts so far (null: none yet).
+ * @param {{facets?: {annotated?: Record<string, number>}}} page A page of the image list read with its facets.
+ * @returns {Record<string, number>} The counts with those of the page.
  */
-export function placeOf(host, below) {
-  const wide = window.innerWidth || document.documentElement.clientWidth;
-  const box = host ? host.getBoundingClientRect() : null;
-  const top = below ? below.getBoundingClientRect().bottom : box ? box.top : TOPBAR;
-  return { top: Math.max(TOPBAR, Math.round(top)), left: box ? Math.max(0, Math.round(box.left)) : 0, right: box ? Math.max(0, Math.round(wide - box.right)) : 0 };
+export function addStates(sum, page) {
+  const counts = (page.facets && page.facets.annotated) || {};
+  const out = { ...(sum || {}) };
+  for (const state of Object.keys(STATES)) out[state] = (out[state] || 0) + (counts[state] || 0);
+  return out;
 }
 
 /**
@@ -90,7 +96,9 @@ export function placeOf(host, below) {
 export function openMapGallery(o) {
   if (current) current.close();
   const g = {
-    o, ids: [...o.ids], title: o.title, marked: new Set(o.ids), at: 0, tiles: new Map(),
+    o, ids: [...o.ids], all: [...o.ids], title: o.title, marked: new Set(o.ids), at: 0, tiles: new Map(),
+    role: /** @type {string|null} */ (null), states: /** @type {Record<string, number>|null} */ (null), byId: new Map(),
+    labels: thumbLabels({ projectId: o.projectId }), chips: el('div', { class: 'mgal-chips', role: 'group', 'aria-label': t('gal.status') }),
     density: savedDensity(), opener: document.activeElement, token: 0,
     head: el('h2', { id: 'mgal-title', class: 'mgal-title', 'aria-live': 'polite' }),
     grid: el('div', { class: 'mgal-grid', role: 'group', 'aria-labelledby': 'mgal-title' }),
@@ -101,15 +109,14 @@ export function openMapGallery(o) {
   };
   g.bulk = o.bulk ? classBar(g) : null;
   g.node = el('section', { class: 'map-gallery', id: 'map-gallery', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'mgal-title' },
-    header(g), el('div', { class: 'mgal-body' }, g.grid, g.more, g.empty), g.bulk ? g.bulk.notice : null, footer(g));
+    header(g), g.chips, el('div', { class: 'mgal-body' }, g.grid, g.more, g.empty), g.bulk ? g.bulk.notice : null, footer(g));
   g.node.addEventListener('keydown', (e) => keydown(g, e));
-  g.reposition = () => reposition(g);
-  window.addEventListener('resize', g.reposition);
   document.body.appendChild(g.node);
   g.release = holdPage(g.node);
-  reposition(g);
   g.observer = watchEnd(g);
+  g.grid.classList.toggle('no-labels', !g.labels.on());
   draw(g);
+  loadInfo(g);
   focusTile(g, 0);
   g.api = {
     node: g.node, close: () => close(g), marked: () => [...g.marked], items: () => g.ids.map((id) => ({ id })),
@@ -135,44 +142,127 @@ function holdPage(node) {
   return () => { for (const child of held) child.removeAttribute('inert'); };
 }
 
-/** The density the person chose last (an index of DENSITIES; the medium one by default). */
+/** The size the person chose last (an index of DENSITIES; the large one by default, as in the Continuous Learning). */
 function savedDensity() {
-  const n = Number(readItem(DENSITY_KEY));
-  return n >= 0 && n < DENSITIES.length ? n : 1;
+  const kept = readItem(DENSITY_KEY);
+  const n = Number(kept);
+  return kept != null && kept !== '' && n >= 0 && n < DENSITIES.length ? n : DENSITIES.length - 1;
 }
 
-/** Puts the overlay over the step and under its tabs. */
-function reposition(g) {
-  const p = placeOf(g.o.host, g.o.below);
-  g.node.style.setProperty('--mg-top', `${p.top}px`);
-  g.node.style.setProperty('--mg-left', `${p.left}px`);
-  g.node.style.setProperty('--mg-right', `${p.right}px`);
+/**
+ * One of the arrows to the previous (-1) or next (+1) cluster: its name, with its key in the tip.
+ * @param {any} g The state of the gallery.
+ * @param {string} key The key that does the same.
+ * @param {number} direction -1 or +1.
+ * @param {string} label The name of the button.
+ * @returns {HTMLButtonElement} The button.
+ */
+function arrow(g, key, direction, label) {
+  const b = /** @type {HTMLButtonElement} */ (el('button', { type: 'button', class: 'btn small mgal-step', title: `${label} (${key})`, 'aria-keyshortcuts': key, onclick: () => go(g, direction) },
+    direction < 0 ? el('span', { 'aria-hidden': 'true' }, '‹') : null, label, direction > 0 ? el('span', { 'aria-hidden': 'true' }, '›') : null));
+  g.buttons[`step${direction}`] = b;
+  return b;
 }
 
-/** The header: the name with the marks, the arrows, the density and Close. */
+/**
+ * The sizes S M L of the tiles, a segmented control as over the grids of Images and Curation.
+ * @param {any} g The state of the gallery.
+ * @returns {HTMLElement} The control.
+ */
+function sizes(g) {
+  return el('div', { class: 'seg grid-size mgal-sizes', role: 'radiogroup', 'aria-label': t('grid.size') }, SIZE_NAMES.map((size, i) => el('label', { class: 'seg-opt', title: t(`grid.size_${size}_help`) },
+    el('input', { type: 'radio', name: 'mgal-size', value: String(i), class: 'sr-only', checked: i === g.density, 'aria-label': t(`grid.size_${size}_help`), onchange: () => { g.density = i; save(g); sizeTiles(g); } }),
+    el('span', { 'aria-hidden': 'true' }, t(`grid.size_${size}`)))));
+}
+
+/**
+ * The switch of the shapes on the tiles: the one of Images (the same choice, kept in this browser).
+ * @param {any} g The state of the gallery.
+ * @returns {HTMLButtonElement} The switch.
+ */
+function labelsSwitch(g) {
+  const on = g.labels.on();
+  const b = /** @type {HTMLButtonElement} */ (el('button', { type: 'button', class: on ? 'chip-btn active' : 'chip-btn', id: 'mgal-labels', 'aria-pressed': String(on) }, t('gal.labels')));
+  b.addEventListener('click', () => {
+    const next = !g.labels.on();
+    g.labels.setOn(next);
+    b.setAttribute('aria-pressed', String(next));
+    b.classList.toggle('active', next);
+    g.grid.classList.toggle('no-labels', !next);
+  });
+  return b;
+}
+
+/** The header: the name with the marks, the arrows, the shapes, the sizes and Back. */
 function header(g) {
-  const arrow = (key, direction, label) => {
-    const b = el('button', { type: 'button', class: 'btn small mgal-step', 'aria-label': label, title: `${label} (${key})`, onclick: () => go(g, direction) }, key);
-    g.buttons[`step${direction}`] = b;
-    return b;
-  };
-  const density = el('select', { class: 'mgal-density', 'aria-label': t('mgal.density'), onchange: (e) => { g.density = Number(e.target.value); save(g); sizeTiles(g); } },
-    ...DENSITIES.map((_, i) => el('option', { value: String(i), selected: i === g.density }, t(`mgal.density_${i}`))));
-  const annotate = g.o.onAnnotate ? el('button', { type: 'button', class: 'btn small primary', id: 'mgal-annotate', onclick: () => g.o.onAnnotate([...g.marked]) }) : null;
-  if (annotate) g.buttons.annotate = /** @type {HTMLButtonElement} */ (annotate);
   return el('div', { class: 'mgal-head' }, g.head,
-    el('div', { class: 'mgal-head-end' }, arrow('[', -1, t('mgal.prev')), arrow(']', 1, t('mgal.next')), density,
-      el('button', { type: 'button', class: 'btn small', id: 'mgal-close', title: `${t('mgal.close')} (Esc)`, onclick: () => close(g) }, icon('close', 14), t('mgal.close')), annotate));
+    el('div', { class: 'mgal-head-end' }, arrow(g, '[', -1, t('mgal.prev')), arrow(g, ']', 1, t('mgal.next')), labelsSwitch(g), sizes(g),
+      el('button', { type: 'button', class: 'btn small', id: 'mgal-close', title: `${t('mgal.close')} (Esc)`, 'aria-keyshortcuts': 'Escape', onclick: () => close(g) }, t('mgal.close'))));
 }
 
-/** The footer: mark all or none on the left, the actions on the marked images on the right. */
+/** The footer: mark all or none on the left, the actions on the marked images on the right (Annotate N first). */
 function footer(g) {
   const all = el('button', { type: 'button', class: 'btn small ghost', id: 'mgal-all', onclick: () => markAll(g, g.marked.size < g.ids.length) });
   const tag = el('button', { type: 'button', class: 'btn small', id: 'mgal-tag', onclick: () => tagMarked(g) }, t('mgal.tag'));
   const exclude = el('button', { type: 'button', class: 'btn small', id: 'mgal-exclude', onclick: () => excludeMarked(g) }, t('mgal.exclude'));
+  const annotate = g.o.onAnnotate ? el('button', { type: 'button', class: 'btn small primary', id: 'mgal-annotate', onclick: () => g.o.onAnnotate([...g.marked]) }) : null;
   Object.assign(g.buttons, { all, tag, exclude });
+  if (annotate) g.buttons.annotate = /** @type {HTMLButtonElement} */ (annotate);
   return el('div', { class: 'mgal-foot' }, el('div', { class: 'mgal-foot-start' }, all, el('span', { class: 'muted mgal-hint' }, t('mgal.hint'))),
-    el('div', { class: 'mgal-foot-end', id: 'mgal-actions' }, g.bulk ? g.bulk.node : null, tag, exclude));
+    el('div', { class: 'mgal-foot-end', id: 'mgal-actions' }, annotate, g.bulk ? g.bulk.node : null, tag, exclude));
+}
+
+/**
+ * The chips of the annotation states of the images of the group, with their counts (#3985): one shows only its images,
+ * pressed again all of them; a state no image has gets no chip.
+ * @param {any} g The state of the gallery.
+ */
+function drawChips(g) {
+  const counts = g.states || {};
+  fill(g.chips, ...Object.keys(STATES).filter((state) => counts[state] > 0).map((state) => el('button', {
+    type: 'button', class: g.role === state ? 'chip-btn active' : 'chip-btn', 'data-state': state, 'aria-pressed': String(g.role === state),
+    onclick: () => filterState(g, state),
+  }, `${t(STATES[state])} (${num(counts[state])})`)));
+  g.chips.hidden = !g.chips.children.length;
+}
+
+/**
+ * Shows only the images of an annotation state, all of them marked; the chip pressed again shows the whole group.
+ * @param {any} g The state of the gallery.
+ * @param {string} state One of STATES.
+ */
+async function filterState(g, state) {
+  g.role = g.role === state ? null : state;
+  const mine = ++g.token;
+  let ids = g.all;
+  if (g.role) {
+    try {
+      ids = await idsInState(g, g.role);
+    } catch (err) { toastError(err); return; }
+  }
+  if (mine !== g.token) return;
+  g.ids = [...ids];
+  g.marked = new Set(g.ids);
+  drawChips(g);
+  draw(g);
+  focusTile(g, 0);
+}
+
+/**
+ * The images of the group in an annotation state, in the order of the group.
+ * @param {any} g The state of the gallery.
+ * @param {string} state One of STATES.
+ * @returns {Promise<string[]>} Their ids.
+ */
+async function idsInState(g, state) {
+  const parts = [];
+  for (let from = 0; from < g.all.length; from += INFO_CHUNK) parts.push(g.all.slice(from, from + INFO_CHUNK));
+  const kept = new Set();
+  for (let k = 0; k < parts.length; k += PARALLEL) {
+    const pages = await Promise.all(parts.slice(k, k + PARALLEL).map((part) => api('GET', `/projects/${g.o.projectId}/images?ids=${part.join(',')}&annotated=${state}&ids_only=true&limit=${INFO_CHUNK}`)));
+    pages.forEach((data) => (data.ids || []).forEach((id) => kept.add(id)));
+  }
+  return g.all.filter((id) => kept.has(id));
 }
 
 /** Draws the first tiles for `g.ids`; the others come as the grid is scrolled or the focus reaches them. */
@@ -184,7 +274,6 @@ function draw(g) {
   g.empty.hidden = g.ids.length > 0;
   sizeTiles(g);
   refresh(g);
-  loadInfo(g);
 }
 
 /** Draws more tiles to the end of the grid, up to `upto` of them (all of them without an IntersectionObserver). */
@@ -207,17 +296,33 @@ function watchEnd(g) {
   return seen;
 }
 
-/** One tile: a thumbnail that is a checkbox. */
+/** One tile: a thumbnail that is a checkbox, named by its file once its info is read, with its shapes. */
 function tile(g, id, index) {
   const on = g.marked.has(id);
   const node = el('div', {
     class: on ? 'mgal-tile is-marked' : 'mgal-tile', role: 'checkbox', 'aria-checked': String(on), tabindex: '-1', 'data-id': id,
     'aria-label': t('mgal.tile', { n: num(index + 1) }),
     onclick: () => { g.at = index; toggle(g, id); node.focus(); },
-  }, el('img', { src: `/api/projects/${g.o.projectId}/images/${id}/thumb`, alt: '', loading: 'lazy', width: '160', height: '160' }),
+  }, el('span', { class: 'thumb-btn' }, el('img', { src: `/api/projects/${g.o.projectId}/images/${id}/thumb`, alt: '', loading: 'lazy', width: '160', height: '160' })),
+  el('span', { class: 'mgal-name', 'aria-hidden': 'true' }),
   el('span', { class: 'mgal-mark', 'aria-hidden': 'true' }, icon('check', 14)));
   g.tiles.set(id, node);
+  named(g, node, g.byId.get(id));
   return node;
+}
+
+/**
+ * Gives a tile the name of its file and its shapes, once the info of its image is read.
+ * @param {any} g The state of the gallery.
+ * @param {HTMLElement} node The tile.
+ * @param {Record<string, any>|undefined} img The image (`name`, `width`, `height`, `labels`), undefined before it is read.
+ */
+function named(g, node, img) {
+  if (!img || !img.name) return;
+  node.setAttribute('aria-label', img.name);
+  node.title = img.name;
+  /** @type {HTMLElement} */ (node.querySelector('.mgal-name')).textContent = img.name;
+  g.labels.decorate(node, img);
 }
 
 /** The size of the tiles for the density chosen. */
@@ -284,7 +389,20 @@ function columnsOf(g) {
   return second > 0 ? second : nodes.length;
 }
 
-/** The keys of the gallery: Space, the arrows, `[`, `]` and Esc. */
+/**
+ * The tile a screen above (-1) or below (+1) the one in focus, the first or last one at the ends.
+ * @param {any} g The state of the gallery.
+ * @param {number} direction -1 or +1.
+ * @returns {number|null} Its index, null when the focus is there already.
+ */
+function pageStep(g, direction) {
+  const first = /** @type {HTMLElement|null} */ (g.grid.firstElementChild);
+  const rows = first && first.offsetHeight ? Math.max(1, Math.floor(/** @type {HTMLElement} */ (g.grid.parentElement).clientHeight / first.offsetHeight)) : 1;
+  const next = Math.max(0, Math.min(g.ids.length - 1, g.at + direction * rows * columnsOf(g)));
+  return next === g.at ? null : next;
+}
+
+/** The keys of the gallery: Space, the arrows, Home, End, PgUp, PgDn, `[`, `]` and Esc. */
 function keydown(g, e) {
   if (e.ctrlKey || e.altKey || e.metaKey) return;
   const target = /** @type {HTMLElement} */ (e.target);
@@ -293,7 +411,7 @@ function keydown(g, e) {
   if (e.key === '[' || e.key === ']') { e.preventDefault(); go(g, e.key === ']' ? 1 : -1); return; }
   if (!onTile || !g.ids.length) return;
   if (e.key === ' ') { e.preventDefault(); toggle(g, g.ids[g.at]); return; }
-  const next = neighbour(g.at, e.key, g.ids.length, columnsOf(g));
+  const next = e.key === 'PageDown' || e.key === 'PageUp' ? pageStep(g, e.key === 'PageDown' ? 1 : -1) : neighbour(g.at, e.key, g.ids.length, columnsOf(g));
   if (next != null) { e.preventDefault(); focusTile(g, next); }
 }
 
@@ -310,9 +428,12 @@ async function go(g, direction) {
 /** Shows other images: all of them marked. */
 function show(g, ids, title) {
   g.ids = [...ids];
+  g.all = [...ids];
   g.title = title;
   g.marked = new Set(ids);
+  g.role = null;
   draw(g);
+  loadInfo(g);
   focusTile(g, 0);
 }
 
@@ -325,27 +446,37 @@ function classBar(g) {
   return bulkClassBar({ projectId: g.o.projectId, project: bar.project, grid, origin: 'cluster', changed: bar.changed });
 }
 
-/** Reads the name and the classes of the images shown, `PARALLEL` pages at a time, for the preview of the class bar. */
+/**
+ * Reads the info of the images of the group, `PARALLEL` pages at a time: their names and shapes for the tiles, the
+ * counts of their annotation states for the chips and their classes for the preview of the class bar.
+ * @param {any} g The state of the gallery.
+ */
 async function loadInfo(g) {
-  if (!g.bulk) return;
   const mine = ++g.infoToken;
   const parts = [];
-  for (let from = 0; from < g.ids.length; from += INFO_CHUNK) parts.push(g.ids.slice(from, from + INFO_CHUNK));
+  for (let from = 0; from < g.all.length; from += INFO_CHUNK) parts.push(g.all.slice(from, from + INFO_CHUNK));
   const found = [];
   g.info = found;
+  g.states = null;
+  g.byId = new Map();
+  drawChips(g);
   try {
     for (let k = 0; k < parts.length; k += PARALLEL) {
-      const pages = await Promise.all(parts.slice(k, k + PARALLEL).map((part) => api('GET', `/projects/${g.o.projectId}/images?ids=${part.join(',')}&limit=${INFO_CHUNK}`)));
+      const pages = await Promise.all(parts.slice(k, k + PARALLEL).map((part) => api('GET', `/projects/${g.o.projectId}/images?ids=${part.join(',')}&limit=${INFO_CHUNK}&facets=true`)));
       if (mine !== g.infoToken) return;
-      pages.forEach((data) => found.push(...(data.items || [])));
-      g.bulk.update();
+      pages.forEach((data) => {
+        found.push(...(data.items || []));
+        g.states = addStates(g.states, data);
+        (data.items || []).forEach((img) => { g.byId.set(img.id, img); const node = g.tiles.get(img.id); if (node) named(g, node, img); });
+      });
+      drawChips(g);
+      if (g.bulk) g.bulk.update();
     }
   } catch (err) { if (mine === g.infoToken) toastError(err); }
 }
 
 /** Closes the gallery and gives the focus back to what opened it. */
 function close(g) {
-  window.removeEventListener('resize', g.reposition);
   if (g.observer) g.observer.disconnect();
   g.node.remove();
   g.release();   // before the focus goes back: what opened the gallery is reachable again
@@ -373,8 +504,10 @@ async function excludeMarked(g) {
       first = false;
       const gone = new Set(ids);
       g.ids = g.ids.filter((id) => !gone.has(id));
+      g.all = g.all.filter((id) => !gone.has(id));
       g.marked = new Set(g.ids.filter((id) => g.marked.has(id)));
       draw(g);
+      loadInfo(g);   // the counts of the chips without them
       focusTile(g, 0);
     }
     if (g.o.onChange) g.o.onChange();

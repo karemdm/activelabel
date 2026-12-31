@@ -34,7 +34,7 @@ function fakeHost() {
   const host = {
     grid: () => grid, task: () => null, taskName: () => '', source: () => { seen.sources += 1; },
     mapPicked: (n) => seen.picked.push(n), count: (id, n) => { seen.counts[id] = n; }, after: async () => { seen.after += 1; },
-    checkLabels: (...args) => seen.checks.push(args), below: () => null,
+    checkLabels: (...args) => seen.checks.push(args),
   };
   return { host, seen };
 }

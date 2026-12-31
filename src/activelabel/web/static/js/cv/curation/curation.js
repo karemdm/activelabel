@@ -194,7 +194,6 @@ function buildMap(state) {
     count: (id, n) => { state.partCounts[id] = n; if (state.panel.mounted) drawChips(state); },
     after: () => after(state),
     checkLabels: (scope, name, task) => { choose(state, LABELS); state.labelCheck.checkScope(scope, name, task); state.labelCheck.node.scrollIntoView({ block: 'start' }); },
-    below: () => state.head,
   });
 }
 
