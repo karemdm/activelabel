@@ -143,6 +143,34 @@ function dialogOpen(doc) {
 }
 
 /**
+ * The key of a binding as the help lists it.
+ * @param {Binding} b The binding.
+ * @returns {string} Its `listLabel` (asked now when it is a function), else {@link labelOf}.
+ */
+const shownLabel = (b) => (typeof b.listLabel === 'function' ? b.listLabel() : b.listLabel ?? labelOf(b));
+
+/**
+ * The lines of the help: one per key, for the scope that takes it (the top one). The other meanings the key has in that
+ * scope (one per mode, as Esc that drops the selection or goes back to Select) share its line, side by side, as in
+ * Continuous Learning (`shell/shortcuts-dialog.js`, #4091).
+ * @param {Array<{scope: string, binding: Binding}>} items The bindings that can fire now, top scope first.
+ * @returns {Array<{id: string, scope: string, label: string, description: string}>} The lines, in the order of the list.
+ */
+function listed(items) {
+  /** @type {Map<string, {id: string, scope: string, label: string, meanings: string[]}>} */
+  const lines = new Map();
+  for (const { scope, binding: b } of items) {
+    const label = shownLabel(b);
+    if (label === '') continue;
+    const line = lines.get(label) ?? { id: b.id || '', scope, label, meanings: [] };
+    lines.set(label, line);
+    const meaning = b.description();
+    if (line.scope === scope && !line.meanings.includes(meaning)) line.meanings.push(meaning);
+  }
+  return [...lines.values()].map(({ meanings, ...line }) => ({ ...line, description: meanings.join(' · ') }));
+}
+
+/**
  * The shortcuts of a page.
  * @param {object} [o] Where it works.
  * @param {Document} [o.doc] The document whose keys it listens to (default: the page).
@@ -156,7 +184,7 @@ function dialogOpen(doc) {
  *   destroy: () => void,
  * }} `register`: adds the shortcuts of a scope (removed by the function it returns or when the signal aborts);
  *   `activate`: makes a scope active, on top of the others, until the function it returns is called; `list`: what works
- *   now, for the help (a key taken by a scope above is listed once, for that scope); `setEnabled`: turns the one-key shortcuts on or off; `destroy`:
+ *   now, for the help (a key is listed once, for the scope above, with its meanings there side by side); `setEnabled`: turns the one-key shortcuts on or off; `destroy`:
  *   stops listening.
  */
 export function createHotkeys(o = {}) {
@@ -211,11 +239,7 @@ export function createHotkeys(o = {}) {
       };
     },
     list() {
-      const seen = new Set();
-      const shown = (b) => (typeof b.listLabel === 'function' ? b.listLabel() : b.listLabel ?? labelOf(b));
-      return current()
-        .filter(({ binding: b }) => shown(b) !== '' && !seen.has(shown(b)) && seen.add(shown(b)))
-        .map(({ scope, binding: b }) => ({ id: b.id || '', scope, label: shown(b), description: b.description() }));
+      return listed(current());
     },
     isEnabled: () => enabled,
     setEnabled(on) {
