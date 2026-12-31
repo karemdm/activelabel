@@ -948,3 +948,24 @@ test('#4080: Copy previous (Shift + D) puts the boxes of the previous image on a
   screen.keys.destroy();
   history.replaceState(null, '', before);
 });
+
+test('#4079: the geometry checks show under the image of a detection project, with Fix selecting the object', async () => {
+  const before = location.href;
+  history.replaceState(null, '', location.pathname);
+  const items = ITEMS.map((i) => (i.id === 'a' ? { ...i, labels: 2 } : { ...i }));
+  const server = serve({ id: 6, name: 'Boxes', task: 'detection', classes: ['cat', 'dog'] }, items);
+  server.labels.a = { labels: [{ label: 'cat', bbox: [0.1, 0.1, 0.3, 0.3] }, { label: 'cat', bbox: [0.1, 0.1, 0.3, 0.3] }], revision: 'r0' };
+  const root = mount();
+  const screen = await initAnnotator();
+  await settle();
+  const strip = root.querySelector('.annot-stage .geo-strip');
+  assert.ok(strip && !strip.hidden);
+  assert.equal(strip.previousElementSibling?.className, 'annot-work', 'under the image');
+  assert.match(root.querySelector('.geo-text').textContent, /duplicate/, 'the second box is almost the same as the first');
+  assert.equal(root.querySelectorAll('[data-layer="errors"] .geo-line').length, 2);
+  root.querySelector('.geo-fix').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  await settle();
+  assert.equal(root.querySelectorAll('.shape-box.is-selected').length, 1);
+  screen.keys.destroy();
+  history.replaceState(null, '', before);
+});
