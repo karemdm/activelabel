@@ -636,6 +636,16 @@ test('#3988: hiding the clusters takes their list, the scope select and "Colour 
   kept.clear();
 });
 
+test('#3989: images of a cluster, a finding or a search are saved as a group at once, with the suggested name and the next free color', async () => {
+  const block = similarityBlock({ projectId: 3 });
+  const asked = await withApi(DONE, async () => {
+    await block.load();
+    await block.saveIds(['a', 'b']);
+  });
+  const post = asked.find((a) => a[0] === 'POST' && a[1] === '/api/projects/3/curation/groups');
+  assert.deepEqual(post[2], { name: 'groups.suggest', color_index: 0, ids: ['a', 'b'] });   // "Group N" (map_draw suggestedName)
+});
+
 test('#1404: each cluster shows how much is annotated, and "Lowest coverage" puts the ones without annotation first', async () => {
   kept.clear();
   const map = {

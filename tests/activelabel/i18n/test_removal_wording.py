@@ -10,8 +10,6 @@ REMOVAL_KEYS = (
     "ds.deleted",
     "ds.delete_used_confirm",
     "groups.delete",
-    "groups.delete_more",
-    "groups.delete_title",
     "groups.deleted",
     "ps.delete",
     "shapes.key_delete",

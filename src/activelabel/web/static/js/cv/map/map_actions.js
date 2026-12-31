@@ -80,12 +80,13 @@ export function scopeBody(scope, task = null, ids = undefined) {
 const taskOf = (env) => (env.task ? env.task() : null);
 
 /**
- * Asks for the tag, then adds it to every image of the scope (or takes it off them).
- * @param {ActionsEnv} env What the actions need.
+ * Asks for the tag, then adds it to every image of the scope (or takes it off them); also "Create tag" of a drawn
+ * group (#3989).
+ * @param {{projectId: number, task?: () => number|null}} env The project and the task whose images count.
  * @param {ActionsOf} o The scope.
  * @param {boolean} [remove] Take the tag off instead of adding it.
  */
-async function askTag(env, o, remove = false) {
+export async function askTag(env, o, remove = false) {
   const tag = await tagDialog(o, remove);
   if (!tag) return;
   try {

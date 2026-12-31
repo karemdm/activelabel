@@ -11,12 +11,12 @@ const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
 if (!proto.close) proto.close = function close(v) { this.returnValue = v || ''; this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { CLUSTER_PAGE, FILTER_FROM, GROUP_LIMIT, clusterList, clusterPageOf, drawnList, focusAfterDelete, focusRow, loadDrawn, markRows, noClusterNote } = await import('../../../../src/activelabel/web/static/js/cv/map/map_groups.js');
+const { CLUSTER_PAGE, FILTER_FROM, GROUP_LIMIT, UNDO_MS, clusterList, clusterPageOf, drawnList, focusAfterDelete, focusRow, loadDrawn, markRows, noClusterNote } = await import('../../../../src/activelabel/web/static/js/cv/map/map_groups.js');
 
 setMessages({
   'scope.cluster': 'Cluster {n}', 'scope.none': 'No group', 'scope.all': 'All', 'scope.clusters': 'Clusters',
   'groups.title': 'Drawn groups', 'groups.filter': 'Filter groups by name',
-  'groups.empty_hint': 'Draw around images with the Lasso.', 'groups.actions': 'Actions of {name}', 'groups.rename': 'Rename', 'groups.rename_label': 'New name of {name}', 'groups.change_colour': 'Change colour', 'groups.colour_n': 'Colour {n}', 'groups.delete_more': 'Delete group…', 'groups.delete': 'Delete group', 'groups.delete_title': 'Delete the group "{name}"?', 'groups.delete_text_one': 'The group has {n} image.', 'groups.delete_text_other': 'The group has {n} images.', 'groups.deleted': 'Group "{name}" deleted.', 'common.cancel': 'Cancel', 'error.group_name_taken': 'A group with this name already exists.', 'error.group_name_empty': 'Give the group a name.', 'groups.empty': 'No drawn groups.', 'error.group_limit': 'Limit of {max} groups per project.', 'groups.ids_only_help': 'no outline', 'sim.images_n_one': '{n} image', 'sim.images_n_other': '{n} images',
+  'groups.empty_hint': 'Draw around images with the Lasso.', 'groups.actions': 'Actions of {name}', 'groups.rename': 'Rename', 'groups.rename_label': 'New name of {name}', 'groups.change_colour': 'Change colour', 'groups.colour_n': 'Colour {n}', 'groups.delete': 'Delete group', 'groups.deleted': 'Group "{name}" deleted.', 'groups.restored': 'Group "{name}" is back.', 'groups.view': 'View images', 'groups.tag': 'Create tag', 'bulk.undo': 'Undo', 'groups.edit_outline': 'Edit outline', 'scopeact.tag_title': 'Tag {name}', 'scopeact.tag_label': 'Tag', 'scopeact.tag_apply': 'Apply', 'scopeact.tag_where': 'where', 'scopeact.tag_text_one': '{n} image', 'scopeact.tag_text_other': '{n} images', 'scopeact.tagged_one': 'Tagged {n} image.', 'scopeact.tagged_other': 'Tagged {n} images.', 'common.cancel': 'Cancel', 'error.group_name_taken': 'A group with this name already exists.', 'error.group_name_empty': 'Give the group a name.', 'groups.empty': 'No drawn groups.', 'error.group_limit': 'Limit of {max} groups per project.', 'groups.ids_only_help': 'no outline', 'sim.images_n_one': '{n} image', 'sim.images_n_other': '{n} images',
   'groups.edit_outline': 'Edit outline', 'sim.regroup.none_found': 'No cluster has at least {min} images.',
   'grid.range': '{from}–{to} of {total}', 'grid.prev': 'Previous page', 'grid.next': 'Next page', 'grid.pages': 'Pages',
   'sim.top_of': 'Dominant class: {name} ({share} of the classes annotated).', 'sim.cov_none': 'no annotation', 'sim.cov_of_one': '{done} of {n} image annotated', 'sim.cov_of_other': '{done} of {n} images annotated',
@@ -202,20 +202,58 @@ test('#1290: the menu changes the colour of a group with one of eight buttons', 
   } finally { globalThis.fetch = real; }
 });
 
-test('#1290: a group is deleted after a confirmation that starts on Cancel; one deleted already counts', async () => {
+test('#3989: a group is deleted at once, with Undo in the toast for 8 s that brings it back; one deleted already counts', async () => {
   const real = globalThis.fetch;
   try {
-    const { seen, row } = actions({ status: 404, answer: { detail: 'x', code: 'group_not_found', params: {} } });
+    const { seen, row, panel } = actions({ status: 404, answer: { detail: 'x', code: 'group_not_found', params: {} } });
+    const box = document.createElement('div');
+    box.id = 'toasts';
+    document.body.append(box);
     menuItem(row(0), 'Delete group').click();
+    await settle();
+    await settle();
+    assert.equal(document.querySelector('dialog'), null);   // nothing to confirm: the images never change
+    assert.deepEqual(seen.asked, [['DELETE', '/api/projects/3/curation/groups/g1', undefined]]);
+    assert.deepEqual(seen.deleted, ['g1']);
+    assert.equal(UNDO_MS, 8000);
+    assert.match(box.textContent, /Group "Night" deleted\./);
+    globalThis.fetch = async (url, opts) => {
+      seen.asked.push([opts.method, url, opts.body ? JSON.parse(opts.body) : undefined]);
+      return { ok: true, status: 200, text: async () => JSON.stringify({ id: 'g9', name: 'Night' }) };
+    };
+    /** @type {HTMLElement} */ (box.querySelector('[data-act="undo-delete-group"]')).click();
+    await settle();
+    await settle();
+    assert.deepEqual(seen.asked[1], ['POST', '/api/projects/3/curation/groups', { name: 'Night', color_index: 0, polygon: [], ids: [] }]);
+    assert.deepEqual(seen.changed, ['g9']);
+    assert.match(box.textContent, /Group "Night" is back\./);
+    assert.ok(panel);
+  } finally { globalThis.fetch = real; }
+});
+
+test('#3989: the menu of a group views its images and tags them, in the order of a region of Continuous Learning', async () => {
+  const real = globalThis.fetch;
+  try {
+    const viewed = [];
+    const asked = [];
+    globalThis.fetch = async (url, opts) => {
+      asked.push([opts.method, url, opts.body ? JSON.parse(opts.body) : undefined]);
+      return { ok: true, status: 200, text: async () => JSON.stringify({ total: 3 }) };
+    };
+    const panel = drawnList({ info: { ...INFO, drawn: GROUPS }, onPick: () => {}, projectId: 3, onChanged: () => {}, onDeleted: () => {}, onEdit: () => {}, onView: (g) => viewed.push(g.id), task: () => 7 });
+    document.body.replaceChildren(panel);
+    const row = panel.querySelectorAll('.sim-row')[1];
+    const view = menuItem(row, 'View images');
+    assert.deepEqual([...row.querySelectorAll('.menu-item')].map((b) => b.textContent), ['View images', 'Rename', 'Edit outline', 'Change colour', 'Create tag', 'Delete group']);
+    view.click();
+    assert.deepEqual(viewed, ['g2']);
+    menuItem(row, 'Create tag').click();
     const dialog = document.querySelector('dialog');
-    assert.equal(dialog.querySelector('h2').textContent, 'Delete the group "Night"?');
-    assert.match(dialog.textContent, /The group has 3 images\./);
-    assert.equal(document.activeElement.textContent, 'Cancel');
+    /** @type {HTMLInputElement} */ (dialog.querySelector('#scope-tag')).value = 'rainy';
     dialog.close('ok');
     await settle();
     await settle();
-    assert.deepEqual(seen.asked, [['DELETE', '/api/projects/3/curation/groups/g1', undefined]]);
-    assert.deepEqual(seen.deleted, ['g1']);
+    assert.deepEqual(asked, [['POST', '/api/projects/3/curation/scope/tag', { drawn: 'g2', group: null, task: 7, tag: 'rainy' }]]);
   } finally { globalThis.fetch = real; }
 });
 
