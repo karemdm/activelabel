@@ -38,6 +38,8 @@ button.tr-badge:hover { filter: brightness(0.96); }
 .rt-count:empty { display: none; }
 .rt-pager { margin-top: var(--space-2); }
 .rt-pager:empty { display: none; }
+.rt-stopped { margin-top: var(--space-2); }
+.rt-stopped:empty { display: none; }
 .rt-name { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--space-1); min-width: 9rem; }
 .rt-name strong { max-width: 16rem; white-space: normal; overflow-wrap: anywhere; }   /* a long name wraps in its cell instead of widening the table (#2730) */
 .rt-tags { display: inline-flex; flex-wrap: nowrap; gap: var(--space-1); }

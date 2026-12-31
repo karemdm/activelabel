@@ -151,3 +151,37 @@ def test_deleting_a_running_run_answers_run_running(tmp_path):
     RunStore(state.store.dir(1)).update(1, status="running")
     answer = client.request("DELETE", f"{RUNS}/1", json={"confirm": True})
     assert (answer.status_code, answer.json()["code"]) == (409, "run_running")
+
+
+def test_delete_stopped_runs_deletes_the_canceled_and_failed_ones_and_keeps_the_others(tmp_path):
+    client, state = training_project(tmp_path)
+    store = RunStore(state.store.dir(1))
+    for _ in range(5):
+        client.post(RUNS, json={"dataset": 1, "model": "fasterrcnn_resnet50_fpn"})
+    for number, fields in {
+        1: {"status": "cancelled"},
+        2: {"status": "done"},
+        3: {"status": "failed"},
+        4: {"status": "cancelled", "paused": True},
+        5: {"status": "cancelled"},
+    }.items():
+        store.update(number, **fields)
+    assert client.get(RUNS).json()["stopped"] == 3
+    refused = client.request("DELETE", f"{RUNS}/stopped", json={})
+    assert (refused.status_code, refused.json()["code"]) == (400, "confirm_required")
+    answer = client.request("DELETE", f"{RUNS}/stopped", json={"confirm": True})
+    assert answer.json() == {"deleted": [5, 3, 1], "left": []}
+    assert sorted(store.numbers()) == [2, 4]
+    assert client.get(RUNS).json()["stopped"] == 0
+
+
+def test_delete_stopped_runs_leaves_a_run_with_a_file_in_use(tmp_path, monkeypatch):
+    client, state = training_project(tmp_path)
+    client.post(RUNS, json={"dataset": 1, "model": "fasterrcnn_resnet50_fpn"})
+    RunStore(state.store.dir(1)).update(1, status="failed")
+    monkeypatch.setattr("activelabel.core.storage.time.sleep", lambda seconds: None)
+    monkeypatch.setattr(Path, "rename", _rename_in_use)
+    answer = client.request("DELETE", f"{RUNS}/stopped", json={"confirm": True})
+    monkeypatch.undo()
+    assert answer.json() == {"deleted": [], "left": [1]}
+    assert client.get(f"{RUNS}/1").json()["status"] == "failed"

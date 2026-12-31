@@ -6,6 +6,7 @@ import { api } from '../../shell/api.js';
 import { confirmDialog, dialogCancelButton, once, openModal } from '../../shell/dialogs.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
+import { isStoppedJob } from '../../shell/job_status.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { isComposite } from './run_format.js';
 import { discardRun } from './run_detail.js';
@@ -262,4 +263,60 @@ export async function removeRun(state, r) {
   toast(t('tr.deleted', { n: r.number }), 'success', 3000);   // the row is already gone from the list
   state.lastText.delete(r.number);
   state.announcer.textContent = t('tr.deleted', { n: r.number });
+}
+
+/**
+ * Whether a run of the page was canceled or failed, and was not paused to go on later (as `is_stopped` on the server).
+ *
+ * @param {any} r The run.
+ * @returns {boolean} True for a run the button under the list deletes.
+ */
+export function isStoppedRun(r) {
+  return isStoppedJob(r) && !r.paused;
+}
+
+/**
+ * Asks with how many runs go, then deletes every canceled and failed run of the project (#4106).
+ * Ported from Continuous Learning `web/static/js/components/run-clear.js` (`deleteStoppedButton`).
+ *
+ * @param {TrainingState} state The panel's state.
+ * @returns {Promise<void>} Resolves when the runs were deleted or the person declined.
+ */
+export async function removeStopped(state) {
+  const n = state.info.stopped;
+  /** @type {{deleted: number[], left: number[]}} */
+  let answer = { deleted: [], left: [] };
+  let ok = false;
+  try {
+    ok = await confirmDialog({
+      title: tn('tr.delete_stopped_title', n), text: tn('tr.delete_stopped_text', n), confirmLabel: t('tr.delete_stopped_confirm'),
+      work: async () => {
+        state.runs.filter(isStoppedRun).forEach((r) => discardRun(r.number));   // an open detail of one of them closes quietly
+        answer = await api('DELETE', `/projects/${state.projectId}/runs/stopped`, { json: { confirm: true } });
+      },
+    });
+  } catch (err) { toastError(err); ok = null; }   // the request failed: read the list again
+  if (ok === false) return;
+  await state.load(true);
+  if (!ok) return;
+  const deleted = answer.deleted || [];
+  const left = answer.left || [];
+  const text = tn('tr.deleted_stopped', deleted.length);
+  toast(text, 'success', 3000);
+  deleted.forEach((number) => state.lastText.delete(number));
+  state.announcer.textContent = text;
+  if (left.length) toast(tn('tr.delete_stopped_left', left.length), 'warning', 6000);
+}
+
+/**
+ * Draws, under the list, the button that deletes every canceled and failed run; it is off when there is none.
+ *
+ * @param {TrainingState} state The panel's state.
+ */
+export function drawStoppedButton(state) {
+  const n = state.info.stopped || 0;
+  fill(state.stoppedBox, el('button', {
+    type: 'button', class: 'btn small', 'data-act': 'delete-stopped', disabled: !n,
+    title: n ? t('tr.delete_stopped_hint') : t('tr.delete_stopped_none'), onclick: once(() => removeStopped(state)),
+  }, icon('trash', 14), t('tr.delete_stopped', { n: num(n) })));
 }

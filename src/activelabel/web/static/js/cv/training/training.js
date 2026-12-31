@@ -27,7 +27,7 @@ import { LOCALE, decimalSign, listSeparator, runName, num, t, tn } from '../../s
 import { isActiveJob, poll } from '../../shell/poll.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { emptyState, nextStep } from '../../shell/widgets.js';
-import { cancelButton, cancelRun, pauseButton, pausable, pauseRun, removeRun, repeatButton, repeatRun, resumeButton, resumeRun, resumeText, saveModel } from './training_actions.js';
+import { cancelButton, cancelRun, drawStoppedButton, pauseButton, pausable, pauseRun, removeRun, repeatButton, repeatRun, resumeButton, resumeRun, resumeText, saveModel } from './training_actions.js';
 import { createTrainingState } from './training_state.js';
 
 /** @typedef {import('./training_state.js').TrainingState} TrainingState */
@@ -118,7 +118,7 @@ function assemblePanel(state) {
     state.toolbar,
     state.cmpBarBox,
     /* the list and the detail of the run chosen: side by side on a wide screen, the detail under the list otherwise (#4105) */
-    el('div', { class: 'tr-runs-body' }, el('div', { class: 'tr-runs-list' }, state.tableBox, state.pagerBox, state.nextBox), state.detailBox),
+    el('div', { class: 'tr-runs-body' }, el('div', { class: 'tr-runs-list' }, state.tableBox, state.pagerBox, state.stoppedBox, state.nextBox), state.detailBox),
     state.cmpBox);
   state.panel.mount = () => { state.opening = true; return state.load().then(() => followRunAddress(state)); };
   state.panel.show = () => (state.opening ? undefined : state.load(true));   // the page shows the step again at once: the first read is on its way (#2112)
@@ -503,6 +503,7 @@ function draw(state) {
   if (!state.info.total) {
     state.tableSig = '';
     fill(state.pagerBox);
+    fill(state.stoppedBox);
     fill(state.nextBox);
     fill(state.tableBox, emptyState('chart', { title: t('tr.empty_title'), text: t('tr.empty') },
       el('button', { type: 'button', class: 'btn primary', onclick: once(() => state.openNew(state.newBtn)) }, icon('plus', 16), t('tr.new'))));
@@ -517,6 +518,7 @@ function draw(state) {
   drawStats(state);
   drawCount(state, (p) => { state.pageNo = p; state.load(true); });
   drawTable(state, state.runs);
+  drawStoppedButton(state);
   markOpenRow(state);
   drawCompare(state).catch(toastError);
 }

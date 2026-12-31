@@ -64,6 +64,18 @@ def is_active(run: dict[str, Any]) -> bool:
     return run.get("status") in UNFINISHED
 
 
+def is_stopped(run: dict[str, Any]) -> bool:
+    """Whether a run was canceled or failed, and was not paused to go on later (#4106).
+
+    Args:
+        run: The run.
+
+    Returns:
+        True for a failed run, or a canceled run without ``paused``.
+    """
+    return run.get("status") in (FAILED, CANCELLED) and not run.get("paused")
+
+
 def slim(run: dict[str, Any]) -> dict[str, Any]:
     """A run as the list gives it: an ended run without :data:`DETAIL_FIELDS`.
 
@@ -309,7 +321,8 @@ def summary(runs: list[dict[str, Any]], metric_of: Callable[[dict[str, Any]], st
         metric_of: The metric a run is selected by (empty when unknown).
 
     Returns:
-        ``{total, counts, active, tags, best, lead, time, time_done}``: how many runs there are and by status,
+        ``{total, counts, stopped, active, tags, best, lead, time, time_done}``: how many runs there are
+        and by status, how many were canceled or failed and not paused (a button under the list deletes them),
         the numbers of the queued and running ones, every tag, the best finished run (``None`` if the metrics
         differ), the run to save next, and ``{ms, timed}`` the time the ended runs trained and how many have a
         duration (the time of a run still training is added by the screen, which reads it live); ``time_done``
@@ -324,6 +337,7 @@ def summary(runs: list[dict[str, Any]], metric_of: Callable[[dict[str, Any]], st
     return {
         "total": len(runs),
         "counts": counts,
+        "stopped": sum(1 for r in runs if is_stopped(r)),
         "active": [int(r["number"]) for r in runs if is_active(r)],
         "tags": all_tags(runs),
         "best": best_run(runs, metric_of),

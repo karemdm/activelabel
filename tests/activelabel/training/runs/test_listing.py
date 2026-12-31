@@ -5,6 +5,7 @@ from activelabel.training.runs.listing import (
     all_tags,
     best_run,
     duration_ms,
+    is_stopped,
     lead_run,
     matches,
     page_of,
@@ -99,6 +100,7 @@ def test_lead_is_the_best_finished_run_not_saved_with_its_weights():
 def test_summary_of_every_run():
     out = summary(RUNS, lambda r: "accuracy")
     assert out["total"] == 5 and out["counts"] == {"running": 1, "queued": 1, "done": 2, "failed": 1}
+    assert out["stopped"] == 1
     assert out["active"] == [5, 4] and out["tags"] == all_tags(RUNS) == ["small", "yolo"]
     assert out["best"]["number"] == 1 and out["lead"] == 1
     assert out["time"] == {"ms": 3 * 60000, "timed": 3}
@@ -106,6 +108,12 @@ def test_summary_of_every_run():
         "ms": 2 * 60000,
         "timed": 2,
     }  # the failed run is not a training for the average (#3643)
+
+
+def test_a_stopped_run_was_canceled_or_failed_and_not_paused():
+    assert is_stopped(run(1, "failed")) and is_stopped(run(2, "cancelled"))
+    assert not is_stopped(run(3, "cancelled", paused=True))
+    assert not any(is_stopped(run(4, status)) for status in ("done", "queued", "running"))
 
 
 def test_slim_keeps_the_details_of_an_active_run_only():
