@@ -43,6 +43,7 @@ export function drawShapes(a) {
   a.state.set({ ...now, how: { tool: a.tool, task: a.project.task, cls, color: cls ? classColour(a.project, cls).color : '' } });
   a.complete?.set(now.state, a.loaded === item?.id);   // not before the labels of the image are read: they could be there
   a.copy?.refresh();   // Copy previous: off while the image has shapes or is read (#4080)
+  a.geo?.refresh(item && a.loaded === item.id ? item.id : null, item?.width ? item : null);   // geometry checks of the image (#4079)
 }
 
 /**

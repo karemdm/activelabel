@@ -571,10 +571,10 @@ export function conflictDialog({ name, saved, mine, savedClasses = null, mineCla
  * tool rail and the canvas side by side, then the toolbar as a row under the canvas. The toolbar and the decision
  * buttons are never drawn over the image, so fitting the image uses only the room left to the canvas.
  * @param {{head: (HTMLElement|null)[], strip?: HTMLElement|null, rail?: HTMLElement|null, canvas: (HTMLElement|null)[],
- *   hint?: HTMLElement|null, bar: (HTMLElement|null)[]}} o `head` the parts of the top line, `strip` the state of the
+ *   checks?: HTMLElement|null, hint?: HTMLElement|null, bar: (HTMLElement|null)[]}} o `head` the parts of the top line, `strip` the state of the
  *   image over it (as in Continuous Learning), `rail` the tool column, `canvas` the canvas and what is drawn over it
  *   (notices, the end of the review), `hint` the line of the drawing tool, under the image so it never covers it, as
- *   the hint zone of Continuous Learning (#3334), `bar` the parts of the row under it.
+ *   the hint zone of Continuous Learning (#3334), `checks` the strip of the geometry checks above it (#4079), `bar` the parts of the row under it.
  * @returns {HTMLElement} The stage.
  */
 export function stageSection(o) {
@@ -582,6 +582,7 @@ export function stageSection(o) {
     el('div', { class: 'annot-stage-head' }, ...o.head),
     o.strip ?? null,
     el('div', { class: 'annot-work' }, o.rail ?? null, el('div', { class: 'annot-canvas' }, ...o.canvas)),
+    o.checks ?? null,
     o.hint ? el('div', { class: 'annot-hint' }, o.hint) : null,
     el('div', { class: 'annot-toolbar' }, ...o.bar));
 }
