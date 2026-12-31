@@ -5661,6 +5661,7 @@
   "review.class": "Class",
   "review.class_all": "All classes",
   "review.threshold": "Minimum confidence",
+  "review.threshold_help": "Suggestions with a confidence under this value are dimmed and left out of Accept all above; drag to the right to see only the surest ones.",
   "review.above_one": "{n} at or above the minimum confidence",
   "review.above_other": "{n} at or above the minimum confidence",
   "review.loaded": "Queue: {n} of {total} images loaded",

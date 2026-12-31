@@ -161,7 +161,7 @@ export function reviewBar(o) {
   const element = el('div', { class: 'review-bar', role: 'group', 'aria-label': t('review.bar') },
     models,
     classPicker({ id: 'review-class', projectId: o.projectId, label: t('review.class'), allText: t('review.class_all'), classes: () => o.classes, onPick: (name) => o.onClass(name || '') }).node,
-    el('label', { class: 'review-threshold', for: 'review-slider' }, t('review.threshold'), slider, value), suggested, above, loaded, warning);
+    el('label', { class: 'review-threshold', for: 'review-slider', title: t('review.threshold_help') }, t('review.threshold'), slider, value), suggested, above, loaded, warning);
   const waiting = el('strong', { class: 'review-waiting' });
   /* the count is of this image, the batch buttons of the whole queue: each side says its scope */
   const hideLabel = el('label', { class: 'review-hide', for: 'review-hide-low', title: t('review.hide_low_title') }, hide, t('review.hide_low'));
@@ -270,8 +270,9 @@ export function decisionBar(o) {
  * their count; named Suggestions in a classification project, whose suggestions are classes, not shapes) and Info.
  * Change class (C) opens the Classes tab.
  * @param {{picker: HTMLElement, onSelect: (place: number|null) => void, onAccept: (place: number) => void,
- *   onReject: (place: number) => void, classification?: boolean}} o The picker element, what a row and its buttons do
- *   (a place is the place of the label in the image) and whether the project gives one class per image.
+ *   onReject: (place: number) => void, classification?: boolean, boxes?: boolean}} o The picker element, what a row and its buttons do
+ *   (a place is the place of the label in the image), whether the project gives one class per image and whether its
+ *   shapes are boxes (the tab is then named Boxes, as on the annotate screen, #4085).
  * @returns {{element: HTMLElement, render: (labels: import('./review_queue.js').ReviewLabel[], classes: string[],
  *   threshold: number, selected: number|null, colors?: Record<string, string>, origins?: Record<string, {arch?: string, version?: number|null}>) => void, clear: () => void, setChanging: (on: boolean) => void,
  *   setInfo: (rows: Array<[string, string]>) => void}} The panel and its updates (`clear` shows "Loading…" until the next `render`).
@@ -304,7 +305,7 @@ export function predictionsPanel(o) {
   let count = 0;
   const tabs = createPanelTabs({ start: 'shapes', tabs: [
     { id: 'classes', text: 'annotator.tab_classes', panel: classes },
-    { id: 'shapes', text: o.classification ? 'review.predictions' : 'annotator.tab_shapes', panel: shapes, count: () => count },
+    { id: 'shapes', text: o.classification ? 'review.predictions' : o.boxes ? 'annotator.tab_boxes' : 'annotator.tab_shapes', panel: shapes, count: () => count },
     { id: 'info', text: 'annotator.tab_info', panel: facts },
   ] });
   const element = el('aside', { class: 'annot-panel review-panel', 'aria-label': t('review.panel') }, tabs.element, classes, shapes, facts);

@@ -103,7 +103,7 @@ function build(root, project, review, scope, back) {
   if (project.task === 'segmentation') addSam(a);
   if (project.task !== 'classification') addTools(a);
   guardLeave(a);
-  a.panel = predictionsPanel({ picker: a.picker.element, onSelect: (place) => { a.selected = place; draw(a); }, onAccept: (place) => decide(a, 'accept', { places: [place] }), onReject: (place) => decide(a, 'reject', { places: [place] }), classification: project.task === 'classification' });
+  a.panel = predictionsPanel({ picker: a.picker.element, onSelect: (place) => { a.selected = place; draw(a); }, onAccept: (place) => decide(a, 'accept', { places: [place] }), onReject: (place) => decide(a, 'reject', { places: [place] }), classification: project.task === 'classification', boxes: project.task === 'detection' });
   if (a.sam) a.panel.element.prepend(a.sam.panel);   // the options of Segment by click head the side panel, leaving the image free
   a.notice = conflictNotice(() => reload(a));
   a.endCleared = el('p', { hidden: true });
