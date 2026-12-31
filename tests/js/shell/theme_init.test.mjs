@@ -31,3 +31,11 @@ test('under 1280 px the sidebar starts folded, whatever was chosen (#3531)', () 
   assert.ok(run('http://localhost/', { 'al-sidebar': 'expanded' }, false).document.documentElement.classList.contains('side-collapsed'));
   assert.ok(!run('http://localhost/', { 'al-sidebar': 'expanded' }, true).document.documentElement.classList.contains('side-collapsed'));
 });
+
+test('#4083: the annotator starts with the sidebar folded at every width; the other pages keep the choice', () => {
+  const folded = (url) => run(url, { 'al-sidebar': 'expanded' }, true).document.documentElement.classList.contains('side-collapsed');
+  assert.ok(folded('http://localhost/projects/7/annotate'));
+  assert.ok(folded('http://localhost/projects/7/annotate?mode=review&task=2'));
+  assert.ok(!folded('http://localhost/projects/7#annotations'));
+  assert.ok(!folded('http://localhost/projects/7/annotate/extra'));
+});

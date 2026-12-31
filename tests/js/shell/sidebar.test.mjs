@@ -14,7 +14,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { COLLAPSE_KEY, PANEL_OPEN, focusBackTo, initCollapse, initSidebar } = await import('../../../src/activelabel/web/static/js/shell/sidebar.js');
+const { COLLAPSE_KEY, PANEL_OPEN, autoCollapsed, focusBackTo, initCollapse, initSidebar } = await import('../../../src/activelabel/web/static/js/shell/sidebar.js');
 
 setMessages({ 'nav.collapse': 'Collapse menu', 'nav.expand': 'Expand menu' }, 'en');
 
@@ -88,6 +88,32 @@ test('#860: Recolher menu folds the sidebar, says so with aria-expanded and reme
   assert.equal(toggle.dataset.tip, 'Expand menu');
   toggle.click();
   assert.ok(!collapse.isCollapsed());
+  assert.equal(localStorage.getItem(COLLAPSE_KEY), 'expanded');
+});
+
+test('#4083: in the annotator and under 1280 px the button opens the folded sidebar for this page only', () => {
+  const collapse = initCollapse();
+  const root = document.documentElement;
+  localStorage.setItem(COLLAPSE_KEY, 'collapsed');
+  assert.ok(!autoCollapsed(), 'a wide window on another page keeps the choice');
+  document.body.dataset.page = 'annotate';
+  assert.ok(autoCollapsed());
+  collapse.set(false);
+  assert.ok(!root.classList.contains('side-collapsed'), 'opened');
+  assert.equal(localStorage.getItem(COLLAPSE_KEY), 'collapsed', 'the other pages stay folded');
+  delete document.body.dataset.page;
+  narrow = true;
+  try {
+    assert.ok(autoCollapsed());
+    collapse.set(true);
+    assert.equal(localStorage.getItem(COLLAPSE_KEY), 'collapsed');
+    localStorage.setItem(COLLAPSE_KEY, 'expanded');
+    collapse.set(true);
+    assert.equal(localStorage.getItem(COLLAPSE_KEY), 'expanded', 'folding a narrow window by itself is no choice');
+  } finally {
+    narrow = false;
+  }
+  collapse.set(false);
   assert.equal(localStorage.getItem(COLLAPSE_KEY), 'expanded');
 });
 
