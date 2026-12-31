@@ -500,3 +500,32 @@ def test_a_hole_added_or_moved_is_an_edit():
         holes=[[[0.45, 0.4], [0.6, 0.4], [0.6, 0.6], [0.4, 0.6]]],
     )
     assert d._moved(holed, shifted)
+
+
+def test_4174_a_tool_brings_back_the_origin_of_a_label_unchanged_and_corrected_when_edited(proj):
+    store, project, manifest, ids, folder = proj
+    old = {
+        ids[0]: [
+            Label("cat", bbox=[0.1, 0.1, 0.4, 0.4], source="accepted_batch"),
+            Label("dog", bbox=[0.6, 0.6, 0.2, 0.2], source="accepted_batch"),
+        ],
+        ids[1]: [Label("cat", bbox=[0.1, 0.1, 0.4, 0.4], source="confirmed"), box("dog", 0.6, 0.6, 0.2, 0.2)],
+    }
+    save_annotations(folder, AnnotationSet(Task.DETECTION, ["cat", "dog"], old, {}))
+    new = {
+        ids[0]: [box("cat", 0.1005), box("dog", 0.63, 0.6, 0.2, 0.2)],  # the cat in the noise, the dog moved
+        ids[1]: [box("dog"), box("dog", 0.6, 0.6, 0.2, 0.2), box("cat", 0.7, 0.1, 0.1, 0.1)],  # renamed, new
+    }
+    d.apply(store, project.id, manifest, ids, new)
+    saved = load_annotations(folder).images
+    assert [lb.source for lb in saved[ids[0]]] == ["accepted_batch", "corrected"]
+    assert [lb.source for lb in saved[ids[1]]] == ["corrected", None, None]
+
+
+def test_4174_the_origin_of_a_class_and_of_a_value_comes_back_too():
+    kept = d.compare_image(Task.CLASSIFICATION, [Label("cat", source="accepted_batch")], [Label("cat")])
+    changed = d.compare_image(Task.CLASSIFICATION, [Label("cat", source="accepted_batch")], [Label("dog")])
+    assert kept.sources == {0: "accepted_batch"} and changed.sources == {0: "corrected"}
+    old = [Label("age", value=3.0, source="accepted_batch"), Label("size", value=1.0, source="confirmed")]
+    values = d.compare_image(Task.REGRESSION, old, [Label("size", value=2.0), Label("age", value=3.0)])
+    assert values.sources == {0: "corrected", 1: "accepted_batch"}

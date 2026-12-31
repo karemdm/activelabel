@@ -149,6 +149,20 @@ def queue_item(image_id: str, labels: list[Label]) -> dict[str, Any] | None:
     return {"id": image_id, "pending": pending} if pending else None
 
 
+def batch_item(image_id: str, labels: list[Label]) -> dict[str, Any] | None:
+    """What the queue of the labels accepted in a batch needs of one image, or None when it has none (#4174).
+
+    Args:
+        image_id: id of the image.
+        labels: its labels.
+
+    Returns:
+        ``{id, pending}`` (``pending``: how many labels accepted in a batch wait to be confirmed), or None.
+    """
+    pending = sum(1 for lb in labels if lb.source == ACCEPTED_BATCH)
+    return {"id": image_id, "pending": pending} if pending else None
+
+
 def score_summary(images: dict[str, list[Label]], image_ids: list[str]) -> list[list[Any]]:
     """How many waiting pre-annotations there are per model, class and hundredth of score, in some images.
 

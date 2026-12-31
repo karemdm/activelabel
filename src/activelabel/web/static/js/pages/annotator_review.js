@@ -10,7 +10,8 @@
  * polygons of a segmentation project too (a polygon or a vertex moved, vertices added or deleted: cv/annotator/shapes/polygon_editor.js, #1426), and Segment by click refines a
  * selected suggestion (#1674). The tool column of the labeling screen stays (#3566, as in Continuous Learning): a box,
  * polygon or pose the model missed is drawn on the same image and saved as the person's. The bar filters by model and class, hides the predictions under the threshold and warns
- * about a model with a poor validation result. main.js starts it when the address has `mode=review`. */
+ * about a model with a poor validation result. The chip Accepted in a batch shows the labels accepted in a batch and not checked
+ * yet; Confirm (Enter or A) keeps one as it is so it teaches (#4174, cv/annotator/review_batch.js). main.js starts it when the address has `mode=review`. */
 import { MEDIUM_QUERY } from '../shell/breakpoints.js';
 import { api } from '../shell/api.js';
 import { confirmDialog } from '../shell/dialogs.js';
@@ -31,6 +32,7 @@ import { showShell } from '../cv/annotator/annotator_shell.js';
 import { chipRow, withFilter } from '../cv/annotator/annotator_chips.js';
 import { aboveCount, acceptLabels, acceptPlaces, belowCount, HIDE_LOW_KEY, isAbove, moveScores, nextPending, pendingIndexes, predictionsOf, rejectLabels, REVIEW_FILTERS, reviewCounts, reviewDot, reviewPath, rowsOf, savedThreshold, scoreTable, startThreshold, thresholdKey } from '../cv/annotator/review_queue.js';
 import { decisionBar, levelOf, predictionsPanel, reviewBar, reviewLook } from '../cv/annotator/review_view.js';
+import { BATCH_FILTER, batchChip, batchIndexes, confirmLabels, confirmPlaces, drawBatch, reclassed } from '../cv/annotator/review_batch.js';
 import { qualityWarnings } from '../cv/common/model_quality.js';
 import { createPointEditor } from '../cv/annotator/shapes/point_editor.js';
 import { createPolygonEditor } from '../cv/annotator/shapes/polygon_editor.js';
@@ -65,7 +67,7 @@ function editorOf(project, editor) {
  * @param {{task: number|null, job: number|null, round?: number|null, ids?: string[]}} scope The queue.
  * @param {number} [offset] The images to skip.
  * @returns {Promise<{items: import('../cv/annotator/review_queue.js').ReviewItem[], total: number, models: string[],
- *   suggested?: Record<string, number>, origins?: Record<string, {number: number, arch: string, version: number|null}>, scores: Array<[string|null, string, number, number]>, classes: string[], task: string}>} The answer.
+ *   suggested?: Record<string, number>, origins?: Record<string, {number: number, arch: string, version: number|null}>, scores: Array<[string|null, string, number, number]>, classes: string[], task: string, batch?: number}>} The answer.
  */
 export const loadReview = (projectId, scope, offset = 0) => api('GET', reviewPath(projectId, scope, { offset }));
 
@@ -74,14 +76,14 @@ export const loadReview = (projectId, scope, offset = 0) => api('GET', reviewPat
  * @param {HTMLElement} root The page root.
  * @param {import('../shell/types.js').Project} project The project.
  * @param {Awaited<ReturnType<typeof loadReview>>} review The queue.
- * @param {{task: number|null, job: number|null, round?: number|null, ids?: string[], image: string|null}} scope The queue asked for.
+ * @param {{task: number|null, job: number|null, round?: number|null, ids?: string[], image: string|null, batch?: boolean}} scope The queue asked for (`batch`: the labels accepted in a batch, #4174).
  * @param {string} back Where "Back" goes.
  * @returns {object} The state of the screen.
  */
 function build(root, project, review, scope, back) {
   const kept = savedThreshold(project.id);
   const scores = scoreTable(review.scores);
-  const a = /** @type {any} */ ({ project, items: review.items, total: review.total, scores, loads: 0, scope: { task: scope.task, job: scope.job, round: scope.round, ids: scope.ids }, at: 0, filter: 'todo', model: '', label: '', threshold: kept ?? startThreshold(review.suggested, '', review.models, scores), kept: kept !== null, suggested: review.suggested ?? {}, origins: review.origins ?? {}, models: review.models, hideLow: readItem(`${HIDE_LOW_KEY}:${project.id}`) !== 'off', selected: null, labels: [], failed: new Set(), changing: false });
+  const a = /** @type {any} */ ({ project, items: review.items, total: review.total, scores, loads: 0, scope: { task: scope.task, job: scope.job, round: scope.round, ids: scope.ids, batch: Boolean(scope.batch) }, at: 0, filter: scope.batch ? BATCH_FILTER : 'todo', model: '', label: '', threshold: kept ?? startThreshold(review.suggested, '', review.models, scores), kept: kept !== null, suggested: review.suggested ?? {}, origins: review.origins ?? {}, models: review.models, hideLow: readItem(`${HIDE_LOW_KEY}:${project.id}`) !== 'off', selected: null, labels: [], failed: new Set(), changing: false, batchTotal: review.batch ?? 0, reviewTotal: review.total });
   a.session = makeSession(a);
   a.canvas = createLabelCanvas({ onZoom: (zoom, max) => { a.float.setZoom(zoom, max); a.shapes?.setZoom(zoom); } });
   const editor = { canvas: a.canvas, classes: project.classes, colors: () => project.class_colors, onChange: (/** @type {any[]} */ labels, /** @type {string|null} */ id) => edit(a, labels, id), onSelect: (/** @type {number|null} */ place) => selectFromCanvas(a, place), look: (/** @type {any} */ lb) => reviewLook(lb, a.threshold), currentClass: () => a.drawClass ?? project.classes[0] ?? null };
@@ -89,7 +91,7 @@ function build(root, project, review, scope, back) {
   a.picker = createClassPicker({ classes: project.classes, colors: project.class_colors, recent: readRecent(String(project.id)), dark: true, onPick: (name) => changeTo(a, name), onEscape: () => setChanging(a, false) });
   a.top = topBar({ project: project.name, projectId: project.id, scope, scopeName, onScope: (next) => switchScope(a, next), compare: `/projects/${project.id}#annotations`, onHelp: () => openHelp(a), onRetry: () => a.session.retry(), progress: 'review.progress', done: 'review.done' });
   showShell(project, back);
-  a.chips = chipRow({ label: t('annotator.status'), onFilter: (f) => { a.filter = f; drawQueue(a); } });
+  a.chips = chipRow({ label: t('annotator.status'), onFilter: (f) => pickFilter(a, f) });
   a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at), dotOf: reviewDot, legend: [['is-done', 'review.row_done'], ['', 'review.row_todo'], ['is-cleared', 'annotator.row_todo']] });
   a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo', go), redo: () => travel(a, 'redo', go), onQueue: () => toggleQueue(a), goTo: (at) => goTo(a, at), rail: a.tools?.element, fill: a.shapes && !['keypoints', 'classification'].includes(a.project.task) ? () => a.view?.stepFill() : undefined });   // no shapes to fill in classification
   a.decide = decisionBar({ onReject: () => decide(a, 'reject'), onChange: () => setChanging(a, !a.changing), onAccept: () => decide(a, 'accept') });
@@ -127,6 +129,7 @@ function build(root, project, review, scope, back) {
   const first = scope.image ? a.items.findIndex((i) => i.id === scope.image) : -1;
   history.replaceState(history.state, '', validAddress(location.href));   // an unknown filter or mode leaves the address (#3173)
   if (scope.image && first < 0 && a.items.length) toast(t('annotator.image_missing'), 'info');
+  if (a.scope.batch) { a.bar.setBatch(0); a.decide.setConfirm(true); }   // opened on the labels accepted in a batch
   if (a.items.length) go(a, first >= 0 ? first : 0);
   else showNothing(a);   // nothing waits: the screen stays, with the empty state in the image area (#4074)
   loadRest(a);
@@ -322,6 +325,7 @@ function refresh(a) {
  * @param {number} waiting The images still waiting for review.
  */
 function drawChips(a, waiting) {
+  const batch = batchChip(a, waiting);   // first: it keeps the count of the queue on view (#4174)
   const f = a.facets;
   const link = (/** @type {string} */ filter, /** @type {number|undefined} */ count) => ({ id: `label-${filter}`, text: t(`annotator.filter_${filter}`), count, href: withFilter(location.href, filter) });
   const issues = f?.issue?.any ?? 0;
@@ -329,8 +333,21 @@ function drawChips(a, waiting) {
     [link('todo', f ? f.annotated?.no ?? 0 : undefined), { id: 'review', text: t('annotator.chip_review'), current: true }, link('done', f?.annotated?.yes)],   // an image that waits for review is counted in Review, not here (#1806, #2921)
     ...(a.project.task === 'classification' ? [] : [[link('empty', f?.objects?.['0'])]]),   // a classification image always takes a class
     ...(issues ? [[link('issues', issues)]] : []),
-    { title: t('review.filter_title'), chips: REVIEW_FILTERS.map((id) => ({ id, text: t(id === 'todo' ? 'review.filter_todo' : 'review.filter_all'), count: id === 'todo' ? waiting : a.total, pressed: a.filter === id })) },   // last: they filter this queue, the others open the annotate screen
+    { title: t('review.filter_title'), chips: [...REVIEW_FILTERS.map((id) => ({ id, text: t(id === 'todo' ? 'review.filter_todo' : 'review.filter_all'), count: id === 'todo' ? a.todoLeft : a.reviewTotal, pressed: a.filter === id })), ...batch] },   // last: they filter this queue, the others open the annotate screen
   ]);
+}
+
+/**
+ * A filter chip of this queue pressed: Not reviewed and All suggestions filter the queue on view; Accepted in a batch, or
+ * leaving it, reads the other queue (#4174).
+ * @param {any} a The state of the screen.
+ * @param {string} filter The chip pressed.
+ */
+function pickFilter(a, filter) {
+  const batch = filter === BATCH_FILTER;
+  a.filter = filter;
+  if (batch === Boolean(a.scope.batch)) drawQueue(a);
+  else reloadQueue(a, { ...a.scope, batch }).catch(toastError);
 }
 
 /**
@@ -343,7 +360,7 @@ function drawQueue(a) {
   const { reviewed, cleared } = reviewCounts(a.items);
   const back = cleared || a.sentBack || 0;   // after a whole-queue rejection the queue is empty: the server's count says how many went back
   a.queue.render(a.items, rowsOf(a.items, a.filter), a.at, a.failed);
-  a.queue.setTitle(t(a.filter === 'todo' ? 'review.queue_title_todo' : 'review.queue_title_all'));
+  a.queue.setTitle(t(a.scope.batch ? 'review.queue_title_batch' : a.filter === 'todo' ? 'review.queue_title_todo' : 'review.queue_title_all'));
   drawChips(a, a.total - reviewed);
   a.top.setProgress(a.at, a.total, reviewed);
   drawEnd(a, back);
@@ -361,8 +378,9 @@ function drawQueue(a) {
  * @param {number} back The images whose suggestions were all rejected.
  */
 function drawEnd(a, back) {
-  const todo = !back && !a.items.length ? a.facets?.annotated?.no ?? 0 : 0;
-  a.endTitle.textContent = t(a.items.length ? 'review.end' : 'review.empty');
+  const batch = Boolean(a.scope.batch);
+  const todo = !back && !batch && !a.items.length ? a.facets?.annotated?.no ?? 0 : 0;
+  a.endTitle.textContent = t(batch ? (a.items.length ? 'review.batch_end' : 'review.batch_empty') : a.items.length ? 'review.end' : 'review.empty');
   a.endCleared.textContent = back ? tn('review.end_cleared', back) : todo ? tn('review.todo_left', todo) : '';
   a.endCleared.hidden = !back && !todo;
   a.endGo.textContent = back ? tn('review.end_annotate', back) : todo ? t('review.show_todo') : '';
@@ -390,6 +408,7 @@ function placeNow(a, waiting) {
  * @param {import('../cv/annotator/review_queue.js').ReviewLabel[]} labels Its labels now.
  */
 function track(a, item, labels) {
+  if (a.scope.batch) { item.pending = batchIndexes(labels).length; item.cleared = false; return; }   // the labels accepted in a batch wait (#4174)
   const after = predictionsOf(labels);
   moveScores(a.scores, item.preds ?? after, after);
   item.preds = after;
@@ -406,6 +425,7 @@ function draw(a) {
   a.panel.render(a.labels, classes, a.threshold, a.selected, a.project.class_colors, a.origins);
   const item = a.items[a.at];
   a.shapes.show(a.labels, { key: item?.id ?? null, size: item?.width ? item : null, selected: a.selected });
+  if (a.scope.batch) { drawBatch(a); return; }
   const pending = pendingIndexes(a.labels).length;
   const least = a.hideLow ? a.threshold : null;   // the hidden ones are not named on the image (#3696)
   const shown = shownPending(a.labels, a.selected, least).length;
@@ -604,6 +624,7 @@ function goBy(a, where) {
  */
 async function decide(a, kind, { places, label = null } = {}) {
   a.shapes.flush();
+  if (a.scope.batch) { if (kind === 'accept') await confirmBatch(a); return; }   // a label accepted in a batch is confirmed, moved or reclassed
   const item = a.items[a.at];
   if (!item || !a.labels.length) return;
   if (!places && !label && dontKnow(a)) { toast(t('review.dont_know_keys'), 'info'); return; }
@@ -616,12 +637,37 @@ async function decide(a, kind, { places, label = null } = {}) {
   const before = a.labels;
   const labels = kind === 'accept' ? acceptLabels(a.labels, chosen, { label, single }) : rejectLabels(a.labels, chosen);
   if (label) { rememberClass(String(a.project.id), label); a.picker.setRecent(readRecent(String(a.project.id))); }
+  await answered(a, item, labels, answerText(kind, label, chosen.map((i) => before[i]?.label ?? '')));
+}
+
+/**
+ * Confirm in the queue of the labels accepted in a batch (#4174): the label selected, else every one of the image, stays
+ * as it is and is `confirmed`, so it teaches; a toast says so, with Undo.
+ * @param {any} a The state of the screen.
+ * @returns {Promise<void>} Resolves when saved and, if due, on the next image.
+ */
+async function confirmBatch(a) {
+  const item = a.items[a.at];
+  const places = confirmPlaces(a.labels, a.selected);
+  if (item && places.length) await answered(a, item, confirmLabels(a.labels, places), tn('review.done_confirmed', places.length));
+}
+
+/**
+ * Saves the labels an answer gave the image now, says what was done with Undo, and goes on to the next image that waits
+ * once nothing waits in this one (#4073).
+ * @param {any} a The state of the screen.
+ * @param {any} item The image.
+ * @param {any[]} labels Its labels after the answer.
+ * @param {string} text What was done.
+ * @returns {Promise<void>} Resolves when saved and, if due, on the next image.
+ */
+async function answered(a, item, labels, text) {
   a.labels = labels;
   a.selected = null;
   setChanging(a, false);
   draw(a);
   const ok = a.session.save(item.id, labels);
-  sayAnswered(a, answerText(kind, label, chosen.map((i) => before[i]?.label ?? '')));
+  sayAnswered(a, text);
   track(a, item, labels);
   if (item.pending === 0) await advance(a);
   else drawQueue(a);
@@ -699,6 +745,8 @@ async function advance(a) {
  */
 function changeTo(a, name) {
   a.drawClass = name;   // the class of the next shape drawn (#3566)
+  const item = a.items[a.at];
+  if (a.scope.batch && a.project.task === 'classification' && item && batchIndexes(a.labels).length) { answered(a, item, reclassed(a.labels, name), t('review.done_corrected', { name })); return; }   // another class: corrected (#4174)
   if (a.selected !== null && a.labels[a.selected] && !pendingIndexes(a.labels).includes(a.selected)) { a.shapes.setClass(name); setChanging(a, false); return; }   // a shape of the person changes class in place
   if (shownPending(a.labels, a.selected, a.hideLow ? a.threshold : null).length) decide(a, 'accept', { label: name });   // a class picked in the Classes tab is a change of class, with C or without
 }
@@ -762,6 +810,11 @@ async function batch(a, kind) {
  */
 async function reloadQueue(a, scope) {
   const review = await loadReview(a.project.id, scope);
+  if (!scope.batch && a.filter === BATCH_FILTER) a.filter = 'todo';
+  a.batchTotal = review.batch ?? a.batchTotal;
+  if (!scope.batch) a.reviewTotal = review.total;
+  a.bar.setBatch(scope.batch ? 0 : null);
+  a.decide.setConfirm(Boolean(scope.batch));
   a.sentBack = 0;
   a.session = makeSession(a);
   a.float.setUndo(false, false);
@@ -805,6 +858,7 @@ function showNothing(a) {
  * @returns {Promise<void>} Resolves when shown (or the failure was told).
  */
 async function switchScope(a, scope) {
+  scope = { ...scope, batch: Boolean(a.scope.batch) };   // the queue on view stays the one of the chip pressed
   try {
     const review = await loadReview(a.project.id, scope);
     if (!review.items.length) {
@@ -908,7 +962,7 @@ export async function initReview() {
   if (!root) return null;
   const projectId = Number(root.dataset.projectId);
   const back = new URLSearchParams(location.search).get('from') ? backPath(projectId, location.search) : `/projects/${projectId}#annotations`;   // where it was opened from (#1809)
-  const scope = queueScope(location.search);
+  const scope = { ...queueScope(location.search), batch: new URLSearchParams(location.search).get('filter') === BATCH_FILTER };   // a link can open the labels accepted in a batch (#4174)
   try {
     const project = await api('GET', `/projects/${projectId}`);
     showShell(project, back);   // the breadcrumb and the steps also frame a message (regression, a failed read)

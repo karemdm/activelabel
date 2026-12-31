@@ -1,5 +1,6 @@
 """Round trips of moved shapes, edit counts, pre-annotations and attributes."""
 
+from dataclasses import replace
 from typing import Any
 
 import fiftyone as fo
@@ -414,3 +415,28 @@ def test_a_new_attribute_type_replaces_the_declared_field(attr_scene):
     assert (
         getattr(sample_of(attr_scene, 0).ground_truth.detections[0], "weight", None) is None
     )  # 2.5 is no text
+
+
+def nudge_dog_img0(sample: Any) -> None:
+    """Move the dog of img0 a little (it stays the same object).
+
+    Args:
+        sample: the sample to change in place.
+    """
+    sample.ground_truth.detections[1].bounding_box = [0.52, 0.25, 0.25, 0.5]
+
+
+def test_4174_a_label_accepted_in_a_batch_comes_back_as_it_was_or_corrected_when_edited(tmp_path):
+    truth = {k: [replace(lb, source="accepted_batch") for lb in labels] for k, labels in det_truth().items()}
+    scene = make_scene(tmp_path, Task.DETECTION, ["cat", "dog"], {})
+    put_truth(scene, truth)
+    session, _ = flow(scene)
+    edit(scene, 0, nudge_dog_img0)
+    pull(scene, session)
+    assert apply(scene, session).status_code == 200
+    back = scene.labels()
+    assert [(lb.label, lb.source) for lb in back[scene.ids[0]]] == [
+        ("cat", "accepted_batch"),
+        ("dog", "corrected"),
+    ]
+    assert {lb.source for lb in back[scene.ids[3]]} == {"accepted_batch"}  # not edited in FiftyOne

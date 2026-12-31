@@ -5,6 +5,7 @@ import pytest
 from api_client import make_client, upload
 from sample_images import make_image
 
+from activelabel.labels.model import Label, load_annotations, save_annotations
 from activelabel.preannotate import run as preannotate
 from activelabel.training.models.store import ModelStore
 from activelabel.web.api.data import labels as labels_api
@@ -195,3 +196,21 @@ def test_an_offset_above_the_bound_is_refused_with_422_and_the_bound_itself_is_n
     assert client.get(url, params={"offset": OFFSET_MAX + 1}).status_code == 422
     assert client.get(url, params={"offset": 99999999999}).status_code == 422
     assert client.get(url, params={"offset": OFFSET_MAX}).status_code != 422
+
+
+def test_4174_the_queue_of_the_labels_accepted_in_a_batch_lists_only_the_images_not_confirmed(tmp_path):
+    client, state, ids = setup(tmp_path)
+    put(client, ids[0], [guess("cat", 0.9)])
+    folder = state.store.dir(1)
+    found = load_annotations(folder)
+    found.images[ids[1]] = [
+        Label("dog", bbox=BOX, source="accepted_batch"),
+        Label("cat", bbox=BOX, source="confirmed"),
+    ]
+    found.images[ids[2]] = [Label("cat", bbox=BOX, source="confirmed")]
+    save_annotations(folder, found)
+    usual = client.get("/api/projects/1/review").json()
+    assert [i["id"] for i in usual["items"]] == [ids[0]] and usual["batch"] == 1
+    body = client.get("/api/projects/1/review?batch=true").json()
+    assert [(i["id"], i["pending"]) for i in body["items"]] == [(ids[1], 1)]
+    assert (body["total"], body["batch"], body["models"], body["scores"]) == (1, 1, [], [])

@@ -11,6 +11,7 @@ import { num, scoreNum, t, tn } from '../../shell/i18n.js';
 import { classPicker } from '../../shell/class_picker.js';
 import { classColour } from '../common/class_colors.js';
 import { createPanelTabs } from './panel_tabs.js';
+import { ACCEPTED_BATCH } from './review_batch.js';
 import { isAbove } from './review_queue.js';
 
 /**
@@ -127,10 +128,11 @@ function choice(label, allText, names, onchange, text = (/** @type {string} */ n
  *   onAcceptAll: () => void, onRejectBelow?: () => void, onHideLow?: (hide: boolean) => void, answers?: HTMLElement}} o
  *   The models (named by their origin) and classes to choose from, the threshold now, whether the predictions under it are hidden, what each
  *   control does and the answers to the suggestion on view (`decisionBar`), set beside its chip.
- * @returns {{element: HTMLElement, strip: HTMLElement, setImage: (pending: number, top?: {label: string, score?: number|null}|null, hidden?: number) => void, setCounts: (above: number, below?: number) => void, setThreshold: (value: number) => void,
+ * @returns {{element: HTMLElement, strip: HTMLElement, setBatch: (count: number|null) => void, setImage: (pending: number, top?: {label: string, score?: number|null}|null, hidden?: number) => void, setCounts: (above: number, below?: number) => void, setThreshold: (value: number) => void,
  *   setBusy: (kind: 'accept'|'reject') => void, setSuggested: (on: boolean) => void, setWarning: (text: string) => void, setModels: (names: string[], origins?: Record<string, {arch?: string, version?: number|null}>) => string,
  *   setLoaded: (loaded: number, total: number) => void}} The filters (`element`), the strip over the image and their
- *   updates (`setImage`: the suggestions still waiting on the image now and, in classification, the one with the highest
+ *   updates (`setBatch`: in the queue of the labels accepted in a batch, how many wait on the image now, null back to the
+ *   suggestions, #4174; `setImage`: the suggestions still waiting on the image now and, in classification, the one with the highest
  *   confidence, named with it so Accept or Reject needs no other tab, #3421, and how many of them are hidden under the threshold: when all are, it says so, #3696);
  *   (`setCounts`: predictions at or above the threshold and under it, for the texts and the buttons, which also ends `setBusy`: the batch button that was pressed says "Working…" while the server counts and writes; `setSuggested`: says
  *   the threshold is where the pre-annotation started (#3202), and once said keeps its room when turned off; `setWarning`: the warning about a poor model, '' for none;
@@ -162,14 +164,23 @@ export function reviewBar(o) {
     el('label', { class: 'review-threshold', for: 'review-slider' }, t('review.threshold'), slider, value), suggested, above, loaded, warning);
   const waiting = el('strong', { class: 'review-waiting' });
   /* the count is of this image, the batch buttons of the whole queue: each side says its scope */
-  const strip = el('div', { class: 'annot-state review-strip' }, el('span', { class: 'review-scope' }, t('review.scope_image')), waiting, o.answers ?? null,
-    el('label', { class: 'review-hide', for: 'review-hide-low', title: t('review.hide_low_title') }, hide, t('review.hide_low')),
-    el('span', { class: 'review-actions', role: 'group', 'aria-label': t('review.scope_queue') }, el('span', { class: 'review-scope' }, t('review.scope_queue')), below, all));
+  const hideLabel = el('label', { class: 'review-hide', for: 'review-hide-low', title: t('review.hide_low_title') }, hide, t('review.hide_low'));
+  const actions = el('span', { class: 'review-actions', role: 'group', 'aria-label': t('review.scope_queue') }, el('span', { class: 'review-scope' }, t('review.scope_queue')), below, all);
+  const strip = el('div', { class: 'annot-state review-strip' }, el('span', { class: 'review-scope' }, t('review.scope_image')), waiting, o.answers ?? null, hideLabel, actions);
   const setThreshold = (/** @type {number} */ next) => { now = next; slider.value = String(next); value.textContent = scoreNum(next); };
   setThreshold(o.threshold);
   return {
     element,
     strip,
+    setBatch(count) {
+      const on = count !== null;
+      element.hidden = on;   // the model, class and threshold choose suggestions: none in this queue
+      actions.hidden = on;
+      hideLabel.hidden = on;
+      if (!on) return;
+      strip.dataset.state = count ? 'review' : 'done';
+      waiting.textContent = count ? tn('review.batch_waiting', count) : t('review.batch_clear');
+    },
     setImage(pending, top = null, hidden = 0) {
       strip.dataset.state = pending ? 'review' : 'done';
       const unseen = hidden >= pending ? tn('review.hidden_low', hidden) : '';   // every one waiting is hidden: the image shows none (#3696)
@@ -218,9 +229,10 @@ export function reviewBar(o) {
  * suggestion of the level Don't know offers only Choose a class: it has no class to accept or reject.
  * @param {{onReject: () => void, onChange: () => void, onAccept: () => void}} o What the buttons do (Segment by click is a
  *   tool of the column, S, not a button here: one control per action).
- * @returns {{element: HTMLElement, setEnabled: (on: boolean, why?: string) => void, setGuessed: (guessed: boolean) => void}} The
+ * @returns {{element: HTMLElement, setEnabled: (on: boolean, why?: string) => void, setGuessed: (guessed: boolean) => void, setConfirm: (on: boolean) => void}} The
  *   group and its updates (`setEnabled`: off when the image has nothing waiting in view, `why` being the hint of the
- *   disabled buttons, #3717; `setGuessed`: false for a Don't know, which leaves only Choose a class).
+ *   disabled buttons, #3717; `setGuessed`: false for a Don't know, which leaves only Choose a class; `setConfirm`: on in
+ *   the queue of the labels accepted in a batch, which leaves only Confirm, #4174).
  */
 export function decisionBar(o) {
   // the button keeps the focus after a click (it went to the page): Enter on it presses it, not the shortcut too (#1807)
@@ -240,6 +252,14 @@ export function decisionBar(o) {
       const hint = t(guessed ? 'review.change_hint' : 'review.dont_know_keys');
       change.dataset.baseTitle = hint;   // the title setEnabled gives back once the buttons are on again
       change.title = hint;
+    },
+    setConfirm(on) {
+      accept.textContent = t(on ? 'review.confirm_label' : 'review.accept');
+      const hint = t(on ? 'review.confirm_label_hint' : 'review.accept_hint');
+      accept.dataset.baseTitle = hint;
+      accept.title = hint;
+      change.hidden = on;   // a label accepted in a batch is moved or given another class in place: one control per action
+      reject.hidden = on;
     },
   };
 }
@@ -337,12 +357,14 @@ export function predictionsPanel(o) {
 
 /**
  * How a label looks on the canvas of the review (the shape editor draws it, cv/annotator/shapes/shape_editor.js): a prediction
- * shows its class and score and is dimmed under the threshold; a label a person confirmed shows its class.
+ * shows its class and score and is dimmed under the threshold; a label a person confirmed shows its class, and one accepted
+ * in a batch and not checked yet says so (#4174).
  * @param {import('./review_queue.js').ReviewLabel} label The label.
  * @param {number} threshold The lowest score that is not dimmed.
  * @returns {{tag: string, dim: boolean}} Its tag and whether it is dimmed.
  */
 export function reviewLook(label, threshold) {
+  if (label.source === ACCEPTED_BATCH) return { tag: `${label.label} · ${t('review.batch_tag')}`, dim: false };
   const waiting = label.score != null || label.model != null;
   return { tag: waiting ? `${label.label} ${scoreText(label.score)}` : label.label, dim: waiting && !isAbove({ score: label.score ?? null }, threshold) };
 }

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +26,7 @@ from activelabel.labels.model import (
     same_value,
     save_annotations,
 )
+from activelabel.labels.provenance import CORRECTED
 from activelabel.labels.tasks import Task
 from activelabel.sync.contract import Pulled
 from activelabel.workspace.backups import make_backup
@@ -129,6 +130,8 @@ class ImageChanges:
             ``edited`` when its class or geometry changed too.
         attributes: the new version of each label whose attribute values changed (#702); it is also in
             ``edited`` when its class or geometry changed too.
+        sources: the origin each new label of a pair takes from its project label (#4174), by the place of
+            the new label in the list compared: kept when nothing changed, ``corrected`` otherwise.
     """
 
     added: list[Label] = field(default_factory=list)
@@ -136,6 +139,7 @@ class ImageChanges:
     edited: list[Label] = field(default_factory=list)
     accepted: list[Label] = field(default_factory=list)
     attributes: list[Label] = field(default_factory=list)
+    sources: dict[int, str] = field(default_factory=dict)
 
     def __bool__(self) -> bool:
         """Whether anything changed.
@@ -146,19 +150,28 @@ class ImageChanges:
         """
         return bool(self.added or self.removed or self.edited or self.accepted or self.attributes)
 
-    def pair(self, old: Label, new: Label) -> None:
+    def pair(self, old: Label, new: Label, place: int = -1) -> None:
         """Note what changed between a project label and the tool's label paired with it.
+
+        A tool keeps no origin (#4174): a label of the project made from a suggestion (``confirmed``,
+        ``corrected``, ``accepted_batch``) that comes back unchanged keeps its origin, and one changed in the
+        tool is ``corrected``.
 
         Args:
             old: the label in the project.
             new: the label brought back from the tool.
+            place: the place of ``new`` in the labels brought back (-1: not noted in ``sources``).
         """
-        if old.label != new.label or _moved(old, new):
+        edited = old.label != new.label or _moved(old, new)
+        if edited:
             self.edited.append(new)
         if is_preannotation(old) and not is_preannotation(new):
             self.accepted.append(new)
-        if (old.attributes or {}) != (new.attributes or {}):
+        changed = (old.attributes or {}) != (new.attributes or {})
+        if changed:
             self.attributes.append(new)
+        if old.source and not is_preannotation(new) and place >= 0:
+            self.sources[place] = CORRECTED if edited or changed else old.source
 
 
 def _compare_values(old: list[Label], new: list[Label]) -> ImageChanges:
@@ -173,12 +186,16 @@ def _compare_values(old: list[Label], new: list[Label]) -> ImageChanges:
     """
     changes = ImageChanges()
     before = {lb.label: lb for lb in old}
-    after = {lb.label: lb for lb in new}
-    for target, label in after.items():
+    after = {lb.label: (place, lb) for place, lb in enumerate(new)}
+    for target, (place, label) in after.items():
         if target not in before:
             changes.added.append(label)
-        elif not same_value(before[target].value, label.value):  # regression values have no attributes
+            continue
+        edited = not same_value(before[target].value, label.value)
+        if edited:  # regression values have no attributes
             changes.edited.append(label)
+        if before[target].source and not is_preannotation(label):
+            changes.sources[place] = CORRECTED if edited else str(before[target].source)
     changes.removed = [lb for target, lb in before.items() if target not in after]
     return changes
 
@@ -207,7 +224,7 @@ def compare_image(
     if task is Task.CLASSIFICATION:
         before, after = old[:1], new[:1]
         if before and after:
-            changes.pair(before[0], after[0])
+            changes.pair(before[0], after[0], 0)
         elif after:
             changes.added.append(after[0])
         elif before:
@@ -223,7 +240,7 @@ def compare_image(
             continue
         free_old.remove(i)
         free_new.remove(j)
-        changes.pair(old[i], new[j])
+        changes.pair(old[i], new[j], j)
     for min_iou, same_class in ((SAME_CLASS_IOU, True), (OTHER_CLASS_IOU, False)):
         pairs = sorted(
             (
@@ -238,7 +255,7 @@ def compare_image(
             if sim >= min_iou and i in free_old and j in free_new:
                 free_old.remove(i)
                 free_new.remove(j)
-                changes.pair(old[i], new[j])
+                changes.pair(old[i], new[j], j)
     changes.removed = [old[i] for i in free_old]
     changes.added = [new[j] for j in free_new]
     return changes
@@ -501,6 +518,9 @@ def _compare_all(
                 unknown.setdefault(label.label)
                 tally.problem("unknown_class", image_id)
         changes = compare_image(project.task, old_all.get(image_id, []), labels, image_origins)
+        cleaned[image_id] = [
+            replace(lb, source=changes.sources.get(place)) for place, lb in enumerate(labels)
+        ]  # the origin a tool does not keep (#4174)
         theirs = image_tags.get(image_id) if image_tags is not None else None
         tags_added, tags_removed = tag_changes(
             old_all.get(image_id, []), labels, stored_tags.get(image_id, []), theirs

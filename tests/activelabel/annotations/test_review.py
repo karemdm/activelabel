@@ -285,3 +285,12 @@ def test_a_bulk_accept_can_be_undone_from_its_backup(tmp_path):
         (0.9, "m1"),
         (0.3, "m1"),
     ]
+
+
+def test_4174_an_image_waits_in_the_batch_queue_while_a_label_accepted_in_a_batch_is_not_confirmed():
+    batch, done = Label("cat", source="accepted_batch"), Label("dog", source="confirmed")
+    assert review.batch_item("a", [batch, done, Label("cat", source="accepted_batch")]) == {
+        "id": "a",
+        "pending": 2,
+    }
+    assert review.batch_item("a", [done, Label("cat", model="m1", score=0.9)]) is None

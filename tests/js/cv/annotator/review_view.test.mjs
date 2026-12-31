@@ -301,3 +301,29 @@ test('#4071: a suggestion shows its level in words beside its score, never in pe
   panel.render([{ label: 'tulip', score: 0.82, model: 'm1' }], ['tulip'], 0.5, null);
   assert.equal(panel.element.querySelector('.review-row .review-level').textContent, 'Likely · 0.82', 'the Suggestions tab has the level beside the number');
 });
+
+
+test('#4174: in the batch queue the answer is only Confirm, the strip counts the labels to check and the filters of the suggestions hide', () => {
+  setMessages({
+    'review.accept': 'Accept', 'review.change': 'Pick another class', 'review.reject': 'Reject', 'review.accept_hint': 'Accept (Enter or A)', 'review.confirm_label': 'Confirm',
+    'review.confirm_label_hint': 'Confirm (Enter or A)', 'review.batch_tag': 'accepted in a batch', 'review.batch_waiting_one': '{n} to check', 'review.batch_waiting_other': '{n} to check', 'review.batch_clear': 'All checked',
+  }, 'en');
+  const bar = v.decisionBar({ onReject: () => {}, onChange: () => {}, onAccept: () => {} });
+  bar.setConfirm(true);
+  const shown = () => [...bar.element.querySelectorAll('button')].filter((x) => !x.hidden).map((x) => [x.textContent, x.title]);
+  assert.deepEqual(shown(), [['Confirm', 'Confirm (Enter or A)']]);
+  bar.setConfirm(false);
+  assert.deepEqual(shown().map(([text]) => text), ['Accept', 'Pick another class', 'Reject']);
+  const review = v.reviewBar({ projectId: 1, models: [], classes: ['cat'], threshold: 0.8, onModel: () => {}, onClass: () => {}, onThreshold: () => {}, onAcceptAll: () => {} });
+  review.setBatch(2);
+  assert.equal(review.element.hidden, true);
+  assert.equal(review.strip.querySelector('.review-actions').hidden, true);
+  assert.equal(review.strip.querySelector('.review-waiting').textContent, '2 to check');
+  review.setBatch(0);
+  assert.equal(review.strip.dataset.state, 'done');
+  assert.equal(review.strip.querySelector('.review-waiting').textContent, 'All checked');
+  review.setBatch(null);
+  assert.equal(review.element.hidden, false);
+  assert.equal(review.strip.querySelector('.review-actions').hidden, false);
+  assert.deepEqual(v.reviewLook({ label: 'cat', bbox: [0, 0, 1, 1], source: 'accepted_batch' }, 0.8), { tag: 'cat · accepted in a batch', dim: false });
+});

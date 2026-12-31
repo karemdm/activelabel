@@ -43,7 +43,9 @@ def _shape(label: Label) -> str:
 def settle_sources(stored: list[Label], incoming: list[Label]) -> list[Label]:
     """The new labels of an image with the origin each may keep (a client never makes an unchecked label).
 
-    A label sent unchanged keeps the origin it has, whatever the client says. Otherwise:
+    A label sent unchanged keeps the origin it has, whatever the client says, with one exception: a label
+    accepted in a batch is confirmed as it is (``accepted_batch`` sent as ``confirmed``), and that
+    confirmation can be undone (``confirmed`` sent back as ``accepted_batch``, #4174). Otherwise:
 
     - a suggestion of the image accepted as it is, sent with no origin or ``confirmed``, is ``confirmed``;
     - a label sent as ``accepted_batch``, ``confirmed`` or ``corrected`` that matches neither is ``corrected``
@@ -77,7 +79,7 @@ def _settled(label: Label, kept: dict[str, str | None], suggested: set[str]) -> 
         return None
     shape = _shape(label)
     if shape in kept:
-        return kept[shape]
+        return label.source if {kept[shape], label.source} == {ACCEPTED_BATCH, CONFIRMED} else kept[shape]
     if shape in suggested and label.source in (None, CONFIRMED):
         return CONFIRMED
     if label.source in (ACCEPTED_BATCH, CONFIRMED, CORRECTED):
