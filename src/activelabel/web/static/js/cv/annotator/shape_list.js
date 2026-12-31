@@ -5,16 +5,21 @@
  * selecting a shape selects its row). The arrows, Home and End move between the rows; Enter or Space selects; Delete
  * deletes. The class color is only the swatch: rows are never tinted. With hundreds of shapes the list scrolls and the
  * selected row is kept in view. The eye of a row hides its shape (with Shift: shows only its class, shape_visibility.js)
- * and the eye of the header hides every shape, like H. */
+ * and the eye of the header hides every shape, like H. As in Continuous Learning (#4085) a row ends with where the shape
+ * came from (you, confirmed, corrected, batch) and the buttons Duplicate and Delete (Reject on a suggestion); the eye
+ * and the buttons show on hover, on focus and on the selected row (always on a touch screen). The title counts the
+ * shapes and, apart, the suggestions ("2 boxes on this image · 1 suggestion"). */
 import { el, fill, icon } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
-import { fullName } from '../../shell/explained.js';
 import { isPrediction } from '../common/labels.js';
 
 /**
  * A row of the list.
- * @typedef {{place: number, name: string, detail: string, suggested: boolean}} ShapeRow
+ * @typedef {{place: number, name: string, detail: string, suggested: boolean, source: string}} ShapeRow
  */
+
+/** The icon of where a shape came from (`source` of the label, labels/provenance.py), as Continuous Learning's SOURCE_ICON. */
+export const SOURCE_ICON = /** @type {Record<string, string>} */ ({ human: 'person', corrected: 'edit', confirmed: 'check', accepted_batch: 'check' });
 
 /**
  * The size of a box in pixels of the image ("120 × 80 px"), or in percent when the image size is not known.
@@ -58,8 +63,58 @@ export function shapeDetail(task, label, size) {
 export function shapeRows(task, labels, size) {
   return labels.flatMap((label, place) => {
     const detail = shapeDetail(task, label, size);
-    return detail === null ? [] : [{ place, name: String(label.label ?? ''), detail, suggested: isPrediction(label) }];
+    return detail === null ? [] : [{ place, name: String(label.label ?? ''), detail, suggested: isPrediction(label), source: String(label.source || 'human') }];
   });
+}
+
+/**
+ * The text of a key for the shapes of the list: `box_*` where the shapes are boxes (detection), `shape_*` otherwise.
+ * @param {any} s The state of the list.
+ * @param {string} rest The end of the key (duplicate_one, delete_one, reject_one).
+ * @returns {string} The key.
+ */
+const noun = (s, rest) => `annotator.${s.boxes ? 'box' : 'shape'}_${rest}`;
+
+/**
+ * A button of a row (Duplicate, Delete, Reject): it acts on its shape without selecting the row first.
+ * @param {string} kind Its class (`annot-shape-copy`, `annot-shape-remove`, `annot-shape-reject`).
+ * @param {string} name Its icon.
+ * @param {string} label Its accessible name and tooltip.
+ * @param {string} tab Its tabindex: "0" on the row the Tab key lands on, as Continuous Learning.
+ * @param {() => void} act What it does.
+ * @returns {HTMLElement} The button.
+ */
+function rowButton(kind, name, label, tab, act) {
+  return el('button', { type: 'button', class: `icon-btn small ${kind}`, tabindex: tab, 'aria-label': label, title: label,
+    onclick: (/** @type {MouseEvent} */ event) => { event.stopPropagation(); act(); } }, icon(name, 16));
+}
+
+/**
+ * The buttons at the end of a row: Duplicate and Delete for a shape, Reject for a suggestion (#4085, Continuous Learning actionsOf).
+ * @param {any} s The state of the list.
+ * @param {ShapeRow} row The row.
+ * @param {string} number Its number ("#2").
+ * @param {string} tab The tabindex of the buttons.
+ * @returns {HTMLElement} The group of buttons.
+ */
+function rowActions(s, row, number, tab) {
+  const words = { name: row.name, number };
+  const buttons = row.suggested
+    ? [rowButton('annot-shape-reject', 'close', t(noun(s, 'reject_one'), words), tab, () => s.onDelete(row.place))]
+    : [rowButton('annot-shape-copy', 'copy', t(noun(s, 'duplicate_one'), words), tab, () => s.onDuplicate(row.place)),
+      rowButton('annot-shape-remove', 'trash', t(noun(s, 'delete_one'), words), tab, () => s.onDelete(row.place))];
+  return el('span', { class: 'annot-shape-actions' }, ...buttons);
+}
+
+/**
+ * Where a shape came from, after its name: the icon of its origin, or the word "suggestion" for a model's suggestion.
+ * @param {ShapeRow} row The row.
+ * @returns {HTMLElement} The mark.
+ */
+function sourceMark(row) {
+  if (row.suggested) return el('span', { class: 'annot-shape-tag' }, t('annotator.shape_suggested'));
+  const said = t(`annotator.shape_source_${row.source in SOURCE_ICON ? row.source : 'human'}`);
+  return el('span', { class: 'annot-shape-source muted', title: said }, icon(SOURCE_ICON[row.source] ?? 'person', 14), el('span', { class: 'sr-only' }, said));
 }
 
 /**
@@ -91,18 +146,17 @@ function rowElement(s, row, index) {
   const number = `#${num(index + 1)}`;
   const focusable = chosen || (s.selected === null && index === 0);
   const off = s.hidden.has(row.place);
-  const item = el('li', {
+  const origin = row.suggested ? t('annotator.shape_suggested') : t(`annotator.shape_source_${row.source in SOURCE_ICON ? row.source : 'human'}`);
+  return el('li', {
     class: `annot-shape${row.suggested ? ' is-suggestion' : ''}${off ? ' is-hidden' : ''}`, role: 'option', tabindex: focusable ? '0' : '-1', 'aria-selected': String(chosen), 'data-place': String(row.place),
-    'aria-label': `${row.name} ${number}, ${row.detail}${row.suggested ? `, ${t('annotator.shape_suggested')}` : ''}${off ? `, ${t('annotator.shape_hidden')}` : ''}`,
+    'aria-label': `${row.name} ${number}, ${row.detail}, ${origin}${off ? `, ${t('annotator.shape_hidden')}` : ''}`, title: `${row.name} ${number}, ${row.detail}`,
     onclick: () => s.onSelect(row.place),
   },
   eyeButton(s, row, number, off),
   el('span', { class: 'annot-shape-swatch', style: `--c:${s.colorOf(row.name)}`, 'aria-hidden': 'true' }),
-  el('span', { class: 'annot-shape-name', translate: 'no' }, row.name),
-  el('span', { class: 'annot-shape-meta muted' }, `${number} · ${row.detail}`),
-  row.suggested ? el('span', { class: 'annot-shape-tag' }, t('annotator.shape_suggested')) : null);
-  fullName(/** @type {HTMLElement} */ (item.querySelector('.annot-shape-name')), row.name, item);   // the row has the focus, the name shows in its tip
-  return item;
+  el('span', { class: 'annot-shape-name' }, el('span', { translate: 'no' }, row.name), ' ', el('span', { class: 'annot-shape-meta muted' }, `${number} · ${row.detail}`)),   // the name and its details wrap, never cut (#4085)
+  sourceMark(row),
+  rowActions(s, row, number, focusable ? '0' : '-1'));
 }
 
 /**
@@ -192,12 +246,14 @@ function paintEyeAll(s) {
  * @param {(place: number) => void} o.onDelete Runs when a row is deleted (with the place of its label).
  * @param {(place: number, alone: boolean) => void} [o.onEye] Runs when the eye of a row is pressed (`alone`: with Shift).
  * @param {() => void} [o.onEyeAll] Runs when the eye of the header is pressed.
+ * @param {(place: number) => void} [o.onDuplicate] Runs when Duplicate of a row is pressed (with the place of its label).
+ * @param {boolean} [o.boxes] Whether the shapes are boxes (detection): the title and the buttons say "box".
  * @returns {{element: HTMLElement, update: (rows: ShapeRow[], selected: number|null, view?: ShapeView) => void, count: () => number, setDetails: (node: HTMLElement|null) => void}}
  *   The list, its redraw (the rows of the image, the place selected and what is hidden), how many rows it has, and the
  *   place under the list for what belongs to the selected shape (its attributes, #1667; a control that had the focus keeps it).
  */
-export function createShapeList({ colorOf, onSelect, onDelete, onEye = () => {}, onEyeAll = () => {} }) {
-  const s = { colorOf, onSelect, onDelete, onEye, rows: /** @type {ShapeRow[]} */ ([]), selected: /** @type {number|null} */ (null),
+export function createShapeList({ colorOf, onSelect, onDelete, onEye = () => {}, onEyeAll = () => {}, onDuplicate = () => {}, boxes = false }) {
+  const s = { colorOf, onSelect, onDelete, onEye, onDuplicate, boxes, rows: /** @type {ShapeRow[]} */ ([]), selected: /** @type {number|null} */ (null),
     hidden: /** @type {Set<number>} */ (new Set()), all: false,
     title: el('p', { class: 'annot-shapes-title' }), empty: el('p', { class: 'annot-shapes-empty muted' }, t('annotator.shapes_empty')),
     eyeAll: el('button', { type: 'button', class: 'icon-btn small annot-shapes-eye', onclick: () => onEyeAll() }),
@@ -210,7 +266,8 @@ export function createShapeList({ colorOf, onSelect, onDelete, onEye = () => {},
     Object.assign(s, { rows, selected, hidden: view.hidden ?? new Set(), all: Boolean(view.all) });
     const focused = s.list.contains(document.activeElement);
     const kept = focused ? /** @type {HTMLElement|null} */ (document.activeElement?.closest('[data-place]') ?? null)?.dataset.place ?? null : null;   // the row whose eye was pressed keeps the focus (#3175)
-    s.title.textContent = tn('annotator.shapes_count', rows.length);
+    const guesses = rows.filter((row) => row.suggested).length;
+    s.title.textContent = [tn(boxes ? 'annotator.boxes_count' : 'annotator.shapes_count', rows.length - guesses), guesses ? tn('annotator.shapes_suggestions', guesses) : ''].filter(Boolean).join(' · ');
     head.hidden = rows.length === 0;
     paintEyeAll(s);
     s.empty.hidden = rows.length > 0;

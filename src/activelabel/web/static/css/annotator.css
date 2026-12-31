@@ -192,19 +192,33 @@ body:has(.annot[data-full]) .app { padding-left: 0; }
 .annot-shapes-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .annot-shapes-head[hidden] { display: none; }
 .annot-shapes { list-style: none; margin: 0 calc(-1 * var(--space-3)); padding: 0; overflow-y: auto; min-height: 0; flex: 0 1 auto; container-type: inline-size; }
-.annot-shape { display: grid; grid-template-columns: auto 12px minmax(0, auto) auto 1fr; align-items: center; gap: var(--space-2); min-height: 32px; padding: 0 var(--space-3) 0 var(--space-1); font-size: var(--text-sm); cursor: pointer; }
+/* a row of the Shapes tab, as Continuous Learning label-panel.css .shape-row (#4085): eye | swatch | name and details | origin;
+   the buttons float on the end of the row only on hover, on focus and on the selected row (always on a touch screen) */
+.annot-shape { position: relative; display: grid; grid-template-columns: 24px 12px minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); min-height: 28px; padding: 0 var(--space-3) 0 var(--space-1); font-size: var(--text-sm); cursor: pointer; }
 .annot-shape:hover { background: var(--bg-hover); }
 .annot-shape[aria-selected="true"] { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); }
 .annot-shape:focus-visible { outline: 3px solid var(--border-focus); outline-offset: -3px; }
 .annot-shape-swatch { width: 12px; height: 12px; border-radius: var(--radius-xs); background: var(--c); }
 .annot-shape.is-suggestion .annot-shape-swatch { background: transparent; border: 2px dashed var(--c); box-sizing: border-box; }
-.annot-shape-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); }
-.annot-shape-meta { white-space: nowrap; font-size: var(--text-xs); font-variant-numeric: tabular-nums; }   /* the number and the size are never cut: the name gives room first (#3357) */
-.annot-shape-tag { justify-self: end; }
-@container (max-width: 280px) { .annot-shape-tag { display: none; } }   /* a narrow list drops the word "suggestion" (the dashed swatch and the title of the tab say it) before it cuts a size */
-.annot-shape.is-hidden .annot-shape-swatch, .annot-shape.is-hidden .annot-shape-name, .annot-shape.is-hidden .annot-shape-meta { opacity: .5; }   /* a hidden shape stays listed, faded */
+.annot-shape-name { min-width: 0; overflow-wrap: anywhere; line-height: 1.25; padding: var(--space-1) 0; color: var(--text-primary); }   /* the name and its details wrap, never cut */
+.annot-shape-meta { white-space: nowrap; font-size: var(--text-xs); font-variant-numeric: tabular-nums; }   /* the number and the size are never broken inside (#3357) */
+.annot-shape-source { display: grid; place-items: center; width: 14px; }
+.annot-shape-tag { justify-self: end; font-size: var(--text-xs); color: var(--text-secondary); white-space: nowrap; }
+.annot-shape-actions { position: absolute; top: 0; bottom: 0; right: var(--space-1); display: flex; align-items: center; gap: 2px; padding-left: var(--space-1); background: linear-gradient(var(--bg-hover), var(--bg-hover)), var(--bg-surface); }   /* opaque: the origin icon under it never shows through */
+.annot-shape[aria-selected="true"] .annot-shape-actions { background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--bg-surface); }
+.annot-shape-actions > .icon-btn, .annot-shape-eye { width: 24px; min-width: 24px; height: 24px; padding: 0; }
+.annot-shape-eye, .annot-shape-actions { opacity: 0; }
+.annot-shape:hover :is(.annot-shape-eye, .annot-shape-actions), .annot-shape:focus-within :is(.annot-shape-eye, .annot-shape-actions),
+.annot-shape[aria-selected="true"] :is(.annot-shape-eye, .annot-shape-actions), .annot-shape.is-hidden .annot-shape-eye { opacity: 1; }
+.annot-shape-actions > :is(.annot-shape-remove, .annot-shape-reject):hover { color: var(--danger-text); }
+@media (pointer: coarse) {
+  .annot-shape { grid-template-columns: 44px 12px minmax(0, 1fr) auto auto; }
+  .annot-shape-actions { position: static; padding: 0; background: none; }   /* always shown: a column of its own */
+  .annot-shape-eye, .annot-shape-actions { opacity: 1; }
+  .annot-shape-actions > .icon-btn, .annot-shape-eye { width: 44px; min-width: 44px; height: 44px; }
+}
+.annot-shape.is-hidden .annot-shape-swatch, .annot-shape.is-hidden .annot-shape-name, .annot-shape.is-hidden .annot-shape-source { opacity: .5; }   /* a hidden shape stays listed, faded */
 .annot-shape-eye[aria-pressed="true"] { color: var(--text-primary); }
-.annot-shape-tag { font-size: var(--text-xs); color: var(--text-secondary); }
 .annot-tabpanel { display: flex; flex-direction: column; gap: var(--space-3); min-height: 0; flex: 1; padding: var(--space-3); }
 .annot-tabpanel .picker { flex: 1; }
 .annot-advance { flex: none; display: flex; align-items: center; gap: var(--space-2); margin: 0 var(--space-3); padding: var(--space-2) 0; font-size: var(--text-sm); border-top: 1px solid var(--border-subtle); }   /* under the tabs, in every tab, as in Continuous Learning */
