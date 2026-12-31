@@ -17,6 +17,7 @@ predicted values go to ``eval_m<N>_pred`` and the absolute error of each target 
 from __future__ import annotations
 
 from importlib.util import find_spec
+from itertools import chain
 from typing import Any
 
 from activelabel.core.errors import CodedError, ConflictError
@@ -275,6 +276,32 @@ def class_notes(view: Any, field: str, worst: list[str]) -> dict[str, dict[str, 
     }
 
 
+def class_errors(view: Any, key: str, field: str) -> dict[str, list[str]]:
+    """The images of a classification the model got wrong, by their real class (#4107).
+
+    Args:
+        view: The evaluated samples.
+        key: The evaluation key.
+        field: The field of the predictions.
+
+    Returns:
+        Real class to the ids of its images the model got wrong, the most confident mistake first; a class
+        with no mistake is left out.
+    """
+    ids, right, real, confidence = view.values(
+        ["image_id", key, f"{fields.GROUND_TRUTH}.label", f"{field}.confidence"]
+    )
+    scored = sorted(
+        (-float(conf or 0), str(i), str(label))
+        for i, ok, label, conf in zip(ids, right, real, confidence, strict=True)
+        if not ok and label is not None
+    )
+    out: dict[str, list[str]] = {}
+    for _, image_id, label in scored:
+        out.setdefault(label, []).append(image_id)
+    return out
+
+
 def scored_notes(worst: list[str], scores: dict[str, Any], name: str) -> dict[str, dict[str, Any]]:
     """The score each of the worst images had, under the name of what it measures.
 
@@ -330,7 +357,8 @@ def evaluate(
         and ``confusion`` (:func:`_regression`); keypoints have neither (:func:`_keypoints`); a semantic
         segmentation has the scores of its pixels (:func:`_semantic`). ``worst_notes`` says, for each of the
         ``worst`` images, what went wrong: its false positives and misses (objects, with their ``boxes``,
-        #2545), or its real class and the model's class and score (:func:`class_notes`).
+        #2545), or its real class and the model's class and score (:func:`class_notes`, every wrong image).
+        ``class_errors`` lists the wrong images of each class (:func:`class_errors`, #4107).
 
     Raises:
         CodedError: ``no_images_in_part`` when none of the images is in the dataset.
@@ -371,13 +399,17 @@ def evaluate(
             view.match(F("image_id").is_in(worst)), task, key, field, threshold
         )
         notes = {i: {"fp": counts[i][1], "fn": counts[i][2], "boxes": shown.get(i, [])} for i in worst}
+        errors = object_metrics.class_errors(view, task, key, field, threshold)
         results = object_metrics.cut_results(results, threshold)
     else:
         results = view.evaluate_classifications(
             field, gt_field=fields.GROUND_TRUTH, eval_key=key, progress=False
         )
         worst = worst_images(view, key, field)
-        notes = class_notes(view, field, worst)
+        errors = class_errors(
+            view, key, field
+        )  # every wrong image gets its note: the gallery opens them (#4107)
+        notes = class_notes(view, field, [*worst, *chain.from_iterable(errors.values())])
     report = results.report()
     rows = per_class(report)
     if not objects:
@@ -395,6 +427,7 @@ def evaluate(
         "confusion": confusion(results, rows, objects, unpredicted=any(v is None for v in values.values())),
         "worst": worst,
         "worst_notes": notes,
+        "class_errors": errors,
         "fields": list(
             dict.fromkeys([field, key, *([f"{key}_tp", f"{key}_fp", f"{key}_fn"] if objects else [])])
         ),

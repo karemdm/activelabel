@@ -112,6 +112,19 @@ def test_the_worst_images_of_a_classification_are_the_wrong_ones_most_sure(monke
     assert ef.worst_images(view, "eval_m1", "eval_m1_pred") == ["i2", "i1"]
 
 
+def test_the_wrong_images_of_each_class_are_listed_the_most_sure_first():
+    """#4107: Show errors of a class opens every image of that class the model got wrong."""
+    view = SimpleNamespace(
+        values=lambda names: [
+            ["i0", "i1", "i2", "i3", "i4"],
+            [True, False, False, False, False],
+            ["a", "a", "b", "a", None],
+            [0.9, 0.6, 0.8, 0.7, 0.9],
+        ],
+    )
+    assert ef.class_errors(view, "eval_m1", "eval_m1_pred") == {"a": ["i3", "i1"], "b": ["i2"]}
+
+
 @pytest.fixture
 def classification(tmp_path):
     dataset = make_dataset(
@@ -138,6 +151,7 @@ def test_a_classification_is_evaluated_with_its_confusion_matrix_and_worst_image
         "i1": {"truth": "a", "prediction": "b", "score": 0.95},
         "i3": {"truth": "b", "prediction": "a", "score": 0.6},
     }
+    assert result["class_errors"] == {"a": ["i1"], "b": ["i3"]}  # #4107
     assert result["confusion"]["classes"] == ["b", "a"] and result["confusion"]["missing"] is False
     assert result["confusion"]["matrix"] == [[2, 1], [1, 1]]  # ground truth in rows, predictions in columns
     assert [r["class"] for r in result["classes"]] == ["b", "a"] and result["classes"][0]["support"] == 3
@@ -217,6 +231,7 @@ def test_detections_are_evaluated_with_the_map_and_their_misses(detection):
     counts = {i: {"fp": note["fp"], "fn": note["fn"]} for i, note in result["worst_notes"].items()}
     assert counts == {"i3": {"fp": 1, "fn": 1}, "i1": {"fp": 0, "fn": 1}, "i2": {"fp": 1, "fn": 0}}
     assert all(note["boxes"] for note in result["worst_notes"].values())  # each note carries its boxes
+    assert result["class_errors"] == {"bus": ["i1", "i3"], "car": ["i2", "i3"]}  # #4107: misses and extras
     assert result["confusion"]["missing"] is True and result["confusion"]["other"] is False
     assert len(result["confusion"]["matrix"]) == len(result["confusion"]["classes"]) + 1
     assert result["fields"] == ["eval_m4", "eval_m4_tp", "eval_m4_fp", "eval_m4_fn"]
@@ -252,6 +267,7 @@ def test_precision_recall_and_f1_count_only_the_predictions_at_the_threshold(det
     assert result["confusion"]["classes"] == ["bus", "car"]  # as frequent: by name
     assert result["confusion"]["matrix"] == [[1, 0, 1], [0, 1, 1], [0, 1, 0]]  # the last row: the car on i2
     assert result["worst"] == ["i1", "i2"]
+    assert result["class_errors"] == {"bus": ["i1"], "car": ["i1", "i2"]}  # the doubtful car is missed
 
 
 @pytest.mark.integration
