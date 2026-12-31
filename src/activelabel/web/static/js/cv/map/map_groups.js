@@ -8,12 +8,16 @@ import { NAME_MAX, nameProblem } from './map_draw.js';
 import { nameLimitNote } from '../../shell/name_limit.js';
 import { columnHead, coverageCells, coverageVaries, orderControl, ordersOf, rankChoices, topCell } from './map_rank.js';
 import { api } from '../../shell/api.js';
-import { confirmDialog, menuButton } from '../../shell/dialogs.js';
+import { menuButton, once } from '../../shell/dialogs.js';
+import { askTag } from './map_actions.js';
 import { pager } from '../../shell/pager.js';
 import { el, icon } from '../../shell/dom.js';
 import { fullName } from '../../shell/explained.js';
 import { num, t, tn } from '../../shell/i18n.js';
-import { toast, toastError } from '../../shell/toast.js';
+import { closeToast, toast, toastError } from '../../shell/toast.js';
+
+/** How long the toast of a deleted group offers Undo (ms), as Continuous Learning's `UNDO_MS`. */
+export const UNDO_MS = 8000;
 
 /** Past this many groups, a field filters them by name. */
 export const FILTER_FROM = 8;
@@ -131,17 +135,18 @@ export async function loadDrawn(projectId) {
  * @typedef {{info: import('./cluster_scope.js').ScopeInfo, onPick: (scope: string) => void,
  *   projectId: number, onChanged: (id: string) => void,
  *   onDeleted: (group: import('./cluster_scope.js').DrawnInfo) => void,
- *   onEdit: (group: import('./cluster_scope.js').DrawnInfo) => void}} GroupListOptions
+ *   onEdit: (group: import('./cluster_scope.js').DrawnInfo) => void,
+ *   onView?: (group: import('./cluster_scope.js').DrawnInfo) => void, task?: () => number|null}} GroupListOptions
  *   The sizes on the map (with the groups), what a row does (as in clusterList), the project, what follows a group
- *   changed (renamed, colored or kept by its images) or
- *   deleted, and what "Edit outline" and "Redraw" do.
+ *   changed (renamed, colored, kept by its images or brought back by Undo) or deleted, what "Edit outline" and
+ *   "Redraw" do, what "View images" does (#3989) and the task whose images "Create tag" tags (#1293).
  */
 
 /**
  * The panel of the drawn groups: a square in the color of each, its name, its images and its state; a field filters
  * them by name past FILTER_FROM groups; without groups, the panel says how to make one (the Lasso, then "Save as group", #1739).
- * Each row has a menu (rename, also with F2; edit the outline, or draw it again when it is of an older map; change the
- * color; delete, after a confirmation).
+ * Each row has a menu (view its images; rename, also with F2; edit the outline, or draw it again when it is of an older
+ * map; change the color; tag its images; delete, with Undo in the toast, #3989).
  * @param {GroupListOptions} o What the list shows and does.
  * @returns {HTMLElement} The panel (draw its state with markRows).
  */
@@ -176,13 +181,15 @@ function drawnRow(o, g) {
   return li;
 }
 
-/** The actions of the menu of a group. */
+/** The actions of the menu of a group, in the order of the menu of a region of Continuous Learning (#3989). */
 function groupActions(o, g, li) {
   return [
+    o.onView ? { label: t('groups.view'), onclick: () => o.onView?.(g) } : null,
     { label: t('groups.rename'), onclick: () => startRename(o, g, li) },
     { label: t('groups.edit_outline'), onclick: () => o.onEdit(g) },
     { label: t('groups.change_colour'), onclick: () => showColours(o, g, li) },
-    { label: t('groups.delete_more'), onclick: () => removeGroup(o, g) },
+    { label: t('groups.tag'), onclick: () => askTag({ projectId: o.projectId, task: o.task }, { scope: drawnScope(g.id), n: g.size, name: g.name, label: '' }) },
+    { label: t('groups.delete'), onclick: () => removeGroup(o, g) },
   ].filter(Boolean);
 }
 
@@ -262,19 +269,38 @@ async function recolour(o, g, colour) {
   } catch (err) { toastError(err); }
 }
 
-/** Deletes a group after a confirmation (one deleted already counts as deleted). */
+/**
+ * Deletes a group at once, with Undo in the toast for UNDO_MS (#3989, as Continuous Learning's `removeRegion`): the
+ * images never change, so there is nothing to confirm. One deleted already counts as deleted.
+ * @param {GroupListOptions} o The options of the list.
+ * @param {import('./cluster_scope.js').DrawnInfo} g The group.
+ * @returns {Promise<void>} Settles when the group is gone.
+ */
 async function removeGroup(o, g) {
-  const sure = await confirmDialog({
-    title: t('groups.delete_title', { name: g.name }), text: tn('groups.delete_text', g.size), confirmLabel: t('groups.delete'),
-  });
-  if (!sure) return;
   try {
     await api('DELETE', `/projects/${o.projectId}/curation/groups/${encodeURIComponent(g.id)}`);
   } catch (err) {
     if (err.status !== 404) { toastError(err); return; }
   }
-  toast(t('groups.deleted', { name: g.name }), 'success', 4000);
+  const undo = el('button', { type: 'button', class: 'btn small', 'data-act': 'undo-delete-group', onclick: once((button) => undoDelete(o, g, button)) }, t('bulk.undo'));
+  toast(el('span', null, t('groups.deleted', { name: g.name }), ' ', undo), 'success', UNDO_MS);
   o.onDeleted(g);
+}
+
+/**
+ * Brings a deleted group back: the same name, color, outline and images.
+ * @param {GroupListOptions} o The options of the list.
+ * @param {import('./cluster_scope.js').DrawnInfo} g The group deleted.
+ * @param {HTMLElement} button The Undo of its toast (the toast closes).
+ * @returns {Promise<void>} Settles when the group is back.
+ */
+async function undoDelete(o, g, button) {
+  closeToast(button);
+  try {
+    const back = await api('POST', `/projects/${o.projectId}/curation/groups`, { json: { name: g.name, color_index: g.color_index, polygon: g.polygon || [], ids: g.ids || [] } });
+    toast(t('groups.restored', { name: g.name }), 'success', 4000);
+    o.onChanged(back.id);
+  } catch (err) { toastError(err); }
 }
 
 /**

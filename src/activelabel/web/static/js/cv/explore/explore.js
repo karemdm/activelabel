@@ -4,7 +4,7 @@
  * It has no grid of its own: a cluster, a drawn group, a search, the neighbors of an image or the border of two classes
  * become what the one grid of Curation shows (`query`), and Curation tells it when a check takes their place. */
 import { borderChip, borderText, classPairsBlock } from './class_pairs.js';
-import { ALL, NONE, clusterScope, scopeCluster, scopeExists, scopeName, scopeRow } from '../map/cluster_scope.js';
+import { ALL, NONE, clusterScope, scopeCluster, scopeDrawn, scopeExists, scopeName, scopeRow } from '../map/cluster_scope.js';
 import { exploreScopeFromSearch, exploreScopeToUrl } from './explore_address.js';
 import { excludeScope, scopeActions } from '../map/map_actions.js';
 import { annotateImages } from '../annotations/annotate_selection.js';
@@ -186,6 +186,7 @@ function buildMapBlock(state) {
     scope: () => state.scope,
     onScope: (scope) => setScope(state, scope),
     onMapSelection: (n, ids) => takePicks(state, ids || []),
+    onGallery: (scope) => openGallery(state, scope),
     onOpen: (image) => openLightbox(state.projectId, [image], 0),
     onMap: (info) => takeMap(state, info),
   });
@@ -389,7 +390,8 @@ function setScope(state, scope) {
 }
 /**
  * What the actions of the bar take (#3974): the cluster or the drawn group selected on the map, by its scope (the
- * server reads its images); else the images, with Save as group when they were drawn with the Box or the Lasso.
+ * server reads its images); else the images. Save as group names the outline drawn with the Box or the Lasso, and
+ * keeps a cluster, a finding or a search as a group at once (#3989).
  * @param {ExploreState} state The part.
  * @param {string[]} ids The images of the selection.
  * @param {boolean} fromMap Whether they are the selection of the map (no image ticked in the grid).
@@ -397,9 +399,10 @@ function setScope(state, scope) {
  *   scope of the actions.
  */
 function actionScope(state, ids, fromMap) {
-  if (fromMap && state.scope !== ALL) return { scope: state.scope, n: ids.length, name: scopeName(state.scope, state.mapInfo) };
+  const saveIds = () => state.sim.saveIds(ids);
+  if (fromMap && state.scope !== ALL) return { scope: state.scope, n: ids.length, name: scopeName(state.scope, state.mapInfo), save: scopeDrawn(state.scope) ? undefined : saveIds };
   const head = fromMap ? undefined : () => tn('scopeact.head_sel', ids.length, { n: num(ids.length) });   // ticked on the grid: not the map's (#4115)
-  return { scope: ALL, n: ids.length, name: t('sel.name'), ids, head, save: fromMap && state.sim.canSave() ? () => state.sim.saveSelection() : undefined };
+  return { scope: ALL, n: ids.length, name: t('sel.name'), ids, head, save: fromMap && state.sim.canSave() ? () => state.sim.saveSelection() : saveIds };
 }
 /**
  * Exclude on the selection of the map when it is a cluster or a drawn group (#1742): the server excludes the scope

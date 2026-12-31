@@ -18,7 +18,7 @@ import { ALL, activeGrouping, drawnScope, scopeDrawn } from './cluster_scope.js'
 import { taskParam } from './map_task.js';
 import { NO_GROUP, mapCanvas } from './map_canvas.js';
 import { GROUP_LIMIT, changeGroup, clusterList, clusterPageOf, drawnList, focusAfterDelete, focusRow, loadDrawn } from './map_groups.js';
-import { drawTool } from './map_draw.js';
+import { drawTool, freeColour, suggestedName } from './map_draw.js';
 import { foldList } from './map_fold.js';
 import { summaryPanel } from './map_summary.js';
 import { mapPicker } from './map_pick.js';
@@ -50,6 +50,7 @@ const RESEND_WAIT = 80;
  * @property {(scope: string) => void} [onScope] What a pick on the map does.
  * @property {(image: Record<string, any>) => void} [onOpen] What a click on the typical image does.
  * @property {(scope: string, name: string) => void} [onCheck] Checks the labels of a scope.
+ * @property {(scope: string) => void} [onGallery] Shows the images of a drawn group ("View images" of its menu, #3989).
  * @property {(n: number, ids: string[]) => void} [onMapSelection] Says how many images are selected on the map and which (#1739):
  *   the page draws the actions on them (#3975).
  */
@@ -204,7 +205,7 @@ export function noiseCount(points) {
  * points, compute}: `points()` gives the points of the map (`{ids, xy, group}`), for the compact map of the step
  * (#865); `compute(button)` starts a map as its own button does (the class pairs offer it, #969), with the model `wanted` preselected when given (#1741).
  * @param {SimilarityPage} page What the Curation step gives the block.
- * @returns {{node: HTMLElement, load: () => *, ready: () => boolean, points: () => {ids: string[], xy: number[][], group: number[]}, compute: (button: HTMLElement, wanted?: string) => Promise<void>, refresh: () => void, busy: () => boolean, status: () => string, drawing: () => boolean, cancelDraw: () => void, selected: () => boolean, clearSelection: () => void, selectIds: (ids: string[]) => number, canSave: () => boolean, saveSelection: () => boolean}} The block's section and its operations.
+ * @returns {{node: HTMLElement, load: () => *, ready: () => boolean, points: () => {ids: string[], xy: number[][], group: number[]}, compute: (button: HTMLElement, wanted?: string) => Promise<void>, refresh: () => void, busy: () => boolean, status: () => string, drawing: () => boolean, cancelDraw: () => void, selected: () => boolean, clearSelection: () => void, selectIds: (ids: string[]) => number, canSave: () => boolean, saveSelection: () => boolean, saveIds: (ids: string[]) => Promise<void>}} The block's section and its operations.
  */
 export function similarityBlock(page) {
   const project = (page.ctx && page.ctx.project) || {};
@@ -240,7 +241,7 @@ export function similarityBlock(page) {
     loadFn: () => load(block), hasMapFn: () => hasMap(block), mapPointsFn: () => mapPoints(block),
   });
   mountBlock(block);
-  return { node: block.node, load: block.loadFn, ready: block.hasMapFn, points: block.mapPointsFn, compute: (button, wanted) => start(block, button, wanted), refresh: () => showMap(block), busy: () => isActiveJob(block.state) || isActiveJob(block.cluster), status: () => statusText(block.state) || clusterStatusText(block.cluster), drawing: () => block.drawTool.active(), cancelDraw: () => block.drawTool.cancel(), selected: () => !!liveSelection(block), clearSelection: () => clearSelection(block), selectIds: (ids) => selectIds(block, ids), canSave: () => !!liveSelection(block)?.polygon, saveSelection: () => saveSelection(block) };
+  return { node: block.node, load: block.loadFn, ready: block.hasMapFn, points: block.mapPointsFn, compute: (button, wanted) => start(block, button, wanted), refresh: () => showMap(block), busy: () => isActiveJob(block.state) || isActiveJob(block.cluster), status: () => statusText(block.state) || clusterStatusText(block.cluster), drawing: () => block.drawTool.active(), cancelDraw: () => block.drawTool.cancel(), selected: () => !!liveSelection(block), clearSelection: () => clearSelection(block), selectIds: (ids) => selectIds(block, ids), canSave: () => !!liveSelection(block)?.polygon, saveSelection: () => saveSelection(block), saveIds: (ids) => saveIds(block, ids) };
 }
 
 /**
@@ -703,8 +704,9 @@ function groupList(block) {
   const onPick = (scope) => pick(block, scope);
   block.list = el('div', { class: 'sim-lists', inert: block.drawTool.active() || isActiveJob(block.cluster), 'aria-busy': isActiveJob(block.cluster) ? 'true' : null }, block.state.provisional || !block.clusters ? null : clusterList({ ...listOf(block), typical, onOrder: (order) => orderBy(block, order), onPick, page: block.clusterPage, onPage: (p) => { block.clusterPage = p; draw(block); } }),
     drawnList({
-      info: infoOf(block), onPick, projectId: block.projectId,
+      info: infoOf(block), onPick, projectId: block.projectId, task: () => taskOf(block),
       onChanged: (id) => groupsChanged(block, drawnScope(id)), onDeleted: (g) => groupDeleted(block, g), onEdit: (g) => block.drawTool.edit(g),
+      onView: block.page.onGallery ? (g) => block.page.onGallery?.(drawnScope(g.id)) : undefined,
     }));
   return block.list;
 }
@@ -750,6 +752,20 @@ async function saveGroup(block, body) {
   pick(block, drawnScope(group.id));
   toast(t('groups.saved', { name: group.name }), 'success', 4000);
   return group;
+}
+/**
+ * Saves images as a group at once, without drawing (#3989, as Continuous Learning's `saveSelection`): a cluster, a
+ * finding or a search. It takes the next free name and color; the server draws its outline around its images.
+ * @param {SimilarityBlock} block The block.
+ * @param {string[]} ids The images.
+ * @returns {Promise<void>} Settles when the group is saved and picked.
+ */
+async function saveIds(block, ids) {
+  if (!hasMap(block) || !canDraw(block.state, block.cluster)) { toast(t('groups.draw_reason'), 'info', 4000); return; }
+  if (block.drawn.length >= block.limit) { toast(t('error.group_limit', { max: num(block.limit) }), 'error', 6000); return; }
+  try {
+    await saveGroup(block, { name: suggestedName(block.drawn), color_index: freeColour(block.drawn), ids });
+  } catch (err) { toastError(err); }
 }
 /**
  * Reads the groups again after one changed, and puts the focus back on its row.
