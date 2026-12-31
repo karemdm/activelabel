@@ -26,7 +26,7 @@ setMessages({
   'sim.empty': 'The map groups similar images.', 'sim.empty_note': 'Your images are not sent anywhere.', 'sim.empty_title': 'No map yet', 'sim.retry': 'Try again', 'sim.details': 'See details', 'common.loading': 'Loading',
   'sim.menu': 'More options of the map', 'sim.about_licence': 'Licence of the model', 'sim.model_facts': '{licence} · ~{size} MB',
   'sim.recompute': 'Recompute',
-  'sim.colour_by': 'Colour by', 'sim.colour.cluster': 'Cluster', 'sim.colour.annotated': 'Annotated × not', 'sim.colour.class': 'Class', 'sim.show_clusters': 'Show clusters',
+  'sim.colour_by': 'Colour by', 'sim.colour.cluster': 'Cluster', 'sim.colour.annotated': 'Annotated × not', 'sim.colour.class': 'Class', 'sim.show_clusters': 'Show clusters', 'sim.clusters_hidden': 'Clusters hidden: draw a group on the clean map.',
   'sim.order_by': 'Order clusters by', 'sim.order.size': 'Size', 'sim.order.coverage': 'Lowest coverage', 'sim.order.mixed': 'Most mixed', 'sim.mixed': 'Mixed classes.', 'sim.top_of': 'Dominant class: {name} ({share} of the classes annotated).', 'sim.cov_none': 'no annotation', 'sim.cov_of_one': '{done} of {n} image annotated', 'sim.cov_of_other': '{done} of {n} images annotated',
   'sim.legend': 'Legend', 'sim.legend.annotated': 'Annotated', 'sim.legend.not_annotated': 'Not annotated', 'sim.legend.no_class': 'No class',
   'sim.cancel': 'Cancel',
@@ -596,6 +596,43 @@ test('#1403: "Colour by" is in the bar, kept per project; annotated and class re
   const regression = similarityBlock({ projectId: 4, ctx: { openWhenDone: new Map(), project: { id: 4, task: 'regression', capabilities: CAPABILITIES.regression, classes: ['x'] } } });
   await withApi(DONE, () => regression.load());
   assert.deepEqual([...regression.node.querySelectorAll('#sim-colour-by option')].map((o) => o.value), ['cluster', 'annotated']);
+  kept.clear();
+});
+
+test('#3988: hiding the clusters takes their list, the scope select and "Colour by: Cluster" away; C brings them back, kept per project', async () => {
+  kept.clear();
+  const picks = [];
+  let scope = 'cluster:0';
+  const tools = document.createElement('div');
+  tools.id = 'scope-tools';
+  const block = similarityBlock({ projectId: 3, tools, scope: () => scope, onScope: (s) => { picks.push(s); scope = s; } });
+  await withApi(DONE, () => block.load());
+  assert.ok(block.node.querySelector('.sim-clusters'));
+  assert.ok(block.node.querySelector('#scope-tools'));
+  assert.equal(block.node.querySelector('#sim-clusters-hidden'), null);
+  await withApi(DONE, async () => {
+    const box = block.node.querySelector('#sim-show-clusters');
+    box.checked = false;
+    box.dispatchEvent(new window.Event('change'));
+    await until(() => block.node.querySelector('#sim-clusters-hidden'));
+  });
+  assert.equal(kept.get('al-map-clusters:3'), 'off');
+  assert.deepEqual(picks, ['all']);   // the cluster in use is let go
+  assert.equal(block.node.querySelector('.sim-clusters'), null);
+  assert.equal(block.node.querySelector('#scope-tools'), null);
+  assert.deepEqual([...block.node.querySelectorAll('#sim-colour-by option')].map((o) => o.value), ['annotated', 'class']);
+  assert.ok(block.node.querySelector('.sim-drawn, .sim-lists'));   // the drawn groups stay
+  const canvas = block.node.querySelector('canvas');
+  document.body.append(block.node);
+  canvas.focus();
+  await withApi(DONE, async () => {
+    canvas.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'c', bubbles: true }));
+    await until(() => block.node.querySelector('.sim-clusters'));
+  });
+  assert.equal(kept.get('al-map-clusters:3'), 'on');
+  assert.equal(block.node.querySelector('#sim-clusters-hidden'), null);
+  assert.equal(document.activeElement, canvas);   // the map keeps the focus for the next key
+  block.node.remove();
   kept.clear();
 });
 

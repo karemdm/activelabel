@@ -14,7 +14,7 @@ import { confirmDialog, returnFocus } from '../../shell/dialogs.js';
 import { dropTab, reserveTab } from '../../shell/newtab.js';
 import { isActiveJob, poll } from '../../shell/poll.js';
 import { toast, toastError } from '../../shell/toast.js';
-import { ALL, activeGrouping, drawnScope } from './cluster_scope.js';
+import { ALL, activeGrouping, drawnScope, scopeDrawn } from './cluster_scope.js';
 import { taskParam } from './map_task.js';
 import { NO_GROUP, mapCanvas } from './map_canvas.js';
 import { GROUP_LIMIT, changeGroup, clusterList, clusterPageOf, drawnList, focusAfterDelete, focusRow, loadDrawn } from './map_groups.js';
@@ -26,7 +26,7 @@ import { HOME } from './map_view.js';
 import { mapZoom } from './map_zoom.js';
 import { groupingLine, mapBar, modelLine } from './map_bar.js';
 import { loadStats, readOrder, rememberOrder } from './map_rank.js';
-import { colourControl, marksOf, modesFor, readClusters, readMode, rememberClusters, rememberMode } from './map_colour.js';
+import { colourControl, isClustersKey, marksOf, modesFor, readClusters, readMode, rememberClusters, rememberMode } from './map_colour.js';
 import { clearSelection, hasMap, infoOf, mapPoints, pick, projectOf, scopeOf, saveSelection, select, selectIds, showMap, liveSelection, taskOf } from './similarity_view.js';
 import { computeDialog, modelLabel, regroupDialog } from './map_dialogs.js';
 import { cancelById } from '../../shell/job_cancel.js';
@@ -75,7 +75,7 @@ const RESEND_WAIT = 80;
  * @property {import('./map_view.js').MapView} view The zoom and the pan of the map (#2251).
  * @property {ReturnType<typeof mapZoom>} zoom The zoom and the pan controls.
  * @property {string} mode What colors the dots: cluster, annotated or class.
- * @property {boolean} clusters Whether the outline of the cluster picked is drawn.
+ * @property {boolean} clusters Whether the clusters are shown: their outlines, numbers, list and pick (#3988).
  * @property {Map<number, import('./map_rank.js').ClusterStat>} stats How much of each cluster is annotated.
  * @property {string} order How the list orders the clusters.
  * @property {number} clusterPage The page of the list of clusters shown (#1740).
@@ -222,7 +222,7 @@ export function similarityBlock(page) {
     canvas: mapCanvas(),
     view: HOME, // the zoom and the pan of the map (#2251): the whole map again with each new map
     mode: readMode(page.projectId, project),   // what colors the dots (#1403): cluster, annotated or class
-    clusters: readClusters(page.projectId),   // the outline of the cluster picked is drawn
+    clusters: readClusters(page.projectId),   // the clusters are shown (#3988): outlines, numbers, list and pick
     stats: new Map(), // how much of each cluster is annotated (#1404), read with the map
     order: readOrder(page.projectId), // how the list orders the clusters: by size, lowest coverage or most mixed
     clusterPage: 0, // the page of the list of clusters shown
@@ -248,11 +248,12 @@ export function similarityBlock(page) {
  * @param {SimilarityBlock} block The block.
  */
 function mountBlock(block) {
-  block.summary = summaryPanel({ projectId: block.projectId, task: () => taskOf(block), onOpen: (image) => block.page.onOpen?.(image), onCheck: block.page.onCheck });
+  block.summary = summaryPanel({ projectId: block.projectId, task: () => taskOf(block), onOpen: (image) => block.page.onOpen?.(image), onCheck: block.page.onCheck, clusters: () => block.clusters });
   block.picker = mapPicker({
     canvas: block.canvas, points: block.mapPointsFn, info: () => infoOf(block), scope: () => scopeOf(block),
     onPick: (scope) => { followRow(block, scope); pick(block, scope); }, draw: () => showMap(block),
     view: () => block.view, canPick: () => block.zoom.canPick(),
+    clusters: () => block.clusters, onPoint: (id) => select(block, [id], null),   // hidden clusters: a click picks the image of its dot
   });
   block.drawTool = drawTool({
     points: block.mapPointsFn, groups: () => block.drawn, limit: () => block.limit, onDraft: () => showMap(block),
@@ -268,12 +269,40 @@ function mountBlock(block) {
   /* the tools are on the bar of the map; what a tool says while it works sits under the map, never on it: the
      clicks that draw must reach the map (#3344), and the map stays where it is when a tool starts (#3641) */
   block.picker.node.append(block.drawTool.overlay, block.legend);   // the zoom sits under the map: no point lies under a control
-  block.canvas.addEventListener('keydown', (e) => { block.drawTool.toolKey(e); });   // V, B and L pick the tools (the Lasso draws, #1739)
+  block.canvas.addEventListener('keydown', (e) => { if (!block.drawTool.toolKey(e)) clustersKey(block, e); });   // V, B and L pick the tools (the Lasso draws, #1739); C shows or hides the clusters
   block.poller = poll(block.readFn, { every: 2000, node: block.node });
   draw(block);
   onLanguage(block.node, () => draw(block));   // the bar joins the model, the date and the grouping: drawn again in the new language
 }
 
+/**
+ * Shows or hides the clusters (#3988, as Continuous Learning's `toggleClusters`): kept for the project. Hidden, the
+ * map loses their outlines, numbers and list, the select of the scope and "Color by: Cluster"; a cluster in use is
+ * let go and a click picks the image of its dot. The drawn groups stay as they are.
+ * @param {SimilarityBlock} block The block.
+ * @param {boolean} on Whether they are shown.
+ * @returns {Promise<void>} Settles when the map is drawn again.
+ */
+async function showClusters(block, on) {
+  const focused = document.activeElement;   // the switch or the map: drawn again, it keeps the focus
+  block.clusters = on;
+  rememberClusters(block.projectId, on);
+  if (!on && scopeOf(block) !== ALL && !scopeDrawn(scopeOf(block))) pick(block, ALL);
+  if (!modesFor(projectOf(block), on).includes(block.mode)) await colourBy(block, modesFor(projectOf(block), on)[0]);
+  draw(block);
+  if (focused === block.canvas) block.canvas.focus();
+  else if (focused && focused.id === 'sim-show-clusters') /** @type {HTMLElement|null} */ (block.node.querySelector('#sim-show-clusters'))?.focus();
+}
+/**
+ * C on the map shows or hides the clusters (not while a map is computed or a drawing is under way).
+ * @param {SimilarityBlock} block The block.
+ * @param {KeyboardEvent} e The key.
+ */
+function clustersKey(block, e) {
+  if (!isClustersKey(e) || block.drawTool.active() || !hasMap(block)) return;
+  e.preventDefault();
+  showClusters(block, !block.clusters);
+}
 /**
  * @param {SimilarityBlock} block The block.
  * @returns {string|undefined} The key of the model to use.
@@ -672,7 +701,7 @@ async function resend(block, button) {
 function groupList(block) {
   const typical = new Map((block.state.groups || []).map((g) => [g.group, g.typical]));
   const onPick = (scope) => pick(block, scope);
-  block.list = el('div', { class: 'sim-lists', inert: block.drawTool.active() || isActiveJob(block.cluster), 'aria-busy': isActiveJob(block.cluster) ? 'true' : null }, block.state.provisional ? null : clusterList({ ...listOf(block), typical, onOrder: (order) => orderBy(block, order), onPick, page: block.clusterPage, onPage: (p) => { block.clusterPage = p; draw(block); } }),
+  block.list = el('div', { class: 'sim-lists', inert: block.drawTool.active() || isActiveJob(block.cluster), 'aria-busy': isActiveJob(block.cluster) ? 'true' : null }, block.state.provisional || !block.clusters ? null : clusterList({ ...listOf(block), typical, onOrder: (order) => orderBy(block, order), onPick, page: block.clusterPage, onPage: (p) => { block.clusterPage = p; draw(block); } }),
     drawnList({
       info: infoOf(block), onPick, projectId: block.projectId,
       onChanged: (id) => groupsChanged(block, drawnScope(id)), onDeleted: (g) => groupDeleted(block, g), onEdit: (g) => block.drawTool.edit(g),
@@ -789,9 +818,9 @@ function barOf(block) {
   const made = models.find((m) => m.key === block.state.backbone);
   const few = !!block.reqs && block.reqs.images < block.reqs.min_images;
   return mapBar({
-    left: [block.drawTool.tools, block.page.tools || null, colourControl({
-      mode: block.mode, modes: modesFor(projectOf(block)), clusters: block.clusters, onMode: (mode) => colourBy(block, mode),
-      onClusters: (on) => { block.clusters = on; rememberClusters(block.projectId, on); showMap(block); },
+    left: [block.drawTool.tools, block.clusters ? block.page.tools || null : null, colourControl({   // the select of the scope lists the clusters
+      mode: block.mode, modes: modesFor(projectOf(block), block.clusters), clusters: block.clusters, onMode: (mode) => colourBy(block, mode),
+      onClusters: (on) => showClusters(block, on),
     })], busy: isActiveJob(block.state) || isActiveJob(block.cluster), few,
     model: block.state.backbone ? modelLine(modelLabel(models, block.state.backbone), block.state.finished) : '',
     grouping: block.state.provisional ? '' : groupingLine(activeGrouping(block.state), infoOf(block).clusters.length),
@@ -829,7 +858,7 @@ function draw(block) {
     else if (block.state.outdated && !resumable) body.push(el('p', { class: 'sim-note' }, icon('info'), t('sim.outdated')));
     if (resumable) body.push(el('p', { class: 'sim-note sim-resume-note', id: 'sim-resume-note' }, icon('info'), el('span', { class: 'ts-why' }, statusText(block.state)), resumeButton(block)));   // a recomputation cut short (#3437)
     if (foError(block)) body.push(foNote(block));
-    body.push(el('div', { class: 'sim-stage' }, el('div', { class: 'sim-mapcol' }, block.picker.node, block.zoom.node, block.drawTool.bar), foldList({ list: block.list, head: block.page.sideSlot || null, title: t('sim.lists'), open: !!block.foldOpen, onToggle: (open) => { block.foldOpen = open; } }), block.summary.node));
+    body.push(el('div', { class: 'sim-stage' }, el('div', { class: 'sim-mapcol' }, block.picker.node, block.zoom.node, block.drawTool.bar, block.clusters ? null : el('p', { class: 'muted sim-clusters-note', id: 'sim-clusters-hidden' }, t('sim.clusters_hidden'))), foldList({ list: block.list, head: block.page.sideSlot || null, title: t('sim.lists'), open: !!block.foldOpen, onToggle: (open) => { block.foldOpen = open; } }), block.summary.node));
   } else body.push(emptyPanel(block, status));
   fill(block.node, ...body, active || regrouping ? el('p', { class: 'sr-only', id: 'sim-regroup-reason' }, t('sim.regroup.wait')) : null);
 }

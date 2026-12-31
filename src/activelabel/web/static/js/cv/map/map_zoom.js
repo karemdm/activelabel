@@ -45,7 +45,7 @@ export function mapKeys() {
     ['V', t('groups.select')], ['B', t('sel.box')], ['L', t('groups.draw')], ['H', t('sel.pan')],
     [t('sim.key_space'), t('sel.pan')], [t('sim.key_wheel'), `${t('sim.zoom_in')} / ${t('sim.zoom_out')}`],
     ['+', t('sim.zoom_in')], ['−', t('sim.zoom_out')], ['0', t('sim.zoom_fit')],
-    [t('sim.key_arrows'), t('sim.key_step')], [`Shift + ${t('sim.key_arrows')}`, t('sel.pan')], ['Enter', t('sim.key_pick')], ['Esc', t('sim.key_clear')],
+    [t('sim.key_arrows'), t('sim.key_step')], [`Shift + ${t('sim.key_arrows')}`, t('sel.pan')], ['Enter', t('sim.key_pick')], ['Esc', t('sim.key_clear')], ['C', t('sim.show_clusters')],
   ];
 }
 

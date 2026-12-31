@@ -14,8 +14,8 @@ export const PICK_RADIUS = 12;
 const CELL = 1 / 32;
 
 /**
- * @typedef {{xy: number[][], group: number[], cells: Map<string, number[]>}} PointIndex
- *   The dots drawn, their groups and, per cell of the grid, the dots in it.
+ * @typedef {{xy: number[][], group: number[], ids?: string[], cells: Map<string, number[]>}} PointIndex
+ *   The dots drawn, their groups, their images (when the map names them) and, per cell of the grid, the dots in it.
  */
 
 /**
@@ -24,14 +24,14 @@ const CELL = 1 / 32;
  * @returns {PointIndex} The index.
  */
 export function pointIndex(points) {
-  const { xy, group } = mapSample(points);
+  const { xy, group, ids } = mapSample(points);
   const cells = new Map();
   xy.forEach(([x, y], i) => {
     const key = `${Math.floor(x / CELL)},${Math.floor(y / CELL)}`;
     if (!cells.has(key)) cells.set(key, []);
     cells.get(key).push(i);
   });
-  return { xy, group, cells };
+  return ids ? { xy, group, ids, cells } : { xy, group, cells };
 }
 
 /**
@@ -102,8 +102,10 @@ export function groupTip(group, info, keys = false) {
  * What the picking box is given.
  * @typedef {{canvas: HTMLCanvasElement, points: () => *, info: () => import('./cluster_scope.js').ScopeInfo,
  *   scope: () => string, onPick: (scope: string) => void, draw: (hover: number|null) => void,
- *   view?: () => import('./map_view.js').MapView, canPick?: () => boolean}} MapPickerOptions (`view`: the zoom and the
- *   pan of the map, #2251; `canPick`: false when a click only ends a pan)
+ *   view?: () => import('./map_view.js').MapView, canPick?: () => boolean, clusters?: () => boolean,
+ *   onPoint?: (id: string) => void}} MapPickerOptions (`view`: the zoom and the pan of the map, #2251; `canPick`: false
+ *   when a click only ends a pan; `clusters`: false while the clusters are hidden, when a click picks the image of its
+ *   dot with `onPoint` and no cluster stands out, #3988)
  */
 
 /**
@@ -136,7 +138,7 @@ export function mapPicker(o) {
   o.canvas.setAttribute('aria-describedby', 'sim-map-keys');
   o.canvas.addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch') pointAt(state, e); });
   o.canvas.addEventListener('pointerleave', () => { state.tip.hidden = true; setHover(state, null); });
-  o.canvas.addEventListener('click', (e) => { if (!o.canPick || o.canPick()) o.onPick(pickedScope(groupAt(state, e), o.scope())); });
+  o.canvas.addEventListener('click', (e) => { if (!o.canPick || o.canPick()) clickAt(state, e); });
   o.canvas.addEventListener('keydown', (e) => onKey(state, e));
   o.canvas.addEventListener('blur', () => setHover(state, null));
   return { node: state.node, hover: () => state.hover };
@@ -154,18 +156,61 @@ function indexOf(state) {
 }
 
 /**
+ * The dot under a pointer event.
+ * @param {MapPickState} state
+ * @param {MouseEvent} e The pointer event over the canvas.
+ * @returns {{index: PointIndex, k: number}|null} The index and the dot in it, or null when no dot is close enough.
+ */
+function dotAt(state, e) {
+  const size = state.o.canvas.clientWidth;
+  if (!size) return null;
+  const index = indexOf(state);
+  const view = state.o.view ? state.o.view() : HOME;
+  const k = nearestPoint(index, mapPoint([e.offsetX, e.offsetY], size, view), PICK_RADIUS / (size * view.zoom));
+  return k < 0 ? null : { index, k };
+}
+
+/**
  * The group of the dot under a pointer event (null: no dot close enough).
  * @param {MapPickState} state
  * @param {MouseEvent} e The pointer event over the canvas.
  * @returns {number|null} The group, or null when no dot is close enough.
  */
 function groupAt(state, e) {
-  const size = state.o.canvas.clientWidth;
-  if (!size) return null;
-  const index = indexOf(state);
-  const view = state.o.view ? state.o.view() : HOME;
-  const k = nearestPoint(index, mapPoint([e.offsetX, e.offsetY], size, view), PICK_RADIUS / (size * view.zoom));
-  return k < 0 ? null : index.group[k] ?? 0;
+  const dot = dotAt(state, e);
+  return dot ? dot.index.group[dot.k] ?? 0 : null;
+}
+
+/**
+ * Whether the clusters are shown (they are unless the picker was told otherwise).
+ * @param {MapPickState} state
+ * @returns {boolean} True while the clusters are shown.
+ */
+function clustersOn(state) {
+  return !state.o.clusters || state.o.clusters();
+}
+
+/**
+ * The image of the dot under a pointer event (null: no dot close enough, or a map that does not name its images).
+ * @param {MapPickState} state
+ * @param {MouseEvent} e The pointer event over the canvas.
+ * @returns {string|null} The id of the image.
+ */
+function imageAt(state, e) {
+  const dot = dotAt(state, e);
+  return dot && dot.index.ids ? dot.index.ids[dot.k] ?? null : null;
+}
+
+/**
+ * A click on the map: it picks the cluster of the dot, or, while the clusters are hidden, the image of the dot
+ * (as Continuous Learning's `clickAt`, #3988).
+ * @param {MapPickState} state
+ * @param {MouseEvent} e The click.
+ */
+function clickAt(state, e) {
+  if (clustersOn(state)) { state.o.onPick(pickedScope(groupAt(state, e), state.o.scope())); return; }
+  const id = imageAt(state, e);
+  if (id != null && state.o.onPoint) state.o.onPoint(id);
 }
 
 /**
@@ -174,6 +219,7 @@ function groupAt(state, e) {
  * @param {MouseEvent} e The pointer event over the canvas.
  */
 function pointAt(state, e) {
+  if (!clustersOn(state)) { state.tip.hidden = true; setHover(state, null); return; }
   const group = groupAt(state, e);
   state.tip.hidden = group == null;
   if (group != null) {
@@ -203,7 +249,7 @@ function setHover(state, group) {
  */
 function onKey(state, e) {
   const steps = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
-  if (e.key in steps && !e.shiftKey) {   // Shift + an arrow pans the zoomed map (map_zoom.js)
+  if (e.key in steps && !e.shiftKey && clustersOn(state)) {   // Shift + an arrow pans the zoomed map (map_zoom.js)
     const group = steppedGroup(state.o.info(), state.hover, steps[e.key]);
     setHover(state, group);
     state.live.textContent = group == null ? '' : groupTip(group, state.o.info(), true);

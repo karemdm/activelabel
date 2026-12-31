@@ -8,7 +8,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { ANNOTATED, QUIET, colourControl, legendBox, legendOf, marksOf, modesFor, paintOf, readClusters, readMode, rememberClusters, rememberMode } = await import('../../../../src/activelabel/web/static/js/cv/map/map_colour.js');
+const { ANNOTATED, QUIET, colourControl, isClustersKey, legendBox, legendOf, marksOf, modesFor, paintOf, readClusters, readMode, rememberClusters, rememberMode } = await import('../../../../src/activelabel/web/static/js/cv/map/map_colour.js');
 
 setMessages({
   'sim.colour_by': 'Colour by', 'sim.colour.cluster': 'Cluster', 'sim.colour.annotated': 'Annotated × not', 'sim.colour.class': 'Class', 'sim.show_clusters': 'Show clusters',
@@ -32,6 +32,22 @@ test('a regression project has no class mode; the mode and the outline switch ar
   rememberClusters(1, false);
   assert.equal(readClusters(1), false);
   assert.equal(readClusters(2), true);
+});
+
+test('#3988: with the clusters hidden the dots are not colored by cluster, and C shows or hides them', () => {
+  assert.deepEqual(modesFor(projectOf('detection'), false), ['annotated', 'class']);
+  assert.deepEqual(modesFor(projectOf('regression'), false), ['annotated']);
+  localStorage.clear();
+  rememberClusters(3, false);
+  assert.equal(readMode(3, projectOf('detection')), 'annotated');   // nothing kept: the first mode the map offers
+  rememberMode(3, 'cluster');
+  assert.equal(readMode(3, projectOf('detection')), 'annotated');   // the cluster mode waits for the clusters
+  rememberClusters(3, true);
+  assert.equal(readMode(3, projectOf('detection')), 'cluster');
+  assert.equal(isClustersKey(new window.KeyboardEvent('keydown', { key: 'c' })), true);
+  assert.equal(isClustersKey(new window.KeyboardEvent('keydown', { key: 'C' })), true);
+  assert.equal(isClustersKey(new window.KeyboardEvent('keydown', { key: 'c', ctrlKey: true })), false);   // Ctrl+C copies
+  assert.equal(isClustersKey(new window.KeyboardEvent('keydown', { key: 'v' })), false);
 });
 
 test('annotated: the three annotated dots stand out, the rest are quiet', () => {
@@ -72,6 +88,7 @@ test('the controls offer the modes and tell what was chosen', () => {
   select.dispatchEvent(new window.Event('change'));
   const box = /** @type {HTMLInputElement} */ (node.querySelector('#sim-show-clusters'));
   assert.equal(box.checked, true);
+  assert.equal(box.getAttribute('aria-keyshortcuts'), 'C');   // #3988
   box.checked = false;
   box.dispatchEvent(new window.Event('change'));
   assert.deepEqual(seen, ['class', false]);

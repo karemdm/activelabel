@@ -1,6 +1,6 @@
 // @ts-check
 /* What colors the dots of the similarity map (#1403): "Color by" cluster, annotated or not, or class, with the
- * legend of the colors and the switch that shows the outline of the cluster; the choice is kept for each project.
+ * legend of the colors and the switch that shows the clusters (C, #3988); the choices are kept for each project.
  * The colors of the classes are the ones the project gave them (see class_colors.js). */
 import { el } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
@@ -18,12 +18,14 @@ const MODE_KEY = 'al-map-colour:';
 const CLUSTERS_KEY = 'al-map-clusters:';
 
 /**
- * The ways a project can color its map: a project whose classes are targets (regression) has no classes.
+ * The ways a project can color its map: a project whose classes are targets (regression) has no classes, and with
+ * the clusters hidden the dots are not colored by cluster (#3988).
  * @param {Record<string, any>} project The project, with its capabilities.
+ * @param {boolean} [clusters] Whether the clusters are shown (default: shown).
  * @returns {string[]} The modes.
  */
-export function modesFor(project) {
-  return can(project, 'numeric_targets') ? MODES.filter((m) => m !== 'class') : MODES;
+export function modesFor(project, clusters = true) {
+  return MODES.filter((m) => (m !== 'class' || !can(project, 'numeric_targets')) && (m !== 'cluster' || clusters));
 }
 
 /**
@@ -31,11 +33,13 @@ export function modesFor(project) {
  * @param {number} projectId The project.
  * @param {Record<string, any>} project The project, with its capabilities.
  * @param {Storage} [storage] Where it is kept (default: localStorage).
- * @returns {string} The mode (`cluster` when nothing usable is kept).
+ * @returns {string} The mode (the first one the map offers when nothing usable is kept: `cluster`, or `annotated`
+ *   while the clusters are hidden).
  */
 export function readMode(projectId, project, storage = undefined) {
   const saved = readItem(MODE_KEY + projectId, '', storage);
-  return modesFor(project).includes(saved) ? saved : 'cluster';
+  const modes = modesFor(project, readClusters(projectId, storage));
+  return modes.includes(saved) ? saved : modes[0];
 }
 
 /**
@@ -49,7 +53,16 @@ export function rememberMode(projectId, mode, storage = undefined) {
 }
 
 /**
- * Whether the outline of the cluster picked is drawn (on unless the person turned it off).
+ * Whether a key shows or hides the clusters: C, without a modifier (as in Continuous Learning, #3988).
+ * @param {KeyboardEvent} e The key.
+ * @returns {boolean} True for C.
+ */
+export function isClustersKey(e) {
+  return !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'c' || e.key === 'C');
+}
+
+/**
+ * Whether the clusters are shown: their outlines, numbers and list (on unless the person turned them off).
  * @param {number} projectId The project.
  * @param {Storage} [storage] Where it is kept (default: localStorage).
  * @returns {boolean} Shown or not.
@@ -59,7 +72,7 @@ export function readClusters(projectId, storage = undefined) {
 }
 
 /**
- * Keeps whether the outline of the cluster picked is drawn.
+ * Keeps whether the clusters are shown.
  * @param {number} projectId The project.
  * @param {boolean} on Shown or not.
  * @param {Storage} [storage] Where it is kept (default: localStorage).
@@ -144,11 +157,11 @@ export function legendBox(entries) {
 }
 
 /**
- * The controls of the bar: "Color by" with its modes, and the switch that shows the outline of the cluster.
+ * The controls of the bar: "Color by" with its modes, and the switch that shows the clusters (also the C key).
  * @param {object} o What the controls show and do.
  * @param {string} o.mode The mode now.
  * @param {string[]} o.modes The modes the project has.
- * @param {boolean} o.clusters Whether the outline is drawn.
+ * @param {boolean} o.clusters Whether the clusters are shown.
  * @param {(mode: string) => void} o.onMode Called with the mode chosen.
  * @param {(on: boolean) => void} o.onClusters Called when the switch is flipped.
  * @returns {HTMLElement} The controls.
@@ -156,8 +169,8 @@ export function legendBox(entries) {
 export function colourControl(o) {
   const select = el('select', { id: 'sim-colour-by', class: 'map-colour-select', onchange: (e) => o.onMode(e.currentTarget.value) },
     ...o.modes.map((m) => el('option', { value: m, selected: m === o.mode }, t(`sim.colour.${m}`))));
-  const clusters = el('input', { type: 'checkbox', id: 'sim-show-clusters', role: 'switch', checked: o.clusters, onchange: (e) => o.onClusters(e.currentTarget.checked) });
+  const clusters = el('input', { type: 'checkbox', id: 'sim-show-clusters', role: 'switch', checked: o.clusters, 'aria-keyshortcuts': 'C', onchange: (e) => o.onClusters(e.currentTarget.checked) });
   return el('div', { class: 'map-colour' },
     el('label', { class: 'map-colour-field', for: 'sim-colour-by' }, el('span', null, t('sim.colour_by')), select),
-    el('label', { class: 'map-colour-switch', for: 'sim-show-clusters' }, clusters, el('span', null, t('sim.show_clusters'))));
+    el('label', { class: 'map-colour-switch', for: 'sim-show-clusters', title: `${t('sim.show_clusters')} (C)` }, clusters, el('span', null, t('sim.show_clusters'))));
 }
