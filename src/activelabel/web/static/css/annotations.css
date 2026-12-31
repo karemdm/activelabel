@@ -172,3 +172,9 @@ table.dt.al-table td.dt-menu { width: auto; padding: 0 12px; text-align: right; 
 .class-map-rows label strong { overflow-wrap: anywhere; }
 .fo-prefs { margin: var(--space-2) 0; }
 .fo-prefs-help { margin: 0.2rem 0 0 1.6rem; max-width: var(--measure); }   /* the help of the checkbox on its own line (#2088) */
+/* the setup of the CVAT connection (#4046): the result of the last save and test, and beside it the link that tests the
+   saved connection again without saving */
+.tool-result-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.tool-result-row .test-result { flex: 1 1 16rem; margin: 0; }
+.tool-result-row .test-result:empty { min-height: 0; }
+.tool-result-row .link-btn { margin-top: 0; }

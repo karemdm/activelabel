@@ -205,9 +205,9 @@ export const isUrlError = (err) => !!err && (err.urlField === true || ['url_inva
  * @property {HTMLElement} message The result of the last save or test.
  * @property {HTMLButtonElement} closeBtn The button that closes the dialog.
  * @property {HTMLElement} secretHelp The help under the password or token.
- * @property {HTMLButtonElement} saveBtn The submit button.
- * @property {HTMLButtonElement} testBtn The button that tests the connection.
- * @property {HTMLButtonElement} forgetBtn The button that forgets the login.
+ * @property {HTMLButtonElement} saveBtn The submit button: it saves, then tests what it saved.
+ * @property {HTMLButtonElement} testBtn The link that tests the saved connection, saving nothing.
+ * @property {HTMLButtonElement} forgetBtn The button that removes the connection.
  */
 
 /**
@@ -225,33 +225,44 @@ function setupControls(tool, entry) {
   const message = el('p', { class: 'test-result', role: 'status', 'aria-live': 'polite' });
   const closeBtn = el('button', { type: 'button', class: 'btn' }, t('common.cancel'));
   const secretHelp = el('p', { id: 'tool-secret-help', class: 'hint' }, entry.configured ? t('annotate.secret_saved') : t('annotate.secret_help'));
-  const saveBtn = el('button', { type: 'submit', class: 'btn' }, t('common.save'));
-  const testBtn = el('button', { type: 'button', class: 'btn primary' }, t('annotate.test'));
+  const saveBtn = el('button', { type: 'submit', class: 'btn primary' }, t('annotate.test'));
+  const testBtn = el('button', { type: 'button', class: 'link-btn', id: 'tool-retest' }, t('settings.cvat_test'));
   const forgetBtn = el('button', { type: 'button', class: 'btn danger-outline' }, t('annotate.forget'));
   forgetBtn.hidden = !entry.configured;
+  testBtn.hidden = !entry.configured;   // only a saved connection can be tested without saving
   return { urlInput, userInput, secretInput, urlError, message, closeBtn, secretHelp, saveBtn, testBtn, forgetBtn };
 }
+
+/**
+ * The title of the setup dialog: the words of the button that opens it (#4046).
+ *
+ * @param {string} tool The tool (`cvat` or `fiftyone`).
+ * @param {{configured?: boolean}} entry What is saved for the tool now.
+ * @returns {string} The title.
+ */
+export const setupTitle = (tool, entry) => t(entry && entry.configured ? 'settings.cvat_edit' : 'sync.cta', { tool: toolName(tool) });
 
 /**
  * The dialog around the controls of the setup of a tool.
  *
  * @param {string} tool The tool (`cvat` or `fiftyone`).
  * @param {SetupControls} controls The controls.
+ * @param {string} title The title of the dialog.
  * @returns {HTMLDialogElement} The dialog.
  */
-function setupDialog(tool, controls) {
+function setupDialog(tool, controls, title) {
   const { urlInput, userInput, secretInput, urlError, message, closeBtn, secretHelp, saveBtn, testBtn, forgetBtn } = controls;
   const secretLabel = tool === 'cvat' ? t('annotate.field_password') : t('annotate.field_token');
-  return el('dialog', { class: 'dialog wide', 'aria-label': t('annotate.setup_title', { tool: toolName(tool) }) },
+  return el('dialog', { class: 'dialog tool-setup', 'aria-label': title },
     el('form', { class: 'dialog-body form', method: 'dialog' },
-      el('h2', null, t('annotate.setup_title', { tool: toolName(tool) })),
+      el('h2', null, title),
       el('p', { class: 'muted' }, t(`annotate.setup_help.${tool}`)),
       el('div', { class: 'field' }, el('label', { for: 'tool-url' }, t('annotate.field_url')), urlInput,
         el('p', { id: 'tool-url-help', class: 'hint' }, t('annotate.url_help')), urlError),
       userInput ? el('div', { class: 'field' }, el('label', { for: 'tool-user' }, t('annotate.field_username')), userInput) : null,
       el('div', { class: 'field' }, el('label', { for: 'tool-secret' }, secretLabel), secretInput, secretHelp),
-      message,
-      el('div', { class: 'form-actions' }, forgetBtn, closeBtn, saveBtn, testBtn)));
+      el('div', { class: 'tool-result-row' }, message, testBtn),
+      el('div', { class: 'form-actions' }, forgetBtn, closeBtn, saveBtn)));
 }
 
 /**
@@ -267,6 +278,19 @@ export function testText(r) {
 }
 
 /**
+ * Shows the result of a connection test at the foot of the setup dialog.
+ *
+ * @param {HTMLElement} message The line of the result.
+ * @param {boolean} ok Whether the connection works.
+ * @param {string} text What to say.
+ * @returns {void}
+ */
+function showTestResult(message, ok, text) {
+  message.className = `test-result ${ok ? 'ok' : 'bad'}`;
+  fill(message, icon(ok ? 'check' : 'error'), text);
+}
+
+/**
  * Opens the dialog that saves the address and the credentials of a tool.
  * @param {string} tool The tool (`cvat` or `fiftyone`).
  * @param {object|undefined} entry What is saved for the tool now.
@@ -277,7 +301,7 @@ export function openToolSetup(tool, entry, onChange) {
   entry = entry || {};
   const controls = setupControls(tool, entry);
   const { urlInput, userInput, secretInput, urlError, message, closeBtn, secretHelp, saveBtn, testBtn, forgetBtn } = controls;
-  const dlg = setupDialog(tool, controls);
+  const dlg = setupDialog(tool, controls, setupTitle(tool, entry));
   closeBtn.addEventListener('click', () => dlg.close());
 
   const values = () => {
@@ -316,36 +340,38 @@ export function openToolSetup(tool, entry, onChange) {
   const clearMessage = () => { message.className = 'test-result'; message.textContent = ''; urlInput.removeAttribute('aria-invalid'); urlInput.setAttribute('aria-describedby', 'tool-url-help'); urlError.hidden = true; };
   for (const input of [urlInput, userInput, secretInput]) if (input) input.addEventListener('input', clearMessage);   // a message about the old value must not stay
   const busy = (on) => { [saveBtn, testBtn, forgetBtn].forEach((b) => { b.disabled = on; }); };
+  /* one test of what is saved; after a save, a failure still says the connection was saved (#634, #4046) */
+  const runTest = async (afterSave) => {
+    message.className = 'test-result';
+    message.textContent = t(afterSave ? 'annotate.testing' : 'settings.cvat_testing');
+    let ok = false;
+    let text = '';
+    try {
+      const r = await api('POST', `/annotation-tools/${tool}/test`);
+      ok = !!(r && r.ok);
+      text = testText(r);
+    } catch (err) { text = err.message; }
+    showTestResult(message, ok, ok || !afterSave ? text : t('annotate.saved_test_failed', { reason: text }));
+  };
   dlg.querySelector('form').addEventListener('submit', async (e) => {
     e.preventDefault();
-    busy(true);
-    try {
-      await store();
-      if (onChange) await onChange();
-      dlg.close();
-      toast(t('annotate.saved', { tool: toolName(tool) }), 'success', 3000);
-    } catch (err) { showError(err); } finally { busy(false); }
-  });
-  testBtn.addEventListener('click', async () => {
     if (!urlInput.value.trim()) { showError(Object.assign(new Error(t('error.url_required')), { urlField: true })); return; }   // nothing is sent: no "Testing…"
     busy(true);
     message.className = 'test-result';
     message.textContent = t('annotate.testing');
-    let stored = false;
+    try { await store(); } catch (err) { showError(err); busy(false); return; }
+    /* saved: a CVAT that is down or a wrong password only makes the test fail, the connection stays saved */
+    forgetBtn.hidden = false;
+    testBtn.hidden = false;
+    closeBtn.textContent = t('common.close');   // saved already: nothing to cancel
     try {
-      await store();
-      stored = true;
-      const r = await api('POST', `/annotation-tools/${tool}/test`);
-      message.className = `test-result ${r && r.ok ? 'ok' : 'bad'}`;
-      fill(message, icon(r && r.ok ? 'check' : 'error'), testText(r));
-      if (onChange) await onChange();
-      forgetBtn.hidden = false;
-      closeBtn.textContent = t('common.close');   // saved already: nothing to cancel
-    } catch (err) {
-      showError(err);
-      /* the address was saved before the test failed: the page shows the new one (#634) */
-      if (stored && onChange) { try { await onChange(); } catch (e) { /* the dialog already says what failed */ } }
-    } finally { busy(false); }
+      await runTest(true);
+      if (onChange) await onChange();   // the page shows the new address even when the test failed
+    } catch (err) { /* the dialog already says what was saved and tested */ } finally { busy(false); }
+  });
+  testBtn.addEventListener('click', async () => {
+    busy(true);
+    try { await runTest(false); } finally { busy(false); }
   });
   forgetBtn.addEventListener('click', async () => {
     const ok = await confirmDialog({ title: t('annotate.forget_title', { tool: toolName(tool) }), text: t('annotate.forget_text'), confirmLabel: t('annotate.forget') });

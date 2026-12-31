@@ -12,11 +12,17 @@ const tools = await import('../../../src/activelabel/web/static/js/integrations/
 
 const { toolName, statusText, jobMessage, statusLabel, isHttp, serverName, imagesOf, originBadge, linkBadge, isUrlError } = tools;
 
+/* the texts of the setup dialog that the #4046 tests read (the audit test replaces the texts, so they set these again) */
+const SETUP_TEXTS = {
+  'annotate.tool.cvat': 'CVAT', 'annotate.saved_test_failed': 'Connection saved; the test failed: {reason}',
+  'sync.cta': 'Set up {tool} connection', 'settings.cvat_edit': 'Edit {tool} connection',
+};
 setMessages({
   'annotate.tool.cvat': 'CVAT', 'annotate.tool.fiftyone': 'FiftyOne', 'annotate.tool_removed': 'a discontinued tool',
   'job.status.running': 'Running', 'annotate.status.open': 'Open', 'jobmsg.reading': 'Reading {tool}', 'jobmsg.fiftyone_port': 'Starting the FiftyOne App on port {port}',
   'jobmsg.Saving': 'Saving…', 'jobmsg.train_env_create': 'Creating the training environment', 'md.installing': 'Installing {pkg}…', 'project.imported_from': 'Imported from {tool}', 'project.origin_removed': 'Imported',
   'project.linked_to': 'Linked to {tool}', 'project.link_removed': 'Linked to a discontinued tool',
+  ...SETUP_TEXTS,
 }, 'en');
 
 test('tools are named; a tool this version no longer has is named generically', () => {
@@ -92,6 +98,7 @@ test('a test that fails after the address was saved still refreshes the page wit
   assert.deepEqual(calls, ['PUT /api/annotation-tools/cvat', 'POST /api/annotation-tools/cvat/test']);
   assert.equal(changed, 1);
   assert.match(dlg.querySelector('#tool-result').className, /bad/);
+  assert.equal(dlg.querySelector('#tool-result').textContent, 'Connection saved; the test failed: Set up CVAT first.', '#4046: saved, then the test failed');
   dlg.remove();
   delete globalThis.fetch;
 });
@@ -141,7 +148,7 @@ test('editing any setup field clears the message of the last test (#465)', async
     const field = dlg.querySelector(id);
     assert.ok(field, id);
     dlg.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
-    for (let i = 0; i < 20 && !result.textContent; i += 1) await settle();
+    for (let i = 0; i < 20 && !/bad/.test(result.className); i += 1) await settle();   // "Testing…" first, then the answer
     assert.match(result.textContent, /Wrong password/, id);
     field.dispatchEvent(new window.Event('input'));
     assert.equal(result.textContent, '', id);
@@ -197,13 +204,74 @@ test('#2302: a test with no address says so and shows no "Testing…", and sends
   delete globalThis.fetch;
 });
 
-test('the setup dialog ends with Cancel, Save and the primary Save and test, the login to forget first', () => {
+test('#4046: the setup dialog ends with Cancel and the one primary Save and test, Remove connection first', () => {
   tools.openToolSetup('cvat', { url: 'http://a', username: 'u', configured: true }, async () => {});
   const dlg = document.querySelector('dialog[open]');
   const labels = [...dlg.querySelectorAll('.form-actions button')].map((b) => b.textContent);
-  assert.deepEqual(labels, ['annotate.forget', 'common.cancel', 'common.save', 'annotate.test']);
-  assert.ok(dlg.querySelector('.form-actions button:last-child').classList.contains('primary'));
+  assert.deepEqual(labels, ['annotate.forget', 'common.cancel', 'annotate.test']);
+  const last = dlg.querySelector('.form-actions button:last-child');
+  assert.ok(last.classList.contains('primary'));
+  assert.equal(last.getAttribute('type'), 'submit');
+  assert.equal(dlg.querySelectorAll('button[type=submit]').length, 1, 'one button saves');
   dlg.remove();
+});
+
+test('#4046: the title of the setup is the words of the button that opens it', () => {
+  setMessages(SETUP_TEXTS, 'en');
+  tools.openToolSetup('cvat', {}, async () => {});
+  let dlg = document.querySelector('dialog[open]');
+  assert.equal(dlg.querySelector('h2').textContent, 'Set up CVAT connection');
+  assert.equal(dlg.getAttribute('aria-label'), 'Set up CVAT connection');
+  dlg.remove();
+  tools.openToolSetup('cvat', { url: 'http://a', configured: true }, async () => {});
+  dlg = document.querySelector('dialog[open]');
+  assert.equal(dlg.querySelector('h2').textContent, 'Edit CVAT connection');
+  dlg.remove();
+});
+
+test('#4046: Test connection tests what is saved without saving, and only once a connection is saved', async () => {
+  setMessages(SETUP_TEXTS, 'en');
+  const calls = [];
+  globalThis.fetch = async (url, init) => { calls.push(`${init.method} ${url}`); return { ok: true, status: 200, text: async () => JSON.stringify({ ok: false, message: 'refused' }) }; };
+  tools.openToolSetup('cvat', {}, async () => {});
+  let dlg = document.querySelector('dialog[open]');
+  assert.equal(dlg.querySelector('#tool-retest').hidden, true, 'nothing saved: nothing to test');
+  dlg.remove();
+  tools.openToolSetup('cvat', { url: 'http://a', username: 'u', configured: true }, async () => {});
+  dlg = document.querySelector('dialog[open]');
+  const link = dlg.querySelector('#tool-retest');
+  assert.equal(link.hidden, false);
+  assert.ok(link.classList.contains('link-btn'));
+  dlg.querySelector('#tool-url').value = 'http://typed-but-not-saved';
+  link.click();
+  for (let i = 0; i < 20 && !/bad|ok/.test(dlg.querySelector('#tool-result').className); i += 1) await settle();
+  assert.deepEqual(calls, ['POST /api/annotation-tools/cvat/test']);
+  assert.equal(dlg.querySelector('#tool-result').textContent, 'refused', 'no "saved" when nothing was saved');
+  dlg.remove();
+  delete globalThis.fetch;
+});
+
+test('#4046: Save and test saves first; a CVAT that does not answer leaves the connection saved and says so', async () => {
+  setMessages(SETUP_TEXTS, 'en');
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push(`${init.method} ${url}`);
+    if (init.method === 'PUT') return { ok: true, status: 200, text: async () => JSON.stringify({ tool: 'cvat', configured: true }) };
+    throw new TypeError('Failed to fetch');
+  };
+  let changed = 0;
+  tools.openToolSetup('cvat', {}, async () => { changed += 1; });
+  const dlg = document.querySelector('dialog[open]');
+  dlg.querySelector('#tool-url').value = 'http://down';
+  dlg.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+  for (let i = 0; i < 20 && !changed; i += 1) await settle();
+  assert.deepEqual(calls, ['PUT /api/annotation-tools/cvat', 'POST /api/annotation-tools/cvat/test']);
+  assert.equal(changed, 1, 'the page shows the saved connection');
+  assert.match(dlg.querySelector('#tool-result').textContent, /^Connection saved; the test failed: /);
+  assert.equal(dlg.querySelector('.form-actions .danger-outline').hidden, false, 'saved: it can be removed');
+  assert.equal(dlg.querySelector('#tool-retest').hidden, false);
+  dlg.remove();
+  delete globalThis.fetch;
 });
 
 test('the answer of a failed test is the server\'s own words when it has no known code', () => {
