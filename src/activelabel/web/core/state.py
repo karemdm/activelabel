@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import Any
 
@@ -266,6 +266,18 @@ class AppState:
             recorded = records.get(job.id, {}).get("project_name")
             records[job.id] = job.as_dict() | ({"project_name": recorded} if recorded else {})
         return sorted(records.values(), key=lambda j: str(j.get("created", "")), reverse=True)
+
+    def forget_finished(self, match: Callable[[dict[str, Any]], bool]) -> int:
+        """Take finished jobs out of the Activity: from the job manager, the runner and the history on disk.
+
+        Args:
+            match: Tells, for a finished job (as JSON-ready data), whether it goes.
+
+        Returns:
+            How many different jobs were taken out.
+        """
+        gone = {*self.history.forget(match), *self.jobs.forget(match), *self.runner.forget_finished(match)}
+        return len(gone)
 
     def cancel_job(self, job_id: str) -> Job:
         """Cancel a waiting or running job of any kind, whoever owns it (the cancel path of the interface).

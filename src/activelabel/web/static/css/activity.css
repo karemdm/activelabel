@@ -1,31 +1,38 @@
-/* The Activity page (#1590): the chips and the project select, one list of rows (name and date, project, result, duration, status) and the drawer (a modal dialog). */
+/* The Activity page (#1590): Clear finished processes in the head, the chips and the project select, one list of rows (the name, under it the project and the details, then the action and the status, #4067) and the drawer (a modal dialog). */
 .activity { display: flex; flex-direction: column; gap: var(--space-4); }
-.act-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.act-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-3); }
 .act-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.act-filter { display: inline-flex; align-items: center; gap: var(--space-2); max-width: 100%; font-size: var(--text-sm); }
+.act-filter { display: inline-flex; align-items: flex-end; gap: var(--space-2); max-width: 100%; font-size: var(--text-sm); }
+.act-pick { display: grid; gap: var(--space-1); min-width: min(18rem, 100%); }   /* the label Project over the select, as in the CL */
+.act-pick-label { font-weight: var(--weight-medium); color: var(--text-primary); }
+.act-pick .ipk-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* named for screen readers; the label above says it */
+.act-pick .ipk-btn { width: 100%; }
 .act-panel { background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: var(--radius-md); overflow: hidden; }
 .act-panel:has(.menu) { overflow: visible; }   /* the menu of the last row opens over the panel (#1634) */
 .act-note { margin: 0; padding: var(--space-4); }
 .act-list { margin: 0; padding: 0; list-style: none; }
-.act-row { display: grid; grid-template-columns: minmax(11rem, 1.4fr) minmax(0, 1.6fr) minmax(0, 1.2fr) 4rem minmax(9rem, 0.8fr) 5rem;   /* the last column is as wide in every row: the bar and Cancel do not push the project and the status (#2278) */ align-items: center; gap: var(--space-4); min-height: 56px; padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--border-subtle); }
+.act-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; column-gap: var(--space-4); min-height: 56px; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border-subtle); }   /* the action and the status on the right, the status at the right edge (#4067) */
 .act-row:last-child { border-bottom: 0; }
 .act-row:hover { background: var(--bg-hover); }
-.act-main { display: flex; flex-direction: column; min-width: 0; }
+.act-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.act-details { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-3); font-size: var(--text-sm); color: var(--text-secondary); }   /* the project, the result, the time taken and the date side by side */
+.act-details > :empty, .act-bar:empty { display: none; }
 .act-name { font-weight: var(--weight-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* the name and the project read like the names of the Projects table: plain text, underlined on hover, not a column of underlined links */
 button.act-name, .act-project a { color: var(--text-primary); text-decoration: none; }
 button.act-name:hover, .act-project a:hover { text-decoration: underline; }
 button.act-name { margin: 0; padding: 0; min-height: 0; text-align: left; align-self: flex-start; max-width: 100%; }   /* the name is the one control of the row (#2085) */
-.act-when { white-space: nowrap; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
-.act-project { min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }   /* two lines before a cut (#1687) */
-.act-running { display: inline-flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); }
-.act-progress { display: inline-flex; align-items: center; gap: var(--space-2); font-variant-numeric: tabular-nums; }
-.act-progress .progress { width: 120px; height: 6px; }
+.act-when { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.act-project { min-width: 0; overflow-wrap: anywhere; }
+.act-progress { display: block; max-width: 28rem; margin-top: var(--space-1); }
+.act-progress .progress { width: 100%; height: 6px; }
 .act-progress.indeterminate .progress-fill { width: 40% !important; animation: act-slide 1.4s ease-in-out infinite; }
 @keyframes act-slide { from { margin-left: -40%; } to { margin-left: 100%; } }
-.act-result { min-width: 0; font-size: var(--text-sm); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }   /* two lines before a cut; the whole text is the title */
-.act-duration { font-size: var(--text-sm); font-variant-numeric: tabular-nums; text-align: right; }
-.act-actions { justify-self: end; }
+.act-result { min-width: 0; color: var(--text-primary); overflow-wrap: anywhere; }
+.act-duration, .act-left { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.act-actions { justify-self: end; white-space: nowrap; }   /* a button of the row stays on one line (#4067) */
+.act-actions:empty { display: none; }
+.act-state { grid-column: 3; grid-row: 1; justify-self: end; white-space: nowrap; }
 .act-actions .menu-wrap { display: inline-block; }
 .act-more-row { padding: var(--space-3); border-top: 1px solid var(--border-subtle); text-align: center; }
 .act-status { display: inline-flex; align-items: center; gap: 8px; }
@@ -42,29 +49,13 @@ button.act-name { margin: 0; padding: 0; min-height: 0; text-align: left; align-
 .act-fields dd { margin: 0; overflow-wrap: anywhere; }
 .act-log { max-height: 240px; overflow: auto; padding: var(--space-3); margin: 0 0 var(--space-3); background: var(--bg-sunken); border-radius: var(--radius-sm); font-size: var(--text-xs); white-space: pre-wrap; }
 @media (prefers-reduced-motion: reduce) { .act-status.st-running .act-dot, .act-progress.indeterminate .progress-fill { animation: none; } }
-@media (min-width: 768px) and (max-width: 1279px) {   /* the result goes under the project so the project reads whole (#2570) */
-  .act-row { grid-template-columns: minmax(10rem, 1.2fr) minmax(0, 1.6fr) 4rem minmax(8rem, 1fr) 5rem; grid-template-areas: "main project duration state more" "main result duration state more"; row-gap: var(--space-1); }
-  .act-progress .progress { width: 88px; }   /* the bar and its percentage fit the status column, clear of Cancel */
-  .act-main { grid-area: main; }
-  .act-project { grid-area: project; }
-  .act-result { grid-area: result; }
-  .act-duration { grid-area: duration; }
-  .act-state { grid-area: state; }
-  .act-actions { grid-area: more; }
-  .act-result:empty { display: none; }
-  .act-project:has(+ .act-result:empty) { grid-row: 1 / span 2; align-self: center; }   /* no result: the project is centered like the rest of the row (#3533) */
-}
-@media (max-width: 767px) {
+@media (max-width: 767px) {   /* the status top right and the action under it (#4067) */
   .act-drawer { width: 100vw; border-width: 0; }
-  .act-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "main more" "project state" "result duration"; row-gap: var(--space-1); }
-  .act-main { grid-area: main; }
-  .act-actions { grid-area: more; justify-self: end; align-self: start; }
-  .act-project { grid-area: project; font-size: var(--text-sm); }
-  .act-state { grid-area: state; justify-self: end; }
-  .act-result { grid-area: result; }
-  .act-duration { grid-area: duration; }
-  .act-result:empty, .act-duration:empty { display: none; }
-  .act-filter { width: 100%; }
+  .act-row { grid-template-columns: minmax(0, 1fr) auto; row-gap: var(--space-2); }
+  .act-main { grid-row: 1 / span 2; }
+  .act-state { grid-column: 2; grid-row: 1; }
+  .act-actions { grid-column: 2; grid-row: 2; }
+  .act-filter, .act-pick { width: 100%; }
   .act-filter .ipk { flex: 1; }
 }
 .act-filter .ipk-value { max-width: 24ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }   /* a long project name stays on one line (#1958) */

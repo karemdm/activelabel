@@ -14,14 +14,16 @@ setMessages({
   'queue.section_running': 'In progress', 'queue.section_recent': 'Recently finished', 'queue.nothing': 'Nothing in progress.', 'queue.see_all': 'See all activity →',
   'queue.failed': 'Could not read the queue.', 'activity.type_map': 'Similarity map', 'activity.status_done': 'Done', 'activity.status_failed': 'Failed',
   'job.kind.analyze': 'Analyze images', 'activity.type_curation': 'Curation', 'job.kind.project_export': 'Export project', 'activity.project_deleted': '{id} (deleted)', 'activity.project_deleted_named': '{name} (deleted)',
+  'activity.time_left': '{time} left', 'tr.est_min': '{m} min',
 }, 'en');
 
 const job = (id, over = {}) => ({ id, project_id: 1, project_name: 'Cats', kind: 'training', status: 'running', done: 1, total: 4, position: null, cancel: `/jobs/${id}/cancel`, ...over });
 
-test('a running job: what and project, a bar with the percentage and a cancel button', () => {
+test('a running job: what, under it the project and the time left, a bar with the percentage and a cancel button', () => {
   const seen = [];
-  const row = runningRow(job('a'), (r) => seen.push(r.id));
-  assert.match(row.querySelector('.act-menu-title').textContent, /^Training · Cats$/);
+  const row = runningRow(job('a', { eta_seconds: 300 }), (r) => seen.push(r.id));
+  assert.equal(row.querySelector('.act-menu-title').textContent, 'Training');
+  assert.equal(row.querySelector('.act-menu-sub').textContent, 'Cats · 5 min left');   // #4067: the project under the name, as in the CL
   assert.ok(row.querySelector('[role="progressbar"]'));
   assert.equal(row.querySelector('.act-menu-pct').textContent, '25%');
   row.querySelector('[data-act="cancel"]').click();
@@ -31,23 +33,27 @@ test('a running job: what and project, a bar with the percentage and a cancel bu
 test('a waiting job says its place and has no bar; a job that cannot be cancelled has no button', () => {
   const row = runningRow(job('b', { status: 'queued', position: 2, cancel: null }), () => {});
   assert.equal(row.querySelector('[role="progressbar"]'), null);
-  assert.match(row.textContent, /Waiting · #2/);
+  assert.equal(row.querySelector('.act-menu-sub').textContent, 'Cats · Waiting · #2');
   assert.equal(row.querySelector('[data-act="cancel"]'), null);
 });
 
-test('a finished event: its name, project, status for screen readers and how long ago', () => {
-  const row = recentRow({ type: 'map', status: 'failed', when: new Date(Date.now() - 2 * 3600 * 1000).toISOString(), project_id: 1, project_name: 'Cats' });
-  assert.match(row.querySelector('.act-menu-title').textContent, /^Similarity map · Cats$/);
+test('a finished event: its name, status for screen readers, and under it the project, how long it took and how long ago (#4067)', () => {
+  const row = recentRow({ type: 'map', status: 'failed', when: new Date(Date.now() - 2 * 3600 * 1000).toISOString(), duration: 125, project_id: 1, project_name: 'Cats' });
+  assert.equal(row.querySelector('.act-menu-title').textContent, 'Similarity map');
   assert.equal(row.querySelector('.act-status.st-failed .sr-only').textContent, 'Failed');
-  assert.ok(row.querySelector('.act-menu-when').textContent.length > 0);
+  assert.match(row.querySelector('.act-menu-sub').textContent, /^Cats · 2m 05s · .+/);
+  const unknown = recentRow({ type: 'map', status: 'done', when: new Date().toISOString(), duration: null, project_id: 0 });
+  assert.ok(!unknown.querySelector('.act-menu-sub').textContent.startsWith(' · '), 'no project and no duration leave no empty parts');
 });
 
 test('#1693: a finished job has its own name, as on the Activity page, and a deleted project says so', () => {
   const when = new Date().toISOString();
   const analyze = recentRow({ type: 'curation', kind: 'analyze', status: 'done', when, project_id: 1, project_name: 'Cats' });
-  assert.equal(analyze.querySelector('.act-menu-title').textContent, 'Analyze images · Cats');
+  assert.equal(analyze.querySelector('.act-menu-title').textContent, 'Analyze images');
+  assert.match(analyze.querySelector('.act-menu-sub').textContent, /^Cats · /);
   const gone = recentRow({ type: 'export', kind: 'project_export', status: 'done', when, project_id: 3, project_name: '', project_deleted: true });
-  assert.equal(gone.querySelector('.act-menu-title').textContent, 'Export project · #3 (deleted)');
+  assert.equal(gone.querySelector('.act-menu-title').textContent, 'Export project');
+  assert.match(gone.querySelector('.act-menu-sub').textContent, /^#3 \(deleted\) · /);
   assert.equal(projectLabel({ project_id: 3, project_name: 'Cats', project_deleted: true }), 'Cats (deleted)');
   assert.equal(projectLabel({ project_id: 0 }), '');
   assert.equal(projectLabel({ project_id: 2, project_name: 'Dogs' }), 'Dogs');

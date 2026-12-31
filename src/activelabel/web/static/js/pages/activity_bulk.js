@@ -1,6 +1,7 @@
 // @ts-check
-/* Cancels many waiting activities of the Activity page at once (#1958): one question, one call for up to
- * CHUNK of them, instead of a menu and a question per row. Running activities are never part of it. */
+/* What the Activity page does to many processes at once: cancel the waiting ones (#1958: one question, one call for
+ * up to CHUNK of them, instead of a menu and a question per row; running ones are never part of it) and clear the
+ * finished ones (#4067, as the Continuous Learning's Clear finished processes). */
 import { api } from '../shell/api.js';
 import { confirmDialog } from '../shell/dialogs.js';
 import { num, t, tn } from '../shell/i18n.js';
@@ -45,4 +46,19 @@ export async function cancelWaiting(ids, projectName) {
     toast(tn('activity.cancelled_n', cancelled), 'success');
   } catch (err) { toastError(err); }
   return true;
+}
+
+/**
+ * Takes the finished processes (done, failed, canceled) out of the Activity, of one project or of all; the ones that
+ * run, wait or are paused stay, and so do the trainings and the versions. Says how many as a toast.
+ * @param {string} project The project id ('' for every project).
+ * @returns {Promise<boolean>} True when the server took them out (a failure is shown as a toast).
+ */
+export async function clearFinished(project) {
+  const query = project ? `?${new URLSearchParams({ project })}` : '';
+  try {
+    const answer = await api('DELETE', `/activity/history${query}`);
+    toast(tn('activity.cleared', Number(answer.removed) || 0), 'success');
+    return true;
+  } catch (err) { toastError(err); return false; }
 }

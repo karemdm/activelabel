@@ -591,6 +591,22 @@ class JobManager:
                 self._cancel.pop(job_id, None)
         return len(finished)
 
+    def forget(self, match: Callable[[dict[str, Any]], bool]) -> builtins.list[str]:
+        """Remove finished jobs of any project (queued and running ones stay).
+
+        Args:
+            match: Tells, for a finished job (as :meth:`Job.as_dict` gives it), whether it goes.
+
+        Returns:
+            The ids of the jobs removed.
+        """
+        with self._lock:
+            gone = [j.id for j in self._jobs.values() if j.status in FINISHED and match(j.as_dict())]
+            for job_id in gone:
+                self._jobs.pop(job_id, None)
+                self._cancel.pop(job_id, None)
+        return gone
+
     def _trim(self) -> None:
         """Drop the oldest finished jobs when there are more than ``keep`` jobs."""
         finished = [j for j in sorted(self._jobs.values(), key=lambda j: j.created) if j.status in FINISHED]

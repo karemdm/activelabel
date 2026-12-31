@@ -4,6 +4,7 @@
 import { LOCALE, num, t, tr } from './i18n.js';
 import { el } from './dom.js';
 import { jobFailure } from './api.js';
+import { durationText } from './duration.js';
 
 const UNITS = /** @type {[Intl.RelativeTimeFormatUnit, number][]} */ ([['day', 86400], ['hour', 3600], ['minute', 60]]);
 
@@ -164,3 +165,10 @@ export function kindHref(kind, row) {
   if (!tab || !row.project_id || row.project_deleted) return '';
   return `/projects/${row.project_id}#${tab}`;
 }
+
+/**
+ * The time a running job has left, when the queue could estimate it (the Activity page and the panel).
+ * @param {{status: string, eta_seconds?: number|null}} row A job of the queue.
+ * @returns {string} For example "5 min left", or '' while there is no estimate.
+ */
+export const timeLeft = (row) => (row.status === 'running' && typeof row.eta_seconds === 'number' ? t('activity.time_left', { time: durationText(row.eta_seconds) }) : '');

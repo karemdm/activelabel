@@ -63,3 +63,14 @@ def test_a_job_is_recorded_with_the_name_its_project_has_then(tmp_path):
     assert again.get("a")["project_name"] == "Cats"
     history.record(_job("b"))
     assert "project_name" not in history.get("b")  # a project that cannot be named adds nothing
+
+
+def test_forget_takes_jobs_out_in_memory_and_on_disk(tmp_path):
+    path = tmp_path / "h.jsonl"
+    history = JobHistory(path)
+    for job_id, status in (("a", "done"), ("b", "failed"), ("c", "done")):
+        history.record(_job(job_id, status))
+    assert history.forget(lambda e: e["status"] == "done") == ["a", "c"]
+    assert [e["id"] for e in history.list()] == ["b"]
+    assert [e["id"] for e in JobHistory(path).list()] == ["b"]
+    assert history.forget(lambda e: False) == []

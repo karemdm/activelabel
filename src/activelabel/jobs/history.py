@@ -9,6 +9,7 @@ A damaged line (a power cut in the middle of a write) is skipped.
 
 from __future__ import annotations
 
+import builtins
 import json
 import logging
 import threading
@@ -116,6 +117,31 @@ class JobHistory:
         with self._lock:
             entry = self._load().get(job_id)
         return dict(entry) if entry is not None else None
+
+    def forget(self, match: Callable[[dict[str, Any]], bool]) -> builtins.list[str]:
+        """Take finished jobs out of the history, in memory and in the file (written anew, atomically).
+
+        A failure to write is logged: the jobs stay out of the Activity until the next restart.
+
+        Args:
+            match: Tells, for a stored job, whether it goes.
+
+        Returns:
+            The ids of the jobs taken out.
+        """
+        with self._lock:
+            entries = self._load()
+            gone = [job_id for job_id, entry in entries.items() if match(entry)]
+            for job_id in gone:
+                del entries[job_id]
+            if gone:
+                try:
+                    write_text(
+                        self.path, "".join(json.dumps(e, ensure_ascii=False) + "\n" for e in entries.values())
+                    )
+                except OSError as exc:
+                    LOG.warning("Could not write the job history %s: %s", self.path, exc)
+        return gone
 
     def _load(self) -> dict[str, dict[str, Any]]:
         """The jobs by id, read from the file the first time (the caller holds the lock).

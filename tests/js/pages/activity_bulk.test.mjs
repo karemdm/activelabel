@@ -15,13 +15,14 @@ if (!window.HTMLDialogElement.prototype.close) {
   };
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { CHUNK, bulkLabel, cancelWaiting, waitingIds } = await import('../../../src/activelabel/web/static/js/pages/activity_bulk.js');
+const { CHUNK, bulkLabel, cancelWaiting, clearFinished, waitingIds } = await import('../../../src/activelabel/web/static/js/pages/activity_bulk.js');
 
 setMessages({
   'activity.cancel_waiting': 'Cancel waiting ({n})', 'activity.cancel_waiting_title': 'Cancel the waiting activities?',
   'activity.cancel_waiting_text_one': '{n} activity {scope} is cancelled.', 'activity.cancel_waiting_text_other': '{n} activities {scope} are cancelled.',
   'activity.cancel_waiting_of': 'of project {project}', 'activity.cancel_waiting_all': 'of every project', 'activity.cancel_waiting_confirm': 'Cancel waiting',
   'activity.cancelled_n_one': '{n} activity cancelled', 'activity.cancelled_n_other': '{n} activities cancelled', 'queue.keep': 'Keep them',
+  'activity.cleared_one': '{n} finished process cleared.', 'activity.cleared_other': '{n} finished processes cleared.',
 }, 'en');
 
 const answerDialog = (label) => [...document.querySelector('dialog[open]').querySelectorAll('button')].find((b) => b.textContent === label).click();
@@ -56,4 +57,15 @@ test('#1958: confirming cancels them in one call per 1000 ids and tells how many
   document.querySelector('dialog[open]').close('ok');   // the confirm button submits the form: jsdom has no requestSubmit
   assert.equal(await pending, true);
   assert.deepEqual(bodies, [['/api/queue/cancel', CHUNK], ['/api/queue/cancel', 5]]);
+});
+
+test('#4067: Clear finished processes asks the server for one project or for all and says how many went', async () => {
+  const calls = [];
+  globalThis.fetch = async (url, options = {}) => { calls.push(`${options.method} ${url}`); return { ok: true, status: 200, text: async () => '{"removed":3}' }; };
+  assert.equal(await clearFinished('2'), true);
+  assert.equal(await clearFinished(''), true);
+  assert.deepEqual(calls, ['DELETE /api/activity/history?project=2', 'DELETE /api/activity/history']);
+  assert.match(document.getElementById('toasts').textContent, /3 finished processes cleared\./);
+  globalThis.fetch = async () => ({ ok: false, status: 500, text: async () => '{"detail":"no"}' });
+  assert.equal(await clearFinished(''), false, 'a failure is a toast, not a throw');
 });

@@ -1,6 +1,7 @@
 // @ts-check
 /* The Activity page (#1590), /activity: one list of the jobs of every project, newest first, with the chips All,
- * Running, Done, Failed or canceled and Versions, and the Project select. The jobs that
+ * Running and waiting, Done, Failed, paused or canceled and Versions, the Project select under its label and Clear
+ * finished processes in the head of the page (#4067, as the Continuous Learning). The jobs that
  * run or wait come from the top bar's read of GET /api/queue (every 3 s here); the finished ones from GET /api/activity/history, 50 at a time
  * ("Load more"). The chip and the project are kept in the address (?status=running&project=3), so a reload and a
  * link keep them; the old #running and #history addresses open the chips that took their place. */
@@ -12,7 +13,7 @@ import { emptyState, errorState } from '../shell/widgets.js';
 import { STATUSES, filtersHref, historyPath, readFilters } from './activity_filters.js';
 import { newList, syncList } from './activity_list.js';
 import { fromEvent, fromQueue } from './activity_rows.js';
-import { bulkLabel, cancelWaiting, waitingIds } from './activity_bulk.js';
+import { bulkLabel, cancelWaiting, clearFinished, waitingIds } from './activity_bulk.js';
 import { itemPicker } from '../shell/item_picker.js';
 import { jobName } from '../shell/activity_format.js';
 import { onLanguage } from '../shell/language.js';
@@ -23,6 +24,9 @@ import { isActiveJob } from '../shell/job_status.js';
 
 /** What the rows of the menu do; each one reads the queue again afterwards. */
 const act = { move: async (_row, _to) => {}, cancel: async (_row) => {}, pause: async (_row) => {}, resume: async (_row) => {} };
+
+/** The chips whose list can hold finished processes, so Clear finished processes shows on them. */
+const CLEARABLE = ['all', 'done', 'failed'];
 
 /**
  * The lines of the queue the filters keep.
@@ -48,6 +52,10 @@ function drawBulk(s) {
  */
 function drawChips(s) {
   drawBulk(s);
+  s.clear.textContent = t('activity.clear');
+  s.clear.hidden = !CLEARABLE.includes(s.filters.status);
+  s.clear.disabled = !s.events.length;   // nothing finished in the list: nothing to clear
+  s.pickLabel.textContent = t('activity.f_project');
   [...s.chips.children].forEach((chip) => {
     const key = /** @type {HTMLElement} */ (chip).dataset.status || '';
     chip.setAttribute('aria-pressed', String(key === s.filters.status));
@@ -75,6 +83,7 @@ function moreRow(s) {
  */
 function drawList(s) {
   const { status } = s.filters;
+  s.clear.disabled = !s.events.length;
   const live = status === 'all' || status === 'running' ? queueLines(s) : [];
   const done = status === 'running' ? [] : s.events;
   const pending = (status === 'running' && !s.queueSeen) || (status !== 'running' && s.loading && !s.events.length);
@@ -234,13 +243,17 @@ export function initActivity() {
   const s = { filters, queue: [], events: [], total: 0, gen: 0, stale: false, list: null, more: null, byId: new Map(), loading: false, failed: false, queueSeen: false, queueFailed: false, sig: '', endedCount: undefined,
     chips: el('div', { class: 'act-chips', role: 'group', 'aria-label': t('activity.filter_status') }),
     picked: null,
+    clear: el('button', { type: 'button', class: 'btn', 'data-act': 'clear-finished' }),
+    pickLabel: el('span', { class: 'act-pick-label', 'aria-hidden': 'true' }),
     bulk: el('button', { type: 'button', class: 'btn small', 'data-act': 'cancel-waiting', hidden: true }),
     status: el('p', { class: 'sr-only', role: 'status', 'aria-live': 'polite' }),
     body: el('div', { class: 'act-panel' }) };
   s.chips.append(...STATUSES.map((key) => el('button', { type: 'button', class: 'act-chip', 'data-status': key, onclick: () => choose(s, { status: key }) })));
   s.picker = projectPicker(s);
   s.bulk.onclick = async () => { if (await cancelWaiting(waitingIds(queueLines(s)), s.picked ? s.picked.name : '')) refreshQueue(); };
-  fill(root, el('div', { class: 'act-bar' }, s.chips, el('div', { class: 'act-filter' }, s.bulk, s.picker.node)), s.status, s.body);
+  s.clear.onclick = async () => { if (await clearFinished(s.filters.project)) loadEvents(s, false); };
+  document.querySelector('.page-head')?.append(s.clear);
+  fill(root, el('div', { class: 'act-toolbar' }, s.chips, el('div', { class: 'act-filter' }, s.bulk, el('div', { class: 'act-pick' }, s.pickLabel, s.picker.node))), s.status, s.body);
   nameProject(s);
   drawChips(s);
   act.move = async (row, to) => { await moveJob(row, to); refreshQueue(); };

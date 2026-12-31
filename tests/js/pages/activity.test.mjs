@@ -254,3 +254,24 @@ test('the menu of a running line pauses it and the menu of a waiting one moves i
     assert.ok(calls.some((c) => c === '/api/queue/w2/move'), 'move asked');
   });
 });
+
+test('#4067: Clear finished processes sits in the head on All, Done and Failed, clears and reads the list again; the label Project is over the select', async () => {
+  setMessages({ 'activity.clear': 'Clear finished processes', 'activity.cleared_one': '{n} finished process cleared.', 'activity.cleared_other': '{n} finished processes cleared.', 'activity.f_project': 'Project', 'activity.f_project_all': 'All projects', 'activity.chip_all': 'All', 'activity.chip_running': 'Running and waiting', 'common.loading': 'Loading' }, 'en');
+  await withApi([RUNNING], async (calls) => {
+    if (topBar) topBar.stop();
+    window.history.replaceState(null, '', '/activity?project=2');
+    document.body.innerHTML = '<button id="queue-toggle"></button><div id="toasts"></div><div class="page-head"><div><h1>Activity</h1></div></div><div id="activity-root"></div>';
+    topBar = initQueue();
+    initActivity();
+    await settle();
+    const clear = document.querySelector('.page-head [data-act="clear-finished"]');
+    assert.equal(clear.textContent, 'Clear finished processes');
+    assert.equal(clear.hidden, false);
+    assert.equal(clear.disabled, false, 'the list has a finished process');
+    assert.equal(document.querySelector('.act-pick-label').textContent, 'Project');
+    clear.click();
+    await until(() => calls.includes('/api/activity/history?project=2'), { message: 'the DELETE of the finished processes of project 2' });
+    document.querySelector('.act-chip[data-status="running"]').click();
+    assert.equal(clear.hidden, true, 'nothing finished on Running and waiting');
+  });
+});

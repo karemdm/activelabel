@@ -428,3 +428,41 @@ def activity_history(
     ]
     kept.sort(key=lambda e: (e["when"], e["id"]), reverse=True)
     return {"items": kept[offset : offset + limit], "total": len(kept), "limit": limit, "offset": offset}
+
+
+def _clearable(job: dict[str, Any], project: int | None) -> bool:
+    """Whether Clear finished processes takes a job out of the Activity.
+
+    A paused job stays (Resume goes on from what it kept), and so does a training job: the training is in
+    the project, not in the list of jobs.
+
+    Args:
+        job: A finished job as JSON-ready data.
+        project: Only the jobs of this project (None for every project).
+
+    Returns:
+        True when the job goes.
+    """
+    paused = isinstance(job.get("params"), dict) and bool(job["params"].get("paused"))
+    return (
+        job.get("status") in FINISHED
+        and job.get("kind") != "training"
+        and not paused
+        and (project is None or _job_project_id(job) == project)
+    )
+
+
+@router.delete("/activity/history", dependencies=[QUERY_ONLY_KNOWN])
+def clear_activity(project: int | None = None, state: AppState = STATE) -> dict[str, int]:
+    """Clear the finished processes (done, failed, canceled) from the Activity; trainings and versions stay.
+
+    Waiting, running and paused processes stay too.
+
+    Args:
+        project: Only the processes of this project (every project when left out).
+        state: The shared state of the application.
+
+    Returns:
+        ``{removed}``: how many processes were taken out.
+    """
+    return {"removed": state.forget_finished(lambda job: _clearable(job, project))}
