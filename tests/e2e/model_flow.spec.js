@@ -29,22 +29,24 @@ for (const { lang, locale, other } of LANGS) {
       await expect(page.locator('.step[data-step="datasets"]')).toHaveAttribute('aria-current', 'step');
       await expect(page.locator('#panel-datasets')).toContainText('v1');
 
-      // the new-run dialog: Esc closes it and the focus goes back to the button that opened it
+      // the new run is a view with its own address (#4098): F5 keeps it, Back takes the list back
       await page.locator('.step[data-step="training"]').click();
       await expect(page.locator('#panel-training')).toContainText(tr(lang, 'tr.empty'));
       await page.getByRole('button', { name: tr(lang, 'tr.new') }).filter({ visible: true }).first().click();
-      await expect(page.locator('dialog[open]')).toBeVisible();
-      await page.keyboard.press('Escape');
-      await expect(page.locator('dialog[open]')).toHaveCount(0);
+      await expect(page.locator('.tr-new-view')).toBeVisible();
+      await expect(page).toHaveURL(/#training\/new\?family=/);
+      await page.reload();
+      await expect(page.locator('.tr-new-view')).toBeVisible();
+      await page.goBack();
+      await expect(page.locator('.tr-new-view')).toHaveCount(0);
 
-      // a short training from the version: 2 epochs, review, start
+      // a short training from the version: 2 epochs, then one click starts it
       await page.locator('.step[data-step="datasets"]').click();
       await page.getByRole('button', { name: tr(lang, 'ds.train_with') }).first().click();
       await expect(page).toHaveURL(/#training/);
-      await page.locator('dialog[open] .tr-adv summary').first().click();   // the hyperparameters are folded
+      await page.locator('.tr-new-view .tr-adv summary').first().click();   // the hyperparameters are folded
       await page.locator('#tr-p-epochs').fill('2');
-      await page.locator('dialog[open] button[type="submit"]').click();
-      await page.getByRole('button', { name: tr(lang, 'tr.start_run') }).click();
+      await page.locator('#tr-start').click();
       await expect(page.locator('#panel-training')).toContainText(tr(lang, 'tr.st_done'), { timeout: 90_000 });
 
       // F5 on Training keeps the run; save it as the first model

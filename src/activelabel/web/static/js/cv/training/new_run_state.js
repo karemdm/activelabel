@@ -1,6 +1,6 @@
 // @ts-check
-/* The Training step, the new-run dialog: the state it keeps (`NewRunState`, one object that each function of the
- * dialog receives) and the reading of what it is made from: the catalog, the licenses, the augmentations and the
+/* The Training step, the new run: the state it keeps (`NewRunState`, one object that each function of the
+ * view receives) and the reading of what it is made from: the catalog, the licenses, the augmentations and the
  * dataset versions. */
 import { DEFAULT_LIMITS } from './grid_plan.js';
 import { presetReplicas } from './new_run_replicas.js';
@@ -21,6 +21,8 @@ import { toast, toastError } from '../../shell/toast.js';
  * @property {number|string} projectId The project.
  * @property {(quiet?: boolean) => Promise<unknown>} load Reads the runs again.
  * @property {HTMLElement} node The step's panel.
+ * @property {(view: HTMLElement) => void} show Puts the view of the new run in the page, in place of the list of the runs.
+ * @property {(started?: boolean) => void} close Takes the view away (Cancel, or the run was started) and puts the list back.
  */
 
 /**
@@ -48,7 +50,7 @@ import { toast, toastError } from '../../shell/toast.js';
  */
 
 /**
- * What one new-run dialog keeps while it is open.
+ * What one new run keeps while it is open.
  *
  * @typedef {object} NewRunState
  * @property {NewRunEnv} env What the step gives the dialog.
@@ -56,6 +58,7 @@ import { toast, toastError } from '../../shell/toast.js';
  * @property {Element|null} opener The element that had the focus when it opened.
  * @property {number|null} version The dataset version proposed first.
  * @property {object|null} preset The configuration of a run to repeat, with its `number` and `device`.
+ * @property {{family?: string, network?: string, size?: string}} asked The family, network and size the address names (#4098).
  * @property {() => void} onChange Reads the form again after any change.
  * @property {{models: object[], grid?: object, default_arch?: object}} cat The catalog of the project's mode.
  * @property {object[]} versions The dataset versions, newest first.
@@ -77,7 +80,6 @@ import { toast, toastError } from '../../shell/toast.js';
  * @property {Record<string, string>} ranges `linear` or `log` for each setting read as a range of a random search.
  * @property {Record<string, HTMLElement>} errEls The message node of each setting.
  * @property {Record<number, object|null>} sizes The image and object sizes of each version, for the size suggestions.
- * @property {boolean} reviewing Whether the review of the run is shown in place of the form.
  * @property {boolean} planBlocked Whether the server's plan refused the selection.
  * @property {ReturnType<typeof setTimeout>|null} planTimer The timer of the next plan request.
  * @property {number} planSeq The number of the last plan request, so that an older answer is ignored.
@@ -98,12 +100,10 @@ import { toast, toastError } from '../../shell/toast.js';
  * @property {() => string[]} [augLevels] The augmentation levels chosen.
  * @property {() => *} [projectPairs] The project's left/right pairs, null while not defined.
  * @property {(id: string, ...opts: Node[]) => HTMLSelectElement} [sel] Makes a select.
- * @property {HTMLButtonElement} [create] The submit button.
- * @property {HTMLElement} [reviewBox] The review of the run.
- * @property {object|null} [review] The plan the review shows (drawn again when the language changes).
- * @property {number|null} [reviewDownloadMb] Size of the weights the reviewed run downloads (null: not known).
- * @property {object|null} [reviewPlan] The plan of the reviewed run (its estimated time is written in the current language).
- * @property {HTMLButtonElement} [back] The button that leaves the review.
+ * @property {HTMLButtonElement} [create] The button that starts the run, "Train on N examples" (#4098).
+ * @property {HTMLDetailsElement} [reviewBox] What each training will queue with, from the server's plan (folded).
+ * @property {object|null} [review] The review of the last plan (drawn again when the language changes).
+ * @property {object|null} [reviewPlan] The last plan (its estimated time is written in the current language).
  * @property {HTMLElement} [formError] The error of the form.
  * @property {HTMLElement} [blockedWhy] Why "Start" is off.
  * @property {HTMLSelectElement} [datasetSel] The dataset version.
@@ -152,10 +152,10 @@ import { toast, toastError } from '../../shell/toast.js';
  * @property {HTMLElement} [moreInner] Holds the rarely changed settings.
  * @property {HTMLElement} [augBox] The augmentation techniques.
  * @property {HTMLElement} [repeatNote] What changed since the repeated run.
- * @property {HTMLElement} [formMain] The form, hidden during the review.
+ * @property {HTMLElement} [formMain] The steps and the column "This run".
  * @property {HTMLElement} [side] The column "This run" beside the steps: the examples of each class, the images measured on, the weights (#4098).
  * @property {HTMLFormElement} [form] The form.
- * @property {HTMLDialogElement} [dlg] The dialog.
+ * @property {HTMLElement} [view] The view of the new run, in the page in place of the list of the runs.
  * @property {object} [preview] The preview of the augmentation (set by `previewState`).
  */
 
@@ -168,11 +168,12 @@ import { toast, toastError } from '../../shell/toast.js';
  * @param {HTMLElement} o.trigger The button that opened it.
  * @param {number|null} o.version The dataset version proposed first.
  * @param {object|null} o.preset The configuration of a run to repeat.
+ * @param {{family?: string, network?: string, size?: string}} [o.asked] The choice the address names.
  * @param {() => void} o.onChange Reads the form again after any change.
  * @returns {Promise<NewRunState|null>} The state; null when something could not be read or there is nothing to train
  *   (the reason is shown).
  */
-export async function createState({ env, trigger, version, preset, onChange }) {
+export async function createState({ env, trigger, version, preset, asked = {}, onChange }) {
   const opener = document.activeElement; // the empty state's own button when the header one is hidden
   let cat;
   let licences;
@@ -189,9 +190,9 @@ export async function createState({ env, trigger, version, preset, onChange }) {
   } catch (err) { toastError(err); return null; }
   /** @type {NewRunState} */
   const state = {
-    env, trigger, opener, version, preset, onChange, cat, versions, augCat, licences, limits: { ...DEFAULT_LIMITS, ...(cat.grid || {}) },
+    env, trigger, opener, version, preset, asked, onChange, cat, versions, augCat, licences, limits: { ...DEFAULT_LIMITS, ...(cat.grid || {}) },
     allModels: cat.models || [], kinds: [], kind: null, models: [], defaultArch: cat.default_arch || {}, recommendedIds: cat.recommended || [], st: null, shownModel: null,
-    touched: false, active: [], reads: {}, ranges: {}, errEls: {}, sizes: {}, reviewing: false, planBlocked: false, planTimer: null, planSeq: 0,
+    touched: false, active: [], reads: {}, ranges: {}, errEls: {}, sizes: {}, planBlocked: false, planTimer: null, planSeq: 0,
     presetAny: null, presetModel: null, first: null,
   };
   chooseCatalogModels(state);
@@ -234,8 +235,9 @@ function chooseCatalogModels(state) {
 function initChoices(state) {
   const { preset, models, versions } = state;
   state.presetModel = preset ? models.find((m) => m.id === preset.model && !state.blocked(m.family)) || null : null;
-  state.shown = state.presetModel || state.first;
-  state.touched = !!state.presetModel; // the person (or the repeated run) chose a model: the size this computer suits is no longer proposed
+  const named = preset ? null : modelOfChoice(models, state.asked, state.defaultArch, state.blocked);   // F5 or Back on the address of the new run (#4098)
+  state.shown = state.presetModel || named || state.first;
+  state.touched = !!(state.presetModel || named); // the person (or the repeated run) chose a model: the size this computer suits is no longer proposed
   const repeated = state.presetModel ? preset : null;
   const asked = versions.find((v) => v.version === state.version);
   state.st = {
@@ -253,4 +255,22 @@ function initChoices(state) {
     .filter((f) => state.models.some((m) => m.family === f));
   state.FAMILIES = state.familiesOf();
   state.familyReason = (f) => (state.blocked(f) ? t('tr.family_licence', { name: state.licenceOf(f).name }) : null);
+}
+
+/**
+ * The model an address of the new run names (#4098): the family, its network (architecture) and its size; a network or
+ * size that is not there falls back to the family's default, and a family that is not offered or waits for its
+ * license names none.
+ *
+ * @param {any[]} models The models offered.
+ * @param {{family?: string, network?: string, size?: string}} choice The keys of the address.
+ * @param {Record<string, string>} defaultArch The default architecture of each family.
+ * @param {(f: string) => boolean} blocked Whether a family waits for its license.
+ * @returns {any|null} The model, or null.
+ */
+export function modelOfChoice(models, choice, defaultArch, blocked) {
+  const family = choice && choice.family;
+  if (!family || blocked(family) || !models.some((m) => m.family === family)) return null;
+  const arch = choice.network && models.some((m) => m.family === family && (m.arch || m.label) === choice.network) ? choice.network : null;
+  return defaultModel(models, family, arch ? { ...defaultArch, [family]: arch } : defaultArch, choice.size || null);
 }

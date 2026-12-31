@@ -1,5 +1,5 @@
 // @ts-check
-/* The Training step, the new-run dialog: replicas (#965). One configuration trained with several seeds, one after
+/* The Training step, the new run: replicas (#965). One configuration trained with several seeds, one after
  * the other: the first is the seed of the hyperparameters, the next ones follow it. The run's value is the mean over
  * the seeds with its 95 % interval, and only the weights of the best replica are kept.
  * Each function receives the state of the dialog (`state`); `state.onChange()` tells the dialog that something changed. */

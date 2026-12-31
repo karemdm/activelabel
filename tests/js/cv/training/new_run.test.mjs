@@ -25,7 +25,7 @@ const ANSWERS = {
   '/api/training/licences': { licences: [{ id: 'ultralytics', name: 'AGPL-3.0', package: 'ultralytics', url: 'https://example.org/agpl', accepted: false }] },
 };
 
-/** Opens the dialog with the API answering from `answers`; returns the paths it asked for, in order. */
+/** Opens the new run with the API answering from `answers`; returns the paths it asked for, in order. */
 async function open(answers = ANSWERS, version = 1, preset = null) {
   const real = globalThis.fetch;
   const asked = [];
@@ -34,7 +34,8 @@ async function open(answers = ANSWERS, version = 1, preset = null) {
     const body = answers[url.split('?')[0]];
     return { ok: body !== undefined, status: body !== undefined ? 200 : 404, text: async () => JSON.stringify(body ?? {}) };
   };
-  const env = { ensureCatalog: async () => catalog, ctx: { project: { id: 5, task: 'detection', classes: ['a'] } }, catalog, projectId: 5, load: async () => {}, node: document.body };
+  const env = { ensureCatalog: async () => catalog, ctx: { project: { id: 5, task: 'detection', classes: ['a'] } }, catalog, projectId: 5, load: async () => {}, node: document.body,
+    show: (view) => document.body.append(view), close: () => document.querySelector('.tr-new-view')?.remove() };
   try {
     await openNewRun(env, document.body, version, preset);
     await settle();
@@ -49,11 +50,11 @@ const pickFamily = (f) => { const r = document.getElementById(`tr-family-${f}`);
 test('openNewRun: reads the licences, the augmentations and the dataset versions, then opens the form', async () => {
   const asked = await open();
   assert.deepEqual(asked.slice(0, 3), ['/api/training/licences', '/api/training/augmentations', '/api/projects/5/datasets']);
-  const dialog = document.querySelector('dialog[open]');
-  assert.ok(dialog, 'the dialog is open');
+  const dialog = document.querySelector('.tr-new-view');
+  assert.ok(dialog, 'the view is shown');
   assert.ok(dialog.querySelector('#tr-dataset') && dialog.querySelector('#tr-family-torchvision'));
   assert.equal(dialog.querySelector('#tr-dataset').value, '1');
-  dialog.close();
+  dialog.remove();
 });
 
 test('openNewRun: the licence button shows only with the family that waits for it, and Start stays off until it is accepted', async () => {
@@ -67,10 +68,10 @@ test('openNewRun: the licence button shows only with the family that waits for i
   assert.ok(button, 'ultralytics chosen: the button is there');
   assert.equal(button.parentElement.querySelectorAll('p').length, 1);
   assert.doesNotMatch(button.parentElement.querySelector('p').textContent, /AGPL/, 'the button offers the licence: the hint does not repeat it');
-  assert.equal(document.querySelector('dialog[open] button[type="submit"]').disabled, true, 'Start is off');
+  assert.equal(document.getElementById('tr-start').disabled, true, 'Start is off');
   pickFamily('torchvision');
   assert.equal(document.querySelector('[data-act="licence-ultralytics"]'), null, 'back to torchvision: the button is gone');
-  document.querySelector('dialog[open]').close();
+  document.querySelector('.tr-new-view').remove();
 });
 
 test('#2521: the sentence about what Ultralytics does by default shows only for its models', async () => {
@@ -81,20 +82,20 @@ test('#2521: the sentence about what Ultralytics does by default shows only for 
   catalog.models = saved.map(withParam);
   try {
     await open(answers);
-    const note = () => document.querySelector('dialog[open]').textContent.includes('On by default in Ultralytics');
+    const note = () => document.querySelector('.tr-new-view').textContent.includes('On by default in Ultralytics');
     assert.equal(note(), false, 'torchvision chosen: no sentence about Ultralytics');
     pickFamily('ultralytics');
     assert.equal(note(), true, 'ultralytics chosen: the sentence is there');
   } finally {
     catalog.models = saved;
-    document.querySelector('dialog[open]')?.close();
+    document.querySelector('.tr-new-view')?.remove();
   }
 });
 
-test('openNewRun: without a dataset version it opens no dialog', async () => {
-  document.querySelectorAll('dialog').forEach((d) => d.remove());
+test('openNewRun: without a dataset version it opens no view', async () => {
+  document.querySelectorAll('.tr-new-view').forEach((d) => d.remove());
   await open({ ...ANSWERS, '/api/projects/5/datasets': { versions: [] } });
-  assert.equal(document.querySelector('dialog'), null);
+  assert.equal(document.querySelector('.tr-new-view'), null);
 });
 
 test('openNewRun: a network without batch norm warns when the learning rate goes up to 1e-3 with AdamW (#981)', async () => {
@@ -115,7 +116,7 @@ test('openNewRun: a network without batch norm warns when the learning rate goes
     opt.value = 'sgd';
     opt.dispatchEvent(new window.Event('change'));
     assert.equal(note.hidden, true, 'SGD at the same rate is not concerned');
-    document.querySelector('dialog[open]').close();
+    document.querySelector('.tr-new-view').remove();
   } finally {
     catalog.models = saved;
   }
@@ -127,12 +128,12 @@ test('#1772: repeating a run whose version is gone asks for another version inst
   ] } };
   const preset = { number: 4, dataset: 1, model: 'frcnn', start: 'transfer', mode: 'single', metric: 'map', fold: null, params: { epochs: 3 }, grid: {} };
   await open(answers, 1, preset);
-  const dialog = document.querySelector('dialog[open]');
+  const dialog = document.querySelector('.tr-new-view');
   const select = /** @type {HTMLSelectElement} */ (document.getElementById('tr-dataset'));
   assert.equal(select.value, '', 'no version is chosen on its own');
   assert.equal(select.options[0].textContent, 'Pick a version…');
   assert.match(dialog.querySelector('.tr-repeat-note').textContent, /v1 no longer exists: pick another version\./);
-  const start = /** @type {HTMLButtonElement} */ ([...dialog.querySelectorAll('button.primary')].at(-1));
+  const start = /** @type {HTMLButtonElement} */ (document.getElementById('tr-start'));
   assert.equal(start.disabled, true);
   assert.match(dialog.querySelector('.tr-blocked').textContent, /Split version/);
   assert.equal(document.getElementById('tr-fold').closest('.field').hidden, true);
@@ -140,7 +141,7 @@ test('#1772: repeating a run whose version is gone asks for another version inst
   select.dispatchEvent(new window.Event('change'));
   assert.equal(start.disabled, false);
   assert.equal(dialog.querySelector('.tr-blocked').hidden, true);
-  dialog.close();
+  dialog.remove();
 });
 
 test('a grid on a hold-out version counts one run per combination, on a k-fold version one per fold too (#2093)', async () => {
@@ -148,9 +149,9 @@ test('a grid on a hold-out version counts one run per combination, on a k-fold v
     { version: 2, created: '2026-01-02T00:00:00', options: { kfold: 5 } }, { version: 1, created: '2026-01-01T00:00:00', options: {} },
   ] } };
   const count = async (version) => {
-    document.querySelectorAll('dialog').forEach((d) => d.remove());
+    document.querySelectorAll('.tr-new-view').forEach((d) => d.remove());
     await open(answers, version);
-    const dialog = document.querySelector('dialog[open]');
+    const dialog = document.querySelector('.tr-new-view');
     const grid = /** @type {HTMLInputElement} */ (document.getElementById('tr-mode-grid'));
     grid.checked = true;
     grid.dispatchEvent(new window.Event('change', { bubbles: true }));
@@ -158,7 +159,7 @@ test('a grid on a hold-out version counts one run per combination, on a k-fold v
     epochs.value = '5, 10, 20, 40';
     epochs.dispatchEvent(new window.Event('input', { bubbles: true }));
     const text = dialog.querySelector('[data-testid="tr-count"]').textContent;
-    dialog.close();
+    dialog.remove();
     return text;
   };
   assert.equal(await count(1), '4 runs', 'four values of epochs on a hold-out version: 4 runs, not 4 x 0');
@@ -167,7 +168,7 @@ test('a grid on a hold-out version counts one run per combination, on a k-fold v
 
 test('the count of the runs is shown once: in the footer, not also under the field (#3176)', async () => {
   await open(ANSWERS, 1);
-  const dialog = document.querySelector('dialog[open]');
+  const dialog = document.querySelector('.tr-new-view');
   const grid = /** @type {HTMLInputElement} */ (document.getElementById('tr-mode-grid'));
   grid.checked = true;
   grid.dispatchEvent(new window.Event('change', { bubbles: true }));
@@ -177,18 +178,18 @@ test('the count of the runs is shown once: in the footer, not also under the fie
   assert.equal(dialog.querySelector('.tr-count-foot').textContent, '2 runs');
   assert.equal(dialog.querySelector('.tr-count-foot').hidden, false);
   assert.equal(dialog.querySelector('[data-testid="tr-count"]').hidden, true);
-  dialog.close();
+  dialog.remove();
 });
 
 test('a patience that cannot be reached in the epochs is said at its field and holds Start back, also in a grid (#546)', async () => {
   const PATIENCE = { name: 'patience', kind: 'int', default: 5, min: 0, max: 100, help: 'Patience' };
   const saved = catalog.models;
   catalog.models = [{ ...model('frcnn', 'torchvision'), params: [EPOCHS, PATIENCE] }];
-  document.querySelectorAll('dialog').forEach((d) => d.remove());
+  document.querySelectorAll('.tr-new-view').forEach((d) => d.remove());
   try {
     await open();
-    const dialog = document.querySelector('dialog[open]');
-    const start = /** @type {HTMLButtonElement} */ ([...dialog.querySelectorAll('button.primary')].at(-1));
+    const dialog = document.querySelector('.tr-new-view');
+    const start = /** @type {HTMLButtonElement} */ (document.getElementById('tr-start'));
     const type = (id, value) => {
       const field = /** @type {HTMLInputElement} */ (document.getElementById(id));
       field.value = value;
@@ -203,19 +204,18 @@ test('a patience that cannot be reached in the epochs is said at its field and h
     assert.equal(start.disabled, true);
     type('tr-p-patience', '2');
     assert.equal(start.disabled, false, 'lowering it clears the problem');
-    dialog.close();
+    dialog.remove();
   } finally { catalog.models = saved; }
 });
 
-test('#2350: the new-run form is clean when it opens and asks before closing once a setting changes', async () => {
-  await open();
-  const dialog = document.querySelector('dialog[open]');
-  const { isDirty } = await import('../../../../src/activelabel/web/static/js/shell/dialogs.js');
-  assert.equal(isDirty(dialog), false);
-  const epochs = dialog.querySelector('#tr-p-epochs');
-  epochs.value = '3';
-  assert.equal(isDirty(dialog), true);
-  dialog.close();
+test('#4098: the button starts the run in one click and says what it trains on', async () => {
+  const version = { version: 1, created: '2026-01-01T00:00:00', options: {}, classes: ['a', 'b'], sizes: { train: 4, val: 2 }, stats: { train: { objects: { a: 3, b: 2 } } } };
+  await open({ ...ANSWERS, '/api/projects/5/datasets': { versions: [version] } });
+  const start = /** @type {HTMLButtonElement} */ (document.getElementById('tr-start'));
+  assert.equal(start.textContent, 'Train on 5 examples');
+  assert.ok(start.closest('.tr-side'), 'it closes the column "This run", as in the CL');
+  assert.equal(document.querySelector('[data-testid="tr-review"]').tagName, 'DETAILS', 'the review is folded under the steps, not a step before Start');
+  document.querySelector('.tr-new-view').remove();
 });
 
 test('#2966: starting a repeated run closes the details of the run it repeats', () => {

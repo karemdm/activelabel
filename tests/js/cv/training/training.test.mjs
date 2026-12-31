@@ -77,6 +77,12 @@ async function withApi(fn) {
 }
 
 /** Opens the menu of a run's row. */
+/** Closes the new run with its Cancel button and puts the address back on the list. */
+async function closeNew() {
+  document.querySelector('.tr-new-view [data-leave="cancel"]')?.click();
+  await settle();
+  if (window.location.hash.startsWith('#training/new')) window.history.replaceState(null, '', '#training');
+}
 const openMenu = (panel, n) => panel.node.querySelector(`tr[data-key="${n}"] .menu-wrap > button`).click();
 /** The item of the open menu of a run's row with this label. */
 const menuItem = (panel, n, label) => [...panel.node.querySelectorAll(`tr[data-key="${n}"] .menu-item`)].find((b) => b.querySelector('.menu-label').textContent === label);
@@ -118,7 +124,7 @@ test('the new-run dialog asks for the family first; only families with a model f
   pick('torchvision');
   /* #632: the models without an architecture of their own are one architecture each, one card each (#4098) */
   assert.deepEqual([...document.querySelectorAll('input[name="tr-arch"]')].map((o) => o.value), ['frcnn', 'retina']);
-  document.querySelector('dialog[open]').close();
+  await closeNew();
   panel.node.remove();
 });
 
@@ -144,7 +150,7 @@ test('a very large model on the CPU is warned about, by device and by model (#66
     assert.equal(warning.hidden, true, 'a small model: nothing to say');
   } finally {
     ANSWERS['/api/training/catalog'] = saved;
-    document.querySelector('dialog[open]') && document.querySelector('dialog[open]').close();
+    await closeNew();
     panel.node.remove();
   }
 });
@@ -168,7 +174,7 @@ test('another size of the same architecture keeps the edited values and says not
     m.dispatchEvent(new window.Event('change', { bubbles: true }));
     assert.equal(document.getElementById('tr-p-epochs').value, '30');
     assert.equal(document.getElementById('tr-model-changes').textContent, '');
-    document.querySelector('dialog[open]').close();
+    await closeNew();
   } finally {
     ANSWERS['/api/training/catalog'] = saved;
     panel.node.remove();
@@ -184,11 +190,11 @@ test('a value out of range keeps Start off and says which setting to fix (#635)'
     await settle();
   });
   const epochs = document.getElementById('tr-p-epochs');
-  const why = document.querySelector('dialog[open] .tr-blocked');
+  const why = document.querySelector('.tr-new-view .tr-blocked');
   assert.ok(why.hidden, 'nothing to fix at first');
   epochs.value = '0';
   epochs.dispatchEvent(new window.Event('input'));
-  const start = document.querySelector('dialog[open] button[type="submit"]');
+  const start = document.querySelector('#tr-start');
   assert.equal(start.disabled, true);
   assert.equal(why.hidden, false);
   assert.equal(why.textContent, 'To start, fix: Epochs.');
@@ -196,7 +202,7 @@ test('a value out of range keeps Start off and says which setting to fix (#635)'
   epochs.dispatchEvent(new window.Event('input'));
   assert.equal(start.disabled, false);
   assert.ok(why.hidden);
-  document.querySelector('dialog[open]').close();
+  await closeNew();
   panel.node.remove();
 });
 
@@ -208,7 +214,7 @@ test('the settings sit in a closed section whose line lists only what is not the
     panel.startWith(1);
     await settle();
   });
-  const box = document.querySelector('dialog[open] details.tr-adv');
+  const box = document.querySelector('.tr-new-view details.tr-adv');
   const line = box.querySelector('.tr-adv-line');
   const epochs = document.getElementById('tr-p-epochs');
   const type = (value) => { epochs.value = value; epochs.dispatchEvent(new window.Event('input')); };
@@ -222,7 +228,7 @@ test('the settings sit in a closed section whose line lists only what is not the
   type('0');
   assert.equal(box.open, true, 'the field with the problem comes into view');
   assert.match(line.textContent, /to fix/);
-  document.querySelector('dialog[open]').close();
+  await closeNew();
   panel.node.remove();
 });
 
@@ -242,8 +248,9 @@ test('with no run, the step shows its empty state with the button that opens the
     button.click();
     await settle();
   });
-  assert.ok(document.querySelector('dialog[open]'), 'the dialog opened');
-  document.querySelector('dialog[open]').close();
+  assert.ok(document.querySelector('.tr-new-view'), 'the new run opened in place of the list (#4098)');
+  assert.equal(window.location.hash, '#training/new?family=torchvision&network=frcnn', 'with its own address');
+  await closeNew();
   panel.node.remove();
 });
 
@@ -263,13 +270,13 @@ test('a size that must be a multiple of 32 is checked in the dialog like on the 
     size.value = '300';
     size.dispatchEvent(new window.Event('input'));
     assert.equal(document.getElementById('tr-p-image_size-err').textContent, '300 is not a multiple of 32.');
-    assert.equal(document.querySelector('dialog[open] button[type="submit"]').disabled, true);
+    assert.equal(document.querySelector('#tr-start').disabled, true);
     size.value = '320';
     size.dispatchEvent(new window.Event('input'));
-    assert.equal(document.querySelector('dialog[open] button[type="submit"]').disabled, false);
+    assert.equal(document.querySelector('#tr-start').disabled, false);
   } finally {
     models[0].params = before;
-    document.querySelector('dialog[open]')?.close();
+    await closeNew();
     panel.node.remove();
   }
 });
@@ -402,8 +409,8 @@ test('Repeat opens the new-run dialog filled with the configuration of the run (
       menuItem(panel, 3, 'Repeat run').click();
       await settle();
     });
-    const dialog = document.querySelector('dialog[open]');
-    assert.ok(dialog, 'the dialog opens instead of starting a run');
+    const dialog = document.querySelector('.tr-new-view');
+    assert.ok(dialog, 'the new run opens instead of starting a run');
     assert.equal(dialog.querySelector('.tr-repeat-note').textContent, 'Same as run 3.');
     assert.equal(document.querySelector('input[name="tr-arch"]:checked').value, 'retina');
     assert.equal(document.getElementById('tr-start-finetune').checked, true);
@@ -411,7 +418,7 @@ test('Repeat opens the new-run dialog filled with the configuration of the run (
     assert.equal(document.getElementById('tr-p-lr').value, '0.05');
     assert.equal(document.getElementById('tr-p-ema').checked, true);
     assert.equal(document.getElementById('tr-p-sampling').value, 'balanced');
-    dialog.close();
+    await closeNew();
   } finally {
     ANSWERS['/api/training/catalog'] = saved;
     ANSWERS['/api/projects/5/runs'] = { runs: [] };
@@ -529,7 +536,7 @@ test('a grid counts the compared models with the other dimensions, warns near th
     grid.dispatchEvent(new window.Event('change', { bubbles: true }));
     assert.equal(compare.closest('.tr-cmp-wrap').hidden, false);
     const count = document.querySelector('[data-testid="tr-count"]');
-    const start = document.querySelector('dialog[open] button[type="submit"]');
+    const start = document.querySelector('#tr-start');
     assert.equal(count.textContent, 'Give two values.');
     assert.equal(start.disabled, true);
     const tick = (id, on = true) => { const box = compare.querySelector(`input[value="${id}"]`); box.checked = on; box.dispatchEvent(new window.Event('change', { bubbles: true })); };
@@ -564,11 +571,8 @@ test('a grid counts the compared models with the other dimensions, warns near th
     assert.deepEqual(asked.body.models, ['netn', 'nets', 'netm']);
     assert.deepEqual(asked.body.grid, { lr: [0.01, 0.001] });
     assert.equal('epochs' in asked.body.params, false, 'a value left at the default stays out so every model keeps its own');
-    start.click();   // the review first (#957): nothing is created yet
-    await settle();
-    assert.equal(posts.find((p) => p.url === '/api/projects/5/runs'), undefined);
-    assert.equal(document.querySelector('[data-testid="tr-review"]').hidden, false);
-    start.click();
+    await until(() => !document.querySelector('[data-testid="tr-review"]').hidden, { message: 'the review of the plan, folded under the steps (#957, #4098)' });
+    start.click();   // one click starts the run (#4098): no review step before it
     await settle();
     const made = posts.find((p) => p.url === '/api/projects/5/runs');
     assert.equal(made.body.mode, 'grid');
@@ -734,7 +738,7 @@ test('#986: an instance project opens with the instance models and a Tipo; the s
         assert.ok(urls.some((u) => u.includes('segmentation_mode=semantic')), 'the catalogue is asked for the mode');
       }
     } finally {
-      document.querySelector('dialog[open]') && document.querySelector('dialog[open]').close();
+      await closeNew();
       panel.node.remove();
     }
   }
@@ -742,8 +746,7 @@ test('#986: an instance project opens with the instance models and a Tipo; the s
   ANSWERS['/api/training/catalog'] = saved;
 });
 
-test('#1090: a refused Start (licence not accepted) shows its reason in the bar with the buttons, in view', async () => {
-  setMessages({ 'tr.start_run': 'Start' }, 'en');
+test('#1090: a refused Start (licence not accepted) shows its reason beside the button, in view (#4098)', async () => {
   const panel = trainingPanel({ ctx, projectId: 5, renderStepper: () => {} });
   document.body.appendChild(panel.node);
   const real = globalThis.fetch;
@@ -753,16 +756,16 @@ test('#1090: a refused Start (licence not accepted) shows its reason in the bar 
       await settle();
     });
     globalThis.fetch = async () => ({ ok: false, status: 400, text: async () => JSON.stringify({ code: 'licence_not_accepted', detail: 'The AGPL-3.0 licence must be accepted.', params: {} }) });
-    const form = document.querySelector('dialog[open] form');
+    const form = document.querySelector('.tr-new-view form');
     form.dispatchEvent(new window.Event('submit', { cancelable: true }));
     await settle();
-    const error = form.querySelector('.form-actions > .tr-form-error');
-    assert.ok(error, 'the message sits in the bar of the buttons');
+    const error = form.querySelector('.tr-side-actions > .tr-form-error:not(.tr-blocked)');
+    assert.ok(error, 'the message sits under the button, in the column "This run"');
     assert.equal(error.hidden, false);
     assert.match(error.textContent, /licence/i);
   } finally {
     globalThis.fetch = real;
-    document.querySelector('dialog[open]') && document.querySelector('dialog[open]').close();
+    await closeNew();
     panel.node.remove();
   }
 });
@@ -819,14 +822,14 @@ test('#1110: in a grid the number fields say how to separate the values, and "tw
       assert.match(document.getElementById('tr-list-help').textContent, /Separate with commas, e\.g\. 0\.1, 0\.2\./);
       assert.match(document.getElementById('tr-p-lr').getAttribute('aria-describedby'), /tr-list-help/);
       assert.equal(document.getElementById('tr-p-epochs-err').textContent, '', 'said once, in the footer (#2521)');
-      assert.equal(document.querySelector('dialog[open] .tr-count-foot').textContent, 'Give two values.');
-      assert.equal(document.querySelector('dialog[open] .tr-combos:not(.tr-count-foot)').hidden, true);
+      assert.equal(document.querySelector('.tr-new-view .tr-count-foot').textContent, 'Give two values.');
+      assert.equal(document.querySelector('.tr-new-view .tr-combos:not(.tr-count-foot)').hidden, true);
       assert.equal(document.getElementById('tr-p-epochs').getAttribute('aria-invalid'), null, 'no red before the person acts (#3177)');
-      assert.equal(document.querySelector('dialog[open] .tr-count-foot').classList.contains('bad'), false);
+      assert.equal(document.querySelector('.tr-new-view .tr-count-foot').classList.contains('bad'), false);
       document.getElementById('tr-p-lr').dispatchEvent(new window.Event('focusout', { bubbles: true }));   // leaves a field
-      assert.equal(document.querySelector('dialog[open] .tr-count-foot').classList.contains('bad'), true, 'red once a field was left');
+      assert.equal(document.querySelector('.tr-new-view .tr-count-foot').classList.contains('bad'), true, 'red once a field was left');
       assert.equal(document.getElementById('tr-p-epochs').getAttribute('aria-invalid'), 'true');
-      document.querySelector('dialog[open]').close();
+      await closeNew();
     });
   } finally {
     ANSWERS['/api/training/catalog'] = saved;

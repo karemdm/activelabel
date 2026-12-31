@@ -1,5 +1,5 @@
 // @ts-check
-/* The Training step, the new-run dialog: the hyperparameter fields (one value, a list for a grid, a list or a range
+/* The Training step, the new run: the hyperparameter fields (one value, a list for a grid, a list or a range
  * for a random search, #968), the augmentation block, and the reading and carrying over of the values. Each function receives the state of the
  * dialog (`state`); `state.onChange()` tells the dialog that something changed. */
 import { drawPreview } from './new_run_aug_preview.js';

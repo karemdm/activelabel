@@ -1,6 +1,6 @@
 // @ts-check
-/* Step 5, Training: the runs of the project (list, progress, charts, detail), the new-run dialog (family,
- * architecture and size of the model, hyperparameters, grid search), comparing the chosen runs and saving a run as a model. */
+/* Step 5, Training: the runs of the project (list, progress, charts, detail), the new run (a view with its own
+ * address, #4098: family, architecture and size of the model, hyperparameters, grid search), comparing the chosen runs and saving a run as a model. */
 import { compareBar, compareTable, isBestFold, mapSource } from '../models/compare.js';
 import { configFields } from '../models/compare_config.js';
 import { fitRunColumns, runsTable, updateRunCells } from './runs_table.js';
@@ -12,7 +12,7 @@ import { modelFullName } from '../models/model_picker.js';
 import { metricName } from '../common/names.js';
 import { LOWER_IS_BETTER } from '../common/model_quality.js';
 import { staleCount } from '../datasets/split_math.js';
-import { openNewRun } from './new_run.js';
+import { followNewAddress, showNewRun } from './new_run_view.js';
 import { openRunDetail } from './run_detail.js';
 import { compareFromHash, compareHasMissing, isBadRunAddress, keepCompareAddress, runAddress, runFromHash } from './run_address.js';
 import { REPLICAS } from './new_run_replicas.js';
@@ -79,13 +79,13 @@ export function trainingPanel(page) {
     if (!document.hidden && state.panel.mounted && !state.node.hidden && !state.poller.running) state.load(true);
   };
   document.addEventListener('visibilitychange', onVisible);
-  const onHash = () => {   // Back and Forward open and close the detail of a run (#2304)
+  const onHash = () => {   // Back and Forward open and close the detail of a run (#2304) and the new run (#4098)
     if (!state.node.isConnected) { window.removeEventListener('hashchange', onHash); return; }
     followRunAddress(state);
   };
   window.addEventListener('hashchange', onHash);
-  // ---------------------------------------------------------------- new run dialog
-  /* The new-run dialog. `version`: the dataset version proposed first; `preset`: the configuration of a run to
+  // ---------------------------------------------------------------- new run
+  /* The new run, a view of the page (#4098). `version`: the dataset version proposed first; `preset`: the configuration of a run to
      repeat (#327), with its `number` and `device`, whose values fill the form */
   state.newRunEnv = { ensureCatalog: () => ensureCatalog(state), ctx: state.ctx, get catalog() { return state.catalog; }, projectId: state.projectId, load: state.load, node: state.node };
   assemblePanel(state);
@@ -100,7 +100,7 @@ export function trainingPanel(page) {
  * @param {TrainingState} state The panel's state.
  */
 function assemblePanel(state) {
-  state.openNew = (trigger, version = null, preset = null) => openNewRun(state.newRunEnv, trigger, version, preset);
+  state.openNew = (trigger, version = null, preset = null) => showNewRun(state, trigger, version, preset);
   // ---------------------------------------------------------------- run detail
   /* `section`: the id of the heading to show first (the alerts badge of a card opens the details at the alerts) */
   state.openDetail = (number, section = '') => openRunDetail({
@@ -143,6 +143,7 @@ function assemblePanel(state) {
  * @param {TrainingState} state The panel's state.
  */
 function followRunAddress(state) {
+  followNewAddress(state);
   if (isBadRunAddress(window.location.hash)) {   // no such run: the warning of a missing run, and back to the list (#3260)
     toast(t('error.run_not_found'), 'error');
     window.history.replaceState(null, '', '#training');

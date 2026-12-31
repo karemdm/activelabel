@@ -1,5 +1,5 @@
 // @ts-check
-/* The Training step, the new-run dialog: the family, kind, model, way to start and mode of the form, and the values of a repeated run. */
+/* The Training step, the new run: the family, kind, model, way to start and mode of the form, and the values of a repeated run. */
 import { openLicence } from './licence.js';
 import { archsOf, defaultModel, largeForCpu, modelName } from '../models/model_picker.js';
 import { metricName, startName } from '../common/names.js';

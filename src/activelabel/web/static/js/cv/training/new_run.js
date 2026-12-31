@@ -1,11 +1,13 @@
 // @ts-check
-/* The Training step, the new-run dialog: the dataset, the family, kind and size of the model, the way to start, the
- * hyperparameters (one value, a grid, a random search or replicas with several seeds), the augmentation, and the plan the server answers for what is asked. The
- * dialog keeps its state in one object (`NewRunState`, see `new_run_state.js`) that each function receives; `env` carries what the step gives it. */
+/* The Training step, the new run (#4098): a view of the page with its own address, in place of the list of the runs,
+ * as the CL's Train (train-panel.js): the dataset, the family, kind and size of the model in numbered steps, the way to
+ * start, the hyperparameters (one value, a grid, a random search or replicas with several seeds), the augmentation,
+ * the column "This run" with the button that starts it in one click, and the plan the server answers for what is
+ * asked. The view keeps its state in one object (`NewRunState`, see `new_run_state.js`) that each function receives;
+ * `env` carries what the step gives it. */
 import { countText, gridFactors, levelOf, trainingsOf } from './grid_plan.js';
 import { foldCount, paramName } from './run_format.js';
 import { api } from '../../shell/api.js';
-import { returnFocus, openModal, markClean, isDirty } from '../../shell/dialogs.js';
 import { fill } from '../../shell/dom.js';
 import { lower, num, t, tn, tr } from '../../shell/i18n.js';
 import { onLanguage } from '../../shell/language.js';
@@ -16,10 +18,10 @@ import { drawParams, readParam, relocalize, syncAug } from './new_run_params.js'
 import { readSearch, searchSpace } from './new_run_search.js';
 import { buildForm, drawFolds, drawStale } from './new_run_form.js';
 import { applyPreset, drawFamilies, drawModel } from './new_run_model.js';
-import { askPlan, changedLine, drawLrNote, drawSizeNote, dropPlan, loadSizes, requestBody, reviewFacts, reviewNotes, showReview } from './new_run_plan.js';
-import { reviewModelName, reviewNodes } from './review_step.js';
+import { askPlan, changedLine, drawLrNote, drawReview, drawSizeNote, dropPlan, loadSizes, requestBody } from './new_run_plan.js';
 import { createState } from './new_run_state.js';
 import { drawSide } from './new_run_side.js';
+import { placeNewChoice } from './run_address.js';
 
 /** @typedef {import('./new_run_state.js').NewRunState} NewRunState */
 
@@ -32,81 +34,97 @@ import { drawSide } from './new_run_side.js';
  */
 
 /**
- * Opens the new-run dialog: reads the catalog, the licenses and the dataset versions, then builds the form.
+ * Opens the new run: reads the catalog, the licenses and the dataset versions, builds the form and gives its view to
+ * `env.show`.
  *
- * @param {import('./new_run_state.js').NewRunEnv} env What the step gives the dialog: `ensureCatalog`, `ctx`, `catalog`, `projectId`, `load` and `node`.
- * @param {HTMLElement} trigger The button that opened it (the focus returns to it).
+ * @param {import('./new_run_state.js').NewRunEnv} env What the step gives the new run: `ensureCatalog`, `ctx`, `catalog`, `projectId`, `load`, `node`, `show` and `close`.
+ * @param {HTMLElement|null} trigger The button that opened it (the focus returns to it), null when the address opened it.
  * @param {number|null} [version] The dataset version proposed first.
  * @param {object|null} [preset] The configuration of a run to repeat, with its `number` and `device`.
- * @returns {Promise<void>} Resolves once the dialog is open (or the reason it cannot open is shown).
+ * @param {{family?: string, network?: string, size?: string}} [asked] The family, network and size the address names.
+ * @returns {Promise<NewRunState|null>} The state once the view is shown; null when it cannot open (the reason is shown).
  */
-export async function openNewRun(env, trigger, version = null, preset = null) {
+export async function openNewRun(env, trigger, version = null, preset = null, asked = {}) {
   /** @type {NewRunState|null} */
   let state = null;
-  state = await createState({ env, trigger, version, preset, onChange: () => changed(state) });
-  if (!state) return;
+  state = await createState({ env, trigger: trigger || env.node, version, preset, asked, onChange: () => changed(state) });
+  if (!state) return null;
   buildForm(state);
-  wireDialog(state);
+  wireView(state);
+  return state;
 }
 
-/** Closes the details of a run left open under the dialog (a repeat started from them), so the run just created shows in the table (#2966). */
+/**
+ * Takes the view of a new run away: the plan asked for is forgotten.
+ *
+ * @param {NewRunState} state The new run's state.
+ */
+export function dropNewRun(state) {
+  dropPlan(state);
+  state.view.remove();
+}
+
+/** Closes the details of a run left open under the new run (a repeat started from them), so the run just created shows in the table (#2966). */
 export function closeRunDetails() {
   document.querySelectorAll('dialog.tr-run-detail[open]').forEach((d) => /** @type {HTMLDialogElement} */ (d).close());
 }
 
 /**
- * Makes the form submit (the review first, then the run), draws it for the first time and opens the dialog.
+ * Starts the run the form holds, in one click (#4098): the view closes and the list says the run was queued; a refusal
+ * is said beside the button.
  *
- * @param {NewRunState} state The dialog's state, with its form built.
+ * @param {NewRunState} state The new run's state.
+ * @returns {Promise<void>} Resolves once the run is queued or its refusal is shown.
  */
-function wireDialog(state) {
-  state.form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    if (state.create.disabled) return;
-    state.create.disabled = true;
-    state.formError.hidden = true;
-    if (!state.reviewing) { await showReview(state); return; }
-    try {
-      const made = await api('POST', `/projects/${state.env.projectId}/runs`, { json: requestBody(state) });
-      state.dlg.close();
-      closeRunDetails();
-      toast(t('tr.created', { n: made.number }), 'success', 4000);
-      await state.env.load(true);
-    } catch (err) {
-      state.formError.textContent = err.message || String(err);
-      state.formError.hidden = false;
-      state.create.disabled = false;
-    }
-  });
+async function startRun(state) {
+  if (state.create.disabled) return;
+  state.create.disabled = true;
+  state.formError.hidden = true;
+  try {
+    const made = await api('POST', `/projects/${state.env.projectId}/runs`, { json: requestBody(state) });
+    closeRunDetails();
+    state.env.close(true);
+    toast(t('tr.created', { n: made.number }), 'success', 4000);
+    await state.env.load(true);
+  } catch (err) {
+    state.formError.textContent = err.message || String(err);
+    state.formError.hidden = false;
+    state.create.disabled = false;
+  }
+}
+
+/**
+ * Makes the form start the run, draws it for the first time and shows the view.
+ *
+ * @param {NewRunState} state The new run's state, with its form built.
+ */
+function wireView(state) {
+  state.form.addEventListener('submit', (e) => { e.preventDefault(); startRun(state); });
   state.advBox.addEventListener('focusout', () => {   // the first hyperparameter field the person leaves: what is still needed may now be said in red (#3177)
     if (state.acted) return;
     state.acted = true;
     changed(state);
   });
-  state.dlg.addEventListener('close', () => { dropPlan(state); state.dlg.remove(); returnFocus(state.trigger, state.opener, state.env.node.querySelector('.ds-empty-actions .btn')); });
   drawFolds(state);
   drawStale(state);
   loadSizes(state);
   drawModel(state);
   if (state.presetModel) applyPreset(state);
-  onLanguage(state.dlg, (language) => {   // the lists typed in the fields, the family with its reason and the review join numbers and words
-    const untouched = !isDirty(state.dlg);
+  onLanguage(state.view, (language) => {   // the lists typed in the fields, the family with its reason and the review join numbers and words
     relocalize(state, language === 'pt' ? 'en' : 'pt-BR');
     drawFamilies(state);
     drawParams(state);
-    if (state.reviewing && state.review) fill(state.reviewBox, ...reviewNodes(state.review, reviewModelName(state.cat.models), reviewFacts(state), reviewNotes(state)));
-    if (untouched) markClean(state.dlg);   // rewriting the numbers in the new language is not a change by the person
+    drawReview(state);
+    drawSide(state);
   });
-  document.body.appendChild(state.dlg);
-  openModal(state.dlg, { dirty: true });   // Esc, X, Cancel or Back with a changed setting ask first (#2350)
-  markClean(state.dlg);
-  state.datasetSel.focus();
+  state.env.show(state.view);
+  /** @type {HTMLElement} */ (state.view.querySelector('#tr-new-title')).focus();
 }
 
 /**
  * Reads every setting shown: its message and `aria-invalid` mark, the values in `state.reads` and the ranges of a random search.
  *
- * @param {NewRunState} state The dialog's state.
+ * @param {NewRunState} state The new run's state.
  * @param {Problems} problems Where a wrong value is counted.
  */
 function readSettings(state, problems) {
@@ -128,7 +146,7 @@ function readSettings(state, problems) {
  * Checks what the settings say together: a warmup or patience longer than the training, a custom augmentation list in a
  * grid, and the settings of the custom augmentation. Also keeps the augmentation list in step with its level.
  *
- * @param {NewRunState} state The dialog's state, with its settings read.
+ * @param {NewRunState} state The new run's state, with its settings read.
  * @param {Problems} problems Where a wrong value is counted.
  */
 function checkSettings(state, problems) {
@@ -156,7 +174,7 @@ function checkSettings(state, problems) {
 /**
  * Reads the search and the replicas, and counts the trainings the settings make.
  *
- * @param {NewRunState} state The dialog's state, with its settings read.
+ * @param {NewRunState} state The new run's state, with its settings read.
  * @param {Problems} problems Where a wrong value is counted.
  * @returns {{grid: boolean, random: boolean, folds: number, factors: {name: string, count: number}[], unsearched: boolean, total: number}}
  *   Whether the mode is a grid or a random search, the folds, the factors of the count, whether a random search has
@@ -182,7 +200,7 @@ function readCount(state, problems) {
 /**
  * Draws the count of the trainings in the summary: how many, and whether it is fine, near the limit or over it.
  *
- * @param {NewRunState} state The dialog's state.
+ * @param {NewRunState} state The new run's state.
  * @param {ReturnType<typeof readCount>} count What the settings make.
  * @param {number} bad How many settings have a wrong value.
  * @returns {boolean} Whether "Start" must be off because of the count.
@@ -216,7 +234,7 @@ function drawSummary(state, count, bad) {
  * Reads the form again after any change: the settings, the count of the trainings, the notes, the server's plan, and
  * whether "Start" is on.
  *
- * @param {NewRunState} state The dialog's state.
+ * @param {NewRunState} state The new run's state.
  */
 function changed(state) {
   const problems = { bad: 0, wrong: [] };
@@ -231,16 +249,27 @@ function changed(state) {
   drawLrNote(state, problems.bad);
   drawSizeNote(state);
   state.planBlocked = false;
-  if (count.grid && !problems.bad && !blocked) askPlan(state); else dropPlan(state);
+  if (!problems.bad && !blocked) askPlan(state); else dropPlan(state);   // the plan of one run too: its time and its review (#4098)
   if (!count.grid) state.modeHelp.textContent = count.folds > 1 ? t('tr.mode_single_folds_help', { k: count.folds }) : t('tr.mode_single_help');   // one run per fold, not one run
   drawFooter(state, problems, blocked);
   drawSide(state);
+  placeAddress(state);
+}
+
+/**
+ * Keeps the family, the network and the size chosen in the address of the new run (#4098), so F5 and Back bring them back.
+ *
+ * @param {NewRunState} state The new run's state.
+ */
+function placeAddress(state) {
+  const m = state.modelNow();
+  if (m) placeNewChoice({ family: m.family, network: m.arch || m.label, size: m.variant || null });
 }
 
 /**
  * Draws what sits next to "Start" and on the settings bar: the count, why it is off, and what differs from the defaults.
  *
- * @param {NewRunState} state The dialog's state.
+ * @param {NewRunState} state The new run's state.
  * @param {Problems} problems What the settings read found wrong.
  * @param {boolean} blocked Whether the count makes "Start" off.
  */

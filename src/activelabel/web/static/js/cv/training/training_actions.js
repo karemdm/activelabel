@@ -126,7 +126,7 @@ export function cancelButton(state, r, onDone) {
 }
 
 /**
- * "Repeat" (#327): the new-run dialog, filled with the configuration of run `r` (model, start, mode, metric, hyperparameters or grid lists, augmentation list, dataset version and fold, device), to start as it is or changed.
+ * "Repeat" (#327): the new run, filled with the configuration of run `r` (model, start, mode, metric, hyperparameters or grid lists, augmentation list, dataset version and fold, device), to start as it is or changed.
  *
  * @param {TrainingState} state The panel's state.
  * @param {object} r The run to repeat.
@@ -152,7 +152,7 @@ export function replicasButton(state, r) {
 }
 
 /**
- * Opens the new-run dialog filled with the configuration of a run, with `change` applied on top.
+ * Opens the new run filled with the configuration of a run, with `change` applied on top.
  *
  * @param {TrainingState} state The panel's state.
  * @param {object} r The run to repeat.

@@ -1,5 +1,5 @@
 // @ts-check
-/* The Training step, the last step of the new-run dialog (#957): each training the run will queue with the values
+/* The Training step, the review of the new run (#957, folded under its steps since #4098): each training the run will queue with the values
  * its config.yaml will hold (the model's own defaults included), what to know before it starts, and the
  * config.yaml itself to download. The server's plan (`review` of POST /training/plan) gives everything. */
 import { el, icon } from '../../shell/dom.js';

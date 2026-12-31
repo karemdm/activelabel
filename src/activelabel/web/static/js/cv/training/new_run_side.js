@@ -9,14 +9,32 @@ import { modelFullName } from '../models/model_picker.js';
 /** @typedef {import('./new_run_state.js').NewRunState} NewRunState */
 
 /**
- * Builds the empty column; `drawSide` fills it.
+ * Builds the empty column; `drawSide` fills it. The button that starts the run closes it, as in the CL's Train.
  *
+ * @param {HTMLElement|null} [actions] The button that starts the run, with why it is off (none in a test of the column alone).
  * @returns {HTMLElement} The column, labelled by its heading.
  */
-export function sideColumn() {
+export function sideColumn(actions = null) {
   return el('aside', { class: 'tr-side', 'aria-labelledby': 'tr-side-title', 'data-testid': 'tr-side' },
     el('h3', { id: 'tr-side-title' }, t('tr.side_title')),
-    el('div', { class: 'tr-side-body', role: 'status' }));
+    el('div', { class: 'tr-side-body', role: 'status' }),
+    actions);
+}
+
+/**
+ * The text of the button that starts the run (#4098): what it trains on, "Train on 120 examples", or the images when
+ * the version counts no examples (a regression, an older version).
+ *
+ * @param {any} version The dataset version chosen, null while none is.
+ * @param {string} task The task of the project.
+ * @returns {string} The text.
+ */
+export function startText(version, task) {
+  const counts = task === 'regression' ? [] : classCounts(version);
+  const total = counts.reduce((sum, c) => sum + c.count, 0);
+  if (total) return tn('tr.train_with', total);
+  const images = version && version.sizes ? version.sizes.train || 0 : 0;
+  return images ? tn('tr.train_with_images', images) : t('tr.train_start');
 }
 
 /**
@@ -92,4 +110,5 @@ export function drawSide(state) {
     counts.length ? classList(counts) : null,
     measured ? el('p', { class: 'tr-side-line' }, tn(measured.part === 'test' ? 'tr.side_measured' : 'tr.side_measured_val', measured.images)) : null,
     el('p', { class: 'tr-side-line' }, weightsLine(state)));
+  if (state.create) state.create.textContent = startText(version, state.env.ctx.project.task);
 }

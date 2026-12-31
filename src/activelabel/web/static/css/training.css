@@ -91,20 +91,23 @@ table.dt tr.dt-detail > td { height: auto; max-width: 0; padding: var(--space-2)
 }
 
 dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
-.new-run-dialog > .dialog-body { scrollbar-gutter: stable; }   /* the width does not jump when a family adds a row and a scroll bar (#2521) */
 /* the detail of a run is a wide panel: its charts and tables use the width of the screen (#2273) */
 dialog.tr-run-detail { width: min(1680px, calc(100vw - 1.5rem)); max-width: min(1680px, calc(100vw - 1.5rem)); }
-dialog.new-run-dialog { height: min(46rem, 92vh); }   /* the form and its review share one height: the dialog does not jump between them (#2087) */
-/* the buttons stay at the foot of that height when the review is short: Start sits where Review was */
-.new-run-dialog > .tr-form { display: flex; flex-direction: column; }
-.new-run-dialog > .tr-form > .tr-form-main, .new-run-dialog > .tr-form > .tr-review { flex: 1 0 auto; }
+/* the new run is a view of the page in place of the list of the runs (#4098), as the CL's Train */
+.tr-new-open > :not(.tr-new-view) { display: none; }
+.tr-new-head h2 { margin: 0; font-size: var(--text-lg); }
+.tr-side-actions { display: flex; flex-direction: column; gap: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--border-default); }
+.tr-side-actions > p { margin: 0; }
+.tr-side-actions > .tr-start { width: 100%; justify-content: center; }
+.tr-review { margin-top: var(--space-4); border-top: 1px solid var(--border-default); padding-top: var(--space-3); }
+.tr-review > summary { cursor: pointer; font-weight: var(--weight-semibold); }
+.tr-review-body { margin-top: var(--space-3); }
 .tr-form h2, .tr-detail h2 { margin-top: 0; }
 .tr-form-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 var(--space-6); }
 @media (min-width: 961px) { .tr-form-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 /* the column "This run" (#4098): beside the steps from 960 px, as in the CL; under them on a narrower screen */
 .tr-form-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4) var(--space-6); align-items: start; }
 @media (min-width: 960px) { .tr-form-main { grid-template-columns: minmax(0, 1fr) clamp(16rem, 24vw, 22rem); } }
-.tr-form-main[hidden] { display: none; }
 .tr-new-steps { min-width: 0; }
 .tr-side { border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-surface-2); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
 @media (min-width: 960px) { .tr-side { position: sticky; top: 0; } }
@@ -240,8 +243,7 @@ dialog.new-run-dialog { height: min(46rem, 92vh); }   /* the form and its review
 .tr-cmp-count { margin: 0; font-weight: 600; }
 @media (max-width: 767px) { .tr-cmp-arch { flex-basis: 100%; } }
 .tr-form-error { margin: var(--space-2) 0 0; padding: 0.6rem 0.8rem; border: 1px solid var(--danger-text); border-radius: var(--radius-sm); background: var(--danger-soft); color: var(--danger-text); font-weight: 600; overflow-wrap: anywhere; }
-.form-actions > .tr-count-foot { flex: 1 0 100%; margin: 0; }
-.form-actions > .tr-blocked, .form-actions > .tr-form-error { flex: 1 0 100%; margin: 0; }   /* #1090: the refusal of Start sits above the buttons, in view */
+.form-actions > .tr-form-error { flex: 1 0 100%; margin: 0; }   /* #1090: the refusal of Start sits above the buttons, in view */
 .dialog-body .form-actions > .danger-outline:first-child { margin-right: auto; }   /* #635: why Start is off, above the buttons that stay in view */
 
 .tr-detail-head { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
@@ -693,7 +695,7 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
   .chip-x { padding: 16px; margin: -14px -10px -14px -12px; }
 }
 .tr-review-table th[scope="row"], .tr-review-table .tr-review-model { text-align: left; }
-/* the review uses the dialog's width and shows the whole model name, wrapped (#1904) */
+/* the review uses the view's width and shows the whole model name, wrapped (#1904) */
 .tr-review-table { width: 100%; }
 .tr-review-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-1) var(--space-4); margin: 0 0 var(--space-3); }
 .tr-review-facts dt { color: var(--text-secondary); }
