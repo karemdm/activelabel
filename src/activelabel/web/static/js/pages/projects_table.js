@@ -2,10 +2,11 @@
 /* The List mode of the Projects page (#1383), as in Continuous Learning (#4062; CL `components/project-card.js`
  * projectRow and `css/projects.css`): one row of one height per project with the name (its #id under it in mono, then
  * the description), the type, the classes as small swatches with their number, the images, the annotated ones as
- * "14 of 20 (70%)", the last update and the ⋯ menu. The current model and the steps are on the Blocks. The sort is
- * made by the heads of the table. */
+ * "14 of 20 (70%)", the progress (the steps as a mini bar, the next one and the current model, #4186), the last update
+ * and the ⋯ menu. The sort is made by the heads of the table. */
 import { taskBadge } from '../cv/common/names.js';
 import { segModeOf } from '../cv/common/seg_mode.js';
+import { PROGRESS_STEPS } from '../cv/project/stepper.js';
 import { classColour } from '../cv/common/class_colors.js';
 import { dataTable } from '../shell/data_table.js';
 import { el } from '../shell/dom.js';
@@ -75,6 +76,49 @@ export function updatedParts(iso) {
 }
 
 /**
+ * What the row says beside the bar: the step to go on with, or "Pending: Curation" when a later step is done already
+ * (a trained project does not start again at Curation), or that all are done.
+ * @param {Array<{step: string, state: string}>} steps The steps, as `projectSteps` gives them.
+ * @param {string} next The next step ('' when all are done).
+ * @returns {string} The text.
+ */
+function nextText(steps, next) {
+  if (!next) return t('projects.all_done');
+  const later = steps.slice(steps.findIndex((s) => s.step === next) + 1).some((s) => s.state === 'done');
+  return later ? t('projects.pending', { step: t(`step.${next}`) }) : t(`step.${next}`);
+}
+
+/**
+ * The model of a row on one short line: "#3 · 0,81" (the number and the value; the metric name is in the tooltip).
+ * @param {string} line The line `modelLine` gives, like "#3 · mAP50 0.812" or "#3"; '' without a model.
+ * @returns {string} The short line, or '' without a model.
+ */
+export function modelShort(line) {
+  const [num0, metric] = line.split(' · ');
+  const words = (metric || '').split(' ');
+  return words.length > 1 ? `${num0} · ${words[words.length - 1]}` : line;
+}
+
+/**
+ * The Progress cell, on one line: the steps as a mini bar of one segment each, the next step (or "Pending: X") and the
+ * current model ("#3 · 0,81"). The tooltip says where each step stands and gives the model with its metric.
+ * @param {Array<{step: string, state: string}>} steps The steps, as `projectSteps` gives them.
+ * @param {string} next The next step ('' when all are done).
+ * @param {string} model The line `modelLine` gives; '' without a model.
+ * @returns {HTMLElement} The cell's content.
+ */
+export function progressCell(steps, next, model) {
+  const done = steps.filter((s) => s.state === 'done').length;
+  const states = steps.map((s) => `${t(`step.${s.step}`)}: ${t(`projects.step_${s.state}`)}`);
+  const text = nextText(steps, next);
+  const title = [`${t('projects.steps_done', { n: num(done), total: num(steps.length) })}: ${text}`, ...states, ...(model ? [`${t('projects.col_model')}: ${model}`] : [])].join('\n');
+  return el('span', { class: 'pt-progress', title, role: 'img', 'aria-label': title.replace(/\n/g, ' · ') },
+    el('span', { class: 'pt-bar', style: `--n:${PROGRESS_STEPS.length}` }, ...steps.map((s) => el('span', { class: `is-${s.state}` }))),
+    el('span', { class: 'pt-next' }, text),
+    model ? el('span', { class: 'pt-model' }, modelShort(model)) : null);
+}
+
+/**
  * The line of a phone row: the images, the share annotated and the next step.
  * @param {object} p The project.
  * @param {string} next The next step ('' when all are done).
@@ -118,7 +162,7 @@ function nameCell(p, next) {
  * @param {{key: string, dir: 'ascending'|'descending'}} o.sort The sorted column.
  * @param {(sort: {key: string, dir: 'ascending'|'descending'}) => void} o.onSort Called when a head is clicked.
  * @param {(p: object) => {steps: Array<{step: string, state: string}>, next: string, model: string}} o.detailsOf The
- *   steps of a project, from what the list says of it (the next one is in the phone line).
+ *   steps, the next one and the current model of a project, from what the list says of it.
  * @param {{onChange: (p: object) => void, onDelete: (p: object) => void}} o.actions What the menu of a row does after a
  *   rename or a description, and when Delete is chosen.
  * @returns {HTMLElement} The table in its scrolling box.
@@ -131,6 +175,7 @@ export function projectsTable({ projects, sort, onSort, detailsOf, actions }) {
     { key: 'classes', label: t('projects.col_classes'), cell: classesCell },
     { key: 'images', label: t('projects.col_images'), numeric: true, value: (p) => (p.counts || {}).active || 0, cell: (p) => num((p.counts || {}).active || 0) },
     { key: 'annotated', label: t('projects.col_annotated'), numeric: true, value: (p) => annotatedOf(p).n, cell: annotatedCell },
+    { key: 'progress', label: t('projects.col_progress'), cell: (p) => progressCell(detailsOf(p).steps, detailsOf(p).next, detailsOf(p).model), secondary: true },
     { key: 'updated', label: t('projects.col_updated'), value: (p) => String(p.updated || p.created || ''), cell: (p) => updatedCell(p) },
     { key: 'menu', label: el('span', { class: 'sr-only' }, t('projects.col_actions')), cell: (p) => projectMenu(p, 'pt-menu', actions) },
   ];
