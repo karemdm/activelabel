@@ -1,7 +1,8 @@
 """HTTP API of the images that changed after a dataset version was made (#4134).
 
 A version warns that some images changed since it was made (its ``stale`` counts). This lists them, each with
-how it changed, so the person can see them.
+how it changed, so the person can see them, and puts them back as the version froze them, with an undo (see
+:mod:`activelabel.datasets.revert`).
 """
 
 from __future__ import annotations
@@ -9,16 +10,40 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter
+from pydantic import Field
 
+from activelabel.core.errors import CodedError
+from activelabel.datasets.revert import revert_images, undo_revert
 from activelabel.datasets.stale import FRESH
 from activelabel.datasets.store import DatasetStore
 from activelabel.labels.model import load_annotations_readonly, revision
-from activelabel.web.core.api_common import STATE
+from activelabel.web.core.api_common import STATE, Body
+from activelabel.web.core.errors import bad_request
+from activelabel.web.core.fiftyone_follow import follow_images
 from activelabel.web.core.state import AppState
 
 router = APIRouter()  # included by the datasets router, which carries the /api prefix
 #: The order the kinds of change are listed in.
 KINDS = tuple(FRESH)
+MAX_IMAGES = 100_000
+
+
+class RevertBody(Body):
+    """Body of POST ``/projects/{id}/datasets/{n}/revert``.
+
+    Attributes:
+        ids: the images to put back as the version froze them.
+        revisions: the revision of each image as listed (an image edited since is refused).
+    """
+
+    ids: list[str] = Field(min_length=1, max_length=MAX_IMAGES)
+    revisions: dict[str, str] = {}
+
+
+class RevertUndoBody(Body):
+    """Body of POST ``/projects/{id}/datasets/revert/undo``."""
+
+    token: str = Field(min_length=1, max_length=64)
 
 
 def change_rows(state: AppState, project_id: int, number: int) -> list[dict[str, Any]]:
@@ -74,3 +99,66 @@ def dataset_changes(project_id: int, number: int, state: AppState = STATE) -> di
     for row in rows:
         kinds[row["kind"]] += 1
     return {"count": len(rows), "kinds": kinds, "images": rows}
+
+
+@router.post("/projects/{project_id}/datasets/{number}/revert")
+def revert_to_version(
+    project_id: int, number: int, body: RevertBody, state: AppState = STATE
+) -> dict[str, Any]:
+    """Put images back as a version froze them, all or none, keeping a safety copy and a token to undo it.
+
+    Args:
+        project_id: Id of the project.
+        number: Number of the dataset version.
+        body: The images and the revisions listed.
+        state: The shared state of the application.
+
+    Returns:
+        ``{labels, restored, excluded, unchanged, backup, undo}`` (see
+        :class:`~activelabel.datasets.revert.RevertResult`).
+
+    Raises:
+        ApiError: 404 for an unknown version, 409 ``busy_labels`` (a job rewrites the labels) or
+            ``revert_conflicts`` (an image was edited since it was listed: nothing was written).
+    """
+    state.project(project_id)
+    with state.labels_free(project_id):
+        try:
+            result = revert_images(state.store, project_id, number, body.ids, body.revisions)
+        except CodedError as exc:
+            raise bad_request(exc) from None
+    if result.restored or result.excluded:
+        follow_images(state, project_id)  # an open FiftyOne shows the images back or out at once
+    return {
+        "labels": result.labels,
+        "restored": result.restored,
+        "excluded": result.excluded,
+        "unchanged": result.unchanged,
+        "backup": result.backup,
+        "undo": result.undo,
+    }
+
+
+@router.post("/projects/{project_id}/datasets/revert/undo")
+def undo_revert_to_version(project_id: int, body: RevertUndoBody, state: AppState = STATE) -> dict[str, int]:
+    """Take back the last revert to a version: each image gets what it had, unless it changed since.
+
+    Args:
+        project_id: Id of the project.
+        body: The ``undo`` token the revert answered.
+        state: The shared state of the application.
+
+    Returns:
+        ``{undone, kept}``.
+
+    Raises:
+        ApiError: 404 ``undo_not_found``, 409 ``busy_labels``.
+    """
+    state.project(project_id)
+    with state.labels_free(project_id):
+        try:
+            found = undo_revert(state.store, project_id, body.token)
+        except CodedError as exc:
+            raise bad_request(exc) from None
+    follow_images(state, project_id)
+    return found
