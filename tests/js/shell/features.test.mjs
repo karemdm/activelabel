@@ -26,7 +26,7 @@ const MISSING = {
 setMessages({
   'features.title': 'Installed parts', 'features.not_installed': 'Not installed', 'features.fo_missing_short': 'FiftyOne is not installed. Install it with: {install}',
   'features.provides.fiftyone_app': 'Open in FiftyOne', 'features.provides.cvat_import': 'Import from CVAT', 'features.env_size': 'Takes {size}',
-  'features.env_remove': 'Remove the environment', 'features.env_removed': 'Removed ({size} freed).', 'features.env_size_pending': 'Calculating size…', 'features.env_packages_n_other': '{n} packages',
+  'features.env_remove': 'Delete the environment', 'features.env_removed': 'Removed ({size} freed).', 'features.env_size_pending': 'Calculating size…', 'features.env_packages_n_other': '{n} packages',
 }, 'en');
 
 /** Calls fn with the API answering by method and path; returns the [method, url, body] asked. */
