@@ -88,12 +88,14 @@ export function openLeakPairs(report, projectId) {
 /** The leak report of a split: an alert with the pairs per part and a button to see them, a line saying none were
  *  found (with what was compared), or null for a version made before the check existed. `compact` leaves out the
  *  "none found" line (the cards of the versions only say when there is a leak). A saved version's report checked
- *  again after the curation (`rechecked`) says so, with what to do.
+ *  again after the curation (`rechecked`) says so, with what to do. A saved version offers its groups in the Leaks tile
+ *  of Curation (#4117).
  *  @param {object|null|undefined} report The leak report of the split.
  *  @param {number} projectId The project.
  *  @param {boolean} [compact] Leave out the "none found" line.
+ *  @param {(() => void)|null} [openCuration] Opens the Leaks tile of Curation on this version, or null (a preview).
  *  @returns {HTMLElement|null} The panel. */
-export function leakPanel(report, projectId, compact = false) {
+export function leakPanel(report, projectId, compact = false, openCuration = null) {
   if (!report || typeof report !== 'object') return null;
   const groups = groupLeakLine(report);
   if (!(report.pairs > 0) && groups) return el('div', { class: 'ds-shared leak-alert', role: 'alert' }, icon('warning', 16), el('div', null, groups));
@@ -112,5 +114,7 @@ export function leakPanel(report, projectId, compact = false) {
       groups,
       report.rechecked ? el('p', { class: 'ds-help leak-rechecked' }, t('leaks.rechecked')) : null,   // a version made before the curation (#2818)
       compact ? null : el('p', { class: 'muted ds-help' }, t('leaks.checked', { list: checkedText(report) }), ...uncheckedNotes(report).map((x) => ` ${x}`)),
-      el('button', { type: 'button', class: 'btn small leak-see', onclick: () => openLeakPairs(report, projectId) }, icon('images', 14), t('leaks.see'))));
+      el('div', { class: 'leak-actions' },
+        el('button', { type: 'button', class: 'btn small leak-see', onclick: () => openLeakPairs(report, projectId) }, icon('images', 14), t('leaks.see')),
+        openCuration ? el('button', { type: 'button', class: 'btn small leak-curation', 'data-act': 'leaks-curation', onclick: openCuration }, t('leaks.open_curation')) : null)));
 }

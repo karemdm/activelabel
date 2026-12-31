@@ -21,6 +21,8 @@ from activelabel.curation.checks.distributions import distributions
 from activelabel.curation.checks.limit_counts import limit_counts, pair_histograms
 from activelabel.curation.label_check import suspects
 from activelabel.curation.uniqueness import scores as uniqueness
+from activelabel.datasets.leak_groups import PAGE as LEAK_PAGE
+from activelabel.datasets.leak_groups import curation_leaks
 from activelabel.datasets.store import DatasetStore
 from activelabel.images import curation_record
 from activelabel.images import query as image_query
@@ -624,6 +626,33 @@ def curation_pair_histograms(
         :func:`~activelabel.curation.checks.limit_counts.pair_histograms`).
     """
     return pair_histograms(state.manifest(project_id), _scope(state, project_id, task))
+
+
+@router.get("/projects/{project_id}/curation/leaks")
+def curation_leak_groups(
+    project_id: int,
+    task: int | None = None,
+    version: int | None = None,
+    offset: int = 0,
+    limit: int = LEAK_PAGE,
+    state: AppState = STATE,
+) -> dict[str, Any]:
+    """The groups of near-copies that sit in different parts of a split version, for the Leaks tile (#4117).
+
+    Args:
+        project_id: Id of the project.
+        task: Only the images of this task (#2422).
+        version: The version (the latest one when not given or unknown).
+        offset: The first group of the page.
+        limit: The most groups of the page.
+        state: The shared state of the application.
+
+    Returns:
+        See :func:`~activelabel.datasets.leak_groups.curation_leaks`.
+    """
+    manifest = state.manifest(project_id)
+    members = _scope(state, project_id, task)
+    return curation_leaks(manifest.project_dir, manifest.load(), members, version, offset, limit)
 
 
 @router.get("/projects/{project_id}/curation/suggested")

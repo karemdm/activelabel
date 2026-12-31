@@ -171,3 +171,4 @@ dialog.ds-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 .ds-train-short { display: none; }
 /* a narrow window: the train button says just "Train", so the split fits without scrolling sideways and the button still says what it does (#3651) */
 @media (max-width: 1279px) { .versions-table .ds-train-long { display: none; } .versions-table .ds-train-short { display: inline; } }
+.leak-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }   /* the leak report of a version: See the pairs, See in Curation (#4117) */

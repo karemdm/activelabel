@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DIST, KEPT, LABELS, LOW, PANEL_TILES, SEARCH, SIMILAR, chipEnabled, contradictoryLimits, keepReason, limitMarkers, nextChip, panelChips, problemChips, HIST_LIMITS } from '../../../../src/activelabel/web/static/js/cv/curation/curation_tiles.js';
+import { DIST, KEPT, LABELS, LEAKS, LOW, PANEL_TILES, SEARCH, SIMILAR, chipEnabled, contradictoryLimits, keepReason, limitMarkers, nextChip, panelChips, problemChips, leaksChip, HIST_LIMITS } from '../../../../src/activelabel/web/static/js/cv/curation/curation_tiles.js';
 
 test('#340: limits that contradict each other are found', () => {
   assert.deepEqual(contradictoryLimits({ dark: 200, bright: 10, blur_floor: 1, blur_ceiling: 5 }), ['dark', 'bright']);
@@ -66,8 +66,8 @@ test('#865: the reason a duplicate is kept reads in the language of the page', (
 
 test('#3973: the tiles of the panels (text search, similar images, possible mislabels, distribution) always open', () => {
   const chips = panelChips({ similar: 2, labels: undefined });
-  assert.deepEqual(chips.map((x) => x.key), PANEL_TILES);
-  assert.deepEqual(PANEL_TILES, [SEARCH, SIMILAR, LABELS, DIST]);
+  assert.deepEqual(chips.map((x) => x.key), PANEL_TILES.filter((k) => k !== LEAKS));
+  assert.deepEqual(PANEL_TILES, [LEAKS, SEARCH, SIMILAR, LABELS, DIST]);
   assert.equal(chips[1].count, 2);
   assert.ok(chips.every((x) => x.panel && chipEnabled({ ...x, count: 0 }, false)));
   assert.deepEqual(chips.filter((x) => x.info).map((x) => x.key), [DIST]);
@@ -92,4 +92,9 @@ test('#3230: an old address has its pressed chip after Kept too, and Kept is not
   assert.deepEqual(chips.slice(-2).map((x) => x.key), [KEPT, 'dark,bright']);
   assert.equal(problemChips(summary, KEPT).filter((x) => x.key === KEPT).length, 1);
   assert.equal(problemChips({ ...summary, kept: 0 }, KEPT).filter((x) => x.key === KEPT).length, 1);
+});
+
+test('#4117: the Leaks tile opens its panel even before it is counted', () => {
+  assert.deepEqual(leaksChip(null), { key: LEAKS, count: null, info: false, panel: true });
+  assert.ok(chipEnabled(leaksChip(0), false));
 });

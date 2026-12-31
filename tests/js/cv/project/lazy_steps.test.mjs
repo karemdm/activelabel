@@ -59,7 +59,7 @@ test('#2463: a command from another step waits for the module, then reaches the 
   assert.equal(real.mounted, false, 'a command does not mount the step');
   await stub.openFiles();   // a command the panel does not have is ignored
   assert.equal(loads.n, 1, 'the module is loaded once');
-  assert.ok(COMMANDS.includes('reveal') && COMMANDS.includes('startWith'));
+  assert.ok(COMMANDS.includes('reveal') && COMMANDS.includes('startWith') && COMMANDS.includes('showLeaks'));
 });
 
 test('#2463: mounting the stand-in mounts the real panel with its open tab, and the busy mark follows the node', async () => {

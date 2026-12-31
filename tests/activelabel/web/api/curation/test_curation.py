@@ -517,3 +517,22 @@ def test_the_charts_of_the_pairs_of_near_duplicates_come_apart(tmp_path):
     assert {"short_side", "aspect"} <= set(
         summary["histograms"]
     )  # the small and odd-shaped checks have charts
+
+
+def test_the_leaks_tile_reads_the_groups_of_near_copies_of_the_latest_version(tmp_path):
+    client, state, ids = setup(tmp_path, task="classification", with_labels=False)
+    assert client.get("/api/projects/1/curation/leaks").json()["version"] is None
+    save_annotations(
+        state.store.dir(1),
+        AnnotationSet(Task("classification"), ["cat"], {i: [Label("cat")] for i in ids}, {}),
+    )
+    state.manifest(1).update({i: {"phash": "0" * 16} for i in ids})
+    assert (
+        client.post(
+            "/api/projects/1/datasets", json={"split": {"train": 34, "val": 33, "test": 33}}
+        ).status_code
+        == 200
+    )
+    shown = client.get("/api/projects/1/curation/leaks").json()
+    assert shown["version"] == 1 and shown["checked"] is True
+    assert shown["groups_total"] == 1 and shown["images_total"] == 3

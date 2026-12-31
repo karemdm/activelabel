@@ -117,7 +117,7 @@ export function exploreQuery(o) {
  *   `filterLine`, `similarNode`, `uniqNodes`, `escapeMap`, `mounted`, `mount`, `refresh`, `query`, `uniqQuery`,
  *   `clearSource`, `sourceText`, `gridLoaded`, `setTask`, `showBand`, and what the other steps use of the map:
  *   `loadMap(force)`, `mapRead()`, `mapReady()`, `mapBusy()`, `mapStatus()`, `points()`, `mapInfo()`,
- *   `compute(button)`, `onMap(fn)`, `showSimilar(image)` and `showPicks(ids)`.
+ *   `compute(button)`, `onMap(fn)`, `showSimilar(image)`, `showPicks(ids)` and `showGroup(ids)`.
  */
 export function explorePanel(page, host) {
   /** @type {Partial<ExploreState>} */
@@ -238,6 +238,7 @@ function buildPanel(state) {
     onMap: (fn) => { state.listeners.push(fn); },
     showSimilar: (img) => showSimilar(state, img),
     showPicks: (ids) => showPicks(state, ids),
+    showGroup: (ids) => showGroup(state, ids),   // Select group of the Leaks tile (#4117)
   };
 }
 
