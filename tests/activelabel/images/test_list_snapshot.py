@@ -28,6 +28,25 @@ def test_a_window_counts_one_status_and_gives_a_slice_in_order(tmp_path):
     assert [r.id for r in snapshot.window("all", 7, 10)[1]] == [IDS[7]]
 
 
+def test_a_window_of_some_classes_keeps_what_the_class_filter_keeps(tmp_path):
+    write_project(tmp_path)
+    snapshot = built(tmp_path)
+    facts = snapshot.facts(IDS)
+    for status in ("active", "excluded", "all"):
+        for picked in ({"cat"}, {"dog"}, {"cat", "dog"}, {"bird"}):
+            wanted = filters.ImageFilter(classes=frozenset(picked))
+            total, page = snapshot.window(status, 0, 10, frozenset(picked))
+            expected = [
+                r.id
+                for r in snapshot.light_records()
+                if (status == "all" or r.status == status) and filters.keeps(wanted, facts[r.id])
+            ]
+            assert (total, [r.id for r in page]) == (len(expected), expected), (status, picked)
+    # the pre-annotation of image 3 is not a class of it; the slice is taken after the filter
+    total, page = snapshot.window("active", 1, 5, frozenset({"cat"}))
+    assert (total, [r.id for r in page]) == (2, [IDS[4]])
+
+
 def test_the_names_of_some_images(tmp_path):
     write_project(tmp_path)
     assert built(tmp_path).names([IDS[2], "nope", IDS[2]]) == {IDS[2]: "img_2.jpg"}

@@ -6,7 +6,7 @@ from list_index_cases import built, forget_memory, write_project
 from sample_images import make_image
 
 from activelabel.core import storage
-from activelabel.images import filters, list_index
+from activelabel.images import filters, list_index, list_snapshot
 from activelabel.images.manifest import Manifest
 from activelabel.labels import model as labels_model
 from activelabel.web.core import facet_cache
@@ -86,6 +86,35 @@ def test_the_list_answers_the_same_from_the_index_and_from_the_files(tmp_path, m
     try:
         indexed = _listed(client, query)
         assert indexed["total"] > 0, indexed
+        list_index.uninstall()
+        assert indexed == _listed(client, query)
+    finally:
+        list_index.uninstall()
+
+
+CLASS_QUERIES = [
+    {"classes": "cat", "facets": 1},
+    {"classes": "dog", "facets": 1, "status": "all"},
+    {"classes": "cat,dog", "facets": 1, "offset": 1, "limit": 1},
+    {"classes": "dog", "facets": 1, "status": "excluded"},
+    {"classes": "bird", "facets": 1},
+    {"classes": "cat"},
+]
+
+
+@pytest.mark.parametrize("query", CLASS_QUERIES)
+def test_a_saved_class_filter_reads_a_window_and_answers_as_the_files(tmp_path, monkeypatch, query):
+    client, _ = _indexed_project(tmp_path, monkeypatch)
+    try:
+        _listed(client, query)  # the counts are saved in the index
+        list_index.wait_idle(30)
+        forget_memory()
+        facet_cache._KEPT.clear()
+        storage._READS.clear()
+        monkeypatch.setattr(list_snapshot.Snapshot, "_facts", _no_parse)  # #4044: no fact of every image
+        monkeypatch.setattr(list_snapshot.Snapshot, "light_records", _no_parse)
+        indexed = client.get("/api/projects/1/images", params=query).json()
+        monkeypatch.undo()
         list_index.uninstall()
         assert indexed == _listed(client, query)
     finally:
