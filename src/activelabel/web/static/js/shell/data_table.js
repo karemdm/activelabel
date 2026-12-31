@@ -15,6 +15,8 @@ import { fmtDateTime, fmtMomentFull, t } from './i18n.js';
  * @property {(row: object) => (Node|string|null)} [cell] What the cell shows (default: the value).
  * @property {boolean} [numeric] A number: on the right, in tabular figures, sorted from the largest first.
  * @property {boolean} [menu] The last column with the row's actions (a 44 px column, no head text).
+ * @property {(row: object) => boolean} [last] A row whose value does not rank (measured on too few images): after the
+ *   others in both directions, before the empty ones.
  * @property {(row: object) => boolean} [starred] Marks the cell of the row the caller names best with a star.
  * @property {boolean} [secondary] Hidden on a phone.
  */
@@ -61,6 +63,9 @@ export function sortRows(rows, column, dir) {
       const ae = empty(a.v);
       const be = empty(b.v);
       if (ae || be) return ae === be ? a.i - b.i : ae ? 1 : -1;
+      const al = !!(column.last && column.last(a.row));   // a value that does not rank goes after the others (#4102)
+      const bl = !!(column.last && column.last(b.row));
+      if (al !== bl) return al ? 1 : -1;
       const c = typeof a.v === 'number' && typeof b.v === 'number'
         ? a.v - b.v
         : String(a.v).localeCompare(String(b.v), undefined, { numeric: true, sensitivity: 'base' });

@@ -6,7 +6,7 @@ import { confusionGrid } from './confusion_grid.js';
 import { regressionBlock } from './regression_results.js';
 import { sizeBlock } from './size_results.js';
 import { curvesBlock, objectConfusion } from './training_curves.js';
-import { ciNote, ciOf, ciText } from './metric_ci.js';
+import { FLOOR, ciNote, ciOf, classReading, partReading, readingNode, shortMark } from './metric_ci.js';
 import { metricName } from '../common/names.js';
 import { el } from '../../shell/dom.js';
 import { fmtMetric, num, t, tn } from '../../shell/i18n.js';
@@ -47,12 +47,29 @@ export function perClassTable(per) {
   rows.forEach(([, v]) => Object.keys(v).forEach((k) => { if (!keys.includes(k) && typeof v[k] === 'number') keys.push(k); }));
   keys.sort((a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99));
   const shown = rows.filter(([, v]) => !('support' in v) || v.support > 0 || keys.some((k) => k !== 'support' && v[k] > 0));
-  const fmtCell = (k, v) => (k === 'support' || (Number.isInteger(v) && v > 1) ? num(v) : fmtMetric(v));
+  const pixels = keys.includes('iou');   // a support in pixels: no floor of images, no share (#4102)
+  const fmtCell = (k, v, row) => (k === 'support' || (Number.isInteger(v) && v > 1) ? num(v) : pixels ? fmtMetric(v) : readingNode(classReading(row, k), { n: false }));
+  const short = (v) => !pixels && Number.isInteger(v.support) && v.support < FLOOR;
   return el('div', { class: 'tr-block' },
     el('h4', null, t('tr.per_class')),
     el('div', { class: 'tr-table-wrap' }, el('table', { class: 'tr-table' },
       el('thead', null, el('tr', null, el('th', { scope: 'col' }, t('tr.class')), ...keys.map((k) => el('th', { scope: 'col' }, k === 'support' ? t(keys.includes('iou') ? 'tr.support.pixels' : keys.includes('ap50') ? 'tr.support.objects' : 'tr.metric.support') : metricName(k))))),
-      el('tbody', null, ...shown.map(([name, v]) => el('tr', null, el('th', { scope: 'row' }, name), ...keys.map((k) => el('td', null, v[k] == null ? '' : fmtCell(k, v[k])))))))));
+      el('tbody', null, ...shown.map(([name, v]) => el('tr', { class: short(v) ? 'is-short' : null }, el('th', { scope: 'row' }, name, short(v) ? shortMark(v.support) : null), ...keys.map((k) => el('td', null, v[k] == null ? '' : fmtCell(k, v[k], v)))))))));
+}
+
+/** The numbers of a part that are no metric measured on its images: they show as they are. */
+const PLAIN = ['images', 'loss', 'threshold'];
+
+/**
+ * One number of a part's results: a metric with its 95 % interval and n (#4102), a count or a loss as it is.
+ * @param {any} part The results of the part.
+ * @param {string} k The key.
+ * @param {number} v The value.
+ * @returns {Node|string} The content of its `dd`.
+ */
+export function statValue(part, k, v) {
+  if (k === 'images') return num(v);
+  return PLAIN.includes(k) || /loss/.test(k) ? fmtMetric(v) : readingNode(partReading(part, k));
 }
 
 /**
@@ -69,7 +86,7 @@ export function partResults(part, selection = '') {
   const classes = part.classes || Object.keys(part.per_class || {});
   const ci = scalars.some(([k]) => ciOf(part, k)) ? part.ci : null;   // the interval of the test metric (#964)
   return el('div', { class: 'tr-part' },
-    scalars.length ? el('dl', { class: 'tr-stats' }, ...scalars.map(([k, v]) => el('div', { class: 'tr-stat' }, el('dt', null, metricName(k)), el('dd', null, k === 'images' ? num(v) : fmtMetric(v), ciOf(part, k) ? el('span', { class: 'tr-stat-ci' }, `(${ciText(part.ci)})`) : null)))) : null,
+    scalars.length ? el('dl', { class: 'tr-stats' }, ...scalars.map(([k, v]) => el('div', { class: 'tr-stat' }, el('dt', null, metricName(k)), el('dd', null, statValue(part, k, v))))) : null,
     ci ? el('p', { class: 'muted tr-note tr-ci-note' }, ciNote(ci)) : null,
     regressionBlock(part, selection),
     curvesBlock(part),

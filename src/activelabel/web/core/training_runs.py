@@ -23,6 +23,7 @@ from activelabel.training.runs.config import (
     validate,
 )
 from activelabel.training.runs.quality import quality_alerts
+from activelabel.training.runs.reading import best_reading
 from activelabel.training.runs.store import RunStore
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState
@@ -194,8 +195,10 @@ def run_summary(store: RunStore, run: dict[str, Any]) -> dict[str, Any]:
         return {**run, "config_error": code, "config_message": CONFIG_MESSAGES[code]}
     leaks = version_leak_alerts(store, config.dataset) if run.get("status") == DONE else []
     run = _selected_by_norm(store, run, config.metric)
+    metric = run.get("selection") or config.metric
     return {
         **run,
+        "best": _best_with_reading(store, run, metric),
         "alerts": [*run["alerts"], *leaks],
         "model": config.model,
         "models": config.model_ids(),
@@ -205,9 +208,28 @@ def run_summary(store: RunStore, run: dict[str, Any]) -> dict[str, Any]:
         "mode": config.mode,
         # the value the run is selected and shown by: a regression of two targets or more is ranked by its
         # normalized error (``rmse_norm``, #2598), the error in mixed units would weigh grams over years
-        "metric": run.get("selection") or config.metric,
+        "metric": metric,
         "augmentations": config.augmentations,
     }
+
+
+def _best_with_reading(store: RunStore, run: dict[str, Any], metric: str) -> Any:
+    """The best result of a finished run with its interval and the images it was measured on (#4102).
+
+    Args:
+        store: The run store.
+        run: The run record.
+        metric: The metric the run is selected by.
+
+    Returns:
+        ``best`` with ``n``, ``low``, ``high``, ``interval``, ``short`` and ``floor`` of its validation part
+        when it has them; ``best`` as it is otherwise.
+    """
+    best = run.get("best")
+    if run.get("status") != DONE or not isinstance(best, dict) or run.get("children"):
+        return best
+    found = best_reading(store.results(run["number"]), metric, best.get("value"))
+    return {**best, **{k: v for k, v in found.items() if k != "value"}} if found else best
 
 
 def dataset_version(state: AppState, project: Project, number: int) -> dict[str, Any]:

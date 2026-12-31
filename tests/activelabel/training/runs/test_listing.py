@@ -118,3 +118,15 @@ def test_best_is_one_rule_a_failed_run_never_wins_and_an_error_ranks_lowest_firs
     runs = [run(3, "failed", best={"value": 0.99}), run(2, best={"value": 0.6}), run(1, best={"value": 0.4})]
     assert best_run(runs, lambda r: "accuracy")["number"] == 2  # 0.99 is a failed run (#1934)
     assert best_run(runs, lambda r: "mae")["number"] == 1
+
+
+def test_sort_by_best_puts_the_runs_under_the_floor_after_the_others():
+    runs = [
+        run(1, best={"value": 0.9, "short": True}),
+        run(2, best={"value": 0.6}),
+        run(3, best={"value": 0.8}),
+        run(4),
+    ]
+    for descending in (True, False):
+        page, _ = page_of(runs, RunQuery(sort="best", descending=descending), NOW)
+        assert [r["number"] for r in page][2:] == [1, 4]

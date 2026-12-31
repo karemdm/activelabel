@@ -8,6 +8,7 @@ import { el, fill, icon } from '../../shell/dom.js';
 import { explained } from '../../shell/explained.js';
 import { fmtDate, runName, t } from '../../shell/i18n.js';
 import { datasetText, foldsDoneText } from './run_format.js';
+import { readingNode } from './metric_ci.js';
 
 /** The columns of a training run that change on every read (its progress and the time it has taken): they are
  *  drawn again in their cells instead of the whole table (#1772). */
@@ -47,7 +48,7 @@ const LIVE_COLUMNS = ['status', 'duration'];
 export function runsTable(o) {
   const box = dataTable({
     columns: runColumns(o), rows: o.runs, sort: o.sort, onSort: o.onSort, presorted: true, caption: t('rt.caption'), className: 'rt-table',
-    rowKey: (r) => String(r.number), rowDetail: o.notes, rowClass: (r) => (o.chosen.has(r.number) ? 'is-chosen' : ''),
+    rowKey: (r) => String(r.number), rowDetail: o.notes, rowClass: (r) => [o.chosen.has(r.number) ? 'is-chosen' : '', bestReading(r)?.short ? 'is-short' : ''].filter(Boolean).join(' '),
   });
   /* the whole row opens the run, as a row of Activity and Projects does (#3583); a control inside it keeps its own action */
   box.addEventListener('click', (e) => {
@@ -170,7 +171,10 @@ function bestCell(o, r, value) {
   if (value == null) return '—';
   const unit = o.metricLabel ? null : el('span', { class: 'muted rt-metric' }, ` ${o.metricText(r)}`);
   const note = o.foldNote(r);
-  if (!note) return unit ? el('span', null, o.fmtVal(value), unit) : o.fmtVal(value);
+  if (!note) {
+    const shown = bestReading(r) ? readingNode(bestReading(r)) : o.fmtVal(value);
+    return unit ? el('span', null, shown, unit) : shown;
+  }
   const b = r.best || {};
   const spread = (mean, sd) => (sd == null ? o.fmtVal(mean) : `${o.fmtVal(mean)} ± ${o.fmtVal(sd)}`);
   const count = foldsDoneText(b.folds_done, b.folds);   // the folds that failed are out of the mean (#1947)
@@ -179,6 +183,17 @@ function bestCell(o, r, value) {
     count ? el('span', { class: 'rt-fold-count muted', 'data-testid': 'rt-folds-done' }, count) : null,
     b.test_value == null ? null : el('span', { class: 'rt-fold-test' }, t('rt.fold_test', { v: spread(b.test_value, b.test_std) })),
     icon('info', 14)), note);
+}
+
+/**
+ * The interval and n of a run's best result, as the server read them from its validation part (#4102).
+ * @param {object} r The run.
+ * @returns {import('./metric_ci.js').Reading|null} The reading, or null (a run over the folds, a run made before).
+ */
+export function bestReading(r) {
+  const b = r.best || {};
+  if (typeof b.value !== 'number' || !Number.isInteger(b.n)) return null;
+  return { value: b.value, n: b.n, low: b.low ?? null, high: b.high ?? null, interval: b.interval || null, short: b.short === true, floor: b.floor || 0 };
 }
 
 /**

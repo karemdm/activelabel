@@ -190,6 +190,9 @@ def _sort_value(run: dict[str, Any], key: str, at: datetime) -> Any:
 def sort_runs(runs: list[dict[str, Any]], key: str, descending: bool, at: datetime) -> list[dict[str, Any]]:
     """The runs in the order of a column; runs without a value go last, equal values keep the newest first.
 
+    By the best result, a run measured on too few images (``best.short``, #4102) goes after the others, before
+    the runs without a value: its value is shown, but it does not rank.
+
     Args:
         runs: The runs, newest first.
         key: One of :data:`SORT_KEYS`.
@@ -202,7 +205,21 @@ def sort_runs(runs: list[dict[str, Any]], key: str, descending: bool, at: dateti
     valued = [(v, r) for r in runs if (v := _sort_value(r, key, at)) is not None]
     empty = [r for r in runs if _sort_value(r, key, at) is None]
     valued.sort(key=lambda pair: pair[0], reverse=descending)
-    return [r for _, r in valued] + empty
+    short = [r for _, r in valued if key == "best" and _short(r)]
+    return [r for _, r in valued if not (key == "best" and _short(r))] + short + empty
+
+
+def _short(run: dict[str, Any]) -> bool:
+    """Whether the best result of a run was measured on too few images to rank (#4102).
+
+    Args:
+        run: The run.
+
+    Returns:
+        ``best.short`` of the run.
+    """
+    best = run.get("best")
+    return isinstance(best, dict) and best.get("short") is True
 
 
 def page_of(runs: list[dict[str, Any]], query: RunQuery, at: datetime) -> tuple[list[dict[str, Any]], int]:
