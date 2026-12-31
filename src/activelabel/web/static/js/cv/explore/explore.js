@@ -4,7 +4,7 @@
  * It has no grid of its own: a cluster, a drawn group, a search, the neighbors of an image or the border of two classes
  * become what the one grid of Curation shows (`query`), and Curation tells it when a check takes their place. */
 import { borderChip, borderText, classPairsBlock } from './class_pairs.js';
-import { ALL, NONE, clusterScope, scopeCluster, scopeDrawn, scopeExists, scopeName, scopeRow } from '../map/cluster_scope.js';
+import { ALL, NONE, clusterScope, drawnScope, scopeCluster, scopeDrawn, scopeExists, scopeName, scopeRow } from '../map/cluster_scope.js';
 import { exploreScopeFromSearch, exploreScopeToUrl } from './explore_address.js';
 import { excludeScope, scopeActions } from '../map/map_actions.js';
 import { annotateImages } from '../annotations/annotate_selection.js';
@@ -395,14 +395,18 @@ function setScope(state, scope) {
  * @param {ExploreState} state The part.
  * @param {string[]} ids The images of the selection.
  * @param {boolean} fromMap Whether they are the selection of the map (no image ticked in the grid).
- * @returns {{scope: string, n: number, name: string, ids?: string[], save?: () => void, head?: () => string}} The
- *   scope of the actions.
+ * @returns {{scope: string, n: number, name: string, ids?: string[], save?: () => void, saveCheck?: () => void,
+ *   head?: () => string}} The scope of the actions.
  */
 function actionScope(state, ids, fromMap) {
   const saveIds = () => state.sim.saveIds(ids);
   if (fromMap && state.scope !== ALL) return { scope: state.scope, n: ids.length, name: scopeName(state.scope, state.mapInfo), save: scopeDrawn(state.scope) ? undefined : saveIds };
   const head = fromMap ? undefined : () => tn('scopeact.head_sel', ids.length, { n: num(ids.length) });   // ticked on the grid: not the map's (#4115)
-  return { scope: ALL, n: ids.length, name: t('sel.name'), ids, head, save: fromMap && state.sim.canSave() ? () => state.sim.saveSelection() : saveIds };
+  const saveCheck = async () => {   // one click: kept as a group, then its labels checked (#3962)
+    const group = await state.sim.saveIds(ids);
+    if (group) state.host.checkLabels(drawnScope(group.id), group.name, state.task);
+  };
+  return { scope: ALL, n: ids.length, name: t('sel.name'), ids, head, saveCheck, save: fromMap && state.sim.canSave() ? () => state.sim.saveSelection() : saveIds };
 }
 /**
  * Exclude on the selection of the map when it is a cluster or a drawn group (#1742): the server excludes the scope

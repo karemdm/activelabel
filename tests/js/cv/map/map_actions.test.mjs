@@ -20,7 +20,7 @@ const { actionItems, scopeActions, scopeBody, tagDialog } = await import('../../
 
 setMessages({
   'common.cancel': 'Cancel', 'common.close': 'Close', 'scopeact.head_one': 'On the {n} image of {name}', 'scopeact.head_other': 'On the {n} images of {name}',
-  'scopeact.tag': 'Apply tag…', 'scopeact.untag': 'Remove tag…', 'scopeact.untag_title': 'Remove a tag from the images of {name}', 'scopeact.untag_text_other': 'The tag is taken off the {n} images.', 'scopeact.untag_apply': 'Remove tag', 'scopeact.exclude': 'Exclude from the dataset version…',
+  'scopeact.tag': 'Apply tag…', 'scopeact.untag': 'Remove tag…', 'scopeact.untag_title': 'Remove a tag from the images of {name}', 'scopeact.untag_text_other': 'The tag is taken off the {n} images.', 'scopeact.untag_apply': 'Remove tag', 'scopeact.exclude': 'Exclude the images of {name}…', 'scopeact.save_check': 'Save as group and check the labels',
   'scopeact.check': 'Check labels', 'scopeact.check_save': 'Save the selection as a group to check its labels.', 'scopeact.empty': 'No image in this scope.',
   'scopeact.tag_title': 'Apply a tag to the images of {name}', 'scopeact.tag_text_other': 'The tag goes to the {n} images.', 'scopeact.tag_title_sel': 'Apply a tag to the selected images', 'scopeact.tag_text_sel_other': 'The tag goes to the {n} selected images.', 'scopeact.tag_label': 'Tag', 'scopeact.tag_apply': 'Apply tag', 'scopeact.tag_where': 'Shows in FiftyOne.',
 }, 'en');
@@ -39,7 +39,7 @@ test('the menu is headed by the size of the scope, has a separator and opens wit
   assert.equal(menu.querySelector('.menu-head').textContent, 'On the 175 images of Cluster 3');
   assert.equal(menu.querySelectorAll('[role="separator"]').length, 1);
   const items = [...menu.querySelectorAll('[role="menuitem"]')];
-  assert.deepEqual(items.map((i) => i.querySelector('.menu-label').textContent), ['Apply tag…', 'Remove tag…', 'Exclude from the dataset version…', 'Check labels']);
+  assert.deepEqual(items.map((i) => i.querySelector('.menu-label').textContent), ['Apply tag…', 'Remove tag…', 'Exclude the images of Cluster 3…', 'Check labels']);
   assert.equal(document.activeElement, items[0]);
   items[0].dispatchEvent(new window.KeyboardEvent('keydown', { key: 'End', bubbles: true }));
   assert.equal(document.activeElement, items[3]);
@@ -105,7 +105,7 @@ test('#2998: a selection of the map has the same list; "Check labels" says to sa
   const env = { projectId: 1, onDone() {}, onCheck: (scope, name) => checked.push([scope, name]) };
   const items = (o) => actionItems(env, o).filter((i) => !i.separator);
   const ofCluster = items({ scope: 'cluster:1', n: 2, name: 'C', label: 'x' });
-  const ofPicked = items({ scope: 'all', n: 2, name: 'S', label: 'x', ids: ['a', 'b'] });
+  const ofPicked = items({ scope: 'all', n: 2, name: 'C', label: 'x', ids: ['a', 'b'] });
   assert.deepEqual(ofPicked.map((i) => i.label), ofCluster.map((i) => i.label));
   const check = ofPicked.at(-1);
   assert.equal(check.disabled, true);
@@ -118,6 +118,20 @@ test('#2998: a selection of the map has the same list; "Check labels" says to sa
   assert.ok(open, '#3977: Open in Images, as More of the Continuous Learning');
   open.onclick();
   assert.equal(opened, 1);
+});
+
+test('#3962: Exclude names its scope, and a selection saves itself as a group and checks its labels in one click', () => {
+  const items = actionItems(ENV, { scope: 'cluster:1', n: 2, name: 'Cluster 2', label: 'x' }).filter((i) => !i.separator);
+  assert.ok(items.some((i) => i.label === 'Exclude the images of Cluster 2…'));
+  let runs = 0;
+  const picked = actionItems(ENV, { scope: 'all', n: 2, name: 'S', label: 'x', ids: ['a', 'b'], saveCheck: () => { runs += 1; } }).filter((i) => !i.separator);
+  const check = picked.at(-1);
+  assert.equal(check.label, 'Save as group and check the labels');
+  assert.ok(!check.disabled);
+  check.onclick();
+  assert.equal(runs, 1);
+  const empty = actionItems(ENV, { scope: 'all', n: 0, name: 'S', label: 'x', ids: [], saveCheck: () => {} }).at(-1);
+  assert.deepEqual([empty.disabled, empty.reason], [true, 'No image in this scope.'], 'nothing to save: it says why');
 });
 
 test('#1534: the tag dialog of a selection speaks of the selected images, not of a scope', async () => {
