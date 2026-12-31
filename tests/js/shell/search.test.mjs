@@ -30,6 +30,8 @@ setMessages({
   'search.kw_activity': 'activities jobs queue', 'search.kw_settings': 'config preferences', 'search.kw_train': 'train training start',
   'projects.new': 'New project', 'search.import': 'Import project', 'trash.title': 'Trash', 'sim.title': 'Similarity map',
   'search.kw_new_project': 'new project create', 'search.kw_import': 'import cvat zip', 'search.kw_trash': 'trash deleted restore', 'search.kw_map': 'map compute clusters',
+  'search.queue': 'Activities running now', 'common.close': 'Close', 'search.kind_page': 'Page', 'search.kind_step': 'Step', 'search.kind_project': 'Project',
+  'search.kind_task': 'Task', 'search.kind_run': 'Training run', 'search.kind_image': 'Image', 'search.kind_action': 'Command',
   'search.kw_preannotate': 'preannotate model', 'search.kw_export': 'export download coco yolo', 'tr.run_n': 'Run {n}', 'md.saved_as': 'Model m{n}',
 }, 'en');
 
@@ -87,7 +89,7 @@ test('a project is also found by its #id and by its type, like in the list of pr
 
 test('#3582: the pages of the side menu, the settings of the project and its actions are found by name or by their words', () => {
   const find = (text, options = OPTIONS) => searchItems(PROJECTS, text, options).map((i) => [i.kind, i.label, i.hint, i.href]);
-  assert.deepEqual(find('activ'), [['page', 'Activity', 'Page', '/activity']]);
+  assert.deepEqual(find('activ'), [['page', 'Activity', 'Page', '/activity'], ['action', 'Activities running now', '', '']]);
   assert.deepEqual(find('config'), [
     ['step', 'Project settings', 'Step of Cats', '/projects/7#settings'], ['page', 'Settings', 'Page', '/settings'],
   ]);
@@ -130,7 +132,7 @@ test('the arrows go round the results and a name with no match says so', async (
   input.dispatchEvent(new window.Event('input'));
   const count = search.palette.querySelectorAll('[role="option"]').length;
   assert.ok(count > 1);
-  assert.equal(search.palette.querySelector('.sr-only[role="status"]').textContent, `${count} results`, '#3855: the number of results is said');
+  assert.equal(search.palette.querySelector('.search-count[role="status"]').textContent, `${count} results`, '#3855, #4054: a line says how many results there are');
   input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowUp' }));
   assert.equal(search.palette.querySelector('[aria-selected="true"]').id, `search-opt-${count - 1}`);
   input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown' }));
@@ -139,7 +141,7 @@ test('the arrows go round the results and a name with no match says so', async (
   input.dispatchEvent(new window.Event('input'));
   assert.equal(search.palette.querySelector('.search-empty').textContent, 'Nothing found with that name.');
   assert.equal(search.palette.querySelector('.search-empty').getAttribute('role'), 'status', '#3855: a screen reader says it');
-  assert.equal(search.palette.querySelector('.sr-only[role="status"]').textContent, '', 'no count when nothing was found');
+  assert.equal(search.palette.querySelector('.search-count[role="status"]').textContent, '', 'no count when nothing was found');
   search.palette.close();
 });
 
@@ -161,7 +163,7 @@ test('the tasks and runs of the project on screen are found by the server after 
   assert.match(asked[0], /^\/api\/projects\/7\/tasks\?q=lote\+0&limit=3&jobs=false&remote_state=false$/);
   const labels = [...search.palette.querySelectorAll('[role="option"]')].map((li) => [li.className.match(/is-(\w+)/)[1], li.textContent]);
   assert.deepEqual(labels, [
-    ['task', 'Lote 03Task'], ['task', 'Lote 04Task'], ['run', 'Run 2 · yoloModel m1'], ['run', 'Run 12Training run'], ['image', 'img_00042.jpgImage'],
+    ['task', 'Lote 03Task'], ['task', 'Lote 04Task'], ['run', 'Run 2 · yoloModel m1Training run'], ['run', 'Run 12Training run'], ['image', 'img_00042.jpgImage'],
   ]);
   assert.equal(search.palette.querySelector('.is-task .search-opt-label').getAttribute('translate'), 'no');
   assert.equal(search.palette.querySelector('.is-image .search-opt-label').getAttribute('translate'), 'no');
@@ -177,4 +179,56 @@ test('#3764: New project, Import project, Trash, Map are found, and theme and la
   assert.deepEqual(find('map', {}), [], 'the map belongs to a project on screen');
   assert.deepEqual(find('theme'), [], 'theme and language are changed in Settings, not found here (#3956)');
   assert.deepEqual(find('language'), []);
+});
+
+test('#4054: one Esc closes the window with text typed, and the keyboard goes back where it was', () => {
+  const other = document.getElementById('other');
+  other.focus();
+  document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'k', ctrlKey: true }));
+  const input = search.palette.querySelector('[role="combobox"]');
+  assert.equal(input.getAttribute('type'), 'text', 'not type=search, where Esc only empties the field');
+  input.value = 'cat';
+  input.dispatchEvent(new window.Event('input'));
+  const esc = new window.KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+  input.dispatchEvent(esc);
+  assert.equal(search.palette.open, false);
+  assert.ok(esc.defaultPrevented);
+  assert.equal(document.activeElement, other);
+});
+
+test('#4054: Close is a visible button that closes the window', () => {
+  document.getElementById('search-toggle').click();
+  const close = search.palette.querySelector('.search-close');
+  assert.equal(close.textContent, 'CloseEsc');
+  close.click();
+  assert.equal(search.palette.open, false);
+});
+
+test('#4054: each result says what it is, a command shows its keys, and no name carries a tip over the next result', async () => {
+  document.getElementById('search-toggle').click();
+  await settle();
+  const input = search.palette.querySelector('[role="combobox"]');
+  input.value = 'activ';
+  input.dispatchEvent(new window.Event('input'));
+  const rows = [...search.palette.querySelectorAll('[role="option"]')];
+  assert.deepEqual(rows.map((r) => r.querySelector('.search-opt-kind').textContent), ['Page', 'Command']);
+  assert.equal(rows[0].querySelector('.search-opt-hint'), null, 'the hint "Page" would only repeat what it is');
+  assert.equal(rows[1].querySelector('.search-opt-keys').textContent, 'Alt+Q');
+  assert.equal(search.palette.querySelector('.is-cut, .tip-row, [data-tip]'), null);
+  input.value = 'cat';
+  input.dispatchEvent(new window.Event('input'));
+  assert.equal(search.palette.querySelector('.is-project .search-opt-kind').textContent, 'Project');
+  assert.equal(search.palette.querySelector('.is-project .search-opt-hint').textContent, 'Detection');
+  /* the command opens the panel of the running activities, as Alt+Q */
+  const queue = document.createElement('button');
+  queue.id = 'queue-toggle';
+  let opened = 0;
+  queue.addEventListener('click', () => { opened += 1; });
+  document.body.append(queue);
+  input.value = 'activities running';
+  input.dispatchEvent(new window.Event('input'));
+  input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter' }));
+  assert.equal(search.palette.open, false);
+  assert.equal(opened, 1);
+  queue.remove();
 });
