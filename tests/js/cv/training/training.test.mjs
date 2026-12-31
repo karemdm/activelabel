@@ -1,6 +1,7 @@
 import test, { beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { readFileSync } from 'node:fs';
 import { settle, until } from '../../helpers/wait.mjs';
 import { CAPABILITIES } from '../../helpers/capabilities.mjs';
 
@@ -982,4 +983,14 @@ test('#2490: a line says what the star means, and once a run is saved as a model
   assert.deepEqual(opened, [['models', true]]);
   ANSWERS['/api/projects/5/runs'] = { runs: [] };
   panel.node.remove();
+});
+
+test('#4048: on a phone the runs table fits the screen and the X of a run stays on the line of its title', () => {
+  const css = readFileSync(new URL('../../../../src/activelabel/web/static/css/training.css', import.meta.url), 'utf8');
+  const phone = css.split('@media (max-width: 767px)').slice(1).join('\n');
+  assert.match(phone, /\.rt-table th\[data-col="status"\], \.rt-table td\[data-col="status"\] \{ min-width: 0; \}/);
+  assert.match(phone, /\.rt-table td\[data-col="status"\] \.rt-status \{ flex-wrap: wrap;/);
+  assert.match(phone, /\.rt-table th\[data-col="best"\], \.rt-table td\[data-col="best"\] \{ min-width: 4\.5rem; \}/);
+  assert.match(phone, /\.tr-detail-head > \.icon-btn \{ order: 1; \}/);
+  assert.match(phone, /\.tr-detail-head > \.tr-detail-actions \{ order: 2; flex-basis: 100%; \}/);
 });
