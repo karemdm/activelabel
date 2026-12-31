@@ -9,8 +9,8 @@ import { el, icon } from '../../shell/dom.js';
 import { setUnavailable, whenOn } from '../../shell/unavailable.js';
 import { num, t, tr } from '../../shell/i18n.js';
 
-/** The figure of a check that has no count yet. */
-const NO_COUNT = '\u2013';
+/** The tiles that are tools, not checks: the text search and the distribution count nothing, so they show no figure (#3978). */
+const TOOLS = [SEARCH, DIST];
 
 /** The icon of each tile, by its filter. */
 const ICONS = {
@@ -106,6 +106,26 @@ export function checkLimits(key, thresholds) {
 }
 
 /**
+ * The figure of a tile (#3978): its count; "Not run" for a check without one yet (no dash); none for a tool.
+ * @param {string} key The filter of the tile.
+ * @param {number|null} count What it found, or null while it has not run.
+ * @returns {string|null} The text, or null for no figure.
+ */
+export function tileFigure(key, count) {
+  if (count != null) return num(count);
+  return TOOLS.includes(key) ? null : t('cur.tile_not_run');
+}
+
+/**
+ * What to do for a check that has not run (#3978), as the Continuous Learning says it: the analysis for its checks,
+ * the panel of the tile for the others (it has the button that runs it).
+ * @param {string} key The filter of the tile.
+ * @param {boolean} panel Whether the tile opens a panel even without a count.
+ * @returns {string} The sentence.
+ */
+export const notRunHelp = (key, panel) => (panel ? t('cur.tile_open_to_run') : t('cur.tile_pending'));
+
+/**
  * One tile of a check, in the radio group of the filters.
  * @param {{key: string, info: boolean, count: number|null, chosen: boolean, enabled: boolean, onPick: (key: string) => void, panel?: boolean}} o
  *   The filter, whether its check only describes the image, what it found (null before the analysis), whether it is
@@ -115,7 +135,9 @@ export function checkLimits(key, thresholds) {
  */
 export function checkTile(o) {
   const pending = o.count == null && !o.panel;
-  const help = chipHelp(o.key);
+  const figure = tileFigure(o.key, o.count);
+  const notRun = o.count == null && figure !== null;
+  const help = [chipHelp(o.key), notRun ? notRunHelp(o.key, !!o.panel) : ''].filter(Boolean).join(' ') || null;
   return /** @type {HTMLButtonElement} */ (setUnavailable(el('button', {
     type: 'button', role: 'radio', class: `cur-tile${o.count === 0 ? ' is-empty' : ''}${pending ? ' is-pending' : ''}`,
     'data-tone': tileTone(o.key, o.count), 'data-issue': o.key, 'data-act': pending ? null : o.key,
@@ -124,7 +146,7 @@ export function checkTile(o) {
   },
   el('span', { class: 'cur-tile-icon', 'aria-hidden': 'true' }, icon(tileIcon(o.key), 16)),
   el('span', { class: 'cur-tile-text' },
-    el('span', { class: `cur-tile-count${o.count == null ? ' is-pending' : ''}` }, o.count == null ? NO_COUNT : num(o.count)),
+    figure === null ? null : el('span', { class: `cur-tile-count${notRun ? ' is-pending' : ''}` }, figure),
     el('span', { class: 'cur-tile-label' }, tileName(o.key, o.info)),
     tileFind(o.key) ? el('span', { class: 'cur-tile-find' }, tileFind(o.key)) : null)), !o.enabled, pending ? t('cur.tile_pending') : t('cur.tile_none')));
 }

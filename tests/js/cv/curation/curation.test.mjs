@@ -124,7 +124,7 @@ test('#340, #1735, #2275: after the analysis a rare check with no image is left 
 test('#340: limits sit under their histogram, the buttons say what they select, and before the analysis only Analyze is offered', async () => {
   setMessages({
     'cur.select_all_n': 'Select all ({n})', 'cur.select_suggested_n': 'Select suggested ({n})', 'cur.select_suggested': 'Select suggested',
-    'cur.pull_fo': 'Pull', 'cur.open_fo': 'Open', 'cur.limits': 'Thresholds', 'threshold.dark': 'Dark', 'threshold.min_side': 'Small',
+    'cur.pull_fo': 'Pull', 'cur.open_fo': 'Open', 'cur.limits': 'Thresholds', 'threshold.dark': 'Dark', 'threshold.min_side': 'Small', 'cur.tile_not_run': 'Not run',
   }, 'en');
   const ctx = { project: { id: 6, counts: { active: 4 } }, jobs: [], panels: {}, watchers: [] };
   const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false });
@@ -151,7 +151,7 @@ test('#340: limits sit under their histogram, the buttons say what they select, 
     assert.ok(!notice.includes('Open'), '#3319: FiftyOne opens after the analysis, not from the notice');
     const pending = [...panel.node.querySelectorAll('.issue-chips .cur-tile.is-pending')];
     assert.deepEqual(pending.map((b) => b.dataset.issue), ['exact_duplicate', 'near_duplicate', 'blurry', 'dark', 'bright', 'low_contrast'], '#3319: every check shows before the analysis');
-    assert.ok(pending.every((b) => b.getAttribute('aria-disabled') === 'true' && b.querySelector('.cur-tile-count').textContent === '\u2013'), '#3319, #3650: each one is not pressable and has a dash, not a count nor "Not run"');
+    assert.ok(pending.every((b) => b.getAttribute('aria-disabled') === 'true' && b.querySelector('.cur-tile-count').textContent === 'Not run'), '#3319, #3978: each one is not pressable and says Not run, never a dash');
     assert.equal(panel.node.querySelector('.cur-check-panel'), null, '#3650: no panel of a check before the analysis');
     assert.equal(panel.node.querySelector('.issue-chips').hidden, false);
     assert.equal(panel.node.querySelector('[data-act="suggested"]'), null, '#2636: no Select suggested before the analysis');

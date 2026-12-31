@@ -820,6 +820,8 @@
   "cur.select_all": "Selecionar todas deste filtro",
   "cur.tile_pending": "Rode a análise para contar esta verificação",
   "cur.tile_none": "Nenhuma imagem tem este problema",
+  "cur.tile_not_run": "Não rodou",
+  "cur.tile_open_to_run": "Abra o card para rodar.",
   "ts.zs_class_none": "Nenhuma imagem tem esta classe",
   "shapes.merge_need": "Selecione dois ou mais polígonos para juntar",
   "ds.cannot_train_incomplete": "Esta versão está incompleta: não pode mais ser usada para treinar",
