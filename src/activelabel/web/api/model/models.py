@@ -37,7 +37,7 @@ from activelabel.training.models.store import (
     normalised_regression,
 )
 from activelabel.training.runs.config import ConfigError, RunConfig
-from activelabel.training.runs.reading import part_images
+from activelabel.training.runs.reading import part_images, with_intervals
 from activelabel.training.runs.store import RunStore
 from activelabel.web.core.api_common import QUERY_ONLY_KNOWN, Body
 from activelabel.web.core.dataset_usage import prune_kept_versions
@@ -176,7 +176,7 @@ def list_models(
             **card,
             **normalised_regression(card, store.results(card["number"])),
             "exports": _exports_view(state, card),
-            "results": _list_results(store.results(card["number"])),
+            "results": _list_results(with_intervals(store.results(card["number"])) or {}),
             "evaluation": _evaluation_summary(evaluations.get(str(card["number"]))),
             "can_explain": gradcam.explains(card),
             "pending_images": pending.get(f"m{card['number']}", 0),
@@ -569,7 +569,7 @@ def get_model_card(project_id: int, number: int, state: AppState = STATE) -> dic
     """
     store = _store(state, project_id)
     card, results = store.get(number), store.results(number)
-    return {**card, **normalised_regression(card, results), "results": results}
+    return {**card, **normalised_regression(card, results), "results": with_intervals(results)}
 
 
 @router.patch("/projects/{project_id}/models/{number}")

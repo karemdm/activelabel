@@ -1,3 +1,4 @@
+import json
 import random
 from pathlib import Path
 
@@ -185,3 +186,19 @@ def test_delete_stopped_runs_leaves_a_run_with_a_file_in_use(tmp_path, monkeypat
     monkeypatch.undo()
     assert answer.json() == {"deleted": [], "left": [1]}
     assert client.get(f"{RUNS}/1").json()["status"] == "failed"
+
+
+def test_the_detail_gives_the_validation_macro_f1_its_interval(tmp_path):
+    """#4235: a classification's macro F1 of validation comes with the interval drawn from its matrix."""
+    client, state = training_project(tmp_path)
+    client.post(RUNS, json={"dataset": 1, "model": "fasterrcnn_resnet50_fpn"})
+    store = RunStore(state.store.dir(1))
+    store.update(1, status="done")
+    val = {"accuracy": 0.75, "macro_f1": 0.756, "confusion_matrix": [[4, 2, 0], [1, 5, 0], [1, 0, 3]]}
+    (store.path(1) / "results.json").write_text(
+        json.dumps({"metric": "macro_f1", "val": val}), encoding="utf-8"
+    )
+    cis = client.get(f"{RUNS}/1").json()["results"]["val"]["cis"]
+    assert set(cis) == {"macro_f1"}
+    assert cis["macro_f1"]["part"] == "val" and cis["macro_f1"]["images"] == 16
+    assert cis["macro_f1"]["low"] <= 0.756 <= cis["macro_f1"]["high"]
