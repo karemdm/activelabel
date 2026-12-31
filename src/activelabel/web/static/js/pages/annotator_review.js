@@ -219,7 +219,7 @@ function addTools(a) {
       commit: (labels, last) => { a.shapes.add(labels); a.shapes.select(last); },
     });
   }
-  a.options = createToolOptions({ pick: (id) => pickTool(a, id), shapes: a.shapes });   // over the image, as on the labeling screen (#4088)
+  a.options = createToolOptions({ pick: (id) => pickTool(a, id), shapes: a.shapes, brush: a.brush });   // over the image, as on the labeling screen (#4088)
   a.tools = toolBar({ current: 'select', tools: toolsFor(a.project.task), onPick: (id) => pickTool(a, id), options: a.options });
 }
 

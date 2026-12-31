@@ -156,6 +156,7 @@ export function status(s) {
   if (!s.editable) text = '';
   else if (s.drawer.refused?.()) text = t(s.drawer.reason?.() === 'outside' ? 'shapes.hole_outside' : 'shapes.poly_crosses');
   else if (s.tool === 'hole' && !s.drawer.active()) text = t('shapes.hole_start');
+  else if (s.tool === 'brush' || s.tool === 'eraser') text = t(s.tool === 'eraser' ? 'shapes.eraser_hint' : 'shapes.brush_hint');   // what a stroke does, under the image (#4088)
   else if (s.tool === 'polygon' || s.tool === 'hole') text = s.drawer.active() ? tn('shapes.poly_drawing', s.drawer.count()) : t('shapes.poly_start', { label: s.currentClass() ?? s.classes[0] ?? '' });
   else if (label && s.joined?.size) text = t('shapes.merge_status', { n: s.joined.size + 1 });
   else if (label && s.vertex) text = t('shapes.poly_vertex', { n: s.vertex.index + 1, total: allRings(label)[s.vertex.ring].length });

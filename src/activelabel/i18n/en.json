@@ -5818,6 +5818,8 @@
   "shapes.eraser_hint": "Erase from the selected polygon, or from every polygon under the stroke.",
   "shapes.eraser_split": "Object split in {n}; Ctrl+Z joins it again",
   "shapes.brush_size": "Size (keys [ and ])",
+  "shapes.brush_smooth": "Smooth strokes",
+  "shapes.brush_smooth_hint": "The brush trails the pointer on a short line, so a shaky hand paints a steadier stroke; 0 follows the pointer exactly.",
   "shapes.sam_part": "Part",
   "shapes.sam_piece": "Piece",
   "shapes.sam_whole": "Whole object",

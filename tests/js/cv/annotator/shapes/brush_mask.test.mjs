@@ -79,3 +79,15 @@ test('#3697: the ring of the brush stays between 4 and 400 screen pixels at the 
   assert.equal(m.fitSize(24, null), 24, 'before the image is laid out the size is only kept');
   assert.equal(m.fitSize(1, 0.001), 300, 'never past the largest brush');
 });
+
+test('#4088: Smooth strokes trails the pointer more as the level grows, and its level stays a whole number from 0 to 10', () => {
+  assert.deepEqual(m.smoothPoint([0, 0], [1, 1], 0), [1, 1], 'level 0 follows the pointer exactly');
+  const near = m.smoothPoint([0, 0], [1, 0], 2)[0];
+  const far = m.smoothPoint([0, 0], [1, 0], m.SMOOTH_MAX)[0];
+  assert.equal(near, 0.5);
+  assert.ok(far > 0 && far < near, 'a higher level moves less toward the pointer');
+  assert.equal(m.clampSmooth(-3), 0);
+  assert.equal(m.clampSmooth(99), m.SMOOTH_MAX);
+  assert.equal(m.clampSmooth(4.6), 5);
+  assert.equal(m.clampSmooth(Number.NaN), m.SMOOTH_DEFAULT);
+});

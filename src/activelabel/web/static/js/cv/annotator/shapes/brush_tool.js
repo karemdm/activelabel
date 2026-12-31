@@ -10,14 +10,17 @@
  * left out), and a short message says so (#3322); the brush never cuts: parts it paints beside a shape stay that shape's
  * polygons (#3697). The ring stays between 4 and 400 screen pixels when the keys move it, the tool is picked or the
  * image changes (#3697). Fill holes (the button of the panel, Shift+F) takes the holes out of
- * the selected polygon, as in the Continuous Learning (#3326). The pure part is brush_mask.js. */
+ * the selected polygon, as in the Continuous Learning (#3326). "Smooth strokes" (0–10, default 3, #4088) makes the brush
+ * trail the pointer, the ring where it paints, and catch up when the button is let go. The options (size, Smooth
+ * strokes, Fill holes) sit in the line over the image (tool_options.js) and what a stroke does in the line under it.
+ * The pure part is brush_mask.js. */
 import { el, fill } from '../../../shell/dom.js';
 import { t } from '../../../shell/i18n.js';
 import { readItem, writeItem } from '../../../shell/storage.js';
 import { toast, toastError } from '../../../shell/toast.js';
 import { withoutHoles } from './polygon_holes.js';
 import { pointOnImage } from './shape_draw.js';
-import { clampSize, fitSize, gridOf, maskRuns, SIZE_KEY, SIZE_MAX, SIZE_MIN, stepSize, strokeBox, strokeTargets, withStroke } from './brush_mask.js';
+import { clampSize, clampSmooth, fitSize, gridOf, maskRuns, SIZE_KEY, SIZE_MAX, SIZE_MIN, SMOOTH_KEY, SMOOTH_MAX, smoothPoint, stepSize, strokeBox, strokeTargets, withStroke } from './brush_mask.js';
 import { listenWhileConnected } from './window_listeners.js';
 
 /** The simplification of the outlines, as a share of their perimeter (the default of Segment by click): a finer one
@@ -37,6 +40,7 @@ const PAINT = 'royalblue';
  * @property {*} o What the tool was made with.
  * @property {'brush'|'eraser'|null} tool The tool in use (null: neither).
  * @property {number} size The brush, in pixels of the image.
+ * @property {number} smooth The level of Smooth strokes (0: the brush is on the pointer).
  * @property {Stroke|null} stroke The stroke in progress.
  * @property {boolean} busy Whether the last stroke is still being outlined.
  * @property {number[]|null} last Where the last stroke ended (Shift + click starts there).
@@ -158,7 +162,11 @@ function move(s, event) {
   if (!at) return;
   s.at = [at.x, at.y];
   const k = s.stroke;
-  if (k && k.pointer === event.pointerId) { k.points.push(s.at); paintPiece(k, s.size); }
+  if (k && k.pointer === event.pointerId) {
+    k.points.push(s.smooth ? smoothPoint(k.points[k.points.length - 1], s.at, s.smooth) : s.at);
+    paintPiece(k, s.size);
+    s.at = k.points[k.points.length - 1];   // the ring stays where the brush paints while it trails the pointer
+  }
   paint(s);
 }
 
@@ -171,6 +179,8 @@ function move(s, event) {
 async function up(s, event) {
   const k = s.stroke;
   if (!k || k.pointer !== event.pointerId) return;
+  const end = s.smooth ? pointOnImage(event, s.o.canvas.layer('labels')) : null;
+  if (end) { k.points.push([end.x, end.y]); paintPiece(k, s.size); }   // a smoothed stroke catches up with where the button was let go
   s.stroke = null;
   s.last = k.points[k.points.length - 1];
   s.busy = true;
@@ -263,19 +273,35 @@ function setSize(s, size) {
 }
 
 /**
- * The panel of the tool: what a stroke does and the size of the brush.
+ * Sets Smooth strokes and keeps it for the next visit.
+ * @param {BrushState} s The state.
+ * @param {number} level The level asked for.
+ */
+function setSmooth(s, level) {
+  s.smooth = clampSmooth(level);
+  writeItem(SMOOTH_KEY, String(s.smooth));
+  s.ui.smooth.value = String(s.smooth);
+  s.ui.smoothValue.textContent = String(s.smooth);
+}
+
+/**
+ * The options of the tool, one row (as Continuous Learning's brush-dom.js): the size of the brush with its value,
+ * Smooth strokes with its value, and Fill holes.
  * @param {BrushState} s The state.
  * @returns {Record<string, any>} Its parts.
  */
 function panel(s) {
   const ui = /** @type {Record<string, any>} */ ({});
-  ui.hint = el('p', { class: 'brush-hint' });
   ui.slider = el('input', { type: 'range', min: String(SIZE_MIN), max: String(SIZE_MAX), step: '1', value: String(s.size), 'aria-keyshortcuts': '[ ]', oninput: () => setSize(s, Number(ui.slider.value)) });
   ui.value = el('output', { class: 'brush-size-value' }, `${s.size} px`);
   ui.name = el('span');
+  ui.smooth = el('input', { type: 'range', class: 'brush-smooth-slider', min: '0', max: String(SMOOTH_MAX), step: '1', value: String(s.smooth), oninput: () => setSmooth(s, Number(ui.smooth.value)) });
+  ui.smoothValue = el('output', { class: 'brush-smooth-value' }, String(s.smooth));
+  ui.smoothName = el('span');
+  ui.smoothLabel = el('label', { class: 'brush-field' }, ui.smoothName, ui.smooth, ui.smoothValue);
   ui.holes = el('button', { type: 'button', class: 'btn btn-sm brush-holes', 'aria-keyshortcuts': 'Shift+F', onclick: () => fillHoles(s) });
-  ui.panel = el('section', { class: 'brush-panel', hidden: true },
-    ui.hint, el('label', { class: 'brush-size' }, el('span', {}, ui.name, ' ', ui.value), ui.slider), ui.holes);
+  ui.panel = el('div', { class: 'brush-panel', role: 'group', hidden: true },
+    el('label', { class: 'brush-field brush-size' }, ui.name, ui.slider, ui.value), ui.smoothLabel, ui.holes);
   return ui;
 }
 
@@ -287,8 +313,9 @@ function render(s) {
   s.ui.panel.hidden = !s.tool;
   if (!s.tool) return;
   s.ui.panel.setAttribute('aria-label', t(s.tool === 'eraser' ? 'shapes.tool_eraser' : 'shapes.tool_brush'));
-  s.ui.hint.textContent = t(s.tool === 'eraser' ? 'shapes.eraser_hint' : 'shapes.brush_hint');
   s.ui.name.textContent = t('shapes.brush_size');
+  s.ui.smoothName.textContent = t('shapes.brush_smooth');
+  s.ui.smoothLabel.title = t('shapes.brush_smooth_hint');
   s.ui.holes.textContent = t('shapes.holes_fill');
   s.ui.holes.title = t('shapes.key_holes');
 }
@@ -323,11 +350,11 @@ function listen(s) {
  * @param {() => string|null} o.currentClass The class of a new shape.
  * @param {(labels: object[], last: number|null) => void} o.commit Hands over the new labels (one change) and the shape to select.
  * @returns {{panel: HTMLElement, setTool: (id: string) => void, imageChanged: () => void, size: () => number, fillHoles: () => boolean, state: BrushState}}
- *   The tool: its panel (placed at the top of the side panel) and its commands.
+ *   The tool: its options (placed in the line over the image, tool_options.js) and its commands.
  */
 export function createBrushTool(o) {
   /** @type {BrushState} */
-  const s = { o, tool: null, size: clampSize(Number(readItem(SIZE_KEY) ?? NaN)), stroke: null, busy: false, last: null, at: null, host: el('div', { class: 'brush-layer' }), ui: {} };
+  const s = { o, tool: null, size: clampSize(Number(readItem(SIZE_KEY) ?? NaN)), smooth: clampSmooth(Number(readItem(SMOOTH_KEY) ?? NaN)), stroke: null, busy: false, last: null, at: null, host: el('div', { class: 'brush-layer' }), ui: {} };
   s.ui = panel(s);
   listen(s);
   return {

@@ -5818,6 +5818,8 @@
   "shapes.eraser_hint": "Apaga do polígono selecionado, ou de todos os polígonos sob o traço.",
   "shapes.eraser_split": "Objeto dividido em {n}; Ctrl+Z junta de novo",
   "shapes.brush_size": "Tamanho (teclas [ e ])",
+  "shapes.brush_smooth": "Suavizar traços",
+  "shapes.brush_smooth_hint": "O pincel segue o ponteiro por uma linha curta, e uma mão trêmula pinta um traço mais firme; 0 segue o ponteiro exatamente.",
   "shapes.sam_part": "Parte",
   "shapes.sam_piece": "Pedaço",
   "shapes.sam_whole": "Objeto inteiro",

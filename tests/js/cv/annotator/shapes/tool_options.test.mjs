@@ -52,3 +52,16 @@ test('#4088: Snap to edges is told to the polygon editor and kept for the next v
   createToolOptions({ pick: () => {}, shapes: { setSnapEdges: (on) => again.push(on) }, store });
   assert.deepEqual(again, [true]);
 });
+
+test('#4088: with Brush or Eraser the strip holds the options of the brush; the polygon options hide', () => {
+  const panel = document.createElement('div');
+  const o = createToolOptions({ pick: () => {}, brush: { panel }, store: memory() });
+  assert.equal(panel.parentElement, o.element);
+  for (const id of ['brush', 'eraser']) {
+    o.setTool(id);
+    assert.equal(o.element.hidden, false, id);
+    assert.equal(o.element.querySelector('.tool-options-group').hidden, true);
+  }
+  o.setTool('select');
+  assert.equal(o.element.hidden, true);
+});

@@ -528,6 +528,9 @@ test('#1426: in segmentation the polygons are edited: a vertex is deleted and sa
   assert.equal(root.querySelector('.tool-mode[data-tool="polygon"]').getAttribute('aria-pressed'), 'true', 'M again goes back to Polygon (New shape)');
   root.querySelector('.tool-mode[data-tool="hole"]').click();
   assert.equal(root.querySelector('.tool-mode[data-tool="hole"]').getAttribute('aria-pressed'), 'true', '#4088: a click on Cut a hole picks the Hole tool');
+  press('KeyR');
+  assert.ok(root.querySelector('.annot-stage-head .tool-options > .brush-panel:not([hidden])'), '#4088: the options of the brush show in the line over the image');
+  assert.equal(root.querySelector('.annot-panel .brush-panel'), null, '#4088: not in the side panel');
   press('KeyS');
   assert.equal(root.querySelector('.shape-tool[data-tool="sam"]').getAttribute('aria-pressed'), 'true', '#1666: S picks Segment by click');
   assert.equal(root.querySelector('.sam-panel').hidden, false, 'its panel shows at the top of the side panel');

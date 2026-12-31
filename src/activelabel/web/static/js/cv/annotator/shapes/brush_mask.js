@@ -15,6 +15,34 @@ export const SIZE_DEFAULT = 24;
 export const SIZE_STEP = 1.25;
 /** Where the size of the brush is kept in the browser. */
 export const SIZE_KEY = 'al-annotator-brush-size';
+/** Where "Smooth strokes" is kept in the browser (#4088). */
+export const SMOOTH_KEY = 'al-annotator-brush-smooth';
+/** The highest level of Smooth strokes, as in Continuous Learning (mask-pixels.js `SMOOTH_MAX`). */
+export const SMOOTH_MAX = 10;
+/** The level of Smooth strokes before one is chosen (mask-pixels.js `SMOOTH_DEFAULT`). */
+export const SMOOTH_DEFAULT = 3;
+
+/**
+ * Moves the brush toward the pointer with Smooth strokes on: the higher the level, the slower it follows, so a shaky
+ * hand paints a steadier line (Continuous Learning, mask-pixels.js `smoothPoint`).
+ * @param {number[]} last Where the brush was, relative.
+ * @param {number[]} pointer Where the pointer is, relative.
+ * @param {number} level 0 (follows at once) to {@link SMOOTH_MAX}.
+ * @returns {number[]} Where the brush goes, relative.
+ */
+export function smoothPoint(last, pointer, level) {
+  const share = 1 / (1 + Math.max(0, level) / 2);
+  return [last[0] + (pointer[0] - last[0]) * share, last[1] + (pointer[1] - last[1]) * share];
+}
+
+/**
+ * A level of Smooth strokes kept or typed, as a whole number from 0 to {@link SMOOTH_MAX} (the default when unreadable).
+ * @param {number} level The level.
+ * @returns {number} The level used.
+ */
+export function clampSmooth(level) {
+  return Number.isFinite(level) ? Math.min(SMOOTH_MAX, Math.max(0, Math.round(level))) : SMOOTH_DEFAULT;
+}
 /** The longest side of the grid a stroke is painted on (a bigger image is painted at a reduced scale). */
 export const MAX_SIDE = 2048;
 
