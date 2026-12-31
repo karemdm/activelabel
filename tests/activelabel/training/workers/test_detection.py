@@ -268,6 +268,9 @@ class _Evaluation:
     def mean_iou(self, kind="boxes"):
         return self.iou
 
+    def threshold_hits(self, classes):
+        return []  # no hits: the validation part gets no interval
+
 
 class _EvaluateWith:
     """An ``evaluate`` whose mAP stays the same and whose evaluation has the next of ``ious`` as mean IoU."""
