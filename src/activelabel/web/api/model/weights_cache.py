@@ -7,7 +7,9 @@ from typing import Any
 from fastapi import APIRouter, Depends
 
 from activelabel.training.environment import weights_cache
+from activelabel.web.core import features_report
 from activelabel.web.core.api_common import Body
+from activelabel.web.core.app_caches import weights_models
 from activelabel.web.core.errors import ApiError
 from activelabel.web.core.features_report import (
     refuse_leftover,
@@ -39,13 +41,23 @@ def _report(state: AppState) -> dict[str, Any]:
         state: The shared state of the application.
 
     Returns:
-        ``{enabled, bytes, offline}``.
+        ``{enabled, bytes, offline, models, path, busy}``: ``models`` are the models whose weights the cache
+        holds (``{id, name}``, #4059), ``path`` its folder and ``busy`` the job that keeps it from being
+        cleared (``{job, project}``, or None).
     """
     workspace = state.settings.workspace
+    using = [
+        item
+        for item in state.scheduler.snapshot()["items"]
+        if item["kind"] in features_report.ENVIRONMENT_KINDS
+    ]
     return {
         "enabled": weights_cache.enabled(workspace),
         "bytes": weights_cache.size(workspace),
         "offline": weights_cache.offline(),
+        "models": weights_models(workspace),
+        "path": str(weights_cache.cache_dir(workspace)),
+        "busy": dict(state.busy_training_error(using).params) if using else None,
     }
 
 
@@ -57,7 +69,7 @@ def get_weights_cache(state: AppState = STATE) -> dict[str, Any]:
         state: The shared state of the application.
 
     Returns:
-        ``{enabled, bytes, offline}``.
+        ``{enabled, bytes, offline, models, path, busy}`` (see :func:`_report`).
     """
     return _report(state)
 

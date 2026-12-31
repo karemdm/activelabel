@@ -735,7 +735,7 @@ dos pacotes de treino com as dependências deles, para o Python e o sistema daqu
 pré-treinados já precisam estar no [cache de pesos](#os-pesos-não-baixam-weights_download_failed); um modelo cujos
 pesos não estão lá não pode ser usado. Erro `offline_wheels_missing`: o modo offline está ligado e a pasta de wheels
 não existe; crie-a e coloque os wheels, ou aponte `ACTIVELABEL_WHEELS` para a pasta deles. *Configurações*, seção
-*Pesos e cache*, cartão *Pesos pré-treinados*, avisa quando o modo offline está ligado.
+*Armazenamento*, cartão *Pesos pré-treinados*, avisa quando o modo offline está ligado.
 
 #### Os pesos não baixam (`weights_download_failed`)
 
@@ -743,7 +743,7 @@ não existe; crie-a e coloque os wheels, ou aponte `ACTIVELABEL_WHEELS` para a p
 pré-treinados do modelo, e o download falhou (sem internet, proxy ou servidor recusou); por padrão os pesos são
 apagados ao fim do job, e o próximo baixa de novo. *Solução:* confira a conexão e as variáveis de proxy e rode de
 novo, ou comece do zero (sem pesos pré-treinados). Para baixar uma vez e guardar, ligue *Guardar os pesos
-pré-treinados que forem baixados* em *Configurações*, *Pesos e cache*, cartão *Pesos pré-treinados*
+pré-treinados que forem baixados* em *Configurações*, *Armazenamento*, cartão *Pesos pré-treinados*
 (desligado por padrão): os pesos vão para `<workspace>/training/weights-cache`, o cartão mostra o tamanho, e *Limpar
 o cache* os apaga (a API recusa com 409 `busy_training` enquanto um treino, pré-anotação, exportação ou mapa de
 similaridade espera ou roda). Rode cada modelo uma vez com conexão; as execuções seguintes, também no modo offline,

@@ -64,6 +64,7 @@ from activelabel.web.api.model import sam_click as sam_click_api
 from activelabel.web.api.model import training as training_api
 from activelabel.web.api.model import training_catalog as training_catalog_api
 from activelabel.web.api.model import weights_cache as weights_cache_api
+from activelabel.web.api.workspace import app_storage as app_storage_api
 from activelabel.web.api.workspace import backups as backups_api
 from activelabel.web.api.workspace import client_errors as client_errors_api
 from activelabel.web.api.workspace import diagnostics as diagnostics_api
@@ -312,6 +313,7 @@ def create_app(
     app.include_router(weights_cache_api.router)
     app.include_router(auto_resume_api.router)
     app.include_router(storage_api.router)
+    app.include_router(app_storage_api.router)
     app.include_router(client_errors_api.router)
     app.include_router(diagnostics_api.router)
     app.include_router(pages.router)

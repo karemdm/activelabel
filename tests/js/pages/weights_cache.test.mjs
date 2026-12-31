@@ -134,3 +134,18 @@ test('clearing the cache deletes it after the confirmation and says how much was
     assert.equal(card.querySelector('#weights-cache-clear').disabled, false);
   });
 });
+
+test('the card names the models whose weights it holds, with the id beside, and turns Clear off while a job uses them (#4059)', async () => {
+  setMessages({ 'weights.busy': '{job} in {project} uses the weights.', 'job.kind.similarity': 'Map' }, 'en');
+  const state = { enabled: true, bytes: 2048, offline: false, path: 'C:/ws/training/weights-cache', busy: { job: 'similarity', project: 'Det' },
+    models: [{ id: 'mobilenet_v3_small', name: 'MobileNetV3 Small' }, { id: 'odd', name: 'odd' }] };
+  await withApi({ 'GET /api/training/weights-cache': state }, async () => {
+    const card = weightsCacheCard();
+    await settle();
+    const rows = [...card.querySelectorAll('[data-model]')];
+    assert.deepEqual(rows.map((r) => r.textContent), ['MobileNetV3 Smallmobilenet_v3_small', 'odd'], 'the id beside the name, once when they are the same');
+    assert.equal(card.querySelector('#weights-cache-clear').disabled, true);
+    assert.equal(card.querySelector('[data-weights="busy"]').textContent, 'Map in Det uses the weights.');
+    assert.equal(card.querySelector('[data-storage-path]').title, 'C:/ws/training/weights-cache');
+  });
+});
