@@ -820,6 +820,8 @@
   "cur.select_all": "Select all in this filter",
   "cur.tile_pending": "Run the analysis to count this check",
   "cur.tile_none": "No image has this problem",
+  "cur.tile_not_run": "Not run",
+  "cur.tile_open_to_run": "Open the tile to run it.",
   "ts.zs_class_none": "No image has this class",
   "shapes.merge_need": "Select two or more polygons to merge",
   "ds.cannot_train_incomplete": "This version is incomplete: it can no longer be used to train",

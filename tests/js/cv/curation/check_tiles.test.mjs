@@ -10,8 +10,8 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 setMessages(JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8')), 'en');
 
-const { checkLimits, checkPanel, checkTile, chipHelp, chipName, tileFind, tileName, tileTone } = await import('../../../../src/activelabel/web/static/js/cv/curation/check_tiles.js');
-const { KEPT, LOW } = await import('../../../../src/activelabel/web/static/js/cv/curation/curation_tiles.js');
+const { checkLimits, checkPanel, checkTile, chipHelp, chipName, tileFigure, tileFind, tileName, tileTone } = await import('../../../../src/activelabel/web/static/js/cv/curation/check_tiles.js');
+const { DIST, KEPT, LABELS, LOW, SEARCH } = await import('../../../../src/activelabel/web/static/js/cv/curation/curation_tiles.js');
 const { ANY } = await import('../../../../src/activelabel/web/static/js/cv/curation/curation_address.js');
 
 test('#3650: a tile has an icon, the count, the short name and one short line; the whole text is its tooltip', () => {
@@ -30,7 +30,7 @@ test('#3650: a tile has an icon, the count, the short name and one short line; t
   assert.deepEqual(picked, ['dark']);
 });
 
-test('#3650: a check that found nothing steps back; one not measured has a dash and a dashed border', () => {
+test('#3650: a check that found nothing steps back; one not measured says Not run and a dashed border', () => {
   const empty = checkTile({ key: 'blurry', info: false, count: 0, chosen: false, enabled: false, onPick: () => {} });
   assert.ok(empty.classList.contains('is-empty'));
   assert.equal(empty.dataset.tone, 'neutral');
@@ -38,8 +38,23 @@ test('#3650: a check that found nothing steps back; one not measured has a dash 
   assert.equal(empty.tabIndex, -1);
   const pending = checkTile({ key: 'blurry', info: false, count: null, chosen: false, enabled: false, onPick: () => {} });
   assert.ok(pending.classList.contains('is-pending') && !pending.classList.contains('is-empty'));
-  assert.equal(pending.querySelector('.cur-tile-count').textContent, '\u2013');
+  assert.equal(pending.querySelector('.cur-tile-count').textContent, 'Not run');
+  assert.ok(pending.title.endsWith('Run the analysis to count this check'), '#3978: the tooltip says what to do');
   assert.equal(pending.dataset.act, undefined);
+});
+
+test('#3978: no tile keeps a dash; a panel tile not run says to open it, a tool shows no figure', () => {
+  assert.equal(tileFigure('dark', 1200), (1200).toLocaleString('en'));
+  assert.equal(tileFigure('dark', null), 'Not run');
+  assert.equal(tileFigure(SEARCH, null), null);
+  assert.equal(tileFigure(DIST, null), null);
+  const labels = checkTile({ key: LABELS, info: false, count: null, chosen: false, enabled: true, onPick: () => {}, panel: true });
+  assert.equal(labels.querySelector('.cur-tile-count').textContent, 'Not run');
+  assert.ok(labels.title.endsWith('Open the tile to run it.'));
+  assert.ok(!labels.classList.contains('is-pending'), 'it still opens its panel');
+  const search = checkTile({ key: SEARCH, info: false, count: null, chosen: false, enabled: true, onPick: () => {}, panel: true });
+  assert.equal(search.querySelector('.cur-tile-count'), null);
+  assert.ok(!search.textContent.includes('\u2013'));
 });
 
 test('#3650: the tone of the icon follows the kind of check, only when it found something', () => {
