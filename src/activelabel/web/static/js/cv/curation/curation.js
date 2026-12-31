@@ -81,6 +81,9 @@ const SETTLE_MS = 600;
  * @property {HTMLElement} groupsBox The groups of duplicates.
  * @property {import('./curation_groups.js').DupList|null} dupList The groups of duplicates read (#3982).
  * @property {IntersectionObserver|null} groupsWatch What reads the next groups when the end of the list scrolls near.
+ * @property {string[]|null} dupShown The images of the near duplicates the grid shows: a group or the copies of every
+ *   group (#3982); null until one is chosen, while the grid waits.
+ * @property {() => void} syncBrowse Shows or hides the grid for what the step shows now.
  * @property {{sig: string, form: HTMLFormElement|null}} limits The form of the limits of the check chosen (#4124) and
  *   what it was drawn from: it is drawn again only when that changes, so a moved slider is kept.
  * @property {number|null} suggestedCount How many images the analysis suggests excluding among those the grid shows.
@@ -134,6 +137,7 @@ export function curationPanel(page) {
     checkBox: el('div', { class: 'cur-check-box' }),
     groupsBox: el('section', { class: 'cur-groups', 'aria-labelledby': 'h-cur-groups', hidden: true }),
     dupList: null,
+    dupShown: null,
     groupsWatch: null,
     limits: { sig: '', form: null },
     suggestedCount: null,
@@ -151,6 +155,7 @@ export function curationPanel(page) {
     mapPicked: 0,
     after: () => after(state),
     draw: () => draw(state),
+    syncBrowse: () => syncBrowse(state),
   }));
   state.panel = { node: state.node, mounted: false };
   state.scope = scopeBar({ projectId: page.projectId, onChange: (task) => scopeTo(state, task) });
@@ -336,6 +341,7 @@ function chipKey(state, e) {
 function gridQuery(state) {
   const fromMap = state.view === 'active' ? state.explore.query() : null;
   if (fromMap) return { ...fromMap, tags: state.tag ? [state.tag] : [], label: state.explore.sourceText() };
+  if (dupWaits(state) === false) return { task: state.task, status: 'active', ids: state.dupShown, tags: state.tag ? [state.tag] : [], label: filterName(state), emptyText: t('cur.no_match') };   // a group of near duplicates, or their copies (#3982)
   const issue = state.view !== 'active' || PANEL_TILES.includes(state.issue) ? '' : state.issue === ANY ? 'any' : state.issue;
   const uniq = state.lowOn && state.view === 'active' ? state.explore.uniqQuery() : { sort: '', uniqueBelow: null };
   const below = state.lowOn && state.view === 'active' && state.summary ? state.summary.low_uniqueness_below : null;
@@ -361,14 +367,29 @@ function takeSource(state) {
 }
 
 /**
+ * Whether the grid of the near duplicates waits for a group (#3982): as in the Continuous Learning it shows the
+ * selection, a group or the copies of every group, never the same images again under the groups.
+ * @param {CurationState} state The step.
+ * @returns {boolean|null} True while it waits, false while it shows a group, null outside the near duplicates.
+ */
+function dupWaits(state) {
+  if (state.view !== 'active' || state.issue !== 'near_duplicate' || state.groupsBox.hidden) return null;
+  return !state.dupShown;
+}
+
+/**
  * Hides the grid while the chosen tile is a panel with its own list (the label check, the distribution, the groups of
- * similar images) and the map part sends nothing: the grid would only repeat every image under it.
+ * similar images) and the map part sends nothing: the grid would only repeat every image under it. Under the groups of
+ * near duplicates the grid and its bar wait until a group is chosen (#3982).
  * @param {CurationState} state The step.
  */
 function syncBrowse(state) {
   const own = state.view === 'active' && PANEL_TILES.includes(state.issue) && !state.explore.query();
+  const waits = !own && dupWaits(state) === true && !state.explore.query();   // the groups stay, the grid waits for one (#3982)
   state.browse.hidden = own;
-  if (own && state.grid.selected.size) state.grid.setSelected([]);   // images nobody sees are not selected (#3760)
+  state.toolbar.hidden = waits;
+  state.grid.node.hidden = waits;
+  if ((own || waits) && state.grid.selected.size) state.grid.setSelected([]);   // images nobody sees are not selected (#3760)
 }
 
 /**
@@ -694,6 +715,7 @@ function choose(state, key) {
   if (state.view !== 'active') { state.view = 'active'; draw(state); }
   state.lowOn = key === LOW;
   state.issue = key === LOW ? '' : key;
+  state.dupShown = null;   // the grid of the near duplicates waits for a group again (#3982)
   state.firstLoad = false;
   state.explore.clearSource();   // a check replaces the cluster, the search or the similar images in the grid (#3973)
   drawChips(state); drawGroups(state); drawToolbar(state); syncBrowse(state); state.selLine.draw(); syncAddress(state); state.grid.reload();

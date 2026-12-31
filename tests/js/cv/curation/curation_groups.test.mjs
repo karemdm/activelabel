@@ -22,11 +22,12 @@ function stepWith(pages, over = {}) {
   const answers = [...pages];
   globalThis.fetch = async (url) => { asked.push(String(url)); return { ok: true, status: 200, text: async () => JSON.stringify(answers.shift()) }; };
   const shown = [];
-  const groups = pages.flatMap((p) => p.groups);
+  const groups = (pages[0] && pages[0].groups) || [];
   const state = {
-    projectId: 1, task: null, view: 'active', issue: 'near_duplicate', dupList: null, groupsWatch: null,
+    projectId: 1, task: null, view: 'active', issue: 'near_duplicate', dupList: null, dupShown: null, groupsWatch: null,
     groupsBox: document.createElement('section'), summary: { totals: { measured: 2 }, duplicate_groups: groups.length ? groups : [{}] },
-    explore: { showGroup: (ids) => shown.push(ids) }, after: () => {}, ...over,
+    explore: { clearSource: () => shown.push('clear') }, syncBrowse: () => shown.push('sync'), toolbar: document.createElement('div'),
+    grid: { reload: async () => shown.push('reload'), setSelected: (ids) => shown.push(ids) }, after: () => {}, ...over,
   };
   return { state, asked, shown };
 }
@@ -52,8 +53,12 @@ test('the groups show the role of each image, the one kept, Keep this one, Selec
   assert.deepEqual([...state.groupsBox.querySelectorAll('.cur-role')].map((x) => x.textContent), ['Train', 'Not annotated']);
   assert.equal(state.groupsBox.querySelectorAll('.cur-kept-badge').length, 1);
   assert.equal(state.groupsBox.querySelector('[data-image="b"] [data-act="group-keep"]').getAttribute('aria-label'), 'Keep this one: b.jpg');
+  assert.match(state.groupsBox.querySelector('.cur-dup-pick').textContent, /Select a group/, 'the grid waits for a group');
   state.groupsBox.querySelector('[data-act="group-select"]').click();
-  assert.deepEqual(shown, [['a', 'b']]);
+  await tick();
+  assert.deepEqual(state.dupShown, ['a', 'b'], 'the grid shows the group, as the selection');
+  assert.deepEqual(shown, ['clear', 'sync', 'reload', ['a', 'b']]);
+  assert.equal(state.groupsBox.querySelector('.cur-dup-pick'), null);
   assert.equal(state.groupsBox.querySelector('[data-act="group-exclude-rest"]').textContent, 'Exclude all but one');
   assert.equal(state.groupsBox.querySelector('[data-act="groups-more"]'), null);
 });
@@ -88,18 +93,19 @@ test('a new answer of the analysis reads as many groups again; outside the near 
   assert.equal(state.groupsBox.hidden, true);
 });
 
-test('"Select the copies of every group" shows the near duplicates again with every copy selected', async () => {
+test('"Select the copies of every group" sends every copy to the grid, selected', async () => {
   const page = { groups_total: 1, copies_total: 2, groups: [group('a', img('a', 'annotated'), img('b', 'review'), img('c', 'unlabeled'))] };
   const { state, asked } = stepWith([page, { ids: ['b', 'c'] }], { task: 4 });
   const calls = [];
   state.explore.clearSource = () => calls.push('clear');
+  state.syncBrowse = () => calls.push('sync');
   state.grid = { reload: async () => calls.push('reload'), setSelected: (ids) => calls.push(ids) };
-  state.toolbar = document.createElement('div');
   drawGroups(state);
   await tick();
   const button = state.groupsBox.querySelector('[data-act="groups-select-copies"]');
   assert.equal(button.textContent, 'Select the copies of every group (2)');
   await selectCopies(state);
   assert.match(asked[1], /\/api\/projects\/1\/curation\/duplicates\/copies\?task=4$/);
-  assert.deepEqual(calls, ['clear', 'reload', ['b', 'c']]);
+  assert.deepEqual(calls, ['clear', 'sync', 'reload', ['b', 'c']]);
+  assert.deepEqual(state.dupShown, ['b', 'c']);
 });
