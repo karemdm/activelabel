@@ -4,12 +4,14 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from functools import partial
 from typing import Any
 
 from fastapi import Request
 
 from activelabel.core.config import Settings
 from activelabel.images.manifest import Manifest
+from activelabel.jobs import time_limit
 from activelabel.jobs.history import JobHistory
 from activelabel.jobs.jobs import BUSY, BUSY_MESSAGE, Job, JobManager
 from activelabel.jobs.scheduler import Limits, Queued, Scheduler
@@ -52,6 +54,8 @@ class AppState:
             if jobs.history is None:
                 jobs.history = self.history
         self.scheduler.on_finished(self.job_finished)
+        # the limit of the model processes, read when each one starts (#4057)
+        self.scheduler.time_limit = partial(time_limit.minutes, settings.workspace)
         self.runner = TrainingRunner(
             settings.workspace,
             self.store.dir,
