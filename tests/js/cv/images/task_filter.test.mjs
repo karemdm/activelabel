@@ -9,9 +9,9 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 }
 globalThis.history = window.history; globalThis.location = window.location;
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { drawFilter, filterFromUrl, filterToUrl, setFilter, taskById } = await import('../../../../src/activelabel/web/static/js/cv/images/task_filter.js');
+const { drawFilter, filterFromUrl, filterToUrl, idsChipText, searchFromUrl, searchToUrl, setFilter, taskById } = await import('../../../../src/activelabel/web/static/js/cv/images/task_filter.js');
 
-setMessages({ 'tasks.filter_all_tasks': 'All tasks', 'tasks.job_name': 'Job {n}', 'tasks.job_option': 'Job {n} · {range}' }, 'en');
+setMessages({ 'images.search_chip_one': 'Search "{query}": {n} image', 'images.search_chip_other': 'Search "{query}": {n} images', 'images.ids_chip_other': '{n} images from a link', 'md.eval_worst_chip': 'Worst of m{n} · {count}', 'tasks.filter_all_tasks': 'All tasks', 'tasks.job_name': 'Job {n}', 'tasks.job_option': 'Job {n} · {range}' }, 'en');
 
 /** A step with two tasks (the first with two jobs) and the grid reloads counted. */
 function makeStep() {
@@ -95,6 +95,26 @@ test('the task and job of the filter live in the address, so a reload keeps them
   assert.equal(filterFromUrl('?job=3'), null, 'a job without its task is left out');
   assert.deepEqual(filterFromUrl('?task=4&job=abc'), { task: 4, job: null });
   assert.equal(filterFromUrl('?task=0'), null);
+});
+
+test('#3984: the images of a search by text live in the address (`?ids=&text=`); a task takes their place', () => {
+  window.history.replaceState(null, '', '/projects/2?tq=x&task=3#images/gallery');
+  searchToUrl(['b', 'a'], 'red flower');
+  assert.equal(window.location.search, '?tq=x&ids=b%2Ca&text=red+flower');
+  assert.equal(window.location.hash, '#images/gallery');
+  assert.deepEqual(searchFromUrl(window.location.search), { list: ['b', 'a'], text: 'red flower' });
+  assert.deepEqual(searchFromUrl('?ids=a,,b,a'), { list: ['a', 'b'], text: '' }, 'blanks and repeats go; a link has no text');
+  assert.equal(searchFromUrl('?ids=&text=dog'), null);
+  filterToUrl(2, null);
+  assert.equal(window.location.search, '?tq=x&task=2');
+});
+
+test('#3984: the chip names the search, a list another step named, the worst images of a model or a link', () => {
+  assert.equal(idsChipText({ list: ['a', 'b'], model: null, text: '', search: 'dog' }), 'Search "dog": 2 images');
+  assert.equal(idsChipText({ list: ['a'], model: null, search: 'dog' }), 'Search "dog": 1 image');
+  assert.equal(idsChipText({ list: ['a', 'b'], model: null, text: 'Round 2' }), 'Round 2');
+  assert.equal(idsChipText({ list: ['a', 'b'], model: 3, text: '' }), 'Worst of m3 · 2');
+  assert.equal(idsChipText({ list: ['a', 'b'], model: null, text: '' }), '2 images from a link');
 });
 
 test('choosing a task in the step writes it in the address', () => {

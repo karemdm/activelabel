@@ -17,7 +17,7 @@ import { drawTasks, initTasksTab, loadTasks } from './tasks_tab.js';
 import { toastTaskChanged } from './tasks_table.js';
 import { taskOpening } from './task_open.js';
 import { drawSelection, refreshDataSteps } from './gallery_selection.js';
-import { drawFilter, filterFromUrl, setFilter } from './task_filter.js';
+import { drawFilter, filterFromUrl, filterToUrl, searchFromUrl, searchToUrl, setFilter } from './task_filter.js';
 import { galleryFromSearch, galleryToUrl } from './gallery_address.js';
 import { savedFilters } from './saved_filters.js';
 import { api, errorParams } from '../../shell/api.js';
@@ -109,7 +109,7 @@ import { can, targetsOf } from '../../shell/capabilities.js';
  * The Images step: the gallery with its filters, the tasks and jobs.
  * @param {object} page What the project page gives each step (`ctx`, `projectId`, `refreshProject`, `tabsView`, ...).
  * @returns {object} The panel: its `node` (the section of the step), `mounted`, and the functions the page calls
- *   (`mount`, `refresh`, `show`, `showDataset`, `showTask`, `showIds`, `forgetDataset`).
+ *   (`mount`, `refresh`, `show`, `showDataset`, `showTask`, `showIds`, `showSearch`, `forgetDataset`).
  */
 export function imagesPanel(page) {
   /** @type {ImagesStep} */
@@ -340,6 +340,8 @@ function wirePanel(step) {  /* a project without images opens on its tasks, wher
     }
     const asked = filterFromUrl(window.location.search);   // a reload or a link keeps the gallery filtered by a task and job
     if (asked) setFilter(step, asked.task, asked.job, { load: false });
+    const searched = searchFromUrl(window.location.search);   // ... or by the images of a search by text or of a link (#3984)
+    if (searched) { step.filter = { task: null, job: null, dataset: null, ids: { list: searched.list, model: null, text: '', search: searched.text, evaluation: false } }; drawFilter(step); }
     const shown = galleryFromSearch(window.location.search);   // ... and by the side filters, the order and the page (#1870)
     step.side.restore(step.askedFilters ? { ...shown.filters, ...step.askedFilters } : shown.filters);
     step.askedFilters = null;
@@ -392,12 +394,21 @@ function wirePanel(step) {  /* a project without images opens on its tasks, wher
    *  (#149) sends a round or the review order, named by `text` (the images keep the order given); `evaluation` is true for the worst images, whose window says what the model found (#2545). */
   step.panel.showIds = (ids, model, text = '', evaluation = false) => {
     step.filter = { task: null, job: null, dataset: null, ids: { list: ids, model, text, evaluation } };
+    filterToUrl(null, null);   // the address no longer names a task, nor the images of a search (#3984)
     step.chosenTask = null;
     step.chosenJob = null;
     step.side.clear();   // the list another step sends is shown whole
     step.imageTabs.select('gallery', false, true);
     drawFilter(step);
     step.grid.reload();
+  };
+  /** Curation sends the best matches of its search by text (#3984): the chip names the search, and the address keeps
+   *  it (`?ids=&text=`), as in the Continuous Learning. */
+  step.panel.showSearch = (ids, text) => {
+    step.panel.showIds(ids, null);
+    step.filter.ids.search = text;
+    searchToUrl(ids, text);
+    drawFilter(step);
   };
   /** A deleted dataset version can no longer filter the gallery (every load would answer 404). */
   step.panel.forgetDataset = (n) => {

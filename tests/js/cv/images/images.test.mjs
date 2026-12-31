@@ -465,6 +465,41 @@ test('a list of ids named by its own text (a round of the next images, #149) sho
   }
 });
 
+test('#3984: the best matches of a search of Curation show with the chip of the search, kept in the address', async () => {
+  const { page, selected } = makePage(true);
+  page.tabsView = (id, label, tabs) => {
+    const node = document.createElement('div');
+    for (const tab of tabs) node.append(...tab.nodes);
+    return { node, remembered: true, select: (tab) => selected.push(tab), setCount: () => {}, current: () => 'gallery' };
+  };
+  const panel = imagesPanel(page);
+  document.body.appendChild(panel.node);
+  const asked = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    asked.push(url);
+    const body = url.includes('/tasks') ? { tasks: [] } : { total: 0, items: [] };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  try {
+    window.history.replaceState(null, '', '/projects/2?task=4#images/gallery');
+    panel.showSearch(['b', 'a'], 'dog');
+    await settle();
+    assert.ok(asked.some((u) => u.includes('ids=b%2Ca')));
+    assert.equal(document.getElementById('filter-ids-chip').textContent, 'images.search_chip_other', 'the chip of a search (its text: task_filter.test.mjs)');
+    assert.equal(new URLSearchParams(window.location.search).get('ids'), 'b,a');
+    assert.equal(new URLSearchParams(window.location.search).get('text'), 'dog');
+    assert.equal(new URLSearchParams(window.location.search).get('task'), null, 'the task of before no longer filters');
+    document.getElementById('filter-ids-clear').click();
+    await settle();
+    assert.equal(new URLSearchParams(window.location.search).get('ids'), null, 'the × takes the search out of the address');
+  } finally {
+    globalThis.fetch = real;
+    panel.node.remove();
+    window.history.replaceState(null, '', '/projects/2');
+  }
+});
+
 test('#336: the gallery has its one primary action, "Add images", which opens the New task dialog', () => {
   const { page } = makePage(true);
   page.tabsView = (key, label, tabs) => {
