@@ -6,7 +6,7 @@ const { test, expect, makeProject, addImages, labelImages } = require('./flow');
 // and its review queue with no suggestions. A project with a few labelled images gives the steps something to draw.
 
 const APP_SCREENS = ['/', '/projects/new', '/projects/import', '/activity', '/settings'];
-const SETTINGS_SECTIONS = ['general', 'parts', 'weights', 'licences', 'integrations', 'workspace', 'trash'];
+const SETTINGS_SECTIONS = ['general', 'shortcuts', 'parts', 'weights', 'licences', 'integrations', 'workspace', 'trash'];
 const PROJECT_STEPS = ['overview', 'images', 'curation', 'annotations', 'datasets', 'training', 'models', 'settings'];
 
 /** Collects the requests the server answered with an error and those that failed (not the ones a navigation abandons). */

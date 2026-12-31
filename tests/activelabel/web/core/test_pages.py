@@ -93,7 +93,7 @@ def test_settings_page_and_its_sidebar_link(client):
     """#867: the settings page has its root, and the sidebar leads to it (current on its page only)."""
     html = client.get("/settings", params={"lang": "pt"}).text
     assert 'data-page="settings"' in html and 'id="settings-root"' in html
-    assert "<h1>Configurações</h1>" in html
+    assert "<h1>Configurações do app</h1>" in html  # as in Continuous Learning (#4056)
     side = html[html.index('<aside class="sidebar"') : html.index("</aside>")]
     assert '<a class="side-link" href="/settings" aria-current="page">' in side
     home = client.get("/").text

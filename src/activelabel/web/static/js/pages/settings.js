@@ -1,5 +1,6 @@
 // @ts-check
-/* The settings page (#867): language and theme, the installed parts (FiftyOne and the training environment,
+/* App settings (#867, #4056): one section at a time beside the list of sections (settings_sections.js): General
+ * (theme and language), Shortcuts, the installed parts (FiftyOne and the training environment,
  * GET /api/features) and the workspace tools: the diagnostics package (GET /api/diagnostics, #849) and the
  * integrity check of every project, one after the other (GET /api/projects/<id>/integrity, #847). The check only
  * reads; the repairs are in the Integrity section of the settings of each project, which a row opens. */
@@ -13,9 +14,9 @@ import { oneKeySwitch } from '../shell/hotkeys_switch.js';
 import { LANGUAGE_EVENT, switchLanguage } from '../shell/language.js';
 import { THEMES, THEME_EVENT, setTheme, themeChoice } from '../shell/theme.js';
 import { toastError } from '../shell/toast.js';
-import { holdSection, subnav } from '../shell/subnav.js';
 import { statusBadge } from '../shell/widgets.js';
 import { integrationsSection } from './settings_integrations.js';
+import { SHOWN_EVENT, settingsSections } from './settings_sections.js';
 import { drawTrash, trashSection } from './settings_trash.js';
 import { autoResumeCard } from './auto_resume.js';
 import { weightsCacheCard } from './weights_cache.js';
@@ -23,56 +24,76 @@ import { weightsCacheCard } from './weights_cache.js';
 /** The languages of the interface, each named in itself. */
 const LANGUAGES = [['pt', 'Português'], ['en', 'English']];
 
+/** The themes in the order Continuous Learning shows them: the system first. */
+const THEMES_SHOWN = ['system', ...THEMES.filter((th) => th !== 'system')];
+
 /**
- * A row of options in one box (radio buttons styled as a segmented control).
- * @param {string} name The name of the radio group.
+ * A row of choices as buttons, the chosen one pressed with a check, as in Continuous Learning (#4056).
  * @param {string} labelId The id of the element that names the group.
- * @param {Array<[string, string, Record<string, any>?]>} options The value, text and extra attributes of each option.
+ * @param {string} kind What the buttons choose (`theme`, `lang`): their `data-<kind>-choice`.
+ * @param {Array<[string, string, Record<string, any>?]>} options The value, text and extra attributes of each choice.
  * @param {string} current The value that is chosen.
- * @param {(value: string) => void} onPick Called with the value of the option picked.
+ * @param {(value: string) => void} onPick Called with the value of the choice picked.
  * @returns {HTMLElement} The group.
  */
-function segmented(name, labelId, options, current, onPick) {
-  return el('div', { class: 'seg', role: 'radiogroup', 'aria-labelledby': labelId },
-    ...options.map(([value, text, attrs]) => {
-      const input = el('input', { type: 'radio', name, id: `${name}-${value}`, value, class: 'sr-only', checked: value === current, onchange: () => onPick(value) });
-      return el('label', { for: input.id, class: 'seg-opt', ...(attrs || {}) }, input, text);
-    }));
+export function choiceButtons(labelId, kind, options, current, onPick) {
+  return el('div', { class: 'set-choices', role: 'group', 'aria-labelledby': labelId },
+    ...options.map(([value, text, attrs]) => el('button', {
+      type: 'button', class: 'btn set-choice', [`data-${kind}-choice`]: value, 'aria-pressed': String(value === current),
+      onclick: () => onPick(value), ...(attrs || {}),
+    }, text)));
 }
 
 /**
- * The language and theme section.
+ * Presses the button of the value chosen now and releases the others.
+ * @param {HTMLElement} group The group of choices.
+ * @param {string} kind What the buttons choose (`theme`, `lang`).
+ * @param {string} value The value chosen now.
+ */
+export function pressChoice(group, kind, value) {
+  for (const b of group.querySelectorAll(`[data-${kind}-choice]`)) {
+    b.setAttribute('aria-pressed', String(b.getAttribute(`data-${kind}-choice`) === value));
+  }
+}
+
+/**
+ * The General section: the Appearance card, with the theme and the language as buttons (#4056).
  * @returns {HTMLElement} The section.
  */
-function lookSection() {
+function generalSection() {
   const lang = document.documentElement.lang || 'en';
-  const goLanguage = (code) => { switchLanguage(code); };
-  const section = el('section', { class: 'settings-section', id: 'general', 'aria-labelledby': 'look-title' },
-    el('h2', { id: 'look-title' }, t('settings.look_title')),
-    el('div', { class: 'card settings-fields' },
-      el('div', { class: 'field' },
-        el('span', { class: 'settings-label', id: 'set-lang-label' }, t('settings.language')),
-        segmented('set-lang', 'set-lang-label', LANGUAGES.map(([code, name]) => [code, name, { lang: code }]), lang, goLanguage)),
-      el('div', { class: 'field' },
-        el('span', { class: 'settings-label', id: 'set-theme-label' }, t('settings.theme')),
-        segmented('set-theme', 'set-theme-label', THEMES.map((th) => [th, t(`settings.theme_${th}`)]), themeChoice(), setTheme),
-        el('p', { class: 'hint' }, t('settings.theme_help'))),
-      oneKeySwitch({ id: 'set-one-key', isOn: () => oneKeyEnabled(), setOn: (on) => storeOneKey(on) })));
-  /* the header button changes the theme too: the radios follow it while the page is open */
+  const card = el('section', { class: 'card feature-card', 'aria-labelledby': 'set-appearance' },
+    el('div', { class: 'feature-head' }, el('h2', { id: 'set-appearance' }, t('settings.appearance'))),
+    el('p', { class: 'settings-label', id: 'set-theme-label' }, t('settings.theme')),
+    choiceButtons('set-theme-label', 'theme', THEMES_SHOWN.map((th) => [th, t(`settings.theme_${th}`)]), themeChoice(), (v) => { setTheme(v); pressChoice(card, 'theme', v); }),
+    el('p', { class: 'settings-label', id: 'set-lang-label' }, t('settings.language')),
+    choiceButtons('set-lang-label', 'lang', LANGUAGES.map(([code, name]) => [code, name, { lang: code }]), lang, (code) => { switchLanguage(code); }));
+  const section = el('section', { class: 'settings-section', id: 'general', 'aria-label': t('settings.nav_general') },
+    el('div', { class: 'feature-cards' }, card));
+  /* the header button changes the theme and the language too: the buttons follow them while the page is open */
   const follow = () => {
     if (!section.isConnected) { document.removeEventListener(THEME_EVENT, follow); return; }
-    const radio = /** @type {HTMLInputElement|null} */ (section.querySelector(`input[name="set-theme"][value="${themeChoice()}"]`));
-    if (radio) radio.checked = true;
+    pressChoice(card, 'theme', themeChoice());
   };
   document.addEventListener(THEME_EVENT, follow);
-  /* the header switch changes the language too: the radios follow it while the page is open */
   const followLanguage = () => {
     if (!section.isConnected) { document.removeEventListener(LANGUAGE_EVENT, followLanguage); return; }
-    const radio = /** @type {HTMLInputElement|null} */ (section.querySelector(`input[name="set-lang"][value="${document.documentElement.lang}"]`));
-    if (radio) radio.checked = true;
+    pressChoice(card, 'lang', document.documentElement.lang);
   };
   document.addEventListener(LANGUAGE_EVENT, followLanguage);
   return section;
+}
+
+/**
+ * The Shortcuts section: the switch of the one-key shortcuts.
+ * @returns {HTMLElement} The section.
+ */
+function shortcutsSection() {
+  return el('section', { class: 'settings-section', id: 'shortcuts', 'aria-label': t('settings.nav_shortcuts') },
+    el('div', { class: 'feature-cards' },
+      el('section', { class: 'card feature-card settings-wide', 'aria-labelledby': 'set-shortcuts' },
+        el('div', { class: 'feature-head' }, el('h2', { id: 'set-shortcuts' }, t('settings.shortcuts_title'))),
+        oneKeySwitch({ id: 'set-one-key', isOn: () => oneKeyEnabled(), setOn: (on) => storeOneKey(on) }))));
 }
 
 /**
@@ -281,45 +302,39 @@ function workspaceSection() {
     el('div', { class: 'feature-cards' }, autoResumeCard(), diagnosticsCard({ wide: true }), integrityCard().node));   // both full width: a half-width card left its text broken beside empty space (#2636)
 }
 
-/** The sections of the page, in order, with the text of their links in the subnavigation. */
+/**
+ * The sections of the page, in order (General first): the id of each, the key of its name in the list and how it is
+ * built.
+ * @type {Array<[string, string, () => HTMLElement]>}
+ */
 const SECTIONS = [
-  ['general', 'settings.nav_general'], ['parts', 'settings.nav_parts'], ['weights', 'settings.nav_weights'],
-  ['licences', 'settings.nav_licences'], ['integrations', 'settings.nav_integrations'], ['workspace', 'settings.nav_workspace'],
-  ['trash', 'settings.nav_trash'],
+  ['general', 'settings.nav_general', generalSection], ['shortcuts', 'settings.nav_shortcuts', shortcutsSection],
+  ['parts', 'settings.nav_parts', partsSection], ['weights', 'settings.nav_weights', weightsSection],
+  ['licences', 'settings.nav_licences', licencesSection], ['integrations', 'settings.nav_integrations', integrationsSection],
+  ['workspace', 'settings.nav_workspace', workspaceSection], ['trash', 'settings.nav_trash', trashSection],
 ];
 
 /**
- * Draws the settings page: one section after another with a navigation that follows the scroll. Does nothing
- * without `#settings-root`.
+ * Draws App settings (#4056): the list of sections on the left and the section the address names beside it, one at a
+ * time. Does nothing without `#settings-root`.
  */
 export function initSettings() {
   const root = document.getElementById('settings-root');
   if (!root) return;
-  const spy = subnav(SECTIONS.map(([id, key]) => ({ id, label: t(key) })), { label: t('settings.nav_label') });
-  fill(root, spy.nav, el('div', { class: 'settings-body' }, lookSection(), partsSection(), weightsSection(), licencesSection(), integrationsSection(), workspaceSection(), trashSection()));
+  const sections = SECTIONS.map(([id, key, build]) => ({ id, label: () => t(key), node: build() }));
+  const trash = sections.find((x) => x.id === 'trash');
+  /* the Trash shown again is read again, as the lists of the other pages are when the person comes back to them */
+  if (trash) trash.node.addEventListener(SHOWN_EVENT, () => redrawTrash(trash.node));
+  const body = el('div', { class: 'settings-body' }, ...sections.map((x) => x.node));
+  fill(root, settingsSections(sections), body);
   root.classList.add('settings-layout');
-  /* an address with #parts or #workspace (the FiftyOne note links to the parts) opens on that section; #look, the old
-     name of the first one, still reaches it */
-  const hash = location.hash ? location.hash.slice(1) : '';
-  const target = hash && (document.getElementById(hash === 'look' ? 'general' : hash));
-  if (target) target.scrollIntoView({ block: 'start' });
-  if (target) holdSection(document.body, target, spy);
-  if (target) spy.pick(target.id);   // a short section (Licenses) opened by the address keeps the mark though the next title is above the line (#2105)
-  else spy.update();
-  window.addEventListener('hashchange', () => openAddress(spy));   // the address changes on this page (back, forward, a link): the same
 }
 
 /**
- * Takes the page to the section the address now names and marks its link, as when the page opens on it (#2277). The
- * Trash is read again, as the lists of the other pages are when the address brings the person back to them.
- * @param {{pick: (id: string) => void}} spy The subnavigation.
+ * Reads the Trash again into its section.
+ * @param {HTMLElement} section The Trash section.
  */
-export function openAddress(spy) {
-  const hash = location.hash ? location.hash.slice(1) : '';
-  const target = hash && document.getElementById(hash === 'look' ? 'general' : hash);
-  if (!target) return;
-  target.scrollIntoView({ block: 'start' });
-  spy.pick(target.id);
-  const trash = target.id === 'trash' ? target.querySelector('.trash-body') : null;
-  if (trash) drawTrash(/** @type {HTMLElement} */ (trash));
+export function redrawTrash(section) {
+  const list = section.querySelector('.trash-body');
+  if (list) drawTrash(/** @type {HTMLElement} */ (list));
 }
