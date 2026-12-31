@@ -42,6 +42,7 @@ import { imageFileUrl, imageThumbUrl } from '../cv/common/image_urls.js';
 import { segModeOf } from '../cv/common/seg_mode.js';
 import { createShapeEditor } from '../cv/annotator/shapes/shape_editor.js';
 import { DELETE_LIST, followSelection, toolBar, toolBindings, toolsFor } from '../cv/annotator/shapes/tools.js';
+import { createToolOptions } from '../cv/annotator/shapes/tool_options.js';
 import { createBrushTool } from '../cv/annotator/shapes/brush_tool.js';
 import { message, openHelp, refreshUnsent, scopeName, suggestionAt, toggleQueue, travel } from './annotator.js';
 import { readItem, writeItem } from '../shell/storage.js';
@@ -115,7 +116,7 @@ function build(root, project, review, scope, back) {
       el('a', { class: 'btn', href: `/projects/${project.id}#training` }, t('review.end_train')), el('a', { class: 'btn', href: `/projects/${project.id}#annotations/preannotate` }, t('review.end_more')), a.endBack, a.endGo));   // what to do with the images just reviewed (#3575)
   a.meta = el('div', { class: 'annot-meta' });
   a.announce = el('p', { class: 'sr-only', role: 'status', 'aria-live': 'polite' });   // H and O say what they did
-  const stage = stageSection({ head: [a.meta], strip: a.bar.strip, rail: a.tools?.element, canvas: [a.canvas.element, a.announce, a.shapes.notice, a.end], hint: a.shapes.status ?? null, bar: [a.float.element] });   // the answers are in the strip, beside the chip of the suggestion (#4073)
+  const stage = stageSection({ head: [a.meta, a.options?.element ?? null], strip: a.bar.strip, rail: a.tools?.element, canvas: [a.canvas.element, a.announce, a.shapes.notice, a.end], hint: a.shapes.status ?? null, bar: [a.float.element] });   // the answers are in the strip, beside the chip of the suggestion (#4073)
   root.removeAttribute('aria-busy');
   root.classList.add('annot-review');
   root.classList.toggle('hide-low', a.hideLow);
@@ -218,7 +219,8 @@ function addTools(a) {
       commit: (labels, last) => { a.shapes.add(labels); a.shapes.select(last); },
     });
   }
-  a.tools = toolBar({ current: 'select', tools: toolsFor(a.project.task), onPick: (id) => pickTool(a, id) });
+  a.options = createToolOptions({ pick: (id) => pickTool(a, id), shapes: a.shapes });   // over the image, as on the labeling screen (#4088)
+  a.tools = toolBar({ current: 'select', tools: toolsFor(a.project.task), onPick: (id) => pickTool(a, id), options: a.options });
 }
 
 /**

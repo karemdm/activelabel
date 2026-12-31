@@ -6,7 +6,9 @@
  * the annotator's keys: the arrows nudge the shape (Shift: 10 pixels), Ctrl + the arrows resize a box from its bottom
  * right corner (#2059), Ctrl+D copies it, Delete takes it away and Esc lets it go; with
  * nothing selected the arrows go back to moving through the queue. Pan (every type, as in Continuous Learning) has no
- * letter: holding Space does the same with any tool. */
+ * letter: holding Space does the same with any tool. As in Continuous Learning, the column of a segmentation project
+ * holds only tools (V P R E S, Pan): Hole (M) is not on it, it is "Cut a hole" in the options of the polygon tool
+ * (tool_options.js, #4088), and its key still picks it. */
 import { el, icon } from '../../../shell/dom.js';
 import { t } from '../../../shell/i18n.js';
 
@@ -28,7 +30,8 @@ export const DELETE_WHOLE_LIST = '⇧Del';
 /**
  * A tool of the shape layer: its id, key, the letter of the key (none for Pan), the key of the caption under the icon of a tool with no letter (Pan: Space, #3172), the key of its name, its icon and the
  * types it is for.
- * @typedef {{id: string, code?: string, label?: string, hint?: string, text: string, icon: string, tasks?: string[]}} Tool
+ * @typedef {{id: string, code?: string, label?: string, hint?: string, text: string, icon: string, tasks?: string[], rail?: boolean}} Tool
+ *   `rail: false`: a mode of another tool, picked by its key and in the tool options, with no button on the column.
  */
 
 /** @type {Tool[]} The tools, in the order of the column. */
@@ -37,12 +40,15 @@ export const TOOLS = [
   { id: 'box', code: 'KeyB', label: 'B', text: 'shapes.tool_box', icon: 'box', tasks: ['detection'] },
   { id: 'point', code: 'KeyP', label: 'P', text: 'shapes.tool_point', icon: 'point', tasks: ['keypoints'] },
   { id: 'polygon', code: 'KeyP', label: 'P', text: 'shapes.tool_polygon', icon: 'polygon', tasks: ['segmentation'] },
-  { id: 'hole', code: 'KeyM', label: 'M', text: 'shapes.tool_hole', icon: 'hole', tasks: ['segmentation'] },
-  { id: 'sam', code: 'KeyS', label: 'S', text: 'shapes.tool_sam', icon: 'wand', tasks: ['segmentation'] },
+  { id: 'hole', code: 'KeyM', label: 'M', text: 'shapes.tool_hole', icon: 'hole', tasks: ['segmentation'], rail: false },
   { id: 'brush', code: 'KeyR', label: 'R', text: 'shapes.tool_brush', icon: 'brush', tasks: ['segmentation'] },
   { id: 'eraser', code: 'KeyE', label: 'E', text: 'shapes.tool_eraser', icon: 'eraser', tasks: ['segmentation'] },
+  { id: 'sam', code: 'KeyS', label: 'S', text: 'shapes.tool_sam', icon: 'wand', tasks: ['segmentation'] },
   { id: 'pan', text: 'shapes.tool_pan', hint: 'shapes.tool_pan_key', icon: 'hand' },
 ];
+
+/** The tool whose button stands for a tool with no button of its own. */
+const MODE_OF = /** @type {Record<string, string>} */ ({ hole: 'polygon' });
 
 /**
  * The tools of a project type (the ones with no `tasks` are for every type).
@@ -59,16 +65,22 @@ export const toolsFor = (task) => TOOLS.filter((tool) => !tool.tasks || tool.tas
  * @param {(id: string) => void} o.onPick Runs with the id of the tool a click picks.
  * @param {Tool[]} [o.tools] The tools (default: {@link TOOLS}).
  * @param {HTMLElement[]} [o.end] What ends the column (the view adjustments).
- * @returns {{element: HTMLElement, setCurrent: (id: string) => void}} The column and its update.
+ * @param {{setTool: (id: string) => void}} [o.options] The options of the tools (tool_options.js), told each tool picked.
+ * @returns {{element: HTMLElement, setCurrent: (id: string) => void}} The column and its update (a tool with no button
+ *   presses the one of the tool it is a mode of: Hole presses Polygon).
  */
-export function toolBar({ current, onPick, tools = TOOLS, end = [] }) {
-  const buttons = tools.map((tool) => el('button', {
+export function toolBar({ current, onPick, tools = TOOLS, end = [], options }) {
+  const buttons = tools.filter((tool) => tool.rail !== false).map((tool) => el('button', {
     type: 'button', class: 'shape-tool', 'data-tool': tool.id, 'aria-label': tool.label ? `${tool.label} ${t(tool.text)}` : t(tool.text), 'aria-keyshortcuts': tool.label ?? null, 'aria-pressed': String(tool.id === current), title: tool.label ? `${t(tool.text)} (${tool.label})` : t(tool.text),
     onclick: () => onPick(tool.id),
   }, icon(tool.icon, 20), tool.label || tool.hint ? el('span', { class: 'shape-tool-key', 'aria-hidden': 'true' }, tool.label ?? t(String(tool.hint))) : null));
   return {
     element: el('nav', { class: 'shape-tools', 'aria-label': t('shapes.tools') }, ...buttons, ...(end.length && buttons.length ? [el('span', { class: 'shape-tools-sep', 'aria-hidden': 'true' })] : []), ...end),
-    setCurrent(id) { for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.tool === id)); },
+    setCurrent(id) {
+      const shown = MODE_OF[id] ?? id;
+      for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.tool === shown));
+      options?.setTool(id);
+    },
   };
 }
 

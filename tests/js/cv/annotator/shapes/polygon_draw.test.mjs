@@ -16,11 +16,11 @@ function fakeCanvas() {
 }
 const click = (x, y) => ({ button: 0, clientX: x, clientY: y, target: document.createElement('div') });
 
-function make(size = { width: 200, height: 100 }, snapTo = () => []) {
+function make(size = { width: 200, height: 100 }, snapTo = () => [], edgesTo = () => []) {
   const canvas = fakeCanvas();
   const done = [];
   const counts = [];
-  const drawer = createPolygonDrawer({ canvas, size: () => size, done: (ring) => done.push(ring), onChange: (n) => counts.push(n), snapTo });
+  const drawer = createPolygonDrawer({ canvas, size: () => size, done: (ring) => done.push(ring), onChange: (n) => counts.push(n), snapTo, edgesTo });
   return { canvas, done, counts, drawer };
 }
 
@@ -121,4 +121,17 @@ test('#1663: a ring that `fits` turns down stays open and says why; one that fit
   ok = true;
   drawer.finish();
   assert.deepEqual([done.length, drawer.refused(), drawer.reason()], [1, false, null]);
+});
+
+test('#4088: with Snap to edges a vertex near no vertex lands on the nearest edge; a near vertex still wins, Ctrl turns both off', () => {
+  const ring = [[0.25, 0.25], [0.75, 0.25], [0.75, 0.75]];
+  const { done, drawer } = make(undefined, () => ring, () => [ring]);
+  drawer.down(click(100, 28));   // 3 px under the top edge, at (100, 25)
+  drawer.down(click(152, 27));   // near the vertex (150, 25)
+  drawer.down({ ...click(147, 60), ctrlKey: true });   // 3 px left of the right edge, with Ctrl
+  drawer.down(click(100, 90));
+  drawer.finish();
+  assert.deepEqual(done[0][0], [0.5, 0.25], 'on the edge');
+  assert.deepEqual(done[0][1], [0.75, 0.25], 'on the vertex');
+  assert.deepEqual(done[0][2], [0.735, 0.6], 'Ctrl: where it was put');
 });

@@ -19,7 +19,7 @@ import { el } from '../../../shell/dom.js';
 import { t } from '../../../shell/i18n.js';
 import { withClass } from './box_geometry.js';
 import { createPolygonDrawer } from './polygon_draw.js';
-import { snapTargets } from './polygon_snap.js';
+import { edgeTargets, snapTargets } from './polygon_snap.js';
 import { hasRings, insertVertex, moveRings, moveVertex, nudgeRings, withNewPolygon, withPolygonCopy } from './polygon_geometry.js';
 import { allRings, cutPath, cutTarget, strayPoints, withAllRings, withHole, withVertexAdded, withVertexRemoved } from './polygon_holes.js';
 import { drawHandles, paint, pointsOf, render, status } from './polygon_layer.js';
@@ -42,6 +42,7 @@ let editors = 0;
  * @property {() => string|null} currentClass The class a new polygon gets.
  * @property {boolean} semantic Whether the project is semantic.
  * @property {string} tool The tool: `select`, `polygon` or `hole`.
+ * @property {boolean} snapEdges Whether a new vertex near no vertex snaps to the nearest edge (#4088).
  * @property {string} uid What makes the ids of this layer's clip paths unique on the page.
  * @property {*} drawer The drawer of new polygons (polygon_draw.js).
  * @property {any[]} labels The labels of the image shown.
@@ -425,7 +426,7 @@ function listen(s) {
  *   selected: () => number|null, selectedVertex: () => {ring: number, index: number}|null, nudge: (px: number, py: number) => boolean,
  *   remove: () => boolean, removePose: () => boolean, insertVertex: () => boolean, setClass: (name: string) => boolean,
  *   setEditable: (on: boolean) => void, editable: () => boolean, setZoom: (zoom: number) => void, flush: () => void,
- *   selection: () => number[], labels: () => object[], setTool: (id: string) => void, tool: () => string, duplicate: () => boolean, cancel: () => boolean, replace: (labels: object[]) => boolean,
+ *   selection: () => number[], labels: () => object[], setTool: (id: string) => void, tool: () => string, setSnapEdges: (on: boolean) => void, duplicate: () => boolean, cancel: () => boolean, replace: (labels: object[]) => boolean,
  *   add: (labels: object[]) => void,
  * }} The editor: `notice` and `status` (to place over the canvas) and its commands; those that act on the selection
  *   say whether they did anything; `add` hands over labels made elsewhere (Segment by click) as one change and selects the
@@ -434,13 +435,13 @@ function listen(s) {
 export function createPolygonEditor({ canvas, classes, colors = () => ({}), onChange, onSelect = () => {}, look = () => ({}), currentClass = () => null, semantic = false }) {
   /** @type {PolygonEditorState} */
   const s = {
-    canvas, classes, colors, onChange, onSelect, look, currentClass, semantic, tool: 'select', uid: `poly${editors += 1}`, drawer: /** @type {any} */ (null), labels: /** @type {any[]} */ ([]), key: /** @type {string|null} */ (null), size: /** @type {any} */ (null),
+    canvas, classes, colors, onChange, onSelect, look, currentClass, semantic, tool: 'select', snapEdges: false, uid: `poly${editors += 1}`, drawer: /** @type {any} */ (null), labels: /** @type {any[]} */ ([]), key: /** @type {string|null} */ (null), size: /** @type {any} */ (null),
     selected: /** @type {number|null} */ (null), joined: new Set(), vertex: /** @type {{ring: number, index: number}|null} */ (null), restoring: false, editable: true, pending: /** @type {any} */ (null), drag: /** @type {any} */ (null), down: null,
     notice: el('p', { class: 'shape-notice', role: 'status', hidden: true }, t('shapes.read_only')),
     status: el('p', { class: 'shape-status', role: 'status', 'aria-live': 'polite', hidden: true }),
   };
   const fits = (/** @type {number[][]} */ ring) => s.tool !== 'hole' || cutTarget(s.labels, /** @type {any} */ (ring), s.selected) !== null;
-  s.drawer = createPolygonDrawer({ canvas, size: () => s.size, done: (ring) => addPolygon(s, ring), onChange: () => status(s), snapTo: () => snapTargets(s.labels), fits, strays: (ring) => strayPoints(s.labels, ring) });
+  s.drawer = createPolygonDrawer({ canvas, size: () => s.size, done: (ring) => addPolygon(s, ring), onChange: () => status(s), snapTo: () => snapTargets(s.labels), edgesTo: () => (s.snapEdges ? edgeTargets(s.labels) : []), fits, strays: (ring) => strayPoints(s.labels, ring) });
   listen(s);
   s.notice.hidden = s.editable;
   return {
@@ -464,6 +465,7 @@ export function createPolygonEditor({ canvas, classes, colors = () => ({}), onCh
     replace: (labels) => { if (!s.editable) return false; flush(s); change(s, labels); render(s); return true; },
     setTool: (id) => setTool(s, id),
     tool: () => s.tool,
+    setSnapEdges: (on) => { s.snapEdges = on; },
     duplicate: () => duplicate(s),
     cancel: () => s.drawer.cancel(),
     add: (labels) => { flush(s); commit(s, labels); select(s, labels.length - 1); },

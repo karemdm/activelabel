@@ -148,3 +148,21 @@
 .brush-panel[hidden] { display: none; }
 .brush-hint { margin: 0; }
 .brush-size { display: grid; gap: 2px; }
+
+/* The options of the tool in use, in the line over the image (#4088), as the option strip of Continuous Learning
+   (label-shapes.css .poly-modes, .poly-option): "New shape | Cut a hole (M)" as one segmented control, then
+   "Snap to edges" */
+.annot-stage-head:has(.tool-options:not([hidden])) { flex-wrap: wrap; }   /* a narrow stage puts the options under the name, never cutting it */
+.tool-options { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-width: 0; font-size: var(--text-sm); }
+.tool-options[hidden], .tool-options-group[hidden] { display: none; }
+.tool-options-group { display: contents; }
+.tool-modes { display: inline-flex; border: 1px solid var(--border-default); border-radius: var(--radius-sm); overflow: hidden; }
+.tool-mode { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 28px; padding: 0 var(--space-3); border: 0; background: var(--bg-surface); color: var(--text-primary); font: inherit; white-space: nowrap; cursor: pointer; }
+.tool-mode + .tool-mode { border-inline-start: 1px solid var(--border-default); }
+.tool-mode:hover { background: var(--bg-surface-2); }
+.tool-mode[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-text); box-shadow: inset 0 0 0 1px var(--accent); }
+.tool-mode kbd { font-family: var(--font-mono); font-size: var(--text-xs); opacity: 0.7; }
+.tool-option { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 28px; padding: 0 var(--space-2); border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; color: var(--text-primary); font: inherit; white-space: nowrap; cursor: pointer; }
+.tool-option::before { content: ""; display: inline-grid; place-items: center; width: 14px; height: 14px; box-sizing: border-box; border: 1px solid var(--border-strong, var(--border-default)); border-radius: 3px; font-size: 11px; line-height: 1; }   /* reads as the checkbox of Continuous Learning */
+.tool-option[aria-pressed="true"]::before { content: "\2713"; border-color: var(--accent); background: var(--accent); color: var(--text-on-accent, #fff); }
+.tool-option:hover { background: var(--bg-hover); }

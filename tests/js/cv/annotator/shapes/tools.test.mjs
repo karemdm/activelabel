@@ -84,7 +84,7 @@ test('#1424: B picks the box tool and Ctrl+D copies the selected shape', () => {
   const b = tools.toolBindings((id) => picked.push(id)).find((x) => x.codes[0] === 'KeyB');
   b.handler();
   assert.deepEqual(picked, ['box']);
-  assert.deepEqual(tools.TOOLS.map((x) => x.id), ['select', 'box', 'point', 'polygon', 'hole', 'sam', 'brush', 'eraser', 'pan']);
+  assert.deepEqual(tools.TOOLS.map((x) => x.id), ['select', 'box', 'point', 'polygon', 'hole', 'brush', 'eraser', 'sam', 'pan']);
   let copied = 0;
   const dup = tools.shapeBindings({ nudge() {}, remove() {}, select() {}, duplicate: () => { copied += 1; } }).find((x) => x.id === 'shapes.duplicate');
   assert.equal(dup.mod, true);
@@ -113,7 +113,7 @@ test('#1425: the tools follow the project type, and a pose editor adds H, N and 
 });
 
 test('#1426, #1662: the Polygon tool is for segmentation projects (P), and a polygon editor adds I (add a vertex) to the keys', () => {
-  assert.deepEqual(tools.toolsFor('segmentation').map((x) => x.id), ['select', 'polygon', 'hole', 'sam', 'brush', 'eraser', 'pan']);
+  assert.deepEqual(tools.toolsFor('segmentation').map((x) => x.id), ['select', 'polygon', 'hole', 'brush', 'eraser', 'sam', 'pan']);
   const picked = [];
   tools.toolBindings((id) => picked.push(id), tools.toolsFor('segmentation')).find((x) => x.codes[0] === 'KeyP').handler();
   assert.deepEqual(picked, ['polygon']);
@@ -145,4 +145,16 @@ test('#3315: before a shape is selected the help lists the keys of the project t
   assert.ok(tools.shapeHelp('keypoints').every((b) => b.codes.length === 0), 'only listed: the shapes scope holds the keys');
   const whole = tools.shapeHelp('segmentation').find((b) => b.id === 'shapes.delete_pose');
   assert.equal(whole.label, '⇧Del', 'written as ⇧H, with no space');
+});
+
+test('#4088: the column of a segmentation project holds only tools; Hole has no button, M picks it and Polygon stays pressed', () => {
+  const told = [];
+  const bar = tools.toolBar({ current: 'select', tools: tools.toolsFor('segmentation'), onPick: () => {}, options: { setTool: (id) => told.push(id) } });
+  assert.deepEqual([...bar.element.querySelectorAll('.shape-tool')].map((b) => b.dataset.tool), ['select', 'polygon', 'brush', 'eraser', 'sam', 'pan']);
+  bar.setCurrent('hole');
+  assert.equal(bar.element.querySelector('[data-tool="polygon"]').getAttribute('aria-pressed'), 'true');
+  assert.deepEqual(told, ['hole']);
+  const picked = [];
+  tools.toolBindings((id) => picked.push(id), tools.toolsFor('segmentation')).find((x) => x.codes[0] === 'KeyM').handler();
+  assert.deepEqual(picked, ['hole']);
 });
