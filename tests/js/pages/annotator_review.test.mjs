@@ -17,7 +17,7 @@ const { answerText, hiddenCount, initReview, loadReview, shownPending, topSugges
 setMessages({
   'review.done_one': '{n} reviewed', 'review.done_other': '{n} reviewed', 'review.above_one': '{n} above', 'review.above_other': '{n} above', 'review.empty': 'Nothing waits.', 'review.end_train': 'Train again', 'review.end_more': 'Pre-annotate more images', 'review.end_back': 'Back', 'review.end_annotate_one': 'Annotate the image', 'review.end_annotate_other': 'Annotate the {n} images',
   'review.only_types': 'Classification, detection, polygon and keypoints only.', 'review.only_regression': 'Review the suggested values in Images.', 'review.end': 'Nothing more to review in this queue.', 'review.accepted': 'accepted',
-  'review.accept_all': 'Accept all above {score} ({n})', 'annotator.save_saved': 'Saved', 'annotator.open_images': 'Open Images', 'review.confirm_title': 'Accept?', 'review.confirm_cvat': 'Nothing is sent to CVAT.', 'review.confirm_text_one': '{n} at {score} in {images}', 'review.confirm_text_other': '{n} at {score} in {images}', 'review.n_images_one': '{n} image', 'review.n_images_other': '{n} images', 'review.reject_text_one': 'Remove {n} under {score} in {images}', 'review.reject_text_other': 'Remove {n} under {score} in {images}', 'review.batch_rejected_one': '{n} rejected in {images}', 'review.batch_rejected_other': '{n} rejected in {images}', 'review.batch_accepted_one': '{n} accepted in {images}', 'review.batch_accepted_other': '{n} accepted in {images}', 'review.reject_title': 'Reject?', 'review.reject_confirm': 'Reject', 'review.reject_below': 'Reject under {score} ({n})', 'review.hide_low': 'Hide', 'annotator.state_review_one': '{n} suggestion to review', 'annotator.state_review_other': '{n} suggestions to review', 'review.image_clear': 'Nothing left',
+  'review.accept_all': 'Accept all above {score} ({n})', 'annotator.save_saved': 'Saved', 'annotator.open_images': 'Open Images', 'review.confirm_title': 'Accept?', 'review.confirm_cvat': 'Nothing is sent to CVAT.', 'review.batch_note': 'Not trained on until checked.', 'review.batch_note_teaches': 'Trained on.', 'review.confirm_text_one': '{n} at {score} in {images}', 'review.confirm_text_other': '{n} at {score} in {images}', 'review.n_images_one': '{n} image', 'review.n_images_other': '{n} images', 'review.reject_text_one': 'Remove {n} under {score} in {images}', 'review.reject_text_other': 'Remove {n} under {score} in {images}', 'review.batch_rejected_one': '{n} rejected in {images}', 'review.batch_rejected_other': '{n} rejected in {images}', 'review.batch_accepted_one': '{n} accepted in {images}', 'review.batch_accepted_other': '{n} accepted in {images}', 'review.reject_title': 'Reject?', 'review.reject_confirm': 'Reject', 'review.reject_below': 'Reject under {score} ({n})', 'review.hide_low': 'Hide', 'annotator.state_review_one': '{n} suggestion to review', 'annotator.state_review_other': '{n} suggestions to review', 'review.image_clear': 'Nothing left',
   'picker.count': '{n} img', 'review.scope_image': 'This image:', 'review.todo_left_one': 'Images still to annotate: {n}.', 'review.todo_left_other': 'Images still to annotate: {n}.', 'review.show_todo': 'Show Not annotated', 'review.done_accepted': 'Accepted: {name}.', 'review.done_accepted_n_one': '{n} suggestion accepted.', 'review.done_accepted_n_other': '{n} suggestions accepted.', 'review.done_corrected': 'Corrected to {name}.', 'review.done_rejected_one': 'Rejected the suggestion.', 'review.done_rejected_other': 'Rejected {n} suggestions.', 'review.dont_know_keys': 'Press 1 to 9.', 'annotator.undo': 'Undo', 'review.scope_queue': 'Whole queue:', 'annotator.filter_todo': 'Not annotated', 'annotator.filter_done': 'Annotated', 'annotator.filter_empty': 'No objects', 'annotator.filter_issues': 'Problems', 'annotator.chip_review': 'Review', 'review.confirm': 'Accept', 'common.cancel': 'Cancel', 'review.end_cleared_one': '{n} back in Not annotated', 'review.end_cleared_other': '{n} back in Not annotated', 'review.loaded': 'Queue: {n} of {total} images loaded',
 }, 'en');
 const proto = window.HTMLDialogElement.prototype;
@@ -27,7 +27,7 @@ const BOX = [0.1, 0.1, 0.3, 0.3];
 const guess = (label, score) => ({ label, bbox: BOX, score, model: 'm1' });
 
 /** A stand-in server: the project, the review queue, the labels of each image (PUT checks the revision) and the batch accept. */
-function serve(task = 'detection', start = null, { linked = false } = {}) {
+function serve(task = 'detection', start = null, { linked = false, teaches = false } = {}) {
   const calls = [];
   const gate = {};   // gate[id] = a promise the GET of the labels of that image waits for
   const labels = start ?? { a: { labels: [guess('cat', 0.9)], revision: 'r0' }, b: { labels: [guess('dog', 0.4)], revision: 'r0' } };
@@ -68,7 +68,7 @@ function serve(task = 'detection', start = null, { linked = false } = {}) {
     else if (url === '/api/projects/5/sam/decode') { calls.push(`BODY ${options.body}`); body = { candidates: [{ mask: { size: [3, 4], counts: [0, 12] }, score: 0.9, area: 0.5 }], best: 0 }; }
     else if (url === '/api/projects/5/sam/outline') body = { objects: [{ polygons: [[[0.2, 0.2], [0.6, 0.2], [0.4, 0.6]]] }] };
     else if (url === '/api/projects/5/tasks?remote_state=false') body = { tasks: [] };
-    else if (url === '/api/projects/5') body = { id: 5, name: 'Pets', task, classes: ['cat', 'dog'] };
+    else if (url === '/api/projects/5') body = { id: 5, name: 'Pets', task, classes: ['cat', 'dog'], batch_teaches: teaches };
     else if (url === '/api/projects/5/sync/cvat/unsent') body = { linked, count: 0 };
     else if (url.split('?')[0].endsWith('/labels')) {
       const id = url.split('/')[5];
@@ -144,7 +144,7 @@ test('#1422: Enter accepts: model and score are cleared through PUT with the rev
   assert.equal(root.querySelectorAll('.shape-box.is-prediction').length, 1);
   press('Enter');
   await settle();
-  assert.deepEqual(server.labels.a, { labels: [{ label: 'cat', bbox: BOX, score: null, model: null }], revision: 'r0+' });
+  assert.deepEqual(server.labels.a, { labels: [{ label: 'cat', bbox: BOX, score: null, model: null, source: 'confirmed' }], revision: 'r0+' });
   assert.ok(server.calls.includes('PUT /api/projects/5/images/a/labels'));
   assert.match(place(root), /1\/ 1.*1 reviewed/, 'the place counts the chip pressed, Not reviewed, as on the annotate screen (#3426)');
   assert.match(location.search, /image=b/);
@@ -186,7 +186,7 @@ test('#1422: Change class accepts the prediction with the class picked', async (
   assert.equal(root.querySelector('.review-picker').closest('[role="tabpanel"]').hidden, false, 'Pick another class opens the Classes tab');
   root.querySelector('.picker-option[data-name="dog"]').click();
   await settle();
-  assert.deepEqual(server.labels.a.labels, [{ label: 'dog', bbox: BOX, score: null, model: null }]);
+  assert.deepEqual(server.labels.a.labels, [{ label: 'dog', bbox: BOX, score: null, model: null, source: 'corrected' }]);
   screen.keys.destroy();
 });
 
@@ -198,7 +198,7 @@ test('#1669: a class picked in the Classes tab, without C, changes the class of 
   root.querySelector('#annot-tabbtn-classes').click();
   root.querySelector('.picker-option[data-name="dog"]').click();
   await settle();
-  assert.deepEqual(server.labels.a.labels, [{ label: 'dog', bbox: BOX, score: null, model: null }]);
+  assert.deepEqual(server.labels.a.labels, [{ label: 'dog', bbox: BOX, score: null, model: null, source: 'corrected' }]);
   localStorage.removeItem('al-annotator-tab');
   screen.keys.destroy();
 });
@@ -243,7 +243,7 @@ test('#1423: a box picked on the canvas is nudged with the arrows (saved as a pr
   assert.match(location.search, /image=a/, 'the arrow moved the box, not the queue');
   press('Enter');
   await settle();
-  assert.deepEqual(server.labels.a.labels, [{ ...moved, score: null, model: null }]);
+  assert.deepEqual(server.labels.a.labels, [{ ...moved, score: null, model: null, source: 'confirmed' }]);
   screen.keys.destroy();
 });
 
@@ -256,7 +256,7 @@ test('#3095: a suggestion reached with Tab (its box focused) is accepted with En
   box.focus();
   box.dispatchEvent(new window.KeyboardEvent('keydown', { code: 'Enter', key: 'Enter', bubbles: true, cancelable: true }));
   await settle();
-  assert.deepEqual(server.labels.a.labels, [{ label: 'cat', bbox: BOX, score: null, model: null }]);
+  assert.deepEqual(server.labels.a.labels, [{ label: 'cat', bbox: BOX, score: null, model: null, source: 'confirmed' }]);
   screen.keys.destroy();
 });
 
@@ -279,7 +279,7 @@ test('#1426: a predicted polygon is dashed, a vertex moved with the arrows is sa
   assert.match(location.search, /image=a/, 'the arrow moved the vertex, not the queue');
   press('Enter');
   await settle();
-  assert.deepEqual(server.labels.a.labels, [{ ...moved, score: null, model: null }]);
+  assert.deepEqual(server.labels.a.labels, [{ ...moved, score: null, model: null, source: 'confirmed' }]);
   screen.keys.destroy();
 });
 
@@ -505,6 +505,22 @@ test('#3194: the accept-all question says "Nothing is sent to CVAT" only in a pr
   }
 });
 
+test('#4072: the accept-all question says the batch does not teach until checked, unless the project lets it', async () => {
+  for (const teaches of [false, true]) {
+    serve('detection', { a: { labels: [guess('cat', 0.9)], revision: 'r0' } }, { teaches });
+    const root = mount();
+    const screen = await initReview();
+    await settle();
+    root.querySelector('.review-all').click();
+    await settle();
+    const dialog = document.querySelector('dialog[open]');
+    assert.match(dialog.textContent, teaches ? /in 1 image Trained on\./ : /in 1 image Not trained on until checked\./);
+    dialog.close('cancel');
+    await settle();
+    screen.keys.destroy();
+  }
+});
+
 test('#3144: rejecting the whole queue in one step says what was done, empties the name and tells how many went back to Not annotated', async () => {
   const server = serve('detection', { a: { labels: [guess('dog', 0.2)], revision: 'r0' }, b: { labels: [guess('dog', 0.4)], revision: 'r0' } });
   const root = mount();
@@ -645,7 +661,7 @@ test('#3749: on an image with one suggestion in view and one hidden, a class pic
   root.querySelector('#annot-tabbtn-classes').click();
   root.querySelector('.picker-option[data-name="dog"]').click();
   await settle();
-  assert.deepEqual(server.labels.a.labels, [{ label: 'dog', bbox: BOX, score: null, model: null }, guess('dog', 0.3)]);
+  assert.deepEqual(server.labels.a.labels, [{ label: 'dog', bbox: BOX, score: null, model: null, source: 'corrected' }, guess('dog', 0.3)]);
   localStorage.removeItem('al-annotator-tab');
   screen.keys.destroy();
   localStorage.clear();
@@ -839,7 +855,7 @@ test('#4073: A accepts and the toast says so with Undo, which brings the image b
   assert.deepEqual(server.labels.a.labels, [guess('cat', 0.9)], 'Delete and C no longer answer a suggestion');
   press('KeyA');
   await settle();
-  assert.deepEqual(server.labels.a.labels, [{ label: 'cat', bbox: BOX, score: null, model: null }]);
+  assert.deepEqual(server.labels.a.labels, [{ label: 'cat', bbox: BOX, score: null, model: null, source: 'confirmed' }]);
   assert.match(root.querySelector('.annot-meta').textContent, /b\.png/, 'the next image opens');
   const toast = document.querySelector('#toasts .toast-undo');
   assert.match(toast.textContent, /^Accepted: cat\. Undo$/);
@@ -858,7 +874,7 @@ test('#4073: a digit answers with that class, X rejects, and U undoes the last a
   await settle();
   press('Digit2');
   await settle();
-  assert.deepEqual(server.labels.a.labels, [{ label: 'dog', bbox: BOX, score: null, model: null }]);
+  assert.deepEqual(server.labels.a.labels, [{ label: 'dog', bbox: BOX, score: null, model: null, source: 'corrected' }]);
   assert.match(document.querySelector('#toasts .toast-undo').textContent, /Corrected to dog\./);
   press('KeyU');
   await settle();
@@ -884,7 +900,7 @@ test('#4073: a classification Don\'t know offers only Pick a class; A says how t
   assert.match(document.querySelector('#toasts').textContent, /Press 1 to 9\./);
   press('Digit2');
   await settle();
-  assert.deepEqual(server.labels.a.labels, [{ label: 'dog', score: null, model: null }]);
+  assert.deepEqual(server.labels.a.labels, [{ label: 'dog', score: null, model: null, source: 'corrected' }]);
   assert.deepEqual(shown(), ['btn primary review-accept', 'btn review-change', 'btn review-reject'], 'a Likely one has the three answers');
   screen.keys.destroy();
 });

@@ -165,6 +165,26 @@ def test_put_detection_is_stored_and_returns_labels_revision_classes(tmp_path, r
     assert project_dir == state.store.dir(1)
 
 
+def test_4072_the_origin_of_a_label_is_settled_by_the_server(tmp_path):
+    """Accepted one by one: confirmed; changed: corrected; a client cannot write an unchecked batch label."""
+    client, state, ids = setup(tmp_path)
+    saved_model(state)
+    save(client, ids[0], [{"label": "cat", "bbox": BOX, "score": 0.8, "model": "m1"}])
+    accepted = save(client, ids[0], [{"label": "cat", "bbox": BOX, "source": "confirmed"}]).json()["labels"]
+    assert accepted[0]["source"] == "confirmed" and "score" not in accepted[0]
+    again = save(client, ids[0], [{"label": "cat", "bbox": BOX}]).json()["labels"]
+    assert again[0]["source"] == "confirmed"  # sent back unchanged: it keeps its origin
+    moved = [{"label": "cat", "bbox": [0.2, 0.1, 0.3, 0.3], "source": "confirmed"}]
+    assert save(client, ids[0], moved).json()["labels"][0]["source"] == "corrected"
+    forged = save(client, ids[1], [{"label": "dog", "bbox": BOX, "source": "accepted_batch"}]).json()[
+        "labels"
+    ]
+    assert forged[0]["source"] == "corrected"
+    unknown = save(client, ids[1], [{"label": "dog", "bbox": BOX, "source": "human"}])
+    assert unknown.status_code == 422
+    assert load_annotations(state.store.dir(1)).images[ids[0]][0].source == "corrected"
+
+
 def test_put_keeps_the_attribute_values_that_fit_the_project(tmp_path):
     """#702: a label edited in ActiveLabel keeps its attribute values; values that do not fit are dropped."""
     client, state, ids = setup(tmp_path)

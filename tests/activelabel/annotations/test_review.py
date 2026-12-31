@@ -87,11 +87,11 @@ def test_nothing_waiting_writes_nothing_and_no_backup(tmp_path):
 
 
 def test_an_image_that_cannot_be_saved_is_skipped_and_the_others_go_on(tmp_path):
-    store, project, ids = make(tmp_path, task="classification")
-    seed(store, project.id, ids[1], [Label("dog", score=0.9, model="m1")])
-    seed(store, project.id, ids[0], [Label("cat", score=0.9, model="m1")])
+    store, project, ids = make(tmp_path)
+    seed(store, project.id, ids[1], [guess("dog", 0.9)])
+    seed(store, project.id, ids[0], [guess("cat", 0.9)])
     found = load_annotations(store.dir(project.id))
-    found.images[ids[0]] = [Label("cat"), Label("dog", score=0.9, model="m1")]  # two classes: refused on save
+    found.images[ids[0]] = [Label("cat"), guess("dog", 0.9)]  # an object without a box: refused on save
     save_annotations(store.dir(project.id), found)
     result = review.accept_above(store, project.id, ids, 0.5)
     assert result.skipped == [{"id": ids[0], "problem": "labels_invalid"}]
@@ -109,7 +109,39 @@ def test_the_score_must_be_a_score(tmp_path):
 def test_accepted_keeps_every_other_field_and_the_order():
     labels = [Label("cat", bbox=BOX, score=0.9, model="m1", track=3), Label("dog", bbox=BOX)]
     out = review.accepted(labels, [True, False])
-    assert out[0] == Label("cat", bbox=BOX, track=3) and out[1] is labels[1]
+    assert out[0] == Label("cat", bbox=BOX, track=3, source="accepted_batch") and out[1] is labels[1]
+
+
+def test_4072_a_batch_marks_its_labels_accepted_batch_and_keeps_those_of_people(tmp_path):
+    store, project, ids = make(tmp_path)
+    seed(store, project.id, ids[0], [Label("dog", bbox=[0.5, 0.5, 0.2, 0.2]), guess("cat", 0.9)])
+    seed(store, project.id, ids[1], [guess("cat", 0.8)])
+    review.accept_above(store, project.id, ids[:1], 0.5)
+    review.accept_preannotations(store, project.id, ids[1:])
+    person, batch = labels_of(store, project.id, ids[0])
+    assert (person.label, person.source) == ("dog", None)
+    assert (batch.label, batch.source, batch.score) == ("cat", "accepted_batch", None)
+    assert labels_of(store, project.id, ids[1])[0].source == "accepted_batch"
+
+
+def test_4072_a_batch_never_gives_a_second_class_to_an_image_a_person_classed(tmp_path):
+    """Classification: an image with a class of the ground truth and a suggestion is skipped, both ways."""
+    store, project, ids = make(tmp_path, "classification", 2)
+    seed_values(store, project.id, ids[0], [])  # the set exists; the images are written below
+    annotations = load_annotations(store.dir(project.id))
+    annotations.task = Task.CLASSIFICATION
+    annotations.images = {
+        ids[0]: [Label("dog"), Label("cat", score=0.9, model="m1")],
+        ids[1]: [Label("cat", score=0.9)],
+    }
+    save_annotations(store.dir(project.id), annotations)
+    above = review.accept_above(store, project.id, ids, 0.5)
+    assert (above.images, above.labels) == (1, 1)
+    assert above.skipped == [{"id": ids[0], "problem": "label_protected"}]
+    assert [lb.source for lb in labels_of(store, project.id, ids[1])] == ["accepted_batch"]
+    tab = review.accept_preannotations(store, project.id, ids[:1])
+    assert (tab.images, tab.skipped) == (0, [{"id": ids[0], "problem": "label_protected"}])
+    assert labels_of(store, project.id, ids[0])[1].score == 0.9  # still a suggestion
 
 
 def test_queue_item_counts_what_waits():

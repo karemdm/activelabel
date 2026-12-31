@@ -1,7 +1,9 @@
 """Review the pre-annotations of a project (``GET .../review``, ``POST .../preannotations/accept|reject``).
 
 A pre-annotation is a label with a ``model`` or a ``score``. Accepting it is the person's action: the label
-loses both (it becomes ground truth) and the images are saved with
+loses both (it becomes ground truth, with the origin ``accepted_batch``: these batches do not teach a model
+until someone checks the label, unless the project allows it, #4072; see
+:mod:`activelabel.labels.provenance`) and the images are saved with
 :func:`activelabel.annotations.edit.save_many_image_labels` (one write for the whole batch, #1810), so their
 revisions change, the image is marked as
 edited here for the CVAT link and the image stops counting as "not reviewed"
@@ -26,6 +28,8 @@ from activelabel.labels.model import (
     load_annotations,
     save_annotations,
 )
+from activelabel.labels.provenance import ACCEPTED_BATCH
+from activelabel.labels.tasks import Task
 from activelabel.workspace.backups import make_backup
 from activelabel.workspace.projects import ProjectStore
 
@@ -39,7 +43,8 @@ class AcceptResult:
     Attributes:
         images: images whose labels were written.
         labels: pre-annotations accepted (or rejected).
-        skipped: images left alone with the reason (``[{id, problem}]``: ``labels_changed`` or a problem of
+        skipped: images left alone with the reason (``[{id, problem}]``: ``labels_changed``,
+            ``label_protected`` (a class a person gave is kept, #4072) or a problem of
             :data:`activelabel.annotations.edit.EDIT_PROBLEMS`).
         backup: file name of the safety copy ("" when nothing was written).
     """
@@ -83,16 +88,35 @@ def matches(label: Label, min_score: float, model: str | None, classes: Iterable
 
 
 def accepted(labels: list[Label], taken: list[bool]) -> list[Label]:
-    """The labels with the chosen pre-annotations turned into ground truth (``model`` and ``score`` cleared).
+    """The labels with the chosen pre-annotations accepted in a batch (``model`` and ``score`` cleared).
 
     Args:
         labels: the labels of one image, in order.
         taken: for each label, whether it is accepted.
 
     Returns:
-        The new list (same order; a label not taken is kept as it is).
+        The new list (same order; a label not taken is kept as it is, an accepted one is ``accepted_batch``).
     """
-    return [replace(lb, model=None, score=None) if yes else lb for lb, yes in zip(labels, taken, strict=True)]
+    return [
+        replace(lb, model=None, score=None, source=ACCEPTED_BATCH) if yes else lb
+        for lb, yes in zip(labels, taken, strict=True)
+    ]
+
+
+def protected(task: Task, labels: list[Label]) -> bool:
+    """Whether a batch must leave an image alone: it would give a class to an image a person already classed.
+
+    Accepting a batch only turns suggestions into labels, so it never replaces a label; in classification it
+    would add a second class beside the one a person gave, and that image is skipped instead (#4072).
+
+    Args:
+        task: the type of the project.
+        labels: the labels of one image.
+
+    Returns:
+        True for a classification image that has a label of the ground truth and a pre-annotation.
+    """
+    return task is Task.CLASSIFICATION and any(not is_preannotation(lb) for lb in labels)
 
 
 def score_bucket(score: float) -> int:
@@ -271,6 +295,7 @@ def _by_score(
         An :class:`AcceptResult`.
     """
     project_dir = store.dir(project_id)
+    task = store.get(project_id).task
     result = AcceptResult()
     with annotations_lock(project_dir):
         found = load_annotations(project_dir)
@@ -279,7 +304,9 @@ def _by_score(
         for image_id in dict.fromkeys(image_ids):
             labels = current.get(image_id, [])
             taken = [take(lb) for lb in labels]
-            if any(taken):
+            if any(taken) and accept and protected(task, labels):
+                result.skipped.append({"id": image_id, "problem": "label_protected"})
+            elif any(taken):
                 kept = (
                     accepted(labels, taken)
                     if accept
@@ -294,7 +321,8 @@ def _by_score(
             return result
         result.backup = make_backup(project_dir, "review" if accept else "reject")
         changes = {image_id: (labels, expected) for image_id, (expected, labels, _) in plan.items()}
-        saved, result.skipped = edit.save_many_image_labels(store, project_id, changes)
+        saved, refused = edit.save_many_image_labels(store, project_id, changes)
+        result.skipped += refused
     result.images = len(saved)
     result.labels = sum(plan[image_id][2] for image_id in saved)
     return result
@@ -363,6 +391,7 @@ def _review(
     """
     only = None if classes is None else set(classes)
     project_dir = store.dir(project_id)
+    task = store.get(project_id).task
     result = AcceptResult()
     with annotations_lock(project_dir):
         found = load_annotations(project_dir)
@@ -373,6 +402,9 @@ def _review(
             labels = found.images.get(image_id, [])
             taken = [is_preannotation(lb) and (only is None or lb.label in only) for lb in labels]
             if not any(taken):
+                continue
+            if accept and protected(task, labels):
+                result.skipped.append({"id": image_id, "problem": "label_protected"})
                 continue
             plan[image_id] = (
                 accepted(labels, taken)

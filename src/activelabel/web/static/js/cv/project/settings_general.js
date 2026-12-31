@@ -1,6 +1,7 @@
 // @ts-check
-/* The General section of the project settings (#1391): the name, the description across and, for a segmentation
- * project, its mode (the type is in the title of the page, not repeated here, #3699) (#986, #1392). It has no Save button: the page's one Save (project_settings.js) calls
+/* The General section of the project settings (#1391): the name, the description across, for a segmentation
+ * project its mode (the type is in the title of the page, not repeated here, #3699) (#986, #1392) and whether the
+ * suggestions accepted in a batch train the models (#4072). It has no Save button: the page's one Save (project_settings.js) calls
  * `save()`; an error shows under the fields with what was typed still in them. */
 import { segModeOf, segModePicker } from '../common/seg_mode.js';
 import { api } from '../../shell/api.js';
@@ -13,13 +14,28 @@ import { can } from '../../shell/capabilities.js';
 
 /**
  * Whether the General form differs from the saved project.
- * @param {{name: string, description?: string, task?: string, segmentation_mode?: string|null}} project The project.
- * @param {{name: string, description: string, mode?: string|null}} form What the fields hold (`mode` only for a segmentation project).
- * @returns {boolean} True when the name, the description or the segmentation mode changed.
+ * @param {{name: string, description?: string, task?: string, segmentation_mode?: string|null, batch_teaches?: boolean}} project The project.
+ * @param {{name: string, description: string, mode?: string|null, batch?: boolean}} form What the fields hold (`mode` only for a segmentation project; `batch`: the batches teach).
+ * @returns {boolean} True when the name, the description, the segmentation mode or the batch option changed.
  */
 export function generalChanged(project, form) {
   const mode = form.mode != null && form.mode !== segModeOf(project);
-  return form.name.trim() !== project.name || form.description.trim() !== (project.description || '') || mode;
+  const batch = form.batch != null && form.batch !== Boolean(project.batch_teaches);
+  return form.name.trim() !== project.name || form.description.trim() !== (project.description || '') || mode || batch;
+}
+
+/**
+ * The option that lets the suggestions accepted in a batch train the models (#4072): off, they wait until someone edits them.
+ * @param {{batch_teaches?: boolean}} project The project.
+ * @returns {{node: HTMLElement, box: HTMLInputElement}} The field and its box.
+ */
+function batchField(project) {
+  const box = /** @type {HTMLInputElement} */ (el('input', { type: 'checkbox', id: 'ps-batch', 'aria-describedby': 'ps-batch-hint' }));
+  box.checked = Boolean(project.batch_teaches);
+  const node = el('div', { class: 'field ps-wide' },
+    el('label', { class: 'check', for: 'ps-batch' }, box, t('ps.batch_teaches')),
+    el('p', { class: 'hint', id: 'ps-batch-hint' }, t('ps.batch_teaches_hint')));
+  return { node, box };
 }
 
 /**
@@ -57,24 +73,28 @@ export function generalSection(page, id) {
   const failure = el('p', { class: 'field-error', role: 'alert', hidden: true });
   const savedMark = el('span', { class: 'ps-saved', role: 'status', hidden: true }, icon('check', 14), t('ps.saved_inline'));   // beside the name once it was saved on its own (#3586)
   const mode = can(p0, 'segmentation_mode') ? modeField(p0, () => sync()) : null;
+  const batch = batchField(p0);
   const form = el('form', { class: 'ps-general', novalidate: true },
     el('div', { class: 'field' }, el('label', { for: 'ps-name' }, t('field.name')), name, savedMark, nameCount, linked ? el('p', { class: 'hint', id: 'ps-name-hint' }, t('project.rename_cvat')) : null),
     el('div', { class: 'field ps-wide' }, el('label', { for: 'ps-desc' }, t('field.description')), desc),
     mode ? mode.node : null,
+    batch.node,
     el('div', { class: 'ps-wide' }, failure));
-  const values = () => ({ name: name.value, description: desc.value, mode: mode ? mode.get() : null });
+  const values = () => ({ name: name.value, description: desc.value, mode: mode ? mode.get() : null, batch: batch.box.checked });
   let changed = false;
   const sync = () => { changed = generalChanged(ctx.project, values()); form.dispatchEvent(new Event('ps-dirty', { bubbles: true })); };
-  const reset = () => { name.value = ctx.project.name; desc.value = ctx.project.description || ''; if (mode) mode.set(segModeOf(ctx.project) || 'instance'); sync(); };
+  const reset = () => { name.value = ctx.project.name; desc.value = ctx.project.description || ''; if (mode) mode.set(segModeOf(ctx.project) || 'instance'); batch.box.checked = Boolean(ctx.project.batch_teaches); sync(); };
   let flashing = 0;
   const flash = () => { savedMark.hidden = false; clearTimeout(flashing); flashing = setTimeout(() => { savedMark.hidden = true; }, 3000); };
   name.addEventListener('input', () => { savedMark.hidden = true; sync(); });
   desc.addEventListener('input', () => { failure.hidden = true; sync(); });
+  batch.box.addEventListener('change', () => { failure.hidden = true; sync(); });
   const save = async (quiet = false) => {
     if (!name.value.trim()) { nameError.show(t('error.project_name_empty')); return false; }
     failure.hidden = true;
     try {
-      const body = { name: name.value.trim(), description: desc.value.trim(), ...(mode ? { segmentation_mode: mode.get() } : {}) };
+      const taught = batch.box.checked !== Boolean(ctx.project.batch_teaches) ? { batch_teaches: batch.box.checked } : {};   // sent only when changed
+      const body = { name: name.value.trim(), description: desc.value.trim(), ...(mode ? { segmentation_mode: mode.get() } : {}), ...taught };
       const updated = await api('PATCH', `/projects/${ctx.project.id}`, { json: body });
       ctx.project = { ...ctx.project, ...updated };
       changed = false;

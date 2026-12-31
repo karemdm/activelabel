@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import re
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends
 from pydantic import Field
@@ -46,6 +46,9 @@ class LabelIn(Body):
     (#702; cleaned with the project's attributes, see :func:`activelabel.labels.attributes.clean_label`).
     ``box_fixed`` marks the box of a pose adjusted by hand (#3373). ``score`` is a confidence from 0 to 1
     and ``model`` a saved model of the project or the one the stored label already named (#3859).
+    ``source`` is the origin GET gave (``confirmed`` for a suggestion accepted one by one, ``corrected`` for
+    one changed); the server settles it against the stored labels (#4072, see
+    :func:`activelabel.labels.provenance.settle_sources`).
     """
 
     label: str
@@ -59,6 +62,7 @@ class LabelIn(Body):
     tags: list[str] | None = None
     attributes: dict[str, str | float | bool] | None = None
     box_fixed: bool | None = None
+    source: Literal["confirmed", "corrected", "accepted_batch"] | None = None
 
 
 class LabelsBody(Body):

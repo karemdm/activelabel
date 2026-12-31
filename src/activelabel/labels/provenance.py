@@ -1,0 +1,98 @@
+"""Where a label of the ground truth came from, and whether it teaches a model (#4072).
+
+The origin is kept in :attr:`activelabel.labels.model.Label.source`, as in Continuous Learning:
+
+========================  ==================================================  ===========
+``source``                how the label was made                              teaches
+========================  ==================================================  ===========
+None                      drawn or chosen by a person (or saved before)       yes
+``confirmed``             a suggestion accepted one by one                    yes
+``corrected``             a suggestion, or an accepted label, then changed    yes
+``accepted_batch``        accepted with others at once, not checked           only when the project allows it
+========================  ==================================================  ===========
+
+A pre-annotation (a ``score`` or a ``model``) has no origin: it is not ground truth yet. A batch never
+replaces a label a person made or reviewed: it only turns the pending suggestions into labels.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from dataclasses import replace
+
+from activelabel.labels.model import Label, is_preannotation
+
+CONFIRMED = "confirmed"
+CORRECTED = "corrected"
+ACCEPTED_BATCH = "accepted_batch"
+LABEL_SOURCES: tuple[str, ...] = (CONFIRMED, CORRECTED, ACCEPTED_BATCH)
+
+
+def _shape(label: Label) -> str:
+    """The label without its origin, its model and its confidence: what a person sees and may change.
+
+    Args:
+        label: a label.
+
+    Returns:
+        A key equal to the one of another label of the same class, shape, track, value, tags and attributes.
+    """
+    return repr(replace(label, source=None, model=None, score=None))
+
+
+def settle_sources(stored: list[Label], incoming: list[Label]) -> list[Label]:
+    """The new labels of an image with the origin each may keep (a client never makes an unchecked label).
+
+    A label sent unchanged keeps the origin it has, whatever the client says. Otherwise:
+
+    - a suggestion of the image accepted as it is, sent with no origin or ``confirmed``, is ``confirmed``;
+    - a label sent as ``accepted_batch``, ``confirmed`` or ``corrected`` that matches neither is ``corrected``
+      (someone changed it: a client never makes an unchecked label);
+    - any other label was made by a person (no origin), and a pre-annotation has none.
+
+    Args:
+        stored: the labels of the image as they are now.
+        incoming: the new labels, in order.
+
+    Returns:
+        The new labels, with the origin settled (the others are returned as they are).
+    """
+    kept = {_shape(lb): lb.source for lb in stored if not is_preannotation(lb)}
+    suggested = {_shape(lb) for lb in stored if is_preannotation(lb)}
+    return [replace(label, source=_settled(label, kept, suggested)) for label in incoming]
+
+
+def _settled(label: Label, kept: dict[str, str | None], suggested: set[str]) -> str | None:
+    """The origin one new label keeps (see :func:`settle_sources`).
+
+    Args:
+        label: the new label.
+        kept: the labels of the ground truth stored now (their shape), with their origin.
+        suggested: the shapes of the pre-annotations stored now.
+
+    Returns:
+        ``confirmed``, ``corrected``, ``accepted_batch`` or None.
+    """
+    if is_preannotation(label):
+        return None
+    shape = _shape(label)
+    if shape in kept:
+        return kept[shape]
+    if shape in suggested and label.source in (None, CONFIRMED):
+        return CONFIRMED
+    if label.source in (ACCEPTED_BATCH, CONFIRMED, CORRECTED):
+        return CORRECTED
+    return None
+
+
+def teaches(labels: Iterable[Label], batch_teaches: bool) -> bool:
+    """Whether the labels of an image may be learned from: none of them is an unchecked batch label.
+
+    Args:
+        labels: the labels of one image.
+        batch_teaches: the project lets the labels accepted in a batch teach.
+
+    Returns:
+        True unless a label is ``accepted_batch`` and the project keeps those out.
+    """
+    return batch_teaches or all(lb.source != ACCEPTED_BATCH for lb in labels)

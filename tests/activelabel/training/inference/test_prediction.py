@@ -124,7 +124,8 @@ def test_rules_never_overwrite_people(pre):
     # review scope for FiftyOne / CVAT, then accept
     assert sorted(select_images(state.manifest(1), "preannotated")) == sorted(empty[:4])
     assert review.accept_preannotations(state.store, 1, empty[:2]).images == 2
-    assert load_annotations(project_dir).images[empty[0]][0].as_dict() == {"label": "a"}
+    accepted = load_annotations(project_dir).images[empty[0]][0].as_dict()
+    assert accepted == {"label": "a", "source": "accepted_batch"}  # a batch, not checked yet (#4072)
     assert sorted(preannotate.unreviewed_images(project_dir)) == sorted(empty[2:4])
     # redoing unreviewed images replaces only pre-annotations
     redo = {empty[2]: [Label("b", score=0.7, model="m2")], empty[0]: [Label("b", score=0.7, model="m2")]}

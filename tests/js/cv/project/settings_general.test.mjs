@@ -16,7 +16,7 @@ const { generalChanged, generalSection } = await import('../../../../src/activel
 
 setMessages({ 'ps.general': 'General', 'ps.save': 'Save', 'field.name': 'Name', 'field.task': 'Type', 'field.description': 'Description', 'project.saved': 'Saved', 'project.rename_cvat': 'Goes to CVAT.',
   'task.segmentation': 'Segmentation', 'task.detection': 'Detection', 'segmode.field': 'Mode', 'segmode.instance': 'Objects', 'segmode.semantic': 'Regions', 'segmode.instance.help': 'i', 'segmode.semantic.help': 's',
-  'error.segmentation_mode_has_instance_models': 'Delete the {count} instance models first.', 'error.segmentation_mode_overlap': 'Overlapping objects: check them.', 'error.project_name_empty': 'Name needed' }, 'en');
+  'error.segmentation_mode_has_instance_models': 'Delete the {count} instance models first.', 'error.segmentation_mode_overlap': 'Overlapping objects: check them.', 'error.project_name_empty': 'Name needed', 'ps.batch_teaches': 'Train on batches' }, 'en');
 
 
 test('the General form is changed by a new name, description or segmentation mode only', () => {
@@ -96,7 +96,7 @@ test('#3699: the type is not repeated in the section: it is in the title of the 
   const page = { ctx: { project: { id: 23, name: 'Roads', description: '', task: 'detection', capabilities: CAPABILITIES.detection }, links: [] }, refreshProject: async () => true };
   const section = generalSection(page, 'settings/general');
   assert.equal(section.node.querySelector('.ps-type'), null);
-  assert.deepEqual([...section.node.querySelectorAll('.field > label')].map((l) => l.textContent), ['Name', 'Description']);
+  assert.deepEqual([...section.node.querySelectorAll('.field > label')].map((l) => l.textContent), ['Name', 'Description', 'Train on batches']);
 });
 
 test('#3586: leaving the name field saves a new name by itself and says Saved beside it; Esc puts the saved name back first; Enter does not save twice', async () => {
@@ -125,5 +125,35 @@ test('#3586: leaving the name field saves a new name by itself and says Saved be
     name.dispatchEvent(new window.Event('change'));
     await wait();
     assert.equal(sent.length, 1, 'an empty name is not sent');
+  } finally { globalThis.fetch = real; }
+});
+
+test('#4072: the box "Train on the suggestions accepted in a batch" marks the form changed, is sent only when changed and Reset puts it back', async () => {
+  assert.equal(generalChanged({ name: 'P' }, { name: 'P', description: '', batch: false }), false);
+  assert.equal(generalChanged({ name: 'P' }, { name: 'P', description: '', batch: true }), true);
+  assert.equal(generalChanged({ name: 'P', batch_teaches: true }, { name: 'P', description: '', batch: true }), false);
+  const real = globalThis.fetch;
+  const sent = [];
+  globalThis.fetch = async (url, init = {}) => { if (init.method === 'PATCH') sent.push(JSON.parse(init.body)); return { ok: true, status: 200, text: async () => JSON.stringify({ batch_teaches: true }) }; };
+  try {
+    const page = { ctx: { project: { id: 1, name: 'Cars', description: '', task: 'detection', capabilities: CAPABILITIES.detection }, links: [] }, refreshProject: async () => true };
+    const section = generalSection(page, 'settings/general');
+    document.body.replaceChildren(section.node);
+    const box = section.node.querySelector('#ps-batch');
+    assert.equal(box.checked, false);
+    assert.equal(section.node.querySelector('label[for="ps-batch"]').textContent, 'Train on batches');
+    assert.equal(box.getAttribute('aria-describedby'), 'ps-batch-hint');
+    box.checked = true;
+    box.dispatchEvent(new window.Event('change'));
+    assert.equal(section.dirty(), true);
+    section.reset();
+    assert.equal(box.checked, false, 'Reset takes the saved value');
+    assert.equal(section.dirty(), false);
+    box.checked = true;
+    box.dispatchEvent(new window.Event('change'));
+    assert.equal(await section.save(true), true);
+    assert.deepEqual(sent, [{ name: 'Cars', description: '', batch_teaches: true }]);
+    assert.equal(page.ctx.project.batch_teaches, true);
+    assert.equal(section.dirty(), false);
   } finally { globalThis.fetch = real; }
 });
