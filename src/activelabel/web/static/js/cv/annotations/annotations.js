@@ -556,9 +556,10 @@ async function loadGt(view) {
     tasksBlock(view, tasks),
     el('div', { class: 'sum-split' },
       classes.length ? classBars(classes, t('ann.classes_title'), (name) => classColour(view.ctx.project, name).color) : el('span'),
-      labelsPanel({ person: images + emptyImages, review: waitingReview, total: tasks ? taskImages(tasks) : null }, {
+      labelsPanel({ person: images + emptyImages, review: waitingReview, total: tasks ? taskImages(tasks) : null, unchecked: data.images_not_checked ?? null }, {
         showStatus: (status) => { view.ctx.panels.images.showStatus(status); view.page.showTab('images', true); },
         review: () => view.annTabs.select('preannotate', true, true),   // the same place as the review button of the summary (#3958)
+        check: () => location.assign(`${annotatorPath(view.projectId, {}, false, 'annotations/summary')}&filter=check`),   // Check labels (#4077)
       })),
     attributeBars(view, data.attribute_counts || {}),
     waitingReview ? null : nextStep(t('step.datasets'), () => view.page.showTab('datasets', true)));

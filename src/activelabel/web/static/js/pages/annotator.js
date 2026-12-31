@@ -48,6 +48,7 @@ import { infoRows } from '../cv/annotator/annotator_info.js';
 import { classStamp, forgetShown, historySections } from '../cv/annotator/annotator_history.js';
 import { chipRow, keepFilter, nextFilter, startFilter, stateSaid, statusGroups } from '../cv/annotator/annotator_chips.js';
 import { endNote } from '../cv/annotator/annotator_end.js';
+import { createCheck } from '../cv/annotator/annotator_check.js';
 import { createOrderMenu } from '../cv/annotator/annotator_order.js';
 import { restoreScope } from '../cv/annotator/annotator_scope.js';
 import { createPolygonEditor } from '../cv/annotator/shapes/polygon_editor.js';
@@ -164,8 +165,9 @@ function build(root, project, queue, scope, back) {
   showShell(project, back);
   if (project.task === 'classification') void readMapped(a, project.id);
   a.order = createOrderMenu({ projectId: project.id, task: project.task, onChange: (user) => (user || (!scope.image && a.at === a.slice.rows[0]) ? go(a, rows(a)[0] ?? a.at) : drawQueue(a)) });   // read at the opening: the first image follows the order unless one was named or another opened (#4075)
-  a.chips = chipRow({ label: t('annotator.status'), onFilter: (f) => setFilter(a, f), extra: a.order.element });
-  a.top.element.append(a.chips.element);
+  a.check = createCheck({ projectId: project.id, classes: project.classes, shapes: Boolean(a.shapes), items: () => a.items, current: () => a.items[a.at] ?? null, filter: () => a.filter, queueClass: () => a.queueClass, rows: () => rows(a), setFilter: (f, cls) => setFilter(a, f, cls), restart: () => { a.slice = NEW_SLICE; a.end.hide(); }, go: (at) => go(a, at), end: (note) => showEnd(a, note), redraw: () => drawQueue(a), unsaved: () => a.session.unsaved(), flush: () => a.shapes?.flush?.() });   // Check labels (#4077)
+  a.chips = chipRow({ label: t('annotator.status'), onFilter: (f) => setFilter(a, f), extra: el('span', { class: 'annot-chip-extra' }, a.order.element, a.check.button) });
+  a.top.element.append(a.chips.element, a.check.element);   // the bar of Check labels under the chips, above the work area (#4077)
   a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at), classes: project.classes, shapes: Boolean(a.shapes), onClass: (name) => setFilter(a, a.filter, name), reasonOf: (item) => a.order.reasonOf(item) });
   a.copy = a.shapes ? createShapeCopy({ items: () => a.items, at: () => a.at, item: () => a.items[a.at] ?? null, loaded: () => a.loaded === a.items[a.at]?.id, read: (id) => a.session.read(id), shapes: a.shapes, warn: (text) => toast(text, 'info'), announce: (text) => { a.announce.textContent = text; } }) : null;   // Copy previous (#4080)
   a.geo = a.shapes && ['detection', 'segmentation'].includes(project.task) ? createGeometryStrip({ projectId: project.id, shapes: a.shapes, canvas: a.canvas }) : null;   // geometry checks (#4079)
@@ -513,6 +515,7 @@ function drawChips(a) {
   const { done, empty, issues } = queueCounts(a.items);
   const counts = { todo: todoCount(a), done, empty, issues, total: a.total ?? a.items.length };
   a.chips.update(statusGroups({ filter: a.filter, counts, pending: a.pending, reviewHref: withMode(location.href, true), shapes: Boolean(a.shapes) }));
+  a.check.paint();
   a.top.refreshAction();   // "Suggest by neighbors" is off once nothing is left to annotate (#3422)
 }
 
@@ -766,7 +769,7 @@ async function showTodo(a) {
  * Keeps what the server saved in the queue (the progress follows it).
  * @param {any} a The state of the screen.
  * @param {string} id The image saved.
- * @param {{labels: any[], annotated?: boolean, in_progress?: boolean}} data What the server answered: the labels it keeps and whether the image
+ * @param {{labels: any[], annotated?: boolean, in_progress?: boolean, checked_at?: string|null}} data What the server answered: the labels it keeps and whether the image
  *   is annotated (an empty list: "No objects" or "Not annotated") and whether its shapes are in progress (#3563).
  */
 function onSaved(a, id, data) {
@@ -777,6 +780,7 @@ function onSaved(a, id, data) {
     item.labels = data.labels.length - item.suggestions;
     if (a.shapes) item.reviewed = !data.labels.length && data.annotated !== false;   // an undo or redo of the "No objects" mark (#3522)
     item.in_progress = Boolean(data.in_progress);   // finished, or put back in progress by an undo (#3563)
+    item.checked_at = data.checked_at ?? null;   // a change takes the check off (#4077)
   }
   a.failed.delete(id);
   a.prior.delete(id);
@@ -915,6 +919,7 @@ function annotatorKeys(a) {
     ...(a.shapes ? [{ id: 'annotator.delete', codes: ['Delete', 'Backspace'], label: DELETE_LIST, description: () => t(deleteText(a.project.task)), handler: () => { a.shapes.remove(); } }] : []),   // the help lists Delete before a shape is selected
     ...(a.shapes ? [] : [{ id: 'annotator.clear_class', codes: ['Delete', 'Backspace'], label: DELETE_LIST, description: () => t('annotator.key_clear_class'), handler: () => clearClass(a) }, { id: 'annotator.not_here', codes: ['KeyN'], label: 'N', description: () => t('annotator.key_not_here'), handler: () => notHere(a) }]),   // classification: Delete takes the class off (#3418), N says it is not here (#4081)
     ...(a.copy?.bindings ?? []),
+    ...a.check.bindings,
     ...(a.canMerge ? [{ id: 'shapes.merge', codes: ['KeyJ'], label: 'J', description: () => t('shapes.key_merge'), handler: () => { mergeNow(a); } }] : []),
     ...(a.brush ? [{ id: 'shapes.holes', codes: ['KeyF'], shift: true, label: '⇧F', description: () => t('shapes.key_holes'), handler: () => { a.brush.fillHoles(); } }] : []),
     ...(a.shapes ? [{ id: 'annotator.complete', codes: ['Enter'], mod: true, description: () => t('annotator.key_complete'), handler: () => complete(a) }] : []),

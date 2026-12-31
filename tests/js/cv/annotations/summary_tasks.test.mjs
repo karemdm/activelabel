@@ -51,3 +51,13 @@ test('#4094: each row of the Labels panel links to its images, none when the cou
   assert.equal(none.querySelector('[data-kind=review] button'), null, 'nothing to review: no link to an empty list');
   assert.equal(none.querySelector('[data-kind=todo] button'), null);
 });
+
+test('#4077: the Labels panel says the annotated images not checked yet and opens Check labels', () => {
+  setMessages({ 'ann.sum_not_checked': 'Not checked yet', 'ann.sum_link_check': 'Check' }, 'en');
+  let asked = 0;
+  const panel = labelsPanel({ person: 8, review: 0, total: 8, unchecked: 3 }, { showStatus: () => {}, review: () => {}, check: () => { asked += 1; } });
+  assert.equal(panel.querySelector('[data-kind=check] dd').textContent, '3');
+  panel.querySelector('[data-act=labels-check]').click();
+  assert.equal(asked, 1);
+  assert.equal(labelsPanel({ person: 8, review: 0, total: 8 }).querySelector('[data-kind=check]'), null, 'unknown: no row');
+});

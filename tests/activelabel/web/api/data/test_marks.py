@@ -1,0 +1,53 @@
+from api_client import make_client, upload
+from sample_images import make_image
+
+
+def setup(tmp_path):
+    client, state = make_client(tmp_path)
+    state.store.create("P", "", "classification", ["cat", "dog"])
+    paths = [make_image(tmp_path / f"in/{i}.png", seed=i) for i in range(2)]
+    assert upload(client, 1, paths).json()["added"] == 2
+    ids = [item["id"] for item in client.get("/api/projects/1/images").json()["items"]]
+    return client, ids
+
+
+def put(client, image_id, name):
+    url = f"/api/projects/1/images/{image_id}/labels"
+    revision = client.get(url).json()["revision"]
+    answer = client.put(url, json={"labels": [{"label": name}], "revision": revision})
+    assert answer.status_code == 200
+    return answer.json()
+
+
+def items(client):
+    return {item["id"]: item for item in client.get("/api/projects/1/images").json()["items"]}
+
+
+def test_check_labels_marks_the_image_the_list_says_so_and_a_new_class_takes_it_off(tmp_path):
+    client, (a, b) = setup(tmp_path)
+    put(client, a, "cat")
+    assert client.get("/api/projects/1/annotations").json()["images_not_checked"] == 1
+    answer = client.post("/api/projects/1/checked/add", json={"ids": [a, b]}).json()
+    assert list(answer["checked"]) == [a], "the image without a label is left alone"
+    assert items(client)[a]["checked_at"] == answer["checked"][a]
+    assert "checked_at" not in items(client)[b]
+    assert client.get("/api/projects/1/annotations").json()["images_not_checked"] == 0
+    put(client, a, "dog")
+    assert "checked_at" not in items(client)[a], "changing the label takes the check off"
+
+
+def test_the_undo_of_a_check_takes_it_back(tmp_path):
+    client, (a, _) = setup(tmp_path)
+    put(client, a, "cat")
+    client.post("/api/projects/1/checked/add", json={"ids": [a]})
+    assert client.post("/api/projects/1/checked/remove", json={"ids": [a]}).json() == {"removed": [a]}
+    assert "checked_at" not in items(client)[a]
+    assert client.post("/api/projects/1/checked/add", json={"ids": []}).status_code == 422
+
+
+def test_a_save_answers_whether_the_labels_are_still_checked(tmp_path):
+    client, (a, _) = setup(tmp_path)
+    assert put(client, a, "cat")["checked_at"] is None
+    at = client.post("/api/projects/1/checked/add", json={"ids": [a]}).json()["checked"][a]
+    assert put(client, a, "cat")["checked_at"] == at, "the same labels saved again stay checked"
+    assert put(client, a, "dog")["checked_at"] is None

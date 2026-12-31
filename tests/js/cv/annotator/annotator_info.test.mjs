@@ -44,3 +44,11 @@ test('#4245: the origin says when the class was set, an image with shapes its la
   assert.match(boxes[2][1], /2026.* · suggestion accepted$/);
   assert.equal(infoRows({ item: { name: 'a.jpg' }, now: { state: 'done', suggestions: 0, shapes: 1 }, task: 'detection', told: null }).length, 2, 'an old project: no new row');
 });
+
+test('#4077: Info says when Check labels checked the labels of the image', () => {
+  setMessages({ 'annotator.info_name': 'File', 'annotator.info_labels_checked': 'Labels checked' }, 'en');
+  const rows = infoRows({ item: { name: 'a.jpg', checked_at: '2026-12-31T10:00:00+00:00' }, now: null, task: 'detection' });
+  assert.equal(rows[1][0], 'Labels checked');
+  assert.match(rows[1][1], /2026/);
+  assert.equal(infoRows({ item: { name: 'a.jpg', checked_at: null }, now: null, task: 'detection' }).length, 1);
+});

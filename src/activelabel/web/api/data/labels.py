@@ -17,10 +17,12 @@ from activelabel.fiftyone_bridge import datasets as bridge_datasets
 from activelabel.fiftyone_bridge.names import recorded_name
 from activelabel.labels.attributes import clean_label
 from activelabel.labels.history import forget_rejection, image_history, load_history
+from activelabel.labels.marks import item_marks, load_checks
 from activelabel.labels.model import Label, annotations_lock
 from activelabel.labels.tasks import Task
 from activelabel.training.models.store import ModelStore
 from activelabel.web.api.data.labels_bulk import router as bulk_router
+from activelabel.web.api.data.marks import router as marks_router
 from activelabel.web.api.data.neighbours import router as neighbours_router
 from activelabel.web.api.data.review import router as review_router
 from activelabel.web.core.api_common import Body
@@ -32,6 +34,7 @@ router = APIRouter(prefix="/api")
 router.include_router(bulk_router)
 router.include_router(review_router)
 router.include_router(neighbours_router)
+router.include_router(marks_router)
 STATE = Depends(get_state)
 MAX_IMAGES = 200  # images of one GET /labels (a gallery page asks for its cards in view, 60 at a time)
 MAX_LABELS = 10_000  # labels of one image (#3859): far above a dense import, far below a runaway client
@@ -226,9 +229,10 @@ def put_labels(
         state: The shared state of the application.
 
     Returns:
-        ``{labels, annotated, in_progress, revision, classes}``: the labels saved, whether the image counts
-        as annotated (#3522), whether it has shapes not yet marked complete (#3563), their new revision and
-        the project's classes; with ``history`` when there is one (#4245).
+        ``{labels, annotated, in_progress, revision, classes, checked_at}``: the labels saved, whether the
+        image counts as annotated (#3522), whether it has shapes not yet marked complete (#3563), their new
+        revision, the project's classes and when they were checked (None once changed, #4077); with
+        ``history`` when there is one (#4245).
     """
     project = state.project(project_id)
     _check_image(state, project_id, image_id)
@@ -258,6 +262,7 @@ def put_labels(
             "in_progress": saved.in_progress,
             "revision": saved.revision,
             "classes": list(state.project(project_id).classes),
+            "checked_at": item_marks(load_checks(project_dir), image_id, saved.labels).get("checked_at"),
         }
         told = image_history(load_history(project_dir).get(image_id), saved.labels)
         return {**answer, "history": told} if told else answer

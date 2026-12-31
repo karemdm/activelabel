@@ -217,7 +217,7 @@ test('the filters No objects and Problems, and the counts of the chips', () => {
   assert.deepEqual(q.visibleRows(all, 'issues'), [1]);
   assert.deepEqual(q.visibleRows(all, 'nonsense'), [0, 1, 2]);
   assert.deepEqual(q.queueCounts(all), { done: 2, empty: 1, issues: 1, suggested: 1 });
-  assert.deepEqual(q.FILTERS, ['all', 'todo', 'done', 'empty', 'complete', 'issues']);
+  assert.deepEqual(q.FILTERS, ['all', 'todo', 'done', 'empty', 'complete', 'issues', 'check']);
 });
 
 test('#4076: Complete keeps the annotated images with a class, not the empty ones, the ones in progress or waiting for review', () => {
@@ -248,4 +248,17 @@ test('#4075: inside rows in another order than the queue a step goes to the row 
   assert.equal(q.rowFor(rows, 8, 'next'), -1, 'the last row: nowhere to go');
   assert.equal(q.rowFor(rows, 5, 'first'), -1);
   assert.equal(q.rowFor(rows, 2, 'last'), 8);
+});
+
+test('#4077: Check labels keeps the annotated images not checked, empty ones too, and the address keeps the filter', () => {
+  const items = [
+    { id: 'a', name: 'a.png', classes: ['cat'], labels: 1 },
+    { id: 'b', name: 'b.png', classes: [], labels: 0, reviewed: true },
+    { id: 'c', name: 'c.png', classes: ['cat'], labels: 1, checked_at: '2026-12-31T10:00:00+00:00' },
+    { id: 'd', name: 'd.png', classes: [], labels: 0 },
+    { id: 'e', name: 'e.png', classes: ['cat'], labels: 1, suggestions: 1 },
+  ];
+  assert.deepEqual(q.visibleRows(items, 'check'), [0, 1]);
+  assert.equal(q.waitsCheck(items[2]), false);
+  assert.equal(q.validAddress('http://x/projects/1/annotate?filter=check'), '/projects/1/annotate?filter=check');
 });
