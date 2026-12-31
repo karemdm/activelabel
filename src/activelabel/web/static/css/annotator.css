@@ -175,6 +175,19 @@ body:has(.annot[data-full]) .app { padding-left: 0; }
 .annot-float-group { display: inline-flex; align-items: center; gap: 2px; }
 .annot-float-edit { gap: var(--space-1); }
 .annot-float-edit .icon-btn { border: 1px solid var(--border-default); }
+/* Copy previous and its arrow, one split button after redo (#4080, Continuous Learning box-copy.js); the name goes on
+   a narrow stage, the tooltip keeps it */
+.annot-copy-group { display: inline-flex; }
+.annot-copy-group[hidden] { display: none; }
+.annot-copy-group :is(.annot-copy-prev, .annot-copy-pick) { height: var(--control-h-sm); min-height: 0; padding-block: 0; }   /* as tall as the icon buttons beside it */
+.annot-copy-prev { gap: var(--space-1); padding-inline: var(--space-2); white-space: nowrap; }
+.annot-copy-prev[aria-disabled="true"] { color: var(--text-disabled); cursor: not-allowed; }
+.annot-copy-group .annot-copy-prev:not(:last-child) { border-start-end-radius: 0; border-end-end-radius: 0; }
+.annot-copy-pick { min-width: 0; padding-inline: 2px; margin-inline-start: -1px; border-start-start-radius: 0; border-end-start-radius: 0; }
+.annot-copy-pick[hidden] { display: none; }
+@container (max-width: 900px) { .annot-copy-prev-text, .annot-copy-pick { display: none; } .annot-copy-group .annot-copy-prev { border-radius: var(--radius-sm); } }   /* Shift + S still chooses */
+.copy-pick-list { display: grid; max-height: 16rem; overflow: auto; padding: var(--space-1) var(--space-2); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); }
+.copy-pick-count { margin: 0; }
 .icon-btn.annot-fill { width: auto; gap: var(--space-1); padding: 0 var(--space-2); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
 .annot-fill-value { display: none; }
 

@@ -920,3 +920,31 @@ test('#1674: Segment by click refines only a model suggestion that is selected, 
   assert.equal(suggestionAt(shapes(0)), null);
   assert.equal(suggestionAt(shapes(null)), null);
 });
+
+test('#4080: Copy previous (Shift + D) puts the boxes of the previous image on an empty one as one change; Ctrl+Z takes them all', async () => {
+  const before = location.href;
+  history.replaceState(null, '', location.pathname);
+  const items = ITEMS.map((i) => (i.id === 'a' ? { ...i, labels: 2 } : { ...i }));
+  const server = serve({ id: 5, name: 'Boxes', task: 'detection', classes: ['cat', 'dog'] }, items);
+  server.labels.a = { labels: [{ label: 'cat', bbox: [0.1, 0.1, 0.3, 0.3] }, { label: 'dog', bbox: [0.5, 0.5, 0.2, 0.2] }, { label: 'dog', bbox: [0.6, 0.1, 0.1, 0.1], score: 0.7, model: 'm' }], revision: 'r0' };
+  const root = mount();
+  const screen = await initAnnotator();
+  await settle();
+  const group = root.querySelector('.annot-float-edit .annot-copy-group');
+  assert.ok(group, 'in the bar, after undo and redo');
+  assert.equal(root.querySelector('.annot-copy-prev').getAttribute('aria-disabled'), 'true', 'the first image has nothing before it');
+  press('KeyD');
+  await settle();
+  assert.match(location.search, /image=b/);
+  assert.equal(root.querySelector('.annot-copy-prev').getAttribute('aria-disabled'), 'false');
+  press('KeyD', { shiftKey: true });
+  await settle();
+  await settle();
+  assert.deepEqual(server.labels.b.labels, [{ label: 'cat', bbox: [0.1, 0.1, 0.3, 0.3] }, { label: 'dog', bbox: [0.5, 0.5, 0.2, 0.2] }], 'the suggestion stays behind');
+  assert.equal(root.querySelectorAll('.shape-box').length, 2);
+  press('KeyZ', { ctrlKey: true });
+  await settle();
+  assert.deepEqual(server.labels.b.labels, [], 'one Undo takes the whole copy');
+  screen.keys.destroy();
+  history.replaceState(null, '', before);
+});

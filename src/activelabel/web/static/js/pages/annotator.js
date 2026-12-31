@@ -61,6 +61,7 @@ import { currentClass, drawShapes, mergeNow, pressEye, removeSelected, selectBox
 import { DELETE_LIST, followSelection, shapeHelp, toolBar, toolBindings, toolsFor } from '../cv/annotator/shapes/tools.js';
 import { createToolOptions } from '../cv/annotator/shapes/tool_options.js';
 import { createImageTune } from '../cv/annotator/image_tune.js';
+import { createShapeCopy } from '../cv/annotator/shapes/shape_copy.js';
 
 /** The project types the screen labels: a class per image, boxes, polygons, or poses. */
 export const TYPES = ANNOTATOR_TYPES;
@@ -163,7 +164,8 @@ function build(root, project, queue, scope, back) {
   a.chips = chipRow({ label: t('annotator.status'), onFilter: (f) => setFilter(a, f) });
   a.top.element.append(a.chips.element);
   a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at), classes: project.classes, shapes: Boolean(a.shapes), onClass: (name) => setFilter(a, a.filter, name) });
-  a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo'), redo: () => travel(a, 'redo'), onQueue: () => toggleQueue(a), goTo: (at) => goTo(a, at), rail: a.tools?.element, edit: a.shapes ? { duplicate: () => { a.shapes.duplicate(); }, remove: () => removeSelected(a), whole: a.shapes.removePose ? (a.shapes.insertVertex ? 'polygon' : 'pose') : undefined, merge: a.canMerge ? () => { mergeNow(a); } : undefined } : undefined, clear: a.shapes ? undefined : () => clearClass(a), fill: a.shapes && project.task !== 'keypoints' ? () => a.view?.stepFill() : undefined });
+  a.copy = a.shapes ? createShapeCopy({ items: () => a.items, at: () => a.at, item: () => a.items[a.at] ?? null, loaded: () => a.loaded === a.items[a.at]?.id, read: (id) => a.session.read(id), shapes: a.shapes, warn: (text) => toast(text, 'info'), announce: (text) => { a.announce.textContent = text; } }) : null;   // Copy previous (#4080)
+  a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo'), redo: () => travel(a, 'redo'), onQueue: () => toggleQueue(a), goTo: (at) => goTo(a, at), rail: a.tools?.element, copy: a.copy?.element, edit: a.shapes ? { duplicate: () => { a.shapes.duplicate(); }, remove: () => removeSelected(a), whole: a.shapes.removePose ? (a.shapes.insertVertex ? 'polygon' : 'pose') : undefined, merge: a.canMerge ? () => { mergeNow(a); } : undefined } : undefined, clear: a.shapes ? undefined : () => clearClass(a), fill: a.shapes && project.task !== 'keypoints' ? () => a.view?.stepFill() : undefined });
   a.list = a.shapes ? createShapeList({ colorOf: (name) => classColour(project, name).color, onSelect: (place) => selectRow(a, place), onDelete: (place) => { a.shapes.select(place); removeSelected(a); }, onEye: (place, alone) => pressEye(a, place, alone), onEyeAll: () => a.view?.toggleHidden(), onDuplicate: (place) => { a.shapes.select(place); a.shapes.duplicate(); }, boxes: project.task === 'detection' }) : null;
   a.hide = a.list ? createShapeVisibility(a.list.element) : null;
   const onAdvance = (/** @type {boolean} */ on) => { a.advance = on; writeItem(ADVANCE_KEY, on ? 'on' : 'off'); };   // a class picked for a shape never moves on; Mark as complete does
@@ -906,6 +908,7 @@ function annotatorKeys(a) {
     ...zoomBindings((d) => a.canvas.zoomBy(d)),
     ...(a.shapes ? [{ id: 'annotator.delete', codes: ['Delete', 'Backspace'], label: DELETE_LIST, description: () => t(deleteText(a.project.task)), handler: () => { a.shapes.remove(); } }] : []),   // the help lists Delete before a shape is selected
     ...(a.shapes ? [] : [{ id: 'annotator.clear_class', codes: ['Delete', 'Backspace'], label: DELETE_LIST, description: () => t('annotator.key_clear_class'), handler: () => clearClass(a) }, { id: 'annotator.not_here', codes: ['KeyN'], label: 'N', description: () => t('annotator.key_not_here'), handler: () => notHere(a) }]),   // classification: Delete takes the class off (#3418), N says it is not here (#4081)
+    ...(a.copy?.bindings ?? []),
     ...(a.canMerge ? [{ id: 'shapes.merge', codes: ['KeyJ'], label: 'J', description: () => t('shapes.key_merge'), handler: () => { mergeNow(a); } }] : []),
     ...(a.brush ? [{ id: 'shapes.holes', codes: ['KeyF'], shift: true, label: '⇧F', description: () => t('shapes.key_holes'), handler: () => { a.brush.fillHoles(); } }] : []),
     ...(a.shapes ? [{ id: 'annotator.complete', codes: ['Enter'], mod: true, description: () => t('annotator.key_complete'), handler: () => complete(a) }] : []),

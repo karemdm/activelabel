@@ -327,14 +327,15 @@ export const realPixels = (zoom, max) => (Number.isFinite(max) && max > 1 ? Math
  * as outlined buttons at the end, next to the main action. It stays in full screen, so the queue and the way out are
  * always at hand.
  * @param {{go: (where: 'first'|'prev'|'next'|'last') => void, zoom: (direction: number) => void, fit: () => void,
- *   undo: () => void, redo: () => void, onQueue?: () => void, goTo?: (at: number) => void, rail?: HTMLElement|null,
+ *   undo: () => void, redo: () => void, onQueue?: () => void, goTo?: (at: number) => void, rail?: HTMLElement|null, copy?: HTMLElement|null,
  *   edit?: {duplicate: () => void, remove: () => void, whole?: 'pose'|'polygon', merge?: () => void}, clear?: () => void,
  *   fill?: () => void}} o What the buttons do (`onQueue`: show or hide the queue, no
  *   queue button without it; `goTo`: the image of a position typed in the bar; `rail`: the tool column, where the
  *   queue button goes on top as in Continuous Learning, leaving the row its room; `edit`: copy and delete the
  *   selected shape, no such buttons without it; `whole`: what delete takes whole (`pose` or `polygon`), not one point or vertex; `merge`: merge
  *   the polygons selected, #3337; `clear`: in classification, the trash that takes the class off the image, #3418;
- *   `fill`: the next step of the fill of the shapes, no Fill button without it, #4082).
+ *   `fill`: the next step of the fill of the shapes, no Fill button without it, #4082; `copy`: Copy previous and its
+ *   arrow, after redo as in Continuous Learning, #4080).
  * @returns {{element: HTMLElement, full: HTMLElement, setPosition: (at: number, total: number) => void, setZoom: (zoom: number, max?: number) => void,
  *   setUndo: (canUndo: boolean, canRedo: boolean) => void, setQueueOpen: (open: boolean) => void,
  *   setSelection: (on: boolean) => void, setMerge: (on: boolean) => void, setFill: (value: number) => void,
@@ -384,7 +385,7 @@ export function floatBar(o) {
       tool('icon-btn small annot-last', t('annotator.last'), () => o.go('last'), '›|'),
       nextReady),
     el('span', { class: 'annot-float-group annot-float-view' }, zoomOut, zoom, zoomIn, fit, layers?.element ?? null, full),
-    el('span', { class: 'annot-float-group annot-float-edit' }, undo, redo, ...edit.parts));
+    el('span', { class: 'annot-float-group annot-float-edit' }, undo, redo, o.copy ?? null, ...edit.parts));
   return {
     element,
     full,
