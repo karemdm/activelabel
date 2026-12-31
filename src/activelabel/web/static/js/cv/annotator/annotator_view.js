@@ -118,34 +118,41 @@ export function topBar(o) {
 }
 
 /**
- * The queue, under a title that names the list and over the legend of its dots (#3420): a grid of two
+ * The queue, under a title that names the list and over the legend of its marks (#3420): a grid of two
  * columns of thumbnails, as in Continuous Learning (#3469), each with its place and its dot; the file name is in its
- * tooltip and its accessible name. The status chips over the screen filter it (annotator_chips.js).
+ * tooltip and its accessible name. The status chips over the screen filter it (annotator_chips.js). On the annotate
+ * screen (`classes` given, #4092, as Continuous Learning components/queue-box.js and filter-bar.js) the head has the
+ * class filter, which combines with the chip; a tile has a solid frame when a person labeled it, a dashed one while a
+ * suggestion waits, the count of its shapes, and fades while it no longer fits the list (it does not move away).
  * @param {{thumb: (id: string) => string, onPick: (at: number) => void, dotOf?: (item: any) => [string, string],
- *   legend?: [string, string][]}} o The thumbnail address of an image, and what
- *   a tile does (`dotOf`: the class of an image's dot and the key of its text; the labeling ones by default; `legend`: the dots
- *   the legend explains, as `[class, key of the text]`, the labeling ones by default).
+ *   legend?: [string, string][], classes?: string[], shapes?: boolean, onClass?: (name: string|null) => void}} o The
+ *   thumbnail address of an image, and what a tile does (`dotOf`: the class of an image's dot and the key of its text;
+ *   the labeling ones by default; `legend`: the dots the legend explains, as `[class, key of the text]`, the labeling
+ *   ones by default; `classes`: the classes of the project, for the class filter, which calls `onClass`; `shapes`: a
+ *   project of shapes, whose tiles count them).
  * @returns {{element: HTMLElement, render: (items: import('./annotator_queue.js').QueueItem[], rows: number[], at: number,
- *   failed: Set<string>) => void, setTitle: (text: string) => void}} The queue, its redraw (`rows`: the places the
- *   filter keeps) and the title of the list (the chip pressed).
+ *   failed: Set<string>, keep?: (item: any) => boolean) => void, setTitle: (text: string) => void}} The queue, its
+ *   redraw (`rows`: the places the filter keeps; `keep`: whether an image still fits the list) and the title of the list
+ *   (the chip pressed).
  */
 export function queueList(o) {
   const list = el('ol', { class: 'annot-rows' });
   const none = el('p', { class: 'annot-queue-none', hidden: true }, t('annotator.queue_none'));
   const title = el('h2', { class: 'annot-queue-title', id: 'annot-queue-title' }, t('annotator.queue'));
-  const legend = el('p', { class: 'annot-queue-legend', 'aria-label': t('annotator.queue_legend') },
-    ...(o.legend ?? LABEL_LEGEND).map(([dot, key]) => el('span', { class: 'annot-legend-item' }, el('span', { class: `annot-dot ${dot}`, 'aria-hidden': 'true' }), t(key))));
-  const element = el('aside', { class: 'annot-queue', id: 'annot-queue', 'aria-labelledby': 'annot-queue-title' }, title, none, list, legend);
+  const legend = el('p', { class: 'annot-queue-legend', 'aria-label': t('annotator.queue_legend') }, ...legendItems(o));
+  const filter = o.classes ? classFilter(o) : null;
+  const element = el('aside', { class: 'annot-queue', id: 'annot-queue', 'aria-labelledby': 'annot-queue-title' }, title, filter?.element ?? null, none, list, legend);
   /** @type {QueueView} */
-  const view = { o, list, items: [], rows: [], at: -1, failed: new Set(), linePx: LINE_PX };
+  const view = { o, list, items: [], rows: [], at: -1, failed: new Set(), linePx: LINE_PX, keep: null };
   list.addEventListener('scroll', () => drawWindow(view), { passive: true });
   // a queue opened (or resized) after the image changed shows the image now and fills its new height
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { showCurrent(view); drawWindow(view); }).observe(list);
   return {
     element,
-    render(items, rows, at, failed) {
-      Object.assign(view, { items, rows, at, failed });
+    render(items, rows, at, failed, keep) {
+      Object.assign(view, { items, rows, at, failed, keep: keep ?? null });
       none.hidden = rows.length > 0 || items.length === 0;   // a filter that keeps no image says so
+      filter?.refresh();
       showCurrent(view);
       drawWindow(view);
     },
@@ -157,10 +164,46 @@ export function queueList(o) {
 const LABEL_LEGEND = [['is-done', 'annotator.row_done'], ['', 'annotator.row_todo']];
 
 /**
+ * The legend of the queue: on the annotate screen a sample of each frame (a person's label, a suggestion) and of each
+ * mark of a state, as Continuous Learning (components/provenance-legend.js); else the dots given.
+ * @param {{legend?: [string, string][], classes?: string[], shapes?: boolean}} o The options of the queue.
+ * @returns {HTMLElement[]} The items of the legend.
+ */
+function legendItems(o) {
+  const item = (/** @type {HTMLElement} */ sample, /** @type {string} */ key) => el('span', { class: 'annot-legend-item' }, sample, t(key));
+  const dot = (/** @type {string} */ name) => el('span', { class: `annot-dot ${name}`, 'aria-hidden': 'true' });
+  if (!o.classes) return (o.legend ?? LABEL_LEGEND).map(([name, key]) => item(dot(name), key));
+  const frame = (/** @type {string} */ name) => el('span', { class: `annot-frame ${name}`, 'aria-hidden': 'true' });
+  const states = o.shapes ? [[dot('is-done'), 'annotator.state_done'], [dot('is-progress'), 'annotator.row_progress'], [dot('is-empty'), 'annotator.state_empty']] : [[dot('is-done'), 'annotator.row_done']];
+  return [[frame('is-person'), 'annotator.legend_person'], [frame('is-suggested'), 'annotator.legend_suggestion'], ...states].map(([sample, key]) => item(/** @type {HTMLElement} */ (sample), /** @type {string} */ (key)));
+}
+
+/**
+ * The class filter of the queue (#4092): every class, or one of them, as the head of the queue of Continuous Learning
+ * has its class filter; the classes made while annotating join it.
+ * @param {{classes?: string[], onClass?: (name: string|null) => void}} o The options of the queue.
+ * @returns {{element: HTMLElement, refresh: () => void}} The filter and its redraw with the classes now.
+ */
+function classFilter(o) {
+  const classes = o.classes ?? [];
+  const select = el('select', { class: 'input small annot-queue-class', id: 'annot-queue-class', onchange: () => o.onClass?.(select.value || null) });
+  let drawn = -1;
+  const refresh = () => {
+    if (drawn === classes.length) return;
+    const value = select.value;
+    fill(select, el('option', { value: '' }, t('annotator.queue_class_all')), ...classes.map((name) => el('option', { value: name }, name)));
+    select.value = classes.includes(value) ? value : '';
+    drawn = classes.length;
+  };
+  refresh();
+  return { element: el('div', { class: 'annot-queue-filter' }, el('label', { for: 'annot-queue-class' }, t('annotator.queue_class')), select), refresh };
+}
+
+/**
  * What the queue draws from: only the lines of tiles in sight are in the page, so a queue of 20,000 images keeps a
  * few dozen tiles and a step to the next image does not rebuild them all.
- * @typedef {{o: {thumb: (id: string) => string, onPick: (at: number) => void, dotOf?: (item: any) => [string, string]},
- *   list: HTMLElement, items: any[], rows: number[], at: number, failed: Set<string>, linePx: number}} QueueView
+ * @typedef {{o: {thumb: (id: string) => string, onPick: (at: number) => void, dotOf?: (item: any) => [string, string], classes?: string[], shapes?: boolean},
+ *   list: HTMLElement, items: any[], rows: number[], at: number, failed: Set<string>, linePx: number, keep: ((item: any) => boolean)|null}} QueueView
  */
 
 /** Tiles per line of the queue (#3469: two columns of thumbnails, as in Continuous Learning). */
@@ -226,13 +269,31 @@ function queueTile(view, i, place) {
   const { o, items, at, failed } = view;
   const item = items[i];
   const [dot, text] = failed.has(item.id) ? ['is-failed', 'annotator.row_failed'] : (o.dotOf ?? labelDot)(item);
+  const marks = o.classes ? tileMarks(item, Boolean(o.shapes)) : { frame: '', count: 0 };
+  const stale = view.keep && !view.keep(item) ? ' is-stale' : '';   // no longer in this list: faded, not moved (#4092)
+  const said = [`${num(i + 1)}. ${item.name}`, t(text), ...(marks.count ? [tn('annotator.state_shapes', marks.count)] : [])].join(', ');
   return el('li', { 'aria-posinset': String(place + 1), 'aria-setsize': String(view.rows.length) }, fullName(el('button', {
-    type: 'button', class: `annot-tile${i === at ? ' is-current' : ''}`, 'aria-current': i === at ? 'true' : null,
-    'aria-label': `${num(i + 1)}. ${item.name}, ${t(text)}`, onclick: () => o.onPick(i),
+    type: 'button', class: `annot-tile${marks.frame}${stale}${i === at ? ' is-current' : ''}`, 'aria-current': i === at ? 'true' : null,
+    'aria-label': said, onclick: () => o.onPick(i),
   },
   el('img', { src: o.thumb(item.id), alt: '', loading: 'lazy', decoding: 'async', draggable: 'false' }),
   el('span', { class: 'annot-tile-n', 'aria-hidden': 'true' }, num(i + 1)),
+  marks.count ? el('span', { class: 'annot-tile-count', 'aria-hidden': 'true' }, num(marks.count)) : null,
   el('span', { class: `annot-dot ${dot}`, 'aria-hidden': 'true' })), item.name));
+}
+
+/**
+ * The marks of a tile of the annotate screen, as Continuous Learning (#4092): a solid frame when a person labeled the
+ * image, a dashed one while a suggestion waits (a person's label wins), none for nothing yet; and the count of the
+ * shapes of a project of shapes.
+ * @param {import('./annotator_queue.js').QueueItem} item The image.
+ * @param {boolean} shapes A project of shapes.
+ * @returns {{frame: string, count: number}} The class of the frame (with its space) and the shapes (0: none drawn).
+ */
+export function tileMarks(item, shapes) {
+  const person = Boolean(item.labels) || isLabelled(item);
+  const frame = person ? ' is-person' : item.suggestions ? ' is-suggested' : '';
+  return { frame, count: shapes ? Number(item.labels) || 0 : 0 };
 }
 
 /**

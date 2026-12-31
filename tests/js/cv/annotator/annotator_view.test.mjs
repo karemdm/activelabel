@@ -500,3 +500,34 @@ test('#4082: the bar groups go, view and edit as in Continuous Learning, and the
   assert.equal(pressed, 1);
   assert.equal(v.floatBar({ go: () => {}, zoom: () => {}, fit: () => {}, undo: () => {}, redo: () => {} }).element.querySelector('.annot-fill'), null, 'no shapes to fill, no button');
 });
+
+test('#4092: the queue of the annotate screen has the class filter, frames a person label solid and a suggestion dashed, counts the shapes and fades an image that left the list', () => {
+  setMessages({ 'annotator.queue_class': 'Class', 'annotator.queue_class_all': 'All classes', 'annotator.legend_person': 'Labeled by a person', 'annotator.legend_suggestion': 'Suggestion, not a label yet', 'annotator.state_done': 'Complete', 'annotator.row_progress': 'In progress', 'annotator.state_empty': 'No object', 'annotator.state_shapes_one': '{n} shape', 'annotator.state_shapes_other': '{n} shapes' }, 'en');
+  const classes = ['cat'];
+  const chosen = [];
+  const list = v.queueList({ thumb: (id) => `/t/${id}`, onPick: () => {}, classes, shapes: true, onClass: (name) => chosen.push(name) });
+  const select = list.element.querySelector('#annot-queue-class');
+  assert.deepEqual([...select.options].map((o) => o.textContent), ['All classes', 'cat']);
+  assert.deepEqual([...list.element.querySelectorAll('.annot-legend-item')].map((i) => i.textContent), ['Labeled by a person', 'Suggestion, not a label yet', 'Complete', 'In progress', 'No object']);
+  const items = [{ id: 'a', name: 'a.png', classes: ['cat'], labels: 2 }, { id: 'b', name: 'b.png', classes: [], labels: 0, suggestions: 1 }, { id: 'c', name: 'c.png', classes: [], labels: 0 }];
+  classes.push('dog');   // a class made while annotating joins the filter at the next redraw
+  list.render(items, [0, 1, 2], 0, new Set(), (item) => item.id !== 'b');
+  const tiles = [...list.element.querySelectorAll('.annot-tile')];
+  assert.deepEqual(tiles.map((tile) => ['is-person', 'is-suggested', 'is-stale'].filter((c) => tile.classList.contains(c))), [['is-person'], ['is-suggested', 'is-stale'], []]);
+  assert.equal(tiles[0].querySelector('.annot-tile-count').textContent, '2');
+  assert.match(tiles[0].getAttribute('aria-label'), /, 2 shapes$/);
+  assert.equal(tiles[2].querySelector('.annot-tile-count'), null, 'nothing drawn: no count');
+  assert.deepEqual([...select.options].map((o) => o.value), ['', 'cat', 'dog']);
+  select.value = 'dog';
+  select.dispatchEvent(new window.Event('change'));
+  select.value = '';
+  select.dispatchEvent(new window.Event('change'));
+  assert.deepEqual(chosen, ['dog', null]);
+});
+
+test('#4092: the marks of a tile: a person label wins over a suggestion, and a classification tile has no count', () => {
+  assert.deepEqual(v.tileMarks({ id: 'a', name: 'a', labels: 1, suggestions: 2 }, true), { frame: ' is-person', count: 1 });
+  assert.deepEqual(v.tileMarks({ id: 'a', name: 'a', labels: 0, reviewed: true, classes: [] }, true), { frame: ' is-person', count: 0 }, 'marked No object by a person');
+  assert.deepEqual(v.tileMarks({ id: 'a', name: 'a', labels: 1, classes: ['cat'] }, false), { frame: ' is-person', count: 0 });
+  assert.deepEqual(v.tileMarks({ id: 'a', name: 'a' }, true), { frame: '', count: 0 });
+});

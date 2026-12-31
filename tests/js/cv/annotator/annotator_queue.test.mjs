@@ -230,3 +230,12 @@ test('#4076: Complete keeps the annotated images with a class, not the empty one
   assert.equal(q.isCompleteDone(items[0]), true);
   assert.equal(q.isCompleteDone(items[1]), false);
 });
+
+test('#4092: the class of the queue combines with the chip', () => {
+  const items = [{ id: 'a', name: 'a', classes: ['cat'], labels: 1 }, { id: 'b', name: 'b', classes: ['dog'], labels: 1 }, { id: 'c', name: 'c', classes: [], labels: 0 }];
+  assert.deepEqual(q.grownSlice({ rows: [], seen: 0 }, items, 'all', 'dog').rows, [1]);
+  assert.deepEqual(q.grownSlice({ rows: [], seen: 0 }, items, 'todo', 'cat').rows, []);
+  assert.deepEqual(q.grownSlice({ rows: [], seen: 0 }, items, 'done', null).rows, [0, 1]);
+  assert.equal(q.keeps(items[0], 'done', 'cat'), true);
+  assert.equal(q.keeps(items[2], 'todo'), true);
+});
