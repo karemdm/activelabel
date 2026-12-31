@@ -16,6 +16,8 @@ import { toastError } from '../../shell/toast.js';
 export const KINDS = ['changed_images', 'added', 'removed', 'excluded', 'restored', 'outside'];
 /** The most rows the dialog draws: a large project lists the first ones and says how many there are. */
 export const MAX_ROWS = 200;
+/** The most classes a side of the comparison names; the others are counted ("+2"). */
+export const MAX_CLASSES = 4;
 
 /**
  * @typedef {object} ChangedImage
@@ -23,7 +25,10 @@ export const MAX_ROWS = 200;
  * @property {string} name Its file name.
  * @property {string} kind How it changed: one of {@link KINDS}.
  * @property {string} revision The revision of its labels now.
+ * @property {ClassCount[]} [version] The classes of its labels in the version (only when its labels changed).
+ * @property {ClassCount[]} [now] The classes of its labels now (suggestions left out).
  */
+/** @typedef {{label: string, count: number}} ClassCount */
 /** @typedef {{count: number, kinds: Record<string, number>, images: ChangedImage[]}} ChangedList */
 /** @typedef {{projectId: number, ctx: Record<string, any>, showTab: (tab: string, focus?: boolean) => void, reload?: () => unknown}} StaleStep */
 
@@ -51,7 +56,33 @@ export function kindsLine(kinds) {
 export const shownIds = (images) => images.filter((x) => x.kind !== 'excluded').map((x) => x.id);
 
 /**
- * One image of the list: its thumbnail, its name, what changed and "Revert to the version" (a new image has nothing
+ * The classes of one side of the comparison, as words ("2 person, 1 car", "no annotation").
+ * @param {ClassCount[]} counts How many labels of each class.
+ * @returns {string} The text.
+ */
+export function classesText(counts) {
+  if (!counts.length) return t('ds.compare_none');
+  const named = counts.slice(0, MAX_CLASSES).map((c) => `${num(c.count)} ${c.label}`);
+  if (counts.length > MAX_CLASSES) named.push(t('ds.compare_more', { n: num(counts.length - MAX_CLASSES) }));
+  return named.join(', ');
+}
+
+/**
+ * The labels of an image in the version next to the ones it has now; the same classes say that only the shapes
+ * or values changed.
+ * @param {ChangedImage} image The image.
+ * @returns {HTMLElement|null} The comparison; none for an image whose labels did not change.
+ */
+export function compareLine(image) {
+  if (!image.version || !image.now) return null;
+  const same = image.version.length > 0 && JSON.stringify(image.version) === JSON.stringify(image.now);
+  return el('span', { class: 'muted stale-compare' },
+    el('span', { translate: 'no' }, t('ds.compare_version', { list: classesText(image.version) })),
+    el('span', { translate: 'no' }, same ? t('ds.compare_same') : t('ds.compare_now', { list: classesText(image.now) })));
+}
+
+/**
+ * One image of the list: its thumbnail, its name, what changed, its classes in the version and now, and "Revert to the version" (a new image has nothing
  * to go back to).
  * @param {number} projectId The project.
  * @param {ChangedImage} image The image.
@@ -67,6 +98,7 @@ export function changeRow(projectId, image, onRevert = null) {
     el('div', { class: 'stale-image-text' },
       el('span', { class: 'stale-image-name', translate: 'no' }, ...breakableName(image.name)),
       el('span', { class: `ds-badge stale-kind stale-kind-${image.kind}` }, kindText(image.kind)),
+      compareLine(image),
       action));
 }
 

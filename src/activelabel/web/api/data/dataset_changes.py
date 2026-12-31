@@ -7,16 +7,18 @@ how it changed, so the person can see them, and puts them back as the version fr
 
 from __future__ import annotations
 
+from collections import Counter
+from collections.abc import Iterable
 from typing import Any
 
 from fastapi import APIRouter
 from pydantic import Field
 
 from activelabel.core.errors import CodedError
-from activelabel.datasets.revert import revert_images, undo_revert
+from activelabel.datasets.revert import LABEL_KINDS, revert_images, undo_revert
 from activelabel.datasets.stale import FRESH
 from activelabel.datasets.store import DatasetStore
-from activelabel.labels.model import load_annotations_readonly, revision
+from activelabel.labels.model import Label, is_preannotation, load_annotations_readonly, revision
 from activelabel.web.core.api_common import STATE, Body
 from activelabel.web.core.errors import bad_request
 from activelabel.web.core.fiftyone_follow import follow_images
@@ -46,6 +48,35 @@ class RevertUndoBody(Body):
     token: str = Field(min_length=1, max_length=64)
 
 
+def tally(names: Iterable[str]) -> list[dict[str, Any]]:
+    """How many labels of each class, the most common first.
+
+    Args:
+        names: the class of each label.
+
+    Returns:
+        ``{label, count}`` per class, by count (descending) then name.
+    """
+    counts = Counter(names)
+    return [{"label": name, "count": n} for name, n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))]
+
+
+def compare(frozen: list[dict[str, Any]], now: list[Label]) -> dict[str, list[dict[str, Any]]]:
+    """The classes of an image in the version next to the ones it has now (suggestions left out).
+
+    Args:
+        frozen: the labels the version kept for the image, as dicts.
+        now: the labels of the image now.
+
+    Returns:
+        ``{version, now}``: each a :func:`tally`.
+    """
+    return {
+        "version": tally(str(d.get("label", "")) for d in frozen),
+        "now": tally(lb.label for lb in now if not is_preannotation(lb)),
+    }
+
+
 def change_rows(state: AppState, project_id: int, number: int) -> list[dict[str, Any]]:
     """The images that differ from a version, with their name, how they differ and their labels' revision.
 
@@ -56,26 +87,32 @@ def change_rows(state: AppState, project_id: int, number: int) -> list[dict[str,
 
     Returns:
         ``{id, name, kind, revision}`` per image, ordered by kind (see :data:`KINDS`) then name;
-        ``revision`` is the one of the labels now, the one a change sent back must name.
+        ``revision`` is the one of the labels now, the one a change sent back must name. An image whose
+        labels changed also has ``version`` and ``now``: its classes in each (see :func:`compare`).
 
     Raises:
         DatasetNotFound: unknown number.
     """
     state.project(project_id)
     project_dir = state.store.dir(project_id)
-    found = DatasetStore(project_dir).changes(number)
+    versions = DatasetStore(project_dir)
+    found = versions.changes(number)
+    frozen = (versions.read(number).get("labels") or {}) if LABEL_KINDS.intersection(found.values()) else {}
     records = {r.id: r for r in state.manifest(project_id).all_readonly() if r.id in found}
     annotations = load_annotations_readonly(project_dir)
     labels = annotations.images if annotations else {}
-    rows = [
-        {
+    rows = []
+    for image_id, kind in found.items():
+        now = labels.get(image_id, [])
+        row: dict[str, Any] = {
             "id": image_id,
             "name": records[image_id].name if image_id in records else image_id,
             "kind": kind,
-            "revision": revision(labels.get(image_id, [])),
+            "revision": revision(now),
         }
-        for image_id, kind in found.items()
-    ]
+        if kind in LABEL_KINDS:
+            row.update(compare(frozen.get(image_id) or [], now))
+        rows.append(row)
     rows.sort(key=lambda row: (KINDS.index(row["kind"]), row["name"].lower(), row["id"]))
     return rows
 

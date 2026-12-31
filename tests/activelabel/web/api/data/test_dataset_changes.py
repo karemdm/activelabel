@@ -64,6 +64,23 @@ def test_each_changed_image_is_listed_with_how_it_changed(tmp_path):
     assert sum(stale.values()) == body["count"], "the list is the images behind the counts"
 
 
+def test_an_image_whose_labels_changed_shows_its_classes_in_the_version_and_now(tmp_path):
+    client, state, ids = _setup(tmp_path)
+    client.post(BASE, json={})
+    suggestion = Label("b", bbox=[0, 0, 0.2, 0.2], score=0.9, model="m1")
+    two = [Label("a", bbox=[0, 0, 1, 1]), Label("b", bbox=[0, 0, 0.3, 0.3]), Label("a", bbox=[0.1, 0, 1, 1])]
+    _edit(state, lambda images: images.__setitem__(ids[0], [*two, suggestion]))
+    _edit(state, lambda images: images.pop(ids[1]))
+    client.post("/api/projects/1/images/exclude", json={"ids": [ids[2]], "reason": "manual"})
+    rows = {row["id"]: row for row in client.get(f"{BASE}/1/changes").json()["images"]}
+    assert rows[ids[0]]["version"] == [{"label": "b", "count": 1}]
+    assert rows[ids[0]]["now"] == [{"label": "a", "count": 2}, {"label": "b", "count": 1}], (
+        "suggestions left out"
+    )
+    assert (rows[ids[1]]["version"], rows[ids[1]]["now"]) == ([{"label": "a", "count": 1}], [])
+    assert "version" not in rows[ids[2]] and "now" not in rows[ids[2]], "only a change of labels is compared"
+
+
 def test_an_unknown_version_is_not_found(tmp_path):
     client, _, _ = _setup(tmp_path, n=3)
     assert client.get(f"{BASE}/9/changes").status_code == 404
