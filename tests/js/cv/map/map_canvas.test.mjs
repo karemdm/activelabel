@@ -232,3 +232,9 @@ test('#3197: the plate of a small cluster goes beside its dots, not over them; a
   const wide = [[0.2, 0.2], [0.8, 0.2], [0.2, 0.8], [0.8, 0.8]];
   numberSpot(wide, 400, 10, undefined, 14).forEach((v, i) => assert.ok(Math.abs(v - mapPosition([0.5, 0.5], 400)[i]) < 1e-6));
 });
+
+test('#3988: the sample keeps the image of each dot it draws', () => {
+  const ids = ['a', 'b', 'c', 'd'];
+  assert.deepEqual(mapSample({ xy: [[0, 0], [1, 1], [2, 2], [3, 3]], group: [0, 0, 1, 1], ids }, 2).ids, ['a', 'c']);
+  assert.deepEqual(mapSample({ xy: [[0, 0]], group: [0], ids: ['a'] }).ids, ['a']);
+});

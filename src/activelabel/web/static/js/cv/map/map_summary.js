@@ -17,9 +17,9 @@ import { toastError } from '../../shell/toast.js';
 
 /**
  * @typedef {{projectId: number, onOpen: (image: object) => void, task?: () => number|null,
- *   onCheck?: (scope: string, name: string) => void}} SummaryOptions The project, what a click on the typical image
- *   does (with its image), the task whose map is shown (#1293) and what "Check labels" does on the note of a mixed
- *   cluster (#1412).
+ *   onCheck?: (scope: string, name: string) => void, clusters?: () => boolean}} SummaryOptions The project, what a
+ *   click on the typical image does (with its image), the task whose map is shown (#1293), what "Check labels" does
+ *   on the note of a mixed cluster (#1412) and whether the clusters are shown (#3988).
  */
 
 /**
@@ -40,8 +40,8 @@ export function summaryPanel(o) {
 }
 
 /** The key of what the panel shows: a group changes when renamed, colored or drawn again. */
-function keyOf(scope, info, version) {
-  if (scope === ALL) return `${version}|${scope}|${info.total}|${info.noise}`;
+function keyOf(scope, info, version, clusters = true) {
+  if (scope === ALL) return `${version}|${scope}|${info.total}|${info.noise}|${clusters}`;
   const g = drawnOf(scope, info);
   return g ? `${version}|${scope}|${g.name}|${g.color_index}|${g.size}|${(g.ids || []).join(',')}` : `${version}|${scope}`;
 }
@@ -66,11 +66,12 @@ async function showPicked(sm, picked, info, version) {
 /** Draws the whole map at once; a cluster is drawn when its summary is read (an older answer is dropped); a group
  *  shows its numbers at once, then the rest of its summary when it is read. */
 async function show(sm, scope, info, version) {
-  const key = keyOf(scope, info, version);
+  const clusters = !sm.o.clusters || sm.o.clusters();
+  const key = keyOf(scope, info, version, clusters);
   if (key === sm.key) return;   // drawn already (the map is drawn again as the pointer moves)
   sm.key = key;
   sm.picked = null;
-  if (scope === ALL) { fill(sm.node, wholeMap(info)); return; }
+  if (scope === ALL) { fill(sm.node, wholeMap(info, clusters)); return; }
   const drawn = drawnOf(scope, info);
   if (drawn) fill(sm.node, drawnSummary(sm.o, scope, info));
   const path = drawn ? `/curation/groups/${encodeURIComponent(drawn.id)}/summary${taskParam(sm.o.task ? sm.o.task() : null, '?')}` : `/curation/similarity/clusters/${scopeGroup(scope)}${taskParam(sm.o.task ? sm.o.task() : null, '?')}`;
@@ -89,14 +90,16 @@ async function show(sm, scope, info, version) {
  * The summary of the whole map, while nothing is picked.
  * @param {import('./cluster_scope.js').ScopeInfo} info The sizes on the map (a map without clusters, as the
  *   provisional one, shows only its images: no "0 clusters" next to them).
+ * @param {boolean} [clusters] Whether the clusters are shown: hidden (#3988), the panel neither counts them nor
+ *   offers them.
  * @returns {HTMLElement} The content of the panel.
  */
-export function wholeMap(info) {
-  const clustered = info.clusters.length > 0 || info.noise > 0;
+export function wholeMap(info, clusters = true) {
+  const clustered = clusters && (info.clusters.length > 0 || info.noise > 0);
   return el('div', { class: 'sim-sum' },
     el('div', { class: 'sim-sum-head' }, el('h2', { id: 'sim-sum-title' }, scopeName(ALL))),
-    stats([[t('sim.sum.images'), num(info.total)], ...(clustered ? [[t('scope.clusters'), num(info.clusters.length)]] : []), ...(info.noise > 0 ? [[scopeName(NONE, info), num(info.noise)]] : [])]),
-    el('p', { class: 'muted' }, t('sim.sum.empty')));
+    stats([[t('sim.sum.images'), num(info.total)], ...(clustered ? [[t('scope.clusters'), num(info.clusters.length)]] : []), ...(clustered && info.noise > 0 ? [[scopeName(NONE, info), num(info.noise)]] : [])]),
+    el('p', { class: 'muted' }, t(clusters ? 'sim.sum.empty' : 'sim.sum.empty_drawn')));
 }
 
 /**

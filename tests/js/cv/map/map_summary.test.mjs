@@ -16,7 +16,7 @@ setMessages({
   'sim.sum.typical': 'Typical image', 'sim.sum.typical_help': 'The closest to the centre of the cluster.',
   'sim.sum.open_typical': 'Open the typical image {name}', 'sim.sum.sample': 'Some images',
   'sim.sum.values': 'Values', 'sim.sum.range': '{min} to {max} · mean {mean}',
-  'sim.sum.empty': 'Pick a cluster or a group to see its summary.', 'sim.sum.from': 'Comes from', 'sim.sum.typical_help_group': 'The closest to the centre of the group.', 'sim.sum.picked': 'Selection on the map', 'sim.sum.typical_help_picked': 'The closest to the centre of the selection.', 'scope.group_unknown': 'Drawn group', 'scopeact.button': 'Actions',
+  'sim.sum.empty': 'Pick a cluster or a group to see its summary.', 'sim.sum.empty_drawn': 'Pick a drawn group to see its summary.', 'sim.sum.from': 'Comes from', 'sim.sum.typical_help_group': 'The closest to the centre of the group.', 'sim.sum.picked': 'Selection on the map', 'sim.sum.typical_help_picked': 'The closest to the centre of the selection.', 'scope.group_unknown': 'Drawn group', 'scopeact.button': 'Actions',
 }, 'en');
 
 const INFO = { total: 60, clusters: [{ group: 0, size: 15 }, { group: 1, size: 30 }], noise: 15 };
@@ -44,6 +44,13 @@ test('#1289: without a pick the panel sums the whole map up and asks for a clust
   assert.match(text, /All/);
   assert.match(text, /Images60Clusters2No group15/);
   assert.match(text, /Pick a cluster/);
+});
+
+test('#3988: with the clusters hidden the whole map counts its images only and asks for a drawn group', () => {
+  const text = wholeMap(INFO, false).textContent;
+  assert.match(text, /Images60/);
+  assert.doesNotMatch(text, /Clusters|No group|Pick a cluster/);
+  assert.match(text, /Pick a drawn group/);
 });
 
 test('#1289: a cluster shows its numbers, its class mix, its typical image and its images', () => {

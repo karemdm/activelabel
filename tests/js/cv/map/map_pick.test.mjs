@@ -54,11 +54,11 @@ test('#1289: the arrow keys go round the clusters, then the images without one',
 });
 
 /** A picker over a canvas of 400 CSS pixels, recording what it draws and picks. */
-function picker(scope = 'all') {
+function picker(scope = 'all', clusters = true) {
   const canvas = document.createElement('canvas');
   Object.defineProperty(canvas, 'clientWidth', { value: 400 });
-  const seen = { picks: [], draws: [] };
-  const p = mapPicker({ canvas, points: () => POINTS, info: () => INFO, scope: () => scope, onPick: (s) => seen.picks.push(s), draw: (h) => seen.draws.push(h) });
+  const seen = { picks: [], draws: [], points: [] };
+  const p = mapPicker({ canvas, points: () => POINTS, info: () => INFO, scope: () => scope, onPick: (s) => seen.picks.push(s), draw: (h) => seen.draws.push(h), clusters: () => clusters, onPoint: (id) => seen.points.push(id) });
   return { canvas, p, seen };
 }
 /** A pointer event at the pixel of a point of the map. */
@@ -105,4 +105,21 @@ test('#1289: the keys move between the clusters, Enter picks the one standing ou
   key('Enter');
   key('Escape');
   assert.deepEqual(seen.picks, ['cluster:1', 'none', 'all']);
+});
+
+test('#3988: with the clusters hidden no cluster stands out and a click picks the image of its dot', () => {
+  const { canvas, p, seen } = picker('all', false);
+  canvas.dispatchEvent(at('pointermove', POINTS.xy[2]));
+  assert.equal(p.hover(), null);
+  assert.equal(/** @type {HTMLElement} */ (p.node.querySelector('.sim-tip')).hidden, true);
+  canvas.dispatchEvent(at('click', POINTS.xy[2]));
+  assert.deepEqual(seen.picks, []);
+  assert.deepEqual(seen.points, ['c']);
+  canvas.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+  assert.equal(p.hover(), null);   // the arrows do not walk the clusters either
+});
+
+test('#3988: the index keeps the image of each dot when the map names them', () => {
+  assert.deepEqual(pointIndex(POINTS).ids, ['a', 'b', 'c', 'd']);
+  assert.equal(pointIndex({ xy: [[0, 0]], group: [0] }).ids, undefined);
 });

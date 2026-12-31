@@ -82,19 +82,22 @@ function resolvedColour(token, canvas) {
 /**
  * The dots the map draws: all of them up to `most`, else every k-th image in the order of the map (an even
  * sample, so each group keeps about its share and the drawing stays quick with tens of thousands of images).
- * @param {{xy?: number[][], group?: number[], colour?: string[]}|null} points The points of the map (`colour`: the
- *   color token of each dot, when it is not the one of its group).
+ * @param {{xy?: number[][], group?: number[], colour?: string[], ids?: string[]}|null} points The points of the map
+ *   (`colour`: the color token of each dot, when it is not the one of its group; `ids`: the image of each, kept with
+ *   the sample when given, so a click names the image of its dot, #3988).
  * @param {number} [most] The most dots drawn.
- * @returns {{xy: number[][], group: number[], colour?: string[]}} The dots to draw, with their groups (and colors).
+ * @returns {{xy: number[][], group: number[], colour?: string[], ids?: string[]}} The dots to draw, with their groups
+ *   (and colors and images).
  */
 export function mapSample(points, most = MAP_DRAWN) {
   const xy = (points && points.xy) || [];
   const group = (points && points.group) || [];
   const colour = points && points.colour;
-  if (xy.length <= most) return colour ? { xy, group, colour } : { xy, group };
+  const ids = points && points.ids;
+  const extra = (pickOf) => ({ ...(colour ? { colour: pickOf(colour) } : {}), ...(ids ? { ids: pickOf(ids) } : {}) });
+  if (xy.length <= most) return { xy, group, ...extra((list) => list) };
   const picked = Array.from({ length: most }, (_, i) => Math.floor((i * xy.length) / most));
-  const sample = { xy: picked.map((i) => xy[i]), group: picked.map((i) => group[i]) };
-  return colour ? { ...sample, colour: picked.map((i) => colour[i]) } : sample;
+  return { xy: picked.map((i) => xy[i]), group: picked.map((i) => group[i]), ...extra((list) => picked.map((i) => list[i])) };
 }
 
 /**
