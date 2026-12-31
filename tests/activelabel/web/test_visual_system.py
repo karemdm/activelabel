@@ -179,7 +179,9 @@ def test_type_has_no_uppercase_and_mono_is_only_for_code_keys_and_paths():
     assert re.search(r"^body \{[^}]*font-variant-numeric: tabular-nums", CSS, re.M)
     uses = [line for line in CSS.splitlines() if "var(--font-mono)" in line]
     users = [line for line in uses if not line.lstrip().startswith(("--", "/*"))]
-    assert all(re.search(r"kbd|\.picker-key|\.mono-list|\.new-mark|^code", line) for line in users), users
+    assert all(re.search(r"kbd|\.picker-key|\.mono-list|\.new-mark|\.pt-id|^code", line) for line in users), (
+        users
+    )  # .pt-id: the project #id under its name, in mono as CL .project-id (#4062)
     assert re.search(r"^\.stat-tile dd \{[^}]*font-variant-numeric: tabular-nums", CSS, re.M)
     # #1081: on a phone the tiles wrap and every row fills the width
     narrow = re.search(

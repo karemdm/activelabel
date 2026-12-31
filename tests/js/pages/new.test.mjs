@@ -4,12 +4,14 @@ import { JSDOM } from 'jsdom';
 import { settle } from '../helpers/wait.mjs';
 import { CAPABILITIES, TASKS } from '../helpers/capabilities.mjs';
 
-const { window } = new JSDOM('<!doctype html><html><body></body></html>');
-for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, Event: window.Event })) {
+const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, Event: window.Event, location: window.location, history: window.history })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
+window.HTMLDialogElement.prototype.showModal ||= function showModal() { this.setAttribute('open', ''); };
+window.HTMLDialogElement.prototype.close ||= function close() { this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { initNew, loadTaskTypes, readDraft, writeDraft } = await import('../../../src/activelabel/web/static/js/pages/new.js');
+const { firstProblem, loadTaskTypes, openNewProject, readDraft, writeDraft } = await import('../../../src/activelabel/web/static/js/pages/new.js');
 
 setMessages({
   'error.project_name_empty': 'Give the project a name',
@@ -18,13 +20,12 @@ setMessages({
   'field.targets': 'Targets',
   'new.points_required': 'Name the points',
   'new.targets_required': 'Give a target',
+  'new.type_required': 'Choose a type',
+  'new.title': 'New project',
+  'new.create': 'Create project',
+  'common.close': 'Close',
 }, 'en');
 
-const box = document.createElement('div');
-box.innerHTML = `<form id="new-form"><input name="name"><textarea name="description"></textarea>
-  <div id="task-picker"></div><fieldset id="seg-mode-field" hidden><div id="seg-mode-picker"></div></fieldset><label id="classes-label"></label><div id="classes-field"></div>
-  <p id="classes-hint"></p><div id="kp-names-row" hidden><textarea name="keypoint_names"></textarea></div><button id="create-btn">Create</button></form>`;
-document.body.appendChild(box);
 if (!document.getElementById('toasts')) {
   const toasts = document.createElement('div');
   toasts.id = 'toasts';
@@ -34,11 +35,60 @@ if (!document.getElementById('toasts')) {
 const TYPES = { types: TASKS.map((task) => ({ task, capabilities: CAPABILITIES[task] })) };
 const realFetch = globalThis.fetch;
 globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify(TYPES) });
-await initNew();
+const opened = [];
+const dlg = await openNewProject((url) => opened.push(url));
 globalThis.fetch = realFetch;
 const form = document.getElementById('new-form');
 const submit = () => form.dispatchEvent(new window.Event('submit', { cancelable: true }));
 const lastToast = () => document.getElementById('toasts').lastElementChild;
+const pick = (task) => {
+  const input = form.querySelector(`input[value="${task}"]`);
+  input.checked = true;
+  input.dispatchEvent(new window.Event('change', { bubbles: true }));
+};
+
+test('#4063: New project is a dialog over the list, at /projects/new, with no type chosen and Close then Create project', () => {
+  assert.equal(dlg.open, true);
+  assert.ok(dlg.contains(form));
+  assert.equal(location.pathname, '/projects/new', 'a reload (language switch) opens it again');
+  assert.equal(form.querySelectorAll('#task-picker input:checked, .task-cards:not(.seg-mode-cards) input:checked').length, 0, 'no type comes ticked');
+  const foot = [...form.querySelectorAll('.form-actions button')];
+  assert.deepEqual(foot.map((b) => b.textContent), ['Close', 'Create project']);
+  assert.ok(foot[1].classList.contains('primary'));
+  const order = ['f-name', 'f-desc', 'np-types', 'classes-input'];
+  const ids = [...form.querySelectorAll('[id]')].map((n) => n.id).filter((id) => order.includes(id));
+  assert.deepEqual(ids, order, 'name, description, then the type, as in Continuous Learning');
+});
+
+test('#4063: with a name but no type nothing is sent; the line under the cards says why and the focus goes to them', async () => {
+  form.elements.name.value = 'Birds';
+  let sent = 0;
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => { sent += 1; };
+  submit();
+  await settle();
+  globalThis.fetch = real;
+  assert.equal(sent, 0);
+  const note = document.getElementById('np-types-error');
+  assert.equal(note.hidden, false);
+  assert.equal(note.textContent, 'Choose a type');
+  assert.equal(document.activeElement, form.querySelector('.task-cards input'));
+  pick('detection');
+  assert.equal(note.hidden, true, 'choosing a type answers it');
+  form.elements.name.value = '';
+  form.elements.name.focus();
+});
+
+test('the first problem is the name, then the type, then what the type needs', () => {
+  const fake = { elements: { name: { value: '' }, keypoint_names: { value: '' } } };
+  const none = () => false;
+  assert.equal(firstProblem(fake, '', none, []).field, 'name');
+  fake.elements.name.value = 'x';
+  assert.equal(firstProblem(fake, '', none, []).field, 'type');
+  assert.equal(firstProblem(fake, 'detection', none, []), null);
+  assert.equal(firstProblem(fake, 'keypoints', (c) => c === 'keypoint_schema', []).field, 'points');
+  assert.equal(firstProblem(fake, 'regression', (c) => c === 'numeric_targets', []).field, 'targets');
+});
 
 test('the form gets the task cards and the class chips, and starts on the name', () => {
   assert.equal(form.querySelectorAll('.task-card').length - form.querySelectorAll('.seg-mode-cards .task-card').length, 5);
@@ -72,11 +122,6 @@ test('without a name nothing is sent and the form says why', () => {
   assert.equal(form.querySelector('#f-name-error').textContent, 'Give the project a name', 'on the field, where it goes away when the name is typed (#1630)');
 });
 
-const pick = (task) => {
-  const input = form.querySelector(`input[value="${task}"]`);
-  input.checked = true;
-  input.dispatchEvent(new window.Event('change', { bubbles: true }));
-};
 const sendWith = async () => {
   let body = null;
   const real = globalThis.fetch;
@@ -182,7 +227,18 @@ test('#986: a segmentation project shows the two mode cards and sends the mode c
   await settle();
   globalThis.fetch = real;
   assert.equal('segmentation_mode' in body, false);
-  box.remove();
+});
+
+test('#4063: creating opens the project; closing gives the list its address back', async () => {
+  form.elements.name.value = 'Made';
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ id: 42 }) });
+  submit();
+  await settle();
+  globalThis.fetch = real;
+  assert.deepEqual(opened, ['/projects/42']);
+  assert.equal(dlg.isConnected, false);
+  assert.equal(location.pathname, '/');
 });
 
 /** A sessionStorage stand-in. */

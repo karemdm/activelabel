@@ -8,7 +8,7 @@
 .pl-count { margin: 2px 0 0; font-size: var(--text-sm); }
 .pl-count:empty { display: none; }
 #new-project-slot { align-items: center; }
-@media (max-width: 479px) { .pl-import-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }   /* an icon under 480 px, so the three buttons keep one row (CL) */
+@media (max-width: 480px) { .pl-import-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }   /* an icon at 480 px and under, so the three buttons keep one row (CL) */
 .pk-cvat { margin: 0; }
 /* the list's toolbar: a search of half the width and the view on the first line, the type chips under them */
 .pl-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-3); }
@@ -104,7 +104,7 @@
 .pt-table th:nth-child(5) { width: 150px; }
 .pt-table th:nth-child(6) { width: 210px; }
 .pt-table td:nth-child(2), .pt-table td:nth-child(4), .pt-table td:nth-child(5) { white-space: nowrap; }
-@media (max-width: 1399px) {  /* the date loses its time and the annotated share may take a second line, as CL td.cell-labeled */
+@media (max-width: 1439px) {  /* the date loses its time and the annotated share may take a second line, as CL td.cell-labeled */
   .pt-time { display: none; }
   .pt-table th:nth-child(5) { width: 120px; }
   .pt-table td:nth-child(5) { white-space: normal; }
@@ -145,23 +145,17 @@
   .pt-sub { display: block; flex-basis: 100%; overflow: hidden; text-overflow: ellipsis; }
   .pt-desc { display: none; }
 }
-/* the new-project page (#1429, #3474, #3532): the whole width. Above 960 px the types are on the left (cards in as many columns as
-   fit, none stretched) and the name, classes and description on the right, so no empty band is left
-   at either side; the actions stay in view at the bottom. Up to 960 px it is one column, the cards three and two */
-.np-page { width: 100%; }
-.new-project { max-width: none; display: flex; flex-direction: column; gap: var(--space-4); }
+/* the New project dialog (#4063), as Continuous Learning project-dialogs.css: name, description, then the type cards two by
+   two (each with its icon, name and one line of help); the fields of the type follow; Close and Create project at the foot */
+dialog.np-dialog { max-width: min(560px, calc(100vw - 2rem)); }
+.new-project { display: flex; flex-direction: column; gap: var(--space-4); }
+.new-project .field { margin: 0; }
 #seg-mode-field legend { margin-bottom: 0; }   /* the hint belongs to the legend: it sits right under it and leaves the room to the cards (#3626) */
-#seg-mode-field .hint { margin: 0 0 var(--space-2); }
-@media (min-width: 768px) { .new-project .np-types:not(#seg-mode-field) .task-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-.new-project .np-types:not(#seg-mode-field) .task-card { padding: var(--space-3); }
-.new-project .np-types:not(#seg-mode-field) .task-card-help { font-size: var(--text-xs); }
-.new-project .np-fields { width: 100%; }
-@media (min-width: 961px) {
-  .new-project { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); column-gap: var(--space-6); align-items: start; }
-  .new-project .np-types { grid-column: 1; min-width: 0; }
-  .new-project .np-fields { grid-column: 2; grid-row: 1 / span 3; }
-  .new-project .np-actions { grid-column: 1 / -1; }
-  .new-project .np-types:not(#seg-mode-field) .task-cards { grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); }   /* as many as fit, none stretched across the row (#3699) */
-}
-html:has(.np-actions), html:has(.ps-savebar) { scroll-padding-bottom: 5rem; }   /* a field focused or scrolled to is not left under the bar stuck to the bottom (its error message under it too) */
-.new-project .np-actions { position: sticky; bottom: 0; z-index: 2; margin: 0; padding: var(--space-3) 0; background: var(--bg-canvas); border-top: 1px solid var(--border-default); }
+#seg-mode-field .hint, #np-types .hint { margin: 0 0 var(--space-2); }
+.new-project .task-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.new-project .np-types .task-card { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--space-3); row-gap: 2px; align-content: start; padding: var(--space-3); }
+.new-project .np-types .task-card > .icon { grid-row: 1 / span 2; }
+.new-project .np-types .task-card-help { font-size: var(--text-xs); }
+#np-types-error { margin-top: var(--space-2); }
+@media (max-width: 480px) { .new-project .task-cards { grid-template-columns: minmax(0, 1fr); } }
+html:has(.ps-savebar) { scroll-padding-bottom: 5rem; }   /* a field focused or scrolled to is not left under the bar stuck to the bottom (its error message under it too) */

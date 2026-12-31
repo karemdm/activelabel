@@ -5949,5 +5949,10 @@
   "help.screen.models.what": "Os modelos treinados neste projeto, com suas métricas.",
   "help.screen.models.do": "Compare os modelos, mantenha o melhor e use-o para sugerir anotações ou exporte-o.",
   "help.screen.settings.what": "Como o projeto está configurado: seu nome, seu tipo de anotação e suas classes.",
-  "help.screen.settings.do": "Adicione, renomeie ou reordene as classes aqui e conecte o projeto ao CVAT."
+  "help.screen.settings.do": "Adicione, renomeie ou reordene as classes aqui e conecte o projeto ao CVAT.",
+  "new.name_label": "Nome do projeto",
+  "new.description_label": "Descrição (opcional)",
+  "new.type_label": "Tipo de anotação",
+  "new.type_hint": "O que você vai anotar nas imagens. Escolha um.",
+  "new.type_required": "Escolha um tipo de anotação para o projeto."
 }

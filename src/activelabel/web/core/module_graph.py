@@ -22,7 +22,6 @@ STATIC_IMPORT = re.compile(r"""^\s*(?:import|export)\s*(?:[^'";(]*?\bfrom\s*)?([
 #: (the 404 page) needs only the shell. The annotator page opens either the annotator or the review queue.
 PAGE_MODULES: dict[str, tuple[str, ...]] = {
     "projects.html": ("pages/projects.js",),
-    "new_project.html": ("pages/new.js",),
     "import_project.html": ("pages/import.js",),
     "project.html": ("pages/project.js",),
     "settings.html": ("pages/settings.js",),

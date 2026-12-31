@@ -5949,5 +5949,10 @@
   "help.screen.models.what": "The models trained in this project, with their metrics.",
   "help.screen.models.do": "Compare the models, keep the best one and use it to suggest annotations or export it.",
   "help.screen.settings.what": "How this project is set up: its name, its annotation type and its classes.",
-  "help.screen.settings.do": "Add, rename or reorder the classes here and connect the project to CVAT."
+  "help.screen.settings.do": "Add, rename or reorder the classes here and connect the project to CVAT.",
+  "new.name_label": "Project name",
+  "new.description_label": "Description (optional)",
+  "new.type_label": "Annotation type",
+  "new.type_hint": "What you will annotate on the images. Choose one.",
+  "new.type_required": "Choose an annotation type for the project."
 }

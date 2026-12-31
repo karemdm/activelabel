@@ -16,6 +16,7 @@ import { pager } from '../shell/pager.js';
 import { projectMenu } from './project_actions.js';
 import { projectsTable } from './projects_table.js';
 import { toastError } from '../shell/toast.js';
+import { NEW_PATH, openNewProject } from './new.js';
 import { exampleButton, headButtons, newProjectButton } from './new_project_menu.js';
 import { emptyState, errorState } from '../shell/widgets.js';
 import { DIR_KEY, PAGE_SIZE, SORT_KEY, VIEW_KEY, lastPage, listQuery, readAddress, remember, remembered, rememberedOrder, tableSort, writeAddress } from './projects_query.js';
@@ -40,6 +41,7 @@ export async function initProjects() {
   const trash = trashLink();
   if (head) fill(head, trash, ...headButtons());
   showDeletedToast();
+  if (location.pathname === NEW_PATH) openNewProject();   // /projects/new: the list with the New project dialog over it (#4063)
   const state = { ...rememberedOrder(), view: remembered(VIEW_KEY, VIEWS, 'local'), ...readAddress(location.search) };
   let first;
   try {

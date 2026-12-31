@@ -7,6 +7,7 @@ import { api } from '../shell/api.js';
 import { el, icon } from '../shell/dom.js';
 import { t } from '../shell/i18n.js';
 import { closeToast, toast, toastError } from '../shell/toast.js';
+import { openNewProject } from './new.js';
 import { openPackageImport } from './package_import.js';
 
 /**
@@ -49,12 +50,12 @@ async function makeExample(go) {
 }
 
 /**
- * The New project button (primary): it opens the form of a new project.
- * @param {(url: string) => void} [go] Opens a page (replaceable in tests).
+ * The New project button (primary): it opens the New project dialog over the list (#4063).
+ * @param {(url: string) => void} [go] Opens a page (replaceable in tests): the new project once it is made.
  * @returns {HTMLButtonElement} The button.
  */
 export function newProjectButton(go = (url) => { location.href = url; }) {
-  return /** @type {HTMLButtonElement} */ (el('button', { type: 'button', class: 'btn primary', 'data-act': 'new-project', onclick: () => go('/projects/new') },
+  return /** @type {HTMLButtonElement} */ (el('button', { type: 'button', class: 'btn primary', 'data-act': 'new-project', onclick: () => openNewProject(go) },
     icon('plus', 16), el('span', null, t('projects.new'))));
 }
 

@@ -44,9 +44,9 @@ GLOSSARY = {
 }
 
 
-#: Keys that name the same word in another number or form on purpose (a list of tasks, a phase, the verb on the
-#: start button, the filter of the Activity that keeps the processes done: "Concluídos", as in the Continuous
-#: Learning, #4067).
+#: Keys that name the same word in another number or form on purpose (a list of tasks, a phase, the verb on
+#: the start button, the filter of the Activity that keeps the processes done: "Concluídos", as in the
+#: Continuous Learning, #4067).
 EXCEPTIONS = frozenset({"tasks.progress_done", "tr.ph_training", "tr.train_start", "activity.chip_done"})
 
 

@@ -366,7 +366,7 @@ def projects_address(request: Request) -> RedirectResponse:
 
 @router.get("/projects/new", response_class=HTMLResponse)
 def new_project_page(request: Request) -> HTMLResponse:
-    """Form to create a project.
+    """The list of projects with the New project dialog open over it (#4063).
 
     Args:
         request: The request.
@@ -374,7 +374,7 @@ def new_project_page(request: Request) -> HTMLResponse:
     Returns:
         The HTML page.
     """
-    return render(request, "new_project.html")
+    return render(request, "projects.html")
 
 
 @router.get("/projects/import", response_class=HTMLResponse)

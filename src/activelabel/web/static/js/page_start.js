@@ -20,7 +20,6 @@ import { isReviewMode } from './cv/annotator/review_queue.js';
 /** The module of each page and the function that starts it; the annotator page opens the review queue or the editor. */
 const PAGES = {
   projects: () => import('./pages/projects.js').then((m) => m.initProjects),
-  new: () => import('./pages/new.js').then((m) => m.initNew),
   import: () => import('./pages/import.js').then((m) => m.initImport),
   project: () => import('./pages/project.js').then((m) => m.initProject),
   settings: () => import('./pages/settings.js').then((m) => m.initSettings),
