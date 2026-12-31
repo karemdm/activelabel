@@ -536,3 +536,30 @@ def test_the_leaks_tile_reads_the_groups_of_near_copies_of_the_latest_version(tm
     shown = client.get("/api/projects/1/curation/leaks").json()
     assert shown["version"] == 1 and shown["checked"] is True
     assert shown["groups_total"] == 1 and shown["images_total"] == 3
+
+
+def test_the_groups_of_near_duplicates_come_a_page_at_a_time_with_the_role_of_each_image(tmp_path):
+    """#3982: each image of a group says its part in the latest split version, else its annotation state."""
+    client, state, (first, second, alone) = duplicate_project(tmp_path)
+    page = client.get("/api/projects/1/curation/duplicates").json()
+    assert (page["groups_total"], page["images_total"], page["copies_total"]) == (1, 2, 1)
+    (group,) = page["groups"]
+    assert group["images"][0]["id"] == group["kept"]
+    assert {x["id"]: x["role"] for x in group["images"]} == {first: "unlabeled", second: "unlabeled"}
+    assert client.get("/api/projects/1/curation/duplicates?offset=1").json()["groups"] == []
+    save_annotations(
+        state.store.dir(1),
+        AnnotationSet(
+            Task("detection"),
+            ["cat"],
+            {i: [Label("cat", bbox=[0, 0, 0.5, 0.5])] for i in (first, second, alone)},
+            {},
+        ),
+    )
+    split = {"train": 50, "val": 0, "test": 50}
+    made = client.post("/api/projects/1/datasets", json={"split": split})
+    assert made.status_code == 200, made.text
+    roles = {
+        x["role"] for x in client.get("/api/projects/1/curation/duplicates").json()["groups"][0]["images"]
+    }
+    assert roles <= {"train", "val", "test"}

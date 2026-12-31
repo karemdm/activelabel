@@ -4,34 +4,86 @@ import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 
 const { window } = new JSDOM('<!doctype html><html><body><div id="toasts"></div></body></html>', { url: 'http://localhost/' });
-for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage })) {
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, HTMLElement: window.HTMLElement, localStorage: window.localStorage })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 setMessages(JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8')), 'en');
 
-const { GROUPS_PAGE, drawGroups } = await import('../../../../src/activelabel/web/static/js/cv/curation/curation_groups.js');
+const { GROUPS_PAGE, drawGroups, moreGroups, restOf, roleLabel } = await import('../../../../src/activelabel/web/static/js/cv/curation/curation_groups.js');
 
-/** A step with only what the groups read. */
-function stepWith(groups, over = {}) {
-  return {
-    projectId: 1, view: 'active', issue: 'near_duplicate', groupsShown: GROUPS_PAGE, groupNames: new Map([['a', 'a.jpg'], ['b', 'b.jpg']]),
-    groupsBox: document.createElement('section'), summary: { totals: { measured: 2 }, duplicate_groups: groups }, ...over,
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+const img = (id, role) => ({ id, name: `${id}.jpg`, role });
+const group = (kept, ...images) => ({ id: kept, kept, reason: 'area', images });
+
+/** A step with only what the groups read, whose server answers `pages` in turn and records what it was asked. */
+function stepWith(pages, over = {}) {
+  const asked = [];
+  const answers = [...pages];
+  globalThis.fetch = async (url) => { asked.push(String(url)); return { ok: true, status: 200, text: async () => JSON.stringify(answers.shift()) }; };
+  const shown = [];
+  const groups = pages.flatMap((p) => p.groups);
+  const state = {
+    projectId: 1, task: null, view: 'active', issue: 'near_duplicate', dupList: null, groupsWatch: null,
+    groupsBox: document.createElement('section'), summary: { totals: { measured: 2 }, duplicate_groups: groups.length ? groups : [{}] },
+    explore: { showGroup: (ids) => shown.push(ids) }, after: () => {}, ...over,
   };
+  return { state, asked, shown };
 }
 
-test('drawGroups shows each group with the image that stays and a button to keep another', () => {
-  const state = stepWith([{ images: ['a', 'b'], kept: 'a', reason: 'sharper' }]);
-  drawGroups(state);
-  assert.equal(state.groupsBox.hidden, false);
-  assert.equal(state.groupsBox.querySelectorAll('.cur-group-image').length, 2);
-  assert.equal(state.groupsBox.querySelectorAll('.cur-kept-badge').length, 1);
-  assert.equal(state.groupsBox.querySelectorAll('button.btn.small').length, 1);
+test('roleLabel says the part of the split, else the annotation state', () => {
+  assert.equal(roleLabel('train'), 'Train');
+  assert.equal(roleLabel('fold1'), 'Fold 2');
+  assert.deepEqual(['annotated', 'review', 'unlabeled'].map(roleLabel), ['Annotated', 'To review', 'Not annotated']);
 });
 
-test('drawGroups hides the box outside the near-duplicate filter and starts the pages again', () => {
-  const state = stepWith([{ images: ['a', 'b'], kept: 'a', reason: 'sharper' }], { issue: '', groupsShown: 24 });
+test('restOf gives every image of a group but the one kept', () => {
+  assert.deepEqual(restOf(group('b', img('b'), img('a'), img('c'))), ['a', 'c']);
+});
+
+test('the groups show the role of each image, the one kept, Keep this one, Select group and Exclude all but one', async () => {
+  const page = { groups_total: 1, groups: [group('a', img('a', 'train'), img('b', 'unlabeled'))] };
+  const { state, asked, shown } = stepWith([page]);
+  drawGroups(state);
+  await tick();
+  assert.match(asked[0], /\/api\/projects\/1\/curation\/duplicates\?offset=0&limit=20$/);
+  assert.equal(state.groupsBox.hidden, false);
+  assert.match(state.groupsBox.querySelector('.cur-group-head').textContent, /2 near-copies/);
+  assert.deepEqual([...state.groupsBox.querySelectorAll('.cur-role')].map((x) => x.textContent), ['Train', 'Not annotated']);
+  assert.equal(state.groupsBox.querySelectorAll('.cur-kept-badge').length, 1);
+  assert.equal(state.groupsBox.querySelector('[data-image="b"] [data-act="group-keep"]').getAttribute('aria-label'), 'Keep this one: b.jpg');
+  state.groupsBox.querySelector('[data-act="group-select"]').click();
+  assert.deepEqual(shown, [['a', 'b']]);
+  assert.equal(state.groupsBox.querySelector('[data-act="group-exclude-rest"]').textContent, 'Exclude all but one');
+  assert.equal(state.groupsBox.querySelector('[data-act="groups-more"]'), null);
+});
+
+test('the next page of groups is read with Show more, within the task', async () => {
+  const first = { groups_total: GROUPS_PAGE + 1, groups: Array.from({ length: GROUPS_PAGE }, (_, k) => group(`k${k}`, img(`k${k}`, 'annotated'), img(`c${k}`, 'review'))) };
+  const second = { groups_total: GROUPS_PAGE + 1, groups: [group('z', img('z', 'annotated'), img('y', 'unlabeled'))] };
+  const { state, asked } = stepWith([first, second], { task: 3 });
+  drawGroups(state);
+  await tick();
+  assert.equal(state.groupsBox.querySelectorAll('.cur-group').length, GROUPS_PAGE);
+  state.groupsBox.querySelector('[data-act="groups-more"]').click();
+  await tick();
+  assert.match(asked[1], /offset=20&limit=20&task=3$/);
+  assert.equal(state.groupsBox.querySelectorAll('.cur-group').length, GROUPS_PAGE + 1);
+  assert.equal(state.groupsBox.querySelector('[data-act="groups-more"]'), null);
+  await moreGroups(state);   // nothing left to read
+  assert.equal(asked.length, 2);
+});
+
+test('a new answer of the analysis reads as many groups again; outside the near duplicates the box hides', async () => {
+  const page = { groups_total: 1, groups: [group('a', img('a', 'annotated'), img('b', 'annotated'))] };
+  const { state, asked } = stepWith([page, page]);
+  drawGroups(state);
+  await tick();
+  state.summary = { ...state.summary };
+  drawGroups(state);
+  await tick();
+  assert.equal(asked.length, 2);
+  state.issue = '';
   drawGroups(state);
   assert.equal(state.groupsBox.hidden, true);
-  assert.equal(state.groupsShown, GROUPS_PAGE);
 });

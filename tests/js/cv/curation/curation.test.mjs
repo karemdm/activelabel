@@ -373,7 +373,7 @@ test('#1049: the toast after excluding offers "View excluded", which opens the E
 });
 
 test('#865: the near duplicates show their groups, the image kept and why, and "keep this one" swaps it', async () => {
-  setMessages({ 'cur.kept_reason': 'Kept: {reason}', 'cur.keep_this': 'Keep this one', 'cur.groups_count_one': '{n} group', 'cur.groups_count_other': '{n} groups' }, 'en');
+  setMessages({ 'cur.kept_reason': 'Kept: {reason}', 'cur.keep_this': 'Keep this one', 'cur.groups_count_one': '{n} group', 'cur.groups_count_other': '{n} groups', 'cur.role.unlabeled': 'Not annotated' }, 'en');
   const ctx = { project: { id: 6, counts: { active: 4 } }, jobs: [], panels: {}, watchers: [] };
   const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false });
   document.body.appendChild(panel.node);
@@ -384,13 +384,16 @@ test('#865: the near duplicates show their groups, the image kept and why, and "
     keep_reasons: { area: { en: 'larger area' }, manual: { en: 'chosen by hand' } },
   });
   const posts = [];
+  let current = summary('a', 'area');
   const real = globalThis.fetch;
   globalThis.fetch = async (url, init = {}) => {
     const path = url.split('?')[0];
     if (init.method === 'POST') posts.push([path, JSON.parse(init.body)]);
-    const names = url.includes('ids=') ? [{ id: 'a', name: 'street_01.jpg' }, { id: 'b', name: 'street_01_copy.jpg' }] : [];
-    const body = path.endsWith('/images') ? { total: names.length, items: names }
-      : path.endsWith('/curation/keep') ? summary('b', 'manual')
+    const names = { a: 'street_01.jpg', b: 'street_01_copy.jpg' };
+    const cards = (g) => ({ groups_total: 1, groups: [{ id: g.kept, kept: g.kept, reason: g.reason, images: g.images.map((id) => ({ id, name: names[id], role: 'unlabeled' })) }] });
+    if (init.method === 'POST') current = summary('b', 'manual');
+    const body = path.endsWith('/curation/duplicates') ? cards(current.duplicate_groups[0])
+      : path.endsWith('/curation/keep') ? current
       : path.endsWith('/curation') ? summary('a', 'area') : {};
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
@@ -411,6 +414,7 @@ test('#865: the near duplicates show their groups, the image kept and why, and "
     assert.equal(groups.querySelector('[data-image="b"] .cur-group-name').textContent, 'street_01_copy.jpg');
     assert.equal(groups.querySelector('[data-image="b"] img').alt, 'street_01_copy.jpg');
     assert.equal(groups.querySelector('[data-image="b"] button').getAttribute('aria-label'), 'Keep this one: street_01_copy.jpg');
+    assert.equal(groups.querySelector('[data-image="b"] .cur-role').textContent, 'Not annotated');   // #3982
     groups.querySelector('[data-image="b"] button').click();
     await wait();
     assert.deepEqual(posts, [['/api/projects/6/curation/keep', { image: 'b' }]]);
