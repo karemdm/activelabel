@@ -55,6 +55,7 @@ const STATUS_CHOICES = [['', 'rt.status_any'], ['active', 'rt.status_active'], [
  * @property {number} [lightReads] Reads of only the active runs since the last whole one.
  * @property {Set<number>} [deleting] The runs being deleted.
  * @property {HTMLElement} [pagerBox] Holds the pager.
+ * @property {HTMLElement} [detailBox] Holds the detail of the run chosen, beside the list (#4105).
  * @property {HTMLElement} [nextBox] Holds the line that says the next step once a run is saved as a model.
  * @property {HTMLElement} [countText] How many runs the filter keeps.
  * @property {HTMLSelectElement} [statusSelect] The status filter.
@@ -103,7 +104,7 @@ const STATUS_CHOICES = [['', 'rt.status_any'], ['active', 'rt.status_active'], [
  * @property {boolean} [newLinked] Whether the address of the new run was there when it opened.
  * @property {HTMLElement|null} [newTrigger] The button that opened the new run.
  * @property {(trigger: HTMLElement, version?: number|null, preset?: object|null) => Promise<void>} [openNew] Opens the new run in place of the list (#4098).
- * @property {(number: number, section?: string) => unknown} [openDetail] Opens a run's details.
+ * @property {(number: number, section?: string, how?: {focus?: boolean}) => Promise<boolean>} [openDetail] Opens the detail of a run in its panel (#4105); false when the one open kept its unsaved labels.
  * @property {HTMLButtonElement} [newBtn] The "New run" button.
  */
 
@@ -162,6 +163,7 @@ export function createTrainingState(page, redraw) {
   state.lightReads = 0;
   state.deleting = new Set();
   state.pagerBox = el('div', { class: 'rt-pager' });
+  state.detailBox = el('div', { class: 'tr-detail-box' });
   state.nextBox = el('div', { class: 'rt-next' });
   state.redraw = redraw;
   state.reload = () => { state.pageNo = 0; state.tagSig = ''; state.load(true); };

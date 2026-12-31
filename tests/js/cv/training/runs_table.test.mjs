@@ -7,7 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { fitRunColumns, runsTable, updateRunCells, withoutEmpty } = await import('../../../../src/activelabel/web/static/js/cv/training/runs_table.js');
+const { fitRunColumns, moveSelection, runsTable, updateRunCells, withoutEmpty } = await import('../../../../src/activelabel/web/static/js/cv/training/runs_table.js');
 
 setMessages({ 'rt.fold_val': 'val {v}', 'rt.fold_test': 'test {v}', 'rt.run': 'Run', 'rt.name': 'Name', 'tr.dataset_short': 'Split v{n}', 'rt.details_of': 'Details of {n}', 'run.name': 'run-{n}', 'tr.folds_done': '{n} of {k} folds' }, 'en');
 /** What the step gives the table besides the runs. */
@@ -185,4 +185,14 @@ test('#3583: a click on any cell of a run opens it, except on a control with its
   assert.deepEqual(opened, [3, 1]);
   table.querySelector('tr[data-key="3"] input[type="checkbox"]').click();   // choosing a run to compare does not open it
   assert.deepEqual(opened, [3, 1]);
+});
+
+test('#4105: moveSelection, ported from the CL, keeps the selection inside the list', () => {
+  assert.equal(moveSelection(3, 0, 'ArrowDown'), 1);
+  assert.equal(moveSelection(3, 0, 'ArrowUp'), 0);
+  assert.equal(moveSelection(3, 2, 'ArrowDown'), 2);
+  assert.equal(moveSelection(3, 1, 'Home'), 0);
+  assert.equal(moveSelection(3, 0, 'End'), 2);
+  assert.equal(moveSelection(3, 0, 'Enter'), null);
+  assert.equal(moveSelection(0, 0, 'ArrowDown'), null);
 });

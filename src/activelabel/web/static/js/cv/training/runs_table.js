@@ -26,6 +26,7 @@ const LIVE_COLUMNS = ['status', 'duration'];
  * @param {(r: object) => boolean} o.comparable Whether a run can be compared.
  * @param {(n: number, on: boolean) => void} o.onChoose Called when a run is chosen or left out.
  * @param {(n: number) => void} o.onOpen Opens the details of a run.
+ * @param {(n: number) => void} [o.onMove] Called when ↑ ↓ Home End on the name of a run move the focus to another run (#4105).
  * @param {(r: object) => (Node|null)} o.saved The button that saves a run as a model, or the link to its model.
  * @param {(r: object) => (string|null)} o.foldNote Why the best result of a run over the folds is optimistic (null for other runs).
  * @param {(r: object) => (Node|null)} [o.alerts] The badge with the count of a run's quality alerts (beside its status, #3542).
@@ -55,7 +56,41 @@ export function runsTable(o) {
     if (!row || target.closest('button, a, input, label, select, summary, textarea')) return;
     o.onOpen(Number(row.getAttribute('data-key')));
   });
+  box.addEventListener('keydown', (e) => onNameKey(box, o, e));
   return box;
+}
+
+/**
+ * The row a key moves the selection to (ported from the CL's run-list.js).
+ * @param {number} count The rows.
+ * @param {number} at The row selected.
+ * @param {string} key The key pressed.
+ * @returns {number|null} The row, or null for a key that does not move.
+ */
+export function moveSelection(count, at, key) {
+  if (count === 0) return null;
+  const target = /** @type {Record<string, number>} */ ({ ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: count - 1 })[key];
+  return target === undefined ? null : Math.min(count - 1, Math.max(0, target));
+}
+
+/**
+ * ↑ ↓ Home End on the name of a run move the focus to the name of the run before or after it (#4105).
+ * @param {HTMLElement} box What holds the table.
+ * @param {{onMove?: (n: number) => void}} o What the table was given.
+ * @param {KeyboardEvent} e The key.
+ */
+function onNameKey(box, o, e) {
+  const name = /** @type {Element} */ (e.target).closest('.rt-open');
+  if (!name) return;
+  const names = /** @type {HTMLElement[]} */ ([...box.querySelectorAll('tbody tr[data-key] .rt-open')]);
+  const at = names.indexOf(/** @type {HTMLElement} */ (name));
+  const target = moveSelection(names.length, at, e.key);
+  if (target === null) return;
+  e.preventDefault();
+  if (target === at) return;
+  names[target].focus();
+  const row = names[target].closest('tr[data-key]');
+  if (o.onMove && row) o.onMove(Number(row.getAttribute('data-key')));
 }
 
 /**

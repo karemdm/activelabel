@@ -1,24 +1,29 @@
 // @ts-check
-/* The Training step, the detail dialog of one run: its labels and actions, progress, the trainings of a grid and
- * their ranking, the curves, the results by part, what the training used and its configuration. The dialog keeps
- * its state in one object (`d`) that each function receives; the step gives it what it cannot do alone. */
+/* The Training step, the detail of one run (#4105): a panel of the page beside the list on a wide screen and under it
+ * on a narrow one, as the run card of the CL (run-list.js, run-detail.js), with its own address (`#training/run/3`).
+ * It holds the run's labels and actions, its figures and examples, progress, the trainings of a grid and their
+ * ranking, the curves, the results by part, what the training used and its configuration. The panel keeps its state
+ * in one object (`d`) that each function receives; the step gives it what it cannot do alone. */
 import { lineChart } from './line_chart.js';
 import { showRunLog } from './run_log.js';
 import { modelFullName } from '../models/model_picker.js';
 import { metricName, startName } from '../common/names.js';
 import { runLabels } from './run_labels.js';
-import { enterRun, leaveRun } from './run_address.js';
+import { enterRun, leaveRun, runAddress } from './run_address.js';
+import { runSummary } from './run_summary.js';
+import { openEvaluate } from '../models/model_evaluate_dialog.js';
 import { partResults, replicasTable, toYaml } from './run_detail_tables.js';
 import { appliedParams, choiceName, datasetText, deviceOf, downloadsText, durationOf, effectiveBatch, foldsDoneText, foldsNote, paramName, paramText, paramValueText, percentOf, phaseText, plain, reproducibilityRows, savable, tilingText } from './run_format.js';
 import { jobMessage } from '../../integrations/tools.js';
 import { api, jobFailure } from '../../shell/api.js';
-import { openModal } from '../../shell/dialogs.js';
+import { confirmDialog, menuButton } from '../../shell/dialogs.js';
 import { onLanguage } from '../../shell/language.js';
-import { add, el, fill, icon } from '../../shell/dom.js';
+import { el, fill, icon } from '../../shell/dom.js';
 import { explained } from '../../shell/explained.js';
 import { copyText } from '../../shell/features.js';
 import { LOCALE, fmtDateTime, fmtMetric, nf1, num, t, tn } from '../../shell/i18n.js';
 import { isActiveJob, poll } from '../../shell/poll.js';
+import { scrollToNode } from '../../shell/motion.js';
 import { toast, toastError } from '../../shell/toast.js';
 
 /**
@@ -145,24 +150,74 @@ function setupBlock(r) {
 
 /** The button that opens the log of the run (it is read while the run goes). */
 function logButton(d, r) {
-  return el('button', { type: 'button', class: 'btn small', 'data-act': 'log', onclick: (e) => showRunLog(d.projectId, r.number, () => isActiveJob(d.data), e.currentTarget, d.dlg) }, t('tr.log'));
+  return el('button', { type: 'button', class: 'btn small', 'data-act': 'log', onclick: (e) => showRunLog(d.projectId, r.number, () => isActiveJob(d.data), e.currentTarget) }, t('tr.log'));
 }
 
 /**
- * "Save as model", "Resume", "Repeat" and "Cancel run" are in the detail too, as in the row's menu, for whoever works from
- * the table (#1106, #1772)
+ * "Repeat ▾" (#4105): "Repeat run" and "Repeat with 5 seeds" in one menu; a plain "Repeat run" when it is the only
+ * one (a menu of one item is not offered).
+ * @param {any} d The state of the run detail.
+ * @param {any} r The run.
+ * @returns {HTMLElement|null} The menu or the button; null for a run whose configuration cannot be read.
+ */
+function repeatControl(d, r) {
+  if (r.config_error) return null;
+  const items = d.repeatItems(r);
+  if (items.length < 2) return d.repeatButton(r);
+  return menuButton('copy', t('tr.repeat_menu'), () => d.repeatItems(r), 'tr-repeat-menu', { text: `${t('tr.repeat_menu')} ▾` });
+}
+
+/**
+ * Opens the evaluation dialog of Models with the model the run became (#4105): its test part, another version or
+ * another part of it.
+ * @param {any} d The state of the run detail.
+ * @param {any} r The run.
+ * @param {HTMLElement} trigger The button (it gets the focus back).
+ * @returns {Promise<void>} Resolves once the dialog is open, or the model could not be read.
+ */
+async function evaluateModel(d, r, trigger) {
+  let model;
+  try { model = await api('GET', `/projects/${d.projectId}/models/${r.model_number}`); } catch (err) { toastError(err); return; }
+  await openEvaluate({
+    projectId: d.projectId, model, imported: false, trigger,
+    onStart: async (body) => {
+      try {
+        await api('POST', `/projects/${d.projectId}/models/${r.model_number}/evaluation`, { json: body });
+        toast(t('md.eval_started'), 'info', 4000);
+      } catch (err) { toastError(err); }
+    },
+  });
+}
+
+/**
+ * The model the run became and "Evaluate…", or "Save as model" while it is not one (the evaluation comes after).
+ * @param {any} d The state of the run detail.
+ * @param {any} r The run.
+ * @returns {HTMLElement[]} The controls (none for a run that cannot be saved).
+ */
+function modelControls(d, r) {
+  if (!savable(r)) return [];
+  if (!r.model_number) {
+    return [el('button', { type: 'button', class: 'btn small primary', 'data-act': 'save', disabled: r.has_weights === false || d.ctx.weightless.has(r.number), onclick: () => d.saveModel(r, d.refresh) }, t('md.save'))];
+  }
+  return [
+    el('a', { class: 'btn small tr-saved', href: '#models', 'data-act': 'model' }, icon('box', 14), t('md.saved_as', { n: r.model_number })),
+    el('button', { type: 'button', class: 'btn small', 'data-act': 'evaluate', title: t('md.eval_tooltip'), onclick: (e) => evaluateModel(d, r, e.currentTarget) }, icon('check', 14), t('tr.evaluate')),
+  ];
+}
+
+/**
+ * The actions of the run in the header of its detail, as in the row's menu, for whoever works from the table
+ * (#1106, #1772): the model it became and "Evaluate…" (or "Save as model"), "Resume", "Repeat ▾" and the log; while
+ * it trains, "Pause" and "Cancel run" (#4105).
  * @param {any} d The state of the run detail.
  * @param {any} r The run.
  * @returns {HTMLElement|null} The buttons.
  */
 function actionsBlock(d, r) {
-  const done = savable(r);
-  if (isActiveJob(r)) return el('div', { class: 'tr-actions tr-detail-actions' }, d.pauseButton(r, d.refresh), d.cancelButton(r, d.refresh), r.config_error ? null : d.repeatButton(r), logButton(d, r));
-  if (!done && r.config_error) return el('div', { class: 'tr-actions tr-detail-actions' }, logButton(d, r));
-  const save = !done ? null : r.model_number
-    ? el('a', { class: 'btn small tr-saved', href: '#models', 'data-act': 'model', onclick: () => d.dlg.close() }, icon('box', 14), t('md.saved_as', { n: r.model_number }))
-    : el('button', { type: 'button', class: 'btn small primary', 'data-act': 'save', disabled: r.has_weights === false || d.ctx.weightless.has(r.number), onclick: () => d.saveModel(r, d.refresh) }, t('md.save'));
-  return el('div', { class: 'tr-actions tr-detail-actions' }, save, r.config_error ? null : d.resumeButton(r, d.refresh), r.config_error ? null : d.repeatButton(r), d.replicasButton(r), logButton(d, r));
+  if (isActiveJob(r)) return el('div', { class: 'tr-actions tr-detail-actions' }, d.pauseButton(r, d.refresh), d.cancelButton(r, d.refresh), repeatControl(d, r), logButton(d, r));
+  if (!savable(r) && r.config_error) return el('div', { class: 'tr-actions tr-detail-actions' }, logButton(d, r));
+  return el('div', { class: 'tr-actions tr-detail-actions' }, ...modelControls(d, r), r.config_error ? null : d.resumeButton(r, d.refresh), repeatControl(d, r), logButton(d, r));
 }
 
 /**
@@ -461,23 +516,42 @@ function render(d) {
   const view = d.childSel && d.childData ? { ...d.childData, number: r.number } : r;
   /* a run over the folds opens on its folds: the curves and results of one fold show once it is chosen (#1773) */
   const own = d.childSel || isActiveJob(r) || !overFolds(r);
-  const s = JSON.stringify(r) + d.part + (d.childSel ? JSON.stringify(d.childData) : '');
+  const s = JSON.stringify(r) + d.part + (d.childSel ? JSON.stringify(d.childData) : '') + (d.version ? d.version.version : '');
   if (s === d.sig) return;
   d.sig = s;
   if (d.labels) d.labels.update(r);
   else d.labels = runLabels({ run: r, save: (fields) => saveLabels(d, fields) });
+  const c = r.config || {};
+  const m = d.modelOf(c.model || r.model);
+  const metric = r.selection || c.metric || (r.results && r.results.metric) || (m && m.default_metric) || '';
   const top = d.body.scrollTop;
   d.keepFocus(d.body, () => fill(d.body,
     el('div', { class: 'tr-detail-head' },
-      el('h2', null, t('tr.detail_title', { n: r.number })),
+      /* the title takes the focus when the panel opens; ↑ ↓ Home End on it go to the run before or after (#4105) */
+      el('h2', { id: 'trd-title', class: 'tr-detail-title', tabindex: '-1', title: t('tr.detail_keys'), onkeydown: (e) => d.step(d.number, e) }, t('tr.detail_title', { n: r.number })),
       d.badge(r),
       actionsBlock(d, r),   // the actions of the run sit in its header, not under its labels (#2273)
-      el('button', { type: 'button', class: 'icon-btn', 'data-act': 'close', 'aria-label': t('common.close'), onclick: () => d.dlg.close() }, icon('close', 18))),
-    d.labels.node, progressBlock(d, r), d.alertsBlock(r), trainingsBlock(d, r), replicasTable((r.results || {}).replicas), viewingNote(d, r), own ? chartsBlock(d, view) : null, own ? resultsBlock(d, view) : null, setupBlock(view), configBlock(d, r),
-    el('div', { class: 'form-actions' }, el('button', { type: 'button', class: 'btn', 'data-act': 'close-text', onclick: () => d.dlg.close() }, t('common.close')))));
+      el('button', { type: 'button', class: 'icon-btn', 'data-act': 'close', 'aria-label': t('common.close'), title: t('common.close'), onclick: () => leaveRunDetail(false) }, icon('close', 18))),
+    d.labels.node, progressBlock(d, r), d.alertsBlock(r), own ? runSummary(view, metric, d.version, d.ctx.project) : null,
+    trainingsBlock(d, r), replicasTable((r.results || {}).replicas), viewingNote(d, r), own ? chartsBlock(d, view) : null, own ? resultsBlock(d, view) : null, setupBlock(view), configBlock(d, r)));
   d.body.scrollTop = top;
   const text = phaseText(r);
   if (text !== d.lastLive) { d.lastLive = text; d.live.textContent = text; }
+}
+
+/**
+ * The dataset version the run trained on, read once (its split and the examples of each class, #4105).
+ * @param {any} d The state of the run detail.
+ * @returns {Promise<void>} Resolves when kept (a version that cannot be read is left out).
+ */
+async function readVersion(d) {
+  const number = d.data && d.data.dataset;
+  if (number == null || (d.version && d.version.version === number) || d.versionAsked === number) return;
+  d.versionAsked = number;
+  try {
+    const versions = (await api('GET', `/projects/${d.projectId}/datasets`)).versions || [];
+    d.version = versions.find((v) => v.version === number) || null;
+  } catch (err) { d.version = null; }
 }
 
 /**
@@ -489,44 +563,121 @@ async function read(d) {
   try {
     d.data = await api('GET', `/projects/${d.projectId}/runs/${d.number}`);
     if (d.childSel) d.childData = await api('GET', `/projects/${d.projectId}/runs/${d.number}/children/${d.childSel}`);
+    await readVersion(d);
   } catch (err) {
-    if (err.status === 404 || !d.data) { d.dlg.close(); toastError(err); return false; }
+    if (err.status === 404 || !d.data) { if (current === d) leaveRunDetail(false, true); toastError(err); return false; }
   }
-  if (!d.dlg.isConnected) return false;
+  if (!d.node.isConnected) return false;
   render(d);
   return isActiveJob(d.data);
 }
 
+/** The detail shown, null when none is: one at a time. @type {any} */
+let current = null;
+
 /**
- * Opens the detail dialog of a run and keeps it up to date while the run is going.
- * @param {object} env What the Training step gives the dialog: `ctx`, `projectId`, `modelOf`, `load` and the
- *   blocks and actions it shares with the cards (`configError`, `warningsBlock`, `alertsBlock`, `runError`,
- *   `repeatButton`, `replicasButton`, `pauseButton`, `cancelButton`, `resumeButton`, `saveModel`, `badge`, `keepFocus`).
- * @param {number} number The run.
- * @param {string} [section] The id of the heading to show first (the alerts badge of a card opens the details at the alerts).
- * @returns {void}
+ * The run whose detail is shown.
+ * @returns {number|null} Its number, or null when no detail is open.
  */
-export function openRunDetail(env, number, section = '') {
-  const body = el('div', { class: 'dialog-body tr-detail' });
+export const openedRun = () => (current ? current.number : null);
+
+/**
+ * Takes the detail away: its reading stops, the list gets the width back and reads the runs again.
+ * @param {any} d The state of the run detail.
+ */
+function drop(d) {
+  d.poller.stop();
+  d.node.remove();
+  if (d.host.parentElement) d.host.parentElement.classList.remove('has-detail');
+  if (current === d) current = null;
+}
+
+/**
+ * Asks before the name, tags or note with unsaved text are lost (#2350).
+ * @param {any} d The state of the run detail.
+ * @returns {Promise<boolean>} True when the detail may close.
+ */
+function mayLeave(d) {
+  if (!(d.labels && d.labels.dirty())) return Promise.resolve(true);
+  return confirmDialog({ title: t('discard.title'), text: t('discard.text'), confirmLabel: t('discard.confirm'), cancelLabel: t('discard.keep') }).then(Boolean);
+}
+
+/**
+ * Closes the detail shown (its X, Back, another address): asks first while the labels hold unsaved text.
+ * @param {boolean} fromAddress Whether the address already left the run (Back, a link): it is not moved again.
+ * @param {boolean} [force] Close without asking (the run is gone).
+ * @returns {Promise<boolean>} True when it closed (also when none was open).
+ */
+export async function leaveRunDetail(fromAddress, force = false) {
+  const d = current;
+  if (!d) return true;
+  if (!force && !(await mayLeave(d))) return false;
+  if (current !== d) return true;
+  drop(d);
+  if (!fromAddress) leaveRun(d.number, d.linked);
+  d.load(true);
+  const row = document.querySelector(`tr[data-key="${d.number}"] .rt-open`);
+  if (row && !fromAddress) /** @type {HTMLElement} */ (row).focus();
+  return true;
+}
+
+/** Closes the detail at once, its address left as it is (a new run opens over it, #2966). */
+export function closeRunDetail() {
+  if (current) drop(current);
+}
+
+/**
+ * Moves the focus to the title of the detail; a title in the lower half of the window is scrolled to the top, so its
+ * figures are seen (the CL's run-list.js `showCard`).
+ * @param {any} d The state of the run detail.
+ * @param {string} section The id of a heading to show instead.
+ */
+function focusDetail(d, section) {
+  const heading = section ? d.node.querySelector(`#${section}`) : null;
+  const target = /** @type {HTMLElement|null} */ (heading || d.node.querySelector('#trd-title'));
+  if (!target) return;
+  if (heading) { heading.setAttribute('tabindex', '-1'); heading.focus(); return; }   // focusing the heading also scrolls to it
+  target.focus({ preventScroll: true });
+  if (target.getBoundingClientRect().top > window.innerHeight / 2) scrollToNode(target);
+}
+
+/**
+ * Opens the detail of a run in its panel of the page and keeps it up to date while the run is going. With a detail
+ * open, the other run takes its place and its address replaces the one in the history (a run chosen is not a step of
+ * the history: Back closes the detail).
+ * @param {object} env What the Training step gives the detail: `host` (the box beside the list), `ctx`, `projectId`,
+ *   `modelOf`, `load`, `step` (the arrows on its title) and the blocks and actions it shares with the rows
+ *   (`configError`, `warningsBlock`, `alertsBlock`, `runError`, `repeatButton`, `repeatItems`, `pauseButton`,
+ *   `cancelButton`, `resumeButton`, `saveModel`, `badge`, `keepFocus`).
+ * @param {number} number The run.
+ * @param {string} [section] The id of the heading to show first (the alerts badge of a row opens the detail at the alerts).
+ * @param {{focus?: boolean}} [how] `focus: false` leaves the focus where it is (the arrows on the list).
+ * @returns {Promise<boolean>} True when the detail opened; false when the unsaved labels of the one open were kept.
+ */
+export async function openRunDetail(env, number, section = '', how = {}) {
+  const before = current;
+  if (before && before.number === number) { focusDetail(before, section); return true; }
+  if (before && !(await mayLeave(before))) return false;
+  const body = el('div', { class: 'tr-detail' });
   const live = el('p', { class: 'sr-only', 'aria-live': 'polite' });
-  const dlg = el('dialog', { class: 'dialog wide tr-dialog tr-run-detail', 'aria-label': t('tr.detail_title', { n: number }) }, body, live);
+  const node = el('section', { class: 'tr-run-detail', 'aria-labelledby': 'trd-title', 'data-run': String(number) }, body, live);
   /* data: the run as the server sends it; labels: the name, tags and note, kept across redraws so a poll does not
      erase an open form; childSel and childData: the training of a grid whose curves and results are shown (null: the run's own) */
-  dlg.dataset.run = String(number);
-  const d = { ...env, number, body, live, dlg, data: null, sig: '', part: null, lastLive: '', labels: null, childSel: null, childData: null, refresh: () => {} };
-  const poller = poll(() => read(d), { every: 2000, node: dlg });
-  d.refresh = () => poller.start();
+  const d = { ...env, number, body, live, node, data: null, version: null, versionAsked: null, sig: '', part: null, lastLive: '', labels: null, childSel: null, childData: null, refresh: () => {}, linked: false, poller: null };
+  if (before) {
+    drop(before);
+    d.linked = before.linked;
+    window.history.replaceState(null, '', runAddress(number));
+  } else d.linked = enterRun(number);   // the detail has its own address (#2304)
+  current = d;
+  d.poller = poll(() => read(d), { every: 2000, node });
+  d.refresh = () => d.poller.start();
   /* the metric names join words ("Accuracy · val") and the numbers carry the separators of the language: drawn again */
-  onLanguage(dlg, () => { d.sig = ''; if (d.data) render(d); });
-  const linked = enterRun(number);   // the dialog has its own address (#2304)
-  dlg.addEventListener('close', () => { poller.stop(); dlg.remove(); leaveRun(number, linked); d.load(true); });
-  document.body.appendChild(dlg);
-  openModal(dlg, { dirty: () => !!(d.labels && d.labels.dirty()) });   // Esc, the X and Back ask while the name, tags or note hold unsaved text (#2350)
-  add(body, el('p', { class: 'muted' }, t('common.loading')));
-  d.refresh().then(() => {
-    const heading = section ? dlg.querySelector(`#${section}`) : null;
-    const first = heading || dlg.querySelector('[data-act="close"]');
-    if (heading) heading.setAttribute('tabindex', '-1');
-    if (first) first.focus();   // focusing the heading also scrolls the dialog to it
-  });
+  onLanguage(node, () => { d.sig = ''; if (d.data) render(d); });
+  fill(env.host, node);
+  if (env.host.parentElement) env.host.parentElement.classList.add('has-detail');   // the list and the detail share the row
+  fill(body, el('p', { class: 'muted' }, t('common.loading')));
+  await d.refresh();
+  if (current === d && how.focus !== false) focusDetail(d, section);
+  return true;
 }
