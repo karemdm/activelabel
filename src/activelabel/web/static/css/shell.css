@@ -138,13 +138,20 @@ code { font-family: var(--font-sans); font-size: 0.9em; word-break: break-all; }
 dialog.search-dialog { align-self: start; margin-top: 12vh; max-width: min(560px, calc(100vw - 2rem)); }
 .search-field { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border-default); color: var(--text-secondary); }
 .search-input { flex: 1; min-width: 0; min-height: var(--control-h); border: 0; background: none; color: var(--text-primary); font: inherit; font-size: var(--text-md); outline: none; }
-.search-input::-webkit-search-cancel-button { display: none; }
+.search-close { flex: none; gap: var(--space-2); }
+.search-close .search-esc { padding: 0 var(--space-1); }
 .search-list { max-height: 50vh; overflow-y: auto; margin: 0; padding: var(--space-2); }
 .search-list:empty { display: none; }
-.search-opt { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); min-height: 44px; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); cursor: pointer; }
+/* a result (#4054): its name (whole, up to two lines) and what tells it apart, then what it is and the keys of a command */
+.search-opt { display: flex; align-items: center; gap: var(--space-3); min-height: 44px; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); cursor: pointer; }
 .search-opt[aria-selected="true"] { background: var(--bg-hover); box-shadow: inset 2px 0 0 var(--accent); }
-.search-opt-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); font-weight: var(--weight-medium); }
-.search-opt-hint { flex: none; color: var(--text-secondary); font-size: var(--text-xs); }
+.search-opt-main { flex: 1; min-width: 0; display: flex; align-items: baseline; flex-wrap: wrap; column-gap: var(--space-2); }
+.search-opt-label { min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; color: var(--text-primary); font-weight: var(--weight-medium); }
+.search-opt-hint { min-width: 0; color: var(--text-secondary); font-size: var(--text-xs); }
+.search-opt-kind { flex: none; color: var(--text-tertiary); font-size: var(--text-xs); }
+kbd.search-opt-keys { flex: none; padding: 1px var(--space-1); border: 1px solid var(--border-default); border-radius: var(--radius-sm); font: var(--text-2xs)/1.4 var(--font-mono); color: var(--text-secondary); }
+.search-count { margin: 0; padding: var(--space-2) var(--space-3); border-top: 1px solid var(--border-default); color: var(--text-secondary); font-size: var(--text-xs); }
+.search-count:empty { display: none; }
 .search-empty { margin: 0; padding: var(--space-4); }
 @media (max-width: 1279px) {   /* a laptop window: the search is a button with the icon, so the breadcrumb of a project with a long name keeps room */
   .search-btn { width: var(--control-h); justify-content: center; padding: 0; }
@@ -153,6 +160,7 @@ dialog.search-dialog { align-self: start; margin-top: 12vh; max-width: min(560px
 @media (max-width: 767px) {
   .search-btn { width: 44px; min-height: 44px; justify-content: center; padding: 0; }
   .search-btn-label, .search-kbd { display: none; }
+  .search-opt-keys, .search-close .search-esc { display: none; }   /* no keyboard on a phone */
 }
 /* on a phone the breadcrumb names only the page itself, with the room of the logo (the drawer has it) */
 @media (max-width: 480px) {

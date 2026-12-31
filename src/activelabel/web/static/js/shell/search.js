@@ -2,10 +2,11 @@
 /* The search of the top bar (#860): Ctrl K (Cmd K on a Mac) or the Buscar button opens a window that finds a
  * project by its name, #id or type, the pages of the side menu (Activity, Settings), the new and imported project, the Trash, the theme and the language, and a step, the settings, an action
  * (new training run, pre-annotate, export), an image, a task or a training run of the project on screen by its name.
- * The arrows move through the results, Enter opens one, Esc closes the window and gives the keyboard back (#3582). */
+ * Each result says what it is (project, step, page, command...) and the keys of a command; a line counts them.
+ * The arrows move through the results, Enter opens one; Esc (with text typed or not), Close and a click outside close
+ * the window and give the keyboard back (#3582, #4054). */
 import { api } from './api.js';
 import { el, fill, icon } from './dom.js';
-import { fullName } from './explained.js';
 import { t, tn } from './i18n.js';
 import { projectHits } from './search_remote.js';
 import { PANEL_OPEN } from './sidebar.js';
@@ -25,7 +26,16 @@ export const SEARCH_LIMIT = 8;
 export const fold = (text) => String(text || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 
 /** @typedef {'step'|'project'|'task'|'run'|'image'|'page'|'action'} SearchKind */
-/** @typedef {{kind: SearchKind, label: string, hint: string, href: string, keywords?: string, run?: () => void}} SearchItem */
+/** @typedef {{kind: SearchKind, label: string, hint: string, href: string, keywords?: string, keys?: string, run?: () => void}} SearchItem */
+
+/**
+ * Opens the panel of the activities running now, as its button of the top bar does (Alt+Q).
+ * @returns {void}
+ */
+function openQueue() {
+  const button = document.getElementById('queue-toggle');
+  if (button) button.click();
+}
 
 /**
  * The pages and actions the window finds besides the steps and the projects (#3582): the pages of the side menu, and,
@@ -38,6 +48,7 @@ function extraItems(here) {
   /** @type {SearchItem[]} */
   const pages = [
     { kind: 'page', label: t('nav.activity'), hint: t('search.page'), href: '/activity', keywords: t('search.kw_activity') },
+    { kind: 'action', label: t('search.queue'), hint: '', href: '', keywords: t('search.kw_activity'), keys: 'Alt+Q', run: openQueue },
     { kind: 'page', label: t('nav.settings'), hint: t('search.page'), href: '/settings', keywords: t('search.kw_settings') },
     { kind: 'page', label: t('projects.new'), hint: t('search.page'), href: '/projects/new', keywords: t('search.kw_new_project') },
     { kind: 'page', label: t('search.import'), hint: t('search.page'), href: '/projects/import', keywords: t('search.kw_import') },
@@ -113,7 +124,7 @@ function goTo(href) {
  * @property {HTMLInputElement} input The field where the name is typed.
  * @property {HTMLElement} list The list of results.
  * @property {HTMLElement} empty The line shown when nothing was found (a status, so a screen reader says it).
- * @property {HTMLElement} count What a screen reader hears when there are results: how many (not shown).
+ * @property {HTMLElement} count The line under the results that says how many there are (a status, so a screen reader says it too).
  * @property {HTMLDialogElement} palette The window.
  * @property {Array<{id: number|string, name: string, task: string}>} projects The projects read from the server.
  * @property {SearchItem[]} items The results on screen.
@@ -136,15 +147,18 @@ export function initSearch(options = {}) {
   const button = document.getElementById('search-toggle');
   if (!button) return null;
   const input = el('input', {
-    type: 'search', class: 'search-input', id: 'search-input', role: 'combobox', autocomplete: 'off', spellcheck: 'false',
+    /* a text field, not type=search: there Esc only empties the field and a second Esc was needed to close (#4054) */
+    type: 'text', class: 'search-input', id: 'search-input', role: 'combobox', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'go',
     'aria-expanded': 'true', 'aria-controls': 'search-list', 'aria-autocomplete': 'list', 'aria-label': t('search.label'), placeholder: t('search.placeholder'),
   });
   const list = el('ul', { class: 'plain search-list', id: 'search-list', role: 'listbox', 'aria-label': t('search.results') });
   const empty = el('p', { class: 'muted search-empty', role: 'status', hidden: true });
-  const count = el('p', { class: 'sr-only', role: 'status' });
+  const count = el('p', { class: 'search-count', role: 'status' });
+  const close = el('button', { type: 'button', class: 'btn small search-close', 'aria-keyshortcuts': 'Escape' }, t('common.close'), el('kbd', { class: 'search-esc', 'aria-hidden': 'true' }, 'Esc'));
   const palette = /** @type {HTMLDialogElement} */ (el('dialog', { class: 'search-dialog', 'aria-label': t('search.title') },
-    el('div', { class: 'search-field' }, icon('search', 18), input, el('kbd', { class: 'search-esc' }, 'Esc')),
+    el('div', { class: 'search-field' }, icon('search', 18), input, close),
     list, empty, count));
+  close.addEventListener('click', () => palette.close());
   document.body.appendChild(palette);
   /** @type {SearchState} */
   const state = {
@@ -176,6 +190,9 @@ function bindSearch(state) {
     } else if (e.key === 'Enter') {
       e.preventDefault();
       choose(state, state.active);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();   // one Esc closes, whatever is typed (#4054)
+      state.palette.close();
     }
   });
   /* a click on the backdrop (outside the box) closes it, like Esc */
@@ -211,14 +228,32 @@ function draw(state) {
   state.items = [...searchItems(state.projects, state.input.value, state.options), ...found];
   state.active = 0;
   fill(state.list, ...state.items.map((item, i) => el('li', {
-    id: `search-opt-${i}`, role: 'option', class: `search-opt tip-row is-${item.kind}`, 'aria-selected': 'false',
+    id: `search-opt-${i}`, role: 'option', class: `search-opt is-${item.kind}`, 'aria-selected': 'false',
     onclick: () => choose(state, i), onmousemove: () => { if (state.active !== i) { state.active = i; mark(state); } },
-  }, fullName(el('span', { class: 'search-opt-label', translate: ['project', 'task', 'image'].includes(item.kind) ? 'no' : null }, item.label), item.label, null), el('span', { class: 'search-opt-hint' }, item.hint))));
+  }, ...optionParts(item))));
   state.empty.hidden = state.items.length > 0 || state.asking;
   state.empty.textContent = state.items.length ? '' : t('search.none');
   state.count.textContent = state.items.length && state.input.value.trim() ? tn('search.count', state.items.length) : '';
   mark(state);
 }
+/**
+ * What a result shows: its name, written whole on up to two lines (no tip that would cover the next result, #4054),
+ * what tells it apart (unless it only repeats what it is), what it is and the keys of a command.
+ * @param {SearchItem} item The result.
+ * @returns {HTMLElement[]} The parts of its row.
+ */
+function optionParts(item) {
+  const kind = t(`search.kind_${item.kind}`);
+  const hint = item.hint && item.hint !== kind ? item.hint : '';
+  return [
+    el('span', { class: 'search-opt-main' },
+      el('span', { class: 'search-opt-label', translate: ['project', 'task', 'image'].includes(item.kind) ? 'no' : null }, item.label),
+      hint ? el('span', { class: 'search-opt-hint' }, hint) : null),
+    el('span', { class: 'search-opt-kind' }, kind),
+    item.keys ? el('kbd', { class: 'search-opt-keys' }, item.keys) : null,
+  ];
+}
+
 /** Asks the server, after a short wait for the next key, for the tasks and runs of the project that answer what is
  *  typed; an answer for text that is no longer in the field is ignored.
  *  @param {SearchState} state The search. */
