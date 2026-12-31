@@ -39,12 +39,15 @@ export function projectToolbar({ tasks, state, onChange }) {
     b.setAttribute('aria-pressed', on ? 'true' : 'false');
   });
   const chip = (task, label, count) => el('button', {
-    type: 'button', class: 'chip-btn', 'data-task': task, onclick: () => { state.task = task; state.page = 0; mark(); onChange(true); },
-  }, label, el('span', { class: 'count' }, num(count)));
+    type: 'button', class: `chip-btn${task ? ` task-${task}` : ''}`, 'data-task': task, onclick: () => { state.task = task; state.page = 0; mark(); onChange(true); },
+  }, task ? icon(task, 14) : null, el('span', null, label), el('span', { class: 'count' }, num(count)));
+  /* the types the workspace uses: the chips show with two or more, as in Continuous Learning (CL drawTypeChips, #4062) */
+  const used = TASKS.filter((task) => tasks[task]);
   /* the chips say how many projects of each type pass the search; the chosen type stays even when the search leaves none */
   const count = (found) => {
     const total = Object.values(found).reduce((sum, n) => sum + n, 0);
-    fill(chips, chip('', t('projects.all'), total), ...TASKS.filter((task) => found[task] || task === state.task).map((task) => chip(task, taskName(task), found[task] || 0)));
+    chips.hidden = used.length < 2 && !state.task;
+    fill(chips, ...(chips.hidden ? [] : [chip('', t('projects.all'), total), ...TASKS.filter((task) => used.includes(task) || found[task] || task === state.task).map((task) => chip(task, taskName(task), found[task] || 0))]));
     mark();
   };
   count(tasks);
