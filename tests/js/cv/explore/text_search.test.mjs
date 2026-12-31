@@ -8,7 +8,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { COUNTS, filterText, gridQuery, percent, statusText, textSearchBlock, unavailableText } = await import('../../../../src/activelabel/web/static/js/cv/explore/text_search.js');
+const { COUNTS, filterText, gridQuery, percent, statusText, stillShown, textSearchBlock, unavailableText } = await import('../../../../src/activelabel/web/static/js/cv/explore/text_search.js');
 
 setMessages({
   'ts.title': 'Text search',
@@ -44,6 +44,10 @@ setMessages({
   'ts.zs_needs_classes': 'Needs two classes.',
   'queue.waiting': 'Waiting', 'queue.position': 'Waiting · #{n}',
   'ts.phase.text': 'Reading the texts',
+  'ts.phase.embedding': 'Embedding with {model}: {done} of {total}',
+  'ts.backbone_label': 'Model', 'ts.backbone_of_map': '{model} (the map\'s)',
+  'ts.backbone_first_one': 'The first search with {model} reads {n} image.', 'ts.backbone_first_other': 'The first search with {model} reads {n} images.',
+  'ts.backbone_download': 'It downloads {mb} MB ({licence}).',
   'ts.phase.scoring': 'Comparing',
   'ts.phase.fiftyone': 'Sending to FiftyOne',
   'ts.search_failed': 'Search failed: {error}',
@@ -66,7 +70,7 @@ setMessages({
 }, 'en');
 
 const button = (root, label) => [...root.querySelectorAll('button')].find((b) => b.textContent === label);
-const READY = { ready: true, reason: '', model: 'clip_vit_b32', label: 'OpenCLIP ViT-B/32', classes: ['cat', 'dog'], template: 'a photo of a {}.' };
+const READY = { ready: true, search_ready: true, reason: '', model: 'clip_vit_b32', label: 'OpenCLIP ViT-B/32', classes: ['cat', 'dog'], template: 'a photo of a {}.' };
 
 /** Runs fn with the API answering `answer(method, url)` (or the refusal `refuse` to the POSTs); returns what was asked. */
 async function withApi(answer, fn, refuse = null) {
@@ -132,7 +136,7 @@ test('a search is posted, followed, and its result filters the grid', async () =
     state = { available: READY, search: { status: 'done', query: 'a dog', images: 9 }, zero_shot: {} };
     await block.load();
   });
-  assert.deepEqual(asked.find((a) => a[0] === 'POST'), ['POST', '/api/projects/3/curation/text-search', { query: 'a dog' }]);
+  assert.deepEqual(asked.find((a) => a[0] === 'POST'), ['POST', '/api/projects/3/curation/text-search', { query: 'a dog', backbone: '' }]);
   assert.deepEqual(filters.at(-1), { status: 'active', textQuery: 'a dog', textCount: 48 });
   assert.match(block.node.textContent, /“a dog”: 9 images ranked\./);
   block.shown(5);   // the grid read the search, within the scope of the map (#1741)
@@ -315,4 +319,48 @@ test('Cancel stops the running search or classification by its job and reads the
   });
   const stopped = asked.filter((a) => a[0] === 'POST').map((a) => a[1]);
   assert.deepEqual(stopped, ['/api/jobs/js/cancel', '/api/jobs/jz/cancel']);
+});
+
+test('with a map of an image-only model the search reads the images with the model chosen, and the map can still be recomputed', async () => {
+  const block = textSearchBlock({ projectId: 3, recompute: () => {} });
+  document.body.append(block.node);
+  const backbones = { default: 'clip_vit_b32', map: 'mobilenet_v3_small', options: [
+    { model: 'clip_vit_b32', label: 'OpenCLIP ViT-B/32', licence: 'MIT', images: 6, embedded: 6, download_mb: 0 },
+    { model: 'siglip_base', label: 'SigLIP base', licence: 'Apache-2.0', images: 6, embedded: 0, download_mb: 815 },
+  ] };
+  const available = { ready: false, search_ready: true, reason: 'text_model_needed', model: 'mobilenet_v3_small', label: 'MobileNetV3 small', classes: ['cat', 'dog'] };
+  let search = {};
+  const asked = await withApi((method, url) => {
+    if (method === 'POST') return { status: 'queued', asked: 'a dog', asked_backbone: 'siglip_base' };
+    return url.endsWith('/backbones') ? backbones : { available, search, zero_shot: {} };
+  }, async () => {
+    await block.load();
+    await tick(); await tick();
+    const select = block.node.querySelector('#ts-backbone');
+    assert.equal(select.value, 'clip_vit_b32');   // the one that read the most images
+    assert.equal(block.node.querySelector('[data-act="ts-first"]'), null);   // it read every image: nothing to say
+    assert.ok(block.node.querySelector('[data-act="ts-recompute"]'), 'Recompute the map with OpenCLIP stays');
+    select.value = 'siglip_base';
+    select.dispatchEvent(new window.Event('change'));
+    assert.equal(block.node.querySelector('[data-act="ts-first"]').textContent, 'The first search with SigLIP base reads 6 images. It downloads 815 MB (Apache-2.0).');
+    const input = block.node.querySelector('#ts-query');
+    input.value = 'a dog';
+    input.dispatchEvent(new window.Event('input'));
+    button(block.node, 'Search').click();
+    await tick(); await tick();
+    search = { status: 'running', phase: 'embedding', done: 2, total: 6, asked_backbone: 'siglip_base' };
+    await block.load();
+    await tick(); await tick();
+  });
+  assert.deepEqual(asked.find((a) => a[0] === 'POST')[2], { query: 'a dog', backbone: 'siglip_base' });
+  assert.match(block.node.textContent, /Embedding with SigLIP base: 2 of 6/);
+  assert.equal(block.node.querySelector('#ts-backbone').disabled, true);   // the model stays while it runs
+  block.node.remove();
+});
+
+test('a search stays in the grid when the map changes, a suggested class does not', () => {
+  assert.equal(stillShown({ textQuery: 'a dog' }, { ready: false, search_ready: true }), true);
+  assert.equal(stillShown({ zeroShot: 'cat' }, { ready: false, search_ready: true }), false);
+  assert.equal(stillShown({ zeroShot: 'cat' }, { ready: true, search_ready: true }), true);
+  assert.equal(stillShown({ textQuery: 'a dog' }, { ready: false, search_ready: false }), false);
 });

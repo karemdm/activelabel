@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import os
 import sys
+from collections.abc import Callable, Iterable, Mapping
 from functools import partial
 from pathlib import Path
 
@@ -28,10 +29,13 @@ from activelabel.sync.cvat import api as cvat_api
 from activelabel.sync.cvat import media as cvat_media
 from activelabel.training.runs.runner import TrainingRunner
 
+#: The text worker with rows the size of the fake image rows (8), so a search by text ranks them (#3984).
+EMBED_TEXT = FAKE_EMBED_TEXT.replace("(len(texts), 4)", "(len(texts), 8)")
+
 SCRIPTS = {
     "train.py": FAKE_WORKER,
     "embed.py": FAKE_EMBED,
-    "embed_text.py": FAKE_EMBED_TEXT,
+    "embed_text.py": EMBED_TEXT,
     "predict.py": FAKE_PREDICT,
     "gradcam.py": FAKE_GRADCAM,
 }
@@ -48,6 +52,35 @@ class E2eEnv(FakeEnv):
         """
         names = ("torch", "torchvision", "pillow", "numpy", "timm", "transformers", "scikit-learn")
         return dict.fromkeys(names, "2.0.0")
+
+    def ensure(
+        self, packages: Iterable[str], check: Callable[[], None], step: Callable[[str], None]
+    ) -> dict[str, str]:
+        """Pretend to install the packages: from then on they are not missing (#3984).
+
+        Args:
+            packages: The requirements asked for.
+            check: Raises to cancel.
+            step: Takes the step code.
+
+        Returns:
+            What the environment has.
+        """
+        self.pretended = {*getattr(self, "pretended", set()), *packages}
+        return super().ensure(packages, check, step)
+
+    def missing(self, packages: Iterable[str], installed: Mapping[str, str] | None = None) -> list[str]:
+        """The packages missing, less those an earlier :meth:`ensure` pretended to install.
+
+        Args:
+            packages: The requirements asked for.
+            installed: What the environment has.
+
+        Returns:
+            The missing ones.
+        """
+        pretended = getattr(self, "pretended", set())
+        return [p for p in super().missing(packages, installed) if p not in pretended]
 
 
 def install_fake_runner(workspace: Path) -> None:

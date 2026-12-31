@@ -8,6 +8,11 @@ cache, where the map left them; texts embedded before with the same model are re
 instead), ``scoring`` (in the app, NumPy) and ``fiftyone`` (the result written to the project's FiftyOne
 dataset; a failure there keeps the result and is only reported as ``fiftyone_error``).
 
+A search may also use another image-text model than the map's (#3984): its job first embeds the images with
+that model (phases ``environment``, ``weights`` and ``embedding``, as the map's own job does, with the same
+worker and weights cache), keeps them in ``search_parts/<model>`` and leaves the map as it is. The next search
+with the model embeds only the images added since.
+
 The search keeps its state in ``text_search.json``, the classification in ``zero_shot.json`` (see
 :mod:`activelabel.curation.text_search.search`).
 """
@@ -28,7 +33,8 @@ from activelabel.core import optional
 from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
 from activelabel.core.errors import CodedError, ConflictError
 from activelabel.core.storage import now
-from activelabel.curation.similarity import embedding_models
+from activelabel.curation.similarity import embedding_models, parts
+from activelabel.curation.similarity import job as similarity_job
 from activelabel.curation.text_search import fiftyone as text_search_fiftyone
 from activelabel.curation.text_search import search as text_search
 from activelabel.curation.text_search import warm
@@ -38,7 +44,7 @@ from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, publish_error, readable_error
 from activelabel.jobs.scheduler import CPU
 from activelabel.jobs.state_store import StateStore
-from activelabel.jobs.tool_job import ToolJob
+from activelabel.jobs.tool_job import ToolJob, tell_message
 from activelabel.labels.model import load_annotations
 from activelabel.labels.tasks import Task
 from activelabel.training.environment import weights_cache
@@ -174,7 +180,9 @@ def lifecycle(kind: str, project_dir: Path) -> ToolJob:
     return ToolJob.of(store_of(kind, project_dir), WORKER, f"{kind}_running")
 
 
-def start_search(runner: TrainingRunner, project: Project, project_dir: Path, query: str) -> dict[str, Any]:
+def start_search(
+    runner: TrainingRunner, project: Project, project_dir: Path, query: str, backbone: str = ""
+) -> dict[str, Any]:
     """Queue a search by description.
 
     Args:
@@ -182,6 +190,8 @@ def start_search(runner: TrainingRunner, project: Project, project_dir: Path, qu
         project: The project.
         project_dir: Folder of the project.
         query: What the images should show.
+        backbone: The image-text model to search with; ``""`` or the map's model uses the map's embeddings,
+            another one has its own embeddings made in the job, without touching the map (#3984).
 
     Returns:
         The state saved in ``text_search.json``.
@@ -189,14 +199,39 @@ def start_search(runner: TrainingRunner, project: Project, project_dir: Path, qu
     Raises:
         CodedError: the errors of :func:`text_search.clean_text`, :func:`map_model` and
             :func:`check_environment` (texts not embedded before need the environment);
-            ``text_search_running`` (:class:`JobRunning`) when a search is already queued or running.
+            ``text_model_needed`` when ``backbone`` has no text encoder; ``text_search_running``
+            (:class:`JobRunning`) when a search is already queued or running.
     """
     cleaned = text_search.clean_text(query)
-    model = map_model(project_dir)
-    if text_search.TextCache(project_dir).get(model.backbone, [cleaned]) is None:
-        check_environment(runner.environment, model.backbone)
+    own = own_backbone(project_dir, backbone)
+    if not own:
+        model = map_model(project_dir)
+        if text_search.TextCache(project_dir).get(model.backbone, [cleaned]) is None:
+            check_environment(runner.environment, model.backbone)
     finish = partial(_finish_search, project, project_dir, cleaned)
-    return _start(runner, project, project_dir, SEARCH, [cleaned], finish, cleaned)
+    return _start(runner, project, project_dir, SEARCH, [cleaned], finish, cleaned, own)
+
+
+def own_backbone(project_dir: Path, backbone: str) -> str:
+    """The model a search embeds the images with itself: ``""`` when the map's embeddings serve.
+
+    Args:
+        project_dir: Folder of the project.
+        backbone: The model asked for (``""``: the map's).
+
+    Returns:
+        ``backbone`` when it is not the model of the map, else ``""``.
+
+    Raises:
+        CodedError: ``text_model_needed`` when ``backbone`` is not an image-text model.
+    """
+    if not backbone:
+        return ""
+    if not embedding_models.reads_text(backbone):
+        raise ConflictError(
+            "text_model_needed", "Search with an image-text model (OpenCLIP or SigLIP).", model=backbone
+        )
+    return "" if similarity.SimilarityStore(project_dir).read().get("backbone") == backbone else backbone
 
 
 def start_zero_shot(
@@ -236,6 +271,7 @@ def _start(
     texts: list[str],
     finish: Finish,
     asked: str,
+    own: str = "",
 ) -> dict[str, Any]:
     """Save the queued state and put the job in the global queue.
 
@@ -250,6 +286,7 @@ def _start(
         texts: The texts to embed.
         finish: What turns the text embeddings into the result (see :func:`run`).
         asked: The description, or the template of the classes, of this request.
+        own: The model the job embeds the images with itself (see :func:`own_backbone`), ``""`` for the map's.
 
     Returns:
         The saved state.
@@ -261,7 +298,7 @@ def _start(
         runner.enqueue_tool,
         project.id,
         kind,
-        partial(run, runner, project, project_dir, kind, texts, finish),
+        partial(run, runner, project, project_dir, kind, texts, finish, own=own),
         {},
         device=CPU,
         on_cancel=partial(cancel, runner, project.id, project_dir, kind),
@@ -276,6 +313,10 @@ def _start(
         fiftyone_error="",
         phase="",
         asked=asked,
+        asked_backbone=own or str(similarity.SimilarityStore(project_dir).read().get("backbone") or ""),
+        done=0,
+        total=0,
+        message="",
     )
 
 
@@ -283,7 +324,8 @@ def state(runner: TrainingRunner, project_dir: Path, kind: str) -> dict[str, Any
     """The state of a search or classification as the interface shows it.
 
     A job left queued or running by a previous start of the app (its job is unknown) is reported as
-    interrupted. A result made with another model than the map's now is ``outdated``.
+    interrupted. A classification made with another model than the map's now is ``outdated``; a search keeps
+    its own model (#3984), so it never is.
 
     Args:
         runner: The training runner.
@@ -297,7 +339,8 @@ def state(runner: TrainingRunner, project_dir: Path, kind: str) -> dict[str, Any
     if not data:
         return {}
     shown = similarity.SimilarityStore(project_dir).read().get("backbone")
-    return {**data, "outdated": bool(data.get("backbone")) and data.get("backbone") != shown}
+    made = data.get("backbone")
+    return {**data, "outdated": kind == ZERO_SHOT and bool(made) and made != shown}
 
 
 def cancel(runner: TrainingRunner, project_id: int, project_dir: Path, kind: str) -> dict[str, Any]:
@@ -323,6 +366,7 @@ def run(
     texts: list[str],
     finish: Finish,
     progress: Progress,
+    own: str = "",
 ) -> None:
     """Body of a job: embed the texts (or read them from the cache), then score the images.
 
@@ -340,6 +384,7 @@ def run(
         finish: Turns ``(map model, text vectors, scale, bias)`` into the fields of the result and what
             writes them to FiftyOne (:data:`Finish`).
         progress: Progress handle of the job (checked for cancellation).
+        own: The model to embed the images with first (see :func:`own_backbone`), ``""`` for the map's.
     """
     store = store_of(kind, project_dir)
     with store.lock:
@@ -347,7 +392,8 @@ def run(
             return
         store.update(status=RUNNING, started=now(), phase="text")
     try:
-        model = map_model(project_dir)
+        model = own_model(runner, project, project_dir, own, progress) if own else map_model(project_dir)
+        store.update(phase="text", done=0, total=0, message="")
         vectors, scale, bias = _text_vectors(runner, project, project_dir, model.backbone, texts, progress)
         progress.check()
         store.update(phase="scoring")
@@ -361,6 +407,51 @@ def run(
         LOG.exception("The %s of project %s failed", kind, project.id)
         store.update(status=FAILED, error=readable_error(exc), finished=now(), phase="")
         raise RecordedFailure from exc
+
+
+def own_model(
+    runner: TrainingRunner, project: Project, project_dir: Path, backbone: str, progress: Progress
+) -> MapModel:
+    """The embeddings of the active images by a model other than the map's, made now where missing (#3984).
+
+    The packages of the model are installed in the training environment when missing (as the map does), the
+    worker downloads its weights once into the weights cache, and only the images without a kept row of the
+    model are read; the counts go to ``text_search.json`` (phases ``environment``, ``weights``,
+    ``embedding``).
+
+    Args:
+        runner: The training runner.
+        project: The project.
+        project_dir: Folder of the project.
+        backbone: The image-text model.
+        progress: Progress handle of the job.
+
+    Returns:
+        The embeddings of the images it could read, with the model.
+
+    Raises:
+        CodedError: ``similarity_no_images`` without an image file, ``embed_no_images`` when none could be
+            read.
+    """
+    store = text_search.search_store(project_dir)
+    items = similarity_job.images_to_embed(Manifest(project_dir))
+    if not items:
+        raise CodedError("similarity_no_images", "The project has no image to map.")
+    store.update(phase="environment")
+    runner.environment.ensure(
+        embedding_models.packages(backbone), progress.check, partial(tell_message, store)
+    )
+    progress.check()
+    runner.tmp_root.mkdir(parents=True, exist_ok=True)
+    tmp = Path(tempfile.mkdtemp(prefix=weights_cache.TEXT_PREFIX, dir=runner.tmp_root))
+    place = similarity_job.EmbedPlace(store, parts.SEARCH_FOLDER, "text_search.log")
+    try:
+        ids, vectors, _ = similarity_job.embed_images(
+            runner, project.id, project_dir, items, backbone, CPU, tmp, progress, place
+        )
+    finally:
+        remove_tree(tmp)
+    return MapModel(ids, vectors, backbone, embedding_models.get(backbone).text)
 
 
 def _text_vectors(

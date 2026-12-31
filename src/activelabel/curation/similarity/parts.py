@@ -22,22 +22,25 @@ from activelabel.training.environment.shell import remove_tree
 
 LOG = logging.getLogger(__name__)
 FOLDER = "similarity_parts"
+SEARCH_FOLDER = "search_parts"  # embeddings of a text search with another model than the map's (#3984)
 
 
-def folder(project_dir: Path, model: str) -> Path:
+def folder(project_dir: Path, model: str, root: str = FOLDER) -> Path:
     """The folder of the parts of one model.
 
     Args:
         project_dir: Folder of the project.
         model: Key of the model that makes the embeddings.
+        root: The folder of the parts in the project: ``FOLDER`` for the map, ``SEARCH_FOLDER`` for the
+            embeddings a text search made without the map (#3984).
 
     Returns:
-        ``similarity_parts/<model>`` in the project.
+        ``<root>/<model>`` in the project.
     """
-    return project_dir / FOLDER / model
+    return project_dir / root / model
 
 
-def kept(project_dir: Path, model: str, wanted: set[str]) -> dict[str, np.ndarray]:
+def kept(project_dir: Path, model: str, wanted: set[str], root: str = FOLDER) -> dict[str, np.ndarray]:
     """The rows the parts of a model hold for some images.
 
     A damaged part (a stop while it was written is not one: it is written beside, then moved) is skipped and
@@ -47,12 +50,13 @@ def kept(project_dir: Path, model: str, wanted: set[str]) -> dict[str, np.ndarra
         project_dir: Folder of the project.
         model: Key of the model.
         wanted: Ids of the images to embed now; rows of other images are left out.
+        root: The folder of the parts (see :func:`folder`).
 
     Returns:
         The row (length 1) of each wanted image a part holds, by image id.
     """
     rows: dict[str, np.ndarray] = {}
-    for path in sorted(folder(project_dir, model).glob("part-*.npz")):
+    for path in sorted(folder(project_dir, model, root).glob("part-*.npz")):
         try:
             with np.load(path) as data:
                 ids, vectors = [str(x) for x in data["ids"]], np.asarray(data["vectors"], dtype=np.float32)
@@ -63,7 +67,7 @@ def kept(project_dir: Path, model: str, wanted: set[str]) -> dict[str, np.ndarra
     return rows
 
 
-def compact(project_dir: Path, model: str) -> None:
+def compact(project_dir: Path, model: str, root: str = FOLDER) -> None:
     """Gather the parts of a model into one, so their number stays small across runs cut short (#3968).
 
     The new part is written beside and moved into place before the old ones are removed: a stop in between
@@ -72,27 +76,29 @@ def compact(project_dir: Path, model: str) -> None:
     Args:
         project_dir: Folder of the project.
         model: Key of the model.
+        root: The folder of the parts (see :func:`folder`).
     """
-    found = sorted(folder(project_dir, model).glob("part-*.npz"))
+    found = sorted(folder(project_dir, model, root).glob("part-*.npz"))
     if len(found) < 2:
         return
-    rows = kept(project_dir, model, kept_ids(project_dir, model))
+    rows = kept(project_dir, model, kept_ids(project_dir, model, root), root)
     if rows:
         name = f"part-{uuid.uuid4().hex}"
-        partial_file = folder(project_dir, model) / f"{name}.tmp"
+        partial_file = folder(project_dir, model, root) / f"{name}.tmp"
         with partial_file.open("wb") as out:
             np.savez(out, ids=np.array(list(rows)), vectors=np.stack(list(rows.values())).astype(np.float32))
-        os.replace(partial_file, folder(project_dir, model) / f"{name}.npz")
+        os.replace(partial_file, folder(project_dir, model, root) / f"{name}.npz")
     for path in found:
         path.unlink(missing_ok=True)
 
 
-def kept_ids(project_dir: Path, model: str) -> set[str]:
+def kept_ids(project_dir: Path, model: str, root: str = FOLDER) -> set[str]:
     """The images the parts of a model hold a row for.
 
     Args:
         project_dir: Folder of the project.
         model: Key of the model.
+        root: The folder of the parts (see :func:`folder`).
 
     Returns:
         Their ids; a damaged part is skipped.
@@ -100,7 +106,7 @@ def kept_ids(project_dir: Path, model: str) -> set[str]:
     ids: set[str] = set()
     if not model:
         return ids
-    for path in sorted(folder(project_dir, model).glob("part-*.npz")):
+    for path in sorted(folder(project_dir, model, root).glob("part-*.npz")):
         try:
             with np.load(path) as data:
                 ids.update(str(x) for x in data["ids"])

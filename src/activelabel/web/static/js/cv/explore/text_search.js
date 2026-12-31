@@ -1,8 +1,9 @@
 // @ts-check
-/* Text search and zero-shot classification in the Curation step (#624): with a similarity map made by an image-text
- * model (OpenCLIP or SigLIP), the images are found by a description, or each one gets the project class whose prompt
- * fits it best, without training. Both are jobs of the global queue; the result filters the grid of the step and opens
- * in FiftyOne (a saved view). The suggestions stay apart from the labels. */
+/* Text search and zero-shot classification in the Curation step (#624): the images are found by a description, read by
+ * an image-text model (OpenCLIP or SigLIP) chosen before the box (#3984: the map's, or another that reads the images in
+ * the queue the first time, without touching the map); with a map made by such a model, each image also gets the
+ * project class whose prompt fits it best, without training. Both are jobs of the global queue; the result filters the
+ * grid of the step and opens in FiftyOne (a saved view). The suggestions stay apart from the labels. */
 import { api, publishFailure } from '../../shell/api.js';
 import { mapNeededNote } from '../map/map_needed.js';
 import { fiftyoneButton, fiftyoneError, sayFiftyoneMissing } from '../../shell/features.js';
@@ -14,6 +15,8 @@ import { isActiveJob, poll } from '../../shell/poll.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { cancelById } from '../../shell/job_cancel.js';
 import { queuedText } from '../../shell/queued.js';
+import { statusText as mapStatus } from '../map/similarity.js';
+import { NO_BACKBONES, backboneSelect, embeddingText, firstSearchText, labelOf, optionOf, readBackbones } from './search_backbone.js';
 
 export const COUNTS = [24, 48, 96, 200];           // images a search keeps in the grid
 const MAX_TEXT = 200;                       // characters of a description or a template (the server's limit)
@@ -31,11 +34,14 @@ export const percent = (value) => `${num(Math.round((value || 0) * 100))}%`;
  * The line that says where a search (`kind` 'search') or a classification (`kind` 'zs') is.
  * @param {Record<string, any>|null|undefined} state The job as the server reports it (status, phase, error).
  * @param {string} kind `'search'` or `'zs'`.
+ * @param {string} [model] The name of the model a search reads the images with (#3984).
  * @returns {string} The sentence ('' when there is nothing to say).
  */
-export function statusText(state, kind) {
+export function statusText(state, kind, model = '') {
   if (!state || !state.status) return '';
   if (state.status === 'queued') return queuedText(state);
+  if (state.status === 'running' && state.phase === 'embedding') return embeddingText(state, model || state.asked_backbone || '');
+  if (state.status === 'running' && (state.phase === 'environment' || state.phase === 'weights')) return mapStatus(state);   // the steps of the map's own job
   if (state.status === 'running') return tr(`ts.phase.${state.phase || 'text'}`, t('ts.phase.text'));
   if (state.status === 'failed') return t(`ts.${kind}_failed`, { error: state.error === 'interrupted' ? t('ts.interrupted') : state.error || '' });
   if (state.status === 'cancelled') return t('ts.cancelled');
@@ -128,6 +134,8 @@ export function gridQuery(filter) {
  * @property {string} query The description being typed.
  * @property {string|null} template The prompt of the classes being typed (null: the server's default).
  * @property {number} count The images a search keeps in the grid.
+ * @property {import('./search_backbone.js').Backbones} backbones The models a search can use (#3984).
+ * @property {string} backbone The model chosen in the select ('' for the one offered first).
  * @property {number|null} shown The images the grid shows now with the block's filter (null: not known yet).
  * @property {boolean} offered The last result was put in the grid once: after "Show all" it waits for a click.
  * @property {ReturnType<typeof poll>} poller Reads the state while a job runs.
@@ -155,6 +163,8 @@ export function textSearchBlock(page) {
     query: '', // the description being typed
     template: null, // the prompt of the classes being typed (null: the server's default)
     count: 48,
+    backbones: NO_BACKBONES,
+    backbone: '',
     shown: null,
     offered: false,
     readFn: () => read(block), startSearchFn: (e) => startSearch(block, e), startZeroShotFn: (e) => startZeroShot(block, e), loadFn: () => load(block),
@@ -181,7 +191,7 @@ export function textSearchBlock(page) {
 function showLast(block) {
   const search = block.data.search || {};
   const isOpen = block.page.isOpen ? block.page.isOpen() : true;
-  if (block.filter || block.offered || !isOpen || !block.data.available.ready) return;
+  if (block.filter || block.offered || !isOpen || !block.data.available.search_ready) return;
   if (search.status !== 'done' || !search.query || !search.images) return;
   block.offered = true;
   setFilter(block, { textQuery: search.query, textCount: block.count });
@@ -225,15 +235,40 @@ async function read(block) {
   if (block.template == null) block.template = (block.data.zero_shot && block.data.zero_shot.template) || block.data.available.template || '';
   if (!block.query && block.data.search) block.query = block.data.search.asked || block.data.search.query || '';
   const search = block.data.search || {};
+  if (isActiveJob({ status: was }) && !isActiveJob(search)) loadBackbones(block);   // the images a model read changed
   if (isActiveJob({ status: was }) && search.status === 'done' && search.query) setFilter(block, { textQuery: search.query, textCount: block.count });  // a new result: show it
-  else if (block.filter && !block.data.available.ready) setFilter(block, null);   // the map changed: nothing left to show
+  else if (block.filter && !stillShown(block.filter, block.data.available)) setFilter(block, null);   // the map changed: nothing left to show
   else showLast(block);   // the search opened with a result: it is in the grid (#3642)
   if (JSON.stringify(block.data) !== block.drawn) draw(block);   // nothing new: what is typed and the focus stay as they are
   return isActiveJob(block.data.search) || isActiveJob(block.data.zero_shot) || isActiveJob(block.data.available.map_job);
 }
+
+/**
+ * Whether what the grid shows can still be shown: a search keeps its own model (#3984), a class needs the map.
+ * @param {Record<string, any>} filter What the grid shows.
+ * @param {Record<string, any>} available What the server says can be asked for.
+ * @returns {boolean} True when it stays.
+ */
+export function stillShown(filter, available) {
+  return filter.textQuery ? !!available.search_ready : !!available.ready;
+}
+
 /** @param {TextSearchBlock} block The block. */
 function load(block) {
+  loadBackbones(block);
   return block.poller.start();
+}
+
+/**
+ * Reads the models a search can use, and draws the block again when they changed (what is typed stays, #1741).
+ * @param {TextSearchBlock} block The block.
+ * @returns {Promise<void>}
+ */
+async function loadBackbones(block) {
+  const got = await readBackbones(block.projectId);
+  if (JSON.stringify(got) === JSON.stringify(block.backbones)) return;
+  block.backbones = got;
+  draw(block);
 }
 /**
  * Starts a text search with the description typed.
@@ -245,7 +280,8 @@ async function startSearch(block, e) {
   e.preventDefault();
   if (!block.query.trim()) { toast(t('error.text_query_empty'), 'error', 4000); return; }
   try {
-    block.data.search = await api('POST', `/projects/${block.projectId}/curation/text-search`, { json: { query: block.query } });
+    const backbone = (optionOf(block.backbones, block.backbone) || { model: '' }).model;
+    block.data.search = await api('POST', `/projects/${block.projectId}/curation/text-search`, { json: { query: block.query, backbone } });
     toast(t('ts.started'), 'info', 3000);
     draw(block);
     block.poller.start(800);
@@ -334,17 +370,20 @@ function searchPart(block) {
     block.count = Number(e.target.value);
     if (block.filter && block.filter.textQuery) setFilter(block, { ...block.filter, textCount: block.count });
   } }, ...COUNTS.map((n) => el('option', { value: String(n), selected: n === block.count }, num(n))));
-  const status = statusText(search, 'search');
+  const status = statusText(search, 'search', labelOf(block.backbones, search.asked_backbone || ''));
+  const first = active ? '' : firstSearchText(optionOf(block.backbones, block.backbone), block.backbones.map);
   const done = !!(search.query && search.images);   // the last result stays shown while a new search runs
   const inGrid = !!(block.filter && block.filter.textQuery === search.query);
   return el('div', { class: 'ts-part' },
     el('h3', null, t('ts.search_title')),
     el('form', { class: 'cur-actions ts-form', onsubmit: block.startSearchFn },
+      backboneSelect(block.backbones, block.backbone, active, (model) => { block.backbone = model; draw(block); }),
       el('label', { for: 'ts-query', class: 'ts-label' }, t('ts.query_label')), input,
       el('label', { for: 'ts-count', class: 'sim-device' }, t('ts.count_label'), ' ', countSel),
       el('button', { type: 'submit', class: 'btn', disabled: active }, t('ts.search')),
       active ? el('button', { type: 'button', class: 'btn', onclick: () => cancel(block, 'text-search') }, t('ts.cancel')) : null),
     el('p', { class: 'hint' }, t('ts.query_hint')),
+    first ? el('p', { class: 'hint', 'data-act': 'ts-first' }, first) : null,
     status ? el('p', { class: active ? 'muted' : 'sim-note' }, status) : null,
     done ? el('div', { class: 'cur-actions' },
       el('span', null, searchDoneText(search, inGrid ? block.shown : null)),
@@ -445,7 +484,8 @@ function draw(block) {
   fill(block.node,
     el('h2', { id: 'h-ts' }, t('ts.title')),
     el('p', { class: 'muted' }, t('ts.intro'), available.ready && available.label ? ` ${t('ts.model_used', { model: available.label })}` : ''),   // the model in the text of the block (#1741)
-    why ? unavailableNote(block, why) : null,
+    available.search_ready && !available.ready ? el('div', { class: 'ts-parts' }, searchPart(block)) : null,   // a search reads the images with its own model (#3984)
+    why ? unavailableNote(block, why) : null,   // the zero-shot classification still needs the map of an image-text model
     available.ready ? el('div', { class: 'ts-parts' }, searchPart(block), zeroShotPart(block)) : null,
     block.live);
   const again = focused && focused.id ? /** @type {HTMLInputElement|null} */ (block.node.querySelector(`#${focused.id}`)) : null;

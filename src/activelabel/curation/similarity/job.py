@@ -16,6 +16,7 @@ import tempfile
 import time
 import uuid
 from collections.abc import Callable
+from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -34,6 +35,7 @@ from activelabel.fiftyone_bridge import push
 from activelabel.images import similarity_index as similarity
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, failure_fields, publish_error
+from activelabel.jobs.state_store import StateStore
 from activelabel.jobs.tool_job import ToolJob, cancel_tool, tell_message
 from activelabel.labels.model import load_annotations
 from activelabel.training.environment import weights_cache
@@ -50,6 +52,24 @@ PACKAGES = IMAGE_PACKAGES
 MIN_IMAGES = 5
 INTERRUPTED = "interrupted"  # error of a computation the queue lost (a stop of the app, see ``ToolJob``)
 PROGRESS_EVERY = 1.0  # seconds between writes of the progress to similarity.json
+
+#: The state file an embedding run writes its phase and counts to: the map's, or a text search's (#3984).
+Progressed = similarity.SimilarityStore | StateStore
+
+
+@dataclass(frozen=True)
+class EmbedPlace:
+    """Where a run of the embeddings writes its progress, keeps its parts and logs.
+
+    Attributes:
+        store: The state file of the job (phases ``weights`` then ``embedding``, ``done`` and ``total``).
+        root: The folder of the parts in the project (:func:`parts.folder`).
+        log: The log file of the worker, in the project.
+    """
+
+    store: Progressed
+    root: str = parts.FOLDER
+    log: str = "similarity.log"
 
 
 def images_to_embed(manifest: Manifest) -> list[dict[str, str]]:
@@ -69,14 +89,14 @@ def images_to_embed(manifest: Manifest) -> list[dict[str, str]]:
     return items
 
 
-class _Events:
+class EmbedEvents:
     """Takes the worker's events: progress (written now and then) and unreadable images."""
 
-    def __init__(self, store: similarity.SimilarityStore, progress: Progress, kept: int = 0) -> None:
+    def __init__(self, store: Progressed, progress: Progress, kept: int = 0) -> None:
         """Start collecting the events of one computation.
 
         Args:
-            store: The similarity files of the project.
+            store: The state file of the job (``similarity.json``, or a text search's).
             progress: Progress handle of the job.
             kept: Images an earlier run already embedded (:mod:`.parts`): the counts shown add them.
         """
@@ -310,7 +330,7 @@ def run(
         progress.check()
         runner.tmp_root.mkdir(parents=True, exist_ok=True)
         tmp = Path(tempfile.mkdtemp(prefix=weights_cache.SIMILARITY_PREFIX, dir=runner.tmp_root))
-        ids, vectors, unreadable = _embed(
+        ids, vectors, unreadable = embed_images(
             runner, project.id, project_dir, items, model, device, tmp, progress
         )
         progress.check()
@@ -352,7 +372,7 @@ def run(
             remove_tree(tmp)
 
 
-def _embed(
+def embed_images(
     runner: TrainingRunner,
     project_id: int,
     project_dir: Path,
@@ -361,6 +381,7 @@ def _embed(
     device: str,
     tmp: Path,
     progress: Progress,
+    place: EmbedPlace | None = None,
 ) -> tuple[list[str], np.ndarray, list[str]]:
     """The embeddings of the images: those an earlier run of the model kept, and the worker's for the rest.
 
@@ -377,6 +398,8 @@ def _embed(
         device: Where the network runs.
         tmp: Temporary folder of this run.
         progress: Progress handle of the job (checked for cancellation).
+        place: Where the progress, the parts and the log go: the map's (None) or a text search's, which
+            keeps the parts of each model and leaves those of the map alone (#3984).
 
     Returns:
         ``(ids, vectors, unreadable)``: the embedded images in the order of ``items``, their rows, and the
@@ -385,10 +408,12 @@ def _embed(
     Raises:
         CodedError: ``embed_no_images``, no image could be read.
     """
-    store = similarity.SimilarityStore(project_dir)
-    parts.keep_only(project_dir, model)  # the parts of another model are never read again
-    parts.compact(project_dir, model)  # one part per batch of each earlier run becomes one
-    rows = parts.kept(project_dir, model, {i["id"] for i in items})
+    place = place or EmbedPlace(similarity.SimilarityStore(project_dir))
+    store, root = place.store, place.root
+    if root == parts.FOLDER:
+        parts.keep_only(project_dir, model)  # the parts of another model are never read again
+    parts.compact(project_dir, model, root)  # one part per batch of each earlier run becomes one
+    rows = parts.kept(project_dir, model, {i["id"] for i in items}, root)
     left = [i for i in items if i["id"] not in rows]
     workspace = weights_cache.workspace_of(tmp)
     cached = weights_cache.has_model(workspace, model) or not left
@@ -399,7 +424,7 @@ def _embed(
     store.update(phase=phase, message="", total=len(items) if cached else 0, done=len(rows) if cached else 0)
     if cached:
         progress.update(done=len(rows), total=len(items))
-    events = _Events(store, progress, len(rows))
+    events = EmbedEvents(store, progress, len(rows))
     if left:
         events.on_first_progress = partial(
             weights_cache.remember_model, workspace, model
@@ -409,11 +434,11 @@ def _embed(
             "backbone": model,
             "device": device,
             "output": str(tmp / "out"),
-            "parts": str(parts.folder(project_dir, model)),
+            "parts": str(parts.folder(project_dir, model, root)),
         }
         watch = _watch_download(store, workspace, model, cached)
         try:
-            runner.run_worker(project_id, WORKER, spec, tmp, project_dir / "similarity.log", progress, events)
+            runner.run_worker(project_id, WORKER, spec, tmp, project_dir / place.log, progress, events)
         finally:
             if watch is not None:
                 watch.stop()
@@ -426,11 +451,11 @@ def _embed(
     return ids, np.stack([rows[i] for i in ids]).astype(np.float32), events.unreadable
 
 
-def _report_download(store: similarity.SimilarityStore, done: int, total: int) -> None:
+def _report_download(store: Progressed, done: int, total: int) -> None:
     """Write the bytes of the weights downloaded so far, while the download is still the phase (#3229).
 
     Args:
-        store: The similarity files of the project.
+        store: The state file of the job.
         done: The bytes downloaded so far.
         total: The size the model is known to have, in bytes.
     """
@@ -439,9 +464,7 @@ def _report_download(store: similarity.SimilarityStore, done: int, total: int) -
             store.update(done=done, total=total)
 
 
-def _watch_download(
-    store: similarity.SimilarityStore, workspace: Path, model: str, cached: bool
-) -> WeightsWatch | None:
+def _watch_download(store: Progressed, workspace: Path, model: str, cached: bool) -> WeightsWatch | None:
     """Start telling how much of the weights is downloaded, when the model is not in the cache yet (#3229).
 
     Args:

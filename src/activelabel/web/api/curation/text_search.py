@@ -1,7 +1,8 @@
 """HTTP API of the text search and the zero-shot classification of the curation (#624).
 
-Both use the similarity map's embeddings made by an image-text model (OpenCLIP or SigLIP). The images found
-or classified are shown by the image listing (``GET /projects/{id}/images`` with ``text_query`` or
+Both use the similarity map's embeddings made by an image-text model (OpenCLIP or SigLIP); a search may also
+use another image-text model, whose embeddings its job makes without touching the map (#3984). The images
+found or classified are shown by the image listing (``GET /projects/{id}/images`` with ``text_query`` or
 ``zero_shot``, :mod:`activelabel.images.query`).
 """
 
@@ -15,9 +16,9 @@ from activelabel.core.constants import UNFINISHED
 from activelabel.core.errors import CodedError
 from activelabel.curation.similarity import embedding_models
 from activelabel.curation.similarity import job as similarity_job
+from activelabel.curation.text_search import backbones, warm
 from activelabel.curation.text_search import job as text_search_job
 from activelabel.curation.text_search import search as text_search
-from activelabel.curation.text_search import warm
 from activelabel.images import similarity_index as similarity
 from activelabel.labels.model import Label, load_annotations_readonly
 from activelabel.labels.tasks import Task
@@ -34,6 +35,7 @@ class SearchBody(Body):
     """Body of POST /projects/{id}/curation/text-search."""
 
     query: str
+    backbone: str = ""  # the image-text model; "" for the map's (#3984)
 
 
 class ZeroShotBody(Body):
@@ -55,7 +57,8 @@ def _available(state: AppState, project_id: int) -> dict[str, Any]:
         the map's model; ``classes`` the classes a zero-shot classification would use (empty when the project
         cannot have one); ``template`` the default prompt of a class;
         ``map_job`` the ``status`` and ``phase`` of the map's computation (``{}`` when none is queued or
-        running).
+        running); ``search_ready`` whether a search can be asked for (the project has active images: a
+        search embeds them with its own model when the map's cannot read text, #3984).
     """
     project = state.project(project_id)
     project_dir = state.store.dir(project_id)
@@ -70,9 +73,11 @@ def _available(state: AppState, project_id: int) -> dict[str, Any]:
     except CodedError:
         classes = []
     known = {m.key: m.label for m in embedding_models.MODELS}
-    computing = similarity_job.state(state.runner, project_dir, set(state.manifest(project_id).active_ids()))
+    active = set(state.manifest(project_id).active_ids())
+    computing = similarity_job.state(state.runner, project_dir, active)
     running = computing.get("status") in UNFINISHED
     return {
+        "search_ready": bool(active),
         "map_job": {"status": computing["status"], "phase": computing.get("phase", "")} if running else {},
         "ready": not reason,
         "reason": reason,
@@ -107,13 +112,15 @@ def _zero_shot_shown(data: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in data.items() if k != "predictions"}
 
 
-def _refuse_while_busy(state: AppState, project_id: int, kind: str) -> None:
+def _refuse_while_busy(state: AppState, project_id: int, kind: str, own: str = "") -> None:
     """Refuse a new job while the same one or the similarity map is queued or running.
 
     Args:
         state: The shared state of the application.
         project_id: Id of the project.
         kind: ``text_search`` or ``zero_shot``.
+        own: The model a search embeds the images with itself (the map being computed does not matter
+            then), ``""`` for the map's.
 
     Raises:
         ApiError: 409 ``text_search_running`` / ``zero_shot_running``, or 409 ``similarity_running`` (the
@@ -122,6 +129,8 @@ def _refuse_while_busy(state: AppState, project_id: int, kind: str) -> None:
     project_dir = state.store.dir(project_id)
     if text_search_job.state(state.runner, project_dir, kind).get("status") in UNFINISHED:
         raise ApiError(409, f"{kind}_running", "This is already being computed.")
+    if own:
+        return
     active = set(state.manifest(project_id).active_ids())
     if similarity_job.state(state.runner, project_dir, active).get("status") in UNFINISHED:
         raise ApiError(409, "similarity_running", "The similarity map is being computed.")
@@ -195,20 +204,42 @@ def start_text_search(project_id: int, body: SearchBody, state: AppState = STATE
         The state of the search, queued.
 
     Raises:
-        ApiError: 409 ``text_search_running``, ``similarity_running``, ``similarity_map_needed``,
-            ``text_model_needed`` or ``text_environment_needed``; 400 ``text_query_empty`` or
-            ``text_query_long``.
+        ApiError: 409 ``text_search_running``, ``similarity_running`` (with the map's model),
+            ``similarity_map_needed``, ``text_model_needed`` or ``text_environment_needed``; 400
+            ``text_query_empty`` or ``text_query_long``.
     """
     project = state.project(project_id)
-    _refuse_while_busy(state, project_id, text_search_job.SEARCH)
+    project_dir = state.store.dir(project_id)
     try:
+        own = text_search_job.own_backbone(project_dir, body.backbone)
+        _refuse_while_busy(state, project_id, text_search_job.SEARCH, own)
         with state.starting(project.id):  # a write of the project waits or is waited for
             saved = text_search_job.start_search(
-                state.runner, project, state.store.dir(project_id), body.query
+                state.runner, project, project_dir, body.query, body.backbone
             )
     except CodedError as exc:
         raise coded_error(exc) from None
     return _search_shown(saved)
+
+
+@router.get("/projects/{project_id}/curation/text-search/backbones")
+def text_search_backbones(project_id: int, state: AppState = STATE) -> dict[str, Any]:
+    """The image-text models a search can use (the select before the box, #3984).
+
+    Args:
+        project_id: Id of the project.
+        state: The shared state of the application.
+
+    Returns:
+        See :func:`backbones.search_options`; the model offered first is the one asked for last.
+    """
+    state.project(project_id)
+    project_dir = state.store.dir(project_id)
+    active = set(state.manifest(project_id).active_ids())
+    chosen = str(
+        text_search_job.store_of(text_search_job.SEARCH, project_dir).read().get("asked_backbone") or ""
+    )
+    return backbones.search_options(project_dir, state.settings.workspace, active, chosen)
 
 
 @router.post("/projects/{project_id}/curation/zero-shot")
