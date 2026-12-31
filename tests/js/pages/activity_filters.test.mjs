@@ -24,8 +24,8 @@ test('the address leaves out what is the default', () => {
 });
 
 test('each chip asks the server for its own events', () => {
-  assert.equal(historyPath({ status: 'all', project: '' }, 0), `/activity/history?limit=${PAGE}&offset=0`);
-  assert.equal(historyPath({ status: 'done', project: '2' }, 50), `/activity/history?limit=${PAGE}&offset=50&status=done&project=2`);
+  assert.equal(historyPath({ status: 'all', project: '' }, 0), `/activity/history?limit=${PAGE}&offset=0&hide_internal=true`);
+  assert.equal(historyPath({ status: 'done', project: '2' }, 50), `/activity/history?limit=${PAGE}&offset=50&hide_internal=true&status=done&project=2`);
   assert.match(historyPath({ status: 'failed', project: '' }, 0), /status=stopped/);
   assert.match(historyPath({ status: 'versions', project: '' }, 0), /type=version/);
 });

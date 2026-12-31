@@ -123,11 +123,12 @@ export function refreshQueue() {
 export const endedTotal = (ended) => Object.values(ended || {}).reduce((sum, n) => sum + (Number(n) || 0), 0);
 
 /**
- * Reads the heavy work of every project from the global queue, and how many jobs ended per project id.
+ * Reads the heavy work of every project from the global queue, and how many jobs ended per project id; the jobs
+ * the application starts by itself (SAM preparing the next images) are left out (#4067, CL #5155).
  * @returns {Promise<{rows: Array<Record<string, any>>, ended: Record<string, number>}>} The rows and the jobs ended per project id.
  */
 export async function loadQueue() {
-  const snapshot = await api('GET', '/queue');
+  const snapshot = await api('GET', '/queue?hide_internal=true');
   return { rows: rowsFromQueue(snapshot), ended: (snapshot && snapshot.ended) || {} };
 }
 
@@ -234,7 +235,7 @@ function draw(fm) {
  */
 async function loadRecent(fm) {
   try {
-    fm.recent = (await api('GET', `/activity/history?limit=${MAX_RECENT}`)).items || [];
+    fm.recent = (await api('GET', `/activity/history?limit=${MAX_RECENT}&hide_internal=true`)).items || [];
   } catch {
     return;
   }

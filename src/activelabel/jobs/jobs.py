@@ -42,6 +42,23 @@ FIFTYONE_UNAVAILABLE = "fiftyone_unavailable"
 _CURRENT_CANCEL: ContextVar[threading.Event | None] = ContextVar("activelabel_job_cancel", default=None)
 
 
+#: Kinds the application queues by itself, never at a click of the user: the image encodings SAM prepares
+#: ahead of the annotator (#4067, CL #5155).
+INTERNAL_KINDS = frozenset({"sam_prepare"})
+
+
+def is_internal(job: dict[str, Any]) -> bool:
+    """Whether the Activity hides a job: one the application started by itself and that did not fail.
+
+    Args:
+        job: A job as the queue or the history gives it (``kind`` and ``status``).
+
+    Returns:
+        True for a job of an internal kind that did not fail; a failure stays in sight, so it can be read.
+    """
+    return job.get("kind") in INTERNAL_KINDS and job.get("status") != FAILED
+
+
 def database_failure(exc: BaseException) -> bool:
     """Whether an exception says the FiftyOne database did not answer (or could not be started).
 
