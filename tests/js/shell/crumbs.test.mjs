@@ -26,11 +26,11 @@ test('every page has its crumbs, the page itself last and without a link', () =>
 });
 
 test('the project page names the project, then the step shown', () => {
-  assert.deepEqual(crumbsFor('project', { projectId: '7', steps: ['training'] }), [{ label: 'Projects', href: '/' }, { label: '', busy: true }],
+  assert.deepEqual(crumbsFor('project', { projectId: '7', steps: ['training'] }), [{ label: 'Projects', href: '/' }, { label: '', busy: true, keep: true }],
     'while the project is read the crumb has no name (a skeleton), never "Project #7"');
-  assert.deepEqual(crumbsFor('project', { projectId: '7', project: { name: 'Cats' }, steps: ['training'] }), [{ label: 'Projects', href: '/' }, { label: 'Cats' }]);
+  assert.deepEqual(crumbsFor('project', { projectId: '7', project: { name: 'Cats' }, steps: ['training'] }), [{ label: 'Projects', href: '/' }, { label: 'Cats', keep: true }]);
   assert.deepEqual(crumbsFor('project', { projectId: '7', project: { name: 'Cats' }, step: 'training', steps: ['training'] }), [
-    { label: 'Projects', href: '/' }, { label: 'Cats', href: '/projects/7' }, { label: 'Training' },
+    { label: 'Projects', href: '/' }, { label: 'Cats', href: '/projects/7', keep: true }, { label: 'Training' },
   ]);
 });
 
@@ -51,10 +51,17 @@ test('setCrumbs draws links and marks the last crumb as the current page', () =>
 
 test('#1669: the annotator names the project, whose crumb goes back where it was opened from, then Annotate', () => {
   assert.deepEqual(crumbsFor('annotate', { projectId: '7', project: { name: 'Cats' }, back: '/projects/7#annotations/preannotate' }), [
-    { label: 'Projects', href: '/' }, { label: 'Cats', href: '/projects/7#annotations/preannotate' }, { label: 'Annotate' },
+    { label: 'Projects', href: '/' }, { label: 'Cats', href: '/projects/7#annotations/preannotate', keep: true }, { label: 'Annotate' },
   ]);
   assert.deepEqual(crumbsFor('annotate', { projectId: '7' }), [{ label: 'Projects', href: '/' }, { label: 'Annotate' }], '#3166: before the project is read, no empty crumb');
   assert.equal(crumbsFor('annotate', { projectId: '7', project: { name: 'Cats' } })[1].href, '/projects/7', 'without a place to go back to: the project page');
+});
+
+test('#4068: a phone keeps one crumb, the project inside a project and the page itself elsewhere', () => {
+  setCrumbs(crumbsFor('project', { projectId: '7', project: { name: 'Cats' }, step: 'training' }));
+  assert.deepEqual([...document.querySelectorAll('#crumbs li')].map((li) => li.classList.contains('crumb-keep')), [false, true, false]);
+  setCrumbs(crumbsFor('new'));
+  assert.deepEqual([...document.querySelectorAll('#crumbs li')].map((li) => li.classList.contains('crumb-keep')), [false, true]);
 });
 
 test('#2948: a link crumb keeps its text in a span that can be cut, and the whole name is its title', () => {

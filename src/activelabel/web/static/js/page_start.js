@@ -5,6 +5,8 @@ import { crumbsFor, setCrumbs } from './shell/crumbs.js';
 import { initSearch } from './shell/search.js';
 import { initHelp } from './shell/help_dialog.js';
 import { initCollapse, initSidebar } from './shell/sidebar.js';
+import { initBottomBar } from './shell/bottom_bar.js';
+import { initAppMenu } from './shell/app_menu.js';
 import { initTheme } from './shell/theme.js';
 import { initLanguage } from './shell/language.js';
 import { initSkipLink } from './shell/skip_link.js';
@@ -63,6 +65,8 @@ export async function startShell(textsReady, pageInit) {
   const root = document.getElementById('project-root') ?? document.getElementById('annotator-root');
   const projectId = root ? root.dataset.projectId : '';
   setCrumbs(crumbsFor(page, { projectId, steps: [OVERVIEW, ...STEPS] }));
+  initBottomBar({ page: page || '', projectId: projectId || '' });   // the bottom bar of a phone (#4068)
+  initAppMenu();   // the theme and the language on a phone (#4068)
   initSearch({ projectId, steps: STEPS, taskLabel: taskName });
   initHelp();   // the ? of the top bar (#4052)
   initKeymap();   // the keys changed in App settings > Shortcuts (#4055)

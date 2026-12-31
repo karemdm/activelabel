@@ -1,11 +1,12 @@
 // @ts-check
 /* The breadcrumb of the top bar: Projects / project / step. The last crumb is the page itself (no link,
- * aria-current); on a phone only that one shows. */
+ * aria-current). On a phone only one shows (#4068, as in Continuous Learning): the project inside a project, else the
+ * page itself. */
 import { el, fill } from './dom.js';
 import { fullName } from './explained.js';
 import { t } from './i18n.js';
 
-/** @typedef {{ label: string, href?: string, busy?: boolean }} Crumb */
+/** @typedef {{ label: string, href?: string, busy?: boolean, keep?: boolean }} Crumb `keep`: the crumb a phone shows. */
 
 /**
  * The crumbs of a page.
@@ -27,14 +28,14 @@ export function crumbsFor(page, o = {}) {
   if (page === 'notfound') return [projects, { label: o.missing || t('notfound.title') }];
   if (page === 'project') {
     const name = o.project && o.project.name ? o.project.name : '';
-    const crumb = name ? { label: name } : { label: '', busy: true };
+    const crumb = name ? { label: name, keep: true } : { label: '', busy: true, keep: true };
     if (!o.step) return [projects, crumb];
-    return [projects, name ? { label: name, href: `/projects/${encodeURIComponent(o.projectId || '')}` } : crumb, { label: t(`step.${o.step}`) }];
+    return [projects, name ? { label: name, href: `/projects/${encodeURIComponent(o.projectId || '')}`, keep: true } : crumb, { label: t(`step.${o.step}`) }];
   }
   if (page === 'annotate') {   // the project crumb goes back where the annotator was opened from (#1809)
     const name = o.project && o.project.name ? o.project.name : '';
     if (!name) return [projects, { label: t('step.annotations') }];   // no empty crumb while the project is read (#3166)
-    return [projects, { label: name, href: o.back || `/projects/${encodeURIComponent(o.projectId || '')}` }, { label: t('step.annotations') }];
+    return [projects, { label: name, href: o.back || `/projects/${encodeURIComponent(o.projectId || '')}`, keep: true }, { label: t('step.annotations') }];
   }
   return [{ label: t('nav.projects') }];
 }
@@ -48,7 +49,8 @@ export function crumbsFor(page, o = {}) {
 export function setCrumbs(crumbs, nav = document.getElementById('crumbs')) {
   if (!nav) return;
   const last = crumbs.length - 1;
-  fill(nav, el('ol', null, ...crumbs.map((c, i) => el('li', null,
+  const kept = crumbs.some((c) => c.keep) ? crumbs.findIndex((c) => c.keep) : last;   // the one a phone shows
+  fill(nav, el('ol', null, ...crumbs.map((c, i) => el('li', { class: i === kept ? 'crumb-keep' : null },
     c.busy ? el('span', { class: 'skeleton crumb-skeleton', 'aria-busy': 'true' })
       : i === last || !c.href ? fullName(el('span', { 'aria-current': i === last ? 'page' : null }, c.label), c.label) : el('a', { href: c.href, title: c.label, class: 'tip-row' }, fullName(el('span', { class: 'crumb-text' }, c.label), c.label, null))))));
 }

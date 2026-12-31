@@ -24,18 +24,22 @@
   .btn.small { min-height: 44px; }
   .toast .icon-btn { min-height: 0; }
   .cur-actions .btn { flex: 1 1 40%; padding-left: var(--space-2); padding-right: var(--space-2); }
-  .cur-actions .cur-reset { flex-basis: 100%; margin-left: 0; }
   .hists { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
   .hist { padding: 0.4rem; }
   .hist figcaption .muted, .hist-legend { display: none; }
   .hist-axis { font-size: var(--text-xs); }
   .hist-axis span:nth-child(2) { display: none; }
+  /* what sits at the foot of the window stays above the bottom bar (#4068) */
+  .jobs-bar { bottom: calc(1rem + var(--bottombar-h)); }
+  .toasts { bottom: calc(1rem + var(--jobs-h, 0px) + var(--bottombar-h)); }
+  .cur-main .toolbar.has-selection { bottom: var(--bottombar-h); }
+  .map-gallery { bottom: var(--bottombar-h); }
 }
 @media (max-width: 480px) {
   h1 { font-size: 22px; }
   .page { padding-left: var(--space-3); padding-right: var(--space-3); }
-  .jobs-bar { right: var(--space-2); left: var(--space-2); bottom: var(--space-2); width: auto; }
-  .toasts { right: var(--space-2); bottom: calc(var(--space-2) + var(--jobs-h, 0px)); width: calc(100vw - 2 * var(--space-2)); }
+  .jobs-bar { right: var(--space-2); left: var(--space-2); bottom: calc(var(--space-2) + var(--bottombar-h)); width: auto; }
+  .toasts { right: var(--space-2); bottom: calc(var(--space-2) + var(--jobs-h, 0px) + var(--bottombar-h)); width: calc(100vw - 2 * var(--space-2)); }
   .jobs-pill { flex: 1 1 auto; width: 100%; justify-content: center; }
   .diff-table th, .diff-table td { padding: 0.35rem 0.3rem; }
   .diff-table thead th { font-size: var(--text-xs); }

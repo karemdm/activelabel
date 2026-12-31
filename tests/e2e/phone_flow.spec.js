@@ -2,8 +2,8 @@
 const { test, expect, LANGS, tr, makeProject, addImages } = require('./flow');
 
 // The main path on a phone (#2095): 390 x 844 px with touch, in both languages. Below 960 px the steps are in a
-// drawer opened by the menu button; the gallery must show its cards, switch steps through the drawer and never
-// scroll sideways.
+// drawer opened by the menu button and, under 768 px, in the bottom bar (#4068); the gallery must show its cards,
+// switch steps through the drawer and the bar and never scroll sideways.
 
 const GALLERY = '#tab-images-gallery-pane';
 
@@ -39,6 +39,17 @@ for (const { lang, locale } of LANGS) {
       await menu.tap();
       await page.locator('.step[data-step="images"]').tap();
       await expect(page.locator(`${GALLERY} .thumb`)).toHaveCount(3);
+
+      // the bottom bar (#4068): Images is marked, More opens the other steps, the top bar keeps one line
+      const bar = page.locator('#bottombar');
+      await expect(bar.locator('[data-place="images"]')).toHaveAttribute('aria-current', 'page');
+      await bar.locator('#bottom-more-button').tap();
+      await bar.locator('.bottom-sheet [data-place="training"]').tap();
+      await expect(page).toHaveURL(/#training/);
+      await expect(bar.locator('#bottom-more-button')).toHaveClass(/is-current/);
+      await bar.locator('[data-place="images"]').tap();
+      await expect(page.locator(`${GALLERY} .thumb`)).toHaveCount(3);
+      expect((await page.locator('.topbar').boundingBox()).height).toBeLessThanOrEqual(60);
 
       const widths = await page.evaluate(() => ({ window: window.innerWidth, page: document.documentElement.scrollWidth }));
       expect(widths.page, `page is wider than the window: ${JSON.stringify(widths)}`).toBeLessThanOrEqual(widths.window);
