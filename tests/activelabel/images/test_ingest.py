@@ -634,6 +634,25 @@ def _refuse_locked(real, path, *args, **kwargs):
     return real(path, *args, **kwargs)
 
 
+def _refuse_locked_file(path, real, *args, **kwargs):
+    """``Path.open`` that refuses a file called ``locked.jpg``, as one held by another program does."""
+    if path.name == "locked.jpg":
+        raise PermissionError(13, "in use", str(path))
+    return real(path, *args, **kwargs)
+
+
+def test_folder_import_refuses_a_file_it_cannot_open_and_goes_on(manifest, tmp_path, monkeypatch):
+    """One file without permission or held by another program no longer stops the import (#4377)."""
+    root = tmp_path / "root"
+    make_image(root / "set" / "a.jpg", seed=1)
+    make_image(root / "set" / "locked.jpg", seed=2)
+    make_image(root / "set" / "z.jpg", seed=3)
+    monkeypatch.setattr(Path, "open", partialmethod(_refuse_locked_file, Path.open))
+    report = ingest_folder(manifest, root / "set", root)
+    assert report.added == 2 and {r.name for r in manifest.all()} == {"a.jpg", "z.jpg"}
+    assert report.rejected == [{"name": "locked.jpg", "reason": "unreadable"}]
+
+
 def _cancel_while_listing(cancel, original, done=None, total=None, message=None):
     """``Progress.update`` that cancels the job when the listing reports its first count."""
     if message == "Looking for images":

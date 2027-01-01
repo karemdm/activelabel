@@ -4,6 +4,8 @@ import io
 import json
 import threading
 import zipfile
+from functools import partialmethod
+from pathlib import Path
 
 from api_client import create_project, make_client, upload, wait_job
 from sample_images import make_corrupt, make_image
@@ -171,6 +173,30 @@ def test_folder_import_takes_the_name_and_the_images_per_job(tmp_path):
         t for t in client.get("/api/projects/1/tasks").json()["tasks"] if t["id"] == done["result"]["task"]
     )
     assert task["name"] == "Street" and task["job_size"] == 2
+
+
+def _refuse_locked_file(path, real, *args, **kwargs):
+    """``Path.open`` that refuses a file called ``locked.png``, as one held by another program does."""
+    if path.name == "locked.png":
+        raise PermissionError(13, "in use", str(path))
+    return real(path, *args, **kwargs)
+
+
+def test_folder_import_with_a_file_it_cannot_open_still_makes_the_task_of_its_name(tmp_path, monkeypatch):
+    """The file is refused in the report and the task holds the images read (#4377)."""
+    root = tmp_path / "data"
+    for seed, name in enumerate(("a", "locked", "b")):
+        make_image(root / f"set/{name}.png", seed=seed)
+    client, _ = make_client(tmp_path, import_root=root)
+    client.post("/api/projects", json={"name": "P", "task": "detection"})
+    monkeypatch.setattr(Path, "open", partialmethod(_refuse_locked_file, Path.open))
+    body = {"path": str(root / "set"), "name": "Street"}
+    done = wait_job(client, 1, client.post("/api/projects/1/images/folder", json=body).json()["id"])
+    assert done["status"] == "done" and done["result"]["added"] == 2
+    assert done["result"]["rejected"] == [{"name": "locked.png", "reason": "unreadable"}]
+    tasks = client.get("/api/projects/1/tasks").json()["tasks"]
+    task = next(t for t in tasks if t["id"] == done["result"]["task"])
+    assert task["name"] == "Street"
 
 
 def test_folder_import_refuses_a_taken_name_or_a_wrong_job_size_before_queuing(tmp_path):

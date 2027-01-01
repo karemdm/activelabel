@@ -568,6 +568,7 @@
   "reason.nested_archive": "an archive inside an archive (send the images or the archives separately)",
   "reason.project_package": "a project package of ActiveLabel (use New project › From a .zip package)",
   "reason.corrupt": "corrupt file",
+  "reason.unreadable": "could not be opened (no permission, or in use by another program)",
   "reason.unsupported": "unsupported type",
   "reason.video": "a video: send it in the Video tab",
   "reason.not_image_or_annotation": "not an image or an annotation file",

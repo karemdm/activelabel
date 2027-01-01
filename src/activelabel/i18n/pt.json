@@ -568,6 +568,7 @@
   "reason.nested_archive": "pacote dentro de pacote (envie as imagens ou os pacotes separados)",
   "reason.project_package": "um pacote de projeto do ActiveLabel (use Novo projeto › De um pacote .zip)",
   "reason.corrupt": "arquivo corrompido",
+  "reason.unreadable": "não foi possível abrir (sem permissão ou em uso por outro programa)",
   "reason.unsupported": "tipo não suportado",
   "reason.video": "é um vídeo: envie na aba Vídeo",
   "reason.not_image_or_annotation": "não é imagem nem arquivo de anotação",
