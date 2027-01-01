@@ -479,9 +479,10 @@ def new_base(
             and links.label_hash(final.get(image_id, [])) != decisions[image_id]["local_hash"]
         ):
             continue  # edited here after the comparison: the old base stays, so the next plan sends it
+        both_there = bool(decisions[image_id].get("here")) and bool(decisions[image_id].get("there"))
         removed = action in (REMOVE_LOCAL, REMOVE_REMOTE, GONE) or (
-            action == SAME and bool((items.get(image_id) or {}).get("removed"))
-        )
+            action == SAME and bool((items.get(image_id) or {}).get("removed")) and not both_there
+        )  # back on both sides: the mark goes, so a later deletion is sent, not undone (#4322)
         labels = (
             final.get(image_id, []) if rec is not None else links.base_labels(items.get(image_id, {})) or []
         )
