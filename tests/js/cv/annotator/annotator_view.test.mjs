@@ -342,8 +342,8 @@ test('#2058: the shortcuts dialog has the switch of the one-key shortcuts and it
   assert.match(dialog.textContent, /One-key shortcuts:\s?off/);
 });
 
-test('#4400: the header button is the keyboard icon named Keyboard shortcuts (?), and the dialog links to change the keys', () => {
-  setMessages({ 'annotator.help': 'Shortcuts', 'annotator.keyboard': 'Keyboard shortcuts (?)', 'annotator.change_keys': 'Change keys', 'hotkeys.one_key': 'One', 'hotkeys.on': 'on', 'hotkeys.off': 'off', 'hotkeys.one_key_help': 'Hint' }, 'en');
+test('#4400: the header button is the keyboard icon named Keyboard shortcuts (?)', () => {
+  setMessages({ 'annotator.help': 'Shortcuts', 'annotator.keyboard': 'Keyboard shortcuts (?)', 'hotkeys.one_key': 'One', 'hotkeys.on': 'on', 'hotkeys.off': 'off', 'hotkeys.one_key_help': 'Hint' }, 'en');
   let opened = 0;
   const bar = v.topBar({ compare: '/c', project: 'Cats', scope: { task: null, job: null }, scopeName: () => 'All', onScope: () => {}, onHelp: () => { opened += 1; }, onRetry: () => {} });
   const button = bar.element.querySelector('.annot-help-btn');
@@ -354,9 +354,8 @@ test('#4400: the header button is the keyboard icon named Keyboard shortcuts (?)
   button.click();
   assert.equal(opened, 1);
   const dialog = v.helpDialog([{ label: 'D', description: 'Next' }], { isEnabled: () => true, setEnabled: () => {} });
-  const link = dialog.querySelector('a.annot-change-keys');
-  assert.equal(link.getAttribute('href'), '/settings#shortcuts');
-  assert.equal(link.textContent, 'Change keys');
+  assert.equal(dialog.querySelector('a.annot-change-keys'), null);
+  assert.equal(dialog.querySelector('a[href="/settings#shortcuts"]'), null);
 });
 
 test('the help lists the shortcuts in the groups of Continuous Learning, each keeping the order of the list (#4091)', () => {
