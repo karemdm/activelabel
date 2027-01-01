@@ -1071,3 +1071,30 @@ test('#4372: a server count that comes after the cutoff moved to a step is left 
   screen.keys.destroy();
   localStorage.clear();
 });
+
+test('another order keeps the image on screen, and an order whose queue could not be read is not kept', async () => {
+  localStorage.setItem('review.order.5.detection', 'default');
+  serve();
+  mount();
+  const screen = await initReview();
+  await settle();
+  press('ArrowRight');
+  await settle();
+  assert.match(location.search, /image=b/);
+  const select = /** @type {HTMLSelectElement} */ (document.getElementById('review-order'));
+  select.value = 'uncertain';
+  select.dispatchEvent(new window.Event('change'));
+  await settle();
+  assert.match(location.search, /image=b/, 'the queue read again stays on the image');
+  assert.equal(localStorage.getItem('review.order.5.detection'), 'uncertain');
+  const serverFetch = globalThis.fetch;
+  globalThis.fetch = async (url, options) => (url.startsWith('/api/projects/5/review') ? { ok: false, status: 500, text: async () => '{"detail": "down"}' } : serverFetch(url, options));
+  select.value = 'default';
+  select.dispatchEvent(new window.Event('change'));
+  await settle();
+  assert.equal(select.value, 'uncertain', 'the menu shows the order of the queue on screen');
+  assert.equal(localStorage.getItem('review.order.5.detection'), 'uncertain');
+  globalThis.fetch = serverFetch;
+  screen.keys.destroy();
+  localStorage.removeItem('review.order.5.detection');
+});
