@@ -1,4 +1,5 @@
 import json
+from functools import partial
 
 import numpy as np
 import pytest
@@ -75,6 +76,19 @@ def test_regression_discards_draws_where_a_target_has_no_value():
     ci = metric_ci.regression_ci(truth, predicted, "mae", _first_mae)
     assert ci["metric"] == "mae" and ci["discarded"] > 0
     assert ci["low"] <= 1.0 <= ci["high"]
+
+
+def test_regression_r2_discards_draws_where_a_target_no_longer_varies():
+    b = [None] * 44 + [1.0] * 5 + [9.0]  # b varies only through the last image
+    truth = [[float(i), v] for i, v in enumerate(b)]
+    predicted = [
+        [float(i) + (0.5 if i % 2 else -0.5), 5.0 if v is None else v + 0.2] for i, v in enumerate(b)
+    ]
+    score = partial(regression_eval.selection_value, targets=["a", "b"], spreads=None, key="r2")
+    full = score(truth, predicted)
+    ci = metric_ci.regression_ci(truth, predicted, "r2", score)
+    assert ci["discarded"] > 0  # the draws without the 9 of b
+    assert ci["low"] <= full <= ci["high"] and ci["low"] > 0.9
 
 
 def _evaluation():

@@ -22,7 +22,7 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
 MAX_POINTS = 2000  # predicted-vs-actual pairs kept in results.json, over all targets
 
 
-def _one_target(truth: list[float], predicted: list[float], spread: float = 1.0) -> dict[str, float]:
+def _one_target(truth: list[float], predicted: list[float], spread: float = 1.0) -> dict[str, float | None]:
     """MAE, RMSE and R² of one target, and the errors divided by the target's spread.
 
     Args:
@@ -33,8 +33,8 @@ def _one_target(truth: list[float], predicted: list[float], spread: float = 1.0)
     Returns:
         ``mae``, ``rmse``, ``r2``, ``count``, ``nmae`` and ``nrmse`` (MAE and RMSE divided by ``spread``,
         without unit), ``std_true`` and ``std_pred`` (standard deviation of the real values and of the
-        predictions, for the quality alert of a model that predicts about one value); R² is 0 when the real
-        values do not vary (it is not defined then) and all are 0 without values.
+        predictions, for the quality alert of a model that predicts about one value); R² is None when the
+        real values do not vary (it is not defined then, #4316) and all are 0 without values.
     """
     count = len(truth)
     if not count:
@@ -57,7 +57,7 @@ def _one_target(truth: list[float], predicted: list[float], spread: float = 1.0)
     return {
         "mae": mae,
         "rmse": rmse,
-        "r2": 1.0 - squared / total if total > 0 else 0.0,
+        "r2": 1.0 - squared / total if total > 0 else None,
         "count": count,
         "nmae": mae / spread,
         "nrmse": rmse / spread,
@@ -82,7 +82,8 @@ def evaluation(
             when not given.
 
     Returns:
-        ``mae``, ``rmse`` and ``r2`` (the mean over the targets that have values, in their units),
+        ``mae``, ``rmse`` and ``r2`` (the mean over the targets that have values, in their units; R² only
+        over the targets whose real values vary, 0 when none does),
         ``mae_norm`` and ``rmse_norm`` (the mean of each target's error divided by its spread: every target
         weighs alike, whatever its unit), ``per_target``
         (``{target: {mae, rmse, r2, count, nmae, nrmse, std_true, std_pred}}``) and ``points``
@@ -97,7 +98,7 @@ def overall_scores(
     predicted: Sequence[Sequence[float]],
     targets: list[str],
     spreads: list[float] | None = None,
-) -> tuple[dict[str, float], dict[str, dict[str, float]]]:
+) -> tuple[dict[str, float], dict[str, dict[str, float | None]]]:
     """The means over the targets and the metrics of each target (see :func:`evaluation`).
 
     Args:
@@ -107,20 +108,32 @@ def overall_scores(
         spreads: Standard deviation of each target in the training part; 1 each when not given.
 
     Returns:
-        ``({mae, rmse, r2, mae_norm, rmse_norm}, {target: metrics})``.
+        ``({mae, rmse, r2, mae_norm, rmse_norm}, {target: metrics})``; a target whose real values do not
+        vary has no R² and stays out of the mean ``r2`` (#4316).
     """
     spread = spreads or [1.0] * len(targets)
-    per_target: dict[str, dict[str, float]] = {}
+    per_target: dict[str, dict[str, float | None]] = {}
     for k, name in enumerate(targets):
         pairs = [(row[k], pred[k]) for row, pred in zip(truth, predicted, strict=True)]
         known = [(float(t), float(p)) for t, p in pairs if t is not None]
         per_target[name] = _one_target([t for t, _ in known], [p for _, p in known], spread[k] or 1.0)
     scored = [m for m in per_target.values() if m["count"]]
     keys = {"mae": "mae", "rmse": "rmse", "r2": "r2", "mae_norm": "nmae", "rmse_norm": "nrmse"}
-    overall = {
-        key: (sum(m[source] for m in scored) / len(scored) if scored else 0.0) for key, source in keys.items()
-    }
+    overall = {key: _mean([m[source] for m in scored]) for key, source in keys.items()}
     return overall, per_target
+
+
+def _mean(values: list[Any]) -> float:
+    """The mean of the values that are defined.
+
+    Args:
+        values: The value of each target (None where it is not defined: the R² of a target without variation).
+
+    Returns:
+        The mean, or 0 when no value is defined.
+    """
+    known = [float(v) for v in values if v is not None]
+    return sum(known) / len(known) if known else 0.0
 
 
 def selection_value(
