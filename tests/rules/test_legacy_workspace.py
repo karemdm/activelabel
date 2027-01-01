@@ -58,6 +58,9 @@ DERIVED = [
     "logs/activelabel.log*",
 ]
 
+# files that exist only while a database writes (SQLite): never part of the workspace state
+TRANSIENT = ("-journal", "-wal", "-shm")
+
 # the project ids are 1..4 in the order of make_workspace_v0.TYPES
 PROJECTS = {"classification": 1, "detection": 2, "segmentation": 3, "keypoints": 4}
 
@@ -120,6 +123,8 @@ def snapshot(root: Path) -> dict[str, tuple[str, int] | None]:
     state: dict[str, tuple[str, int] | None] = {}
     for path in sorted(root.rglob("*")):
         key = path.relative_to(root).as_posix()
+        if key.endswith(TRANSIENT):
+            continue  # a SQLite journal lives only during a write and can vanish mid-scan
         if path.is_dir():
             state[key] = None
         else:
@@ -168,6 +173,12 @@ def test_the_snapshot_notices_a_change(workspace):
     before = snapshot(workspace)
     (workspace / "projects" / "1" / "project.json").write_text("{}", encoding="utf-8")
     assert snapshot(workspace) != before
+
+
+def test_the_snapshot_leaves_out_the_journal_of_a_database_write(workspace):
+    before = snapshot(workspace)
+    (workspace / "projects" / "1" / "db.sqlite-journal").write_bytes(b"x")
+    assert snapshot(workspace) == before
 
 
 def _add_note(data: dict) -> dict:
