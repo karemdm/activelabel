@@ -378,6 +378,9 @@ test('a regression evaluation shows the errors of each target and its worst imag
   assert.deepEqual(ev.mainMetrics(norm).map(([label]) => label), ['Normalised RMSE', 'Normalised MAE', 'R²']);
   assert.match(text(ev.targetTable(norm.targets).querySelector('thead')), /R².*Normalised RMSE.*Normalised MAE/);
   assert.match(text(ev.targetTable(norm.targets).querySelector('tbody tr')), /0\.450.*0\.300/);
+  // a target whose values do not vary has no R² (#4346): a dash, not 0.000
+  const flat = ev.targetTable([{ ...REGRESSION.targets[0], r2: null }]).querySelector('tbody tr');
+  assert.equal(flat.querySelectorAll('td')[2].textContent, '–');
 });
 
 test('a keypoints evaluation shows the mean OKS, the poses and its worst images (#960)', () => {

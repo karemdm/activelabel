@@ -223,7 +223,7 @@ export function targetTable(rows) {
       el('thead', null, el('tr', null, ...heads.map((h) => el('th', { scope: 'col' }, h)))),
       el('tbody', null, ...rows.map((r) => el('tr', null,
         el('th', { scope: 'row', title: r.target }, r.target),
-        el('td', null, fmtMetric(r.mae)), el('td', null, fmtMetric(r.rmse)), el('td', null, fmtMetric(r.r2)),
+        el('td', null, fmtMetric(r.mae)), el('td', null, fmtMetric(r.rmse)), el('td', null, r.r2 == null ? '–' : fmtMetric(r.r2)),
         norm ? el('td', null, fmtMetric(r.rmse_norm)) : null, el('td', null, fmtMetric(r.mae_norm)), el('td', null, num(r.images))))))));
 }
 
