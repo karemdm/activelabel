@@ -33,6 +33,7 @@ from activelabel.core.storage import (
 )
 from activelabel.core.textcheck import has_control_characters
 from activelabel.labels.attributes import AttributeSpec, check_attributes, specs_of
+from activelabel.labels.geometry_checks import check_limits
 from activelabel.labels.keypoints import check_schema
 from activelabel.labels.tasks import Task
 
@@ -80,6 +81,9 @@ class Project:
         yolo_names: the class names of the names file of the first YOLO dataset imported with one, by number
             (a class the person mapped written as the project's class), so a YOLO export keeps each class's
             number there (#4284); empty when none was imported.
+        geometry_limits: the thresholds of the geometry checks set in the settings (#4079, the keys of
+            :class:`activelabel.labels.geometry_checks.Limits`), only those that differ from the defaults;
+            empty: every default.
         created: ISO time (UTC).
         updated: ISO time (UTC).
     """
@@ -99,6 +103,7 @@ class Project:
     class_colors: dict[str, str] = field(default_factory=dict)
     batch_teaches: bool = False
     yolo_names: list[str] = field(default_factory=list)
+    geometry_limits: dict[str, float] = field(default_factory=dict)
 
     def effective_segmentation_mode(self) -> str | None:
         """The mode of a segmentation project, with the default for one that has none stored.
@@ -611,8 +616,8 @@ class ProjectStore:
             project_id: the project.
             **changes: any of ``name``, ``description``, ``task``, ``classes``, ``keypoint_names``,
                 ``keypoint_flip_pairs``, ``keypoint_skeleton``, ``attributes``, ``segmentation_mode``,
-                ``class_colors``, ``batch_teaches`` and ``yolo_names``; the three keypoint fields are checked
-                together with the ones that stay.
+                ``class_colors``, ``batch_teaches``, ``yolo_names`` and ``geometry_limits``; the three
+                keypoint fields are checked together with the ones that stay.
 
         Returns:
             The project after the change.
@@ -632,6 +637,7 @@ class ProjectStore:
             "class_colors",
             "batch_teaches",
             "yolo_names",
+            "geometry_limits",
             *KEYPOINT_FIELDS,
         }
         unknown = set(changes) - allowed
@@ -667,6 +673,8 @@ class ProjectStore:
                 project.batch_teaches = bool(changes["batch_teaches"])
             if "yolo_names" in changes:
                 project.yolo_names = [str(name) for name in changes["yolo_names"]]
+            if "geometry_limits" in changes:
+                project.geometry_limits = check_limits(changes["geometry_limits"])
             if "task" in changes or "segmentation_mode" in changes:
                 # leaving segmentation drops the mode; arriving at it (or keeping it) fills the default
                 kept = project.segmentation_mode if project.task is Task.SEGMENTATION else None

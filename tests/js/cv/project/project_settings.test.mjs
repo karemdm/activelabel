@@ -12,9 +12,10 @@ const { setMessages } = await import('../../../../src/activelabel/web/static/js/
 
 const { sectionId, sectionsOf, settingsPanel } = await import('../../../../src/activelabel/web/static/js/cv/project/project_settings.js');
 
-test('the sections: General, Classes, Keypoints (only keypoints), Attributes, CVAT, Integrity, Storage, Export and Delete last', () => {
+test('the sections: General, Classes, Keypoints (only keypoints), Attributes, Geometry issues (detection and segmentation, #4079), CVAT, Integrity, Storage, Export and Delete last', () => {
   const tail = ['cvat', 'integrity', 'storage', 'package', 'delete'];
-  assert.deepEqual(sectionsOf({ task: 'detection', capabilities: CAPABILITIES.detection }), ['general', 'classes', 'attributes', ...tail]);
+  assert.deepEqual(sectionsOf({ task: 'detection', capabilities: CAPABILITIES.detection }), ['general', 'classes', 'attributes', 'checks', ...tail]);
+  assert.deepEqual(sectionsOf({ task: 'segmentation', capabilities: CAPABILITIES.segmentation }), ['general', 'classes', 'attributes', 'checks', ...tail]);
   assert.deepEqual(sectionsOf({ task: 'keypoints', capabilities: CAPABILITIES.keypoints }), ['general', 'classes', 'keypoints', 'attributes', ...tail]);
   assert.deepEqual(sectionsOf({ task: 'regression', capabilities: CAPABILITIES.regression }), ['general', 'targets', ...tail]);
   assert.equal(sectionId('classes'), 'settings/classes');
@@ -37,7 +38,7 @@ test('the panel draws the subnavigation and the sections; the Danger zone closes
     const panel = settingsPanel({ ctx, projectId: 1, kindActive: () => false, jobStarted: async () => {}, refreshProject: async () => true });
     document.body.replaceChildren(panel.node);
     await panel.mount();
-    assert.deepEqual([...panel.node.querySelectorAll('.subnav-link')].map((a) => a.getAttribute('href')), ['#settings/general', '#settings/classes', '#settings/attributes', '#settings/cvat', '#settings/integrity', '#settings/storage', '#settings/package']);
+    assert.deepEqual([...panel.node.querySelectorAll('.subnav-link')].map((a) => a.getAttribute('href')), ['#settings/general', '#settings/classes', '#settings/attributes', '#settings/checks', '#settings/cvat', '#settings/integrity', '#settings/storage', '#settings/package']);
     assert.equal(panel.node.querySelector('.subnav-link.danger'), null, 'no red item in the subnavigation');
     const sections = [...panel.node.querySelectorAll('.settings-body > .ps-section')];
     assert.equal(sections.at(-1).id, 'settings/delete', 'the Danger zone is the last section of the page');
@@ -56,6 +57,7 @@ test('#1915: for the 5 tasks the sections follow the capabilities as the task na
     assert.equal(sections.includes('classes') && sections.includes('attributes'), task !== 'regression', task);
     assert.equal(sections.includes('targets'), task === 'regression', task);
     assert.equal(sections.includes('keypoints'), task === 'keypoints', task);
+    assert.equal(sections.includes('checks'), ['detection', 'segmentation'].includes(task), task);
   }
 });
 

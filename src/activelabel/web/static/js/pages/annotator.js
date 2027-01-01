@@ -67,6 +67,7 @@ import { createToolOptions } from '../cv/annotator/shapes/tool_options.js';
 import { createImageTune } from '../cv/annotator/image_tune.js';
 import { createShapeCopy } from '../cv/annotator/shapes/shape_copy.js';
 import { createGeometryStrip } from '../cv/annotator/shapes/geometry_strip.js';
+import { projectLimits } from '../cv/annotator/shapes/geometry_checks.js';
 
 /** The project types the screen labels: a class per image, boxes, polygons, or poses. */
 export const TYPES = ANNOTATOR_TYPES;
@@ -173,7 +174,7 @@ function build(root, project, queue, scope, back) {
   a.top.element.append(a.chips.element, a.check.element);   // the bar of Check labels under the chips, above the work area (#4077)
   a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at), classes: project.classes, shapes: Boolean(a.shapes), onClass: (name) => setFilter(a, a.filter, name), reasonOf: (item) => a.order.reasonOf(item) });
   a.copy = a.shapes ? createShapeCopy({ items: () => a.items, at: () => a.at, item: () => a.items[a.at] ?? null, loaded: () => a.loaded === a.items[a.at]?.id, read: (id) => a.session.read(id), shapes: a.shapes, warn: (text) => toast(text, 'info'), announce: (text) => { a.announce.textContent = text; } }) : null;   // Copy previous (#4080)
-  a.geo = a.shapes && ['detection', 'segmentation'].includes(project.task) ? createGeometryStrip({ projectId: project.id, shapes: a.shapes, canvas: a.canvas }) : null;   // geometry checks (#4079)
+  a.geo = a.shapes && ['detection', 'segmentation'].includes(project.task) ? createGeometryStrip({ projectId: project.id, shapes: a.shapes, canvas: a.canvas, limits: () => projectLimits(a.project) }) : null;   // geometry checks, with the limits of the settings (#4079)
   a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo'), redo: () => travel(a, 'redo'), onQueue: () => toggleQueue(a), goTo: (at) => goTo(a, at), rail: a.tools?.element, copy: a.copy?.element, edit: a.shapes ? { duplicate: () => { a.shapes.duplicate(); }, remove: () => removeSelected(a), whole: a.shapes.removePose ? (a.shapes.insertVertex ? 'polygon' : 'pose') : undefined, merge: a.canMerge ? () => { mergeNow(a); } : undefined } : undefined, clear: a.shapes ? undefined : () => clearClass(a), fill: a.shapes && project.task !== 'keypoints' ? () => a.view?.stepFill() : undefined });
   a.list = a.shapes ? createShapeList({ colorOf: (name) => classColour(project, name).color, onSelect: (place) => selectRow(a, place), onDelete: (place) => { a.shapes.select(place); removeSelected(a); }, onEye: (place, alone) => pressEye(a, place, alone), onEyeAll: () => a.view?.toggleHidden(), onDuplicate: (place) => { a.shapes.select(place); a.shapes.duplicate(); }, boxes: project.task === 'detection' }) : null;
   a.hide = a.list ? createShapeVisibility(a.list.element) : null;

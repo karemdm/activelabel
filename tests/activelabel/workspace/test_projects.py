@@ -240,6 +240,21 @@ def test_4072_the_batches_teach_only_once_the_project_says_so(tmp_path):
     )
 
 
+def test_4079_the_geometry_limits_keep_only_what_differs_from_the_defaults(tmp_path):
+    store = ProjectStore(tmp_path)
+    project = store.create("A", "", "segmentation", ["a"])
+    assert project.geometry_limits == {}
+    changed = store.update(
+        project.id, geometry_limits={"min_area": 0.001, "duplicate_iou": 0.9, "island_count": 3}
+    )
+    assert changed.geometry_limits == {"min_area": 0.001, "island_count": 3}
+    assert store.get(project.id).geometry_limits == {"min_area": 0.001, "island_count": 3}
+    assert store.update(project.id, geometry_limits={}).geometry_limits == {}, "back to the defaults"
+    with pytest.raises(CodedError) as caught:
+        store.update(project.id, geometry_limits={"min_area": 5})
+    assert caught.value.code == "geometry_limits_invalid"
+
+
 def test_project_without_the_field_reads_the_default():
     data = {"id": 1, "name": "A", "description": "", "task": "segmentation"}
     project = Project.from_dict(data)

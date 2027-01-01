@@ -80,6 +80,18 @@ def test_project_lifecycle(tmp_path):
     assert client.get("/api/projects").json() == []
 
 
+def test_4079_the_geometry_limits_are_changed_by_patch_and_a_wrong_one_is_refused_with_a_code(tmp_path):
+    client, _ = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "Cats", "task": "detection"})
+    changed = client.patch(
+        "/api/projects/1", json={"geometry_limits": {"min_area": 0.001, "duplicate_iou": 0.9}}
+    )
+    assert changed.status_code == 200 and changed.json()["geometry_limits"] == {"min_area": 0.001}
+    refused = client.patch("/api/projects/1", json={"geometry_limits": {"min_area": None}})
+    assert refused.status_code == 400 and refused.json()["code"] == "geometry_limits_invalid"
+    assert client.get("/api/projects/1").json()["geometry_limits"] == {"min_area": 0.001}
+
+
 def test_a_field_the_route_does_not_know_is_a_422_that_names_it(tmp_path):
     client, _ = make_client(tmp_path)
     client.post("/api/projects", json={"name": "Cats", "task": "detection"})

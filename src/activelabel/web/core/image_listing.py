@@ -26,6 +26,7 @@ from activelabel.images import tags as image_tags
 from activelabel.images.list_source import ListSource, open_source
 from activelabel.images.manifest import ImageRecord
 from activelabel.labels.flags import load_flags
+from activelabel.labels.geometry_checks import limits_of
 from activelabel.labels.model import AnnotationSet, is_preannotation, load_annotations_readonly
 from activelabel.labels.tasks import Task
 from activelabel.web.core import facet_cache
@@ -37,6 +38,7 @@ from activelabel.workspace import task_images
 SIMILAR_COUNT = 24  # images shown by "Show similar" (#613)
 TEXT_COUNT = 48  # images shown by a text search (#624)
 MAX_PAGE = 500
+GEOMETRY_TASKS = (Task.DETECTION, Task.SEGMENTATION)  # the types the geometry checks read (#4079)
 
 
 @dataclass
@@ -445,9 +447,10 @@ def _answer(
         ``{total, items}``, plus ``facets`` with the counts.
     """
     project_dir = state.store.dir(project_id)
+    project = state.project(project_id)
     total, page = window
     page, annotations = source.page(page)
-    if annotations is None and state.project(project_id).task is Task.REGRESSION:
+    if annotations is None and project.task is Task.REGRESSION:
         annotations = AnnotationSet(
             Task.REGRESSION, [], {}, {}
         )  # no value yet: the cards still get a revision (#2643)
@@ -458,6 +461,7 @@ def _answer(
         annotations,
         ranks,
         task_images.task_of(project_dir, {r.id for r in page}),
+        limits_of(project.geometry_limits) if project.task in GEOMETRY_TASKS else None,
     )
     answer: dict[str, Any] = {"total": total, "items": items}
     if counted is not None:

@@ -5,6 +5,7 @@ from activelabel.core.errors import CodedError
 from activelabel.images import curation_record, filters, query
 from activelabel.images import similarity_index as similarity
 from activelabel.images.manifest import ImageRecord, Manifest
+from activelabel.labels.geometry_checks import Limits
 from activelabel.labels.model import AnnotationSet, Label
 from activelabel.labels.tasks import Task
 
@@ -58,6 +59,23 @@ def test_a_card_counts_reviewed_labels_and_suggestions_apart(tmp_path):
         (0, 1, []),
         (0, 0, []),
     ]
+
+
+def test_4079_a_card_of_a_project_of_shapes_counts_its_geometry_issues(tmp_path):
+    """The chip Geometry issues of the annotator counts what the strip of each image lists."""
+    tiny = Label("a", bbox=[0, 0, 0.001, 0.001])
+    labels = {
+        "tiny": [tiny, Label("a", bbox=[0.2, 0.2, 0.5, 0.5])],
+        "fine": [Label("a", bbox=[0, 0, 0.5, 0.5])],
+    }
+    annotations = AnnotationSet(Task.DETECTION, ["a"], labels, {})
+    page = [_record("tiny"), _record("fine"), _record("none")]
+    names = Manifest(tmp_path).names
+    items = query.page_items(tmp_path, names, page, annotations, query.Ranks({}, {}), {}, Limits())
+    assert [i["geometry"] for i in items] == [1, 0, 0]
+    looser = query.page_items(tmp_path, names, page, annotations, query.Ranks({}, {}), {}, Limits(min_area=0))
+    assert looser[0]["geometry"] == 0, "the limits of the project decide"
+    assert "geometry" not in query.page_items(tmp_path, names, page, annotations, query.Ranks({}, {}), {})[0]
 
 
 def test_sort_by_date_added_goes_both_ways():
