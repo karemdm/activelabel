@@ -262,12 +262,13 @@ function addPolygon(s, ring) {
 }
 
 /**
- * Picks the tool in use (`select`, `polygon` or `hole`); a polygon in progress is let go.
+ * Picks the tool in use (`select`, `polygon` or `hole`); another tool lets a polygon in progress go, the same one keeps
+ * it (#4369).
  * @param {PolygonEditorState} s The state.
  * @param {string} id The tool.
  */
 function setTool(s, id) {
-  s.drawer.cancel();
+  if (id !== s.tool) s.drawer.cancel();
   s.tool = id;
   s.canvas.element.classList.toggle('is-drawing-polygon', id === 'polygon' || id === 'hole');
   status(s);
