@@ -25,7 +25,7 @@ test('#4075: a review opens Uncertain first, as in Continuous Learning; the orde
   assert.equal(o.readReviewOrder(4, 'detection'), 'uncertain', 'an order this menu does not have');
 });
 
-test('#4075: the menu offers the import order and Uncertain first, keeps the choice, says it and asks for the queue', () => {
+test('#4075: the menu offers the import order and Uncertain first, keeps the choice, says it and asks for the queue', async () => {
   localStorage.clear();
   const asked = [];
   const menu = o.createReviewOrder({ projectId: 3, task: 'detection', order: 'default', onChange: (order) => asked.push(order) });
@@ -35,6 +35,7 @@ test('#4075: the menu offers the import order and Uncertain first, keeps the cho
   assert.equal(menu.element.querySelector('label')?.textContent, 'Order');
   select.value = 'uncertain';
   select.dispatchEvent(new window.Event('change'));
+  await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(asked, ['uncertain']);
   assert.equal(localStorage.getItem(o.reviewOrderKey(3, 'detection')), 'uncertain');
   assert.equal(menu.element.querySelector('[role="status"]')?.textContent, 'Order changed: uncertain first.');
@@ -55,4 +56,16 @@ test('#4075: the "?" explains each order in words, and the batch queue hides the
   assert.equal(menu.element.hidden, true);
   assert.equal(help.hidden, true, 'hidden, its explanation closes too');
   menu.element.remove();
+});
+
+test('an order whose queue could not be read again is not kept: the menu shows the order of the queue on screen', async () => {
+  localStorage.clear();
+  const menu = o.createReviewOrder({ projectId: 3, task: 'detection', order: 'default', onChange: async () => false });
+  const select = /** @type {HTMLSelectElement} */ (menu.element.querySelector('select'));
+  select.value = 'uncertain';
+  select.dispatchEvent(new window.Event('change'));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(select.value, 'default');
+  assert.equal(localStorage.getItem(o.reviewOrderKey(3, 'detection')), null);
+  assert.equal(menu.element.querySelector('[role="status"]')?.textContent, '');
 });

@@ -45,9 +45,10 @@ export function readReviewOrder(projectId, task) {
 
 /**
  * Builds the menu Order with its "?".
- * @param {{projectId: number, task: string, order: string, hidden?: boolean, onChange: (order: string) => void}} o The
- *   project, its type, the order the queue was read in, whether it starts hidden, and what to do once another order
- *   is chosen (the page reads the queue again in that order).
+ * @param {{projectId: number, task: string, order: string, hidden?: boolean, onChange: (order: string) => Promise<boolean>|boolean|void}} o
+ *   The project, its type, the order the queue was read in, whether it starts hidden, and what to do once another
+ *   order is chosen (the page reads the queue again in that order; false when it could not: the menu goes back to the
+ *   order shown and the choice is not kept).
  * @returns {{element: HTMLElement, show: (on: boolean) => void}} The menu, and how the page shows or hides it.
  */
 export function createReviewOrder(o) {
@@ -60,11 +61,13 @@ export function createReviewOrder(o) {
   const popover = createPopover({ wrapper: box, button: info, panel: help, onOpen: () => fill(help, ...REVIEW_ORDERS.map((order) => el('p', {}, t(HELPS[order])))) });
   select.append(...REVIEW_ORDERS.map((order) => el('option', { value: order, title: t(HELPS[order]) }, t(TEXTS[order]))));
   select.value = REVIEW_ORDERS.includes(o.order) ? o.order : REVIEW_ORDER_START;
-  select.addEventListener('change', () => {
+  let shown = select.value;
+  select.addEventListener('change', async () => {
     const order = REVIEW_ORDERS.includes(select.value) ? select.value : REVIEW_ORDER_START;
+    if ((await o.onChange(order)) === false) { select.value = shown; return; }   // the queue was not read again: nothing changed
+    shown = order;
     writeItem(reviewOrderKey(o.projectId, o.task), order);
     live.textContent = t(ANNOUNCED[order]);
-    o.onChange(order);
   });
   return { element, show: (on) => { element.hidden = !on; if (!on) popover.close(false); } };
 }

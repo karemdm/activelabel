@@ -97,7 +97,7 @@ function build(root, project, review, scope, back) {
   a.picker = createClassPicker({ classes: project.classes, colors: project.class_colors, recent: readRecent(String(project.id)), dark: true, onPick: (name) => changeTo(a, name), onEscape: () => setChanging(a, false) });
   a.top = topBar({ project: project.name, projectId: project.id, scope, scopeName, onScope: (next) => switchScope(a, next), compare: `/projects/${project.id}#annotations`, onHelp: () => openHelp(a), onRetry: () => a.session.retry(), progress: 'review.progress', done: 'review.done' });
   showShell(project, back);
-  a.order = createReviewOrder({ projectId: project.id, task: project.task, order: scope.order, hidden: Boolean(scope.batch), onChange: (order) => reloadQueue(a, { ...a.scope, order }).catch(toastError) });   // Uncertain first, as Continuous Learning (#4075)
+  a.order = createReviewOrder({ projectId: project.id, task: project.task, order: scope.order, hidden: Boolean(scope.batch), onChange: (order) => reorder(a, order) });   // Uncertain first, as Continuous Learning (#4075)
   a.chips = chipRow({ label: t('annotator.status'), onFilter: (f) => pickFilter(a, f), extra: a.order.element });
   a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at), dotOf: reviewDot, legend: [['is-done', 'review.row_done'], ['', 'review.row_todo'], ['is-cleared', 'annotator.row_todo']] });
   a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo', go), redo: () => travel(a, 'redo', go), onQueue: () => toggleQueue(a), goTo: (at) => goTo(a, at), rail: a.tools?.element, fill: a.shapes && !['keypoints', 'classification'].includes(a.project.task) ? () => a.view?.stepFill() : undefined });   // no shapes to fill in classification
@@ -650,12 +650,23 @@ async function batch(a, kind) {
 }
 
 /**
+ * Reads the queue again in another order and stays on the image on screen when the new first page has it.
+ * @param {any} a The state of the screen.
+ * @param {string} order The order chosen.
+ * @returns {Promise<boolean>} Whether the queue was read again (a failure is told and nothing changes).
+ */
+function reorder(a, order) {
+  return reloadQueue(a, { ...a.scope, order }, a.items[a.at]?.id).then(() => true, (err) => { toastError(err); return false; });
+}
+
+/**
  * Reads the queue again (after a step done on the server), with a new saving so the revisions are read afresh.
  * @param {any} a The state of the screen.
  * @param {any} scope The scope of the queue (task, job, round or images).
- * @returns {Promise<void>} Resolves when the first image is shown.
+ * @param {string} [stay] The image to show when the queue read has it; else the first.
+ * @returns {Promise<void>} Resolves when the image is shown.
  */
-async function reloadQueue(a, scope) {
+async function reloadQueue(a, scope, stay = undefined) {
   const review = await loadReview(a.project.id, scope);
   if (!scope.batch && a.filter === BATCH_FILTER) a.filter = 'todo';
   a.batchTotal = review.batch ?? a.batchTotal;
@@ -680,7 +691,7 @@ async function reloadQueue(a, scope) {
   refreshFacets(a);
   if (!a.items.length) { showNothing(a); return; }
   loadRest(a, review.next);
-  await go(a, 0);
+  await go(a, Math.max(0, a.items.findIndex((i) => i.id === stay)));
 }
 
 /**
