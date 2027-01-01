@@ -269,12 +269,14 @@ def test_write_removing_tracked_object_adds_outside_and_restore_keyframes(cvat: 
         assert links.same_labels(before[f], after[f])
 
 
-def test_write_unknown_track_becomes_plain_shape(cvat: FakeCvat) -> None:
+def test_write_unknown_track_becomes_a_new_cvat_track(cvat: FakeCvat) -> None:
     pid, tid = tracked(cvat, [kf(0, [0, 0, 10, 10])], nframes=3)
     ghost = [Label("cat", bbox=[0, 0, 0.5, 0.5], track=999)]
     CvatRemote().write(SETTINGS, str(pid), project(), {f"{tid}:1": ghost})
     ann = cvat.tasks[tid]["ann"]
-    assert [(s["frame"], s["type"]) for s in ann["shapes"]] == [(1, "rectangle")]
+    assert ann["shapes"] == []  # a track made here (#4362): a keyframe on frame 1, outside from frame 2
+    made = next(t for t in ann["tracks"] if t["id"] != 42)
+    assert [(s["frame"], s["outside"]) for s in made["shapes"]] == [(1, False), (2, True)]
     # the real track is hidden on that frame and shows again right after
     assert [(s["frame"], s["outside"]) for s in ann["tracks"][0]["shapes"]] == [
         (0, False),

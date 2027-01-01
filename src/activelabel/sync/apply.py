@@ -44,7 +44,7 @@ from activelabel.sync.plan_files import discard_plan
 from activelabel.sync.remote import RemoteProject
 from activelabel.sync.remote_import import key_frame, key_task
 from activelabel.sync.renames import apply_project_rename, apply_renames
-from activelabel.workspace.projects import Project, ProjectStore
+from activelabel.workspace.projects import ProjectStore
 from activelabel.workspace.tasks_store import TaskStore
 
 
@@ -126,10 +126,9 @@ def apply_plan(
     )
 
     # Writing tracked objects makes the tool re-interpolate their neighboring frames (and a tool may
-    # give a track a new id): read the touched tasks again and take their tracked frames as they are now
-    refreshed = _refresh_tracked(
-        remote, settings, rid, run.project, run.decisions, push_ids, items, run.local, pull_ids, final_action
-    )
+    # give a track a new id, as to a track made here): read the touched tasks again and take their tracked
+    # frames as they are now
+    refreshed = _refresh_tracked(run, rid, push_ids, items, pull_ids, tmap)
     if refreshed:
         new_labels.update(refreshed)
         pull_ids = [*pull_ids, *[i for i in refreshed if i not in pull_ids]]
@@ -269,44 +268,50 @@ def _safe_drops(
 
 
 def _refresh_tracked(
-    remote: RemoteProject,
-    settings: ToolSettings,
+    run: Run,
     rid: str,
-    project: Project,
-    decisions: dict[str, dict[str, Any]],
     push_ids: list[str],
     items: dict[str, dict[str, Any]],
-    local: dict[str, list[Label]],
     pull_ids: list[str],
-    final_action: dict[str, str],
+    tmap: dict[str, Any],
 ) -> dict[str, list[Label]]:
-    """Tracked frames of the tasks a push touched, as the tool has them now: ``{image_id: labels}``.
+    """Tracked frames of the tasks a push touched or created, as the tool has them now.
+
+    ``{image_id: labels}``; a task created now counts only when one of its images has a track here.
 
     Only frames with a tracked object (here or there) are taken, and only when they had no pending
     change here (pushed now, or equal to their labels at the last synchronization), so nothing made
     here is lost.
 
     Args:
-        remote: The tool's remote adapter.
-        settings: Login of the tool.
+        run: The run (the tool, the project, its labels, the plan and the action taken for each image).
         rid: Id of the remote project.
-        project: The project.
-        decisions: The decisions of the plan by image id.
         push_ids: Ids of the images pushed.
         items: The ``items`` of the link (image id -> entry with the remote key).
-        local: The labels of the project, by image id.
         pull_ids: Ids of the images being pulled.
-        final_action: The action finally taken for each image id.
+        tmap: The tasks of the link: the tasks created now with a tracked object here are read again too,
+            so their images take the ids the tool gave the tracks made here (#4362).
 
     Returns:
         ``{image_id: labels}`` for the frames to take from the tool; empty when nothing was pushed.
     """
-    if not push_ids:
+    decisions, local, final_action = run.decisions, run.local, run.final_action
+    new = [str(s["task"]) for s in run.plan.get("tasks_create") or [] if str(s["task"]) in tmap]
+    if not push_ids and not new:
         return {}
-    touched = sorted({key_task(decisions[i]["key"]) for i in push_ids if decisions[i].get("key")})
+    created = {str(tmap[t]["remote_task"]) for t in new}
+    tracked = {
+        key_task(str((items.get(i) or {}).get("key", "")))
+        for i, labels in local.items()
+        if any(lb.track is not None for lb in labels)
+    }
+    touched = sorted(
+        {key_task(decisions[i]["key"]) for i in push_ids if decisions[i].get("key")}
+        | tracked.intersection(created)
+    )
     if not touched:
         return {}
-    fresh = {it.key: it for it in remote.items(settings, rid, project.task, touched)}
+    fresh = {it.key: it for it in run.remote.items(run.settings, rid, run.project.task, touched)}
     pushed = set(push_ids)
     out: dict[str, list[Label]] = {}
     for image_id, entry in items.items():
@@ -319,7 +324,7 @@ def _refresh_tracked(
         if item is None:
             continue
         mine = local.get(image_id, [])
-        theirs = their_labels(project, item, mine, links.base_labels(entry))
+        theirs = their_labels(run.project, item, mine, links.base_labels(entry))
         if not any(lb.track is not None for lb in [*mine, *theirs]):
             continue
         unchanged_here = image_id in pushed or links.same_labels(mine, links.base_labels(entry) or [])

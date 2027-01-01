@@ -227,20 +227,27 @@ def _split_parts(
 
 
 def _new_track(
-    head: dict[str, Any], keys: dict[int, dict[str, Any]], count: int, attrs: AttributeMap | None
+    head: dict[str, Any],
+    keys: dict[int, dict[str, Any]],
+    count: int,
+    attrs: AttributeMap | None,
+    shown: set[int] | None = None,
 ) -> dict[str, Any]:
-    """A new CVAT track for a part added to a tracked object, in the group of the object's track (#649).
+    """A new CVAT track: a part added to a tracked object (#649), or a track made here (#4362).
 
     Args:
-        head: The track of the object (its ``group`` is set already).
-        keys: The new polygon shape of the part on each frame it was added on (from :func:`labels_to_cvat`).
+        head: Its ``label_id`` and ``group`` (for a part, the track of the object, its ``group`` set already).
+        keys: The keyframe shape on each of its keyframes (from :func:`labels_to_cvat`).
         count: Number of frames of the task.
         attrs: The project attributes on the CVAT labels, or None: immutable values go in the track, the
             others in its keyframes.
+        shown: The frames where the object is visible (its keyframes and the frames CVAT interpolates
+            between them); None when only its keyframes are. Each of them whose next frame is not is a
+            keyframe.
 
     Returns:
         The track to create: a keyframe on each of those frames, and an ``outside`` one right after a frame
-        whose next frame has no part.
+        whose next frame does not show the object.
     """
     lid = head["label_id"]
     fixed: list[dict[str, Any]] = []
@@ -248,8 +255,9 @@ def _new_track(
     for f, shape in keys.items():
         fixed, movable = attrs.split(lid, shape["attributes"]) if attrs is not None else ([], [])
         shapes[f] = {k: v for k, v in shape.items() if k not in _NOT_TRACK_FIELDS} | {"attributes": movable}
-    for f in list(shapes):
-        if f + 1 < count and f + 1 not in shapes:
+    visible = set(shapes) if shown is None else shown
+    for f in sorted(visible):
+        if f + 1 < count and f + 1 not in visible:
             shapes[f + 1] = {**shapes[f], "frame": f + 1, "outside": True}
     ordered = [shapes[f] for f in sorted(shapes)]
     return {
@@ -260,6 +268,90 @@ def _new_track(
         "shapes": ordered,
         "attributes": fixed,
     }
+
+
+def _local_box(
+    lb: Label,
+    ids: dict[str, int],
+    frame: int,
+    w: int,
+    h: int,
+    specs: dict[int, int] | None,
+    attrs: AttributeMap | None,
+) -> dict[str, Any] | None:
+    """The CVAT rectangle of a box of a track made here, or None when the label is not such a box.
+
+    Args:
+        lb: A label with a ``track`` that is not a track of the task.
+        ids: CVAT label id of each class name.
+        frame: Index of the frame.
+        w: Width of the frame in pixels.
+        h: Height of the frame in pixels.
+        specs: Id of the :data:`VISIBILITY` attribute of each CVAT label that has one.
+        attrs: The project attributes on the CVAT labels, or None when the project has none.
+
+    Returns:
+        The rectangle shape (points in pixels), or None for a polygon, a pose or a class CVAT does not have.
+    """
+    if not lb.bbox or lb.polygons or lb.keypoints:
+        return None
+    shapes = labels_to_cvat([lb], ids, frame, w, h, specs, attrs=attrs)[0]
+    return shapes[0] if len(shapes) == 1 and shapes[0]["type"] == "rectangle" else None
+
+
+def _local_track(
+    boxes: dict[int, tuple[Label, dict[str, Any]]], count: int, attrs: AttributeMap | None
+) -> dict[str, Any] | None:
+    """The CVAT track of the boxes of one track made here (one class), or None when it has no keyframe.
+
+    Its keyframes are the boxes that are not ``interpolated``: CVAT fills the frames between them with the
+    same linear rule (:func:`_between`), so the interpolated boxes are not sent. An interpolated box CVAT
+    would not show as it is (before the first keyframe, after the last one, or just before a frame without a
+    box of the track) is sent as a keyframe too, and an ``outside`` keyframe follows each frame whose next
+    frame has no box of the track.
+
+    Args:
+        boxes: Each box of the track on the updated frames and its rectangle, by frame.
+        count: Number of frames of the task.
+        attrs: The project attributes on the CVAT labels, or None when the project has none.
+
+    Returns:
+        The track to create, or None when every box is interpolated.
+    """
+    keys = {f: shape for f, (lb, shape) in boxes.items() if not lb.interpolated}
+    if not keys:
+        return None
+    lo, hi = min(keys), max(keys)
+    for f, (_, shape) in boxes.items():
+        if f < lo or f > hi or (f + 1 < count and f + 1 not in boxes):
+            keys[f] = shape
+    head = {"label_id": next(iter(keys.values()))["label_id"], "group": 0}
+    return _new_track(head, keys, count, attrs, set(boxes))
+
+
+def _add_local_tracks(
+    tracks: list[dict[str, Any]],
+    plain: dict[int, list[Label]],
+    made: dict[tuple[int, str], dict[int, tuple[Label, dict[str, Any]]]],
+    count: int,
+    attrs: AttributeMap | None,
+) -> None:
+    """Append the CVAT track of each track made here; the boxes of one without a keyframe stay plain.
+
+    Args:
+        tracks: The CVAT tracks of the task, the new ones appended.
+        plain: The labels left to write as plain shapes, by frame (completed here).
+        made: The boxes of each track made here and class, by frame, with their rectangles.
+        count: Number of frames of the task.
+        attrs: The project attributes on the CVAT labels, or None when the project has none.
+    """
+    for boxes in made.values():
+        track = _local_track(boxes, count, attrs)
+        if track is not None:
+            tracks.append(track)
+            continue
+        for f, (lb, _) in boxes.items():
+            plain[f].append(lb)
 
 
 def write_tracks(
@@ -298,6 +390,9 @@ def write_tracks(
     * Attributes (#702): a value of an attribute that is immutable in CVAT goes in the ``attributes`` of the
       track (the label's value wins for the whole track); one that is mutable differs on a frame like a
       geometry does, and makes that frame a keyframe holding the new value.
+    * Tracks made here (#4362): the boxes of a ``track`` the task does not have become a new CVAT track per
+      class (:func:`_local_track`): its keyframes are the boxes that are not ``interpolated``; when all of
+      them are, they stay plain shapes. An interpolated box of a track of the task is never a keyframe.
     * Objects of several parts (#649): a tracked object whose polygon has several parts is one polygon
       track per part, all in one CVAT ``group`` (:func:`track_groups`). Each part is written into its track
       (:func:`_split_parts`); a part added here starts a new track of the group (the object's track joins a
@@ -314,6 +409,7 @@ def write_tracks(
     edits: dict[Any, dict[int, dict[str, Any] | None]] = {tid: {} for tid in info}
     born: dict[tuple[Any, int], dict[int, dict[str, Any]]] = {}  # (object's track, part) -> new keyframes
     plain: dict[int, list[Label]] = {}
+    made: dict[tuple[int, str], dict[int, tuple[Label, dict[str, Any]]]] = {}  # (track, class) -> boxes
     for frame, labels in per.items():
         w, h = int(frames[frame]["width"]), int(frames[frame]["height"])
         attached: set[Any] = set()
@@ -327,6 +423,10 @@ def write_tracks(
                     [part], ids, frame, w, h, attrs=attrs
                 )[0][0]
         for lb in pieces:
+            box = _local_box(lb, ids, frame, w, h, specs, attrs) if lb.track not in (None, *info) else None
+            if box and frame not in (boxes := made.setdefault((int(lb.track or 0), lb.label.casefold()), {})):
+                boxes[frame] = (lb, box)
+                continue
             found = info.get(lb.track) if lb.track is not None and lb.track not in attached else None
             shapes = labels_to_cvat([lb], ids, frame, w, h, specs, attrs=attrs)[0] if found else []
             if found is None or not shapes:
@@ -337,6 +437,8 @@ def write_tracks(
                 rest.append(lb)
                 continue
             attached.add(lb.track)
+            if lb.interpolated:  # CVAT fills that frame from the keyframes around it
+                continue
             current = shown.get(frame)
             spec = (specs or {}).get(tr["label_id"])
             old = shape_to_label(current[0], lb.label, w, h, spec) if current else None
@@ -359,6 +461,7 @@ def write_tracks(
         for tid, (_, _, shown) in info.items():
             if tid not in attached and frame in shown:
                 edits[tid][frame] = None
+    _add_local_tracks(tracks, plain, made, count, attrs)
     for tid, edit in edits.items():
         if edit:
             _apply_edits(info[tid][0], info[tid][2], edit, count)
