@@ -7,7 +7,9 @@
  * queue; the toast says what it did and its Undo puts those frames back in one step (POST .../labels/bulk/undo). A
  * filled box is drawn with a dashed line inside its outline and does not teach until a person moves, resizes,
  * reclassifies or confirms it (Confirm here). The keyframes of the track of the selected box are raised on the frame
- * ruler (frame_ruler.js), as on the timeline of CVAT. Nothing shows for an image that is not a frame of a video. */
+ * ruler (frame_ruler.js), as on the timeline of CVAT. Nothing shows for an image that is not a frame of a video. The
+ * tracks are read again on each frame of the video and once a track given here is saved, so the list, the number of
+ * "New track" and the keyframes follow what was saved; a track made here counts until the server has it (#4432). */
 import { api } from '../../shell/api.js';
 import { confirmDialog } from '../../shell/dialogs.js';
 import { el, fill } from '../../shell/dom.js';
@@ -76,10 +78,10 @@ export async function waitSaves(busy, pause = 100, most = 100) {
  * Makes the Track group of the Shapes tab.
  * @param {TrackOptions} o How it works.
  * @returns {{element: HTMLElement, show: () => void}} The group: `show()` paints it for the selected box (and reads
- *   the tracks when another video or queue is on screen).
+ *   the tracks when another frame, video or queue is on screen).
  */
 export function createTrackPanel(o) {
-  const s = /** @type {any} */ ({ ...o, video: null, known: [], next: 1, busy: false, reading: 0 });
+  const s = /** @type {any} */ ({ ...o, video: null, frame: null, known: [], server: [], made: new Map(), next: 1, busy: false, reading: 0 });
   s.title = el('span', {}, t('tracks.title'));
   s.note = el('span', { class: 'annot-track-note' }, ` · ${t('tracks.filled')}`);
   s.select = el('select', { id: 'annot-track-select', class: 'annot-track-select', onchange: () => chosen(s) });
@@ -113,19 +115,34 @@ function tracksPath(s, video, rest = '') {
 }
 
 /**
- * Paints the group for the selected box, and reads the tracks when another video or queue is on screen.
+ * Paints the group for the selected box, and reads the tracks when another frame, video or queue is on screen.
  * @param {any} s The state of the group.
  */
 function show(s) {
   const item = s.current();
   const video = item?.video ? tracksPath(s, item.video) : null;
+  const frame = video ? item.id : null;
   if (video !== s.video) {
     s.video = video;
-    s.known = [];
+    s.server = [];
+    s.made = new Map();
     s.next = 1;
+    merge(s);
+  }
+  if (frame !== s.frame) {
+    s.frame = frame;
     if (video) void load(s);
   }
   paint(s);
+}
+
+/**
+ * The tracks of the video as the server has them, with the tracks made here that it does not have yet.
+ * @param {any} s The state of the group.
+ */
+function merge(s) {
+  const have = new Set(s.server.map((/** @type {any} */ item) => item.track));
+  s.known = [...s.server, ...[...s.made.values()].filter((item) => !have.has(item.track))];
 }
 
 /**
@@ -140,8 +157,9 @@ async function load(s) {
   try {
     const out = await api('GET', path);
     if (mine !== s.reading || path !== s.video) return;
-    s.known = out.tracks ?? [];
-    s.next = out.next_track ?? 1;
+    s.server = out.tracks ?? [];
+    s.next = Math.max(out.next_track ?? 1, ...[...s.made.keys()].map((track) => track + 1));
+    merge(s);
   } catch {
     return;   // the tracks of the boxes on screen still show; the next video reads them again
   }
@@ -187,7 +205,8 @@ function paint(s) {
 }
 
 /**
- * Gives the selected box the track the person chose (none, one of the list or a new one).
+ * Gives the selected box the track the person chose (none, one of the list or a new one), then saves it and reads
+ * the tracks again. A new track counts at once: its number is not offered again on another frame (#4432).
  * @param {any} s The state of the group.
  */
 function chosen(s) {
@@ -195,7 +214,27 @@ function chosen(s) {
   if (!box) return;
   const value = s.select.value;
   const track = value === '' ? null : value === NEW_TRACK ? newTrack(s.next, s.labels()) : Number(value);
-  s.replace(trackedAt(s.labels(), box.place, track));
+  if (!s.replace(trackedAt(s.labels(), box.place, track))) return;
+  if (value === NEW_TRACK && track !== null) {
+    s.made.set(track, { track, label: box.label.label, keyframes: [box.item.frame ?? 0], filled: 0 });
+    s.next = Math.max(s.next, track + 1);
+    merge(s);
+  }
+  void saved(s);
+}
+
+/**
+ * Saves what waits and reads the tracks again, after a track was given to a box.
+ * @param {any} s The state of the group.
+ * @returns {Promise<void>} Once read.
+ */
+async function saved(s) {
+  try {
+    await s.beforeFill();
+  } catch {
+    return;   // the save says why; the next frame reads the tracks again
+  }
+  await load(s);
 }
 
 /**

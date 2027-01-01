@@ -192,3 +192,37 @@ test('#4362: the images of the queue a fill changed are read again in pages, and
   await waitSaves(() => (left -= 1) > 0, 1);
   assert.equal(left, 0);
 });
+
+test('#4432: a new track is saved and the tracks read again; the next frame of the video lists it, marks its keyframe and offers the next number', async () => {
+  const server = { tracks: [], next_track: 7 };
+  const s = screen({ '/tracks?': server });
+  s.item = { id: 'f10', video: 'v 1', frame: 10 };
+  s.labels = [{ label: 'cat', bbox: [0.1, 0.1, 0.2, 0.2] }];
+  s.panel.show();
+  await tick();
+  await tick();
+  const { select } = parts(s);
+  select.value = 'new';
+  select.dispatchEvent(new window.Event('change'));
+  assert.equal(s.labels[0].track, 7);
+  for (let i = 0; i < 4; i += 1) await tick();
+  assert.deepEqual(s.calls.slice(1).map((c) => c[0]), ['flush', 'GET'], 'saved, then the tracks read again');
+  s.item = { id: 'f11', video: 'v 1', frame: 11 };
+  s.labels = [{ label: 'dog', bbox: [0.5, 0.5, 0.2, 0.2] }];
+  s.panel.show();
+  const options = () => [...select.options].map((o) => [o.value, o.textContent]);
+  assert.deepEqual(options(), [['', 'No track'], ['7', 'ID 7 · cat'], ['new', 'New track (ID 8)']], 'before the server has it, the track made here still counts');
+  for (let i = 0; i < 4; i += 1) await tick();
+  assert.equal(s.calls.at(-1)[1], '/api/projects/4/videos/v%201/tracks?task=3', 'another frame of the same video reads the tracks again');
+  server.tracks = [{ track: 7, label: 'cat', keyframes: [10], filled: 0 }];
+  server.next_track = 8;
+  s.item = { id: 'f12', video: 'v 1', frame: 12 };
+  s.panel.show();
+  for (let i = 0; i < 4; i += 1) await tick();
+  assert.deepEqual(options(), [['', 'No track'], ['7', 'ID 7 · cat'], ['new', 'New track (ID 8)']]);
+  select.value = '7';
+  select.dispatchEvent(new window.Event('change'));
+  for (let i = 0; i < 4; i += 1) await tick();
+  assert.deepEqual(s.keys.at(-1), [10, 12], 'the ruler marks the keyframe saved on frame 10');
+  s.panel.element.remove();
+});
