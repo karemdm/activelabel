@@ -17,7 +17,7 @@ import { toastTaskChanged } from './tasks_table.js';
 import { taskOpening } from './task_open.js';
 import { drawSelection, refreshDataSteps } from './gallery_selection.js';
 import { drawFilter, filterFromUrl, filterToUrl, searchFromUrl, searchToUrl, setFilter } from './task_filter.js';
-import { galleryFromSearch, galleryToUrl } from './gallery_address.js';
+import { galleryFromSearch, galleryToUrl, splitKey, splitOf } from './gallery_address.js';
 import { savedFilters } from './saved_filters.js';
 import { api, errorParams } from '../../shell/api.js';
 import { confirmDialog } from '../../shell/dialogs.js';
@@ -213,7 +213,7 @@ function buildGallery(step) {
     onOpen: (items, i, where) => openLightbox(step.projectId, items, i, lightboxOptions(step, where)),
     targets: () => targetsOf(step.ctx.project),
     onValue: () => valueSaved(step),
-    onLoad: (total, facets) => { step.facets = facets; galleryToUrl({ filters: step.side.state(), sort: step.sort, page: step.grid.page() }); step.saved.sync(); syncSort(step); step.loadedCounts = countsKey(step); drawExcludedNote(step); step.side.setFacets(facets, total); step.galleryTotal = total; drawSelection(step); },
+    onLoad: (total, facets) => { step.facets = facets; galleryToUrl({ filters: step.side.state(), sort: step.sort, page: step.grid.page(), split: step.filter.dataset }); step.saved.sync(); syncSort(step); step.loadedCounts = countsKey(step); drawExcludedNote(step); step.side.setFacets(facets, total); step.galleryTotal = total; drawSelection(step); },
     decorate: step.thumbs.decorate,
     classes: () => (step.ctx.project ? step.ctx.project.classes : []),
     colors: () => (step.ctx.project ? step.ctx.project.class_colors : {}),
@@ -226,7 +226,7 @@ function buildGallery(step) {
     el('label', { class: 'sr-only', for: 'gallery-sort' }, t('gal.sort')), step.sortSelect);
   /* the side filters (#863): status, classes, size and objects per image, with the counts of the server */
   /* the saved filters (#3993): a chip of the bar applies one by its name; the address keeps it */
-  step.saved = savedFilters({ projectId: step.projectId, filters: () => step.side.state(), apply: (f) => { step.side.restore(/** @type {*} */ (f)); step.grid.reload(); } });
+  step.saved = savedFilters({ projectId: step.projectId, filters: () => ({ ...step.side.state(), split: splitKey(step.filter.dataset) }), apply: (f) => applySaved(step, f) });
   step.side = galleryFilters({
     project: () => step.ctx.project,
     classes: () => (step.ctx.project ? step.ctx.project.classes : []),
@@ -252,6 +252,17 @@ function buildGallery(step) {
     step.grid.node.classList.toggle('no-labels', !on);
   });
   step.sortSelect.addEventListener('change', () => { step.sort = step.sortSelect.value; step.grid.reload(); });
+}
+
+/** Puts a saved filter on the gallery: the side filters and the part of a dataset version it kept (#4394).
+ *  @param {ImagesStep} step
+ *  @param {Record<string, any>} f The filters, with `split` as `splitKey` wrote it. */
+function applySaved(step, f) {
+  const { split, ...side } = f;
+  step.side.restore(/** @type {*} */ (side));
+  step.filter = { ...step.filter, dataset: splitOf(split) };
+  drawFilter(step);
+  step.grid.reload();
 }
 
 /** the bar of the images selected and the class of the selected images
@@ -342,6 +353,7 @@ function wirePanel(step) {  /* a project without images opens on its tasks, wher
     const searched = searchFromUrl(window.location.search);   // ... or by the images of a search by text or of a link (#3984)
     if (searched) { step.filter = { task: null, job: null, dataset: null, ids: { list: searched.list, model: null, text: '', search: searched.text, evaluation: false } }; drawFilter(step); }
     const shown = galleryFromSearch(window.location.search);   // ... and by the side filters, the order and the page (#1870)
+    if (shown.split && !step.filter.dataset) { step.filter = { ...step.filter, dataset: shown.split }; drawFilter(step); }   // ... and by the part of a dataset version (#4394)
     step.side.restore(step.askedFilters ? { ...shown.filters, ...step.askedFilters } : shown.filters);
     step.askedFilters = null;
     step.sort = shown.sort;

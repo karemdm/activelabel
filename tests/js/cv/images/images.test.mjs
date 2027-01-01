@@ -76,6 +76,30 @@ test('the first load of the gallery reads the dataset versions, so their parts a
   assert.ok(asked.includes('/api/projects/2/datasets'), 'a link or a reload of the gallery offers the parts of the dataset versions');
 });
 
+test('#4394: the part of a dataset version in the address filters the gallery and stays in the address', async () => {
+  const { page } = makePage(true);
+  const panel = imagesPanel(page);
+  const asked = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    asked.push(url);
+    const body = url.includes('/tasks') ? { tasks: [] } : url.includes('/datasets') ? { versions: [] } : { total: 0, items: [] };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  window.history.replaceState(null, '', '/projects/2?split=3%3Afold2#images/gallery');
+  try {
+    panel.mount();
+    await settle();
+    const images = asked.filter((u) => u.includes('/images?'));
+    assert.ok(images.length > 0 && images.every((u) => u.includes('dataset=3') && u.includes('fold=1')), 'the grid asks for the fold of the address');
+    assert.equal(new URLSearchParams(window.location.search).get('split'), '3:fold2', 'and the address keeps it');
+  } finally {
+    globalThis.fetch = real;
+    panel.node.remove();
+    window.history.replaceState(null, '', '/projects/2');
+  }
+});
+
 test('a deleted dataset version stops filtering the gallery', () => {
   const { page, selected } = makePage(true);
   const panel = imagesPanel(page);

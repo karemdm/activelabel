@@ -7,7 +7,7 @@ import { SIZES, OBJECT_KEYS, noFilters } from './gallery_filters.js';
 import { ALL } from '../map/cluster_scope.js';
 
 /** The parameters of the gallery, in the order they are written. */
-const KEYS = ['annotated', 'issue', 'flagged', 'class', 'tag', 'size', 'objects', 'scope', 'name', 'sort', 'page'];
+const KEYS = ['annotated', 'issue', 'flagged', 'class', 'tag', 'size', 'objects', 'scope', 'name', 'split', 'sort', 'page'];
 
 /** The status values and the orders the server knows. */
 const STATUSES = ['yes', 'progress', 'no', 'pre'];
@@ -18,9 +18,34 @@ const SCOPE = /^(none|cluster:\d+|group:.+)$/;
 
 /**
  * What the gallery keeps in the address.
- * @typedef {{filters: ReturnType<typeof noFilters>, sort: string, page: number}} GalleryAddress
- *   `page` counts from 0, as the grid does.
+ * @typedef {{filters: ReturnType<typeof noFilters>, sort: string, page: number, split?: {n: number, part: string|null, fold: number|null}|null}} GalleryAddress
+ *   `page` counts from 0, as the grid does; `split` is the part of a dataset version the gallery shows (#4394).
  */
+
+/** A part of a dataset version as text: `3:train`, `3:val`, `3:test` or `3:fold1` (the folds count from 1). */
+const SPLIT = /^(\d+):(train|val|test|fold(\d+))$/;
+
+/**
+ * A part of a dataset version as the address and the saved filters keep it.
+ * @param {{n: number, part?: string|null, fold?: number|null}|null|undefined} part The part, or none.
+ * @returns {string|null} `3:train`, `3:fold1`..., or null without a part.
+ */
+export function splitKey(part) {
+  if (!part) return null;
+  return `${part.n}:${part.fold != null ? `fold${part.fold + 1}` : part.part}`;
+}
+
+/**
+ * The part of a dataset version a text names.
+ * @param {string|null|undefined} text What `splitKey` wrote.
+ * @returns {{n: number, part: string|null, fold: number|null}|null} The part, or null when the text is not one.
+ */
+export function splitOf(text) {
+  const found = SPLIT.exec(String(text || ''));
+  if (!found) return null;
+  if (found[3] !== undefined) return Number(found[3]) > 0 ? { n: Number(found[1]), part: null, fold: Number(found[3]) - 1 } : null;
+  return { n: Number(found[1]), part: found[2], fold: null };
+}
 
 /**
  * The query string with the gallery's parameters set from its state (and the old ones taken out).
@@ -41,6 +66,8 @@ export function withGallery(search, state) {
   if (f.objects != null) params.set('objects', f.objects);
   if (f.scope && f.scope !== ALL) params.set('scope', f.scope);
   if (f.name) params.set('name', f.name);
+  const split = splitKey(state.split);
+  if (split) params.set('split', split);
   if (state.sort) params.set('sort', state.sort);
   if (state.page > 0) params.set('page', String(state.page + 1));
   const text = params.toString();
@@ -72,6 +99,7 @@ export function galleryFromSearch(search) {
       scope: SCOPE.test(scope) ? scope : ALL,
       name: (params.get('name') || '').trim(),
     },
+    split: splitOf(params.get('split')),
     sort: SORTS.includes(sort) ? sort : '',
     page: Number.isInteger(page) && page > 1 ? page - 1 : 0,
   };
