@@ -43,17 +43,17 @@ const OBJECTS_LABEL = { 0: 'gal.objects_0', 1: 'gal.objects_1', '2-3': 'gal.obje
 
 /**
  * No filter in use.
- * @returns {{annotated: string[], issue: boolean, classes: string[], tags: string[], size: string[], objects: string|null, scope: string, name: string}}
+ * @returns {{annotated: string[], issue: boolean, flagged: boolean, classes: string[], tags: string[], size: string[], objects: string|null, scope: string, name: string}}
  *   The filters (`scope`: the cluster of the map, see cluster_scope.js; `name`: part of a file name, #1396).
  */
 export function noFilters() {
-  return { annotated: [], issue: false, classes: [], tags: [], size: [], objects: null, scope: ALL, name: '' };
+  return { annotated: [], issue: false, flagged: false, classes: [], tags: [], size: [], objects: null, scope: ALL, name: '' };
 }
 
 /**
  * What the filters add to the query of the grid: the status values checked (any of them; none keeps every image).
  * @param {ReturnType<typeof noFilters>} f The filters in use.
- * @returns {{annotated: string, issue: string, classes: string[], tags: string[], size: string[], objectsMin: number|null, objectsMax: number|null,
+ * @returns {{annotated: string, issue: string, flagged: boolean, classes: string[], tags: string[], size: string[], objectsMin: number|null, objectsMax: number|null,
  *   group: number|null, name: string}} The values of the query (empty when not filtered).
  */
 export function filterQuery(f) {
@@ -61,6 +61,7 @@ export function filterQuery(f) {
   return {
     annotated: f.annotated.join(','),
     issue: f.issue ? 'any' : '',
+    flagged: !!f.flagged,
     classes: [...f.classes],
     tags: [...f.tags],
     size: [...f.size],
@@ -82,6 +83,7 @@ export function activeChips(f, info = null) {
     ...(f.name ? [{ group: 'name', value: f.name, label: t('gal.search_chip', { name: f.name }) }] : []),
     ...f.annotated.map((v) => ({ group: 'annotated', value: v, label: t(STATUS_LABEL[v]) })),
     ...(f.issue ? [{ group: 'issue', value: 'any', label: t('gal.issue') }] : []),
+    ...(f.flagged ? [{ group: 'flagged', value: 'any', label: t('gal.flagged') }] : []),
     ...f.classes.map((v) => ({ group: 'classes', value: v, label: v })),
     ...f.tags.map((v) => ({ group: 'tags', value: v, label: t('gal.tag_chip', { name: v }) })),
     ...f.size.map((v) => ({ group: 'size', value: v, label: t(SIZE_LABEL[v]) })),
@@ -99,6 +101,7 @@ export function activeChips(f, info = null) {
  */
 export function withoutValue(f, group, value) {
   if (group === 'issue') return { ...f, issue: false };
+  if (group === 'flagged') return { ...f, flagged: false };
   if (group === 'objects') return { ...f, objects: null };
   if (group === 'scope') return { ...f, scope: ALL };
   if (group === 'name') return { ...f, name: '' };
@@ -360,9 +363,10 @@ function draw(filters) {
   const colors = (filters.o.colors && filters.o.colors()) || {};
   const boxes = can(project, 'objects');   // objects with a box have a size and a number per image
   const groups = [
-    group('gf-h-status', t('gal.status'), filters.f.annotated.length > 0 || filters.f.issue, () => change(filters, { ...filters.f, annotated: [], issue: false }), [
+    group('gf-h-status', t('gal.status'), filters.f.annotated.length > 0 || filters.f.issue || filters.f.flagged, () => change(filters, { ...filters.f, annotated: [], issue: false, flagged: false }), [
       ...Object.keys(STATUS_LABEL).map((v) => option({ type: 'checkbox', name: 'gf-annotated', id: `gf-annotated-${v}`, checked: filters.f.annotated.includes(v), label: t(STATUS_LABEL[v]), count: counted(filters, 'annotated', v), onchange: (on) => change(filters, toggled(filters.f, 'annotated', v, on)) })),
       option({ type: 'checkbox', name: 'gf-issue', id: 'gf-issue', checked: filters.f.issue, label: t('gal.issue'), count: counted(filters, 'issue', 'any'), onchange: (on) => change(filters, { ...filters.f, issue: on }) }),
+      option({ type: 'checkbox', name: 'gf-flagged', id: 'gf-flagged', checked: !!filters.f.flagged, label: t('gal.flagged'), count: counted(filters, 'flagged', 'any'), onchange: (on) => change(filters, { ...filters.f, flagged: on }) }),   // flagged for review in the annotator (#4078)
     ]),
     !can(project, 'numeric_targets') && classes.length
       ? group('gf-h-classes', t('gal.classes'), filters.f.classes.length > 0, () => change(filters, { ...filters.f, classes: [] }),

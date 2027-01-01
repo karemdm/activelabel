@@ -25,6 +25,7 @@ from activelabel.images import query as images_query
 from activelabel.images import tags as image_tags
 from activelabel.images.list_source import ListSource, open_source
 from activelabel.images.manifest import ImageRecord
+from activelabel.labels.flags import load_flags
 from activelabel.labels.model import AnnotationSet, is_preannotation, load_annotations_readonly
 from activelabel.labels.tasks import Task
 from activelabel.web.core import facet_cache
@@ -46,6 +47,7 @@ class ImageQuery:
         status: ``active``, ``excluded`` or ``all``.
         issue: Keep the images flagged with this issue (several separated by commas: with any of them;
             ``any`` for any problem, ``exact_duplicate`` for the near duplicates that are exact copies).
+        flagged: Keep only the images flagged for review in the annotator (#4078).
         ids: Comma-separated image ids to keep, in this order (a ``sort`` or ``similar_to`` still wins).
         task: Keep the images of this task.
         job: Keep the images of this job (1-based; needs ``task``).
@@ -85,6 +87,7 @@ class ImageQuery:
             the other filters keep.
             ``facets.issue.any`` has the images with a curation problem among those the label filters keep
             (0 until the Curation checks ran).
+            ``facets.flagged.any`` has the images flagged for review among those the label filters keep.
             ``facets.scope`` has the images per scope of the similarity map (``all``, ``cluster:N``, ``none``,
             ``group:ID``) among the images the other filters keep, the scope in use left aside; it is empty
             without a map or drawn groups.
@@ -96,6 +99,7 @@ class ImageQuery:
 
     status: str = Query("active", pattern="^(active|excluded|all)$")
     issue: str = ""
+    flagged: bool = False
     ids: str = ""
     task: int | None = None
     job: int | None = None
@@ -328,6 +332,9 @@ def _restricted(state: AppState, project_id: int, query: ImageQuery, source: Lis
     issue = curation_record.NEAR_DUPLICATE if exact else query.issue
     reviewed = curation_record.load_reviewed(project_dir)
     records = images_query.flagged(records, query.status, issue, query.ids, reviewed)
+    if query.flagged:  # flagged for review in the annotator (#4078)
+        marks = load_flags(project_dir)
+        records = [r for r in records if r.id in marks]
     if exact:
         copies = curation_record.exact_copies(
             curation_record.load_duplicate_of(project_dir), state.manifest(project_id).active_readonly()
@@ -491,7 +498,7 @@ def _counted(
         scoped: The images the scope filters keep, and the same before the scope of the similarity map.
 
     Returns:
-        The counts of :func:`activelabel.images.filters.facets`, with ``issue`` and ``scope``.
+        The counts of :func:`activelabel.images.filters.facets`, with ``issue``, ``flagged`` and ``scope``.
     """
     records, unscoped = scoped
     project_dir = state.store.dir(project_id)
@@ -501,6 +508,10 @@ def _counted(
     reviewed = curation_record.load_reviewed(project_dir)
     flagged = (r for r in records if curation_record.has_open_problem(r, reviewed))
     counted["issue"] = {"any": sum(1 for r in flagged if filters.keeps(wanted, facts[r.id]))}  # #2516
+    marks = load_flags(project_dir)  # flagged for review in the annotator (#4078)
+    counted["flagged"] = {
+        "any": sum(1 for r in records if r.id in marks and filters.keeps(wanted, facts[r.id]))
+    }
     counted["scope"] = scope.scope_sizes(
         project_dir, (r.id for r in unscoped if filters.keeps(wanted, facts[r.id]))
     )

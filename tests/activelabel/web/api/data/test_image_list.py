@@ -145,6 +145,22 @@ def test_issue_any_lists_every_flagged_image_whatever_the_count(tmp_path):
     assert page["total"] == 1
 
 
+def test_flagged_keeps_the_images_flagged_for_review_and_the_facets_count_them(tmp_path):
+    """#4078: the filter of the gallery for the images flagged in the annotator, and its count."""
+    client, state = setup_project(tmp_path)
+    first = state.manifest(1).all()[0]
+    facets = client.get("/api/projects/1/images", params={"facets": True}).json()["facets"]
+    assert facets["flagged"] == {"any": 0}
+    client.post("/api/projects/1/flags/add", json={"ids": [first.id], "note": "edge"})
+    page = client.get("/api/projects/1/images", params={"flagged": True, "facets": True}).json()
+    assert [item["id"] for item in page["items"]] == [first.id]
+    assert page["total"] == 1 and page["facets"]["flagged"] == {"any": 1}
+    unfiltered = client.get("/api/projects/1/images", params={"facets": True}).json()
+    assert unfiltered["facets"]["flagged"] == {"any": 1}
+    client.post("/api/projects/1/flags/remove", json={"ids": [first.id]})
+    assert client.get("/api/projects/1/images", params={"flagged": True}).json()["total"] == 0
+
+
 def test_the_exact_duplicate_filter_keeps_the_copies_of_the_kept_image(tmp_path):
     """#1735: the "Exact duplicates" tile has its own filter, a part of the near duplicates."""
     client, state = setup_project(tmp_path)

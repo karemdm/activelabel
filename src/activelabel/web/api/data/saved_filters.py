@@ -25,6 +25,7 @@ class ViewFilter(Body):
 
     annotated: list[str] = Field(default_factory=list, max_length=LIST_MAX)
     issue: bool = False
+    flagged: bool = False
     classes: list[str] = Field(default_factory=list, max_length=LIST_MAX)
     tags: list[str] = Field(default_factory=list, max_length=LIST_MAX)
     size: list[str] = Field(default_factory=list, max_length=LIST_MAX)

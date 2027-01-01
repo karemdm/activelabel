@@ -17,7 +17,7 @@ const NAME_MAX = 60;
 /** How long Undo stays after a delete, in milliseconds. */
 const UNDO_MS = 8000;
 /** The groups of the filters a saved filter keeps (the cluster of the map and the task stay as they are). */
-const KEPT = ['annotated', 'issue', 'classes', 'tags', 'size', 'objects', 'name'];
+const KEPT = ['annotated', 'issue', 'flagged', 'classes', 'tags', 'size', 'objects', 'name'];
 
 /** @typedef {{id: string, name: string, filter: Record<string, any>}} SavedFilter */
 /**
@@ -58,7 +58,7 @@ export function sameFilter(a, b) {
  * @returns {boolean} True when none is in use.
  */
 export function nothingFilters(f) {
-  return sameFilter(f, { annotated: [], issue: false, classes: [], tags: [], size: [], objects: null, name: '' });
+  return sameFilter(f, { annotated: [], issue: false, flagged: false, classes: [], tags: [], size: [], objects: null, name: '' });
 }
 
 /**

@@ -2976,6 +2976,7 @@
   "gal.not_annotated": "Not annotated",
   "gal.preannotated": "Pre-annotated, to review",
   "gal.issue": "With a curation issue",
+  "gal.flagged": "Flagged for review",
   "gal.classes": "Classes",
   "gal.size": "Object size",
   "gal.size_of_classes": "Objects of the selected classes",
