@@ -55,6 +55,27 @@ test('the Images step opens on its tasks when the project has no images, and loa
   assert.ok(asked.includes('/api/projects/2/images'));
 });
 
+test('the first load of the gallery reads the dataset versions, so their parts are a group of the filters at once', async () => {
+  const { page } = makePage(true);
+  const panel = imagesPanel(page);
+  const asked = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    asked.push(url.split('?')[0]);
+    const body = url.includes('/tasks') ? { tasks: [] } : url.includes('/datasets') ? { versions: [] } : { total: 0, items: [] };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  window.history.replaceState(null, '', '#images/gallery');
+  try {
+    panel.mount();
+    await settle();
+  } finally {
+    globalThis.fetch = real;
+    window.history.replaceState(null, '', '#');
+  }
+  assert.ok(asked.includes('/api/projects/2/datasets'), 'a link or a reload of the gallery offers the parts of the dataset versions');
+});
+
 test('a deleted dataset version stops filtering the gallery', () => {
   const { page, selected } = makePage(true);
   const panel = imagesPanel(page);

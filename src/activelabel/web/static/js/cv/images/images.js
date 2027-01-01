@@ -347,6 +347,7 @@ function wirePanel(step) {  /* a project without images opens on its tasks, wher
     step.askedFilters = null;
     step.sort = shown.sort;
     step.sortSelect.value = shown.sort;
+    loadVersions(step);   // the parts of the dataset versions are a group of the filters from the first load, not only after another step (#863)
     loadMap(step);
     step.saved.load();   // a saved filter the address names is applied once the list is read
     const reading = Promise.allSettled([loadTasks(step), step.grid.reload(shown.page)]);   // the step shows a skeleton until both answered (#1103)
