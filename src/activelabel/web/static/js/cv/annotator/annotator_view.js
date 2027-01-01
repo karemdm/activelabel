@@ -454,7 +454,7 @@ function clearButton(clear) {
  */
 function editButtons(edit) {
   if (!edit) return { parts: [], set: () => {}, setMerge: () => {} };
-  const copy = tool('icon-btn small annot-duplicate', t('shapes.key_duplicate'), edit.duplicate, icon('copy'));
+  const copy = tool('icon-btn small annot-duplicate', t('shapes.key_duplicate'), edit.duplicate, icon('duplicate'));
   const remove = tool('icon-btn small annot-delete', t(edit.whole ? `shapes.key_delete_whole_${edit.whole}` : 'shapes.key_delete'), edit.remove, icon('trash'));
   copy.title = t('annotator.duplicate_named');   // the shortcut shows on hover, like undo
   copy.setAttribute('aria-keyshortcuts', 'Control+D');
