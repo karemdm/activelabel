@@ -34,7 +34,7 @@ for (const { lang, locale, other } of LANGS) {
       await expect(progress).toContainText(tr(lang, 'annotator.done_other', { n: 2, total: 4 }));
 
       // the shortcuts window opens with ? and closes with Esc
-      await page.getByRole('button', { name: tr(lang, 'annotator.help') }).click();
+      await page.getByRole('button', { name: tr(lang, 'annotator.keyboard') }).click();
       await expect(page.locator('dialog[open]')).toBeVisible();
       await page.keyboard.press('Escape');
       await expect(page.locator('dialog[open]')).toHaveCount(0);

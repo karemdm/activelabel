@@ -45,6 +45,7 @@ import { imageFileUrl, imageThumbUrl } from '../cv/common/image_urls.js';
 import { segModeOf } from '../cv/common/seg_mode.js';
 import { createShapeEditor } from '../cv/annotator/shapes/shape_editor.js';
 import { DELETE_LIST, followSelection, toolBindings, toolsFor } from '../cv/annotator/shapes/tools.js';
+import { setShortcutsOpener } from '../shell/help_dialog.js';
 import { message, openHelp, refreshUnsent, scopeName, toggleQueue, travel } from './annotator.js';
 import { suggestionAt } from '../cv/annotator/annotator_layers.js';
 import { createFrameRuler } from '../cv/annotator/frame_ruler.js';
@@ -837,6 +838,7 @@ export async function initReview() {
     const review = await loadReview(projectId, scope);
     const a = build(root, project, review, scope, back);
     a.keys = reviewKeys(a);
+    setShortcutsOpener(() => openHelp(a));   // Help > Keyboard shortcuts opens this list here, without leaving the page
     return a;
   } catch (err) {
     message(root, /** @type {Error} */ (err).message || t('common.load_failed'), back);

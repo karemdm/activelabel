@@ -5648,6 +5648,8 @@
   "annotator.retry": "Tentar de novo",
   "annotator.queue": "Fila de imagens",
   "annotator.help": "Atalhos",
+  "annotator.keyboard": "Atalhos do teclado (?)",
+  "annotator.change_keys": "Mudar teclas",
   "annotator.keys_general": "Geral",
   "annotator.keys_images": "Imagens",
   "annotator.keys_classes": "Classes",
