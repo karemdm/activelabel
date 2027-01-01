@@ -170,21 +170,67 @@ def plan_renames(
     return renames, names, conflicts
 
 
+def still_planned(spec: dict[str, Any], here: str | None, there: str | None) -> bool:
+    """Whether a planned rename still holds: both names are still the ones the comparison saw.
+
+    A name renamed again on either side after the comparison is not overwritten by the plan's (#4323).
+
+    Args:
+        spec: The planned rename (``old``, ``new``, ``direction``).
+        here: The local name now (None when it is gone: the rename fails on its own).
+        there: The remote name now (None when it is gone or unknown).
+
+    Returns:
+        True when the rename can be carried out.
+    """
+    mine, theirs = (
+        (spec["new"], spec["old"]) if spec["direction"] == PUSH_ONLY else (spec["old"], spec["new"])
+    )
+    return (here is None or here == mine) and (there is None or there == theirs)
+
+
+def project_rename_holds(
+    spec: dict[str, Any], seen_there: str, project_id: int, here: str, there: str
+) -> bool:
+    """Whether the planned rename of the project still holds: both names are still the ones compared.
+
+    The remote name of a project made here carries the ``ActiveLabel <id> - `` prefix; the local one never
+    does (see :func:`plan_project_rename`).
+
+    Args:
+        spec: The planned rename (``old``, ``new``, ``direction``).
+        seen_there: The remote name when the plan was made.
+        project_id: The project.
+        here: The local name now.
+        there: The remote name now.
+
+    Returns:
+        True when the rename can be carried out.
+    """
+    if there != seen_there:
+        return False
+    if spec["direction"] == PUSH_ONLY:
+        return spec["new"] in (here, f"ActiveLabel {project_id} - {here}")
+    return here == spec["old"]
+
+
 def apply_renames(
     tstore: TaskStore,
     remote: RemoteProject,
     settings: ToolSettings,
     plan: dict[str, Any],
+    rid: str,
     tmap: dict[str, Any],
     warnings: list[str],
 ) -> int:
-    """Carry out the planned task renames; one that fails is a warning and keeps its old recorded name.
+    """Carry out the planned task renames; one that fails or no longer holds is a warning, its name kept.
 
     Args:
         tstore: The tasks of the project.
         remote: The tool's remote adapter.
         settings: Login of the tool.
         plan: The saved plan (``tasks_rename``, ``tasks_names``, ``tasks_rename_conflicts``).
+        rid: Id of the remote project.
         tmap: The ``tasks`` of the new link; receives the recorded names.
         warnings: Receives the readable warnings.
 
@@ -193,7 +239,17 @@ def apply_renames(
     """
     failed: set[str] = set()
     done = 0
-    for spec in plan.get("tasks_rename") or []:
+    planned = plan.get("tasks_rename") or []
+    here = {str(t.id): t.name for t in tstore.load()} if planned else {}
+    there = {str(rt.id): rt.name for rt in remote.tasks(settings, rid)} if planned else {}
+    for spec in planned:
+        if not still_planned(spec, here.get(str(spec["task"])), there.get(str(spec["remote_task"]))):
+            failed.add(str(spec["task"]))
+            warnings.append(
+                f"The task '{spec['old']}' was not renamed to '{spec['new']}': it was renamed again after "
+                "the comparison. Synchronize again."
+            )
+            continue
         try:
             if spec["direction"] == PUSH_ONLY:
                 remote.rename_task(settings, str(spec["remote_task"]), str(spec["new"]))
@@ -243,6 +299,18 @@ def apply_project_rename(
     spec = plan.get("project_rename")
     renamed = False
     if spec and plan.get("rename_project") is False:  # refused in the review: both names stay (#3941)
+        return str(spec["old"] if spec["direction"] == PUSH_ONLY else plan["remote"]["name"]), False
+    if spec and not project_rename_holds(
+        spec,
+        str(plan["remote"]["name"]),
+        project_id,
+        store.get(project_id).name,
+        remote.get(settings, rid).name,
+    ):
+        warnings.append(
+            f"The project was not renamed to '{spec['new']}': it was renamed again after the comparison. "
+            "Synchronize again."
+        )
         return str(spec["old"] if spec["direction"] == PUSH_ONLY else plan["remote"]["name"]), False
     if spec:
         try:
