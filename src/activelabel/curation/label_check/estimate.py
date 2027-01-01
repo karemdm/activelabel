@@ -4,14 +4,15 @@ It uses the embeddings of the similarity map. For each labeled image two guesses
 averaged:
 
 - a **neighbor vote**: the weighted vote of the ``K`` most similar labeled images (cosine), leaving out the
-  image itself and every image of its own near-duplicate group, so a copy never vouches for its twin;
+  image itself and every image of its own group (its near duplicates and the frames of its video, see
+  :func:`groups_of`), so a copy or a neighboring frame never vouches for its twin;
 - a **cross-validated head**: a ridge regression to the one-hot classes fitted on the other folds, the folds
-  being whole near-duplicate groups (group k-fold), so the image is scored by a head that never saw it or a
-  copy of it.
+  being whole groups (group k-fold), so the image is scored by a head that never saw it, a copy of it or
+  another frame of its video.
 
 The averaged shares go through the same numbers as a model's probabilities
 (:mod:`activelabel.curation.label_check.scores`): mistakenness, hardness and the confident-learning cut. It
-needs at least ``MIN_CLASSES`` classes with at least ``MIN_GROUPS`` near-duplicate groups each; below that
+needs at least ``MIN_CLASSES`` classes with at least ``MIN_GROUPS`` groups each; below that
 there is not enough data and no row is made. The labels are never changed.
 """
 
@@ -23,12 +24,13 @@ from typing import Any
 import numpy as np
 
 from activelabel.curation.label_check import scores as label_scores
+from activelabel.datasets.groups import build_groups
 
 Array = np.ndarray
 
 K = 5  # neighbors that vote
 FOLDS = 5  # folds of the cross-validated head (fewer when there are fewer groups)
-MIN_GROUPS = 3  # near-duplicate groups a class needs to count
+MIN_GROUPS = 3  # groups (near duplicates, frames of a video) a class needs to count
 MIN_CLASSES = 2  # classes with enough groups needed for the check
 RIDGE = 1.0  # penalty of the ridge head
 SEED = 0  # the folds are always the same for the same groups
@@ -117,25 +119,33 @@ def knn_votes(sims: Array, y: Array, classes: int, k: int = K) -> Array:
     return np.where(total > 0, votes / np.where(total > 0, total, 1.0), 1.0 / classes)
 
 
-def groups_of(ids: Sequence[str], duplicate_of: Mapping[str, str]) -> list[str]:
-    """The near-duplicate group of each image: the image it repeats, or itself.
+def groups_of(
+    ids: Sequence[str], duplicate_of: Mapping[str, str], videos: Mapping[str, str] | None = None
+) -> list[str]:
+    """The group of each image: the frames of one video and near duplicates, linked transitively (#4438).
+
+    The same groups the data split keeps together (:func:`activelabel.datasets.groups.build_groups`), so the
+    frames of one video never vote for each other nor fall in different folds.
 
     Args:
         ids: The images.
         duplicate_of: Duplicate image id to the id of the image it repeats (the curation's ``duplicate_of``).
+        videos: Image id to the id of its video (images from no video are absent or empty).
 
     Returns:
-        One group name per image.
+        One group name per image: the first image of its group in ``ids`` order (an image alone is its own).
     """
-    return [duplicate_of.get(image_id, image_id) for image_id in ids]
+    groups = build_groups(list(ids), dict(videos or {}), dict(duplicate_of), {})
+    name = {image_id: group.images[0] for group in groups for image_id in group.images}
+    return [name[image_id] for image_id in ids]
 
 
 def groups_per_class(labels: Sequence[str], groups: Sequence[str]) -> dict[str, int]:
-    """Count the near-duplicate groups of each class.
+    """Count the groups (near duplicates, frames of a video) of each class.
 
     Args:
         labels: The class of each image.
-        groups: The near-duplicate group of each image.
+        groups: The group of each image (see :func:`groups_of`).
 
     Returns:
         The number of distinct groups by class.
@@ -151,7 +161,7 @@ def enough(labels: Sequence[str], groups: Sequence[str]) -> bool:
 
     Args:
         labels: The class of each image.
-        groups: The near-duplicate group of each image.
+        groups: The group of each image (see :func:`groups_of`).
 
     Returns:
         True when the check can be made.
@@ -164,7 +174,7 @@ def folds_of(groups: Sequence[str], folds: int = FOLDS) -> Array:
     """Assign every image to a fold, whole groups together (the same groups always give the same folds).
 
     Args:
-        groups: The near-duplicate group of each image.
+        groups: The group of each image (see :func:`groups_of`).
         folds: How many folds.
 
     Returns:
@@ -183,7 +193,7 @@ def head_probabilities(x: Array, y: Array, classes: int, groups: Sequence[str]) 
         x: The unit embeddings, ``(n, dim)``.
         y: The class index of each image.
         classes: The number of classes.
-        groups: The near-duplicate group of each image.
+        groups: The group of each image (see :func:`groups_of`).
 
     Returns:
         ``(n, classes)`` shares adding up to 1 (the negative outputs count as 0); an even split where no head
@@ -205,13 +215,13 @@ def head_probabilities(x: Array, y: Array, classes: int, groups: Sequence[str]) 
 
 
 def neighbour_probabilities(x: Array, y: Array, classes: int, groups: Sequence[str]) -> tuple[Array, Array]:
-    """Vote the class of every image from its labeled neighbors outside its own near-duplicate group.
+    """Vote the class of every image from its labeled neighbors outside its own group.
 
     Args:
         x: The unit embeddings, ``(n, dim)``.
         y: The class index of each image.
         classes: The number of classes.
-        groups: The near-duplicate group of each image.
+        groups: The group of each image (see :func:`groups_of`).
 
     Returns:
         The vote shares ``(n, classes)`` and whether each image has a neighbor to vote ``(n,)`` (an image
@@ -237,7 +247,7 @@ def probabilities(vectors: Array, y: Array, classes: int, groups: Sequence[str])
         vectors: The embeddings, ``(n, dim)``.
         y: The class index of each image.
         classes: The number of classes.
-        groups: The near-duplicate group of each image.
+        groups: The group of each image (see :func:`groups_of`).
 
     Returns:
         ``(n, classes)`` probabilities (an even split for an image with no neighbor) and whether each image
@@ -259,7 +269,7 @@ def estimate_rows(
         ids: The labeled images, one per row of ``vectors``.
         vectors: Their embeddings, ``(n, dim)``.
         labels: The class of each image.
-        groups: The near-duplicate group of each image (an image alone is its own group).
+        groups: The group of each image (see :func:`groups_of`) (an image alone is its own group).
 
     Returns:
         Image id to its row (``mistakenness``, ``missing``, ``spurious``, ``hardness``, ``issue``,
