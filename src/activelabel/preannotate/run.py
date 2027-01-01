@@ -31,6 +31,7 @@ from typing import Any
 import cv2
 import numpy as np
 
+from activelabel.annotations.suggestion_tracks import link_suggestions
 from activelabel.core.constants import ACTIVE, QUEUED, UNFINISHED
 from activelabel.core.errors import CodedError, NotFoundError, RecordNotFound
 from activelabel.core.locks import folder_lock_registry
@@ -522,7 +523,9 @@ def apply_predictions(
     image deleted or excluded meanwhile. Only labels of the project's CURRENT classes and
     with the shape its task needs are kept, and only of the classes chosen for the run; the others are
     counted, not written. The labels a person typed or accepted stay as they are and the old pre-annotations
-    are replaced; a new label that repeats a reviewed one is not written (see :func:`covered`).
+    are replaced; a new label that repeats a reviewed one is not written (see :func:`covered`). The suggested
+    boxes of the frames of each video are then linked into tracks in the same write
+    (:func:`activelabel.annotations.suggestion_tracks.link_suggestions`).
 
     Args:
         project_dir: folder of the project.
@@ -595,6 +598,8 @@ def apply_predictions(
                 else:
                     annotations.images.pop(image_id, None)  # an old pre-annotation goes, nothing replaces it
                 counts["empty"] += 1
+        active = (record for record in manifest.values() if record.status == ACTIVE)
+        link_suggestions(annotations.images, active, project.task)
         save_annotations(project_dir, annotations)
     return counts
 

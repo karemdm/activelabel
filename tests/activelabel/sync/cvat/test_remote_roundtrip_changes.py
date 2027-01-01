@@ -30,11 +30,12 @@ from cvat_roundtrip_cases import (  # noqa: F401  (pytest fixtures)
 )
 
 from activelabel.annotations import links
+from activelabel.annotations.suggestion_tracks import link_suggestions
 from activelabel.annotations.tracks import CVAT_ID_MAX, next_track
 from activelabel.core.constants import EXCLUDED
 from activelabel.images.manifest import Manifest
 from activelabel.labels.history import image_history, load_history, record_changes
-from activelabel.labels.model import Label, load_annotations
+from activelabel.labels.model import Label, load_annotations, save_annotations
 from activelabel.labels.tasks import Task
 from activelabel.sync.constants import RemoteChanged
 from activelabel.workspace.tasks_store import TaskStore
@@ -529,6 +530,29 @@ def test_4424_a_track_made_here_never_takes_the_id_of_a_track_made_in_cvat_meanw
     assert [lb.track for lb in local(env, 5)] == [theirs["id"]]
     mine = {lb.track for i in range(1, 5) for lb in local(env, i)}
     assert theirs["id"] not in mine and all(t is not None for t in mine)
+
+
+def test_4467_linked_suggestions_of_a_video_go_to_cvat_as_a_track_and_come_back_with_its_id(
+    video: Env,
+) -> None:
+    env, srv = video, video.server
+    srv.put(env.tid, {"tracks": []})
+    sync(env)
+    for i in (1, 2):
+        set_local(env, i, [Label("cat", bbox=px(20 + 5 * i, 20, 60 + 5 * i, 60), score=0.9, model="m1")])
+    found = load_annotations(env.dir)
+    assert found is not None
+    records = [replace(r, video="clip", frame=n) for n, r in enumerate(Manifest(env.dir).active())]
+    assert link_suggestions(found.images, records, Task.DETECTION) == [env.ids[1], env.ids[2]]
+    save_annotations(env.dir, found)
+    assert {local(env, i)[0].track for i in (1, 2)} == {CVAT_ID_MAX + 1}  # a track made here, no CVAT id
+    sync(env)
+    (track,) = srv.annotations(env.tid)["tracks"]
+    assert srv.annotations(env.tid)["shapes"] == []
+    assert [(s["frame"], s["outside"]) for s in track["shapes"]] == [(1, False), (2, False), (3, True)]
+    assert {local(env, i)[0].track for i in (1, 2)} == {track["id"]}
+    p = plan(env)
+    assert (p["pull"], p["push"], p["conflicts"]) == (0, 0, [])
 
 
 def test_4447_the_task_read_ends_the_piece_of_a_job_with_an_outside_keyframe_the_job_read_does_not(

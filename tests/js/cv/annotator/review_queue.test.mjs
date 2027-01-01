@@ -78,6 +78,15 @@ test('#1422: accepting clears model and score, keeps the rest and may give anoth
   assert.deepEqual(q.pendingIndexes(q.acceptLabels(labels, [0, 1])), []);
 });
 
+test('#4467: an accepted prediction keeps the track of its video unless a reviewed box of the frame holds it', () => {
+  const labels = [{ label: 'cat', bbox: [0, 0, 1, 1], score: 0.9, model: 'm1', track: 2 ** 31 }, { label: 'cat', bbox: [0, 0, 1, 1], score: 0.8, model: 'm1', track: 7 }, { label: 'cat', bbox: [0, 0, 1, 1], track: 7 }];
+  const out = q.acceptLabels(labels, [0, 1]);
+  assert.equal(out[0].track, 2 ** 31);
+  assert.equal(out[1].track, null, 'track 7 is held by a reviewed box of the frame');
+  assert.equal(q.keptTrack(labels[0], labels), 2 ** 31);
+  assert.equal(q.keptTrack({ label: 'cat', score: 0.5 }, labels), null);
+});
+
 test('#1422: a classification image keeps only the accepted label', () => {
   const labels = [{ label: 'cow' }, { label: 'cat', score: 0.9, model: 'm1' }];
   assert.deepEqual(q.acceptLabels(labels, [1], { single: true }), [{ label: 'cat', score: null, model: null, source: 'confirmed' }]);

@@ -20,6 +20,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any
 
 from activelabel.annotations import edit, links
+from activelabel.annotations.suggestion_tracks import kept_track
 from activelabel.core.errors import CodedError
 from activelabel.labels.history import record_changes
 from activelabel.labels.model import (
@@ -99,10 +100,15 @@ def accepted(labels: list[Label], taken: list[bool]) -> list[Label]:
         taken: for each label, whether it is accepted.
 
     Returns:
-        The new list (same order; a label not taken is kept as it is, an accepted one is ``accepted_batch``).
+        The new list (same order; a label not taken is kept as it is, an accepted one is ``accepted_batch``
+        and keeps the track of a video it was linked to, unless a reviewed box of the frame already holds it:
+        :func:`activelabel.annotations.suggestion_tracks.kept_track`).
     """
+    reviewed = [lb for lb in labels if not is_preannotation(lb)]
     return [
-        replace(lb, model=None, score=None, source=ACCEPTED_BATCH) if yes else lb
+        replace(lb, model=None, score=None, source=ACCEPTED_BATCH, track=kept_track(lb, reviewed))
+        if yes
+        else lb
         for lb, yes in zip(labels, taken, strict=True)
     ]
 
