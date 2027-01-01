@@ -6,6 +6,7 @@ from activelabel.images import curation_record, filters, query
 from activelabel.images import similarity_index as similarity
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.labels.geometry_checks import Limits
+from activelabel.labels.geometry_ignores import set_ignored, shape_of
 from activelabel.labels.model import AnnotationSet, Label
 from activelabel.labels.tasks import Task
 
@@ -76,6 +77,10 @@ def test_4079_a_card_of_a_project_of_shapes_counts_its_geometry_issues(tmp_path)
     looser = query.page_items(tmp_path, names, page, annotations, query.Ranks({}, {}), {}, Limits(min_area=0))
     assert looser[0]["geometry"] == 0, "the limits of the project decide"
     assert "geometry" not in query.page_items(tmp_path, names, page, annotations, query.Ranks({}, {}), {})[0]
+    set_ignored(tmp_path, "tiny", "tiny", shape_of(tiny), True)
+    ignoring = query.page_items(tmp_path, names, page, annotations, query.Ranks({}, {}), {}, Limits())
+    assert ignoring[0]["geometry"] == 0, "a finding ignored on the strip does not count"
+    assert [e["kind"] for e in ignoring[0]["geometry_ignored"]] == ["tiny"]
 
 
 def test_sort_by_date_added_goes_both_ways():

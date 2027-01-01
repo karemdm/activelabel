@@ -3,7 +3,8 @@
 The same five checks as ``cv/annotator/shapes/geometry_checks.js`` and Continuous Learning
 (``labeling/checks/issues.py``, ``box_checks.py``, ``shape_checks.py``, ``shapes/crossing.py``): a very small
 box or polygon, two boxes of one class almost the same, a box inside another of its class, an outline that
-crosses itself and a polygon in many tiny loose pieces. They read the labels of a person (a suggestion of a
+crosses itself and a polygon in many tiny loose pieces. A finding ignored on the strip
+(``labels.geometry_ignores``) does not count. They read the labels of a person (a suggestion of a
 model is left out) and never change one. The thresholds are kept per project (``Project.geometry_limits``, set
 in the project settings); a project that never changed them keeps none and uses the defaults. Whether a ring
 crosses itself is kept in memory by its vertices, so listing the images again does not measure the polygons
@@ -21,6 +22,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from activelabel.core.errors import CodedError
+from activelabel.labels.geometry_ignores import Ignore, is_ignored
 from activelabel.labels.model import Label, is_preannotation
 
 MIN_AREA = 0.0005  # 0.05% of the image (issues.py ``MIN_AREA_SHARE``)
@@ -265,34 +267,36 @@ def ring_crosses(ring: Ring) -> bool:
     return _crosses(tuple((float(p[0]), float(p[1])) for p in ring))
 
 
-def _box_issues(boxes: list[tuple[str, list[float]]], limits: Limits) -> int:
-    """Count the findings of the boxes: very small, duplicate, inside another of its class.
+def _box_issues(boxes: list[tuple[str, list[float]]], limits: Limits) -> list[tuple[str, int]]:
+    """Find the findings of the boxes: very small, duplicate, inside another of its class.
 
     Args:
         boxes: ``(class, [x, y, w, h])`` of each box.
         limits: the thresholds.
 
     Returns:
-        The findings.
+        ``(kind, place in boxes)`` of each finding.
     """
-    found = sum(1 for _, box in boxes if max(box[2], 0) * max(box[3], 0) < limits.min_area)
+    found = [
+        ("tiny", i) for i, (_, box) in enumerate(boxes) if max(box[2], 0) * max(box[3], 0) < limits.min_area
+    ]
     for later, (name, box) in enumerate(boxes):
         for other_name, other in boxes[:later]:
             if other_name == name and box_iou(box, other) > limits.duplicate_iou:
-                found += 1
+                found.append(("duplicate", later))
     for index, (name, box) in enumerate(boxes):
         for other_index, (other_name, other) in enumerate(boxes):
             if other_index == index or other_name != name or not contains(other, box):
                 continue
             if box_iou(box, other) <= limits.duplicate_iou:
-                found += 1
+                found.append(("inside", index))
     return found
 
 
 def _polygon_issues(
     rings: Sequence[Ring], holes: Sequence[Ring], size: tuple[int, int], limits: Limits
-) -> int:
-    """Count the findings of one polygon: very small, an outline that crosses itself, tiny loose pieces.
+) -> list[str]:
+    """Find the findings of one polygon: very small, an outline that crosses itself, tiny loose pieces.
 
     Args:
         rings: its outer rings.
@@ -301,17 +305,20 @@ def _polygon_issues(
         limits: the thresholds.
 
     Returns:
-        The findings.
+        The kind of each finding.
     """
     areas = [ring_area(ring) for ring in rings]
     area = max(0.0, sum(areas) - sum(ring_area(hole) for hole in holes))
-    found = int(area < limits.min_area) + int(any(ring_crosses(ring) for ring in [*rings, *holes]))
+    found = ["tiny"] if area < limits.min_area else []
+    if any(ring_crosses(ring) for ring in [*rings, *holes]):
+        found.append("self_intersection")
     width, height = size
     if width and height and len(rings) > 1:
         pixels = [a * width * height for a in areas]
         largest = pixels.index(max(pixels))
         tiny = sum(1 for i, p in enumerate(pixels) if i != largest and p < limits.island_pixels)
-        found += int(tiny >= limits.island_count)
+        if tiny >= limits.island_count:
+            found.append("islands")
     return found
 
 
@@ -327,8 +334,10 @@ def _is_ring(ring: object) -> bool:
     return isinstance(ring, list) and len(ring) >= 3
 
 
-def geometry_count(labels: Sequence[Label], size: tuple[int, int], limits: Limits) -> int:
-    """Count the geometry findings of the labels of one image, as the annotator's strip lists them.
+def geometry_findings(
+    labels: Sequence[Label], size: tuple[int, int], limits: Limits
+) -> list[tuple[str, Label]]:
+    """The geometry findings of the labels of one image, as the annotator's strip lists them.
 
     Args:
         labels: the labels of the image (the suggestions of a model are left out).
@@ -336,17 +345,34 @@ def geometry_count(labels: Sequence[Label], size: tuple[int, int], limits: Limit
         limits: the thresholds.
 
     Returns:
-        How many findings the image has (0: none).
+        ``(kind, label)`` of each finding.
     """
     mine = [lb for lb in labels if not is_preannotation(lb) and lb.score is None]
     shaped = [lb for lb in mine if lb.polygons and any(_is_ring(r) for r in lb.polygons)]
     outlined = {id(lb) for lb in shaped}
-    boxes = [
-        (lb.label, list(lb.bbox)) for lb in mine if id(lb) not in outlined and lb.bbox and len(lb.bbox) == 4
+    boxed = [lb for lb in mine if id(lb) not in outlined and lb.bbox and len(lb.bbox) == 4]
+    found = [
+        (kind, boxed[i]) for kind, i in _box_issues([(lb.label, list(lb.bbox or [])) for lb in boxed], limits)
     ]
-    found = _box_issues(boxes, limits)
     for lb in shaped:
         rings = [r for r in lb.polygons or [] if _is_ring(r)]
         holes = [r for r in lb.holes or [] if _is_ring(r)]
-        found += _polygon_issues(rings, holes, size, limits)
+        found.extend((kind, lb) for kind in _polygon_issues(rings, holes, size, limits))
     return found
+
+
+def geometry_count(
+    labels: Sequence[Label], size: tuple[int, int], limits: Limits, ignored: Sequence[Ignore] = ()
+) -> int:
+    """Count the geometry findings of the labels of one image, as the annotator's strip lists them.
+
+    Args:
+        labels: the labels of the image (the suggestions of a model are left out).
+        size: ``(width, height)`` of the image in pixels (0 when unknown).
+        limits: the thresholds.
+        ignored: the findings of the image ignored on the strip (``labels.geometry_ignores``), left out.
+
+    Returns:
+        How many findings the image has (0: none).
+    """
+    return sum(1 for kind, lb in geometry_findings(labels, size, limits) if not is_ignored(ignored, kind, lb))

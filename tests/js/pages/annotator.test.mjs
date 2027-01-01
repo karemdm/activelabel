@@ -1008,3 +1008,30 @@ test('#4079: the geometry checks show under the image of a detection project, wi
   screen.keys.destroy();
   history.replaceState(null, '', before);
 });
+
+test('#4079: Ignore this is kept with the image on the server and leaves the count of the chip', async () => {
+  const before = location.href;
+  history.replaceState(null, '', location.pathname);
+  const items = ITEMS.map((i) => (i.id === 'a' ? { ...i, labels: 2, geometry: 1 } : { ...i, geometry: 0 }));
+  const server = serve({ id: 6, name: 'Boxes', task: 'detection', classes: ['cat', 'dog'] }, items);
+  server.labels.a = { labels: [{ label: 'cat', bbox: [0.1, 0.1, 0.3, 0.3] }, { label: 'cat', bbox: [0.1, 0.1, 0.3, 0.3] }], revision: 'r0' };
+  const served = globalThis.fetch;
+  const sent = [];
+  globalThis.fetch = async (url, options = {}) => {
+    if (!url.endsWith('/geometry-ignored')) return served(url, options);
+    const body = JSON.parse(options.body);
+    sent.push(body);
+    return { ok: true, status: 200, text: async () => JSON.stringify({ ignored: [{ kind: body.kind, shape: body.shape, at: 'now' }] }) };
+  };
+  const root = mount();
+  const screen = await initAnnotator();
+  await settle();
+  assert.ok(root.querySelector('[data-chip="geometry"]'), 'the chip counts the image');
+  root.querySelector('.geo-ignore').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  await settle();
+  assert.deepEqual(sent, [{ id: 'a', kind: 'duplicate', shape: ['cat', [0.1, 0.1, 0.3, 0.3], null, null], on: true }]);
+  assert.ok(root.querySelector('.geo-strip').hidden, 'no finding left on the strip');
+  assert.equal(root.querySelector('[data-chip="geometry"]'), null, 'nor in the count of the queue');
+  screen.keys.destroy();
+  history.replaceState(null, '', before);
+});

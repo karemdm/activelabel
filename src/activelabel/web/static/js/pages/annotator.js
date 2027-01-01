@@ -59,8 +59,8 @@ import { DELETE_LIST, followSelection, shapeHelp, toolBindings, toolsFor } from 
 import { addPoints, addPolygons, addShapes, addTools, pickTool } from '../cv/annotator/annotator_layers.js';
 import { createShapeCopy } from '../cv/annotator/shapes/shape_copy.js';
 import { createFrameRuler } from '../cv/annotator/frame_ruler.js';
-import { createGeometryStrip } from '../cv/annotator/shapes/geometry_strip.js';
-import { geometryIssues, projectLimits } from '../cv/annotator/shapes/geometry_checks.js';
+import { createGeometryStrip, shownIssues } from '../cv/annotator/shapes/geometry_strip.js';
+import { projectLimits } from '../cv/annotator/shapes/geometry_checks.js';
 
 /** The project types the screen labels: a class per image, boxes, polygons, or poses. */
 export const TYPES = ANNOTATOR_TYPES;
@@ -167,7 +167,7 @@ function build(root, project, queue, scope, back) {
   a.top.element.append(a.chips.element, a.check.element);   // the bar of Check labels under the chips, above the work area (#4077)
   a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at), classes: project.classes, shapes: Boolean(a.shapes), onClass: (name) => setFilter(a, a.filter, name), reasonOf: (item) => a.order.reasonOf(item) });
   a.copy = a.shapes ? createShapeCopy({ items: () => a.items, at: () => a.at, item: () => a.items[a.at] ?? null, loaded: () => a.loaded === a.items[a.at]?.id, read: (id) => a.session.read(id), shapes: a.shapes, show: (labels, selected) => showStaged(a, labels, selected), warn: (text) => toast(text, 'info'), announce: (text) => { a.announce.textContent = text; } }) : null;   // Copy previous (#4080)
-  a.geo = a.shapes && ['detection', 'segmentation'].includes(project.task) ? createGeometryStrip({ projectId: project.id, shapes: a.shapes, canvas: a.canvas, limits: () => projectLimits(a.project) }) : null;   // geometry checks, with the limits of the settings (#4079)
+  a.geo = a.shapes && ['detection', 'segmentation'].includes(project.task) ? createGeometryStrip({ projectId: project.id, shapes: a.shapes, canvas: a.canvas, limits: () => projectLimits(a.project), ignored: (id) => a.items.find((i) => i.id === id)?.geometry_ignored ?? [], onIgnored: (id, list) => keepIgnored(a, id, list) }) : null;   // geometry checks, with the limits of the settings and the findings ignored kept with the image (#4079)
   a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo'), redo: () => travel(a, 'redo'), onQueue: () => toggleQueue(a), goTo: (at) => goTo(a, at), rail: a.tools?.element, copy: a.copy?.element, edit: a.shapes ? { duplicate: () => { a.shapes.duplicate(); }, remove: () => removeSelected(a), whole: a.shapes.removePose ? (a.shapes.insertVertex ? 'polygon' : 'pose') : undefined, merge: a.canMerge ? () => { mergeNow(a); } : undefined } : undefined, clear: a.shapes ? undefined : () => clearClass(a), fill: a.shapes && project.task !== 'keypoints' ? () => a.view?.stepFill() : undefined });
   a.frames = createFrameRuler({ list: () => (narrowed(a) ? rows(a).map((at) => a.items[at]) : a.items), current: () => a.items[a.at] ?? null, labelled: isLabelled, open: (id) => go(a, a.items.findIndex((i) => i.id === id)) });   // the frame ruler of a frame of a video (#4296)
   a.list = a.shapes ? createShapeList({ colorOf: (name) => classColour(project, name).color, onSelect: (place) => selectRow(a, place), onDelete: (place) => { a.shapes.select(place); removeSelected(a); }, onEye: (place, alone) => pressEye(a, place, alone), onEyeAll: () => a.view?.toggleHidden(), onDuplicate: (place) => { a.shapes.select(place); a.shapes.duplicate(); }, boxes: project.task === 'detection' }) : null;
@@ -673,6 +673,20 @@ async function showTodo(a) {
 }
 
 /**
+ * Keeps what an image ignores of the geometry checks, and counts its findings again for the chip (#4079).
+ * @param {any} a The annotator.
+ * @param {string} id The image.
+ * @param {Array<{kind: string, shape: any[]}>} ignored Its findings ignored now.
+ */
+function keepIgnored(a, id, ignored) {
+  const item = a.items.find((/** @type {any} */ i) => i.id === id);
+  if (!item) return;
+  item.geometry_ignored = ignored;
+  if ('geometry' in item && a.loaded === id && a.shapes) item.geometry = shownIssues(a.shapes.labels(), item.width ? item : null, projectLimits(a.project), ignored).length;
+  drawQueue(a);
+}
+
+/**
  * Keeps what the server saved in the queue (the progress follows it).
  * @param {any} a The state of the screen.
  * @param {string} id The image saved.
@@ -688,7 +702,7 @@ function onSaved(a, id, data) {
     if (a.shapes) item.reviewed = !data.labels.length && data.annotated !== false;   // an undo or redo of the "No objects" mark (#3522)
     item.in_progress = Boolean(data.in_progress);   // finished, or put back in progress by an undo (#3563)
     item.checked_at = data.checked_at ?? null;   // a change takes the check off (#4077)
-    if ('geometry' in item) item.geometry = geometryIssues(data.labels, item.width ? item : null, projectLimits(a.project)).length;   // the chip follows the fix (#4079)
+    if ('geometry' in item) item.geometry = shownIssues(data.labels, item.width ? item : null, projectLimits(a.project), item.geometry_ignored).length;   // the chip follows the fix; an ignored finding does not count (#4079)
   }
   a.failed.delete(id);
   a.prior.delete(id);

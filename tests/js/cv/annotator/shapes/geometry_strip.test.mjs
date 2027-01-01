@@ -7,7 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { createGeometryStrip, ignoreSign, issueText } = await import('../../../../../src/activelabel/web/static/js/cv/annotator/shapes/geometry_strip.js');
+const { createGeometryStrip, ignoreSign, issueText, shapeOf, shownIssues } = await import('../../../../../src/activelabel/web/static/js/cv/annotator/shapes/geometry_strip.js');
 
 setMessages({
   'shapes.geo_name': '{label} #{n}', 'shapes.geo_count': '{index} of {total}', 'shapes.geo_tiny': '{name}: very small, {area} (limit {limit}).',
@@ -19,15 +19,29 @@ const size = { width: 100, height: 100 };
 const toasts = document.createElement('div');
 toasts.id = 'toasts';
 
-/** A strip over an editor with a duplicate pair and a tiny box. */
-function make(labels = null) {
+/** A strip over an editor with a duplicate pair and a tiny box; `kept` is what the images ignore. */
+function make(labels = null, kept = {}) {
   const shown = { labels: labels ?? [{ label: 'car', bbox: [0.1, 0.1, 0.4, 0.4] }, { label: 'car', bbox: [0.1, 0.1, 0.4, 0.4] }, { label: 'dog', bbox: [0.9, 0.9, 0.01, 0.01] }], selected: null };
   const layers = { errors: document.createElement('div') };
   const element = document.createElement('div');
-  const strip = createGeometryStrip({ projectId: 7, shapes: { labels: () => shown.labels, select: (place) => { shown.selected = place; } }, canvas: { layer: (name) => layers[name], element } });
+  const strip = createGeometryStrip({ projectId: 7, shapes: { labels: () => shown.labels, select: (place) => { shown.selected = place; } }, canvas: { layer: (name) => layers[name], element }, ignored: (id) => kept[id] ?? [], onIgnored: (id, list) => { kept[id] = list; } });
   document.body.replaceChildren(strip.element, element, toasts);
-  return { strip, shown, layer: layers.errors };
+  return { strip, shown, kept, layer: layers.errors };
 }
+
+/** A server that keeps the ignores as the strip sends them, and the calls it got. */
+function server(fail = false) {
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    const body = JSON.parse(init.body);
+    calls.push([url, body]);
+    if (fail) return { ok: false, status: 500, text: async () => JSON.stringify({ detail: 'down' }) };
+    return { ok: true, status: 200, text: async () => JSON.stringify({ ignored: body.on ? [{ kind: body.kind, shape: body.shape, at: 'now' }] : [] }) };
+  };
+  return calls;
+}
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 const click = (selector) => document.querySelector(selector).dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
 
@@ -63,28 +77,51 @@ test('#4079: Fix selects the object; the X hides the strip for this image only',
   assert.ok(strip.element.hidden);
 });
 
-test('#4079: Ignore this keeps the finding away while the object does not change, and Undo brings it back', () => {
-  localStorage.clear();
-  const { strip, shown } = make();
+test('#4079: Ignore this is kept on the server with the image while the object does not change, and Undo brings it back', async () => {
+  const calls = server();
+  const { strip, shown, kept } = make();
   strip.refresh('img1', size);
   click('.geo-ignore');
+  assert.equal(strip.issues().length, 1, 'the finding goes at once');
+  assert.equal(document.querySelector('.geo-count').hidden, true, 'no count for one finding');
   const undo = [...document.querySelectorAll('.toast button')].find((b) => b.textContent === 'Undo');
   assert.ok(undo, 'the message offers Undo');
-  assert.equal(strip.issues().length, 1);
-  assert.equal(document.querySelector('.geo-count').hidden, true, 'no count for one finding');
-  const kept = JSON.parse(localStorage.getItem('al-geometry-ignored-7'));
-  assert.deepEqual(kept.img1, [ignoreSign({ kind: 'duplicate' }, shown.labels[1])]);
-  const again = make(shown.labels);
+  await settle();
+  assert.deepEqual(calls[0], ['/api/projects/7/geometry-ignored', { id: 'img1', kind: 'duplicate', shape: shapeOf(shown.labels[1]), on: true }]);
+  assert.equal(kept.img1.length, 1, 'the image keeps what the server answered');
+  const again = make(shown.labels, kept);
   again.strip.refresh('img1', size);
-  assert.equal(again.strip.issues().length, 1, 'kept in the browser');
+  assert.equal(again.strip.issues().length, 1, 'read from the image');
   shown.labels[1] = { label: 'car', bbox: [0.1, 0.1, 0.4, 0.41] };
   again.strip.refresh('img1', size);
   assert.equal(again.strip.issues().length, 2, 'a changed object is checked again');
   shown.labels[1] = { label: 'car', bbox: [0.1, 0.1, 0.4, 0.4] };
   strip.refresh('img1', size);
   undo.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  await settle();
+  assert.equal(calls[1][1].on, false);
   assert.equal(strip.issues().length, 2);
-  assert.equal(localStorage.getItem('al-geometry-ignored-7'), '{}');
+  assert.deepEqual(kept.img1, []);
+});
+
+test('#4079: an ignore the server refuses comes back on the strip', async () => {
+  server(true);
+  const { strip, kept } = make();
+  strip.refresh('img1', size);
+  click('.geo-ignore');
+  assert.equal(strip.issues().length, 1);
+  await settle();
+  await settle();
+  assert.equal(strip.issues().length, 2, 'the finding shows again');
+  assert.deepEqual(kept.img1, []);
+});
+
+test('#4079: a finding counts unless ignored, and an ignore names the object at the stored precision', () => {
+  const labels = [{ label: 'car', bbox: [0.1, 0.1, 0.01, 0.01], holes: [] }];
+  assert.equal(shownIssues(labels, size, undefined).length, 1);
+  assert.equal(ignoreSign({ kind: 'tiny' }, labels[0]), 'tiny:["car",[0.1,0.1,0.01,0.01],null,null]');
+  assert.deepEqual(shownIssues(labels, size, undefined, [{ kind: 'tiny', shape: ['car', [0.1000000001, 0.1, 0.01, 0.01], null, []] }]), [], 'an empty part is none; six decimals');
+  assert.equal(shownIssues(labels, size, undefined, [{ kind: 'duplicate', shape: shapeOf(labels[0]) }]).length, 1, 'another kind');
 });
 
 test('#4079: the words of a finding name the object by class and number', () => {

@@ -18,6 +18,7 @@ from activelabel.images import similarity_index as similarity
 from activelabel.images.manifest import ImageRecord
 from activelabel.labels.flags import item_flag, load_flags
 from activelabel.labels.geometry_checks import Limits, geometry_count
+from activelabel.labels.geometry_ignores import load_ignored
 from activelabel.labels.in_progress import is_in_progress, load_in_progress
 from activelabel.labels.marks import item_marks, load_checks
 from activelabel.labels.model import AnnotationSet, image_values, is_preannotation, revision
@@ -169,7 +170,8 @@ def page_items(
         One item per image of the page (``in_progress``: shapes drawn in the annotator, not yet marked
         complete, #3563; ``checked_at`` while its labels are checked and unchanged, #4077; ``flag`` with its
         note and time when flagged for review, #4078; ``geometry``, the findings of the geometry checks of its
-        labels, with ``limits``, #4079); an image kept
+        labels, with ``limits``, #4079, and ``geometry_ignored``, those ignored on the strip, which do not
+        count); an image kept
         as it is in Curation lists only the issues that still count in ``issues`` and the kept ones in
         ``kept``.
     """
@@ -183,6 +185,7 @@ def page_items(
     drawing = load_in_progress(project_dir)
     checks = load_checks(project_dir)
     flagged = load_flags(project_dir)
+    ignores = load_ignored(project_dir) if limits is not None else {}
     items = []
     for record in page:
         mine = every.get(record.id, [])
@@ -192,9 +195,11 @@ def page_items(
         item.update(item_marks(checks, record.id, every.get(record.id)))  # checked in Check labels (#4077)
         item.update(item_flag(flagged, record.id))  # flagged for review (#4078)
         if limits is not None:  # the geometry checks of the annotator, for the chip of the queue (#4079)
+            ignored = ignores.get(record.id, [])
             item["geometry"] = (
-                geometry_count(mine, (record.width or 0, record.height or 0), limits) if mine else 0
+                geometry_count(mine, (record.width or 0, record.height or 0), limits, ignored) if mine else 0
             )
+            item["geometry_ignored"] = ignored
         if record.id in reviewed:  # a problem a person kept is no longer a tag of the card (#2939)
             item["issues"] = curation_record.open_issues(record, reviewed)
             item["kept"] = [i for i in record.issues if i not in item["issues"]]

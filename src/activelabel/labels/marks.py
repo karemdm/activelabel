@@ -9,9 +9,11 @@ image read as not checked from then on, and the next write drops the old entry. 
 stay as they were::
 
     {"checked": {"<image id>": {"rev": "<revision>", "at": "<time>"}},
-     "flags": {"<image id>": {"note": "<text>", "at": "<time>"}}}
+     "flags": {"<image id>": {"note": "<text>", "at": "<time>"}},
+     "geometry_ignored": {"<image id>": [{"kind": "<kind>", "shape": [...], "at": "<time>"}]}}
 
-The flags ("look at this image again", #4078) are in ``labels.flags``.
+The flags ("look at this image again", #4078) are in ``labels.flags``, the geometry findings ignored on the
+strip of the annotator (#4079) in ``labels.geometry_ignores``.
 """
 
 from __future__ import annotations
@@ -24,7 +26,7 @@ from activelabel.core.storage import now, read_json, write_json
 from activelabel.labels.model import Label, annotations_lock, is_preannotation, revision
 
 FILE = "marks.json"
-PARTS = ("checked", "flags")  # the kinds of marks of the file: the checks (#4077) and the flags (#4078)
+PARTS = ("checked", "flags", "geometry_ignored")  # the checks (#4077), the flags (#4078), the ignores (#4079)
 
 Check = dict[str, str]
 
@@ -133,7 +135,7 @@ def not_checked(project_dir: Path, images: Mapping[str, list[Label]], kept: Iter
 
 
 def save_part(project_dir: Path, key: str, value: Mapping[str, Any]) -> None:
-    """Write one kind of mark (``checked`` or ``flags``), keeping the other.
+    """Write one kind of mark (one of ``PARTS``), keeping the others.
 
     The file goes when no mark is left. Call it under :func:`activelabel.labels.model.annotations_lock`.
 
