@@ -1,0 +1,183 @@
+"""The track files of a video (MOT, CVAT for video 1.1): frame names, lines, tracks, videos of a version."""
+
+import xml.etree.ElementTree as ET
+
+from activelabel.core.storage import write_json
+from activelabel.exporting.tracks import (
+    CVAT_VIDEO,
+    MOT,
+    TrackFrame,
+    TrackVideo,
+    boxes_of,
+    cvat_video_text,
+    frame_file,
+    mot_files,
+    number,
+    track_runs,
+    track_texts,
+    track_videos,
+)
+from activelabel.images.manifest import ImageRecord
+from activelabel.labels.model import Label
+
+CLASSES = ["car", "person"]
+
+
+def _record(frame: int, video: str = "v1", size: tuple[int, int] = (200, 100)) -> ImageRecord:
+    return ImageRecord(
+        f"{video}-{frame}",
+        f"f{frame}.jpg",
+        f"images/{video}-{frame}.jpg",
+        *size,
+        1,
+        "t",
+        video=video,
+        frame=frame,
+    )
+
+
+def _video(frames: dict[int, list[Label]]) -> TrackVideo:
+    items = [TrackFrame(_record(n), labels) for n, labels in sorted(frames.items())]
+    return TrackVideo("v1", "clip", "clip.mp4", 200, 100, 25.0, items)
+
+
+def test_numbers_drop_trailing_zeros():
+    assert [number(12.5), number(3.0), number(-0.00001), number(1 / 3)] == ["12.5", "3", "0", "0.3333"]
+
+
+def test_frames_keep_their_number_in_the_video():
+    assert frame_file(MOT, 0, ".jpg") == "img1/000001.jpg"
+    assert frame_file(MOT, 120, ".png") == "img1/000121.png"
+    assert frame_file(CVAT_VIDEO, 120, ".jpg") == "images/frame_000120.jpg"
+
+
+def test_only_boxes_of_the_version_are_written():
+    labels = [Label("car", bbox=[0, 0, 1, 1]), Label("car"), Label("bus", bbox=[0, 0, 1, 1])]
+    assert boxes_of(labels, CLASSES) == labels[:1]
+
+
+def test_mot_lines_count_frames_from_one_with_the_track_and_the_class():
+    video = _video(
+        {
+            10: [Label("car", bbox=[0.1, 0.2, 0.3, 0.4], track=7), Label("person", bbox=[0, 0, 0.5, 0.5])],
+            20: [Label("car", bbox=[0.2, 0.2, 0.3, 0.4], track=7, interpolated=True)],
+        }
+    )
+    files = mot_files(video, CLASSES, ".jpg")
+    assert files["gt/gt.txt"].splitlines() == [
+        "11,7,20,20,60,40,1,1,1",
+        "11,-1,0,0,100,50,1,2,1",
+        "21,7,40,20,60,40,0,1,1",
+    ]
+    assert files["gt/labels.txt"] == "car\nperson\n"
+    info = files["seqinfo.ini"].splitlines()
+    assert info[0] == "[Sequence]"
+    assert {
+        "name=clip.mp4",
+        "frameRate=25",
+        "seqLength=21",
+        "imWidth=200",
+        "imHeight=100",
+        "imExt=.jpg",
+    } <= set(info)
+
+
+def test_a_track_is_cut_where_its_class_changes_and_a_second_box_on_a_frame_gets_its_own_track():
+    video = _video(
+        {
+            0: [Label("car", bbox=[0, 0, 0.1, 0.1], track=3), Label("car", bbox=[0.5, 0, 0.1, 0.1], track=3)],
+            1: [Label("person", bbox=[0, 0, 0.1, 0.1], track=3), Label("car", bbox=[0, 0, 0.1, 0.1])],
+        }
+    )
+    runs, alone = track_runs(video)
+    assert [(track, [p for p, _ in run], run[0][1].label) for track, run in runs] == [
+        (3, [0], "car"),
+        (4, [0], "car"),
+        (5, [1], "person"),
+    ]
+    assert [[p for p, _ in run] for run in alone] == [[1]]
+
+
+def test_cvat_video_closes_a_track_where_it_leaves_and_keeps_boxes_without_a_track_in_their_frame():
+    video = _video(
+        {
+            10: [Label("car", bbox=[0.1, 0.2, 0.3, 0.4], track=7), Label("person", bbox=[0, 0, 0.5, 0.5])],
+            20: [Label("car", bbox=[0.2, 0.2, 0.3, 0.4], track=7, interpolated=True)],
+            30: [],
+            40: [Label("car", bbox=[0.1, 0.2, 0.3, 0.4], track=7)],
+        }
+    )
+    root = ET.fromstring(cvat_video_text(video, CLASSES, "2027-01-01T00:00:00+00:00").split("\n", 1)[1])
+    assert root.findtext("version") == "1.1"
+    assert root.findtext("meta/task/mode") == "interpolation"
+    assert [n.text for n in root.findall("meta/task/labels/label/name")] == CLASSES
+    boxes = [(b.get("frame"), b.get("outside"), b.get("keyframe")) for b in root.find("track").findall("box")]
+    assert boxes == [("10", "0", "1"), ("20", "0", "0"), ("30", "1", "1"), ("40", "0", "1")]
+    assert root.find("track").get("id") == "7"
+    image = root.find("image")
+    assert image.get("id") == "10" and image.find("box").get("label") == "person"
+    assert image.find("box").get("xbr") == "100"
+
+
+def test_the_texts_of_a_video_go_in_its_folder():
+    video = _video({0: []})
+    assert sorted(track_texts(video, MOT, CLASSES, "t")) == [
+        "clip/gt/gt.txt",
+        "clip/gt/labels.txt",
+        "clip/seqinfo.ini",
+    ]
+    assert list(track_texts(video, CVAT_VIDEO, CLASSES, "t")) == ["clip/annotations.xml"]
+
+
+def test_the_frames_of_a_version_are_grouped_by_video_in_its_order(tmp_path):
+    write_json(
+        tmp_path / "videos.json",
+        [
+            {
+                "id": "v2",
+                "name": "a.mp4",
+                "fps": 30.0,
+                "frames": 9,
+                "duration": 0.3,
+                "width": 640,
+                "height": 480,
+                "size_bytes": 1,
+            }
+        ],
+    )
+    records = [
+        _record(20),
+        _record(10),
+        _record(10),
+        _record(5, "v2"),
+        ImageRecord("x", "x.jpg", "images/x.jpg", 9, 9, 1, "t"),
+    ]
+    labels = {"v1-10": [Label("car", bbox=[0, 0, 1, 1]), Label("car")]}
+    videos = track_videos(tmp_path, records, labels, CLASSES)
+    assert [(v.id, v.folder, v.name, v.fps, (v.width, v.height)) for v in videos] == [
+        ("v2", "a", "a.mp4", 30.0, (640, 480)),
+        ("v1", "v1", "v1", 0.0, (200, 100)),  # a video gone from the project is named by its id
+    ]
+    assert [f.number for f in videos[1].frames] == [10, 20]
+    assert [len(f.labels) for f in videos[1].frames] == [1, 0]
+
+
+def test_two_videos_with_the_same_stem_get_two_folders(tmp_path):
+    write_json(
+        tmp_path / "videos.json",
+        [
+            {
+                "id": f"v{n}",
+                "name": "clip.mp4",
+                "fps": 1.0,
+                "frames": 1,
+                "duration": 1.0,
+                "width": 2,
+                "height": 2,
+                "size_bytes": 1,
+            }
+            for n in (1, 2)
+        ],
+    )
+    videos = track_videos(tmp_path, [_record(0, "v1"), _record(0, "v2")], {}, CLASSES)
+    assert [v.folder for v in videos] == ["clip", "clip_v2"]

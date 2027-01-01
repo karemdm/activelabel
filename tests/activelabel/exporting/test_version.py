@@ -12,7 +12,9 @@ import yaml
 from ann_helpers import make_manifest
 from dataset_cases import build, plan
 from raisers import Raises
+from sample_images import make_image
 
+from activelabel.annotations import VideoTarget, detect_format
 from activelabel.annotations.parsing import parse
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import write_json
@@ -577,3 +579,108 @@ def test_4284_an_export_keeps_every_video_whole_and_the_real_shares_of_its_versi
     assert len(groups) == 20 and all(len(parts) == 1 for parts in groups.values())  # no video in two parts
     assert sizes == made["sizes"]  # the export is the split of the version, the shares it shows
     assert all(abs(100 * sizes[part] / 60 - asked[part]) <= DRIFT for part in asked)  # else a warning says so
+
+
+# -- MOT and CVAT for video 1.1 (#4468) ---------------------------------------------------------------------
+VIDEO_FRAMES = [10, 20, 30, 40]  # a task that takes one frame every 10 of the video
+VIDEO_LABELS = {
+    10: [Label("cão", bbox=[0.1, 0.2, 0.3, 0.4], track=7), Label("gato preto", bbox=[0.5, 0.5, 0.25, 0.4])],
+    20: [
+        Label("cão", bbox=[0.15, 0.2, 0.3, 0.4], track=7),
+        Label("gato preto", bbox=[0.6, 0.1, 0.2, 0.3], track=8),
+    ],
+    40: [Label("cão", bbox=[0.2, 0.25, 0.3, 0.4], track=7)],
+}
+
+
+def _video_project(tmp_path: Path) -> tuple[Path, VideoTarget]:
+    """A project with four frames of ``clip.mp4`` in a version (frame 30 without boxes) and a still image."""
+    project_dir, manifest, ids = _setup(tmp_path, ["still.png"])
+    frames = {}
+    for n in VIDEO_FRAMES:
+        record = ImageRecord(
+            f"frame{n:04d}",
+            f"clip/frame_{n:06d}.jpg",
+            f"images/frame{n}.png",
+            64,
+            48,
+            1,
+            "t",
+            video="vid1",
+            frame=n,
+        )
+        make_image(project_dir / record.file, size=(64, 48), seed=n, fmt="PNG")
+        frames[n] = record
+    manifest.add(list(frames.values()))
+    write_json(
+        project_dir / "videos.json",
+        [
+            {
+                "id": "vid1",
+                "name": "clip.mp4",
+                "fps": 25.0,
+                "frames": 50,
+                "duration": 2.0,
+                "width": 64,
+                "height": 48,
+                "size_bytes": 1,
+            }
+        ],
+    )
+    labels = {frames[n].id: VIDEO_LABELS.get(n, []) for n in VIDEO_FRAMES}
+    _version(
+        project_dir,
+        "detection",
+        {"train": [*ids, frames[10].id, frames[30].id], "val": [frames[20].id, frames[40].id]},
+        labels,
+    )
+    return project_dir, VideoTarget(1, "vid1", "clip.mp4", 64, 48, 10, 40, 10, frames)
+
+
+@pytest.mark.parametrize(
+    ("fmt", "imported", "files"),
+    [
+        ("mot", "mot", ["clip/gt/gt.txt", "clip/gt/labels.txt", "clip/seqinfo.ini"]),
+        ("cvat_video", "cvatvideo", ["clip/annotations.xml"]),
+    ],
+)
+def test_the_tracks_of_a_video_come_back_when_the_export_is_imported(tmp_path, fmt, imported, files):
+    project_dir, target = _video_project(tmp_path)
+    archive = tmp_path / "out.zip"
+    summary = export_version(project_dir, 1, fmt, archive)
+    assert summary["images"] == 4 and summary["groups"] == {"clip": 4}
+    images = [n for n in _names(archive) if n not in files]
+    assert sorted(set(_names(archive)) - set(images)) == files
+    assert [n.rsplit("/", 1)[-1] for n in images] == [
+        (f"{n + 1:06d}.png" if fmt == "mot" else f"frame_{n:06d}.png") for n in VIDEO_FRAMES
+    ]
+    found = [p for p in _extract(archive, tmp_path / "x") if p.suffix in {".txt", ".xml"}]
+    assert detect_format(found, Task.DETECTION) == imported
+    result = parse(found, imported, target.images(), target)
+    assert not [p for p in result.problems if p.level == "error"], result.problems
+    for n in VIDEO_FRAMES:
+        got, want = result.labels.get(target.frames[n].id, []), VIDEO_LABELS.get(n, [])
+        _same(got, want)
+        assert [lb.track for lb in got] == [lb.track for lb in want], n
+    assert check_export(project_dir, 1, fmt) == summary
+
+
+def test_an_export_of_tracks_without_images_holds_only_the_track_files(tmp_path):
+    project_dir, _ = _video_project(tmp_path)
+    archive = tmp_path / "out.zip"
+    summary = export_version(project_dir, 1, "mot", archive, with_images=False)
+    assert _names(archive) == ["clip/gt/gt.txt", "clip/gt/labels.txt", "clip/seqinfo.ini"]
+    assert summary["size_bytes"] == 0
+
+
+@pytest.mark.parametrize(
+    ("task", "code"), [("segmentation", "export_tracks_detection"), ("detection", "export_no_video")]
+)
+def test_tracks_need_the_frames_of_a_video_in_a_detection_version(tmp_path, task, code):
+    project_dir, _, ids = _setup(tmp_path, ["a.png"])
+    _version(project_dir, task, {"train": ids}, {ids[0]: DETECTION})
+    for fmt in ("mot", "cvat_video"):
+        with pytest.raises(CodedError) as caught:
+            export_version(project_dir, 1, fmt, tmp_path / "o.zip")
+        assert caught.value.code == code
+    assert not (tmp_path / "o.zip").exists()

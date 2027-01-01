@@ -8,7 +8,8 @@ A label on a frame that the task does not use is counted (``frames_not_in_task``
   frame numbers (``0, 15, 30...`` for ``frame_filter = step=15``); a file with ``start_frame`` /
   ``frame_filter`` whose numbers are not all on that grid (``start_frame + k * step``) is read as task
   frames ``0..size-1`` and converted to video frames ``start + i * step``.
-* MOT ``gt.txt`` / ``det.txt``: ``frame,id,left,top,width,height,conf,class,...``; frames are 1-based.
+* MOT ``gt.txt`` / ``det.txt``: ``frame,id,left,top,width,height,conf,class,...``; frames are 1-based and a
+  negative ``id`` (-1) is a box without a track.
 * YOLO txt per frame (``frame_000120.txt``): the trailing integer of the file name.
 * COCO with ``frame_id`` / ``frame_index`` / ``frame`` in ``images``, or a trailing integer in
   ``file_name`` (COCO-VID, TAO).
@@ -359,7 +360,8 @@ def parse_mot(ctx: ParseContext, files: list[Path]) -> None:
                 continue
             box = ctx.box(v[2], v[3], v[4], v[5], rec.width, rec.height, where)
             if box is not None:
-                ctx.add_label(rec, Label(name, bbox=box, track=_int(v[1])))
+                track = _int(v[1])
+                ctx.add_label(rec, Label(name, bbox=box, track=None if track is None or track < 0 else track))
     if seen:
         _cover(ctx, min(seen), max(seen))
 
