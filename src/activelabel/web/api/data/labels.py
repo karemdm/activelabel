@@ -27,6 +27,7 @@ from activelabel.web.api.data.marks import router as marks_router
 from activelabel.web.api.data.neighbours import router as neighbours_router
 from activelabel.web.api.data.notes import router as notes_router
 from activelabel.web.api.data.review import router as review_router
+from activelabel.web.api.data.tracks import router as tracks_router
 from activelabel.web.core.api_common import Body
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState, get_state
@@ -39,6 +40,7 @@ router.include_router(review_router)
 router.include_router(neighbours_router)
 router.include_router(marks_router)
 router.include_router(notes_router)
+router.include_router(tracks_router)
 STATE = Depends(get_state)
 MAX_IMAGES = 200  # images of one GET /labels (a gallery page asks for its cards in view, 60 at a time)
 MAX_LABELS = 10_000  # labels of one image (#3859): far above a dense import, far below a runaway client
@@ -52,7 +54,8 @@ class LabelIn(Body):
     ``track``, ``score``, ``model``, ``tags`` and ``attributes`` are sent back as GET gave them, so a tracked
     object keeps its identity, an untouched pre-annotation stays one and a label keeps its attribute values
     (#702; cleaned with the project's attributes, see :func:`activelabel.labels.attributes.clean_label`).
-    ``box_fixed`` marks the box of a pose adjusted by hand (#3373). ``score`` is a confidence from 0 to 1
+    ``box_fixed`` marks the box of a pose adjusted by hand (#3373); ``interpolated`` is sent back as GET gave
+    it (``false`` confirms an interpolated box, #4362). ``score`` is a confidence from 0 to 1
     and ``model`` a saved model of the project or the one the stored label already named (#3859).
     ``source`` is the origin GET gave (``confirmed`` for a suggestion accepted one by one, ``corrected`` for
     one changed); the server settles it against the stored labels (#4072, see
@@ -71,6 +74,7 @@ class LabelIn(Body):
     attributes: dict[str, str | float | bool] | None = None
     box_fixed: bool | None = None
     source: Literal["confirmed", "corrected", "accepted_batch"] | None = None
+    interpolated: bool | None = None
 
 
 class ForgetBody(Body):

@@ -393,3 +393,12 @@ def test_revision_changes_with_any_field():
         [Label("cat", bbox=box, track=3)],
     ):
         assert revision(other) != revision(base)
+
+
+def test_the_interpolated_mark_is_stored_only_when_set():
+    filled = Label("cat", bbox=[0.1, 0.1, 0.2, 0.2], track=7, interpolated=True)
+    assert filled.as_dict()["interpolated"] is True
+    assert Label.from_dict(filled.as_dict()) == filled
+    assert "interpolated" not in Label("cat", bbox=[0.1, 0.1, 0.2, 0.2], track=7).as_dict()
+    assert Label.from_dict({"label": "cat", "interpolated": False}).interpolated is None
+    assert filled.copy() == filled

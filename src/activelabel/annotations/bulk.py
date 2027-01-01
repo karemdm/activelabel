@@ -69,7 +69,9 @@ def _new_labels(task: Task, current: list[Label], name: str, mode: str) -> list[
         return [*current, Label(name)]
     if task is Task.CLASSIFICATION:
         return [Label(name)]
-    return [Label(**{**lb.__dict__, "label": name}) for lb in current]
+    return [
+        Label(**{**lb.__dict__, "label": name, "interpolated": None}) for lb in current
+    ]  # reclassified: confirmed
 
 
 def _conflict(image_id: str, problem: str, **extra: Any) -> dict[str, Any]:

@@ -67,6 +67,10 @@ class Label:
             ``accepted_batch`` (accepted with others at once, not checked: it does not teach unless the
             project allows it, see :mod:`activelabel.labels.provenance`); None for a label a person made, or
             one saved before the origin was kept, and for a pre-annotation.
+        interpolated: True for a box of a ``track`` that interpolation filled between two keyframes of the
+            track (#4362, see :mod:`activelabel.annotations.tracks`): it does not teach until a person moves,
+            resizes, reclassifies or confirms it; None for every other label, so labels without tracks are
+            stored as before.
     """
 
     label: str
@@ -82,6 +86,7 @@ class Label:
     holes: list[list[Point]] | None = None
     box_fixed: bool | None = None
     source: str | None = None
+    interpolated: bool | None = None
 
     def copy(self) -> Label:
         """An independent copy: its lists and attributes are new, so changing it leaves this label as it is.
@@ -105,6 +110,7 @@ class Label:
             None if self.holes is None else [[list(p) for p in ring] for ring in self.holes],
             self.box_fixed,
             self.source,
+            self.interpolated,
         )
 
     def as_dict(self) -> dict[str, Any]:
@@ -142,6 +148,7 @@ class Label:
             holes=data.get("holes") or None,
             box_fixed=True if data.get("box_fixed") else None,
             source=data.get("source") or None,
+            interpolated=True if data.get("interpolated") is True else None,
         )
 
 
