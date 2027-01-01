@@ -353,7 +353,7 @@ class _Ingester:
 
         Args:
             name: the file.
-            reason: a code the screen translates (``reason.<code>``): ``corrupt``, ``too_small``, ``video``...
+            reason: a code the screen translates (``reason.<code>``): ``corrupt``, ``unreadable``...
         """
         self.report.rejected.append({"name": name, "reason": reason})
 
@@ -771,6 +771,7 @@ def ingest_folder(
     While the folder is listed the job tells the images found so far (``done`` with no ``total``) and a cancel
     stops the listing at the next folder. Subfolders that cannot be listed and data folders of the app inside
     are named in the report (``unreadable``, ``data_folders``); the hidden ones and ``__MACOSX`` are skipped.
+    A file that cannot be opened is refused (reason ``unreadable``) and the import goes on.
 
     Args:
         manifest: images of the project.
@@ -802,7 +803,13 @@ def ingest_folder(
                 ingester.done += 1
                 ingester.reject(name, "unsafe_path")
                 continue
-            with path.open("rb") as stream:
+            try:
+                stream = path.open("rb")
+            except OSError:  # no permission, held by another program, a broken link: the others go on (#4377)
+                ingester.done += 1
+                ingester.reject(name, "unreadable")
+                continue
+            with stream:
                 ingester.handle(name, stream)
     finally:
         ingester.flush()
