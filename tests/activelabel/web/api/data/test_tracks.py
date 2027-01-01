@@ -2,6 +2,7 @@ import pytest
 from api_client import make_client, upload
 from sample_images import make_image
 
+from activelabel.annotations.tracks import CVAT_ID_MAX
 from activelabel.web.api.data import labels as labels_api
 
 A = [0.0, 0.0, 0.2, 0.2]
@@ -58,8 +59,18 @@ def test_a_track_is_filled_between_its_keyframes_and_filled_again_without_double
     summary = client.get(TRACKS).json()
     assert summary == {
         "tracks": [{"track": 1, "label": "cat", "keyframes": [0, 40], "filled": 3}],
-        "next_track": 2,
+        "next_track": CVAT_ID_MAX + 1,
     }
+
+
+def test_4424_a_track_numbered_here_is_above_every_cvat_id_and_can_be_filled(tmp_path):
+    client, frames = setup(tmp_path)
+    number = client.get(TRACKS).json()["next_track"]
+    assert number > CVAT_ID_MAX
+    save(client, frames[0], [{"label": "cat", "bbox": A, "track": number}])
+    save(client, frames[2], [{"label": "cat", "bbox": B, "track": number}])
+    assert client.post(f"{TRACKS}/{number}/interpolate", json={}).json()["filled"] == 1
+    assert client.get(TRACKS).json()["next_track"] == number + 1
 
 
 def test_a_moved_or_confirmed_box_loses_its_mark_and_becomes_a_keyframe(tmp_path):

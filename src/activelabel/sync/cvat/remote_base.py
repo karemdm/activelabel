@@ -198,7 +198,42 @@ class CvatBase:
         return ids
 
     @staticmethod
-    def _task(api: Api, t: dict[str, Any]) -> RemoteTask:
+    def _annotation_jobs(api: Api, tid: Any) -> list[dict[str, Any]]:
+        """The annotation jobs of a task (not its ground-truth jobs), in frame order.
+
+        Args:
+            api: The REST client.
+            tid: The CVAT task id.
+
+        Returns:
+            The jobs as CVAT returns them.
+        """
+        return sorted(
+            (
+                j
+                for j in api.paged("/api/jobs", {"task_id": tid}, ALL)
+                if str(j.get("type") or "annotation") == "annotation"
+            ),
+            key=lambda j: int(j.get("start_frame") or 0),
+        )
+
+    def _job_spans(self, api: Api, tid: Any) -> list[tuple[int, int]]:
+        """The ``(start, stop)`` task frames of each annotation job of a task, in frame order.
+
+        Args:
+            api: The REST client.
+            tid: The CVAT task id.
+
+        Returns:
+            One pair per job.
+        """
+        return [
+            (int(j.get("start_frame") or 0), int(j.get("stop_frame") or 0))
+            for j in self._annotation_jobs(api, tid)
+        ]
+
+    @classmethod
+    def _task(cls, api: Api, t: dict[str, Any]) -> RemoteTask:
         """A CVAT task as a :class:`RemoteTask` with its annotation jobs in frame order.
 
         Args:
@@ -209,14 +244,7 @@ class CvatBase:
             The task; ``job_size`` is None when it has a single job.
         """
         tid = t["id"]
-        jobs = sorted(
-            (  # annotation jobs only (not ground-truth jobs)
-                j
-                for j in api.paged("/api/jobs", {"task_id": tid}, ALL)
-                if str(j.get("type") or "annotation") == "annotation"
-            ),
-            key=lambda j: int(j.get("start_frame") or 0),
-        )
+        jobs = cls._annotation_jobs(api, tid)
         segment = int(t.get("segment_size") or 0)
         size = int(t.get("size") or 0)
         return RemoteTask(

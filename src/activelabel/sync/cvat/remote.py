@@ -35,7 +35,7 @@ from activelabel.sync.cvat.merge import (
     split_key,
 )
 from activelabel.sync.cvat.shapes import join_parts, shape_to_label, skeleton_parts
-from activelabel.sync.cvat.tracks import track_frames, track_groups, trackable, write_tracks
+from activelabel.sync.cvat.tracks import job_end, track_frames, track_groups, trackable, write_tracks
 from activelabel.sync.cvat.upload import CvatUpload
 from activelabel.sync.remote import RemoteInfo, RemoteItem, RemoteTask
 from activelabel.workspace.projects import Project
@@ -372,6 +372,7 @@ class CvatRemote(CvatMedia, CvatUpload):
             ids = {n: i for i, n in names.items()}
             tracked: dict[int, tuple[list[dict[str, Any]], list[Label | None]]] = {}
             readable = [tr for tr in ann.get("tracks") or [] if trackable(tr, ids)]
+            jobs = self._job_spans(api, tid) if readable else []
             groups = track_groups(readable)
             for tr in sorted(ann.get("tracks") or [], key=lambda x: int(x.get("id") or 0)):
                 name = names.get(tr.get("label_id"))
@@ -381,7 +382,7 @@ class CvatRemote(CvatMedia, CvatUpload):
                     f = int(tr.get("frame") or 0)
                     skipped.setdefault(f, {})["tracks"] = skipped.get(f, {}).get("tracks", 0) + 1
                     continue
-                for f, (s, _) in sorted(track_frames(tr, len(frames)).items()):
+                for f, (s, _) in sorted(track_frames(tr, job_end(tr, jobs, len(frames))).items()):
                     size = int(frames[f]["width"]), int(frames[f]["height"])
                     both = {**s, "attributes": [*(tr.get("attributes") or []), *(s.get("attributes") or [])]}
                     label = shape_to_label(both, name, *size, specs.get(tr.get("label_id")), None, attr_names)
@@ -462,7 +463,8 @@ class CvatRemote(CvatMedia, CvatUpload):
             tracks = copy.deepcopy(old_tracks)
             if project.task is not Task.CLASSIFICATION:
                 used = [int(x.get("group") or 0) for x in [*(ann.get("shapes") or []), *old_tracks]]
-                per = write_tracks(tracks, per, ids, frames, specs, attrs, max(used, default=0) + 1)
+                jobs = self._job_spans(api, tid) if old_tracks else []
+                per = write_tracks(tracks, per, ids, frames, specs, attrs, max(used, default=0) + 1, jobs)
             patch["update"]["tracks"] = [
                 new for new, old in zip(tracks, old_tracks, strict=False) if new != old
             ]

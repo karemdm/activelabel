@@ -5,6 +5,7 @@ from api_client import make_client, upload
 from sample_images import make_image
 from training_fakes import FakeEnv, wait_for
 
+from activelabel.annotations.tracks import CVAT_ID_MAX
 from activelabel.core.constants import EXCLUDED
 from activelabel.core.errors import CodedError
 from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
@@ -16,6 +17,7 @@ from activelabel.workspace.tasks_store import TaskStore
 FINISHED = ("done", "failed", "cancelled")
 BOX = [0.2, 0.2, 0.5, 0.5]
 OTHER = [0.6, 0.6, 0.2, 0.2]
+NEW = CVAT_ID_MAX + 1  # the first track number given here
 # the worker without torch: every box gets the mask of its own rectangle on a 20 x 20 grid, score 0.8; a box
 # of class "none" gets an empty mask. The device drives it: "fail" reports an error, "slow" waits after each
 # image. For a video, every track prompted so far gets the mask of its last box on each frame.
@@ -271,7 +273,7 @@ def test_video_items_start_at_the_first_key_frame_and_give_new_tracks(video):
     assert [i["id"] for i in items] == frames
     assert items[0]["boxes"] == [
         {"label": "a", "bbox": BOX, "track": 3, "new": False},
-        {"label": "a", "bbox": OTHER, "track": 4, "new": True},  # after the largest track of the project
+        {"label": "a", "bbox": OTHER, "track": NEW, "new": True},  # above every CVAT id (#4424)
     ]
     assert items[1]["boxes"] == items[2]["boxes"] == []
     assert box_masks.video_items(project_dir, frames[1:]) == []  # no key frame
@@ -287,11 +289,11 @@ def test_the_video_job_propagates_masks_and_keeps_people_masks(video):
     labels = load_annotations(project_dir).images
     assert [(lb.track, lb.model, bool(lb.polygons)) for lb in labels[frames[0]]] == [
         (3, "sam2.1-small", True)
-    ] + [(4, "sam2.1-small", True)]
+    ] + [(NEW, "sam2.1-small", True)]
     assert labels[frames[0]][0].attributes == {"kind": "x"}
     assert labels[frames[1]][0].score is None  # the person's mask of track 3 stays
-    assert [(lb.track, lb.score) for lb in labels[frames[1]][1:]] == [(4, 0.8)]
-    assert [lb.track for lb in labels[frames[2]]] == [3, 4]
+    assert [(lb.track, lb.score) for lb in labels[frames[1]][1:]] == [(NEW, 0.8)]
+    assert [lb.track for lb in labels[frames[2]]] == [3, NEW]
     assert labels[frames[2]][0].bbox == pytest.approx(BOX, abs=0.06)  # a later frame: the box of its mask
     assert labels[frames[0]][0].bbox == BOX  # the key frame keeps the person's box (#879)
 
@@ -305,7 +307,7 @@ def test_video_masks_leave_changed_boxes_empty_frames_and_gone_frames(video):
     save_annotations(project_dir, annotations)
     full = {"size": [2, 2], "counts": [0, 4]}
     found = {
-        frames[0]: [{"label": "a", "track": 4, "score": 0.9, "mask": full}],
+        frames[0]: [{"label": "a", "track": NEW, "score": 0.9, "mask": full}],
         frames[2]: [{"label": "a", "track": 3, "score": 0.9, "mask": full}],
         "gone": [{"label": "a", "track": 3, "score": 0.9, "mask": full}],
     }

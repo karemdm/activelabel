@@ -24,7 +24,9 @@ from activelabel.web.core.state import AppState
 
 router = APIRouter()  # included by the labels router, which carries the /api prefix
 PATH = "/projects/{project_id}/videos/{video_id}/tracks"
-TRACK_MAX = 2**31 - 1  # a CVAT id fits a signed 32-bit integer
+TRACK_MAX = (
+    2**53 - 1
+)  # the largest whole number the browser keeps exactly (numbers made here: above CVAT ids)
 
 VideoId = Annotated[str, Path(min_length=1, max_length=200)]
 TrackNumber = Annotated[int, Path(ge=1, le=TRACK_MAX)]
@@ -74,7 +76,8 @@ def get_tracks(
 
     Returns:
         ``{tracks: [{track, label, keyframes, filled}], next_track}``; ``next_track`` is one more than the
-        highest track of the project, so a new track never takes the number of another video's track.
+        highest track made here in the project, above every CVAT id (:func:`tracks.next_track`), so a new
+        track never takes the number of another video's track nor of a CVAT track (#4424).
     """
     state.project(project_id)
     order = frames_of(state, project_id, video_id, task, job)

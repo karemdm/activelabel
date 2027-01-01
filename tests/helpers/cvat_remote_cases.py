@@ -152,6 +152,7 @@ class FakeCvat:
             (("GET", r"/api/labels"), self.list_labels),
             (("DELETE", r"/api/labels/(\d+)"), self.delete_label),
             (("GET", r"/api/tasks"), self.list_tasks),
+            (("GET", r"/api/jobs"), self.list_jobs),
             (("POST", r"/api/tasks"), self.post_task),
             (("DELETE", r"/api/tasks/(\d+)"), self.delete_task),
             (("GET", r"/api/users/self"), lambda kw: Resp(200, {"username": "ana"})),
@@ -195,6 +196,17 @@ class FakeCvat:
     def delete_label(self, kw: dict[str, Any], lid: str) -> Resp:
         self.labels = [x for x in self.labels if x["id"] != int(lid)]
         return Resp(204)
+
+    def list_jobs(self, kw: dict[str, Any]) -> Resp:
+        """One annotation job over all the frames of each task (of ``task_id`` when given)."""
+        wanted = (kw.get("params") or {}).get("task_id")
+        rows = [
+            {"id": 10_000 + t["id"], "task_id": t["id"], "type": "annotation", "start_frame": 0}
+            | {"stop_frame": len(t["frames"]) - 1}
+            for t in self.tasks.values()
+            if wanted is None or t["id"] == int(wanted)
+        ]
+        return self.page(rows, kw)
 
     def list_tasks(self, kw: dict[str, Any]) -> Resp:
         wanted = kw["params"].get("project_id")  # absent: every task of the server
