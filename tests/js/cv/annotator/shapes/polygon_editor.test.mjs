@@ -426,3 +426,18 @@ test('#4365: a polygon dragged when another image shows leaves no listener on th
   pointer('pointerup', window, 90, 90);
   assert.equal(changes.length, 0, 'the release on the other image moves nothing');
 });
+
+test('#4369: picking the Polygon tool again keeps the polygon in progress; another tool lets it go', () => {
+  const { canvas, editor, changes } = make();
+  editor.setTool('polygon');
+  pointer('pointerdown', canvas.element, 20, 10);
+  pointer('pointerdown', canvas.element, 100, 10);
+  editor.setTool('polygon');
+  assert.equal(editor.status.textContent, '2 vertices');
+  pointer('pointerdown', canvas.element, 60, 80);
+  key('Enter');
+  assert.equal(changes.length, 1, 'the polygon closes with its three vertices');
+  pointer('pointerdown', canvas.element, 20, 10);
+  editor.setTool('hole');
+  assert.equal(editor.status.textContent, 'Draw a hole', 'another tool starts afresh');
+});

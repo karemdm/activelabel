@@ -299,12 +299,12 @@ function duplicate(s) {
 }
 
 /**
- * Picks the tool in use; a box in progress is let go.
+ * Picks the tool in use; another tool lets a box in progress go, the same one keeps it (#4369).
  * @param {object} s The state.
  * @param {string} id The tool (`select` or `box`).
  */
 function setTool(s, id) {
-  s.drawer.cancel();
+  if (id !== s.tool) s.drawer.cancel();
   s.tool = id;
   s.canvas.element.classList.toggle('is-drawing-box', id === 'box');
 }

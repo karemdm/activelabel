@@ -231,3 +231,13 @@ test('#4368: a stroke whose polygons changed before it is outlined is dropped; a
   assert.equal(saved.committed.length, 1, 'the stroke is kept');
   assert.equal(saved.committed[0][0][1].label, 'cat');
 });
+
+test('#4369: picking the Brush again while painting keeps the stroke', () => {
+  const { tool, element } = make();
+  tool.setTool('brush');
+  press(element, 'pointerdown', 100, 50);
+  tool.setTool('brush');
+  assert.ok(tool.state.stroke, 'the stroke goes on');
+  tool.setTool('eraser');
+  assert.equal(tool.state.stroke, null, 'another tool lets it go');
+});

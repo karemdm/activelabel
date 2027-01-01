@@ -303,3 +303,14 @@ test('#4366: a box started on one image is let go when another image shows, and 
   assert.equal(changes.length, 1, 'the click on the other image ends no box');
   assert.equal(editor.cancel(), true, 'it starts a new box there');
 });
+
+test('#4369: picking the Box tool again keeps the box waiting for its second click', () => {
+  const { canvas, editor, changes } = make({ currentClass: () => 'cat' });
+  editor.setTool('box');
+  pointer('pointerdown', canvas.layers.labels, 20, 20);
+  pointer('pointerup', canvas.layers.labels, 20, 20);
+  editor.setTool('box');
+  pointer('pointerdown', canvas.layers.labels, 60, 60);
+  pointer('pointerup', canvas.layers.labels, 60, 60);
+  assert.equal(changes.length, 1, 'the second click ends the box');
+});

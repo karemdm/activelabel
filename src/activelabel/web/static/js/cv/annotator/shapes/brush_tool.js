@@ -388,8 +388,9 @@ export function createBrushTool(o) {
     panel: s.ui.panel,
     state: s,
     setTool(id) {
-      s.tool = id === 'brush' || id === 'eraser' ? id : null;
-      s.stroke = null;
+      const next = id === 'brush' || id === 'eraser' ? id : null;
+      if (next !== s.tool) s.stroke = null;   // the same tool picked again keeps the stroke (#4369)
+      s.tool = next;
       o.canvas.element.classList.toggle('is-brush', Boolean(s.tool));
       render(s);
       fitRing(s);
