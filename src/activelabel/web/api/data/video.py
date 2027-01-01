@@ -49,11 +49,16 @@ class Selection(Body):
 
 
 class VideoTask(Selection):
-    """Body of POST /projects/{id}/tasks/from-video."""
+    """Body of POST /projects/{id}/tasks/from-video.
+
+    ``skip_similar`` leaves out a frame nearly equal to the last frame taken; off unless asked, so a request
+    without it (one saved in the queue before the option existed included) takes every frame of the selection.
+    """
 
     video: str
     name: str | None = None
     job_size: int | None = None
+    skip_similar: bool = False
 
 
 def _videos(state: AppState, project_id: int) -> VideoStore:
@@ -283,6 +288,7 @@ def _video_task_job(
     stem: str,
     planned: int,
     token: str,
+    skip_similar: bool,
     progress: Progress,
 ) -> dict[str, Any]:
     """Body of the ``video_task`` job: extract the frames, ingest them and create the task.
@@ -304,10 +310,13 @@ def _video_task_job(
         stem: Name of the video without extension, used in the image names.
         planned: How many frames the selection should give.
         token: Name of the extraction, kept when a restart queues it again.
+        skip_similar: Leave out the frames nearly equal to the last frame taken; the task source lists them
+            (``skipped``).
         progress: Where the job reports its progress.
 
     Returns:
-        ``{task, frames, planned, stopped_early, step}``.
+        ``{task, frames, planned, stopped_early, step, skipped}`` (``skipped``: how many frames were left out
+        as nearly equal).
 
     Raises:
         CodedError: No frame could be read from the video.
@@ -316,7 +325,8 @@ def _video_task_job(
     temp = videos.folder / f".frames-{uuid.uuid4().hex}"
     temp.mkdir(parents=True)
     try:
-        frames = extract_frames(videos.file(info), start, stop, step, temp, progress)
+        skipped: list[int] | None = [] if skip_similar else None
+        frames = extract_frames(videos.file(info), start, stop, step, temp, progress, skipped)
         if not frames:
             raise CodedError("video_no_frame", "No frame could be read from the video.")
         real_stop = frames[-1][0]  # the file may end before the planned last frame
@@ -328,6 +338,8 @@ def _video_task_job(
             ]
             ids = ingest_frames(manifest, items, progress, salt=token, reuse=True)
             source = {"video": info.id, "start": start, "stop": real_stop, "step": step, "fps": info.fps}
+            if skipped:
+                source["skipped"] = skipped
             task = _earlier_task(tasks, ids, info.id)
             if task is None:
                 try:
@@ -339,8 +351,9 @@ def _video_task_job(
             "task": task_for_ui(state, project_id, task),
             "frames": len(ids),
             "planned": planned,
-            "stopped_early": len(ids) < planned,
+            "stopped_early": len(ids) + len(skipped or ()) < planned,
             "step": step,
+            "skipped": len(skipped or ()),
         }
     finally:
         shutil.rmtree(temp, ignore_errors=True)
@@ -431,6 +444,7 @@ def _queue_video_task(state: AppState, project_id: int, body: VideoTask, token: 
         stem,
         planned,
         token,
+        body.skip_similar,
     )
     params = {"video": body.video, "request": body.model_dump(), "token": token}
     return state.jobs.submit(project_id, "video_task", job, params, device=CPU)

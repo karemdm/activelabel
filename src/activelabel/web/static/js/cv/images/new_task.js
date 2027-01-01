@@ -87,6 +87,8 @@ import { can } from '../../shell/capabilities.js';
  * @property {(message: string) => void} showNameError Says the name is the problem.
  * @property {(report: object, incomplete: boolean, failure: *, task: *) => void} showReport Shows the report card.
  * @property {HTMLElement} vStrip A preview of the frames.
+ * @property {HTMLInputElement} vSimilar Skip the frames nearly equal to the last frame taken.
+ * @property {HTMLElement} vSimilarHint What skipping the nearly equal frames does.
  * @property {HTMLButtonElement} vAnother Choose another video.
  */
 
