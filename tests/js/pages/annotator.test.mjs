@@ -15,6 +15,7 @@ for (const [name, value] of Object.entries({
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
 const { initAnnotator, scopeName, ADVANCE_KEY, NAMES_KEY } = await import('../../../src/activelabel/web/static/js/pages/annotator.js');
+const { saveShapes } = await import('../../../src/activelabel/web/static/js/cv/annotator/annotator_complete.js');
 
 setMessages({
   'annotator.state_class_is': 'Annotated as', 'annotator.state_class_none': 'No class yet. Pick one.', 'annotator.state_class_pick': 'Pick the class to confirm',
@@ -1034,4 +1035,33 @@ test('#4079: Ignore this is kept with the image on the server and leaves the cou
   assert.equal(root.querySelector('[data-chip="geometry"]'), null, 'nor in the count of the queue');
   screen.keys.destroy();
   history.replaceState(null, '', before);
+});
+
+test('#4367: a shape drawn before the labels of the image are read is added to them: no PUT before the read, and the labels it had stay', async () => {
+  const server = serve({ id: 5, name: 'Boxes', task: 'detection', classes: ['cat', 'dog'] });
+  const had = [{ label: 'cat', bbox: [0.1, 0.1, 0.2, 0.2] }, { label: 'dog', bbox: [0.5, 0.5, 0.2, 0.2] }];
+  server.labels.b = { labels: had, revision: 'r0' };
+  const root = mount();
+  const a = await initAnnotator();
+  await settle();
+  const serverFetch = globalThis.fetch;
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  globalThis.fetch = async (url, options = {}) => {
+    if (url.includes('/images/b/labels') && (options.method || 'GET') === 'GET') await held;
+    return serverFetch(url, options);
+  };
+  press('ArrowRight');
+  await settle();
+  const drawn = { label: 'dog', bbox: [0.7, 0.1, 0.1, 0.1] };
+  saveShapes(a, a.items[a.at], 'b', [drawn]);   // what a commit of the editor does
+  await settle();
+  assert.equal(server.puts.length, 0, 'nothing is saved before the labels are read');
+  release();
+  await settle();
+  assert.deepEqual(server.puts.at(-1).labels, [...had, drawn]);
+  assert.deepEqual(server.labels.b.labels, [...had, drawn]);
+  assert.equal(root.querySelectorAll('.shape-box').length, 3);
+  globalThis.fetch = serverFetch;
+  a.keys.destroy();
 });
