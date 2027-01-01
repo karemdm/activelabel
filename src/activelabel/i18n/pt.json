@@ -5839,6 +5839,7 @@
   "review.class_all": "Todas as classes",
   "review.threshold": "Confiança mínima",
   "review.threshold_help": "Sugestões com confiança abaixo deste valor ficam esmaecidas e ficam fora de Aceitar todas acima; arraste para a direita para ver só as mais seguras.",
+  "review.threshold_type": "Digite uma confiança de 0 a 1, por exemplo {example}, ou arraste o controle.",
   "review.above_one": "{n} com a confiança mínima ou mais",
   "review.above_other": "{n} com a confiança mínima ou mais",
   "review.loaded": "Fila: {n} de {total} imagens carregadas",

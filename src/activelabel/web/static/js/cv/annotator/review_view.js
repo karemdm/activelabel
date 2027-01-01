@@ -13,6 +13,7 @@ import { classColour } from '../common/class_colors.js';
 import { createPanelTabs } from './panel_tabs.js';
 import { ACCEPTED_BATCH } from './review_batch.js';
 import { isAbove } from './review_queue.js';
+import { cutoffText, parseCutoff, stepBelow } from './score_cutoff.js';
 
 /**
  * A score as people read it: 0,80, and 0,502 when the third decimal tells two predictions apart.
@@ -140,9 +141,9 @@ function choice(label, allText, names, onchange, text = (/** @type {string} */ n
  *   they are all read).
  */
 export function reviewBar(o) {
-  const slider = el('input', { type: 'range', class: 'review-slider', min: '0', max: '1', step: '0.01', value: String(o.threshold), 'aria-label': t('review.threshold'),
-    oninput: () => o.onThreshold(Number(slider.value)) });
-  const value = el('output', { class: 'review-value', for: 'review-slider' });
+  const slider = el('input', { type: 'range', class: 'review-slider', min: '0', max: '1', step: '0.01', value: String(stepBelow(o.threshold)), 'aria-label': t('review.threshold'),
+    oninput: () => o.onThreshold(stepBelow(Number(slider.value))) });
+  const value = cutoffField(() => now, o.onThreshold);
   slider.id = 'review-slider';
   const above = el('span', { class: 'review-above sr-only', 'aria-live': 'polite' });
   const suggested = el('span', { class: 'review-suggested muted', hidden: true }, t('review.threshold_suggested'));
@@ -167,7 +168,11 @@ export function reviewBar(o) {
   const hideLabel = el('label', { class: 'review-hide', for: 'review-hide-low', title: t('review.hide_low_title') }, hide, t('review.hide_low'));
   const actions = el('span', { class: 'review-actions', role: 'group', 'aria-label': t('review.scope_queue') }, el('span', { class: 'review-scope' }, t('review.scope_queue')), below, all);
   const strip = el('div', { class: 'annot-state review-strip' }, el('span', { class: 'review-scope' }, t('review.scope_image')), waiting, o.answers ?? null, hideLabel, actions);
-  const setThreshold = (/** @type {number} */ next) => { now = next; slider.value = String(next); value.textContent = scoreNum(next); };
+  const setThreshold = (/** @type {number} */ next) => {
+    now = next;
+    slider.value = String(stepBelow(next));   // the step at or below a typed score (#4283)
+    if (document.activeElement !== value) value.value = cutoffText(next);
+  };
   setThreshold(o.threshold);
   return {
     element,
@@ -211,9 +216,9 @@ export function reviewBar(o) {
       all.removeAttribute('aria-busy');
       below.removeAttribute('aria-busy');
       above.textContent = tn('review.above', count);
-      all.textContent = t('review.accept_all', { score: scoreNum(now), n: num(count) });
+      all.textContent = t('review.accept_all', { score: cutoffText(now), n: num(count) });   // the very cutoff sent (#4283)
       all.disabled = count === 0;
-      below.textContent = t('review.reject_below', { score: scoreNum(now), n: num(under) });
+      below.textContent = t('review.reject_below', { score: cutoffText(now), n: num(under) });
       below.disabled = under === 0;
     },
     setLoaded(n, total) {
@@ -221,6 +226,31 @@ export function reviewBar(o) {
       loaded.textContent = n >= total ? '' : t('review.loaded', { n: num(n), total: num(total) });
     },
   };
+}
+
+/**
+ * The field of the minimum confidence, as in Continuous Learning (#4283): the person can type a score, between two
+ * steps of the slider too, with a comma or a point; Enter or leaving the field takes it, Escape puts the one in use
+ * back, and a text that is not a score puts it back too. The keys of the screen never act from the field.
+ * @param {() => number} current The threshold in use.
+ * @param {(value: number) => void} take What takes a typed score (up to four decimals, cut).
+ * @returns {HTMLInputElement} The field.
+ */
+function cutoffField(current, take) {
+  const field = /** @type {HTMLInputElement} */ (el('input', { type: 'text', inputmode: 'decimal', class: 'input review-value', autocomplete: 'off', spellcheck: 'false',
+    'aria-label': t('review.threshold'), title: t('review.threshold_type', { example: cutoffText(0.25) }) }));
+  const typed = () => {
+    const value = parseCutoff(field.value);
+    if (value !== null && value !== current()) take(value);
+    field.value = cutoffText(current());
+  };
+  field.addEventListener('change', typed);
+  field.addEventListener('keydown', (event) => {
+    event.stopPropagation();
+    if (event.key === 'Enter') { event.preventDefault(); typed(); }
+    else if (event.key === 'Escape') field.value = cutoffText(current());
+  });
+  return field;
 }
 
 /**

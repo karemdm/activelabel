@@ -183,6 +183,19 @@ def test_score_summary_counts_per_model_class_and_hundredth():
     assert review.score_summary(images, ["a", "b"]) == [["m1", "cat", 91, 2], ["m2", "dog", 40, 1]]
 
 
+def test_4283_the_summary_and_the_batch_take_a_score_at_or_above_the_cutoff(tmp_path):
+    store, project, ids = make(tmp_path)
+    seed(store, project.id, ids[0], [guess("cat", 0.8859)])
+    seed(store, project.id, ids[1], [guess("cat", 0.89)])
+    images = {image: labels_of(store, project.id, image) for image in ids}
+    # the summary puts 0.8859 in the hundredth 0.88: a cutoff of 0.88 counts both, as the batch takes both
+    assert review.score_summary(images, ids) == [["m1", "cat", 88, 1], ["m1", "cat", 89, 1]]
+    # at least: the cutoff itself is taken
+    assert review.accept_above(store, project.id, ids, 0.8859, dry_run=True).labels == 2
+    assert review.accept_above(store, project.id, ids, 0.886, dry_run=True).labels == 1
+    assert review.accept_above(store, project.id, ids, 0.88).labels == 2
+
+
 def test_accepting_the_preannotations_of_images_keeps_them_as_they_are_with_a_backup(tmp_path):
     """#1812: the tab and the annotator accept the same way: a safety copy and a write for the batch."""
     store, project, ids = make(tmp_path, "classification", 3)

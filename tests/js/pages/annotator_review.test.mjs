@@ -227,6 +227,33 @@ test('#1422: the threshold moves the count, and "accept all above" asks the serv
   screen.keys.destroy();
 });
 
+test('#4283: a typed cutoff between two steps is counted by the server and sent as written, at or above it', async () => {
+  const server = serve('detection', { a: { labels: [guess('cat', 0.8859)], revision: 'r0' }, b: { labels: [guess('dog', 0.89)], revision: 'r0' } });
+  const root = mount();
+  const screen = await initReview();
+  await settle();
+  const slider = root.querySelector('.review-slider');
+  slider.value = '0.88';
+  slider.dispatchEvent(new window.Event('input'));
+  assert.match(root.querySelector('.review-all').textContent, /Accept all above 0\.88 \(2\)/, 'a step counts both from the summary');
+  const field = root.querySelector('.review-value');
+  field.value = '0.88595';   // a fifth decimal is cut, never rounded up
+  field.dispatchEvent(new window.Event('change'));
+  await settle();
+  assert.equal(field.value, '0.8859');
+  assert.equal(slider.value, '0.88', 'the slider stands on the step at or below it');
+  assert.match(root.querySelector('.review-all').textContent, /Accept all above 0\.8859 \(2\)/, 'counted by the server, with the same "at least"');
+  assert.equal(localStorage.getItem('al-review-threshold:5'), '0.8859');
+  root.querySelector('.review-all').click();
+  await settle();
+  assert.match(document.querySelector('dialog').textContent, /2 at 0\.8859 in 2 images/, 'the question names the number sent');
+  document.querySelector('dialog').close('ok');
+  await settle();
+  assert.ok(server.calls.includes('BODY {"min_score":0.8859,"task":null,"job":null,"round":null,"images":null,"model":null,"classes":null}'));
+  screen.keys.destroy();
+  localStorage.clear();
+});
+
 test('#1423: a box picked on the canvas is nudged with the arrows (saved as a prediction), then Enter accepts it where it is', async () => {
   const server = serve();
   const root = mount();
@@ -575,7 +602,7 @@ test('#1807: the threshold starts from the confidence the model suggested until 
   const root = mount();
   const screen = await initReview();
   await settle();
-  assert.equal(root.querySelector('.review-value').textContent, '0.61');
+  assert.equal(root.querySelector('.review-value').value, '0.61');
   assert.equal(root.querySelector('.review-suggested').hidden, false, 'says where the number comes from');
   const slider = root.querySelector('.review-slider');
   slider.value = '0.7';
@@ -586,7 +613,7 @@ test('#1807: the threshold starts from the confidence the model suggested until 
   const again = mount({ hideLow: true });
   const second = await initReview();
   await settle();
-  assert.equal(again.querySelector('.review-value').textContent, '0.70', 'a chosen threshold wins over the suggestion');
+  assert.equal(again.querySelector('.review-value').value, '0.70', 'a chosen threshold wins over the suggestion');
   second.keys.destroy();
   localStorage.clear();
 });
