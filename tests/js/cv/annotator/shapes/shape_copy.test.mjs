@@ -13,7 +13,8 @@ const { copiedLabels, copyView, createShapeCopy, previousSource } = await import
 
 setMessages({
   'shapes.copy_prev': 'Copy previous', 'shapes.copy_prev_hint_other': 'Copy the {n} objects of {name}', 'shapes.copy_none': 'Nothing to copy', 'shapes.copy_has': 'Has shapes',
-  'shapes.copy_loading': 'Reading', 'shapes.copy_done_other': '{n} copied from {name}', 'shapes.copy_done_one': '{n} copied from {name}', 'shapes.copy_pick_count': '{count} of {total} selected',
+  'shapes.copy_loading': 'Reading', 'shapes.copy_pending_other': '{n} copied from {name}, not saved', 'shapes.copy_pending_one': '{n} copied from {name}, not saved',
+  'shapes.copy_keep': 'Keep copy', 'shapes.copy_kept': 'Kept', 'shapes.copy_dropped': 'Taken back', 'shapes.copy_pick_count': '{count} of {total} selected',
   'shapes.copy_pick_go': 'Copy selected', 'shapes.copy_pick_empty': 'Tick one', 'shapes.copy_failed': 'Could not read {name}',
 }, 'en');
 
@@ -22,18 +23,22 @@ const box = (label, x) => ({ label, bbox: [x, 0.1, 0.2, 0.2] });
 
 /** A control on a queue of three images; the first has boxes, the third is on screen. */
 function make({ labels = [], loaded = true, editable = true, items = null, fail = false } = {}) {
+  let at = 2;
   const shown = { labels: [...labels], selected: /** @type {number|null} */ (null), changes: 0 };
   const saids = [];
   const queue = items ?? [{ id: 'a', name: 'a.jpg', labels: 2 }, { id: 'b', name: 'b.jpg', labels: 0 }, { id: 'c', name: 'c.jpg', labels: 0 }];
   const source = [box('car', 0.1), box('person', 0.5), { ...box('car', 0.3), score: 0.9, model: 'm' }];
   const copy = createShapeCopy({
-    items: () => queue, at: () => 2, item: () => queue[2], loaded: () => loaded,
+    items: () => queue, at: () => at, item: () => queue[at], loaded: () => loaded,
     read: async (id) => { if (fail) throw new Error('down'); assert.equal(id, 'a'); return { labels: source }; },
-    shapes: { labels: () => shown.labels, editable: () => editable, replace: (next) => { shown.labels = next; shown.changes += 1; return true; }, select: (place) => { shown.selected = place; } },
+    shapes: { labels: () => shown.labels, editable: () => editable, replace: (next) => { shown.labels = next; shown.changes += 1; return true; } },
+    show: (next, place) => { shown.labels = next; shown.selected = place; },
     warn: (text) => saids.push(['warn', text]), announce: (text) => saids.push(['say', text]),
   });
-  document.body.replaceChildren(copy.element);
-  return { copy, shown, saids, source };
+  const toasts = document.createElement('div');
+  toasts.id = 'toasts';
+  document.body.replaceChildren(copy.element, toasts);
+  return { copy, shown, saids, source, move: (place) => { at = place; } };
 }
 
 test('#4080: the copy comes from the nearest earlier image with labels of a person, without score or model', () => {
@@ -58,7 +63,7 @@ test('#4080: the control says why it is off, and is not offered on a read-only i
   assert.equal(copyView({ item, source, count: 0, loaded: true, editable: true }).reason, null);
 });
 
-test('#4080: Copy previous puts every label of the person as one change, selected, and says so; Shift + D does the same', async () => {
+test('#4080: Copy previous puts every label of the person on the image, selected and not saved yet, and says so; Shift + D does the same', async () => {
   const { copy, shown, saids } = make();
   const button = copy.element.querySelector('.annot-copy-prev');
   assert.equal(copy.element.hidden, false);
@@ -68,9 +73,10 @@ test('#4080: Copy previous puts every label of the person as one change, selecte
   button.click();
   await settle();
   assert.deepEqual(shown.labels.map((l) => l.label), ['car', 'person']);
-  assert.equal(shown.changes, 1, 'one change: one Undo takes it all back');
+  assert.equal(shown.changes, 0, 'the copy waits: nothing is saved yet, as in Continuous Learning');
   assert.equal(shown.selected, 0);
-  assert.deepEqual(saids, [['say', '2 copied from a.jpg']]);
+  assert.deepEqual(saids, [['say', '2 copied from a.jpg, not saved']]);
+  assert.ok(document.querySelector('.toast [data-act="keep-copy"]'), 'the note with Keep copy');
   assert.equal(button.getAttribute('aria-disabled'), 'true', 'the image has shapes now');
   assert.equal(button.title, 'Has shapes');
   const keys = copy.bindings.map((b) => [b.id, b.codes[0], b.shift]);
@@ -113,5 +119,32 @@ test('#4080: Choose what to copy offers one class or a tick per object, counts t
   dlg.querySelector('.copy-pick-go').click();
   assert.equal(dlg.open, false);
   assert.deepEqual(shown.labels.map((l) => l.label), ['person']);
-  assert.equal(shown.changes, 1);
+  assert.equal(shown.changes, 0, 'waits too');
+});
+
+test('#4080: Keep copy saves the copy as one change; Undo before takes it all back; an edit saves it; another image drops it', async () => {
+  const kept = make();
+  await kept.copy.copy();
+  document.querySelector('.toast [data-act="keep-copy"]').click();
+  assert.equal(kept.shown.changes, 1, 'one change: one Undo takes it all back');
+  assert.deepEqual(kept.shown.labels.map((l) => l.label), ['car', 'person']);
+  assert.equal(kept.saids.at(-1)[1], 'Kept');
+  assert.equal(kept.copy.keep(), false, 'nothing waits any more');
+  assert.equal(kept.copy.drop(), false, 'Undo goes to the saved changes');
+  const undone = make();
+  await undone.copy.copy();
+  assert.equal(undone.copy.drop(), true);
+  assert.deepEqual(undone.shown.labels, []);
+  assert.equal(undone.shown.changes, 0, 'nothing of it was saved');
+  assert.equal(undone.saids.at(-1)[1], 'Taken back');
+  const edited = make();
+  await edited.copy.copy();
+  edited.copy.edited();
+  assert.equal(edited.copy.drop(), false, 'an edit saved it with the copy');
+  const left = make();
+  await left.copy.copy();
+  left.move(1);
+  left.copy.refresh();
+  left.move(2);
+  assert.equal(left.copy.keep(), false, 'dropped when another image opened');
 });

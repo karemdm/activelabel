@@ -921,7 +921,7 @@ test('#1674: Segment by click refines only a model suggestion that is selected, 
   assert.equal(suggestionAt(shapes(null)), null);
 });
 
-test('#4080: Copy previous (Shift + D) puts the boxes of the previous image on an empty one as one change; Ctrl+Z takes them all', async () => {
+test('#4080: Copy previous (Shift + D) puts the boxes of the previous image on an empty one, not saved until kept, as in Continuous Learning; Ctrl+Z takes them all', async () => {
   const before = location.href;
   history.replaceState(null, '', location.pathname);
   const items = ITEMS.map((i) => (i.id === 'a' ? { ...i, labels: 2 } : { ...i }));
@@ -940,8 +940,18 @@ test('#4080: Copy previous (Shift + D) puts the boxes of the previous image on a
   press('KeyD', { shiftKey: true });
   await settle();
   await settle();
-  assert.deepEqual(server.labels.b.labels, [{ label: 'cat', bbox: [0.1, 0.1, 0.3, 0.3] }, { label: 'dog', bbox: [0.5, 0.5, 0.2, 0.2] }], 'the suggestion stays behind');
-  assert.equal(root.querySelectorAll('.shape-box').length, 2);
+  assert.equal(root.querySelectorAll('.shape-box').length, 2, 'the copy is on the image');
+  assert.equal(server.labels.b?.labels?.length ?? 0, 0, 'and waits: nothing is saved yet');
+  press('KeyZ', { ctrlKey: true });
+  await settle();
+  assert.equal(root.querySelectorAll('.shape-box').length, 0, 'Undo takes the whole copy back');
+  assert.equal(server.labels.b?.labels?.length ?? 0, 0);
+  press('KeyD', { shiftKey: true });
+  await settle();
+  await settle();
+  document.querySelector('.toast [data-act="keep-copy"]').click();
+  await settle();
+  assert.deepEqual(server.labels.b.labels, [{ label: 'cat', bbox: [0.1, 0.1, 0.3, 0.3] }, { label: 'dog', bbox: [0.5, 0.5, 0.2, 0.2] }], 'Keep copy saves it; the suggestion stays behind');
   press('KeyZ', { ctrlKey: true });
   await settle();
   assert.deepEqual(server.labels.b.labels, [], 'one Undo takes the whole copy');

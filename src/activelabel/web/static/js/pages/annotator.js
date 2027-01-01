@@ -173,7 +173,7 @@ function build(root, project, queue, scope, back) {
   a.chips = chipRow({ label: t('annotator.status'), onFilter: (f) => setFilter(a, f), extra: el('span', { class: 'annot-chip-extra' }, a.order.element, a.check.button) });
   a.top.element.append(a.chips.element, a.check.element);   // the bar of Check labels under the chips, above the work area (#4077)
   a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at), classes: project.classes, shapes: Boolean(a.shapes), onClass: (name) => setFilter(a, a.filter, name), reasonOf: (item) => a.order.reasonOf(item) });
-  a.copy = a.shapes ? createShapeCopy({ items: () => a.items, at: () => a.at, item: () => a.items[a.at] ?? null, loaded: () => a.loaded === a.items[a.at]?.id, read: (id) => a.session.read(id), shapes: a.shapes, warn: (text) => toast(text, 'info'), announce: (text) => { a.announce.textContent = text; } }) : null;   // Copy previous (#4080)
+  a.copy = a.shapes ? createShapeCopy({ items: () => a.items, at: () => a.at, item: () => a.items[a.at] ?? null, loaded: () => a.loaded === a.items[a.at]?.id, read: (id) => a.session.read(id), shapes: a.shapes, show: (labels, selected) => showStaged(a, labels, selected), warn: (text) => toast(text, 'info'), announce: (text) => { a.announce.textContent = text; } }) : null;   // Copy previous (#4080)
   a.geo = a.shapes && ['detection', 'segmentation'].includes(project.task) ? createGeometryStrip({ projectId: project.id, shapes: a.shapes, canvas: a.canvas, limits: () => projectLimits(a.project) }) : null;   // geometry checks, with the limits of the settings (#4079)
   a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo'), redo: () => travel(a, 'redo'), onQueue: () => toggleQueue(a), goTo: (at) => goTo(a, at), rail: a.tools?.element, copy: a.copy?.element, edit: a.shapes ? { duplicate: () => { a.shapes.duplicate(); }, remove: () => removeSelected(a), whole: a.shapes.removePose ? (a.shapes.insertVertex ? 'polygon' : 'pose') : undefined, merge: a.canMerge ? () => { mergeNow(a); } : undefined } : undefined, clear: a.shapes ? undefined : () => clearClass(a), fill: a.shapes && project.task !== 'keypoints' ? () => a.view?.stepFill() : undefined });
   a.list = a.shapes ? createShapeList({ colorOf: (name) => classColour(project, name).color, onSelect: (place) => selectRow(a, place), onDelete: (place) => { a.shapes.select(place); removeSelected(a); }, onEye: (place, alone) => pressEye(a, place, alone), onEyeAll: () => a.view?.toggleHidden(), onDuplicate: (place) => { a.shapes.select(place); a.shapes.duplicate(); }, boxes: project.task === 'detection' }) : null;
@@ -255,7 +255,7 @@ function todoLater(a) {
  * @param {any} a The state of the screen.
  */
 function addShapes(a) {
-  a.shapes = createShapeEditor({ canvas: a.canvas, classes: a.project.classes, colors: () => a.project.class_colors, onChange: (labels, id) => { if (id) saveShapes(a, a.items[a.at], id, labels); drawShapes(a); }, onSelect: (place) => selectBox(a, place), currentClass: () => currentClass(a) });
+  a.shapes = createShapeEditor({ canvas: a.canvas, classes: a.project.classes, colors: () => a.project.class_colors, onChange: (labels, id) => { if (id) { a.copy?.edited(); saveShapes(a, a.items[a.at], id, labels); } drawShapes(a); }, onSelect: (place) => selectBox(a, place), currentClass: () => currentClass(a) });
   addTools(a);
 }
 
@@ -265,7 +265,7 @@ function addShapes(a) {
  */
 function addPoints(a) {
   const { keypoint_names: names = [], keypoint_skeleton: skeleton = [] } = a.project;
-  a.shapes = createPointEditor({ canvas: a.canvas, classes: a.project.classes, colors: () => a.project.class_colors, names, skeleton, onChange: (labels, id) => { if (id) saveShapes(a, a.items[a.at], id, labels); drawShapes(a); }, onSelect: (place) => selectBox(a, place), currentClass: () => currentClass(a) });
+  a.shapes = createPointEditor({ canvas: a.canvas, classes: a.project.classes, colors: () => a.project.class_colors, names, skeleton, onChange: (labels, id) => { if (id) { a.copy?.edited(); saveShapes(a, a.items[a.at], id, labels); } drawShapes(a); }, onSelect: (place) => selectBox(a, place), currentClass: () => currentClass(a) });
   addTools(a);
 }
 
@@ -275,7 +275,7 @@ function addPoints(a) {
  */
 function addPolygons(a) {
   a.canMerge = segModeOf(a.project) !== 'semantic';   // a semantic region is one per class already
-  a.shapes = createPolygonEditor({ canvas: a.canvas, classes: a.project.classes, colors: () => a.project.class_colors, semantic: !a.canMerge, onChange: (labels, id) => { if (id) saveShapes(a, a.items[a.at], id, labels); drawShapes(a); }, onSelect: (place) => selectBox(a, place), currentClass: () => currentClass(a) });
+  a.shapes = createPolygonEditor({ canvas: a.canvas, classes: a.project.classes, colors: () => a.project.class_colors, semantic: !a.canMerge, onChange: (labels, id) => { if (id) { a.copy?.edited(); saveShapes(a, a.items[a.at], id, labels); } drawShapes(a); }, onSelect: (place) => selectBox(a, place), currentClass: () => currentClass(a) });
   a.sam = createSamTool({
     canvas: a.canvas, api: samApi(a.project.id), image: () => a.items[a.at]?.id ?? null, upcoming: () => a.items.slice(a.at + 1).map((i) => i.id),
     currentClass: () => currentClass(a), labels: () => a.shapes.labels(), commit: (labels, place) => { a.shapes.add(labels); if (place !== undefined) a.shapes.select(place); },
@@ -355,6 +355,7 @@ function pickTool(a, id) {
 function complete(a) {
   const item = a.items[a.at];
   if (!item || a.loaded !== item.id) return;
+  a.copy?.keep();   // a copy that waited is kept first, as in Continuous Learning (#4080)
   const done = toggleComplete(a, item, () => { void travel(a, 'undo'); });
   if (!done) return;
   const next = done === 'marked' && a.advance ? rowFor(rows(a), a.at, 'next') : -1;
@@ -854,6 +855,18 @@ async function reload(a) {
 }
 
 /**
+ * Shows labels on the image on screen without saving them (a copy that waits, #4080).
+ * @param {any} a The state of the screen.
+ * @param {object[]} labels The labels.
+ * @param {number|null} selected The one selected.
+ */
+function showStaged(a, labels, selected) {
+  const item = a.items[a.at];
+  a.shapes.show(labels, { key: item?.id ?? null, size: item?.width ? item : null, selected });
+  drawShapes(a);
+}
+
+/**
  * Undoes or redoes the last change, and shows its image (the label and review screens).
  * @param {any} a The state of the screen.
  * @param {'undo'|'redo'} way Which.
@@ -862,6 +875,7 @@ async function reload(a) {
  */
 export async function travel(a, way, show = go) {
   a.shapes?.flush();
+  if (way === 'undo' && a.copy?.drop()) return;   // a copy not kept yet: Undo takes it all back, nothing was saved (#4080)
   const id = way === 'undo' ? await a.session.undo() : await a.session.redo();
   a.float.setUndo(a.session.canUndo(), a.session.canRedo());   // the save reported before the change moved to the other list
   if (!id) return;
