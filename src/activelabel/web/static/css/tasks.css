@@ -57,7 +57,7 @@
   .tasks-table th[data-col="menu"] { width: 44px; }
 }
 @media (min-width: 768px) and (max-width: 1279px) { .tasks-table th[data-col="progress"] { width: 16rem; } }
-@media (min-width: 1280px) and (max-width: 1439px) { .tasks-table th[data-col="progress"] { width: 14rem; } }
+@media (min-width: 1280px) and (max-width: 1439px) { .tasks-table th[data-col="progress"] { width: 10rem; } }   /* at 1280 the fixed columns left the name about 90px, a short name like "Rua video" was cut; the bar and "40/40 anotadas" fit in 10rem */
 @media (max-width: 1279px) { .tasks-table .dt-secondary { display: none; } }
 /* a narrow window with the menu open: the number of jobs (the jobs are listed under the task) makes room; the written progress stays, it fits at 1024 (the bar alone says nothing) */
 @media (max-width: 1279px) { .tasks-table th:nth-child(3), .tasks-table td:nth-child(3) { display: none; } .tasks-table td:first-child { max-width: 16rem; } }
