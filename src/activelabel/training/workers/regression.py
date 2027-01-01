@@ -615,7 +615,7 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         emit("resumed", epoch=ran)
         emit("log", message=f"Resumed after epoch {ran} of {epochs}.")
     meta = _meta(spec, normalisation, stats)
-    for epoch in range(ran + 1, epochs + 1):
+    for epoch in resuming.epochs_left(ran, since_best, patience, epochs):
         started = time.monotonic()
         train_mode(model, head, spec)
         on_step = partial(report_step, epoch, epochs)

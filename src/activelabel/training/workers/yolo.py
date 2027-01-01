@@ -386,6 +386,18 @@ class EpochRecorder:
         self._row: dict[str, Any] = {}
         self._saved = False
 
+    def finished(self) -> bool:
+        """Whether the training had already ended: early stopping reached, or every epoch run (#4309).
+
+        A training cut after its last epoch but before ``results.json`` resumes straight to the results.
+
+        Returns:
+            True when no epoch is left to train.
+        """
+        if self.ran >= int(self.spec["params"]["epochs"]):
+            return True
+        return bool(self.patience and self.best and self.ran - int(self.best["epoch"]) >= self.patience)
+
     def on_train_epoch_start(self, trainer: Any) -> None:
         """Ultralytics callback: a new epoch begins.
 
@@ -618,6 +630,8 @@ def _fit(spec: dict[str, Any], out: Path, recorder: EpochRecorder, args: dict[st
         args = {"resume": True}
         emit("resumed", epoch=recorder.ran)
         emit("log", message=f"Resumed after epoch {recorder.ran} of {int(p['epochs'])}.")
+        if recorder.finished():
+            return
     else:
         model = YOLO(weights_name(spec["model"], spec["start"]))
         if "freeze" in args:

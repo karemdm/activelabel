@@ -124,3 +124,23 @@ def restore(
     if state.get("cuda") is not None and torch.cuda.is_available():
         torch.cuda.set_rng_state_all(state["cuda"])
     return {k: state[k] for k in ("epoch", "best", "since_best", "batch")}
+
+
+def epochs_left(ran: int, since_best: int, patience: int, epochs: int) -> range:
+    """The epochs a training still has to run, none when it had already stopped early (#4309).
+
+    A training cut after its early stopping but before ``results.json`` (during the test evaluation) resumes
+    with ``since_best`` at the patience: it goes straight to the results instead of training one more epoch.
+
+    Args:
+        ran: the epochs already run.
+        since_best: the epochs run since the best one.
+        patience: the epochs without improvement that stop the training (0: it never stops early).
+        epochs: the epochs asked for.
+
+    Returns:
+        The epoch numbers left, from ``ran + 1``.
+    """
+    if patience and since_best >= patience:
+        return range(0)
+    return range(ran + 1, epochs + 1)

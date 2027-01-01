@@ -146,6 +146,26 @@ def test_a_resumed_training_ends_like_a_continuous_one(worker, tmp_path, monkeyp
     assert all(torch.equal(a[k], b[k]) for k in a)
 
 
+def test_a_resume_after_early_stopping_goes_straight_to_the_results(worker, tmp_path, monkeypatch):
+    """#4309: cut between the early stopping and results.json, the resume trains no more epochs."""
+    torch = pytest.importorskip("torch")
+    spec = small_spec(tmp_path, "cut")
+    spec["params"] = {**spec["params"], "patience": 1}
+    monkeypatch.setattr(worker, "emit", Events(stop=2))
+    with pytest.raises(Interrupted):
+        worker.train(spec)
+    last = tmp_path / "cut" / "last.pt"
+    checkpoint = torch.load(last, weights_only=False)
+    checkpoint["resume"]["since_best"] = 1  # the epoch 2 reached the patience
+    best = checkpoint["resume"]["best"]["epoch"]
+    torch.save(checkpoint, last)
+    second = Events()
+    monkeypatch.setattr(worker, "emit", second)
+    resumed = worker.train({**spec, "resume": True})
+    assert not [e for e, _ in second.seen if e == "epoch"]
+    assert resumed["best_epoch"] == best and resumed["epochs_run"] == 2 and resumed["stopped_early"] is True
+
+
 def test_resume_refuses_a_changed_training_or_no_checkpoint(worker, tmp_path, monkeypatch):
     monkeypatch.setattr(worker, "emit", Events(stop=1))
     spec = small_spec(tmp_path, "run")

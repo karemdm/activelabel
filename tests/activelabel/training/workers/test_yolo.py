@@ -517,6 +517,21 @@ def test_resume_continues_after_the_checkpoint_and_keeps_the_best(w, fake, tmp_p
     assert results["best_epoch"] == 2 and results["epochs_run"] == 4  # the earlier best survives the restart
 
 
+def test_a_resume_after_early_stopping_trains_no_more_epochs(w, fake, tmp_path, capsys):
+    """#4309: cut between the early stopping and results.json, the resume goes straight to the results."""
+    spec = make_spec(tmp_path, epochs=6, patience=2)
+    FakeYOLO.curve = [0.2, 0.5, 0.4, 0.3]
+    w.train(spec)  # best at 2, stopped early after epoch 4
+    capsys.readouterr()
+    FakeYOLO.curve = [0.2, 0.5, 0.4, 0.3, 0.9, 0.9]
+    FakeYOLO.instances = []
+    results = w.train({**spec, "resume": True})
+    seen = events(capsys)
+    assert not [e for e in seen if e["event"] == "epoch"]
+    assert FakeYOLO.instances[0].train_kwargs is None
+    assert results["best_epoch"] == 2 and results["epochs_run"] == 4 and results["stopped_early"] is True
+
+
 def test_resume_needs_a_checkpoint_of_the_same_run(w, fake, tmp_path):
     spec = make_spec(tmp_path, epochs=4)
     spec["resume"] = True
