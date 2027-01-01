@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from functools import partial
 from typing import Any
 
 from activelabel.annotations import links
@@ -116,7 +117,8 @@ def apply_plan(
     rid = info.id if to_create else rid
     kept, items, tmap = kept_link(run, rid)
     push_ids = ids_of(final_action, PUSH, RESTORE_REMOTE)
-    sent = send(run, rid, items, tmap, push_ids, found.get("unknown_classes", []), progress)
+    checkpoint = partial(write_link, run, info, rid, kept, items, tmap, "", True)  # names settled at the end
+    sent = send(run, rid, items, tmap, push_ids, found.get("unknown_classes", []), progress, checkpoint)
     deleted_tasks = remove_and_restore(run, dropping, tmap)
 
     renamed_tasks, renamed_project, recorded_name, names_open = _apply_names(
