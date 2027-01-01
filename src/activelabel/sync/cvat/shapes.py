@@ -8,11 +8,14 @@ from __future__ import annotations
 
 from typing import Any
 
+from activelabel.annotations import links
 from activelabel.annotations.geometry import enclosing_box
 from activelabel.exporting.masks import cvat_mask_points, cvat_mask_rings
 from activelabel.labels.geometry import pose_box
 from activelabel.labels.model import MISSING_CORNER, Label, clamp01
 from activelabel.sync.cvat.attributes import AttributeMap, read_attributes, visibility_attrs, visibility_of
+
+SAME_SHAPE = links.TOLERANCE  # relative to the image side: shapes closer than this are the same shape
 
 
 # -- conversions ---------------------------------------------------------------------------------
@@ -339,6 +342,71 @@ def _shape_payload(kind: str, frame: int, label_id: int, points: list[float]) ->
         "source": "manual",
         "attributes": [],
     }
+
+
+def moved_shape(
+    old: dict[str, Any], new: dict[str, Any], w: int, h: int, spec: int | None = None
+) -> dict[str, Any]:
+    """The old shape with the geometry of the new one: id, attributes, occluded, z_order... are kept.
+
+    A skeleton takes the points of the new one part by part (:func:`_edited_skeleton`). Points also take
+    the visibility of the new shape (``occluded`` and the :data:`VISIBILITY` attribute;
+    the other attributes are kept). A turned rectangle whose enclosing box was only moved (same size
+    within :data:`SAME_SHAPE`) is moved and keeps its turn. When the box was resized there is no honest
+    way to turn it back: the rectangle becomes the new axis-aligned box (``rotation`` 0), which is what
+    the person drew.
+
+    Args:
+        old: A shape CVAT has.
+        new: The shape built from the edited label.
+        w: Width of the frame in pixels.
+        h: Height of the frame in pixels.
+        spec: Id of the :data:`VISIBILITY` attribute of the label, or None.
+
+    Returns:
+        A copy of ``old`` with the geometry of ``new``.
+    """
+    if old.get("type") == "skeleton":
+        return _edited_skeleton(old, new)
+    if old.get("type") == "points":
+        others = [a for a in old.get("attributes") or [] if spec is None or a.get("spec_id") != spec]
+        mine = [a for a in new.get("attributes") or [] if spec is not None and a.get("spec_id") == spec]
+        return {
+            **old,
+            "points": new["points"],
+            "occluded": bool(new.get("occluded")),
+            "attributes": others + mine,
+        }
+    if old.get("type") != "rectangle" or not old.get("rotation"):
+        return {**old, "points": new["points"]}
+    seen, box = seen_points(old), [float(v) for v in new["points"]]
+    same_w = abs((seen[2] - seen[0]) - (box[2] - box[0])) / max(w, 1) <= SAME_SHAPE
+    same_h = abs((seen[3] - seen[1]) - (box[3] - box[1])) / max(h, 1) <= SAME_SHAPE
+    if not (same_w and same_h):
+        return {**old, "points": box, "rotation": 0}
+    dx, dy = box[0] - seen[0], box[1] - seen[1]
+    pts = [float(v) for v in old["points"]]
+    return {**old, "points": [v + (dx if i % 2 == 0 else dy) for i, v in enumerate(pts)]}
+
+
+def _edited_skeleton(old: dict[str, Any], new: dict[str, Any]) -> dict[str, Any]:
+    """The old skeleton with the points of the new one: each element keeps its id and attributes.
+
+    Args:
+        old: A skeleton CVAT has.
+        new: The skeleton built from the edited label.
+
+    Returns:
+        A copy of ``old`` whose elements have the points, ``occluded`` and ``outside`` of ``new`` (and only
+        the fields of a skeleton element, :data:`ELEMENT_FIELDS`).
+    """
+    fresh = {el.get("label_id"): el for el in new.get("elements") or []}
+    elements = []
+    for el in old.get("elements") or []:
+        src = fresh.pop(el.get("label_id"), None)
+        changed = {**el, **{k: src[k] for k in ("points", "occluded", "outside")}} if src is not None else el
+        elements.append({k: v for k, v in changed.items() if k in ELEMENT_FIELDS})
+    return {**old, "elements": elements + list(fresh.values())}
 
 
 def class_id(ids: dict[str, int], name: str) -> int | None:
