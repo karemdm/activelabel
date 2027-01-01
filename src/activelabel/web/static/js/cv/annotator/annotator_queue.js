@@ -6,7 +6,7 @@ import { isPrediction } from '../common/labels.js';
 
 /** The queue filters: every image, not annotated, annotated, annotated with no objects, annotated with objects (complete,
  *  #4076), with a problem found by the curation checks, and annotated with labels nobody checked yet (#4077). */
-export const FILTERS = ['all', 'todo', 'done', 'empty', 'complete', 'issues', 'check'];
+export const FILTERS = ['all', 'todo', 'done', 'empty', 'complete', 'issues', 'check', 'geometry'];
 /** The project types the annotator labels: a class per image, boxes, polygons, or poses. */
 export const ANNOTATOR_TYPES = ['classification', 'detection', 'segmentation', 'keypoints'];
 /** The images asked per call of the image list (its largest page). */
@@ -174,17 +174,25 @@ export const hasIssues = (item) => Boolean(item.issues && item.issues.length);
  */
 export const waitsCheck = (item) => isLabelled(item) && !item.checked_at;
 
+/**
+ * Whether the geometry checks flag a label of the person on an image (#4079): the server counts them over the whole
+ * queue with the limits of the project, and a save counts them again.
+ * @param {QueueItem & {geometry?: number}} item The image.
+ * @returns {boolean} True with at least one geometry issue.
+ */
+export const hasGeometry = (item) => (item.geometry ?? 0) > 0;
+
 /** What each filter keeps. @type {Record<string, (item: QueueItem) => boolean>} */
-const KEEP = { todo: isUnannotated, done: isLabelled, empty: isEmptyDone, complete: isCompleteDone, issues: hasIssues, check: waitsCheck };
+const KEEP = { todo: isUnannotated, done: isLabelled, empty: isEmptyDone, complete: isCompleteDone, issues: hasIssues, check: waitsCheck, geometry: hasGeometry };
 
 /**
  * How many images of the queue each filter keeps, for the counts of the status chips.
  * @param {QueueItem[]} items The queue (the images read so far).
- * @returns {{done: number, empty: number, issues: number, suggested: number}} Annotated, annotated with no objects,
- *   with a problem, and waiting for review (with a suggestion).
+ * @returns {{done: number, empty: number, issues: number, suggested: number, geometry: number}} Annotated, annotated with
+ *   no objects, with a problem, waiting for review (with a suggestion), and with a geometry issue (#4079).
  */
 export function queueCounts(items) {
-  return { suggested: items.filter((item) => !isLabelled(item) && item.suggestions).length, done: items.filter(isLabelled).length, empty: items.filter(isEmptyDone).length, issues: items.filter(hasIssues).length };
+  return { suggested: items.filter((item) => !isLabelled(item) && item.suggestions).length, done: items.filter(isLabelled).length, empty: items.filter(isEmptyDone).length, issues: items.filter(hasIssues).length, geometry: items.filter(hasGeometry).length };
 }
 
 /**

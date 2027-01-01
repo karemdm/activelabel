@@ -146,10 +146,12 @@ export function nextFilter(now, pressed) {
 /**
  * The chips of the annotate screen (#4076, as Continuous Learning): the three segments, the states under Annotated of
  * a project of shapes (All · Complete · No object, while Annotated is on), Problems once the curation checks flagged
- * an image, and "Show all" at the end.
+ * an image, Geometry issues once the geometry checks flag a box or shape (#4079, as Continuous Learning), and "Show all"
+ * at the end.
  * @param {object} o
  * @param {string} o.filter The filter now.
- * @param {{todo: number, done: number, empty: number, issues: number, total: number}} o.counts The images of each chip.
+ * @param {{todo: number, done: number, empty: number, issues: number, geometry?: number, total: number}} o.counts The
+ *   images of each chip.
  * @param {number|null} o.pending The images that wait for review (null while unknown).
  * @param {string} o.reviewHref The address of the review.
  * @param {boolean} o.shapes True for a project of shapes (a classification image always takes a class).
@@ -165,6 +167,7 @@ export function statusGroups({ filter, counts, pending, reviewHref, shapes }) {
     [chip('todo', counts.todo), { id: 'review', text: t('annotator.chip_review'), count: pending, href: pending ? reviewHref : null }, done],
     ...(states ? [{ title: t('annotator.state_group'), quiet: true, chips: [state('done', counts.done), state('complete', counts.done - counts.empty), state('empty', counts.empty)] }] : []),
     ...(counts.issues || filter === 'issues' ? [[chip('issues', counts.issues)]] : []),   // 0 until the checks ran: no chip that says "no problem" before
+    ...(counts.geometry || filter === 'geometry' ? [[{ ...chip('geometry', counts.geometry ?? 0), title: t('annotator.filter_geometry_help') }]] : []),   // none flagged: no chip
     [{ id: 'all', text: t('annotator.filter_all'), count: counts.total, pressed: filter === 'all', end: true }],
   ];
 }

@@ -216,8 +216,15 @@ test('the filters No objects and Problems, and the counts of the chips', () => {
   assert.deepEqual(q.visibleRows(all, 'empty'), [0], 'an image with a suggestion still waiting is not annotated empty');
   assert.deepEqual(q.visibleRows(all, 'issues'), [1]);
   assert.deepEqual(q.visibleRows(all, 'nonsense'), [0, 1, 2]);
-  assert.deepEqual(q.queueCounts(all), { done: 2, empty: 1, issues: 1, suggested: 1 });
-  assert.deepEqual(q.FILTERS, ['all', 'todo', 'done', 'empty', 'complete', 'issues', 'check']);
+  assert.deepEqual(q.queueCounts(all), { done: 2, empty: 1, issues: 1, suggested: 1, geometry: 0 });
+  assert.deepEqual(q.FILTERS, ['all', 'todo', 'done', 'empty', 'complete', 'issues', 'check', 'geometry']);
+});
+
+test('#4079: the filter Geometry issues keeps the images the server counted with a geometry issue', () => {
+  const items = [{ id: 'a', name: 'a.png', labels: 2, geometry: 3 }, { id: 'b', name: 'b.png', labels: 1, geometry: 0 }, { id: 'c', name: 'c.png', labels: 1 }];
+  assert.deepEqual(q.visibleRows(items, 'geometry'), [0]);
+  assert.equal(q.queueCounts(items).geometry, 1, 'images, not issues');
+  assert.equal(q.hasGeometry(items[2]), false, 'not counted (a classification project): not flagged');
 });
 
 test('#4076: Complete keeps the annotated images with a class, not the empty ones, the ones in progress or waiting for review', () => {

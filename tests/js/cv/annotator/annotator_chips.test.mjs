@@ -103,6 +103,19 @@ test('#4076: the chips of the annotate screen: three segments, the states under 
   assert.equal(c.stateSaid('empty', 0), 'No object, no image.');
 });
 
+test('#4079: Geometry issues shows with its count once an image is flagged, and stays while pressed', () => {
+  setMessages({ 'annotator.filter_geometry': 'Geometry issues', 'annotator.filter_geometry_help': 'Very small, duplicate…', 'annotator.filter_all': 'Show all' }, 'en');
+  const counts = { todo: 3, done: 5, empty: 2, issues: 0, geometry: 0, total: 9 };
+  const ids = (groups) => groups.map((g) => (Array.isArray(g) ? g : g.chips).map((chip) => chip.id));
+  assert.deepEqual(ids(c.statusGroups({ filter: 'all', counts, pending: 0, reviewHref: '/r', shapes: true })).flat().includes('geometry'), false, 'none flagged: no chip');
+  const groups = c.statusGroups({ filter: 'all', counts: { ...counts, issues: 1, geometry: 4 }, pending: 0, reviewHref: '/r', shapes: true });
+  assert.deepEqual(ids(groups), [['todo', 'review', 'done'], ['issues'], ['geometry'], ['all']]);
+  assert.deepEqual(groups[2][0], { id: 'geometry', text: 'Geometry issues', count: 4, pressed: false, title: 'Very small, duplicate…' });
+  const pressed = c.statusGroups({ filter: 'geometry', counts, pending: 0, reviewHref: '/r', shapes: true });
+  assert.equal(pressed.flat().find((chip) => chip.id === 'geometry')?.pressed, true, 'all fixed: the chip stays while pressed');
+  assert.equal(c.nextFilter('geometry', 'geometry'), 'all', 'pressed again: everything');
+});
+
 test('#4076: a quiet group names its title to a screen reader only; a chip has its hint and Show all its class; the row speaks', () => {
   const pressed = [];
   const row = c.chipRow({ label: 'Image status', onFilter: (id) => pressed.push(id) });
