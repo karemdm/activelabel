@@ -12,7 +12,7 @@ for (const [name, value] of Object.entries({
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { answerText, hiddenCount, initReview, loadReview, shownPending, topSuggestion } = await import('../../../src/activelabel/web/static/js/pages/annotator_review.js');
+const { initReview, loadReview } = await import('../../../src/activelabel/web/static/js/pages/annotator_review.js');
 
 setMessages({
   'review.done_one': '{n} reviewed', 'review.done_other': '{n} reviewed', 'review.above_one': '{n} above', 'review.above_other': '{n} above', 'review.empty': 'Nothing waits.', 'review.end_train': 'Train again', 'review.end_more': 'Pre-annotate more images', 'review.end_back': 'Back', 'review.end_annotate_one': 'Annotate the image', 'review.end_annotate_other': 'Annotate the {n} images',
@@ -709,13 +709,6 @@ test('#3749: Change class turns itself off when the threshold leaves no suggesti
   localStorage.clear();
 });
 
-test('#3717: a decision without a place is for the suggestions in view', () => {
-  const labels = [guess('a', 0.2), guess('b', 0.9), { label: 'c' }];
-  assert.deepEqual(shownPending(labels, null, null), [0, 1]);
-  assert.deepEqual(shownPending(labels, null, 0.5), [1]);
-  assert.deepEqual(shownPending(labels, 0, 0.5), [0, 1], 'a hidden one that is selected stays in view');
-});
-
 test('#1809: the project crumb returns to the tab the review was opened from, else to Annotations', async () => {
   serve();
   mount();
@@ -802,19 +795,6 @@ test('#3168: a failed first read of the counts is tried again, so the chips of a
   await settle();
   assert.deepEqual(counts(), ['2', '5', '1'], 'the read tried again brings the numbers');
   screen.keys.destroy();
-});
-
-test('#3421: the strip of a classification names the waiting suggestion with the highest confidence', () => {
-  assert.deepEqual(topSuggestion([{ label: 'a', score: 0.2, model: 'm' }, { label: 'b', score: 0.7, model: 'm' }, { label: 'c' }]), { label: 'b', score: 0.7, model: 'm' });
-  assert.equal(topSuggestion([{ label: 'c' }]), null, 'a label of a person waits for nothing');
-});
-
-test('#3696: while the weak suggestions are hidden, the strip names none of them and counts them', () => {
-  const labels = [{ label: 'a', score: 0.2, model: 'm' }, { label: 'b', score: 0.3, model: 'm' }, { label: 'c' }];
-  assert.equal(topSuggestion(labels, 0.38), null, 'both under the threshold: none is named');
-  assert.deepEqual(topSuggestion(labels, 0.25), { label: 'b', score: 0.3, model: 'm' });
-  assert.equal(hiddenCount(labels, 0.38), 2);
-  assert.equal(hiddenCount(labels, null), 0, 'shown: none is hidden');
 });
 
 test('#3566: the review keeps the tool column; B picks the box, and a shape of the person selected goes with Delete while the suggestion stays', async () => {
@@ -933,15 +913,6 @@ test('#4073: a classification Don\'t know offers only Pick a class; A says how t
   assert.deepEqual(shown(), ['btn primary review-accept', 'btn review-change', 'btn review-reject'], 'a Likely one has the three answers');
   screen.keys.destroy();
 });
-
-test('#4073: the toast of an answer names the class, or counts the suggestions taken', () => {
-  assert.equal(answerText('accept', null, ['cat']), 'Accepted: cat.');
-  assert.equal(answerText('accept', null, ['cat', 'dog']), '2 suggestions accepted.');
-  assert.equal(answerText('accept', 'dog', ['cat']), 'Corrected to dog.');
-  assert.equal(answerText('reject', null, ['cat']), 'Rejected the suggestion.');
-  assert.equal(answerText('reject', null, ['cat', 'dog']), 'Rejected 2 suggestions.');
-});
-
 
 test('#4174: the chip Accepted in a batch opens the labels to check; A confirms them as they are, with Undo', async () => {
   const batch = (label, bbox = BOX) => ({ label, bbox, source: 'accepted_batch' });

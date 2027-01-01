@@ -11,7 +11,8 @@
  * selected suggestion (#1674). The tool column of the labeling screen stays (#3566, as in Continuous Learning): a box,
  * polygon or pose the model missed is drawn on the same image and saved as the person's. The bar filters by model and class, hides the predictions under the threshold and warns
  * about a model with a poor validation result. The chip Accepted in a batch shows the labels accepted in a batch and not checked
- * yet; Confirm (Enter or A) keeps one as it is so it teaches (#4174, cv/annotator/review_batch.js). main.js starts it when the address has `mode=review`. */
+ * yet; Confirm (Enter or A) keeps one as it is so it teaches (#4174, cv/annotator/review_batch.js). main.js starts it when the address has `mode=review`. What it shows without calling the server is in
+ * cv/annotator/review_screen.js, its tool column in cv/annotator/review_tools.js. */
 import { MEDIUM_QUERY } from '../shell/breakpoints.js';
 import { api } from '../shell/api.js';
 import { confirmDialog } from '../shell/dialogs.js';
@@ -31,10 +32,10 @@ import { bottomBar, conflictNotice, floatBar, queueList, showImageName, stageSec
 import { showShell } from '../cv/annotator/annotator_shell.js';
 import { chipRow, withFilter } from '../cv/annotator/annotator_chips.js';
 import { createReviewOrder, readReviewOrder } from '../cv/annotator/review_order.js';
-import { aboveCount, acceptLabels, acceptPlaces, batchBody, batchNote, belowCount, HIDE_LOW_KEY, isAbove, moveScores, nextPending, pendingIndexes, predictionsOf, rejectLabels, REVIEW_FILTERS, reviewCounts, reviewDot, reviewPath, rowsOf, savedThreshold, scoreTable, skippedNotes, startThreshold, thresholdKey } from '../cv/annotator/review_queue.js';
+import { aboveCount, acceptLabels, acceptPlaces, batchBody, batchNote, belowCount, HIDE_LOW_KEY, nextPending, pendingIndexes, predictionsOf, rejectLabels, reviewCounts, reviewDot, reviewPath, rowsOf, savedThreshold, scoreTable, skippedNotes, startThreshold, thresholdKey } from '../cv/annotator/review_queue.js';
 import { decisionBar, levelOf, predictionsPanel, reviewBar, reviewLook } from '../cv/annotator/review_view.js';
 import { cutoffText, onHundredth, serverCounts } from '../cv/annotator/score_cutoff.js';
-import { BATCH_FILTER, batchChip, batchIndexes, confirmLabels, confirmPlaces, drawBatch, reclassed } from '../cv/annotator/review_batch.js';
+import { BATCH_FILTER, batchIndexes, confirmLabels, confirmPlaces, drawBatch, reclassed } from '../cv/annotator/review_batch.js';
 import { qualityWarnings } from '../cv/common/model_quality.js';
 import { createPointEditor } from '../cv/annotator/shapes/point_editor.js';
 import { createPolygonEditor } from '../cv/annotator/shapes/polygon_editor.js';
@@ -43,11 +44,11 @@ import { createSamTool } from '../cv/annotator/shapes/sam_tool.js';
 import { imageFileUrl, imageThumbUrl } from '../cv/common/image_urls.js';
 import { segModeOf } from '../cv/common/seg_mode.js';
 import { createShapeEditor } from '../cv/annotator/shapes/shape_editor.js';
-import { DELETE_LIST, followSelection, toolBar, toolBindings, toolsFor } from '../cv/annotator/shapes/tools.js';
-import { createToolOptions } from '../cv/annotator/shapes/tool_options.js';
-import { createBrushTool } from '../cv/annotator/shapes/brush_tool.js';
+import { DELETE_LIST, followSelection, toolBindings, toolsFor } from '../cv/annotator/shapes/tools.js';
 import { message, openHelp, refreshUnsent, scopeName, suggestionAt, toggleQueue, travel } from './annotator.js';
 import { readItem, writeItem } from '../shell/storage.js';
+import { answerText, drawChips, drawEnd, hiddenCount, placeNow, shownPending, topSuggestion, track } from '../cv/annotator/review_screen.js';
+import { addTools, pickTool, removeOwn, toggleSam } from '../cv/annotator/review_tools.js';
 
 /** The project types the review draws: a class per image, boxes, polygons, or poses. */
 const TYPES = ['classification', 'detection', 'segmentation', 'keypoints'];
@@ -195,63 +196,6 @@ function addSam(a) {
 }
 
 /**
- * Turns Segment by click on or off; the canvas stops taking the presses of the shapes while it is on, and the
- * decision bar steps aside, so only the tool's own Keep (Enter) shows (#2770).
- * @param {any} a The state of the screen.
- * @param {boolean} on Whether the tool is on.
- */
-function toggleSam(a, on) {
-  if (!a.sam || on === a.sam.state.on) return;
-  a.sam.setOn(on);
-  a.decide.element.hidden = on || !pendingIndexes(a.labels).length;
-  if (!on && a.tool === 'sam') pickTool(a, 'select');
-  else if (on && a.tool !== 'sam') pickTool(a, 'sam');
-}
-
-/**
- * The tool column of the review, the one of the labeling screen (#3566): with a drawing tool a shape the model missed
- * is drawn on the image under review; Segment by click (S) refines the suggestion selected.
- * @param {any} a The state of the screen.
- */
-function addTools(a) {
-  a.tool = 'select';
-  if (a.project.task === 'segmentation') {
-    a.brush = createBrushTool({
-      canvas: a.canvas, api: samApi(a.project.id), image: () => a.items[a.at]?.id ?? null, size: () => (a.items[a.at]?.width ? a.items[a.at] : null),
-      labels: () => a.shapes.labels(), selected: () => a.shapes.selected(), editable: () => a.shapes.editable(), currentClass: () => a.drawClass ?? a.project.classes[0] ?? null,
-      commit: (labels, last) => { a.shapes.add(labels); a.shapes.select(last); },
-    });
-  }
-  a.options = createToolOptions({ pick: (id) => pickTool(a, id), shapes: a.shapes, brush: a.brush });   // over the image, as on the labeling screen (#4088)
-  a.tools = toolBar({ current: 'select', tools: toolsFor(a.project.task), onPick: (id) => pickTool(a, id), options: a.options });
-}
-
-/**
- * A tool picked (by a click or its key): the column, the shape layer and Segment by click follow; the Hole tool picked
- * again goes back to Polygon, as on the labeling screen.
- * @param {any} a The state of the screen.
- * @param {string} id The tool picked (select, pan, box, point, polygon, hole, sam, brush, eraser).
- */
-function pickTool(a, id) {
-  const tool = id === 'hole' && a.tool === 'hole' ? 'polygon' : id;
-  a.tool = tool;
-  if (a.sam && (tool === 'sam') !== a.sam.state.on) toggleSam(a, tool === 'sam');
-  a.tools?.setCurrent(tool);
-  a.canvas.setPanTool(tool === 'pan');   // Pan: a press drags the image, the shapes stay as they are
-  a.shapes.setTool(tool === 'pan' ? 'select' : tool);
-  a.brush?.setTool(tool);
-}
-
-/**
- * Delete: a shape of the person selected, drawn here or accepted, is taken away, as on the labeling screen (#3566); a
- * suggestion is answered with X, never with Delete (#4073).
- * @param {any} a The state of the screen.
- */
-function removeOwn(a) {
-  if (a.selected !== null && a.labels[a.selected] && !pendingIndexes(a.labels).includes(a.selected)) a.shapes.remove();
-}
-
-/**
  * The mask of Segment by click kept: saved as one change; with nothing left to review the next image follows.
  * @param {any} a The state of the screen.
  * @param {any[]} labels The labels the tool made.
@@ -326,27 +270,6 @@ function refresh(a) {
 }
 
 /**
- * Draws the status chips, as Continuous Learning: Not annotated and Annotated open the annotate screen with that filter,
- * Review is the screen on view (named only: its count is the one of Not reviewed); then No objects and Problems (once the curation checks flagged some image), which open
- * the annotate screen too, next to them; last, set apart by a title, the filters of this queue: Not reviewed and All suggestions (#3547). The counts of the annotate
- * screen's chips are read from the facets of the queue (`a.facets`), the same numbers that screen shows.
- * @param {any} a The state of the screen.
- * @param {number} waiting The images still waiting for review.
- */
-function drawChips(a, waiting) {
-  const batch = batchChip(a, waiting);   // first: it keeps the count of the queue on view (#4174)
-  const f = a.facets;
-  const link = (/** @type {string} */ filter, /** @type {number|undefined} */ count) => ({ id: `label-${filter}`, text: t(`annotator.filter_${filter}`), count, href: withFilter(location.href, filter) });
-  const issues = f?.issue?.any ?? 0;
-  a.chips.update([
-    [link('todo', f ? f.annotated?.no ?? 0 : undefined), { id: 'review', text: t('annotator.chip_review'), current: true }, link('done', f?.annotated?.yes)],   // an image that waits for review is counted in Review, not here (#1806, #2921)
-    ...(a.project.task === 'classification' ? [] : [[link('empty', f?.objects?.['0'])]]),   // a classification image always takes a class
-    ...(issues ? [[link('issues', issues)]] : []),
-    { title: t('review.filter_title'), chips: [...REVIEW_FILTERS.map((id) => ({ id, text: t(id === 'todo' ? 'review.filter_todo' : 'review.filter_all'), count: id === 'todo' ? a.todoLeft : a.reviewTotal, pressed: a.filter === id })), ...batch] },   // last: they filter this queue, the others open the annotate screen
-  ]);
-}
-
-/**
  * A filter chip of this queue pressed: Not reviewed and All suggestions filter the queue on view; Accepted in a batch, or
  * leaving it, reads the other queue (#4174).
  * @param {any} a The state of the screen.
@@ -380,52 +303,6 @@ function drawQueue(a) {
 }
 
 /**
- * Writes the end of the queue: how many images went back to "Not annotated" and the button that opens them (#3212);
- * on a queue with nothing to review, how many images are still to annotate and the button that shows them, the one
- * main action, inside the image area (#4074, as "Show To label" of Continuous Learning).
- * @param {any} a The state of the screen.
- * @param {number} back The images whose suggestions were all rejected.
- */
-function drawEnd(a, back) {
-  const batch = Boolean(a.scope.batch);
-  const todo = !back && !batch && !a.items.length ? a.facets?.annotated?.no ?? 0 : 0;
-  a.endTitle.textContent = t(batch ? (a.items.length ? 'review.batch_end' : 'review.batch_empty') : a.items.length ? 'review.end' : 'review.empty');
-  a.endCleared.textContent = back ? tn('review.end_cleared', back) : todo ? tn('review.todo_left', todo) : '';
-  a.endCleared.hidden = !back && !todo;
-  a.endGo.textContent = back ? tn('review.end_annotate', back) : todo ? t('review.show_todo') : '';
-  a.endGo.hidden = !back && !todo;
-  a.endBack.classList.toggle('primary', !back && !todo);   // one main button: the next step when there is one
-}
-
-/**
- * The place of the image in the floating bar, as on the annotate screen (#3426): inside the chip pressed ("Not
- * reviewed": among the images that wait), or in the whole queue with "All" or once the image no longer waits.
- * @param {any} a The state of the screen.
- * @param {number} waiting The images still waiting for review (the count of the chip).
- * @returns {{at: number, total: number}} The place and the count it is out of.
- */
-function placeNow(a, waiting) {
-  const at = a.filter === 'all' ? -1 : rowsOf(a.items, a.filter).indexOf(a.at);
-  return at >= 0 ? { at, total: waiting } : { at: a.at, total: a.total };
-}
-
-/**
- * Keeps what waits in an image after its labels changed: its count in the queue, and the score table (#1810: the
- * "accept all above" count falls when a prediction is rejected or accepted).
- * @param {object} a The state.
- * @param {import('../cv/annotator/review_queue.js').ReviewItem} item The image.
- * @param {import('../cv/annotator/review_queue.js').ReviewLabel[]} labels Its labels now.
- */
-function track(a, item, labels) {
-  if (a.scope.batch) { item.pending = batchIndexes(labels).length; item.cleared = false; return; }   // the labels accepted in a batch wait (#4174)
-  const after = predictionsOf(labels);
-  moveScores(a.scores, item.preds ?? after, after);
-  item.preds = after;
-  item.pending = after.length;
-  item.cleared = labels.length === 0;
-}
-
-/**
  * Draws the labels of the image now: the boxes, the list of predictions and what the decision bar can do.
  * @param {any} a The state of the screen.
  */
@@ -444,41 +321,6 @@ function draw(a) {
   a.decide.element.hidden = pending === 0 || Boolean(a.sam?.state.on);   // an image with nothing to answer shows no answers
   if (a.changing && shown === 0) setChanging(a, false);
   a.bar.setImage(pending, top, hiddenCount(a.labels, least));
-}
-
-/**
- * The suggestion with the highest confidence still waiting on the image (#3421): a classification image takes one class,
- * so the strip names it.
- * @param {any[]} labels The labels of the image.
- * @param {number|null} [least] The threshold while the suggestions under it are hidden (they are left out); null: all.
- * @returns {{label: string, score?: number|null}|null} The suggestion, or null when none waits (or none is shown).
- */
-export function topSuggestion(labels, least = null) {
-  const waiting = pendingIndexes(labels).map((i) => labels[i]).filter((lb) => least === null || isAbove({ score: lb.score ?? null }, least));
-  return waiting.reduce((best, lb) => (best && (best.score ?? 0) >= (lb.score ?? 0) ? best : lb), null);
-}
-
-/**
- * How many suggestions of the image are hidden because they are under the threshold (#3696).
- * @param {any[]} labels The labels of the image.
- * @param {number|null} least The threshold while the suggestions under it are hidden; null: none is hidden.
- * @returns {number} The count.
- */
-export function hiddenCount(labels, least) {
-  if (least === null) return 0;
-  return pendingIndexes(labels).filter((i) => !isAbove({ score: labels[i].score ?? null }, least)).length;
-}
-
-/**
- * The suggestions of the image a decision without a place is for: the ones in view, that is, all of them, or only those
- * at or above the threshold while the ones under it are hidden (a hidden one that is selected stays in view) (#3717).
- * @param {any[]} labels The labels of the image.
- * @param {number|null} selected The place selected, or null.
- * @param {number|null} least The threshold while the suggestions under it are hidden; null: none is hidden.
- * @returns {number[]} The places, in order.
- */
-export function shownPending(labels, selected, least) {
-  return pendingIndexes(labels).filter((i) => least === null || i === selected || isAbove({ score: labels[i].score ?? null }, least));
 }
 
 /**
@@ -694,20 +536,6 @@ function dontKnow(a) {
   if (a.project.task !== 'classification') return false;
   const top = topSuggestion(a.labels, a.hideLow ? a.threshold : null);
   return Boolean(top) && levelOf(top?.score) === 'dont_know';
-}
-
-/**
- * What an answer did, as Continuous Learning says it (#4073): "Accepted: tulip.", "Corrected to rose.", "Suggestion
- * rejected.", or the count when the answer took several suggestions of the image.
- * @param {'accept'|'reject'} kind The answer.
- * @param {string|null} label The class given (a correction), or null.
- * @param {string[]} names The classes of the suggestions answered.
- * @returns {string} The sentence.
- */
-export function answerText(kind, label, names) {
-  if (label) return t('review.done_corrected', { name: label });
-  if (kind === 'reject') return tn('review.done_rejected', names.length);
-  return names.length === 1 ? t('review.done_accepted', { name: names[0] }) : tn('review.done_accepted_n', names.length);
 }
 
 /** How long the toast of an answer keeps its Undo, in ms, as in Continuous Learning. */
