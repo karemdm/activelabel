@@ -154,6 +154,7 @@ for (const { lang, locale, other } of LANGS) {
       await top.click();
       await expect(top).toHaveAttribute('data-act', 'clear');
       await expect(page.locator('#gallery-clear')).toHaveCount(0);
+      await page.locator(`${GALLERY} .thumb-btn`).first().focus();   // Esc is heard from the grid
       await page.keyboard.press('Escape');
       await expect(page.locator('#gallery-selection')).toBeHidden();
       await expect(top).toHaveAttribute('data-act', 'all');
