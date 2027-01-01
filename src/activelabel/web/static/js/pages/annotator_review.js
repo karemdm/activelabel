@@ -34,7 +34,7 @@ import { chipRow, withFilter } from '../cv/annotator/annotator_chips.js';
 import { createReviewOrder, readReviewOrder } from '../cv/annotator/review_order.js';
 import { aboveCount, acceptLabels, acceptPlaces, batchBody, batchNote, belowCount, HIDE_LOW_KEY, nextPending, pendingIndexes, predictionsOf, rejectLabels, reviewCounts, reviewDot, reviewPath, rowsOf, savedThreshold, scoreTable, skippedNotes, startThreshold, thresholdKey } from '../cv/annotator/review_queue.js';
 import { decisionBar, levelOf, predictionsPanel, reviewBar, reviewLook } from '../cv/annotator/review_view.js';
-import { cutoffText, onHundredth, serverCounts } from '../cv/annotator/score_cutoff.js';
+import { cutoffText, dropCounts, onHundredth, serverCounts } from '../cv/annotator/score_cutoff.js';
 import { BATCH_FILTER, batchIndexes, confirmLabels, confirmPlaces, drawBatch, reclassed } from '../cv/annotator/review_batch.js';
 import { qualityWarnings } from '../cv/common/model_quality.js';
 import { createPointEditor } from '../cv/annotator/shapes/point_editor.js';
@@ -254,12 +254,13 @@ const choiceOf = (a) => ({ model: a.model, label: a.label });
 
 /**
  * Tells the bar how many predictions are at or above the threshold and how many are under it: from the summary of the
- * queue for a step of the slider, from the server for a typed score between two (#4283).
+ * queue for a step of the slider, from the server for a typed score between two (#4283); a count of the server still on
+ * its way is left out once the cutoff is a step (#4372).
  * @param {any} a The state of the screen.
  * @returns {void|Promise<void>}
  */
 const showCounts = (a) => (onHundredth(a.threshold)
-  ? a.bar.setCounts(aboveCount(a.scores, choiceOf(a), a.threshold), belowCount(a.scores, choiceOf(a), a.threshold))
+  ? (dropCounts(), a.bar.setCounts(aboveCount(a.scores, choiceOf(a), a.threshold), belowCount(a.scores, choiceOf(a), a.threshold)))
   : serverCounts(`/projects/${a.project.id}/preannotations`, (accept) => batchBody(a, accept), a.bar.setCounts));
 
 /**

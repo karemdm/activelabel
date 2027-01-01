@@ -40,3 +40,15 @@ test('#4283: the counts of a typed cutoff come from the server without writing, 
   assert.deepEqual(got, [['new', 3, 1]]);
   assert.deepEqual(sent.slice(2), [['/api/projects/5/preannotations/accept', { min_score: 0.8859, dry_run: true }], ['/api/projects/5/preannotations/reject', { max_score: 0.8859, dry_run: true }]]);
 });
+
+test('#4372: dropCounts leaves out the answer of a count still on its way', async () => {
+  let release;
+  const held = new Promise((r) => { release = r; });
+  globalThis.fetch = async (url) => { await held; return { ok: true, status: 200, text: async () => JSON.stringify({ labels: url.endsWith('/accept') ? 3 : 1, images: 1 }) }; };
+  const got = [];
+  const late = c.serverCounts('/projects/5/preannotations', () => ({}), (up, down) => got.push([up, down]));
+  c.dropCounts();
+  release();
+  await late;
+  assert.deepEqual(got, []);
+});
