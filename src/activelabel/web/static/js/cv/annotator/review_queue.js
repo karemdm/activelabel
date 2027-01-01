@@ -8,6 +8,7 @@
 import { isPrediction } from '../common/labels.js';
 import { readItem } from '../../shell/storage.js';
 import { t, tn } from '../../shell/i18n.js';
+import { stepBelow, TYPED_DIGITS } from './score_cutoff.js';
 
 /** Where the threshold of the screen is kept in the browser, followed by the id of the project (one per project). */
 export const THRESHOLD_KEY = 'al-review-threshold';
@@ -85,15 +86,16 @@ export const pendingIndexes = (labels) => labels.flatMap((lb, i) => (isPredictio
 export const thresholdKey = (projectId) => `${THRESHOLD_KEY}:${projectId}`;
 
 /**
- * The threshold saved for a project, or null when none is saved or the saved text is not a score.
+ * The threshold saved for a project (a step of the slider or a typed score, #4283), or null when none is saved or the
+ * saved text is not a score.
  * @param {number|string} projectId The project.
  * @param {import('../../shell/storage.js').Store} [storage] Where it is kept.
- * @returns {number|null} A score from 0 to 1, or null.
+ * @returns {number|null} A score from 0 to 1 with at most four decimals (more are cut, never rounded up), or null.
  */
 export function savedThreshold(projectId, storage = undefined) {
   const text = readItem(thresholdKey(projectId), null, storage);
   const saved = Number(text);
-  return text !== null && text !== '' && saved >= 0 && saved <= 1 ? saved : null;
+  return text !== null && text !== '' && saved >= 0 && saved <= 1 ? stepBelow(saved, TYPED_DIGITS) : null;
 }
 
 /**
@@ -102,12 +104,13 @@ export function savedThreshold(projectId, storage = undefined) {
  * @param {Record<string, number>|undefined} suggested The suggestion of each model of the queue (`GET /review`).
  * @param {string} model The model chosen ('' for all of them).
  * @returns {number} For one model its own; for all of them the highest of the models (it accepts the fewest); the
- *   default when none has a suggestion.
+ *   default when none has a suggestion. Rounded down to a hundredth (#4283): a step never hides a suggestion the
+ *   model gave at that confidence.
  */
 export function suggestedThreshold(suggested, model) {
   const values = model ? [suggested?.[model]] : Object.values(suggested ?? {});
   const known = values.filter((v) => typeof v === 'number' && v >= 0 && v <= 1);
-  return known.length ? Math.round(Math.max(...known) * 100) / 100 : DEFAULT_THRESHOLD;
+  return known.length ? stepBelow(Math.max(...known)) : DEFAULT_THRESHOLD;
 }
 
 /**
@@ -224,10 +227,22 @@ export function moveScores(table, before, after) {
 }
 
 /**
+ * The body of a batch of the queue (#1807): the threshold (the very one the bar writes, #4283), the scope, the model
+ * and the class chosen.
+ * @param {{threshold: number, model: string, label: string, scope: {task: number|null, job: number|null, round?: number|null, ids?: string[]}}} a
+ *   The state of the review screen.
+ * @param {boolean} accept Whether the batch accepts (else it rejects).
+ * @returns {Record<string, any>} The body of `POST /preannotations/accept` or `/reject`.
+ */
+export const batchBody = (a, accept) => ({ [accept ? 'min_score' : 'max_score']: a.threshold, task: a.scope.task, job: a.scope.job, round: a.scope.round ?? null,
+  images: a.scope.ids?.length ? a.scope.ids : null, model: a.model || null, classes: a.label ? [a.label] : null });
+
+/**
  * How many predictions of the queue are above the threshold, among the ones the model and class choices keep.
  * @param {ScoreTable} table The score table of the queue.
  * @param {{model: string, label: string}} choice The model and class chosen ('' keeps all).
- * @param {number} threshold The lowest score that counts.
+ * @param {number} threshold The lowest score that counts, a hundredth (the table counts per hundredth: a typed
+ *   score between two is counted by the server, `serverCounts`).
  * @returns {number} The count.
  */
 export function aboveCount(table, choice, threshold) {
@@ -245,7 +260,7 @@ export function aboveCount(table, choice, threshold) {
  * How many predictions of the queue are under the threshold, among the ones the model and class choices keep.
  * @param {ScoreTable} table The score table of the queue.
  * @param {{model: string, label: string}} choice The model and class chosen ('' keeps all).
- * @param {number} threshold The score they are under.
+ * @param {number} threshold The score they are under, a hundredth (as in `aboveCount`).
  * @returns {number} The count.
  */
 export function belowCount(table, choice, threshold) {

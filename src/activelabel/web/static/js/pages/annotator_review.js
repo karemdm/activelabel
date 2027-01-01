@@ -17,7 +17,7 @@ import { api } from '../shell/api.js';
 import { confirmDialog } from '../shell/dialogs.js';
 import { el, fill } from '../shell/dom.js';
 import { createHotkeys, digitBindings } from '../shell/hotkeys.js';
-import { scoreNum, t, tn } from '../shell/i18n.js';
+import { t, tn } from '../shell/i18n.js';
 import { onLanguage, setPageTitle } from '../shell/language.js';
 import { anchorToasts, closeToast, closeToastsWith, toast, toastError } from '../shell/toast.js';
 import { createClassPicker, readRecent, rememberClass } from '../cv/annotator/class_picker.js';
@@ -31,8 +31,9 @@ import { bottomBar, conflictNotice, floatBar, queueList, showImageName, stageSec
 import { showShell } from '../cv/annotator/annotator_shell.js';
 import { chipRow, withFilter } from '../cv/annotator/annotator_chips.js';
 import { createReviewOrder, readReviewOrder } from '../cv/annotator/review_order.js';
-import { aboveCount, acceptLabels, acceptPlaces, batchNote, belowCount, HIDE_LOW_KEY, isAbove, moveScores, nextPending, pendingIndexes, predictionsOf, rejectLabels, REVIEW_FILTERS, reviewCounts, reviewDot, reviewPath, rowsOf, savedThreshold, scoreTable, skippedNotes, startThreshold, thresholdKey } from '../cv/annotator/review_queue.js';
+import { aboveCount, acceptLabels, acceptPlaces, batchBody, batchNote, belowCount, HIDE_LOW_KEY, isAbove, moveScores, nextPending, pendingIndexes, predictionsOf, rejectLabels, REVIEW_FILTERS, reviewCounts, reviewDot, reviewPath, rowsOf, savedThreshold, scoreTable, skippedNotes, startThreshold, thresholdKey } from '../cv/annotator/review_queue.js';
 import { decisionBar, levelOf, predictionsPanel, reviewBar, reviewLook } from '../cv/annotator/review_view.js';
+import { cutoffText, onHundredth, serverCounts } from '../cv/annotator/score_cutoff.js';
 import { BATCH_FILTER, batchChip, batchIndexes, confirmLabels, confirmPlaces, drawBatch, reclassed } from '../cv/annotator/review_batch.js';
 import { qualityWarnings } from '../cv/common/model_quality.js';
 import { createPointEditor } from '../cv/annotator/shapes/point_editor.js';
@@ -305,11 +306,14 @@ function makeSession(a) {
 const choiceOf = (a) => ({ model: a.model, label: a.label });
 
 /**
- * Tells the bar how many predictions are at or above the threshold and how many are under it.
+ * Tells the bar how many predictions are at or above the threshold and how many are under it: from the summary of the
+ * queue for a step of the slider, from the server for a typed score between two (#4283).
  * @param {any} a The state of the screen.
- * @returns {void}
+ * @returns {void|Promise<void>}
  */
-const showCounts = (a) => a.bar.setCounts(aboveCount(a.scores, choiceOf(a), a.threshold), belowCount(a.scores, choiceOf(a), a.threshold));
+const showCounts = (a) => (onHundredth(a.threshold)
+  ? a.bar.setCounts(aboveCount(a.scores, choiceOf(a), a.threshold), belowCount(a.scores, choiceOf(a), a.threshold))
+  : serverCounts(`/projects/${a.project.id}/preannotations`, (accept) => batchBody(a, accept), a.bar.setCounts));
 
 /**
  * Redraws the counts of the bar, the queue and the progress.
@@ -766,7 +770,7 @@ function changeTo(a, name) {
  * @returns {string} The text of the question.
  */
 function batchText(a, accept, plan) {
-  const text = tn(accept ? 'review.confirm_text' : 'review.reject_text', plan.labels, { score: scoreNum(a.threshold), images: tn('review.n_images', plan.images) });
+  const text = tn(accept ? 'review.confirm_text' : 'review.reject_text', plan.labels, { score: cutoffText(a.threshold), images: tn('review.n_images', plan.images) });
   if (!accept) return text;
   return `${text} ${batchNote(Boolean(a.project.batch_teaches), Boolean(a.cvatLinked))}`;
 }
@@ -781,9 +785,8 @@ function batchText(a, accept, plan) {
 async function batch(a, kind) {
   a.shapes.flush();
   const accept = kind === 'accept';
-  const count = (accept ? aboveCount : belowCount)(a.scores, choiceOf(a), a.threshold);
-  if (!count) return;
-  const body = { [accept ? 'min_score' : 'max_score']: a.threshold, task: a.scope.task, job: a.scope.job, round: a.scope.round ?? null, images: a.scope.ids?.length ? a.scope.ids : null, model: a.model || null, classes: a.label ? [a.label] : null };
+  if (onHundredth(a.threshold) && !(accept ? aboveCount : belowCount)(a.scores, choiceOf(a), a.threshold)) return;
+  const body = batchBody(a, accept);
   const path = `/projects/${a.project.id}/preannotations/${kind}`;
   a.bar.setBusy(kind);   // counting takes a second or two on a large queue (#3174)
   try {

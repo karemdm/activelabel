@@ -32,7 +32,39 @@ test('#1422: the review bar shows the count and the batch button, which is off w
   bar.setThreshold(0.5);
   bar.setCounts(0);
   assert.equal(all.disabled, true);
-  assert.equal(bar.element.querySelector('.review-value').textContent, '0.50');
+  assert.equal(bar.element.querySelector('.review-value').value, '0.50');
+});
+
+test('#4283: the minimum confidence can be typed, up to four decimals cut, and every text names the cutoff sent', () => {
+  const seen = [];
+  const bar = v.reviewBar({ projectId: 1, models: [], classes: ['cat'], threshold: 0.8, onModel: () => {}, onClass: () => {}, onThreshold: (n) => { seen.push(n); bar.setThreshold(n); }, onAcceptAll: () => {} });
+  document.body.replaceChildren(bar.element, bar.strip);
+  const field = bar.element.querySelector('.review-value');
+  const slider = bar.element.querySelector('.review-slider');
+  field.value = '0,88595';
+  field.dispatchEvent(new window.Event('change'));
+  assert.deepEqual(seen, [0.8859], 'a comma is a decimal mark; a fifth decimal is cut, never rounded up');
+  assert.equal(field.value, '0.8859');
+  assert.equal(slider.value, '0.88', 'the slider stands on the step at or below it');
+  bar.setCounts(2, 1);
+  assert.match(bar.strip.querySelector('.review-all').textContent, /above 0\.8859 \(2\)/);
+  field.value = 'abc';
+  field.dispatchEvent(new window.Event('change'));
+  assert.equal(field.value, '0.8859', 'a text that is not a score puts the one in use back');
+  field.value = '0.5';
+  const key = new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true });
+  let leaked = false;
+  document.addEventListener('keydown', () => { leaked = true; }, { once: true });
+  field.dispatchEvent(key);
+  assert.equal(field.value, '0.8859', 'Escape puts it back');
+  assert.equal(leaked, false, 'the keys of the screen never act from the field');
+  field.value = '0.5';
+  field.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  assert.deepEqual(seen, [0.8859, 0.5]);
+  slider.value = '0.37';
+  slider.dispatchEvent(new window.Event('input'));
+  assert.equal(seen.at(-1), 0.37);
+  assert.equal(field.value, '0.37', 'a step of the slider writes two decimals');
 });
 
 test('#1722: the class filter of the review bar is the class picker: "all classes" gives an empty name', async () => {

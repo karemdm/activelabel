@@ -5839,6 +5839,7 @@
   "review.class_all": "All classes",
   "review.threshold": "Minimum confidence",
   "review.threshold_help": "Suggestions with a confidence under this value are dimmed and left out of Accept all above; drag to the right to see only the surest ones.",
+  "review.threshold_type": "Type a confidence from 0 to 1, for example {example}, or move the slider.",
   "review.above_one": "{n} at or above the minimum confidence",
   "review.above_other": "{n} at or above the minimum confidence",
   "review.loaded": "Queue: {n} of {total} images loaded",

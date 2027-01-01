@@ -136,3 +136,14 @@ test('#4174: the note of an accept in a batch, and the images skipped because a 
   const skipped = [{ id: 'a', problem: 'label_protected' }, { id: 'b', problem: 'label_protected' }, { id: 'c', problem: 'labels_changed' }];
   assert.deepEqual(q.skippedNotes(skipped), { kept: '2 images skipped: a person gave their class.', failed: '1 image changed.' });
 });
+
+test('#4283: a start is rounded down to a hundredth, a kept score keeps four decimals cut, and a batch sends the threshold as it is', () => {
+  assert.equal(q.suggestedThreshold({ m1: 0.8859 }, ''), 0.88, 'never above the score it comes from');
+  assert.equal(q.suggestedThreshold({ m1: 0.29 }, ''), 0.29, 'a hundredth stays itself');
+  const store = new Map([[q.thresholdKey(3), '0.88595']]);
+  const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
+  assert.equal(q.savedThreshold(3, storage), 0.8859);
+  const a = { threshold: 0.8859, model: '', label: 'cat', scope: { task: 2, job: null, ids: [] } };
+  assert.deepEqual(q.batchBody(a, true), { min_score: 0.8859, task: 2, job: null, round: null, images: null, model: null, classes: ['cat'] });
+  assert.deepEqual(q.batchBody(a, false).max_score, 0.8859);
+});
