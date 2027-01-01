@@ -10,7 +10,9 @@ would hide the rest.
 
 from __future__ import annotations
 
+import copy
 import logging
+import re
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
@@ -27,6 +29,44 @@ LOGGERS = ("activelabel", "uvicorn.error", "uvicorn.access")
 #: Methods whose requests stay in the access log whatever the answer.
 CHANGING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 _FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
+# Line breaks and every other control character (C0, DEL, C1, line and paragraph separators).
+CONTROL = re.compile("[\x00-\x1f\x7f-\x9f\u2028\u2029]")
+
+
+def escape_controls(text: str) -> str:
+    """Write every control character of a text as an escape sequence, so it stays on one line.
+
+    Args:
+        text: The text.
+
+    Returns:
+        The text with no control character.
+    """
+    return CONTROL.sub(lambda match: match.group().encode("unicode_escape").decode("ascii"), text)
+
+
+class SafeFormatter(logging.Formatter):
+    """Format a record as one line: a line break or control character in a logged value is escaped.
+
+    A value typed by the person or read from a file cannot end the line and forge another. The traceback that
+    follows a line is written as it is. Ported from the Continuous Learning ``core/logs.py``.
+    """
+
+    def formatMessage(self, record: logging.LogRecord) -> str:  # noqa: N802
+        """Format the line of a record with its message and fields escaped.
+
+        Args:
+            record: The record.
+
+        Returns:
+            The line.
+        """
+        safe = copy.copy(record)
+        for field in ("message", "name", "levelname"):
+            value = getattr(safe, field, None)
+            if isinstance(value, str):
+                setattr(safe, field, escape_controls(value))
+        return super().formatMessage(safe)
 
 
 def log_path(workspace: Path | str) -> Path:
@@ -75,7 +115,7 @@ def install(workspace: Path | str) -> RotatingFileHandler:
     path = log_path(workspace)
     path.parent.mkdir(parents=True, exist_ok=True)
     handler = RotatingFileHandler(path, maxBytes=MAX_BYTES, backupCount=BACKUPS, encoding="utf-8", delay=True)
-    handler.setFormatter(logging.Formatter(_FORMAT))
+    handler.setFormatter(SafeFormatter(_FORMAT))
     handler.setLevel(logging.INFO)
     for name in LOGGERS:
         logging.getLogger(name).addHandler(handler)

@@ -107,3 +107,29 @@ def test_the_file_turns_over_and_keeps_a_few_older_ones(
         server_log.uninstall(handler)
     names = sorted(p.name for p in (tmp_path / "logs").iterdir())
     assert names == ["activelabel.log", *(f"activelabel.log.{n}" for n in range(1, server_log.BACKUPS + 1))]
+
+
+def test_a_line_break_in_a_logged_value_cannot_forge_a_line(tmp_path: Path) -> None:
+    handler = server_log.install(tmp_path)
+    forged = "C:\\nope\n2027-01-01 09:59:59,999 ERROR uvicorn.access: FORGED\r\x1b[31m\u2028x"
+    try:
+        logging.getLogger("activelabel").warning("path=%s", forged)
+    finally:
+        server_log.uninstall(handler)
+    lines = server_log.log_path(tmp_path).read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 1
+    assert "\\n2027-01-01 09:59:59,999 ERROR uvicorn.access: FORGED\\r\\x1b[31m\\u2028x" in lines[0]
+    assert "\x1b" not in lines[0]
+
+
+def test_a_traceback_keeps_its_lines(tmp_path: Path) -> None:
+    handler = server_log.install(tmp_path)
+    try:
+        try:
+            raise ValueError("boom")
+        except ValueError:
+            logging.getLogger("activelabel").exception("failed")
+    finally:
+        server_log.uninstall(handler)
+    lines = server_log.log_path(tmp_path).read_text(encoding="utf-8").splitlines()
+    assert "Traceback" in lines[1]
