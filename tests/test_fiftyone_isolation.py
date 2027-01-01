@@ -72,6 +72,13 @@ def test_the_data_folders_earlier_runs_left_are_deleted(
     assert sorted(p.name for p in tmp_path.iterdir()) == ["db-busy", "other"]
 
 
+def test_each_xdist_worker_gets_its_own_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("PYTEST_XDIST_WORKER", raising=False)
+    assert isolation.worker_home(tmp_path) == tmp_path
+    monkeypatch.setenv("PYTEST_XDIST_WORKER", "gw3")
+    assert isolation.worker_home(tmp_path) == tmp_path / "gw3"
+
+
 def test_a_lock_file_names_a_running_mongod_only_with_a_live_pid(tmp_path: Path) -> None:
     (tmp_path / "mongod.lock").write_text("")
     assert not isolation._live_pid(tmp_path)  # emptied by a clean stop
