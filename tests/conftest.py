@@ -21,8 +21,9 @@ import fiftyone_isolation as isolation  # noqa: E402 - needs the helpers folder 
 CI = os.environ.get("CI", "").lower() == "true"
 OWN: isolation.OwnDatabase | None = None
 if not (CI and os.environ.get("FIFTYONE_DATABASE_URI")):
-    OWN = isolation.OwnDatabase(isolation.TESTS_HOME, isolation.free_port())
-    isolation.apply(os.environ, isolation.TESTS_HOME, OWN.port)
+    HOME = isolation.worker_home(isolation.TESTS_HOME)  # one data folder per xdist worker
+    OWN = isolation.OwnDatabase(HOME, isolation.free_port())
+    isolation.apply(os.environ, HOME, OWN.port)
 
 
 #: Per-user folders a test could write to; every test gets them inside the run's temporary folder.

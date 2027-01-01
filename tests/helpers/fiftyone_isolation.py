@@ -48,6 +48,22 @@ def mongod_path() -> Path:
     return path
 
 
+def worker_home(base: Path) -> Path:
+    """The folder of this process under ``base``: one per pytest-xdist worker, ``base`` itself without xdist.
+
+    Workers that shared one folder deleted each other's fresh data folders in :func:`remove_stale_data`
+    (an empty folder of a mongod about to start can be renamed), so the mongod of one died at once.
+
+    Args:
+        base: The folder shared by every run.
+
+    Returns:
+        ``base / <worker id>`` under xdist (``gw0``, ``gw1`` ...), else ``base``.
+    """
+    worker = os.environ.get("PYTEST_XDIST_WORKER")
+    return base / worker if worker else base
+
+
 def free_port() -> int:
     """A TCP port nobody listens on right now (on 127.0.0.1).
 
