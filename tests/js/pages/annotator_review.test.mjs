@@ -447,7 +447,7 @@ test('#1810: the queue comes a page at a time, says "N of M" while it reads, and
   await settle();
   assert.equal(loaded.hidden, true);
   assert.equal(root.querySelector('.annot-rows li[aria-posinset]').getAttribute('aria-setsize'), '502');
-  assert.deepEqual(server.calls.filter((c) => c.startsWith('GET /api/projects/5/review')), ['GET /api/projects/5/review?offset=0&limit=500', 'GET /api/projects/5/review?offset=500&limit=500']);
+  assert.deepEqual(server.calls.filter((c) => c.startsWith('GET /api/projects/5/review')), ['GET /api/projects/5/review?offset=0&limit=500&order=uncertain', 'GET /api/projects/5/review?offset=500&limit=500&order=uncertain'], 'read Uncertain first, the order a review opens in (#4075)');
   screen.keys.destroy();
 });
 
@@ -954,4 +954,24 @@ test('#4174: a link with filter=batch opens the review on the labels accepted in
   assert.equal(root.querySelector('[data-chip="batch"]').getAttribute('aria-pressed'), 'true');
   assert.deepEqual([...root.querySelectorAll('.review-decide button')].filter((b) => !b.hidden).map((b) => b.textContent), ['Confirm']);
   screen.keys.destroy();
+});
+
+test('#4075: a review opens Uncertain first, as in Continuous Learning; the import order chosen for the project and type is kept over it', async () => {
+  localStorage.removeItem('review.order.5.detection');
+  let server = serve();
+  mount();
+  let screen = await initReview();
+  await settle();
+  assert.ok(server.calls.some((c) => c.startsWith('GET /api/projects/5/review?') && c.includes('order=uncertain')));
+  assert.equal(/** @type {HTMLSelectElement} */ (document.getElementById('review-order')).value, 'uncertain');
+  screen.keys.destroy();
+  localStorage.setItem('review.order.5.detection', 'default');
+  server = serve();
+  mount();
+  screen = await initReview();
+  await settle();
+  assert.ok(server.calls.filter((c) => c.startsWith('GET /api/projects/5/review?')).every((c) => !c.includes('order=')), 'the choice kept wins');
+  assert.equal(/** @type {HTMLSelectElement} */ (document.getElementById('review-order')).value, 'default');
+  screen.keys.destroy();
+  localStorage.removeItem('review.order.5.detection');
 });

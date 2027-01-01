@@ -15,14 +15,14 @@ setMessages({
   'review.order_announce_uncertain': 'Order changed: uncertain first.',
 }, 'en');
 
-test('#4075: the order kept is read per project and type, and an unknown one is the import order', () => {
+test('#4075: a review opens Uncertain first, as in Continuous Learning; the order kept per project and type wins over it', () => {
   localStorage.clear();
-  assert.equal(o.readReviewOrder(3, 'detection'), 'default');
-  localStorage.setItem(o.reviewOrderKey(3, 'detection'), 'uncertain');
-  assert.equal(o.readReviewOrder(3, 'detection'), 'uncertain');
-  assert.equal(o.readReviewOrder(3, 'segmentation'), 'default', 'one per type');
+  assert.equal(o.readReviewOrder(3, 'detection'), 'uncertain', 'nothing kept: Uncertain first');
+  localStorage.setItem(o.reviewOrderKey(3, 'detection'), 'default');
+  assert.equal(o.readReviewOrder(3, 'detection'), 'default', 'the import order chosen is kept');
+  assert.equal(o.readReviewOrder(3, 'segmentation'), 'uncertain', 'one per type');
   localStorage.setItem(o.reviewOrderKey(4, 'detection'), 'useful');
-  assert.equal(o.readReviewOrder(4, 'detection'), 'default', 'an order this menu does not have');
+  assert.equal(o.readReviewOrder(4, 'detection'), 'uncertain', 'an order this menu does not have');
 });
 
 test('#4075: the menu offers the import order and Uncertain first, keeps the choice, says it and asks for the queue', () => {
