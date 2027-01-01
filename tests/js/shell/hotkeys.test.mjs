@@ -143,7 +143,7 @@ test('the digit bindings cover 1 to 9 on both rows of keys, with Shift for the r
   keys.activate('annotator');
   press({ code: 'Digit3' }); press({ code: 'Numpad9' }); press({ code: 'Digit2', shiftKey: true }); press({ code: 'Digit0' });
   assert.deepEqual(seen, ['d3', 'd9', 's2']);
-  assert.deepEqual(keys.list().map((i) => i.label).slice(0, 2), ['1–9', '⇧1–9']);
+  assert.deepEqual(keys.list().map((i) => i.label).slice(0, 2), ['1–9', 'Shift + 1–9']);
   assert.equal(keys.list().filter((i) => i.label === '1–9').length, 1, 'one line for the nine digits');
   keys.destroy();
 });
@@ -184,7 +184,7 @@ test('the help names only the digit keys that reach a class: 1–3 with three cl
   keys.activate('annotator');
   assert.deepEqual(keys.list().map((i) => i.label), ['1–3']);
   classes = 1; recent = 3;
-  assert.deepEqual(keys.list().map((i) => i.label), ['1', '⇧1–3']);
+  assert.deepEqual(keys.list().map((i) => i.label), ['1', 'Shift + 1–3']);
   classes = 12;
   assert.equal(keys.list()[0].label, '1–9');
   keys.destroy();
@@ -192,7 +192,7 @@ test('the help names only the digit keys that reach a class: 1–3 with three cl
 
 test('a binding listed as an empty text is left out of the help (the Shift arrows share the line of the arrows)', () => {
   const keys = fresh();
-  const binding = (id, code, shift, listLabel) => ({ id, codes: [code], shift, label: `${shift ? '⇧' : ''}${code}`, listLabel, description: () => 'Move', handler: () => {} });
+  const binding = (id, code, shift, listLabel) => ({ id, codes: [code], shift, label: `${shift ? 'Shift + ' : ''}${code}`, listLabel, description: () => 'Move', handler: () => {} });
   keys.register('draw', [binding('l', 'ArrowLeft', false, '← →'), binding('L', 'ArrowLeft', true, ''), binding('r', 'ArrowRight', false, '← →'), binding('R', 'ArrowRight', true, '')]);
   keys.activate('draw');
   assert.deepEqual(keys.list().map((i) => i.label), ['← →']);

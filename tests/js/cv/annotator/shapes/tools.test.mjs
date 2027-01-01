@@ -109,7 +109,7 @@ test('#1425: the tools follow the project type, and a pose editor adds H, N and 
   assert.equal(tools.shapeBindings(editor, { remove: false }).some((b) => b.id === 'shapes.delete_pose'), false);
   assert.equal(tools.shapeBindings({ nudge() {}, remove() {}, select() {} }).some((b) => b.id === 'shapes.visibility'), false);
   const visibility = tools.shapeBindings(editor).find((b) => b.id === 'shapes.visibility');
-  assert.deepEqual([visibility.codes, visibility.shift, visibility.label], [['KeyH'], true, '⇧H'], '#1662: H alone hides every shape');
+  assert.deepEqual([visibility.codes, visibility.shift, visibility.label], [['KeyH'], true, 'Shift + H'], '#1662: H alone hides every shape');
 });
 
 test('#1426, #1662: the Polygon tool is for segmentation projects (P), and a polygon editor adds I (add a vertex) to the keys', () => {
@@ -144,7 +144,7 @@ test('#3315: before a shape is selected the help lists the keys of the project t
   assert.deepEqual(ids('keypoints').slice(-4), ['shapes.help_skip', 'shapes.visibility', 'shapes.fit_box', 'shapes.delete_pose']);
   assert.ok(tools.shapeHelp('keypoints').every((b) => b.codes.length === 0), 'only listed: the shapes scope holds the keys');
   const whole = tools.shapeHelp('segmentation').find((b) => b.id === 'shapes.delete_pose');
-  assert.equal(whole.label, '⇧Del', 'written as ⇧H, with no space');
+  assert.equal(whole.label, 'Shift + Del', 'written as Shift + H');
 });
 
 test('#4088: the column of a segmentation project holds only tools; Hole has no button, M picks it and Polygon stays pressed', () => {

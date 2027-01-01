@@ -138,7 +138,7 @@ test('#1662: Tab selects the next shape and puts the focus on it, only from the 
   send('keydown', { code: 'Tab', key: 'Tab', shiftKey: true }, document.activeElement);
   assert.equal(shapes.selected(), 1, 'Shift + Tab goes round backwards');
   assert.equal(send('keydown', { code: 'Tab', key: 'Tab' }, document.getElementById('btn')).defaultPrevented, false, 'from a button Tab moves the focus');
-  assert.equal(keys.list().filter((k) => k.label === 'Tab / ⇧Tab').length, 1, 'one line in the help');
+  assert.equal(keys.list().filter((k) => k.label === 'Tab / Shift + Tab').length, 1, 'one line in the help');
   stop();
 });
 

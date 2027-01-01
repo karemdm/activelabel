@@ -24,8 +24,8 @@ export const NUDGE_LIST = '← ↑ → ↓';
 export const DUPLICATE_LIST = 'Ctrl / ⌘ + D';
 /** How the help lists Delete, which Backspace does too, as in Continuous Learning ("Backspace or Delete"). */
 export const DELETE_LIST = 'Del / Backspace';
-/** How the help lists Shift + Delete (the whole pose or polygon), written as the other Shift keys (⇧H, ⇧Enter). */
-export const DELETE_WHOLE_LIST = '⇧Del';
+/** How the help lists Shift + Delete (the whole pose or polygon), written as the other Shift keys (Shift + H, Shift + Enter). */
+export const DELETE_WHOLE_LIST = 'Shift + Del';
 
 /**
  * A tool of the shape layer: its id, key, the letter of the key (none for Pan), the key of the caption under the icon of a tool with no letter (Pan: Space, #3172), the key of its name, its icon and the
@@ -108,22 +108,22 @@ export function shapeBindings(editor, { remove = true } = {}) {
   const nudges = arrows.flatMap(([code, x, y, arrow]) => [false, true].map((shift) => {
     const step = shift ? BIG_STEP : 1;
     return {
-      id: `shapes.nudge.${code}${shift ? '.big' : ''}`, codes: [String(code)], shift, repeat: true, label: `${shift ? '⇧' : ''}${arrow}`,
+      id: `shapes.nudge.${code}${shift ? '.big' : ''}`, codes: [String(code)], shift, repeat: true, label: `${shift ? 'Shift + ' : ''}${arrow}`,
       listLabel: shift ? '' : NUDGE_LIST, description: () => t(shift ? 'shapes.key_nudge_big' : 'shapes.key_nudge'), handler: () => { editor.nudge(Number(x) * step, Number(y) * step); },
     };
   }));
   const resizes = editor.resize ? arrows.flatMap(([code, x, y, arrow]) => [false, true].map((shift) => {
     const step = shift ? BIG_STEP : 1;
     return {
-      id: `shapes.resize.${code}${shift ? '.big' : ''}`, codes: [String(code)], mod: true, shift, repeat: true, label: `Ctrl / ⌘ + ${shift ? '⇧' : ''}${arrow}`,
+      id: `shapes.resize.${code}${shift ? '.big' : ''}`, codes: [String(code)], mod: true, shift, repeat: true, label: `Ctrl / ⌘ + ${shift ? 'Shift + ' : ''}${arrow}`,
       listLabel: shift ? '' : RESIZE_LIST, description: () => t('shapes.key_resize'), handler: () => { editor.resize?.(Number(x) * step, Number(y) * step); },
     };
   })) : [];
   const out = [...nudges, ...resizes,
     { id: 'shapes.duplicate', codes: ['KeyD'], mod: true, description: () => t('shapes.key_duplicate'), handler: () => { editor.duplicate?.(); } }, { id: 'shapes.deselect', codes: ['Escape'], label: 'Esc', description: () => t('shapes.key_deselect'), handler: () => editor.select(null) }];
   // Shift + H: H alone hides every shape, as in the Continuous Learning (#1662)
-  if (editor.toggleVisible) out.push({ id: 'shapes.visibility', codes: ['KeyH'], shift: true, label: '⇧H', description: () => t('shapes.key_visibility'), handler: () => { editor.toggleVisible?.(); } });
-  if (editor.fitBox) out.push({ id: 'shapes.fit_box', codes: ['KeyB'], shift: true, label: '⇧B', description: () => t('shapes.key_fit_box'), handler: () => { editor.fitBox?.(); } });
+  if (editor.toggleVisible) out.push({ id: 'shapes.visibility', codes: ['KeyH'], shift: true, label: 'Shift + H', description: () => t('shapes.key_visibility'), handler: () => { editor.toggleVisible?.(); } });
+  if (editor.fitBox) out.push({ id: 'shapes.fit_box', codes: ['KeyB'], shift: true, label: 'Shift + B', description: () => t('shapes.key_fit_box'), handler: () => { editor.fitBox?.(); } });
   if (editor.skip) out.push({ id: 'shapes.skip', codes: ['KeyN'], label: 'N', description: () => t('shapes.key_skip'), handler: () => { editor.skip?.(); } });
   if (editor.insertVertex) out.push({ id: 'shapes.insert_vertex', codes: ['KeyI'], label: 'I', description: () => t('shapes.key_insert'), handler: () => { editor.insertVertex?.(); } });
   const parts = editor.insertVertex ? 'polygon' : 'pose';   // the polygon editor adds vertices, the keypoint one has none
@@ -159,8 +159,8 @@ const TASK_HELP = {
   ],
   keypoints: [
     { id: 'shapes.help_skip', label: 'N', text: 'shapes.key_skip' },
-    { id: 'shapes.visibility', label: '⇧H', text: 'shapes.key_visibility' },
-    { id: 'shapes.fit_box', label: '⇧B', text: 'shapes.key_fit_box' },
+    { id: 'shapes.visibility', label: 'Shift + H', text: 'shapes.key_visibility' },
+    { id: 'shapes.fit_box', label: 'Shift + B', text: 'shapes.key_fit_box' },
     { id: 'shapes.delete_pose', label: DELETE_WHOLE_LIST, text: 'shapes.key_delete_whole_pose' },
   ],
 };

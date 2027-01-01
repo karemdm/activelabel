@@ -120,13 +120,13 @@ export function matches(b, e) {
  * The digit shortcuts 1 to 9 (the number keys of the class list), also on the numeric keypad.
  * @param {(n: number) => void} onDigit Called with 1 to 9.
  * @param {() => string} description The meaning, in the help.
- * @param {boolean} [shift] With Shift held (the recent classes, ⇧1 to ⇧3, use the same keys); the label says so.
+ * @param {boolean} [shift] With Shift held (the recent classes, Shift + 1 to Shift + 3, use the same keys); the label says so.
  * @param {() => number} [count] How many of the keys reach something now; the help names only those ("1–3", "1" for one,
  *   no line for none). Default: all nine.
  * @returns {Binding[]} Nine bindings.
  */
 export function digitBindings(onDigit, description, shift = false, count = () => 9) {
-  const mark = shift ? '⇧' : '';
+  const mark = shift ? 'Shift + ' : '';
   const range = () => { const n = Math.min(9, count()); return n < 1 ? '' : `${mark}1${n > 1 ? `–${n}` : ''}`; };
   return Array.from({ length: 9 }, (_, i) => ({
     id: `${mark ? 'shift.' : ''}digit.${i + 1}`, codes: [`Digit${i + 1}`, `Numpad${i + 1}`], shift, label: `${mark}${i + 1}`, listLabel: range, description, handler: () => onDigit(i + 1),

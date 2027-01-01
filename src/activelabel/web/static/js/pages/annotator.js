@@ -874,7 +874,7 @@ function annotatorKeys(a) {
     ...a.notes.bindings,
     ...a.frames.bindings,   // , and . open the previous and the next frame of the same video (#4296)
     ...(a.canMerge ? [{ id: 'shapes.merge', codes: ['KeyJ'], label: 'J', description: () => t('shapes.key_merge'), handler: () => { mergeNow(a); } }] : []),
-    ...(a.brush ? [{ id: 'shapes.holes', codes: ['KeyF'], shift: true, label: '⇧F', description: () => t('shapes.key_holes'), handler: () => { a.brush.fillHoles(); } }] : []),
+    ...(a.brush ? [{ id: 'shapes.holes', codes: ['KeyF'], shift: true, label: 'Shift + F', description: () => t('shapes.key_holes'), handler: () => { a.brush.fillHoles(); } }] : []),
     ...(a.shapes ? [{ id: 'annotator.complete', codes: ['Enter'], mod: true, description: () => t('annotator.key_complete'), handler: () => complete(a) }] : []),
     ...(a.shapes ? [{ id: 'annotator.names', codes: ['KeyL'], label: 'L', description: () => t('annotator.key_names'), handler: () => toggleNames(a) }] : []),
     { id: 'annotator.search', codes: ['Slash'], label: '/', description: () => t('annotator.key_search'), handler: () => { a.panel.showClasses(); a.picker.focusSearch(); } },   // the search is in the Classes tab: with Shapes or Info open, / found it hidden and did nothing

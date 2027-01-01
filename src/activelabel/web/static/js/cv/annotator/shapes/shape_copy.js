@@ -259,8 +259,8 @@ export function createShapeCopy(o) {
     edited: () => { if (s.pending) settle(s); },
     waiting: () => Boolean(s.pending && s.pending.item === s.o.item()),
     bindings: [
-      { id: 'shapes.copy_prev', codes: ['KeyD'], shift: true, label: '⇧D', description: () => t('shapes.key_copy_prev'), handler: () => { void copyAll(s); } },
-      { id: 'shapes.copy_pick', codes: ['KeyS'], shift: true, label: '⇧S', description: () => t('shapes.key_copy_pick'), handler: () => { void openPick(s); } },
+      { id: 'shapes.copy_prev', codes: ['KeyD'], shift: true, label: 'Shift + D', description: () => t('shapes.key_copy_prev'), handler: () => { void copyAll(s); } },
+      { id: 'shapes.copy_pick', codes: ['KeyS'], shift: true, label: 'Shift + S', description: () => t('shapes.key_copy_pick'), handler: () => { void openPick(s); } },
     ],
   };
 }

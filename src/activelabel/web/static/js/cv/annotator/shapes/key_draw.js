@@ -151,14 +151,14 @@ export function drawBindings(s, raise) {
   const aims = arrows.flatMap(([code, x, y, arrow]) => [false, true].map((shift) => {
     const step = shift ? KEY_BIG_STEP : KEY_STEP;
     return {
-      id: `shapes.aim.${code}${shift ? '.big' : ''}`, codes: [String(code)], shift, repeat: true, when: aiming, label: `${shift ? '⇧' : ''}${arrow}`,
+      id: `shapes.aim.${code}${shift ? '.big' : ''}`, codes: [String(code)], shift, repeat: true, when: aiming, label: `${shift ? 'Shift + ' : ''}${arrow}`,
       listLabel: shift ? '' : AIM_LIST, description: () => t('shapes.key_aim'), handler: () => aim(s, Number(x) * step, Number(y) * step),
     };
   }));
   return [
     { id: 'shapes.key_click', codes: ['Enter', 'NumpadEnter'], label: 'Enter', when: drawing, description: () => t(clickText(s.tool())), handler: () => { press(s); raise(); } },
     // listed for the polygon: the polygon editor closes the polygon on Shift + Enter before this is reached
-    { id: 'shapes.key_close', codes: ['Enter', 'NumpadEnter'], shift: true, label: '⇧Enter', listLabel: () => (POLYGON_TOOLS.includes(s.tool()) ? '⇧Enter' : ''), when: () => false, description: () => t('shapes.key_close'), handler: () => {} },
+    { id: 'shapes.key_close', codes: ['Enter', 'NumpadEnter'], shift: true, label: 'Shift + Enter', listLabel: () => (POLYGON_TOOLS.includes(s.tool()) ? 'Shift + Enter' : ''), when: () => false, description: () => t('shapes.key_close'), handler: () => {} },
     ...aims,
   ];
 }
@@ -204,7 +204,7 @@ const SEGMENTATION_HELP = [
     { id: 'shapes.help_sam_box', label: 'Drag', key: 'shapes.label_drag', text: 'shapes.key_sam_box' },
     { id: 'shapes.help_sam_candidates', label: '. / ,', text: 'shapes.key_sam_candidates' },
     { id: 'shapes.help_brush_size', label: '[ / ]', text: 'shapes.key_brush_size' },
-    { id: 'shapes.help_brush_line', label: '⇧ + click', key: 'shapes.label_shift_click', text: 'shapes.key_brush_line' },
+    { id: 'shapes.help_brush_line', label: 'Shift + click', key: 'shapes.label_shift_click', text: 'shapes.key_brush_line' },
 ];
 
 /**

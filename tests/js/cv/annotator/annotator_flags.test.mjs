@@ -38,7 +38,7 @@ test('#4078: an image not flagged shows no badge and offers a reason and Flag', 
   assert.equal(flag.badge.hidden, true);
   assert.equal(flag.section.querySelector('.annot-flag-form').hidden, false);
   assert.equal(flag.section.querySelector('.annot-flag-remove').hidden, true);
-  assert.equal(flag.bindings[0].label, '⇧M');
+  assert.equal(flag.bindings[0].label, 'Shift + M');
   assert.equal(flag.bindings[0].shift, true, 'plain M keeps the hole tool');
 });
 
