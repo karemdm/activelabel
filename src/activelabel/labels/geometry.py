@@ -51,6 +51,34 @@ def pose_box(keypoints: Iterable[Sequence[float]]) -> list[float] | None:
     return [left, top, round(right - left, 6), round(bottom - top, 6)]
 
 
+def learned_pose_box(label: Label) -> list[float] | None:
+    """Box of a pose as the training learns it and the exports write it (its stored box, grown).
+
+    The stored box grows to hold every visible point: a point outside it (an edit, or a file whose box was
+    not updated) must stay inside the box the model learns, so the box is the union of both. A box left
+    without width or height (no stored box and one visible point, or points in a line) also takes
+    :func:`pose_box`, the annotator's box with its least margin, so the pose is never dropped (#4311).
+
+    Args:
+        label: a label with keypoints ``[x, y, visibility]`` and maybe a stored box.
+
+    Returns:
+        ``[x, y, w, h]`` (relative), or None when there is no box and no visible point.
+    """
+    shown = [p for p in label.keypoints or [] if (p[2] if len(p) > 2 else 2) > 0]
+    corners = [[p[0], p[1]] for p in shown]
+    if label.bbox:
+        x, y, w, h = label.bbox[:4]
+        corners += [[x, y], [x + w, y + h]]
+    if not corners:
+        return None
+    box = points_box(corners)
+    margin = pose_box([[p[0], p[1], 2] for p in shown]) if shown and (box[2] <= 0 or box[3] <= 0) else None
+    if margin is not None:
+        box = points_box([*corners, margin[:2], [margin[0] + margin[2], margin[1] + margin[3]]])
+    return box
+
+
 def rings_box(rings: Iterable[Iterable[Sequence[float]]]) -> list[float]:
     """Bounding box of some polygon rings.
 

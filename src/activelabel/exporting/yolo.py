@@ -21,6 +21,7 @@ from typing import Any
 
 import yaml
 
+from activelabel.labels.geometry import learned_pose_box
 from activelabel.labels.keypoints import flip_idx, schema_for
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
@@ -119,7 +120,8 @@ def label_lines(
             number there (:func:`class_numbers`); empty: its position.
 
     Returns:
-        One line per object: a box, a pose, or the polygon of a segmentation object (its rings and holes
+        One line per object: a box, a pose (with the box the training learns, :func:`learned_pose_box`), or
+        the polygon of a segmentation object (its rings and holes
         joined into one, so an object in several parts stays one object); objects without the shape of the
         task are left out. Empty for a background image.
     """
@@ -129,7 +131,7 @@ def label_lines(
     objects = [
         {
             "label": index[lb.label],
-            "bbox": lb.bbox,
+            "bbox": learned_pose_box(lb) if task == Task.KEYPOINTS and lb.keypoints else lb.bbox,
             "polygons": lb.polygons,
             "holes": lb.holes,
             "keypoints": lb.keypoints,

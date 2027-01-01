@@ -131,3 +131,18 @@ def test_4284_without_a_source_classes_named_by_their_number_keep_it_else_the_po
     assert class_numbers(["class_3", "cat"]) == [0, 1]
     assert class_numbers(["class_03"]) == [0]  # not a plain number: by position
     assert numbered_names(CLASSES) == CLASSES
+
+
+def test_a_pose_is_exported_with_the_box_the_training_learns():
+    """#4311: a point moved outside the stored box stays inside the exported box, as in the training."""
+    pose = Label("cat", bbox=[0.2, 0.2, 0.2, 0.2], keypoints=[[0.3, 0.3, 2], [0.5, 0.6, 2]])
+    fields = label_lines(Task.KEYPOINTS, [pose], CLASSES)[0].split()
+    cx, cy, w, h = (float(v) for v in fields[1:5])
+    assert cx - w / 2 <= 0.5 <= cx + w / 2 and cy - h / 2 <= 0.6 <= cy + h / 2
+
+
+def test_a_pose_with_a_box_without_area_is_still_exported():
+    """#4311: one visible point gives a flat box; the pose keeps a line with the annotator's least margin."""
+    pose = Label("cat", bbox=[0.5, 0.5, 0.0, 0.0], keypoints=[[0.5, 0.5, 2], [0.0, 0.0, 0]])
+    lines = label_lines(Task.KEYPOINTS, [pose], CLASSES)
+    assert lines == ["0 0.500000 0.500000 0.020000 0.020000 0.500000 0.500000 2 0.000000 0.000000 0"]

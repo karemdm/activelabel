@@ -86,6 +86,10 @@ def test_pose_box_holds_the_stored_box_and_every_visible_point():
         [0.2, 0.4, 0.4, 0.1]
     )
     assert pose_box(Label("p", keypoints=[[0.0, 0.0, 0]])) is None
+    flat = Label("p", bbox=[0.5, 0.5, 0.0, 0.0], keypoints=[[0.5, 0.5, 2], [0.0, 0.0, 0]])
+    assert pose_box(flat) == pytest.approx([0.49, 0.49, 0.02, 0.02])  # #4311: a flat box gets a margin
+    in_line = Label("p", keypoints=[[0.2, 0.5, 2], [0.6, 0.5, 2]])
+    assert pose_box(in_line)[3] > 0  # points in a line: the height gets the least margin
 
 
 def test_instance_objects_carry_no_stored_box_and_detection_keeps_it():
