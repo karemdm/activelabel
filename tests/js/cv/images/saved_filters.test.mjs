@@ -24,7 +24,7 @@ setMessages({
   'error.view_not_found': 'This saved filter no longer exists.', 'error.view_name_taken': 'A saved filter named "{name}" already exists.',
 }, 'en');
 const tick = () => new Promise((resolve) => setTimeout(resolve, 10));
-const NONE = { annotated: [], issue: false, classes: [], tags: [], size: [], objects: null, scope: 'all', name: '' };
+const NONE = { annotated: [], issue: false, flagged: false, classes: [], tags: [], size: [], objects: null, scope: 'all', name: '' };
 const NIGHT = { id: 'v001', name: 'Night', filter: { ...NONE, tags: ['night'] } };
 
 /** Answers the requests from `routes` ("METHOD path" -> [status, body]), keeping what was asked. */
@@ -50,12 +50,14 @@ function gallery(start = NONE) {
 
 test('#3993: a saved filter keeps the groups of the side filters, compares them in any order and knows when nothing filters', () => {
   const f = { ...NONE, classes: ['b', 'a'], scope: 2 };
-  assert.deepEqual(Object.keys(filterOf(f)), ['annotated', 'issue', 'classes', 'tags', 'size', 'objects', 'name'], 'the cluster of the map is not kept');
+  assert.deepEqual(Object.keys(filterOf(f)), ['annotated', 'issue', 'flagged', 'classes', 'tags', 'size', 'objects', 'name'], 'the cluster of the map is not kept');
   assert.ok(sameFilter(f, { ...NONE, classes: ['a', 'b'] }));
   assert.ok(!sameFilter(f, { ...NONE, classes: ['a'] }));
   assert.ok(sameFilter({ ...NONE, name: ' cat ' }, { ...NONE, name: 'cat' }), 'spaces around the name do not count');
   assert.ok(nothingFilters(NONE));
   assert.ok(!nothingFilters({ ...NONE, issue: true }));
+  assert.ok(!nothingFilters({ ...NONE, flagged: true }), 'the images flagged for review (#4078)');
+  assert.ok(sameFilter({ ...NONE, flagged: undefined }, NONE), 'a filter saved before #4078 has no flagged');
 });
 
 test('#3993: the address names a saved filter: it is applied once the list is read, the chip says its name and a change leaves it', async () => {

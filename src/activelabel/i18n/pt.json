@@ -2976,6 +2976,7 @@
   "gal.not_annotated": "Não anotada",
   "gal.preannotated": "Pré-anotadas a revisar",
   "gal.issue": "Com problema de curadoria",
+  "gal.flagged": "Sinalizadas para revisar",
   "gal.classes": "Classes",
   "gal.size": "Tamanho do objeto",
   "gal.size_of_classes": "Objetos das classes marcadas",

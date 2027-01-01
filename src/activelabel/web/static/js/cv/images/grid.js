@@ -55,6 +55,7 @@ function filterParams(q, offset, limit) {
   if (q.group != null) params.set('group', String(q.group));       // a group of the similarity map; -1: no group
   if (q.drawn) params.set('drawn', q.drawn);       // a group drawn on the similarity map (#1290)
   if (q.name) params.set('name', q.name);                         // part of a file name (#1396)
+  if (q.flagged) params.set('flagged', 'true');                     // flagged for review in the annotator (#4078)
   if (q.annotated) params.set('annotated', q.annotated);          // the side filters of the gallery (#863)
   if (q.classes && q.classes.length) params.set('classes', q.classes.join(','));
   if (q.tags && q.tags.length) params.set('tags', q.tags.join(','));    // the tags of Apply tag… (#2520)
