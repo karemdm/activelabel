@@ -221,3 +221,30 @@ def item_marks(checks: Mapping[str, Check], image_id: str, labels: list[Label] |
     if found is None or not labeled(labels) or truth_revision(labels or []) != found["rev"]:
         return {}
     return {"checked_at": found["at"]}
+
+
+def forget_images(project_dir: Path, image_ids: Iterable[str]) -> bool:
+    """Drop every mark of images deleted for good: their checks, flags and ignored findings (#4375).
+
+    As in Continuous Learning (``data/media/image_marks.py``: ``_forget``). The id of an image is the hash of
+    its file, so a mark left behind would come back when the same file is imported again.
+
+    Args:
+        project_dir: Folder of the project.
+        image_ids: The images deleted.
+
+    Returns:
+        True when one of them had a mark.
+    """
+    gone = set(image_ids)
+    with annotations_lock(project_dir):
+        data = read_json(marks_path(project_dir), {})
+        if not isinstance(data, dict):
+            return False
+        changed = False
+        for key in PARTS:
+            part = data.get(key)
+            if isinstance(part, dict) and gone & part.keys():
+                save_part(project_dir, key, {k: v for k, v in part.items() if k not in gone})
+                changed = True
+        return changed

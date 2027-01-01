@@ -1,5 +1,6 @@
 from activelabel.labels.history import (
     changed_entry,
+    forget_images,
     forget_rejection,
     image_history,
     label_key,
@@ -183,3 +184,10 @@ def test_a_label_a_tool_rounded_keeps_the_stamp_it_was_carried_from():
     carried = {label_key(rounded): label_key(Label("cat", bbox=BOX))}
     entry = changed_entry(made, [Label("cat", bbox=BOX)], [rounded], "t2", via="import", carried=carried)
     assert entry["stamps"] == {label_key(rounded): {"at": "t1", "by": "human"}}
+
+
+def test_forget_images_drops_the_entries_of_the_images(tmp_path):
+    record_changes(tmp_path, {i: ([], [Label("cat", bbox=BOX)]) for i in ("a", "b")}, "correct")
+    assert forget_images(tmp_path, ["a", "ghost"]) is True
+    assert list(load_history(tmp_path)) == ["b"]
+    assert forget_images(tmp_path, ["a"]) is False

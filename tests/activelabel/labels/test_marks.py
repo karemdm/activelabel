@@ -1,6 +1,7 @@
 from activelabel.labels.marks import (
     check,
     checked_at,
+    forget_images,
     item_marks,
     labeled,
     load_checks,
@@ -51,3 +52,13 @@ def test_uncheck_takes_the_check_back_and_the_file_goes_with_the_last(tmp_path):
     assert uncheck(tmp_path, ["b"]) == ["b"]
     assert not marks_path(tmp_path).exists()
     assert item_marks({}, "b", images["b"]) == {}
+
+
+def test_forget_images_drops_every_mark_of_the_images_and_keeps_the_others(tmp_path):
+    labels = {"a": [Label("cat", bbox=BOX)], "b": [Label("cat", bbox=BOX)]}
+    check(tmp_path, ["a", "b"], labels)
+    assert forget_images(tmp_path, ["a", "ghost"]) is True
+    assert list(load_checks(tmp_path)) == ["b"]
+    assert forget_images(tmp_path, ["a"]) is False
+    forget_images(tmp_path, ["b"])
+    assert not marks_path(tmp_path).exists()
