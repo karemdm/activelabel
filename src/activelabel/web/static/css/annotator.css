@@ -138,8 +138,9 @@ body:has(.annot[data-full]) .app { padding-left: 0; }
 .annot-notes-list { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
 .annot-notes-empty { margin: 0; font-size: var(--text-sm); }
 .annot-notes-label { display: block; margin-bottom: var(--space-1); color: var(--text-secondary); font-size: var(--text-xs); }
-.annot-notes-row { display: flex; gap: var(--space-2); }
-.annot-notes-row .annot-notes-input { flex: 1 1 auto; min-width: 0; }
+.annot-notes-row { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.annot-notes-add { white-space: nowrap; }
+.annot-notes-row .annot-notes-input { flex: 1 1 12rem; min-width: 0; }
 .annot-notes-done > summary { cursor: pointer; color: var(--text-secondary); font-size: var(--text-sm); }
 .annot-notes-done[open] > summary { margin-bottom: var(--space-2); }
 .annot-notes-others { display: grid; gap: var(--space-2); padding-top: var(--space-2); border-top: 1px solid var(--border-default); }
