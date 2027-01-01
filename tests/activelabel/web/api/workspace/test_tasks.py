@@ -1,5 +1,4 @@
 import json
-import os
 import threading
 import time
 from functools import partial
@@ -14,7 +13,7 @@ from activelabel.annotations import links
 from activelabel.fiftyone_bridge import sessions
 from activelabel.images.ingest import ingest_files
 from activelabel.images.manifest import Manifest
-from activelabel.labels.model import AnnotationSet, Label, annotations_path, save_annotations
+from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
 from activelabel.sync import registry
 from activelabel.sync.contract import ToolError
@@ -22,7 +21,6 @@ from activelabel.sync.cvat.http import RemoteNotFound
 from activelabel.web.api.workspace import tasks as tasks_api
 from activelabel.web.core import remote_status
 from activelabel.web.core.api_common import OFFSET_MAX
-from activelabel.workspace import annotator_edits
 from activelabel.workspace.tasks_store import TaskStore
 
 
@@ -736,33 +734,51 @@ def test_task_and_classes_wait_for_a_run_or_pre_annotation_but_a_rename_does_not
     assert client.patch("/api/projects/1", json={"classes": ["cat"]}).status_code == 200
 
 
-def test_the_last_save_of_the_labels_stands_for_a_task_with_labels_and_no_session(tmp_path):
-    assert tasks_api._annotations_saved(tmp_path) == ""
-    annotations_path(tmp_path).write_text("{}", encoding="utf-8")
-    assert tasks_api._annotations_saved(tmp_path).endswith("+00:00")
+def test_a_task_with_labels_and_no_session_shows_when_its_own_labels_changed(tmp_path):
+    store = TaskStore(tmp_path)
+    tasks = [store.create(name, None, [image]) for name, image in (("T", "a"), ("U", "b"), ("V", "c"))]
+    _write_history(tmp_path, {"a": "2026-12-20T00:00:00+00:00"})
     views = [
         {"id": 1, "annotated": 3, "waiting": 0},
         {"id": 2, "annotated": 0, "waiting": 2},
         {"id": 3, "annotated": 0, "waiting": 0},
     ]
-    tasks_api._add_sessions(tmp_path, views)
-    assert [views[0]["last_session"]["tool"], views[1]["last_session"]["tool"]] == ["project", "project"]
+    tasks_api._add_sessions(tmp_path, views, tasks)
+    assert views[0]["last_session"] == {
+        "tool": "project",
+        "at": "2026-12-20T00:00:00+00:00",
+        "status": "saved",
+    }
+    assert views[1]["last_session"]["at"] == tasks[1].created, "no history: the creation of the task"
     assert "last_session" not in views[2], "a task with no label has no last edit"
 
 
 def test_saving_labels_in_one_task_does_not_change_the_last_edit_of_another_task(tmp_path):
+    store = TaskStore(tmp_path)
+    tasks = [store.create("T", None, ["a"]), store.create("U", None, ["b"])]
+    _write_history(tmp_path, {"a": "2026-12-20T00:00:00+00:00", "b": "2026-12-21T00:00:00+00:00"})
     views = [{"id": 1, "annotated": 3, "waiting": 0}, {"id": 2, "annotated": 2, "waiting": 0}]
-    annotations_path(tmp_path).write_text("{}", encoding="utf-8")
-    os.utime(annotations_path(tmp_path), (1_700_000_000, 1_700_000_000))
-    tasks_api._add_sessions(tmp_path, views)
+    tasks_api._add_sessions(tmp_path, views, tasks)
     first = views[0]["last_session"]["at"]
-    os.utime(annotations_path(tmp_path), (1_800_000_000, 1_800_000_000))  # a save in task 2 writes the file
-    annotator_edits.baseline(tmp_path, [], "")  # nothing else changes
+    _write_history(tmp_path, {"a": "2026-12-20T00:00:00+00:00", "b": "2027-01-01T00:00:00+00:00"})
     (tmp_path / "annotator_edits.json").write_text('{"2": "2027-01-01T00:00:00+00:00"}', encoding="utf-8")
+    before = sorted(p.name for p in tmp_path.iterdir())
     views = [{"id": 1, "annotated": 3, "waiting": 0}, {"id": 2, "annotated": 2, "waiting": 0}]
-    tasks_api._add_sessions(tmp_path, views)
+    tasks_api._add_sessions(tmp_path, views, tasks)
     assert views[0]["last_session"] == {"tool": "project", "at": first, "status": "saved"}
     assert views[1]["last_session"]["tool"] == "annotator"
+    assert sorted(p.name for p in tmp_path.iterdir()) == before, "reading the tasks writes no file"
+
+
+def _write_history(project_dir, times):
+    """Writes ``label_history.json`` with one stamp per image.
+
+    Args:
+        project_dir: Folder of the project.
+        times: ``{image id: ISO time}`` of the stamp of each image.
+    """
+    images = {image: {"stamps": {"k": {"at": at, "by": "human"}}} for image, at in times.items()}
+    (project_dir / "label_history.json").write_text(json.dumps({"images": images}), encoding="utf-8")
 
 
 def test_an_offset_above_the_bound_is_refused_with_422_and_the_bound_itself_is_not(tmp_path):

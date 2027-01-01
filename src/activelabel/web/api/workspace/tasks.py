@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import contextlib
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -15,7 +14,6 @@ from activelabel.core.errors import CodedError
 from activelabel.datasets.store import DatasetStore
 from activelabel.fiftyone_bridge import sessions
 from activelabel.images.video import VideoStore
-from activelabel.labels.model import annotations_path
 from activelabel.web.core.annotation_check import keep_uploaded_annotations
 from activelabel.web.core.api_common import QUERY_ONLY_KNOWN, Body, OffsetQuery
 from activelabel.web.core.dataset_usage import prune_kept_versions, versions_using_images
@@ -143,7 +141,7 @@ def list_tasks(
     # an upload cut off shows closed and incomplete (left out when it added nothing, #1828); a GET saves
     # nothing (#903), the next change does
     views = [task_view(as_shown(t, STALE_UPLOAD_SECONDS), active, annotated, waiting) for t in loaded]
-    _add_sessions(state.store.dir(project_id), views)
+    _add_sessions(state.store.dir(project_id), views, loaded)
     if ids:
         by_id = {v["id"]: v for v in views}
         page = [by_id[i] for i in id_list(ids) if i in by_id]
@@ -235,23 +233,23 @@ def task_jobs(
     return {"task": task, "jobs": page, "total": total, "count": len(view["jobs"]), "offset": offset}
 
 
-def _add_sessions(project_dir: Path, views: list[dict[str, Any]]) -> None:
+def _add_sessions(project_dir: Path, views: list[dict[str, Any]], tasks: list[ImageTask]) -> None:
     """Writes on each task its newest edit session, when it has one.
 
     Args:
         project_dir: Folder of the project.
         views: The tasks (changed in place).
+        tasks: The tasks of the views, for the time of labels that came without a session.
     """
     last = _last_sessions(project_dir)
-    saved = _annotations_saved(project_dir)
-    bare = [v for v in views if v["id"] not in last and (v["annotated"] or v["waiting"])]
-    fixed = annotator_edits.baseline(project_dir, [v["id"] for v in bare], saved) if bare else {}
+    bare = {v["id"] for v in views if v["id"] not in last and (v["annotated"] or v["waiting"])}
+    fixed = annotator_edits.labels_changed(project_dir, [t for t in tasks if t.id in bare]) if bare else {}
     for view in views:
         if view["id"] in last:
             view["last_session"] = last[view["id"]]
         elif view["id"] in fixed:
-            # labels that came without a session: the time is fixed per task, so a save in another task
-            # does not change it (#3273, #4402)
+            # labels that came without a session: the time comes from the task's own labels, so a save in
+            # another task does not change it, and a GET writes nothing (#3273, #4402)
             view["last_session"] = {"tool": "project", "at": fixed[view["id"]], "status": "saved"}
 
 
@@ -275,22 +273,6 @@ def _add_remote(state: AppState, project_id: int, views: list[dict[str, Any]], r
         if found:
             view["remote"] = found
         view["cvat"] = "ready" if "remote" in view else cvat_reason(view["id"], configured, link)
-
-
-def _annotations_saved(project_dir: Path) -> str:
-    """When the labels of the project were last written (for a task with labels and no session).
-
-    Args:
-        project_dir: Folder of the project.
-
-    Returns:
-        The ISO time (UTC) of the last write of the annotations file, or an empty text when there is none.
-    """
-    try:
-        stamp = annotations_path(project_dir).stat().st_mtime
-    except OSError:
-        return ""
-    return datetime.fromtimestamp(stamp, UTC).isoformat(timespec="seconds")
 
 
 def _last_sessions(project_dir: Path) -> dict[int, dict[str, str]]:

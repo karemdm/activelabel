@@ -1,5 +1,7 @@
 """Tests of the record of the last save of the annotator in each task."""
 
+import json
+
 from activelabel.workspace import annotator_edits
 from activelabel.workspace.tasks_store import TaskStore
 
@@ -31,9 +33,15 @@ def test_nothing_is_noted_while_the_tasks_file_is_damaged(tmp_path):
     assert not (tmp_path / "annotator_edits.json").exists()
 
 
-def test_a_baseline_is_fixed_per_task_and_later_times_do_not_move_it(tmp_path):
-    first = annotator_edits.baseline(tmp_path, [1, 2], "2026-12-23T00:00:00+00:00")
-    assert first == {1: "2026-12-23T00:00:00+00:00", 2: "2026-12-23T00:00:00+00:00"}
-    later = annotator_edits.baseline(tmp_path, [1, 3], "2027-01-01T00:00:00+00:00")
-    assert later == {1: "2026-12-23T00:00:00+00:00", 3: "2027-01-01T00:00:00+00:00"}
-    assert annotator_edits.baseline(tmp_path, [4], "") == {}
+def test_the_labels_of_a_task_changed_at_its_newest_stamp_or_class_change_else_at_its_creation(tmp_path):
+    store = TaskStore(tmp_path)
+    tasks = [store.create("T", None, ["a", "b"]), store.create("U", None, ["c"])]
+    images = {
+        "a": {"stamps": {"k": {"at": "2026-12-20T00:00:00+00:00"}}},
+        "b": {"history": [{"class": "cat", "replaced_at": "2026-12-22T00:00:00+00:00"}]},
+    }
+    (tmp_path / "label_history.json").write_text(json.dumps({"images": images}), encoding="utf-8")
+    before = sorted(p.name for p in tmp_path.iterdir())
+    found = annotator_edits.labels_changed(tmp_path, tasks)
+    assert found == {1: "2026-12-22T00:00:00+00:00", 2: tasks[1].created}
+    assert sorted(p.name for p in tmp_path.iterdir()) == before, "nothing is written"
