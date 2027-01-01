@@ -65,3 +65,42 @@ test('#4088: with Brush or Eraser the strip holds the options of the brush; the 
   o.setTool('select');
   assert.equal(o.element.hidden, true);
 });
+
+test('#4469: Split and Clean up show with a tool without options of its own, each only when it can act, and Split says its key', () => {
+  const pressed = [];
+  const o = createToolOptions({ pick: () => {}, pieces: { split: () => pressed.push('split'), clean: () => pressed.push('clean') }, store: memory() });
+  const split = o.element.querySelector('.tool-split');
+  const clean = o.element.querySelector('.tool-clean');
+  assert.equal(split.getAttribute('aria-keyshortcuts'), 'Shift+J');
+  o.setTool('select');
+  assert.equal(o.element.hidden, true, 'nothing to show yet');
+  o.setPieces({ split: false, clean: true });
+  assert.equal(o.element.hidden, false);
+  assert.deepEqual([split.hidden, clean.hidden], [true, false]);
+  o.setPieces({ split: true, clean: true });
+  split.click();
+  clean.click();
+  assert.deepEqual(pressed, ['split', 'clean']);
+  for (const id of ['brush', 'eraser', 'sam']) {
+    o.setTool(id);
+    assert.deepEqual([split.hidden, clean.hidden], [true, true], `${id}: its own options take the strip, as in Continuous Learning`);
+  }
+  assert.equal(o.element.hidden, true, 'Segment by click has no options in the strip');
+  o.setTool('select');
+  assert.deepEqual([split.hidden, clean.hidden, o.element.hidden], [false, false, false]);
+  o.setPieces({ split: false, clean: false });
+  assert.equal(o.element.hidden, true, 'a tool without options and nothing to clean: no strip');
+  o.setTool('polygon');
+  assert.equal(o.element.hidden, false);
+});
+
+test('#4469: without Split (a semantic project) only Clean up is there; without pieces, nothing', () => {
+  const o = createToolOptions({ pick: () => {}, pieces: { clean: () => {} }, store: memory() });
+  assert.equal(o.element.querySelector('.tool-split'), null);
+  o.setPieces({ split: true, clean: true });
+  assert.equal(o.element.querySelector('.tool-clean').hidden, false);
+  const none = createToolOptions({ pick: () => {}, store: memory() });
+  none.setPieces({ split: true, clean: true });
+  assert.equal(none.element.querySelector('.tool-pieces'), null);
+  assert.equal(none.element.hidden, true);
+});
