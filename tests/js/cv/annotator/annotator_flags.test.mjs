@@ -83,3 +83,16 @@ test('#4078: Shift+M flags at once and Undo takes it back; on a flagged image it
   assert.deepEqual(s.calls[3], ['/api/projects/4/flags/add', { ids: ['a'], note: 'blurry' }], 'the Undo gives the reason back');
   assert.equal(flagTitle({ note: '', at: AT }), 'Flagged');
 });
+
+test('#4431: the reason typed for a flag is cleared when another image comes on screen', () => {
+  const s = screen();
+  const flag = createFlag(s.o);
+  flag.paint(s.meta);
+  const note = flag.section.querySelector('.annot-flag-note');
+  note.value = 'reason for a';
+  flag.paint(s.meta);
+  assert.equal(note.value, 'reason for a', 'the same image keeps it');
+  s.image = { id: 'b', name: 'b.jpg' };
+  flag.paint(s.meta);
+  assert.equal(note.value, '');
+});

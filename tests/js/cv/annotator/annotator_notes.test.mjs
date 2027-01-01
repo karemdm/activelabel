@@ -90,7 +90,7 @@ test('#4078: Shift+T opens the tab in the box, Enter adds the note and gives the
   input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter' }));
   await tick();
   await tick();
-  assert.deepEqual(s.calls.at(-1), ['POST', '/api/projects/4/notes', { image: 'a', text: 'look again' }]);
+  assert.deepEqual(s.calls.find((c) => c[0] === 'POST'), ['POST', '/api/projects/4/notes', { image: 'a', text: 'look again' }]);
   assert.equal(input.value, '');
   assert.equal(s.left, 1);
   assert.equal(notes.count(), 1);
@@ -113,5 +113,53 @@ test('#4078: Resolve moves the note to the resolved ones and Reopen brings it ba
   reopen.click();
   await tick();
   await tick();
+  assert.equal(notes.count(), 1);
+});
+
+test('#4431: a note added on an image left before the answer stays on its image and the box of the next one is kept', async () => {
+  const s = screen([]);
+  const served = globalThis.fetch;
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  globalThis.fetch = async (url, init) => {
+    if (init?.method === 'POST') await held;
+    return served(url, init);
+  };
+  const notes = createNotes(s.o);
+  notes.show(s.meta);
+  await tick();
+  const input = notes.element.querySelector('.annot-notes-input');
+  input.value = 'on a';
+  notes.element.querySelector('.annot-notes-add').click();
+  await tick();
+  s.image = { id: 'b', name: 'b.jpg' };
+  notes.show(s.meta);
+  await tick();
+  input.value = 'typing on b';
+  release();
+  await tick();
+  await tick();
+  await tick();
+  assert.deepEqual(s.calls.find((c) => c[0] === 'POST'), ['POST', '/api/projects/4/notes', { image: 'a', text: 'on a' }]);
+  assert.equal(notes.count(), 0, 'the note of a is not listed on b');
+  assert.equal(notes.button.querySelector('.annot-notes-count').hidden, true);
+  assert.equal(input.value, 'typing on b');
+  const others = notes.element.querySelector('.annot-notes-others');
+  assert.deepEqual([...others.querySelectorAll('.annot-note-text')].map((p) => p.textContent), ['on a'], 'read again: listed under the other images');
+});
+
+test('#4431: after a note is added the notes of the image are read again from the server', async () => {
+  const s = screen([]);
+  const notes = createNotes(s.o);
+  notes.show(s.meta);
+  await tick();
+  const input = notes.element.querySelector('.annot-notes-input');
+  input.value = 'again';
+  notes.element.querySelector('.annot-notes-add').click();
+  await tick();
+  await tick();
+  await tick();
+  const after = s.calls.slice(s.calls.findIndex((c) => c[0] === 'POST') + 1);
+  assert.ok(after.some((c) => c[0] === 'GET' && c[1].endsWith('notes?image=a')), 'notes of the image read again');
   assert.equal(notes.count(), 1);
 });

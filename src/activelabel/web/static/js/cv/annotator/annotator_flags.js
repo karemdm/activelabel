@@ -54,7 +54,7 @@ export function flagState(flag) {
  *   `toggle` (Shift + M) and the key.
  */
 export function createFlag(o) {
-  const f = /** @type {any} */ ({ o, saving: false });
+  const f = /** @type {any} */ ({ o, saving: false, image: null });
   f.badge = el('span', { class: 'annot-flag-badge', role: 'img', hidden: true });
   f.state = el('p', { class: 'annot-flag-state' });
   f.label = el('label', { class: 'annot-flag-label', for: 'annot-flag-note' });
@@ -77,6 +77,10 @@ export function createFlag(o) {
 function paint(f, meta) {
   const item = f.o.current();
   const flag = item?.flag ?? null;
+  if ((item?.id ?? null) !== f.image) {
+    f.image = item?.id ?? null;
+    f.note.value = '';  // a reason typed for one image is not carried to the next (#4431)
+  }
   f.badge.hidden = !flag;
   if (flag) {
     const title = flagTitle(flag);
@@ -114,7 +118,7 @@ async function send(f, kind, note = '', image = f.o.current()) {
   try {
     const answer = await api('POST', `/projects/${f.o.projectId}/flags/${kind}`, { json: kind === 'add' ? { ids: [image.id], note } : { ids: [image.id] } });
     image.flag = kind === 'add' ? (answer.flagged?.[image.id] ?? image.flag ?? null) : null;
-    if (kind === 'add') f.note.value = '';
+    if (kind === 'add' && image.id === f.o.current()?.id) f.note.value = '';
     return true;
   } catch (err) {
     toastError(err);
