@@ -89,15 +89,20 @@ def test_remove_images_keeps_each_job_its_images(tmp_path):
     assert [(j.n, j.image_ids) for j in jobs(store.load()[0])] == [(2, ids[8:])]
 
 
-def test_jobs_cut_again_are_plain_chunks_of_job_size(tmp_path):
+def test_jobs_follow_the_jobs_the_tool_made(tmp_path):
     store = TaskStore(tmp_path)
-    ids = [f"i{k}" for k in range(16)]
+    ids = [f"i{k}" for k in range(24)]
     store.create("A", 8, ids)
+    store.remove_images(ids[8:16])  # job 2 emptied: jobs 1 and 3 left
+    assert [j.n for j in jobs(store.get(1))] == [1, 3]
+    assert store.follow_jobs(1, [8, 8]).job_sizes is None  # as the tool made them: numbers close up
+    assert [(j.n, j.image_ids) for j in jobs(store.get(1))] == [(1, ids[:8]), (2, ids[16:])]
     store.remove_images(ids[:3])
-    assert store.cut_jobs_again(1).job_sizes is None
-    assert [(j.n, j.image_ids) for j in jobs(store.load()[0])] == [(1, ids[3:11]), (2, ids[11:])]
+    assert store.follow_jobs(1, [5, 8]).job_sizes == [5, 8]  # kept as they are in the tool
+    assert store.follow_jobs(1, [8, 5]).job_sizes is None  # cut in plain chunks there
+    assert [(j.n, j.image_ids) for j in jobs(store.get(1))] == [(1, ids[3:8] + ids[16:19]), (2, ids[19:])]
     with pytest.raises(TaskNotFound):
-        store.cut_jobs_again(9)
+        store.follow_jobs(9, [1])
 
 
 def test_migration_creates_task_one(tmp_path):

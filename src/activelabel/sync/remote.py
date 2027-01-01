@@ -247,8 +247,12 @@ class RemoteProject(Protocol):
         job_size: int | None,
         images: list[tuple[ImageRecord, Path, list[Label]]],
         video: tuple[Path, dict[str, Any]] | None = None,
+        job_sizes: list[int] | None = None,
     ) -> tuple[RemoteTask, dict[str, str]]:
         """Create one remote task with these images in this order (jobs of ``job_size``) and their labels.
+
+        With ``job_sizes`` the tool makes those jobs when it can; the jobs of the returned task say
+        which ones it made.
 
         Args:
             settings: Connection settings of the tool (server address and credentials).
@@ -259,6 +263,8 @@ class RemoteProject(Protocol):
             images: ``(record, file, labels)`` of every image, in the order of the task.
             video: ``(file, {"start", "stop", "step"})`` of the original video when the task is made
                 from a video, else None.
+            job_sizes: The images of each job in order (0 for a job left empty) when they are not
+                chunks of ``job_size``, else None.
 
         Returns:
             The task and ``{image_id: key}``.

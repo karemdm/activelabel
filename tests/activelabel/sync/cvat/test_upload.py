@@ -206,3 +206,48 @@ def test_whole_selection_compares_the_frames_or_else_the_count(tmp_path: Any, fr
     images = _video_images(tmp_path, count)
     batch = [(replace(rec, frame=f), p, labels) for f, (rec, p, labels) in zip(frames, images, strict=True)]
     assert upload.whole_selection(batch, {"start": 0, "stop": 120, "step": 30}) is whole
+
+
+def _mapped_images(tmp_path: Any, count: int) -> list[Any]:
+    """``count`` real PNG images (the strict fake reads their size)."""
+    images = make_images(tmp_path, [f"m{i}.png" for i in range(count)])
+    for _, f, _ in images:
+        f.write_bytes(FakeCvatServer.png(20, 10))
+    return images
+
+
+def test_a_task_with_uneven_jobs_keeps_them_in_cvat_with_the_job_file_mapping(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    """#4317: jobs of 3, 1 and 2 images (one emptied job in between) are the jobs of the CVAT task."""
+    server, pid = _strict_server(monkeypatch)
+    images = _mapped_images(tmp_path, 6)
+    task, keys = CvatRemote().add_task(SETTINGS, str(pid), project(), "T", 3, images, None, [3, 0, 1, 2])
+    tid = int(task.id)
+    assert [(j["start_frame"], j["stop_frame"]) for j in server.jobs_of(tid)] == [(0, 2), (3, 3), (4, 5)]
+    assert [(j.n, j.start, j.stop) for j in task.jobs] == [(1, 0, 2), (2, 3, 3), (3, 4, 5)]
+    assert keys == {rec.id: f"{tid}:{i}" for i, (rec, _, _) in enumerate(images)}
+    data = server.calls("POST", f"/api/tasks/{tid}/data")[0].body
+    assert "sorting_method" not in data and data["job_file_mapping[1][0]"] == "m3.png"
+    assert server.tasks[tid].segment_size == 0
+
+
+def test_a_cvat_that_refuses_the_job_file_mapping_gets_jobs_of_job_size(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    """#4317: the refused task is deleted and the task goes again with segment_size."""
+    server, pid = _strict_server(monkeypatch)
+    server.mapping = False
+    task, _ = CvatRemote().add_task(
+        SETTINGS, str(pid), project(), "T", 3, _mapped_images(tmp_path, 6), None, [3, 1, 2]
+    )
+    assert [(j.start, j.stop) for j in task.jobs] == [(0, 2), (3, 5)]
+    assert list(server.tasks) == [int(task.id)]  # the refused one is gone
+    assert len(server.calls("DELETE", "/api/tasks/")) == 1
+
+
+def test_only_a_refused_mapping_falls_back() -> None:
+    assert upload.mapping_refused(ToolError("x", "cvat_error", http=400))
+    assert upload.mapping_refused(ToolError("x", "cvat_processing_failed"))
+    assert not upload.mapping_refused(ToolError("x", "cvat_error", http=500))
+    assert not upload.mapping_refused(ToolError("x", "cvat_login_failed"))

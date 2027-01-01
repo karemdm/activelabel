@@ -27,6 +27,9 @@ from activelabel.sync.cvat.shapes import labels_to_cvat, skeleton_parts
 from activelabel.sync.remote import RemoteTask
 from activelabel.workspace.projects import Project
 
+#: Codes of the failures that mean CVAT refused the ``job_file_mapping`` (a 400 is ``cvat_error``).
+MAPPING_REFUSED = ("cvat_processing_failed", "cvat_order_changed", "cvat_image_not_registered")
+
 
 def whole_selection(batch: list[tuple[ImageRecord, Path, list[Label]]], selection: dict[str, Any]) -> bool:
     """Whether the images of a video task are still every frame of its selection, in order.
@@ -48,6 +51,37 @@ def whole_selection(batch: list[tuple[ImageRecord, Path, list[Label]]], selectio
     if any(f is None for f in frames):
         return len(frames) == len(wanted)
     return frames == wanted
+
+
+def mapping_refused(err: ToolError) -> bool:
+    """Whether a failure of a task sent with ``job_file_mapping`` means CVAT refused the mapping.
+
+    Args:
+        err: The failure.
+
+    Returns:
+        True for a 400 answer or a refused processing; False for the login, the connection and the rest.
+    """
+    return err.code in MAPPING_REFUSED or (err.code == "cvat_error" and err.params.get("http") == 400)
+
+
+def job_file_mapping(names: list[str], job_sizes: list[int]) -> dict[str, str]:
+    """CVAT's ``job_file_mapping`` as form fields: the files of job *j* are ``job_file_mapping[j][k]``.
+
+    Args:
+        names: The file names in CVAT, in the order of the task.
+        job_sizes: The images of each job, in order (an empty job is left out).
+
+    Returns:
+        The form fields.
+    """
+    fields: dict[str, str] = {}
+    start = 0
+    for j, size in enumerate(s for s in job_sizes if s):
+        for k, name in enumerate(names[start : start + size]):
+            fields[f"job_file_mapping[{j}][{k}]"] = name
+        start += size
+    return fields
 
 
 class CvatUpload(CvatBase):
@@ -94,6 +128,7 @@ class CvatUpload(CvatBase):
         job_size: int | None,
         images: list[tuple[ImageRecord, Path, list[Label]]],
         video: tuple[Path, dict[str, Any]] | None = None,
+        job_sizes: list[int] | None = None,
     ) -> tuple[RemoteTask, dict[str, str]]:
         """One CVAT task with these images in this order, ``segment_size = job_size``, and their labels.
 
@@ -101,6 +136,11 @@ class CvatUpload(CvatBase):
         the original video is sent with the same selection, so frame *i* of the CVAT task is image *i*.
         When the task no longer has every frame of the selection (one was deleted for good), the frames
         go as images instead (:func:`whole_selection`).
+
+        ``job_sizes``: jobs that are not plain chunks of ``job_size`` (images were deleted) go to CVAT
+        as they are, with its ``job_file_mapping`` (images only). When CVAT refuses the mapping or makes
+        other jobs, that task is deleted and the task goes with ``segment_size`` instead; the jobs of the
+        returned task say which one CVAT has.
 
         Args:
             settings: Address and login of the CVAT server.
@@ -110,6 +150,8 @@ class CvatUpload(CvatBase):
             job_size: Frames per job (``segment_size``); None for a single job.
             images: For each image its record, the file to upload and its labels (relative 0..1).
             video: The video file and its selection, or None for a task made of images.
+            job_sizes: The images of each job in order (0 for a job left empty), or None for jobs of
+                ``job_size``.
 
         Returns:
             The task as CVAT has it and the key ``"<task_id>:<frame>"`` of each image id.
@@ -118,8 +160,52 @@ class CvatUpload(CvatBase):
         classes = [lb.label for _, _, labels in images for lb in labels]
         ids = self._ensure(api, remote_id, classes, project)
         attrs = self._attribute_map(api, remote_id, ids, project.attribute_specs(), classes)
+        as_video = video is not None and whole_selection(images, video[1])
+        if job_sizes and sum(job_sizes) == len(images) and not as_video:
+            made = self._create_mapped(api, remote_id, name, job_sizes, images, ids, attrs)
+            if made is not None:
+                return made
         tid, keys = self._create_task(api, remote_id, name, job_size, images, ids, video, attrs)
         return self._task(api, api.get(f"/api/tasks/{tid}")), keys
+
+    def _create_mapped(
+        self,
+        api: Api,
+        rid: str,
+        name: str,
+        job_sizes: list[int],
+        batch: list[tuple[ImageRecord, Path, list[Label]]],
+        ids: dict[str, int],
+        attrs: AttributeMap | None,
+    ) -> tuple[RemoteTask, dict[str, str]] | None:
+        """Create the task with one CVAT job per local job (``job_file_mapping``).
+
+        Args:
+            api: The REST client.
+            rid: The CVAT project id.
+            name: The name of the new task.
+            job_sizes: The images of each job in order (0 for a job left empty).
+            batch: For each image its record, the file to upload and its labels (relative 0..1).
+            ids: CVAT label id of each class name.
+            attrs: The project attributes on the CVAT labels, or None when the project has none.
+
+        Returns:
+            The task and the key of each image id; None when CVAT refused the mapping or made other jobs
+            (the task it made is deleted again).
+        """
+        try:
+            tid, keys = self._create_task(api, rid, name, None, batch, ids, None, attrs, job_sizes)
+        except ToolError as err:
+            if not mapping_refused(err):
+                raise
+            log.warning("CVAT refused the job_file_mapping of task %r: jobs of segment_size instead", name)
+            return None
+        task = self._task(api, api.get(f"/api/tasks/{tid}"))
+        if [j.stop - j.start + 1 for j in task.jobs] == [s for s in job_sizes if s]:
+            return task, keys
+        log.warning("CVAT made other jobs for task %r than the job_file_mapping: sent again", name)
+        self._discard_task(api, tid)
+        return None
 
     def _create_task(
         self,
@@ -131,6 +217,7 @@ class CvatUpload(CvatBase):
         ids: dict[str, int],
         video: tuple[Path, dict[str, Any]] | None = None,
         attrs: AttributeMap | None = None,
+        job_sizes: list[int] | None = None,
     ) -> tuple[str, dict[str, str]]:
         """Create a task in the project and fill it; delete it again when filling fails.
 
@@ -143,6 +230,7 @@ class CvatUpload(CvatBase):
             ids: CVAT label id of each class name.
             video: The video file and its selection, or None for a task made of images.
             attrs: The project attributes on the CVAT labels, or None when the project has none.
+            job_sizes: The images of each job, sent as ``job_file_mapping`` (then ``job_size`` is None).
 
         Returns:
             The id of the new task and the key ``"<task_id>:<frame>"`` of each image id.
@@ -157,7 +245,9 @@ class CvatUpload(CvatBase):
         task = api.request("POST", "/api/tasks", json=body)
         tid = task["id"]
         try:
-            return self._populate_task(api, tid, job_size, batch, ids, video, specs, skeletons, attrs)
+            return self._populate_task(
+                api, tid, job_size, batch, ids, video, specs, skeletons, attrs, job_sizes
+            )
         except Exception:
             self._discard_task(api, tid)  # a retry must not leave empty tasks (they count in the plan)
             raise
@@ -186,6 +276,7 @@ class CvatUpload(CvatBase):
         specs: dict[int, int] | None = None,
         skeletons: dict[int, list[int]] | None = None,
         attrs: AttributeMap | None = None,
+        job_sizes: list[int] | None = None,
     ) -> tuple[str, dict[str, str]]:
         """Upload the images (or the video) to an empty task and write the labels.
 
@@ -199,6 +290,7 @@ class CvatUpload(CvatBase):
             specs: Id of the :data:`VISIBILITY` attribute of each CVAT label that has one.
             skeletons: The sublabels of each skeleton label (poses of those classes become skeletons).
             attrs: The project attributes on the CVAT labels, or None when the project has none.
+            job_sizes: The images of each job, sent as ``job_file_mapping`` (CVAT keeps its order).
 
         Returns:
             The task id as text and the key ``"<task_id>:<frame>"`` of each image id.
@@ -212,6 +304,11 @@ class CvatUpload(CvatBase):
         for rec, _, _ in batch:
             name = rec.name if rec.name not in names.values() else f"{rec.id}_{Path(rec.name).name}"
             names[rec.id] = name
+        form: dict[str, Any] = {"image_quality": 95}
+        if job_sizes:  # CVAT takes no sorting_method with a mapping: the mapping gives the order
+            form.update(job_file_mapping([names[rec.id] for rec, _, _ in batch], job_sizes))
+        else:
+            form["sorting_method"] = "predefined"
         handles = []
         try:
             files = []
@@ -223,7 +320,7 @@ class CvatUpload(CvatBase):
             answer = api.request(
                 "POST",
                 f"/api/tasks/{tid}/data",
-                data={"image_quality": 95, "sorting_method": "predefined"},
+                data=form,
                 files=files,
                 timeout=UPLOAD_TIMEOUT,
             )
@@ -244,7 +341,7 @@ class CvatUpload(CvatBase):
                     "cvat_image_not_registered",
                     name=rec.name,
                 )
-            if job_size and frame != position:  # jobs only match when the order is kept
+            if (job_size or job_sizes) and frame != position:  # jobs only match when the order is kept
                 raise ToolError(
                     f"CVAT changed the order of the images of task {tid}: its jobs would not match.",
                     "cvat_order_changed",

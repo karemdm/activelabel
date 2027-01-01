@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import copy
+import io
 import json
 import math
+import re
 from dataclasses import dataclass
 from typing import Any
+
+from PIL import Image
 
 HOST = "cvat.test"
 SHAPE_TYPES = ("rectangle", "polygon", "polyline", "points", "ellipse", "cuboid", "mask", "skeleton")
@@ -146,6 +150,76 @@ def unknown_fields(raw: dict[str, Any], allowed: set[str], what: str) -> None:
     extra = sorted(set(raw) - allowed)
     if extra:
         raise BadRequest(f"{what}: unknown field(s) {extra}")
+
+
+def job_file_mapping(data: dict[str, Any], segment_size: int, files: list[str]) -> list[list[str]] | None:
+    """Take CVAT's ``job_file_mapping`` out of the form fields ``job_file_mapping[j][k]`` of a data upload.
+
+    Checked as CVAT does: not with ``segment_size``, another ``sorting_method`` or a frame selection;
+    every file once, each one uploaded.
+
+    Args:
+        data: the form fields (the mapping fields are removed from it).
+        segment_size: the ``segment_size`` of the task.
+        files: the names of the uploaded files.
+
+    Returns:
+        The files of each job, in order; None when the upload has no mapping.
+
+    Raises:
+        BadRequest: the mapping cannot be used.
+    """
+    cells: dict[tuple[int, int], str] = {}
+    for key in [k for k in data if k.startswith("job_file_mapping")]:
+        hit = re.fullmatch(r"job_file_mapping\[(\d+)\]\[(\d+)\]", key)
+        if hit is None:
+            raise BadRequest(f"data: unexpected field {key}")
+        cells[(int(hit[1]), int(hit[2]))] = str(data.pop(key))
+    if not cells:
+        return None
+    if segment_size:
+        raise BadRequest("data: job_file_mapping cannot be used with segment_size")
+    if data.get("sorting_method", "lexicographical") != "lexicographical":
+        raise BadRequest("data: job_file_mapping cannot be used with sorting_method")
+    if any(data.get(k) not in (None, "") for k in ("start_frame", "stop_frame", "frame_filter")):
+        raise BadRequest("data: job_file_mapping cannot be used with frame selection options")
+    jobs: dict[int, list[str]] = {}
+    for j, k in sorted(cells):
+        jobs.setdefault(j, []).append(cells[(j, k)])
+    mapping = list(jobs.values())
+    every = [name for job in mapping for name in job]
+    if len(set(every)) != len(every) or not set(every) <= set(files):
+        raise BadRequest("data: job_file_mapping names each uploaded file at most once")
+    return mapping
+
+
+def mapping_order(frames: list[dict[str, Any]], mapping: list[list[str]]) -> list[int]:
+    """Where each file of a ``job_file_mapping`` is among the uploaded frames (the task keeps its order).
+
+    Args:
+        frames: the uploaded frames (``name`` each), in upload order.
+        mapping: the files of each job.
+
+    Returns:
+        The upload position of each frame of the task, in task order.
+    """
+    position = {str(fr["name"]): n for n, fr in enumerate(frames)}
+    return [position[name] for job in mapping for name in job]
+
+
+def png(width: int, height: int) -> bytes:
+    """A small PNG of the given size.
+
+    Args:
+        width: pixels.
+        height: pixels.
+
+    Returns:
+        The file bytes.
+    """
+    out = io.BytesIO()
+    Image.new("RGB", (width, height), (90, 90, 90)).save(out, format="PNG")
+    return out.getvalue()
 
 
 def stored_svg(svg: Any, sublabels: list[dict[str, Any]]) -> str:
