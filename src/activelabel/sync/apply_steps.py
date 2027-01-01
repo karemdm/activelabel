@@ -282,14 +282,14 @@ def create_tasks(
             uploads,
             video_of(run.project_dir, task),
         )
-        hidden = [key_frame(keys[i]) for i in ordered if i in keys and records[i].status != ACTIVE]
-        if hidden:
-            run.remote.set_frames(run.settings, rtask.id, hidden, [])
-        tmap[str(task.id)] = {
+        tmap[str(task.id)] = {  # recorded at once: a later failure no longer counts it as not sent (#4321)
             "remote_task": rtask.id,
             "name": task.name,
             "jobs": {str(j.n): j.id for j in rtask.jobs},
         }
+        hidden = [key_frame(keys[i]) for i in ordered if i in keys and records[i].status != ACTIVE]
+        if hidden:
+            run.remote.set_frames(run.settings, rtask.id, hidden, [])
         for image_id in ordered:
             if image_id in keys:
                 removed = records[image_id].status != ACTIVE
