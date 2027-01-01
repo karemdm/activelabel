@@ -620,7 +620,7 @@ test('#1809: a run can take one job of a task or every task, the counts follow t
 
 test('#1809: the images selected in the gallery are a choice of their own: counted by the server, sent as images, and gone when the selection is cleared', async () => {
   setMessages({
-    'pre.all_tasks': 'All tasks', 'pre.selection_one': 'Gallery selection ({n} image)', 'pre.selection_other': 'Gallery selection ({n} images)',
+    'pre.all_tasks': 'All tasks', 'pre.selection_one': 'Grid selection ({n} image)', 'pre.selection_other': 'Grid selection ({n} images)',
     'pre.task_unlabeled_one': '{n} to do', 'pre.task_unlabeled_other': '{n} to do', 'pre.start_one': 'Pre-annotate {n}', 'pre.start_other': 'Pre-annotate {n}',
     'pre.history': 'History ({n})', 'pre.task': 'Task',
   }, 'en');
@@ -646,7 +646,7 @@ test('#1809: the images selected in the gallery are a choice of their own: count
     selected = ['a', 'b', 'c'];
     await pre.load();
     assert.equal(task().value, '1', 'a selection is never chosen by itself');
-    assert.deepEqual([...task().options].map((o) => o.textContent), ['T1 · 5 to do', 'Gallery selection (3 images) · 2 to do']);
+    assert.deepEqual([...task().options].map((o) => o.textContent), ['T1 · 5 to do', 'Grid selection (3 images) · 2 to do']);
     task().value = 'selection';
     task().dispatchEvent(new window.Event('change'));
     await settle();
@@ -660,7 +660,7 @@ test('#1809: the images selected in the gallery are a choice of their own: count
     selected = [];
     await pre.load();
     assert.equal(task().value, '1', 'the selection was cleared: the form goes back to a task');
-    assert.match(pre.node.querySelector('.pre-history').textContent, /Gallery selection \(3 images\)/);
+    assert.match(pre.node.querySelector('.pre-history').textContent, /Grid selection \(3 images\)/);
   } finally {
     globalThis.fetch = real;
     pre.node.remove();

@@ -203,3 +203,12 @@ def test_a_model_is_named_m_n_without_the_word_model_before_it():
     for lang in ("pt", "en"):
         text = " ".join(_messages(lang).values())
         assert not re.search(r"\bmodel(o)? m\{", text, re.I), lang
+
+
+def test_the_images_grid_is_called_grid_and_the_tab_is_called_images():
+    """The Images tab is "Imagens"/"Images"; the grid is "grid"; pt and en use the same verb (#4036)."""
+    pt, en = _messages("pt"), _messages("en")
+    assert (pt["images.tab_gallery"], en["images.tab_gallery"]) == ("Imagens", "Images")
+    assert "galeria" not in " ".join(pt.values()).lower()
+    assert "gallery" not in " ".join(en.values()).lower()
+    assert pt["vclip.open_gallery"] == "Mostrar no grid" and en["vclip.open_gallery"] == "Show in the grid"
