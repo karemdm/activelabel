@@ -3,6 +3,7 @@
 import threading
 import time
 from functools import partial
+from types import SimpleNamespace
 
 from dataset_cases import balanced, build, plan
 
@@ -72,6 +73,38 @@ def test_images_removed_since_the_version_are_left_out_of_the_new_check(tmp_path
     leaks = _checked(store)["leaks"]
     assert leaks["rechecked"] is True and leaks["images"] == 19
     assert all(gone not in (e["a"], e["b"]) for e in leaks["examples"])
+
+
+def _after_deleting(monkeypatch, tmp_path, unchecked_now):
+    """``_recheck`` of 100 images (50 hashed when saved) after 40 of the hashed ones were deleted.
+
+    Args:
+        monkeypatch: the fixture.
+        tmp_path: the project folder.
+        unchecked_now: the images the new check could not hash, among the 60 left.
+
+    Returns:
+        What ``_recheck`` gives.
+    """
+    ids = [f"i{n}" for n in range(100)]
+    frozen = {"checked": ["exact", "phash"], "unchecked": {"phash": 50, "map": 100}, "groups": None}
+    data = {"parts": {"train": ids[:80], "test": ids[80:]}, "leaks": frozen}
+    monkeypatch.setattr(leak_recheck, "read_digest", lambda path: SimpleNamespace(data=data))
+    left = {i: {} for i in ids[40:]}
+    monkeypatch.setattr(leak_recheck, "Manifest", lambda folder: SimpleNamespace(load=lambda: left))
+    report = {"checked": ["exact", "phash"], "unchecked": {"phash": unchecked_now, "map": 60}}
+    monkeypatch.setattr(leak_recheck, "find_leaks", lambda *args: report)
+    return leak_recheck._recheck(tmp_path, tmp_path / "v1.json")
+
+
+def test_images_hashed_after_others_were_deleted_are_checked_again(monkeypatch, tmp_path):
+    """#4314: 10 hashed images left plus 20 hashed later (30 of 60) cover fewer than the 50 frozen."""
+    assert _after_deleting(monkeypatch, tmp_path, unchecked_now=30)["rechecked"] is True
+
+
+def test_nothing_new_to_compare_after_deleting_keeps_the_frozen_report(monkeypatch, tmp_path):
+    shown = _after_deleting(monkeypatch, tmp_path, unchecked_now=50)  # the 50 not hashed then, all still here
+    assert "rechecked" not in shown and shown["unchecked"]["phash"] == 50
 
 
 def _slow(release, calls, real, *args):

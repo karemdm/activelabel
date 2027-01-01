@@ -52,19 +52,39 @@ def part_of(data: dict[str, Any]) -> tuple[dict[str, str], list[str]]:
     return part_of, order
 
 
-def _measured(report: dict[str, Any], total: int) -> dict[str, int]:
-    """How many images of a report each way of comparing covered.
+def _unchecked(report: dict[str, Any], total: int) -> dict[str, int]:
+    """How many images of a report each way of comparing left out.
 
     Args:
         report: a leak report.
         total: the images the report was made on.
 
     Returns:
-        ``{phash: n, map: n}``; 0 for a way that did not run.
+        ``{phash: n, map: n}``; ``total`` for a way that did not run.
     """
     missing = report.get("unchecked") or {}
     checked = report.get("checked") or []
-    return {w: (total - int(missing.get(w, total))) if w in checked else 0 for w in WAYS}
+    return {w: min(int(missing.get(w, total)), total) if w in checked else total for w in WAYS}
+
+
+def _covers_more(frozen: dict[str, Any], report: dict[str, Any], total: int, left: int) -> bool:
+    """Whether a new report compares some image still in the version that the frozen one left out.
+
+    The frozen report counts the images of the version when it was saved, the new one those still there
+    (#4314): the images left out then and still there are at most the fewer of the frozen count and the
+    images left, so the new report covers more when it leaves out fewer than that.
+
+    Args:
+        frozen: the report the version was saved with.
+        report: the report made again on the images left.
+        total: the images of the version.
+        left: the images of the version still in the project.
+
+    Returns:
+        True when some way of comparing left out fewer images.
+    """
+    before, after = _unchecked(frozen, total), _unchecked(report, left)
+    return any(after[w] < min(before[w], left) for w in WAYS)
 
 
 def can_recheck(frozen: Any) -> TypeGuard[dict[str, Any]]:
@@ -100,10 +120,8 @@ def _recheck(project_dir: Path, path: Path) -> dict[str, Any] | None:
     where = {i: p for i, p in parts.items() if i in records}  # images removed since then are left out
     if not where:
         return frozen
-    before = _measured(frozen, len(parts))
     report = find_leaks(project_dir, records, where, order)
-    after = _measured(report, len(where))
-    if not any(after[w] > before[w] for w in WAYS):
+    if not _covers_more(frozen, report, len(parts), len(where)):
         return frozen
     return {**report, "groups": frozen.get("groups"), "rechecked": True}
 
