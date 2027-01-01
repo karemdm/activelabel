@@ -11,16 +11,19 @@ instructions, which an ActiveLabel project does not have).
 from __future__ import annotations
 
 import logging
-import threading
 from pathlib import Path
 from typing import Any
 
 from activelabel.core.errors import CodedError, ConflictError, NotFoundError
+from activelabel.core.locks import folder_lock_registry
 from activelabel.core.storage import DamagedFile, now, read_json, write_json
 from activelabel.core.textcheck import has_control_characters
 from activelabel.workspace.projects import MAX_DESCRIPTION, MAX_NAME, Project
 
 LOG = logging.getLogger(__name__)
+#: One lock per templates folder, shared by every store of it: a request builds its own store, and two saves
+#: at once must not pick the same id or both pass the name check.
+_lock_for = folder_lock_registry()
 
 FOLDER = "templates"
 #: What a template takes from a project: the keys of ``project.json`` a new project starts with.
@@ -60,7 +63,7 @@ class TemplateStore:
             workspace: the workspace folder (the templates go in its ``templates`` folder).
         """
         self.dir = Path(workspace) / FOLDER
-        self._lock = threading.Lock()
+        self._lock = _lock_for(self.dir)
 
     def _file(self, template_id: str) -> Path:
         """The file of a template.
