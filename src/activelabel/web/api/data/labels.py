@@ -24,6 +24,7 @@ from activelabel.training.models.store import ModelStore
 from activelabel.web.api.data.labels_bulk import router as bulk_router
 from activelabel.web.api.data.marks import router as marks_router
 from activelabel.web.api.data.neighbours import router as neighbours_router
+from activelabel.web.api.data.notes import router as notes_router
 from activelabel.web.api.data.review import router as review_router
 from activelabel.web.core.api_common import Body
 from activelabel.web.core.errors import ApiError, bad_request
@@ -35,6 +36,7 @@ router.include_router(bulk_router)
 router.include_router(review_router)
 router.include_router(neighbours_router)
 router.include_router(marks_router)
+router.include_router(notes_router)
 STATE = Depends(get_state)
 MAX_IMAGES = 200  # images of one GET /labels (a gallery page asks for its cards in view, 60 at a time)
 MAX_LABELS = 10_000  # labels of one image (#3859): far above a dense import, far below a runaway client

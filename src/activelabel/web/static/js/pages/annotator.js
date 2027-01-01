@@ -50,6 +50,7 @@ import { chipRow, keepFilter, nextFilter, startFilter, stateSaid, statusGroups }
 import { endNote } from '../cv/annotator/annotator_end.js';
 import { createCheck } from '../cv/annotator/annotator_check.js';
 import { createFlag } from '../cv/annotator/annotator_flags.js';
+import { createNotes } from '../cv/annotator/annotator_notes.js';
 import { createOrderMenu } from '../cv/annotator/annotator_order.js';
 import { restoreScope } from '../cv/annotator/annotator_scope.js';
 import { createPolygonEditor } from '../cv/annotator/shapes/polygon_editor.js';
@@ -177,7 +178,8 @@ function build(root, project, queue, scope, back) {
   a.list = a.shapes ? createShapeList({ colorOf: (name) => classColour(project, name).color, onSelect: (place) => selectRow(a, place), onDelete: (place) => { a.shapes.select(place); removeSelected(a); }, onEye: (place, alone) => pressEye(a, place, alone), onEyeAll: () => a.view?.toggleHidden(), onDuplicate: (place) => { a.shapes.select(place); a.shapes.duplicate(); }, boxes: project.task === 'detection' }) : null;
   a.hide = a.list ? createShapeVisibility(a.list.element) : null;
   const onAdvance = (/** @type {boolean} */ on) => { a.advance = on; writeItem(ADVANCE_KEY, on ? 'on' : 'off'); };   // a class picked for a shape never moves on; Mark as complete does
-  a.panel = sidePanel({ picker: a.picker.element, advance: a.advance, onAdvance, shapes: a.list ?? undefined, shapesText: project.task === 'detection' ? 'annotator.tab_boxes' : undefined });
+  a.notes = createNotes({ projectId: project.id, current: () => a.items[a.at] ?? null, inQueue: (id) => a.items.find((i) => i.id === id) ?? null, openTab: () => a.panel.showNotes(), openImage: (id) => go(a, a.items.findIndex((i) => i.id === id)), onCount: () => a.panel?.refresh(), leave: () => /** @type {HTMLElement | null} */ (document.activeElement)?.blur() });   // the Notes tab (#4078)
+  a.panel = sidePanel({ picker: a.picker.element, advance: a.advance, onAdvance, shapes: a.list ?? undefined, shapesText: project.task === 'detection' ? 'annotator.tab_boxes' : undefined, notes: a.notes });
   if (a.sam) a.panel.element.prepend(a.sam.panel);   // the options of Segment by click head the side panel, leaving the image free; those of Brush are over the image (#4088)
   a.notice = conflictNotice(() => reload(a));
   a.meta = el('div', { class: 'annot-meta' });
@@ -621,6 +623,7 @@ function drawInfo(a) {
   const cls = a.shapes ? null : (a.stateNow?.cls ?? null);
   const current = classStamp(item && told ? a.session.cached(item.id) : null, cls);
   a.flag.paint(a.meta);   // the badge beside the name and the flag section, first under the rows (#4078)
+  a.notes.show(a.meta);   // the Note button at the end of the line of the name; another image: its notes are read
   a.panel?.setInfo(infoRows({ item, place: a.place ?? null, now: a.stateNow ?? null, task: a.project.task, tags: a.tags ?? [], told, current }),
     [a.flag.section, ...historySections(told, { cls, current, project: a.project, onForget: (name) => forgetShown(a, item, name, () => drawInfo(a)) })]);
 }
@@ -924,6 +927,7 @@ function annotatorKeys(a) {
     ...(a.copy?.bindings ?? []),
     ...a.check.bindings,
     ...a.flag.bindings,
+    ...a.notes.bindings,
     ...(a.canMerge ? [{ id: 'shapes.merge', codes: ['KeyJ'], label: 'J', description: () => t('shapes.key_merge'), handler: () => { mergeNow(a); } }] : []),
     ...(a.brush ? [{ id: 'shapes.holes', codes: ['KeyF'], shift: true, label: '⇧F', description: () => t('shapes.key_holes'), handler: () => { a.brush.fillHoles(); } }] : []),
     ...(a.shapes ? [{ id: 'annotator.complete', codes: ['Enter'], mod: true, description: () => t('annotator.key_complete'), handler: () => complete(a) }] : []),

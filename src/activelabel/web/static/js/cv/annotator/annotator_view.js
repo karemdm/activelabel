@@ -468,16 +468,18 @@ function editButtons(edit) {
 }
 
 /**
- * The side panel: the tabs Classes, Shapes (only when a shape list is given) and Info (#1661), the class picker, the
+ * The side panel: the tabs Classes, Shapes (only when a shape list is given), Info (#1661) and Notes (when notes are
+ * given, #4078), the class picker, the
  * facts of the image and, under the tabs as in Continuous Learning, the "go to the next image after annotating"
  * choice (in classification a class picked moves on; with shapes, Mark as complete does).
  * @param {{picker: HTMLElement, advance?: boolean, onAdvance?: (on: boolean) => void,
- *   shapes?: {element: HTMLElement, count: () => number}, shapesText?: string}} o The picker element, the choice (no choice without
- *   `onAdvance`), the shape list and the key of the name of its tab (default "Shapes"; detection says "Boxes", #4085).
+ *   shapes?: {element: HTMLElement, count: () => number}, shapesText?: string, notes?: {element: HTMLElement, count: () => number}}} o
+ *   The picker element, the choice (no choice without `onAdvance`), the shape list and the key of the name of its tab
+ *   (default "Shapes"; detection says "Boxes", #4085), and the notes of the image.
  * @returns {{element: HTMLElement, setInfo: (rows: Array<[string, string]>, more?: HTMLElement[]) => void, refresh: () => void,
- *   showClasses: () => void}} The panel, its Info update (the rows, then the sections under them: Rejected and History,
+ *   showClasses: () => void, showNotes: () => void}} The panel, its Info update (the rows, then the sections under them: Rejected and History,
  *   #4245), `refresh` (the count of the Shapes tab) and `showClasses`
- *   (opens the Classes tab for the screen, as / does before it puts the focus on the search).
+ *   (opens the Classes tab for the screen, as / does before it puts the focus on the search) and `showNotes` (the Notes tab).
  */
 export function sidePanel(o) {
   const box = el('input', { type: 'checkbox', id: 'annot-advance', checked: Boolean(o.advance), onchange: () => { o.onAdvance?.(box.checked); box.blur(); } });
@@ -486,18 +488,21 @@ export function sidePanel(o) {
   const shapes = o.shapes ? el('div', { class: 'annot-tabpanel' }, o.shapes.element) : null;
   const more = el('div', { class: 'annot-info-more' });
   const facts = el('div', { class: 'annot-tabpanel' }, info, more);
+  const notes = o.notes ? el('div', { class: 'annot-tabpanel' }, o.notes.element) : null;
   const tabs = createPanelTabs({ tabs: [
     { id: 'classes', text: 'annotator.tab_classes', panel: classes },
     ...(shapes && o.shapes ? [{ id: 'shapes', text: o.shapesText ?? 'annotator.tab_shapes', panel: shapes, count: o.shapes.count }] : []),
     { id: 'info', text: 'annotator.tab_info', panel: facts },
+    ...(notes && o.notes ? [{ id: 'notes', text: 'annotator.tab_notes', panel: notes, count: o.notes.count }] : []),
   ] });
-  const element = el('aside', { class: 'annot-panel', 'aria-label': t('annotator.panel') }, tabs.element, classes, shapes, facts,
+  const element = el('aside', { class: 'annot-panel', 'aria-label': t('annotator.panel') }, tabs.element, classes, shapes, facts, notes,
     o.onAdvance ? el('label', { class: 'annot-advance', for: 'annot-advance' }, box, t('annotator.advance')) : null);
   return {
     element,
     setInfo(rows, sections = []) { fill(info, ...rows.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)])); fill(more, ...sections); },
     refresh: () => tabs.refresh(),
     showClasses: () => tabs.select('classes'),
+    showNotes: () => tabs.select('notes'),
   };
 }
 
@@ -632,7 +637,7 @@ export const HELP_ORDER = ['general', 'images', 'classes', 'tools', 'shapes', 'b
 const HELP_MATCH = [
   ['suggestions', /^review\./],
   ['general', /^annotator\.(undo|redo|redo_y|help|tool_back)$|^shapes\.deselect$/],
-  ['images', /^annotator\.(next|prev|first|last|complete|check_confirm|flag)$|^shapes\.copy_/],
+  ['images', /^annotator\.(next|prev|first|last|complete|check_confirm|flag|note)$|^shapes\.copy_/],
   ['classes', /^(shift\.)?digit\.|^annotator\.(search|clear_class|not_here)$/],
   ['tools', /^shapes\.tool\./],
   ['brush', /^shapes\.(help_brush_|holes$)/],
