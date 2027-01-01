@@ -1,11 +1,14 @@
 """The steps of applying a plan that need no tool: the action of each image and the counts."""
 
 import pytest
+from cvat_roundtrip_cases import first_push, make_env, plan, rel_box, sync
 from engine_tasks_cases import apply as tasks_apply
 from engine_tasks_cases import build as tasks_build
 from engine_tasks_cases import plan as tasks_plan
 from raisers import Raises
 
+from activelabel.core.constants import ACTIVE, EXCLUDED
+from activelabel.images.manifest import Manifest
 from activelabel.sync.apply_steps import action_counts, final_actions, ids_of
 from activelabel.sync.constants import (
     CONFLICT,
@@ -114,3 +117,40 @@ def test_classes_created_with_a_task_sent_stay_when_a_later_step_fails(tmp_path,
         tasks_apply(env, p["plan_id"])
     assert env.remote.projects[info.id]["classes"] == ["cat", "dog"]
     assert not any(c[0] == "drop_classes" for c in env.remote.calls)
+
+
+def _deleted_and_back_on_both_sides(tmp_path, monkeypatch):
+    """Image 1 deleted here and sent, then back here and in CVAT before the next sync (#4322).
+
+    Args:
+        tmp_path: pytest temp dir.
+        monkeypatch: pytest monkeypatch.
+
+    Returns:
+        The environment, after the sync that finds the image equal on both sides.
+    """
+    env = make_env(tmp_path, monkeypatch, labels={1: [rel_box("cat", 20, 20, 80, 60)]})
+    first_push(env)
+    manifest = Manifest(env.dir)
+    manifest.set_status([env.ids[1]], EXCLUDED, "test")
+    sync(env)
+    assert env.server.tasks[env.tid].deleted == [1]
+    manifest.set_status([env.ids[1]], ACTIVE)
+    env.server.tasks[env.tid].deleted = []  # restored in CVAT by someone else
+    p, _ = sync(env)
+    assert p["restore_local"] == p["restore_remote"] == p["remove_remote"] == p["remove_local"] == 0
+    return env
+
+
+def test_an_image_back_on_both_sides_deleted_here_again_is_deleted_in_the_tool(tmp_path, monkeypatch):
+    env = _deleted_and_back_on_both_sides(tmp_path, monkeypatch)
+    Manifest(env.dir).set_status([env.ids[1]], EXCLUDED, "test")
+    p = plan(env)
+    assert p["remove_remote"] == 1 and p["restore_local"] == 0
+
+
+def test_an_image_back_on_both_sides_deleted_in_the_tool_again_is_deleted_here(tmp_path, monkeypatch):
+    env = _deleted_and_back_on_both_sides(tmp_path, monkeypatch)
+    env.server.delete_frames(env.tid, [1])
+    p = plan(env)
+    assert p["remove_local"] == 1 and p["restore_remote"] == 0
