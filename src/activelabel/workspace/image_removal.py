@@ -1,4 +1,4 @@
-"""Deleting images for good: files, thumbnails, labels, marks, notes, history, tags and their place in a task.
+"""Deleting images for good: files, labels, marks, notes, history, in-progress mark, tags and tasks.
 
 The id of an image is the hash of its file: whatever is left under the id would come back when the same
 file is imported again, so deleting for good clears all of it (#4375). Ignored images keep everything.
@@ -14,6 +14,7 @@ from activelabel.images.manifest import Manifest
 from activelabel.images.similarity_index import SimilarityStore
 from activelabel.images.tags import forget_images
 from activelabel.labels import history, marks, notes
+from activelabel.labels.in_progress import forget_in_progress
 from activelabel.labels.model import annotations_lock, load_annotations, save_annotations
 from activelabel.workspace.tasks_store import TaskStore
 
@@ -47,6 +48,7 @@ def delete_images(project_dir: Path, manifest: Manifest, ids: list[str]) -> int:
         marks.forget_images(project_dir, ids)  # the checks, flags and ignored findings
         notes.forget_images(project_dir, ids)
         history.forget_images(project_dir, ids)
+        forget_in_progress(project_dir, ids)
     forget_images(project_dir, ids)
     SimilarityStore(project_dir).drop_images(ids)
     return deleted

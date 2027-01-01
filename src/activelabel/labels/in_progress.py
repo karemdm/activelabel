@@ -108,3 +108,16 @@ def write_in_progress(project_dir: Path, listed: set[str], image_id: str, now: b
         return
     changed = listed | {image_id} if now else listed - {image_id}
     write_json(in_progress_path(project_dir), {"images": sorted(changed)})
+
+
+def forget_in_progress(project_dir: Path, ids: Iterable[str]) -> None:
+    """Takes deleted images out of the images in progress: a file imported again starts without it (#4444).
+
+    Args:
+        project_dir: Folder of the project (the caller holds the annotations lock).
+        ids: The images deleted.
+    """
+    listed = load_in_progress(project_dir)
+    left = listed - set(ids)
+    if left != listed:
+        write_json(in_progress_path(project_dir), {"images": sorted(left)})

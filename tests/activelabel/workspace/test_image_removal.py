@@ -5,6 +5,7 @@ from sample_images import make_image
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.images.similarity_index import SimilarityStore
 from activelabel.labels import flags, history, marks, notes
+from activelabel.labels.in_progress import load_in_progress, write_in_progress
 from activelabel.labels.model import Label
 from activelabel.workspace import image_removal
 from activelabel.workspace.tasks_store import TaskStore
@@ -105,3 +106,16 @@ def test_deleting_the_last_marked_image_removes_the_files_of_marks(tmp_path):
     image_removal.delete_images(project_dir, state.manifest(1), [image_id])
     assert not marks.marks_path(project_dir).exists()
     assert flags.load_flags(project_dir) == {}
+
+
+def test_deleting_for_good_takes_the_image_out_of_the_images_in_progress(tmp_path):
+    """A re-imported file must not come back as "in progress" (#4444)."""
+    client, state = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "P", "task": "detection"})
+    upload(client, 1, [make_image(tmp_path / f"in/{i}.png", seed=i) for i in range(2)])
+    gone, kept = state.manifest(1).ids()
+    project_dir = state.store.dir(1)
+    for image_id in (gone, kept):
+        write_in_progress(project_dir, load_in_progress(project_dir), image_id, True)
+    image_removal.delete_images(project_dir, state.manifest(1), [gone])
+    assert load_in_progress(project_dir) == {kept}
