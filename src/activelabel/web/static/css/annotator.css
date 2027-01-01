@@ -202,12 +202,12 @@ body:has(.annot[data-full]) .app { padding-left: 0; }
 .annot-complete-short { display: none; }
 .annot-toolbar { container-type: inline-size; }
 /* as in Continuous Learning, the row stays one line and Mark as complete keeps a word (#4082): under 1000 px the Fill
-   button shows its step alone, under 760 px the zoom readout gives way and Mark as complete says its short word, then
-   first and last image leave and the gaps narrow (Home, End and the number box still work), then zoom out and in (the
-   wheel and the + and - keys still zoom) */
+   button shows its step alone, under 760 px the zoom readout gives way, Mark as complete says its short word and the
+   gaps narrow (a segmentation bar, with Merge, then still fits at 1024 px), then first and last image leave (Home, End
+   and the number box still work), then zoom out and in (the wheel and the + and - keys still zoom) */
 @container (max-width: 1000px) { .annot-fill .annot-fill-words { display: none; } .annot-fill .annot-fill-value { display: inline; } }
-@container (max-width: 760px) { .annot-float-zoom { display: none; } .annot-complete .annot-complete-text { display: none; } .annot-complete .annot-complete-short { display: inline; } }
-@container (max-width: 640px) { .annot-float :is(.annot-first, .annot-last) { display: none; } .annot-float { gap: 2px var(--space-2); } }
+@container (max-width: 760px) { .annot-float-zoom { display: none; } .annot-complete .annot-complete-text { display: none; } .annot-complete .annot-complete-short { display: inline; } .annot-toolbar > .annot-float { gap: 2px var(--space-1); } .annot-float > .annot-float-edit { gap: 2px; } }   /* the rules of the bar come later: these weigh more */
+@container (max-width: 640px) { .annot-float :is(.annot-first, .annot-last) { display: none; } }
 @container (max-width: 560px) { .annot-toolbar:has(.annot-complete) .annot-float :is(.annot-zoom-out, .annot-zoom-in) { display: none; } }
 .shape-tools-sep { flex: none; width: 24px; height: 1px; background: var(--border-subtle); }
 .rail-btn { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-secondary); cursor: pointer; }   /* the queue switch on top of the tool column, as in Continuous Learning: drawn as a tool, never pressed like one */
